@@ -172,7 +172,7 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     tier = replace(tier, model=model)
 
     if not args.skip_vscode:
-        print(f"\n[4/{steps}] VS Code and Cline")
+        print(f"\n[4/{steps}] VS Code and Mentat extension")
         code = vscode.find_code(m.os)
         if not code and m.os == "linux":
             vscode.install_linux(r)
@@ -180,20 +180,26 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
         elif code and not args.from_windows:  # the Windows side already checked
             vscode.check_version(r, code, m.os, make_ask(args))
         if code:
-            if not r.dry_run and vscode.CLINE in vscode.extensions(code):
-                ok("Cline already installed")
-            else:
-                vscode.install_extension(r, code, vscode.CLINE)
+            vsix = vscode.bundled_vsix()
+            if vsix.is_file():
+                vscode.install_extension(r, code, str(vsix))
+                ok("Mentat local-only VS Code extension installed from disk")
+            if getattr(args, "with_cline", False):
+                if not r.dry_run and vscode.CLINE in vscode.extensions(code):
+                    ok("Cline already installed")
+                else:
+                    vscode.install_extension(r, code, vscode.CLINE)
             settings = vscode.user_settings_path(m.os)
             if settings and not args.from_windows:  # the Windows side already wrote them
                 vscode.merge_json_file(settings, vscode.PRIVACY_SETTINGS, r)
         else:
             warn("VS Code not found. On WSL, install VS Code on Windows (or run setup from Windows), then "
-                 "run setup again. Cline's settings are written anyway.")
-        wait_for_vscode_closed(r, m.os, args)
-        vscode.configure_cline(r, tier.model, tier.context, safe_approvals=not args.keep_approvals)
-        if not args.keep_approvals:
-            ok("Cline asks before edits, commands, browser and MCP (reading project files is allowed)")
+                 "run setup again.")
+        if getattr(args, "with_cline", False):
+            wait_for_vscode_closed(r, m.os, args)
+            vscode.configure_cline(r, tier.model, tier.context, safe_approvals=not args.keep_approvals)
+            if not args.keep_approvals:
+                ok("Cline asks before edits, commands, browser and MCP (reading project files is allowed)")
 
     print(f"\n[{steps}/{steps}] Check")
     if r.dry_run:
@@ -406,6 +412,10 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if not root.is_dir():
         bad(f"not a folder: {root}")
         return 1
+    if args.json:
+        ui = agent.JsonUI(allow=agent.split_allow(args.allow), auto_edit=args.auto_edit)
+        a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=args.plan)
+        return agent.json_repl(a)
     ui = agent.TerminalUI(allow=agent.split_allow(args.allow), auto_edit=args.auto_edit)
     a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=args.plan)
     return agent.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()))
@@ -466,6 +476,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--keep-approvals", action="store_true",
                    help="leave Cline's auto-approve settings as they are")
     s.add_argument("--skip-vscode", action="store_true", help="only Ollama and the model")
+    s.add_argument("--with-cline", action="store_true", help="also install and configure the Cline extension")
     s.add_argument("--update-vscode", action="store_true",
                    help="update VS Code without asking if it's too old for the extensions")
     s.add_argument("--source", help="(Windows) where WSL installs mentat from: git URL or local path")
@@ -501,6 +512,7 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--allow", help="comma-separated command prefixes allowed without asking (empty to ask for all)")
     ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")
     ag.add_argument("--once", action="store_true", help="exit after finishing the first task")
+    ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for the VS Code panel)")
     ag.set_defaults(func=cmd_agent)
 
     o = sub.add_parser("offline", help="block Ollama from the internet (on/off/status)")

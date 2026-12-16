@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import io
+import json
 import re
+import zipfile
 from pathlib import Path
 from unittest import mock
 
 import pytest
 
-from mentat import agent, cli
+from mentat import agent, cli, vscode
 
 
 class FakeUI(agent.TerminalUI):
@@ -30,7 +33,7 @@ class FakeUI(agent.TerminalUI):
     def info(self, text: str) -> None:
         self.messages.append(text)
 
-    def approve_edit(self, path: str, diff: str) -> bool:
+    def approve_edit(self, path: str, diff: str, old: str | None = None, new: str | None = None) -> bool:
         self.diffs.append((path, diff))
         return self._approve_edits
 
@@ -215,3 +218,59 @@ def test_cli_agent_parser_and_defaults(tmp_path: Path):
         assert passed_agent.model == "gpt-oss:20b"
         assert passed_agent.context == 32768
         assert passed_agent.plan is True
+
+
+# ---------- JSON protocol & bundled .vsix ----------
+
+def test_json_repl_approval_and_mode_flow(tmp_path: Path):
+    f = tmp_path / "calc.py"
+    f.write_text("x = 1\n")
+    inp = io.StringIO(
+        json.dumps({"type": "set_plan", "plan": True}) + "\n"
+        + json.dumps({"type": "set_plan", "plan": False}) + "\n"
+        + json.dumps({"type": "task", "text": "change x"}) + "\n"
+        + json.dumps({"type": "approval", "id": 1, "approved": True}) + "\n"
+        + json.dumps({"type": "undo"}) + "\n"
+        + json.dumps({"type": "quit"}) + "\n"
+    )
+    out = io.StringIO()
+    ui = agent.JsonUI(inp=inp, out=out)
+    a = agent.Agent(tmp_path, "gpt-oss:20b", ui)
+
+    replies = iter([
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "replace_in_file",
+                          "arguments": {"path": "calc.py", "old": "x = 1", "new": "x = 2"}}},
+        ]},
+        {"role": "assistant", "content": "Updated calc.py."},
+    ])
+    a.chat = lambda: next(replies)  # type: ignore[method-assign]
+
+    assert agent.json_repl(a, inp=inp) == 0
+    events = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
+    types = [e["type"] for e in events]
+    assert "ready" in types
+    assert "approve_edit" in types
+    assert "done" in types
+    assert f.read_text() == "x = 1\n"  # reverted by undo
+
+
+def test_bundled_vsix_exists_and_has_no_outbound_urls():
+    vsix = vscode.bundled_vsix()
+    assert vsix.is_file()
+    with zipfile.ZipFile(vsix) as zf:
+        names = set(zf.namelist())
+        assert "extension/package.json" in names
+        assert "extension/extension.js" in names
+        js = zf.read("extension/extension.js").decode("utf-8")
+        # Only allowed URL is the repo URL in the error hint message; no fetch/http/https clients.
+        assert "fetch(" not in js
+        assert "require(\"http" not in js
+        assert "require('http" not in js
+
+
+def test_vscode_privacy_settings_disable_updates():
+    assert vscode.PRIVACY_SETTINGS["telemetry.telemetryLevel"] == "off"
+    assert vscode.PRIVACY_SETTINGS["update.mode"] == "none"
+    assert vscode.PRIVACY_SETTINGS["extensions.autoCheckUpdates"] is False
+    assert vscode.PRIVACY_SETTINGS["extensions.autoUpdate"] is False

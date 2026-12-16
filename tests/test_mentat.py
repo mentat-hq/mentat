@@ -145,8 +145,12 @@ def test_setup_dry_run_linux(monkeypatch, capsys):
     assert cli.main(["setup", "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "gpt-oss:20b" in out and "ollama pull gpt-oss:20b" in out
-    assert "--install-extension saoudrizwan.claude-dev" in out
-    assert "cline -> gpt-oss:20b" in out
+    assert "mentat-agent.vsix" in out
+    assert "saoudrizwan.claude-dev" not in out
+    assert cli.main(["setup", "--dry-run", "--with-cline"]) == 0
+    out_cline = capsys.readouterr().out
+    assert "--install-extension saoudrizwan.claude-dev" in out_cline
+    assert "cline -> gpt-oss:20b" in out_cline
 
 
 def test_setup_tier_override(monkeypatch, capsys):

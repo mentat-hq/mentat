@@ -109,7 +109,7 @@ class TerminalUI:
             return False
         return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
 
-    def approve_edit(self, path: str, diff: str) -> bool:
+    def approve_edit(self, path: str, diff: str, old: str | None = None, new: str | None = None) -> bool:
         for line in diff.splitlines():
             code = "32" if line.startswith("+") and not line.startswith("+++") else \
                    "31" if line.startswith("-") and not line.startswith("---") else "0"
@@ -194,7 +194,7 @@ class Workspace:
         old = p.read_text() if p.exists() else None
         diff = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
                                             f"a/{self.rel(p)}", f"b/{self.rel(p)}"))
-        if not self.ui.approve_edit(self.rel(p), diff or "(no change)"):
+        if not self.ui.approve_edit(self.rel(p), diff or "(no change)", old=old, new=new):
             return "The person rejected this change. Ask what they want instead, or try another approach."
         p.parent.mkdir(parents=True, exist_ok=True)
         self.undo.append((p, old))
@@ -409,6 +409,107 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
         task = None
 
 
+class JsonUI(TerminalUI):
+    """Line-delimited JSON protocol over stdin/stdout for the VS Code side panel."""
+
+    def __init__(self, allow: list[str] | None = None, auto_edit: bool = False,
+                 inp=None, out=None):
+        super().__init__(allow=allow, auto_edit=auto_edit, color=False)
+        self._in = inp or sys.stdin
+        self._out = out or sys.stdout
+        self._seq = 0
+
+    def emit(self, event: dict) -> None:
+        self._out.write(json.dumps(event) + "\n")
+        self._out.flush()
+
+    def _next_id(self) -> int:
+        self._seq += 1
+        return self._seq
+
+    def _wait(self, req_id: int, expected_type: str) -> dict:
+        for line in self._in:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                msg = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if msg.get("type") == expected_type and msg.get("id") == req_id:
+                return msg
+        return {}
+
+    def say(self, text: str) -> None:
+        self.emit({"type": "say", "text": text})
+
+    def think(self, text: str) -> None:
+        self.emit({"type": "think", "text": text})
+
+    def info(self, text: str) -> None:
+        self.emit({"type": "info", "text": text})
+
+    def approve_edit(self, path: str, diff: str, old: str | None = None, new: str | None = None) -> bool:
+        if self.auto_edit:
+            self.emit({"type": "info", "text": f"auto-approved edit to {path}"})
+            return True
+        req_id = self._next_id()
+        self.emit({"type": "approve_edit", "id": req_id, "path": path, "diff": diff,
+                   "old": old or "", "new": new or ""})
+        return bool(self._wait(req_id, "approval").get("approved"))
+
+    def approve_command(self, command: str) -> bool:
+        chained = any(tok in command for tok in ("&&", "||", ";", "|", "`", "$(", ">", "<", "\n"))
+        if not chained and any(command == a or command.startswith(a + " ") for a in self.allow):
+            self.emit({"type": "info", "text": f"$ {command}"})
+            return True
+        req_id = self._next_id()
+        self.emit({"type": "approve_command", "id": req_id, "command": command})
+        return bool(self._wait(req_id, "approval").get("approved"))
+
+    def ask(self, question: str) -> str:
+        req_id = self._next_id()
+        self.emit({"type": "ask", "id": req_id, "question": question})
+        return str(self._wait(req_id, "answer").get("text", ""))
+
+
+def json_repl(agent: Agent, inp=None) -> int:
+    ui = agent.ui
+    assert isinstance(ui, JsonUI)
+    ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan})
+    stream = inp or ui._in
+    for raw in stream:
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            msg = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        kind = msg.get("type")
+        if kind == "quit":
+            return 0
+        if kind == "set_plan":
+            agent.set_plan(bool(msg.get("plan")))
+            ui.emit({"type": "mode", "plan": agent.plan})
+        elif kind == "undo":
+            undone = agent.ws.undo_last()
+            ui.emit({"type": "info", "text": f"reverted {undone}" if undone else "nothing to undo"})
+        elif kind == "clear":
+            agent.reset()
+            ui.emit({"type": "cleared"})
+        elif kind == "task":
+            text = str(msg.get("text") or "").strip()
+            if not text:
+                continue
+            try:
+                out = agent.run(text)
+                ui.emit({"type": "done", "text": out})
+            except (OSError, RuntimeError) as e:
+                ui.emit({"type": "error", "text": f"error talking to Ollama: {e}"})
+    return 0
+
+
 def default_allow() -> list[str]:
     """Commands that only check things; they run without asking. Override with --allow."""
     return ["pytest", "python -m pytest", "python3 -m pytest", "python -m unittest", "python3 -m unittest",
@@ -420,4 +521,4 @@ def split_allow(text: str | None) -> list[str]:
     return default_allow() if text is None else [a.strip() for a in text.split(",") if a.strip()]
 
 
-__all__ = ["Agent", "TerminalUI", "Workspace", "local_only", "repl", "split_allow", "shlex"]
+__all__ = ["Agent", "JsonUI", "TerminalUI", "Workspace", "json_repl", "local_only", "repl", "split_allow", "shlex"]

@@ -14,17 +14,26 @@ from pathlib import Path
 from .system import Runner, sudo_prefix
 
 CLINE = "saoudrizwan.claude-dev"
+MENTAT_EXT = "mentat.mentat-agent"
 REMOTE_WSL = "ms-vscode-remote.remote-wsl"
 OLLAMA_ROOT = "http://127.0.0.1:11434"
 
-# Settings that stop VS Code sending usage data. Cline follows VS Code's telemetry level.
+
+def bundled_vsix() -> Path:
+    return Path(__file__).resolve().parent / "ext" / "mentat-agent.vsix"
+
+
+# Settings that stop VS Code sending usage data or phoning home for updates/extensions.
 PRIVACY_SETTINGS = {
     "telemetry.telemetryLevel": "off",
     "telemetry.feedback.enabled": False,
     "workbench.enableExperiments": False,
     "workbench.settings.enableNaturalLanguageSearch": False,
+    "update.mode": "none",
     "update.showReleaseNotes": False,
-    # Hide VS Code's built-in Copilot chat and sign-in prompts; Cline is the AI here.
+    "extensions.autoCheckUpdates": False,
+    "extensions.autoUpdate": False,
+    # Hide VS Code's built-in Copilot chat and sign-in prompts; Mentat is the AI here.
     "chat.disableAIFeatures": True,
 }
 
