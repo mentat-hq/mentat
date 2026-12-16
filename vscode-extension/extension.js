@@ -1022,7 +1022,11 @@ class MentatViewProvider {
   let workStart = 0;
   let workTimer = null;
 
-  function scroll() { log.scrollTop = log.scrollHeight; }
+  let autoScroll = true;
+  log.addEventListener("scroll", () => {
+    autoScroll = (log.scrollHeight - log.scrollTop - log.clientHeight) < 40;
+  }, { passive: true });
+  function scroll(force) { if (force || autoScroll) log.scrollTop = log.scrollHeight; }
 
   const MENTAT_QUOTES = [
     "It is by will alone I set my mind in motion.",
@@ -1349,6 +1353,7 @@ class MentatViewProvider {
       return;
     }
     resetAssistant();
+    autoScroll = true;
     addMsg("user", text || "[image]");
     setBusy(true);
     ensureWork();
