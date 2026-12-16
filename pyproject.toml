@@ -1,0 +1,20 @@
+[project]
+name = "localcoder"
+version = "0.1.0"
+description = "One-command setup for local AI coding: Ollama + an open model + VS Code with Cline, on Linux, WSL and Windows."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+localcoder = "localcoder.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

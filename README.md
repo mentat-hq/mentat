@@ -1,0 +1,97 @@
+# localcoder
+
+One command to set up local AI coding: [Ollama](https://ollama.com) runs an open model on your GPU,
+and VS Code's [Cline](https://cline.bot) extension uses it as a coding agent. After the model
+download, nothing leaves your machine.
+
+Works on Linux, inside WSL, and on Windows (where it sets up WSL for you). macOS isn't supported yet.
+
+## Install and run
+
+You need [uv](https://docs.astral.sh/uv/).
+
+**Linux / WSL**
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uvx --from git+https://github.com/reshdesu/mentat localcoder setup
+```
+
+**Windows (PowerShell)**
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+uvx --from git+https://github.com/reshdesu/mentat localcoder setup
+```
+
+On Windows this installs WSL with Ubuntu, VS Code and its WSL extension, then runs the Linux setup
+inside WSL. The first run may stop after installing Ubuntu: open Ubuntu once to create your Linux
+user, then run the same command again.
+
+To keep the `localcoder` command around: `uv tool install git+https://github.com/reshdesu/mentat`.
+
+## What setup does
+
+1. Installs Ollama (asks for sudo) and sets it to listen on localhost only, with a context window
+   large enough for Cline.
+2. Picks a model that fits your GPU and downloads it.
+3. Installs VS Code if needed (Linux), checks it's new enough for Cline (asks before updating),
+   installs Cline and points it at Ollama.
+4. Privacy and safety defaults: VS Code and Cline telemetry off, Copilot chat hidden, and Cline asks
+   before editing files, running commands, using the browser or MCP tools (reading project files
+   is allowed). Pass `--keep-approvals` to leave Cline's approval settings alone.
+5. Loads the model once and reports speed and how much of it fits on the GPU.
+
+Then open a project in VS Code, click **Trust** if it says Restricted Mode, and click the Cline icon.
+
+## Model tiers
+
+| Tier | Model | Download | GPU memory |
+|---|---|---|---|
+| small | qwen3:8b | 5.2 GB | 6-12 GB, or CPU only (slow) |
+| medium | gpt-oss:20b | 13 GB | 14 GB+ |
+| large | qwen3-coder:30b | 19 GB | 22 GB+ |
+
+`auto` (the default) picks the largest that fits. `--vision` picks a model that can also read
+images (qwen3-vl). `localcoder models` shows what fits your machine and what's downloaded.
+
+## Commands
+
+```
+localcoder setup [--tier auto|small|medium|large] [--vision] [--model NAME] [--dry-run] [--yes]
+                 [--keep-approvals] [--update-vscode] [--skip-vscode]
+localcoder models              tiers, what fits, what's downloaded
+localcoder use MODEL           download any Ollama model and switch Cline to it
+localcoder doctor [--speed]    check everything
+localcoder offline on|off|status   block the Ollama service from the internet
+localcoder uninstall [--models]
+```
+
+## Other models
+
+Any model from [ollama.com/library](https://ollama.com/library) works:
+`localcoder use qwen3:4b`. Hugging Face GGUF repos too: `localcoder use hf.co/<user>/<repo>:Q4_K_M`.
+For a local `.gguf` file, create a `Modelfile` containing `FROM ./my-model.gguf`, run
+`ollama create my-model -f Modelfile`, then `localcoder use my-model`.
+
+## Network
+
+Model downloads come from `registry.ollama.ai`, which redirects to `*.r2.cloudflarestorage.com`.
+Both must be reachable over HTTPS. Quick check:
+
+```bash
+curl -s https://registry.ollama.ai/v2/library/qwen3/manifests/0.6b | head -c 120
+```
+
+It should print JSON starting with `{"schemaVersion":2`.
+
+## Status
+
+Tested end to end on Linux (Ubuntu, RTX 4060 Ti 16 GB). The Windows/WSL path has unit tests only
+and hasn't been run on real Windows yet.
+
+## Development
+
+```bash
+uv run --group dev pytest -q
+```

@@ -1,0 +1,122 @@
+"""Windows side: get WSL + VS Code ready, then run the Linux setup inside WSL."""
+
+from __future__ import annotations
+
+import os
+import shlex
+import subprocess
+from pathlib import Path
+
+from . import vscode
+from .system import Runner
+
+DISTRO = "Ubuntu"
+DEFAULT_SOURCE = os.environ.get("LOCALCODER_SOURCE", "git+https://github.com/reshdesu/mentat")
+
+
+def _wsl(*args: str, user: str | None = None, timeout: int = 120) -> subprocess.CompletedProcess:
+    cmd = ["wsl.exe", "-d", DISTRO]
+    if user:
+        cmd += ["-u", user]
+    cmd += list(args)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+                          env={**os.environ, "WSL_UTF8": "1"})
+
+
+def distros() -> list[str]:
+    try:
+        out = subprocess.run(["wsl.exe", "-l", "-q"], capture_output=True, timeout=60,
+                             env={**os.environ, "WSL_UTF8": "1"})
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    raw = out.stdout
+    text = raw.decode("utf-16-le") if b"\x00" in raw else raw.decode("utf-8", "replace")
+    return [line.strip().strip("\x00") for line in text.splitlines() if line.strip().strip("\x00")]
+
+
+def has_user(distro_users_out: str) -> bool:
+    """True if `id -un` in the distro returns a normal user (Ubuntu's first-run setup is done)."""
+    name = distro_users_out.strip()
+    return bool(name) and name != "root"
+
+
+def ensure_wsl(r: Runner) -> bool:
+    """Returns True when the distro is ready to use; False when the person must finish a step first."""
+    if DISTRO not in distros():
+        print(f"\n[1/4] Installing WSL with {DISTRO} (Windows may ask for permission)")
+        r.run(["wsl.exe", "--install", "-d", DISTRO])
+        print(
+            f"\n  {DISTRO} is installed. Windows may need a restart first.\n"
+            f"  Then open '{DISTRO}' from the Start menu once to create your Linux username and password,\n"
+            "  and run the same localcoder setup command again.\n"
+        )
+        return False
+    if r.dry_run:
+        return True
+    if not has_user(_wsl("--", "id", "-un").stdout):
+        print(f"\n  Open '{DISTRO}' from the Start menu once to create your Linux user, then run setup again.\n")
+        return False
+    # Ollama runs as a systemd service, so WSL needs systemd on.
+    check = _wsl("--", "sh", "-c", "grep -qs '^systemd=true' /etc/wsl.conf && echo yes", user="root")
+    if "yes" not in check.stdout:
+        print("\n[1/4] Turning on systemd in WSL")
+        r.run(["wsl.exe", "-d", DISTRO, "-u", "root", "--", "sh", "-c",
+               "printf '\\n[boot]\\nsystemd=true\\n' >> /etc/wsl.conf"])
+        r.run(["wsl.exe", "--terminate", DISTRO])
+    return True
+
+
+def ensure_vscode(r: Runner, ask) -> str | None:
+    print("\n[2/4] VS Code")
+    code = vscode.find_code("windows")
+    if not code:
+        r.run(["winget", "install", "-e", "--id", "Microsoft.VisualStudioCode", "--silent",
+               "--accept-package-agreements", "--accept-source-agreements"])
+        code = vscode.find_code("windows")
+    elif code:
+        vscode.check_version(r, code, "windows", ask)
+    if code:
+        vscode.install_extension(r, code, vscode.REMOTE_WSL)
+        settings = vscode.user_settings_path("windows")
+        if settings:
+            vscode.merge_json_file(settings, vscode.PRIVACY_SETTINGS, r)
+    elif not r.dry_run:
+        print("  ! VS Code was not found after install; open a new terminal and run setup again.")
+    return code
+
+
+def inner_source(source: str) -> str:
+    """A local Windows path must be turned into a WSL path; other sources pass through."""
+    p = Path(source)
+    if p.exists():
+        out = _wsl("--", "wslpath", "-a", str(p.resolve()).replace("\\", "/"))
+        return out.stdout.strip() or source
+    return source
+
+
+def run_inside(r: Runner, source: str, forward: list[str]) -> int:
+    print(f"\n[3/4] Running setup inside WSL ({DISTRO}); it may ask for your Linux password")
+    src = inner_source(source) if not r.dry_run else source
+    script = (
+        "set -e; export PATH=\"$HOME/.local/bin:$PATH\"; "
+        "command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; "
+        f"uvx --refresh --from {shlex.quote(src)} localcoder setup --from-windows "
+        + " ".join(shlex.quote(a) for a in forward)
+    )
+    res = r.run(["wsl.exe", "-d", DISTRO, "--cd", "~", "--", "bash", "-lc", script], check=False)
+    return res.returncode
+
+
+def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False) -> int:
+    if not ensure_wsl(r):
+        return 0
+    code = ensure_vscode(r, ask)
+    rc = run_inside(r, source or DEFAULT_SOURCE, forward)
+    if rc != 0:
+        print("\n  Setup inside WSL failed; see the messages above.")
+        return rc
+    print("\n[4/4] Done.")
+    if code:
+        print(f"  Open VS Code in WSL:  code --remote wsl+{DISTRO} ~")
+    print("  Then click the Cline icon in the left sidebar.")
+    return 0

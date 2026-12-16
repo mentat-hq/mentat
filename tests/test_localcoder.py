@@ -1,0 +1,295 @@
+import json
+
+import pytest
+
+from localcoder import cli, models, system, vscode, windows, ollama, offline
+from localcoder.system import Runner
+
+
+# ---------- tiers ----------
+
+@pytest.mark.parametrize("vram,expected", [
+    (None, "small"), (4, "small"), (8, "small"), (12, "small"),
+    (14, "medium"), (16, "medium"), (21.9, "medium"), (22, "large"), (80, "large"),
+])
+def test_pick_tier(vram, expected):
+    assert models.pick_tier(vram).name == expected
+
+
+def test_get_tier_override_and_auto():
+    assert models.get_tier("large", 4).name == "large"
+    assert models.get_tier("auto", 16).name == "medium"
+    with pytest.raises(ValueError):
+        models.get_tier("huge", 16)
+
+
+def test_tiers_ordered_by_size():
+    sizes = [models.TIERS[n].min_vram_gb for n in models.ORDER]
+    assert sizes == sorted(sizes)
+
+
+# ---------- hardware parsing ----------
+
+def test_parse_nvidia_smi_single_and_multi():
+    assert system.parse_nvidia_smi("NVIDIA GeForce RTX 4060 Ti, 16380\n") == ("NVIDIA GeForce RTX 4060 Ti", 16.0)
+    multi = "GPU A, 8192\nGPU B, 24576\n"
+    assert system.parse_nvidia_smi(multi) == ("GPU B", 24.0)
+    assert system.parse_nvidia_smi("") is None
+    assert system.parse_nvidia_smi("No devices were found") is None
+
+
+def test_parse_meminfo():
+    assert system.parse_meminfo("MemTotal:       31751260 kB\nMemFree: 1 kB\n") == 30.3
+
+
+# ---------- JSONC settings ----------
+
+def test_strip_jsonc_keeps_urls_in_strings():
+    text = '{\n // comment\n "a": "http://x//y", /* block */ "b": [1,2,],\n}'
+    assert json.loads(vscode.strip_jsonc(text)) == {"a": "http://x//y", "b": [1, 2]}
+
+
+def test_merge_json_file_creates_and_merges(tmp_path):
+    p = tmp_path / "settings.json"
+    r = Runner()
+    assert vscode.merge_json_file(p, {"x": 1}, r)
+    p.write_text('// mine\n{"keep": true, "x": 0,}')
+    assert vscode.merge_json_file(p, {"x": 1}, r)
+    assert json.loads(p.read_text()) == {"keep": True, "x": 1}
+    assert (tmp_path / "settings.json.bak").exists()
+
+
+def test_merge_json_file_leaves_unparseable_alone(tmp_path):
+    p = tmp_path / "settings.json"
+    p.write_text("{ not json")
+    assert not vscode.merge_json_file(p, {"x": 1}, Runner())
+    assert p.read_text() == "{ not json"
+
+
+def test_merge_dry_run_writes_nothing(tmp_path):
+    p = tmp_path / "s.json"
+    vscode.merge_json_file(p, {"x": 1}, Runner(dry_run=True))
+    assert not p.exists()
+
+
+# ---------- Cline config ----------
+
+def test_cline_providers_matches_ollama_launch_shape():
+    existing = {"providers": {"anthropic": {"settings": {"provider": "anthropic"}},
+                              "ollama": {"settings": {"apiKey": "x", "timeout": 30}}},
+                "lastUsedProvider": "anthropic"}
+    cfg = vscode.cline_providers(existing, "gpt-oss:20b", "2026-01-01T00:00:00Z")
+    assert cfg["version"] == 1 and cfg["lastUsedProvider"] == "ollama"
+    o = cfg["providers"]["ollama"]
+    assert o["settings"] == {"provider": "ollama", "model": "gpt-oss:20b",
+                             "baseUrl": "http://127.0.0.1:11434/v1", "timeout": 30}
+    assert o["tokenSource"] == "manual"
+    assert "anthropic" in cfg["providers"]  # other providers kept
+
+
+def test_cline_global_state_keys():
+    cfg = vscode.cline_global_state({"other": 1}, "qwen3:8b")
+    assert cfg["actModeApiProvider"] == cfg["planModeApiProvider"] == "ollama"
+    assert cfg["actModeOllamaModelId"] == cfg["planModeOllamaModelId"] == "qwen3:8b"
+    assert cfg["actModeOllamaBaseUrl"] == "http://127.0.0.1:11434"
+    assert cfg["other"] == 1
+
+
+def test_configure_cline_roundtrip(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLINE_DATA_DIR", str(tmp_path))
+    vscode.configure_cline(Runner(), "gpt-oss:20b")
+    assert vscode.cline_model() == "gpt-oss:20b"
+    vscode.configure_cline(Runner(), "qwen3:8b")
+    assert vscode.cline_model() == "qwen3:8b"
+
+
+def test_code_cmd_windows_shim():
+    assert vscode.code_cmd("C:/x/code.cmd", "--list-extensions")[:2] == ["cmd", "/c"]
+    assert vscode.code_cmd("/usr/bin/code", "-v") == ["/usr/bin/code", "-v"]
+
+
+# ---------- Ollama / offline text ----------
+
+def test_dropin_has_tier_context_and_localhost():
+    text = ollama.dropin_content(models.TIERS["small"])
+    assert "OLLAMA_CONTEXT_LENGTH=16384" in text and "127.0.0.1:11434" in text
+    assert text.splitlines()[1] == "[Service]"
+
+
+def test_offline_rules_block_ollama_user_off_loopback():
+    rules = offline.rules()
+    assert 'meta skuid "ollama" oifname != "lo"' in rules and "drop" in rules
+
+
+# ---------- Windows helpers ----------
+
+def test_has_user():
+    assert windows.has_user("alice\n")
+    assert not windows.has_user("root\n")
+    assert not windows.has_user("")
+
+
+# ---------- CLI ----------
+
+def fake_machine(os_name="linux", vram=16.0):
+    return system.Machine(os_name, "GPU" if vram else None, vram, 32.0)
+
+
+def test_setup_dry_run_linux(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "detect", lambda: fake_machine())
+    monkeypatch.setattr(ollama, "installed", lambda: False)
+    monkeypatch.setattr(vscode, "find_code", lambda *a: "/usr/bin/code")
+    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
+    monkeypatch.setattr(vscode, "configure_cline", lambda r, m, *a, **k: print(f"cline -> {m}"))
+    assert cli.main(["setup", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "gpt-oss:20b" in out and "ollama pull gpt-oss:20b" in out
+    assert "--install-extension saoudrizwan.claude-dev" in out
+    assert "cline -> gpt-oss:20b" in out
+
+
+def test_setup_tier_override(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "detect", lambda: fake_machine(vram=8.0))
+    monkeypatch.setattr(ollama, "installed", lambda: True)
+    assert cli.main(["setup", "--dry-run", "--tier", "large", "--skip-vscode"]) == 0
+    out = capsys.readouterr().out
+    assert "qwen3-coder:30b" in out and "partly on the CPU" in out
+
+
+def test_setup_windows_dry_run_forwards_tier(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "detect", lambda: fake_machine("windows", 8.0))
+    monkeypatch.setattr(windows, "distros", lambda: ["Ubuntu"])
+    monkeypatch.setattr(vscode, "find_code", lambda *a: "C:/code.cmd")
+    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
+    assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) == 0
+    out = capsys.readouterr().out
+    assert "ms-vscode-remote.remote-wsl" in out
+    assert "localcoder setup --from-windows --tier small --yes" in out
+
+
+def test_setup_rejects_macos(monkeypatch):
+    monkeypatch.setattr(cli, "detect", lambda: fake_machine("macos"))
+    assert cli.main(["setup", "--dry-run"]) == 1
+
+
+def test_models_command(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "detect", lambda: fake_machine(vram=24.0))
+    assert cli.main(["models"]) == 0
+    out = capsys.readouterr().out
+    assert "qwen3-coder:30b" in out and "<- fits" in out.split("qwen3-coder:30b")[1].splitlines()[0]
+
+
+# ---------- VS Code version check and WSL fallback ----------
+
+def test_parse_version():
+    assert vscode.parse_version("1.151.0\nabc123\nx64\n") == (1, 151, 0)
+    assert vscode.parse_version("") is None
+    assert vscode.parse_version("garbage") is None
+
+
+def _check(monkeypatch, version, os_name, answer):
+    calls, asked = [], []
+    monkeypatch.setattr(vscode, "code_version", lambda code: version)
+    monkeypatch.setattr(vscode, "install_linux", lambda r: calls.append("install_linux"))
+    r = Runner()
+    monkeypatch.setattr(r, "run", lambda cmd, **kw: calls.append(cmd))
+    vscode.check_version(r, "code", os_name, lambda q: asked.append(q) or answer)
+    return calls, asked
+
+
+def test_check_version_new_enough_does_nothing(monkeypatch):
+    calls, asked = _check(monkeypatch, (1, 151, 0), "windows", True)
+    assert calls == [] and asked == []
+
+
+def test_check_version_old_asks_and_respects_no(monkeypatch):
+    calls, asked = _check(monkeypatch, (1, 90, 0), "windows", False)
+    assert len(asked) == 1 and calls == []
+
+
+def test_check_version_old_windows_yes_runs_winget(monkeypatch):
+    calls, _ = _check(monkeypatch, (1, 90, 0), "windows", True)
+    assert calls == [vscode.WINGET_UPGRADE]
+
+
+def test_check_version_old_linux_yes_reinstalls(monkeypatch):
+    calls, _ = _check(monkeypatch, (1, 90, 0), "linux", True)
+    assert calls == ["install_linux"]
+
+
+def test_check_version_old_wsl_only_advises(monkeypatch, capsys):
+    calls, asked = _check(monkeypatch, (1, 90, 0), "wsl", True)
+    assert calls == [] and asked == []
+    assert "winget upgrade" in capsys.readouterr().out
+
+
+def test_wsl_code_candidates(tmp_path):
+    mnt = tmp_path / "c"
+    alice = mnt / "Users/alice/AppData/Local/Programs/Microsoft VS Code/bin"
+    alice.mkdir(parents=True)
+    (alice / "code").write_text("#!/bin/sh\n")
+    local = mnt / "Users/alice/AppData/Local"
+    cands = vscode.wsl_code_candidates(local, mnt)
+    assert cands[0] == alice / "code"
+    assert cands.count(alice / "code") == 1  # no duplicates
+    assert cands[-1] == mnt / "Program Files/Microsoft VS Code/bin/code"
+    assert vscode.wsl_code_candidates(None, mnt)[0] == alice / "code"
+
+
+def test_find_code_wsl_fallback(monkeypatch, tmp_path):
+    target = tmp_path / "code"
+    target.write_text("#!/bin/sh\n")
+    monkeypatch.setattr(vscode.shutil, "which", lambda name: None)
+    monkeypatch.setattr(vscode, "_windows_localappdata_from_wsl", lambda: None)
+    monkeypatch.setattr(vscode, "wsl_code_candidates", lambda local: [tmp_path / "missing", target])
+    monkeypatch.setattr(vscode.os, "name", "posix")
+    assert vscode.find_code("wsl") == str(target)
+
+
+def test_ask_needs_flag_without_terminal(monkeypatch):
+    import argparse
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
+    assert cli.make_ask(argparse.Namespace(update_vscode=False))("q") is False
+    assert cli.make_ask(argparse.Namespace(update_vscode=True))("q") is True
+
+
+# ---------- safer Cline defaults, vision, use ----------
+
+def test_global_state_safe_approvals_and_telemetry():
+    old = {"autoApprovalSettings": {"version": 2, "maxRequests": 50, "actions": {"editFiles": True}},
+           "yoloModeToggled": True}
+    cfg = vscode.cline_global_state(old, "m", 32768)
+    a = cfg["autoApprovalSettings"]
+    assert a["version"] == 3 and a["maxRequests"] == 50
+    assert a["actions"] == vscode.SAFE_APPROVAL_ACTIONS
+    assert a["actions"]["readFiles"] and not a["actions"]["executeAllCommands"]
+    assert cfg["yoloModeToggled"] is False and cfg["autoApproveAllToggled"] is False
+    assert cfg["telemetrySetting"] == "disabled"
+    assert cfg["ollamaApiOptionsCtxNum"] == "32768"
+
+
+def test_global_state_keep_approvals():
+    old = {"autoApprovalSettings": {"actions": {"editFiles": True}}}
+    cfg = vscode.cline_global_state(old, "m", None, safe_approvals=False)
+    assert cfg["autoApprovalSettings"] == old["autoApprovalSettings"]
+    assert "ollamaApiOptionsCtxNum" not in cfg
+
+
+def test_privacy_hides_copilot():
+    assert vscode.PRIVACY_SETTINGS["chat.disableAIFeatures"] is True
+
+
+def test_vision_tiers():
+    assert models.get_tier("medium", 16, vision=True).model == "qwen3-vl:8b"
+    assert models.get_tier("auto", 8, vision=True).model == "qwen3-vl:4b"
+    assert models.get_tier("large", 8, vision=True).context == models.TIERS["large"].context
+
+
+def test_use_command_dry_run(monkeypatch, capsys):
+    seen = {}
+    monkeypatch.setattr(ollama, "read_dropin", lambda: 'Environment="OLLAMA_CONTEXT_LENGTH=16384"\n')
+    monkeypatch.setattr(vscode, "configure_cline",
+                        lambda r, m, ctx, safe_approvals: seen.update(m=m, ctx=ctx, safe=safe_approvals))
+    assert cli.main(["use", "qwen3:4b", "--dry-run"]) == 0
+    assert "ollama pull qwen3:4b" in capsys.readouterr().out
+    assert seen == {"m": "qwen3:4b", "ctx": 16384, "safe": False}
