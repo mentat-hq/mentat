@@ -703,6 +703,7 @@ class Agent:
             {"role": m["role"], "content": m["content"]}
             for m in self.messages[1:]
             if m.get("role") in ("user", "assistant") and m.get("content")
+            and not str(m.get("content", "")).startswith("(Automatic note from mentat")
         ]
 
     def reset(self, clear_saved: bool = True) -> None:
@@ -1216,6 +1217,7 @@ def json_repl(agent: Agent, inp=None) -> int:
             {"role": m["role"], "content": m["content"]}
             for m in agent.messages[1:]
             if m.get("role") in ("user", "assistant") and m.get("content")
+            and not str(m.get("content", "")).startswith("(Automatic note from mentat")
         ]
         if visible:
             ui.emit({"type": "restored", "messages": visible})
