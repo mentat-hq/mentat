@@ -2062,7 +2062,19 @@ class MentatViewProvider {
       log.innerHTML = "";
       clearWelcome();
       for (const m of ev.messages) {
-        if (m.role === "user") {
+        if (m.role === "user" && /^Summary of earlier work:/i.test(String(m.content || ""))) {
+          const det = document.createElement("details");
+          det.className = "work";
+          const sum = document.createElement("summary");
+          sum.textContent = "Earlier conversation compacted";
+          const body = document.createElement("div");
+          body.className = "work-body";
+          body.innerHTML = renderMarkdown(String(m.content).replace(/^Summary of earlier work:\\s*/i, ""), false);
+          det.append(sum, body);
+          log.appendChild(det);
+        } else if (m.role === "assistant" && String(m.content || "").trim() === "Understood. Ready to continue.") {
+          continue;
+        } else if (m.role === "user") {
           addMsg("user", m.content);
         } else if (m.role === "assistant") {
           const el = addMsg("assistant", "");
