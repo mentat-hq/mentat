@@ -341,47 +341,49 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         ctx = dropin.split("OLLAMA_CONTEXT_LENGTH=")[1].split('"')[0]
         ok(f"context window set to {ctx}")
     else:
-        warn("mentat's Ollama settings not found (context may be too small for Cline)")
+        warn("mentat's Ollama settings not found (context may be too small)")
 
-    model = vscode.cline_model()
     models = ollama.local_models()
-    if model:
-        ok(f"Cline set to Ollama model {model}")
-        if model in models:
-            ok(f"{model} downloaded")
-            if args.speed:
-                res = ollama.warm_check(model)
-                (ok if res["gpu_percent"] == 100 else warn)(
-                    f"{res['tokens_per_sec']} tokens/sec, {res['gpu_percent']}% on GPU")
-                good, detail = ollama.tool_check(model)
-                (ok if good else bad)(f"tool calling: {detail}")
-                problems += 0 if good else 1
-        else:
-            bad(f"{model} not downloaded (run: ollama pull {model})")
-            problems += 1
+    model = vscode.cline_model() or (models[0] if models else None)
+    if model and model in models:
+        ok(f"Ollama model {model} ready ({len(models)} installed)")
+        if args.speed:
+            res = ollama.warm_check(model)
+            (ok if res["gpu_percent"] == 100 else warn)(
+                f"{res['tokens_per_sec']} tokens/sec, {res['gpu_percent']}% on GPU")
+            good, detail = ollama.tool_check(model)
+            (ok if good else bad)(f"tool calling: {detail}")
+            problems += 0 if good else 1
+    elif model:
+        bad(f"{model} not downloaded (run: ollama pull {model})")
+        problems += 1
     else:
-        bad("Cline is not pointed at Ollama (run: mentat setup)")
+        bad("no Ollama models downloaded (run: mentat setup)")
         problems += 1
 
-    issues = vscode.cline_problems()
-    if issues and args.fix:
-        if wait_for_vscode_closed(Runner(), m.os, args) and model:
-            dropin_ctx = int(ctx) if dropin and "OLLAMA_CONTEXT_LENGTH" in dropin else None
-            vscode.configure_cline(Runner(), model, dropin_ctx, safe_approvals=True)
-            issues = vscode.cline_problems()
-            if not issues:
-                ok("Cline privacy and approval settings restored")
-    for issue in issues:
-        bad(f"{issue} (close VS Code, then run: mentat doctor --fix)")
-        problems += 1
-    if not issues and not args.fix:
-        ok("Cline telemetry off, asks before edits and commands")
-
-    code = vscode.find_code()
+    code = vscode.find_code(m.os)
     if code:
-        has = vscode.CLINE in vscode.extensions(code)
-        (ok if has else bad)("Cline extension " + ("installed" if has else "missing"))
-        problems += 0 if has else 1
+        exts = vscode.extensions(code)
+        has_mentat = vscode.MENTAT_EXT in exts
+        if not has_mentat and args.fix and vscode.bundled_vsix().is_file():
+            vscode.install_extension(Runner(), code, str(vscode.bundled_vsix()))
+            has_mentat = vscode.MENTAT_EXT in vscode.extensions(code)
+        (ok if has_mentat else bad)(
+            "mentat VS Code extension " + ("installed" if has_mentat else "missing (run: mentat update --ext-only)")
+        )
+        problems += 0 if has_mentat else 1
+        if vscode.CLINE in exts:
+            issues = vscode.cline_problems()
+            if issues and args.fix and model:
+                if wait_for_vscode_closed(Runner(), m.os, args):
+                    dropin_ctx = int(ctx) if dropin and "OLLAMA_CONTEXT_LENGTH" in dropin else None
+                    vscode.configure_cline(Runner(), model, dropin_ctx, safe_approvals=True)
+                    issues = vscode.cline_problems()
+                    if not issues:
+                        ok("Cline privacy and approval settings restored")
+            for issue in issues:
+                bad(f"{issue} (close VS Code, then run: mentat doctor --fix)")
+                problems += 1
     else:
         warn("VS Code command 'code' not found")
 
