@@ -600,3 +600,12 @@ def test_stats_for_nerds_json_repl(tmp_path):
     assert st["files_edited"] == 0
     assert isinstance(st["tok_s_history"], list)
     assert "historic" in st
+
+
+def test_set_mode_ask_edit_auto(tmp_path):
+    buf = io.StringIO()
+    ui = agent.JsonUI(out=buf)
+    a = agent.Agent(tmp_path, "gpt-oss:20b", ui=ui, enable_mcp=False)
+    agent.json_repl(a, inp=io.StringIO('{"type":"set_mode","mode":"ask"}\n{"type":"set_mode","mode":"auto"}\n{"type":"quit"}\n'))
+    assert a.plan is False
+    assert ui.auto_edit is True

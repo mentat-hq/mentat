@@ -500,6 +500,8 @@ class MentatViewProvider {
       this._send({ type: "answer", id: msg.id, text: String(msg.text || "") });
     } else if (msg.type === "set_plan") {
       this._send({ type: "set_plan", plan: Boolean(msg.plan) });
+    } else if (msg.type === "set_mode") {
+      this._send({ type: "set_mode", mode: String(msg.mode || "edit") });
     } else if (msg.type === "undo") {
       this._send({ type: "undo" });
     } else if (msg.type === "clear" || msg.type === "compact" || msg.type === "rollback" || msg.type === "stats") {
@@ -788,6 +790,10 @@ class MentatViewProvider {
     border-color: rgba(215, 160, 60, 0.48);
     background: color-mix(in srgb, var(--vscode-input-background, var(--vscode-editor-background)) 92%, #d7a03c 8%);
   }
+  .composer-card.auto-mode {
+    border-color: rgba(78, 201, 176, 0.48);
+    background: color-mix(in srgb, var(--vscode-input-background, var(--vscode-editor-background)) 94%, #4ec9b0 6%);
+  }
   .mode-strip {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
     margin-bottom: 5px; padding: 0 2px;
@@ -842,9 +848,10 @@ class MentatViewProvider {
       <button id="queueCancelBtn" title="Cancel queued prompt">&times;</button>
     </div>
     <div class="mode-strip">
-      <div class="mode-seg" title="Switch Act / Plan mode (Shift+Tab)">
-        <button id="actModeBtn" class="active">Act</button>
-        <button id="planModeBtn">Plan</button>
+      <div class="mode-seg" title="Switch Ask / Edit / Auto mode (Shift+Tab)">
+        <button id="askModeBtn" title="Read-only: explain &amp; plan without editing files">Ask</button>
+        <button id="editModeBtn" class="active" title="Safe default: asks before editing files or running commands">Edit</button>
+        <button id="autoModeBtn" title="Auto-applies file edits &amp; safe tests; still asks before shell commands">Auto</button>
       </div>
       <span class="ctx-usage" id="ctxUsage" title="Context window usage"></span>
     </div>
@@ -872,8 +879,10 @@ class MentatViewProvider {
   const log = document.getElementById("log");
   const input = document.getElementById("input");
   const composerCard = document.getElementById("composerCard");
-  const actModeBtn = document.getElementById("actModeBtn");
-  const planModeBtn = document.getElementById("planModeBtn");
+  const askModeBtn = document.getElementById("askModeBtn");
+  const editModeBtn = document.getElementById("editModeBtn");
+  const autoModeBtn = document.getElementById("autoModeBtn");
+  let curMode = "edit";
   const queueBar = document.getElementById("queueBar");
   const queueText = document.getElementById("queueText");
   let queuedTask = null;
@@ -1266,8 +1275,9 @@ class MentatViewProvider {
   input.addEventListener("keydown", (e) => {
     if (e.key === "Tab" && e.shiftKey) {
       e.preventDefault();
-      isPlan = !isPlan; updatePlanBtn();
-      vscode.postMessage({ type: "set_plan", plan: isPlan });
+      const order = ["ask", "edit", "auto"];
+      const next = order[(order.indexOf(curMode) + 1) % order.length];
+      setMode(next);
       return;
     }
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
@@ -1284,16 +1294,15 @@ class MentatViewProvider {
       syncSendState();
     }
   });
-  actModeBtn.onclick = () => {
-    if (!isPlan) return;
-    isPlan = false; updatePlanBtn();
-    vscode.postMessage({ type: "set_plan", plan: false });
-  };
-  planModeBtn.onclick = () => {
-    if (isPlan) return;
-    isPlan = true; updatePlanBtn();
-    vscode.postMessage({ type: "set_plan", plan: true });
-  };
+  function setMode(m) {
+    curMode = m;
+    isPlan = (m === "ask");
+    updatePlanBtn();
+    vscode.postMessage({ type: "set_mode", mode: m });
+  }
+  askModeBtn.onclick = () => setMode("ask");
+  editModeBtn.onclick = () => setMode("edit");
+  autoModeBtn.onclick = () => setMode("auto");
   stopBtn.onclick = () => {
     queuedTask = null; renderQueue();
     setBusy(false);
@@ -1302,9 +1311,11 @@ class MentatViewProvider {
   };
 
   function updatePlanBtn() {
-    actModeBtn.className = isPlan ? "" : "active";
-    planModeBtn.className = isPlan ? "active plan" : "";
-    composerCard.classList.toggle("plan-mode", isPlan);
+    askModeBtn.className = curMode === "ask" ? "active plan" : "";
+    editModeBtn.className = curMode === "edit" ? "active" : "";
+    autoModeBtn.className = curMode === "auto" ? "active" : "";
+    composerCard.classList.toggle("plan-mode", curMode === "ask");
+    composerCard.classList.toggle("auto-mode", curMode === "auto");
   }
 
   window.addEventListener("message", ({ data: ev }) => {

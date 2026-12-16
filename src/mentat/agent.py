@@ -1012,6 +1012,11 @@ def json_repl(agent: Agent, inp=None) -> int:
         if kind == "set_plan":
             agent.set_plan(bool(msg.get("plan")))
             ui.emit({"type": "mode", "plan": agent.plan})
+        elif kind == "set_mode":
+            m = str(msg.get("mode") or "edit").strip().lower()
+            agent.set_plan(m == "ask")
+            agent.ws.ui.auto_edit = (m == "auto")
+            ui.emit({"type": "mode", "plan": agent.plan, "mode": m})
         elif kind == "set_profile":
             prof = str(msg.get("profile") or "coder").strip().lower()
             if agent.set_profile(prof):
