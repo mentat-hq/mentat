@@ -32,7 +32,34 @@ def has_systemd() -> bool:
     return out.stdout.strip() not in ("", "offline")
 
 
+PACKAGE_INSTALL = {
+    "apt-get": ["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "-q"],
+    "dnf": ["dnf", "install", "-y"],
+    "pacman": ["pacman", "-S", "--noconfirm"],
+    "zypper": ["zypper", "--non-interactive", "install"],
+}
+
+
+def missing_prereqs() -> list[str]:
+    """Ollama's installer needs curl, and zstd to unpack its .tar.zst download."""
+    return [tool for tool in ("curl", "zstd") if not shutil.which(tool)]
+
+
+def install_prereqs(r: Runner) -> None:
+    missing = missing_prereqs()
+    if not missing:
+        return
+    for manager, cmd in PACKAGE_INSTALL.items():
+        if shutil.which(manager):
+            if manager == "apt-get":
+                r.run([*sudo_prefix(), "apt-get", "update", "-q"], check=False)
+            r.run([*sudo_prefix(), *cmd, *missing])
+            return
+    raise RuntimeError(f"install {' and '.join(missing)} with your package manager, then run setup again")
+
+
 def install(r: Runner) -> None:
+    install_prereqs(r)
     with tempfile.TemporaryDirectory() as tmp:
         script = Path(tmp) / "ollama-install.sh"
         r.run(["curl", "-fsSL", INSTALL_URL, "-o", str(script)])

@@ -293,3 +293,38 @@ def test_use_command_dry_run(monkeypatch, capsys):
     assert cli.main(["use", "qwen3:4b", "--dry-run"]) == 0
     assert "ollama pull qwen3:4b" in capsys.readouterr().out
     assert seen == {"m": "qwen3:4b", "ctx": 16384, "safe": False}
+
+
+# ---------- Ollama installer prerequisites ----------
+
+def _which(present):
+    return lambda name: f"/usr/bin/{name}" if name in present else None
+
+
+def test_prereqs_installs_zstd_with_apt(monkeypatch):
+    monkeypatch.setattr(ollama.shutil, "which", _which({"curl", "apt-get"}))
+    calls = []
+    r = Runner()
+    monkeypatch.setattr(r, "run", lambda cmd, **kw: calls.append(cmd))
+    ollama.install_prereqs(r)
+    assert calls[0][-2:] == ["update", "-q"]
+    assert calls[1][-1] == "zstd" and "apt-get" in calls[1]
+
+
+def test_prereqs_nothing_missing(monkeypatch):
+    monkeypatch.setattr(ollama.shutil, "which", _which({"curl", "zstd", "apt-get"}))
+    r = Runner()
+    monkeypatch.setattr(r, "run", lambda cmd, **kw: pytest.fail("should not run"))
+    ollama.install_prereqs(r)
+
+
+def test_prereqs_dnf_and_unknown(monkeypatch):
+    monkeypatch.setattr(ollama.shutil, "which", _which({"dnf"}))
+    calls = []
+    r = Runner()
+    monkeypatch.setattr(r, "run", lambda cmd, **kw: calls.append(cmd))
+    ollama.install_prereqs(r)
+    assert calls == [[*ollama.sudo_prefix(), "dnf", "install", "-y", "curl", "zstd"]]
+    monkeypatch.setattr(ollama.shutil, "which", _which(set()))
+    with pytest.raises(RuntimeError, match="zstd"):
+        ollama.install_prereqs(r)
