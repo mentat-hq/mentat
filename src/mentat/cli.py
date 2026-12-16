@@ -229,7 +229,7 @@ def install_self(r: Runner) -> None:
     import shutil
     if shutil.which("mentat") or not shutil.which("uv"):
         return
-    r.run(["uv", "tool", "install", "--force", "--quiet", demo.SOURCE], check=False)
+    r.run(["uv", "tool", "install", "--force", "--quiet", "--link-mode=copy", demo.SOURCE], check=False)
     r.run(["uv", "tool", "update-shell"], check=False)  # puts ~/.local/bin on PATH if it isn't
     if shutil.which("mentat") is None:
         print("  The 'mentat' command is installed; open a new terminal to use it.")
@@ -400,7 +400,7 @@ def cmd_update(args: argparse.Namespace) -> int:
         if not shutil.which("uv"):
             bad("uv not found; install uv first")
             return 1
-        r.run(["uv", "tool", "install", "--force", "--no-cache", demo.SOURCE])
+        r.run(["uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy", demo.SOURCE])
         # Re-exec the newly installed mentat binary so it installs the newly bundled .vsix
         if not r.dry_run:
             mentat_bin = shutil.which("mentat") or "mentat"
