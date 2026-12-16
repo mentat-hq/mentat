@@ -320,6 +320,9 @@ def test_extension_js_badge_behavior():
     assert(view.webview.html.includes("addFileBtn"));
     assert(view.webview.html.includes("addSelBtn"));
     assert(view.webview.html.includes("serverBtn"));
+    const m = view.webview.html.match(/<script[^>]*>([\\s\\S]*?)<\\/script>/);
+    assert(m && m[1], "inline webview script present");
+    new Function(m[1]);  // syntax-check inner webview JS
     provider._onAgentEvent({{ type: "done", text: "ok" }});
     assert.deepStrictEqual(view.badge, {{ value: 1, tooltip: "Mentat finished" }});
     view.visible = true; visCb();

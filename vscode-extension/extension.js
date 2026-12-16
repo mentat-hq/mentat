@@ -612,7 +612,7 @@ class MentatViewProvider {
         .replace(/^### (.+)$/gm, "<h3>$1</h3>")
         .replace(/^## (.+)$/gm, "<h2>$1</h2>")
         .replace(/^# (.+)$/gm, "<h1>$1</h1>")
-        .replace(/<\/h([1-3])>\\n+/g, "</h$1>")
+        .replace(/<\\/h([1-3])>\\n+/g, "</h$1>")
         .replace(/\`([^\`]+)\`/g, "<code>$1</code>")
         .replace(/\\*\\*([^\\*]+)\\*\\*/g, "<strong>$1</strong>")
         .replace(/\\*([^\\*\\n]+)\\*/g, "<em>$1</em>");
