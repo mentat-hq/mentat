@@ -373,6 +373,10 @@ class MentatViewProvider {
             vscode.window.showErrorMessage(`mentat update failed: ${detail}`);
             return;
           }
+          if (/already up to date/i.test(stdout || "")) {
+            vscode.window.showInformationMessage("mentat is already up to date.");
+            return;
+          }
           vscode.window.showInformationMessage("mentat updated — reloading VS Code...");
           setTimeout(() => {
             vscode.commands.executeCommand("workbench.action.reloadWindow");

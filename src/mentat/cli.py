@@ -411,11 +411,39 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 # ---------- update ----------
 
+def _installed_commit() -> str | None:
+    try:
+        import importlib.metadata
+        raw = importlib.metadata.distribution("mentat").read_text("direct_url.json")
+        if raw:
+            info = json.loads(raw)
+            return (info.get("vcs_info") or {}).get("commit_id")
+    except Exception:
+        pass
+    return None
+
+
+def _remote_commit() -> str | None:
+    try:
+        out = subprocess.run(
+            ["git", "ls-remote", "https://github.com/reshdesu/mentat.git", "HEAD"],
+            capture_output=True, text=True, timeout=8,
+        ).stdout.strip()
+        return out.split()[0] if out else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
 def cmd_update(args: argparse.Namespace) -> int:
     """Update the mentat CLI from GitHub and reinstall the bundled VS Code extension."""
     import shutil
     r = Runner(dry_run=args.dry_run)
     if not args.ext_only:
+        if not r.dry_run:
+            cur, latest = _installed_commit(), _remote_commit()
+            if cur and latest and cur == latest:
+                ok("mentat is already up to date.")
+                return 0
         if not shutil.which("uv"):
             bad("uv not found; install uv first")
             return 1
