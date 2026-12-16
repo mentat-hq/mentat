@@ -62,3 +62,9 @@ gemma4:12b 30/30 72 tok/s, Vision (default, medium tier) · gpt-oss:20b 30/30 ·
 ## Recent
 - 2431cb9 (Claude): queued-prompt bar redesigned (muted dashed card, multiple queued prompts in order,
   edit/remove on hover). Fixed: a second queued prompt used to replace the first.
+- (Claude): Dune palette CSS vars in the webview: `--m-spice` / `--m-sand` / `--m-ember` on `body`, darker
+  overrides on `body.vscode-light`. Use these for new accent colors instead of hardcoding. Active turn-rail
+  dot is spice; welcome screen shows a spaced MENTAT wordmark (sand-to-spice gradient). The VS Code view
+  title ("mentat" on the tab) can't be colored by an extension. Preview script for dark+light renders:
+  `node ~/.cache/mentat-qtest/dune.mjs vscode-extension/extension.js <outdir>`. Still hardcoded teal
+  #4ec9b0 elsewhere (local dot, checkmarks, diff/stat colors, ctx ring) and no light variants for those.
