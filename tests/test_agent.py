@@ -302,7 +302,7 @@ def test_vscode_privacy_settings_disable_updates():
     assert vscode.PRIVACY_SETTINGS["update.mode"] == "none"
     assert vscode.PRIVACY_SETTINGS["extensions.autoCheckUpdates"] is False
     assert vscode.PRIVACY_SETTINGS["extensions.autoUpdate"] is False
-    assert vscode.PRIVACY_SETTINGS["workbench.secondarySideBar.defaultVisibility"] == "hidden"
+    assert "workbench.secondarySideBar.defaultVisibility" not in vscode.PRIVACY_SETTINGS
 
 
 def test_extension_js_badge_behavior():
