@@ -724,6 +724,10 @@ class MentatViewProvider {
   .model-menu .m-row { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
   .model-menu .m-ico { width: 13px; height: 13px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
   .model-menu .m-tag { font-size: 9.5px; opacity: 0.65; border: 1px solid var(--vscode-panel-border); border-radius: 999px; padding: 0 5px; }
+  .stats-grid { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 11px; line-height: 1.45; }
+  .stats-k { opacity: 0.65; white-space: nowrap; }
+  .stats-v { font-family: var(--vscode-editor-font-family); word-break: break-word; }
+  .stats-sec { grid-column: 1 / -1; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.55; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -1282,23 +1286,25 @@ class MentatViewProvider {
       const s = ev.stats;
       const h = s.historic || {};
       const ctxK = (s.prompt_tokens / 1000).toFixed(1) + "k / " + Math.round(s.context / 1000) + "k (" + s.context_pct + "%)";
-      const lines = [
-        "Session",
-        "  model:     " + s.model + " (" + s.profile + " · " + s.mode + ")",
-        "  speed:     " + (s.last_tok_s ? s.last_tok_s + " tok/s" : "—") + (s.last_prefill_s ? " · prefill " + s.last_prefill_s + "s" : ""),
-        "  context:   " + ctxK,
-        "  activity:  " + s.turns + " turns · " + s.tool_calls + " tools · " + s.files_edited + " edits · " + s.total_eval_tokens + " out tok",
-        "  gpu:       " + (s.gpu || "idle"),
-        "  mcp:       " + (s.mcp_servers && s.mcp_servers.length ? s.mcp_servers.join(", ") : "none"),
-        "",
-        "All-Time (local)",
-        "  turns:     " + (h.turns || 0) + " · tools: " + (h.tool_calls || 0) + " · out tok: " + (h.total_eval_tokens || 0),
-        "  peak:      " + (h.peak_tok_s ? h.peak_tok_s + " tok/s" : "—"),
-      ];
+      const row = (k, v) => '<span class="stats-k">' + escHtml(k) + '</span><span class="stats-v">' + escHtml(String(v)) + '</span>';
+      const html = [
+        '<div class="stats-sec">Session</div>',
+        row("Model", s.model + " (" + s.profile + " · " + s.mode + ")"),
+        row("Speed", (s.last_tok_s ? s.last_tok_s + " tok/s" : "—") + (s.last_prefill_s ? " · prefill " + s.last_prefill_s + "s" : "")),
+        row("Context", ctxK),
+        row("Activity", s.turns + " turns · " + s.tool_calls + " tools · " + s.files_edited + " edits"),
+        row("Output", s.total_eval_tokens + " tok"),
+        row("GPU", s.gpu || "idle"),
+        row("MCP", s.mcp_servers && s.mcp_servers.length ? s.mcp_servers.join(", ") : "none"),
+        '<div class="stats-sec">All-Time (local)</div>',
+        row("Totals", (h.turns || 0) + " turns · " + (h.tool_calls || 0) + " tools"),
+        row("Output", (h.total_eval_tokens || 0) + " tok"),
+        row("Peak", h.peak_tok_s ? h.peak_tok_s + " tok/s" : "—"),
+      ].join("");
       clearWelcome();
       const card = document.createElement("div");
       card.className = "card";
-      card.innerHTML = '<div class="card-head"><strong>Stats for Nerds</strong></div><pre>' + escHtml(lines.join("\\n")) + '</pre>';
+      card.innerHTML = '<div class="card-head"><strong>Stats for Nerds</strong></div><div class="stats-grid">' + html + '</div>';
       log.appendChild(card);
       scroll();
     } else if (ev.type === "error") {
