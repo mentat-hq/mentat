@@ -407,7 +407,8 @@ def cmd_update(args: argparse.Namespace) -> int:
         if not r.dry_run:
             mentat_bin = shutil.which("mentat") or "mentat"
             return subprocess.run([mentat_bin, "update", "--ext-only"]).returncode
-    code = vscode.find_code(detect().os)
+    os_name = detect().os
+    code = vscode.find_code(os_name)
     vsix = vscode.bundled_vsix()
     if not vsix.is_file():
         bad(f"bundled extension not found at {vsix}")
@@ -416,6 +417,9 @@ def cmd_update(args: argparse.Namespace) -> int:
         warn("VS Code not found; updated CLI only")
         return 0
     vscode.install_extension(r, code, str(vsix))
+    settings = vscode.user_settings_path(os_name)
+    if settings:
+        vscode.merge_json_file(settings, vscode.PRIVACY_SETTINGS, r)
     ok("Mentat updated (CLI + VS Code extension). Reload VS Code: Ctrl+Shift+P > Developer: Reload Window.")
     return 0
 
