@@ -38,13 +38,13 @@ Setup also installs the `mentat` command (with `uv tool install`), so afterwards
 
 ## What setup does
 
-1. Installs Ollama (asks for sudo) and sets it to listen on localhost only, with a context window
-   large enough for Cline.
-2. Picks a model that fits your GPU and downloads it.
+1. Installs Ollama (asks for sudo) and sets it to listen on localhost only, with a 32k context window.
+2. Picks the best Vision-capable model that fits your GPU (`gemma4:12b` on 12–20 GB GPUs) and downloads it.
 3. Installs VS Code if needed (Linux), checks it's new enough, and installs Mentat's bundled local-only
    VS Code extension from disk (zero network calls; pass `--with-cline` if you also want Cline).
 4. Privacy and safety defaults: VS Code telemetry, experiments, update checks, and extension auto-updates
-   off, Copilot chat hidden, and Mentat asks before editing files or running non-test commands.
+   off, optional Copilot disable (`[Y/n]`, or `--keep-copilot`), and `mentat` starts in safe **Edit** mode
+   (asks before editing files or running non-test commands).
 5. Loads the model once and reports speed and how much of it fits on the GPU.
 
 Setup also writes a small demo project with bugs to `~/mentat-demo`.
@@ -57,9 +57,21 @@ mentat demo
 
 (or `uvx --from git+https://github.com/reshdesu/mentat mentat demo` if you ran setup with uvx)
 
-This opens the demo in VS Code. Click **Trust** if it says Restricted Mode, click the Cline icon,
-and follow `TRY.md`: ask Cline to run the tests and fix the bugs. It asks before each command and
-edit. `mentat demo --reset` puts the files back to the start.
+This opens the demo in VS Code. Click **Trust** if it says Restricted Mode, click the **mentat** icon
+(or right-click it → **Move to Secondary Side Bar** to dock it on the right), and follow `TRY.md`:
+ask `mentat` to run the tests and fix the bugs. `mentat demo --reset` puts the files back to the start.
+
+## VS Code Extension Highlights
+
+- **100% local-only** — Zero runtime dependencies, zero telemetry, zero outbound network calls.
+- **Vision-first** — Paste screenshots directly (`Ctrl+V`) or attach images; powered by `gemma4:12b` (30/30 on our coding benchmark, 72.5 tok/s) and `qwen3.5:9b` (29/30).
+- **Three clear modes (`Shift+Tab`, remembered per workspace):**
+  - **Ask** — Read-only analysis, code review, and planning.
+  - **Edit** — Safe default: asks before editing files or running commands.
+  - **Auto** — Auto-applies workspace file edits & safe test/lint commands; still asks before arbitrary shell commands.
+- **Safety & workflow** — Side-by-side diff previews, 1-click **Undo**, per-turn **Rollback**, **Chat History**, **Prompt queuing**, **Git diff** context attach, `.mentat/rules.md` / `AGENTS.md` auto-load, and local stdio **MCP** discovery.
+- **Stats for Nerds** — Circular context ring gauge, live `tok/s` sparkline, GPU/VRAM status, and all-time local history.
+- **1-click updates** — Type `/update` (or **mentat menu → Update mentat**) to update and auto-reload VS Code.
 
 ## Stopping the model server
 
@@ -67,7 +79,7 @@ Ollama runs as a background service and starts with the computer. When idle it u
 and it unloads the model from the GPU after 5 minutes without requests.
 
 ```bash
-ollama stop gpt-oss:20b            # free the GPU now
+ollama stop gemma4:12b             # free the GPU now (or click Unload GPU in the model popover)
 sudo systemctl stop ollama         # stop the server until next boot
 sudo systemctl disable ollama      # don't start it at boot (enable to undo)
 ```
@@ -76,14 +88,13 @@ On WSL, `wsl --shutdown` from Windows stops everything.
 
 ## Model tiers
 
-| Tier | Model | Download | GPU memory |
-|---|---|---|---|
-| small | qwen3:8b | 5.2 GB | 6-12 GB, or CPU only (slow) |
-| medium | gpt-oss:20b | 13 GB | 14 GB+ |
-| large | qwen3-coder:30b | 19 GB | 22 GB+ |
+| Tier | Model | Download | GPU memory | Benchmark (30 runs) |
+|---|---|---|---|---|
+| small | `qwen3.5:9b` (Vision) | 6.6 GB | 8–12 GB (or `qwen3.5:4b` on 6 GB) | 29/30 (96.7%, 42 tok/s) |
+| medium | `gemma4:12b` (Vision) | 9.6 GB | 12–20 GB *(default)* | 30/30 (100%, 72.5 tok/s) |
+| large | `qwen3-coder:30b` | 19 GB | 22 GB+ | — |
 
-`auto` (the default) picks the largest that fits. `--vision` picks a model that can also read
-images (qwen3-vl). `mentat models` shows what fits your machine and what's downloaded.
+`auto` (the default) picks the largest tier that fits your GPU. `mentat models` shows what fits your machine and what's downloaded. You can also download, switch, or remove models directly from the **Model · Local** popover in VS Code.
 
 ## Commands
 
@@ -133,12 +144,12 @@ It should print JSON starting with `{"schemaVersion":2`.
 
 ## Status
 
-Tested end to end on Linux (Ubuntu, RTX 4060 Ti 16 GB). The Windows/WSL path has unit tests only
-and hasn't been run on real Windows yet.
+Tested end-to-end on Linux (Ubuntu, RTX 4060 Ti 16 GB) and Windows 11 + WSL2 (RTX A4000 16 GB).
+105 automated tests (`uv run --group dev pytest -q`).
 
 ## Offline / air-gapped install
 
-Build a self-contained ~72 KB bundle (`dist/mentat-offline.tar.gz`) containing the zero-dependency wheel,
+Build a self-contained ~96 KB bundle (`dist/mentat-offline.tar.gz`) containing the zero-dependency wheel,
 `mentat-agent.vsix`, `install.sh` (Linux/WSL), and `install.ps1` (Windows):
 
 ```bash
