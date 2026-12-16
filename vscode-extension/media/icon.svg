@@ -1,8 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-  <!-- Mentat geometric sigil: diamond frame, inner triangle/eye, focus point -->
-  <polygon points="12,2 21,12 12,22 3,12"/>
-  <path d="M5.5,12 Q12,6.5 18.5,12 Q12,17.5 5.5,12 Z"/>
-  <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>
-  <line x1="12" y1="2" x2="12" y2="6.5"/>
-  <line x1="12" y1="17.5" x2="12" y2="22"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt" stroke-linejoin="round">
+  <g transform="rotate(-45 12 12)">
+    <path d="M21.5 8.5 H8.5 Q6 8.5 6 11 V13 Q6 15.5 8.5 15.5 H15.5 Q18 15.5 18 13 V11 Q18 8.5 15.5 8.5"/>
+    <path d="M2.5 15.5 H15.5"/>
+  </g>
 </svg>
