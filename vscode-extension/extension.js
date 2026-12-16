@@ -725,8 +725,8 @@ class MentatViewProvider {
 <style>
   * { box-sizing: border-box; }
   /* Dune palette: spice (melange orange) and sand. Darker variants keep contrast on light themes. */
-  body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #c8642a; }
-  body.vscode-light { --m-spice: #b4561c; --m-sand: #8c6a2e; --m-ember: #9a4316; }
+  body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #c8642a; --m-teal: #4ec9b0; }
+  body.vscode-light { --m-spice: #b4561c; --m-sand: #8c6a2e; --m-ember: #9a4316; --m-teal: #0f7b6c; }
   html, body { overflow-x: hidden; }
   body {
     margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column;
@@ -758,7 +758,7 @@ class MentatViewProvider {
   .local-pill span.model-name {
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .local-dot { width: 6px; height: 6px; border-radius: 50%; background: #4ec9b0; flex-shrink: 0; }
+  .local-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--m-teal); flex-shrink: 0; }
   .local-pill .chev { width: 10px; height: 10px; opacity: 0.6; flex-shrink: 0; margin-left: 1px; }
   button {
     background: transparent; color: var(--vscode-foreground); opacity: 0.82;
@@ -820,7 +820,7 @@ class MentatViewProvider {
     /* Minimap track: turns are short segments on one continuous line (no standalone glyphs that read as
        list bullets). Fixed 10x9 hit area; only padding changes between states, so nothing shifts. */
     position: relative; width: 10px; height: 9px; border-radius: 1px; border: none; padding: 2px 4px;
-    background-color: var(--m-sand); background-clip: content-box; opacity: 0.5; cursor: pointer;
+    background-color: var(--m-sand); background-clip: content-box; opacity: 0.28; cursor: pointer;
     transition: opacity 0.15s, padding 0.15s, background 0.15s;
   }
   .turn-dot:hover { opacity: 0.95; background-color: var(--m-sand); background-clip: content-box; }
@@ -914,7 +914,7 @@ class MentatViewProvider {
   .work-icon {
     width: 13px; height: 13px; flex-shrink: 0; display: inline-block;
   }
-  .work-icon.active { animation: mentat-pulse 1.4s ease-in-out infinite; color: #4ec9b0; }
+  .work-icon.active { animation: mentat-pulse 1.4s ease-in-out infinite; color: var(--m-teal); }
   details.work {
     font-size: 11.5px; color: var(--vscode-descriptionForeground); margin-bottom: 6px;
   }
@@ -943,7 +943,7 @@ class MentatViewProvider {
     margin: 0; padding: 7px 9px; overflow-x: auto; font-size: 11.5px;
     font-family: var(--vscode-editor-font-family); white-space: pre;
   }
-  .diff-add { color: var(--vscode-gitDecoration-addedResourceForeground, #4ec9b0); background: rgba(78, 201, 176, 0.1); display: block; }
+  .diff-add { color: var(--vscode-gitDecoration-addedResourceForeground, var(--m-teal)); background: rgba(78, 201, 176, 0.1); display: block; }
   .diff-del { color: var(--vscode-gitDecoration-deletedResourceForeground, #f48771); background: rgba(244, 135, 113, 0.1); display: block; }
   .diff-hunk { color: var(--vscode-textLink-foreground, #569cd6); opacity: 0.85; display: block; }
   .card {
@@ -952,7 +952,7 @@ class MentatViewProvider {
   }
   .card-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
   .card-head .stats { font-size: 11px; font-family: var(--vscode-editor-font-family); margin-left: auto; }
-  .stat-add { color: #4ec9b0; }
+  .stat-add { color: var(--m-teal); }
   .stat-del { color: #f48771; }
   .card pre.wrap { white-space: pre-wrap; word-break: break-word; }
   .cmd-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--m-sand); margin: 0 0 4px; }
@@ -1043,7 +1043,7 @@ class MentatViewProvider {
   .ctx-usage:hover { opacity: 1; background: rgba(127,127,127,0.14); }
   .ctx-ring { width: 14px; height: 14px; transform: rotate(-90deg); display: block; }
   .ctx-ring .bg { fill: none; stroke: rgba(127,127,127,0.25); stroke-width: 2.6; }
-  .ctx-ring .fg { fill: none; stroke: #4ec9b0; stroke-width: 2.6; stroke-linecap: round; transition: stroke-dashoffset 0.25s, stroke 0.25s; }
+  .ctx-ring .fg { fill: none; stroke: var(--m-teal); stroke-width: 2.6; stroke-linecap: round; transition: stroke-dashoffset 0.25s, stroke 0.25s; }
   .ctx-usage.warn { color: #e8b85a; opacity: 0.95; }
   .ctx-usage.warn .ctx-ring .fg { stroke: #e8b85a; }
   .ctx-usage.crit { color: #f48771; opacity: 1; }
@@ -1108,7 +1108,7 @@ class MentatViewProvider {
   .model-menu .m-tag { flex-shrink: 0; font-size: 9.5px; opacity: 0.65; border: 1px solid var(--vscode-panel-border); border-radius: 999px; padding: 0 5px; }
   .model-menu .m-tag.new { color: #60a5fa; border-color: rgba(96,165,250,0.45); opacity: 0.95; }
   .model-menu .m-dl { opacity: 0.55; font-size: 11px; }
-  .model-menu button:hover .m-dl { opacity: 1; color: #4ec9b0; }
+  .model-menu button:hover .m-dl { opacity: 1; color: var(--m-teal); }
   .model-menu .m-rm { opacity: 0; display: inline-flex; align-items: center; padding: 2px; border-radius: 4px; color: #f48771; transition: opacity 0.12s; }
   .model-menu button:hover .m-rm { opacity: 0.65; }
   .model-menu .m-rm:hover { opacity: 1 !important; background: rgba(244, 135, 113, 0.16); }
@@ -1118,7 +1118,7 @@ class MentatViewProvider {
   .stats-sec { grid-column: 1 / -1; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.55; margin-top: 4px; }
   .stat-bar-wrap { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 3px; margin: 2px 0; }
   .stat-bar-track { height: 5px; border-radius: 999px; background: rgba(127,127,127,0.18); overflow: hidden; }
-  .stat-bar-fill { height: 100%; border-radius: 999px; background: #4ec9b0; transition: width 0.25s; }
+  .stat-bar-fill { height: 100%; border-radius: 999px; background: var(--m-teal); transition: width 0.25s; }
   .stat-bar-fill.warn { background: #e8b85a; }
   .stat-bar-fill.crit { background: #f48771; }
   .spark-svg { width: 100%; height: 26px; display: block; margin-top: 2px; }
@@ -1160,7 +1160,7 @@ class MentatViewProvider {
     display: flex; align-items: center; gap: 6px; font-size: 10.5px; opacity: 0.55;
     padding: 2px 0 4px;
   }
-  .done-foot::before { content: "✓"; color: #4ec9b0; font-weight: 700; }
+  .done-foot::before { content: "✓"; color: var(--m-teal); font-weight: 700; }
   .card.ask-card { border-left: 2px solid #d9b36c; }
   .ask-q { font-size: 12px; line-height: 1.45; }
   .ask-input {
@@ -1169,7 +1169,7 @@ class MentatViewProvider {
     border: 1px solid var(--vscode-panel-border); border-radius: 6px;
     padding: 5px 8px; font-family: inherit; font-size: 12px; outline: none;
   }
-  .ask-input:focus { border-color: var(--vscode-focusBorder, #4ec9b0); }
+  .ask-input:focus { border-color: var(--vscode-focusBorder, var(--m-teal)); }
   .queue-bar { display: none; flex-direction: column; gap: 4px; margin-bottom: 6px; }
   .queue-bar.has { display: flex; }
   .queue-head {
@@ -1473,7 +1473,7 @@ class MentatViewProvider {
       return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z" stroke="#a78bfa" stroke-width="2" fill="rgba(167,139,250,0.18)"/><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z" fill="#c4b5fd"/></svg>';
     }
     if (low.includes("gpt")) {
-      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none" stroke="#4ec9b0" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2" opacity="0.85"/><circle cx="12" cy="12" r="2.6" fill="var(--vscode-editor-background)"/></svg>';
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none" stroke="var(--m-teal)" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2" opacity="0.85"/><circle cx="12" cy="12" r="2.6" fill="var(--vscode-editor-background)"/></svg>';
     }
     return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="#9ca3af"/></svg>';
   }
@@ -1618,7 +1618,7 @@ class MentatViewProvider {
   }
 
   const COPY_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"/></svg>';
-  const CHECK_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="#4ec9b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
+  const CHECK_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="var(--m-teal)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
 
   function renderMarkdown(md, streaming) {
     let text = md.replace(/^\\n+/, "");
@@ -2125,7 +2125,7 @@ class MentatViewProvider {
           return x.toFixed(1) + "," + y.toFixed(1);
         }).join(" ");
         sparkHtml = '<div class="stat-bar-wrap"><svg class="spark-svg" viewBox="0 0 100 26" preserveAspectRatio="none">'
-          + '<polyline fill="none" stroke="#4ec9b0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="' + coords + '"/>'
+          + '<polyline fill="none" stroke="var(--m-teal)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="' + coords + '"/>'
           + '</svg></div>';
       }
       let modelsHtml = "";
@@ -2222,7 +2222,7 @@ class MentatViewProvider {
       show.onclick = () => vscode.postMessage({ type: "show_diff", id: ev.id });
       const resolve = (approved) => {
         actions.innerHTML = approved
-          ? '<span style="font-size:11px;color:#4ec9b0;">&#10003; Accepted</span>'
+          ? '<span style="font-size:11px;color:var(--m-teal);">&#10003; Accepted</span>'
           : '<span style="font-size:11px;color:#f48771;">&#10005; Rejected</span>';
         vscode.postMessage({ type: "approval", id: ev.id, approved });
       };
@@ -2318,7 +2318,7 @@ class MentatViewProvider {
       btn.className = "primary"; btn.textContent = "Reply";
       const submit = () => {
         const val = ans.value.trim();
-        row.innerHTML = '<span style="font-size:11px;color:#4ec9b0;">&#10003; Replied: ' + escHtml(val || "(empty)") + '</span>';
+        row.innerHTML = '<span style="font-size:11px;color:var(--m-teal);">&#10003; Replied: ' + escHtml(val || "(empty)") + '</span>';
         vscode.postMessage({ type: "answer", id: ev.id, text: val });
       };
       btn.onclick = submit;

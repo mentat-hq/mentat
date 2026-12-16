@@ -1,4 +1,4 @@
-# mentat: handoff notes (updated 2026-12-16, extension 0.1.117)
+# mentat: handoff notes (updated 2026-12-16, extension 0.1.125)
 
 Shared source of truth for every agent working on this repo (Claude and Antigravity both do).
 Read this first, then README.md and AGENTS.md. Update this file when something here changes.
