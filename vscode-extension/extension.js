@@ -962,14 +962,33 @@ class MentatViewProvider {
     padding: 5px 8px; font-family: inherit; font-size: 12px; outline: none;
   }
   .ask-input:focus { border-color: var(--vscode-focusBorder, #4ec9b0); }
-  .queue-bar {
-    display: none; align-items: center; justify-content: space-between; gap: 6px;
-    margin-bottom: 5px; padding: 4px 9px; border-radius: 8px; font-size: 11px;
-    background: rgba(78, 201, 176, 0.1); border: 1px solid rgba(78, 201, 176, 0.3);
-  }
+  .queue-bar { display: none; flex-direction: column; gap: 4px; margin-bottom: 6px; }
   .queue-bar.has { display: flex; }
-  .queue-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.9; }
-  .queue-bar button { padding: 0 4px; font-size: 12px; opacity: 0.7; }
+  .queue-head {
+    display: flex; align-items: center; gap: 5px; padding: 0 4px;
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.5;
+  }
+  .queue-head svg { width: 11px; height: 11px; flex-shrink: 0; }
+  .queue-item {
+    display: flex; align-items: flex-start; gap: 6px;
+    padding: 6px 6px 6px 10px; border-radius: 10px;
+    background: var(--vscode-input-background); border: 1px dashed var(--vscode-panel-border);
+  }
+  .queue-item .q-text {
+    flex: 1; min-width: 0; font-size: 12px; line-height: 1.45; opacity: 0.78;
+    white-space: pre-wrap; word-break: break-word;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .queue-item .q-img { font-size: 10.5px; opacity: 0.55; white-space: nowrap; }
+  .queue-item .q-acts { display: inline-flex; gap: 2px; flex-shrink: 0; opacity: 0; transition: opacity 0.12s; }
+  .queue-item:hover .q-acts, .queue-item:focus-within .q-acts { opacity: 1; }
+  .queue-item .q-acts button {
+    width: 20px; height: 20px; min-width: 20px; padding: 0; border: none; border-radius: 5px;
+    background: transparent; color: var(--vscode-foreground); opacity: 0.6;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .queue-item .q-acts button:hover { opacity: 1; background: rgba(127, 127, 127, 0.18); }
+  .queue-item .q-acts svg { width: 12px; height: 12px; }
 </style>
 </head>
 <body>
@@ -998,10 +1017,7 @@ class MentatViewProvider {
       <button id="menuStatsBtn"><span>Stats for Nerds</span></button>
       <button id="menuUnloadBtn"><span>Unload GPU</span></button>
     </div>
-    <div class="queue-bar" id="queueBar">
-      <span id="queueText"></span>
-      <button id="queueCancelBtn" title="Cancel queued prompt">&times;</button>
-    </div>
+    <div class="queue-bar" id="queueBar"></div>
     <div class="mode-strip">
       <div class="mode-seg" title="Switch Ask / Edit / Auto mode (Shift+Tab)">
         <button id="askModeBtn" title="Read-only: explain &amp; plan without editing files">Ask</button>
@@ -1059,13 +1075,59 @@ class MentatViewProvider {
   const autoModeBtn = document.getElementById("autoModeBtn");
   let curMode = "edit";
   const queueBar = document.getElementById("queueBar");
-  const queueText = document.getElementById("queueText");
-  let queuedTask = null;
+  let queuedTasks = [];
+  const Q_EDIT_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>';
+  const Q_DEL_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+  const Q_CLOCK_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 5v3l2 1.5"/></svg>';
   function renderQueue() {
-    queueBar.classList.toggle("has", Boolean(queuedTask));
-    queueText.textContent = queuedTask ? "Queued: " + (queuedTask.text || "[image]") : "";
+    queueBar.classList.toggle("has", queuedTasks.length > 0);
+    queueBar.innerHTML = "";
+    if (!queuedTasks.length) return;
+    const head = document.createElement("div");
+    head.className = "queue-head";
+    head.innerHTML = Q_CLOCK_SVG;
+    const label = document.createElement("span");
+    label.textContent = (queuedTasks.length === 1 ? "Queued" : queuedTasks.length + " queued") + " · sends when mentat finishes";
+    head.appendChild(label);
+    queueBar.appendChild(head);
+    queuedTasks.forEach((t, i) => {
+      const row = document.createElement("div");
+      row.className = "queue-item";
+      const txt = document.createElement("div");
+      txt.className = "q-text";
+      txt.textContent = t.text || "Image";
+      txt.title = t.text || "";
+      row.appendChild(txt);
+      if (t.images && t.images.length) {
+        const im = document.createElement("span");
+        im.className = "q-img";
+        im.textContent = t.images.length === 1 ? "+1 image" : "+" + t.images.length + " images";
+        row.appendChild(im);
+      }
+      const acts = document.createElement("span");
+      acts.className = "q-acts";
+      const edit = document.createElement("button");
+      edit.title = "Edit (moves it back to the input)";
+      edit.innerHTML = Q_EDIT_SVG;
+      edit.onclick = () => {
+        queuedTasks.splice(i, 1);
+        input.value = t.text || "";
+        pendingImages = pendingImages.concat(t.images || []);
+        renderImgBar();
+        renderQueue();
+        syncSendState();
+        input.focus();
+      };
+      const del = document.createElement("button");
+      del.title = "Remove from queue";
+      del.innerHTML = Q_DEL_SVG;
+      del.onclick = () => { queuedTasks.splice(i, 1); renderQueue(); };
+      acts.appendChild(edit);
+      acts.appendChild(del);
+      row.appendChild(acts);
+      queueBar.appendChild(row);
+    });
   }
-  document.getElementById("queueCancelBtn").onclick = () => { queuedTask = null; renderQueue(); };
   const sendBtn = document.getElementById("sendBtn");
   const stopBtn = document.getElementById("stopBtn");
   const liveStatus = document.getElementById("liveStatus");
@@ -1446,7 +1508,7 @@ class MentatViewProvider {
     input.value = "";
     syncSendState();
     if (busy) {
-      queuedTask = { text, images: imgs };
+      queuedTasks.push({ text, images: imgs });
       renderQueue();
       return;
     }
@@ -1514,7 +1576,7 @@ class MentatViewProvider {
   editModeBtn.onclick = () => setMode("edit");
   autoModeBtn.onclick = () => setMode("auto");
   stopBtn.onclick = () => {
-    queuedTask = null; renderQueue();
+    queuedTasks = []; renderQueue();
     setBusy(false);
     resetAssistant();
     vscode.postMessage({ type: "stop" });
@@ -1745,9 +1807,8 @@ class MentatViewProvider {
         log.appendChild(foot);
         scroll();
       }
-      if (queuedTask) {
-        const next = queuedTask;
-        queuedTask = null;
+      if (queuedTasks.length) {
+        const next = queuedTasks.shift();
         renderQueue();
         addMsg("user", next.text || "[image]");
         setBusy(true);
