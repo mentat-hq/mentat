@@ -326,6 +326,7 @@ class MentatViewProvider {
       { label: "$(play) Start Ollama", action: "start" },
       { label: "$(debug-stop) Stop Ollama", action: "stop" },
       { label: "$(cloud-download) Update mentat", action: "update" },
+      { label: "$(gear) Settings...", description: "allowCommands, railStyle, autoEdit", action: "settings" },
     ], { placeHolder: `mentat v${this._extVersion()} · local` });
     if (!pick) return;
     if (pick.action === "add_folder") {
@@ -427,6 +428,8 @@ class MentatViewProvider {
       } else {
         term.sendText(`sudo systemctl ${pick.action} ollama`);
       }
+    } else if (pick.action === "settings") {
+      vscode.commands.executeCommand("workbench.action.openSettings", "@ext:mentat.mentat-agent");
     } else if (pick.action === "update") {
       await this._runUpdate();
     }
