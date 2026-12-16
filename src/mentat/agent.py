@@ -24,7 +24,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import ollama
+from . import mcp, ollama
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
@@ -377,10 +377,12 @@ def session_path(root: Path) -> Path:
 
 class Agent:
     def __init__(self, root: Path, model: str, ui: TerminalUI, context: int = 32768,
-                 plan: bool = False, sysops: bool = False, session_file: Path | None = None):
+                 plan: bool = False, sysops: bool = False, session_file: Path | None = None,
+                 enable_mcp: bool = True):
         self.ws = Workspace(root.resolve(), ui)
         self.model, self.ui, self.context, self.plan, self.sysops = model, ui, context, plan, sysops
         self.session_file = session_file
+        self.mcp = mcp.MCPHub(self.ws.root) if enable_mcp else None
         self.last_prompt_tokens = 0
         self.messages: list[dict] = []
         self.checkpoints: list[tuple[int, int]] = []
@@ -421,7 +423,8 @@ class Agent:
         self._system()
 
     def tools(self) -> list[dict]:
-        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS) + [ASK_TOOL]
+        extra = self.mcp.load() if (self.mcp and not self.plan) else []
+        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS) + extra + [ASK_TOOL]
 
     def trim(self) -> None:
         """Keep the conversation inside the context window: blank out the oldest tool results first."""
@@ -480,6 +483,13 @@ class Agent:
         allowed = {t["function"]["name"] for t in self.tools()}
         if name not in allowed:
             return f"error: no tool named {name}. Tools: {', '.join(sorted(allowed))}"
+        if self.mcp and self.mcp.has_tool(name):
+            if not self.ui.approve_command(f"mcp:{name} {json.dumps(args)[:120]}"):
+                return "The person declined to run this MCP tool."
+            try:
+                return self.mcp.call(name, args)
+            except Exception as e:
+                return f"error: {e}"
         try:
             return str(getattr(self.ws, name)(**args))
         except TypeError as e:
