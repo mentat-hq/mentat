@@ -103,6 +103,32 @@ def test_replace_in_file_requires_exact_single_match(tmp_path: Path):
     assert res1 == "updated app.py"
     assert f.read_text() == "a = 1\nb = 3\n"
 
+    # Whitespace-trimmed fallback succeeds when old has slight indentation drift
+    f.write_text("def foo():\n    return 1\n")
+    res_fuzzy = ws.replace_in_file("app.py", "def foo():\n  return 1", "def foo():\n    return 2")
+    assert res_fuzzy == "updated app.py"
+    assert f.read_text() == "def foo():\n    return 2\n"
+
+
+def test_read_file_caps_unbounded_reads(tmp_path: Path):
+    f = tmp_path / "big.txt"
+    f.write_text("\n".join(f"line {i}" for i in range(1, 501)) + "\n")
+    ws = agent.Workspace(tmp_path.resolve(), FakeUI())
+    out = ws.read_file("big.txt")
+    assert "showing lines 1-300 of 500" in out
+
+
+def test_loop_guard_breaks_repeated_identical_calls(tmp_path: Path):
+    a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI())
+    dup = {"role": "assistant", "content": "", "tool_calls": [
+        {"function": {"name": "list_files", "arguments": {"path": "."}}},
+    ]}
+    replies = iter([dup, dup, dup, {"role": "assistant", "content": "Done."}])
+    a.chat = lambda: next(replies)  # type: ignore[method-assign]
+    assert a.run("test") == "Done."
+    tool_msgs = [m["content"] for m in a.messages if m.get("role") == "tool"]
+    assert any("repeated that exact tool call 3 times" in m for m in tool_msgs)
+
 
 def test_rejected_edit_leaves_file_unchanged(tmp_path: Path):
     f = tmp_path / "app.py"

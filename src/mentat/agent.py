@@ -162,9 +162,14 @@ class Workspace:
 
     def read_file(self, path: str, start: int | None = None, end: int | None = None) -> str:
         lines = self.path(path).read_text(errors="replace").splitlines()
+        if not lines:
+            return "(empty file)"
         s = max(1, int(start or 1))
-        e = min(len(lines), int(end or len(lines)))
-        return "\n".join(f"{i:5} {lines[i - 1]}" for i in range(s, e + 1)) or "(empty file)"
+        default_end = min(len(lines), s + 299) if end is None else min(len(lines), int(end))
+        body = "\n".join(f"{i:5} {lines[i - 1]}" for i in range(s, default_end + 1))
+        if end is None and default_end < len(lines):
+            body += f"\n...(showing lines {s}-{default_end} of {len(lines)}; pass start/end for more)"
+        return body
 
     def search(self, pattern: str, path: str = ".", glob: str | None = None) -> str:
         start = self.path(path)
@@ -205,10 +210,23 @@ class Workspace:
         p = self.path(path)
         text = p.read_text()
         n = text.count(old)
-        if n != 1:
-            return f"error: the old text appears {n} times in {path}; it must appear exactly once. " \
-                   "Read the file and copy the text exactly, with more surrounding lines."
-        return self._write(p, text.replace(old, new, 1))
+        if n == 1:
+            return self._write(p, text.replace(old, new, 1))
+        if n == 0 and old.strip():
+            # Whitespace-trimmed line fallback for local models that slip on indentation/trailing spaces
+            src_lines = text.splitlines(keepends=True)
+            old_norm = [ln.strip() for ln in old.splitlines()]
+            hits = [
+                i for i in range(len(src_lines) - len(old_norm) + 1)
+                if [src_lines[i + j].strip() for j in range(len(old_norm))] == old_norm
+            ]
+            if len(hits) == 1:
+                i = hits[0]
+                matched = "".join(src_lines[i:i + len(old_norm)])
+                repl = new + ("\n" if matched.endswith("\n") and not new.endswith("\n") else "")
+                return self._write(p, "".join(src_lines[:i]) + repl + "".join(src_lines[i + len(old_norm):]))
+        return f"error: the old text appears {n} times in {path}; it must appear exactly once. " \
+               "Read the file and copy the text exactly, with more surrounding lines."
 
     def write_file(self, path: str, content: str) -> str:
         return self._write(self.path(path), content)
@@ -253,6 +271,13 @@ def project_context(root: Path) -> str:
     top = sorted(p.name + ("/" if p.is_dir() else "") for p in root.iterdir()
                  if p.name not in SKIP_DIRS and not p.name.startswith("."))[:60]
     parts.append("\nTop of the project folder: " + ", ".join(top))
+    if (root / ".git").exists():
+        try:
+            st = subprocess.run(["git", "status", "--short"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
+            if st:
+                parts.append("\nGit status:\n" + st[:1000])
+        except (OSError, subprocess.TimeoutExpired):
+            pass
     return "\n".join(parts)
 
 
@@ -337,6 +362,8 @@ class Agent:
 
     def run(self, task: str) -> str:
         self.messages.append({"role": "user", "content": task})
+        last_sig: tuple[str, str] | None = None
+        repeat_count = 0
         for _ in range(MAX_TURNS):
             self.trim()
             reply = self.chat()
@@ -351,10 +378,18 @@ class Agent:
                         args = json.loads(args)
                     except json.JSONDecodeError:
                         args = {}
-                shown = ", ".join(f"{k}={str(v)[:60]!r}" for k, v in args.items()
+                safe_args = args if isinstance(args, dict) else {}
+                sig = (name, json.dumps(safe_args, sort_keys=True))
+                repeat_count = repeat_count + 1 if sig == last_sig else 0
+                last_sig = sig
+                shown = ", ".join(f"{k}={str(v)[:60]!r}" for k, v in safe_args.items()
                                   if k not in ("content", "old", "new"))
                 self.ui.info(f"→ {name}({shown})")
-                result = self.call(name, args if isinstance(args, dict) else {})
+                if repeat_count >= 2:
+                    result = ("error: you repeated that exact tool call 3 times in a row. "
+                              "Stop repeating it and try a different approach or summarize what is blocking you.")
+                else:
+                    result = self.call(name, safe_args)
                 if len(result) > MAX_TOOL_OUTPUT:
                     result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
                 self.messages.append({"role": "tool", "tool_name": name, "content": result})
