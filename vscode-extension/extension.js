@@ -387,6 +387,12 @@ class MentatViewProvider {
     white-space: pre-wrap;
   }
   .msg.assistant { align-self: stretch; padding: 2px 2px; white-space: pre-wrap; }
+  .msg.assistant h1, .msg.assistant h2, .msg.assistant h3 {
+    margin: 8px 0 4px; font-weight: 600; line-height: 1.3;
+  }
+  .msg.assistant h1 { font-size: 14.5px; }
+  .msg.assistant h2 { font-size: 13.5px; }
+  .msg.assistant h3 { font-size: 12.5px; }
   .msg.assistant code {
     font-family: var(--vscode-editor-font-family); font-size: 0.9em;
     background: var(--vscode-textCodeBlock-background, rgba(127,127,127,0.18));
@@ -593,8 +599,12 @@ class MentatViewProvider {
           + escHtml(code) + "</pre></div>";
       }
       return escHtml(part)
+        .replace(/^### (.+)$/gm, "<h3>$1</h3>")
+        .replace(/^## (.+)$/gm, "<h2>$1</h2>")
+        .replace(/^# (.+)$/gm, "<h1>$1</h1>")
         .replace(/\`([^\`]+)\`/g, "<code>$1</code>")
-        .replace(/\\*\\*([^\\*]+)\\*\\*/g, "<strong>$1</strong>");
+        .replace(/\\*\\*([^\\*]+)\\*\\*/g, "<strong>$1</strong>")
+        .replace(/\\*([^\\*\\n]+)\\*/g, "<em>$1</em>");
     }).join("");
   }
 
