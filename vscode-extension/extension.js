@@ -934,6 +934,16 @@ class MentatViewProvider {
       modelBadge.textContent = ev.model;
       isPlan = Boolean(ev.plan);
       updatePlanBtn();
+    } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
+      clearWelcome();
+      for (const m of ev.messages) {
+        if (m.role === "user") {
+          addMsg("user", m.content);
+        } else if (m.role === "assistant") {
+          const el = addMsg("assistant", "");
+          el.innerHTML = renderMarkdown(m.content, false);
+        }
+      }
     } else if (ev.type === "mode") {
       isPlan = Boolean(ev.plan);
       updatePlanBtn();

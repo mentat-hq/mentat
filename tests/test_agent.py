@@ -470,3 +470,18 @@ def test_rollback_turn_reverts_all_files_and_messages(tmp_path: Path):
     assert f1.read_text() == "x = 1\n"
     assert not (tmp_path / "b.py").exists()
     assert len(a.messages) == 1  # back to system prompt only
+
+
+def test_session_save_load_and_clear(tmp_path: Path):
+    sfile = tmp_path / "session.json"
+    a1 = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI(), session_file=sfile)
+    a1.chat = lambda: {"role": "assistant", "content": "Hello from saved session."}  # type: ignore[method-assign]
+    a1.run("hi")
+    assert sfile.is_file()
+
+    a2 = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI(), session_file=sfile)
+    assert a2.load_session() == 2
+    assert a2.messages[-1]["content"] == "Hello from saved session."
+
+    a2.reset()
+    assert not sfile.exists()

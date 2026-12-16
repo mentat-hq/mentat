@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 import difflib
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -356,20 +357,46 @@ def project_context(root: Path) -> str:
     return "\n".join(parts)
 
 
+def session_path(root: Path) -> Path:
+    key = hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:16]
+    return Path.home() / ".local" / "share" / "mentat" / "sessions" / f"{key}.json"
+
+
 class Agent:
     def __init__(self, root: Path, model: str, ui: TerminalUI, context: int = 32768,
-                 plan: bool = False, sysops: bool = False):
+                 plan: bool = False, sysops: bool = False, session_file: Path | None = None):
         self.ws = Workspace(root.resolve(), ui)
         self.model, self.ui, self.context, self.plan, self.sysops = model, ui, context, plan, sysops
+        self.session_file = session_file
         self.last_prompt_tokens = 0
         self.messages: list[dict] = []
         self.checkpoints: list[tuple[int, int]] = []
-        self.reset()
+        self.reset(clear_saved=False)
 
-    def reset(self) -> None:
+    def reset(self, clear_saved: bool = True) -> None:
         self.messages = [{"role": "system", "content": ""}]
         self.checkpoints = []
         self._system()
+        if clear_saved and self.session_file and self.session_file.exists():
+            self.session_file.unlink(missing_ok=True)
+
+    def save_session(self) -> None:
+        if not self.session_file:
+            return
+        self.session_file.parent.mkdir(parents=True, exist_ok=True)
+        self.session_file.write_text(json.dumps(self.messages[1:]))
+
+    def load_session(self) -> int:
+        if not self.session_file or not self.session_file.is_file():
+            return 0
+        try:
+            saved = json.loads(self.session_file.read_text())
+        except (OSError, json.JSONDecodeError):
+            return 0
+        if not isinstance(saved, list) or not saved:
+            return 0
+        self.messages = [self.messages[0]] + [m for m in saved if isinstance(m, dict) and "role" in m]
+        return len(self.messages) - 1
 
     def _system(self) -> None:
         mode = (PLAN_MODE if self.plan else "") + (SYSOPS_MODE if self.sysops else "")
@@ -467,6 +494,7 @@ class Agent:
         if summary:
             self.messages.append({"role": "user", "content": f"Summary of earlier work:\n{summary}"})
             self.messages.append({"role": "assistant", "content": "Understood. Ready to continue."})
+        self.save_session()
         return summary or "compacted"
 
     def rollback_turn(self) -> str:
@@ -480,6 +508,7 @@ class Agent:
             if rel:
                 reverted.append(rel)
         self.messages = self.messages[:msg_idx]
+        self.save_session()
         if reverted:
             return f"rolled back turn (reverted {', '.join(dict.fromkeys(reverted))})"
         return "rolled back last turn (no file edits to revert)"
@@ -497,6 +526,7 @@ class Agent:
             reply = self.chat()
             self.messages.append(reply)
             if not reply.get("tool_calls"):
+                self.save_session()
                 return reply["content"]
             for c in reply["tool_calls"]:
                 fn = c.get("function") or {}
@@ -651,6 +681,14 @@ def json_repl(agent: Agent, inp=None) -> int:
     ui = agent.ui
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan})
+    if agent.load_session() > 0:
+        visible = [
+            {"role": m["role"], "content": m["content"]}
+            for m in agent.messages[1:]
+            if m.get("role") in ("user", "assistant") and m.get("content")
+        ]
+        if visible:
+            ui.emit({"type": "restored", "messages": visible})
     stream = inp or ui._in
     for raw in stream:
         raw = raw.strip()
@@ -713,4 +751,4 @@ def split_allow(text: str | None, sysops: bool = False) -> list[str]:
     return [a.strip() for a in text.split(",") if a.strip()]
 
 
-__all__ = ["Agent", "JsonUI", "TerminalUI", "Workspace", "json_repl", "local_only", "repl", "split_allow", "sysops_allow", "shlex"]
+__all__ = ["Agent", "JsonUI", "TerminalUI", "Workspace", "json_repl", "local_only", "repl", "session_path", "split_allow", "sysops_allow", "shlex"]

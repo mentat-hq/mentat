@@ -443,12 +443,17 @@ def cmd_agent(args: argparse.Namespace) -> int:
     sysops = bool(getattr(args, "sysops", False))
     plan = bool(args.plan or sysops)
     allow = agent.split_allow(args.allow, sysops=sysops)
+    sfile = agent.session_path(root)
     if args.json:
         ui = agent.JsonUI(allow=allow, auto_edit=args.auto_edit)
-        a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, sysops=sysops)
+        a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, sysops=sysops, session_file=sfile)
         return agent.json_repl(a)
     ui = agent.TerminalUI(allow=allow, auto_edit=args.auto_edit)
-    a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, sysops=sysops)
+    a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, sysops=sysops, session_file=sfile)
+    if getattr(args, "resume", False):
+        n = a.load_session()
+        if n:
+            ui.info(f"resumed previous session ({n} messages)")
     return agent.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()))
 
 
@@ -549,6 +554,7 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--allow", help="comma-separated command prefixes allowed without asking (empty to ask for all)")
     ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")
     ag.add_argument("--once", action="store_true", help="exit after finishing the first task")
+    ag.add_argument("--resume", action="store_true", help="resume the last saved conversation for this folder")
     ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for the VS Code panel)")
     ag.set_defaults(func=cmd_agent)
 
