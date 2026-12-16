@@ -626,3 +626,70 @@ def test_shell_chain_guard_allows_quoted_pipe():
     assert agent._has_shell_chain("grep -E 'a|b' file.txt") is False
     assert agent._has_shell_chain("grep foo bar | rm -rf /") is True
     assert agent._has_shell_chain('grep "$(rm -rf /)" file.txt') is True
+
+
+@pytest.mark.parametrize("text", [
+    "Wait, I'll assume a standard path for now.\n\nI'll begin by writing the new script.",
+    "Let's start with Phase 1. I'm going to rewrite the `network/deploy.sh` script.",
+    "Plan is clear. I will now create the config file.",
+    "Next, I'll run the tests to confirm.",
+])
+def test_announces_action_detects_unfinished_promises(text: str):
+    assert agent.announces_action(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Fixed the bug in calc.py; all 4 tests pass.",
+    "Which path should I use for CONFIG_ROOT?",
+    "Done. Let me know if you want anything else.",
+    "I'll begin by writing the script once you confirm the path. Does /srv/config work?",
+    "",
+])
+def test_announces_action_ignores_summaries_and_questions(text: str):
+    assert not agent.announces_action(text)
+
+
+def test_reply_that_only_announces_an_action_is_nudged_to_continue(tmp_path: Path):
+    a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI())
+    replies = iter([
+        {"role": "assistant", "content": "I'll begin by writing the new script."},
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "list_files", "arguments": {"path": "."}}}]},
+        {"role": "assistant", "content": "Wrote it. Done."},
+    ])
+    a.chat = lambda: next(replies)  # type: ignore[method-assign]
+    assert a.run("rewrite deploy.sh") == "Wrote it. Done."
+    assert any(m.get("role") == "user" and m["content"] == agent.NUDGE for m in a.messages)
+
+
+def test_nudges_are_capped(tmp_path: Path):
+    a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI())
+    a.chat = lambda: {"role": "assistant", "content": "I'll begin by writing the new script."}  # type: ignore[method-assign]
+    assert a.run("go") == "I'll begin by writing the new script."
+    assert sum(1 for m in a.messages if m.get("content") == agent.NUDGE) == agent.MAX_NUDGES
+
+
+def test_plan_mode_is_not_nudged(tmp_path: Path):
+    a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI(), plan=True)
+    a.chat = lambda: {"role": "assistant", "content": "1. Edit calc.py\n\nI'll start by fixing add()."}  # type: ignore[method-assign]
+    a.run("plan it")
+    assert not any(m.get("content") == agent.NUDGE for m in a.messages)
+
+
+def test_length_cutoff_is_continued(tmp_path: Path):
+    a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI())
+    replies = iter([
+        {"role": "assistant", "content": "Here is the first half", "done_reason": "length"},
+        {"role": "assistant", "content": " and the rest.", "done_reason": "stop"},
+    ])
+    a.chat = lambda: next(replies)  # type: ignore[method-assign]
+    assert a.run("explain") == " and the rest."
+    assert all("done_reason" not in m for m in a.messages)
+    assert any(m.get("content") == agent.CONTINUE_CUT for m in a.messages)
+
+
+def test_system_prompt_says_it_runs_on_the_host_not_a_sandbox(tmp_path: Path):
+    a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI())
+    sys_prompt = a.messages[0]["content"]
+    assert "not in a sandbox" in sys_prompt and "SSH keys" in sys_prompt
+    assert "Act, don't narrate" in sys_prompt

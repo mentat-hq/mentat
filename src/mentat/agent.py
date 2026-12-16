@@ -39,7 +39,12 @@ Work in small steps: read the relevant files before changing them, change only w
 then run the tests or the program to check your work. Prefer replace_in_file for edits; use
 write_file only for new files or complete rewrites. Paths are relative to the project folder.
 When the task is done, reply with a short summary and no tool call. If you need a decision from the
-person, use ask_user.{mode}
+person, use ask_user.
+Act, don't narrate: when you decide to do something, make the tool call in that same reply. A reply
+without a tool call ends your turn, so never end with "I'll now...", "Let's start..." or "Next I will...".
+Environment: you run directly on the person's own computer ({host}, {os_name}), not in a sandbox.
+run_command runs a real shell there with their network access, SSH keys and tools, after their approval.
+Commands can't answer interactive prompts (passwords, confirmations), so use non-interactive flags.{mode}
 {context}"""
 
 PLAN_MODE = """
@@ -105,6 +110,41 @@ PREVIEW_TOOL = _tool(
     "Open a local URL (127.0.0.1 / localhost only) in VS Code's Simple Browser so the person can view the app live.",
     url="local URL, e.g. http://127.0.0.1:3000",
 )
+
+
+def _os_name() -> str:
+    if sys.platform.startswith("linux"):
+        try:
+            if "microsoft" in Path("/proc/version").read_text().lower():
+                return "Linux on WSL"
+        except OSError:
+            pass
+        return "Linux"
+    return {"darwin": "macOS", "win32": "Windows"}.get(sys.platform, sys.platform)
+
+
+# A reply that announces an action but makes no tool call ("I'll begin by writing the script.")
+# would otherwise end the turn. Matched against the end of the reply only.
+_ANNOUNCE_RX = re.compile(
+    r"\b(i'll|i will|i'm going to|i am going to|let me|let's|let us|now i'll|next,? i'll|next,? i will)\s+"
+    r"(now\s+|first\s+|go ahead and\s+|start\s+|begin\s+|proceed\s+)?"
+    r"(by\s+)?(\w+ing\b|write|create|read|run|check|update|edit|fix|add|implement|look|open|start|begin|proceed|apply|make|rewrite|search|inspect|test)",
+    re.IGNORECASE)
+MAX_NUDGES = 2
+CONTINUE_CUT = "(Automatic note from mentat, not the person.) Your reply was cut off. Continue exactly where you stopped."
+NUDGE = ("(Automatic note from mentat, not the person.) You said what you'd do next but made no tool call, so nothing happened. Do it now with the "
+         "right tool call. If you need information from the person first, call ask_user. If the task "
+         "is actually finished, reply with a short summary.")
+
+
+def announces_action(text: str) -> bool:
+    """True when a reply ends by promising an action instead of asking or summarizing."""
+    tail = (text or "").strip()[-300:]
+    if not tail or tail.rstrip("*_ \n").endswith("?"):
+        return False
+    last = re.split(r"(?<=[.!])\s+|\n+", tail.strip())
+    last = [s for s in last if s.strip()][-2:]
+    return any(_ANNOUNCE_RX.search(s) for s in last)
 
 
 def local_only(url: str) -> str:
@@ -585,6 +625,8 @@ class Agent:
     def _system(self) -> None:
         mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "")
         self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode,
+                                                    host=os.uname().nodename if hasattr(os, "uname") else "this PC",
+                                                    os_name=_os_name(),
                                                     context=project_context(self.ws.root))
 
     def set_profile(self, profile: str) -> bool:
@@ -622,7 +664,7 @@ class Agent:
                            "stream": True, "options": {"num_ctx": self.context}}).encode()
         req = urllib.request.Request(local_only(ollama.API + "/api/chat"), data=body,
                                      headers={"Content-Type": "application/json"})
-        content, thinking, calls, thought = "", "", [], False
+        content, thinking, calls, thought, done_reason = "", "", [], False, ""
         with urllib.request.urlopen(req, timeout=900) as resp:
             for line in resp:
                 if not line.strip():
@@ -631,6 +673,7 @@ class Agent:
                 if chunk.get("error"):
                     raise RuntimeError(chunk["error"])
                 if chunk.get("done"):
+                    done_reason = str(chunk.get("done_reason") or "")
                     if chunk.get("prompt_eval_count"):
                         self.last_prompt_tokens = int(chunk["prompt_eval_count"])
                         if isinstance(self.ui, JsonUI):
@@ -670,6 +713,8 @@ class Agent:
             reply["thinking"] = thinking
         if calls:
             reply["tool_calls"] = calls
+        if done_reason:
+            reply["done_reason"] = done_reason
         return reply
 
     def consult_specialist(self, profile: str, prompt: str) -> str:
@@ -815,14 +860,22 @@ class Agent:
         self.messages.append(user_msg)
         last_sig: tuple[str, str] | None = None
         repeat_count = 0
+        nudges = 0
         for _ in range(MAX_TURNS):
             if self.last_prompt_tokens >= int(self.context * 0.85) and len(self.messages) > 6:
                 self.ui.info("Context >= 85% — auto-compacting conversation...")
                 self.compact()
             self.trim()
             reply = self.chat()
+            done_reason = reply.pop("done_reason", "")
             self.messages.append(reply)
             if not reply.get("tool_calls"):
+                cut_off = done_reason == "length"
+                if nudges < MAX_NUDGES and (cut_off or (not self.plan and announces_action(reply["content"]))):
+                    nudges += 1
+                    self.ui.info("(reply was cut off; continuing)" if cut_off else "(continuing: it said what it would do but didn't do it)")
+                    self.messages.append({"role": "user", "content": CONTINUE_CUT if cut_off else NUDGE})
+                    continue
                 self.save_session()
                 return reply["content"]
             for c in reply["tool_calls"]:

@@ -4,7 +4,8 @@ Shared source of truth for every agent working on this repo (Claude and Antigrav
 Read this first, then README.md and AGENTS.md. Update this file when something here changes.
 
 ## Working together
-- Two agents edit this folder. Before each change: `git status` and `git log -5`. Never overwrite or
+- Claude works on this repo; Antigravity takes over when Claude's usage runs out (not at the same time).
+  Before each change: `git status` and `git log -5`. Never overwrite or
   stash someone else's uncommitted work; if the tree is dirty with changes you didn't make, stop and ask.
 - Commit small, one change per commit, message ends with a Co-Authored-By line.
 - Don't push to main without the person's OK. Note: the Update button / `mentat update` reinstalls from
@@ -50,9 +51,7 @@ gemma4:12b 30/30 72 tok/s, Vision (default, medium tier) · gpt-oss:20b 30/30 ·
 1. Auto-run allowlist is prefix-based (`default_allow()` in agent.py). `find` lets `find -delete` /
    `-exec rm {} +` run without approval; `git branch -D`, `git tag -d` too; `cat`/`head`/`tail` can read
    outside the project (~/.ssh). Fix: drop or argument-check these, confine read paths.
-2. System prompt (`SYSTEM` in agent.py) doesn't say the agent runs on the person's host with their network
-   and keys, so models claim to be in a "sandbox" and refuse ssh etc. Add an environment section (host,
-   OS, run_command = real shell on the host, network/ssh work after approval, no interactive passwords).
+2. (Fixed, see Recent) System prompt now says the agent runs on the person's host, not a sandbox.
 3. Stdio MCP servers discovered from Kiro configs are third-party processes and may make outbound calls;
    the localhost guard only covers mentat's own requests. Consider opt-in per server and a warning.
 4. pyproject description and `mentat use` help still mention Cline.
@@ -68,3 +67,9 @@ gemma4:12b 30/30 72 tok/s, Vision (default, medium tier) · gpt-oss:20b 30/30 ·
   title ("mentat" on the tab) can't be colored by an extension. Preview script for dark+light renders:
   `node ~/.cache/mentat-qtest/dune.mjs vscode-extension/extension.js <outdir>`. Still hardcoded teal
   #4ec9b0 elsewhere (local dot, checkmarks, diff/stat colors, ctx ring) and no light variants for those.
+- (Claude) Chat stopping mid-task fixed in agent.py: a reply with no tool call that ends by announcing an
+  action ("I'll begin by writing the script.") is nudged to act (`announces_action`, `NUDGE`, max
+  `MAX_NUDGES`=2 per turn, not in Ask/plan mode); a reply with Ollama done_reason "length" is continued.
+  System prompt: "Act, don't narrate" + environment section (host, OS, real shell, no interactive prompts).
+  Verified by replaying the homelab session on gemma4:12b: it went on to read/list/write instead of stopping.
+- Webview styling (turn-rail dot color, light theme, Dune wordmark) is being done in a separate thread.
