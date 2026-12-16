@@ -792,17 +792,27 @@ class MentatViewProvider {
   }
   .welcome svg { width: 28px; height: 28px; opacity: 0.9; color: var(--m-spice); }
   .welcome-title {
-    font-size: 20px; font-weight: 700; letter-spacing: 0.38em; text-indent: 0.38em; text-transform: uppercase;
+    font-size: 26px; font-weight: 300; letter-spacing: 0.14em; text-indent: 0.14em; line-height: 1.15;
     color: var(--m-spice);
     background: linear-gradient(100deg, var(--m-sand) 0%, var(--m-spice) 55%, var(--m-ember) 100%);
     -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
-    display: flex; align-items: center; gap: 10px;
-  }
-  .welcome-title::before, .welcome-title::after {
-    content: ""; width: 22px; height: 1px; background: var(--m-sand); opacity: 0.55;
   }
   .welcome-sub { font-size: 11px; opacity: 0.65; margin-top: -6px; }
   .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
+  /* Starter cards: tidy 2-column grid, fixed height, icon + label + one-line hint. No size change on hover. */
+  .chips.starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: min(320px, 100%); margin-top: 8px; }
+  .chip.starter {
+    display: grid; grid-template-columns: 16px 1fr; grid-template-rows: auto auto; column-gap: 7px; align-items: center;
+    height: 46px; padding: 6px 9px; border-radius: 8px; text-align: left; white-space: normal; opacity: 1;
+    background: color-mix(in srgb, var(--m-sand) 5%, var(--vscode-editor-background));
+    border: 1px solid color-mix(in srgb, var(--m-sand) 22%, var(--vscode-panel-border));
+  }
+  .chip.starter:hover { border-color: color-mix(in srgb, var(--m-spice) 60%, transparent); background: color-mix(in srgb, var(--m-spice) 8%, var(--vscode-editor-background)); }
+  .chip.starter:focus-visible { outline: 1px solid var(--m-spice); outline-offset: 1px; }
+  .chip.starter svg { grid-row: 1 / 3; width: 15px; height: 15px; opacity: 1; color: var(--m-sand); }
+  .chip.starter:hover svg { color: var(--m-spice); }
+  .chip.starter .s-label { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip.starter .s-hint { font-size: 10.5px; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chip {
     border: 1px solid var(--vscode-panel-border); border-radius: 999px;
     padding: 4px 10px; font-size: 11px; background: var(--vscode-editor-background); opacity: 0.85;
@@ -1498,15 +1508,25 @@ class MentatViewProvider {
     if (!on && workTimer) { clearInterval(workTimer); workTimer = null; }
   }
 
+  const STARTERS = [
+    { label: "Explain project", hint: "Map the codebase", prompt: "Summarize this project's structure and how the main pieces fit together.",
+      icon: '<path d="M2 3.5h4.5l1.5 1.5H14v7.5H2z"/>' },
+    { label: "Run tests & fix", hint: "Run, diagnose, patch", prompt: "Run the tests and fix any failures.",
+      icon: '<path d="M6 2v4L2.8 12.2A1.2 1.2 0 0 0 3.9 14h8.2a1.2 1.2 0 0 0 1.1-1.8L10 6V2M5 2h6"/>' },
+    { label: "Review changes", hint: "Check the git diff", prompt: "Review my uncommitted changes (git diff) for bugs and risks.",
+      icon: '<circle cx="4.5" cy="4" r="1.6"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="11.5" cy="8" r="1.6"/><path d="M4.5 5.6v4.8M6 4.3c3 .3 4 1.5 4.3 2.4"/>' },
+    { label: "Find issues", hint: "Bugs, smells, quick wins", prompt: "Review the codebase and suggest the top improvements.",
+      icon: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 14 14"/>' },
+  ];
   function showWelcome() {
     log.innerHTML = '<div class="welcome">'
       + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>'
       + '<div class="welcome-title">mentat</div>'
       + '<div class="welcome-sub">' + escHtml(pickQuote()) + '</div>'
-      + '<div class="chips">'
-      + '<button class="chip" data-prompt="Summarize this project structure.">Explain project</button>'
-      + '<button class="chip" data-prompt="Run the tests and fix any bugs.">Run tests &amp; fix</button>'
-      + '<button class="chip" data-prompt="Review the codebase and suggest improvements.">Code review</button>'
+      + '<div class="chips starters">'
+      + STARTERS.map((c) => '<button class="chip starter" title="' + escHtml(c.prompt) + '" data-prompt="' + escHtml(c.prompt) + '">'
+        + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + c.icon + '</svg>'
+        + '<span class="s-label">' + escHtml(c.label) + '</span><span class="s-hint">' + escHtml(c.hint) + '</span></button>').join("")
       + '</div></div>';
     syncJumpLatest();
   }
