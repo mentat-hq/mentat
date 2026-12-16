@@ -737,9 +737,10 @@ class MentatViewProvider {
     if (!curWork) {
       curWork = document.createElement("details");
       curWork.className = "work";
+      curWork.style.display = "none";
       curWorkSum = document.createElement("summary");
-      curWorkSum.innerHTML = '<svg class="work-icon active" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg><span>Thinking...</span>';
-      curWorkIcon = curWorkSum.querySelector(".work-icon");
+      curWorkSum.innerHTML = '<span>Worked</span>';
+      curWorkIcon = null;
       curWorkLabel = curWorkSum.querySelector("span");
       workStart = Date.now();
       curWorkBody = document.createElement("div");
@@ -760,7 +761,9 @@ class MentatViewProvider {
 
   function finishWork() {
     if (workTimer) { clearInterval(workTimer); workTimer = null; }
-    if (curWorkIcon) curWorkIcon.classList.remove("active");
+    if (curWork && curWorkBody && curWorkBody.childNodes.length > 0) {
+      curWork.style.display = "";
+    }
     if (curWorkLabel && workStart) {
       const s = Math.max(1, Math.round((Date.now() - workStart) / 1000));
       curWorkLabel.textContent = "Worked for " + s + "s";
