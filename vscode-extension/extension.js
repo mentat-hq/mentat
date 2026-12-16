@@ -2363,6 +2363,7 @@ class MentatViewProvider {
       const submit = () => {
         const val = ans.value.trim();
         row.innerHTML = '<span style="font-size:11px;color:var(--m-teal);">&#10003; Replied: ' + escHtml(val || "(empty)") + '</span>';
+        resetAssistant();
         vscode.postMessage({ type: "answer", id: ev.id, text: val });
       };
       btn.onclick = submit;
