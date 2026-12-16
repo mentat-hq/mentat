@@ -462,29 +462,43 @@ class MentatViewProvider {
   .ctx-menu-title { font-size: 10px; opacity: 0.55; padding: 3px 7px 2px; }
   .ctx-menu button { text-align: left; padding: 5px 8px; border-radius: 5px; font-size: 11.5px; }
   .composer-card {
-    border: 1px solid var(--vscode-panel-border); border-radius: 10px; overflow: hidden;
-    background: var(--vscode-input-background); display: flex; flex-direction: column;
-    transition: border-color 0.12s;
+    border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; overflow: hidden;
+    background: var(--vscode-editor-background); display: flex; flex-direction: column;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+    transition: border-color 0.15s, box-shadow 0.15s;
   }
-  .composer-card:focus-within { border-color: var(--vscode-focusBorder); }
+  .composer-card:focus-within {
+    border-color: rgba(255, 255, 255, 0.28);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.32);
+  }
   textarea {
-    width: 100%; resize: none; min-height: 44px; max-height: 140px; padding: 9px 10px 4px;
-    background: transparent; color: var(--vscode-input-foreground);
-    border: none; outline: none; font-family: inherit; font-size: 12.5px; line-height: 1.4;
+    width: 100%; resize: none; min-height: 44px; max-height: 140px; padding: 10px 12px 4px;
+    background: transparent; color: var(--vscode-foreground);
+    border: none; outline: none; font-family: inherit; font-size: 12.5px; line-height: 1.45;
   }
+  textarea::placeholder { color: var(--vscode-foreground); opacity: 0.45; }
   .composer-bar {
-    display: flex; align-items: center; gap: 4px; padding: 4px 6px 6px; flex-wrap: nowrap;
+    display: flex; align-items: center; gap: 4px; padding: 4px 8px 7px; flex-wrap: nowrap;
   }
-  .spacer { flex: 1; min-width: 2px; }
   .icon-btn {
-    width: 24px; height: 24px; min-width: 24px; border-radius: 50%; padding: 0; flex-shrink: 0;
-    display: inline-flex; align-items: center; justify-content: center; font-size: 13px;
+    width: 26px; height: 26px; min-width: 26px; border-radius: 50%; padding: 0; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
   }
+  .icon-btn svg { width: 14px; height: 14px; display: block; }
+  #planBtn {
+    background: rgba(127, 127, 127, 0.14); border-color: transparent;
+    border-radius: 999px; padding: 3px 9px; font-weight: 500;
+  }
+  #planBtn.plan-on { background: rgba(215, 160, 60, 0.22); color: #e8b85a; border-color: rgba(215, 160, 60, 0.4); }
   #sendBtn {
-    background: rgba(127, 127, 127, 0.22); color: var(--vscode-foreground); opacity: 0.9;
+    background: rgba(127, 127, 127, 0.18); color: var(--vscode-foreground); opacity: 0.45;
+    transition: background 0.15s, color 0.15s, opacity 0.15s;
   }
-  #sendBtn:hover { background: rgba(127, 127, 127, 0.38); opacity: 1; }
-  #stopBtn { display: none; background: rgba(244, 135, 113, 0.2); color: #f48771; opacity: 1; }
+  #sendBtn.ready {
+    background: var(--vscode-foreground); color: var(--vscode-editor-background); opacity: 0.95;
+  }
+  #sendBtn.ready:hover { opacity: 1; }
+  #stopBtn { display: none; background: rgba(244, 135, 113, 0.22); color: #f48771; opacity: 1; }
 </style>
 </head>
 <body>
@@ -499,13 +513,19 @@ class MentatViewProvider {
     <div class="composer-card">
       <textarea id="input" placeholder="Ask Mentat..."></textarea>
       <div class="composer-bar">
-        <button id="addCtxBtn" class="icon-btn outline" title="Add context (file or selection)">+</button>
+        <button id="addCtxBtn" class="icon-btn" title="Add context (file or selection)">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
+        </button>
         <button id="serverBtn" class="local-pill" title="Manage local Ollama server &amp; GPU VRAM (127.0.0.1)">
           <span class="local-dot"></span><span class="model-name" id="modelBadge">gpt-oss:20b</span>
         </button>
-        <button id="planBtn" class="outline" title="Toggle Plan (read-only) vs Act mode">Act</button>
-        <button id="stopBtn" class="icon-btn" title="Stop current run (Esc)">■</button>
-        <button id="sendBtn" class="icon-btn" title="Send (Enter)">↑</button>
+        <button id="planBtn" title="Toggle Plan (read-only) vs Act mode">Act</button>
+        <button id="stopBtn" class="icon-btn" title="Stop current run (Esc)">
+          <svg viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg>
+        </button>
+        <button id="sendBtn" class="icon-btn" title="Send (Enter)">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h9.5M8.5 4l4 4-4 4"/></svg>
+        </button>
       </div>
     </div>
   </div>
@@ -682,10 +702,16 @@ class MentatViewProvider {
     workStart = 0;
   }
 
+  function syncSendState() {
+    sendBtn.classList.toggle("ready", input.value.trim().length > 0);
+  }
+  input.addEventListener("input", syncSendState);
+
   function sendTask() {
     const text = input.value.trim();
     if (!text) return;
     input.value = "";
+    syncSendState();
     resetAssistant();
     addMsg("user", text);
     setBusy(true);
@@ -730,6 +756,7 @@ class MentatViewProvider {
       updatePlanBtn();
     } else if (ev.type === "insert_input") {
       input.value = (input.value ? input.value + "\\n" : "") + ev.text;
+      syncSendState();
       input.focus();
     } else if (ev.type === "cleared") {
       resetAssistant();
