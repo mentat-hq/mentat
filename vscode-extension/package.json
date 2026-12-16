@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat (local-only coding agent)",
   "description": "Local-only coding agent talking exclusively to Ollama on 127.0.0.1 via mentat agent.",
-  "version": "0.1.58",
+  "version": "0.1.59",
   "publisher": "mentat",
   "license": "Apache-2.0",
   "engines": {

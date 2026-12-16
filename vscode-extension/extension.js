@@ -448,8 +448,7 @@ class MentatViewProvider {
       this._showServerMenu();
     } else if (msg.type === "list_models") {
       const catalog = [
-        { name: "gpt-oss:20b", note: "16GB · 30/30 · 62 tok/s", tag: "Top" },
-        { name: "gemma4:12b", note: "12GB · 30/30 · 72 tok/s", tag: "Vision" },
+        { name: "gemma4:12b", note: "12GB · 30/30 · 72 tok/s", tag: "Top" },
         { name: "qwen3.5:9b", note: "8GB · 29/30 · 42 tok/s", tag: "Vision" },
         { name: "qwen3.5:4b", note: "6GB · lightweight", tag: "Fast" },
       ];
