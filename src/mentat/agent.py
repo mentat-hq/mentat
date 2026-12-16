@@ -147,6 +147,55 @@ def announces_action(text: str) -> bool:
     return any(_ANNOUNCE_RX.search(s) for s in last)
 
 
+LOOP_NUDGE = ("(Automatic note from mentat, not the person.) You have called {what} several times with the "
+              "same arguments and got the same result, and nothing changed in between. Repeating it won't help. "
+              "Try a different approach, or call ask_user if you're stuck.")
+
+
+class LoopGuard:
+    """Spots a stuck model: the same tool call with the same arguments AND the same result, 3 times,
+    with no file edit in between (so re-running tests after a fix or re-reading after an edit is fine).
+    Also catches A,B,A,B,A,B cycles. First a nudge; if it keeps repeating after that, stop the turn."""
+
+    WINDOW = 12
+    LIMIT = 3
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int]] = []   # (key, edits counter when it ran)
+        self.nudged = False
+        self._nudged_key = ""
+        self.what = ""
+        self._names: dict[str, str] = {}
+
+    def record(self, name: str, args: dict, result: str, edits: int) -> None:
+        key = hashlib.sha256(json.dumps([name, args, result], sort_keys=True, default=str).encode()).hexdigest()
+        self._names[key] = name
+        self.calls.append((key, edits))
+        del self.calls[:-self.WINDOW]
+
+    def check(self) -> str:
+        """'' when fine, 'nudge' the first time it looks stuck, 'stop' if it is still stuck after a nudge."""
+        if not self.calls:
+            return ""
+        edits_now = self.calls[-1][1]
+        recent = [k for k, e in self.calls if e == edits_now]  # only calls since the last file edit
+        counts: dict[str, int] = {}
+        for k in recent:
+            counts[k] = counts.get(k, 0) + 1
+        if self.nudged and counts.get(self._nudged_key, 0) >= 2:
+            return "stop"  # still doing the exact same thing after being told it doesn't help
+        worst = max(counts, key=lambda k: counts[k])
+        if counts[worst] < self.LIMIT:
+            return ""
+        self.what = f"`{self._names.get(worst, 'a tool')}`"
+        if self.nudged:
+            return "stop"
+        self.nudged = True
+        self._nudged_key = worst
+        self.calls = []  # start counting afresh after the nudge
+        return "nudge"
+
+
 def local_only(url: str) -> str:
     """Every request the agent makes goes through here: refuse anything that isn't this machine."""
     host = urllib.parse.urlparse(url).hostname or ""
@@ -872,8 +921,7 @@ class Agent:
         if images:
             user_msg["images"] = images
         self.messages.append(user_msg)
-        last_sig: tuple[str, str] | None = None
-        repeat_count = 0
+        loops = LoopGuard()
         nudges = 0
         for _ in range(MAX_TURNS):
             if self.last_prompt_tokens >= int(self.context * 0.85) and len(self.messages) > 6:
@@ -901,20 +949,24 @@ class Agent:
                     except json.JSONDecodeError:
                         args = {}
                 safe_args = args if isinstance(args, dict) else {}
-                sig = (name, json.dumps(safe_args, sort_keys=True))
-                repeat_count = repeat_count + 1 if sig == last_sig else 0
-                last_sig = sig
                 shown = ", ".join(f"{k}={str(v)[:60]!r}" for k, v in safe_args.items()
                                   if k not in ("content", "old", "new"))
                 self.ui.info(f"→ {name}({shown})")
-                if repeat_count >= 2:
-                    result = ("error: you repeated that exact tool call 3 times in a row. "
-                              "Stop repeating it and try a different approach or summarize what is blocking you.")
-                else:
-                    result = self.call(name, safe_args)
+                result = self.call(name, safe_args)
                 if len(result) > MAX_TOOL_OUTPUT:
                     result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
                 self.messages.append({"role": "tool", "tool_name": name, "content": result})
+                loops.record(name, safe_args, result, len(self.ws.undo))
+            stuck = loops.check()
+            if stuck == "nudge":
+                self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")
+                self.messages.append({"role": "user", "content": LOOP_NUDGE.format(what=loops.what)})
+            elif stuck == "stop":
+                msg = (f"Stopped: mentat kept repeating {loops.what} with the same result and nothing changed. "
+                       "Tell it what to try next, or say 'continue'.")
+                self.messages.append({"role": "assistant", "content": msg})
+                self.save_session()
+                return msg
         return f"Stopped after {MAX_TURNS} steps. Say 'continue' to keep going."
 
 

@@ -126,8 +126,8 @@ def test_loop_guard_breaks_repeated_identical_calls(tmp_path: Path):
     replies = iter([dup, dup, dup, {"role": "assistant", "content": "Done."}])
     a.chat = lambda: next(replies)  # type: ignore[method-assign]
     assert a.run("test") == "Done."
-    tool_msgs = [m["content"] for m in a.messages if m.get("role") == "tool"]
-    assert any("repeated that exact tool call 3 times" in m for m in tool_msgs)
+    assert any(m.get("role") == "user" and "several times with the same arguments" in m["content"]
+               for m in a.messages)
 
 
 def test_rejected_edit_leaves_file_unchanged(tmp_path: Path):
@@ -693,3 +693,71 @@ def test_system_prompt_says_it_runs_on_the_host_not_a_sandbox(tmp_path: Path):
     sys_prompt = a.messages[0]["content"]
     assert "not in a sandbox" in sys_prompt and "SSH keys" in sys_prompt
     assert "Act, don't narrate" in sys_prompt
+
+
+# ---------- loop detection ----------
+
+def _call(name: str, **args) -> dict:
+    return {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": name, "arguments": args}}]}
+
+
+def _loop_agent(tmp_path: Path, replies: list[dict], results=None) -> agent.Agent:
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), enable_mcp=False)
+    it = iter(replies)
+    a.chat = lambda: next(it)  # type: ignore[method-assign]
+    if results is not None:
+        res = iter(results)
+        a.call = lambda name, args: next(res)  # type: ignore[method-assign]
+    return a
+
+
+def _nudges(a: agent.Agent) -> int:
+    return sum(1 for m in a.messages if m.get("role") == "user" and "several times with the same" in m["content"])
+
+
+def test_rerunning_tests_with_changing_results_is_not_a_loop(tmp_path: Path):
+    run = _call("run_command", command="pytest -q")
+    a = _loop_agent(tmp_path, [run, run, run, run, {"role": "assistant", "content": "ok"}],
+                    results=["3 failed", "2 failed", "1 failed", "all passed"])
+    assert a.run("fix") == "ok" and _nudges(a) == 0
+
+
+def test_rereading_a_file_after_each_edit_is_not_a_loop(tmp_path: Path):
+    (tmp_path / "f.py").write_text("x = 0\n")
+    seq = []
+    for i in range(3):
+        seq += [_call("read_file", path="f.py"),
+                _call("replace_in_file", path="f.py", old=f"x = {i}", new=f"x = {i + 1}")]
+    a = _loop_agent(tmp_path, seq + [{"role": "assistant", "content": "done"}])
+    assert a.run("bump") == "done" and _nudges(a) == 0
+    assert (tmp_path / "f.py").read_text() == "x = 3\n"
+
+
+def test_same_call_same_result_three_times_gets_one_nudge(tmp_path: Path):
+    ls = _call("list_files", path=".")
+    a = _loop_agent(tmp_path, [ls, ls, ls, {"role": "assistant", "content": "ok, stopping"}])
+    assert a.run("x") == "ok, stopping" and _nudges(a) == 1
+
+
+def test_still_repeating_after_the_nudge_stops_the_turn(tmp_path: Path):
+    ls = _call("list_files", path=".")
+    a = _loop_agent(tmp_path, [ls] * 10)
+    out = a.run("x")
+    assert out.startswith("Stopped: mentat kept repeating `list_files`") and _nudges(a) == 1
+    assert sum(1 for m in a.messages if m.get("role") == "tool") == 5  # 3, nudge, 2 more, stop
+
+
+def test_alternating_cycle_is_caught(tmp_path: Path):
+    a_, b_ = _call("list_files", path="."), _call("search", pattern="zzz")
+    a = _loop_agent(tmp_path, [a_, b_, a_, b_, a_, b_, {"role": "assistant", "content": "k"}])
+    a.run("x")
+    assert _nudges(a) == 1
+
+
+def test_different_arguments_are_not_a_loop(tmp_path: Path):
+    for i in range(3):
+        (tmp_path / f"f{i}.py").write_text("pass\n")
+    seq = [_call("read_file", path=f"f{i}.py") for i in range(3)] * 2
+    a = _loop_agent(tmp_path, seq + [{"role": "assistant", "content": "k"}])
+    a.run("x")
+    assert _nudges(a) == 0
