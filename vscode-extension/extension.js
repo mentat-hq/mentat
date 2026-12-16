@@ -690,8 +690,21 @@ class MentatViewProvider {
   button.outline { border-color: var(--vscode-panel-border); }
   button.plan-on { background: rgba(215, 160, 60, 0.22); color: #e8b85a; border-color: rgba(215, 160, 60, 0.45); opacity: 1; }
   #log {
-    flex: 1; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 10px;
+    flex: 1; overflow-y: auto; padding: 12px 10px 12px 16px; display: flex; flex-direction: column; gap: 10px;
   }
+  .turn-rail {
+    position: fixed; left: 4px; top: 50%; transform: translateY(-50%);
+    display: none; flex-direction: column; align-items: center; gap: 5px;
+    z-index: 15; padding: 4px 2px;
+  }
+  .turn-rail.on { display: flex; }
+  .turn-dot {
+    width: 4px; height: 4px; border-radius: 50%; border: none; padding: 0;
+    background: var(--vscode-foreground); opacity: 0.22; cursor: pointer;
+    transition: opacity 0.15s, transform 0.15s, background 0.15s;
+  }
+  .turn-dot:hover { opacity: 0.7; transform: scale(1.5); }
+  .turn-dot.active { opacity: 0.95; transform: scale(1.4); background: #4ec9b0; }
   .welcome {
     margin: auto 0; padding: 16px 8px; display: flex; flex-direction: column; align-items: center;
     text-align: center; gap: 10px; opacity: 0.9;
@@ -960,6 +973,7 @@ class MentatViewProvider {
 </style>
 </head>
 <body>
+  <div class="turn-rail" id="turnRail"></div>
   <div id="log"></div>
   <div class="live-status" id="liveStatus">
     <svg class="work-icon active" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt" style="margin-top:2px;"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>
@@ -1018,6 +1032,26 @@ class MentatViewProvider {
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
   const log = document.getElementById("log");
+  const turnRail = document.getElementById("turnRail");
+  function syncTurnRail() {
+    const turns = Array.from(log.querySelectorAll(".msg.user"));
+    turnRail.classList.toggle("on", turns.length >= 2);
+    if (turns.length < 2) { turnRail.innerHTML = ""; return; }
+    if (turnRail.childElementCount !== turns.length) {
+      turnRail.innerHTML = "";
+      turns.forEach((el, idx) => {
+        const d = document.createElement("button");
+        d.className = "turn-dot";
+        d.title = "Jump to turn " + (idx + 1);
+        d.onclick = () => el.scrollIntoView({ behavior: "smooth", block: "start" });
+        turnRail.appendChild(d);
+      });
+    }
+    const mid = log.scrollTop + log.clientHeight * 0.35;
+    let activeIdx = 0;
+    turns.forEach((el, i) => { if (el.offsetTop <= mid) activeIdx = i; });
+    Array.from(turnRail.children).forEach((d, i) => d.classList.toggle("active", i === activeIdx));
+  }
   const input = document.getElementById("input");
   const composerCard = document.getElementById("composerCard");
   const askModeBtn = document.getElementById("askModeBtn");
@@ -1077,6 +1111,7 @@ class MentatViewProvider {
   let autoScroll = true;
   log.addEventListener("scroll", () => {
     autoScroll = (log.scrollHeight - log.scrollTop - log.clientHeight) < 40;
+    syncTurnRail();
   }, { passive: true });
   function scroll(force) { if (force || autoScroll) log.scrollTop = log.scrollHeight; }
 
@@ -1271,6 +1306,7 @@ class MentatViewProvider {
     }
     log.appendChild(el);
     scroll();
+    if (cls === "user") syncTurnRail();
     return el;
   }
 
@@ -1760,9 +1796,7 @@ class MentatViewProvider {
       const deny = document.createElement("button");
       deny.className = "outline"; deny.textContent = "Decline";
       const resolve = (approved) => {
-        actions.innerHTML = approved
-          ? '<span style="font-size:11px;color:#4ec9b0;">&#10003; Running...</span>'
-          : '<span style="font-size:11px;color:#f48771;">&#10005; Declined</span>';
+        card.remove();
         vscode.postMessage({ type: "approval", id: ev.id, approved });
       };
       run.onclick = () => resolve(true);

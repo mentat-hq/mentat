@@ -619,3 +619,10 @@ def test_project_context_loads_mentat_rules(tmp_path):
     ctx = agent.project_context(tmp_path)
     assert "Always use uv run pytest." in ctx
     assert "FastAPI + React stack." in ctx
+
+
+def test_shell_chain_guard_allows_quoted_pipe():
+    assert agent._has_shell_chain('grep -E "readarr|jellyfin" docker-compose.yml') is False
+    assert agent._has_shell_chain("grep -E 'a|b' file.txt") is False
+    assert agent._has_shell_chain("grep foo bar | rm -rf /") is True
+    assert agent._has_shell_chain('grep "$(rm -rf /)" file.txt') is True

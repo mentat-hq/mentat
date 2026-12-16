@@ -117,6 +117,33 @@ def local_only(url: str) -> str:
 
 # ---------- the person's side: approvals and output ----------
 
+def _has_shell_chain(command: str) -> bool:
+    """Detect unquoted shell chaining/redirects, plus command substitution inside double quotes."""
+    if "\n" in command:
+        return True
+    in_sq = in_dq = esc = False
+    unquoted: list[str] = []
+    for i, ch in enumerate(command):
+        if esc:
+            esc = False
+            continue
+        if ch == "\\" and not in_sq:
+            esc = True
+            continue
+        if ch == "'" and not in_dq:
+            in_sq = not in_sq
+            continue
+        if ch == '"' and not in_sq:
+            in_dq = not in_dq
+            continue
+        if in_dq and (ch == "`" or (ch == "$" and i + 1 < len(command) and command[i + 1] == "(")):
+            return True
+        if not in_sq and not in_dq:
+            unquoted.append(ch)
+    s = "".join(unquoted)
+    return any(tok in s for tok in ("&&", "||", ";", "|", "`", "$(", ">", "<"))
+
+
 class TerminalUI:
     """Approvals and output in a terminal. A VS Code panel can provide the same methods."""
 
@@ -152,8 +179,7 @@ class TerminalUI:
 
     def approve_command(self, command: str) -> bool:
         print(self._c("33", f"$ {command}"))
-        chained = any(tok in command for tok in ("&&", "||", ";", "|", "`", "$(", ">", "<", "\n"))
-        if not chained and any(command == a or command.startswith(a + " ") for a in self.allow):
+        if not _has_shell_chain(command) and any(command == a or command.startswith(a + " ") for a in self.allow):
             return True
         return self._yes("Run this command?")
 
@@ -970,8 +996,7 @@ class JsonUI(TerminalUI):
         return bool(self._wait(req_id, "approval").get("approved"))
 
     def approve_command(self, command: str) -> bool:
-        chained = any(tok in command for tok in ("&&", "||", ";", "|", "`", "$(", ">", "<", "\n"))
-        if not chained and any(command == a or command.startswith(a + " ") for a in self.allow):
+        if not _has_shell_chain(command) and any(command == a or command.startswith(a + " ") for a in self.allow):
             self.emit({"type": "info", "text": f"$ {command}"})
             return True
         req_id = self._next_id()
