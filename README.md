@@ -87,7 +87,7 @@ images (qwen3-vl). `mentat models` shows what fits your machine and what's downl
 ## Commands
 
 ```
-mentat setup [--tier auto|small|medium|large] [--vision] [--model NAME] [--dry-run] [--yes]
+mentat setup [--tier auto|small|medium|large] [--vision] [--model NAME] [--from-hf] [--dry-run] [--yes]
                  [--keep-approvals] [--update-vscode] [--skip-vscode]
 mentat models              tiers, what fits, what's downloaded
 mentat demo [--reset]      open a small project with bugs to try the agent on
@@ -103,6 +103,18 @@ Any model from [ollama.com/library](https://ollama.com/library) works:
 `mentat use qwen3:4b`. Hugging Face GGUF repos too: `mentat use hf.co/<user>/<repo>:Q4_K_M`.
 For a local `.gguf` file, create a `Modelfile` containing `FROM ./my-model.gguf`, run
 `ollama create my-model -f Modelfile`, then `mentat use my-model`.
+
+## Networks that block Ollama's downloads
+
+Some company networks block Ollama's download servers. Setup checks first, and if they're blocked it
+downloads a model from Hugging Face instead (or always, with `--from-hf`). Ollama can't use tools with
+every Hugging Face model, so these replacements are ones that were checked to call tools correctly:
+
+| Tier | Normally | On blocked networks (Hugging Face) |
+|---|---|---|
+| small | qwen3:8b | Qwen3-8B (same model) |
+| medium | gpt-oss:20b | Qwen3-14B (9 GB) |
+| large | qwen3-coder:30b | Qwen3-14B (9 GB) |
 
 ## Network
 

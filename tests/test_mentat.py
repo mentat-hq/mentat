@@ -366,3 +366,53 @@ def test_demo_command_no_open(monkeypatch, tmp_path, capsys):
     assert cli.main(["demo", "--no-open"]) == 0
     assert (tmp_path / "demo" / "TRY.md").exists()
     assert "created" in capsys.readouterr().out
+
+
+# ---------- Hugging Face fallback ----------
+
+def _dl(monkeypatch, *, r2=True, hf_ok=True, pull_ok=True):
+    pulls = []
+    monkeypatch.setattr(ollama, "has_model", lambda n: False)
+    monkeypatch.setattr(ollama, "reachable", lambda url: r2 if url == ollama.PROBE_BLOB else hf_ok)
+
+    def pull(r, name, check=True):
+        pulls.append(name)
+        return pull_ok if name == "lib:model" else True
+    monkeypatch.setattr(ollama, "pull", pull)
+    return pulls
+
+
+def test_download_normal(monkeypatch):
+    pulls = _dl(monkeypatch)
+    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y") == "lib:model"
+    assert pulls == ["lib:model"]
+
+
+def test_download_blocked_uses_hf(monkeypatch):
+    pulls = _dl(monkeypatch, r2=False)
+    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y") == "hf.co/x/y"
+    assert pulls == ["hf.co/x/y"]
+
+
+def test_download_pull_fails_falls_back(monkeypatch):
+    pulls = _dl(monkeypatch, pull_ok=False)
+    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y") == "hf.co/x/y"
+    assert pulls == ["lib:model", "hf.co/x/y"]
+
+
+def test_download_everything_blocked(monkeypatch):
+    _dl(monkeypatch, r2=False, hf_ok=False)
+    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y") is None
+
+
+def test_download_forced_hf_and_existing(monkeypatch):
+    pulls = _dl(monkeypatch)
+    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y", from_hf=True) == "hf.co/x/y"
+    monkeypatch.setattr(ollama, "has_model", lambda n: n == "hf.co/x/y")
+    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y") == "hf.co/x/y"
+    assert pulls == ["hf.co/x/y"]
+
+
+def test_every_tier_has_hf_copy():
+    assert all(t.hf.startswith("hf.co/") for t in models.TIERS.values())
+    assert models.HF_MIRRORS["gpt-oss:20b"] == models.TIERS["medium"].hf

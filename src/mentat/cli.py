@@ -5,9 +5,10 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+from dataclasses import replace
 
 from . import __version__, demo, offline, ollama, vscode, windows
-from .models import ORDER, TIERS, VISION, Tier, get_tier, pick_tier
+from .models import HF_MIRRORS, ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 
 
@@ -84,17 +85,51 @@ def cmd_use(args: argparse.Namespace) -> int:
     if not r.dry_run and not ollama.running():
         bad("Ollama isn't running (try: sudo systemctl restart ollama)")
         return 1
-    if r.dry_run or not ollama.has_model(args.model):
+    model = args.model
+    if r.dry_run or not ollama.has_model(model):
         if not r.dry_run and offline.is_on():
             bad("offline mode is on; run 'mentat offline off' to download, then turn it back on")
             return 1
-        print(f"Downloading {args.model}")
-        ollama.pull(r, args.model)
+        print(f"Downloading {model}")
+        model = download_model(r, model, HF_MIRRORS.get(model, ""), args.from_hf)
+        if model is None:
+            return 1
+    args.model = model
     dropin = ollama.read_dropin() or ""
     ctx = int(dropin.split("OLLAMA_CONTEXT_LENGTH=")[1].split('"')[0]) if "OLLAMA_CONTEXT_LENGTH=" in dropin else None
     vscode.configure_cline(r, args.model, ctx, safe_approvals=False)  # keep the person's approval choices
     ok(f"Cline now uses {args.model}. If VS Code is open: Ctrl+Shift+P > Developer: Reload Window.")
     return 0
+
+
+# ---------- downloading ----------
+
+def download_model(r: Runner, model: str, hf: str, from_hf: bool = False) -> str | None:
+    """Get `model` from ollama.com, or its Hugging Face copy `hf` when ollama.com downloads are
+    blocked (common on company networks). Returns the name that ended up installed."""
+    if not r.dry_run:
+        for name in (model, hf):
+            if name and ollama.has_model(name):
+                ok(f"already downloaded: {name}")
+                return name
+    if hf and from_hf:
+        print(f"  Downloading from Hugging Face: {hf}")
+        ollama.pull(r, hf)
+        return hf
+    if hf and not r.dry_run and not ollama.reachable(ollama.PROBE_BLOB):
+        warn("this network blocks Ollama's download servers (ollama.com / Cloudflare R2).")
+        if ollama.reachable(ollama.HF_PROBE):
+            print(f"  Using the same model from Hugging Face instead: {hf}")
+            ollama.pull(r, hf)
+            return hf
+        bad("Hugging Face isn't reachable either. Ask IT to allow registry.ollama.ai and "
+            "*.r2.cloudflarestorage.com (or huggingface.co), then run setup again.")
+        return None
+    if ollama.pull(r, model, check=not hf):
+        return model
+    warn(f"downloading {model} from ollama.com failed; trying Hugging Face: {hf}")
+    ollama.pull(r, hf)
+    return hf
 
 
 # ---------- setup ----------
@@ -115,10 +150,10 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     ollama.configure(r, tier)
 
     print(f"\n[3/{steps}] Model {tier.model}")
-    if not r.dry_run and ollama.has_model(tier.model):
-        ok("already downloaded")
-    else:
-        ollama.pull(r, tier.model)
+    model = download_model(r, tier.model, tier.hf, args.from_hf)
+    if model is None:
+        return 1
+    tier = replace(tier, model=model)
 
     if not args.skip_vscode:
         print(f"\n[4/{steps}] VS Code and Cline")
@@ -216,7 +251,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
         if m.os == "windows":
             forward = ["--tier", tier.name, "--yes"] + (["--model", args.model] if args.model else [])
             forward += (["--skip-vscode"] if args.skip_vscode else []) + (["--vision"] if args.vision else [])
-            forward += (["--keep-approvals"] if args.keep_approvals else [])
+            forward += (["--keep-approvals"] if args.keep_approvals else []) + (["--from-hf"] if args.from_hf else [])
             return windows.setup(r, args.source, forward, make_ask(args))
         return setup_linux(r, tier, m, args)
     except Exception as e:  # show a plain message instead of a traceback
@@ -268,6 +303,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 res = ollama.warm_check(model)
                 (ok if res["gpu_percent"] == 100 else warn)(
                     f"{res['tokens_per_sec']} tokens/sec, {res['gpu_percent']}% on GPU")
+                good, detail = ollama.tool_check(model)
+                (ok if good else bad)(f"tool calling: {detail}")
+                problems += 0 if good else 1
         else:
             bad(f"{model} not downloaded (run: ollama pull {model})")
             problems += 1
@@ -317,8 +355,9 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
     if args.models:
         have = set(ollama.local_models())
         for t in TIERS.values():
-            if t.model in have:
-                r.run(["ollama", "rm", t.model], check=False)
+            for name in (t.model, t.hf):
+                if name and name in have:
+                    r.run(["ollama", "rm", name], check=False)
     print("Done. Ollama, VS Code and Cline stay installed; remove them with your package manager if wanted.")
     return 0
 
@@ -336,6 +375,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--yes", "-y", action="store_true", help="don't ask before starting")
     s.add_argument("--dry-run", action="store_true", help="show what would run, change nothing")
     s.add_argument("--vision", action="store_true", help="use a model that can also read images")
+    s.add_argument("--from-hf", action="store_true",
+                   help="download the model from Hugging Face instead of ollama.com (automatic if blocked)")
     s.add_argument("--keep-approvals", action="store_true",
                    help="leave Cline's auto-approve settings as they are")
     s.add_argument("--skip-vscode", action="store_true", help="only Ollama and the model")
@@ -349,6 +390,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     us = sub.add_parser("use", help="download an Ollama model if needed and switch Cline to it")
     us.add_argument("model", help="Ollama model name, e.g. qwen3:4b (see ollama.com/library)")
+    us.add_argument("--from-hf", action="store_true", help="download the Hugging Face copy (tier models only)")
     us.add_argument("--dry-run", action="store_true")
     us.set_defaults(func=cmd_use)
 

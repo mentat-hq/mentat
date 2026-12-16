@@ -125,8 +125,49 @@ def has_model(model: str) -> bool:
     return model in names or (":" not in model and f"{model}:latest" in names)
 
 
-def pull(r: Runner, model: str) -> None:
-    r.run(["ollama", "pull", model])
+def pull(r: Runner, model: str, check: bool = True) -> bool:
+    return r.run(["ollama", "pull", model], check=check).returncode == 0
+
+
+# A small, permanent file in Ollama's registry (qwen3:0.6b's config). Fetching it goes through the
+# same redirect to Cloudflare R2 storage that model downloads use, so it tells us quickly whether
+# downloads from ollama.com will work on this network.
+PROBE_BLOB = ("https://registry.ollama.ai/v2/library/qwen3/blobs/"
+              "sha256:b0830f4ff6a0220cfd995455206353b0ed23c0aee865218b154b7a75087b4e55")
+HF_PROBE = "https://huggingface.co/api/models/Qwen/Qwen3-8B-GGUF"
+
+
+def reachable(url: str, timeout: float = 15) -> bool:
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "mentat"}),
+                                    timeout=timeout) as resp:
+            resp.read(256)
+            return 200 <= resp.status < 300
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+
+
+def tool_check(model: str) -> tuple[bool, str]:
+    """Ask the model a question it can only answer by calling a tool. True if it calls the tool
+    with valid arguments, which is what Cline depends on."""
+    tools = [{"type": "function", "function": {
+        "name": "read_file", "description": "Read a file from the project and return its text.",
+        "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}}]
+    try:
+        out = api("/api/chat", {"model": model, "stream": False, "tools": tools, "options": {"temperature": 0},
+                                "messages": [{"role": "user", "content":
+                                              "What is in the file calc.py? Use the read_file tool."}]},
+                  timeout=600)
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        return False, f"request failed: {e}"
+    calls = (out.get("message") or {}).get("tool_calls") or []
+    for c in calls:
+        fn = c.get("function") or {}
+        args = fn.get("arguments") or {}
+        if fn.get("name") == "read_file" and isinstance(args, dict) and "calc.py" in str(args.get("path", "")):
+            return True, "calls tools correctly"
+    text = ((out.get("message") or {}).get("content") or "").strip().replace("\n", " ")
+    return False, f"no valid tool call (replied: {text[:80]!r})"
 
 
 def warm_check(model: str) -> dict:
