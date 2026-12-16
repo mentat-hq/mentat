@@ -807,10 +807,13 @@ class MentatViewProvider {
     opacity: 0.65; font-weight: 500;
   }
   .mode-seg button.active {
-    background: rgba(78, 201, 176, 0.2); color: #4ec9b0; opacity: 1;
+    background: rgba(127, 127, 127, 0.28); color: var(--vscode-foreground); opacity: 1;
   }
   .mode-seg button.active.plan {
     background: rgba(215, 160, 60, 0.24); color: #e8b85a; opacity: 1;
+  }
+  .mode-seg button.active.auto {
+    background: rgba(78, 201, 176, 0.22); color: #4ec9b0; opacity: 1;
   }
   .queue-bar {
     display: none; align-items: center; justify-content: space-between; gap: 6px;
@@ -1313,7 +1316,7 @@ class MentatViewProvider {
   function updatePlanBtn() {
     askModeBtn.className = curMode === "ask" ? "active plan" : "";
     editModeBtn.className = curMode === "edit" ? "active" : "";
-    autoModeBtn.className = curMode === "auto" ? "active" : "";
+    autoModeBtn.className = curMode === "auto" ? "active auto" : "";
     composerCard.classList.toggle("plan-mode", curMode === "ask");
     composerCard.classList.toggle("auto-mode", curMode === "auto");
   }
