@@ -1,7 +1,7 @@
 [project]
 name = "mentat"
 version = "0.1.0"
-description = "One-command setup for local AI coding: Ollama + an open model + VS Code with Cline, on Linux, WSL and Windows."
+description = "Private local-only AI coding agent: Ollama + VS Code extension + CLI, on Linux, WSL and Windows."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []

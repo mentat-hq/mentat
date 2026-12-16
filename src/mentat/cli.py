@@ -575,7 +575,7 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
 # ---------- entry ----------
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="mentat", description="Local AI coding: Ollama + open model + VS Code/Cline.")
+    p = argparse.ArgumentParser(prog="mentat", description="Private local-only AI coding: Ollama + open model + VS Code extension.")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="command", required=True)
 

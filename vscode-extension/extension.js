@@ -786,12 +786,13 @@ class MentatViewProvider {
   .turn-dots { position: relative; display: flex; flex-direction: column; align-items: center; }
   /* Experimental rail styles (setting mentat.railStyle): worm = segmented body, head = worm mouth at the end */
   body.rail-worm .turn-dots::before { display: none; }
-  body.rail-worm .turn-dots { gap: 1px; }
-  body.rail-worm .turn-dot { height: 8px; border-radius: 3px; opacity: var(--o, 0.5); padding: 1px calc((10px - var(--w, 4px)) / 2); background-color: var(--m-sand); transform: translateX(var(--dx, 0px)); }
-  body.rail-worm .turn-dot.active { padding: 0 calc((10px - var(--w, 4px) - 2px) / 2); background-color: var(--m-spice); opacity: 1; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--m-spice) 70%, transparent)); }
-  body.rail-head .jump-latest { opacity: 0.85; pointer-events: auto; width: 14px; height: 14px; margin-top: 2px; border-radius: 50%;
-    background: radial-gradient(circle, color-mix(in srgb, var(--m-ember) 70%, #000) 0 32%, transparent 34%), repeating-conic-gradient(var(--m-sand) 0 14deg, color-mix(in srgb, var(--m-sand) 55%, transparent) 14deg 30deg);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--m-sand) 60%, transparent); }
+  body.rail-worm .turn-dots { gap: 2px; }
+  body.rail-worm .turn-dot { height: 7px; border-radius: 3px; opacity: var(--o, 0.45); padding: 1px calc((10px - var(--w, 4px)) / 2); background-color: var(--m-sand); transform: translateX(var(--dx, 0px)); }
+  body.rail-worm .turn-dot.active { padding: 0 calc((10px - var(--w, 4px) - 2px) / 2); background-color: var(--m-spice); opacity: 1; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--m-spice) 65%, transparent)); }
+  body.rail-head .jump-latest { opacity: 0.52; pointer-events: auto; width: 12px; height: 12px; margin-top: 3px; border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--m-ember) 75%, #000) 0 34%, transparent 36%), repeating-conic-gradient(color-mix(in srgb, var(--m-sand) 75%, transparent) 0 18deg, color-mix(in srgb, var(--m-sand) 30%, transparent) 18deg 36deg);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--m-sand) 40%, transparent); }
+  body.rail-head .jump-latest.on { opacity: 0.85; }
   body.rail-head .jump-latest svg { display: none; }
   body.rail-head .jump-latest:hover { transform: none; box-shadow: 0 0 0 1px var(--m-spice), 0 0 6px var(--m-spice); }
   body.rail-head.busy .jump-latest { animation: wormpulse 1.6s ease-in-out infinite; }
