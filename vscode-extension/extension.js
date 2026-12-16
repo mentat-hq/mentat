@@ -251,8 +251,12 @@ class MentatViewProvider {
     }
   }
 
+  _extVersion() {
+    return (this._context && this._context.extension && this._context.extension.packageJSON && this._context.extension.packageJSON.version) || "0.1.0";
+  }
+
   async _showServerMenu() {
-    const model = this._model || "gpt-oss:20b";
+    const model = this._model || "gemma4:12b";
     const pick = await vscode.window.showQuickPick([
       { label: "$(history) History", description: "resume a past chat", action: "history" },
       { label: "$(sparkle) Model", description: model, action: "switch" },
@@ -264,7 +268,7 @@ class MentatViewProvider {
       { label: "$(play) Start Ollama", action: "start" },
       { label: "$(debug-stop) Stop Ollama", action: "stop" },
       { label: "$(cloud-download) Update mentat", action: "update" },
-    ], { placeHolder: "mentat · local" });
+    ], { placeHolder: `mentat v${this._extVersion()} · local` });
     if (!pick) return;
     if (pick.action === "history") {
       this._awaitingSessions = true;
@@ -444,6 +448,9 @@ class MentatViewProvider {
         this._pickSession(ev.sessions || []);
       }
       return;
+    }
+    if (ev.type === "stats" && ev.stats) {
+      ev = { ...ev, stats: { ...ev.stats, ext_version: this._extVersion() } };
     }
     if (ev.type === "approve_edit") {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});
@@ -1603,6 +1610,7 @@ class MentatViewProvider {
       }
       const html = [
         '<div class="stats-sec">Session</div>',
+        row("mentat", "v" + (s.ext_version || "0.1")),
         row("Model", s.model + " (" + s.profile + " · " + s.mode + ")"),
         row("Speed", (s.last_tok_s ? s.last_tok_s + " tok/s" : "—") + (s.last_prefill_s ? " · prefill " + s.last_prefill_s + "s" : "")),
         sparkHtml,
