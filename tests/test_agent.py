@@ -195,7 +195,8 @@ def test_trim_blanks_oldest_tool_outputs(tmp_path: Path):
     for i in range(8):
         a.messages.append({"role": "tool", "tool_name": "read_file", "content": f"chunk-{i}-" + ("x" * 500)})
     a.trim()
-    assert a.messages[1]["content"] == "(old output removed to save space)"
+    assert "(old output removed to save space)" in a.messages[1]["content"]
+    assert a.messages[1]["content"].startswith("chunk-0-")
     # Recent tail is preserved
     assert a.messages[-1]["content"].startswith("chunk-7-")
 
@@ -398,3 +399,21 @@ def test_sysops_mode_defaults_to_plan_and_readonly_allowlist(tmp_path: Path):
         assert passed.sysops is True
         assert "SYSOPS MODE" in passed.messages[0]["content"]
         assert "systemctl status" in passed.ui.allow
+
+
+def test_post_edit_syntax_warning_and_replace_hint_and_repo_map(tmp_path: Path):
+    f = tmp_path / "calc.py"
+    f.write_text("def add(a, b):\n    return a + b\n")
+    (tmp_path / "app.ts").write_text("export function renderCart() {}\n")
+
+    smap = agent.repo_map(tmp_path)
+    assert "calc.py: add" in smap
+    assert "app.ts: renderCart" in smap
+
+    ws = agent.Workspace(tmp_path.resolve(), FakeUI(approve_edits=True))
+    bad_edit = ws.write_file("calc.py", "def add(a, b):\n    return (\n")
+    assert "Python SyntaxError" in bad_edit
+
+    f.write_text("def add(a, b):\n    return a + b\n")
+    miss = ws.replace_in_file("calc.py", "def add(x, y):", "def add(a, b):")
+    assert "Closest matching lines" in miss

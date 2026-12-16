@@ -7,6 +7,7 @@ asking you before any edit or command, and sends the results back until the task
 
 from __future__ import annotations
 
+import ast
 import difflib
 import fnmatch
 import json
@@ -200,6 +201,21 @@ class Workspace:
                 break
         return "\n".join(hits) or "(no matches)"
 
+    def _syntax_note(self, p: Path, content: str) -> str:
+        """Instant stdlib syntax check after edits so local models fix typos immediately."""
+        suf = p.suffix.lower()
+        if suf == ".py":
+            try:
+                ast.parse(content, filename=str(p))
+            except SyntaxError as e:
+                return f"\nwarning: Python SyntaxError on line {e.lineno}: {e.msg}"
+        elif suf == ".json":
+            try:
+                json.loads(content)
+            except json.JSONDecodeError as e:
+                return f"\nwarning: JSON error on line {e.lineno}: {e.msg}"
+        return ""
+
     def _write(self, p: Path, new: str) -> str:
         old = p.read_text() if p.exists() else None
         diff = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
@@ -209,7 +225,7 @@ class Workspace:
         p.parent.mkdir(parents=True, exist_ok=True)
         self.undo.append((p, old))
         p.write_text(new)
-        return f"{'updated' if old is not None else 'created'} {self.rel(p)}"
+        return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + self._syntax_note(p, new)
 
     def replace_in_file(self, path: str, old: str, new: str) -> str:
         p = self.path(path)
@@ -230,8 +246,16 @@ class Workspace:
                 matched = "".join(src_lines[i:i + len(old_norm)])
                 repl = new + ("\n" if matched.endswith("\n") and not new.endswith("\n") else "")
                 return self._write(p, "".join(src_lines[:i]) + repl + "".join(src_lines[i + len(old_norm):]))
+        hint = ""
+        if n == 0 and old.strip():
+            first = old.splitlines()[0].strip()
+            lines = text.splitlines()
+            close = difflib.get_close_matches(first, [ln.strip() for ln in lines], n=2, cutoff=0.5)
+            if close:
+                nums = [i + 1 for i, ln in enumerate(lines) if ln.strip() in close][:3]
+                hint = f" Closest matching lines in {path}: {nums}."
         return f"error: the old text appears {n} times in {path}; it must appear exactly once. " \
-               "Read the file and copy the text exactly, with more surrounding lines."
+               f"Read the file and copy the text exactly, with more surrounding lines.{hint}"
 
     def write_file(self, path: str, content: str) -> str:
         return self._write(self.path(path), content)
@@ -265,8 +289,46 @@ class Workspace:
 
 # ---------- the agent loop ----------
 
+def repo_map(root: Path, max_files: int = 40, max_chars: int = 2000) -> str:
+    """Compact symbol outline of top-level Python and TS/JS definitions to cut exploration turns."""
+    ts_rx = re.compile(r"^\s*(?:export\s+)?(?:async\s+)?(?:function|class|interface|type)\s+(\w+)")
+    entries, total = [], 0
+    count = 0
+    for dirpath, dirs, files in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
+        for fname in sorted(files):
+            if count >= max_files or total >= max_chars:
+                break
+            p = Path(dirpath) / fname
+            suf = p.suffix.lower()
+            if suf not in (".py", ".ts", ".tsx", ".js", ".jsx"):
+                continue
+            count += 1
+            syms: list[str] = []
+            try:
+                src = p.read_text(errors="ignore")
+                if suf == ".py":
+                    tree = ast.parse(src)
+                    for node in tree.body:
+                        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                            syms.append(node.name)
+                else:
+                    for line in src.splitlines():
+                        m = ts_rx.match(line)
+                        if m:
+                            syms.append(m.group(1))
+            except (OSError, SyntaxError):
+                continue
+            if syms:
+                rel = str(p.relative_to(root))
+                row = f"  {rel}: {', '.join(syms[:12])}"
+                entries.append(row)
+                total += len(row) + 1
+    return "\nSymbols:\n" + "\n".join(entries) if entries else ""
+
+
 def project_context(root: Path) -> str:
-    """What the model sees about the project up front: its own notes and the top of the file tree."""
+    """What the model sees about the project up front: its own notes, top files, symbols, and git status."""
     parts = []
     for name in ("AGENTS.md", "CLAUDE.md", ".clinerules", "README.md"):
         f = root / name
@@ -276,6 +338,9 @@ def project_context(root: Path) -> str:
     top = sorted(p.name + ("/" if p.is_dir() else "") for p in root.iterdir()
                  if p.name not in SKIP_DIRS and not p.name.startswith("."))[:60]
     parts.append("\nTop of the project folder: " + ", ".join(top))
+    smap = repo_map(root)
+    if smap:
+        parts.append(smap)
     if (root / ".git").exists():
         try:
             st = subprocess.run(["git", "status", "--short"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
@@ -318,8 +383,10 @@ class Agent:
             if size <= budget:
                 break
             if m.get("role") == "tool" and len(m["content"]) > 200:
-                size -= len(m["content"]) - 40
-                m["content"] = "(old output removed to save space)"
+                first_line = m["content"].splitlines()[0][:80]
+                replacement = f"{first_line}\n(old output removed to save space)"
+                size -= len(m["content"]) - len(replacement)
+                m["content"] = replacement
 
     def chat(self) -> dict:
         """One streamed reply from the model: text shown as it arrives, tool calls collected."""
