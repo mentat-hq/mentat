@@ -609,12 +609,11 @@ class MentatViewProvider {
   function renderMarkdown(md, streaming) {
     let text = md;
     if (streaming) {
-      // Buffer to the last completed line so partial bold, code, or headings never flash raw
-      const lastNl = text.lastIndexOf("\\n");
-      if (lastNl === -1) return "";
-      text = text.slice(0, lastNl + 1);
-      // Hold back a table header/separator until its first data row arrives
-      text = text.replace(/(?:^|\\n)\\|[^\\n]+\\n(?:\\|[\\s:|-]+\\n)?$/, "");
+      // Hold back an incomplete trailing pipe-table header/row until complete
+      text = text.replace(/(?:^|\\n)\\|[^\\n]*(?:\\n\\|[^\\n]*)?$/, (m) => {
+        // Only hold back if it's an incomplete table start or partial trailing row
+        return m.endsWith("\\n") && m.split("\\n").length > 3 ? m : "";
+      });
       // Auto-close an in-progress fenced code block so it renders styled immediately
       const fences = (text.match(/\`\`\`/g) || []).length;
       if (fences % 2 === 1) text += "\\n\`\`\`";
