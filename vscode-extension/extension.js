@@ -56,6 +56,9 @@ class MentatViewProvider {
     webviewView.webview.html = this._getHtml(webviewView.webview);
 
     webviewView.webview.onDidReceiveMessage((msg) => this._onWebviewMessage(msg));
+    webviewView.onDidChangeVisibility(() => {
+      if (webviewView.visible) webviewView.badge = undefined;
+    });
     webviewView.onDidDispose(() => this._stopProcess());
 
     this._ensureProcess();
@@ -165,6 +168,13 @@ class MentatViewProvider {
   _onAgentEvent(ev) {
     if (ev.type === "approve_edit") {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});
+    }
+    if (this._view && !this._view.visible) {
+      if (ev.type === "done") {
+        this._view.badge = { value: 1, tooltip: "Mentat finished" };
+      } else if (ev.type === "approve_edit" || ev.type === "approve_command" || ev.type === "ask") {
+        this._view.badge = { value: 1, tooltip: "Mentat is waiting for your input" };
+      }
     }
     this._post(ev);
   }
