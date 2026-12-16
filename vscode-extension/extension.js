@@ -298,6 +298,14 @@ class MentatViewProvider {
     }
   }
 
+  _sendRepoHints() {
+    const root = this._workspaceRoot();
+    cp.execFile("git", ["status", "--porcelain"], { cwd: root, timeout: 1500 }, (err, stdout) => {
+      const lines = err ? [] : stdout.split(/\r?\n/).filter((l) => l.trim());
+      this._post({ type: "repo_hints", dirtyCount: lines.length });
+    });
+  }
+
   _extVersion() {
     return (this._context && this._context.extension && this._context.extension.packageJSON && this._context.extension.packageJSON.version) || "0.1.0";
   }
@@ -547,6 +555,7 @@ class MentatViewProvider {
     if (msg.type === "webview_ready") {
       if (this._lastReady) this._post(this._lastReady);
       if (this._lastRestored) this._post(this._lastRestored);
+      this._sendRepoHints();
       return;
     }
     if (msg.type === "task") {
@@ -1569,13 +1578,23 @@ class MentatViewProvider {
     { label: "Find issues", hint: "Bugs, smells, quick wins", prompt: "Review the codebase and suggest the top improvements.",
       icon: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 14 14"/>' },
   ];
+  let repoHints = { dirtyCount: 0 };
+  function getStarters() {
+    const third = repoHints.dirtyCount > 0
+      ? { label: "Review changes", hint: repoHints.dirtyCount + " uncommitted file" + (repoHints.dirtyCount === 1 ? "" : "s"),
+          prompt: "Review my uncommitted changes (git diff) for bugs and risks.",
+          icon: '<circle cx="4.5" cy="4" r="1.6"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="11.5" cy="8" r="1.6"/><path d="M4.5 5.6v4.8M6 4.3c3 .3 4 1.5 4.3 2.4"/>' }
+      : { label: "Init project rules", hint: "Generate .mentat/rules.md", prompt: "/init",
+          icon: '<path d="M3 2.5h7.5L13 5v8.5H3zM5.5 7h5M5.5 9.5h5"/>' };
+    return [STARTERS[0], STARTERS[1], third, STARTERS[3]];
+  }
   function showWelcome() {
     log.innerHTML = '<div class="welcome">'
       + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>'
       + '<div class="welcome-title">mentat</div>'
       + '<div class="welcome-sub">' + escHtml(pickQuote()) + '</div>'
       + '<div class="chips starters">'
-      + STARTERS.map((c) => '<button class="chip starter" title="' + escHtml(c.prompt) + '" data-prompt="' + escHtml(c.prompt) + '">'
+      + getStarters().map((c) => '<button class="chip starter" title="' + escHtml(c.prompt) + '" data-prompt="' + escHtml(c.prompt) + '">'
         + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + c.icon + '</svg>'
         + '<span class="s-label">' + escHtml(c.label) + '</span><span class="s-hint">' + escHtml(c.hint) + '</span></button>').join("")
       + '</div><div class="recent" id="recentChats"></div></div>';
@@ -2026,6 +2045,9 @@ class MentatViewProvider {
       pendingImages.push(ev.b64);
       renderImgBar();
       syncSendState();
+    } else if (ev.type === "repo_hints") {
+      repoHints = { dirtyCount: Number(ev.dirtyCount || 0) };
+      if (log.querySelector(".welcome")) showWelcome();
     } else if (ev.type === "run_init") {
       input.value = "/init";
       sendTask();
