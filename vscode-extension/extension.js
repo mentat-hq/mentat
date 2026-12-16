@@ -259,113 +259,200 @@ class MentatViewProvider {
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column;
-    font-family: var(--vscode-font-family); font-size: var(--vscode-font-size);
+    font-family: var(--vscode-font-family); font-size: 12.5px;
     color: var(--vscode-foreground); background: var(--vscode-sideBar-background);
   }
-  .toolbar {
-    display: flex; align-items: center; gap: 6px; padding: 6px 8px;
-    border-bottom: 1px solid var(--vscode-panel-border); flex-wrap: wrap;
+  .topbar {
+    display: flex; align-items: center; gap: 6px; padding: 6px 10px; height: 34px;
+    border-bottom: 1px solid var(--vscode-panel-border); flex-shrink: 0;
   }
-  .badge {
-    font-size: 11px; opacity: 0.8; margin-right: auto;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px;
+  .local-pill {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11px; opacity: 0.8; margin-right: auto;
   }
+  .local-dot { width: 6px; height: 6px; border-radius: 50%; background: #4ec9b0; display: inline-block; }
   button {
-    background: var(--vscode-button-secondaryBackground);
-    color: var(--vscode-button-secondaryForeground);
-    border: none; border-radius: 3px; padding: 3px 8px; cursor: pointer; font-size: 11px;
+    background: transparent; color: var(--vscode-foreground); opacity: 0.82;
+    border: 1px solid transparent; border-radius: 5px; padding: 3px 7px;
+    cursor: pointer; font-size: 11px; font-family: inherit; transition: background 0.12s, opacity 0.12s;
   }
-  button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+  button:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.16)); opacity: 1; }
+  button:disabled { opacity: 0.4; cursor: default; }
   button.primary {
-    background: var(--vscode-button-background); color: var(--vscode-button-foreground);
+    background: var(--vscode-button-background); color: var(--vscode-button-foreground); opacity: 1;
   }
   button.primary:hover { background: var(--vscode-button-hoverBackground); }
-  button.plan-on { background: var(--vscode-statusBarItem-warningBackground, #8a6d3b); color: #fff; }
+  button.outline { border-color: var(--vscode-panel-border); }
+  button.plan-on { background: rgba(215, 160, 60, 0.22); color: #e8b85a; border-color: rgba(215, 160, 60, 0.45); opacity: 1; }
   #log {
-    flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px;
+    flex: 1; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 10px;
   }
-  .msg { padding: 6px 8px; border-radius: 4px; white-space: pre-wrap; word-break: break-word; line-height: 1.4; }
-  .msg.user { background: var(--vscode-input-background); border-left: 3px solid var(--vscode-focusBorder); }
-  .msg.assistant { background: transparent; }
+  .welcome {
+    margin: auto 0; padding: 16px 8px; display: flex; flex-direction: column; align-items: center;
+    text-align: center; gap: 10px; opacity: 0.9;
+  }
+  .welcome svg { width: 28px; height: 28px; opacity: 0.75; }
+  .welcome-title { font-size: 13px; font-weight: 600; }
+  .welcome-sub { font-size: 11px; opacity: 0.65; margin-top: -6px; }
+  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
+  .chip {
+    border: 1px solid var(--vscode-panel-border); border-radius: 999px;
+    padding: 4px 10px; font-size: 11px; background: var(--vscode-editor-background); opacity: 0.85;
+  }
+  .chip:hover { opacity: 1; border-color: var(--vscode-focusBorder); }
+  .msg { line-height: 1.5; word-break: break-word; }
+  .msg.user {
+    align-self: flex-end; max-width: 88%; padding: 7px 11px; border-radius: 12px;
+    background: var(--vscode-input-background); border: 1px solid var(--vscode-panel-border);
+    white-space: pre-wrap;
+  }
+  .msg.assistant { align-self: stretch; padding: 2px 2px; white-space: pre-wrap; }
   .msg.assistant code {
-    font-family: var(--vscode-editor-font-family); font-size: 0.92em;
+    font-family: var(--vscode-editor-font-family); font-size: 0.9em;
     background: var(--vscode-textCodeBlock-background, rgba(127,127,127,0.18));
-    padding: 1px 4px; border-radius: 3px;
+    padding: 1px 4px; border-radius: 4px;
+  }
+  .msg.error {
+    padding: 8px 10px; border-radius: 8px; font-size: 12px;
+    background: var(--vscode-inputValidation-errorBackground);
+    border: 1px solid var(--vscode-inputValidation-errorBorder);
+  }
+  details.work {
+    font-size: 11.5px; color: var(--vscode-descriptionForeground); margin-bottom: 6px;
+  }
+  details.work summary {
+    cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 5px;
+    user-select: none; opacity: 0.8;
+  }
+  details.work summary:hover { opacity: 1; }
+  details.work summary::after { content: "›"; font-size: 13px; transition: transform 0.12s; }
+  details.work[open] summary::after { transform: rotate(90deg); }
+  .work-body {
+    margin-top: 5px; padding-left: 8px; border-left: 2px solid var(--vscode-panel-border);
+    display: flex; flex-direction: column; gap: 4px; font-size: 11px;
+    font-family: var(--vscode-editor-font-family); white-space: pre-wrap; opacity: 0.85;
   }
   .code-block {
-    margin: 6px 0; border: 1px solid var(--vscode-panel-border); border-radius: 4px; overflow: hidden;
+    margin: 6px 0; border: 1px solid var(--vscode-panel-border); border-radius: 7px; overflow: hidden;
     background: var(--vscode-textCodeBlock-background, var(--vscode-editor-background));
   }
   .code-header {
     display: flex; justify-content: space-between; align-items: center;
-    padding: 2px 8px; font-size: 10px; opacity: 0.8;
+    padding: 3px 8px; font-size: 10.5px; opacity: 0.78;
     border-bottom: 1px solid var(--vscode-panel-border);
   }
   .code-block pre {
-    margin: 0; padding: 6px 8px; overflow-x: auto; font-size: 11px;
+    margin: 0; padding: 7px 9px; overflow-x: auto; font-size: 11.5px;
     font-family: var(--vscode-editor-font-family); white-space: pre;
   }
   .diff-add { color: var(--vscode-gitDecoration-addedResourceForeground, #4ec9b0); background: rgba(78, 201, 176, 0.1); display: block; }
   .diff-del { color: var(--vscode-gitDecoration-deletedResourceForeground, #f48771); background: rgba(244, 135, 113, 0.1); display: block; }
   .diff-hunk { color: var(--vscode-textLink-foreground, #569cd6); opacity: 0.85; display: block; }
-  .msg.info { font-size: 11px; opacity: 0.8; font-family: var(--vscode-editor-font-family); padding: 2px 4px; }
-  .msg.error { background: var(--vscode-inputValidation-errorBackground); border: 1px solid var(--vscode-inputValidation-errorBorder); }
-  details.think { font-size: 11px; opacity: 0.75; margin-bottom: 4px; }
-  details.think summary { cursor: pointer; }
   .card {
-    border: 1px solid var(--vscode-panel-border); border-radius: 4px; padding: 8px;
-    background: var(--vscode-editor-background); display: flex; flex-direction: column; gap: 6px;
+    border: 1px solid var(--vscode-panel-border); border-radius: 8px; padding: 8px 10px;
+    background: var(--vscode-editor-background); display: flex; flex-direction: column; gap: 7px;
   }
+  .card-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+  .card-head .stats { font-size: 11px; font-family: var(--vscode-editor-font-family); margin-left: auto; }
+  .stat-add { color: #4ec9b0; }
+  .stat-del { color: #f48771; }
   .card pre {
-    margin: 0; max-height: 180px; overflow: auto; font-size: 11px;
+    margin: 0; max-height: 170px; overflow: auto; font-size: 11px;
     font-family: var(--vscode-editor-font-family); white-space: pre;
+    padding: 6px; border-radius: 5px; background: var(--vscode-sideBar-background);
   }
-  .card-actions { display: flex; gap: 6px; }
-  .context-bar {
-    display: flex; gap: 6px; padding: 4px 8px 0; border-top: 1px solid var(--vscode-panel-border);
+  .card-actions { display: flex; gap: 6px; align-items: center; }
+  .composer-wrap { padding: 8px 10px 10px; flex-shrink: 0; }
+  .composer-card {
+    border: 1px solid var(--vscode-panel-border); border-radius: 10px;
+    background: var(--vscode-input-background); display: flex; flex-direction: column;
+    transition: border-color 0.12s;
   }
-  .composer {
-    display: flex; gap: 6px; padding: 6px 8px 8px;
-  }
+  .composer-card:focus-within { border-color: var(--vscode-focusBorder); }
   textarea {
-    flex: 1; resize: none; min-height: 44px; max-height: 140px; padding: 6px;
-    background: var(--vscode-input-background); color: var(--vscode-input-foreground);
-    border: 1px solid var(--vscode-input-border, transparent); border-radius: 3px;
-    font-family: var(--vscode-font-family); font-size: var(--vscode-font-size);
+    width: 100%; resize: none; min-height: 44px; max-height: 140px; padding: 9px 10px 4px;
+    background: transparent; color: var(--vscode-input-foreground);
+    border: none; outline: none; font-family: inherit; font-size: 12.5px; line-height: 1.4;
   }
-  textarea:focus { outline: 1px solid var(--vscode-focusBorder); }
+  .composer-bar {
+    display: flex; align-items: center; gap: 4px; padding: 4px 6px 6px;
+  }
+  .model-tag {
+    font-size: 10.5px; opacity: 0.65; margin-left: auto; margin-right: 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px;
+  }
+  .icon-btn {
+    width: 24px; height: 24px; border-radius: 50%; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 13px;
+  }
+  #stopBtn { display: none; background: rgba(244, 135, 113, 0.2); color: #f48771; opacity: 1; }
 </style>
 </head>
 <body>
-  <div class="toolbar">
-    <span class="badge" id="modelBadge">Mentat · 127.0.0.1</span>
-    <button id="planBtn" title="Toggle Plan (read-only) vs Act mode">ACT</button>
-    <button id="undoBtn" title="Revert last edit">Undo</button>
-    <button id="clearBtn" title="Start a new conversation">Clear</button>
-    <button id="stopBtn" title="Stop current run">Stop</button>
+  <div class="topbar">
+    <span class="local-pill"><span class="local-dot"></span><span>local · 127.0.0.1</span></span>
+    <button id="undoBtn" title="Revert last file edit">Undo</button>
+    <button id="clearBtn" title="Start a new conversation">New</button>
   </div>
   <div id="log"></div>
-  <div class="context-bar">
-    <button id="addFileBtn" title="Attach active file path">+ File</button>
-    <button id="addSelBtn" title="Attach highlighted selection">+ Selection</button>
-  </div>
-  <div class="composer">
-    <textarea id="input" placeholder="Ask Mentat (Enter to send, Shift+Enter for newline)..."></textarea>
-    <button id="sendBtn" class="primary">Send</button>
+  <div class="composer-wrap">
+    <div class="composer-card">
+      <textarea id="input" placeholder="Ask Mentat anything..."></textarea>
+      <div class="composer-bar">
+        <button id="addFileBtn" title="Attach active file path">+ File</button>
+        <button id="addSelBtn" title="Attach highlighted selection">+ Sel</button>
+        <button id="planBtn" class="outline" title="Toggle Plan (read-only) vs Act mode">ACT</button>
+        <span class="model-tag" id="modelBadge">gpt-oss:20b</span>
+        <button id="stopBtn" class="icon-btn" title="Stop current run (Esc)">■</button>
+        <button id="sendBtn" class="icon-btn primary" title="Send (Enter)">↑</button>
+      </div>
+    </div>
   </div>
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
   const log = document.getElementById("log");
   const input = document.getElementById("input");
   const planBtn = document.getElementById("planBtn");
+  const sendBtn = document.getElementById("sendBtn");
+  const stopBtn = document.getElementById("stopBtn");
   const modelBadge = document.getElementById("modelBadge");
   let isPlan = false;
+  let busy = false;
   let curAssistant = null;
   let curBody = null;
   let curRaw = "";
-  let curThink = null;
+  let curWork = null;
+  let curWorkSum = null;
+  let curWorkBody = null;
+  let curThinkEl = null;
+  let workStart = 0;
+  let workTimer = null;
 
   function scroll() { log.scrollTop = log.scrollHeight; }
+
+  function setBusy(on) {
+    busy = on;
+    sendBtn.style.display = on ? "none" : "inline-flex";
+    stopBtn.style.display = on ? "inline-flex" : "none";
+    if (!on && workTimer) { clearInterval(workTimer); workTimer = null; }
+  }
+
+  function showWelcome() {
+    log.innerHTML = '<div class="welcome">'
+      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>'
+      + '<div class="welcome-title">Mentat</div>'
+      + '<div class="welcome-sub">Local-only coding agent · zero outbound traffic</div>'
+      + '<div class="chips">'
+      + '<button class="chip" data-prompt="Summarize this project structure.">Explain project</button>'
+      + '<button class="chip" data-prompt="Run the tests and fix any bugs.">Run tests &amp; fix</button>'
+      + '<button class="chip" data-prompt="Review the codebase and suggest improvements.">Code review</button>'
+      + '</div></div>';
+  }
+  showWelcome();
+
+  function clearWelcome() {
+    const w = log.querySelector(".welcome");
+    if (w) w.remove();
+  }
 
   function escHtml(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -399,7 +486,22 @@ class MentatViewProvider {
     }).join("\\n");
   }
 
+  function diffStats(diffText) {
+    let add = 0, del = 0;
+    for (const line of (diffText || "").split("\\n")) {
+      if (line.startsWith("+") && !line.startsWith("+++")) add++;
+      else if (line.startsWith("-") && !line.startsWith("---")) del++;
+    }
+    return { add, del };
+  }
+
   log.addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (chip) {
+      input.value = chip.getAttribute("data-prompt") || "";
+      sendTask();
+      return;
+    }
     const btn = e.target.closest(".copy-btn");
     if (!btn) return;
     const code = decodeURIComponent(btn.getAttribute("data-code") || "");
@@ -412,6 +514,7 @@ class MentatViewProvider {
   });
 
   function addMsg(cls, text) {
+    clearWelcome();
     const el = document.createElement("div");
     el.className = "msg " + cls;
     el.textContent = text;
@@ -426,16 +529,55 @@ class MentatViewProvider {
       curBody = document.createElement("div");
       curAssistant.appendChild(curBody);
       curRaw = "";
-      curThink = null;
+      curWork = null;
+      curWorkSum = null;
+      curWorkBody = null;
+      curThinkEl = null;
     }
     return curAssistant;
   }
 
+  function ensureWork() {
+    const box = ensureAssistant();
+    if (!curWork) {
+      curWork = document.createElement("details");
+      curWork.className = "work";
+      curWorkSum = document.createElement("summary");
+      workStart = Date.now();
+      curWorkSum.textContent = "Working...";
+      curWorkBody = document.createElement("div");
+      curWorkBody.className = "work-body";
+      curWork.append(curWorkSum, curWorkBody);
+      box.insertBefore(curWork, curBody);
+      if (workTimer) clearInterval(workTimer);
+      workTimer = setInterval(() => {
+        if (curWorkSum && busy) {
+          const s = Math.max(1, Math.round((Date.now() - workStart) / 1000));
+          curWorkSum.textContent = "Working · " + s + "s";
+        }
+      }, 1000);
+    }
+    return curWorkBody;
+  }
+
+  function finishWork() {
+    if (workTimer) { clearInterval(workTimer); workTimer = null; }
+    if (curWorkSum && workStart) {
+      const s = Math.max(1, Math.round((Date.now() - workStart) / 1000));
+      curWorkSum.textContent = "Worked for " + s + "s";
+    }
+  }
+
   function resetAssistant() {
+    finishWork();
     curAssistant = null;
     curBody = null;
     curRaw = "";
-    curThink = null;
+    curWork = null;
+    curWorkSum = null;
+    curWorkBody = null;
+    curThinkEl = null;
+    workStart = 0;
   }
 
   function sendTask() {
@@ -444,14 +586,16 @@ class MentatViewProvider {
     input.value = "";
     resetAssistant();
     addMsg("user", text);
+    setBusy(true);
     vscode.postMessage({ type: "task", text });
   }
 
-  document.getElementById("sendBtn").onclick = sendTask;
+  sendBtn.onclick = sendTask;
   document.getElementById("addFileBtn").onclick = () => vscode.postMessage({ type: "attach_context", selectionOnly: false });
   document.getElementById("addSelBtn").onclick = () => vscode.postMessage({ type: "attach_context", selectionOnly: true });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
+    if (e.key === "Escape" && busy) { stopBtn.click(); }
   });
   planBtn.onclick = () => {
     isPlan = !isPlan;
@@ -459,46 +603,44 @@ class MentatViewProvider {
   };
   document.getElementById("undoBtn").onclick = () => vscode.postMessage({ type: "undo" });
   document.getElementById("clearBtn").onclick = () => {
-    log.innerHTML = "";
     resetAssistant();
+    setBusy(false);
+    showWelcome();
     vscode.postMessage({ type: "clear" });
   };
-  document.getElementById("stopBtn").onclick = () => vscode.postMessage({ type: "stop" });
+  stopBtn.onclick = () => {
+    setBusy(false);
+    resetAssistant();
+    vscode.postMessage({ type: "stop" });
+  };
 
   function updatePlanBtn() {
     planBtn.textContent = isPlan ? "PLAN" : "ACT";
-    planBtn.className = isPlan ? "plan-on" : "";
+    planBtn.className = isPlan ? "outline plan-on" : "outline";
   }
 
   window.addEventListener("message", ({ data: ev }) => {
     if (ev.type === "ready") {
-      modelBadge.textContent = ev.model + " · local";
+      modelBadge.textContent = ev.model;
       isPlan = Boolean(ev.plan);
       updatePlanBtn();
     } else if (ev.type === "mode") {
       isPlan = Boolean(ev.plan);
       updatePlanBtn();
-      addMsg("info", isPlan ? "PLAN mode (read-only)" : "ACT mode (edits & commands with approval)");
     } else if (ev.type === "insert_input") {
       input.value = (input.value ? input.value + "\\n" : "") + ev.text;
       input.focus();
     } else if (ev.type === "cleared") {
-      log.innerHTML = "";
       resetAssistant();
+      setBusy(false);
+      showWelcome();
     } else if (ev.type === "think") {
-      const box = ensureAssistant();
-      if (!curThink) {
-        const det = document.createElement("details");
-        det.className = "think";
-        const sum = document.createElement("summary");
-        sum.textContent = "Thinking...";
-        const body = document.createElement("div");
-        det.appendChild(sum);
-        det.appendChild(body);
-        box.insertBefore(det, curBody);
-        curThink = body;
+      const wb = ensureWork();
+      if (!curThinkEl) {
+        curThinkEl = document.createElement("div");
+        wb.appendChild(curThinkEl);
       }
-      curThink.textContent += ev.text;
+      curThinkEl.textContent += ev.text;
       scroll();
     } else if (ev.type === "say") {
       ensureAssistant();
@@ -506,20 +648,34 @@ class MentatViewProvider {
       curBody.innerHTML = renderMarkdown(curRaw);
       scroll();
     } else if (ev.type === "info") {
-      resetAssistant();
-      addMsg("info", ev.text);
+      if (busy) {
+        const wb = ensureWork();
+        curThinkEl = null;
+        const row = document.createElement("div");
+        row.textContent = ev.text;
+        wb.appendChild(row);
+        scroll();
+      } else {
+        addMsg("assistant", ev.text);
+      }
     } else if (ev.type === "error") {
+      setBusy(false);
       resetAssistant();
       addMsg("error", ev.text);
     } else if (ev.type === "done") {
+      setBusy(false);
       resetAssistant();
     } else if (ev.type === "approve_edit") {
-      resetAssistant();
+      finishWork();
+      clearWelcome();
+      const st = diffStats(ev.diff || "");
       const card = document.createElement("div");
       card.className = "card";
-      const title = document.createElement("strong");
-      title.textContent = "Edit: " + ev.path;
-      card.appendChild(title);
+      const head = document.createElement("div");
+      head.className = "card-head";
+      head.innerHTML = "<strong>" + escHtml(ev.path) + '</strong><span class="stats"><span class="stat-add">+'
+        + st.add + '</span> <span class="stat-del">-' + st.del + "</span></span>";
+      card.appendChild(head);
       const pre = document.createElement("pre");
       pre.innerHTML = renderDiffHtml(ev.diff || "");
       card.appendChild(pre);
@@ -528,9 +684,9 @@ class MentatViewProvider {
       const accept = document.createElement("button");
       accept.className = "primary"; accept.textContent = "Accept";
       const reject = document.createElement("button");
-      reject.textContent = "Reject";
+      reject.className = "outline"; reject.textContent = "Reject";
       const show = document.createElement("button");
-      show.textContent = "Show Diff";
+      show.className = "outline"; show.textContent = "Review";
       show.onclick = () => vscode.postMessage({ type: "show_diff", id: ev.id });
       const resolve = (approved) => {
         accept.disabled = reject.disabled = true;
@@ -545,8 +701,8 @@ class MentatViewProvider {
       log.appendChild(card);
       scroll();
     } else if (ev.type === "approve_command") {
-      curAssistant = null;
-      curThink = null;
+      finishWork();
+      clearWelcome();
       const card = document.createElement("div");
       card.className = "card";
       const pre = document.createElement("pre");
@@ -557,7 +713,7 @@ class MentatViewProvider {
       const run = document.createElement("button");
       run.className = "primary"; run.textContent = "Run";
       const deny = document.createElement("button");
-      deny.textContent = "Decline";
+      deny.className = "outline"; deny.textContent = "Decline";
       const resolve = (approved) => {
         run.disabled = deny.disabled = true;
         vscode.postMessage({ type: "approval", id: ev.id, approved });
@@ -569,8 +725,8 @@ class MentatViewProvider {
       log.appendChild(card);
       scroll();
     } else if (ev.type === "ask") {
-      curAssistant = null;
-      curThink = null;
+      finishWork();
+      clearWelcome();
       const card = document.createElement("div");
       card.className = "card";
       const q = document.createElement("div");
