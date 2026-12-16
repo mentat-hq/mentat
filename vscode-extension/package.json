@@ -1,8 +1,8 @@
 {
   "name": "mentat-agent",
   "displayName": "mentat",
-  "description": "Local-only AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.68",
+  "description": "Private AI coding agent running 100% on your machine via Ollama.",
+  "version": "0.1.69",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
