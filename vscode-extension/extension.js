@@ -165,6 +165,41 @@ class MentatViewProvider {
     await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `Mentat proposed: ${relPath}`);
   }
 
+  async _closeDiffTab(modifiedUri) {
+    if (!vscode.window.tabGroups) return;
+    const target = modifiedUri.toString();
+    for (const group of vscode.window.tabGroups.all) {
+      for (const tab of group.tabs) {
+        if (tab.input && tab.input.modified && tab.input.modified.toString() === target) {
+          await vscode.window.tabGroups.close(tab, true);
+        }
+      }
+    }
+  }
+
+  _attachActiveContext(selectionOnly) {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) {
+      this._post({ type: "info", text: "No active editor open." });
+      return;
+    }
+    const root = this._workspaceRoot();
+    const rel = path.relative(root, editor.document.uri.fsPath) || editor.document.uri.fsPath;
+    if (selectionOnly && !editor.selection.isEmpty) {
+      const s = editor.selection.start.line + 1;
+      const e = editor.selection.end.line + 1;
+      const code = editor.document.getText(editor.selection);
+      this._post({ type: "insert_input", text: `In ${rel} (lines ${s}-${e}):\n\`\`\`\n${code}\n\`\`\`\n` });
+    } else {
+      this._post({ type: "insert_input", text: `In ${rel}: ` });
+    }
+  }
+
+  askSelection() {
+    vscode.commands.executeCommand("mentat.chatView.focus");
+    this._attachActiveContext(true);
+  }
+
   _onAgentEvent(ev) {
     if (ev.type === "approve_edit") {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});
@@ -185,10 +220,13 @@ class MentatViewProvider {
     } else if (msg.type === "approval") {
       const diff = this._pendingDiffs.get(msg.id);
       if (diff) {
+        this._closeDiffTab(diff.newUri).catch(() => {});
         this._diffProvider.delete(diff.newUri);
         this._pendingDiffs.delete(msg.id);
       }
       this._send({ type: "approval", id: msg.id, approved: Boolean(msg.approved) });
+    } else if (msg.type === "attach_context") {
+      this._attachActiveContext(Boolean(msg.selectionOnly));
     } else if (msg.type === "answer") {
       this._send({ type: "answer", id: msg.id, text: String(msg.text || "") });
     } else if (msg.type === "set_plan") {
@@ -249,6 +287,27 @@ class MentatViewProvider {
   .msg { padding: 6px 8px; border-radius: 4px; white-space: pre-wrap; word-break: break-word; line-height: 1.4; }
   .msg.user { background: var(--vscode-input-background); border-left: 3px solid var(--vscode-focusBorder); }
   .msg.assistant { background: transparent; }
+  .msg.assistant code {
+    font-family: var(--vscode-editor-font-family); font-size: 0.92em;
+    background: var(--vscode-textCodeBlock-background, rgba(127,127,127,0.18));
+    padding: 1px 4px; border-radius: 3px;
+  }
+  .code-block {
+    margin: 6px 0; border: 1px solid var(--vscode-panel-border); border-radius: 4px; overflow: hidden;
+    background: var(--vscode-textCodeBlock-background, var(--vscode-editor-background));
+  }
+  .code-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 2px 8px; font-size: 10px; opacity: 0.8;
+    border-bottom: 1px solid var(--vscode-panel-border);
+  }
+  .code-block pre {
+    margin: 0; padding: 6px 8px; overflow-x: auto; font-size: 11px;
+    font-family: var(--vscode-editor-font-family); white-space: pre;
+  }
+  .diff-add { color: var(--vscode-gitDecoration-addedResourceForeground, #4ec9b0); background: rgba(78, 201, 176, 0.1); display: block; }
+  .diff-del { color: var(--vscode-gitDecoration-deletedResourceForeground, #f48771); background: rgba(244, 135, 113, 0.1); display: block; }
+  .diff-hunk { color: var(--vscode-textLink-foreground, #569cd6); opacity: 0.85; display: block; }
   .msg.info { font-size: 11px; opacity: 0.8; font-family: var(--vscode-editor-font-family); padding: 2px 4px; }
   .msg.error { background: var(--vscode-inputValidation-errorBackground); border: 1px solid var(--vscode-inputValidation-errorBorder); }
   details.think { font-size: 11px; opacity: 0.75; margin-bottom: 4px; }
@@ -262,8 +321,11 @@ class MentatViewProvider {
     font-family: var(--vscode-editor-font-family); white-space: pre;
   }
   .card-actions { display: flex; gap: 6px; }
+  .context-bar {
+    display: flex; gap: 6px; padding: 4px 8px 0; border-top: 1px solid var(--vscode-panel-border);
+  }
   .composer {
-    display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--vscode-panel-border);
+    display: flex; gap: 6px; padding: 6px 8px 8px;
   }
   textarea {
     flex: 1; resize: none; min-height: 44px; max-height: 140px; padding: 6px;
@@ -283,6 +345,10 @@ class MentatViewProvider {
     <button id="stopBtn" title="Stop current run">Stop</button>
   </div>
   <div id="log"></div>
+  <div class="context-bar">
+    <button id="addFileBtn" title="Attach active file path">+ File</button>
+    <button id="addSelBtn" title="Attach highlighted selection">+ Selection</button>
+  </div>
   <div class="composer">
     <textarea id="input" placeholder="Ask Mentat (Enter to send, Shift+Enter for newline)..."></textarea>
     <button id="sendBtn" class="primary">Send</button>
@@ -295,9 +361,55 @@ class MentatViewProvider {
   const modelBadge = document.getElementById("modelBadge");
   let isPlan = false;
   let curAssistant = null;
+  let curBody = null;
+  let curRaw = "";
   let curThink = null;
 
   function scroll() { log.scrollTop = log.scrollHeight; }
+
+  function escHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function renderMarkdown(md) {
+    const parts = md.split(/(\`\`\`[\s\S]*?\`\`\`)/g);
+    return parts.map((part) => {
+      if (part.startsWith("\`\`\`") && part.endsWith("\`\`\`")) {
+        const inner = part.slice(3, -3);
+        const nl = inner.indexOf("\\n");
+        const lang = nl >= 0 ? inner.slice(0, nl).trim() : "";
+        const code = nl >= 0 ? inner.slice(nl + 1) : inner;
+        return '<div class="code-block"><div class="code-header"><span>' + escHtml(lang || "code")
+          + '</span><button class="copy-btn" data-code="' + encodeURIComponent(code) + '">Copy</button></div><pre>'
+          + escHtml(code) + "</pre></div>";
+      }
+      return escHtml(part)
+        .replace(/\`([^\`]+)\`/g, "<code>$1</code>")
+        .replace(/\\*\\*([^\\*]+)\\*\\*/g, "<strong>$1</strong>");
+    }).join("");
+  }
+
+  function renderDiffHtml(diffText) {
+    return (diffText || "").split("\\n").map((line) => {
+      const safe = escHtml(line);
+      if (line.startsWith("+") && !line.startsWith("+++")) return '<span class="diff-add">' + safe + "</span>";
+      if (line.startsWith("-") && !line.startsWith("---")) return '<span class="diff-del">' + safe + "</span>";
+      if (line.startsWith("@@")) return '<span class="diff-hunk">' + safe + "</span>";
+      return safe;
+    }).join("\\n");
+  }
+
+  log.addEventListener("click", (e) => {
+    const btn = e.target.closest(".copy-btn");
+    if (!btn) return;
+    const code = decodeURIComponent(btn.getAttribute("data-code") || "");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).then(() => {
+        btn.textContent = "Copied";
+        setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+      });
+    }
+  });
 
   function addMsg(cls, text) {
     const el = document.createElement("div");
@@ -311,22 +423,33 @@ class MentatViewProvider {
   function ensureAssistant() {
     if (!curAssistant) {
       curAssistant = addMsg("assistant", "");
+      curBody = document.createElement("div");
+      curAssistant.appendChild(curBody);
+      curRaw = "";
       curThink = null;
     }
     return curAssistant;
+  }
+
+  function resetAssistant() {
+    curAssistant = null;
+    curBody = null;
+    curRaw = "";
+    curThink = null;
   }
 
   function sendTask() {
     const text = input.value.trim();
     if (!text) return;
     input.value = "";
-    curAssistant = null;
-    curThink = null;
+    resetAssistant();
     addMsg("user", text);
     vscode.postMessage({ type: "task", text });
   }
 
   document.getElementById("sendBtn").onclick = sendTask;
+  document.getElementById("addFileBtn").onclick = () => vscode.postMessage({ type: "attach_context", selectionOnly: false });
+  document.getElementById("addSelBtn").onclick = () => vscode.postMessage({ type: "attach_context", selectionOnly: true });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
   });
@@ -337,8 +460,7 @@ class MentatViewProvider {
   document.getElementById("undoBtn").onclick = () => vscode.postMessage({ type: "undo" });
   document.getElementById("clearBtn").onclick = () => {
     log.innerHTML = "";
-    curAssistant = null;
-    curThink = null;
+    resetAssistant();
     vscode.postMessage({ type: "clear" });
   };
   document.getElementById("stopBtn").onclick = () => vscode.postMessage({ type: "stop" });
@@ -357,10 +479,12 @@ class MentatViewProvider {
       isPlan = Boolean(ev.plan);
       updatePlanBtn();
       addMsg("info", isPlan ? "PLAN mode (read-only)" : "ACT mode (edits & commands with approval)");
+    } else if (ev.type === "insert_input") {
+      input.value = (input.value ? input.value + "\\n" : "") + ev.text;
+      input.focus();
     } else if (ev.type === "cleared") {
       log.innerHTML = "";
-      curAssistant = null;
-      curThink = null;
+      resetAssistant();
     } else if (ev.type === "think") {
       const box = ensureAssistant();
       if (!curThink) {
@@ -371,34 +495,33 @@ class MentatViewProvider {
         const body = document.createElement("div");
         det.appendChild(sum);
         det.appendChild(body);
-        box.appendChild(det);
+        box.insertBefore(det, curBody);
         curThink = body;
       }
       curThink.textContent += ev.text;
       scroll();
     } else if (ev.type === "say") {
-      const box = ensureAssistant();
-      box.appendChild(document.createTextNode(ev.text));
+      ensureAssistant();
+      curRaw += ev.text;
+      curBody.innerHTML = renderMarkdown(curRaw);
       scroll();
     } else if (ev.type === "info") {
-      curAssistant = null;
-      curThink = null;
+      resetAssistant();
       addMsg("info", ev.text);
     } else if (ev.type === "error") {
-      curAssistant = null;
-      curThink = null;
+      resetAssistant();
       addMsg("error", ev.text);
     } else if (ev.type === "done") {
-      curAssistant = null;
-      curThink = null;
+      resetAssistant();
     } else if (ev.type === "approve_edit") {
-      curAssistant = null;
-      curThink = null;
+      resetAssistant();
       const card = document.createElement("div");
       card.className = "card";
-      card.innerHTML = "<strong>Edit: " + ev.path + "</strong>";
+      const title = document.createElement("strong");
+      title.textContent = "Edit: " + ev.path;
+      card.appendChild(title);
       const pre = document.createElement("pre");
-      pre.textContent = ev.diff || "";
+      pre.innerHTML = renderDiffHtml(ev.diff || "");
       card.appendChild(pre);
       const actions = document.createElement("div");
       actions.className = "card-actions";
@@ -482,7 +605,8 @@ function activate(context) {
     vscode.window.registerWebviewViewProvider("mentat.chatView", viewProvider, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
-    vscode.commands.registerCommand("mentat.newChat", () => viewProvider.newChat())
+    vscode.commands.registerCommand("mentat.newChat", () => viewProvider.newChat()),
+    vscode.commands.registerCommand("mentat.askSelection", () => viewProvider.askSelection())
   );
 }
 

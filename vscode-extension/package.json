@@ -42,8 +42,21 @@
       {
         "command": "mentat.newChat",
         "title": "Mentat: New Chat"
+      },
+      {
+        "command": "mentat.askSelection",
+        "title": "Mentat: Ask about selection"
       }
     ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "mentat.askSelection",
+          "when": "editorHasSelection",
+          "group": "navigation"
+        }
+      ]
+    },
     "configuration": {
       "title": "Mentat",
       "properties": {

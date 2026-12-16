@@ -289,21 +289,36 @@ def test_extension_js_badge_behavior():
     const Module = require("module");
     const origLoad = Module._load;
     let provider = null;
+    const closedTabs = [];
+    const posted = [];
+    const diffTab = {{ input: {{ modified: {{ toString: () => "mentat-diff:/1/new/calc.py" }} }} }};
     Module._load = function (req) {{
       if (req === "vscode") return {{
         EventEmitter: class {{ constructor() {{ this.event = () => {{}}; }} fire() {{}} }},
-        Uri: {{ file: (p) => ({{ toString: () => "file://" + p }}), parse: (s) => ({{ toString: () => s }}) }},
+        Uri: {{ file: (p) => ({{ toString: () => "file://" + p, fsPath: p }}), parse: (s) => ({{ toString: () => s }}) }},
         workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => ({{ get: (_, d) => d }}), registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}) }},
-        window: {{ registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }} }},
+        window: {{
+          activeTextEditor: {{
+            document: {{ uri: {{ fsPath: "/tmp/calc.py" }}, getText: () => "return a - b" }},
+            selection: {{ isEmpty: false, start: {{ line: 1 }}, end: {{ line: 1 }} }},
+          }},
+          tabGroups: {{ all: [{{ tabs: [diffTab] }}], close: async (t) => {{ closedTabs.push(t); }} }},
+          registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }},
+        }},
         commands: {{ registerCommand: () => ({{ dispose() {{}} }}), executeCommand: async () => {{}} }},
       }};
       return origLoad.apply(this, arguments);
     }};
     require({json.dumps(str(ext_path))}).activate({{ subscriptions: [] }});
     let visCb = null;
-    const view = {{ visible: false, badge: undefined, webview: {{ options: {{}}, html: "", onDidReceiveMessage: () => {{}}, postMessage: () => {{}} }}, onDidChangeVisibility: (cb) => {{ visCb = cb; }}, onDidDispose: () => {{}} }};
+    const view = {{ visible: false, badge: undefined, webview: {{ options: {{}}, html: "", onDidReceiveMessage: () => {{}}, postMessage: (m) => {{ posted.push(m); }} }}, onDidChangeVisibility: (cb) => {{ visCb = cb; }}, onDidDispose: () => {{}} }};
     provider._ensureProcess = () => {{}};
+    provider._send = () => {{}};
     provider.resolveWebviewView(view);
+    assert(view.webview.html.includes("renderMarkdown"));
+    assert(view.webview.html.includes("renderDiffHtml"));
+    assert(view.webview.html.includes("addFileBtn"));
+    assert(view.webview.html.includes("addSelBtn"));
     provider._onAgentEvent({{ type: "done", text: "ok" }});
     assert.deepStrictEqual(view.badge, {{ value: 1, tooltip: "Mentat finished" }});
     view.visible = true; visCb();
@@ -313,6 +328,13 @@ def test_extension_js_badge_behavior():
     view.visible = false;
     provider._onAgentEvent({{ type: "approve_command", id: 1, command: "ls" }});
     assert.deepStrictEqual(view.badge, {{ value: 1, tooltip: "Mentat is waiting for your input" }});
+    provider._attachActiveContext(false);
+    assert(posted[posted.length - 1].text.includes("In calc.py:"));
+    provider._attachActiveContext(true);
+    assert(posted[posted.length - 1].text.includes("lines 2-2"));
+    provider._pendingDiffs.set(1, {{ newUri: {{ toString: () => "mentat-diff:/1/new/calc.py" }} }});
+    provider._onWebviewMessage({{ type: "approval", id: 1, approved: true }});
+    setTimeout(() => {{ assert.strictEqual(closedTabs.length, 1); }}, 20);
     """
     res = subprocess.run([node, "-e", script], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr
