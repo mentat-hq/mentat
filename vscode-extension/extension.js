@@ -393,6 +393,13 @@ class MentatViewProvider {
   .msg.assistant h1 { font-size: 14.5px; }
   .msg.assistant h2 { font-size: 13.5px; }
   .msg.assistant h3 { font-size: 12.5px; }
+  .msg.assistant table {
+    border-collapse: collapse; width: 100%; margin: 6px 0; font-size: 11.5px;
+  }
+  .msg.assistant th, .msg.assistant td {
+    border: 1px solid var(--vscode-panel-border); padding: 4px 7px; text-align: left;
+  }
+  .msg.assistant th { background: rgba(127, 127, 127, 0.12); font-weight: 600; }
   .msg.assistant code {
     font-family: var(--vscode-editor-font-family); font-size: 0.9em;
     background: var(--vscode-textCodeBlock-background, rgba(127,127,127,0.18));
@@ -597,7 +604,7 @@ class MentatViewProvider {
   }
 
   function renderMarkdown(md) {
-    const parts = md.split(/(\`\`\`[\s\S]*?\`\`\`)/g);
+    const parts = md.split(/(\`\`\`[\\s\\S]*?\`\`\`)/g);
     return parts.map((part) => {
       if (part.startsWith("\`\`\`") && part.endsWith("\`\`\`")) {
         const inner = part.slice(3, -3);
@@ -608,14 +615,27 @@ class MentatViewProvider {
           + '</span><button class="copy-btn" data-code="' + encodeURIComponent(code) + '">Copy</button></div><pre>'
           + escHtml(code) + "</pre></div>";
       }
-      return escHtml(part)
+      const codes = [];
+      let s = escHtml(part).replace(/\`([^\`]+)\`/g, (_, c) => {
+        codes.push("<code>" + c + "</code>");
+        return "\\x00CODE" + (codes.length - 1) + "\\x00";
+      });
+      s = s.replace(/(^\\|.+\\|$\\n^\\|[\\s:|-]+\\|$\\n(?:^\\|.+\\|$\\n?)+)/gm, (tbl) => {
+        const rows = tbl.trim().split("\\n").map((r) => r.replace(/^\\||\\|$/g, "").split("|").map((c) => c.trim()));
+        const head = "<tr>" + rows[0].map((c) => "<th>" + c + "</th>").join("") + "</tr>";
+        const body = rows.slice(2).map((r) => "<tr>" + r.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("");
+        return "<table><thead>" + head + "</thead><tbody>" + body + "</tbody></table>";
+      });
+      s = s
         .replace(/^### (.+)$/gm, "<h3>$1</h3>")
         .replace(/^## (.+)$/gm, "<h2>$1</h2>")
         .replace(/^# (.+)$/gm, "<h1>$1</h1>")
         .replace(/<\\/h([1-3])>\\n+/g, "</h$1>")
-        .replace(/\`([^\`]+)\`/g, "<code>$1</code>")
+        .replace(/^---$/gm, "<hr>")
         .replace(/\\*\\*([^\\*]+)\\*\\*/g, "<strong>$1</strong>")
-        .replace(/\\*([^\\*\\n]+)\\*/g, "<em>$1</em>");
+        .replace(/\\*([^\\*\\n]+)\\*/g, "<em>$1</em>")
+        .replace(/\\x00CODE(\\d+)\\x00/g, (_, i) => codes[Number(i)]);
+      return s;
     }).join("");
   }
 

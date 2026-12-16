@@ -323,6 +323,14 @@ def test_extension_js_badge_behavior():
     const m = view.webview.html.match(/<script[^>]*>([\\s\\S]*?)<\\/script>/);
     assert(m && m[1], "inline webview script present");
     new Function(m[1]);  // syntax-check inner webview JS
+    const mdFn = new Function("escHtml", m[1].match(/function renderMarkdown[\\s\\S]*?\\n  \\}}/)[0] + "; return renderMarkdown;")((s) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"));
+    const out = mdFn("## Title\\n\\n| A | B |\\n|---|---|\\n| 1 | 2 |\\n\\n**bold** and *em* and `a * b`\\n```py\\nx = 1\\n```");
+    assert(out.includes("<h2>Title</h2>"), out);
+    assert(out.includes("<table>"), out);
+    assert(out.includes("<strong>bold</strong>"), out);
+    assert(out.includes("<em>em</em>"), out);
+    assert(out.includes("<code>a * b</code>"), out);
+    assert(out.includes('class="code-block"'), out);
     provider._onAgentEvent({{ type: "done", text: "ok" }});
     assert.deepStrictEqual(view.badge, {{ value: 1, tooltip: "Mentat finished" }});
     view.visible = true; visCb();
