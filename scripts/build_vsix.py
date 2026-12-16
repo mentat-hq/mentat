@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
@@ -51,6 +53,14 @@ def build() -> Path:
     return OUT_VSIX
 
 
+def install(vsix: Path) -> None:
+    targets = [[], ["--extensions-dir", str(Path.home() / ".vscode-server" / "extensions")]]
+    for extra in targets:
+        subprocess.run(["code", *extra, "--install-extension", str(vsix), "--force"], check=True)
+
+
 if __name__ == "__main__":
     out = build()
     print(f"Built {out} ({out.stat().st_size} bytes)")
+    if "--install" in sys.argv[1:]:
+        install(out)
