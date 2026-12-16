@@ -285,11 +285,13 @@ class MentatViewProvider {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
   * { box-sizing: border-box; }
+  html, body { overflow-x: hidden; }
   body {
     margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column;
     font-family: var(--vscode-font-family); font-size: 12.5px;
     color: var(--vscode-foreground); background: var(--vscode-sideBar-background);
   }
+  #log, .card pre, .code-block pre { scrollbar-width: thin; }
   .topbar {
     display: flex; align-items: center; gap: 4px; padding: 5px 8px; height: 32px;
     border-bottom: 1px solid var(--vscode-panel-border); flex-shrink: 0; overflow: hidden;
@@ -395,7 +397,14 @@ class MentatViewProvider {
     font-family: var(--vscode-editor-font-family); white-space: pre;
     padding: 6px; border-radius: 5px; background: var(--vscode-sideBar-background);
   }
-  .card-actions { display: flex; gap: 6px; align-items: center; }
+  .card-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  @media (max-width: 220px) {
+    .topbar { padding: 4px 6px; gap: 2px; }
+    #log { padding: 8px 6px; gap: 8px; }
+    .composer-wrap { padding: 6px 6px 8px; }
+    .composer-bar { padding: 3px 4px 5px; gap: 2px; }
+    button { padding: 2px 4px; font-size: 10.5px; }
+  }
   .composer-wrap { padding: 8px 10px 10px; flex-shrink: 0; }
   .composer-card {
     border: 1px solid var(--vscode-panel-border); border-radius: 10px;
