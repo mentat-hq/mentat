@@ -704,6 +704,8 @@ class MentatViewProvider {
 
   _getHtml(webview) {
     const nonce = crypto.randomBytes(16).toString("hex");
+    const railStyle = ["line", "worm", "head"].includes(vscode.workspace.getConfiguration("mentat").get("railStyle"))
+      ? vscode.workspace.getConfiguration("mentat").get("railStyle") : "line";
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -772,6 +774,19 @@ class MentatViewProvider {
   }
   .turn-rail.on { display: flex; }
   .turn-dots { position: relative; display: flex; flex-direction: column; align-items: center; }
+  /* Experimental rail styles (setting mentat.railStyle): worm = segmented body, head = worm mouth at the end */
+  body.rail-worm .turn-dots::before { display: none; }
+  body.rail-worm .turn-dots { gap: 1px; }
+  body.rail-worm .turn-dot { height: 8px; border-radius: 3px; opacity: var(--o, 0.5); padding: 1px calc((10px - var(--w, 4px)) / 2); background-color: var(--m-sand); }
+  body.rail-worm .turn-dot.active { padding: 0 calc((10px - var(--w, 4px) - 2px) / 2); background-color: var(--m-spice); opacity: 1; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--m-spice) 70%, transparent)); }
+  body.rail-head .jump-latest { opacity: 0.85; pointer-events: auto; width: 14px; height: 14px; margin-top: 2px; border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--m-ember) 70%, #000) 0 32%, transparent 34%), repeating-conic-gradient(var(--m-sand) 0 14deg, color-mix(in srgb, var(--m-sand) 55%, transparent) 14deg 30deg);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--m-sand) 60%, transparent); }
+  body.rail-head .jump-latest svg { display: none; }
+  body.rail-head .jump-latest:hover { transform: none; box-shadow: 0 0 0 1px var(--m-spice), 0 0 6px var(--m-spice); }
+  body.rail-head.busy .jump-latest { animation: wormpulse 1.6s ease-in-out infinite; }
+  @keyframes wormpulse { 0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--m-sand) 60%, transparent), 0 0 0 0 color-mix(in srgb, var(--m-spice) 50%, transparent); } 50% { box-shadow: 0 0 0 1px var(--m-spice), 0 0 0 4px color-mix(in srgb, var(--m-spice) 0%, transparent); } }
+  @media (prefers-reduced-motion: reduce) { body.rail-head.busy .jump-latest { animation: none; } }
   .turn-dots::before {
     content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px;
     border-radius: 1px; background: var(--m-sand); opacity: 0.16; pointer-events: none;
@@ -1166,7 +1181,7 @@ class MentatViewProvider {
   .queue-item .q-acts svg { width: 12px; height: 12px; }
 </style>
 </head>
-<body>
+<body class="rail-${railStyle}">
   <div class="turn-rail" id="turnRail"><div class="turn-dots" id="turnDots"></div>
     <button class="jump-latest" id="jumpLatest" title="Jump to latest" aria-label="Jump to latest"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button>
   </div>
@@ -1255,6 +1270,14 @@ class MentatViewProvider {
     let activeIdx = 0;
     for (let i = 0; i < n; i++) { if (turns[i].offsetTop <= mid) activeIdx = i; else break; }
     const activeDot = Math.floor(activeIdx / per);
+    if (document.body.classList.contains("rail-worm")) {
+      const ds = turnDots.children, nd = ds.length;
+      for (let i = 0; i < nd; i++) {
+        const t = nd > 1 ? i / (nd - 1) : 1;
+        ds[i].style.setProperty("--w", (3 + t * 5).toFixed(1) + "px");
+        ds[i].style.setProperty("--o", (0.35 + t * 0.45).toFixed(2));
+      }
+    }
     Array.from(turnDots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
   }
   let railRaf = 0;
@@ -1518,6 +1541,7 @@ class MentatViewProvider {
   function pickQuote() { return MENTAT_QUOTES[Math.floor(Math.random() * MENTAT_QUOTES.length)]; }
 
   function setBusy(on) {
+    document.body.classList.toggle("busy", !!on);
     busy = on;
     sendBtn.style.display = on ? "none" : "inline-flex";
     stopBtn.style.display = on ? "inline-flex" : "none";

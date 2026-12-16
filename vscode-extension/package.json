@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat",
   "description": "Private AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.115",
+  "version": "0.1.116",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
@@ -140,6 +140,21 @@
           },
           "default": [],
           "description": "Additional shell command prefixes allowed to run without prompting (e.g. 'docker compose ps', 'make test')."
+        },
+        "mentat.railStyle": {
+          "type": "string",
+          "enum": [
+            "line",
+            "worm",
+            "head"
+          ],
+          "default": "line",
+          "enumDescriptions": [
+            "Thin minimap line (default)",
+            "Sandworm body: ring segments that widen toward the newest turn (experimental)",
+            "Thin line ending in a worm mouth that jumps to latest and pulses while working (experimental)"
+          ],
+          "description": "Style of the turn rail at the left edge of the mentat chat. Reload the window after changing."
         }
       }
     }
