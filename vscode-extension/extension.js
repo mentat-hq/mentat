@@ -421,9 +421,17 @@ class MentatViewProvider {
     font-family: var(--vscode-font-family); font-size: 12.5px;
     color: var(--vscode-foreground); background: var(--vscode-sideBar-background);
   }
-  #log, .card pre, .code-block pre, .table-wrap {
-    scrollbar-width: thin;
-    scrollbar-color: rgba(127, 127, 127, 0.35) transparent;
+  #log {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  #log::-webkit-scrollbar { display: none; }
+  .card pre, .code-block pre, .table-wrap {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .card pre::-webkit-scrollbar, .code-block pre::-webkit-scrollbar, .table-wrap::-webkit-scrollbar {
+    display: none;
   }
   .topbar {
     display: flex; align-items: center; gap: 4px; padding: 5px 8px; height: 32px;
