@@ -259,6 +259,7 @@ class MentatViewProvider {
       { label: "$(person) Profile", description: "coder · ux · stats · sysops", action: "profile" },
       { label: "$(fold) Compact", description: "free context window", action: "compact" },
       { label: "$(discard) Rollback", description: "revert last turn", action: "rollback" },
+      { label: "$(pulse) Stats for Nerds", description: "tok/s, VRAM, history", action: "stats" },
       { label: "$(clear-all) Unload GPU", description: "free VRAM", action: "unload" },
       { label: "$(play) Start Ollama", action: "start" },
       { label: "$(debug-stop) Stop Ollama", action: "stop" },
@@ -282,6 +283,8 @@ class MentatViewProvider {
       this._send({ type: "compact" });
     } else if (pick.action === "rollback") {
       this._send({ type: "rollback" });
+    } else if (pick.action === "stats") {
+      this._send({ type: "stats" });
     } else if (pick.action === "switch") {
       cp.execFile("ollama", ["list"], async (err, stdout) => {
         if (err) {
@@ -444,8 +447,8 @@ class MentatViewProvider {
       this._send({ type: "set_plan", plan: Boolean(msg.plan) });
     } else if (msg.type === "undo") {
       this._send({ type: "undo" });
-    } else if (msg.type === "clear") {
-      this._send({ type: "clear" });
+    } else if (msg.type === "clear" || msg.type === "compact" || msg.type === "rollback" || msg.type === "stats") {
+      this._send({ type: msg.type });
     } else if (msg.type === "stop") {
       this._stopProcess();
       this._post({ type: "info", text: "Stopped. Restarting agent..." });
@@ -1069,7 +1072,7 @@ class MentatViewProvider {
         vscode.postMessage({ type: "set_plan", plan: isPlan });
         return;
       }
-      if (cmd === "/undo" || cmd === "/rollback" || cmd === "/compact" || cmd === "/clear") {
+      if (cmd === "/undo" || cmd === "/rollback" || cmd === "/compact" || cmd === "/clear" || cmd === "/stats") {
         input.value = ""; syncSendState();
         if (cmd === "/clear") { resetAssistant(); setBusy(false); showWelcome(); }
         vscode.postMessage({ type: cmd.slice(1) });
@@ -1196,6 +1199,29 @@ class MentatViewProvider {
       } else {
         addMsg("assistant", ev.text);
       }
+    } else if (ev.type === "stats" && ev.stats) {
+      const s = ev.stats;
+      const h = s.historic || {};
+      const ctxK = (s.prompt_tokens / 1000).toFixed(1) + "k / " + Math.round(s.context / 1000) + "k (" + s.context_pct + "%)";
+      const lines = [
+        "Session",
+        "  model:     " + s.model + " (" + s.profile + " · " + s.mode + ")",
+        "  speed:     " + (s.last_tok_s ? s.last_tok_s + " tok/s" : "—") + (s.last_prefill_s ? " · prefill " + s.last_prefill_s + "s" : ""),
+        "  context:   " + ctxK,
+        "  activity:  " + s.turns + " turns · " + s.tool_calls + " tools · " + s.files_edited + " edits · " + s.total_eval_tokens + " out tok",
+        "  gpu:       " + (s.gpu || "idle"),
+        "  mcp:       " + (s.mcp_servers && s.mcp_servers.length ? s.mcp_servers.join(", ") : "none"),
+        "",
+        "All-Time (local)",
+        "  turns:     " + (h.turns || 0) + " · tools: " + (h.tool_calls || 0) + " · out tok: " + (h.total_eval_tokens || 0),
+        "  peak:      " + (h.peak_tok_s ? h.peak_tok_s + " tok/s" : "—"),
+      ];
+      clearWelcome();
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = '<div class="card-head"><strong>Stats for Nerds</strong></div><pre>' + escHtml(lines.join("\\n")) + '</pre>';
+      log.appendChild(card);
+      scroll();
     } else if (ev.type === "error") {
       setBusy(false);
       resetAssistant();

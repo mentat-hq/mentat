@@ -396,6 +396,37 @@ def project_context(root: Path) -> str:
     return "\n".join(parts)
 
 
+def stats_path() -> Path:
+    return Path.home() / ".local" / "share" / "mentat" / "stats.json"
+
+
+def _record_historic(model: str, turns: int = 0, tool_calls: int = 0, eval_tokens: int = 0, tok_s: float = 0.0) -> None:
+    p = stats_path()
+    try:
+        data = json.loads(p.read_text()) if p.is_file() else {}
+    except (OSError, json.JSONDecodeError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    data["turns"] = int(data.get("turns", 0)) + turns
+    data["tool_calls"] = int(data.get("tool_calls", 0)) + tool_calls
+    data["total_eval_tokens"] = int(data.get("total_eval_tokens", 0)) + eval_tokens
+    data["peak_tok_s"] = max(float(data.get("peak_tok_s", 0.0)), tok_s)
+    models = data.get("models") if isinstance(data.get("models"), dict) else {}
+    if model and (turns or eval_tokens):
+        m = models.get(model) if isinstance(models.get(model), dict) else {}
+        m["turns"] = int(m.get("turns", 0)) + turns
+        m["eval_tokens"] = int(m.get("eval_tokens", 0)) + eval_tokens
+        m["peak_tok_s"] = max(float(m.get("peak_tok_s", 0.0)), tok_s)
+        models[model] = m
+    data["models"] = models
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(data, indent=2))
+    except OSError:
+        pass
+
+
 def session_path(root: Path) -> Path:
     key = hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:16]
     return Path.home() / ".local" / "share" / "mentat" / "sessions" / f"{key}.json"
@@ -412,6 +443,10 @@ class Agent:
         self.session_file = session_file
         self.mcp = mcp.MCPHub(self.ws.root) if enable_mcp else None
         self.last_prompt_tokens = 0
+        self.stats = {
+            "turns": 0, "tool_calls": 0, "last_tok_s": 0.0,
+            "last_prefill_s": 0.0, "last_eval_tokens": 0, "total_eval_tokens": 0,
+        }
         self.messages: list[dict] = []
         self.checkpoints: list[tuple[int, int]] = []
         self.reset(clear_saved=False)
@@ -561,11 +596,23 @@ class Agent:
                 chunk = json.loads(line)
                 if chunk.get("error"):
                     raise RuntimeError(chunk["error"])
-                if chunk.get("done") and chunk.get("prompt_eval_count"):
-                    self.last_prompt_tokens = int(chunk["prompt_eval_count"])
-                    if isinstance(self.ui, JsonUI):
-                        self.ui.emit({"type": "usage", "prompt_tokens": self.last_prompt_tokens,
-                                      "context": self.context})
+                if chunk.get("done"):
+                    if chunk.get("prompt_eval_count"):
+                        self.last_prompt_tokens = int(chunk["prompt_eval_count"])
+                        if isinstance(self.ui, JsonUI):
+                            self.ui.emit({"type": "usage", "prompt_tokens": self.last_prompt_tokens,
+                                          "context": self.context})
+                    ev_cnt = int(chunk.get("eval_count") or 0)
+                    ev_ns = int(chunk.get("eval_duration") or 0)
+                    pf_ns = int(chunk.get("prompt_eval_duration") or 0)
+                    tok_s = round(ev_cnt / (ev_ns / 1e9), 1) if (ev_cnt > 0 and ev_ns > 0) else 0.0
+                    if ev_cnt > 0 and ev_ns > 0:
+                        self.stats["last_tok_s"] = tok_s
+                        self.stats["last_eval_tokens"] = ev_cnt
+                        self.stats["total_eval_tokens"] += ev_cnt
+                        _record_historic(self.model, eval_tokens=ev_cnt, tok_s=tok_s)
+                    if pf_ns > 0:
+                        self.stats["last_prefill_s"] = round(pf_ns / 1e9, 2)
                 msg = chunk.get("message") or {}
                 if msg.get("thinking"):
                     thinking += msg["thinking"]
@@ -606,6 +653,8 @@ class Agent:
         return (data.get("message") or {}).get("content", "").strip() or "(empty specialist response)"
 
     def call(self, name: str, args: dict) -> str:
+        self.stats["tool_calls"] += 1
+        _record_historic(self.model, tool_calls=1)
         allowed = {t["function"]["name"] for t in self.tools()}
         if name not in allowed:
             return f"error: no tool named {name}. Tools: {', '.join(sorted(allowed))}"
@@ -674,7 +723,52 @@ class Agent:
             return f"rolled back turn (reverted {', '.join(dict.fromkeys(reverted))})"
         return "rolled back last turn (no file edits to revert)"
 
+    def get_stats(self) -> dict:
+        gpu_info = "idle"
+        try:
+            out = subprocess.run(["ollama", "ps"], capture_output=True, text=True, timeout=2).stdout
+            for line in out.splitlines()[1:]:
+                if self.model.split(":")[0] in line:
+                    parts = [p.strip() for p in re.split(r"\s{2,}", line.strip()) if p.strip()]
+                    if len(parts) >= 4:
+                        gpu_info = f"{parts[2]} · {parts[3]}"
+                    break
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        pct = round(100 * self.last_prompt_tokens / max(1, self.context), 1)
+        mcp_names = sorted(self.mcp.servers.keys()) if self.mcp and hasattr(self.mcp, "servers") else []
+        try:
+            hist = json.loads(stats_path().read_text()) if stats_path().is_file() else {}
+        except (OSError, json.JSONDecodeError):
+            hist = {}
+        return {
+            "model": self.model,
+            "profile": self.profile,
+            "mode": "plan" if self.plan else "act",
+            "prompt_tokens": self.last_prompt_tokens,
+            "context": self.context,
+            "context_pct": pct,
+            "last_tok_s": self.stats["last_tok_s"],
+            "last_prefill_s": self.stats["last_prefill_s"],
+            "last_eval_tokens": self.stats["last_eval_tokens"],
+            "total_eval_tokens": self.stats["total_eval_tokens"],
+            "turns": self.stats["turns"],
+            "tool_calls": self.stats["tool_calls"],
+            "files_edited": len(self.ws.history),
+            "gpu": gpu_info,
+            "mcp_servers": mcp_names,
+            "historic": {
+                "turns": int(hist.get("turns", 0)),
+                "tool_calls": int(hist.get("tool_calls", 0)),
+                "total_eval_tokens": int(hist.get("total_eval_tokens", 0)),
+                "peak_tok_s": float(hist.get("peak_tok_s", 0.0)),
+                "models": hist.get("models", {}),
+            },
+        }
+
     def run(self, task: str, images: list[str] | None = None) -> str:
+        self.stats["turns"] += 1
+        _record_historic(self.model, turns=1)
         self.checkpoints.append((len(self.messages), len(self.ws.undo)))
         user_msg: dict = {"role": "user", "content": task}
         if images:
@@ -926,6 +1020,8 @@ def json_repl(agent: Agent, inp=None) -> int:
             ui.emit({"type": "cleared"})
         elif kind == "list_sessions":
             ui.emit({"type": "sessions", "sessions": agent.list_sessions()})
+        elif kind == "stats":
+            ui.emit({"type": "stats", "stats": agent.get_stats()})
         elif kind == "load_session":
             sid = str(msg.get("id") or "").strip()
             visible = agent.load_history_session(sid)
