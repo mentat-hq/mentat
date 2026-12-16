@@ -229,6 +229,7 @@ class MentatViewProvider {
       { label: "Unload model from GPU", description: `ollama stop ${model} (frees VRAM, no sudo)`, action: "unload" },
       { label: "Start Ollama service", description: "sudo systemctl start ollama", action: "start" },
       { label: "Stop Ollama service", description: "sudo systemctl stop ollama", action: "stop" },
+      { label: "Update Mentat", description: "mentat update (pulls latest CLI + extension)", action: "update" },
     ], { placeHolder: "Mentat · Local Ollama Server (127.0.0.1:11434)" });
     if (!pick) return;
     if (pick.action === "switch") {
@@ -262,6 +263,10 @@ class MentatViewProvider {
       const term = vscode.window.createTerminal("Mentat Ollama");
       term.show();
       term.sendText(`sudo systemctl ${pick.action} ollama`);
+    } else if (pick.action === "update") {
+      const term = vscode.window.createTerminal("Mentat Update");
+      term.show();
+      term.sendText("mentat update");
     }
   }
 
