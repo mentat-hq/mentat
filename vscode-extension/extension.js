@@ -277,9 +277,32 @@ class MentatViewProvider {
     }
   }
 
+  _replyDiagnostics(reqId, relPath) {
+    const absPath = path.join(this._workspaceRoot(), relPath);
+    const uri = vscode.Uri.file(absPath);
+    // Give VS Code language servers (TS/Pyright/ESLint) a brief moment to refresh diagnostics
+    setTimeout(() => {
+      let errors = [];
+      try {
+        if (vscode.languages && vscode.languages.getDiagnostics) {
+          const diags = vscode.languages.getDiagnostics(uri) || [];
+          errors = diags
+            .filter((d) => d.severity === 0)
+            .slice(0, 10)
+            .map((d) => `line ${d.range.start.line + 1}: ${d.message}`);
+        }
+      } catch {}
+      this._send({ type: "diagnostics", id: reqId, errors });
+    }, 450);
+  }
+
   _onAgentEvent(ev) {
     if (ev.type === "ready" && ev.model) {
       this._model = ev.model;
+    }
+    if (ev.type === "check_diagnostics") {
+      this._replyDiagnostics(ev.id, ev.path);
+      return;
     }
     if (ev.type === "approve_edit") {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});
