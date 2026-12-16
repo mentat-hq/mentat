@@ -179,6 +179,11 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     if model is None:
         return 1
     tier = replace(tier, model=model)
+    if (not r.dry_run and m.vram_gb >= 12 and tier.model != "qwen3.5:9b"
+            and "qwen3.5:9b" not in ollama.local_models() and sys.stdin.isatty()):
+        ans = input("  Also download fast/vision companion model qwen3.5:9b (~6.6 GB)? [y/N] ").strip().lower()
+        if ans in ("y", "yes"):
+            download_model(r, "qwen3.5:9b", None, False, None, args.source_models)
 
     if not args.skip_vscode:
         print(f"\n[4/{steps}] VS Code and Mentat extension")
