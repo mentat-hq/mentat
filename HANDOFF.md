@@ -73,3 +73,5 @@ gemma4:12b 30/30 72 tok/s, Vision (default, medium tier) · gpt-oss:20b 30/30 ·
   System prompt: "Act, don't narrate" + environment section (host, OS, real shell, no interactive prompts).
   Verified by replaying the homelab session on gemma4:12b: it went on to read/list/write instead of stopping.
 - Webview styling (turn-rail dot color, light theme, Dune wordmark) is being done in a separate thread.
+- 0.1.95 (Claude): jump-to-latest arrow (`#jumpLatest`, shows when >120px from bottom) above the composer;
+  mode colors swapped per the person: Ask = teal, Auto = sand. Installed locally, not pushed.
