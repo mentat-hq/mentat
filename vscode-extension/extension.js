@@ -200,7 +200,33 @@ class MentatViewProvider {
     this._attachActiveContext(true);
   }
 
+  async _showServerMenu() {
+    const model = this._model || "gpt-oss:20b";
+    const pick = await vscode.window.showQuickPick([
+      { label: "Unload model from GPU", description: `ollama stop ${model} (frees VRAM, no sudo)`, action: "unload" },
+      { label: "Start Ollama service", description: "sudo systemctl start ollama", action: "start" },
+      { label: "Stop Ollama service", description: "sudo systemctl stop ollama", action: "stop" },
+    ], { placeHolder: "Mentat · Local Ollama Server (127.0.0.1:11434)" });
+    if (!pick) return;
+    if (pick.action === "unload") {
+      cp.execFile("ollama", ["stop", model], (err) => {
+        if (err) {
+          this._post({ type: "error", text: `Could not unload ${model}: ${err.message}` });
+        } else {
+          this._post({ type: "info", text: `Unloaded ${model} from GPU (will reload on next prompt).` });
+        }
+      });
+    } else if (pick.action === "start" || pick.action === "stop") {
+      const term = vscode.window.createTerminal("Mentat Ollama");
+      term.show();
+      term.sendText(`sudo systemctl ${pick.action} ollama`);
+    }
+  }
+
   _onAgentEvent(ev) {
+    if (ev.type === "ready" && ev.model) {
+      this._model = ev.model;
+    }
     if (ev.type === "approve_edit") {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});
     }
@@ -227,6 +253,8 @@ class MentatViewProvider {
       this._send({ type: "approval", id: msg.id, approved: Boolean(msg.approved) });
     } else if (msg.type === "attach_context") {
       this._attachActiveContext(Boolean(msg.selectionOnly));
+    } else if (msg.type === "server_menu") {
+      this._showServerMenu();
     } else if (msg.type === "answer") {
       this._send({ type: "answer", id: msg.id, text: String(msg.text || "") });
     } else if (msg.type === "set_plan") {
@@ -263,17 +291,24 @@ class MentatViewProvider {
     color: var(--vscode-foreground); background: var(--vscode-sideBar-background);
   }
   .topbar {
-    display: flex; align-items: center; gap: 6px; padding: 6px 10px; height: 34px;
-    border-bottom: 1px solid var(--vscode-panel-border); flex-shrink: 0;
+    display: flex; align-items: center; gap: 4px; padding: 5px 8px; height: 32px;
+    border-bottom: 1px solid var(--vscode-panel-border); flex-shrink: 0; overflow: hidden;
   }
   .local-pill {
-    display: inline-flex; align-items: center; gap: 5px; font-size: 11px; opacity: 0.8; margin-right: auto;
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11px; opacity: 0.85;
+    margin-right: auto; min-width: 0; overflow: hidden; padding: 2px 5px;
+    border-radius: 5px; cursor: pointer;
   }
-  .local-dot { width: 6px; height: 6px; border-radius: 50%; background: #4ec9b0; display: inline-block; }
+  .local-pill:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.16)); opacity: 1; }
+  .local-pill span.model-name {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .local-dot { width: 6px; height: 6px; border-radius: 50%; background: #4ec9b0; flex-shrink: 0; }
   button {
     background: transparent; color: var(--vscode-foreground); opacity: 0.82;
-    border: 1px solid transparent; border-radius: 5px; padding: 3px 7px;
-    cursor: pointer; font-size: 11px; font-family: inherit; transition: background 0.12s, opacity 0.12s;
+    border: 1px solid transparent; border-radius: 5px; padding: 2px 6px;
+    cursor: pointer; font-size: 11px; font-family: inherit; white-space: nowrap; flex-shrink: 0;
+    transition: background 0.12s, opacity 0.12s;
   }
   button:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.16)); opacity: 1; }
   button:disabled { opacity: 0.4; cursor: default; }
@@ -374,14 +409,11 @@ class MentatViewProvider {
     border: none; outline: none; font-family: inherit; font-size: 12.5px; line-height: 1.4;
   }
   .composer-bar {
-    display: flex; align-items: center; gap: 4px; padding: 4px 6px 6px;
+    display: flex; align-items: center; gap: 4px; padding: 4px 6px 6px; flex-wrap: nowrap;
   }
-  .model-tag {
-    font-size: 10.5px; opacity: 0.65; margin-left: auto; margin-right: 4px;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px;
-  }
+  .spacer { flex: 1; min-width: 2px; }
   .icon-btn {
-    width: 24px; height: 24px; border-radius: 50%; padding: 0;
+    width: 24px; height: 24px; min-width: 24px; border-radius: 50%; padding: 0; flex-shrink: 0;
     display: inline-flex; align-items: center; justify-content: center; font-size: 13px;
   }
   #stopBtn { display: none; background: rgba(244, 135, 113, 0.2); color: #f48771; opacity: 1; }
@@ -389,19 +421,21 @@ class MentatViewProvider {
 </head>
 <body>
   <div class="topbar">
-    <span class="local-pill"><span class="local-dot"></span><span>local · 127.0.0.1</span></span>
+    <button id="serverBtn" class="local-pill" title="Manage local Ollama server &amp; GPU VRAM (127.0.0.1)">
+      <span class="local-dot"></span><span class="model-name" id="modelBadge">gpt-oss:20b</span>
+    </button>
     <button id="undoBtn" title="Revert last file edit">Undo</button>
     <button id="clearBtn" title="Start a new conversation">New</button>
   </div>
   <div id="log"></div>
   <div class="composer-wrap">
     <div class="composer-card">
-      <textarea id="input" placeholder="Ask Mentat anything..."></textarea>
+      <textarea id="input" placeholder="Ask Mentat..."></textarea>
       <div class="composer-bar">
-        <button id="addFileBtn" title="Attach active file path">+ File</button>
-        <button id="addSelBtn" title="Attach highlighted selection">+ Sel</button>
+        <button id="addFileBtn" title="Attach active file path">+File</button>
+        <button id="addSelBtn" title="Attach highlighted selection">+Sel</button>
         <button id="planBtn" class="outline" title="Toggle Plan (read-only) vs Act mode">ACT</button>
-        <span class="model-tag" id="modelBadge">gpt-oss:20b</span>
+        <span class="spacer"></span>
         <button id="stopBtn" class="icon-btn" title="Stop current run (Esc)">■</button>
         <button id="sendBtn" class="icon-btn primary" title="Send (Enter)">↑</button>
       </div>
@@ -591,6 +625,7 @@ class MentatViewProvider {
   }
 
   sendBtn.onclick = sendTask;
+  document.getElementById("serverBtn").onclick = () => vscode.postMessage({ type: "server_menu" });
   document.getElementById("addFileBtn").onclick = () => vscode.postMessage({ type: "attach_context", selectionOnly: false });
   document.getElementById("addSelBtn").onclick = () => vscode.postMessage({ type: "attach_context", selectionOnly: true });
   input.addEventListener("keydown", (e) => {

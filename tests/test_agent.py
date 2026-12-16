@@ -319,6 +319,7 @@ def test_extension_js_badge_behavior():
     assert(view.webview.html.includes("renderDiffHtml"));
     assert(view.webview.html.includes("addFileBtn"));
     assert(view.webview.html.includes("addSelBtn"));
+    assert(view.webview.html.includes("serverBtn"));
     provider._onAgentEvent({{ type: "done", text: "ok" }});
     assert.deepStrictEqual(view.badge, {{ value: 1, tooltip: "Mentat finished" }});
     view.visible = true; visCb();
