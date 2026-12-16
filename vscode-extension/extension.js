@@ -262,7 +262,11 @@ class MentatViewProvider {
     } else if (pick.action === "start" || pick.action === "stop") {
       const term = vscode.window.createTerminal("Mentat Ollama");
       term.show();
-      term.sendText(`sudo systemctl ${pick.action} ollama`);
+      if (process.platform === "win32") {
+        term.sendText(pick.action === "start" ? "ollama serve" : "taskkill /IM ollama.exe /F");
+      } else {
+        term.sendText(`sudo systemctl ${pick.action} ollama`);
+      }
     } else if (pick.action === "update") {
       const term = vscode.window.createTerminal("Mentat Update");
       term.show();

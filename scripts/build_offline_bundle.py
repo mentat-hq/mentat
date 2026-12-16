@@ -37,11 +37,22 @@ echo "Done. Reload VS Code (Ctrl+Shift+P -> Developer: Reload Window) and click 
 
 INSTALL_PS1 = """$ErrorActionPreference = "Stop"
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Whl = (Get-ChildItem -Path $Dir -Filter "mentat-*.whl" | Select-Object -First 1).FullName
+
+if (Get-Command uv -ErrorAction SilentlyContinue) {
+  uv tool install --offline --force --link-mode=copy $Whl
+} elseif (Get-Command python -ErrorAction SilentlyContinue) {
+  python -m pip install --no-index --no-deps --user --force-reinstall $Whl
+} else {
+  Write-Error "Need uv or python installed."
+  exit 1
+}
+
 if (Get-Command code -ErrorAction SilentlyContinue) {
   code --install-extension (Join-Path $Dir "mentat-agent.vsix") --force
-  Write-Host "Installed Mentat VS Code extension. Reload VS Code to activate."
+  Write-Host "Installed Mentat CLI + VS Code extension. Reload VS Code to activate."
 } else {
-  Write-Host "VS Code 'code' command not found. Install mentat-agent.vsix via Extensions -> Install from VSIX..."
+  Write-Host "Installed Mentat CLI. Install mentat-agent.vsix via VS Code Extensions -> Install from VSIX..."
 }
 """
 
