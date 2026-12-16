@@ -777,6 +777,36 @@ class MentatViewProvider {
   .mb-row { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
   .mb-head { display: flex; justify-content: space-between; font-size: 10.5px; gap: 6px; }
   .mb-head span:last-child { opacity: 0.65; font-family: var(--vscode-editor-font-family); white-space: nowrap; }
+  .composer-card.plan-mode {
+    border-color: rgba(215, 160, 60, 0.48);
+    background: color-mix(in srgb, var(--vscode-input-background, var(--vscode-editor-background)) 92%, #d7a03c 8%);
+  }
+  .mode-strip {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    margin-bottom: 5px; padding: 0 2px;
+  }
+  .mode-seg {
+    display: inline-flex; background: rgba(127, 127, 127, 0.12);
+    border-radius: 999px; padding: 2px; gap: 2px;
+  }
+  .mode-seg button {
+    border: none; border-radius: 999px; padding: 2px 9px; font-size: 10.5px;
+    opacity: 0.65; font-weight: 500;
+  }
+  .mode-seg button.active {
+    background: rgba(78, 201, 176, 0.2); color: #4ec9b0; opacity: 1;
+  }
+  .mode-seg button.active.plan {
+    background: rgba(215, 160, 60, 0.24); color: #e8b85a; opacity: 1;
+  }
+  .queue-bar {
+    display: none; align-items: center; justify-content: space-between; gap: 6px;
+    margin-bottom: 5px; padding: 4px 9px; border-radius: 8px; font-size: 11px;
+    background: rgba(78, 201, 176, 0.1); border: 1px solid rgba(78, 201, 176, 0.3);
+  }
+  .queue-bar.has { display: flex; }
+  .queue-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.9; }
+  .queue-bar button { padding: 0 4px; font-size: 12px; opacity: 0.7; }
 </style>
 </head>
 <body>
@@ -800,7 +830,18 @@ class MentatViewProvider {
       <button id="menuStatsBtn"><span>Stats for Nerds</span></button>
       <button id="menuUnloadBtn"><span>Unload GPU</span></button>
     </div>
-    <div class="composer-card">
+    <div class="queue-bar" id="queueBar">
+      <span id="queueText"></span>
+      <button id="queueCancelBtn" title="Cancel queued prompt">&times;</button>
+    </div>
+    <div class="mode-strip">
+      <div class="mode-seg" title="Switch Act / Plan mode (Shift+Tab)">
+        <button id="actModeBtn" class="active">Act</button>
+        <button id="planModeBtn">Plan</button>
+      </div>
+      <span class="ctx-usage" id="ctxUsage" title="Context window usage"></span>
+    </div>
+    <div class="composer-card" id="composerCard">
       <div class="img-bar" id="imgBar"></div>
       <textarea id="input" placeholder="Ask mentat... (Ctrl+V to paste screenshot)"></textarea>
       <div class="composer-bar">
@@ -810,8 +851,6 @@ class MentatViewProvider {
         <button id="serverBtn" class="local-pill" title="Switch local Ollama model (127.0.0.1)">
           <span class="local-dot" id="modelDot"></span><span class="model-name" id="modelBadge">gpt-oss:20b</span><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg>
         </button>
-        <span class="ctx-usage" id="ctxUsage" title="Context window usage"></span>
-        <button id="planBtn" title="Toggle Plan (read-only) vs Act mode">Act</button>
         <button id="stopBtn" class="icon-btn" title="Stop current run (Esc)">
           <svg viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg>
         </button>
@@ -825,7 +864,17 @@ class MentatViewProvider {
   const vscode = acquireVsCodeApi();
   const log = document.getElementById("log");
   const input = document.getElementById("input");
-  const planBtn = document.getElementById("planBtn");
+  const composerCard = document.getElementById("composerCard");
+  const actModeBtn = document.getElementById("actModeBtn");
+  const planModeBtn = document.getElementById("planModeBtn");
+  const queueBar = document.getElementById("queueBar");
+  const queueText = document.getElementById("queueText");
+  let queuedTask = null;
+  function renderQueue() {
+    queueBar.classList.toggle("has", Boolean(queuedTask));
+    queueText.textContent = queuedTask ? "Queued: " + (queuedTask.text || "[image]") : "";
+  }
+  document.getElementById("queueCancelBtn").onclick = () => { queuedTask = null; renderQueue(); };
   const sendBtn = document.getElementById("sendBtn");
   const stopBtn = document.getElementById("stopBtn");
   const liveStatus = document.getElementById("liveStatus");
@@ -1171,6 +1220,11 @@ class MentatViewProvider {
     renderImgBar();
     input.value = "";
     syncSendState();
+    if (busy) {
+      queuedTask = { text, images: imgs };
+      renderQueue();
+      return;
+    }
     resetAssistant();
     addMsg("user", text || "[image]");
     setBusy(true);
@@ -1202,6 +1256,12 @@ class MentatViewProvider {
   document.getElementById("pickFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "pick_file" }); };
   document.getElementById("pickImgBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "pick_image" }); };
   input.addEventListener("keydown", (e) => {
+    if (e.key === "Tab" && e.shiftKey) {
+      e.preventDefault();
+      isPlan = !isPlan; updatePlanBtn();
+      vscode.postMessage({ type: "set_plan", plan: isPlan });
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
     if (e.key === "Escape" && busy) { stopBtn.click(); }
     if (e.key === "ArrowUp" && input.selectionStart === 0 && promptHistory.length > 0) {
@@ -1216,19 +1276,27 @@ class MentatViewProvider {
       syncSendState();
     }
   });
-  planBtn.onclick = () => {
-    isPlan = !isPlan;
-    vscode.postMessage({ type: "set_plan", plan: isPlan });
+  actModeBtn.onclick = () => {
+    if (!isPlan) return;
+    isPlan = false; updatePlanBtn();
+    vscode.postMessage({ type: "set_plan", plan: false });
+  };
+  planModeBtn.onclick = () => {
+    if (isPlan) return;
+    isPlan = true; updatePlanBtn();
+    vscode.postMessage({ type: "set_plan", plan: true });
   };
   stopBtn.onclick = () => {
+    queuedTask = null; renderQueue();
     setBusy(false);
     resetAssistant();
     vscode.postMessage({ type: "stop" });
   };
 
   function updatePlanBtn() {
-    planBtn.textContent = isPlan ? "Plan" : "Act";
-    planBtn.className = isPlan ? "outline plan-on" : "outline";
+    actModeBtn.className = isPlan ? "" : "active";
+    planModeBtn.className = isPlan ? "active plan" : "";
+    composerCard.classList.toggle("plan-mode", isPlan);
   }
 
   window.addEventListener("message", ({ data: ev }) => {
@@ -1417,6 +1485,15 @@ class MentatViewProvider {
       if (curBody && curRaw) curBody.innerHTML = renderMarkdown(curRaw, false);
       setBusy(false);
       resetAssistant();
+      if (queuedTask) {
+        const next = queuedTask;
+        queuedTask = null;
+        renderQueue();
+        addMsg("user", next.text || "[image]");
+        setBusy(true);
+        ensureWork();
+        vscode.postMessage({ type: "task", text: next.text, images: next.images });
+      }
     } else if (ev.type === "approve_edit") {
       finishWork();
       clearWelcome();
