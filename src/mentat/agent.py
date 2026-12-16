@@ -99,6 +99,11 @@ SPECIALIST_TOOL = _tool(
     profile="specialist profile: ux, stats, or sysops",
     prompt="what to review or analyze, including relevant code or data",
 )
+PREVIEW_TOOL = _tool(
+    "open_preview",
+    "Open a local URL (127.0.0.1 / localhost only) in VS Code's Simple Browser so the person can view the app live.",
+    url="local URL, e.g. http://127.0.0.1:3000",
+)
 
 
 def local_only(url: str) -> str:
@@ -454,7 +459,7 @@ class Agent:
 
     def tools(self) -> list[dict]:
         extra = self.mcp.load() if (self.mcp and not self.plan) else []
-        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS) + extra + [SPECIALIST_TOOL, ASK_TOOL]
+        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS) + extra + [SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL]
 
     def trim(self) -> None:
         """Keep the conversation inside the context window: blank out the oldest tool results first."""
@@ -533,6 +538,16 @@ class Agent:
             return f"error: no tool named {name}. Tools: {', '.join(sorted(allowed))}"
         if name == "ask_specialist":
             return self.consult_specialist(str(args.get("profile", "")), str(args.get("prompt", "")))
+        if name == "open_preview":
+            try:
+                url = local_only(str(args.get("url", "")))
+            except PermissionError as e:
+                return f"error: {e}"
+            if isinstance(self.ui, JsonUI):
+                self.ui.emit({"type": "open_preview", "url": url})
+            else:
+                self.ui.info(f"preview: {url}")
+            return f"opened preview at {url}"
         if self.mcp and self.mcp.has_tool(name):
             if not self.ui.approve_command(f"mcp:{name} {json.dumps(args)[:120]}"):
                 return "The person declined to run this MCP tool."

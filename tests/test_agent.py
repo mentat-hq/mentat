@@ -558,3 +558,7 @@ def test_specialist_profiles_ux_and_stats(tmp_path: Path):
     # Test ask_specialist tool delegation
     a.consult_specialist = lambda p, q: f"[{p}] looks good"  # type: ignore[method-assign]
     assert a.call("ask_specialist", {"profile": "ux", "prompt": "review button"}) == "[ux] looks good"
+
+    # Test open_preview allows localhost and blocks external URLs
+    assert "opened preview" in a.call("open_preview", {"url": "http://127.0.0.1:3000"})
+    assert "error:" in a.call("open_preview", {"url": "https://example.com"})

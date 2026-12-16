@@ -345,6 +345,10 @@ class MentatViewProvider {
       this._replyDiagnostics(ev.id, ev.path);
       return;
     }
+    if (ev.type === "open_preview" && ev.url) {
+      vscode.commands.executeCommand("simpleBrowser.show", ev.url);
+      return;
+    }
     if (ev.type === "approve_edit") {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});
     }
