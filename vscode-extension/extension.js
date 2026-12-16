@@ -200,6 +200,20 @@ class MentatViewProvider {
     this._attachActiveContext(true);
   }
 
+  async _pickFile() {
+    const uris = await vscode.workspace.findFiles("**/*", "**/{.git,node_modules,.venv,__pycache__,dist,build}/**", 200);
+    if (!uris || uris.length === 0) {
+      this._post({ type: "info", text: "No files found in workspace." });
+      return;
+    }
+    const root = this._workspaceRoot();
+    const items = uris.map((u) => path.relative(root, u.fsPath) || u.fsPath).sort();
+    const picked = await vscode.window.showQuickPick(items, { placeHolder: "Attach a file to your prompt" });
+    if (picked) {
+      this._post({ type: "insert_input", text: `In ${picked}: ` });
+    }
+  }
+
   async _showServerMenu() {
     const model = this._model || "gpt-oss:20b";
     const pick = await vscode.window.showQuickPick([
@@ -253,6 +267,8 @@ class MentatViewProvider {
       this._send({ type: "approval", id: msg.id, approved: Boolean(msg.approved) });
     } else if (msg.type === "attach_context") {
       this._attachActiveContext(Boolean(msg.selectionOnly));
+    } else if (msg.type === "pick_file") {
+      this._pickFile();
     } else if (msg.type === "server_menu") {
       this._showServerMenu();
     } else if (msg.type === "answer") {
@@ -405,7 +421,18 @@ class MentatViewProvider {
     .composer-bar { padding: 3px 4px 5px; gap: 2px; }
     button { padding: 2px 4px; font-size: 10.5px; }
   }
-  .composer-wrap { padding: 8px 10px 10px; flex-shrink: 0; }
+  .composer-wrap { padding: 8px 10px 10px; flex-shrink: 0; position: relative; }
+  .ctx-menu {
+    display: none; position: absolute; bottom: 48px; left: 10px; z-index: 20;
+    min-width: 145px; padding: 4px; border-radius: 8px;
+    background: var(--vscode-menu-background, var(--vscode-editor-background));
+    border: 1px solid var(--vscode-panel-border);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    flex-direction: column; gap: 2px;
+  }
+  .ctx-menu.open { display: flex; }
+  .ctx-menu-title { font-size: 10px; opacity: 0.55; padding: 3px 7px 2px; }
+  .ctx-menu button { text-align: left; padding: 5px 8px; border-radius: 5px; font-size: 11.5px; }
   .composer-card {
     border: 1px solid var(--vscode-panel-border); border-radius: 10px;
     background: var(--vscode-input-background); display: flex; flex-direction: column;
@@ -438,11 +465,16 @@ class MentatViewProvider {
   </div>
   <div id="log"></div>
   <div class="composer-wrap">
+    <div class="ctx-menu" id="ctxMenu">
+      <div class="ctx-menu-title">Add Context</div>
+      <button id="addFileBtn">Active file</button>
+      <button id="addSelBtn">Selection</button>
+      <button id="pickFileBtn">Pick file...</button>
+    </div>
     <div class="composer-card">
       <textarea id="input" placeholder="Ask Mentat..."></textarea>
       <div class="composer-bar">
-        <button id="addFileBtn" title="Attach active file path">+File</button>
-        <button id="addSelBtn" title="Attach highlighted selection">+Sel</button>
+        <button id="addCtxBtn" class="icon-btn outline" title="Add context (file or selection)">+</button>
         <button id="planBtn" class="outline" title="Toggle Plan (read-only) vs Act mode">Act</button>
         <span class="spacer"></span>
         <button id="stopBtn" class="icon-btn" title="Stop current run (Esc)">■</button>
@@ -634,9 +666,14 @@ class MentatViewProvider {
   }
 
   sendBtn.onclick = sendTask;
+  const ctxMenu = document.getElementById("ctxMenu");
+  const addCtxBtn = document.getElementById("addCtxBtn");
+  addCtxBtn.onclick = (e) => { e.stopPropagation(); ctxMenu.classList.toggle("open"); };
+  document.addEventListener("click", () => ctxMenu.classList.remove("open"));
   document.getElementById("serverBtn").onclick = () => vscode.postMessage({ type: "server_menu" });
-  document.getElementById("addFileBtn").onclick = () => vscode.postMessage({ type: "attach_context", selectionOnly: false });
-  document.getElementById("addSelBtn").onclick = () => vscode.postMessage({ type: "attach_context", selectionOnly: true });
+  document.getElementById("addFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_context", selectionOnly: false }); };
+  document.getElementById("addSelBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_context", selectionOnly: true }); };
+  document.getElementById("pickFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "pick_file" }); };
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
     if (e.key === "Escape" && busy) { stopBtn.click(); }
