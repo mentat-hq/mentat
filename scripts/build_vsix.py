@@ -53,6 +53,15 @@ def build() -> Path:
     return OUT_VSIX
 
 
+def bump_patch() -> str:
+    pkg_path = EXT_DIR / "package.json"
+    pkg = json.loads(pkg_path.read_text())
+    major, minor, patch = (int(x) for x in pkg["version"].split("."))
+    pkg["version"] = f"{major}.{minor}.{patch + 1}"
+    pkg_path.write_text(json.dumps(pkg, indent=2) + "\n")
+    return pkg["version"]
+
+
 def install(vsix: Path) -> None:
     targets = [[], ["--extensions-dir", str(Path.home() / ".vscode-server" / "extensions")]]
     for extra in targets:
@@ -60,6 +69,8 @@ def install(vsix: Path) -> None:
 
 
 if __name__ == "__main__":
+    if "--bump" in sys.argv[1:]:
+        print(f"Bumped extension version to {bump_patch()}")
     out = build()
     print(f"Built {out} ({out.stat().st_size} bytes)")
     if "--install" in sys.argv[1:]:
