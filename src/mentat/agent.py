@@ -19,6 +19,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
@@ -415,7 +416,79 @@ class Agent:
         self.checkpoints: list[tuple[int, int]] = []
         self.reset(clear_saved=False)
 
+    def _history_dir(self) -> Path | None:
+        if not self.session_file:
+            return None
+        return self.session_file.parent / f"{self.session_file.stem}.history"
+
+    def archive_session(self) -> str | None:
+        hdir = self._history_dir()
+        if not hdir:
+            return None
+        users = [m.get("content", "") for m in self.messages[1:] if m.get("role") == "user" and m.get("content")]
+        if not users:
+            return None
+        hdir.mkdir(parents=True, exist_ok=True)
+        ts = time.time()
+        sid = f"{int(ts * 1000)}"
+        title = " ".join(str(users[0]).split())[:80] or "Untitled chat"
+        payload = {"id": sid, "ts": int(ts), "title": title, "messages": self.messages[1:]}
+        (hdir / f"{sid}.json").write_text(json.dumps(payload))
+        files = sorted(hdir.glob("*.json"), reverse=True)
+        for old in files[20:]:
+            old.unlink(missing_ok=True)
+        return sid
+
+    def list_sessions(self) -> list[dict]:
+        hdir = self._history_dir()
+        if not hdir or not hdir.is_dir():
+            return []
+        out: list[dict] = []
+        for f in sorted(hdir.glob("*.json"), reverse=True)[:20]:
+            try:
+                data = json.loads(f.read_text())
+            except (OSError, json.JSONDecodeError):
+                continue
+            msgs = data.get("messages") if isinstance(data, dict) else None
+            if not isinstance(msgs, list) or not msgs:
+                continue
+            turns = sum(1 for m in msgs if isinstance(m, dict) and m.get("role") == "user")
+            out.append({
+                "id": str(data.get("id") or f.stem),
+                "ts": int(data.get("ts") or 0),
+                "title": str(data.get("title") or "Untitled chat"),
+                "turns": turns,
+            })
+        return out
+
+    def load_history_session(self, session_id: str) -> list[dict] | None:
+        hdir = self._history_dir()
+        if not hdir or not session_id or "/" in session_id or "\\" in session_id or ".." in session_id:
+            return None
+        path = hdir / f"{session_id}.json"
+        if not path.is_file():
+            return None
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            return None
+        msgs = data.get("messages") if isinstance(data, dict) else None
+        if not isinstance(msgs, list) or not msgs:
+            return None
+        self.archive_session()
+        self.messages = [self.messages[0]] + [m for m in msgs if isinstance(m, dict) and "role" in m]
+        self.checkpoints = []
+        self.save_session()
+        path.unlink(missing_ok=True)
+        return [
+            {"role": m["role"], "content": m["content"]}
+            for m in self.messages[1:]
+            if m.get("role") in ("user", "assistant") and m.get("content")
+        ]
+
     def reset(self, clear_saved: bool = True) -> None:
+        if clear_saved:
+            self.archive_session()
         self.messages = [{"role": "system", "content": ""}]
         self.checkpoints = []
         self._system()
@@ -851,6 +924,16 @@ def json_repl(agent: Agent, inp=None) -> int:
         elif kind == "clear":
             agent.reset()
             ui.emit({"type": "cleared"})
+        elif kind == "list_sessions":
+            ui.emit({"type": "sessions", "sessions": agent.list_sessions()})
+        elif kind == "load_session":
+            sid = str(msg.get("id") or "").strip()
+            visible = agent.load_history_session(sid)
+            if visible is not None:
+                ui.emit({"type": "cleared"})
+                ui.emit({"type": "restored", "messages": visible})
+            else:
+                ui.emit({"type": "error", "text": "Could not load selected session."})
         elif kind == "compact":
             try:
                 summary = agent.compact()

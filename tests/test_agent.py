@@ -562,3 +562,26 @@ def test_specialist_profiles_ux_and_stats(tmp_path: Path):
     # Test open_preview allows localhost and blocks external URLs
     assert "opened preview" in a.call("open_preview", {"url": "http://127.0.0.1:3000"})
     assert "error:" in a.call("open_preview", {"url": "https://example.com"})
+
+
+def test_session_history_archive_list_and_load(tmp_path):
+    sfile = tmp_path / "sess.json"
+    a = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=sfile, enable_mcp=False)
+    a.messages.append({"role": "user", "content": "First chat prompt"})
+    a.messages.append({"role": "assistant", "content": "First reply"})
+    a.save_session()
+
+    # Starting a new chat archives the previous session
+    a.reset(clear_saved=True)
+    sessions = a.list_sessions()
+    assert len(sessions) == 1
+    assert sessions[0]["title"] == "First chat prompt"
+    assert sessions[0]["turns"] == 1
+
+    # Load it back
+    restored = a.load_history_session(sessions[0]["id"])
+    assert restored is not None
+    assert restored[0]["content"] == "First chat prompt"
+    assert restored[1]["content"] == "First reply"
+    # Path traversal rejected
+    assert a.load_history_session("../sess") is None

@@ -254,6 +254,7 @@ class MentatViewProvider {
   async _showServerMenu() {
     const model = this._model || "gpt-oss:20b";
     const pick = await vscode.window.showQuickPick([
+      { label: "Chat History...", description: "resume a previous session", action: "history" },
       { label: "Switch model...", description: `current: ${model}`, action: "switch" },
       { label: "Switch profile...", description: "coder, ux, stats, sysops", action: "profile" },
       { label: "Compact conversation", description: "summarize history to free context window", action: "compact" },
@@ -264,6 +265,11 @@ class MentatViewProvider {
       { label: "Update Mentat", description: "mentat update (pulls latest CLI + extension)", action: "update" },
     ], { placeHolder: "Mentat · Local Ollama Server (127.0.0.1:11434)" });
     if (!pick) return;
+    if (pick.action === "history") {
+      this._awaitingSessions = true;
+      this._send({ type: "list_sessions" });
+      return;
+    }
     if (pick.action === "profile") {
       const prof = await vscode.window.showQuickPick([
         { label: "coder", description: "General software engineering (TS/React, Python, SQL)" },
@@ -361,6 +367,22 @@ class MentatViewProvider {
     }, 450);
   }
 
+  async _pickSession(sessions) {
+    if (!sessions.length) {
+      vscode.window.showInformationMessage("No previous chat sessions for this workspace yet.");
+      return;
+    }
+    const items = sessions.map((s) => {
+      const when = s.ts ? new Date(s.ts * 1000).toLocaleString() : "";
+      const turns = `${s.turns || 1} turn${s.turns === 1 ? "" : "s"}`;
+      return { label: s.title || "Untitled chat", description: `${turns}${when ? " · " + when : ""}`, id: s.id };
+    });
+    const chosen = await vscode.window.showQuickPick(items, { placeHolder: "Resume a previous mentat session" });
+    if (chosen) {
+      this._send({ type: "load_session", id: chosen.id });
+    }
+  }
+
   _onAgentEvent(ev) {
     if (ev.type === "ready" && ev.model) {
       this._model = ev.model;
@@ -371,6 +393,13 @@ class MentatViewProvider {
     }
     if (ev.type === "open_preview" && ev.url) {
       vscode.commands.executeCommand("simpleBrowser.show", ev.url);
+      return;
+    }
+    if (ev.type === "sessions") {
+      if (this._awaitingSessions) {
+        this._awaitingSessions = false;
+        this._pickSession(ev.sessions || []);
+      }
       return;
     }
     if (ev.type === "approve_edit") {
