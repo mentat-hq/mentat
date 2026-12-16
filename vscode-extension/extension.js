@@ -1162,15 +1162,27 @@ class MentatViewProvider {
     padding: 2px 0 4px;
   }
   .done-foot::before { content: "✓"; color: var(--m-teal); font-weight: 700; }
-  .card.ask-card { border-left: 2px solid #d9b36c; }
-  .ask-q { font-size: 12px; line-height: 1.45; }
+  .card.ask-card {
+    border-left: 2px solid var(--m-sand);
+    background: color-mix(in srgb, var(--vscode-editor-background) 96%, var(--m-sand) 4%);
+    padding: 10px 12px; gap: 8px;
+  }
+  .ask-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--m-sand); opacity: 0.85; font-weight: 600; }
+  .ask-q { font-size: 12px; line-height: 1.5; }
+  .ask-q p { margin: 0 0 4px; } .ask-q p:last-child { margin-bottom: 0; }
   .ask-input {
     flex: 1; min-width: 0; background: var(--vscode-input-background, var(--vscode-sideBar-background));
     color: var(--vscode-input-foreground, var(--vscode-foreground));
-    border: 1px solid var(--vscode-panel-border); border-radius: 6px;
-    padding: 5px 8px; font-family: inherit; font-size: 12px; outline: none;
+    border: 1px solid var(--vscode-panel-border); border-radius: 7px;
+    padding: 6px 9px; font-family: inherit; font-size: 12px; outline: none;
   }
-  .ask-input:focus { border-color: var(--vscode-focusBorder, var(--m-teal)); }
+  .ask-input:focus { border-color: var(--m-sand); }
+  .ask-reply-btn {
+    border-radius: 7px; padding: 5px 11px; font-weight: 500;
+    background: color-mix(in srgb, var(--m-sand) 22%, transparent);
+    color: var(--m-sand); border: 1px solid color-mix(in srgb, var(--m-sand) 45%, transparent); opacity: 1;
+  }
+  .ask-reply-btn:hover { background: color-mix(in srgb, var(--m-sand) 32%, transparent); }
   .queue-bar { display: none; flex-direction: column; gap: 4px; margin-bottom: 6px; }
   .queue-bar.has { display: flex; }
   .queue-head {
@@ -2307,16 +2319,19 @@ class MentatViewProvider {
       clearWelcome();
       const card = document.createElement("div");
       card.className = "card ask-card";
+      const lbl = document.createElement("div");
+      lbl.className = "ask-label";
+      lbl.textContent = "Question";
       const q = document.createElement("div");
       q.className = "ask-q";
-      q.textContent = ev.question;
+      q.innerHTML = renderMarkdown(String(ev.question || ""), false);
       const row = document.createElement("div");
       row.className = "card-actions";
       const ans = document.createElement("input");
       ans.className = "ask-input";
       ans.placeholder = "Type your reply and press Enter...";
       const btn = document.createElement("button");
-      btn.className = "primary"; btn.textContent = "Reply";
+      btn.className = "ask-reply-btn"; btn.textContent = "Reply";
       const submit = () => {
         const val = ans.value.trim();
         row.innerHTML = '<span style="font-size:11px;color:var(--m-teal);">&#10003; Replied: ' + escHtml(val || "(empty)") + '</span>';
@@ -2325,7 +2340,7 @@ class MentatViewProvider {
       btn.onclick = submit;
       ans.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } };
       row.append(ans, btn);
-      card.append(q, row);
+      card.append(lbl, q, row);
       log.appendChild(card);
       scroll();
       ans.focus();
