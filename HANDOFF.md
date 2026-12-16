@@ -84,3 +84,8 @@ gemma4:12b 30/30 72 tok/s, Vision (default, medium tier) · gpt-oss:20b 30/30 ·
   posting a Stats card; data comes from the agent's `stats` event plus `vram` read by the extension host via
   nvidia-smi (readVram, offline). Auto-compact threshold is mirrored as AUTO_COMPACT_PCT=85 in the webview;
   if agent.py ever changes its 0.85, add `compact_at_pct` to get_stats() (the webview already prefers it).
+- 0.1.104-0.1.111 (Claude): ring always visible (estimated after restore); popover reads loaded models via
+  `ollama ps` CLI (no http in the extension: test_bundled_vsix_..._no_outbound_urls bans require("http"));
+  rail shows ruler ticks, groups turns into ranges past ~50; model menu fixed 220px with .m-slot; MCP
+  approve cards labeled/wrapped; "MCP:" info lines shown as .mcp-note. Layout-shift check: ~/.cache/mentat-qtest/shift.sh.
+  Webview-only changes don't need a serve-web restart: build --install, then reload the page.
