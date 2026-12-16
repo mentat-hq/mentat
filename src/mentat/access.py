@@ -1,0 +1,274 @@
+"""What mentat may read and write outside the project, secrets, .env/direnv and value masking.
+
+Rules (agreed with the person, Dec 2026):
+- Inside the project: free to read; edits follow the Ask/Edit/Auto mode.
+- Extra readable folders (e.g. a sibling ETL repo): read freely. Kept in ~/.config/mentat/access.json
+  ("read_folders"), added from the panel or by answering "always" once.
+- Anywhere else: reading asks once ("once" / "always allow this folder" / "no").
+- Writes outside the project always ask, in every mode.
+- Credentials (~/.ssh, cloud CLIs, keys, .netrc...): ask every time, never remembered.
+- .env / .envrc: reading asks once per project. Values from .env files and direnv are masked
+  (KEY=••••) in everything the model sees, so they never land in chat history, files or commits,
+  unless the person turns on "trust this project" (shows real values).
+- Commands run with the project's direnv environment when direnv is installed and allowed.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+from pathlib import Path
+
+MASK = "••••"
+_ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$")
+_SECRET_DIRS = (".ssh", ".aws", ".gnupg", ".azure", ".kube", ".config/gcloud", ".docker", ".password-store")
+_SECRET_FILES = (".netrc", ".git-credentials", ".pgpass", ".npmrc", ".pypirc")
+_SECRET_NAMES = re.compile(r"^(id_(rsa|dsa|ecdsa|ed25519)(_sk)?|.*\.(pem|key|p12|pfx|kdbx|keystore|jks))$", re.I)
+_ENV_SAFE_SUFFIXES = (".example", ".sample", ".template", ".dist", ".defaults")
+
+
+def is_env_file(p: Path) -> bool:
+    n = p.name
+    if n == ".envrc" or n == ".env":
+        return True
+    return n.startswith(".env.") and not n.endswith(_ENV_SAFE_SUFFIXES)
+
+
+def _under(p: Path, folder: Path) -> bool:
+    return p == folder or folder in p.parents
+
+
+class Access:
+    def __init__(self, root: Path, home: Path | None = None, extra_read: list[str] | None = None):
+        self.root = root.resolve()
+        self.home = (home or Path.home()).resolve()
+        self.store = self.home / ".config" / "mentat" / "access.json"
+        self.extra_read = [Path(x).expanduser().resolve() for x in (extra_read or []) if x]
+        self.session_ok: set[Path] = set()
+        self._secrets: list[str] | None = None
+        self._direnv: dict[str, str] | None = None
+        self._direnv_key: tuple | None = None
+
+    # ---------- persisted settings ----------
+
+    def _load(self) -> dict:
+        try:
+            data = json.loads(self.store.read_text())
+            return data if isinstance(data, dict) else {}
+        except (OSError, json.JSONDecodeError):
+            return {}
+
+    def _save(self, data: dict) -> None:
+        try:
+            self.store.parent.mkdir(parents=True, exist_ok=True)
+            self.store.write_text(json.dumps(data, indent=2))
+        except OSError:
+            pass
+
+    def _add(self, key: str, value: str) -> None:
+        data = self._load()
+        items = [x for x in data.get(key, []) if isinstance(x, str)]
+        if value not in items:
+            items.append(value)
+        data[key] = items
+        self._save(data)
+
+    def _remove(self, key: str, value: str) -> None:
+        data = self._load()
+        data[key] = [x for x in data.get(key, []) if x != value]
+        self._save(data)
+
+    def read_folders(self) -> list[Path]:
+        saved = [Path(x).expanduser().resolve() for x in self._load().get("read_folders", []) if isinstance(x, str)]
+        return list(dict.fromkeys(self.extra_read + saved))
+
+    def add_read_folder(self, folder: str) -> str:
+        p = Path(folder).expanduser().resolve()
+        if not p.is_dir():
+            return f"not a folder: {p}"
+        self._add("read_folders", str(p))
+        return f"mentat can now read {p}"
+
+    def env_allowed(self) -> bool:
+        return str(self.root) in self._load().get("env_read_projects", [])
+
+    def env_trusted(self) -> bool:
+        return str(self.root) in self._load().get("env_trusted_projects", [])
+
+    def set_env_trusted(self, on: bool) -> str:
+        (self._add if on else self._remove)("env_trusted_projects", str(self.root))
+        self._secrets = None
+        return ("Trusted: .env and direnv values are shown to the model in this project."
+                if on else "Not trusted: .env and direnv values are masked in this project.")
+
+    # ---------- classification ----------
+
+    def is_secret(self, p: Path) -> bool:
+        if any(_under(p, self.home / d) for d in _SECRET_DIRS):
+            return True
+        if p.parent == self.home and p.name in _SECRET_FILES:
+            return True
+        return bool(_SECRET_NAMES.match(p.name))
+
+    def where(self, p: Path) -> str:
+        if _under(p, self.root):
+            return "project"
+        if any(_under(p, f) for f in self.read_folders()):
+            return "extra"
+        return "outside"
+
+    def check(self, p: Path, ui, write: bool = False) -> None:
+        """Raise PermissionError when the person says no. Asks according to the rules above."""
+        p = p.resolve()
+        place = self.where(p)
+        if self.is_secret(p):
+            if not ui.approve_access(str(p), "credentials", ["once"]) == "once":
+                raise PermissionError(f"the person did not allow access to {p} (credentials)")
+            return
+        if is_env_file(p) and not write and not self.env_allowed():
+            ans = ui.approve_access(str(p), "env", ["once", "always"])
+            if ans == "always":
+                self._add("env_read_projects", str(self.root))
+            elif ans != "once":
+                raise PermissionError(f"the person did not allow reading {p.name}")
+        if place == "project":
+            return
+        if write:
+            # Outside the project: approve_edit always asks (Workspace forces it); nothing more here.
+            return
+        if place == "extra" or any(_under(p, f) for f in self.session_ok):
+            return
+        folder = p if p.is_dir() else p.parent
+        ans = ui.approve_access(str(p), "outside", ["once", "always"])
+        if ans == "always":
+            self._add("read_folders", str(folder))
+        elif ans == "once":
+            self.session_ok.add(p)
+        else:
+            raise PermissionError(f"the person did not allow reading {p} (outside the project)")
+
+    # ---------- shell commands ----------
+
+    def command_paths_ok(self, command: str) -> bool:
+        """For auto-run read commands: every path-like argument must be in the project or an extra
+        folder, and not a credential or .env file. Otherwise the command needs approval."""
+        try:
+            words = shlex.split(command)
+        except ValueError:
+            return False
+        for w in words[1:]:
+            if w.startswith("-") and "=" not in w:
+                continue
+            val = w.split("=", 1)[1] if w.startswith("-") else w
+            if not val or not ("/" in val or val.startswith(("~", ".")) or (self.root / val).exists()):
+                continue
+            p = (self.root / Path(val).expanduser()).resolve()
+            if self.is_secret(p) or is_env_file(p) or self.where(p) == "outside":
+                return False
+        return True
+
+    def direnv_env(self) -> dict[str, str] | None:
+        """The project's direnv environment (cached until .envrc changes), or None."""
+        exe = shutil.which("direnv")
+        envrc = next((d / ".envrc" for d in [self.root, *self.root.parents] if (d / ".envrc").is_file()), None)
+        if not exe or not envrc:
+            return None
+        key = (str(envrc), envrc.stat().st_mtime)
+        if key != self._direnv_key:
+            self._direnv_key, self._direnv, self._secrets = key, None, None
+            try:
+                out = subprocess.run([exe, "exec", str(self.root), "env", "-0"], capture_output=True,
+                                     timeout=20, cwd=self.root)
+                if out.returncode == 0:
+                    pairs = [x.split("=", 1) for x in out.stdout.decode(errors="replace").split("\0") if "=" in x]
+                    self._direnv = {k: v for k, v in pairs}
+            except (OSError, subprocess.TimeoutExpired):
+                self._direnv = None
+        return self._direnv
+
+    # ---------- masking ----------
+
+    def secret_values(self) -> list[str]:
+        if self._secrets is not None:
+            return self._secrets
+        vals: set[str] = set()
+        for f in [self.root / ".env", self.root / ".envrc", *sorted(self.root.glob(".env.*"))]:
+            if not f.is_file() or not is_env_file(f):
+                continue
+            try:
+                for line in f.read_text(errors="replace").splitlines():
+                    m = _ENV_LINE.match(line)
+                    if m:
+                        v = m.group(2).strip().strip("'\"")
+                        if len(v) >= 4 and not v.startswith("$"):
+                            vals.add(v)
+            except OSError:
+                continue
+        env = self.direnv_env()
+        if env:
+            for k, v in env.items():
+                if os.environ.get(k) != v and len(v) >= 4 and k not in ("PWD", "OLDPWD", "SHLVL", "_") \
+                        and not k.startswith("DIRENV_"):
+                    vals.add(v)
+        self._secrets = sorted(vals, key=len, reverse=True)
+        return self._secrets
+
+    def mask(self, text: str, path: Path | None = None) -> str:
+        """Hide .env/direnv values from what the model sees, unless the project is trusted."""
+        if not text or self.env_trusted():
+            return text
+        if path is not None and is_env_file(path):
+            text = "\n".join(_mask_env_line(ln) for ln in text.split("\n"))
+        for v in self.secret_values():
+            if v in text:
+                text = text.replace(v, MASK)
+        return text
+
+
+def _mask_env_line(line: str) -> str:
+    # read_file adds "    12 " line numbers; keep them
+    m = re.match(r"^(\s*\d+\s)?(\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*)(.+)$", line)
+    if not m or not m.group(3).strip():
+        return line
+    return (m.group(1) or "") + m.group(2) + MASK
+
+
+# ---------- auto-run safety ----------
+
+_FIND_DANGER = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}
+_GIT_BRANCH_DANGER = {"-d", "-D", "--delete", "-m", "-M", "--move", "-c", "-C", "--copy", "-f", "--force",
+                      "-u", "--set-upstream-to", "--unset-upstream", "--edit-description", "-t", "--track",
+                      "--no-track", "--create-reflog"}
+_GIT_TAG_DANGER = {"-d", "--delete", "-f", "--force", "-a", "--annotate", "-s", "--sign", "-u", "--local-user",
+                   "-m", "--message", "-F", "--file", "-e", "--edit", "--create-reflog"}
+_GIT_LISTING = {"-l", "--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at"}
+
+
+def _git_listing_only(rest: list[str], danger: set[str]) -> bool:
+    flags = [x.split("=")[0] for x in rest if x.startswith("-")]
+    if any(f in danger or (f.startswith("-") and not f.startswith("--") and len(f) > 2 and
+                           any(("-" + ch) in danger for ch in f[1:])) for f in flags):
+        return False  # also catches combined short flags like -fd
+    positional = [x for x in rest if not x.startswith("-")]
+    return not positional or any(f in _GIT_LISTING for f in flags)
+
+
+def auto_run_ok(command: str) -> bool:
+    """Extra argument checks for allowlisted prefixes that can still change things."""
+    try:
+        w = shlex.split(command)
+    except ValueError:
+        return False
+    if not w:
+        return False
+    if w[0] == "find" and any(x in _FIND_DANGER for x in w):
+        return False
+    if w[:2] == ["git", "branch"]:
+        return _git_listing_only(w[2:], _GIT_BRANCH_DANGER)
+    if w[:2] == ["git", "tag"]:
+        return _git_listing_only(w[2:], _GIT_TAG_DANGER)
+    return True

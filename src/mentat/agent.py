@@ -25,7 +25,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import mcp, ollama
+from . import access as access_mod, mcp, ollama
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
@@ -44,7 +44,9 @@ Act, don't narrate: when you decide to do something, make the tool call in that 
 without a tool call ends your turn, so never end with "I'll now...", "Let's start..." or "Next I will...".
 Environment: you run directly on the person's own computer ({host}, {os_name}), not in a sandbox.
 run_command runs a real shell there with their network access, SSH keys and tools, after their approval.
-Commands can't answer interactive prompts (passwords, confirmations), so use non-interactive flags.{mode}
+Commands can't answer interactive prompts (passwords, confirmations), so use non-interactive flags.
+You may read files outside the project (absolute paths or ~/...) when the task needs it; the person
+approves that. Secret values from .env files and direnv appear as •••• — never try to reveal them.{mode}
 {context}"""
 
 PLAN_MODE = """
@@ -233,6 +235,26 @@ def _has_shell_chain(command: str) -> bool:
     return any(tok in s for tok in ("&&", "||", ";", "|", "`", "$(", ">", "<"))
 
 
+def _auto_allowed(ui, command: str) -> bool:
+    """Allowlisted prefix, no chaining, no destructive flags, and no paths outside the project,
+    to credentials or to .env files. Anything else goes to the person."""
+    if _has_shell_chain(command):
+        return False
+    if not any(command == a or command.startswith(a + " ") for a in ui.allow):
+        return False
+    if not access_mod.auto_run_ok(command):
+        return False
+    acc = getattr(ui, "access", None)
+    return acc is None or acc.command_paths_ok(command)
+
+
+ACCESS_QUESTIONS = {
+    "outside": "Read {path}? It's outside the project.",
+    "env": "Read {path}? It may hold secrets. Values are masked unless you trust this project.",
+    "credentials": "Read {path}? This looks like credentials (asked every time).",
+}
+
+
 class TerminalUI:
     """Approvals and output in a terminal. A VS Code panel can provide the same methods."""
 
@@ -268,9 +290,21 @@ class TerminalUI:
 
     def approve_command(self, command: str) -> bool:
         print(self._c("33", f"$ {command}"))
-        if not _has_shell_chain(command) and any(command == a or command.startswith(a + " ") for a in self.allow):
+        if _auto_allowed(self, command):
             return True
         return self._yes("Run this command?")
+
+    def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
+        """'once', 'always' or 'no'."""
+        print(self._c("33", ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)))
+        if not sys.stdin.isatty():
+            self.info("  (not a terminal: refused)")
+            return "no"
+        opts = "[o]nce" + (" / [a]lways" if "always" in choices else "") + " / [N]o"
+        ans = input(f"{opts} ").strip().lower()
+        if ans in ("a", "always") and "always" in choices:
+            return "always"
+        return "once" if ans in ("o", "once", "y", "yes") else "no"
 
     def ask(self, question: str) -> str:
         print(self._c("35", f"? {question}"))
@@ -284,15 +318,26 @@ class Workspace:
     root: Path
     ui: TerminalUI
     undo: list[tuple[Path, str | None]] = field(default_factory=list)
+    access: "access_mod.Access | None" = None
 
-    def path(self, rel: str) -> Path:
-        p = (self.root / (rel or ".")).resolve()
-        if p != self.root and self.root not in p.parents:
-            raise PermissionError(f"{rel} is outside the project folder")
+    def raw_path(self, rel: str) -> Path:
+        return (self.root / Path(rel or ".").expanduser()).resolve()
+
+    def path(self, rel: str, write: bool = False) -> Path:
+        p = self.raw_path(rel)
+        inside = p == self.root or self.root in p.parents
+        if self.access is None:
+            if not inside:
+                raise PermissionError(f"{rel} is outside the project folder")
+            return p
+        self.access.check(p, self.ui, write=write)
         return p
 
     def rel(self, p: Path) -> str:
-        return str(p.relative_to(self.root)) or "."
+        try:
+            return str(p.relative_to(self.root)) or "."
+        except ValueError:
+            return str(p)
 
     def walk(self, start: Path):
         for dirpath, dirs, files in os.walk(start):
@@ -363,7 +408,16 @@ class Workspace:
         old = p.read_text() if p.exists() else None
         diff = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
                                             f"a/{self.rel(p)}", f"b/{self.rel(p)}"))
-        if not self.ui.approve_edit(self.rel(p), diff or "(no change)", old=old, new=new):
+        outside = not (p == self.root or self.root in p.parents)
+        saved_auto = getattr(self.ui, "auto_edit", False)
+        if outside:
+            self.ui.auto_edit = False  # edits outside the project always ask, even in Auto mode
+        try:
+            ok = self.ui.approve_edit(self.rel(p), diff or "(no change)", old=old, new=new)
+        finally:
+            if outside:
+                self.ui.auto_edit = saved_auto
+        if not ok:
             return "The person rejected this change. Ask what they want instead, or try another approach."
         p.parent.mkdir(parents=True, exist_ok=True)
         self.undo.append((p, old))
@@ -376,7 +430,7 @@ class Workspace:
         return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + note
 
     def replace_in_file(self, path: str, old: str, new: str) -> str:
-        p = self.path(path)
+        p = self.path(path, write=True)
         text = p.read_text()
         n = text.count(old)
         if n == 1:
@@ -406,7 +460,7 @@ class Workspace:
                f"Read the file and copy the text exactly, with more surrounding lines.{hint}"
 
     def write_file(self, path: str, content: str) -> str:
-        return self._write(self.path(path), content)
+        return self._write(self.path(path, write=True), content)
 
     def run_command(self, command: str, timeout: int | None = None) -> str:
         if not self.ui.approve_command(command):
@@ -414,16 +468,18 @@ class Workspace:
         limit = int(timeout or 120)
         chunks: list[str] = []
         try:
+            env = self.access.direnv_env() if self.access else None
             proc = subprocess.Popen(
                 command, shell=True, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, stdin=subprocess.DEVNULL, bufsize=1,
+                text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env,
             )
             assert proc.stdout
             for line in proc.stdout:
                 chunks.append(line)
                 stripped = line.rstrip()
                 if stripped and len(chunks) <= 40:
-                    self.ui.info("  " + stripped[:140])
+                    shown = self.access.mask(stripped) if self.access else stripped
+                    self.ui.info("  " + shown[:140])
             rc = proc.wait(timeout=limit)
         except subprocess.TimeoutExpired:
             proc.kill()
@@ -557,8 +613,12 @@ def session_path(root: Path) -> Path:
 class Agent:
     def __init__(self, root: Path, model: str, ui: TerminalUI, context: int = 32768,
                  plan: bool = False, sysops: bool = False, profile: str = "coder",
-                 session_file: Path | None = None, enable_mcp: bool = True):
+                 session_file: Path | None = None, enable_mcp: bool = True,
+                 read_dirs: list[str] | None = None):
         self.ws = Workspace(root.resolve(), ui)
+        self.access = access_mod.Access(self.ws.root, extra_read=read_dirs)
+        self.ws.access = self.access
+        ui.access = self.access
         self.model, self.ui, self.context, self.plan = model, ui, context, plan
         self.profile = "sysops" if sysops else (profile if profile in PROFILES else "coder")
         self.sysops = self.profile == "sysops"
@@ -953,6 +1013,8 @@ class Agent:
                                   if k not in ("content", "old", "new"))
                 self.ui.info(f"→ {name}({shown})")
                 result = self.call(name, safe_args)
+                src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name == "read_file" else None
+                result = self.access.mask(result, src)
                 if len(result) > MAX_TOOL_OUTPUT:
                     result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
                 self.messages.append({"role": "tool", "tool_name": name, "content": result})
@@ -1026,6 +1088,10 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             ui.info(f"reverted {undone}" if undone else "nothing to undo")
         elif cmd == "/rollback":
             ui.info(agent.rollback_turn())
+        elif cmd.startswith("/add-folder "):
+            ui.info(agent.access.add_read_folder(task.split(None, 1)[1].strip()))
+        elif cmd in ("/trust-env on", "/trust-env off"):
+            ui.info(agent.access.set_env_trusted(cmd.endswith("on")))
         elif cmd.startswith("/profile "):
             prof = cmd.split(None, 1)[1].strip()
             if agent.set_profile(prof):
@@ -1115,12 +1181,19 @@ class JsonUI(TerminalUI):
         return bool(self._wait(req_id, "approval").get("approved"))
 
     def approve_command(self, command: str) -> bool:
-        if not _has_shell_chain(command) and any(command == a or command.startswith(a + " ") for a in self.allow):
+        if _auto_allowed(self, command):
             self.emit({"type": "info", "text": f"$ {command}"})
             return True
         req_id = self._next_id()
         self.emit({"type": "approve_command", "id": req_id, "command": command})
         return bool(self._wait(req_id, "approval").get("approved"))
+
+    def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
+        req_id = self._next_id()
+        self.emit({"type": "approve_access", "id": req_id, "path": path, "kind": kind, "choices": choices,
+                   "question": ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)})
+        choice = str(self._wait(req_id, "approval").get("choice") or "no")
+        return choice if choice in choices else "no"
 
     def ask(self, question: str) -> str:
         req_id = self._next_id()
@@ -1172,6 +1245,14 @@ def json_repl(agent: Agent, inp=None) -> int:
                 ui.emit({"type": "info", "text": f"Profile switched to: {prof}"})
             else:
                 ui.emit({"type": "error", "text": f"Unknown profile: {prof}"})
+        elif kind == "add_read_folder":
+            ui.emit({"type": "info", "text": agent.access.add_read_folder(str(msg.get("path") or ""))})
+        elif kind == "trust_env":
+            ui.emit({"type": "info", "text": agent.access.set_env_trusted(bool(msg.get("on")))})
+        elif kind == "access_status":
+            folders = [str(f) for f in agent.access.read_folders()]
+            ui.emit({"type": "access", "read_folders": folders, "env_trusted": agent.access.env_trusted(),
+                     "env_read_allowed": agent.access.env_allowed()})
         elif kind == "undo":
             undone = agent.ws.undo_last()
             ui.emit({"type": "info", "text": f"reverted {undone}" if undone else "nothing to undo"})
