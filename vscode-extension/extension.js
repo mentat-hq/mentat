@@ -312,9 +312,33 @@ class MentatViewProvider {
         term.sendText(`sudo systemctl ${pick.action} ollama`);
       }
     } else if (pick.action === "update") {
-      const term = vscode.window.createTerminal("Mentat Update");
-      term.show();
-      term.sendText("mentat update");
+      const cfg = vscode.workspace.getConfiguration("mentat");
+      const cmd = resolveMentatCommand(cfg.get("command", "mentat"));
+      const env = { ...process.env };
+      const localBinDir = path.join(os.homedir(), ".local", "bin");
+      if (env.PATH && !env.PATH.includes(localBinDir)) {
+        env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
+      }
+      await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: "Updating mentat..." },
+        () => new Promise((resolve) => {
+          cp.execFile(cmd, ["update"], { env, timeout: 180000 }, async (err, stdout, stderr) => {
+            resolve();
+            if (err) {
+              const detail = (stderr || stdout || err.message || "").trim().slice(-300);
+              vscode.window.showErrorMessage(`mentat update failed: ${detail}`);
+              return;
+            }
+            const choice = await vscode.window.showInformationMessage(
+              "mentat updated. Reload VS Code to apply.",
+              "Reload Window"
+            );
+            if (choice === "Reload Window") {
+              vscode.commands.executeCommand("workbench.action.reloadWindow");
+            }
+          });
+        })
+      );
     }
   }
 
