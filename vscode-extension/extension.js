@@ -257,7 +257,6 @@ class MentatViewProvider {
       { label: "$(history) History", description: "resume a past chat", action: "history" },
       { label: "$(sparkle) Model", description: model, action: "switch" },
       { label: "$(person) Profile", description: "coder · ux · stats · sysops", action: "profile" },
-      { label: "$(fold) Compact", description: "free context window", action: "compact" },
       { label: "$(discard) Rollback", description: "revert last turn", action: "rollback" },
       { label: "$(pulse) Stats for Nerds", description: "tok/s, VRAM, history", action: "stats" },
       { label: "$(clear-all) Unload GPU", description: "free VRAM", action: "unload" },
@@ -1285,7 +1284,7 @@ class MentatViewProvider {
         vscode.postMessage({ type: "set_plan", plan: isPlan });
         return;
       }
-      if (cmd === "/undo" || cmd === "/rollback" || cmd === "/compact" || cmd === "/clear" || cmd === "/stats" || cmd === "/update") {
+      if (cmd === "/undo" || cmd === "/rollback" || cmd === "/clear" || cmd === "/stats" || cmd === "/update") {
         input.value = ""; syncSendState();
         if (cmd === "/clear") { resetAssistant(); setBusy(false); showWelcome(); }
         vscode.postMessage({ type: cmd.slice(1) });

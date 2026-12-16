@@ -25,5 +25,5 @@
 
 - **Dock on the right:** Right-click the `mentat` icon → **Move to Secondary Side Bar** (`Ctrl+Alt+B` to toggle).
 - **Switch / download models:** Click the model pill at the bottom of the chat composer.
-- **Slash commands:** `/ask`, `/edit`, `/compact`, `/rollback`, `/undo`, `/stats`, `/clear`.
+- **Slash commands:** `/ask`, `/edit`, `/rollback`, `/undo`, `/stats`, `/update`, `/clear`.
 - **Update anytime:** Click the `mentat` icon in the panel title bar → **Update mentat**.
