@@ -363,10 +363,12 @@ class Agent:
         self.model, self.ui, self.context, self.plan, self.sysops = model, ui, context, plan, sysops
         self.last_prompt_tokens = 0
         self.messages: list[dict] = []
+        self.checkpoints: list[tuple[int, int]] = []
         self.reset()
 
     def reset(self) -> None:
         self.messages = [{"role": "system", "content": ""}]
+        self.checkpoints = []
         self._system()
 
     def _system(self) -> None:
@@ -467,7 +469,23 @@ class Agent:
             self.messages.append({"role": "assistant", "content": "Understood. Ready to continue."})
         return summary or "compacted"
 
+    def rollback_turn(self) -> str:
+        """Roll back all file edits and conversation messages from the last turn."""
+        if not self.checkpoints:
+            return "no checkpoint to restore"
+        msg_idx, undo_idx = self.checkpoints.pop()
+        reverted: list[str] = []
+        while len(self.ws.undo) > undo_idx:
+            rel = self.ws.undo_last()
+            if rel:
+                reverted.append(rel)
+        self.messages = self.messages[:msg_idx]
+        if reverted:
+            return f"rolled back turn (reverted {', '.join(dict.fromkeys(reverted))})"
+        return "rolled back last turn (no file edits to revert)"
+
     def run(self, task: str) -> str:
+        self.checkpoints.append((len(self.messages), len(self.ws.undo)))
         self.messages.append({"role": "user", "content": task})
         last_sig: tuple[str, str] | None = None
         repeat_count = 0
@@ -537,6 +555,8 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
         elif cmd == "/undo":
             undone = agent.ws.undo_last()
             ui.info(f"reverted {undone}" if undone else "nothing to undo")
+        elif cmd == "/rollback":
+            ui.info(agent.rollback_turn())
         elif cmd == "/clear":
             agent.reset()
             ui.info("new conversation")
@@ -649,6 +669,8 @@ def json_repl(agent: Agent, inp=None) -> int:
         elif kind == "undo":
             undone = agent.ws.undo_last()
             ui.emit({"type": "info", "text": f"reverted {undone}" if undone else "nothing to undo"})
+        elif kind == "rollback":
+            ui.emit({"type": "info", "text": agent.rollback_turn()})
         elif kind == "clear":
             agent.reset()
             ui.emit({"type": "cleared"})

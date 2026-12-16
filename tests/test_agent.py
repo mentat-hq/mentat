@@ -447,3 +447,26 @@ def test_auto_compact_triggers_at_85_percent(tmp_path: Path):
     assert out == "Final answer"
     assert len(calls) == 2  # 1st call compacted, 2nd call answered on compacted history
     assert calls[1] < calls[0]
+
+
+def test_rollback_turn_reverts_all_files_and_messages(tmp_path: Path):
+    f1 = tmp_path / "a.py"
+    f1.write_text("x = 1\n")
+    a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI(approve_edits=True))
+    replies = iter([
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "replace_in_file", "arguments": {"path": "a.py", "old": "x = 1", "new": "x = 2"}}},
+            {"function": {"name": "write_file", "arguments": {"path": "b.py", "content": "y = 3\n"}}},
+        ]},
+        {"role": "assistant", "content": "Edited both files."},
+    ])
+    a.chat = lambda: next(replies)  # type: ignore[method-assign]
+    a.run("edit two files")
+    assert f1.read_text() == "x = 2\n"
+    assert (tmp_path / "b.py").exists()
+
+    msg = a.rollback_turn()
+    assert "a.py" in msg and "b.py" in msg
+    assert f1.read_text() == "x = 1\n"
+    assert not (tmp_path / "b.py").exists()
+    assert len(a.messages) == 1  # back to system prompt only

@@ -227,6 +227,7 @@ class MentatViewProvider {
     const pick = await vscode.window.showQuickPick([
       { label: "Switch model...", description: `current: ${model}`, action: "switch" },
       { label: "Compact conversation", description: "summarize history to free context window", action: "compact" },
+      { label: "Rollback last turn", description: "revert all file edits + chat from the last turn", action: "rollback" },
       { label: "Unload model from GPU", description: `ollama stop ${model} (frees VRAM, no sudo)`, action: "unload" },
       { label: "Start Ollama service", description: "sudo systemctl start ollama", action: "start" },
       { label: "Stop Ollama service", description: "sudo systemctl stop ollama", action: "stop" },
@@ -235,6 +236,8 @@ class MentatViewProvider {
     if (!pick) return;
     if (pick.action === "compact") {
       this._send({ type: "compact" });
+    } else if (pick.action === "rollback") {
+      this._send({ type: "rollback" });
     } else if (pick.action === "switch") {
       cp.execFile("ollama", ["list"], async (err, stdout) => {
         if (err) {
