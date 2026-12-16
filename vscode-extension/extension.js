@@ -696,18 +696,31 @@ class MentatViewProvider {
     flex: 1; overflow-y: auto; padding: 12px 10px 12px 16px; display: flex; flex-direction: column; gap: 10px;
   }
   .turn-rail {
-    position: fixed; left: 4px; top: 50%; transform: translateY(-50%);
-    display: none; flex-direction: column; align-items: center; gap: 5px;
-    z-index: 15; padding: 4px 2px;
+    position: fixed; left: 5px; top: 50%; transform: translateY(-50%);
+    display: none; flex-direction: column; align-items: center; gap: 0;
+    z-index: 15; padding: 4px 0;
   }
   .turn-rail.on { display: flex; }
+  .turn-dots { display: flex; flex-direction: column; align-items: center; }
+  /* End-of-rail chevron: jumps to the latest message; only shown when scrolled up */
+  .jump-latest {
+    width: 12px; height: 12px; padding: 0; margin-top: 3px; border: none; border-radius: 3px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: transparent; color: var(--m-sand); opacity: 0; pointer-events: none;
+    transition: opacity 0.15s, color 0.12s, transform 0.15s;
+  }
+  .jump-latest.on { opacity: 0.75; pointer-events: auto; }
+  .jump-latest:hover { opacity: 1; color: var(--m-spice); background: transparent; transform: translateY(1px); }
+  .jump-latest svg { width: 10px; height: 10px; }
   .turn-dot {
-    width: 4px; height: 4px; border-radius: 50%; border: none; padding: 0;
-    background: var(--vscode-foreground); opacity: 0.22; cursor: pointer;
+    /* 4px visible dot inside a 10px hit area, kept clear of VS Code's resize sash at the panel edge */
+    width: 10px; height: 9px; border-radius: 50%; border: none; padding: 2.5px 3px;
+    background-color: var(--vscode-foreground); background-clip: content-box; opacity: 0.22; cursor: pointer;
     transition: opacity 0.15s, transform 0.15s, background 0.15s;
   }
-  .turn-dot:hover { opacity: 0.7; transform: scale(1.5); }
-  .turn-dot.active { opacity: 1; transform: scale(1.4); background: var(--m-spice); }
+  .turn-dot:hover { opacity: 0.7; transform: scale(1.5); background-color: var(--vscode-foreground); background-clip: content-box; }
+  .turn-dot.active:hover { opacity: 1; background-color: var(--m-spice); }
+  .turn-dot.active { opacity: 1; transform: scale(1.4); background-color: var(--m-spice); }
   .welcome {
     margin: auto 0; padding: 16px 8px; display: flex; flex-direction: column; align-items: center;
     text-align: center; gap: 10px; opacity: 0.9;
@@ -737,12 +750,17 @@ class MentatViewProvider {
     white-space: pre-wrap;
   }
   .msg.assistant { align-self: stretch; padding: 2px 2px; white-space: pre-wrap; }
-  .msg.assistant h1, .msg.assistant h2, .msg.assistant h3 {
+  .msg.assistant h1, .msg.assistant h2, .msg.assistant h3, .msg.assistant h4 {
     margin: 8px 0 4px; font-weight: 600; line-height: 1.3;
   }
   .msg.assistant h1 { font-size: 14.5px; }
   .msg.assistant h2 { font-size: 13.5px; }
   .msg.assistant h3 { font-size: 12.5px; }
+  .msg.assistant h4, .msg.assistant h5, .msg.assistant h6 { margin: 6px 0 2px; font-weight: 600; line-height: 1.3; font-size: 12.5px; }
+  .msg.assistant h5, .msg.assistant h6 { font-size: 12px; opacity: 0.85; }
+  .msg.assistant .li { display: flex; gap: 6px; }
+  .msg.assistant hr { border: none; border-top: 1px solid color-mix(in srgb, var(--m-sand) 35%, transparent); margin: 8px 0; }
+  .msg.assistant .li-mk { flex-shrink: 0; min-width: 1.1em; opacity: 0.7; }
   .table-wrap { overflow-x: auto; margin: 6px 0; }
   .msg.assistant table {
     border-collapse: collapse; width: 100%; font-size: 11.5px;
@@ -834,19 +852,16 @@ class MentatViewProvider {
   .live-status .live-lines { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
   .live-status .live-act { font-weight: 500; color: var(--vscode-foreground); opacity: 0.88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .live-status .live-quote { font-size: 10.5px; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .composer-wrap { padding: 8px 10px 10px; flex-shrink: 0; position: relative; }
-  .jump-latest {
-    position: absolute; left: 50%; top: -34px; transform: translate(-50%, 6px);
-    width: 26px; height: 26px; padding: 0; border-radius: 50%; z-index: 16;
-    display: inline-flex; align-items: center; justify-content: center;
-    color: var(--m-sand); background: var(--vscode-sideBar-background);
-    border: 1px solid color-mix(in srgb, var(--m-sand) 45%, transparent);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
-    opacity: 0; pointer-events: none; transition: opacity 0.18s, transform 0.18s, color 0.12s, border-color 0.12s;
+  .composer-wrap {
+    padding: 8px 10px 10px; flex-shrink: 0; position: relative;
+    background: var(--vscode-sideBar-background);
+    border-top: 1px solid color-mix(in srgb, var(--m-sand) 22%, transparent);
   }
-  .jump-latest.on { opacity: 0.85; pointer-events: auto; transform: translate(-50%, 0); }
-  .jump-latest:hover { opacity: 1; color: var(--m-spice); border-color: var(--m-spice); background: var(--vscode-sideBar-background); }
-  .jump-latest svg { width: 14px; height: 14px; }
+  /* Fade the transcript out just above the composer so content doesn't run into the mode chips */
+  .composer-wrap::before {
+    content: ""; position: absolute; left: 0; right: 0; top: -19px; height: 18px; pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--vscode-sideBar-background));
+  }
   .ctx-menu {
     display: none; position: absolute; bottom: 48px; left: 10px; z-index: 20;
     min-width: 145px; padding: 4px; border-radius: 8px;
@@ -1018,7 +1033,9 @@ class MentatViewProvider {
 </style>
 </head>
 <body>
-  <div class="turn-rail" id="turnRail"></div>
+  <div class="turn-rail" id="turnRail"><div class="turn-dots" id="turnDots"></div>
+    <button class="jump-latest" id="jumpLatest" title="Jump to latest" aria-label="Jump to latest"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button>
+  </div>
   <div id="log"></div>
   <div class="live-status" id="liveStatus">
     <svg class="work-icon active" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt" style="margin-top:2px;"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>
@@ -1028,7 +1045,6 @@ class MentatViewProvider {
     </div>
   </div>
   <div class="composer-wrap">
-    <button class="jump-latest" id="jumpLatest" title="Jump to latest" aria-label="Jump to latest"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v9M4 8.5 8 12.5 12 8.5"/></svg></button>
     <div class="ctx-menu" id="ctxMenu">
       <div class="ctx-menu-title">Add Context</div>
       <button id="addFileBtn">Active file</button>
@@ -1076,24 +1092,25 @@ class MentatViewProvider {
   const vscode = acquireVsCodeApi();
   const log = document.getElementById("log");
   const turnRail = document.getElementById("turnRail");
+  const turnDots = document.getElementById("turnDots");
   function syncTurnRail() {
     const turns = Array.from(log.querySelectorAll(".msg.user"));
     turnRail.classList.toggle("on", turns.length >= 2);
-    if (turns.length < 2) { turnRail.innerHTML = ""; return; }
-    if (turnRail.childElementCount !== turns.length) {
-      turnRail.innerHTML = "";
+    if (turns.length < 2) { turnDots.innerHTML = ""; return; }
+    if (turnDots.childElementCount !== turns.length) {
+      turnDots.innerHTML = "";
       turns.forEach((el, idx) => {
         const d = document.createElement("button");
         d.className = "turn-dot";
         d.title = "Jump to turn " + (idx + 1);
         d.onclick = () => el.scrollIntoView({ behavior: "smooth", block: "start" });
-        turnRail.appendChild(d);
+        turnDots.appendChild(d);
       });
     }
     const mid = log.scrollTop + log.clientHeight * 0.35;
     let activeIdx = 0;
     turns.forEach((el, i) => { if (el.offsetTop <= mid) activeIdx = i; });
-    Array.from(turnRail.children).forEach((d, i) => d.classList.toggle("active", i === activeIdx));
+    Array.from(turnDots.children).forEach((d, i) => d.classList.toggle("active", i === activeIdx));
   }
   const input = document.getElementById("input");
   const composerCard = document.getElementById("composerCard");
@@ -1335,13 +1352,16 @@ class MentatViewProvider {
         return '<div class="table-wrap"><table><thead>' + head + "</thead><tbody>" + body + "</tbody></table></div>";
       });
       s = s
-        .replace(/^### (.+)$/gm, "<h3>$1</h3>")
-        .replace(/^## (.+)$/gm, "<h2>$1</h2>")
-        .replace(/^# (.+)$/gm, "<h1>$1</h1>")
-        .replace(/<\\/h([1-3])>\\n+/g, "</h$1>")
-        .replace(/^---$/gm, "<hr>")
+        .replace(/^ {0,3}(#{1,6}) +(.+?)[ #]*$/gm, (_, h, t) => "<h" + h.length + ">" + t + "</h" + h.length + ">")
+        .replace(/<\\/h([1-6])>\\n+/g, "</h$1>")
+        .replace(/^ {0,3}([-*_])(?: *\\1){2,} *$/gm, "\\x00HR\\x00")
+        .replace(/^( *)([-*+]|\\d{1,3}[.)]) +(.+)$/gm, (_, ind, mk, t) =>
+          '<div class="li" style="margin-left:' + (Math.min(ind.length, 12) * 0.6) + 'em"><span class="li-mk">'
+          + (/\\d/.test(mk) ? mk : "\\u2022") + "</span><span>" + t + "</span></div>")
+        .replace(/(<div class="li"[^\\n]*<\\/div>)\\n/g, "$1")
+        .replace(/\\n*\\x00HR\\x00\\n*/g, "<hr>")
         .replace(/\\*\\*([^\\*]+)\\*\\*/g, "<strong>$1</strong>")
-        .replace(/\\*([^\\*\\n]+)\\*/g, "<em>$1</em>")
+        .replace(/\\*(?=\\S)([^\\*\\n]*?\\S)\\*/g, "<em>$1</em>")
         .replace(/\\b([\\w./-]+\\.(?:py|ts|tsx|js|jsx|json|md|yml|yaml|sh|sql|css|html)):(\\d+)\\b/g,
           '<a class="file-link" data-path="$1" data-line="$2">$1:$2</a>')
         .replace(/\\x00CODE(\\d+)\\x00/g, (_, i) => codes[Number(i)]);
