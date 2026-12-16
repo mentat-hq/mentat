@@ -499,3 +499,9 @@ def test_run_command_streams_output_and_images_attached(tmp_path: Path):
     a.chat = lambda: {"role": "assistant", "content": "I see the screenshot."}  # type: ignore[method-assign]
     assert a.run("check this", images=["AAAA"]) == "I see the screenshot."
     assert a.messages[1]["images"] == ["AAAA"]
+
+    # Test /paste command in repl()
+    with mock.patch.object(agent, "clipboard_image_b64", return_value="BBBB"):
+        assert agent.repl(a, first_task="/paste fix alignment", once=True) == 0
+    assert a.messages[-2]["content"] == "fix alignment"
+    assert a.messages[-2]["images"] == ["BBBB"]
