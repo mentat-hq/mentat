@@ -373,13 +373,10 @@ class MentatViewProvider {
             vscode.window.showErrorMessage(`mentat update failed: ${detail}`);
             return;
           }
-          const choice = await vscode.window.showInformationMessage(
-            "mentat updated. Reload VS Code to apply.",
-            "Reload Window"
-          );
-          if (choice === "Reload Window") {
+          vscode.window.showInformationMessage("mentat updated — reloading VS Code...");
+          setTimeout(() => {
             vscode.commands.executeCommand("workbench.action.reloadWindow");
-          }
+          }, 800);
         });
       })
     );
