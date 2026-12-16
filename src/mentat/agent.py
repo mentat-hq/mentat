@@ -1070,10 +1070,21 @@ def json_repl(agent: Agent, inp=None) -> int:
 
 
 def default_allow() -> list[str]:
-    """Commands that only read/check things; they run without asking. Override with --allow."""
-    return ["pytest", "python -m pytest", "python3 -m pytest", "python -m unittest", "python3 -m unittest",
-            "npm test", "npm run test", "npm run lint", "npx tsc --noEmit", "node --test", "ruff check",
-            "git status", "git diff", "git log", "grep", "rg", "cat", "ls", "head", "tail", "wc", "find"]
+    """Read-only inspection and test/lint commands safe to run without asking. Override with --allow."""
+    return [
+        # Test, typecheck & lint runners
+        "pytest", "uv run pytest", "uv run --group dev pytest",
+        "python -m pytest", "python3 -m pytest", "python -m unittest", "python3 -m unittest",
+        "npm test", "npm run test", "npm run lint", "npm run typecheck", "npx tsc --noEmit",
+        "node --test", "node --check", "ruff check", "mypy", "flake8",
+        "cargo test", "cargo check", "go test", "go vet",
+        # Git read-only
+        "git status", "git diff", "git log", "git show", "git branch",
+        "git tag", "git rev-parse", "git ls-files", "git remote -v",
+        # Read-only shell inspection (chain/redirect guard blocks ; && | >)
+        "grep", "rg", "cat", "ls", "head", "tail", "wc", "find", "tree",
+        "file", "stat", "pwd", "which", "diff", "jq", "uname", "whoami",
+    ]
 
 
 def sysops_allow() -> list[str]:
