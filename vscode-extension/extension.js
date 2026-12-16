@@ -955,14 +955,17 @@ class MentatViewProvider {
     .composer-bar { padding: 3px 4px 5px; gap: 2px; }
     button { padding: 2px 4px; font-size: 10.5px; }
   }
+  /* One fixed-height line: sigil · action · quote (ellipsis) · elapsed (fixed slot). Nothing reflows as it ticks. */
   .live-status {
-    display: none; align-items: flex-start; gap: 7px; padding: 4px 12px 2px;
+    display: none; align-items: center; gap: 7px; height: 22px; padding: 0 12px;
     font-size: 11px; color: var(--vscode-descriptionForeground); flex-shrink: 0;
   }
   .live-status.on { display: flex; }
-  .live-status .live-lines { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
-  .live-status .live-act { font-weight: 500; color: var(--vscode-foreground); opacity: 0.88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .live-status .live-quote { font-size: 10.5px; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .live-status .work-icon { flex-shrink: 0; }
+  .live-status .live-lines { display: flex; align-items: baseline; gap: 7px; min-width: 0; flex: 1; }
+  .live-status .live-act { font-weight: 500; color: var(--vscode-foreground); opacity: 0.88; white-space: nowrap; flex-shrink: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+  .live-status .live-quote { font-size: 10.5px; opacity: 0.6; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+  .live-status .live-time { flex-shrink: 0; width: 6ch; text-align: right; font-size: 10.5px; opacity: 0.7; font-variant-numeric: tabular-nums; }
   .composer-wrap {
     padding: 8px 10px 10px; flex-shrink: 0; position: relative;
     background: var(--vscode-sideBar-background);
@@ -1187,11 +1190,12 @@ class MentatViewProvider {
   </div>
   <div id="log"></div>
   <div class="live-status" id="liveStatus">
-    <svg class="work-icon active" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt" style="margin-top:2px;"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>
+    <svg class="work-icon active" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>
     <div class="live-lines">
-      <span class="live-act" id="liveAction">Thinking · 1s</span>
-      <span class="live-quote" id="liveLabel">Thinking...</span>
+      <span class="live-act" id="liveAction">Thinking</span>
+      <span class="live-quote" id="liveLabel"></span>
     </div>
+    <span class="live-time" id="liveTime"></span>
   </div>
   <div class="composer-wrap">
     <div class="ctx-menu" id="ctxMenu">
@@ -1351,6 +1355,9 @@ class MentatViewProvider {
   const liveStatus = document.getElementById("liveStatus");
   const liveAction = document.getElementById("liveAction");
   const liveLabel = document.getElementById("liveLabel");
+  const liveTime = document.getElementById("liveTime");
+  function fmtElapsed(sec) { return sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s"; }
+  function setQuote(q) { liveLabel.textContent = q; liveLabel.title = q; }
   let curAction = "Thinking";
   const ctxUsage = document.getElementById("ctxUsage");
   const usagePop = document.getElementById("usagePop");
@@ -1546,7 +1553,7 @@ class MentatViewProvider {
     sendBtn.style.display = on ? "none" : "inline-flex";
     stopBtn.style.display = on ? "inline-flex" : "none";
     liveStatus.classList.toggle("on", on);
-    if (on) liveLabel.textContent = pickQuote();
+    if (on) { setQuote(pickQuote()); liveAction.textContent = "Thinking"; liveTime.textContent = ""; }
     if (!on && workTimer) { clearInterval(workTimer); workTimer = null; }
   }
 
@@ -1731,8 +1738,9 @@ class MentatViewProvider {
         if (busy) {
           const s = Math.max(1, Math.round((Date.now() - workStart) / 1000));
           if (curWorkLabel) curWorkLabel.textContent = "Working · " + s + "s";
-          liveAction.textContent = curAction + " · " + s + "s";
-          if (s % 6 === 0) liveLabel.textContent = pickQuote();
+          liveAction.textContent = curAction;
+          liveTime.textContent = fmtElapsed(s);
+          if (s % 6 === 0) setQuote(pickQuote());
         }
       }, 1000);
     }
@@ -2058,7 +2066,7 @@ class MentatViewProvider {
     } else if (ev.type === "info") {
       if (busy) {
         curAction = String(ev.text || "Working").replace(/^\[|\]$/g, "").slice(0, 60);
-        if (workStart) liveAction.textContent = curAction + " · " + Math.max(1, Math.round((Date.now() - workStart) / 1000)) + "s";
+        if (workStart) { liveAction.textContent = curAction; liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - workStart) / 1000))); }
         const wb = ensureWork();
         curThinkEl = null;
         const row = document.createElement("div");
