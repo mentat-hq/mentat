@@ -442,10 +442,46 @@ class MentatViewProvider {
     } else if (msg.type === "server_menu") {
       this._showServerMenu();
     } else if (msg.type === "list_models") {
+      const catalog = [
+        { name: "gpt-oss:20b", note: "16GB · best coding", tag: "Top" },
+        { name: "qwen3.5:9b", note: "8GB · 42 tok/s", tag: "Vision" },
+        { name: "gemma4:12b", note: "12GB · multimodal", tag: "New" },
+        { name: "qwen3.5:4b", note: "6GB · lightweight", tag: "Fast" },
+      ];
       cp.execFile("ollama", ["list"], (err, stdout) => {
         const names = err ? [] : stdout.split(/\r?\n/).slice(1).map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
-        this._post({ type: "models_list", models: names, current: this._model || "gpt-oss:20b" });
+        const have = new Set(names);
+        const recommended = catalog.filter((c) => !have.has(c.name));
+        this._post({ type: "models_list", models: names, current: this._model || "gpt-oss:20b", recommended });
       });
+    } else if (msg.type === "download_model" && msg.model) {
+      const target = String(msg.model);
+      const cfg = vscode.workspace.getConfiguration("mentat");
+      const cmd = resolveMentatCommand(cfg.get("command", "mentat"));
+      const env = { ...process.env };
+      const localBinDir = path.join(os.homedir(), ".local", "bin");
+      if (env.PATH && !env.PATH.includes(localBinDir)) {
+        env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
+      }
+      vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: `Downloading ${target}...` },
+        () => new Promise((resolve) => {
+          cp.execFile(cmd, ["use", target], { env, timeout: 1800000 }, (err, stdout, stderr) => {
+            resolve();
+            if (err) {
+              const detail = (stderr || stdout || err.message || "").trim().slice(-240);
+              vscode.window.showErrorMessage(`Could not download ${target}: ${detail}`);
+              return;
+            }
+            vscode.workspace.getConfiguration("mentat").update("model", target, vscode.ConfigurationTarget.Global);
+            this._model = target;
+            this._stopProcess();
+            this._post({ type: "ready", model: target, plan: false });
+            this._ensureProcess();
+            vscode.window.showInformationMessage(`Switched to ${target}.`);
+          });
+        })
+      );
     } else if (msg.type === "select_model" && msg.model) {
       const chosen = String(msg.model);
       vscode.workspace.getConfiguration("mentat").update("model", chosen, vscode.ConfigurationTarget.Global);
@@ -725,6 +761,9 @@ class MentatViewProvider {
   .model-menu .m-row { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
   .model-menu .m-ico { width: 13px; height: 13px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
   .model-menu .m-tag { font-size: 9.5px; opacity: 0.65; border: 1px solid var(--vscode-panel-border); border-radius: 999px; padding: 0 5px; }
+  .model-menu .m-tag.new { color: #60a5fa; border-color: rgba(96,165,250,0.45); opacity: 0.95; }
+  .model-menu .m-dl { opacity: 0.55; font-size: 11px; }
+  .model-menu button:hover .m-dl { opacity: 1; color: #4ec9b0; }
   .stats-grid { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 11px; line-height: 1.45; }
   .stats-k { opacity: 0.65; white-space: nowrap; }
   .stats-v { font-family: var(--vscode-editor-font-family); word-break: break-word; }
@@ -1199,23 +1238,23 @@ class MentatViewProvider {
       updatePlanBtn();
     } else if (ev.type === "models_list") {
       const models = Array.isArray(ev.models) ? ev.models : [];
+      function modelIcon(n) {
+        const low = n.toLowerCase();
+        if (low.includes("gemma") || low.includes("gemini")) {
+          return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z" fill="#60a5fa"/></svg>';
+        }
+        if (low.includes("qwen")) {
+          return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z" stroke="#a78bfa" stroke-width="2" fill="rgba(167,139,250,0.18)"/><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z" fill="#c4b5fd"/></svg>';
+        }
+        if (low.includes("gpt")) {
+          return '<svg class="m-ico" viewBox="0 0 24 24" fill="none" stroke="#4ec9b0" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2" opacity="0.85"/><circle cx="12" cy="12" r="2.6" fill="var(--vscode-editor-background)"/></svg>';
+        }
+        return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="#9ca3af"/></svg>';
+      }
       modelList.innerHTML = "";
       if (!models.length) {
         modelList.innerHTML = '<div style="padding:4px 8px;opacity:0.6;font-size:11px;">No local models found</div>';
       } else {
-        function modelIcon(n) {
-          const low = n.toLowerCase();
-          if (low.includes("gemma") || low.includes("gemini")) {
-            return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z" fill="#60a5fa"/></svg>';
-          }
-          if (low.includes("qwen")) {
-            return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z" stroke="#a78bfa" stroke-width="2" fill="rgba(167,139,250,0.18)"/><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z" fill="#c4b5fd"/></svg>';
-          }
-          if (low.includes("gpt")) {
-            return '<svg class="m-ico" viewBox="0 0 24 24" fill="none" stroke="#4ec9b0" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2" opacity="0.85"/><circle cx="12" cy="12" r="2.6" fill="var(--vscode-editor-background)"/></svg>';
-          }
-          return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="#9ca3af"/></svg>';
-        }
         for (const name of models) {
           const b = document.createElement("button");
           const active = name === ev.current;
@@ -1226,6 +1265,29 @@ class MentatViewProvider {
           b.onclick = () => {
             modelMenu.classList.remove("open");
             if (!active) vscode.postMessage({ type: "select_model", model: name });
+          };
+          modelList.appendChild(b);
+        }
+      }
+      const recs = Array.isArray(ev.recommended) ? ev.recommended : [];
+      if (recs.length) {
+        const div = document.createElement("div");
+        div.className = "menu-div";
+        modelList.appendChild(div);
+        const hdr = document.createElement("div");
+        hdr.className = "ctx-menu-title";
+        hdr.textContent = "Recommended";
+        modelList.appendChild(hdr);
+        for (const r of recs) {
+          const b = document.createElement("button");
+          b.title = "Download " + r.name + " (" + r.note + ")";
+          const tagCls = r.tag === "New" ? "m-tag new" : "m-tag";
+          b.innerHTML = '<span class="m-row">' + modelIcon(r.name) + '<span>' + escHtml(r.name) + '</span>'
+            + '<span class="' + tagCls + '">' + escHtml(r.tag) + '</span></span>'
+            + '<span class="m-dl">&#8595;</span>';
+          b.onclick = () => {
+            modelMenu.classList.remove("open");
+            vscode.postMessage({ type: "download_model", model: r.name });
           };
           modelList.appendChild(b);
         }
