@@ -69,6 +69,14 @@ class MentatViewProvider {
     this._post({ type: "cleared" });
   }
 
+  undoLast() {
+    this._send({ type: "undo" });
+  }
+
+  serverMenu() {
+    this._showServerMenu();
+  }
+
   _workspaceRoot() {
     const folders = vscode.workspace.workspaceFolders;
     return folders && folders.length > 0 ? folders[0].uri.fsPath : os.homedir();
@@ -460,13 +468,6 @@ class MentatViewProvider {
 </style>
 </head>
 <body>
-  <div class="topbar">
-    <button id="serverBtn" class="local-pill" title="Manage local Ollama server &amp; GPU VRAM (127.0.0.1)">
-      <span class="local-dot"></span><span class="model-name" id="modelBadge">gpt-oss:20b</span>
-    </button>
-    <button id="undoBtn" title="Revert last file edit">Undo</button>
-    <button id="clearBtn" title="Start a new conversation">New</button>
-  </div>
   <div id="log"></div>
   <div class="composer-wrap">
     <div class="ctx-menu" id="ctxMenu">
@@ -479,8 +480,10 @@ class MentatViewProvider {
       <textarea id="input" placeholder="Ask Mentat..."></textarea>
       <div class="composer-bar">
         <button id="addCtxBtn" class="icon-btn outline" title="Add context (file or selection)">+</button>
+        <button id="serverBtn" class="local-pill" title="Manage local Ollama server &amp; GPU VRAM (127.0.0.1)">
+          <span class="local-dot"></span><span class="model-name" id="modelBadge">gpt-oss:20b</span>
+        </button>
         <button id="planBtn" class="outline" title="Toggle Plan (read-only) vs Act mode">Act</button>
-        <span class="spacer"></span>
         <button id="stopBtn" class="icon-btn" title="Stop current run (Esc)">■</button>
         <button id="sendBtn" class="icon-btn" title="Send (Enter)">↑</button>
       </div>
@@ -686,13 +689,6 @@ class MentatViewProvider {
     isPlan = !isPlan;
     vscode.postMessage({ type: "set_plan", plan: isPlan });
   };
-  document.getElementById("undoBtn").onclick = () => vscode.postMessage({ type: "undo" });
-  document.getElementById("clearBtn").onclick = () => {
-    resetAssistant();
-    setBusy(false);
-    showWelcome();
-    vscode.postMessage({ type: "clear" });
-  };
   stopBtn.onclick = () => {
     setBusy(false);
     resetAssistant();
@@ -847,6 +843,8 @@ function activate(context) {
       webviewOptions: { retainContextWhenHidden: true },
     }),
     vscode.commands.registerCommand("mentat.newChat", () => viewProvider.newChat()),
+    vscode.commands.registerCommand("mentat.undo", () => viewProvider.undoLast()),
+    vscode.commands.registerCommand("mentat.serverMenu", () => viewProvider.serverMenu()),
     vscode.commands.registerCommand("mentat.askSelection", () => viewProvider.askSelection())
   );
 }

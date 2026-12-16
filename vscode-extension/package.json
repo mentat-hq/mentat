@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "Mentat (Local-Only Coding Agent)",
   "description": "Local-only coding agent talking exclusively to Ollama on 127.0.0.1 via mentat agent.",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "publisher": "mentat",
   "license": "Apache-2.0",
   "engines": {
@@ -41,14 +41,46 @@
     "commands": [
       {
         "command": "mentat.newChat",
-        "title": "Mentat: New Chat"
+        "title": "New Chat",
+        "category": "Mentat",
+        "icon": "$(add)"
+      },
+      {
+        "command": "mentat.undo",
+        "title": "Undo Last Edit",
+        "category": "Mentat",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "mentat.serverMenu",
+        "title": "Ollama Server & GPU",
+        "category": "Mentat",
+        "icon": "$(server-process)"
       },
       {
         "command": "mentat.askSelection",
-        "title": "Mentat: Ask about selection"
+        "title": "Ask about selection",
+        "category": "Mentat"
       }
     ],
     "menus": {
+      "view/title": [
+        {
+          "command": "mentat.undo",
+          "when": "view == mentat.chatView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mentat.serverMenu",
+          "when": "view == mentat.chatView",
+          "group": "navigation@2"
+        },
+        {
+          "command": "mentat.newChat",
+          "when": "view == mentat.chatView",
+          "group": "navigation@3"
+        }
+      ],
       "editor/context": [
         {
           "command": "mentat.askSelection",
