@@ -546,6 +546,18 @@ class MentatViewProvider {
       this._post({ type: "ready", model: chosen, plan: false });
       Promise.resolve(vscode.workspace.getConfiguration("mentat").update("model", chosen, vscode.ConfigurationTarget.Global))
         .finally(() => this._ensureProcess());
+    } else if (msg.type === "remove_model_direct" && msg.model) {
+      const target = String(msg.model);
+      vscode.window.showWarningMessage(`Delete local model ${target}?`, { modal: true }, "Delete").then((ok) => {
+        if (ok !== "Delete") return;
+        cp.execFile("ollama", ["rm", target], (rmErr) => {
+          if (rmErr) {
+            vscode.window.showErrorMessage(`Could not remove ${target}: ${rmErr.message}`);
+          } else {
+            vscode.window.showInformationMessage(`Removed ${target}.`);
+          }
+        });
+      });
     } else if (msg.type === "unload_gpu") {
       const m = this._model || "gpt-oss:20b";
       cp.execFile("ollama", ["stop", m], (err) => {
@@ -834,6 +846,9 @@ class MentatViewProvider {
   .model-menu .m-tag.new { color: #60a5fa; border-color: rgba(96,165,250,0.45); opacity: 0.95; }
   .model-menu .m-dl { opacity: 0.55; font-size: 11px; }
   .model-menu button:hover .m-dl { opacity: 1; color: #4ec9b0; }
+  .model-menu .m-rm { opacity: 0; display: inline-flex; align-items: center; padding: 2px; border-radius: 4px; color: #f48771; transition: opacity 0.12s; }
+  .model-menu button:hover .m-rm { opacity: 0.65; }
+  .model-menu .m-rm:hover { opacity: 1 !important; background: rgba(244, 135, 113, 0.16); }
   .stats-grid { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 11px; line-height: 1.45; }
   .stats-k { opacity: 0.65; white-space: nowrap; }
   .stats-v { font-family: var(--vscode-editor-font-family); word-break: break-word; }
@@ -1410,13 +1425,24 @@ class MentatViewProvider {
       if (!models.length) {
         modelList.innerHTML = '<div style="padding:4px 8px;opacity:0.6;font-size:11px;">No local models found</div>';
       } else {
+        const trashSvg = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M6 4V2.5h4V4M4.5 4l.6 9.5h5.8l.6-9.5"/></svg>';
         for (const name of models) {
           const b = document.createElement("button");
           const active = name === ev.current;
           const isVis = /qwen3\.5|gemma4|llava|vision/i.test(name);
+          const right = active
+            ? '<span class="chk">&#10003;</span>'
+            : '<span class="m-rm" title="Remove ' + escHtml(name) + '">' + trashSvg + '</span>';
           b.innerHTML = '<span class="m-row">' + modelIcon(name) + '<span>' + escHtml(name) + '</span>'
-            + (isVis ? '<span class="m-tag">Vision</span>' : '') + '</span>'
-            + (active ? '<span class="chk">&#10003;</span>' : '');
+            + (isVis ? '<span class="m-tag">Vision</span>' : '') + '</span>' + right;
+          const rmBtn = b.querySelector(".m-rm");
+          if (rmBtn) {
+            rmBtn.onclick = (e) => {
+              e.stopPropagation();
+              modelMenu.classList.remove("open");
+              vscode.postMessage({ type: "remove_model_direct", model: name });
+            };
+          }
           b.onclick = () => {
             modelMenu.classList.remove("open");
             if (!active) vscode.postMessage({ type: "select_model", model: name });
