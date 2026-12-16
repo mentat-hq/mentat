@@ -35,6 +35,8 @@ PRIVACY_SETTINGS = {
     "extensions.autoUpdate": False,
     # Hide VS Code's built-in Copilot chat and sign-in prompts.
     "chat.disableAIFeatures": True,
+    "chat.commandCenter.enabled": False,
+    "github.copilot.enable": {"*": False},
 }
 
 # Cline auto-approves reads, edits, all commands, browser and MCP by default. Ask instead,
