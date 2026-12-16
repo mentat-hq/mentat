@@ -1,4 +1,4 @@
-# mentat: handoff notes (updated 2026-12-16)
+# mentat: handoff notes (updated 2026-12-16, extension 0.1.116)
 
 Shared source of truth for every agent working on this repo (Claude and Antigravity both do).
 Read this first, then README.md and AGENTS.md. Update this file when something here changes.
@@ -46,6 +46,79 @@ gemma4:12b 30/30 72 tok/s, Vision (default, medium tier) · gpt-oss:20b 30/30 ·
 - Windows 11 VM "giskard-win11" (libvirt, ~/vms/giskard-win11, ssh helper
   ~/development/giskard-win11-vm/vmssh, port 22822), snapshot "pre-localcoder". Run installers from the
   logged-on desktop session (scheduled task with /it), not plain SSH. Not at the same time as a benchmark.
+
+## Current state (2026-12-16 evening)
+- Extension 0.1.116 built into `src/mentat/ext/mentat-agent.vsix` and installed in desktop VS Code and
+  ~/.vscode-server (serve-web). origin/main is at 01313d6; 3 local commits are unpushed (7930e8b welcome
+  wordmark + starter cards, 946355c history button + recent chats, 561a607 rail styles setting).
+  Don't push without the person's OK. `mentat update` / the Update button reinstalls from GitHub and would
+  drop unpushed work.
+- Tests: `uv run --group dev pytest -q` = 172 passed, 1 skipped.
+
+## Done today (details in Recent below and in git log)
+- Agent: stop-mid-task fix (nudge when a reply only announces an action; continue on length cutoff), host
+  environment in system prompt, LoopGuard loop detection, MCP from Claude Code / Kiro / Antigravity configs
+  with ask-once per server, access and secrets (outside reads ask, credentials ask every time, .env masked).
+- Panel (extension.js webview), Dune-styled, dark + light:
+  - Palette vars `--m-spice/--m-sand/--m-ember` (darker on body.vscode-light). Use them, don't hardcode.
+  - Welcome: lowercase light "mentat" wordmark (gradient), 4 starter cards (STARTERS array: icon, label,
+    hint, prompt; auto-fit grid, fixed 46px), "Recent chats" (last 3 via list_sessions, first = Continue,
+    "View all" opens the picker). History button (codicon) in the view title, command `mentat.history`.
+  - Markdown: h1-h6, lists as .li rows, rules, safer em.
+  - Turn rail: minimap line with a segment per turn, spice = current, groups into ranges past ~50 dots,
+    chevron at the end jumps to latest (only when scrolled up), 10x9 hit areas, rAF-throttled.
+  - Composer: sand hairline + fade above; Ask = teal, Auto = sand; MCP approve cards wrap and are labeled
+    "MCP server"/"MCP tool"; "MCP:" info lines shown as .mcp-note.
+  - Context ring always visible (estimate after restore). Click = usage popover: context bar with
+    auto-compact tick (85%), chat/all-time tokens, speed, VRAM (all apps, nvidia-smi), model load state +
+    keep-alive (`ollama ps` CLI), icon buttons Compact / Stats for Nerds (card scrolls into view).
+  - Model menu fixed 220px, reserved right slot, Vision tag only when it distinguishes, no layout shift.
+
+## Architecture map
+- `src/mentat/agent.py`: agent loop (`Agent.run`, MAX_TURNS=200 steps per user message, auto-compact at
+  85%), tools, approvals, modes, sessions/history (`list_sessions`, `load_history_session`), stats
+  (`get_stats`), JSON protocol over stdin/stdout for the extension (`kind` handlers near the bottom).
+- `src/mentat/mcp.py`: stdio MCP client and config discovery. `src/mentat/access.py`: outside-project
+  access, credentials, .env masking.
+- `vscode-extension/extension.js`: extension host (spawns `mentat agent --json`, `_onAgentEvent`,
+  `_onWebviewMessage`, quick picks, readVram/readOllamaPs) + the whole webview in `_getHtml` (one template
+  literal: no backticks or `${` in webview code except intended interpolations; double the backslashes).
+  `package.json` contributes commands, view/title buttons, settings (incl. `mentat.railStyle`).
+- `tests/`: test_agent.py (incl. no-outbound-URL scan of the bundled vsix: no require("http") etc.),
+  test_mcp.py, test_access.py, test_mentat.py.
+
+## How to test
+- Unit: `uv run --group dev pytest -q`; `node --check vscode-extension/extension.js`.
+- Build + install: `python3 scripts/build_vsix.py --bump --install` (desktop + ~/.vscode-server).
+- Browser loop in ~/.cache/mentat-qtest (VS Code web via `code serve-web` on 127.0.0.1:8000, token in
+  `tok`, folder ~/mentat-demo, headless Chromium with CDP on 9334, panel moved to the right sidebar):
+  - Webview-only change: build --install, then `node cdp.mjs eval 'location.reload(); 1'`.
+    `reload.sh` also restarts serve-web (only needed for extension-host changes; check nobody else uses it).
+  - `cdp.mjs shot|click X Y|move X Y|eval JS|weval JS` (weval runs inside the mentat webview).
+    `keys.mjs palette "<command>"` runs a VS Code command (e.g. "Preferences: Toggle between Light/Dark Themes").
+  - `paneltest.sh <tag>` mock chat with lists/code; `longtest.sh N tag` N-turn chat + rail metrics;
+    `shift.sh` model-menu layout-shift check; `worm.sh` rail mockups; `dune.mjs`/`wm.mjs` standalone
+    renders without VS Code (RAIL=line|worm|head env). Screenshots go to .git/dune-shots (untracked).
+  - Panel offsets in the 1400x900 page: webview at x=1057, y=68 (add to webview coords to click).
+- Real model runs: send a prompt in the panel (`weval 'input.value="..."; sendTask(); 1'`) on qwen3.5:9b
+  or gemma4:12b (default). Unload with `curl 127.0.0.1:11434/api/generate -d '{"model":"X","keep_alive":0}'`.
+
+## The person's preferences
+- Dune theme everywhere (spice/sand, Mentat quotes), readable in dark and light.
+- No layout shift / "dancing" UI: fixed sizes, reserved slots, measure before/after.
+- Verify UI changes yourself in the browser loop with screenshots before reporting; don't hand testing back.
+- Fully offline at runtime; the extension may only talk to localhost, and prefers CLIs (`ollama ps`,
+  `nvidia-smi`) over http modules.
+- Commit locally in small commits; don't push without asking; Update reinstalls from GitHub.
+
+## Open items
+- Rail style choice pending: setting `mentat.railStyle` = line (default) | worm (segmented sandworm body,
+  rings widen toward newest) | head (line ending in a worm mouth that is the jump-to-latest and pulses while
+  busy). Mockups: project files mentat-ui/rail-sandworm-options.png and rail-worm-head-ripple.gif. The
+  person may want a combo (worm body + head). Both are unpolished; worm at 150 turns gets dense.
+- Repo-aware starter cards (e.g. "Fix failing tests" only when tests fail, "Review changes" only with a
+  dirty tree): needs a cheap scan in the extension host when the welcome shows.
+- Remaining hardcoded teal #4ec9b0 (checkmarks, diff stats, ctx ring) has no light variant.
 
 ## Open issues (from 2026-12-16 review)
 1. (Fixed in e705f24) Auto-run now argument-checks find (-delete/-exec/-fprint...) and git branch/tag
