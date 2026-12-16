@@ -90,7 +90,8 @@ images (qwen3-vl). `mentat models` shows what fits your machine and what's downl
 ```
 mentat setup [--tier auto|small|medium|large] [--vision] [--model NAME] [--models-from SOURCE] [--dry-run] [--yes]
                  [--with-cline] [--keep-approvals] [--update-vscode] [--skip-vscode]
-mentat agent [--dir PATH] [--model NAME] [--plan] [--auto-edit] [--once] [TASK]
+mentat update [--ext-only] update CLI + reinstall bundled VS Code extension
+mentat agent [--dir PATH] [--model NAME] [--plan] [--sysops] [--auto-edit] [--once] [TASK]
 mentat models              tiers, what fits, what's downloaded
 mentat demo [--reset]      open a small project with bugs to try the agent on
 mentat use MODEL           download any Ollama model and switch Cline to it
@@ -134,6 +135,17 @@ It should print JSON starting with `{"schemaVersion":2`.
 
 Tested end to end on Linux (Ubuntu, RTX 4060 Ti 16 GB). The Windows/WSL path has unit tests only
 and hasn't been run on real Windows yet.
+
+## Offline / air-gapped install
+
+Build a self-contained ~72 KB bundle (`dist/mentat-offline.tar.gz`) containing the zero-dependency wheel,
+`mentat-agent.vsix`, `install.sh` (Linux/WSL), and `install.ps1` (Windows):
+
+```bash
+python3 scripts/build_offline_bundle.py
+```
+
+Copy `dist/mentat-offline.tar.gz` to the offline machine, unpack, and run `./install.sh` (or `.\install.ps1` on Windows).
 
 ## Development
 
