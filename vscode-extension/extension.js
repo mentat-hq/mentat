@@ -225,12 +225,32 @@ class MentatViewProvider {
   async _showServerMenu() {
     const model = this._model || "gpt-oss:20b";
     const pick = await vscode.window.showQuickPick([
+      { label: "Switch model...", description: `current: ${model}`, action: "switch" },
       { label: "Unload model from GPU", description: `ollama stop ${model} (frees VRAM, no sudo)`, action: "unload" },
       { label: "Start Ollama service", description: "sudo systemctl start ollama", action: "start" },
       { label: "Stop Ollama service", description: "sudo systemctl stop ollama", action: "stop" },
     ], { placeHolder: "Mentat · Local Ollama Server (127.0.0.1:11434)" });
     if (!pick) return;
-    if (pick.action === "unload") {
+    if (pick.action === "switch") {
+      cp.execFile("ollama", ["list"], async (err, stdout) => {
+        if (err) {
+          this._post({ type: "error", text: `Could not list Ollama models: ${err.message}` });
+          return;
+        }
+        const names = stdout.split(/\r?\n/).slice(1).map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
+        if (names.length === 0) {
+          this._post({ type: "info", text: "No local Ollama models found." });
+          return;
+        }
+        const chosen = await vscode.window.showQuickPick(names, { placeHolder: "Choose a local Ollama model" });
+        if (!chosen) return;
+        await vscode.workspace.getConfiguration("mentat").update("model", chosen, vscode.ConfigurationTarget.Global);
+        this._model = chosen;
+        this._stopProcess();
+        this._post({ type: "ready", model: chosen, plan: false });
+        this._ensureProcess();
+      });
+    } else if (pick.action === "unload") {
       cp.execFile("ollama", ["stop", model], (err) => {
         if (err) {
           this._post({ type: "error", text: `Could not unload ${model}: ${err.message}` });
