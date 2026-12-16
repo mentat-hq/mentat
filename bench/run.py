@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from tasks import TASKS  # noqa: E402
+from tasks_hard import HARD  # noqa: E402
 
 API = "http://127.0.0.1:11434"
 MAX_TURNS = 20
@@ -58,7 +59,8 @@ def chat(model: str, messages: list) -> dict:
 
 
 def is_test(name: str) -> bool:
-    return name.startswith("test_") or name.endswith(".test.js")
+    name = Path(name).name
+    return name.startswith("test_") or name.endswith((".test.js", ".test.ts"))
 
 
 def run_tests(folder: Path) -> tuple[bool, str]:
@@ -66,7 +68,7 @@ def run_tests(folder: Path) -> tuple[bool, str]:
     cmds = []
     if any(folder.glob("test_*.py")):
         cmds.append([sys.executable, "-I", "-m", "unittest", "-q"])
-    if any(folder.glob("*.test.js")):
+    if any(folder.glob("*.test.js")) or any(folder.glob("*.test.ts")):
         cmds.append(["node", "--test"])
     ok, out = True, ""
     for cmd in cmds:
@@ -86,11 +88,14 @@ def inside(folder: Path, path: str) -> Path:
 def do_tool(folder: Path, name: str, args: dict) -> str:
     try:
         if name == "list_files":
-            return "\n".join(sorted(p.name for p in folder.iterdir() if p.is_file()))
+            return "\n".join(sorted(str(p.relative_to(folder)) for p in folder.rglob("*")
+                                    if p.is_file() and "__pycache__" not in p.parts))
         if name == "read_file":
             return inside(folder, args["path"]).read_text()
         if name == "write_file":
-            inside(folder, args["path"]).write_text(args["content"])
+            target = inside(folder, args["path"])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(args["content"])
             return "written"
         if name == "replace_in_file":
             f = inside(folder, args["path"])
@@ -111,6 +116,7 @@ def run_task(model: str, task: dict) -> dict:
     with tempfile.TemporaryDirectory(prefix="bench-") as tmp:
         folder = Path(tmp)
         for name, text in task["files"].items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
             (folder / name).write_text(text)
         tests = {n: hashlib.sha256(t.encode()).hexdigest() for n, t in task["files"].items() if is_test(n)}
         messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": task["prompt"]}]
@@ -162,13 +168,14 @@ def main() -> None:
     ap.add_argument("models", nargs="+")
     ap.add_argument("--out", default="bench/results.json")
     ap.add_argument("--repeats", type=int, default=1)
+    ap.add_argument("--set", choices=["basic", "hard", "all"], default="all")
     a = ap.parse_args()
     out = Path(a.out)
     results = json.loads(out.read_text()) if out.exists() else {}
     for model in a.models:
         rows = []
         for rep in range(a.repeats):
-            for task in TASKS:
+            for task in {"basic": TASKS, "hard": HARD, "all": TASKS + HARD}[a.set]:
                 r = run_task(model, task)
                 r["repeat"] = rep
                 rows.append(r)

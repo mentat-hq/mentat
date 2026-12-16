@@ -12,3 +12,4 @@ wheels/
 # Benchmark output
 bench/__pycache__/
 bench/run-*.log
+bench/results*.json
