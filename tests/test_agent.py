@@ -539,7 +539,7 @@ def test_mcp_discovers_kiro_local_stdio_and_skips_remote(tmp_path: Path):
     found = mcp.discover_servers(tmp_path, home=tmp_path)
     assert list(found.keys()) == ["local_echo"]
 
-    hub = mcp.MCPHub(tmp_path, home=tmp_path)
+    hub = mcp.MCPHub(tmp_path, home=tmp_path, approve=lambda *_: True)
     try:
         tools = hub.load()
         assert [t["function"]["name"] for t in tools] == ["mcp__local_echo__ping"]

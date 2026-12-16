@@ -1,95 +1,217 @@
 """Local-only stdio MCP (Model Context Protocol) client for mentat agent.
 
-Discovers local stdio MCP servers from Mentat, Kiro, and KiroCrew configs.
-Strictly ignores remote HTTP/SSE (`url`) servers to preserve the zero-outbound invariant.
+Discovers local stdio MCP servers from the configs of mentat, Kiro, KiroCrew, Claude Code and
+Antigravity. Remote HTTP/SSE servers are always skipped to keep the zero-outbound invariant.
+A server's command can still reach the network itself (npx, uvx, docker...), so each new server
+needs a one-time approval and risky launchers are flagged.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import queue
+import re
+import shutil
 import subprocess
+import tempfile
+import threading
 from pathlib import Path
 
+START_TIMEOUT = 30.0   # seconds for initialize + tools/list
+CALL_TIMEOUT = 300.0   # seconds for one tool call
+# Launchers that typically download packages or images, or talk to the network directly.
+ONLINE_RISK = {"npx", "npm", "pnpx", "pnpm", "bunx", "bun", "yarn", "uvx", "pipx", "docker", "podman",
+               "curl", "wget", "deno"}
+_VAR_RX = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 
-def config_paths(root: Path, home: Path | None = None) -> list[Path]:
+
+def config_sources(root: Path, home: Path | None = None) -> list[tuple[str, Path, str]]:
+    """(label, path, kind) in precedence order: project configs first, then user-wide ones."""
     h = home or Path.home()
     return [
-        root / ".mentat" / "mcp.json",
-        h / ".config" / "mentat" / "mcp.json",
-        root / ".kiro" / "settings" / "mcp.json",
-        h / ".kiro" / "settings" / "mcp.json",
-        root / ".kirocrew" / "mcp.json",
-        h / ".kirocrew" / "mcp.json",
+        ("mentat (project)", root / ".mentat" / "mcp.json", "plain"),
+        ("Kiro (project)", root / ".kiro" / "settings" / "mcp.json", "plain"),
+        ("KiroCrew (project)", root / ".kirocrew" / "mcp.json", "plain"),
+        ("Claude (project .mcp.json)", root / ".mcp.json", "plain"),
+        ("Claude (local, ~/.claude.json)", h / ".claude.json", "claude-local"),
+        ("mentat (user)", h / ".config" / "mentat" / "mcp.json", "plain"),
+        ("Kiro (user)", h / ".kiro" / "settings" / "mcp.json", "plain"),
+        ("KiroCrew (user)", h / ".kirocrew" / "mcp.json", "plain"),
+        ("Claude (user, ~/.claude.json)", h / ".claude.json", "claude-user"),
+        ("Antigravity", h / ".gemini" / "config" / "mcp_config.json", "plain"),
+        ("Antigravity", h / ".gemini" / "antigravity" / "mcp_config.json", "plain"),
     ]
 
 
+def config_paths(root: Path, home: Path | None = None) -> list[Path]:
+    return list(dict.fromkeys(p for _, p, _ in config_sources(root, home)))
+
+
+def _servers_in(path: Path, kind: str, root: Path) -> dict:
+    if not path.is_file():
+        return {}
+    try:
+        text = path.read_text(errors="replace")
+        data = json.loads(text) if text.strip() else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    if kind == "claude-local":
+        projects = data.get("projects")
+        data = projects.get(str(root.resolve())) if isinstance(projects, dict) else None
+        if not isinstance(data, dict):
+            return {}
+    servers = data.get("mcpServers")
+    return servers if isinstance(servers, dict) else {}
+
+
+def expand_vars(value: str, missing: list[str]) -> str:
+    """Expand ${VAR} and ${VAR:-default} like Claude Code and Kiro do; collect unset names."""
+    def sub(m: re.Match) -> str:
+        name, default = m.group(1), m.group(2)
+        if name in os.environ:
+            return os.environ[name]
+        if default is not None:
+            return default
+        missing.append(name)
+        return ""
+    return _VAR_RX.sub(sub, value)
+
+
+def online_risk(command: str, args: list[str]) -> bool:
+    words = [Path(command).name.lower()] + [Path(a).name.lower() for a in args[:1]]
+    return any(w.removesuffix(".exe").removesuffix(".cmd") in ONLINE_RISK for w in words)
+
+
+def server_key(name: str, command: str, args: list[str]) -> str:
+    """Approval key: name + command line as written in the config (env values are never stored)."""
+    return hashlib.sha256(json.dumps([name, command, args]).encode()).hexdigest()[:24]
+
+
+def scan(root: Path, home: Path | None = None) -> list[dict]:
+    """Every MCP server entry found, including skipped ones, with why. Starts nothing."""
+    entries: list[dict] = []
+    seen: dict[str, str] = {}
+    for label, path, kind in config_sources(root, home):
+        for name, cfg in _servers_in(path, kind, root).items():
+            if not isinstance(cfg, dict):
+                continue
+            raw_cmd = cfg.get("command") if isinstance(cfg.get("command"), str) else ""
+            raw_args = [str(a) for a in (cfg.get("args") or [])] if isinstance(cfg.get("args"), list) else []
+            e = {"name": name, "source": label, "path": str(path), "command": raw_cmd.strip(),
+                 "args": raw_args, "state": "ready", "error": "", "tools": 0,
+                 "disabled_tools": [str(t) for t in (cfg.get("disabledTools") or [])],
+                 "online_risk": online_risk(raw_cmd.strip(), raw_args) if raw_cmd else False}
+            remote = cfg.get("url") or cfg.get("serverUrl") or cfg.get("httpUrl") or \
+                str(cfg.get("type", "")).lower() in ("http", "sse", "streamable-http")
+            if name in seen:
+                e["state"], e["error"] = "skipped", f"same name already loaded from {seen[name]}"
+            elif cfg.get("disabled") is True:
+                e["state"] = "disabled"
+            elif remote:
+                e["state"], e["error"] = "skipped", "remote server (mentat only runs local ones)"
+            elif not raw_cmd.strip():
+                e["state"], e["error"] = "skipped", "no command"
+            else:
+                missing: list[str] = []
+                e["run_command"] = expand_vars(raw_cmd.strip(), missing)
+                e["run_args"] = [expand_vars(a, missing) for a in raw_args]
+                e["run_env"] = {str(k): expand_vars(str(v), missing) for k, v in (cfg.get("env") or {}).items()}
+                if missing:
+                    e["state"], e["error"] = "failed", "environment variable not set: " + ", ".join(dict.fromkeys(missing))
+                seen[name] = label
+            entries.append(e)
+    return entries
+
+
 def discover_servers(root: Path, home: Path | None = None) -> dict[str, dict]:
-    """Return enabled local stdio MCP server definitions keyed by server name."""
-    found: dict[str, dict] = {}
-    for path in config_paths(root, home=home):
-        if not path.is_file():
-            continue
+    """Enabled, runnable local stdio servers keyed by name."""
+    return {e["name"]: {"command": e["run_command"], "args": e["run_args"], "env": e["run_env"]}
+            for e in scan(root, home) if e["state"] == "ready"}
+
+
+class _Approvals:
+    def __init__(self, home: Path | None):
+        self.path = (home or Path.home()) / ".config" / "mentat" / "mcp-approved.json"
+
+    def _read(self) -> dict:
         try:
-            data = json.loads(path.read_text(errors="replace"))
+            data = json.loads(self.path.read_text())
+            return data if isinstance(data, dict) else {}
         except (OSError, json.JSONDecodeError):
-            continue
-        servers = data.get("mcpServers") if isinstance(data, dict) else None
-        if not isinstance(servers, dict):
-            continue
-        for name, cfg in servers.items():
-            if name in found or not isinstance(cfg, dict):
-                continue
-            if cfg.get("disabled") is True:
-                continue
-            if cfg.get("url") or cfg.get("serverUrl"):
-                continue  # Refuse remote HTTP/SSE MCP servers
-            cmd = cfg.get("command")
-            if isinstance(cmd, str) and cmd.strip():
-                found[name] = {
-                    "command": cmd.strip(),
-                    "args": [str(a) for a in (cfg.get("args") or [])],
-                    "env": {str(k): str(v) for k, v in (cfg.get("env") or {}).items()},
-                }
-    return found
+            return {}
+
+    def has(self, key: str) -> bool:
+        return key in self._read()
+
+    def add(self, key: str, name: str) -> None:
+        data = self._read()
+        data[key] = name
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps(data, indent=2))
+        except OSError:
+            pass
 
 
 class StdioMCPClient:
-    """Minimal JSON-RPC 2.0 client over a local stdio MCP subprocess."""
+    """Minimal JSON-RPC 2.0 client over a local stdio MCP subprocess, with timeouts."""
 
     def __init__(self, name: str, command: str, args: list[str], env: dict[str, str], cwd: Path):
         self.name = name
         self._seq = 0
-        merged_env = {**os.environ, **env}
+        self._lines: queue.Queue[str | None] = queue.Queue()
+        self._stderr = tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace")
+        exe = shutil.which(command) or command
         self._proc = subprocess.Popen(
-            [command, *args],
-            cwd=cwd,
-            env=merged_env,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            text=True,
-            bufsize=1,
+            [exe, *args], cwd=cwd, env={**os.environ, **env},
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._stderr,
+            text=True, bufsize=1,
         )
+        threading.Thread(target=self._pump, daemon=True).start()
         self._rpc("initialize", {
             "protocolVersion": "2024-11-05",
             "capabilities": {},
             "clientInfo": {"name": "mentat", "version": "0.1.0"},
-        })
+        }, timeout=START_TIMEOUT)
         self._notify("notifications/initialized", {})
+
+    def _pump(self) -> None:
+        assert self._proc.stdout
+        for line in self._proc.stdout:
+            self._lines.put(line)
+        self._lines.put(None)
+
+    def stderr_tail(self, n: int = 300) -> str:
+        try:
+            self._stderr.seek(0)
+            text = self._stderr.read().strip()
+        except (OSError, ValueError):
+            return ""
+        return " ".join(text[-n:].split())
 
     def _notify(self, method: str, params: dict) -> None:
         assert self._proc.stdin
         self._proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": method, "params": params}) + "\n")
         self._proc.stdin.flush()
 
-    def _rpc(self, method: str, params: dict) -> dict:
-        assert self._proc.stdin and self._proc.stdout
+    def _rpc(self, method: str, params: dict, timeout: float = CALL_TIMEOUT) -> dict:
+        assert self._proc.stdin
         self._seq += 1
         req_id = self._seq
         self._proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params}) + "\n")
         self._proc.stdin.flush()
-        for line in self._proc.stdout:
+        while True:
+            try:
+                line = self._lines.get(timeout=timeout)
+            except queue.Empty:
+                raise RuntimeError(f"no answer to {method} after {int(timeout)}s") from None
+            if line is None:
+                tail = self.stderr_tail()
+                raise RuntimeError("server exited" + (f": {tail}" if tail else ""))
             line = line.strip()
             if not line:
                 continue
@@ -101,11 +223,9 @@ class StdioMCPClient:
                 if "error" in msg:
                     raise RuntimeError(str(msg["error"]))
                 return msg.get("result") or {}
-        raise RuntimeError(f"MCP server {self.name} closed unexpectedly")
 
     def list_tools(self) -> list[dict]:
-        res = self._rpc("tools/list", {})
-        return res.get("tools") or []
+        return self._rpc("tools/list", {}, timeout=START_TIMEOUT).get("tools") or []
 
     def call_tool(self, tool_name: str, arguments: dict) -> str:
         res = self._rpc("tools/call", {"name": tool_name, "arguments": arguments})
@@ -120,45 +240,105 @@ class StdioMCPClient:
                 self._proc.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 self._proc.kill()
+        try:
+            self._stderr.close()
+        except OSError:
+            pass
 
 
 class MCPHub:
-    """Manages discovered local stdio MCP servers and exposes their tools in Ollama format."""
+    """Starts approved local stdio MCP servers and exposes their tools in Ollama format.
 
-    def __init__(self, root: Path, home: Path | None = None):
+    approve(name, description) is asked once per new server; answers of yes are remembered in
+    ~/.config/mentat/mcp-approved.json. With approve=None, unapproved servers are not started.
+    """
+
+    def __init__(self, root: Path, home: Path | None = None, approve=None):
         self.root = root
         self.home = home
+        self.approve = approve
+        self.approvals = _Approvals(home)
         self._clients: dict[str, StdioMCPClient] = {}
         self._tools: list[dict] = []
         self._routes: dict[str, tuple[str, str]] = {}
         self._loaded = False
+        self.entries: list[dict] = []
 
     def load(self) -> list[dict]:
         if self._loaded:
             return self._tools
         self._loaded = True
-        for sname, cfg in discover_servers(self.root, home=self.home).items():
-            try:
-                client = StdioMCPClient(sname, cfg["command"], cfg["args"], cfg["env"], self.root)
-                tools = client.list_tools()
-                self._clients[sname] = client
-                for t in tools:
-                    tname = t.get("name", "")
-                    if not tname:
-                        continue
-                    full = f"mcp__{sname}__{tname}"
-                    self._routes[full] = (sname, tname)
-                    self._tools.append({
-                        "type": "function",
-                        "function": {
-                            "name": full,
-                            "description": t.get("description") or f"MCP tool {sname}:{tname}",
-                            "parameters": t.get("inputSchema") or {"type": "object", "properties": {}},
-                        },
-                    })
-            except Exception:
+        self.entries = scan(self.root, home=self.home)
+        for e in self.entries:
+            if e["state"] != "ready":
                 continue
+            key = server_key(e["name"], e["command"], e["args"])
+            if not self.approvals.has(key):
+                desc = " ".join([e["command"], *e["args"]])[:200]
+                risk = " (may download packages or go online)" if e["online_risk"] else ""
+                ok = bool(self.approve and self.approve(e["name"], f"{desc}  [from {e['source']}]{risk}"))
+                if not ok:
+                    e["state"], e["error"] = "not approved", "start it once with approval to use it"
+                    continue
+                self.approvals.add(key, e["name"])
+            client = None
+            try:
+                client = StdioMCPClient(e["name"], e["run_command"], e["run_args"], e["run_env"], self.root)
+                tools = client.list_tools()
+            except FileNotFoundError:
+                e["state"], e["error"] = "failed", f"command not found: {e['run_command']}"
+                continue
+            except Exception as ex:  # noqa: BLE001 - any server failure is reported, never fatal
+                e["state"], e["error"] = "failed", str(ex)[:300] or type(ex).__name__
+                if client:
+                    client.close()
+                continue
+            self._clients[e["name"]] = client
+            blocked = set(e["disabled_tools"])
+            for t in tools:
+                tname = t.get("name", "")
+                if not tname or tname in blocked:
+                    continue
+                full = f"mcp__{e['name']}__{tname}"
+                self._routes[full] = (e["name"], tname)
+                self._tools.append({
+                    "type": "function",
+                    "function": {
+                        "name": full,
+                        "description": t.get("description") or f"MCP tool {e['name']}:{tname}",
+                        "parameters": t.get("inputSchema") or {"type": "object", "properties": {}},
+                    },
+                })
+                e["tools"] += 1
+            e["state"] = "loaded"
         return self._tools
+
+    def status_lines(self) -> list[str]:
+        """Short per-server lines for the Stats panel."""
+        out = []
+        for e in self.entries:
+            if e["state"] == "loaded":
+                out.append(f"{e['name']} ({e['tools']} tools)")
+            elif e["state"] not in ("disabled",):
+                out.append(f"{e['name']} ({e['state']}{': ' + e['error'] if e['error'] and e['state'] == 'failed' else ''})")
+        return out
+
+    def summary(self) -> str:
+        """One line for the start of a chat; empty when no MCP config was found."""
+        if not self.entries:
+            return ""
+        loaded = [e for e in self.entries if e["state"] == "loaded"]
+        failed = [e for e in self.entries if e["state"] == "failed"]
+        other = [e for e in self.entries if e["state"] in ("not approved", "skipped")]
+        n_tools = sum(e["tools"] for e in loaded)
+        text = f"MCP: {len(loaded)} server{'s' if len(loaded) != 1 else ''}, {n_tools} tool{'s' if n_tools != 1 else ''}"
+        if loaded:
+            text += " (" + ", ".join(e["name"] for e in loaded) + ")"
+        if failed:
+            text += ". Failed: " + "; ".join(f"{e['name']}: {e['error']}" for e in failed)
+        if other:
+            text += ". Not started: " + ", ".join(f"{e['name']} ({e['state']})" for e in other)
+        return text
 
     def has_tool(self, name: str) -> bool:
         return name in self._routes

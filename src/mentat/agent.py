@@ -514,7 +514,8 @@ class Agent:
         self.profile = "sysops" if sysops else (profile if profile in PROFILES else "coder")
         self.sysops = self.profile == "sysops"
         self.session_file = session_file
-        self.mcp = mcp.MCPHub(self.ws.root) if enable_mcp else None
+        self.mcp = mcp.MCPHub(self.ws.root, approve=self._approve_mcp) if enable_mcp else None
+        self._mcp_announced = False
         self.last_prompt_tokens = 0
         self.stats = {
             "turns": 0, "tool_calls": 0, "last_tok_s": 0.0,
@@ -641,8 +642,16 @@ class Agent:
         self.plan = plan
         self._system()
 
+    def _approve_mcp(self, name: str, description: str) -> bool:
+        return self.ui.approve_command(f"start MCP server '{name}' (asked once): {description}")
+
     def tools(self) -> list[dict]:
         extra = self.mcp.load() if (self.mcp and not self.plan) else []
+        if self.mcp and not self.plan and not self._mcp_announced:
+            self._mcp_announced = True
+            note = self.mcp.summary()
+            if note:
+                self.ui.info(note)
         return READ_TOOLS + ([] if self.plan else WRITE_TOOLS) + extra + [SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL]
 
     def trim(self) -> None:
@@ -819,7 +828,12 @@ class Agent:
         except (OSError, subprocess.TimeoutExpired):
             pass
         pct = round(100 * self.last_prompt_tokens / max(1, self.context), 1)
-        mcp_names = sorted(self.mcp.servers.keys()) if self.mcp and hasattr(self.mcp, "servers") else []
+        if not self.mcp:
+            mcp_names = ["off"]
+        elif self.plan and not self.mcp.entries:
+            mcp_names = ["not loaded in Ask mode"]
+        else:
+            mcp_names = self.mcp.status_lines()
         try:
             hist = json.loads(stats_path().read_text()) if stats_path().is_file() else {}
         except (OSError, json.JSONDecodeError):
