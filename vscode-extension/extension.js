@@ -603,6 +603,9 @@ class MentatViewProvider {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
 
+  const COPY_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"/></svg>';
+  const CHECK_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="#4ec9b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
+
   function renderMarkdown(md, streaming) {
     let text = md;
     if (streaming) {
@@ -620,7 +623,7 @@ class MentatViewProvider {
         const lang = nl >= 0 ? inner.slice(0, nl).trim() : "";
         const code = nl >= 0 ? inner.slice(nl + 1) : inner;
         return '<div class="code-block"><div class="code-header"><span>' + escHtml(lang || "code")
-          + '</span><button class="copy-btn" data-code="' + encodeURIComponent(code) + '">Copy</button></div><pre>'
+          + '</span><button class="copy-btn" title="Copy code" data-code="' + encodeURIComponent(code) + '">' + COPY_SVG + '</button></div><pre>'
           + escHtml(code) + "</pre></div>";
       }
       const codes = [];
@@ -678,8 +681,8 @@ class MentatViewProvider {
     const code = decodeURIComponent(btn.getAttribute("data-code") || "");
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(code).then(() => {
-        btn.textContent = "Copied";
-        setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+        btn.innerHTML = CHECK_SVG;
+        setTimeout(() => { btn.innerHTML = COPY_SVG; }, 1200);
       });
     }
   });
