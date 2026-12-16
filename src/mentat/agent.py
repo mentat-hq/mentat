@@ -631,7 +631,7 @@ class Agent:
                     self.ui.think(msg["thinking"])
                     thought = True
                 if msg.get("content"):
-                    if thought:
+                    if thought and msg["content"].strip():
                         self.ui.say("\n")
                         thought = False
                     content += msg["content"]

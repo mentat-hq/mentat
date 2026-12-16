@@ -1595,7 +1595,7 @@ class MentatViewProvider {
     } else if (ev.type === "say") {
       ensureAssistant();
       curRaw += ev.text;
-      curBody.innerHTML = renderMarkdown(curRaw, true);
+      curBody.innerHTML = renderMarkdown(curRaw.replace(/\\n+$/, ""), true);
       scroll();
     } else if (ev.type === "info") {
       if (busy) {
