@@ -335,7 +335,10 @@ class MentatViewProvider {
     font-family: var(--vscode-font-family); font-size: 12.5px;
     color: var(--vscode-foreground); background: var(--vscode-sideBar-background);
   }
-  #log, .card pre, .code-block pre { scrollbar-width: thin; }
+  #log, .card pre, .code-block pre, .table-wrap {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(127, 127, 127, 0.35) transparent;
+  }
   .topbar {
     display: flex; align-items: center; gap: 4px; padding: 5px 8px; height: 32px;
     border-bottom: 1px solid var(--vscode-panel-border); flex-shrink: 0; overflow: hidden;
@@ -393,17 +396,19 @@ class MentatViewProvider {
   .msg.assistant h1 { font-size: 14.5px; }
   .msg.assistant h2 { font-size: 13.5px; }
   .msg.assistant h3 { font-size: 12.5px; }
+  .table-wrap { overflow-x: auto; margin: 6px 0; }
   .msg.assistant table {
-    border-collapse: collapse; width: 100%; margin: 6px 0; font-size: 11.5px;
+    border-collapse: collapse; width: 100%; font-size: 11.5px;
   }
   .msg.assistant th, .msg.assistant td {
     border: 1px solid var(--vscode-panel-border); padding: 4px 7px; text-align: left;
   }
+  .msg.assistant td:first-child { white-space: nowrap; }
   .msg.assistant th { background: rgba(127, 127, 127, 0.12); font-weight: 600; }
   .msg.assistant code {
     font-family: var(--vscode-editor-font-family); font-size: 0.9em;
     background: var(--vscode-textCodeBlock-background, rgba(127,127,127,0.18));
-    padding: 1px 4px; border-radius: 4px;
+    padding: 1px 4px; border-radius: 4px; word-break: keep-all;
   }
   .msg.error {
     padding: 8px 10px; border-radius: 8px; font-size: 12px;
@@ -607,7 +612,7 @@ class MentatViewProvider {
   const CHECK_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="#4ec9b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
 
   function renderMarkdown(md, streaming) {
-    let text = md;
+    let text = md.replace(/^\\n+/, "");
     if (streaming) {
       // Hold back an incomplete trailing pipe-table header/row until complete
       text = text.replace(/(?:^|\\n)\\|[^\\n]*(?:\\n\\|[^\\n]*)?$/, (m) => {
@@ -638,7 +643,7 @@ class MentatViewProvider {
         const rows = tbl.trim().split("\\n").map((r) => r.replace(/^\\||\\|$/g, "").split("|").map((c) => c.trim()));
         const head = "<tr>" + rows[0].map((c) => "<th>" + c + "</th>").join("") + "</tr>";
         const body = rows.slice(2).map((r) => "<tr>" + r.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("");
-        return "<table><thead>" + head + "</thead><tbody>" + body + "</tbody></table>";
+        return '<div class="table-wrap"><table><thead>' + head + "</thead><tbody>" + body + "</tbody></table></div>";
       });
       s = s
         .replace(/^### (.+)$/gm, "<h3>$1</h3>")
