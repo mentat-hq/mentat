@@ -441,6 +441,25 @@ class MentatViewProvider {
       this._openFile(msg.path, msg.line);
     } else if (msg.type === "server_menu") {
       this._showServerMenu();
+    } else if (msg.type === "list_models") {
+      cp.execFile("ollama", ["list"], (err, stdout) => {
+        const names = err ? [] : stdout.split(/\r?\n/).slice(1).map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
+        this._post({ type: "models_list", models: names, current: this._model || "gpt-oss:20b" });
+      });
+    } else if (msg.type === "select_model" && msg.model) {
+      const chosen = String(msg.model);
+      vscode.workspace.getConfiguration("mentat").update("model", chosen, vscode.ConfigurationTarget.Global);
+      this._model = chosen;
+      this._stopProcess();
+      this._post({ type: "ready", model: chosen, plan: false });
+      this._ensureProcess();
+    } else if (msg.type === "unload_gpu") {
+      const m = this._model || "gpt-oss:20b";
+      cp.execFile("ollama", ["stop", m], (err) => {
+        this._post(err
+          ? { type: "error", text: `Could not unload ${m}: ${err.message}` }
+          : { type: "info", text: `Unloaded ${m} from GPU (will reload on next prompt).` });
+      });
     } else if (msg.type === "answer") {
       this._send({ type: "answer", id: msg.id, text: String(msg.text || "") });
     } else if (msg.type === "set_plan") {
@@ -698,6 +717,13 @@ class MentatViewProvider {
   }
   #sendBtn.ready:hover { opacity: 1; }
   #stopBtn { display: none; background: rgba(244, 135, 113, 0.22); color: #f48771; opacity: 1; }
+  .model-menu { left: 32px; min-width: 210px; max-width: calc(100% - 20px); }
+  .model-menu .menu-div { height: 1px; background: var(--vscode-panel-border); margin: 4px 0; }
+  .model-menu button { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .model-menu .chk { color: #4ec9b0; font-weight: 700; }
+  .model-menu .m-row { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+  .model-menu .m-ico { width: 13px; height: 13px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .model-menu .m-tag { font-size: 9.5px; opacity: 0.65; border: 1px solid var(--vscode-panel-border); border-radius: 999px; padding: 0 5px; }
 </style>
 </head>
 <body>
@@ -713,6 +739,13 @@ class MentatViewProvider {
       <button id="addSelBtn">Selection</button>
       <button id="pickFileBtn">Pick file...</button>
       <button id="pickImgBtn">Attach image...</button>
+    </div>
+    <div class="ctx-menu model-menu" id="modelMenu">
+      <div class="ctx-menu-title">Model (127.0.0.1)</div>
+      <div id="modelList"></div>
+      <div class="menu-div"></div>
+      <button id="menuStatsBtn"><span>Stats for Nerds</span></button>
+      <button id="menuUnloadBtn"><span>Unload GPU</span></button>
     </div>
     <div class="composer-card">
       <div class="img-bar" id="imgBar"></div>
@@ -1094,10 +1127,23 @@ class MentatViewProvider {
 
   sendBtn.onclick = sendTask;
   const ctxMenu = document.getElementById("ctxMenu");
+  const modelMenu = document.getElementById("modelMenu");
+  const modelList = document.getElementById("modelList");
   const addCtxBtn = document.getElementById("addCtxBtn");
-  addCtxBtn.onclick = (e) => { e.stopPropagation(); ctxMenu.classList.toggle("open"); };
-  document.addEventListener("click", () => ctxMenu.classList.remove("open"));
-  document.getElementById("serverBtn").onclick = () => vscode.postMessage({ type: "server_menu" });
+  addCtxBtn.onclick = (e) => { e.stopPropagation(); modelMenu.classList.remove("open"); ctxMenu.classList.toggle("open"); };
+  document.addEventListener("click", () => { ctxMenu.classList.remove("open"); modelMenu.classList.remove("open"); });
+  document.getElementById("serverBtn").onclick = (e) => {
+    e.stopPropagation();
+    ctxMenu.classList.remove("open");
+    const willOpen = !modelMenu.classList.contains("open");
+    modelMenu.classList.toggle("open", willOpen);
+    if (willOpen) {
+      modelList.innerHTML = '<div style="padding:4px 8px;opacity:0.6;font-size:11px;">Loading models...</div>';
+      vscode.postMessage({ type: "list_models" });
+    }
+  };
+  document.getElementById("menuStatsBtn").onclick = () => { modelMenu.classList.remove("open"); vscode.postMessage({ type: "stats" }); };
+  document.getElementById("menuUnloadBtn").onclick = () => { modelMenu.classList.remove("open"); vscode.postMessage({ type: "unload_gpu" }); };
   document.getElementById("addFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_context", selectionOnly: false }); };
   document.getElementById("addSelBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_context", selectionOnly: true }); };
   document.getElementById("pickFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "pick_file" }); };
@@ -1137,6 +1183,39 @@ class MentatViewProvider {
       modelBadge.textContent = ev.model;
       isPlan = Boolean(ev.plan);
       updatePlanBtn();
+    } else if (ev.type === "models_list") {
+      const models = Array.isArray(ev.models) ? ev.models : [];
+      modelList.innerHTML = "";
+      if (!models.length) {
+        modelList.innerHTML = '<div style="padding:4px 8px;opacity:0.6;font-size:11px;">No local models found</div>';
+      } else {
+        function modelIcon(n) {
+          const low = n.toLowerCase();
+          if (low.includes("gemma") || low.includes("gemini")) {
+            return '<svg class="m-ico" viewBox="0 0 16 16" fill="#60a5fa"><path d="M8 1l1.8 5.2L15 8l-5.2 1.8L8 15l-1.8-5.2L1 8l5.2-1.8z"/></svg>';
+          }
+          if (low.includes("qwen")) {
+            return '<svg class="m-ico" viewBox="0 0 16 16" fill="#a78bfa"><path d="M8 1.5l5.5 3.2v6.6L8 14.5l-5.5-3.2V4.7z"/></svg>';
+          }
+          if (low.includes("gpt")) {
+            return '<svg class="m-ico" viewBox="0 0 16 16" fill="none" stroke="#4ec9b0" stroke-width="1.6"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2"/></svg>';
+          }
+          return '<svg class="m-ico" viewBox="0 0 16 16" fill="#9ca3af"><circle cx="8" cy="8" r="3.5"/></svg>';
+        }
+        for (const name of models) {
+          const b = document.createElement("button");
+          const active = name === ev.current;
+          const isVis = /qwen3\.5|gemma4|llava|vision/i.test(name);
+          b.innerHTML = '<span class="m-row">' + modelIcon(name) + '<span>' + escHtml(name) + '</span>'
+            + (isVis ? '<span class="m-tag">Vision</span>' : '') + '</span>'
+            + (active ? '<span class="chk">&#10003;</span>' : '');
+          b.onclick = () => {
+            modelMenu.classList.remove("open");
+            if (!active) vscode.postMessage({ type: "select_model", model: name });
+          };
+          modelList.appendChild(b);
+        }
+      }
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
       clearWelcome();
       for (const m of ev.messages) {
