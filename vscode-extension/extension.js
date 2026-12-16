@@ -440,6 +440,13 @@ class MentatViewProvider {
         this._send({ type: "set_mode", mode: savedMode });
         ev = { ...ev, mode: savedMode, plan: savedMode === "ask" };
       }
+      this._lastReady = ev;
+    }
+    if (ev.type === "restored") {
+      this._lastRestored = ev;
+    }
+    if (ev.type === "cleared") {
+      this._lastRestored = null;
     }
     if (ev.type === "check_diagnostics") {
       this._replyDiagnostics(ev.id, ev.path);
@@ -473,6 +480,11 @@ class MentatViewProvider {
   }
 
   _onWebviewMessage(msg) {
+    if (msg.type === "webview_ready") {
+      if (this._lastReady) this._post(this._lastReady);
+      if (this._lastRestored) this._post(this._lastRestored);
+      return;
+    }
     if (msg.type === "task") {
       const payload = { type: "task", text: msg.text };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
@@ -1761,6 +1773,7 @@ class MentatViewProvider {
       scroll();
     }
   });
+  vscode.postMessage({ type: "webview_ready" });
 </script>
 </body>
 </html>`;
