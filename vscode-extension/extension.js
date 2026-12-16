@@ -463,8 +463,8 @@ class MentatViewProvider {
   }
   .local-pill {
     display: inline-flex; align-items: center; gap: 5px; font-size: 11px; opacity: 0.85;
-    flex: 1 1 0; min-width: 0; overflow: hidden; padding: 2px 5px;
-    border-radius: 5px; cursor: pointer;
+    flex: 0 1 auto; margin-right: auto; min-width: 0; overflow: hidden; padding: 3px 8px;
+    border-radius: 999px; cursor: pointer;
   }
   .local-pill:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.16)); opacity: 1; }
   .local-pill span.model-name {
