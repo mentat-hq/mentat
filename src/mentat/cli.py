@@ -414,6 +414,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 def _installed_commit() -> str | None:
     try:
         import importlib.metadata
+        import json
         raw = importlib.metadata.distribution("mentat").read_text("direct_url.json")
         if raw:
             info = json.loads(raw)
