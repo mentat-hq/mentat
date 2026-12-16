@@ -499,20 +499,41 @@ class MentatViewProvider {
         env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
       }
       vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: `Downloading ${target}...` },
-        () => new Promise((resolve) => {
-          cp.execFile(cmd, ["use", target], { env, timeout: 1800000 }, (err, stdout, stderr) => {
+        { location: vscode.ProgressLocation.Notification, title: `Downloading ${target}`, cancellable: true },
+        (progress, token) => new Promise((resolve) => {
+          const proc = cp.spawn(cmd, ["use", target], { env, stdio: ["ignore", "pipe", "pipe"] });
+          let lastPct = 0;
+          let tail = "";
+          const onData = (buf) => {
+            const s = buf.toString("utf8");
+            tail = (tail + s).slice(-400);
+            const matches = s.match(/(\d{1,3})%/g);
+            if (matches) {
+              const pct = Math.min(100, parseInt(matches[matches.length - 1], 10));
+              if (pct > lastPct) {
+                progress.report({ increment: pct - lastPct, message: `${pct}%` });
+                lastPct = pct;
+              }
+            }
+          };
+          proc.stdout.on("data", onData);
+          proc.stderr.on("data", onData);
+          token.onCancellationRequested(() => { try { proc.kill(); } catch {} });
+          proc.on("close", (code) => {
             resolve();
-            if (err) {
-              const detail = (stderr || stdout || err.message || "").trim().slice(-240);
-              vscode.window.showErrorMessage(`Could not download ${target}: ${detail}`);
+            if (token.isCancellationRequested) {
+              vscode.window.showInformationMessage(`Cancelled download of ${target}.`);
               return;
             }
-            vscode.workspace.getConfiguration("mentat").update("model", target, vscode.ConfigurationTarget.Global);
+            if (code !== 0) {
+              vscode.window.showErrorMessage(`Could not download ${target}: ${tail.trim().slice(-240)}`);
+              return;
+            }
             this._model = target;
             this._stopProcess();
             this._post({ type: "ready", model: target, plan: false });
-            this._ensureProcess();
+            Promise.resolve(vscode.workspace.getConfiguration("mentat").update("model", target, vscode.ConfigurationTarget.Global))
+              .finally(() => this._ensureProcess());
             vscode.window.showInformationMessage(`Switched to ${target}.`);
           });
         })
