@@ -10,22 +10,26 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 
-// Models Ollama currently holds in memory, from the local API (localhost only). Resolves [] on any error.
+// Models Ollama currently holds in memory, via the local `ollama ps` CLI (no network code here).
+// Columns: NAME ID SIZE PROCESSOR CONTEXT RUNNER UNTIL. Returns [] when unavailable.
 function readOllamaPs() {
   return new Promise((resolve) => {
-    const req = require("http").get({ host: "127.0.0.1", port: 11434, path: "/api/ps", timeout: 1500 }, (res) => {
-      let body = "";
-      res.on("data", (c) => (body += c));
-      res.on("end", () => {
-        try {
-          resolve((JSON.parse(body).models || []).map((m) => ({
-            name: m.name, size_vram: m.size_vram || 0, expires_at: m.expires_at || null,
-          })));
-        } catch (_) { resolve([]); }
-      });
+    cp.execFile("ollama", ["ps"], { encoding: "utf8", timeout: 2000, windowsHide: true }, (err, out) => {
+      if (err || !out) return resolve([]);
+      const lines = out.split("\n").filter((l) => l.trim());
+      if (lines.length < 2) return resolve([]);
+      const head = lines[0];
+      const col = (name) => head.indexOf(name);
+      const cut = (l, a, b) => (a < 0 ? "" : l.slice(a, b < 0 ? undefined : b).trim());
+      const iN = col("NAME"), iId = col("ID"), iS = col("SIZE"), iP = col("PROCESSOR"), iU = col("UNTIL");
+      const nextAfter = (i) => { const xs = [iId, iS, iP, col("CONTEXT"), col("RUNNER"), iU].filter((x) => x > i).sort((a, b) => a - b); return xs.length ? xs[0] : -1; };
+      resolve(lines.slice(1).map((l) => ({
+        name: cut(l, iN, nextAfter(iN)).split(/\s+/)[0],
+        size: cut(l, iS, nextAfter(iS)),
+        processor: cut(l, iP, nextAfter(iP)),
+        until: cut(l, iU, -1),
+      })).filter((m) => m.name));
     });
-    req.on("timeout", () => { req.destroy(); resolve([]); });
-    req.on("error", () => resolve([]));
   });
 }
 
@@ -968,9 +972,13 @@ class MentatViewProvider {
     display: none; font-size: 11.5px;
   }
   .usage-pop.open { display: block; }
-  .up-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .up-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .up-head strong { font-size: 12.5px; color: var(--m-spice); letter-spacing: 0.02em; }
-  .up-head span { opacity: 0.6; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .up-head .up-model { opacity: 0.6; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: auto; min-width: 0; }
+  .up-acts { display: inline-flex; gap: 2px; flex-shrink: 0; }
+  .up-acts button { width: 22px; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--m-sand); border-radius: 5px; }
+  .up-acts button:hover { color: var(--m-spice); }
+  .up-acts svg { width: 14px; height: 14px; }
   .up-row { display: flex; justify-content: space-between; gap: 8px; margin: 2px 0; }
   .up-row .k { opacity: 0.85; }
   .up-row .v { opacity: 0.65; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1302,7 +1310,11 @@ class MentatViewProvider {
     const fillCls = pct >= cAt ? "fill crit" : pct >= 70 ? "fill warn" : "fill";
     const row = (k, v) => '<div class="up-row"><span class="k">' + escHtml(k) + '</span><span class="v">' + escHtml(String(v)) + "</span></div>";
     const h = s.historic || {};
-    let html = '<div class="up-head"><strong>Usage</strong><span>' + escHtml(s.model || "") + "</span></div>";
+    const icoCompact = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5 8 5.5 11 2.5M5 13.5 8 10.5 11 13.5M2.5 8h11"/></svg>';
+    const icoStats = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8.5h3l2-5 3 9 2-4h3"/></svg>';
+    let html = '<div class="up-head"><strong>Usage</strong><span class="up-model">' + escHtml(s.model || "") + "</span>"
+      + '<span class="up-acts"><button id="upCompact" title="Compact now: summarize older messages to free context" aria-label="Compact now">' + icoCompact + "</button>"
+      + '<button id="upDetails" title="Stats for Nerds: full details in the chat" aria-label="Stats for Nerds">' + icoStats + "</button></span></div>";
     if (total) {
       html += row("Context window" + (estimated ? " (est.)" : ""), (estimated ? "~" : "") + fmtTok(used) + " / " + fmtTok(total) + " · " + pct + "%")
         + '<div class="up-bar"><div class="' + fillCls + '" style="width:' + pct + '%"></div><div class="tick" style="left:calc(' + cAt + '% - 1px)" title="Auto-compact"></div></div>'
@@ -1323,18 +1335,15 @@ class MentatViewProvider {
           + (v.name ? '<div class="up-note">' + escHtml(String(v.name).replace(/^NVIDIA (GeForce )?/, "")) + "</div>" : "");
       }
       if (loaded) {
-        const gb = (b) => (b / 1073741824).toFixed(1) + " GB";
-        const left = (iso) => {
-          const ms = Date.parse(iso) - Date.now();
-          if (!(ms > 0)) return "";
-          const m = Math.round(ms / 60000);
-          return m >= 1 ? " · unloads in " + m + "m" : " · unloads in <1m";
+        const left = (u) => {
+          const m = String(u || "").replace(/ from now$/, "");
+          return m && !/forever|stopping/i.test(m) ? " · unloads in " + m : (/forever/i.test(m) ? " · kept loaded" : "");
         };
         const mine = loaded.find((m) => m.name === s.model);
-        html += row(s.model, mine ? "loaded · " + gb(mine.size_vram) + left(mine.expires_at) : "unloaded (idle)");
+        html += row(s.model, mine ? "loaded · " + mine.size + left(mine.until) : "unloaded (idle)");
         if (!mine) html += '<div class="up-note">Loads into the GPU on your next message.</div>';
         for (const m of loaded.filter((x) => x.name !== s.model)) {
-          html += row(m.name + " (other)", gb(m.size_vram) + left(m.expires_at));
+          html += row(m.name + " (other)", m.size + left(m.until));
         }
       }
     }
@@ -1343,7 +1352,6 @@ class MentatViewProvider {
         + row("Output tokens", fmtTok(h.total_eval_tokens)) + row("Turns", h.turns)
         + (h.peak_tok_s ? row("Peak speed", h.peak_tok_s + " tok/s") : "");
     }
-    html += '<div class="up-sep"></div><div class="up-foot"><button id="upCompact">Compact now</button><button id="upDetails">Stats for Nerds</button></div>';
     usagePop.innerHTML = html;
     usagePop.classList.add("open");
     document.getElementById("upCompact").onclick = () => { usagePop.classList.remove("open"); vscode.postMessage({ type: "compact" }); };
@@ -1997,7 +2005,8 @@ class MentatViewProvider {
       card.className = "card";
       card.innerHTML = '<div class="card-head"><strong>Stats for Nerds</strong></div><div class="stats-grid">' + html + '</div>';
       log.appendChild(card);
-      scroll();
+      // Always bring the card into view, even when the chat is scrolled up
+      card.scrollIntoView({ behavior: "smooth", block: "end" });
     } else if (ev.type === "error") {
       setBusy(false);
       resetAssistant();
