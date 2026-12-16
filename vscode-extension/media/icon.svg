@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt" stroke-linejoin="round">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt" stroke-linejoin="miter">
   <g transform="rotate(-45 12 12)">
-    <path d="M21.5 8.5 H8.5 Q6 8.5 6 11 V13 Q6 15.5 8.5 15.5 H15.5 Q18 15.5 18 13 V11 Q18 8.5 15.5 8.5"/>
-    <path d="M2.5 15.5 H15.5"/>
+    <path d="M22 7 H10 Q7 7 7 10 V17"/>
+    <path d="M2 17 H14 Q17 17 17 14 V7"/>
   </g>
 </svg>
