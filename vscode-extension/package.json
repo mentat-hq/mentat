@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat",
   "description": "Private AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.113",
+  "version": "0.1.115",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
@@ -47,6 +47,12 @@
         "icon": "$(add)"
       },
       {
+        "command": "mentat.history",
+        "title": "Chat History",
+        "category": "mentat",
+        "icon": "$(history)"
+      },
+      {
         "command": "mentat.undo",
         "title": "Undo Last Edit",
         "category": "mentat",
@@ -81,19 +87,24 @@
           "group": "navigation@1"
         },
         {
-          "command": "mentat.undo",
+          "command": "mentat.history",
           "when": "view == mentat.chatView",
           "group": "navigation@2"
         },
         {
-          "command": "mentat.update",
+          "command": "mentat.undo",
           "when": "view == mentat.chatView",
           "group": "navigation@3"
         },
         {
-          "command": "mentat.serverMenu",
+          "command": "mentat.update",
           "when": "view == mentat.chatView",
           "group": "navigation@4"
+        },
+        {
+          "command": "mentat.serverMenu",
+          "when": "view == mentat.chatView",
+          "group": "navigation@5"
         }
       ],
       "editor/context": [

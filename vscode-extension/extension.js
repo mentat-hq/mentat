@@ -115,6 +115,11 @@ class MentatViewProvider {
     this._showServerMenu();
   }
 
+  showHistory() {
+    this._awaitingSessions = true;
+    this._send({ type: "list_sessions" });
+  }
+
   _workspaceRoot() {
     const folders = vscode.workspace.workspaceFolders;
     return folders && folders.length > 0 ? folders[0].uri.fsPath : os.homedir();
@@ -513,8 +518,9 @@ class MentatViewProvider {
       if (this._awaitingSessions) {
         this._awaitingSessions = false;
         this._pickSession(ev.sessions || []);
+        return;
       }
-      return;
+      // Otherwise the webview asked (welcome screen "Recent chats"); fall through to post it.
     }
     if (ev.type === "stats" && ev.stats && !ev._augmented) {
       const base = ev;
@@ -678,8 +684,12 @@ class MentatViewProvider {
       this._send({ type: "undo" });
     } else if (msg.type === "update") {
       this._runUpdate();
-    } else if (msg.type === "clear" || msg.type === "compact" || msg.type === "rollback" || msg.type === "stats") {
+    } else if (msg.type === "clear" || msg.type === "compact" || msg.type === "rollback" || msg.type === "stats" || msg.type === "list_sessions") {
       this._send({ type: msg.type });
+    } else if (msg.type === "load_session" && msg.id) {
+      this._send({ type: "load_session", id: String(msg.id) });
+    } else if (msg.type === "show_history") {
+      this.showHistory();
     } else if (msg.type === "stop") {
       this._stopProcess();
       this._post({ type: "info", text: "Stopped. Restarting agent..." });
@@ -800,7 +810,7 @@ class MentatViewProvider {
   .welcome-sub { font-size: 11px; opacity: 0.65; margin-top: -6px; }
   .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
   /* Starter cards: tidy 2-column grid, fixed height, icon + label + one-line hint. No size change on hover. */
-  .chips.starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: min(320px, 100%); margin-top: 8px; }
+  .chips.starters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; width: min(330px, 100%); margin-top: 8px; }
   .chip.starter {
     display: grid; grid-template-columns: 16px 1fr; grid-template-rows: auto auto; column-gap: 7px; align-items: center;
     height: 46px; padding: 6px 9px; border-radius: 8px; text-align: left; white-space: normal; opacity: 1;
@@ -811,6 +821,14 @@ class MentatViewProvider {
   .chip.starter:focus-visible { outline: 1px solid var(--m-spice); outline-offset: 1px; }
   .chip.starter svg { grid-row: 1 / 3; width: 15px; height: 15px; opacity: 1; color: var(--m-sand); }
   .chip.starter:hover svg { color: var(--m-spice); }
+  .recent { width: min(330px, 100%); margin-top: 6px; display: none; text-align: left; }
+  .recent.has { display: block; }
+  .recent-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.55; padding: 0 2px 4px; }
+  .recent-head button { font-size: 10.5px; text-transform: none; letter-spacing: 0; padding: 0 2px; color: var(--m-sand); opacity: 1; }
+  .recent-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; width: 100%; height: 26px; align-items: center; padding: 0 8px; border-radius: 6px; text-align: left; font-size: 11.5px; }
+  .recent-row .r-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .recent-row .r-when { font-size: 10.5px; opacity: 0.55; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .recent-row:first-of-type .r-title::before { content: "Continue · "; color: var(--m-spice); }
   .chip.starter .s-label { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chip.starter .s-hint { font-size: 10.5px; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chip {
@@ -1527,8 +1545,9 @@ class MentatViewProvider {
       + STARTERS.map((c) => '<button class="chip starter" title="' + escHtml(c.prompt) + '" data-prompt="' + escHtml(c.prompt) + '">'
         + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + c.icon + '</svg>'
         + '<span class="s-label">' + escHtml(c.label) + '</span><span class="s-hint">' + escHtml(c.hint) + '</span></button>').join("")
-      + '</div></div>';
+      + '</div><div class="recent" id="recentChats"></div></div>';
     syncJumpLatest();
+    vscode.postMessage({ type: "list_sessions" });
   }
   showWelcome();
 
@@ -1873,6 +1892,7 @@ class MentatViewProvider {
 
   window.addEventListener("message", ({ data: ev }) => {
     if (ev.type === "ready") {
+      if (document.getElementById("recentChats")) vscode.postMessage({ type: "list_sessions" });
       modelBadge.textContent = ev.model;
       modelIconEl.innerHTML = modelIcon(ev.model);
       curMode = ev.mode || (ev.plan ? "ask" : "edit");
@@ -1934,6 +1954,23 @@ class MentatViewProvider {
           };
           modelList.appendChild(b);
         }
+      }
+    } else if (ev.type === "sessions") {
+      const box = document.getElementById("recentChats");
+      const list = Array.isArray(ev.sessions) ? ev.sessions.slice(0, 3) : [];
+      if (box && list.length) {
+        const ago = (ts) => {
+          const d = Math.max(0, Date.now() / 1000 - ts);
+          if (d < 3600) return Math.max(1, Math.round(d / 60)) + "m ago";
+          if (d < 86400) return Math.round(d / 3600) + "h ago";
+          return Math.round(d / 86400) + "d ago";
+        };
+        box.innerHTML = '<div class="recent-head"><span>Recent chats</span><button id="recentAll" title="All chats for this workspace">View all</button></div>'
+          + list.map((x) => '<button class="recent-row" data-sid="' + escHtml(x.id) + '" title="' + escHtml(x.title || "Untitled chat") + " · " + (x.turns || 0) + ' turns">'
+            + '<span class="r-title">' + escHtml(x.title || "Untitled chat") + '</span><span class="r-when">' + (x.ts ? ago(x.ts) : "") + "</span></button>").join("");
+        box.classList.add("has");
+        box.querySelectorAll(".recent-row").forEach((b) => { b.onclick = () => vscode.postMessage({ type: "load_session", id: b.getAttribute("data-sid") }); });
+        document.getElementById("recentAll").onclick = () => vscode.postMessage({ type: "show_history" });
       }
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
       clearWelcome();
@@ -2251,6 +2288,7 @@ function activate(context) {
     vscode.commands.registerCommand("mentat.undo", () => viewProvider.undoLast()),
     vscode.commands.registerCommand("mentat.update", () => viewProvider._runUpdate()),
     vscode.commands.registerCommand("mentat.serverMenu", () => viewProvider.serverMenu()),
+    vscode.commands.registerCommand("mentat.history", () => viewProvider.showHistory()),
     vscode.commands.registerCommand("mentat.askSelection", () => viewProvider.askSelection())
   );
 }
