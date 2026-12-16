@@ -1,8 +1,8 @@
 {
   "name": "mentat-agent",
-  "displayName": "Mentat (Local-Only Coding Agent)",
+  "displayName": "mentat (local-only coding agent)",
   "description": "Local-only coding agent talking exclusively to Ollama on 127.0.0.1 via mentat agent.",
-  "version": "0.1.38",
+  "version": "0.1.39",
   "publisher": "mentat",
   "license": "Apache-2.0",
   "engines": {
@@ -24,7 +24,7 @@
       "activitybar": [
         {
           "id": "mentat",
-          "title": "Mentat",
+          "title": "mentat",
           "icon": "media/icon.svg"
         }
       ]
@@ -34,7 +34,7 @@
         {
           "type": "webview",
           "id": "mentat.chatView",
-          "name": "Mentat"
+          "name": "mentat"
         }
       ]
     },
@@ -42,19 +42,19 @@
       {
         "command": "mentat.newChat",
         "title": "New Chat",
-        "category": "Mentat",
+        "category": "mentat",
         "icon": "$(add)"
       },
       {
         "command": "mentat.undo",
         "title": "Undo Last Edit",
-        "category": "Mentat",
+        "category": "mentat",
         "icon": "$(discard)"
       },
       {
         "command": "mentat.serverMenu",
-        "title": "Mentat Menu (Model & Server)",
-        "category": "Mentat",
+        "title": "mentat Menu (Model & Server)",
+        "category": "mentat",
         "icon": {
           "light": "media/icon-light.svg",
           "dark": "media/icon-dark.svg"
@@ -93,7 +93,7 @@
       ]
     },
     "configuration": {
-      "title": "Mentat",
+      "title": "mentat",
       "properties": {
         "mentat.command": {
           "type": "string",

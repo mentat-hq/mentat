@@ -652,7 +652,7 @@ class MentatViewProvider {
     </div>
     <div class="composer-card">
       <div class="img-bar" id="imgBar"></div>
-      <textarea id="input" placeholder="Ask Mentat... (Ctrl+V to paste screenshot)"></textarea>
+      <textarea id="input" placeholder="Ask mentat... (Ctrl+V to paste screenshot)"></textarea>
       <div class="composer-bar">
         <button id="addCtxBtn" class="icon-btn" title="Add context (file or selection)">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
@@ -768,7 +768,7 @@ class MentatViewProvider {
   function showWelcome() {
     log.innerHTML = '<div class="welcome">'
       + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>'
-      + '<div class="welcome-title">Mentat</div>'
+      + '<div class="welcome-title">mentat</div>'
       + '<div class="welcome-sub">' + escHtml(pickQuote()) + '</div>'
       + '<div class="chips">'
       + '<button class="chip" data-prompt="Summarize this project structure.">Explain project</button>'
