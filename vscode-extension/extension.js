@@ -872,7 +872,7 @@ class MentatViewProvider {
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
         </button>
         <button id="serverBtn" class="local-pill" title="Switch local Ollama model (127.0.0.1)">
-          <span class="local-dot" id="modelDot"></span><span class="model-name" id="modelBadge">gpt-oss:20b</span><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg>
+          <span class="m-ico" id="modelIconEl"></span><span class="model-name" id="modelBadge">gemma4:12b</span><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg>
         </button>
         <button id="stopBtn" class="icon-btn" title="Stop current run (Esc)">
           <svg viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg>
@@ -908,6 +908,21 @@ class MentatViewProvider {
   ctxUsage.onclick = () => vscode.postMessage({ type: "stats" });
   const imgBar = document.getElementById("imgBar");
   const modelBadge = document.getElementById("modelBadge");
+  const modelIconEl = document.getElementById("modelIconEl");
+  function modelIcon(n) {
+    const low = String(n || "").toLowerCase();
+    if (low.includes("gemma") || low.includes("gemini")) {
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z" fill="#60a5fa"/></svg>';
+    }
+    if (low.includes("qwen")) {
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z" stroke="#a78bfa" stroke-width="2" fill="rgba(167,139,250,0.18)"/><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z" fill="#c4b5fd"/></svg>';
+    }
+    if (low.includes("gpt")) {
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none" stroke="#4ec9b0" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2" opacity="0.85"/><circle cx="12" cy="12" r="2.6" fill="var(--vscode-editor-background)"/></svg>';
+    }
+    return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="#9ca3af"/></svg>';
+  }
+  modelIconEl.innerHTML = modelIcon(modelBadge.textContent);
   let pendingImages = [];
   const promptHistory = [];
   let histIdx = -1;
@@ -1330,24 +1345,12 @@ class MentatViewProvider {
   window.addEventListener("message", ({ data: ev }) => {
     if (ev.type === "ready") {
       modelBadge.textContent = ev.model;
+      modelIconEl.innerHTML = modelIcon(ev.model);
       curMode = ev.mode || (ev.plan ? "ask" : "edit");
       isPlan = curMode === "ask";
       updatePlanBtn();
     } else if (ev.type === "models_list") {
       const models = Array.isArray(ev.models) ? ev.models : [];
-      function modelIcon(n) {
-        const low = n.toLowerCase();
-        if (low.includes("gemma") || low.includes("gemini")) {
-          return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z" fill="#60a5fa"/></svg>';
-        }
-        if (low.includes("qwen")) {
-          return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z" stroke="#a78bfa" stroke-width="2" fill="rgba(167,139,250,0.18)"/><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z" fill="#c4b5fd"/></svg>';
-        }
-        if (low.includes("gpt")) {
-          return '<svg class="m-ico" viewBox="0 0 24 24" fill="none" stroke="#4ec9b0" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2" opacity="0.85"/><circle cx="12" cy="12" r="2.6" fill="var(--vscode-editor-background)"/></svg>';
-        }
-        return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="#9ca3af"/></svg>';
-      }
       modelList.innerHTML = "";
       if (!models.length) {
         modelList.innerHTML = '<div style="padding:4px 8px;opacity:0.6;font-size:11px;">No local models found</div>';
