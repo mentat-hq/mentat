@@ -2,13 +2,13 @@
 
 **100% local-only AI coding agent for VS Code.**
 
-`mentat` talks exclusively to your local Ollama server (`127.0.0.1:11434`). Zero cloud APIs, zero telemetry, zero outbound network calls at runtime.
+`mentat` runs 100% on your machine using your local Ollama server. Zero cloud APIs, zero telemetry, zero outbound network calls at runtime.
 
 ---
 
 ## Features
 
-- **Local-only by construction** — Hard-locked to `127.0.0.1` / `localhost`. Safe for air-gapped and corporate-firewalled machines.
+- **Local-only by construction** — Never leaves your machine. Safe for air-gapped and corporate-firewalled networks.
 - **Vision-first models** — Paste screenshots directly (`Ctrl+V`) or attach images. Powered by `gemma4:12b` (30/30 coding benchmark, 72 tok/s, Vision) and `qwen3.5:9b`.
 - **Three clear permission modes (`Shift+Tab`)**:
   - **Ask** — Read-only analysis, code review, and planning.

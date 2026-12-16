@@ -265,7 +265,7 @@ class MentatViewProvider {
       { label: "$(play) Start Ollama", action: "start" },
       { label: "$(debug-stop) Stop Ollama", action: "stop" },
       { label: "$(cloud-download) Update mentat", action: "update" },
-    ], { placeHolder: "mentat · 127.0.0.1:11434" });
+    ], { placeHolder: "mentat · local" });
     if (!pick) return;
     if (pick.action === "history") {
       this._awaitingSessions = true;
@@ -877,7 +877,7 @@ class MentatViewProvider {
       <button id="pickImgBtn">Attach image...</button>
     </div>
     <div class="ctx-menu model-menu" id="modelMenu">
-      <div class="ctx-menu-title">Model (127.0.0.1)</div>
+      <div class="ctx-menu-title">Model · Local</div>
       <div id="modelList"></div>
       <div class="menu-div"></div>
       <button id="menuStatsBtn"><span>Stats for Nerds</span></button>
@@ -902,7 +902,7 @@ class MentatViewProvider {
         <button id="addCtxBtn" class="icon-btn" title="Add context (file or selection)">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
         </button>
-        <button id="serverBtn" class="local-pill" title="Switch local Ollama model (127.0.0.1)">
+        <button id="serverBtn" class="local-pill" title="Switch local model">
           <span class="m-ico" id="modelIconEl"></span><span class="model-name" id="modelBadge">gemma4:12b</span><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg>
         </button>
         <button id="stopBtn" class="icon-btn" title="Stop current run (Esc)">
