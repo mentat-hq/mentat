@@ -8,3 +8,7 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Benchmark output
+bench/__pycache__/
+bench/run-*.log
