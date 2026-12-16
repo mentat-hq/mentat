@@ -574,6 +574,17 @@ class MentatViewProvider {
       }
       const reply = { type: "approval", id: msg.id, approved: Boolean(msg.approved) };
       if (typeof msg.choice === "string") reply.choice = msg.choice;
+      if (msg.alwaysAllow) {
+        const prefix = String(msg.alwaysAllow).trim();
+        if (prefix) {
+          const cfg = vscode.workspace.getConfiguration("mentat");
+          const cur = Array.isArray(cfg.get("allowCommands", [])) ? cfg.get("allowCommands", []) : [];
+          if (!cur.includes(prefix)) {
+            cfg.update("allowCommands", [...cur, prefix], vscode.ConfigurationTarget.Global);
+            vscode.window.setStatusBarMessage(`$(check) Added "${prefix}" to mentat.allowCommands`, 4000);
+          }
+        }
+      }
       this._send(reply);
     } else if (msg.type === "attach_context") {
       this._attachActiveContext(Boolean(msg.selectionOnly));
@@ -2273,13 +2284,27 @@ class MentatViewProvider {
       run.className = "primary"; run.textContent = "Run";
       const deny = document.createElement("button");
       deny.className = "outline"; deny.textContent = "Decline";
-      const resolve = (approved) => {
+      const resolve = (approved, alwaysAllow) => {
         card.remove();
-        vscode.postMessage({ type: "approval", id: ev.id, approved });
+        const m = { type: "approval", id: ev.id, approved };
+        if (alwaysAllow) m.alwaysAllow = alwaysAllow;
+        vscode.postMessage(m);
       };
       run.onclick = () => resolve(true);
       deny.onclick = () => resolve(false);
-      actions.append(run, deny);
+      actions.append(run);
+      if (!label) {
+        const base = cmdText.trim().split(/\\s+/)[0] || "";
+        if (base) {
+          const always = document.createElement("button");
+          always.className = "outline";
+          always.textContent = "Always allow " + base;
+          always.title = "Save '" + base + "' to mentat.allowCommands and run";
+          always.onclick = () => resolve(true, base);
+          actions.append(always);
+        }
+      }
+      actions.append(deny);
       card.appendChild(actions);
       log.appendChild(card);
       scroll();
