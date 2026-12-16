@@ -322,7 +322,9 @@ class MentatViewProvider {
 
   _onWebviewMessage(msg) {
     if (msg.type === "task") {
-      this._send({ type: "task", text: msg.text });
+      const payload = { type: "task", text: msg.text };
+      if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
+      this._send(payload);
     } else if (msg.type === "approval") {
       const diff = this._pendingDiffs.get(msg.id);
       if (diff) {
@@ -530,6 +532,14 @@ class MentatViewProvider {
   .ctx-menu.open { display: flex; }
   .ctx-menu-title { font-size: 10px; opacity: 0.55; padding: 3px 7px 2px; }
   .ctx-menu button { text-align: left; padding: 5px 8px; border-radius: 5px; font-size: 11.5px; }
+  .img-bar { display: none; flex-wrap: wrap; gap: 6px; padding: 6px 10px 0; }
+  .img-bar.has { display: flex; }
+  .img-chip {
+    display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px;
+    padding: 2px 6px; border-radius: 6px; border: 1px solid var(--vscode-panel-border);
+    background: var(--vscode-sideBar-background);
+  }
+  .img-chip img { width: 18px; height: 18px; object-fit: cover; border-radius: 3px; }
   .composer-card {
     border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; overflow: hidden;
     background: var(--vscode-editor-background); display: flex; flex-direction: column;
@@ -590,7 +600,8 @@ class MentatViewProvider {
       <button id="pickFileBtn">Pick file...</button>
     </div>
     <div class="composer-card">
-      <textarea id="input" placeholder="Ask Mentat..."></textarea>
+      <div class="img-bar" id="imgBar"></div>
+      <textarea id="input" placeholder="Ask Mentat... (Ctrl+V to paste screenshot)"></textarea>
       <div class="composer-bar">
         <button id="addCtxBtn" class="icon-btn" title="Add context (file or selection)">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
@@ -619,7 +630,9 @@ class MentatViewProvider {
   const liveStatus = document.getElementById("liveStatus");
   const liveLabel = document.getElementById("liveLabel");
   const ctxUsage = document.getElementById("ctxUsage");
+  const imgBar = document.getElementById("imgBar");
   const modelBadge = document.getElementById("modelBadge");
+  let pendingImages = [];
   let isPlan = false;
   let busy = false;
   let curAssistant = null;
@@ -884,21 +897,58 @@ class MentatViewProvider {
     workStart = 0;
   }
 
+  function renderImgBar() {
+    imgBar.innerHTML = "";
+    imgBar.classList.toggle("has", pendingImages.length > 0);
+    pendingImages.forEach((b64, idx) => {
+      const chip = document.createElement("span");
+      chip.className = "img-chip";
+      const thumb = document.createElement("img");
+      thumb.src = "data:image/png;base64," + b64;
+      const rm = document.createElement("button");
+      rm.textContent = "×";
+      rm.onclick = () => { pendingImages.splice(idx, 1); renderImgBar(); syncSendState(); };
+      chip.append(thumb, document.createTextNode("image"), rm);
+      imgBar.appendChild(chip);
+    });
+  }
+
+  input.addEventListener("paste", (e) => {
+    const items = (e.clipboardData && e.clipboardData.items) || [];
+    for (const item of items) {
+      if (item.type && item.type.startsWith("image/")) {
+        e.preventDefault();
+        const file = item.getAsFile();
+        if (!file) continue;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = String(reader.result || "");
+          const b64 = res.includes(",") ? res.split(",")[1] : res;
+          if (b64) { pendingImages.push(b64); renderImgBar(); syncSendState(); }
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+  });
+
   function syncSendState() {
-    sendBtn.classList.toggle("ready", input.value.trim().length > 0);
+    sendBtn.classList.toggle("ready", input.value.trim().length > 0 || pendingImages.length > 0);
   }
   input.addEventListener("input", syncSendState);
 
   function sendTask() {
     const text = input.value.trim();
-    if (!text) return;
+    if (!text && pendingImages.length === 0) return;
+    const imgs = pendingImages.slice();
+    pendingImages = [];
+    renderImgBar();
     input.value = "";
     syncSendState();
     resetAssistant();
-    addMsg("user", text);
+    addMsg("user", text || "[image]");
     setBusy(true);
     ensureWork();
-    vscode.postMessage({ type: "task", text });
+    vscode.postMessage({ type: "task", text, images: imgs });
   }
 
   sendBtn.onclick = sendTask;

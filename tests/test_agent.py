@@ -485,3 +485,17 @@ def test_session_save_load_and_clear(tmp_path: Path):
 
     a2.reset()
     assert not sfile.exists()
+
+
+def test_run_command_streams_output_and_images_attached(tmp_path: Path):
+    ui = FakeUI(approve_commands=True)
+    ws = agent.Workspace(tmp_path.resolve(), ui)
+    out = ws.run_command("python3 -c 'print(\"hello-stream\")'")
+    assert "exit code 0" in out
+    assert "hello-stream" in out
+    assert any("hello-stream" in m for m in ui.messages)
+
+    a = agent.Agent(tmp_path, "qwen3.5:9b", FakeUI())
+    a.chat = lambda: {"role": "assistant", "content": "I see the screenshot."}  # type: ignore[method-assign]
+    assert a.run("check this", images=["AAAA"]) == "I see the screenshot."
+    assert a.messages[1]["images"] == ["AAAA"]

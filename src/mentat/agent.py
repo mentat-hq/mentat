@@ -269,15 +269,27 @@ class Workspace:
     def run_command(self, command: str, timeout: int | None = None) -> str:
         if not self.ui.approve_command(command):
             return "The person declined to run this command."
+        limit = int(timeout or 120)
+        chunks: list[str] = []
         try:
-            p = subprocess.run(command, shell=True, cwd=self.root, capture_output=True, text=True,
-                               timeout=int(timeout or 120), stdin=subprocess.DEVNULL)
+            proc = subprocess.Popen(
+                command, shell=True, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, stdin=subprocess.DEVNULL, bufsize=1,
+            )
+            assert proc.stdout
+            for line in proc.stdout:
+                chunks.append(line)
+                stripped = line.rstrip()
+                if stripped and len(chunks) <= 40:
+                    self.ui.info("  " + stripped[:140])
+            rc = proc.wait(timeout=limit)
         except subprocess.TimeoutExpired:
-            return f"error: stopped after {timeout or 120} seconds"
-        out = (p.stdout + p.stderr).strip()
+            proc.kill()
+            return f"error: stopped after {limit} seconds"
+        out = "".join(chunks).strip()
         if len(out) > MAX_TOOL_OUTPUT:  # keep the end: that's where test failures and errors are
             out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
-        return f"exit code {p.returncode}\n{out}"
+        return f"exit code {rc}\n{out}"
 
     def ask_user(self, question: str) -> str:
         return self.ui.ask(question)
@@ -513,9 +525,12 @@ class Agent:
             return f"rolled back turn (reverted {', '.join(dict.fromkeys(reverted))})"
         return "rolled back last turn (no file edits to revert)"
 
-    def run(self, task: str) -> str:
+    def run(self, task: str, images: list[str] | None = None) -> str:
         self.checkpoints.append((len(self.messages), len(self.ws.undo)))
-        self.messages.append({"role": "user", "content": task})
+        user_msg: dict = {"role": "user", "content": task}
+        if images:
+            user_msg["images"] = images
+        self.messages.append(user_msg)
         last_sig: tuple[str, str] | None = None
         repeat_count = 0
         for _ in range(MAX_TURNS):
@@ -722,10 +737,11 @@ def json_repl(agent: Agent, inp=None) -> int:
                 ui.emit({"type": "error", "text": f"error compacting: {e}"})
         elif kind == "task":
             text = str(msg.get("text") or "").strip()
-            if not text:
+            images = msg.get("images") if isinstance(msg.get("images"), list) else None
+            if not text and not images:
                 continue
             try:
-                out = agent.run(text)
+                out = agent.run(text or "Inspect this image.", images=images)
                 ui.emit({"type": "done", "text": out})
             except (OSError, RuntimeError) as e:
                 ui.emit({"type": "error", "text": f"error talking to Ollama: {e}"})
