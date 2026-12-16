@@ -208,6 +208,23 @@ class MentatViewProvider {
     this._attachActiveContext(true);
   }
 
+  async _pickImage() {
+    const uris = await vscode.window.showOpenDialog({
+      canSelectMany: true,
+      filters: { Images: ["png", "jpg", "jpeg", "webp", "gif"] },
+      openLabel: "Attach screenshot",
+    });
+    if (!uris || uris.length === 0) return;
+    for (const uri of uris) {
+      try {
+        const b64 = fs.readFileSync(uri.fsPath).toString("base64");
+        this._post({ type: "attach_image", b64, name: path.basename(uri.fsPath) });
+      } catch (err) {
+        this._post({ type: "error", text: `Could not read image: ${err.message}` });
+      }
+    }
+  }
+
   async _pickFile() {
     const uris = await vscode.workspace.findFiles("**/*", "**/{.git,node_modules,.venv,__pycache__,dist,build}/**", 200);
     if (!uris || uris.length === 0) {
@@ -337,6 +354,8 @@ class MentatViewProvider {
       this._attachActiveContext(Boolean(msg.selectionOnly));
     } else if (msg.type === "pick_file") {
       this._pickFile();
+    } else if (msg.type === "pick_image") {
+      this._pickImage();
     } else if (msg.type === "server_menu") {
       this._showServerMenu();
     } else if (msg.type === "answer") {
@@ -365,7 +384,7 @@ class MentatViewProvider {
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
   * { box-sizing: border-box; }
@@ -598,6 +617,7 @@ class MentatViewProvider {
       <button id="addFileBtn">Active file</button>
       <button id="addSelBtn">Selection</button>
       <button id="pickFileBtn">Pick file...</button>
+      <button id="pickImgBtn">Attach image...</button>
     </div>
     <div class="composer-card">
       <div class="img-bar" id="imgBar"></div>
@@ -960,6 +980,7 @@ class MentatViewProvider {
   document.getElementById("addFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_context", selectionOnly: false }); };
   document.getElementById("addSelBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_context", selectionOnly: true }); };
   document.getElementById("pickFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "pick_file" }); };
+  document.getElementById("pickImgBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "pick_image" }); };
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
     if (e.key === "Escape" && busy) { stopBtn.click(); }
@@ -997,6 +1018,10 @@ class MentatViewProvider {
     } else if (ev.type === "mode") {
       isPlan = Boolean(ev.plan);
       updatePlanBtn();
+    } else if (ev.type === "attach_image" && ev.b64) {
+      pendingImages.push(ev.b64);
+      renderImgBar();
+      syncSendState();
     } else if (ev.type === "insert_input") {
       input.value = (input.value ? input.value + "\\n" : "") + ev.text;
       syncSendState();
