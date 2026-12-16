@@ -261,6 +261,7 @@ class MentatViewProvider {
       { label: "$(history) History", description: "resume a past chat", action: "history" },
       { label: "$(sparkle) Model", description: model, action: "switch" },
       { label: "$(person) Profile", description: "coder · ux · stats · sysops", action: "profile" },
+      { label: "$(book) Init project rules", description: "generate .mentat/rules.md", action: "init" },
       { label: "$(discard) Rollback", description: "revert last turn", action: "rollback" },
       { label: "$(pulse) Stats for Nerds", description: "tok/s, VRAM, history", action: "stats" },
       { label: "$(clear-all) Unload GPU", description: "free VRAM", action: "unload" },
@@ -285,6 +286,8 @@ class MentatViewProvider {
       if (prof) this._send({ type: "set_profile", profile: prof.label });
     } else if (pick.action === "compact") {
       this._send({ type: "compact" });
+    } else if (pick.action === "init") {
+      this._post({ type: "run_init" });
     } else if (pick.action === "rollback") {
       this._send({ type: "rollback" });
     } else if (pick.action === "stats") {
@@ -1349,6 +1352,11 @@ class MentatViewProvider {
         vscode.postMessage({ type: "set_plan", plan: isPlan });
         return;
       }
+      if (cmd === "/init") {
+        input.value = "Inspect this repository (structure, stack, build/test commands, key conventions) and write a concise .mentat/rules.md file (under 40 lines) so future sessions start grounded.";
+        sendTask();
+        return;
+      }
       if (cmd === "/undo" || cmd === "/rollback" || cmd === "/clear" || cmd === "/stats" || cmd === "/update") {
         input.value = ""; syncSendState();
         if (cmd === "/clear") { resetAssistant(); setBusy(false); showWelcome(); }
@@ -1523,6 +1531,9 @@ class MentatViewProvider {
       pendingImages.push(ev.b64);
       renderImgBar();
       syncSendState();
+    } else if (ev.type === "run_init") {
+      input.value = "/init";
+      sendTask();
     } else if (ev.type === "insert_input") {
       input.value = (input.value ? input.value + "\\n" : "") + ev.text;
       syncSendState();

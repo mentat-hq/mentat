@@ -614,5 +614,8 @@ def test_set_mode_ask_edit_auto(tmp_path):
 def test_project_context_loads_mentat_rules(tmp_path):
     (tmp_path / ".mentat").mkdir()
     (tmp_path / ".mentat" / "rules.md").write_text("Always use uv run pytest.")
+    (tmp_path / ".kiro" / "steering").mkdir(parents=True)
+    (tmp_path / ".kiro" / "steering" / "tech.md").write_text("FastAPI + React stack.")
     ctx = agent.project_context(tmp_path)
     assert "Always use uv run pytest." in ctx
+    assert "FastAPI + React stack." in ctx
