@@ -1,8 +1,8 @@
 # mentat
 
 One command to set up local AI coding: [Ollama](https://ollama.com) runs an open model on your GPU,
-and VS Code's [Cline](https://cline.bot) extension uses it as a coding agent. After the model
-download, nothing leaves your machine.
+and Mentat's own local-only VS Code extension (plus `mentat agent` in the terminal) uses it as a coding
+agent. After the model download, nothing leaves your machine.
 
 Works on Linux, inside WSL, and on Windows (where it sets up WSL for you). macOS isn't supported yet.
 
@@ -41,11 +41,10 @@ Setup also installs the `mentat` command (with `uv tool install`), so afterwards
 1. Installs Ollama (asks for sudo) and sets it to listen on localhost only, with a context window
    large enough for Cline.
 2. Picks a model that fits your GPU and downloads it.
-3. Installs VS Code if needed (Linux), checks it's new enough for Cline (asks before updating),
-   installs Cline and points it at Ollama.
-4. Privacy and safety defaults: VS Code and Cline telemetry off, Copilot chat hidden, and Cline asks
-   before editing files, running commands, using the browser or MCP tools (reading project files
-   is allowed). Pass `--keep-approvals` to leave Cline's approval settings alone.
+3. Installs VS Code if needed (Linux), checks it's new enough, and installs Mentat's bundled local-only
+   VS Code extension from disk (zero network calls; pass `--with-cline` if you also want Cline).
+4. Privacy and safety defaults: VS Code telemetry, experiments, update checks, and extension auto-updates
+   off, Copilot chat hidden, and Mentat asks before editing files or running non-test commands.
 5. Loads the model once and reports speed and how much of it fits on the GPU.
 
 Setup also writes a small demo project with bugs to `~/mentat-demo`.
@@ -90,7 +89,8 @@ images (qwen3-vl). `mentat models` shows what fits your machine and what's downl
 
 ```
 mentat setup [--tier auto|small|medium|large] [--vision] [--model NAME] [--models-from SOURCE] [--dry-run] [--yes]
-                 [--keep-approvals] [--update-vscode] [--skip-vscode]
+                 [--with-cline] [--keep-approvals] [--update-vscode] [--skip-vscode]
+mentat agent [--dir PATH] [--model NAME] [--plan] [--auto-edit] [--once] [TASK]
 mentat models              tiers, what fits, what's downloaded
 mentat demo [--reset]      open a small project with bugs to try the agent on
 mentat use MODEL           download any Ollama model and switch Cline to it
