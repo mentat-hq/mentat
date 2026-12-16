@@ -522,6 +522,7 @@ class MentatViewProvider {
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .local-dot { width: 6px; height: 6px; border-radius: 50%; background: #4ec9b0; flex-shrink: 0; }
+  .local-pill .chev { width: 10px; height: 10px; opacity: 0.6; flex-shrink: 0; margin-left: 1px; }
   button {
     background: transparent; color: var(--vscode-foreground); opacity: 0.82;
     border: 1px solid transparent; border-radius: 5px; padding: 2px 6px;
@@ -758,8 +759,8 @@ class MentatViewProvider {
         <button id="addCtxBtn" class="icon-btn" title="Add context (file or selection)">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
         </button>
-        <button id="serverBtn" class="local-pill" title="Manage local Ollama server &amp; GPU VRAM (127.0.0.1)">
-          <span class="local-dot"></span><span class="model-name" id="modelBadge">gpt-oss:20b</span>
+        <button id="serverBtn" class="local-pill" title="Switch local Ollama model (127.0.0.1)">
+          <span class="local-dot" id="modelDot"></span><span class="model-name" id="modelBadge">gpt-oss:20b</span><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg>
         </button>
         <span class="ctx-usage" id="ctxUsage" title="Context window usage"></span>
         <button id="planBtn" title="Toggle Plan (read-only) vs Act mode">Act</button>
@@ -1196,15 +1197,15 @@ class MentatViewProvider {
         function modelIcon(n) {
           const low = n.toLowerCase();
           if (low.includes("gemma") || low.includes("gemini")) {
-            return '<svg class="m-ico" viewBox="0 0 16 16" fill="#60a5fa"><path d="M8 1l1.8 5.2L15 8l-5.2 1.8L8 15l-1.8-5.2L1 8l5.2-1.8z"/></svg>';
+            return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z" fill="#60a5fa"/></svg>';
           }
           if (low.includes("qwen")) {
-            return '<svg class="m-ico" viewBox="0 0 16 16" fill="#a78bfa"><path d="M8 1.5l5.5 3.2v6.6L8 14.5l-5.5-3.2V4.7z"/></svg>';
+            return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z" stroke="#a78bfa" stroke-width="2" fill="rgba(167,139,250,0.18)"/><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z" fill="#c4b5fd"/></svg>';
           }
           if (low.includes("gpt")) {
-            return '<svg class="m-ico" viewBox="0 0 16 16" fill="none" stroke="#4ec9b0" stroke-width="1.6"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2"/></svg>';
+            return '<svg class="m-ico" viewBox="0 0 24 24" fill="none" stroke="#4ec9b0" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2" opacity="0.85"/><circle cx="12" cy="12" r="2.6" fill="var(--vscode-editor-background)"/></svg>';
           }
-          return '<svg class="m-ico" viewBox="0 0 16 16" fill="#9ca3af"><circle cx="8" cy="8" r="3.5"/></svg>';
+          return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="#9ca3af"/></svg>';
         }
         for (const name of models) {
           const b = document.createElement("button");
