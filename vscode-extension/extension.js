@@ -787,12 +787,12 @@ class MentatViewProvider {
   .mb-head { display: flex; justify-content: space-between; font-size: 10.5px; gap: 6px; }
   .mb-head span:last-child { opacity: 0.65; font-family: var(--vscode-editor-font-family); white-space: nowrap; }
   .composer-card.plan-mode {
-    border-color: rgba(215, 160, 60, 0.48);
-    background: color-mix(in srgb, var(--vscode-input-background, var(--vscode-editor-background)) 92%, #d7a03c 8%);
+    border-color: rgba(215, 160, 60, 0.58);
+    background: rgba(215, 160, 60, 0.11);
   }
   .composer-card.auto-mode {
-    border-color: rgba(78, 201, 176, 0.48);
-    background: color-mix(in srgb, var(--vscode-input-background, var(--vscode-editor-background)) 94%, #4ec9b0 6%);
+    border-color: rgba(78, 201, 176, 0.58);
+    background: rgba(78, 201, 176, 0.10);
   }
   .mode-strip {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
