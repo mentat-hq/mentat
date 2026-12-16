@@ -28,7 +28,9 @@ On Windows this installs WSL with Ubuntu, VS Code and its WSL extension, then ru
 inside WSL. The first run may stop after installing Ubuntu: open Ubuntu once to create your Linux
 user, then run the same command again.
 
-To keep the `mentat` command around: `uv tool install git+https://github.com/reshdesu/mentat`.
+Setup also installs the `mentat` command (with `uv tool install`), so afterwards `mentat doctor`,
+`mentat demo` and the rest work in a new terminal. To install or update it yourself:
+`uv tool install --force git+https://github.com/reshdesu/mentat`.
 
 > **Always install from this repo's URL.** The name `mentat` on PyPI belongs to a different,
 > unrelated AI coding assistant, so a bare `uvx mentat` or `pip install mentat` installs that one,

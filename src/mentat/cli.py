@@ -202,6 +202,7 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
         warn("part of the model runs on the CPU (slower). A smaller tier would fit fully: mentat models")
     if not args.skip_vscode and demo.create():
         ok(f"demo project written to {demo.DEFAULT_PATH}")
+    install_self(r)
     me = demo.self_cmd()
     print("\nDone. Try it:")
     print(f"  {me} demo")
@@ -212,6 +213,18 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     print("  If VS Code was already open: Ctrl+Shift+P > Developer: Reload Window first.")
     print(f"Check everything any time: {me} doctor --speed")
     return 0
+
+
+def install_self(r: Runner) -> None:
+    """Run with uvx, the `mentat` command disappears afterwards; install it so `mentat doctor`,
+    `mentat demo` and the rest work in any new terminal."""
+    import shutil
+    if shutil.which("mentat") or not shutil.which("uv"):
+        return
+    r.run(["uv", "tool", "install", "--force", "--quiet", demo.SOURCE], check=False)
+    r.run(["uv", "tool", "update-shell"], check=False)  # puts ~/.local/bin on PATH if it isn't
+    if shutil.which("mentat") is None:
+        print("  The 'mentat' command is installed; open a new terminal to use it.")
 
 
 def cmd_demo(args: argparse.Namespace) -> int:

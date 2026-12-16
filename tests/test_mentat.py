@@ -470,3 +470,17 @@ def test_download_forced_docker(monkeypatch):
     monkeypatch.setattr(dockerhub, "install", lambda r, src, name: installs.append(name))
     assert cli.download_model(Runner(), "lib:model", "", docker="ai/m:t@qwen3", source="docker") == "lib:model"
     assert installs == ["lib:model"]
+
+
+def test_install_self(monkeypatch):
+    import shutil
+    calls = []
+    r = Runner()
+    monkeypatch.setattr(r, "run", lambda cmd, **kw: calls.append(cmd))
+    monkeypatch.setattr(shutil, "which", lambda n: "/usr/bin/uv" if n == "uv" else None)
+    cli.install_self(r)
+    assert calls[0][:3] == ["uv", "tool", "install"] and calls[0][-1] == demo.SOURCE
+    calls.clear()
+    monkeypatch.setattr(shutil, "which", lambda n: "/x/" + n)  # already installed
+    cli.install_self(r)
+    assert calls == []
