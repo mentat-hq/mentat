@@ -254,16 +254,16 @@ class MentatViewProvider {
   async _showServerMenu() {
     const model = this._model || "gpt-oss:20b";
     const pick = await vscode.window.showQuickPick([
-      { label: "Chat History...", description: "resume a previous session", action: "history" },
-      { label: "Switch model...", description: `current: ${model}`, action: "switch" },
-      { label: "Switch profile...", description: "coder, ux, stats, sysops", action: "profile" },
-      { label: "Compact conversation", description: "summarize history to free context window", action: "compact" },
-      { label: "Rollback last turn", description: "revert all file edits + chat from the last turn", action: "rollback" },
-      { label: "Unload model from GPU", description: `ollama stop ${model} (frees VRAM, no sudo)`, action: "unload" },
-      { label: "Start Ollama service", description: "sudo systemctl start ollama", action: "start" },
-      { label: "Stop Ollama service", description: "sudo systemctl stop ollama", action: "stop" },
-      { label: "Update Mentat", description: "mentat update (pulls latest CLI + extension)", action: "update" },
-    ], { placeHolder: "Mentat · Local Ollama Server (127.0.0.1:11434)" });
+      { label: "$(history) History", description: "resume a past chat", action: "history" },
+      { label: "$(sparkle) Model", description: model, action: "switch" },
+      { label: "$(person) Profile", description: "coder · ux · stats · sysops", action: "profile" },
+      { label: "$(fold) Compact", description: "free context window", action: "compact" },
+      { label: "$(discard) Rollback", description: "revert last turn", action: "rollback" },
+      { label: "$(clear-all) Unload GPU", description: "free VRAM", action: "unload" },
+      { label: "$(play) Start Ollama", action: "start" },
+      { label: "$(debug-stop) Stop Ollama", action: "stop" },
+      { label: "$(cloud-download) Update mentat", action: "update" },
+    ], { placeHolder: "mentat · 127.0.0.1:11434" });
     if (!pick) return;
     if (pick.action === "history") {
       this._awaitingSessions = true;
