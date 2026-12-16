@@ -93,6 +93,12 @@ WRITE_TOOLS = [
           command="the command", timeout_="int:seconds before it is stopped, default 120"),
 ]
 ASK_TOOL = _tool("ask_user", "Ask the person a question and wait for the answer.", question="the question")
+SPECIALIST_TOOL = _tool(
+    "ask_specialist",
+    "Consult a specialist profile ('ux', 'stats', or 'sysops') for a focused review or analysis.",
+    profile="specialist profile: ux, stats, or sysops",
+    prompt="what to review or analyze, including relevant code or data",
+)
 
 
 def local_only(url: str) -> str:
@@ -448,7 +454,7 @@ class Agent:
 
     def tools(self) -> list[dict]:
         extra = self.mcp.load() if (self.mcp and not self.plan) else []
-        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS) + extra + [ASK_TOOL]
+        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS) + extra + [SPECIALIST_TOOL, ASK_TOOL]
 
     def trim(self) -> None:
         """Keep the conversation inside the context window: blank out the oldest tool results first."""
@@ -503,10 +509,30 @@ class Agent:
             reply["tool_calls"] = calls
         return reply
 
+    def consult_specialist(self, profile: str, prompt: str) -> str:
+        if profile not in PROFILES or profile == "coder":
+            return f"error: unknown specialist {profile!r}; choose one of: ux, stats, sysops"
+        body = json.dumps({
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": PROFILES[profile].strip()},
+                {"role": "user", "content": prompt},
+            ],
+            "stream": False,
+            "options": {"num_ctx": self.context},
+        }).encode()
+        req = urllib.request.Request(local_only(ollama.API + "/api/chat"), data=body,
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=300) as resp:
+            data = json.loads(resp.read())
+        return (data.get("message") or {}).get("content", "").strip() or "(empty specialist response)"
+
     def call(self, name: str, args: dict) -> str:
         allowed = {t["function"]["name"] for t in self.tools()}
         if name not in allowed:
             return f"error: no tool named {name}. Tools: {', '.join(sorted(allowed))}"
+        if name == "ask_specialist":
+            return self.consult_specialist(str(args.get("profile", "")), str(args.get("prompt", "")))
         if self.mcp and self.mcp.has_tool(name):
             if not self.ui.approve_command(f"mcp:{name} {json.dumps(args)[:120]}"):
                 return "The person declined to run this MCP tool."

@@ -554,3 +554,7 @@ def test_specialist_profiles_ux_and_stats(tmp_path: Path):
     assert a.set_profile("ux") is True
     assert "UX/UI REVIEWER PROFILE" in a.messages[0]["content"]
     assert a.set_profile("nonexistent") is False
+
+    # Test ask_specialist tool delegation
+    a.consult_specialist = lambda p, q: f"[{p}] looks good"  # type: ignore[method-assign]
+    assert a.call("ask_specialist", {"profile": "ux", "prompt": "review button"}) == "[ux] looks good"
