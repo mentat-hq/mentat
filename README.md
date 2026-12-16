@@ -87,7 +87,7 @@ images (qwen3-vl). `mentat models` shows what fits your machine and what's downl
 ## Commands
 
 ```
-mentat setup [--tier auto|small|medium|large] [--vision] [--model NAME] [--from-hf] [--dry-run] [--yes]
+mentat setup [--tier auto|small|medium|large] [--vision] [--model NAME] [--models-from SOURCE] [--dry-run] [--yes]
                  [--keep-approvals] [--update-vscode] [--skip-vscode]
 mentat models              tiers, what fits, what's downloaded
 mentat demo [--reset]      open a small project with bugs to try the agent on
@@ -106,15 +106,16 @@ For a local `.gguf` file, create a `Modelfile` containing `FROM ./my-model.gguf`
 
 ## Networks that block Ollama's downloads
 
-Some company networks block Ollama's download servers. Setup checks first, and if they're blocked it
-downloads a model from Hugging Face instead (or always, with `--from-hf`). Ollama can't use tools with
-every Hugging Face model, so these replacements are ones that were checked to call tools correctly:
+Some company networks block Ollama's download servers. Setup checks first and, if they're blocked,
+gets the model somewhere else:
 
-| Tier | Normally | On blocked networks (Hugging Face) |
-|---|---|---|
-| small | qwen3:8b | Qwen3-8B (same model) |
-| medium | gpt-oss:20b | Qwen3-14B (9 GB) |
-| large | qwen3-coder:30b | Qwen3-14B (9 GB) |
+1. **Docker Hub** (Docker's official `ai/` models): the same model as on ollama.com. Setup downloads
+   the model file, checks it against Docker Hub's checksum, and installs it into Ollama with Ollama's
+   own settings for that model, so tool calling works the same.
+2. **Hugging Face**, if Docker Hub is blocked too. Not every Hugging Face model calls tools correctly in
+   Ollama, so these are ones that were checked: Qwen3-8B for small, Qwen3-14B for medium and large.
+
+Choose the source yourself with `--models-from ollama|docker|hf`.
 
 ## Network
 

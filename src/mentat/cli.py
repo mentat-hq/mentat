@@ -7,8 +7,8 @@ import subprocess
 import sys
 from dataclasses import replace
 
-from . import __version__, demo, offline, ollama, vscode, windows
-from .models import HF_MIRRORS, ORDER, TIERS, VISION, Tier, get_tier, pick_tier
+from . import __version__, demo, dockerhub, offline, ollama, vscode, windows
+from .models import DOCKER_MIRRORS, HF_MIRRORS, ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 
 
@@ -91,7 +91,8 @@ def cmd_use(args: argparse.Namespace) -> int:
             bad("offline mode is on; run 'mentat offline off' to download, then turn it back on")
             return 1
         print(f"Downloading {model}")
-        model = download_model(r, model, HF_MIRRORS.get(model, ""), args.from_hf)
+        model = download_model(r, model, HF_MIRRORS.get(model, ""), args.from_hf,
+                               DOCKER_MIRRORS.get(model, ""), args.source_models)
         if model is None:
             return 1
     args.model = model
@@ -104,32 +105,46 @@ def cmd_use(args: argparse.Namespace) -> int:
 
 # ---------- downloading ----------
 
-def download_model(r: Runner, model: str, hf: str, from_hf: bool = False) -> str | None:
-    """Get `model` from ollama.com, or its Hugging Face copy `hf` when ollama.com downloads are
-    blocked (common on company networks). Returns the name that ended up installed."""
+def download_model(r: Runner, model: str, hf: str, from_hf: bool = False, docker: str = "",
+                   source: str = "auto") -> str | None:
+    """Get `model` from ollama.com. On networks that block it (common at companies), get the same
+    model from Docker Hub instead, then a checked Hugging Face model. Returns the installed name."""
+    if from_hf:
+        source = "hf"
     if not r.dry_run:
         for name in (model, hf):
             if name and ollama.has_model(name):
                 ok(f"already downloaded: {name}")
                 return name
-    if hf and from_hf:
+
+    def from_docker() -> str:
+        dockerhub.install(r, docker, model)
+        return model
+
+    def from_hugging_face() -> str:
         print(f"  Downloading from Hugging Face: {hf}")
         ollama.pull(r, hf)
         return hf
-    if hf and not r.dry_run and not ollama.reachable(ollama.PROBE_BLOB):
+
+    if source == "docker" and docker:
+        return from_docker()
+    if source == "hf" and hf:
+        return from_hugging_face()
+    if source == "ollama" or r.dry_run or ollama.reachable(ollama.PROBE_BLOB):
+        if ollama.pull(r, model, check=not (docker or hf)):
+            return model
+        warn(f"downloading {model} from ollama.com failed")
+    else:
         warn("this network blocks Ollama's download servers (ollama.com / Cloudflare R2).")
-        if ollama.reachable(ollama.HF_PROBE):
-            print(f"  Using the same model from Hugging Face instead: {hf}")
-            ollama.pull(r, hf)
-            return hf
-        bad("Hugging Face isn't reachable either. Ask IT to allow registry.ollama.ai and "
-            "*.r2.cloudflarestorage.com (or huggingface.co), then run setup again.")
-        return None
-    if ollama.pull(r, model, check=not hf):
-        return model
-    warn(f"downloading {model} from ollama.com failed; trying Hugging Face: {hf}")
-    ollama.pull(r, hf)
-    return hf
+    if docker and dockerhub.reachable():
+        print("  Getting the same model from Docker Hub instead.")
+        return from_docker()
+    if hf and ollama.reachable(ollama.HF_PROBE):
+        print("  Docker Hub isn't reachable; using a Hugging Face model instead.")
+        return from_hugging_face()
+    bad("ollama.com, Docker Hub and Hugging Face are all unreachable. Ask IT to allow one of them, "
+        "then run setup again.")
+    return None
 
 
 # ---------- setup ----------
@@ -150,7 +165,7 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     ollama.configure(r, tier)
 
     print(f"\n[3/{steps}] Model {tier.model}")
-    model = download_model(r, tier.model, tier.hf, args.from_hf)
+    model = download_model(r, tier.model, tier.hf, args.from_hf, tier.docker, args.source_models)
     if model is None:
         return 1
     tier = replace(tier, model=model)
@@ -251,7 +266,8 @@ def cmd_setup(args: argparse.Namespace) -> int:
         if m.os == "windows":
             forward = ["--tier", tier.name, "--yes"] + (["--model", args.model] if args.model else [])
             forward += (["--skip-vscode"] if args.skip_vscode else []) + (["--vision"] if args.vision else [])
-            forward += (["--keep-approvals"] if args.keep_approvals else []) + (["--from-hf"] if args.from_hf else [])
+            forward += (["--keep-approvals"] if args.keep_approvals else []) + (["--models-from", args.source_models] if args.source_models != "auto" else [])
+            forward += (["--from-hf"] if args.from_hf else [])
             return windows.setup(r, args.source, forward, make_ask(args))
         return setup_linux(r, tier, m, args)
     except Exception as e:  # show a plain message instead of a traceback
@@ -375,8 +391,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--yes", "-y", action="store_true", help="don't ask before starting")
     s.add_argument("--dry-run", action="store_true", help="show what would run, change nothing")
     s.add_argument("--vision", action="store_true", help="use a model that can also read images")
-    s.add_argument("--from-hf", action="store_true",
-                   help="download the model from Hugging Face instead of ollama.com (automatic if blocked)")
+    s.add_argument("--from-hf", action="store_true", help=argparse.SUPPRESS)
+    s.add_argument("--models-from", dest="source_models", default="auto", choices=["auto", "ollama", "docker", "hf"],
+                   help="where to download the model (default auto: ollama.com, then Docker Hub, then Hugging Face)")
     s.add_argument("--keep-approvals", action="store_true",
                    help="leave Cline's auto-approve settings as they are")
     s.add_argument("--skip-vscode", action="store_true", help="only Ollama and the model")
@@ -390,7 +407,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     us = sub.add_parser("use", help="download an Ollama model if needed and switch Cline to it")
     us.add_argument("model", help="Ollama model name, e.g. qwen3:4b (see ollama.com/library)")
-    us.add_argument("--from-hf", action="store_true", help="download the Hugging Face copy (tier models only)")
+    us.add_argument("--from-hf", action="store_true", help=argparse.SUPPRESS)
+    us.add_argument("--models-from", dest="source_models", default="auto", choices=["auto", "ollama", "docker", "hf"],
+                    help="where to download tier models from (default auto)")
     us.add_argument("--dry-run", action="store_true")
     us.set_defaults(func=cmd_use)
 

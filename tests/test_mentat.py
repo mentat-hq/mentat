@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -416,3 +417,56 @@ def test_download_forced_hf_and_existing(monkeypatch):
 def test_every_tier_has_hf_copy():
     assert all(t.hf.startswith("hf.co/") for t in models.TIERS.values())
     assert models.HF_MIRRORS["gpt-oss:20b"] == models.TIERS["medium"].hf
+
+
+# ---------- Docker Hub fallback ----------
+
+from mentat import dockerhub
+
+
+def test_gguf_layer_picks_weights():
+    man = {"layers": [{"mediaType": "application/vnd.cncf.model.config"},
+                      {"mediaType": "application/vnd.cncf.model.weight.v1.raw", "digest": "sha256:ab", "size": 1,
+                       "annotations": {"org.cncf.model.filepath": "x.gguf"}}]}
+    assert dockerhub.gguf_layer(man)["digest"] == "sha256:ab"
+    with pytest.raises(RuntimeError):
+        dockerhub.gguf_layer({"layers": []})
+
+
+@pytest.mark.parametrize("family", ["gpt-oss", "qwen3", "qwen3-coder"])
+def test_modelfiles_ship_with_package(family, tmp_path):
+    text = dockerhub.modelfile(family, tmp_path / "m.gguf")
+    assert text.startswith(f"FROM {tmp_path / 'm.gguf'}\n")
+    assert ("TEMPLATE" in text) or ("RENDERER" in text and "PARSER" in text)
+    assert "{{" in text or family == "qwen3-coder"
+
+
+def test_every_tier_has_docker_copy():
+    for t in models.TIERS.values():
+        ref, family = t.docker.split("@")
+        assert ref.startswith("ai/") and ":" in ref
+        dockerhub.modelfile(family, Path("x"))  # its settings exist
+
+
+def test_download_blocked_prefers_docker(monkeypatch):
+    pulls = _dl(monkeypatch, r2=False)
+    monkeypatch.setattr(dockerhub, "reachable", lambda: True)
+    installs = []
+    monkeypatch.setattr(dockerhub, "install", lambda r, src, name: installs.append((src, name)))
+    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y", docker="ai/m:t@qwen3") == "lib:model"
+    assert installs == [("ai/m:t@qwen3", "lib:model")] and pulls == []
+
+
+def test_download_docker_blocked_uses_hf(monkeypatch):
+    pulls = _dl(monkeypatch, r2=False)
+    monkeypatch.setattr(dockerhub, "reachable", lambda: False)
+    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y", docker="ai/m:t@qwen3") == "hf.co/x/y"
+    assert pulls == ["hf.co/x/y"]
+
+
+def test_download_forced_docker(monkeypatch):
+    _dl(monkeypatch)
+    installs = []
+    monkeypatch.setattr(dockerhub, "install", lambda r, src, name: installs.append(name))
+    assert cli.download_model(Runner(), "lib:model", "", docker="ai/m:t@qwen3", source="docker") == "lib:model"
+    assert installs == ["lib:model"]
