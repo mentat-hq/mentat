@@ -261,6 +261,7 @@ class MentatViewProvider {
       { label: "$(discard) Rollback", description: "revert last turn", action: "rollback" },
       { label: "$(pulse) Stats for Nerds", description: "tok/s, VRAM, history", action: "stats" },
       { label: "$(clear-all) Unload GPU", description: "free VRAM", action: "unload" },
+      { label: "$(trash) Remove model...", description: "free disk space", action: "remove_model" },
       { label: "$(play) Start Ollama", action: "start" },
       { label: "$(debug-stop) Stop Ollama", action: "stop" },
       { label: "$(cloud-download) Update mentat", action: "update" },
@@ -303,6 +304,36 @@ class MentatViewProvider {
         this._stopProcess();
         this._post({ type: "ready", model: chosen, plan: false });
         this._ensureProcess();
+      });
+    } else if (pick.action === "remove_model") {
+      cp.execFile("ollama", ["list"], async (err, stdout) => {
+        if (err) {
+          vscode.window.showErrorMessage(`Could not list Ollama models: ${err.message}`);
+          return;
+        }
+        const rows = stdout.split(/\r?\n/).slice(1).map((l) => l.trim()).filter(Boolean).map((l) => {
+          const parts = l.split(/\s{2,}/);
+          return { label: parts[0], description: parts[2] || "" };
+        });
+        if (!rows.length) {
+          vscode.window.showInformationMessage("No local Ollama models installed.");
+          return;
+        }
+        const chosen = await vscode.window.showQuickPick(rows, { placeHolder: "Select a local model to delete (frees disk space)" });
+        if (!chosen) return;
+        const ok = await vscode.window.showWarningMessage(
+          `Delete local model ${chosen.label}?`,
+          { modal: true },
+          "Delete"
+        );
+        if (ok !== "Delete") return;
+        cp.execFile("ollama", ["rm", chosen.label], (rmErr) => {
+          if (rmErr) {
+            vscode.window.showErrorMessage(`Could not remove ${chosen.label}: ${rmErr.message}`);
+          } else {
+            vscode.window.showInformationMessage(`Removed ${chosen.label}.`);
+          }
+        });
       });
     } else if (pick.action === "unload") {
       cp.execFile("ollama", ["stop", model], (err) => {
