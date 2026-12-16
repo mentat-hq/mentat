@@ -735,11 +735,18 @@ class MentatViewProvider {
   }
   .icon-btn svg { width: 14px; height: 14px; display: block; }
   .ctx-usage {
-    font-size: 10px; opacity: 0.6; font-family: var(--vscode-editor-font-family);
-    white-space: nowrap; flex-shrink: 0; padding: 0 2px;
+    display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+    font-size: 10px; opacity: 0.72; font-family: var(--vscode-editor-font-family);
+    white-space: nowrap; flex-shrink: 0; padding: 1px 4px; border-radius: 999px;
   }
+  .ctx-usage:hover { opacity: 1; background: rgba(127,127,127,0.14); }
+  .ctx-ring { width: 14px; height: 14px; transform: rotate(-90deg); display: block; }
+  .ctx-ring .bg { fill: none; stroke: rgba(127,127,127,0.25); stroke-width: 2.6; }
+  .ctx-ring .fg { fill: none; stroke: #4ec9b0; stroke-width: 2.6; stroke-linecap: round; transition: stroke-dashoffset 0.25s, stroke 0.25s; }
   .ctx-usage.warn { color: #e8b85a; opacity: 0.95; }
+  .ctx-usage.warn .ctx-ring .fg { stroke: #e8b85a; }
   .ctx-usage.crit { color: #f48771; opacity: 1; }
+  .ctx-usage.crit .ctx-ring .fg { stroke: #f48771; }
   #planBtn {
     background: rgba(127, 127, 127, 0.14); border-color: transparent;
     border-radius: 999px; padding: 3px 9px; font-weight: 500;
@@ -880,6 +887,7 @@ class MentatViewProvider {
   const liveStatus = document.getElementById("liveStatus");
   const liveLabel = document.getElementById("liveLabel");
   const ctxUsage = document.getElementById("ctxUsage");
+  ctxUsage.onclick = () => vscode.postMessage({ type: "stats" });
   const imgBar = document.getElementById("imgBar");
   const modelBadge = document.getElementById("modelBadge");
   let pendingImages = [];
@@ -1385,15 +1393,23 @@ class MentatViewProvider {
       const used = Number(ev.prompt_tokens || 0);
       const total = Number(ev.context || 32768);
       if (used <= 0) {
-        ctxUsage.textContent = "";
+        ctxUsage.innerHTML = "";
         ctxUsage.className = "ctx-usage";
+        ctxUsage.title = "Context window usage";
       } else {
-        const pct = used / total;
-        ctxUsage.textContent = (used >= 1000 ? (used / 1000).toFixed(1) + "k" : used) + "/" + Math.round(total / 1024) + "k";
-        ctxUsage.className = "ctx-usage" + (pct >= 0.9 ? " crit" : pct >= 0.75 ? " warn" : "");
+        const pct = Math.min(1, used / total);
+        const pctInt = Math.round(pct * 100);
+        const circ = 2 * Math.PI * 5.2;
+        const dash = (circ * (1 - pct)).toFixed(2);
+        const usedStr = used >= 1000 ? (used / 1000).toFixed(1) + "k" : String(used);
+        ctxUsage.title = "Context: " + usedStr + " / " + Math.round(total / 1024) + "k (" + pctInt + "%) — click for Stats for Nerds";
+        ctxUsage.innerHTML = '<svg class="ctx-ring" viewBox="0 0 14 14"><circle class="bg" cx="7" cy="7" r="5.2"/>'
+          + '<circle class="fg" cx="7" cy="7" r="5.2" stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + dash + '"/></svg>'
+          + '<span>' + pctInt + '%</span>';
+        ctxUsage.className = "ctx-usage" + (pct >= 0.85 ? " crit" : pct >= 0.7 ? " warn" : "");
       }
     } else if (ev.type === "cleared") {
-      ctxUsage.textContent = "";
+      ctxUsage.innerHTML = "";
       ctxUsage.className = "ctx-usage";
       resetAssistant();
       setBusy(false);
