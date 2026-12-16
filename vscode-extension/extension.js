@@ -1235,9 +1235,26 @@ class MentatViewProvider {
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") usagePop.classList.remove("open"); });
   const AUTO_COMPACT_PCT = 85; // mirrors agent.py auto-compact threshold
+  let ctxTotal = 32768, ctxEstimate = 0;
+  // Always show the ring (0% before the first turn) so the usage popover is reachable any time.
+  function setRing(used, estimated) {
+    const total = ctxTotal;
+    const pct = Math.min(1, Math.max(0, used / total));
+    const pctInt = Math.round(pct * 100);
+    const circ = 2 * Math.PI * 5.2;
+    const dash = (circ * (1 - pct)).toFixed(2);
+    const usedStr = used >= 1000 ? (used / 1000).toFixed(1) + "k" : String(used);
+    ctxUsage.title = (estimated ? "Context (estimated): ~" : "Context: ") + usedStr + " / " + Math.round(total / 1024) + "k (" + pctInt + "%) — click for usage";
+    ctxUsage.innerHTML = '<svg class="ctx-ring" viewBox="0 0 14 14"><circle class="bg" cx="7" cy="7" r="5.2"/>'
+      + (used > 0 ? '<circle class="fg" cx="7" cy="7" r="5.2" stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + dash + '"/>' : "")
+      + "</svg><span>" + (estimated ? "~" : "") + pctInt + "%</span>";
+    ctxUsage.className = "ctx-usage" + (pct >= 0.85 ? " crit" : pct >= 0.7 ? " warn" : "");
+  }
+  setRing(0, false);
   function fmtTok(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(n); }
   function renderUsagePop(s) {
-    const used = Number(s.prompt_tokens) || 0, total = Number(s.context) || 0;
+    const estimated = !(Number(s.prompt_tokens) > 0) && ctxEstimate > 0;
+    const used = estimated ? ctxEstimate : (Number(s.prompt_tokens) || 0), total = Number(s.context) || ctxTotal;
     const pct = total ? Math.min(100, Math.round(100 * used / total)) : 0;
     const cAt = Number(s.compact_at_pct) || AUTO_COMPACT_PCT;
     const fillCls = pct >= cAt ? "fill crit" : pct >= 70 ? "fill warn" : "fill";
@@ -1245,7 +1262,7 @@ class MentatViewProvider {
     const h = s.historic || {};
     let html = '<div class="up-head"><strong>Usage</strong><span>' + escHtml(s.model || "") + "</span></div>";
     if (total) {
-      html += row("Context window", fmtTok(used) + " / " + fmtTok(total) + " · " + pct + "%")
+      html += row("Context window" + (estimated ? " (est.)" : ""), (estimated ? "~" : "") + fmtTok(used) + " / " + fmtTok(total) + " · " + pct + "%")
         + '<div class="up-bar"><div class="' + fillCls + '" style="width:' + pct + '%"></div><div class="tick" style="left:calc(' + cAt + '% - 1px)" title="Auto-compact"></div></div>'
         + '<div class="up-note">Auto-compacts at ' + cAt + "% (" + fmtTok(total * cAt / 100) + " tokens)</div>";
     }
@@ -1810,6 +1827,9 @@ class MentatViewProvider {
           el.innerHTML = renderMarkdown(m.content, false);
         }
       }
+      // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
+      ctxEstimate = Math.round(ev.messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
+      setRing(ctxEstimate, true);
     } else if (ev.type === "mode") {
       isPlan = Boolean(ev.plan);
       updatePlanBtn();
@@ -1825,27 +1845,12 @@ class MentatViewProvider {
       syncSendState();
       input.focus();
     } else if (ev.type === "usage") {
-      const used = Number(ev.prompt_tokens || 0);
-      const total = Number(ev.context || 32768);
-      if (used <= 0) {
-        ctxUsage.innerHTML = "";
-        ctxUsage.className = "ctx-usage";
-        ctxUsage.title = "Context window usage";
-      } else {
-        const pct = Math.min(1, used / total);
-        const pctInt = Math.round(pct * 100);
-        const circ = 2 * Math.PI * 5.2;
-        const dash = (circ * (1 - pct)).toFixed(2);
-        const usedStr = used >= 1000 ? (used / 1000).toFixed(1) + "k" : String(used);
-        ctxUsage.title = "Context: " + usedStr + " / " + Math.round(total / 1024) + "k (" + pctInt + "%) — click for usage";
-        ctxUsage.innerHTML = '<svg class="ctx-ring" viewBox="0 0 14 14"><circle class="bg" cx="7" cy="7" r="5.2"/>'
-          + '<circle class="fg" cx="7" cy="7" r="5.2" stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + dash + '"/></svg>'
-          + '<span>' + pctInt + '%</span>';
-        ctxUsage.className = "ctx-usage" + (pct >= 0.85 ? " crit" : pct >= 0.7 ? " warn" : "");
-      }
+      ctxTotal = Number(ev.context) || ctxTotal;
+      ctxEstimate = 0;
+      setRing(Number(ev.prompt_tokens || 0), false);
     } else if (ev.type === "cleared") {
-      ctxUsage.innerHTML = "";
-      ctxUsage.className = "ctx-usage";
+      ctxEstimate = 0;
+      setRing(0, false);
       resetAssistant();
       setBusy(false);
       showWelcome();
