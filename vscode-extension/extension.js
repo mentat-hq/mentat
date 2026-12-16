@@ -505,15 +505,16 @@ class MentatViewProvider {
           let lastPct = 0;
           let tail = "";
           const onData = (buf) => {
-            const s = buf.toString("utf8");
+            const s = buf.toString("utf8").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
             tail = (tail + s).slice(-400);
             const matches = s.match(/(\d{1,3})%/g);
             if (matches) {
               const pct = Math.min(100, parseInt(matches[matches.length - 1], 10));
-              if (pct > lastPct) {
-                progress.report({ increment: pct - lastPct, message: `${pct}%` });
-                lastPct = pct;
-              }
+              const inc = pct > lastPct ? pct - lastPct : 0;
+              progress.report({ increment: inc, message: `${pct}%` });
+              lastPct = pct;
+            } else if (/verifying|writing|success/i.test(s)) {
+              progress.report({ message: "verifying..." });
             }
           };
           proc.stdout.on("data", onData);
