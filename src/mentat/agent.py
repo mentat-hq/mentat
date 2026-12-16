@@ -754,7 +754,7 @@ class Agent:
             "total_eval_tokens": self.stats["total_eval_tokens"],
             "turns": self.stats["turns"],
             "tool_calls": self.stats["tool_calls"],
-            "files_edited": len(self.ws.history),
+            "files_edited": len(self.ws.undo),
             "gpu": gpu_info,
             "mcp_servers": mcp_names,
             "historic": {

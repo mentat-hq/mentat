@@ -585,3 +585,17 @@ def test_session_history_archive_list_and_load(tmp_path):
     assert restored[1]["content"] == "First reply"
     # Path traversal rejected
     assert a.load_history_session("../sess") is None
+
+
+def test_stats_for_nerds_json_repl(tmp_path):
+    buf = io.StringIO()
+    ui = agent.JsonUI(out=buf)
+    a = agent.Agent(tmp_path, "gpt-oss:20b", ui=ui, enable_mcp=False)
+    agent.json_repl(a, inp=io.StringIO('{"type":"stats"}\n{"type":"quit"}\n'))
+    events = [json.loads(line) for line in buf.getvalue().splitlines() if line.strip()]
+    stats_evs = [e for e in events if e.get("type") == "stats"]
+    assert len(stats_evs) == 1
+    st = stats_evs[0]["stats"]
+    assert st["model"] == "gpt-oss:20b"
+    assert st["files_edited"] == 0
+    assert "historic" in st
