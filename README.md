@@ -30,6 +30,10 @@ user, then run the same command again.
 
 To keep the `mentat` command around: `uv tool install git+https://github.com/reshdesu/mentat`.
 
+> **Always install from this repo's URL.** The name `mentat` on PyPI belongs to a different,
+> unrelated AI coding assistant, so a bare `uvx mentat` or `pip install mentat` installs that one,
+> not this tool.
+
 ## What setup does
 
 1. Installs Ollama (asks for sudo) and sets it to listen on localhost only, with a context window
