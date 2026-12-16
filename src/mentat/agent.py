@@ -375,7 +375,7 @@ def repo_map(root: Path, max_files: int = 40, max_chars: int = 2000) -> str:
 def project_context(root: Path) -> str:
     """What the model sees about the project up front: its own notes, top files, symbols, and git status."""
     parts = []
-    for name in ("AGENTS.md", "CLAUDE.md", ".clinerules", "README.md"):
+    for name in (".mentat/rules.md", "AGENTS.md", "CLAUDE.md", ".clinerules", "README.md"):
         f = root / name
         if f.is_file():
             parts.append(f"\n{name}:\n{f.read_text(errors='replace')[:3000]}")

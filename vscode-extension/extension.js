@@ -473,6 +473,17 @@ class MentatViewProvider {
       this._pickFile();
     } else if (msg.type === "pick_image") {
       this._pickImage();
+    } else if (msg.type === "attach_diff") {
+      cp.execFile("git", ["diff", "--stat"], { cwd: this._workspaceRoot(), timeout: 5000 }, (err, stat) => {
+        if (err || !stat.trim()) {
+          this._post({ type: "info", text: "No uncommitted git diff found." });
+          return;
+        }
+        cp.execFile("git", ["diff"], { cwd: this._workspaceRoot(), timeout: 5000, maxBuffer: 256 * 1024 }, (_e, diff) => {
+          const snippet = (diff || stat).trim().slice(0, 6000);
+          this._post({ type: "insert_input", text: "Review my current git diff:\n```diff\n" + snippet + "\n```\n" });
+        });
+      });
     } else if (msg.type === "open_file") {
       this._openFile(msg.path, msg.line);
     } else if (msg.type === "server_menu") {
@@ -913,6 +924,7 @@ class MentatViewProvider {
       <button id="addFileBtn">Active file</button>
       <button id="addSelBtn">Selection</button>
       <button id="pickFileBtn">Pick file...</button>
+      <button id="addDiffBtn">Git diff (uncommitted)</button>
       <button id="pickImgBtn">Attach image...</button>
     </div>
     <div class="ctx-menu model-menu" id="modelMenu">
@@ -1365,6 +1377,7 @@ class MentatViewProvider {
   document.getElementById("addFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_context", selectionOnly: false }); };
   document.getElementById("addSelBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_context", selectionOnly: true }); };
   document.getElementById("pickFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "pick_file" }); };
+  document.getElementById("addDiffBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_diff" }); };
   document.getElementById("pickImgBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "pick_image" }); };
   input.addEventListener("keydown", (e) => {
     if (e.key === "Tab" && e.shiftKey) {

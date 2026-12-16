@@ -609,3 +609,10 @@ def test_set_mode_ask_edit_auto(tmp_path):
     agent.json_repl(a, inp=io.StringIO('{"type":"set_mode","mode":"ask"}\n{"type":"set_mode","mode":"auto"}\n{"type":"quit"}\n'))
     assert a.plan is False
     assert ui.auto_edit is True
+
+
+def test_project_context_loads_mentat_rules(tmp_path):
+    (tmp_path / ".mentat").mkdir()
+    (tmp_path / ".mentat" / "rules.md").write_text("Always use uv run pytest.")
+    ctx = agent.project_context(tmp_path)
+    assert "Always use uv run pytest." in ctx
