@@ -1,4 +1,4 @@
-# mentat: handoff notes (updated 2026-12-16, extension 0.1.116)
+# mentat: handoff notes (updated 2026-12-16, extension 0.1.117)
 
 Shared source of truth for every agent working on this repo (Claude and Antigravity both do).
 Read this first, then README.md and AGENTS.md. Update this file when something here changes.
@@ -48,9 +48,9 @@ gemma4:12b 30/30 72 tok/s, Vision (default, medium tier) · gpt-oss:20b 30/30 ·
   logged-on desktop session (scheduled task with /it), not plain SSH. Not at the same time as a benchmark.
 
 ## Current state (2026-12-16 evening)
-- Extension 0.1.116 built into `src/mentat/ext/mentat-agent.vsix` and installed in desktop VS Code and
-  ~/.vscode-server (serve-web). origin/main is at 01313d6; 3 local commits are unpushed (7930e8b welcome
-  wordmark + starter cards, 946355c history button + recent chats, 561a607 rail styles setting).
+- Extension 0.1.117 built into `src/mentat/ext/mentat-agent.vsix` and installed in desktop VS Code and
+  ~/.vscode-server (serve-web). origin/main is at 01313d6; local commits are unpushed (7930e8b welcome
+  wordmark + starter cards, 946355c history button + recent chats, 561a607 rail styles setting, one-line working indicator, HANDOFF).
   Don't push without the person's OK. `mentat update` / the Update button reinstalls from GitHub and would
   drop unpushed work.
 - Tests: `uv run --group dev pytest -q` = 172 passed, 1 skipped.
