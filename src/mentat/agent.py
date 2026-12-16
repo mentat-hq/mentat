@@ -401,6 +401,8 @@ def stats_path() -> Path:
 
 
 def _record_historic(model: str, turns: int = 0, tool_calls: int = 0, eval_tokens: int = 0, tok_s: float = 0.0) -> None:
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return
     p = stats_path()
     try:
         data = json.loads(p.read_text()) if p.is_file() else {}
