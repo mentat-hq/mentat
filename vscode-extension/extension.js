@@ -10,6 +10,21 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 
+// Local GPU memory via nvidia-smi (no network). Returns null when unavailable.
+function readVram() {
+  try {
+    const out = cp.execFileSync("nvidia-smi",
+      ["--query-gpu=name,memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"],
+      { encoding: "utf8", timeout: 1500, windowsHide: true });
+    const [name, used, total, util] = out.split("\n")[0].split(",").map((x) => x.trim());
+    const u = Number(used), t = Number(total);
+    if (!t) return null;
+    return { name, used_mb: u, total_mb: t, util_pct: Number(util) || 0 };
+  } catch (_) {
+    return null;
+  }
+}
+
 const DIFF_SCHEME = "mentat-diff";
 
 class DiffContentProvider {
@@ -464,7 +479,7 @@ class MentatViewProvider {
       return;
     }
     if (ev.type === "stats" && ev.stats) {
-      ev = { ...ev, stats: { ...ev.stats, ext_version: this._extVersion() } };
+      ev = { ...ev, stats: { ...ev.stats, ext_version: this._extVersion(), vram: readVram() } };
     }
     if (ev.type === "approve_edit") {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});
@@ -918,6 +933,33 @@ class MentatViewProvider {
   .ctx-usage.warn .ctx-ring .fg { stroke: #e8b85a; }
   .ctx-usage.crit { color: #f48771; opacity: 1; }
   .ctx-usage.crit .ctx-ring .fg { stroke: #f48771; }
+  .usage-pop {
+    position: absolute; right: 10px; bottom: calc(100% - 4px); z-index: 30;
+    width: min(290px, calc(100% - 20px)); padding: 12px 12px 8px; border-radius: 10px;
+    background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+    color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+    border: 1px solid color-mix(in srgb, var(--m-sand) 30%, var(--vscode-panel-border));
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    display: none; font-size: 11.5px;
+  }
+  .usage-pop.open { display: block; }
+  .up-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .up-head strong { font-size: 12.5px; color: var(--m-spice); letter-spacing: 0.02em; }
+  .up-head span { opacity: 0.6; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .up-row { display: flex; justify-content: space-between; gap: 8px; margin: 2px 0; }
+  .up-row .k { opacity: 0.85; }
+  .up-row .v { opacity: 0.65; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .up-bar { position: relative; height: 6px; border-radius: 999px; background: rgba(127,127,127,0.2); margin: 5px 0 3px; overflow: visible; }
+  .up-bar .fill { height: 100%; border-radius: 999px; background: var(--m-sand); }
+  .up-bar .fill.warn { background: var(--m-spice); }
+  .up-bar .fill.crit { background: var(--m-ember); }
+  .up-bar .tick { position: absolute; top: -3px; width: 2px; height: 12px; border-radius: 1px; background: var(--vscode-foreground); opacity: 0.45; }
+  .up-note { font-size: 10.5px; opacity: 0.55; margin-bottom: 8px; }
+  .up-sep { height: 1px; background: var(--vscode-panel-border); margin: 9px -12px; }
+  .up-sec { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.5; margin: 0 0 5px; }
+  .up-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; }
+  .up-foot button { padding: 2px 4px; font-size: 11px; color: var(--m-sand); opacity: 0.9; }
+  .up-foot button:hover { color: var(--m-spice); }
   #planBtn {
     background: rgba(127, 127, 127, 0.14); border-color: transparent;
     border-radius: 999px; padding: 3px 9px; font-weight: 500;
@@ -1069,6 +1111,7 @@ class MentatViewProvider {
       </div>
       <span class="ctx-usage" id="ctxUsage" title="Context window usage"></span>
     </div>
+    <div class="usage-pop" id="usagePop" role="dialog" aria-label="Usage"></div>
     <div class="composer-card" id="composerCard">
       <div class="img-bar" id="imgBar"></div>
       <textarea id="input" placeholder="Ask mentat... (Ctrl+V to paste screenshot)"></textarea>
@@ -1179,7 +1222,58 @@ class MentatViewProvider {
   const liveLabel = document.getElementById("liveLabel");
   let curAction = "Thinking";
   const ctxUsage = document.getElementById("ctxUsage");
-  ctxUsage.onclick = () => vscode.postMessage({ type: "stats" });
+  const usagePop = document.getElementById("usagePop");
+  let wantUsagePop = false;
+  ctxUsage.onclick = (e) => {
+    e.stopPropagation();
+    if (usagePop.classList.contains("open")) { usagePop.classList.remove("open"); return; }
+    wantUsagePop = true;
+    vscode.postMessage({ type: "stats" });
+  };
+  document.addEventListener("click", (e) => {
+    if (usagePop.classList.contains("open") && !usagePop.contains(e.target)) usagePop.classList.remove("open");
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") usagePop.classList.remove("open"); });
+  const AUTO_COMPACT_PCT = 85; // mirrors agent.py auto-compact threshold
+  function fmtTok(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(n); }
+  function renderUsagePop(s) {
+    const used = Number(s.prompt_tokens) || 0, total = Number(s.context) || 0;
+    const pct = total ? Math.min(100, Math.round(100 * used / total)) : 0;
+    const cAt = Number(s.compact_at_pct) || AUTO_COMPACT_PCT;
+    const fillCls = pct >= cAt ? "fill crit" : pct >= 70 ? "fill warn" : "fill";
+    const row = (k, v) => '<div class="up-row"><span class="k">' + escHtml(k) + '</span><span class="v">' + escHtml(String(v)) + "</span></div>";
+    const h = s.historic || {};
+    let html = '<div class="up-head"><strong>Usage</strong><span>' + escHtml(s.model || "") + "</span></div>";
+    if (total) {
+      html += row("Context window", fmtTok(used) + " / " + fmtTok(total) + " · " + pct + "%")
+        + '<div class="up-bar"><div class="' + fillCls + '" style="width:' + pct + '%"></div><div class="tick" style="left:calc(' + cAt + '% - 1px)" title="Auto-compact"></div></div>'
+        + '<div class="up-note">Auto-compacts at ' + cAt + "% (" + fmtTok(total * cAt / 100) + " tokens)</div>";
+    }
+    html += '<div class="up-sec">This chat</div>'
+      + row("Output tokens", fmtTok(s.total_eval_tokens))
+      + row("Turns · tools · edits", (s.turns || 0) + " · " + (s.tool_calls || 0) + " · " + (s.files_edited || 0));
+    if (s.last_tok_s) html += (row("Speed", s.last_tok_s + " tok/s" + (s.last_prefill_s ? " · prefill " + s.last_prefill_s + "s" : "")));
+    const v = s.vram;
+    if (v || (s.gpu && s.gpu !== "idle")) {
+      html += '<div class="up-sep"></div><div class="up-sec">GPU</div>';
+      if (v) {
+        const vp = Math.min(100, Math.round(100 * v.used_mb / v.total_mb));
+        html += row(String(v.name || "VRAM").replace(/^NVIDIA (GeForce )?/, ""), (v.used_mb / 1024).toFixed(1) + " / " + (v.total_mb / 1024).toFixed(1) + " GB · " + vp + "%")
+          + '<div class="up-bar"><div class="' + (vp >= 90 ? "fill crit" : vp >= 75 ? "fill warn" : "fill") + '" style="width:' + vp + '%"></div></div>';
+      }
+      html += row("Model in memory", s.gpu && s.gpu !== "idle" ? s.gpu : "not loaded");
+    }
+    if (h.turns) {
+      html += '<div class="up-sep"></div><div class="up-sec">All time</div>'
+        + row("Output tokens", fmtTok(h.total_eval_tokens)) + row("Turns", h.turns)
+        + (h.peak_tok_s ? row("Peak speed", h.peak_tok_s + " tok/s") : "");
+    }
+    html += '<div class="up-sep"></div><div class="up-foot"><button id="upCompact">Compact now</button><button id="upDetails">Stats for Nerds</button></div>';
+    usagePop.innerHTML = html;
+    usagePop.classList.add("open");
+    document.getElementById("upCompact").onclick = () => { usagePop.classList.remove("open"); vscode.postMessage({ type: "compact" }); };
+    document.getElementById("upDetails").onclick = () => { usagePop.classList.remove("open"); vscode.postMessage({ type: "stats" }); };
+  }
   const imgBar = document.getElementById("imgBar");
   const modelBadge = document.getElementById("modelBadge");
   const modelIconEl = document.getElementById("modelIconEl");
@@ -1743,7 +1837,7 @@ class MentatViewProvider {
         const circ = 2 * Math.PI * 5.2;
         const dash = (circ * (1 - pct)).toFixed(2);
         const usedStr = used >= 1000 ? (used / 1000).toFixed(1) + "k" : String(used);
-        ctxUsage.title = "Context: " + usedStr + " / " + Math.round(total / 1024) + "k (" + pctInt + "%) — click for Stats for Nerds";
+        ctxUsage.title = "Context: " + usedStr + " / " + Math.round(total / 1024) + "k (" + pctInt + "%) — click for usage";
         ctxUsage.innerHTML = '<svg class="ctx-ring" viewBox="0 0 14 14"><circle class="bg" cx="7" cy="7" r="5.2"/>'
           + '<circle class="fg" cx="7" cy="7" r="5.2" stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + dash + '"/></svg>'
           + '<span>' + pctInt + '%</span>';
@@ -1782,6 +1876,9 @@ class MentatViewProvider {
       } else {
         addMsg("assistant", ev.text);
       }
+    } else if (ev.type === "stats" && ev.stats && wantUsagePop) {
+      wantUsagePop = false;
+      renderUsagePop(ev.stats);
     } else if (ev.type === "stats" && ev.stats) {
       const s = ev.stats;
       const h = s.historic || {};
