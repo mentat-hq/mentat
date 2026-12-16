@@ -835,6 +835,18 @@ class MentatViewProvider {
   .live-status .live-act { font-weight: 500; color: var(--vscode-foreground); opacity: 0.88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .live-status .live-quote { font-size: 10.5px; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .composer-wrap { padding: 8px 10px 10px; flex-shrink: 0; position: relative; }
+  .jump-latest {
+    position: absolute; left: 50%; top: -34px; transform: translate(-50%, 6px);
+    width: 26px; height: 26px; padding: 0; border-radius: 50%; z-index: 16;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--m-sand); background: var(--vscode-sideBar-background);
+    border: 1px solid color-mix(in srgb, var(--m-sand) 45%, transparent);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+    opacity: 0; pointer-events: none; transition: opacity 0.18s, transform 0.18s, color 0.12s, border-color 0.12s;
+  }
+  .jump-latest.on { opacity: 0.85; pointer-events: auto; transform: translate(-50%, 0); }
+  .jump-latest:hover { opacity: 1; color: var(--m-spice); border-color: var(--m-spice); background: var(--vscode-sideBar-background); }
+  .jump-latest svg { width: 14px; height: 14px; }
   .ctx-menu {
     display: none; position: absolute; bottom: 48px; left: 10px; z-index: 20;
     min-width: 145px; padding: 4px; border-radius: 8px;
@@ -932,12 +944,12 @@ class MentatViewProvider {
   .mb-head { display: flex; justify-content: space-between; font-size: 10.5px; gap: 6px; }
   .mb-head span:last-child { opacity: 0.65; font-family: var(--vscode-editor-font-family); white-space: nowrap; }
   .composer-card.plan-mode {
-    border-color: rgba(217, 179, 108, 0.36);
-    background: rgba(217, 179, 108, 0.055);
-  }
-  .composer-card.auto-mode {
     border-color: rgba(107, 191, 176, 0.34);
     background: rgba(107, 191, 176, 0.045);
+  }
+  .composer-card.auto-mode {
+    border-color: rgba(217, 179, 108, 0.36);
+    background: rgba(217, 179, 108, 0.055);
   }
   .mode-strip {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -955,11 +967,13 @@ class MentatViewProvider {
     background: rgba(127, 127, 127, 0.28); color: var(--vscode-foreground); opacity: 1;
   }
   .mode-seg button.active.plan {
-    background: rgba(217, 179, 108, 0.18); color: #d9b36c; opacity: 1;
-  }
-  .mode-seg button.active.auto {
     background: rgba(107, 191, 176, 0.16); color: #7ec4b8; opacity: 1;
   }
+  .mode-seg button.active.auto {
+    background: rgba(217, 179, 108, 0.18); color: #d9b36c; opacity: 1;
+  }
+  body.vscode-light .mode-seg button.active.plan { color: #2f7d70; }
+  body.vscode-light .mode-seg button.active.auto { color: var(--m-sand); }
   .done-foot {
     display: flex; align-items: center; gap: 6px; font-size: 10.5px; opacity: 0.55;
     padding: 2px 0 4px;
@@ -1014,6 +1028,7 @@ class MentatViewProvider {
     </div>
   </div>
   <div class="composer-wrap">
+    <button class="jump-latest" id="jumpLatest" title="Jump to latest" aria-label="Jump to latest"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v9M4 8.5 8 12.5 12 8.5"/></svg></button>
     <div class="ctx-menu" id="ctxMenu">
       <div class="ctx-menu-title">Add Context</div>
       <button id="addFileBtn">Active file</button>
@@ -1183,11 +1198,18 @@ class MentatViewProvider {
   let workTimer = null;
 
   let autoScroll = true;
+  const jumpLatest = document.getElementById("jumpLatest");
+  function syncJumpLatest() {
+    const away = log.scrollHeight - log.scrollTop - log.clientHeight;
+    jumpLatest.classList.toggle("on", away > 120);
+  }
+  jumpLatest.onclick = () => { autoScroll = true; log.scrollTo({ top: log.scrollHeight, behavior: "smooth" }); };
   log.addEventListener("scroll", () => {
     autoScroll = (log.scrollHeight - log.scrollTop - log.clientHeight) < 40;
     syncTurnRail();
+    syncJumpLatest();
   }, { passive: true });
-  function scroll(force) { if (force || autoScroll) log.scrollTop = log.scrollHeight; }
+  function scroll(force) { if (force || autoScroll) log.scrollTop = log.scrollHeight; syncJumpLatest(); }
 
   const MENTAT_QUOTES = [
     "It is by will alone I set my mind in motion.",
@@ -1262,6 +1284,7 @@ class MentatViewProvider {
       + '<button class="chip" data-prompt="Run the tests and fix any bugs.">Run tests &amp; fix</button>'
       + '<button class="chip" data-prompt="Review the codebase and suggest improvements.">Code review</button>'
       + '</div></div>';
+    syncJumpLatest();
   }
   showWelcome();
 
