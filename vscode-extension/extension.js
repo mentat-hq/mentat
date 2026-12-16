@@ -389,6 +389,11 @@ class MentatViewProvider {
   _onAgentEvent(ev) {
     if (ev.type === "ready" && ev.model) {
       this._model = ev.model;
+      const savedMode = this._context.workspaceState.get("mentat.mode", "edit");
+      if (savedMode && savedMode !== "edit") {
+        this._send({ type: "set_mode", mode: savedMode });
+        ev = { ...ev, mode: savedMode, plan: savedMode === "ask" };
+      }
     }
     if (ev.type === "check_diagnostics") {
       this._replyDiagnostics(ev.id, ev.path);
@@ -501,7 +506,9 @@ class MentatViewProvider {
     } else if (msg.type === "set_plan") {
       this._send({ type: "set_plan", plan: Boolean(msg.plan) });
     } else if (msg.type === "set_mode") {
-      this._send({ type: "set_mode", mode: String(msg.mode || "edit") });
+      const m = String(msg.mode || "edit");
+      this._context.workspaceState.update("mentat.mode", m);
+      this._send({ type: "set_mode", mode: m });
     } else if (msg.type === "undo") {
       this._send({ type: "undo" });
     } else if (msg.type === "clear" || msg.type === "compact" || msg.type === "rollback" || msg.type === "stats") {
@@ -1324,7 +1331,8 @@ class MentatViewProvider {
   window.addEventListener("message", ({ data: ev }) => {
     if (ev.type === "ready") {
       modelBadge.textContent = ev.model;
-      isPlan = Boolean(ev.plan);
+      curMode = ev.mode || (ev.plan ? "ask" : "edit");
+      isPlan = curMode === "ask";
       updatePlanBtn();
     } else if (ev.type === "models_list") {
       const models = Array.isArray(ev.models) ? ev.models : [];
