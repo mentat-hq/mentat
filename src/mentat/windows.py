@@ -115,8 +115,8 @@ def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False
     if rc != 0:
         print("\n  Setup inside WSL failed; see the messages above.")
         return rc
-    print("\n[4/4] Done.")
-    if code:
-        print(f"  Open VS Code in WSL:  code --remote wsl+{DISTRO} ~")
-    print("  Then click the Cline icon in the left sidebar.")
+    print("\n[4/4] Done. Try it: open Ubuntu from the Start menu and run")
+    print(f"  uvx --from {DEFAULT_SOURCE} mentat demo")
+    print("  It opens a small project with bugs in VS Code (connected to WSL).")
+    print("  Click Trust if asked, then the Cline icon, and follow TRY.md.")
     return 0

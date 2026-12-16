@@ -328,3 +328,41 @@ def test_prereqs_dnf_and_unknown(monkeypatch):
     monkeypatch.setattr(ollama.shutil, "which", _which(set()))
     with pytest.raises(RuntimeError, match="zstd"):
         ollama.install_prereqs(r)
+
+
+# ---------- demo project ----------
+
+from mentat import demo
+import subprocess, sys
+
+
+def test_demo_create_keep_and_reset(tmp_path):
+    p = tmp_path / "d"
+    assert demo.create(p)
+    (p / "calc.py").write_text("changed")
+    assert not demo.create(p)  # leaves the person's work alone
+    assert (p / "calc.py").read_text() == "changed"
+    assert demo.create(p, reset=True)
+    assert "return a - b" in (p / "calc.py").read_text()
+
+
+def _run_tests(p):
+    return subprocess.run([sys.executable, "-m", "unittest", "-q"], cwd=p, capture_output=True, text=True)
+
+
+def test_demo_tests_fail_then_are_fixable(tmp_path):
+    demo.create(tmp_path)
+    assert _run_tests(tmp_path).returncode != 0  # the bugs are real
+    (tmp_path / "calc.py").write_text(
+        "def add(a, b):\n    return a + b\n\n\n"
+        "def average(numbers):\n    return sum(numbers) / len(numbers) if numbers else 0\n\n\n"
+        "def is_even(n):\n    return n % 2 == 0\n")
+    res = _run_tests(tmp_path)
+    assert res.returncode == 0, res.stderr
+
+
+def test_demo_command_no_open(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(demo, "DEFAULT_PATH", tmp_path / "demo")
+    assert cli.main(["demo", "--no-open"]) == 0
+    assert (tmp_path / "demo" / "TRY.md").exists()
+    assert "created" in capsys.readouterr().out

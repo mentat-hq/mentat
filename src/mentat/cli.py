@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 
-from . import __version__, offline, ollama, vscode, windows
+from . import __version__, demo, offline, ollama, vscode, windows
 from .models import ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 
@@ -149,12 +150,35 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     ok(f"{tier.model} answered at {res['tokens_per_sec']} tokens/sec, {res['gpu_percent']}% on GPU")
     if res["gpu_percent"] < 100 and m.vram_gb:
         warn("part of the model runs on the CPU (slower). A smaller tier would fit fully: mentat models")
-    print("\nDone. Next:")
-    print("  1. Open a project in VS Code. If it says Restricted Mode, click Trust: extensions,")
-    print("     Cline included, stay off in folders you haven't trusted.")
-    print("  2. If VS Code was already open: Ctrl+Shift+P > Developer: Reload Window.")
-    print("  3. Click the Cline icon in the left sidebar.")
-    print("Run 'mentat doctor' any time to check everything.")
+    if not args.skip_vscode and demo.create():
+        ok(f"demo project written to {demo.DEFAULT_PATH}")
+    me = demo.self_cmd()
+    print("\nDone. Try it:")
+    print(f"  {me} demo")
+    print("  That opens a small project with bugs in VS Code. Then:")
+    print("  1. If VS Code says Restricted Mode, click Trust (extensions, Cline included, stay off")
+    print("     in folders you haven't trusted).")
+    print("  2. Click the Cline icon in the left bar and follow TRY.md.")
+    print("  If VS Code was already open: Ctrl+Shift+P > Developer: Reload Window first.")
+    print(f"Check everything any time: {me} doctor --speed")
+    return 0
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    path = demo.DEFAULT_PATH
+    if demo.create(path, reset=args.reset):
+        ok(f"{'reset' if args.reset else 'created'} {path}")
+    else:
+        ok(f"using {path} (start over with --reset)")
+    print(f"  Open it, click Trust, click the Cline icon, and follow {path / 'TRY.md'}")
+    if args.no_open:
+        return 0
+    code = vscode.find_code(detect().os)
+    if not code:
+        warn(f"VS Code not found; open {path} in VS Code yourself")
+        return 0
+    subprocess.Popen(vscode.code_cmd(code, str(path), str(path / "TRY.md")),
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return 0
 
 
@@ -327,6 +351,11 @@ def build_parser() -> argparse.ArgumentParser:
     us.add_argument("model", help="Ollama model name, e.g. qwen3:4b (see ollama.com/library)")
     us.add_argument("--dry-run", action="store_true")
     us.set_defaults(func=cmd_use)
+
+    de = sub.add_parser("demo", help="open a small project with bugs to try the agent on")
+    de.add_argument("--reset", action="store_true", help="put the demo files back to the start")
+    de.add_argument("--no-open", action="store_true", help="don't open VS Code")
+    de.set_defaults(func=cmd_demo)
 
     d = sub.add_parser("doctor", help="check that everything works")
     d.add_argument("--speed", action="store_true", help="also load the model and measure speed")

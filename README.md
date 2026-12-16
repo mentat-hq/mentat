@@ -46,7 +46,32 @@ To keep the `mentat` command around: `uv tool install git+https://github.com/res
    is allowed). Pass `--keep-approvals` to leave Cline's approval settings alone.
 5. Loads the model once and reports speed and how much of it fits on the GPU.
 
-Then open a project in VS Code, click **Trust** if it says Restricted Mode, and click the Cline icon.
+Setup also writes a small demo project with bugs to `~/mentat-demo`.
+
+## Try it
+
+```bash
+mentat demo
+```
+
+(or `uvx --from git+https://github.com/reshdesu/mentat mentat demo` if you ran setup with uvx)
+
+This opens the demo in VS Code. Click **Trust** if it says Restricted Mode, click the Cline icon,
+and follow `TRY.md`: ask Cline to run the tests and fix the bugs. It asks before each command and
+edit. `mentat demo --reset` puts the files back to the start.
+
+## Stopping the model server
+
+Ollama runs as a background service and starts with the computer. When idle it uses little memory,
+and it unloads the model from the GPU after 5 minutes without requests.
+
+```bash
+ollama stop gpt-oss:20b            # free the GPU now
+sudo systemctl stop ollama         # stop the server until next boot
+sudo systemctl disable ollama      # don't start it at boot (enable to undo)
+```
+
+On WSL, `wsl --shutdown` from Windows stops everything.
 
 ## Model tiers
 
@@ -65,6 +90,7 @@ images (qwen3-vl). `mentat models` shows what fits your machine and what's downl
 mentat setup [--tier auto|small|medium|large] [--vision] [--model NAME] [--dry-run] [--yes]
                  [--keep-approvals] [--update-vscode] [--skip-vscode]
 mentat models              tiers, what fits, what's downloaded
+mentat demo [--reset]      open a small project with bugs to try the agent on
 mentat use MODEL           download any Ollama model and switch Cline to it
 mentat doctor [--speed]    check everything
 mentat offline on|off|status   block the Ollama service from the internet
