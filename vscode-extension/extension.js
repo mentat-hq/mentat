@@ -940,6 +940,15 @@ class MentatViewProvider {
     padding: 2px 0 4px;
   }
   .done-foot::before { content: "✓"; color: #4ec9b0; font-weight: 700; }
+  .card.ask-card { border-left: 2px solid #d9b36c; }
+  .ask-q { font-size: 12px; line-height: 1.45; }
+  .ask-input {
+    flex: 1; min-width: 0; background: var(--vscode-input-background, var(--vscode-sideBar-background));
+    color: var(--vscode-input-foreground, var(--vscode-foreground));
+    border: 1px solid var(--vscode-panel-border); border-radius: 6px;
+    padding: 5px 8px; font-family: inherit; font-size: 12px; outline: none;
+  }
+  .ask-input:focus { border-color: var(--vscode-focusBorder, #4ec9b0); }
   .queue-bar {
     display: none; align-items: center; justify-content: space-between; gap: 6px;
     margin-bottom: 5px; padding: 4px 9px; border-radius: 8px; font-size: 11px;
@@ -1766,23 +1775,29 @@ class MentatViewProvider {
       finishWork();
       clearWelcome();
       const card = document.createElement("div");
-      card.className = "card";
+      card.className = "card ask-card";
       const q = document.createElement("div");
-      q.textContent = "? " + ev.question;
+      q.className = "ask-q";
+      q.textContent = ev.question;
       const row = document.createElement("div");
       row.className = "card-actions";
       const ans = document.createElement("input");
-      ans.style.flex = "1";
+      ans.className = "ask-input";
+      ans.placeholder = "Type your reply and press Enter...";
       const btn = document.createElement("button");
       btn.className = "primary"; btn.textContent = "Reply";
-      btn.onclick = () => {
-        ans.disabled = btn.disabled = true;
-        vscode.postMessage({ type: "answer", id: ev.id, text: ans.value });
+      const submit = () => {
+        const val = ans.value.trim();
+        row.innerHTML = '<span style="font-size:11px;color:#4ec9b0;">&#10003; Replied: ' + escHtml(val || "(empty)") + '</span>';
+        vscode.postMessage({ type: "answer", id: ev.id, text: val });
       };
+      btn.onclick = submit;
+      ans.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } };
       row.append(ans, btn);
       card.append(q, row);
       log.appendChild(card);
       scroll();
+      ans.focus();
     }
   });
   vscode.postMessage({ type: "webview_ready" });
