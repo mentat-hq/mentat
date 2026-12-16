@@ -8,6 +8,7 @@ asking you before any edit or command, and sends the results back until the task
 from __future__ import annotations
 
 import ast
+import base64
 import difflib
 import fnmatch
 import hashlib
@@ -569,8 +570,31 @@ class Agent:
         return f"Stopped after {MAX_TURNS} steps. Say 'continue' to keep going."
 
 
+def clipboard_image_b64() -> str | None:
+    """Grab a PNG screenshot directly from the Windows (WSL) or Linux clipboard as base64."""
+    if os.environ.get("WSL_DISTRO_NAME") or os.name == "nt":
+        ps = shutil.which("powershell.exe") or shutil.which("powershell")
+        if ps:
+            cmd = (
+                "Add-Type -AssemblyName System.Windows.Forms; "
+                "$img=[System.Windows.Forms.Clipboard]::GetImage(); "
+                "if($img){$ms=New-Object IO.MemoryStream; "
+                "$img.Save($ms,[System.Drawing.Imaging.ImageFormat]::Png); "
+                "[Convert]::ToBase64String($ms.ToArray())}"
+            )
+            res = subprocess.run([ps, "-NoProfile", "-Command", cmd], capture_output=True, text=True, timeout=10)
+            b64 = res.stdout.strip()
+            return b64 or None
+    for tool in (["wl-paste", "--type", "image/png"], ["xclip", "-selection", "clipboard", "-t", "image/png", "-o"]):
+        if shutil.which(tool[0]):
+            res = subprocess.run(tool, capture_output=True, timeout=5)
+            if res.returncode == 0 and res.stdout:
+                return base64.b64encode(res.stdout).decode("ascii")
+    return None
+
+
 HELP = """Commands: /plan (read-only planning)  /act (allow edits and commands)  /undo (revert last edit)
-          /clear (new conversation)  /quit"""
+          /rollback (revert last turn)  /compact  /paste [prompt] (attach clipboard screenshot)  /clear  /quit"""
 
 
 def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int:
@@ -608,6 +632,19 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
         elif cmd == "/compact":
             agent.compact()
             ui.info("conversation compacted")
+        elif cmd == "/paste" or cmd.startswith("/paste "):
+            b64 = clipboard_image_b64()
+            if not b64:
+                ui.info("no image found in clipboard")
+            else:
+                prompt = task[6:].strip() or "Inspect this screenshot."
+                ui.info("attached clipboard screenshot")
+                try:
+                    agent.run(prompt, images=[b64])
+                except KeyboardInterrupt:
+                    ui.info("\n(stopped)")
+                except (OSError, RuntimeError) as e:
+                    ui.info(f"error talking to Ollama: {e}. Is it running? (mentat doctor)")
         elif cmd.startswith("/"):
             ui.info(HELP)
         else:
