@@ -257,6 +257,7 @@ def test_json_repl_approval_and_mode_flow(tmp_path: Path):
         + json.dumps({"type": "set_plan", "plan": False}) + "\n"
         + json.dumps({"type": "task", "text": "change x"}) + "\n"
         + json.dumps({"type": "approval", "id": 1, "approved": True}) + "\n"
+        + json.dumps({"type": "diagnostics", "id": 2, "errors": ["line 1: Type error"]}) + "\n"
         + json.dumps({"type": "undo"}) + "\n"
         + json.dumps({"type": "quit"}) + "\n"
     )
@@ -428,3 +429,21 @@ def test_agent_compact_resets_messages_with_summary(tmp_path: Path):
     assert "Fixed calc.py" in summary
     assert len(a.messages) == 3  # system + summary user + ack assistant
     assert "Summary of earlier work" in a.messages[1]["content"]
+
+
+def test_auto_compact_triggers_at_85_percent(tmp_path: Path):
+    a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI(), context=1000)
+    for i in range(6):
+        a.messages.append({"role": "user" if i % 2 == 0 else "assistant", "content": f"msg {i}"})
+    a.last_prompt_tokens = 900  # >= 85% of 1000
+    calls = []
+
+    def fake_chat():
+        calls.append(len(a.messages))
+        return {"role": "assistant", "content": "Summary" if len(calls) == 1 else "Final answer"}
+
+    a.chat = fake_chat  # type: ignore[method-assign]
+    out = a.run("next task")
+    assert out == "Final answer"
+    assert len(calls) == 2  # 1st call compacted, 2nd call answered on compacted history
+    assert calls[1] < calls[0]

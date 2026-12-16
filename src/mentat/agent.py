@@ -225,7 +225,12 @@ class Workspace:
         p.parent.mkdir(parents=True, exist_ok=True)
         self.undo.append((p, old))
         p.write_text(new)
-        return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + self._syntax_note(p, new)
+        note = self._syntax_note(p, new)
+        if isinstance(self.ui, JsonUI):
+            diag = self.ui.check_diagnostics(self.rel(p))
+            if diag:
+                note += "\nVS Code diagnostics:\n" + "\n".join(f"  - {d}" for d in diag[:10])
+        return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + note
 
     def replace_in_file(self, path: str, old: str, new: str) -> str:
         p = self.path(path)
@@ -467,6 +472,9 @@ class Agent:
         last_sig: tuple[str, str] | None = None
         repeat_count = 0
         for _ in range(MAX_TURNS):
+            if self.last_prompt_tokens >= int(self.context * 0.85) and len(self.messages) > 6:
+                self.ui.info("Context >= 85% — auto-compacting conversation...")
+                self.compact()
             self.trim()
             reply = self.chat()
             self.messages.append(reply)
@@ -611,6 +619,12 @@ class JsonUI(TerminalUI):
         req_id = self._next_id()
         self.emit({"type": "ask", "id": req_id, "question": question})
         return str(self._wait(req_id, "answer").get("text", ""))
+
+    def check_diagnostics(self, path: str) -> list[str]:
+        req_id = self._next_id()
+        self.emit({"type": "check_diagnostics", "id": req_id, "path": path})
+        errs = self._wait(req_id, "diagnostics").get("errors")
+        return [str(e) for e in errs] if isinstance(errs, list) else []
 
 
 def json_repl(agent: Agent, inp=None) -> int:
