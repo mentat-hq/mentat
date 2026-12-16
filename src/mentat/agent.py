@@ -380,10 +380,11 @@ def project_context(root: Path) -> str:
         if f.is_file():
             parts.append(f"\n{name}:\n{f.read_text(errors='replace')[:3000]}")
             break
-    kiro_dir = root / ".kiro" / "steering"
-    if kiro_dir.is_dir():
-        for kf in sorted(kiro_dir.glob("*.md"))[:3]:
-            parts.append(f"\n.kiro/steering/{kf.name}:\n{kf.read_text(errors='replace')[:1500]}")
+    for extra_dir in (root / ".kiro" / "steering", root / ".agent" / "rules"):
+        if extra_dir.is_dir():
+            rel_base = extra_dir.relative_to(root).as_posix()
+            for kf in sorted(extra_dir.glob("*.md"))[:3]:
+                parts.append(f"\n{rel_base}/{kf.name}:\n{kf.read_text(errors='replace')[:1500]}")
     top = sorted(p.name + ("/" if p.is_dir() else "") for p in root.iterdir()
                  if p.name not in SKIP_DIRS and not p.name.startswith("."))[:60]
     parts.append("\nTop of the project folder: " + ", ".join(top))
