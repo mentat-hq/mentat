@@ -31,7 +31,7 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
              "dist", "build", ".next", ".cache", ".tox", ".idea", ".vscode"}
 MAX_TOOL_OUTPUT = 8000  # characters of a tool result sent to the model
-MAX_TURNS = 40
+MAX_TURNS = 200
 
 SYSTEM = """You are a coding agent working in the project folder {root}.
 Use the tools to look at the code, change it and run commands (tests, linters, builds).
