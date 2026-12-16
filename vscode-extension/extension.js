@@ -1726,6 +1726,7 @@ function activate(context) {
     }),
     vscode.commands.registerCommand("mentat.newChat", () => viewProvider.newChat()),
     vscode.commands.registerCommand("mentat.undo", () => viewProvider.undoLast()),
+    vscode.commands.registerCommand("mentat.update", () => viewProvider._runUpdate()),
     vscode.commands.registerCommand("mentat.serverMenu", () => viewProvider.serverMenu()),
     vscode.commands.registerCommand("mentat.askSelection", () => viewProvider.askSelection())
   );
