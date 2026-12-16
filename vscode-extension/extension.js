@@ -475,6 +475,11 @@ class MentatViewProvider {
     .composer-bar { padding: 3px 4px 5px; gap: 2px; }
     button { padding: 2px 4px; font-size: 10.5px; }
   }
+  .live-status {
+    display: none; align-items: center; gap: 6px; padding: 3px 12px 2px;
+    font-size: 11px; color: var(--vscode-descriptionForeground); flex-shrink: 0;
+  }
+  .live-status.on { display: flex; }
   .composer-wrap { padding: 8px 10px 10px; flex-shrink: 0; position: relative; }
   .ctx-menu {
     display: none; position: absolute; bottom: 48px; left: 10px; z-index: 20;
@@ -529,6 +534,10 @@ class MentatViewProvider {
 </head>
 <body>
   <div id="log"></div>
+  <div class="live-status" id="liveStatus">
+    <svg class="work-icon active" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>
+    <span id="liveLabel">Thinking...</span>
+  </div>
   <div class="composer-wrap">
     <div class="ctx-menu" id="ctxMenu">
       <div class="ctx-menu-title">Add Context</div>
@@ -562,6 +571,8 @@ class MentatViewProvider {
   const planBtn = document.getElementById("planBtn");
   const sendBtn = document.getElementById("sendBtn");
   const stopBtn = document.getElementById("stopBtn");
+  const liveStatus = document.getElementById("liveStatus");
+  const liveLabel = document.getElementById("liveLabel");
   const modelBadge = document.getElementById("modelBadge");
   let isPlan = false;
   let busy = false;
@@ -583,6 +594,8 @@ class MentatViewProvider {
     busy = on;
     sendBtn.style.display = on ? "none" : "inline-flex";
     stopBtn.style.display = on ? "inline-flex" : "none";
+    liveStatus.classList.toggle("on", on);
+    if (on) liveLabel.textContent = "Thinking...";
     if (!on && workTimer) { clearInterval(workTimer); workTimer = null; }
   }
 
@@ -735,9 +748,10 @@ class MentatViewProvider {
       box.insertBefore(curWork, curBody);
       if (workTimer) clearInterval(workTimer);
       workTimer = setInterval(() => {
-        if (curWorkLabel && busy) {
+        if (busy) {
           const s = Math.max(1, Math.round((Date.now() - workStart) / 1000));
-          curWorkLabel.textContent = "Thinking · " + s + "s";
+          if (curWorkLabel) curWorkLabel.textContent = "Working · " + s + "s";
+          liveLabel.textContent = (curRaw ? "Writing · " : "Thinking · ") + s + "s";
         }
       }, 1000);
     }
