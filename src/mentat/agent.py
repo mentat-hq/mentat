@@ -1073,9 +1073,10 @@ def default_allow() -> list[str]:
     """Read-only inspection and test/lint commands safe to run without asking. Override with --allow."""
     return [
         # Test, typecheck & lint runners
-        "pytest", "uv run pytest", "uv run --group dev pytest",
+        "pytest", "uv run pytest", "uv run --group dev pytest", "uv run ruff", "uv run mypy",
         "python -m pytest", "python3 -m pytest", "python -m unittest", "python3 -m unittest",
         "npm test", "npm run test", "npm run lint", "npm run typecheck", "npx tsc --noEmit",
+        "pnpm test", "pnpm run test", "pnpm run lint", "pnpm run typecheck", "pnpm exec tsc --noEmit",
         "node --test", "node --check", "ruff check", "mypy", "flake8",
         "cargo test", "cargo check", "go test", "go vet",
         # Git read-only
