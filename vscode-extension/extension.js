@@ -1726,7 +1726,15 @@ class MentatViewProvider {
       resetAssistant();
       addMsg("error", ev.text);
     } else if (ev.type === "done") {
-      if (curBody && curRaw) curBody.innerHTML = renderMarkdown(curRaw, false);
+      const finalTxt = String(ev.text || "").trim();
+      if (curBody) {
+        let out = curRaw.trim();
+        if (finalTxt && !out.endsWith(finalTxt)) out = (out ? out + "\\n\\n" : "") + finalTxt;
+        curBody.innerHTML = renderMarkdown(out, false);
+      } else if (finalTxt) {
+        const el = addMsg("assistant", "");
+        el.innerHTML = renderMarkdown(finalTxt, false);
+      }
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();
