@@ -88,11 +88,15 @@ class MentatViewProvider {
     const cmd = resolveMentatCommand(cfg.get("command", "mentat"));
     const model = (this._model || cfg.get("model", "") || "").trim();
     const autoEdit = Boolean(cfg.get("autoEdit", false));
+    const extraAllow = cfg.get("allowCommands", []);
     const root = this._workspaceRoot();
 
     const args = ["agent", "--json", "--dir", root];
     if (model) args.push("--model", model);
     if (autoEdit) args.push("--auto-edit");
+    if (Array.isArray(extraAllow) && extraAllow.length > 0) {
+      args.push("--allow", extraAllow.map((s) => String(s).trim()).filter(Boolean).join(","));
+    }
 
     const env = { ...process.env };
     const localBinDir = path.join(os.homedir(), ".local", "bin");
@@ -916,6 +920,11 @@ class MentatViewProvider {
   .mode-seg button.active.auto {
     background: rgba(107, 191, 176, 0.16); color: #7ec4b8; opacity: 1;
   }
+  .done-foot {
+    display: flex; align-items: center; gap: 6px; font-size: 10.5px; opacity: 0.55;
+    padding: 2px 0 4px;
+  }
+  .done-foot::before { content: "✓"; color: #4ec9b0; font-weight: 700; }
   .queue-bar {
     display: none; align-items: center; justify-content: space-between; gap: 6px;
     margin-bottom: 5px; padding: 4px 9px; border-radius: 8px; font-size: 11px;
@@ -1649,8 +1658,16 @@ class MentatViewProvider {
       addMsg("error", ev.text);
     } else if (ev.type === "done") {
       if (curBody && curRaw) curBody.innerHTML = renderMarkdown(curRaw, false);
+      const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();
+      if (hadWork) {
+        const foot = document.createElement("div");
+        foot.className = "done-foot";
+        foot.textContent = "Done · " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        log.appendChild(foot);
+        scroll();
+      }
       if (queuedTask) {
         const next = queuedTask;
         queuedTask = null;
