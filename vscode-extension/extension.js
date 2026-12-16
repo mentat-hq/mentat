@@ -2059,6 +2059,7 @@ class MentatViewProvider {
         document.getElementById("recentAll").onclick = () => vscode.postMessage({ type: "show_history" });
       }
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
+      log.innerHTML = "";
       clearWelcome();
       for (const m of ev.messages) {
         if (m.role === "user") {
