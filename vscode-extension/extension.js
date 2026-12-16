@@ -805,7 +805,7 @@ class MentatViewProvider {
   .model-menu button { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .model-menu .chk { color: #4ec9b0; font-weight: 700; }
   .model-menu .m-row { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-  .model-menu .m-ico { width: 13px; height: 13px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .m-ico { width: 13px; height: 13px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
   .model-menu .m-tag { font-size: 9.5px; opacity: 0.65; border: 1px solid var(--vscode-panel-border); border-radius: 999px; padding: 0 5px; }
   .model-menu .m-tag.new { color: #60a5fa; border-color: rgba(96,165,250,0.45); opacity: 0.95; }
   .model-menu .m-dl { opacity: 0.55; font-size: 11px; }
