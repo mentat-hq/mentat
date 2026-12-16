@@ -1070,10 +1070,10 @@ def json_repl(agent: Agent, inp=None) -> int:
 
 
 def default_allow() -> list[str]:
-    """Commands that only check things; they run without asking. Override with --allow."""
+    """Commands that only read/check things; they run without asking. Override with --allow."""
     return ["pytest", "python -m pytest", "python3 -m pytest", "python -m unittest", "python3 -m unittest",
             "npm test", "npm run test", "npm run lint", "npx tsc --noEmit", "node --test", "ruff check",
-            "git status", "git diff", "git log"]
+            "git status", "git diff", "git log", "grep", "rg", "cat", "ls", "head", "tail", "wc", "find"]
 
 
 def sysops_allow() -> list[str]:
