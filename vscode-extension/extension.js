@@ -590,12 +590,66 @@ class MentatViewProvider {
 
   function scroll() { log.scrollTop = log.scrollHeight; }
 
+  const MENTAT_QUOTES = [
+    "It is by will alone I set my mind in motion.",
+    "The first step in avoiding a trap is knowing of its existence.",
+    "A process cannot be understood by stopping it.",
+    "Understanding must move with the flow of the process.",
+    "Without change, something sleeps inside us, and seldom awakens.",
+    "Deep in the human unconscious is a pervasive need for a logical universe.",
+    "What do you despise? By this are you truly known.",
+    "Seek freedom and become captive of your desires.",
+    "Seek discipline and find your liberty.",
+    "The mind can go either direction under stress.",
+    "Truth suffers from too much analysis.",
+    "Computation is only the beginning of comprehension.",
+    "Every pattern conceals a deeper pattern.",
+    "Observe the system before altering a single variable.",
+    "Precision is the quietest form of power.",
+    "Assumptions are the quietest source of failure.",
+    "A Mentat does not guess; a Mentat computes.",
+    "Clarity precedes speed.",
+    "Measure twice; cut once; verify always.",
+    "The simplest explanation is rarely the complete one.",
+    "Noise hides the signal only from the impatient.",
+    "Read the whole board before moving a piece.",
+    "Small errors compound faster than large ones.",
+    "Control the inputs and the outputs will follow.",
+    "A calm mind sees the edge case first.",
+    "Complexity is easy; simplicity requires discipline.",
+    "Every bug is an unspoken assumption made visible.",
+    "Trace the cause, not the symptom.",
+    "Data without context is merely static.",
+    "Question the premise before optimizing the method.",
+    "Silence is where the sharpest deductions form.",
+    "Verify the boundary; the center rarely breaks.",
+    "One clean diff is worth a thousand theories.",
+    "The system reveals itself to those who listen.",
+    "Doubt is the whetstone of reason.",
+    "Order emerges from patient attention.",
+    "Never confuse motion with progress.",
+    "Hold the whole graph in mind before touching a node.",
+    "What is not tested is merely hoped for.",
+    "Elegance is what remains when nothing else can be removed.",
+    "Look where the invariants bend.",
+    "A clear mind needs no external oracle.",
+    "Every constraint is a guide, not a cage.",
+    "Think in systems, act in small steps.",
+    "The answer is already in the evidence.",
+    "Patience turns impossible problems into routine ones.",
+    "Master the fundamentals; the rest is composition.",
+    "See what is there, not what you expect to see.",
+    "Reason is a blade kept sharp by use.",
+    "Begin with the facts; end with proof."
+  ];
+  function pickQuote() { return MENTAT_QUOTES[Math.floor(Math.random() * MENTAT_QUOTES.length)]; }
+
   function setBusy(on) {
     busy = on;
     sendBtn.style.display = on ? "none" : "inline-flex";
     stopBtn.style.display = on ? "inline-flex" : "none";
     liveStatus.classList.toggle("on", on);
-    if (on) liveLabel.textContent = "Thinking...";
+    if (on) liveLabel.textContent = pickQuote();
     if (!on && workTimer) { clearInterval(workTimer); workTimer = null; }
   }
 
@@ -603,7 +657,7 @@ class MentatViewProvider {
     log.innerHTML = '<div class="welcome">'
       + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>'
       + '<div class="welcome-title">Mentat</div>'
-      + '<div class="welcome-sub">Local-only coding agent · zero outbound traffic</div>'
+      + '<div class="welcome-sub">' + escHtml(pickQuote()) + '</div>'
       + '<div class="chips">'
       + '<button class="chip" data-prompt="Summarize this project structure.">Explain project</button>'
       + '<button class="chip" data-prompt="Run the tests and fix any bugs.">Run tests &amp; fix</button>'
@@ -752,7 +806,7 @@ class MentatViewProvider {
         if (busy) {
           const s = Math.max(1, Math.round((Date.now() - workStart) / 1000));
           if (curWorkLabel) curWorkLabel.textContent = "Working · " + s + "s";
-          liveLabel.textContent = (curRaw ? "Writing · " : "Thinking · ") + s + "s";
+          if (s % 6 === 0) liveLabel.textContent = pickQuote();
         }
       }, 1000);
     }
