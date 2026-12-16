@@ -208,6 +208,18 @@ class MentatViewProvider {
     this._attachActiveContext(true);
   }
 
+  async _openFile(relPath, line) {
+    if (!relPath) return;
+    const absPath = path.isAbsolute(relPath) ? relPath : path.join(this._workspaceRoot(), relPath);
+    if (!fs.existsSync(absPath)) return;
+    try {
+      const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(absPath));
+      const ln = Math.max(0, (Number(line) || 1) - 1);
+      const pos = new vscode.Position(ln, 0);
+      await vscode.window.showTextDocument(doc, { selection: new vscode.Range(pos, pos), preview: true });
+    } catch {}
+  }
+
   async _pickImage() {
     const uris = await vscode.window.showOpenDialog({
       canSelectMany: true,
@@ -356,6 +368,8 @@ class MentatViewProvider {
       this._pickFile();
     } else if (msg.type === "pick_image") {
       this._pickImage();
+    } else if (msg.type === "open_file") {
+      this._openFile(msg.path, msg.line);
     } else if (msg.type === "server_menu") {
       this._showServerMenu();
     } else if (msg.type === "answer") {
@@ -464,6 +478,10 @@ class MentatViewProvider {
   }
   .msg.assistant td:first-child { white-space: nowrap; }
   .msg.assistant th { background: rgba(127, 127, 127, 0.12); font-weight: 600; }
+  .file-link {
+    color: var(--vscode-textLink-foreground, #3794ff); text-decoration: none; cursor: pointer;
+  }
+  .file-link:hover { text-decoration: underline; }
   .msg.assistant code {
     font-family: var(--vscode-editor-font-family); font-size: 0.9em;
     background: var(--vscode-textCodeBlock-background, rgba(127,127,127,0.18));
@@ -653,6 +671,8 @@ class MentatViewProvider {
   const imgBar = document.getElementById("imgBar");
   const modelBadge = document.getElementById("modelBadge");
   let pendingImages = [];
+  const promptHistory = [];
+  let histIdx = -1;
   let isPlan = false;
   let busy = false;
   let curAssistant = null;
@@ -799,6 +819,8 @@ class MentatViewProvider {
         .replace(/^---$/gm, "<hr>")
         .replace(/\\*\\*([^\\*]+)\\*\\*/g, "<strong>$1</strong>")
         .replace(/\\*([^\\*\\n]+)\\*/g, "<em>$1</em>")
+        .replace(/\\b([\\w./-]+\\.(?:py|ts|tsx|js|jsx|json|md|yml|yaml|sh|sql|css|html)):(\\d+)\\b/g,
+          '<a class="file-link" data-path="$1" data-line="$2">$1:$2</a>')
         .replace(/\\x00CODE(\\d+)\\x00/g, (_, i) => codes[Number(i)]);
       return s;
     }).join("");
@@ -824,6 +846,12 @@ class MentatViewProvider {
   }
 
   log.addEventListener("click", (e) => {
+    const fl = e.target.closest(".file-link");
+    if (fl) {
+      e.preventDefault();
+      vscode.postMessage({ type: "open_file", path: fl.getAttribute("data-path"), line: Number(fl.getAttribute("data-line") || 1) });
+      return;
+    }
     const chip = e.target.closest(".chip");
     if (chip) {
       input.value = chip.getAttribute("data-prompt") || "";
@@ -959,6 +987,22 @@ class MentatViewProvider {
   function sendTask() {
     const text = input.value.trim();
     if (!text && pendingImages.length === 0) return;
+    if (text && pendingImages.length === 0) {
+      const cmd = text.toLowerCase();
+      if (cmd === "/plan" || cmd === "/act") {
+        input.value = ""; syncSendState();
+        isPlan = cmd === "/plan"; updatePlanBtn();
+        vscode.postMessage({ type: "set_plan", plan: isPlan });
+        return;
+      }
+      if (cmd === "/undo" || cmd === "/rollback" || cmd === "/compact" || cmd === "/clear") {
+        input.value = ""; syncSendState();
+        if (cmd === "/clear") { resetAssistant(); setBusy(false); showWelcome(); }
+        vscode.postMessage({ type: cmd.slice(1) });
+        return;
+      }
+    }
+    if (text) { promptHistory.push(text); histIdx = promptHistory.length; }
     const imgs = pendingImages.slice();
     pendingImages = [];
     renderImgBar();
@@ -984,6 +1028,17 @@ class MentatViewProvider {
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
     if (e.key === "Escape" && busy) { stopBtn.click(); }
+    if (e.key === "ArrowUp" && input.selectionStart === 0 && promptHistory.length > 0) {
+      e.preventDefault();
+      histIdx = Math.max(0, histIdx - 1);
+      input.value = promptHistory[histIdx];
+      syncSendState();
+    } else if (e.key === "ArrowDown" && input.selectionEnd === input.value.length && histIdx >= 0 && histIdx < promptHistory.length) {
+      e.preventDefault();
+      histIdx++;
+      input.value = histIdx < promptHistory.length ? promptHistory[histIdx] : "";
+      syncSendState();
+    }
   });
   planBtn.onclick = () => {
     isPlan = !isPlan;
