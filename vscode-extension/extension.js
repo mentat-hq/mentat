@@ -1212,7 +1212,11 @@ class MentatViewProvider {
     clearWelcome();
     const el = document.createElement("div");
     el.className = "msg " + cls;
-    el.textContent = text;
+    if (cls === "user" && text) {
+      el.innerHTML = renderMarkdown(text, false);
+    } else {
+      el.textContent = text;
+    }
     log.appendChild(el);
     scroll();
     return el;
