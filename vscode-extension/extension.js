@@ -972,6 +972,7 @@ class MentatViewProvider {
   }
   /* One fixed-height line: sigil · action · quote (ellipsis) · elapsed (fixed slot). Nothing reflows as it ticks. */
   .live-status {
+    position: relative; z-index: 2; background: var(--vscode-sideBar-background);
     display: none; align-items: center; gap: 7px; height: 22px; padding: 0 12px;
     font-size: 11px; color: var(--vscode-descriptionForeground); flex-shrink: 0;
   }
