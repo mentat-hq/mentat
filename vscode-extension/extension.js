@@ -305,6 +305,8 @@ class MentatViewProvider {
       { label: "$(person) Profile", description: "coder · ux · stats · sysops", action: "profile" },
       { label: "$(book) Init project rules", description: "generate .mentat/rules.md", action: "init" },
       { label: "$(discard) Rollback", description: "revert last turn", action: "rollback" },
+      { label: "$(folder-opened) Add readable folder...", description: "e.g. another repo mentat may read", action: "add_folder" },
+      { label: "$(key) .env values", description: "masked or shown to the model in this project", action: "trust_env" },
       { label: "$(pulse) Stats for Nerds", description: "tok/s, VRAM, history", action: "stats" },
       { label: "$(clear-all) Unload GPU", description: "free VRAM", action: "unload" },
       { label: "$(trash) Remove model...", description: "free disk space", action: "remove_model" },
@@ -313,6 +315,19 @@ class MentatViewProvider {
       { label: "$(cloud-download) Update mentat", action: "update" },
     ], { placeHolder: `mentat v${this._extVersion()} · local` });
     if (!pick) return;
+    if (pick.action === "add_folder") {
+      const uris = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: "Let mentat read this folder" });
+      if (uris && uris[0]) this._send({ type: "add_read_folder", path: uris[0].fsPath });
+      return;
+    }
+    if (pick.action === "trust_env") {
+      const t = await vscode.window.showQuickPick([
+        { label: "Mask values", description: "the model sees KEY=•••• (default)", on: false },
+        { label: "Trust this project", description: "the model sees real .env and direnv values", on: true },
+      ], { placeHolder: ".env and direnv values in this project" });
+      if (t) this._send({ type: "trust_env", on: t.on });
+      return;
+    }
     if (pick.action === "history") {
       this._awaitingSessions = true;
       this._send({ type: "list_sessions" });
@@ -515,7 +530,7 @@ class MentatViewProvider {
     if (this._view && !this._view.visible) {
       if (ev.type === "done") {
         this._view.badge = { value: 1, tooltip: "Mentat finished" };
-      } else if (ev.type === "approve_edit" || ev.type === "approve_command" || ev.type === "ask") {
+      } else if (ev.type === "approve_edit" || ev.type === "approve_command" || ev.type === "approve_access" || ev.type === "ask") {
         this._view.badge = { value: 1, tooltip: "Mentat is waiting for your input" };
       }
     }
@@ -539,7 +554,9 @@ class MentatViewProvider {
         this._diffProvider.delete(diff.newUri);
         this._pendingDiffs.delete(msg.id);
       }
-      this._send({ type: "approval", id: msg.id, approved: Boolean(msg.approved) });
+      const reply = { type: "approval", id: msg.id, approved: Boolean(msg.approved) };
+      if (typeof msg.choice === "string") reply.choice = msg.choice;
+      this._send(reply);
     } else if (msg.type === "attach_context") {
       this._attachActiveContext(Boolean(msg.selectionOnly));
     } else if (msg.type === "pick_file") {
@@ -756,15 +773,15 @@ class MentatViewProvider {
   .jump-latest:hover { opacity: 1; color: var(--m-spice); background: transparent; transform: translateY(1px); }
   .jump-latest svg { width: 10px; height: 10px; }
   .turn-dot {
-    /* 4px visible dot inside a 10px hit area, kept clear of VS Code's resize sash at the panel edge */
-    width: 10px; height: 9px; border-radius: 50%; border: none; padding: 2.5px 3px;
-    background-color: var(--vscode-foreground); background-clip: content-box; opacity: 0.22; cursor: pointer;
-    transition: opacity 0.15s, transform 0.15s, background 0.15s;
+    /* Ruler-style tick (not a circle, so it doesn't read as a list bullet) inside a fixed 10x9 hit area,
+       kept clear of VS Code's resize sash. Only padding changes between states, so nothing shifts. */
+    width: 10px; height: 9px; border-radius: 1px; border: none; padding: 3.5px 2px;
+    background-color: var(--vscode-foreground); background-clip: content-box; opacity: 0.25; cursor: pointer;
+    transition: opacity 0.15s, padding 0.15s, background 0.15s;
   }
-  .turn-dot:hover { opacity: 0.7; transform: scale(1.5); background-color: var(--vscode-foreground); background-clip: content-box; }
-  .turn-dot.range { padding: 1.5px 3px; border-radius: 3px; }
-  .turn-dot.active:hover { opacity: 1; background-color: var(--m-spice); }
-  .turn-dot.active { opacity: 1; transform: scale(1.4); background-color: var(--m-spice); }
+  .turn-dot:hover { opacity: 0.75; background-color: var(--vscode-foreground); background-clip: content-box; }
+  .turn-dot.range { padding: 3.5px 1px; }
+  .turn-dot.active, .turn-dot.active:hover { opacity: 1; padding: 3px 0; background-color: var(--m-spice); }
   .welcome {
     margin: auto 0; padding: 16px 8px; display: flex; flex-direction: column; align-items: center;
     text-align: center; gap: 10px; opacity: 0.9;
@@ -875,6 +892,9 @@ class MentatViewProvider {
   .card-head .stats { font-size: 11px; font-family: var(--vscode-editor-font-family); margin-left: auto; }
   .stat-add { color: #4ec9b0; }
   .stat-del { color: #f48771; }
+  .card pre.wrap { white-space: pre-wrap; word-break: break-word; }
+  .cmd-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--m-sand); margin: 0 0 4px; }
+  .mcp-note { font-size: 10.5px; opacity: 0.7; padding: 0 2px; color: var(--m-sand); }
   .card pre {
     margin: 0; max-height: 170px; overflow: auto; font-size: 11px;
     font-family: var(--vscode-editor-font-family); white-space: pre;
@@ -954,6 +974,7 @@ class MentatViewProvider {
     font-size: 10px; opacity: 0.72; font-family: var(--vscode-editor-font-family);
     white-space: nowrap; flex-shrink: 0; padding: 1px 4px; border-radius: 999px;
   }
+  .ctx-usage span { min-width: 3.6ch; text-align: right; font-variant-numeric: tabular-nums; }
   .ctx-usage:hover { opacity: 1; background: rgba(127,127,127,0.14); }
   .ctx-ring { width: 14px; height: 14px; transform: rotate(-90deg); display: block; }
   .ctx-ring .bg { fill: none; stroke: rgba(127,127,127,0.25); stroke-width: 2.6; }
@@ -1007,13 +1028,19 @@ class MentatViewProvider {
   }
   #sendBtn.ready:hover { opacity: 1; }
   #stopBtn { display: none; background: rgba(244, 135, 113, 0.22); color: #f48771; opacity: 1; }
-  .model-menu { left: 32px; min-width: 210px; max-width: calc(100% - 20px); }
+  /* Fixed width so the menu never resizes with model names, hover or selection */
+  .model-menu { left: 32px; width: 220px; min-width: 0; max-width: calc(100% - 20px); }
+  .model-menu button { padding: 4px 6px 4px 8px; }
+  .model-menu #modelList { display: flex; flex-direction: column; gap: 2px; }
+  .model-menu #modelList button, .model-menu > button { width: 100%; }
+  .model-menu .m-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .model-menu .m-slot { width: 18px; height: 18px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
   .model-menu .menu-div { height: 1px; background: var(--vscode-panel-border); margin: 4px 0; }
   .model-menu button { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .model-menu .chk { color: #4ec9b0; font-weight: 700; }
-  .model-menu .m-row { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+  .model-menu .chk { color: var(--m-spice); font-weight: 700; }
+  .model-menu .m-row { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1; overflow: hidden; }
   .m-ico { width: 13px; height: 13px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
-  .model-menu .m-tag { font-size: 9.5px; opacity: 0.65; border: 1px solid var(--vscode-panel-border); border-radius: 999px; padding: 0 5px; }
+  .model-menu .m-tag { flex-shrink: 0; font-size: 9.5px; opacity: 0.65; border: 1px solid var(--vscode-panel-border); border-radius: 999px; padding: 0 5px; }
   .model-menu .m-tag.new { color: #60a5fa; border-color: rgba(96,165,250,0.45); opacity: 0.95; }
   .model-menu .m-dl { opacity: 0.55; font-size: 11px; }
   .model-menu button:hover .m-dl { opacity: 1; color: #4ec9b0; }
@@ -1132,7 +1159,6 @@ class MentatViewProvider {
       <div class="ctx-menu-title">Model · Local</div>
       <div id="modelList"></div>
       <div class="menu-div"></div>
-      <button id="menuStatsBtn"><span>Stats for Nerds</span></button>
       <button id="menuUnloadBtn"><span>Unload GPU</span></button>
     </div>
     <div class="queue-bar" id="queueBar"></div>
@@ -1769,7 +1795,6 @@ class MentatViewProvider {
       vscode.postMessage({ type: "list_models" });
     }
   };
-  document.getElementById("menuStatsBtn").onclick = () => { modelMenu.classList.remove("open"); vscode.postMessage({ type: "stats" }); };
   document.getElementById("menuUnloadBtn").onclick = () => { modelMenu.classList.remove("open"); vscode.postMessage({ type: "unload_gpu" }); };
   document.getElementById("addFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_context", selectionOnly: false }); };
   document.getElementById("addSelBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_context", selectionOnly: true }); };
@@ -1836,14 +1861,17 @@ class MentatViewProvider {
         modelList.innerHTML = '<div style="padding:4px 8px;opacity:0.6;font-size:11px;">No local models found</div>';
       } else {
         const trashSvg = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M6 4V2.5h4V4M4.5 4l.6 9.5h5.8l.6-9.5"/></svg>';
+        const visRe = /qwen3\.5|gemma4|llava|vision/i;
+        const allVis = models.every((n) => visRe.test(n)); // only tag Vision when it tells models apart
         for (const name of models) {
           const b = document.createElement("button");
           const active = name === ev.current;
-          const isVis = /qwen3\.5|gemma4|llava|vision/i.test(name);
-          const right = active
+          const isVis = !allVis && visRe.test(name);
+          b.title = name + (visRe.test(name) ? " · can read images" : "");
+          const right = '<span class="m-slot">' + (active
             ? '<span class="chk">&#10003;</span>'
-            : '<span class="m-rm" title="Remove ' + escHtml(name) + '">' + trashSvg + '</span>';
-          b.innerHTML = '<span class="m-row">' + modelIcon(name) + '<span>' + escHtml(name) + '</span>'
+            : '<span class="m-rm" title="Remove ' + escHtml(name) + '">' + trashSvg + '</span>') + "</span>";
+          b.innerHTML = '<span class="m-row">' + modelIcon(name) + '<span class="m-name">' + escHtml(name) + '</span>'
             + (isVis ? '<span class="m-tag">Vision</span>' : '') + '</span>' + right;
           const rmBtn = b.querySelector(".m-rm");
           if (rmBtn) {
@@ -1873,9 +1901,9 @@ class MentatViewProvider {
           const b = document.createElement("button");
           b.title = "Download " + r.name + " (" + r.note + ")";
           const tagCls = r.tag === "New" ? "m-tag new" : "m-tag";
-          b.innerHTML = '<span class="m-row">' + modelIcon(r.name) + '<span>' + escHtml(r.name) + '</span>'
+          b.innerHTML = '<span class="m-row">' + modelIcon(r.name) + '<span class="m-name">' + escHtml(r.name) + '</span>'
             + '<span class="' + tagCls + '">' + escHtml(r.tag) + '</span></span>'
-            + '<span class="m-dl">&#8595;</span>';
+            + '<span class="m-slot"><span class="m-dl">&#8595;</span></span>';
           b.onclick = () => {
             modelMenu.classList.remove("open");
             vscode.postMessage({ type: "download_model", model: r.name });
@@ -1933,6 +1961,14 @@ class MentatViewProvider {
       ensureAssistant();
       curRaw += ev.text;
       curBody.innerHTML = renderMarkdown(curRaw.replace(/\\n+$/, ""), true);
+      scroll();
+    } else if (ev.type === "info" && /^MCP:/.test(String(ev.text || ""))) {
+      // MCP status line: keep it visible above the reply rather than inside the collapsed work log
+      clearWelcome();
+      const n = document.createElement("div");
+      n.className = "mcp-note";
+      n.textContent = ev.text;
+      log.appendChild(n);
       scroll();
     } else if (ev.type === "info") {
       if (busy) {
@@ -2079,8 +2115,19 @@ class MentatViewProvider {
       clearWelcome();
       const card = document.createElement("div");
       card.className = "card";
+      const cmdText = String(ev.command || "");
+      let label = "", body = "$ " + cmdText;
+      if (/^start MCP server/i.test(cmdText)) { label = "MCP server"; body = cmdText.replace(/^start MCP server\s*/i, ""); }
+      else if (/^mcp:/i.test(cmdText)) { label = "MCP tool"; body = cmdText.replace(/^mcp:/i, ""); }
+      if (label) {
+        const lab = document.createElement("div");
+        lab.className = "cmd-label";
+        lab.textContent = label;
+        card.appendChild(lab);
+      }
       const pre = document.createElement("pre");
-      pre.textContent = "$ " + ev.command;
+      pre.className = "wrap";
+      pre.textContent = body;
       card.appendChild(pre);
       const actions = document.createElement("div");
       actions.className = "card-actions";
@@ -2095,6 +2142,40 @@ class MentatViewProvider {
       run.onclick = () => resolve(true);
       deny.onclick = () => resolve(false);
       actions.append(run, deny);
+      card.appendChild(actions);
+      log.appendChild(card);
+      scroll();
+    } else if (ev.type === "approve_access") {
+      finishWork();
+      clearWelcome();
+      const card = document.createElement("div");
+      card.className = "card";
+      const lab = document.createElement("div");
+      lab.className = "cmd-label";
+      lab.textContent = ev.kind === "credentials" ? "Credentials" : ev.kind === "env" ? "Secrets file" : "Outside the project";
+      card.appendChild(lab);
+      const q = document.createElement("div");
+      q.textContent = String(ev.question || "Allow access?");
+      card.appendChild(q);
+      const actions = document.createElement("div");
+      actions.className = "card-actions";
+      const choices = Array.isArray(ev.choices) ? ev.choices : ["once"];
+      const labels = { once: "Allow once", always: ev.kind === "env" ? "Always in this project" : "Always allow this folder" };
+      const resolve = (choice) => {
+        card.remove();
+        vscode.postMessage({ type: "approval", id: ev.id, approved: choice !== "no", choice });
+      };
+      choices.forEach((c, i) => {
+        const b = document.createElement("button");
+        b.className = i === 0 ? "primary" : "outline";
+        b.textContent = labels[c] || c;
+        b.onclick = () => resolve(c);
+        actions.appendChild(b);
+      });
+      const no = document.createElement("button");
+      no.className = "outline"; no.textContent = "No";
+      no.onclick = () => resolve("no");
+      actions.appendChild(no);
       card.appendChild(actions);
       log.appendChild(card);
       scroll();
