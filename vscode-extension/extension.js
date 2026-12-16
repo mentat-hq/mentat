@@ -642,6 +642,9 @@ class MentatViewProvider {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
   * { box-sizing: border-box; }
+  /* Dune palette: spice (melange orange) and sand. Darker variants keep contrast on light themes. */
+  body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #c8642a; }
+  body.vscode-light { --m-spice: #b4561c; --m-sand: #8c6a2e; --m-ember: #9a4316; }
   html, body { overflow-x: hidden; }
   body {
     margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column;
@@ -704,13 +707,22 @@ class MentatViewProvider {
     transition: opacity 0.15s, transform 0.15s, background 0.15s;
   }
   .turn-dot:hover { opacity: 0.7; transform: scale(1.5); }
-  .turn-dot.active { opacity: 0.95; transform: scale(1.4); background: #4ec9b0; }
+  .turn-dot.active { opacity: 1; transform: scale(1.4); background: var(--m-spice); }
   .welcome {
     margin: auto 0; padding: 16px 8px; display: flex; flex-direction: column; align-items: center;
     text-align: center; gap: 10px; opacity: 0.9;
   }
-  .welcome svg { width: 28px; height: 28px; opacity: 0.75; }
-  .welcome-title { font-size: 13px; font-weight: 600; }
+  .welcome svg { width: 28px; height: 28px; opacity: 0.9; color: var(--m-spice); }
+  .welcome-title {
+    font-size: 20px; font-weight: 700; letter-spacing: 0.38em; text-indent: 0.38em; text-transform: uppercase;
+    color: var(--m-spice);
+    background: linear-gradient(100deg, var(--m-sand) 0%, var(--m-spice) 55%, var(--m-ember) 100%);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .welcome-title::before, .welcome-title::after {
+    content: ""; width: 22px; height: 1px; background: var(--m-sand); opacity: 0.55;
+  }
   .welcome-sub { font-size: 11px; opacity: 0.65; margin-top: -6px; }
   .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
   .chip {
