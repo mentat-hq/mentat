@@ -538,7 +538,7 @@ class MentatViewProvider {
           proc.on("close", (code) => {
             resolve();
             if (token.isCancellationRequested) {
-              vscode.window.showInformationMessage(`Cancelled download of ${target}.`);
+              vscode.window.setStatusBarMessage(`Cancelled download of ${target}.`, 4000);
               return;
             }
             if (code !== 0) {
@@ -550,7 +550,7 @@ class MentatViewProvider {
             this._post({ type: "ready", model: target, plan: false });
             Promise.resolve(vscode.workspace.getConfiguration("mentat").update("model", target, vscode.ConfigurationTarget.Global))
               .finally(() => this._ensureProcess());
-            vscode.window.showInformationMessage(`Switched to ${target}.`);
+            vscode.window.setStatusBarMessage(`$(check) Switched to ${target}.`, 4000);
           });
         })
       );
@@ -569,7 +569,7 @@ class MentatViewProvider {
           if (rmErr) {
             vscode.window.showErrorMessage(`Could not remove ${target}: ${rmErr.message}`);
           } else {
-            vscode.window.showInformationMessage(`Removed ${target}.`);
+            vscode.window.setStatusBarMessage(`$(trash) Removed ${target}.`, 4000);
           }
         });
       });
