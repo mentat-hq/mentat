@@ -374,7 +374,7 @@ class MentatViewProvider {
             return;
           }
           if (/already up to date/i.test(stdout || "")) {
-            vscode.window.showInformationMessage("mentat is already up to date.");
+            vscode.window.setStatusBarMessage("$(check) mentat is already up to date.", 4000);
             return;
           }
           vscode.window.showInformationMessage("mentat updated — reloading VS Code...");
