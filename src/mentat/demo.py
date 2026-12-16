@@ -46,12 +46,12 @@ if __name__ == "__main__":
     "TRY.md": '''# Try the local AI agent
 
 This folder has a small Python file with bugs and tests that show them.
-Click the Cline icon in VS Code's left bar and paste these one at a time.
+Click the Mentat icon in VS Code's left bar and paste these one at a time.
 
 1. **Find and fix**
    > Run the tests with `python3 -m unittest`, then fix the bugs in calc.py until they pass.
 
-   Cline asks before running the command and before each edit: click Approve.
+   Mentat asks before running commands and before each edit: click Accept.
 
 2. **Explain**
    > Explain what each function in calc.py does, in one line each.

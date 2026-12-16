@@ -215,9 +215,9 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     print("\nDone. Try it:")
     print(f"  {me} demo")
     print("  That opens a small project with bugs in VS Code. Then:")
-    print("  1. If VS Code says Restricted Mode, click Trust (extensions, Cline included, stay off")
+    print("  1. If VS Code says Restricted Mode, click Trust (extensions stay off")
     print("     in folders you haven't trusted).")
-    print("  2. Click the Cline icon in the left bar and follow TRY.md.")
+    print("  2. Click the Mentat icon in the left bar and follow TRY.md.")
     print("  If VS Code was already open: Ctrl+Shift+P > Developer: Reload Window first.")
     print(f"Check everything any time: {me} doctor --speed")
     return 0
@@ -241,7 +241,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
         ok(f"{'reset' if args.reset else 'created'} {path}")
     else:
         ok(f"using {path} (start over with --reset)")
-    print(f"  Open it, click Trust, click the Cline icon, and follow {path / 'TRY.md'}")
+    print(f"  Open it, click Trust, click the Mentat icon, and follow {path / 'TRY.md'}")
     if args.no_open:
         return 0
     code = vscode.find_code(detect().os)
@@ -390,6 +390,34 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 0 if problems == 0 else 1
 
 
+# ---------- update ----------
+
+def cmd_update(args: argparse.Namespace) -> int:
+    """Update the mentat CLI from GitHub and reinstall the bundled VS Code extension."""
+    import shutil
+    r = Runner(dry_run=args.dry_run)
+    if not args.ext_only:
+        if not shutil.which("uv"):
+            bad("uv not found; install uv first")
+            return 1
+        r.run(["uv", "tool", "install", "--force", "--no-cache", demo.SOURCE])
+        # Re-exec the newly installed mentat binary so it installs the newly bundled .vsix
+        if not r.dry_run:
+            mentat_bin = shutil.which("mentat") or "mentat"
+            return subprocess.run([mentat_bin, "update", "--ext-only"]).returncode
+    code = vscode.find_code(detect().os)
+    vsix = vscode.bundled_vsix()
+    if not vsix.is_file():
+        bad(f"bundled extension not found at {vsix}")
+        return 1
+    if not code:
+        warn("VS Code not found; updated CLI only")
+        return 0
+    vscode.install_extension(r, code, str(vsix))
+    ok("Mentat updated (CLI + VS Code extension). Reload VS Code: Ctrl+Shift+P > Developer: Reload Window.")
+    return 0
+
+
 # ---------- agent ----------
 
 def _dropin_context() -> int:
@@ -502,6 +530,11 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--speed", action="store_true", help="also load the model and measure speed")
     d.add_argument("--fix", action="store_true", help="turn Cline's telemetry and risky auto-approvals back off")
     d.set_defaults(func=cmd_doctor)
+
+    up = sub.add_parser("update", help="update mentat CLI and reinstall the bundled VS Code extension")
+    up.add_argument("--ext-only", action="store_true", help="only reinstall the bundled VS Code extension")
+    up.add_argument("--dry-run", action="store_true")
+    up.set_defaults(func=cmd_update)
 
     ag = sub.add_parser("agent", help="local-only coding agent (talks only to Ollama on 127.0.0.1)")
     ag.add_argument("task", nargs="?", help="optional first task to run")

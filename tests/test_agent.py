@@ -377,3 +377,10 @@ def test_extension_js_badge_behavior():
     """
     res = subprocess.run([node, "-e", script], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr
+
+
+def test_cli_update_ext_only_dry_run(monkeypatch, capsys):
+    monkeypatch.setattr(cli.vscode, "find_code", lambda *a: "/usr/bin/code")
+    assert cli.main(["update", "--ext-only", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "mentat-agent.vsix" in out
