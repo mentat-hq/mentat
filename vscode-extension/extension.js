@@ -787,12 +787,12 @@ class MentatViewProvider {
   .mb-head { display: flex; justify-content: space-between; font-size: 10.5px; gap: 6px; }
   .mb-head span:last-child { opacity: 0.65; font-family: var(--vscode-editor-font-family); white-space: nowrap; }
   .composer-card.plan-mode {
-    border-color: rgba(215, 160, 60, 0.58);
-    background: rgba(215, 160, 60, 0.11);
+    border-color: rgba(217, 179, 108, 0.36);
+    background: rgba(217, 179, 108, 0.055);
   }
   .composer-card.auto-mode {
-    border-color: rgba(78, 201, 176, 0.58);
-    background: rgba(78, 201, 176, 0.10);
+    border-color: rgba(107, 191, 176, 0.34);
+    background: rgba(107, 191, 176, 0.045);
   }
   .mode-strip {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -810,10 +810,10 @@ class MentatViewProvider {
     background: rgba(127, 127, 127, 0.28); color: var(--vscode-foreground); opacity: 1;
   }
   .mode-seg button.active.plan {
-    background: rgba(215, 160, 60, 0.24); color: #e8b85a; opacity: 1;
+    background: rgba(217, 179, 108, 0.18); color: #d9b36c; opacity: 1;
   }
   .mode-seg button.active.auto {
-    background: rgba(78, 201, 176, 0.22); color: #4ec9b0; opacity: 1;
+    background: rgba(107, 191, 176, 0.16); color: #7ec4b8; opacity: 1;
   }
   .queue-bar {
     display: none; align-items: center; justify-content: space-between; gap: 6px;
