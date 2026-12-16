@@ -713,9 +713,9 @@ class MentatViewProvider {
 
   _getHtml(webview) {
     const nonce = crypto.randomBytes(16).toString("hex");
-    const rawRail = vscode.workspace.getConfiguration("mentat").get("railStyle") || "sandworm";
+    const rawRail = vscode.workspace.getConfiguration("mentat").get("railStyle") || "line";
     const railCls = rawRail === "sandworm" ? "rail-worm rail-head"
-      : ["line", "worm", "head"].includes(rawRail) ? `rail-${rawRail}` : "rail-worm rail-head";
+      : ["line", "worm", "head"].includes(rawRail) ? `rail-${rawRail}` : "rail-line";
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
