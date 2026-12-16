@@ -16,7 +16,8 @@ from .system import Runner, sudo_prefix
 
 API = "http://127.0.0.1:11434"
 INSTALL_URL = "https://ollama.com/install.sh"
-DROPIN = Path("/etc/systemd/system/ollama.service.d/localcoder.conf")
+DROPIN = Path("/etc/systemd/system/ollama.service.d/mentat.conf")
+LEGACY_DROPINS = [Path("/etc/systemd/system/ollama.service.d/localcoder.conf")]  # earlier name of this tool
 
 
 def installed() -> bool:
@@ -40,7 +41,7 @@ def install(r: Runner) -> None:
 
 def dropin_content(tier: Tier) -> str:
     return (
-        "# Written by localcoder. Remove with: localcoder uninstall\n"
+        "# Written by mentat. Remove with: mentat uninstall\n"
         "[Service]\n"
         f'Environment="OLLAMA_CONTEXT_LENGTH={tier.context}"\n'
         'Environment="OLLAMA_FLASH_ATTENTION=1"\n'
@@ -51,6 +52,9 @@ def dropin_content(tier: Tier) -> str:
 
 def configure(r: Runner, tier: Tier) -> None:
     r.write(DROPIN, dropin_content(tier), sudo=True)
+    for legacy in LEGACY_DROPINS:
+        if legacy.exists():
+            r.run([*sudo_prefix(), "rm", "-f", str(legacy)])
     r.run([*sudo_prefix(), "systemctl", "daemon-reload"])
     r.run([*sudo_prefix(), "systemctl", "enable", "ollama"], check=False)
     r.run([*sudo_prefix(), "systemctl", "restart", "ollama"])

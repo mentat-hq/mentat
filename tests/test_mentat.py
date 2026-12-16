@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from localcoder import cli, models, system, vscode, windows, ollama, offline
-from localcoder.system import Runner
+from mentat import cli, models, system, vscode, windows, ollama, offline
+from mentat.system import Runner
 
 
 # ---------- tiers ----------
@@ -164,7 +164,7 @@ def test_setup_windows_dry_run_forwards_tier(monkeypatch, capsys):
     assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) == 0
     out = capsys.readouterr().out
     assert "ms-vscode-remote.remote-wsl" in out
-    assert "localcoder setup --from-windows --tier small --yes" in out
+    assert "mentat setup --from-windows --tier small --yes" in out
 
 
 def test_setup_rejects_macos(monkeypatch):

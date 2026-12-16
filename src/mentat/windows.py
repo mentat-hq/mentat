@@ -11,7 +11,7 @@ from . import vscode
 from .system import Runner
 
 DISTRO = "Ubuntu"
-DEFAULT_SOURCE = os.environ.get("LOCALCODER_SOURCE", "git+https://github.com/reshdesu/mentat")
+DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE", "git+https://github.com/reshdesu/mentat")
 
 
 def _wsl(*args: str, user: str | None = None, timeout: int = 120) -> subprocess.CompletedProcess:
@@ -48,7 +48,7 @@ def ensure_wsl(r: Runner) -> bool:
         print(
             f"\n  {DISTRO} is installed. Windows may need a restart first.\n"
             f"  Then open '{DISTRO}' from the Start menu once to create your Linux username and password,\n"
-            "  and run the same localcoder setup command again.\n"
+            "  and run the same mentat setup command again.\n"
         )
         return False
     if r.dry_run:
@@ -100,7 +100,7 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
     script = (
         "set -e; export PATH=\"$HOME/.local/bin:$PATH\"; "
         "command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; "
-        f"uvx --refresh --from {shlex.quote(src)} localcoder setup --from-windows "
+        f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows "
         + " ".join(shlex.quote(a) for a in forward)
     )
     res = r.run(["wsl.exe", "-d", DISTRO, "--cd", "~", "--", "bash", "-lc", script], check=False)

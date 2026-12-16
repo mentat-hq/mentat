@@ -1,5 +1,5 @@
 [project]
-name = "localcoder"
+name = "mentat"
 version = "0.1.0"
 description = "One-command setup for local AI coding: Ollama + an open model + VS Code with Cline, on Linux, WSL and Windows."
 readme = "README.md"
@@ -7,7 +7,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.scripts]
-localcoder = "localcoder.cli:main"
+mentat = "mentat.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

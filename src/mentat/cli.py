@@ -1,4 +1,4 @@
-"""localcoder command line."""
+"""mentat command line."""
 
 from __future__ import annotations
 
@@ -64,14 +64,14 @@ def cmd_models(args: argparse.Namespace) -> int:
         print(f"          {t.summary}")
         vm, vgb = VISION[name]
         print(f"          with --vision: {vm} ({vgb:g} GB), also reads images")
-    print("\nPick one with: localcoder setup --tier small|medium|large [--vision]  (default: auto)")
+    print("\nPick one with: mentat setup --tier small|medium|large [--vision]  (default: auto)")
     have = ollama.local_models()
     if have:
         current = vscode.cline_model()
         print("\nDownloaded:")
         for name in have:
             print(f"  {name}" + ("   <- Cline uses this" if name == current else ""))
-    print("Switch Cline to any Ollama model with: localcoder use <model>   (e.g. localcoder use qwen3:4b)")
+    print("Switch Cline to any Ollama model with: mentat use <model>   (e.g. mentat use qwen3:4b)")
     return 0
 
 
@@ -85,7 +85,7 @@ def cmd_use(args: argparse.Namespace) -> int:
         return 1
     if r.dry_run or not ollama.has_model(args.model):
         if not r.dry_run and offline.is_on():
-            bad("offline mode is on; run 'localcoder offline off' to download, then turn it back on")
+            bad("offline mode is on; run 'mentat offline off' to download, then turn it back on")
             return 1
         print(f"Downloading {args.model}")
         ollama.pull(r, args.model)
@@ -148,13 +148,13 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     res = ollama.warm_check(tier.model)
     ok(f"{tier.model} answered at {res['tokens_per_sec']} tokens/sec, {res['gpu_percent']}% on GPU")
     if res["gpu_percent"] < 100 and m.vram_gb:
-        warn("part of the model runs on the CPU (slower). A smaller tier would fit fully: localcoder models")
+        warn("part of the model runs on the CPU (slower). A smaller tier would fit fully: mentat models")
     print("\nDone. Next:")
     print("  1. Open a project in VS Code. If it says Restricted Mode, click Trust: extensions,")
     print("     Cline included, stay off in folders you haven't trusted.")
     print("  2. If VS Code was already open: Ctrl+Shift+P > Developer: Reload Window.")
     print("  3. Click the Cline icon in the left sidebar.")
-    print("Run 'localcoder doctor' any time to check everything.")
+    print("Run 'mentat doctor' any time to check everything.")
     return 0
 
 
@@ -172,7 +172,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
         bad("macOS isn't supported yet. Install Ollama from ollama.com and Cline in VS Code by hand.")
         return 1
 
-    print(f"localcoder {__version__}")
+    print(f"mentat {__version__}")
     print(f"Machine: {describe(m)}")
     size = f"{tier.download_gb:g} GB download, " if tier.download_gb else ""
     print(f"Tier:    {tier.name} -> {tier.model} ({size}{tier.context // 1024}k context)")
@@ -214,13 +214,13 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         if code:
             has = vscode.REMOTE_WSL in vscode.extensions(code)
             (ok if has else bad)("WSL extension " + ("installed" if has else "missing"))
-        print(f"\nRun inside WSL for the rest:  wsl -d {windows.DISTRO} -- ~/.local/bin/uvx localcoder doctor")
+        print(f"\nRun inside WSL for the rest:  wsl -d {windows.DISTRO} -- ~/.local/bin/uvx mentat doctor")
         return 0
 
     if ollama.installed():
         ok("Ollama installed")
     else:
-        bad("Ollama not installed (run: localcoder setup)")
+        bad("Ollama not installed (run: mentat setup)")
         return 1
     if ollama.running():
         ok("Ollama running on 127.0.0.1:11434")
@@ -232,7 +232,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         ctx = dropin.split("OLLAMA_CONTEXT_LENGTH=")[1].split('"')[0]
         ok(f"context window set to {ctx}")
     else:
-        warn("localcoder's Ollama settings not found (context may be too small for Cline)")
+        warn("mentat's Ollama settings not found (context may be too small for Cline)")
 
     model = vscode.cline_model()
     models = ollama.local_models()
@@ -248,7 +248,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             bad(f"{model} not downloaded (run: ollama pull {model})")
             problems += 1
     else:
-        bad("Cline is not pointed at Ollama (run: localcoder setup)")
+        bad("Cline is not pointed at Ollama (run: mentat setup)")
         problems += 1
 
     code = vscode.find_code()
@@ -276,7 +276,7 @@ def cmd_offline(args: argparse.Namespace) -> int:
         return 0
     if args.state == "on":
         offline.turn_on(r)
-        print("Offline mode on: Ollama can only talk over localhost. 'localcoder offline off' to pull models.")
+        print("Offline mode on: Ollama can only talk over localhost. 'mentat offline off' to pull models.")
     else:
         offline.turn_off(r)
         print("Offline mode off.")
@@ -285,7 +285,7 @@ def cmd_offline(args: argparse.Namespace) -> int:
 
 def cmd_uninstall(args: argparse.Namespace) -> int:
     r = Runner(dry_run=args.dry_run)
-    if not confirm("Remove localcoder's Ollama settings and offline rule" +
+    if not confirm("Remove mentat's Ollama settings and offline rule" +
                    (" and downloaded tier models" if args.models else "") + "?", args.yes):
         return 1
     offline.turn_off(r)
@@ -302,7 +302,7 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
 # ---------- entry ----------
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="localcoder", description="Local AI coding: Ollama + open model + VS Code/Cline.")
+    p = argparse.ArgumentParser(prog="mentat", description="Local AI coding: Ollama + open model + VS Code/Cline.")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="command", required=True)
 
@@ -317,7 +317,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--skip-vscode", action="store_true", help="only Ollama and the model")
     s.add_argument("--update-vscode", action="store_true",
                    help="update VS Code without asking if it's too old for the extensions")
-    s.add_argument("--source", help="(Windows) where WSL installs localcoder from: git URL or local path")
+    s.add_argument("--source", help="(Windows) where WSL installs mentat from: git URL or local path")
     s.add_argument("--from-windows", action="store_true", help=argparse.SUPPRESS)
     s.set_defaults(func=cmd_setup)
 
@@ -337,7 +337,7 @@ def build_parser() -> argparse.ArgumentParser:
     o.add_argument("--dry-run", action="store_true")
     o.set_defaults(func=cmd_offline)
 
-    u = sub.add_parser("uninstall", help="remove localcoder's settings")
+    u = sub.add_parser("uninstall", help="remove mentat's settings")
     u.add_argument("--models", action="store_true", help="also delete the tier models")
     u.add_argument("--yes", "-y", action="store_true")
     u.add_argument("--dry-run", action="store_true")

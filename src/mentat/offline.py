@@ -1,7 +1,7 @@
 """Strict offline mode: a firewall rule so the Ollama service can only talk over localhost.
 
 The model itself can't open connections; this guards against the Ollama program doing so
-(update checks, cloud features). Pulling new models needs `localcoder offline off` first.
+(update checks, cloud features). Pulling new models needs `mentat offline off` first.
 """
 
 from __future__ import annotations
@@ -12,9 +12,9 @@ from pathlib import Path
 
 from .system import Runner, sudo_prefix
 
-TABLE = "localcoder"
-RULES_PATH = Path("/etc/localcoder/offline.nft")
-UNIT_PATH = Path("/etc/systemd/system/localcoder-offline.service")
+TABLE = "mentat"
+RULES_PATH = Path("/etc/mentat/offline.nft")
+UNIT_PATH = Path("/etc/systemd/system/mentat-offline.service")
 
 
 def rules(user: str = "ollama") -> str:
@@ -29,7 +29,7 @@ def rules(user: str = "ollama") -> str:
 
 
 UNIT = f"""[Unit]
-Description=localcoder offline mode (block internet for the ollama user)
+Description=mentat offline mode (block internet for the ollama user)
 After=network-pre.target
 Before=ollama.service
 
@@ -61,10 +61,10 @@ def turn_on(r: Runner) -> None:
     r.write(RULES_PATH, rules(), sudo=True)
     r.write(UNIT_PATH, UNIT, sudo=True)
     r.run([*sudo_prefix(), "systemctl", "daemon-reload"])
-    r.run([*sudo_prefix(), "systemctl", "enable", "--now", "localcoder-offline.service"])
-    r.run([*sudo_prefix(), "systemctl", "restart", "localcoder-offline.service"])
+    r.run([*sudo_prefix(), "systemctl", "enable", "--now", "mentat-offline.service"])
+    r.run([*sudo_prefix(), "systemctl", "restart", "mentat-offline.service"])
 
 
 def turn_off(r: Runner) -> None:
-    r.run([*sudo_prefix(), "systemctl", "disable", "--now", "localcoder-offline.service"], check=False)
+    r.run([*sudo_prefix(), "systemctl", "disable", "--now", "mentat-offline.service"], check=False)
     r.run([*sudo_prefix(), "nft", "delete", "table", "inet", TABLE], check=False)

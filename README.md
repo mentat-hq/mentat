@@ -1,4 +1,4 @@
-# localcoder
+# mentat
 
 One command to set up local AI coding: [Ollama](https://ollama.com) runs an open model on your GPU,
 and VS Code's [Cline](https://cline.bot) extension uses it as a coding agent. After the model
@@ -14,21 +14,21 @@ You need [uv](https://docs.astral.sh/uv/).
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-uvx --from git+https://github.com/reshdesu/mentat localcoder setup
+uvx --from git+https://github.com/reshdesu/mentat mentat setup
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-uvx --from git+https://github.com/reshdesu/mentat localcoder setup
+uvx --from git+https://github.com/reshdesu/mentat mentat setup
 ```
 
 On Windows this installs WSL with Ubuntu, VS Code and its WSL extension, then runs the Linux setup
 inside WSL. The first run may stop after installing Ubuntu: open Ubuntu once to create your Linux
 user, then run the same command again.
 
-To keep the `localcoder` command around: `uv tool install git+https://github.com/reshdesu/mentat`.
+To keep the `mentat` command around: `uv tool install git+https://github.com/reshdesu/mentat`.
 
 ## What setup does
 
@@ -53,26 +53,26 @@ Then open a project in VS Code, click **Trust** if it says Restricted Mode, and 
 | large | qwen3-coder:30b | 19 GB | 22 GB+ |
 
 `auto` (the default) picks the largest that fits. `--vision` picks a model that can also read
-images (qwen3-vl). `localcoder models` shows what fits your machine and what's downloaded.
+images (qwen3-vl). `mentat models` shows what fits your machine and what's downloaded.
 
 ## Commands
 
 ```
-localcoder setup [--tier auto|small|medium|large] [--vision] [--model NAME] [--dry-run] [--yes]
+mentat setup [--tier auto|small|medium|large] [--vision] [--model NAME] [--dry-run] [--yes]
                  [--keep-approvals] [--update-vscode] [--skip-vscode]
-localcoder models              tiers, what fits, what's downloaded
-localcoder use MODEL           download any Ollama model and switch Cline to it
-localcoder doctor [--speed]    check everything
-localcoder offline on|off|status   block the Ollama service from the internet
-localcoder uninstall [--models]
+mentat models              tiers, what fits, what's downloaded
+mentat use MODEL           download any Ollama model and switch Cline to it
+mentat doctor [--speed]    check everything
+mentat offline on|off|status   block the Ollama service from the internet
+mentat uninstall [--models]
 ```
 
 ## Other models
 
 Any model from [ollama.com/library](https://ollama.com/library) works:
-`localcoder use qwen3:4b`. Hugging Face GGUF repos too: `localcoder use hf.co/<user>/<repo>:Q4_K_M`.
+`mentat use qwen3:4b`. Hugging Face GGUF repos too: `mentat use hf.co/<user>/<repo>:Q4_K_M`.
 For a local `.gguf` file, create a `Modelfile` containing `FROM ./my-model.gguf`, run
-`ollama create my-model -f Modelfile`, then `localcoder use my-model`.
+`ollama create my-model -f Modelfile`, then `mentat use my-model`.
 
 ## Network
 
