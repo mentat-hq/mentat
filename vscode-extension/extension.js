@@ -342,7 +342,7 @@ class MentatViewProvider {
   }
   .local-pill {
     display: inline-flex; align-items: center; gap: 5px; font-size: 11px; opacity: 0.85;
-    margin-right: auto; min-width: 0; overflow: hidden; padding: 2px 5px;
+    flex: 1 1 0; min-width: 0; overflow: hidden; padding: 2px 5px;
     border-radius: 5px; cursor: pointer;
   }
   .local-pill:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.16)); opacity: 1; }
@@ -462,7 +462,7 @@ class MentatViewProvider {
   .ctx-menu-title { font-size: 10px; opacity: 0.55; padding: 3px 7px 2px; }
   .ctx-menu button { text-align: left; padding: 5px 8px; border-radius: 5px; font-size: 11.5px; }
   .composer-card {
-    border: 1px solid var(--vscode-panel-border); border-radius: 10px;
+    border: 1px solid var(--vscode-panel-border); border-radius: 10px; overflow: hidden;
     background: var(--vscode-input-background); display: flex; flex-direction: column;
     transition: border-color 0.12s;
   }
