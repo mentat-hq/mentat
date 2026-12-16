@@ -452,6 +452,10 @@ class MentatViewProvider {
     width: 24px; height: 24px; min-width: 24px; border-radius: 50%; padding: 0; flex-shrink: 0;
     display: inline-flex; align-items: center; justify-content: center; font-size: 13px;
   }
+  #sendBtn {
+    background: rgba(127, 127, 127, 0.22); color: var(--vscode-foreground); opacity: 0.9;
+  }
+  #sendBtn:hover { background: rgba(127, 127, 127, 0.38); opacity: 1; }
   #stopBtn { display: none; background: rgba(244, 135, 113, 0.2); color: #f48771; opacity: 1; }
 </style>
 </head>
@@ -478,7 +482,7 @@ class MentatViewProvider {
         <button id="planBtn" class="outline" title="Toggle Plan (read-only) vs Act mode">Act</button>
         <span class="spacer"></span>
         <button id="stopBtn" class="icon-btn" title="Stop current run (Esc)">■</button>
-        <button id="sendBtn" class="icon-btn primary" title="Send (Enter)">↑</button>
+        <button id="sendBtn" class="icon-btn" title="Send (Enter)">↑</button>
       </div>
     </div>
   </div>
