@@ -753,7 +753,7 @@ class MentatViewProvider {
   button.outline { border-color: var(--vscode-panel-border); }
   button.plan-on { background: rgba(215, 160, 60, 0.22); color: #e8b85a; border-color: rgba(215, 160, 60, 0.45); opacity: 1; }
   #log {
-    flex: 1; overflow-y: auto; padding: 12px 10px 12px 16px; display: flex; flex-direction: column; gap: 10px;
+    flex: 1; overflow-y: auto; padding: 12px 10px 12px 22px; display: flex; flex-direction: column; gap: 10px;
   }
   .turn-rail {
     position: fixed; left: 5px; top: 50%; transform: translateY(-50%);
@@ -761,7 +761,11 @@ class MentatViewProvider {
     z-index: 15; padding: 4px 0;
   }
   .turn-rail.on { display: flex; }
-  .turn-dots { display: flex; flex-direction: column; align-items: center; }
+  .turn-dots { position: relative; display: flex; flex-direction: column; align-items: center; }
+  .turn-dots::before {
+    content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px;
+    border-radius: 1px; background: var(--m-sand); opacity: 0.16; pointer-events: none;
+  }
   /* End-of-rail chevron: jumps to the latest message; only shown when scrolled up */
   .jump-latest {
     width: 12px; height: 12px; padding: 0; margin-top: 3px; border: none; border-radius: 3px;
@@ -773,15 +777,15 @@ class MentatViewProvider {
   .jump-latest:hover { opacity: 1; color: var(--m-spice); background: transparent; transform: translateY(1px); }
   .jump-latest svg { width: 10px; height: 10px; }
   .turn-dot {
-    /* Ruler-style tick (not a circle, so it doesn't read as a list bullet) inside a fixed 10x9 hit area,
-       kept clear of VS Code's resize sash. Only padding changes between states, so nothing shifts. */
-    width: 10px; height: 9px; border-radius: 1px; border: none; padding: 3.5px 2px;
-    background-color: var(--vscode-foreground); background-clip: content-box; opacity: 0.25; cursor: pointer;
+    /* Minimap track: turns are short segments on one continuous line (no standalone glyphs that read as
+       list bullets). Fixed 10x9 hit area; only padding changes between states, so nothing shifts. */
+    position: relative; width: 10px; height: 9px; border-radius: 1px; border: none; padding: 2px 4px;
+    background-color: var(--m-sand); background-clip: content-box; opacity: 0.5; cursor: pointer;
     transition: opacity 0.15s, padding 0.15s, background 0.15s;
   }
-  .turn-dot:hover { opacity: 0.75; background-color: var(--vscode-foreground); background-clip: content-box; }
-  .turn-dot.range { padding: 3.5px 1px; }
-  .turn-dot.active, .turn-dot.active:hover { opacity: 1; padding: 3px 0; background-color: var(--m-spice); }
+  .turn-dot:hover { opacity: 0.95; background-color: var(--m-sand); background-clip: content-box; }
+  .turn-dot.range { padding: 0.5px 4px; }
+  .turn-dot.active, .turn-dot.active:hover { opacity: 1; padding: 0 3.5px; background-color: var(--m-spice); }
   .welcome {
     margin: auto 0; padding: 16px 8px; display: flex; flex-direction: column; align-items: center;
     text-align: center; gap: 10px; opacity: 0.9;
