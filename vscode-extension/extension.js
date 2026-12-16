@@ -403,6 +403,14 @@ class MentatViewProvider {
     background: var(--vscode-inputValidation-errorBackground);
     border: 1px solid var(--vscode-inputValidation-errorBorder);
   }
+  @keyframes mentat-pulse {
+    0%, 100% { opacity: 0.35; transform: scale(0.92); }
+    50% { opacity: 1; transform: scale(1.06); }
+  }
+  .work-icon {
+    width: 13px; height: 13px; flex-shrink: 0; display: inline-block;
+  }
+  .work-icon.active { animation: mentat-pulse 1.4s ease-in-out infinite; color: #4ec9b0; }
   details.work {
     font-size: 11.5px; color: var(--vscode-descriptionForeground); margin-bottom: 6px;
   }
@@ -550,6 +558,8 @@ class MentatViewProvider {
   let curRaw = "";
   let curWork = null;
   let curWorkSum = null;
+  let curWorkLabel = null;
+  let curWorkIcon = null;
   let curWorkBody = null;
   let curThinkEl = null;
   let workStart = 0;
@@ -602,6 +612,7 @@ class MentatViewProvider {
         .replace(/^### (.+)$/gm, "<h3>$1</h3>")
         .replace(/^## (.+)$/gm, "<h2>$1</h2>")
         .replace(/^# (.+)$/gm, "<h1>$1</h1>")
+        .replace(/<\/h([1-3])>\\n+/g, "</h$1>")
         .replace(/\`([^\`]+)\`/g, "<code>$1</code>")
         .replace(/\\*\\*([^\\*]+)\\*\\*/g, "<strong>$1</strong>")
         .replace(/\\*([^\\*\\n]+)\\*/g, "<em>$1</em>");
@@ -675,17 +686,19 @@ class MentatViewProvider {
       curWork = document.createElement("details");
       curWork.className = "work";
       curWorkSum = document.createElement("summary");
+      curWorkSum.innerHTML = '<svg class="work-icon active" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg><span>Thinking...</span>';
+      curWorkIcon = curWorkSum.querySelector(".work-icon");
+      curWorkLabel = curWorkSum.querySelector("span");
       workStart = Date.now();
-      curWorkSum.textContent = "Working...";
       curWorkBody = document.createElement("div");
       curWorkBody.className = "work-body";
       curWork.append(curWorkSum, curWorkBody);
       box.insertBefore(curWork, curBody);
       if (workTimer) clearInterval(workTimer);
       workTimer = setInterval(() => {
-        if (curWorkSum && busy) {
+        if (curWorkLabel && busy) {
           const s = Math.max(1, Math.round((Date.now() - workStart) / 1000));
-          curWorkSum.textContent = "Working · " + s + "s";
+          curWorkLabel.textContent = "Thinking · " + s + "s";
         }
       }, 1000);
     }
@@ -694,9 +707,10 @@ class MentatViewProvider {
 
   function finishWork() {
     if (workTimer) { clearInterval(workTimer); workTimer = null; }
-    if (curWorkSum && workStart) {
+    if (curWorkIcon) curWorkIcon.classList.remove("active");
+    if (curWorkLabel && workStart) {
       const s = Math.max(1, Math.round((Date.now() - workStart) / 1000));
-      curWorkSum.textContent = "Worked for " + s + "s";
+      curWorkLabel.textContent = "Worked for " + s + "s";
     }
   }
 
@@ -707,6 +721,8 @@ class MentatViewProvider {
     curRaw = "";
     curWork = null;
     curWorkSum = null;
+    curWorkLabel = null;
+    curWorkIcon = null;
     curWorkBody = null;
     curThinkEl = null;
     workStart = 0;
@@ -725,6 +741,7 @@ class MentatViewProvider {
     resetAssistant();
     addMsg("user", text);
     setBusy(true);
+    ensureWork();
     vscode.postMessage({ type: "task", text });
   }
 
