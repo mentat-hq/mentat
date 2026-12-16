@@ -274,3 +274,45 @@ def test_vscode_privacy_settings_disable_updates():
     assert vscode.PRIVACY_SETTINGS["update.mode"] == "none"
     assert vscode.PRIVACY_SETTINGS["extensions.autoCheckUpdates"] is False
     assert vscode.PRIVACY_SETTINGS["extensions.autoUpdate"] is False
+    assert vscode.PRIVACY_SETTINGS["workbench.secondarySideBar.defaultVisibility"] == "hidden"
+
+
+def test_extension_js_badge_behavior():
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    ext_path = Path(__file__).resolve().parents[1] / "vscode-extension" / "extension.js"
+    script = f"""
+    const assert = require("assert");
+    const Module = require("module");
+    const origLoad = Module._load;
+    let provider = null;
+    Module._load = function (req) {{
+      if (req === "vscode") return {{
+        EventEmitter: class {{ constructor() {{ this.event = () => {{}}; }} fire() {{}} }},
+        Uri: {{ file: (p) => ({{ toString: () => "file://" + p }}), parse: (s) => ({{ toString: () => s }}) }},
+        workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => ({{ get: (_, d) => d }}), registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}) }},
+        window: {{ registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }} }},
+        commands: {{ registerCommand: () => ({{ dispose() {{}} }}), executeCommand: async () => {{}} }},
+      }};
+      return origLoad.apply(this, arguments);
+    }};
+    require({json.dumps(str(ext_path))}).activate({{ subscriptions: [] }});
+    let visCb = null;
+    const view = {{ visible: false, badge: undefined, webview: {{ options: {{}}, html: "", onDidReceiveMessage: () => {{}}, postMessage: () => {{}} }}, onDidChangeVisibility: (cb) => {{ visCb = cb; }}, onDidDispose: () => {{}} }};
+    provider._ensureProcess = () => {{}};
+    provider.resolveWebviewView(view);
+    provider._onAgentEvent({{ type: "done", text: "ok" }});
+    assert.deepStrictEqual(view.badge, {{ value: 1, tooltip: "Mentat finished" }});
+    view.visible = true; visCb();
+    assert.strictEqual(view.badge, undefined);
+    provider._onAgentEvent({{ type: "done", text: "ok" }});
+    assert.strictEqual(view.badge, undefined);
+    view.visible = false;
+    provider._onAgentEvent({{ type: "approve_command", id: 1, command: "ls" }});
+    assert.deepStrictEqual(view.badge, {{ value: 1, tooltip: "Mentat is waiting for your input" }});
+    """
+    res = subprocess.run([node, "-e", script], capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr
