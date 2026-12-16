@@ -713,9 +713,9 @@ class MentatViewProvider {
 
   _getHtml(webview) {
     const nonce = crypto.randomBytes(16).toString("hex");
-    const rawRail = vscode.workspace.getConfiguration("mentat").get("railStyle");
+    const rawRail = vscode.workspace.getConfiguration("mentat").get("railStyle") || "sandworm";
     const railCls = rawRail === "sandworm" ? "rail-worm rail-head"
-      : ["line", "worm", "head"].includes(rawRail) ? `rail-${rawRail}` : "rail-line";
+      : ["line", "worm", "head"].includes(rawRail) ? `rail-${rawRail}` : "rail-worm rail-head";
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -789,10 +789,9 @@ class MentatViewProvider {
   body.rail-worm .turn-dots { gap: 2px; }
   body.rail-worm .turn-dot { height: 7px; border-radius: 3px; opacity: var(--o, 0.45); padding: 1px calc((10px - var(--w, 4px)) / 2); background-color: var(--m-sand); transform: translateX(var(--dx, 0px)); }
   body.rail-worm .turn-dot.active { padding: 0 calc((10px - var(--w, 4px) - 2px) / 2); background-color: var(--m-spice); opacity: 1; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--m-spice) 65%, transparent)); }
-  body.rail-head .jump-latest { opacity: 0.52; pointer-events: auto; width: 12px; height: 12px; margin-top: 3px; border-radius: 50%;
-    background: radial-gradient(circle, color-mix(in srgb, var(--m-ember) 75%, #000) 0 34%, transparent 36%), repeating-conic-gradient(color-mix(in srgb, var(--m-sand) 75%, transparent) 0 18deg, color-mix(in srgb, var(--m-sand) 30%, transparent) 18deg 36deg);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--m-sand) 40%, transparent); }
-  body.rail-head .jump-latest.on { opacity: 0.85; }
+  body.rail-head .jump-latest { opacity: 0.6; pointer-events: auto; width: 9px; height: 9px; margin-top: 3px; border-radius: 50%;
+    background: var(--vscode-sideBar-background); border: 2px solid var(--m-sand); box-shadow: none; }
+  body.rail-head .jump-latest.on { opacity: 0.9; border-color: var(--m-spice); }
   body.rail-head .jump-latest svg { display: none; }
   body.rail-head .jump-latest:hover { transform: none; box-shadow: 0 0 0 1px var(--m-spice), 0 0 6px var(--m-spice); }
   body.rail-head.busy .jump-latest { animation: wormpulse 1.6s ease-in-out infinite; }

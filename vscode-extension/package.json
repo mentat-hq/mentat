@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat",
   "description": "Private AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.120",
+  "version": "0.1.121",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
@@ -144,12 +144,12 @@
         "mentat.railStyle": {
           "type": "string",
           "enum": [
-            "line",
+            "sandworm",
             "worm",
-            "head",
-            "sandworm"
+            "line",
+            "head"
           ],
-          "default": "line",
+          "default": "sandworm",
           "enumDescriptions": [
             "Thin minimap line (default)",
             "Sandworm body: ring segments that widen toward the newest turn (experimental)",
