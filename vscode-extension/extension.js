@@ -10,6 +10,25 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 
+// Models Ollama currently holds in memory, from the local API (localhost only). Resolves [] on any error.
+function readOllamaPs() {
+  return new Promise((resolve) => {
+    const req = require("http").get({ host: "127.0.0.1", port: 11434, path: "/api/ps", timeout: 1500 }, (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => {
+        try {
+          resolve((JSON.parse(body).models || []).map((m) => ({
+            name: m.name, size_vram: m.size_vram || 0, expires_at: m.expires_at || null,
+          })));
+        } catch (_) { resolve([]); }
+      });
+    });
+    req.on("timeout", () => { req.destroy(); resolve([]); });
+    req.on("error", () => resolve([]));
+  });
+}
+
 // Local GPU memory via nvidia-smi (no network). Returns null when unavailable.
 function readVram() {
   try {
@@ -478,8 +497,13 @@ class MentatViewProvider {
       }
       return;
     }
-    if (ev.type === "stats" && ev.stats) {
-      ev = { ...ev, stats: { ...ev.stats, ext_version: this._extVersion(), vram: readVram() } };
+    if (ev.type === "stats" && ev.stats && !ev._augmented) {
+      const base = ev;
+      readOllamaPs().then((loaded) => {
+        this._onAgentEvent({ ...base, _augmented: true,
+          stats: { ...base.stats, ext_version: this._extVersion(), vram: readVram(), loaded } });
+      });
+      return;
     }
     if (ev.type === "approve_edit") {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});
@@ -734,6 +758,7 @@ class MentatViewProvider {
     transition: opacity 0.15s, transform 0.15s, background 0.15s;
   }
   .turn-dot:hover { opacity: 0.7; transform: scale(1.5); background-color: var(--vscode-foreground); background-clip: content-box; }
+  .turn-dot.range { padding: 1.5px 3px; border-radius: 3px; }
   .turn-dot.active:hover { opacity: 1; background-color: var(--m-spice); }
   .turn-dot.active { opacity: 1; transform: scale(1.4); background-color: var(--m-spice); }
   .welcome {
@@ -1136,25 +1161,42 @@ class MentatViewProvider {
   const log = document.getElementById("log");
   const turnRail = document.getElementById("turnRail");
   const turnDots = document.getElementById("turnDots");
+  // One dot per turn; past what fits in ~70% of the panel height, each dot stands for a range of turns.
   function syncTurnRail() {
     const turns = Array.from(log.querySelectorAll(".msg.user"));
-    turnRail.classList.toggle("on", turns.length >= 2);
-    if (turns.length < 2) { turnDots.innerHTML = ""; return; }
-    if (turnDots.childElementCount !== turns.length) {
+    const n = turns.length;
+    turnRail.classList.toggle("on", n >= 2);
+    if (n < 2) { turnDots.innerHTML = ""; turnDots.dataset.key = ""; return; }
+    const maxDots = Math.max(8, Math.floor((window.innerHeight * 0.7) / 9));
+    const per = Math.ceil(n / maxDots);
+    const key = n + ":" + per;
+    if (turnDots.dataset.key !== key) {
+      turnDots.dataset.key = key;
       turnDots.innerHTML = "";
-      turns.forEach((el, idx) => {
+      for (let a = 0; a < n; a += per) {
+        const b = Math.min(n, a + per) - 1;
         const d = document.createElement("button");
-        d.className = "turn-dot";
-        d.title = "Jump to turn " + (idx + 1);
-        d.onclick = () => el.scrollIntoView({ behavior: "smooth", block: "start" });
+        d.className = "turn-dot" + (per > 1 ? " range" : "");
+        d.title = per > 1 ? "Jump to turns " + (a + 1) + "–" + (b + 1) : "Jump to turn " + (a + 1);
+        d.onclick = () => {
+          const t = log.querySelectorAll(".msg.user")[a];
+          if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+        };
         turnDots.appendChild(d);
-      });
+      }
     }
     const mid = log.scrollTop + log.clientHeight * 0.35;
     let activeIdx = 0;
-    turns.forEach((el, i) => { if (el.offsetTop <= mid) activeIdx = i; });
-    Array.from(turnDots.children).forEach((d, i) => d.classList.toggle("active", i === activeIdx));
+    for (let i = 0; i < n; i++) { if (turns[i].offsetTop <= mid) activeIdx = i; else break; }
+    const activeDot = Math.floor(activeIdx / per);
+    Array.from(turnDots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
   }
+  let railRaf = 0;
+  function syncTurnRailSoon() {
+    if (railRaf) return;
+    railRaf = requestAnimationFrame(() => { railRaf = 0; syncTurnRail(); });
+  }
+  window.addEventListener("resize", syncTurnRailSoon);
   const input = document.getElementById("input");
   const composerCard = document.getElementById("composerCard");
   const askModeBtn = document.getElementById("askModeBtn");
@@ -1271,14 +1313,30 @@ class MentatViewProvider {
       + row("Turns · tools · edits", (s.turns || 0) + " · " + (s.tool_calls || 0) + " · " + (s.files_edited || 0));
     if (s.last_tok_s) html += (row("Speed", s.last_tok_s + " tok/s" + (s.last_prefill_s ? " · prefill " + s.last_prefill_s + "s" : "")));
     const v = s.vram;
-    if (v || (s.gpu && s.gpu !== "idle")) {
+    const loaded = Array.isArray(s.loaded) ? s.loaded : null;
+    if (v || loaded) {
       html += '<div class="up-sep"></div><div class="up-sec">GPU</div>';
       if (v) {
         const vp = Math.min(100, Math.round(100 * v.used_mb / v.total_mb));
-        html += row(String(v.name || "VRAM").replace(/^NVIDIA (GeForce )?/, ""), (v.used_mb / 1024).toFixed(1) + " / " + (v.total_mb / 1024).toFixed(1) + " GB · " + vp + "%")
-          + '<div class="up-bar"><div class="' + (vp >= 90 ? "fill crit" : vp >= 75 ? "fill warn" : "fill") + '" style="width:' + vp + '%"></div></div>';
+        html += row("VRAM in use (all apps)", (v.used_mb / 1024).toFixed(1) + " / " + (v.total_mb / 1024).toFixed(1) + " GB · " + vp + "%")
+          + '<div class="up-bar"><div class="' + (vp >= 90 ? "fill crit" : vp >= 75 ? "fill warn" : "fill") + '" style="width:' + vp + '%"></div></div>'
+          + (v.name ? '<div class="up-note">' + escHtml(String(v.name).replace(/^NVIDIA (GeForce )?/, "")) + "</div>" : "");
       }
-      html += row("Model in memory", s.gpu && s.gpu !== "idle" ? s.gpu : "not loaded");
+      if (loaded) {
+        const gb = (b) => (b / 1073741824).toFixed(1) + " GB";
+        const left = (iso) => {
+          const ms = Date.parse(iso) - Date.now();
+          if (!(ms > 0)) return "";
+          const m = Math.round(ms / 60000);
+          return m >= 1 ? " · unloads in " + m + "m" : " · unloads in <1m";
+        };
+        const mine = loaded.find((m) => m.name === s.model);
+        html += row(s.model, mine ? "loaded · " + gb(mine.size_vram) + left(mine.expires_at) : "unloaded (idle)");
+        if (!mine) html += '<div class="up-note">Loads into the GPU on your next message.</div>';
+        for (const m of loaded.filter((x) => x.name !== s.model)) {
+          html += row(m.name + " (other)", gb(m.size_vram) + left(m.expires_at));
+        }
+      }
     }
     if (h.turns) {
       html += '<div class="up-sep"></div><div class="up-sec">All time</div>'
@@ -1334,7 +1392,7 @@ class MentatViewProvider {
   jumpLatest.onclick = () => { autoScroll = true; log.scrollTo({ top: log.scrollHeight, behavior: "smooth" }); };
   log.addEventListener("scroll", () => {
     autoScroll = (log.scrollHeight - log.scrollTop - log.clientHeight) < 40;
-    syncTurnRail();
+    syncTurnRailSoon();
     syncJumpLatest();
   }, { passive: true });
   function scroll(force) { if (force || autoScroll) log.scrollTop = log.scrollHeight; syncJumpLatest(); }
