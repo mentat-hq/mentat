@@ -291,6 +291,8 @@ def cline_global_state(existing: dict, model: str, context: int | None = None,
         "welcomeViewCompleted": True,
         # Cline only skips usage reporting when this says "disabled".
         "telemetrySetting": "disabled",
+        # No catalogue of add-on (MCP) tools fetched from Cline's servers.
+        "mcpMarketplaceEnabled": False,
     })
     if context:  # context window Cline asks Ollama for; match the server setting
         cfg["ollamaApiOptionsCtxNum"] = str(context)
@@ -324,6 +326,39 @@ def configure_cline(r: Runner, model: str, context: int | None = None, safe_appr
     prov_path, state_path = d / "settings" / "providers.json", d / "globalState.json"
     r.write(prov_path, json.dumps(cline_providers(_load(prov_path), model, now), indent=2) + "\n")
     r.write(state_path, json.dumps(cline_global_state(_load(state_path), model, context, safe_approvals), indent=2) + "\n")
+
+
+def vscode_running(os_name: str) -> bool:
+    """True if VS Code (or its WSL server, where Cline runs) is open. Cline keeps its settings in
+    memory and saves them over the file later, so changes made while it runs are lost."""
+    if os_name == "windows":
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Code.exe"], capture_output=True, text=True).stdout
+        return "Code.exe" in out
+    for proc in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            cmd = proc.read_bytes().replace(b"\0", b" ").decode(errors="ignore")
+        except OSError:
+            continue
+        if ".vscode-server/" in cmd or "/share/code/code" in cmd or "/code/code " in cmd or "Visual Studio Code" in cmd:
+            return True
+    return False
+
+
+def cline_problems() -> list[str]:
+    """Cline settings that mentat turned off but are on again."""
+    g = _load(cline_dir() / "globalState.json")
+    if not g:
+        return []
+    found = []
+    if g.get("telemetrySetting") != "disabled":
+        found.append("Cline usage reporting (telemetry) is on")
+    actions = (g.get("autoApprovalSettings") or {}).get("actions") or {}
+    risky = [k for k, v in actions.items() if v and not SAFE_APPROVAL_ACTIONS.get(k)]
+    if risky or g.get("yoloModeToggled") or g.get("autoApproveAllToggled"):
+        found.append("Cline auto-approves without asking: " + (", ".join(risky) or "everything (YOLO mode)"))
+    if g.get("mcpMarketplaceEnabled") is not False:
+        found.append("Cline's MCP marketplace is on (fetched from Cline's servers)")
+    return found
 
 
 def cline_model() -> str | None:

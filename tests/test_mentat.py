@@ -484,3 +484,29 @@ def test_install_self(monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda n: "/x/" + n)  # already installed
     cli.install_self(r)
     assert calls == []
+
+
+def test_cline_marketplace_off():
+    cfg = vscode.cline_global_state({}, "m")
+    assert cfg["mcpMarketplaceEnabled"] is False and cfg["telemetrySetting"] == "disabled"
+
+
+def test_cline_problems(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLINE_DATA_DIR", str(tmp_path))
+    good = vscode.cline_global_state({}, "m")
+    (tmp_path / "globalState.json").write_text(json.dumps(good))
+    assert vscode.cline_problems() == []
+    bad = dict(good, telemetrySetting="enabled")
+    bad["autoApprovalSettings"] = dict(good["autoApprovalSettings"], actions={"readFiles": True, "executeAllCommands": True})
+    (tmp_path / "globalState.json").write_text(json.dumps(bad))
+    found = vscode.cline_problems()
+    assert any("telemetry" in f for f in found) and any("executeAllCommands" in f for f in found)
+
+
+def test_setup_waits_when_vscode_open(monkeypatch):
+    import argparse
+    monkeypatch.setattr(vscode, "vscode_running", lambda os_name: True)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
+    assert cli.wait_for_vscode_closed(Runner(), "linux", argparse.Namespace(yes=True)) is False
+    monkeypatch.setattr(vscode, "vscode_running", lambda os_name: False)
+    assert cli.wait_for_vscode_closed(Runner(), "linux", argparse.Namespace(yes=True)) is True

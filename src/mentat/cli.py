@@ -189,6 +189,7 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
         else:
             warn("VS Code not found. On WSL, install VS Code on Windows (or run setup from Windows), then "
                  "run setup again. Cline's settings are written anyway.")
+        wait_for_vscode_closed(r, m.os, args)
         vscode.configure_cline(r, tier.model, tier.context, safe_approvals=not args.keep_approvals)
         if not args.keep_approvals:
             ok("Cline asks before edits, commands, browser and MCP (reading project files is allowed)")
@@ -288,6 +289,19 @@ def cmd_setup(args: argparse.Namespace) -> int:
         return 1
 
 
+def wait_for_vscode_closed(r: Runner, os_name: str, args: argparse.Namespace) -> bool:
+    """Cline overwrites its settings file from memory, so write it only with VS Code closed."""
+    if r.dry_run or not vscode.vscode_running(os_name):
+        return True
+    interactive = sys.stdin.isatty() and not getattr(args, "yes", False)
+    for _ in range(5 if interactive else 0):
+        input("  VS Code is open. Close every VS Code window (so Cline's settings stick), then press Enter: ")
+        if not vscode.vscode_running(os_name):
+            return True
+    warn("VS Code is still open: Cline may overwrite these settings. Close it, then run: mentat doctor --fix")
+    return False
+
+
 # ---------- doctor ----------
 
 def cmd_doctor(args: argparse.Namespace) -> int:
@@ -341,6 +355,20 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     else:
         bad("Cline is not pointed at Ollama (run: mentat setup)")
         problems += 1
+
+    issues = vscode.cline_problems()
+    if issues and args.fix:
+        if wait_for_vscode_closed(Runner(), m.os, args) and model:
+            dropin_ctx = int(ctx) if dropin and "OLLAMA_CONTEXT_LENGTH" in dropin else None
+            vscode.configure_cline(Runner(), model, dropin_ctx, safe_approvals=True)
+            issues = vscode.cline_problems()
+            if not issues:
+                ok("Cline privacy and approval settings restored")
+    for issue in issues:
+        bad(f"{issue} (close VS Code, then run: mentat doctor --fix)")
+        problems += 1
+    if not issues and not args.fix:
+        ok("Cline telemetry off, asks before edits and commands")
 
     code = vscode.find_code()
     if code:
@@ -433,6 +461,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     d = sub.add_parser("doctor", help="check that everything works")
     d.add_argument("--speed", action="store_true", help="also load the model and measure speed")
+    d.add_argument("--fix", action="store_true", help="turn Cline's telemetry and risky auto-approvals back off")
     d.set_defaults(func=cmd_doctor)
 
     o = sub.add_parser("offline", help="block Ollama from the internet (on/off/status)")
