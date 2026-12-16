@@ -448,6 +448,7 @@ class Agent:
         self.stats = {
             "turns": 0, "tool_calls": 0, "last_tok_s": 0.0,
             "last_prefill_s": 0.0, "last_eval_tokens": 0, "total_eval_tokens": 0,
+            "tok_s_history": [],
         }
         self.messages: list[dict] = []
         self.checkpoints: list[tuple[int, int]] = []
@@ -612,6 +613,10 @@ class Agent:
                         self.stats["last_tok_s"] = tok_s
                         self.stats["last_eval_tokens"] = ev_cnt
                         self.stats["total_eval_tokens"] += ev_cnt
+                        hist_arr = self.stats["tok_s_history"]
+                        hist_arr.append(tok_s)
+                        if len(hist_arr) > 12:
+                            del hist_arr[:-12]
                         _record_historic(self.model, eval_tokens=ev_cnt, tok_s=tok_s)
                     if pf_ns > 0:
                         self.stats["last_prefill_s"] = round(pf_ns / 1e9, 2)
@@ -751,6 +756,7 @@ class Agent:
             "context": self.context,
             "context_pct": pct,
             "last_tok_s": self.stats["last_tok_s"],
+            "tok_s_history": list(self.stats["tok_s_history"]),
             "last_prefill_s": self.stats["last_prefill_s"],
             "last_eval_tokens": self.stats["last_eval_tokens"],
             "total_eval_tokens": self.stats["total_eval_tokens"],

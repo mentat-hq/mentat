@@ -598,4 +598,5 @@ def test_stats_for_nerds_json_repl(tmp_path):
     st = stats_evs[0]["stats"]
     assert st["model"] == "gpt-oss:20b"
     assert st["files_edited"] == 0
+    assert isinstance(st["tok_s_history"], list)
     assert "historic" in st

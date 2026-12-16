@@ -729,6 +729,15 @@ class MentatViewProvider {
   .stats-k { opacity: 0.65; white-space: nowrap; }
   .stats-v { font-family: var(--vscode-editor-font-family); word-break: break-word; }
   .stats-sec { grid-column: 1 / -1; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.55; margin-top: 4px; }
+  .stat-bar-wrap { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 3px; margin: 2px 0; }
+  .stat-bar-track { height: 5px; border-radius: 999px; background: rgba(127,127,127,0.18); overflow: hidden; }
+  .stat-bar-fill { height: 100%; border-radius: 999px; background: #4ec9b0; transition: width 0.25s; }
+  .stat-bar-fill.warn { background: #e8b85a; }
+  .stat-bar-fill.crit { background: #f48771; }
+  .spark-svg { width: 100%; height: 26px; display: block; margin-top: 2px; }
+  .mb-row { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+  .mb-head { display: flex; justify-content: space-between; font-size: 10.5px; gap: 6px; }
+  .mb-head span:last-child { opacity: 0.65; font-family: var(--vscode-editor-font-family); white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -1286,13 +1295,42 @@ class MentatViewProvider {
     } else if (ev.type === "stats" && ev.stats) {
       const s = ev.stats;
       const h = s.historic || {};
-      const ctxK = (s.prompt_tokens / 1000).toFixed(1) + "k / " + Math.round(s.context / 1000) + "k (" + s.context_pct + "%)";
+      const pct = Math.min(100, Math.max(0, Number(s.context_pct) || 0));
+      const barCls = pct >= 85 ? "stat-bar-fill crit" : pct >= 70 ? "stat-bar-fill warn" : "stat-bar-fill";
+      const ctxK = (s.prompt_tokens / 1000).toFixed(1) + "k / " + Math.round(s.context / 1000) + "k (" + pct + "%)";
       const row = (k, v) => '<span class="stats-k">' + escHtml(k) + '</span><span class="stats-v">' + escHtml(String(v)) + '</span>';
+      let sparkHtml = "";
+      const pts = Array.isArray(s.tok_s_history) ? s.tok_s_history.filter((x) => x > 0) : [];
+      if (pts.length >= 2) {
+        const mn = Math.min(...pts), mx = Math.max(...pts), span = Math.max(1, mx - mn);
+        const coords = pts.map((v, i) => {
+          const x = (i / (pts.length - 1)) * 100;
+          const y = 22 - ((v - mn) / span) * 18;
+          return x.toFixed(1) + "," + y.toFixed(1);
+        }).join(" ");
+        sparkHtml = '<div class="stat-bar-wrap"><svg class="spark-svg" viewBox="0 0 100 26" preserveAspectRatio="none">'
+          + '<polyline fill="none" stroke="#4ec9b0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="' + coords + '"/>'
+          + '</svg></div>';
+      }
+      let modelsHtml = "";
+      const mEntries = Object.entries(h.models || {}).sort((a, b) => (b[1].turns || 0) - (a[1].turns || 0)).slice(0, 5);
+      if (mEntries.length) {
+        const maxT = Math.max(1, ...mEntries.map(([, v]) => v.turns || 0));
+        modelsHtml = '<div class="stats-sec">Models Used</div>' + mEntries.map(([mName, mv]) => {
+          const w = Math.max(6, Math.round(100 * (mv.turns || 0) / maxT));
+          const pk = mv.peak_tok_s ? " · " + mv.peak_tok_s + " tok/s" : "";
+          return '<div class="mb-row"><div class="mb-head"><span>' + escHtml(mName) + '</span><span>'
+            + (mv.turns || 0) + ' turns' + escHtml(pk) + '</span></div>'
+            + '<div class="stat-bar-track"><div class="stat-bar-fill" style="width:' + w + '%"></div></div></div>';
+        }).join("");
+      }
       const html = [
         '<div class="stats-sec">Session</div>',
         row("Model", s.model + " (" + s.profile + " · " + s.mode + ")"),
         row("Speed", (s.last_tok_s ? s.last_tok_s + " tok/s" : "—") + (s.last_prefill_s ? " · prefill " + s.last_prefill_s + "s" : "")),
+        sparkHtml,
         row("Context", ctxK),
+        '<div class="stat-bar-wrap"><div class="stat-bar-track"><div class="' + barCls + '" style="width:' + pct + '%"></div></div></div>',
         row("Activity", s.turns + " turns · " + s.tool_calls + " tools · " + s.files_edited + " edits"),
         row("Output", s.total_eval_tokens + " tok"),
         row("GPU", s.gpu || "idle"),
@@ -1301,6 +1339,7 @@ class MentatViewProvider {
         row("Totals", (h.turns || 0) + " turns · " + (h.tool_calls || 0) + " tools"),
         row("Output", (h.total_eval_tokens || 0) + " tok"),
         row("Peak", h.peak_tok_s ? h.peak_tok_s + " tok/s" : "—"),
+        modelsHtml,
       ].join("");
       clearWelcome();
       const card = document.createElement("div");
