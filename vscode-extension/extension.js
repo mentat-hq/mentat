@@ -583,6 +583,7 @@ class MentatViewProvider {
             cfg.update("allowCommands", [...cur, prefix], vscode.ConfigurationTarget.Global);
             vscode.window.setStatusBarMessage(`$(check) Added "${prefix}" to mentat.allowCommands`, 4000);
           }
+          this._send({ type: "add_allow", prefix });
         }
       }
       this._send(reply);

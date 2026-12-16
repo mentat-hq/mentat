@@ -1242,6 +1242,10 @@ def json_repl(agent: Agent, inp=None) -> int:
             agent.set_plan(m == "ask")
             agent.ws.ui.auto_edit = (m == "auto")
             ui.emit({"type": "mode", "plan": agent.plan, "mode": m})
+        elif kind == "add_allow":
+            prefix = str(msg.get("prefix") or "").strip()
+            if prefix and prefix not in agent.ws.ui.allow:
+                agent.ws.ui.allow.append(prefix)
         elif kind == "set_profile":
             prof = str(msg.get("profile") or "coder").strip().lower()
             if agent.set_profile(prof):
