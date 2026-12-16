@@ -384,3 +384,17 @@ def test_cli_update_ext_only_dry_run(monkeypatch, capsys):
     assert cli.main(["update", "--ext-only", "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "mentat-agent.vsix" in out
+
+
+def test_sysops_mode_defaults_to_plan_and_readonly_allowlist(tmp_path: Path):
+    args = cli.build_parser().parse_args(["agent", "--dir", str(tmp_path), "--sysops"])
+    with mock.patch.object(cli.ollama, "running", return_value=True), \
+         mock.patch.object(cli.ollama, "read_dropin", return_value=""), \
+         mock.patch.object(cli.vscode, "cline_model", return_value="qwen3.5:9b"), \
+         mock.patch.object(cli.agent, "repl", return_value=0) as fake_repl:
+        assert cli.cmd_agent(args) == 0
+        passed = fake_repl.call_args.args[0]
+        assert passed.plan is True
+        assert passed.sysops is True
+        assert "SYSOPS MODE" in passed.messages[0]["content"]
+        assert "systemctl status" in passed.ui.allow

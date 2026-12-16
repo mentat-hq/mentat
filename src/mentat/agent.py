@@ -42,6 +42,11 @@ PLAN_MODE = """
 PLAN MODE: you can only read and search. Investigate, then reply with a numbered plan of the changes
 you would make (files, what changes, how to test). Don't try to edit anything."""
 
+SYSOPS_MODE = """
+SYSOPS MODE: you are assisting with Linux server administration and diagnostics. Prefer read-only
+inspection commands first (systemctl status, journalctl, df, free, ss, nginx -t). Explain risks before
+proposing any service restart, firewall change, or config edit."""
+
 
 def _tool(name: str, description: str, **params: str) -> dict:
     required = [k for k in params if not k.endswith("_")]
@@ -282,9 +287,10 @@ def project_context(root: Path) -> str:
 
 
 class Agent:
-    def __init__(self, root: Path, model: str, ui: TerminalUI, context: int = 32768, plan: bool = False):
+    def __init__(self, root: Path, model: str, ui: TerminalUI, context: int = 32768,
+                 plan: bool = False, sysops: bool = False):
         self.ws = Workspace(root.resolve(), ui)
-        self.model, self.ui, self.context, self.plan = model, ui, context, plan
+        self.model, self.ui, self.context, self.plan, self.sysops = model, ui, context, plan, sysops
         self.messages: list[dict] = []
         self.reset()
 
@@ -293,7 +299,8 @@ class Agent:
         self._system()
 
     def _system(self) -> None:
-        self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=PLAN_MODE if self.plan else "",
+        mode = (PLAN_MODE if self.plan else "") + (SYSOPS_MODE if self.sysops else "")
+        self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode,
                                                     context=project_context(self.ws.root))
 
     def set_plan(self, plan: bool) -> None:
@@ -552,8 +559,16 @@ def default_allow() -> list[str]:
             "git status", "git diff", "git log"]
 
 
-def split_allow(text: str | None) -> list[str]:
-    return default_allow() if text is None else [a.strip() for a in text.split(",") if a.strip()]
+def sysops_allow() -> list[str]:
+    """Read-only Linux diagnostic commands safe to run without prompting in --sysops mode."""
+    return ["systemctl status", "journalctl -n", "df -h", "free -h", "ss -tulpn",
+            "nginx -t", "docker ps", "uname -a", "uptime", "ip addr", "lsblk"]
 
 
-__all__ = ["Agent", "JsonUI", "TerminalUI", "Workspace", "json_repl", "local_only", "repl", "split_allow", "shlex"]
+def split_allow(text: str | None, sysops: bool = False) -> list[str]:
+    if text is None:
+        return sysops_allow() if sysops else default_allow()
+    return [a.strip() for a in text.split(",") if a.strip()]
+
+
+__all__ = ["Agent", "JsonUI", "TerminalUI", "Workspace", "json_repl", "local_only", "repl", "split_allow", "sysops_allow", "shlex"]
