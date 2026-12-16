@@ -46,9 +46,9 @@ DOCKER_MIRRORS = {t.model: t.docker for t in TIERS.values() if t.docker}
 
 # Models that can also read images (screenshots, diagrams) and call tools, per tier.
 VISION: dict[str, tuple[str, float]] = {
-    "small": ("qwen3-vl:4b", 3.3),
-    "medium": ("qwen3-vl:8b", 6.2),
-    "large": ("qwen3-vl:30b", 20),
+    "small": ("qwen3.5:9b", 6.6),
+    "medium": ("gemma4:12b", 9.6),
+    "large": ("gemma4:12b", 9.6),
 }
 
 

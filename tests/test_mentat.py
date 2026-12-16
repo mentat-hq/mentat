@@ -285,8 +285,8 @@ def test_privacy_hides_copilot():
 
 
 def test_vision_tiers():
-    assert models.get_tier("medium", 16, vision=True).model == "qwen3-vl:8b"
-    assert models.get_tier("auto", 8, vision=True).model == "qwen3-vl:4b"
+    assert models.get_tier("medium", 16, vision=True).model == "gemma4:12b"
+    assert models.get_tier("auto", 8, vision=True).model == "qwen3.5:9b"
     assert models.get_tier("large", 8, vision=True).context == models.TIERS["large"].context
 
 
