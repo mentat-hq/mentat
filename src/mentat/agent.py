@@ -987,7 +987,7 @@ class Agent:
         nudges = 0
         for _ in range(MAX_TURNS):
             if self.last_prompt_tokens >= int(self.context * 0.85) and len(self.messages) > 6:
-                self.ui.info("Context >= 85% — auto-compacting conversation...")
+                self.ui.info("Compacting...")
                 self.compact()
             self.trim()
             reply = self.chat()
