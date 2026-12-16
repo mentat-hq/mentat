@@ -1,0 +1,217 @@
+"""Tests for mentat.agent (local-only coding agent)."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from unittest import mock
+
+import pytest
+
+from mentat import agent, cli
+
+
+class FakeUI(agent.TerminalUI):
+    def __init__(self, approve_edits: bool = True, approve_commands: bool = True,
+                 answer: str = "yes", allow: list[str] | None = None):
+        super().__init__(allow=allow, auto_edit=False, color=False)
+        self._approve_edits = approve_edits
+        self._approve_commands = approve_commands
+        self._answer = answer
+        self.diffs: list[tuple[str, str]] = []
+        self.messages: list[str] = []
+
+    def say(self, text: str) -> None:
+        self.messages.append(text)
+
+    def think(self, text: str) -> None:
+        pass
+
+    def info(self, text: str) -> None:
+        self.messages.append(text)
+
+    def approve_edit(self, path: str, diff: str) -> bool:
+        self.diffs.append((path, diff))
+        return self._approve_edits
+
+    def approve_command(self, command: str) -> bool:
+        return self._approve_commands
+
+    def ask(self, question: str) -> str:
+        return self._answer
+
+
+# ---------- localhost guard ----------
+
+@pytest.mark.parametrize("url", [
+    "http://127.0.0.1:11434/api/chat",
+    "http://localhost:11434/api/chat",
+    "http://[::1]:11434/api/chat",
+])
+def test_local_only_allows_loopback(url: str):
+    assert agent.local_only(url) == url
+
+
+@pytest.mark.parametrize("url", [
+    "https://api.cline.bot/v1/models",
+    "https://ollama.com/library",
+    "http://192.168.1.50:11434/api/chat",
+    "http://example.com/",
+    "not-a-url",
+])
+def test_local_only_refuses_non_localhost(url: str):
+    with pytest.raises(PermissionError):
+        agent.local_only(url)
+
+
+def test_agent_source_has_no_non_localhost_urls():
+    src = Path(agent.__file__).read_text()
+    urls = re.findall(r"https?://[^\s'\"`)]+", src)
+    for url in urls:
+        agent.local_only(url)
+
+
+# ---------- path confinement ----------
+
+def test_path_confinement(tmp_path: Path):
+    ws = agent.Workspace(tmp_path.resolve(), FakeUI())
+    assert ws.path("sub/a.py") == (tmp_path / "sub" / "a.py").resolve()
+    with pytest.raises(PermissionError):
+        ws.path("../outside.txt")
+    with pytest.raises(PermissionError):
+        ws.path("/etc/passwd")
+
+
+# ---------- replace_in_file, rejection, undo ----------
+
+def test_replace_in_file_requires_exact_single_match(tmp_path: Path):
+    f = tmp_path / "app.py"
+    f.write_text("x = 1\nx = 1\n")
+    ws = agent.Workspace(tmp_path.resolve(), FakeUI(approve_edits=True))
+
+    res0 = ws.replace_in_file("app.py", "missing", "y = 2")
+    assert "0 times" in res0
+
+    res2 = ws.replace_in_file("app.py", "x = 1", "x = 2")
+    assert "2 times" in res2
+
+    f.write_text("a = 1\nb = 2\n")
+    res1 = ws.replace_in_file("app.py", "b = 2", "b = 3")
+    assert res1 == "updated app.py"
+    assert f.read_text() == "a = 1\nb = 3\n"
+
+
+def test_rejected_edit_leaves_file_unchanged(tmp_path: Path):
+    f = tmp_path / "app.py"
+    f.write_text("value = 1\n")
+    ui = FakeUI(approve_edits=False)
+    ws = agent.Workspace(tmp_path.resolve(), ui)
+
+    res = ws.replace_in_file("app.py", "value = 1", "value = 2")
+    assert "rejected" in res
+    assert f.read_text() == "value = 1\n"
+    assert len(ui.diffs) == 1
+    assert ws.undo_last() is None
+
+
+def test_undo_reverts_edit_and_creation(tmp_path: Path):
+    f = tmp_path / "a.py"
+    f.write_text("old\n")
+    ws = agent.Workspace(tmp_path.resolve(), FakeUI(approve_edits=True))
+
+    ws.replace_in_file("a.py", "old", "new")
+    ws.write_file("b.py", "created\n")
+    assert (tmp_path / "b.py").exists()
+
+    assert ws.undo_last() == "b.py"
+    assert not (tmp_path / "b.py").exists()
+
+    assert ws.undo_last() == "a.py"
+    assert f.read_text() == "old\n"
+
+
+# ---------- plan mode ----------
+
+def test_plan_mode_hides_and_blocks_write_tools(tmp_path: Path):
+    f = tmp_path / "a.py"
+    f.write_text("x = 1\n")
+    a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI(), plan=True)
+
+    tool_names = {t["function"]["name"] for t in a.tools()}
+    assert {"list_files", "read_file", "search", "ask_user"} <= tool_names
+    assert not ({"replace_in_file", "write_file", "run_command"} & tool_names)
+
+    res = a.call("replace_in_file", {"path": "a.py", "old": "x = 1", "new": "x = 2"})
+    assert "no tool named replace_in_file" in res
+    assert f.read_text() == "x = 1\n"
+
+    a.set_plan(False)
+    assert "replace_in_file" in {t["function"]["name"] for t in a.tools()}
+
+
+# ---------- command allowlist ----------
+
+def test_command_allowlist_blocks_chained_commands(monkeypatch):
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    ui = agent.TerminalUI(allow=["pytest"], color=False)
+    assert ui.approve_command("pytest -q") is True
+    assert ui.approve_command("pytest && rm -rf /") is False
+    assert ui.approve_command("rm -rf /") is False
+
+
+# ---------- context trimming ----------
+
+def test_trim_blanks_oldest_tool_outputs(tmp_path: Path):
+    a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI(), context=400)
+    for i in range(8):
+        a.messages.append({"role": "tool", "tool_name": "read_file", "content": f"chunk-{i}-" + ("x" * 500)})
+    a.trim()
+    assert a.messages[1]["content"] == "(old output removed to save space)"
+    # Recent tail is preserved
+    assert a.messages[-1]["content"].startswith("chunk-7-")
+
+
+# ---------- fake-chat agent loop ----------
+
+def test_fake_chat_loop_reads_edits_and_finishes(tmp_path: Path):
+    f = tmp_path / "calc.py"
+    f.write_text("def add(a, b):\n    return a - b\n")
+    ui = FakeUI(approve_edits=True)
+    a = agent.Agent(tmp_path, "gpt-oss:20b", ui)
+
+    replies = iter([
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "read_file", "arguments": {"path": "calc.py"}}},
+        ]},
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "replace_in_file",
+                          "arguments": {"path": "calc.py", "old": "return a - b", "new": "return a + b"}}},
+        ]},
+        {"role": "assistant", "content": "Fixed add() in calc.py."},
+    ])
+    a.chat = lambda: next(replies)  # type: ignore[method-assign]
+
+    out = a.run("Fix the bug in calc.py")
+    assert "Fixed add()" in out
+    assert f.read_text() == "def add(a, b):\n    return a + b\n"
+
+
+# ---------- CLI wiring ----------
+
+def test_cli_agent_parser_and_defaults(tmp_path: Path):
+    args = cli.build_parser().parse_args(["agent", "--dir", str(tmp_path), "--plan", "--once", "inspect"])
+    assert args.command == "agent"
+    assert args.plan is True
+    assert args.once is True
+    assert args.task == "inspect"
+
+    with mock.patch.object(cli.ollama, "running", return_value=True), \
+         mock.patch.object(cli.ollama, "read_dropin", return_value='Environment="OLLAMA_CONTEXT_LENGTH=32768"\n'), \
+         mock.patch.object(cli.vscode, "cline_model", return_value="gpt-oss:20b"), \
+         mock.patch.object(cli.agent, "repl", return_value=0) as fake_repl:
+        rc = cli.cmd_agent(args)
+        assert rc == 0
+        passed_agent = fake_repl.call_args.args[0]
+        assert passed_agent.model == "gpt-oss:20b"
+        assert passed_agent.context == 32768
+        assert passed_agent.plan is True

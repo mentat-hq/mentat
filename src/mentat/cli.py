@@ -6,8 +6,9 @@ import argparse
 import subprocess
 import sys
 from dataclasses import replace
+from pathlib import Path
 
-from . import __version__, demo, dockerhub, offline, ollama, vscode, windows
+from . import __version__, agent, demo, dockerhub, offline, ollama, vscode, windows
 from .models import DOCKER_MIRRORS, HF_MIRRORS, ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 
@@ -383,6 +384,33 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 0 if problems == 0 else 1
 
 
+# ---------- agent ----------
+
+def _dropin_context() -> int:
+    dropin = ollama.read_dropin() or ""
+    if "OLLAMA_CONTEXT_LENGTH=" in dropin:
+        try:
+            return int(dropin.split("OLLAMA_CONTEXT_LENGTH=")[1].split('"')[0])
+        except ValueError:
+            pass
+    return 32768
+
+
+def cmd_agent(args: argparse.Namespace) -> int:
+    if not ollama.running():
+        bad("Ollama isn't running (try: sudo systemctl restart ollama)")
+        return 1
+    model = args.model or vscode.cline_model() or pick_tier(detect().vram_gb).model
+    ctx = args.context or _dropin_context()
+    root = Path(args.dir).expanduser().resolve()
+    if not root.is_dir():
+        bad(f"not a folder: {root}")
+        return 1
+    ui = agent.TerminalUI(allow=agent.split_allow(args.allow), auto_edit=args.auto_edit)
+    a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=args.plan)
+    return agent.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()))
+
+
 # ---------- offline / uninstall ----------
 
 def cmd_offline(args: argparse.Namespace) -> int:
@@ -463,6 +491,17 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--speed", action="store_true", help="also load the model and measure speed")
     d.add_argument("--fix", action="store_true", help="turn Cline's telemetry and risky auto-approvals back off")
     d.set_defaults(func=cmd_doctor)
+
+    ag = sub.add_parser("agent", help="local-only coding agent (talks only to Ollama on 127.0.0.1)")
+    ag.add_argument("task", nargs="?", help="optional first task to run")
+    ag.add_argument("--dir", "-C", default=".", help="project folder (default: current directory)")
+    ag.add_argument("--model", "-m", help="Ollama model name (default: Cline's model or tier default)")
+    ag.add_argument("--context", type=int, help="context window in tokens (default: Ollama drop-in or 32768)")
+    ag.add_argument("--plan", action="store_true", help="start in PLAN mode (read-only)")
+    ag.add_argument("--allow", help="comma-separated command prefixes allowed without asking (empty to ask for all)")
+    ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")
+    ag.add_argument("--once", action="store_true", help="exit after finishing the first task")
+    ag.set_defaults(func=cmd_agent)
 
     o = sub.add_parser("offline", help="block Ollama from the internet (on/off/status)")
     o.add_argument("state", choices=["on", "off", "status"])

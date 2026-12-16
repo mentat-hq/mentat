@@ -1,0 +1,423 @@
+"""A coding agent that runs entirely on this machine.
+
+It talks to one server only, Ollama on 127.0.0.1, and to nothing on the internet. The model asks for
+tools (list, read, search, edit, write, run a command); the agent runs them inside the project folder,
+asking you before any edit or command, and sends the results back until the task is done.
+"""
+
+from __future__ import annotations
+
+import difflib
+import fnmatch
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import ollama
+
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
+             "dist", "build", ".next", ".cache", ".tox", ".idea", ".vscode"}
+MAX_TOOL_OUTPUT = 8000  # characters of a tool result sent to the model
+MAX_TURNS = 40
+
+SYSTEM = """You are a coding agent working in the project folder {root}.
+Use the tools to look at the code, change it and run commands (tests, linters, builds).
+Work in small steps: read the relevant files before changing them, change only what the task needs,
+then run the tests or the program to check your work. Prefer replace_in_file for edits; use
+write_file only for new files or complete rewrites. Paths are relative to the project folder.
+When the task is done, reply with a short summary and no tool call. If you need a decision from the
+person, use ask_user.{mode}
+{context}"""
+
+PLAN_MODE = """
+PLAN MODE: you can only read and search. Investigate, then reply with a numbered plan of the changes
+you would make (files, what changes, how to test). Don't try to edit anything."""
+
+
+def _tool(name: str, description: str, **params: str) -> dict:
+    required = [k for k in params if not k.endswith("_")]
+    props = {k.rstrip("_"): {"type": "integer" if v.startswith("int:") else "string",
+                             "description": v.removeprefix("int:")} for k, v in params.items()}
+    return {"type": "function", "function": {"name": name, "description": description,
+                                             "parameters": {"type": "object", "properties": props,
+                                                            "required": [k.rstrip("_") for k in required]}}}
+
+
+READ_TOOLS = [
+    _tool("list_files", "List files and folders (recursively, skipping .git, node_modules, venvs).",
+          path_="folder to list, default the project folder"),
+    _tool("read_file", "Read a text file. Lines are numbered. Use start/end for big files.",
+          path="file path", start_="int:first line (1-based)", end_="int:last line"),
+    _tool("search", "Search file contents with a regular expression. Returns file:line: text.",
+          pattern="regular expression", path_="folder or file to search, default the project folder",
+          glob_="only files matching this, e.g. *.py"),
+]
+WRITE_TOOLS = [
+    _tool("replace_in_file", "Replace an exact piece of text in a file. old must appear exactly once; "
+          "include enough surrounding lines to make it unique.",
+          path="file path", old="exact text to replace", new="replacement text"),
+    _tool("write_file", "Create a file, or replace all of its content.", path="file path", content="full file content"),
+    _tool("run_command", "Run a shell command in the project folder and return its output (stdout and "
+          "stderr). Use for tests, linters, builds, git status. Not for long-running servers.",
+          command="the command", timeout_="int:seconds before it is stopped, default 120"),
+]
+ASK_TOOL = _tool("ask_user", "Ask the person a question and wait for the answer.", question="the question")
+
+
+def local_only(url: str) -> str:
+    """Every request the agent makes goes through here: refuse anything that isn't this machine."""
+    host = urllib.parse.urlparse(url).hostname or ""
+    if host not in LOCAL_HOSTS:
+        raise PermissionError(f"refusing to connect to {host!r}: mentat agent only talks to this machine")
+    return url
+
+
+# ---------- the person's side: approvals and output ----------
+
+class TerminalUI:
+    """Approvals and output in a terminal. A VS Code panel can provide the same methods."""
+
+    def __init__(self, allow: list[str] | None = None, auto_edit: bool = False, color: bool | None = None):
+        self.allow = allow or []
+        self.auto_edit = auto_edit
+        self.color = sys.stdout.isatty() if color is None else color
+
+    def _c(self, code: str, text: str) -> str:
+        return f"\033[{code}m{text}\033[0m" if self.color else text
+
+    def say(self, text: str) -> None:
+        print(text, end="", flush=True)
+
+    def think(self, text: str) -> None:
+        print(self._c("2", text), end="", flush=True)
+
+    def info(self, text: str) -> None:
+        print(self._c("36", text), flush=True)
+
+    def _yes(self, question: str) -> bool:
+        if not sys.stdin.isatty():
+            self.info("  (not a terminal: refused; use --allow or --auto-edit)")
+            return False
+        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+
+    def approve_edit(self, path: str, diff: str) -> bool:
+        for line in diff.splitlines():
+            code = "32" if line.startswith("+") and not line.startswith("+++") else \
+                   "31" if line.startswith("-") and not line.startswith("---") else "0"
+            print(self._c(code, line))
+        return self.auto_edit or self._yes(f"Apply this change to {path}?")
+
+    def approve_command(self, command: str) -> bool:
+        print(self._c("33", f"$ {command}"))
+        chained = any(tok in command for tok in ("&&", "||", ";", "|", "`", "$(", ">", "<", "\n"))
+        if not chained and any(command == a or command.startswith(a + " ") for a in self.allow):
+            return True
+        return self._yes("Run this command?")
+
+    def ask(self, question: str) -> str:
+        print(self._c("35", f"? {question}"))
+        return input("> ") if sys.stdin.isatty() else "(no answer: not a terminal)"
+
+
+# ---------- tools ----------
+
+@dataclass
+class Workspace:
+    root: Path
+    ui: TerminalUI
+    undo: list[tuple[Path, str | None]] = field(default_factory=list)
+
+    def path(self, rel: str) -> Path:
+        p = (self.root / (rel or ".")).resolve()
+        if p != self.root and self.root not in p.parents:
+            raise PermissionError(f"{rel} is outside the project folder")
+        return p
+
+    def rel(self, p: Path) -> str:
+        return str(p.relative_to(self.root)) or "."
+
+    def walk(self, start: Path):
+        for dirpath, dirs, files in os.walk(start):
+            dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith(".") or d == ".github")
+            for f in sorted(files):
+                yield Path(dirpath) / f
+
+    def list_files(self, path: str = ".") -> str:
+        start = self.path(path)
+        if start.is_file():
+            return self.rel(start)
+        out = [self.rel(p) for p in self.walk(start)]
+        if len(out) > 400:
+            out = out[:400] + [f"... and {len(out) - 400} more files (list a subfolder)"]
+        return "\n".join(out) or "(no files)"
+
+    def read_file(self, path: str, start: int | None = None, end: int | None = None) -> str:
+        lines = self.path(path).read_text(errors="replace").splitlines()
+        s = max(1, int(start or 1))
+        e = min(len(lines), int(end or len(lines)))
+        return "\n".join(f"{i:5} {lines[i - 1]}" for i in range(s, e + 1)) or "(empty file)"
+
+    def search(self, pattern: str, path: str = ".", glob: str | None = None) -> str:
+        start = self.path(path)
+        rg = shutil.which("rg")
+        if rg:
+            cmd = [rg, "-n", "--no-heading", "--max-count", "50", "-e", pattern, str(start)]
+            if glob:
+                cmd[1:1] = ["-g", glob]
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=60).stdout
+            return out.replace(str(self.root) + os.sep, "")[:MAX_TOOL_OUTPUT] or "(no matches)"
+        rx, hits = re.compile(pattern), []
+        files = [start] if start.is_file() else self.walk(start)
+        for f in files:
+            if glob and not fnmatch.fnmatch(f.name, glob):
+                continue
+            try:
+                for n, line in enumerate(f.read_text(errors="ignore").splitlines(), 1):
+                    if rx.search(line):
+                        hits.append(f"{self.rel(f)}:{n}: {line.strip()[:200]}")
+            except OSError:
+                continue
+            if len(hits) >= 200:
+                break
+        return "\n".join(hits) or "(no matches)"
+
+    def _write(self, p: Path, new: str) -> str:
+        old = p.read_text() if p.exists() else None
+        diff = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
+                                            f"a/{self.rel(p)}", f"b/{self.rel(p)}"))
+        if not self.ui.approve_edit(self.rel(p), diff or "(no change)"):
+            return "The person rejected this change. Ask what they want instead, or try another approach."
+        p.parent.mkdir(parents=True, exist_ok=True)
+        self.undo.append((p, old))
+        p.write_text(new)
+        return f"{'updated' if old is not None else 'created'} {self.rel(p)}"
+
+    def replace_in_file(self, path: str, old: str, new: str) -> str:
+        p = self.path(path)
+        text = p.read_text()
+        n = text.count(old)
+        if n != 1:
+            return f"error: the old text appears {n} times in {path}; it must appear exactly once. " \
+                   "Read the file and copy the text exactly, with more surrounding lines."
+        return self._write(p, text.replace(old, new, 1))
+
+    def write_file(self, path: str, content: str) -> str:
+        return self._write(self.path(path), content)
+
+    def run_command(self, command: str, timeout: int | None = None) -> str:
+        if not self.ui.approve_command(command):
+            return "The person declined to run this command."
+        try:
+            p = subprocess.run(command, shell=True, cwd=self.root, capture_output=True, text=True,
+                               timeout=int(timeout or 120), stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            return f"error: stopped after {timeout or 120} seconds"
+        out = (p.stdout + p.stderr).strip()
+        if len(out) > MAX_TOOL_OUTPUT:  # keep the end: that's where test failures and errors are
+            out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
+        return f"exit code {p.returncode}\n{out}"
+
+    def ask_user(self, question: str) -> str:
+        return self.ui.ask(question)
+
+    def undo_last(self) -> str | None:
+        if not self.undo:
+            return None
+        p, old = self.undo.pop()
+        if old is None:
+            p.unlink(missing_ok=True)
+        else:
+            p.write_text(old)
+        return self.rel(p)
+
+
+# ---------- the agent loop ----------
+
+def project_context(root: Path) -> str:
+    """What the model sees about the project up front: its own notes and the top of the file tree."""
+    parts = []
+    for name in ("AGENTS.md", "CLAUDE.md", ".clinerules", "README.md"):
+        f = root / name
+        if f.is_file():
+            parts.append(f"\n{name}:\n{f.read_text(errors='replace')[:3000]}")
+            break
+    top = sorted(p.name + ("/" if p.is_dir() else "") for p in root.iterdir()
+                 if p.name not in SKIP_DIRS and not p.name.startswith("."))[:60]
+    parts.append("\nTop of the project folder: " + ", ".join(top))
+    return "\n".join(parts)
+
+
+class Agent:
+    def __init__(self, root: Path, model: str, ui: TerminalUI, context: int = 32768, plan: bool = False):
+        self.ws = Workspace(root.resolve(), ui)
+        self.model, self.ui, self.context, self.plan = model, ui, context, plan
+        self.messages: list[dict] = []
+        self.reset()
+
+    def reset(self) -> None:
+        self.messages = [{"role": "system", "content": ""}]
+        self._system()
+
+    def _system(self) -> None:
+        self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=PLAN_MODE if self.plan else "",
+                                                    context=project_context(self.ws.root))
+
+    def set_plan(self, plan: bool) -> None:
+        self.plan = plan
+        self._system()
+
+    def tools(self) -> list[dict]:
+        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS) + [ASK_TOOL]
+
+    def trim(self) -> None:
+        """Keep the conversation inside the context window: blank out the oldest tool results first."""
+        budget = int(self.context * 0.75) * 3  # ~3 characters per token, conservatively
+        size = sum(len(json.dumps(m)) for m in self.messages)
+        for m in self.messages[1:-6]:
+            if size <= budget:
+                break
+            if m.get("role") == "tool" and len(m["content"]) > 200:
+                size -= len(m["content"]) - 40
+                m["content"] = "(old output removed to save space)"
+
+    def chat(self) -> dict:
+        """One streamed reply from the model: text shown as it arrives, tool calls collected."""
+        body = json.dumps({"model": self.model, "messages": self.messages, "tools": self.tools(),
+                           "stream": True, "options": {"num_ctx": self.context}}).encode()
+        req = urllib.request.Request(local_only(ollama.API + "/api/chat"), data=body,
+                                     headers={"Content-Type": "application/json"})
+        content, thinking, calls, thought = "", "", [], False
+        with urllib.request.urlopen(req, timeout=900) as resp:
+            for line in resp:
+                if not line.strip():
+                    continue
+                chunk = json.loads(line)
+                if chunk.get("error"):
+                    raise RuntimeError(chunk["error"])
+                msg = chunk.get("message") or {}
+                if msg.get("thinking"):
+                    thinking += msg["thinking"]
+                    self.ui.think(msg["thinking"])
+                    thought = True
+                if msg.get("content"):
+                    if thought:
+                        self.ui.say("\n")
+                        thought = False
+                    content += msg["content"]
+                    self.ui.say(msg["content"])
+                calls += msg.get("tool_calls") or []
+        if content or thinking:
+            self.ui.say("\n")
+        reply = {"role": "assistant", "content": content}
+        if thinking:
+            reply["thinking"] = thinking
+        if calls:
+            reply["tool_calls"] = calls
+        return reply
+
+    def call(self, name: str, args: dict) -> str:
+        allowed = {t["function"]["name"] for t in self.tools()}
+        if name not in allowed:
+            return f"error: no tool named {name}. Tools: {', '.join(sorted(allowed))}"
+        try:
+            return str(getattr(self.ws, name)(**args))
+        except TypeError as e:
+            return f"error: wrong arguments for {name}: {e}"
+        except (OSError, ValueError, PermissionError, re.error, UnicodeDecodeError) as e:
+            return f"error: {e}"
+
+    def run(self, task: str) -> str:
+        self.messages.append({"role": "user", "content": task})
+        for _ in range(MAX_TURNS):
+            self.trim()
+            reply = self.chat()
+            self.messages.append(reply)
+            if not reply.get("tool_calls"):
+                return reply["content"]
+            for c in reply["tool_calls"]:
+                fn = c.get("function") or {}
+                name, args = fn.get("name", ""), fn.get("arguments") or {}
+                if isinstance(args, str):
+                    try:
+                        args = json.loads(args)
+                    except json.JSONDecodeError:
+                        args = {}
+                shown = ", ".join(f"{k}={str(v)[:60]!r}" for k, v in args.items()
+                                  if k not in ("content", "old", "new"))
+                self.ui.info(f"→ {name}({shown})")
+                result = self.call(name, args if isinstance(args, dict) else {})
+                if len(result) > MAX_TOOL_OUTPUT:
+                    result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
+                self.messages.append({"role": "tool", "tool_name": name, "content": result})
+        return f"Stopped after {MAX_TURNS} steps. Say 'continue' to keep going."
+
+
+HELP = """Commands: /plan (read-only planning)  /act (allow edits and commands)  /undo (revert last edit)
+          /clear (new conversation)  /quit"""
+
+
+def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int:
+    ui = agent.ui
+    ui.info(f"mentat agent · {agent.model} · {agent.ws.root} · {'PLAN' if agent.plan else 'ACT'} mode · "
+            "local only (127.0.0.1)")
+    ui.info(HELP)
+    task = first_task
+    while True:
+        if task is None:
+            if once or not sys.stdin.isatty():
+                return 0
+            try:
+                task = input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return 0
+        if not task:
+            task = None
+            continue
+        cmd = task.lower()
+        if cmd in ("/quit", "/exit", "/q"):
+            return 0
+        if cmd in ("/plan", "/act"):
+            agent.set_plan(cmd == "/plan")
+            ui.info(f"{'PLAN: read-only' if agent.plan else 'ACT: edits and commands allowed (with approval)'}")
+        elif cmd == "/undo":
+            undone = agent.ws.undo_last()
+            ui.info(f"reverted {undone}" if undone else "nothing to undo")
+        elif cmd == "/clear":
+            agent.reset()
+            ui.info("new conversation")
+        elif cmd.startswith("/"):
+            ui.info(HELP)
+        else:
+            try:
+                agent.run(task)
+            except KeyboardInterrupt:
+                ui.info("\n(stopped)")
+            except (OSError, RuntimeError) as e:
+                ui.info(f"error talking to Ollama: {e}. Is it running? (mentat doctor)")
+        if once:
+            return 0
+        task = None
+
+
+def default_allow() -> list[str]:
+    """Commands that only check things; they run without asking. Override with --allow."""
+    return ["pytest", "python -m pytest", "python3 -m pytest", "python -m unittest", "python3 -m unittest",
+            "npm test", "npm run test", "npm run lint", "npx tsc --noEmit", "node --test", "ruff check",
+            "git status", "git diff", "git log"]
+
+
+def split_allow(text: str | None) -> list[str]:
+    return default_allow() if text is None else [a.strip() for a in text.split(",") if a.strip()]
+
+
+__all__ = ["Agent", "TerminalUI", "Workspace", "local_only", "repl", "split_allow", "shlex"]
