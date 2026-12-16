@@ -603,8 +603,16 @@ class MentatViewProvider {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
 
-  function renderMarkdown(md) {
-    const parts = md.split(/(\`\`\`[\\s\\S]*?\`\`\`)/g);
+  function renderMarkdown(md, streaming) {
+    let text = md;
+    if (streaming) {
+      // Auto-close an in-progress fenced code block so it renders styled immediately
+      const fences = (text.match(/\`\`\`/g) || []).length;
+      if (fences % 2 === 1) text += "\\n\`\`\`";
+      // Hold back an incomplete trailing pipe-table line until its newline arrives
+      text = text.replace(/\\n\\|[^\\n]*$/, "");
+    }
+    const parts = text.split(/(\`\`\`[\\s\\S]*?\`\`\`)/g);
     return parts.map((part) => {
       if (part.startsWith("\`\`\`") && part.endsWith("\`\`\`")) {
         const inner = part.slice(3, -3);
@@ -820,7 +828,7 @@ class MentatViewProvider {
     } else if (ev.type === "say") {
       ensureAssistant();
       curRaw += ev.text;
-      curBody.innerHTML = renderMarkdown(curRaw);
+      curBody.innerHTML = renderMarkdown(curRaw, true);
       scroll();
     } else if (ev.type === "info") {
       if (busy) {
@@ -838,6 +846,7 @@ class MentatViewProvider {
       resetAssistant();
       addMsg("error", ev.text);
     } else if (ev.type === "done") {
+      if (curBody && curRaw) curBody.innerHTML = renderMarkdown(curRaw, false);
       setBusy(false);
       resetAssistant();
     } else if (ev.type === "approve_edit") {

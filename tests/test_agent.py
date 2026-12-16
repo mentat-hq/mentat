@@ -331,6 +331,7 @@ def test_extension_js_badge_behavior():
     assert(out.includes("<em>em</em>"), out);
     assert(out.includes("<code>a * b</code>"), out);
     assert(out.includes('class="code-block"'), out);
+    assert(mdFn("```py\\nx = 1", true).includes('class="code-block"'), "unclosed fence renders styled while streaming");
     provider._onAgentEvent({{ type: "done", text: "ok" }});
     assert.deepStrictEqual(view.badge, {{ value: 1, tooltip: "Mentat finished" }});
     view.visible = true; visCb();
