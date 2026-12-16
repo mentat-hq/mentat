@@ -783,7 +783,11 @@ class MentatViewProvider {
     z-index: 15; padding: 4px 0;
   }
   .turn-rail.on { display: flex; }
-  .turn-dots { position: relative; display: flex; flex-direction: column; align-items: center; }
+  .turn-dots {
+    position: relative; display: flex; flex-direction: column; align-items: center;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 100%);
+  }
   /* Experimental rail styles (setting mentat.railStyle): worm = segmented body, head = worm mouth at the end */
   body.rail-worm .turn-dots::before { display: none; }
   body.rail-worm .turn-dots { gap: 2px; }
