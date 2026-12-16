@@ -356,6 +356,7 @@ class Agent:
                  plan: bool = False, sysops: bool = False):
         self.ws = Workspace(root.resolve(), ui)
         self.model, self.ui, self.context, self.plan, self.sysops = model, ui, context, plan, sysops
+        self.last_prompt_tokens = 0
         self.messages: list[dict] = []
         self.reset()
 
@@ -402,6 +403,11 @@ class Agent:
                 chunk = json.loads(line)
                 if chunk.get("error"):
                     raise RuntimeError(chunk["error"])
+                if chunk.get("done") and chunk.get("prompt_eval_count"):
+                    self.last_prompt_tokens = int(chunk["prompt_eval_count"])
+                    if isinstance(self.ui, JsonUI):
+                        self.ui.emit({"type": "usage", "prompt_tokens": self.last_prompt_tokens,
+                                      "context": self.context})
                 msg = chunk.get("message") or {}
                 if msg.get("thinking"):
                     thinking += msg["thinking"]
@@ -433,6 +439,28 @@ class Agent:
             return f"error: wrong arguments for {name}: {e}"
         except (OSError, ValueError, PermissionError, re.error, UnicodeDecodeError) as e:
             return f"error: {e}"
+
+    def compact(self) -> str:
+        """Summarize the conversation into a fresh context window to avoid 32k drift."""
+        if len(self.messages) <= 2:
+            return "nothing to compact"
+        self.messages.append({
+            "role": "user",
+            "content": "Summarize our work so far in 5-8 concise bullet points (files changed, decisions, remaining steps). Do not call any tools.",
+        })
+        saved_plan = self.plan
+        self.plan = True
+        try:
+            reply = self.chat()
+        finally:
+            self.plan = saved_plan
+        summary = reply.get("content", "").strip()
+        self.reset()
+        self.last_prompt_tokens = 0
+        if summary:
+            self.messages.append({"role": "user", "content": f"Summary of earlier work:\n{summary}"})
+            self.messages.append({"role": "assistant", "content": "Understood. Ready to continue."})
+        return summary or "compacted"
 
     def run(self, task: str) -> str:
         self.messages.append({"role": "user", "content": task})
@@ -504,6 +532,9 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
         elif cmd == "/clear":
             agent.reset()
             ui.info("new conversation")
+        elif cmd == "/compact":
+            agent.compact()
+            ui.info("conversation compacted")
         elif cmd.startswith("/"):
             ui.info(HELP)
         else:
@@ -607,6 +638,14 @@ def json_repl(agent: Agent, inp=None) -> int:
         elif kind == "clear":
             agent.reset()
             ui.emit({"type": "cleared"})
+        elif kind == "compact":
+            try:
+                summary = agent.compact()
+                ui.emit({"type": "usage", "prompt_tokens": 0, "context": agent.context})
+                ui.emit({"type": "info", "text": "Compacted conversation."})
+                ui.emit({"type": "done", "text": summary})
+            except (OSError, RuntimeError) as e:
+                ui.emit({"type": "error", "text": f"error compacting: {e}"})
         elif kind == "task":
             text = str(msg.get("text") or "").strip()
             if not text:

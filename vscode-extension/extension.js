@@ -226,13 +226,16 @@ class MentatViewProvider {
     const model = this._model || "gpt-oss:20b";
     const pick = await vscode.window.showQuickPick([
       { label: "Switch model...", description: `current: ${model}`, action: "switch" },
+      { label: "Compact conversation", description: "summarize history to free context window", action: "compact" },
       { label: "Unload model from GPU", description: `ollama stop ${model} (frees VRAM, no sudo)`, action: "unload" },
       { label: "Start Ollama service", description: "sudo systemctl start ollama", action: "start" },
       { label: "Stop Ollama service", description: "sudo systemctl stop ollama", action: "stop" },
       { label: "Update Mentat", description: "mentat update (pulls latest CLI + extension)", action: "update" },
     ], { placeHolder: "Mentat · Local Ollama Server (127.0.0.1:11434)" });
     if (!pick) return;
-    if (pick.action === "switch") {
+    if (pick.action === "compact") {
+      this._send({ type: "compact" });
+    } else if (pick.action === "switch") {
       cp.execFile("ollama", ["list"], async (err, stdout) => {
         if (err) {
           this._post({ type: "error", text: `Could not list Ollama models: ${err.message}` });
@@ -525,6 +528,12 @@ class MentatViewProvider {
     display: inline-flex; align-items: center; justify-content: center;
   }
   .icon-btn svg { width: 14px; height: 14px; display: block; }
+  .ctx-usage {
+    font-size: 10px; opacity: 0.6; font-family: var(--vscode-editor-font-family);
+    white-space: nowrap; flex-shrink: 0; padding: 0 2px;
+  }
+  .ctx-usage.warn { color: #e8b85a; opacity: 0.95; }
+  .ctx-usage.crit { color: #f48771; opacity: 1; }
   #planBtn {
     background: rgba(127, 127, 127, 0.14); border-color: transparent;
     border-radius: 999px; padding: 3px 9px; font-weight: 500;
@@ -563,6 +572,7 @@ class MentatViewProvider {
         <button id="serverBtn" class="local-pill" title="Manage local Ollama server &amp; GPU VRAM (127.0.0.1)">
           <span class="local-dot"></span><span class="model-name" id="modelBadge">gpt-oss:20b</span>
         </button>
+        <span class="ctx-usage" id="ctxUsage" title="Context window usage"></span>
         <button id="planBtn" title="Toggle Plan (read-only) vs Act mode">Act</button>
         <button id="stopBtn" class="icon-btn" title="Stop current run (Esc)">
           <svg viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg>
@@ -582,6 +592,7 @@ class MentatViewProvider {
   const stopBtn = document.getElementById("stopBtn");
   const liveStatus = document.getElementById("liveStatus");
   const liveLabel = document.getElementById("liveLabel");
+  const ctxUsage = document.getElementById("ctxUsage");
   const modelBadge = document.getElementById("modelBadge");
   let isPlan = false;
   let busy = false;
@@ -904,7 +915,20 @@ class MentatViewProvider {
       input.value = (input.value ? input.value + "\\n" : "") + ev.text;
       syncSendState();
       input.focus();
+    } else if (ev.type === "usage") {
+      const used = Number(ev.prompt_tokens || 0);
+      const total = Number(ev.context || 32768);
+      if (used <= 0) {
+        ctxUsage.textContent = "";
+        ctxUsage.className = "ctx-usage";
+      } else {
+        const pct = used / total;
+        ctxUsage.textContent = (used >= 1000 ? (used / 1000).toFixed(1) + "k" : used) + "/" + Math.round(total / 1024) + "k";
+        ctxUsage.className = "ctx-usage" + (pct >= 0.9 ? " crit" : pct >= 0.75 ? " warn" : "");
+      }
     } else if (ev.type === "cleared") {
+      ctxUsage.textContent = "";
+      ctxUsage.className = "ctx-usage";
       resetAssistant();
       setBusy(false);
       showWelcome();

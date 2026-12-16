@@ -417,3 +417,14 @@ def test_post_edit_syntax_warning_and_replace_hint_and_repo_map(tmp_path: Path):
     f.write_text("def add(a, b):\n    return a + b\n")
     miss = ws.replace_in_file("calc.py", "def add(x, y):", "def add(a, b):")
     assert "Closest matching lines" in miss
+
+
+def test_agent_compact_resets_messages_with_summary(tmp_path: Path):
+    a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI())
+    a.messages.append({"role": "user", "content": "fix calc.py"})
+    a.messages.append({"role": "assistant", "content": "fixed calc.py"})
+    a.chat = lambda: {"role": "assistant", "content": "- Fixed calc.py"}  # type: ignore[method-assign]
+    summary = a.compact()
+    assert "Fixed calc.py" in summary
+    assert len(a.messages) == 3  # system + summary user + ack assistant
+    assert "Summary of earlier work" in a.messages[1]["content"]
