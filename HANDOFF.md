@@ -80,3 +80,7 @@ gemma4:12b 30/30 72 tok/s, Vision (default, medium tier) · gpt-oss:20b 30/30 ·
   (#turnRail > #turnDots + #jumpLatest). Turn dots have a 10px hit area. Composer has a sand hairline + fade.
   Browser test loop: ~/.cache/mentat-qtest/reload.sh (build+install+restart serve-web+reload) then
   paneltest.sh <tag>; keys.mjs palette "<command>" runs a VS Code command.
+- 0.1.102 (Claude): clicking the context ring opens a usage popover (#usagePop, renderUsagePop) instead of
+  posting a Stats card; data comes from the agent's `stats` event plus `vram` read by the extension host via
+  nvidia-smi (readVram, offline). Auto-compact threshold is mirrored as AUTO_COMPACT_PCT=85 in the webview;
+  if agent.py ever changes its 0.85, add `compact_at_pct` to get_stats() (the webview already prefers it).
