@@ -25,9 +25,9 @@ TIERS: dict[str, Tier] = {
         "ai/qwen3:8b-q4_K_M@qwen3",
     ),
     "medium": Tier(
-        "medium", "gpt-oss:20b", 13, 14, 32768,
-        "14-20 GB GPUs. Reliable tool calling; good everyday agent.",
-        "hf.co/Qwen/Qwen3-14B-GGUF:Q4_K_M",  # gpt-oss from HF has no tool support in Ollama
+        "medium", "gemma4:12b", 9.6, 12, 32768,
+        "12-20 GB GPUs. 30/30 coding benchmark, 72 tok/s, and native Vision for screenshots.",
+        "hf.co/Qwen/Qwen3-14B-GGUF:Q4_K_M",
         "ai/gpt-oss:20b@gpt-oss",
     ),
     "large": Tier(

@@ -10,7 +10,7 @@ from mentat.system import Runner
 # ---------- tiers ----------
 
 @pytest.mark.parametrize("vram,expected", [
-    (None, "small"), (4, "small"), (8, "small"), (12, "small"),
+    (None, "small"), (4, "small"), (8, "small"), (12, "medium"),
     (14, "medium"), (16, "medium"), (21.9, "medium"), (22, "large"), (80, "large"),
 ])
 def test_pick_tier(vram, expected):
@@ -144,13 +144,13 @@ def test_setup_dry_run_linux(monkeypatch, capsys):
     monkeypatch.setattr(vscode, "configure_cline", lambda r, m, *a, **k: print(f"cline -> {m}"))
     assert cli.main(["setup", "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "gpt-oss:20b" in out and "ollama pull gpt-oss:20b" in out
+    assert "gemma4:12b" in out and "ollama pull gemma4:12b" in out
     assert "mentat-agent.vsix" in out
     assert "saoudrizwan.claude-dev" not in out
     assert cli.main(["setup", "--dry-run", "--with-cline"]) == 0
     out_cline = capsys.readouterr().out
     assert "--install-extension saoudrizwan.claude-dev" in out_cline
-    assert "cline -> gpt-oss:20b" in out_cline
+    assert "cline -> gemma4:12b" in out_cline
 
 
 def test_setup_tier_override(monkeypatch, capsys):
@@ -420,7 +420,7 @@ def test_download_forced_hf_and_existing(monkeypatch):
 
 def test_every_tier_has_hf_copy():
     assert all(t.hf.startswith("hf.co/") for t in models.TIERS.values())
-    assert models.HF_MIRRORS["gpt-oss:20b"] == models.TIERS["medium"].hf
+    assert models.HF_MIRRORS["gemma4:12b"] == models.TIERS["medium"].hf
 
 
 # ---------- Docker Hub fallback ----------

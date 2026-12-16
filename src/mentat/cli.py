@@ -179,11 +179,11 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     if model is None:
         return 1
     tier = replace(tier, model=model)
-    if (not r.dry_run and m.vram_gb >= 12 and tier.model != "gemma4:12b"
-            and "gemma4:12b" not in ollama.local_models() and sys.stdin.isatty()):
-        ans = input("  Also download fast/vision companion model gemma4:12b (~9.6 GB, 30/30)? [y/N] ").strip().lower()
+    if (not r.dry_run and m.vram_gb >= 16 and tier.model != "gpt-oss:20b"
+            and "gpt-oss:20b" not in ollama.local_models() and sys.stdin.isatty()):
+        ans = input("  Also download gpt-oss:20b (~13 GB, 30/30 coding companion)? [y/N] ").strip().lower()
         if ans in ("y", "yes"):
-            download_model(r, "gemma4:12b", None, False, None, args.source_models)
+            download_model(r, "gpt-oss:20b", None, False, "ai/gpt-oss:20b@gpt-oss", args.source_models)
 
     if not args.skip_vscode:
         print(f"\n[4/{steps}] VS Code and Mentat extension")
