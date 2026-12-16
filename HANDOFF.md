@@ -75,3 +75,8 @@ gemma4:12b 30/30 72 tok/s, Vision (default, medium tier) · gpt-oss:20b 30/30 ·
 - Webview styling (turn-rail dot color, light theme, Dune wordmark) is being done in a separate thread.
 - 0.1.95 (Claude): jump-to-latest arrow (`#jumpLatest`, shows when >120px from bottom) above the composer;
   mode colors swapped per the person: Ask = teal, Auto = sand. Installed locally, not pushed.
+- 0.1.100 (Claude): markdown renderer handles h1-h6, `*`/`-`/`+` and `1.` lists (as .li flex rows), `***`/`___`
+  rules; em no longer eats `3 * 4 * 5`. Jump-to-latest is now a chevron at the bottom of the turn rail
+  (#turnRail > #turnDots + #jumpLatest). Turn dots have a 10px hit area. Composer has a sand hairline + fade.
+  Browser test loop: ~/.cache/mentat-qtest/reload.sh (build+install+restart serve-web+reload) then
+  paneltest.sh <tag>; keys.mjs palette "<command>" runs a VS Code command.
