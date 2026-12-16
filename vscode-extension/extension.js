@@ -86,7 +86,7 @@ class MentatViewProvider {
     if (this._proc && !this._proc.killed) return;
     const cfg = vscode.workspace.getConfiguration("mentat");
     const cmd = resolveMentatCommand(cfg.get("command", "mentat"));
-    const model = (cfg.get("model", "") || "").trim();
+    const model = (this._model || cfg.get("model", "") || "").trim();
     const autoEdit = Boolean(cfg.get("autoEdit", false));
     const root = this._workspaceRoot();
 
@@ -488,11 +488,11 @@ class MentatViewProvider {
       );
     } else if (msg.type === "select_model" && msg.model) {
       const chosen = String(msg.model);
-      vscode.workspace.getConfiguration("mentat").update("model", chosen, vscode.ConfigurationTarget.Global);
       this._model = chosen;
       this._stopProcess();
       this._post({ type: "ready", model: chosen, plan: false });
-      this._ensureProcess();
+      Promise.resolve(vscode.workspace.getConfiguration("mentat").update("model", chosen, vscode.ConfigurationTarget.Global))
+        .finally(() => this._ensureProcess());
     } else if (msg.type === "unload_gpu") {
       const m = this._model || "gpt-oss:20b";
       cp.execFile("ollama", ["stop", m], (err) => {
