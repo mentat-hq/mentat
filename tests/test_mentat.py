@@ -495,6 +495,10 @@ def test_cline_problems(tmp_path, monkeypatch):
     monkeypatch.setenv("CLINE_DATA_DIR", str(tmp_path))
     good = vscode.cline_global_state({}, "m")
     (tmp_path / "globalState.json").write_text(json.dumps(good))
+    (tmp_path / "settings").mkdir()
+    (tmp_path / "settings" / "global-settings.json").write_text('{"telemetryOptOut": false}')
+    assert any("telemetry" in f for f in vscode.cline_problems())  # Cline re-enables from this file
+    (tmp_path / "settings" / "global-settings.json").write_text('{"telemetryOptOut": true}')
     assert vscode.cline_problems() == []
     bad = dict(good, telemetrySetting="enabled")
     bad["autoApprovalSettings"] = dict(good["autoApprovalSettings"], actions={"readFiles": True, "executeAllCommands": True})

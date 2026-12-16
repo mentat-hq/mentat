@@ -326,6 +326,9 @@ def configure_cline(r: Runner, model: str, context: int | None = None, safe_appr
     prov_path, state_path = d / "settings" / "providers.json", d / "globalState.json"
     r.write(prov_path, json.dumps(cline_providers(_load(prov_path), model, now), indent=2) + "\n")
     r.write(state_path, json.dumps(cline_global_state(_load(state_path), model, context, safe_approvals), indent=2) + "\n")
+    # Cline resets telemetrySetting from this shared file at every start, so opt out here too.
+    shared = d / "settings" / "global-settings.json"
+    r.write(shared, json.dumps({**_load(shared), "telemetryOptOut": True}, indent=2) + "\n")
 
 
 def vscode_running(os_name: str) -> bool:
@@ -350,7 +353,8 @@ def cline_problems() -> list[str]:
     if not g:
         return []
     found = []
-    if g.get("telemetrySetting") != "disabled":
+    shared = _load(cline_dir() / "settings" / "global-settings.json")
+    if g.get("telemetrySetting") != "disabled" or shared.get("telemetryOptOut") is not True:
         found.append("Cline usage reporting (telemetry) is on")
     actions = (g.get("autoApprovalSettings") or {}).get("actions") or {}
     risky = [k for k, v in actions.items() if v and not SAFE_APPROVAL_ACTIONS.get(k)]
