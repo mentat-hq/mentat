@@ -48,12 +48,13 @@ gemma4:12b 30/30 72 tok/s, Vision (default, medium tier) · gpt-oss:20b 30/30 ·
   logged-on desktop session (scheduled task with /it), not plain SSH. Not at the same time as a benchmark.
 
 ## Open issues (from 2026-12-16 review)
-1. Auto-run allowlist is prefix-based (`default_allow()` in agent.py). `find` lets `find -delete` /
-   `-exec rm {} +` run without approval; `git branch -D`, `git tag -d` too; `cat`/`head`/`tail` can read
-   outside the project (~/.ssh). Fix: drop or argument-check these, confine read paths.
+1. (Fixed in e705f24) Auto-run now argument-checks find (-delete/-exec/-fprint...) and git branch/tag
+   (listing only), and auto-run commands must not touch paths outside the project or secrets.
 2. (Fixed, see Recent) System prompt now says the agent runs on the person's host, not a sandbox.
-3. Stdio MCP servers discovered from Kiro configs are third-party processes and may make outbound calls;
-   the localhost guard only covers mentat's own requests. Consider opt-in per server and a warning.
+3. (Mitigated in c479151) Stdio MCP servers are third-party processes and may make outbound calls. Each
+   server now asks once before first start (hash of command/args/env stored in
+   ~/.config/mentat/mcp-approved.json), remote url/sse servers are skipped, `mentat doctor` flags online
+   launchers (npx, uvx, docker, curl...). mentat can't police what an approved server does.
 4. pyproject description and `mentat use` help still mention Cline.
 5. Real offline trial on the work PC not done yet with the new extension.
 6. Windows path still untested on real Windows end-to-end with the extension.
@@ -89,3 +90,26 @@ gemma4:12b 30/30 72 tok/s, Vision (default, medium tier) · gpt-oss:20b 30/30 ·
   rail shows ruler ticks, groups turns into ranges past ~50; model menu fixed 220px with .m-slot; MCP
   approve cards labeled/wrapped; "MCP:" info lines shown as .mcp-note. Layout-shift check: ~/.cache/mentat-qtest/shift.sh.
   Webview-only changes don't need a serve-web restart: build --install, then reload the page.
+- c479151 (Claude) MCP: `mcp.py` reads, in precedence order (first name wins): .mentat/mcp.json,
+  .kiro/settings/mcp.json, .kirocrew/mcp.json, project .mcp.json, ~/.claude.json projects[root],
+  ~/.config/mentat/mcp.json, ~/.kiro/settings/mcp.json, ~/.kirocrew/mcp.json, ~/.claude.json mcpServers,
+  ~/.gemini/config/mcp_config.json, ~/.gemini/antigravity/mcp_config.json. Honors `disabled`,
+  `disabledTools`, `${VAR}` expansion (missing var = failed). Tools are `mcp__<server>__<tool>`. Stats
+  shows per-server status; doctor lists without starting. Verified with Claude/agy formats and with a
+  server added by the real `kiro-cli mcp add` (workspace -> .kiro/settings/mcp.json, global ->
+  ~/.kiro/settings/mcp.json). Test server: ~/.cache/mentat-qtest/echo_mcp.py.
+- 6ddc00d (Claude) Loop detection: `LoopGuard` in agent.py keys calls on (tool, args, result), counts only
+  since the last file edit, window 12, limit 3. First hit sends LOOP_NUDGE; repeating after that stops the
+  turn with "Stopped: mentat kept repeating ...". Replaces the old repeat_count check.
+- e705f24 + 0.1.111 (Claude) Access and secrets, `access.py` + ~/.config/mentat/access.json
+  (read_folders, env_read_projects, env_trusted_projects):
+  - Reads outside the project ask (Allow once / Always allow this folder / No). Writes outside always
+    show the edit approval (auto-edit is off for them). CLI: `--read-dir`, `/add-folder`; panel menu
+    "Add readable folder...".
+  - Credentials (~/.ssh, .aws, .gnupg, .kube, gcloud, .docker, .netrc, *.pem/*.key, id_*...) ask every time.
+  - .env/.envrc ask once per project (or always). Values from .env files and the direnv diff are masked as
+    •••• in every tool result and streamed command output unless the project is trusted (panel ".env
+    values" item, `/trust-env on|off`). run_command gets the direnv environment (`direnv exec`).
+  - Protocol: agent emits `approve_access` {id, path, kind, choices, question}; reply `approval` with
+    `choice` (once/always) or approved:false. Requests: add_read_folder, trust_env, access_status.
+  - Verified in VS Code web on qwen3.5:9b: both cards, answer correct, secret value never in the panel.
