@@ -281,7 +281,7 @@ def test_global_state_keep_approvals():
 
 
 def test_privacy_hides_copilot():
-    assert vscode.PRIVACY_SETTINGS["chat.disableAIFeatures"] is True
+    assert vscode.COPILOT_DISABLE_SETTINGS["chat.disableAIFeatures"] is True
 
 
 def test_vision_tiers():

@@ -33,7 +33,10 @@ PRIVACY_SETTINGS = {
     "update.showReleaseNotes": False,
     "extensions.autoCheckUpdates": False,
     "extensions.autoUpdate": False,
-    # Hide VS Code's built-in Copilot chat and sign-in prompts.
+}
+
+# Optional settings to hide VS Code's built-in Copilot chat and inline prompts.
+COPILOT_DISABLE_SETTINGS = {
     "chat.disableAIFeatures": True,
     "chat.commandCenter.enabled": False,
     "github.copilot.enable": {"*": False},

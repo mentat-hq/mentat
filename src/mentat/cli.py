@@ -53,6 +53,15 @@ def make_ask(args: argparse.Namespace):
     return ask
 
 
+def should_disable_copilot(args: argparse.Namespace) -> bool:
+    if getattr(args, "keep_copilot", False):
+        return False
+    if getattr(args, "yes", False) or not sys.stdin.isatty():
+        return True
+    ans = input("  Disable VS Code Copilot / built-in AI features? [Y/n] ").strip().lower()
+    return ans in ("", "y", "yes")
+
+
 # ---------- models ----------
 
 def cmd_models(args: argparse.Namespace) -> int:
@@ -191,7 +200,10 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
                     vscode.install_extension(r, code, vscode.CLINE)
             settings = vscode.user_settings_path(m.os)
             if settings and not args.from_windows:  # the Windows side already wrote them
-                vscode.merge_json_file(settings, vscode.PRIVACY_SETTINGS, r)
+                merged = dict(vscode.PRIVACY_SETTINGS)
+                if should_disable_copilot(args):
+                    merged.update(vscode.COPILOT_DISABLE_SETTINGS)
+                vscode.merge_json_file(settings, merged, r)
         else:
             warn("VS Code not found. On WSL, install VS Code on Windows (or run setup from Windows), then "
                  "run setup again.")
@@ -520,6 +532,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="leave Cline's auto-approve settings as they are")
     s.add_argument("--skip-vscode", action="store_true", help="only Ollama and the model")
     s.add_argument("--with-cline", action="store_true", help="also install and configure the Cline extension")
+    s.add_argument("--keep-copilot", action="store_true", help="leave VS Code Copilot / built-in AI features enabled")
     s.add_argument("--update-vscode", action="store_true",
                    help="update VS Code without asking if it's too old for the extensions")
     s.add_argument("--source", help="(Windows) where WSL installs mentat from: git URL or local path")
