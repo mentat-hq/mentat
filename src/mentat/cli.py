@@ -440,16 +440,17 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if not root.is_dir():
         bad(f"not a folder: {root}")
         return 1
-    sysops = bool(getattr(args, "sysops", False))
+    profile = "sysops" if getattr(args, "sysops", False) else getattr(args, "profile", "coder")
+    sysops = profile == "sysops"
     plan = bool(args.plan or sysops)
     allow = agent.split_allow(args.allow, sysops=sysops)
     sfile = agent.session_path(root)
     if args.json:
         ui = agent.JsonUI(allow=allow, auto_edit=args.auto_edit)
-        a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, sysops=sysops, session_file=sfile)
+        a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile)
         return agent.json_repl(a)
     ui = agent.TerminalUI(allow=allow, auto_edit=args.auto_edit)
-    a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, sysops=sysops, session_file=sfile)
+    a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile)
     if getattr(args, "resume", False):
         n = a.load_session()
         if n:
@@ -550,7 +551,9 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--model", "-m", help="Ollama model name (default: Cline's model or tier default)")
     ag.add_argument("--context", type=int, help="context window in tokens (default: Ollama drop-in or 32768)")
     ag.add_argument("--plan", action="store_true", help="start in PLAN mode (read-only)")
-    ag.add_argument("--sysops", action="store_true", help="SysOps mode: starts in PLAN mode with read-only Linux diagnostic allowlist")
+    ag.add_argument("--profile", default="coder", choices=list(agent.PROFILES),
+                    help="specialist profile: coder, sysops, ux, stats (default: coder)")
+    ag.add_argument("--sysops", action="store_true", help="shorthand for --profile sysops (PLAN mode + read-only Linux allowlist)")
     ag.add_argument("--allow", help="comma-separated command prefixes allowed without asking (empty to ask for all)")
     ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")
     ag.add_argument("--once", action="store_true", help="exit after finishing the first task")

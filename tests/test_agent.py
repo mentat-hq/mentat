@@ -546,3 +546,11 @@ def test_mcp_discovers_kiro_local_stdio_and_skips_remote(tmp_path: Path):
         assert hub.call("mcp__local_echo__ping", {"msg": "hi"}) == "pong:hi"
     finally:
         hub.close()
+
+
+def test_specialist_profiles_ux_and_stats(tmp_path: Path):
+    a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI(), profile="stats", enable_mcp=False)
+    assert "SPC/control charts" in a.messages[0]["content"]
+    assert a.set_profile("ux") is True
+    assert "UX/UI REVIEWER PROFILE" in a.messages[0]["content"]
+    assert a.set_profile("nonexistent") is False

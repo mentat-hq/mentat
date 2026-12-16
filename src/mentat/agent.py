@@ -50,6 +50,20 @@ SYSOPS MODE: you are assisting with Linux server administration and diagnostics.
 inspection commands first (systemctl status, journalctl, df, free, ss, nginx -t). Explain risks before
 proposing any service restart, firewall change, or config edit."""
 
+PROFILES: dict[str, str] = {
+    "coder": "",
+    "sysops": SYSOPS_MODE,
+    "ux": """
+UX/UI REVIEWER PROFILE: focus on developer-centric usability, visual hierarchy, contrast, spacing,
+narrow-viewport responsiveness, keyboard ergonomics, and reducing visual noise. When inspecting a UI
+or screenshot, list concrete, prioritized fixes with exact CSS/HTML/component changes.""",
+    "stats": """
+STATISTICAL & MANUFACTURING ENGINEERING PROFILE: apply rigorous statistical reasoning for
+manufacturing and process engineering (SPC/control charts, Cp/Cpk/Pp/Ppk capability, ANOVA, DOE,
+Gage R&R, hypothesis testing, root-cause analysis). State assumptions (normality, independence, sample
+size), distinguish statistical vs. practical significance, and provide reproducible Python/SQL checks.""",
+}
+
 
 def _tool(name: str, description: str, **params: str) -> dict:
     required = [k for k in params if not k.endswith("_")]
@@ -377,10 +391,12 @@ def session_path(root: Path) -> Path:
 
 class Agent:
     def __init__(self, root: Path, model: str, ui: TerminalUI, context: int = 32768,
-                 plan: bool = False, sysops: bool = False, session_file: Path | None = None,
-                 enable_mcp: bool = True):
+                 plan: bool = False, sysops: bool = False, profile: str = "coder",
+                 session_file: Path | None = None, enable_mcp: bool = True):
         self.ws = Workspace(root.resolve(), ui)
-        self.model, self.ui, self.context, self.plan, self.sysops = model, ui, context, plan, sysops
+        self.model, self.ui, self.context, self.plan = model, ui, context, plan
+        self.profile = "sysops" if sysops else (profile if profile in PROFILES else "coder")
+        self.sysops = self.profile == "sysops"
         self.session_file = session_file
         self.mcp = mcp.MCPHub(self.ws.root) if enable_mcp else None
         self.last_prompt_tokens = 0
@@ -414,9 +430,17 @@ class Agent:
         return len(self.messages) - 1
 
     def _system(self) -> None:
-        mode = (PLAN_MODE if self.plan else "") + (SYSOPS_MODE if self.sysops else "")
+        mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "")
         self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode,
                                                     context=project_context(self.ws.root))
+
+    def set_profile(self, profile: str) -> bool:
+        if profile not in PROFILES:
+            return False
+        self.profile = profile
+        self.sysops = profile == "sysops"
+        self._system()
+        return True
 
     def set_plan(self, plan: bool) -> None:
         self.plan = plan
@@ -636,6 +660,12 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             ui.info(f"reverted {undone}" if undone else "nothing to undo")
         elif cmd == "/rollback":
             ui.info(agent.rollback_turn())
+        elif cmd.startswith("/profile "):
+            prof = cmd.split(None, 1)[1].strip()
+            if agent.set_profile(prof):
+                ui.info(f"profile: {prof}")
+            else:
+                ui.info(f"unknown profile {prof!r}; choose: {', '.join(PROFILES)}")
         elif cmd == "/clear":
             agent.reset()
             ui.info("new conversation")
@@ -766,6 +796,12 @@ def json_repl(agent: Agent, inp=None) -> int:
         if kind == "set_plan":
             agent.set_plan(bool(msg.get("plan")))
             ui.emit({"type": "mode", "plan": agent.plan})
+        elif kind == "set_profile":
+            prof = str(msg.get("profile") or "coder").strip().lower()
+            if agent.set_profile(prof):
+                ui.emit({"type": "info", "text": f"Profile switched to: {prof}"})
+            else:
+                ui.emit({"type": "error", "text": f"Unknown profile: {prof}"})
         elif kind == "undo":
             undone = agent.ws.undo_last()
             ui.emit({"type": "info", "text": f"reverted {undone}" if undone else "nothing to undo"})
@@ -814,4 +850,4 @@ def split_allow(text: str | None, sysops: bool = False) -> list[str]:
     return [a.strip() for a in text.split(",") if a.strip()]
 
 
-__all__ = ["Agent", "JsonUI", "TerminalUI", "Workspace", "json_repl", "local_only", "repl", "session_path", "split_allow", "sysops_allow", "shlex"]
+__all__ = ["Agent", "JsonUI", "PROFILES", "TerminalUI", "Workspace", "json_repl", "local_only", "repl", "session_path", "split_allow", "sysops_allow", "shlex"]

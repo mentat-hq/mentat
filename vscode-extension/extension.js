@@ -255,6 +255,7 @@ class MentatViewProvider {
     const model = this._model || "gpt-oss:20b";
     const pick = await vscode.window.showQuickPick([
       { label: "Switch model...", description: `current: ${model}`, action: "switch" },
+      { label: "Switch profile...", description: "coder, ux, stats, sysops", action: "profile" },
       { label: "Compact conversation", description: "summarize history to free context window", action: "compact" },
       { label: "Rollback last turn", description: "revert all file edits + chat from the last turn", action: "rollback" },
       { label: "Unload model from GPU", description: `ollama stop ${model} (frees VRAM, no sudo)`, action: "unload" },
@@ -263,7 +264,15 @@ class MentatViewProvider {
       { label: "Update Mentat", description: "mentat update (pulls latest CLI + extension)", action: "update" },
     ], { placeHolder: "Mentat · Local Ollama Server (127.0.0.1:11434)" });
     if (!pick) return;
-    if (pick.action === "compact") {
+    if (pick.action === "profile") {
+      const prof = await vscode.window.showQuickPick([
+        { label: "coder", description: "General software engineering (TS/React, Python, SQL)" },
+        { label: "ux", description: "UI/UX reviewer (layout, contrast, responsiveness, CSS)" },
+        { label: "stats", description: "Statistical & manufacturing engineering (SPC, Cpk, ANOVA, DOE, Gage R&R)" },
+        { label: "sysops", description: "Linux server administration & read-only diagnostics" },
+      ], { placeHolder: "Choose Mentat specialist profile" });
+      if (prof) this._send({ type: "set_profile", profile: prof.label });
+    } else if (pick.action === "compact") {
       this._send({ type: "compact" });
     } else if (pick.action === "rollback") {
       this._send({ type: "rollback" });
