@@ -1673,9 +1673,9 @@ class MentatViewProvider {
       show.className = "outline"; show.textContent = "Review";
       show.onclick = () => vscode.postMessage({ type: "show_diff", id: ev.id });
       const resolve = (approved) => {
-        accept.disabled = reject.disabled = true;
-        accept.textContent = approved ? "Accepted" : "Accept";
-        reject.textContent = approved ? "Reject" : "Rejected";
+        actions.innerHTML = approved
+          ? '<span style="font-size:11px;color:#4ec9b0;">&#10003; Accepted</span>'
+          : '<span style="font-size:11px;color:#f48771;">&#10005; Rejected</span>';
         vscode.postMessage({ type: "approval", id: ev.id, approved });
       };
       accept.onclick = () => resolve(true);
@@ -1699,7 +1699,9 @@ class MentatViewProvider {
       const deny = document.createElement("button");
       deny.className = "outline"; deny.textContent = "Decline";
       const resolve = (approved) => {
-        run.disabled = deny.disabled = true;
+        actions.innerHTML = approved
+          ? '<span style="font-size:11px;color:#4ec9b0;">&#10003; Running...</span>'
+          : '<span style="font-size:11px;color:#f48771;">&#10005; Declined</span>';
         vscode.postMessage({ type: "approval", id: ev.id, approved });
       };
       run.onclick = () => resolve(true);
