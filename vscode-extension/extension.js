@@ -443,7 +443,7 @@ class MentatViewProvider {
       <div class="composer-bar">
         <button id="addFileBtn" title="Attach active file path">+File</button>
         <button id="addSelBtn" title="Attach highlighted selection">+Sel</button>
-        <button id="planBtn" class="outline" title="Toggle Plan (read-only) vs Act mode">ACT</button>
+        <button id="planBtn" class="outline" title="Toggle Plan (read-only) vs Act mode">Act</button>
         <span class="spacer"></span>
         <button id="stopBtn" class="icon-btn" title="Stop current run (Esc)">■</button>
         <button id="sendBtn" class="icon-btn primary" title="Send (Enter)">↑</button>
@@ -659,7 +659,7 @@ class MentatViewProvider {
   };
 
   function updatePlanBtn() {
-    planBtn.textContent = isPlan ? "PLAN" : "ACT";
+    planBtn.textContent = isPlan ? "Plan" : "Act";
     planBtn.className = isPlan ? "outline plan-on" : "outline";
   }
 
