@@ -1339,11 +1339,11 @@ class MentatViewProvider {
   .live-status.peek-open .live-caret { transform: rotate(180deg); }
   .live-status .live-quote.detail { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.72; }
   .live-peek {
-    display: none; position: absolute; left: 12px; right: 12px; bottom: calc(100% + 2px); z-index: 6;
-    height: 104px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; padding: 4px 8px 6px 10px;
-    background: var(--vscode-sideBar-background);
-    border: none; border-left: 2px solid color-mix(in srgb, var(--m-sand) 45%, transparent); border-radius: 0;
-    box-shadow: none; cursor: default;
+    display: none; position: absolute; left: 10px; right: 10px; bottom: calc(100% + 6px); z-index: 6;
+    height: 120px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; padding: 8px 10px;
+    background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+    border: 1px solid color-mix(in srgb, var(--m-sand) 35%, var(--vscode-panel-border)); border-radius: 9px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); cursor: default;
     font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; line-height: 1.4;
   }
   .live-peek::-webkit-scrollbar { display: none; }
