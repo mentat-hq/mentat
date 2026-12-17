@@ -365,7 +365,7 @@ class MentatViewProvider {
       { label: "$(play) Start Ollama", action: "start" },
       { label: "$(debug-stop) Stop Ollama", action: "stop" },
       { label: "$(cloud-download) Update mentat", action: "update" },
-      { label: "$(gear) Settings...", description: "allowCommands, railStyle, autoEdit", action: "settings" },
+      { label: "$(gear) Settings...", description: "allowCommands, railStyle, autoEdit", action: "openSettings" },
     ], { placeHolder: `mentat v${this._extVersion()} · local` });
     if (!pick) return;
     if (pick.action === "rules") {
@@ -3026,7 +3026,8 @@ function activate(context) {
     vscode.commands.registerCommand("mentat.update", () => viewProvider._runUpdate()),
     vscode.commands.registerCommand("mentat.serverMenu", () => viewProvider.serverMenu()),
     vscode.commands.registerCommand("mentat.history", () => viewProvider.showHistory()),
-    vscode.commands.registerCommand("mentat.askSelection", () => viewProvider.askSelection())
+    vscode.commands.registerCommand("mentat.askSelection", () => viewProvider.askSelection()),
+    vscode.commands.registerCommand("mentat.openSettings", () => viewProvider.openSettings())
   );
 }
 

@@ -73,11 +73,16 @@
           "dark": "media/icon-dark.svg"
         }
       },
-      {
-        "command": "mentat.askSelection",
-        "title": "Ask about selection",
-        "category": "Mentat"
-      }
+       {
+         "command": "mentat.askSelection",
+         "title": "Ask about selection",
+         "category": "Mentat"
+       },
+       {
+         "command": "mentat.openSettings",
+         "title": "Settings",
+         "category": "mentat"
+       }
     ],
     "menus": {
       "view/title": [
