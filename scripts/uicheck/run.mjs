@@ -83,7 +83,7 @@ async function openBrowser() {
   };
   await cdp("Runtime.enable"); await cdp("Page.enable"); await cdp("Log.enable");
   await cdp("Emulation.setDeviceMetricsOverride", { width: 300, height: 720, deviceScaleFactor: 1, mobile: false });
-  const close = async () => { try { await cdp("Browser.close"); } catch {} try { ws.close(); } catch {} fs.rmSync(prof, { recursive: true, force: true }); };
+  const close = async () => { try { await cdp("Browser.close"); } catch {} try { ws.close(); } catch {} try { fs.rmSync(prof, { recursive: true, force: true }); } catch {} };
   return { cdp, evaluate, events, close };
 }
 
