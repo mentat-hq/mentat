@@ -114,6 +114,7 @@
         last = { kind: "say", el: m, raw: "" };
       }
       last.raw += String(ev.text || "");
+      last.el._raw = last.raw;
       last.el.innerHTML = renderMarkdown(last.raw, true);
     } else if (t === "think") {
       if (!last || last.kind !== "think") {
@@ -169,7 +170,9 @@
     } else if (t === "end") {
       closeStep(ev.how === "Stopped" ? "stopped" : "ok", "", at);
       const text = String(ev.text || "").trim();
-      if (text && !(last && last.kind === "say" && last.raw.trim().endsWith(text))) {
+      // The report is usually the worker's last reply, already shown above; don't print it twice.
+      const shown = Array.from(logEl.querySelectorAll(".msg.assistant")).some((m) => m._raw && m._raw.trim().endsWith(text));
+      if (text && !shown) {
         const m = el("div", "msg assistant");
         m.innerHTML = renderMarkdown(text, false);
         logEl.appendChild(m);

@@ -28,9 +28,11 @@ ROOT = HERE.parents[1]
 WEBVIEW_JS = ROOT / "vscode-extension" / "webview.js"  # builds the panel from media/panel.*
 
 SHIM = """<script>
+let sendChain = Promise.resolve();  // one request at a time, so messages arrive in order (like VS Code's postMessage)
 window.acquireVsCodeApi = () => ({
   postMessage(msg) {
-    fetch("/send", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(msg) });
+    const body = JSON.stringify(msg);
+    sendChain = sendChain.then(() => fetch("/send", { method: "POST", headers: {"Content-Type": "application/json"}, body })).catch(() => {});
   },
   getState() { try { return JSON.parse(localStorage.getItem("mentat-state") || "null"); } catch { return null; } },
   setState(s) { localStorage.setItem("mentat-state", JSON.stringify(s)); return s; },
