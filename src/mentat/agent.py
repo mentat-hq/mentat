@@ -239,9 +239,10 @@ def _has_shell_chain(command: str) -> bool:
 def _auto_allowed(ui, command: str) -> bool:
     """Allowlisted prefix, no chaining, no destructive flags, and no paths outside the project,
     to credentials or to .env files. Anything else goes to the person."""
+    command = command.strip()
     if _has_shell_chain(command):
         return False
-    if not any(command == a or command.startswith(a + " ") for a in ui.allow):
+    if not any(command == a.strip() or command.startswith(a.strip() + " ") for a in ui.allow):
         return False
     if not access_mod.auto_run_ok(command):
         return False
@@ -293,7 +294,18 @@ class TerminalUI:
         print(self._c("33", f"$ {command}"))
         if _auto_allowed(self, command):
             return True
-        return self._yes("Run this command?")
+
+        ans = input("Allow this command? [y/N] ").strip().lower()
+        if ans not in ("y", "yes"):
+            return False
+
+        always_allow = input("Always allow this command? [y/N] ").strip().lower()
+        if always_allow in ("y", "yes"):
+            self.allow.append(command)
+            if self.access:
+                self.access._add("allowed_commands", command)
+
+        return True
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         """'once', 'always' or 'no'."""
@@ -613,13 +625,17 @@ def session_path(root: Path) -> Path:
 
 class Agent:
     def __init__(self, root: Path, model: str, ui: TerminalUI, context: int = 32768,
-                 plan: bool = False, sysops: bool = False, profile: str = "coder",
-                 session_file: Path | None = None, enable_mcp: bool = True,
-                 read_dirs: list[str] | None = None):
+                   plan: bool = False, sysops: bool = False, profile: str = "coder",
+                   session_file: Path | None = None, enable_mcp: bool = True,
+                   read_dirs: list[str] | None = None, incognito: bool = False):
         self.ws = Workspace(root.resolve(), ui)
         self.access = access_mod.Access(self.ws.root, extra_read=read_dirs)
         self.ws.access = self.access
         ui.access = self.access
+        # Sync ui.allow with ui.access.allowed_commands
+        for cmd in ui.access.allowed_commands:
+            if cmd not in ui.allow:
+                ui.allow.append(cmd)
         self.model, self.ui, self.context, self.plan = model, ui, context, plan
         self.profile = "sysops" if sysops else (profile if profile in PROFILES else "coder")
         self.sysops = self.profile == "sysops"
@@ -634,6 +650,7 @@ class Agent:
         }
         self.messages: list[dict] = []
         self.checkpoints: list[tuple[int, int]] = []
+        self.incognito = incognito
         self.reset(clear_saved=False)
 
     def _history_dir(self) -> Path | None:
@@ -642,6 +659,8 @@ class Agent:
         return self.session_file.parent / f"{self.session_file.stem}.history"
 
     def archive_session(self) -> str | None:
+        if self.incognito:
+            return None
         hdir = self._history_dir()
         if not hdir:
             return None
@@ -659,27 +678,19 @@ class Agent:
             old.unlink(missing_ok=True)
         return sid
 
-    def list_sessions(self) -> list[dict]:
+
+    def clear_history(self) -> None:
         hdir = self._history_dir()
-        if not hdir or not hdir.is_dir():
-            return []
-        out: list[dict] = []
-        for f in sorted(hdir.glob("*.json"), reverse=True)[:20]:
-            try:
-                data = json.loads(f.read_text())
-            except (OSError, json.JSONDecodeError):
-                continue
-            msgs = data.get("messages") if isinstance(data, dict) else None
-            if not isinstance(msgs, list) or not msgs:
-                continue
-            turns = sum(1 for m in msgs if isinstance(m, dict) and m.get("role") == "user")
-            out.append({
-                "id": str(data.get("id") or f.stem),
-                "ts": int(data.get("ts") or 0),
-                "title": str(data.get("title") or "Untitled chat"),
-                "turns": turns,
-            })
-        return out
+        if hdir and hdir.is_dir():
+            for f in hdir.glob("*"):
+                try:
+                    if f.is_file():
+                        f.unlink(missing_ok=True)
+                    elif f.is_dir():
+                        import shutil
+                        shutil.rmtree(f, missing_ok=True)
+                except Exception:
+                    pass
 
     def load_history_session(self, session_id: str) -> list[dict] | None:
         hdir = self._history_dir()
@@ -717,10 +728,11 @@ class Agent:
             self.session_file.unlink(missing_ok=True)
 
     def save_session(self) -> None:
-        if not self.session_file:
+        if not self.session_file or self.incognito:
             return
         self.session_file.parent.mkdir(parents=True, exist_ok=True)
         self.session_file.write_text(json.dumps(self.messages[1:]))
+
 
     def load_session(self) -> int:
         if not self.session_file or not self.session_file.is_file():
@@ -1188,7 +1200,12 @@ class JsonUI(TerminalUI):
             return True
         req_id = self._next_id()
         self.emit({"type": "approve_command", "id": req_id, "command": command})
-        return bool(self._wait(req_id, "approval").get("approved"))
+        msg = self._wait(req_id, "approval")
+        if msg.get("alwaysAllow"):
+            self.allow.append(msg.get("alwaysAllow"))
+            if self.access:
+                self.access._add("allowed_commands", msg.get("alwaysAllow"))
+        return bool(msg.get("approved"))
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         req_id = self._next_id()
@@ -1244,8 +1261,11 @@ def json_repl(agent: Agent, inp=None) -> int:
             ui.emit({"type": "mode", "plan": agent.plan, "mode": m})
         elif kind == "add_allow":
             prefix = str(msg.get("prefix") or "").strip()
-            if prefix and prefix not in agent.ws.ui.allow:
-                agent.ws.ui.allow.append(prefix)
+            if prefix:
+                if prefix not in agent.ws.ui.allow:
+                    agent.ws.ui.allow.append(prefix)
+                if agent.ws.ui.access:
+                    agent.ws.ui.access._add("allowed_commands", prefix)
         elif kind == "set_profile":
             prof = str(msg.get("profile") or "coder").strip().lower()
             if agent.set_profile(prof):
@@ -1268,6 +1288,9 @@ def json_repl(agent: Agent, inp=None) -> int:
         elif kind == "clear":
             agent.reset()
             ui.emit({"type": "cleared"})
+        elif kind == "clear_history":
+            agent.clear_history()
+            ui.emit({"type": "info", "text": "History cleared."})
         elif kind == "list_sessions":
             ui.emit({"type": "sessions", "sessions": agent.list_sessions()})
         elif kind == "stats":

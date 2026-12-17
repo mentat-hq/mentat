@@ -524,11 +524,11 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if args.json:
         ui = agent.JsonUI(allow=allow, auto_edit=args.auto_edit)
         a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
-                        read_dirs=getattr(args, 'read_dir', None))
+                        read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False))
         return agent.json_repl(a)
     ui = agent.TerminalUI(allow=allow, auto_edit=args.auto_edit)
     a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
-                        read_dirs=getattr(args, 'read_dir', None))
+                    read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False))
     if getattr(args, "resume", False):
         n = a.load_session()
         if n:
@@ -632,7 +632,7 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--plan", action="store_true", help="start in PLAN mode (read-only)")
     ag.add_argument("--profile", default="coder", choices=list(agent.PROFILES),
                     help="specialist profile: coder, sysops, ux, stats (default: coder)")
-    ag.add_argument("--sysops", action="store_true", help="shorthand for --profile sysops (PLAN mode + read-only Linux allowlist)")
+    ag.add_argument("--incognito", action="store_true", help="do not save session or history")
     ag.add_argument("--allow", help="comma-separated command prefixes allowed without asking (empty to ask for all)")
     ag.add_argument("--read-dir", action="append", default=[], metavar="PATH",
                     help="extra folder mentat may read without asking (repeatable), e.g. a sibling ETL repo")

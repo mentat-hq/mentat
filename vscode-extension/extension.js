@@ -751,11 +751,13 @@ class MentatViewProvider {
   #log {
     scrollbar-width: none;
     -ms-overflow-style: none;
+    scrollbar-gutter: stable;
   }
   #log::-webkit-scrollbar { display: none; }
   .card pre, .code-block pre, .table-wrap {
     scrollbar-width: none;
     -ms-overflow-style: none;
+    scrollbar-gutter: stable;
   }
   .card pre::-webkit-scrollbar, .code-block pre::-webkit-scrollbar, .table-wrap::-webkit-scrollbar {
     display: none;
@@ -1373,20 +1375,52 @@ class MentatViewProvider {
       const acts = document.createElement("span");
       acts.className = "q-acts";
       const edit = document.createElement("button");
-      edit.title = "Edit (moves it back to the input)";
+      edit.title = "Edit";
       edit.innerHTML = Q_EDIT_SVG;
+      edit.style.marginLeft = "8px";
+      edit.style.padding = "2px";
       edit.onclick = () => {
-        queuedTasks.splice(i, 1);
-        input.value = t.text || "";
-        pendingImages = pendingImages.concat(t.images || []);
-        renderImgBar();
-        renderQueue();
-        syncSendState();
-        input.focus();
-      };
+        const txtDiv = row.querySelector(".q-text");
+        if (txtDiv.tagName === "DIV") {
+           const oldText = txtDiv.textContent;
+           txtDiv.innerHTML = '<textarea id="edit-area-' + i + '" style="width: 100%; min-height: 60px; border: 1px solid currentColor; padding: 4px; font-family: inherit; font-size: inherit;"></textarea>';
+           const area = document.getElementById("edit-area-" + i);
+           area.value = oldText;
+           
+           const saveBtn = document.createElement("button");
+          saveBtn.textContent = "Save";
+          saveBtn.style.marginLeft = "4px";
+          saveBtn.style.padding = "2px";
+          saveBtn.onclick = () => {
+            queuedTasks[i].text = area.value;
+            renderQueue();
+          };
+          
+          const cancelBtn = document.createElement("button");
+          cancelBtn.textContent = "Cancel";
+          cancelBtn.style.marginLeft = "4px";
+          cancelBtn.style.padding = "2px";
+          cancelBtn.onclick = () => {
+            renderQueue();
+          };
+          
+          txtDiv.appendChild(saveBtn);
+          txtDiv.appendChild(cancelBtn);
+         } else {
+           const area = document.getElementById("edit-area-" + i);
+           if (area) {
+             const oldText = area.value;
+             txtDiv.innerHTML = "";
+             txtDiv.textContent = oldText;
+             renderQueue();
+           }
+         }
+       };
       const del = document.createElement("button");
       del.title = "Remove from queue";
       del.innerHTML = Q_DEL_SVG;
+      del.style.marginLeft = "8px";
+      del.style.padding = "2px";
       del.onclick = () => { queuedTasks.splice(i, 1); renderQueue(); };
       acts.appendChild(edit);
       acts.appendChild(del);
@@ -1961,12 +1995,12 @@ class MentatViewProvider {
   askModeBtn.onclick = () => setMode("ask");
   editModeBtn.onclick = () => setMode("edit");
   autoModeBtn.onclick = () => setMode("auto");
-  stopBtn.onclick = () => {
-    queuedTasks = []; renderQueue();
-    setBusy(false);
-    resetAssistant();
-    vscode.postMessage({ type: "stop" });
-  };
+   stopBtn.onclick = () => {
+     renderQueue();
+     setBusy(false);
+     resetAssistant();
+     vscode.postMessage({ type: "stop" });
+   };
 
   function updatePlanBtn() {
     askModeBtn.className = curMode === "ask" ? "active plan" : "";

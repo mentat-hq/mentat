@@ -52,6 +52,12 @@ class Access:
         self._secrets: list[str] | None = None
         self._direnv: dict[str, str] | None = None
         self._direnv_key: tuple | None = None
+        self.allowed_commands: list[str] = []
+        
+        # Load persisted settings
+        data = self._load()
+        self.allowed_commands = [x for x in data.get("allowed_commands", []) if isinstance(x, str)]
+
 
     # ---------- persisted settings ----------
 
@@ -76,6 +82,8 @@ class Access:
             items.append(value)
         data[key] = items
         self._save(data)
+        if key == "allowed_commands":
+            self.allowed_commands = [x for x in data.get(key, []) if isinstance(x, str)]
 
     def _remove(self, key: str, value: str) -> None:
         data = self._load()
