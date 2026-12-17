@@ -55,7 +55,8 @@ function findChrome() {
 async function openBrowser() {
   const port = await freePort();
   const prof = fs.mkdtempSync(path.join("/tmp", "mentat-uicheck-prof-")); // snap Chromium can only write /tmp
-  start(findChrome(), ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`,
+  start(findChrome(), ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
+    `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`,
     "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "about:blank"]);
   await waitHttp(`http://127.0.0.1:${port}/json/version`);
   const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
