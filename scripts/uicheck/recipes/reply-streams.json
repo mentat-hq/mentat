@@ -1,0 +1,21 @@
+{
+  "name": "reply-streams",
+  "about": "A normal run: thinking, then a streamed markdown reply. The live line clears and the composer never moves.",
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {"steps": [{"think": "Let me think about sandworms for a moment.", "ms": 30},
+                 {"say": "Sandworms are **very big**. They live in the deep desert.", "ms": 40}]}
+    ]
+  },
+  "steps": [
+    {"send": "Tell me about sandworms"},
+    {"wait": "s.busy", "timeout": 5000},
+    {"wait": "!s.busy", "timeout": 15000},
+    {"assert": "s.messages.length === 2 && s.messages[0].role === 'user'", "msg": "expected one user and one assistant message"},
+    {"assert": "s.messages[1].text.includes('Sandworms are very big')", "msg": "reply text missing or not rendered as markdown"},
+    {"assert": "s.live === '' && !s.stall", "msg": "live line or stall bar still showing after the run"},
+    {"assert": "s.scroll.away <= 2", "msg": "chat is not at the latest message"},
+    {"shot": "done"}
+  ]
+}

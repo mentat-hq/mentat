@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat",
   "description": "Private AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.141",
+  "version": "0.1.142",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
@@ -127,11 +127,6 @@
           "type": "string",
           "default": "",
           "description": "Optional Ollama model override (leave empty to use mentat's default)."
-        },
-        "mentat.attribution": {
-          "type": "boolean",
-          "default": true,
-          "description": "Add 'Co-Authored-By: mentat (model) <mentat@local>' to commits the agent makes, and a 'Generated with mentat' footer to pull request descriptions it writes."
         },
         "mentat.autoEdit": {
           "type": "boolean",

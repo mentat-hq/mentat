@@ -93,24 +93,46 @@ pasted read_file line numbers into HANDOFF.md.
   click to enlarge, images over 1568px are resized before sending. gemma4 read a test image correctly.
 
 ## Next tasks (queued, in order)
-1. Benchmark Mentat/Fedaykin (orchestrator-worker), approved by the person:
+1. UI self-test ("check it yourself"), approved; do this before the benchmark. Offline and headless
+   only: never open windows on the person's screen.
+   Finding (2026-12-17): VS Code's integrated browser tools (open_browser_page, screenshot_page,
+   run_playwright_code...) can be called from an extension with vscode.lm.invokeTool, no Copilot needed,
+   but opening a page shows a Yes/Cancel dialog, needs a desktop window, and cannot reach our webview.
+   So the loop uses `code serve-web` + headless Chromium over CDP (already working).
+   Phase 1 DONE (scripts/uicheck/, branch feat/ui-selftest): `window.__mentat` hook in the webview
+   (state() + send/stop/clickCard); fake_ollama.py (scripted replies, MENTAT_OLLAMA_API points the agent
+   at it, 127.0.0.1 only); serve.py (webview outside VS Code with real Dark/Light Modern theme vars from
+   themes/*.json, real agent from src/, same message translation as the host); run.mjs (headless
+   Chromium over CDP, JSON recipes, page-error and composer layout-shift checks on every step,
+   screenshots per theme). Run: `node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json`
+   (~80 s for 2 recipes x 2 themes, prints PASS/FAIL, exit 1 on failure). Recipes: reply-streams,
+   stop-keeps-queue. Next for Phase 1: more recipes (approval card + "This chat" remembered, steer
+   mid-run, pasted image, restore lands at bottom), and add run.mjs to CI if Chromium is available.
+   Phase 2, computed checks: layout shift from bounding-box diffs between steps, clipped text, overlap,
+   contrast; console errors; pixel diff against baselines, with one-click approve that makes the new
+   screenshot the baseline.
+   Phase 3, agent use: assert-first (write the recipe before editing, not done until it passes, keep it
+   as a regression test); narrow vision checks for gemma4 (cropped, numbered-label screenshots, yes/no
+   questions); invariant fuzzing (random clicks and messages; flag console errors, lost queue items,
+   stuck spinners); record real sessions and replay them through the fake model.
+2. Benchmark Mentat/Fedaykin (orchestrator-worker), approved by the person:
    (A) qwen3.5:4b front for routing and chat + gemma4:12b plans, executes and reviews;
    (B) gemma4:12b for both roles, one model loaded, two contexts.
    Measure front latency while the worker runs, task success, tool-call validity. Minimal prototype OK.
    The progress / steer / cancel / actions protocol above is meant to become the front-worker contract.
-2. SSH module, approved by the person. Phase 1: hosts registry from ~/.ssh/config with per-host role
+3. SSH module, approved by the person. Phase 1: hosts registry from ~/.ssh/config with per-host role
    and rules (read-only, ask before writes); persistent sessions (ControlMaster) keeping cwd/env;
    tools remote_read, remote_write (diff approval), remote_exec instead of ssh + heredoc.
    Phase 2: password/sudo/host-key prompts as panel cards (model never sees secrets), tmux long jobs,
    Hosts panel. Reuse local_identity() so it never connects to itself. Offline only.
-3. Model catalog, approved by the person ("we can try"). models.json in the repo: picks per VRAM tier
+4. Model catalog, approved by the person ("we can try"). models.json in the repo: picks per VRAM tier
    (8/12/16/24 GB) and role (Mentat front, Fedaykin worker), with model, size, leaderboard and local
    bench scores. When a better pick exists for this machine's tier, show a one-time panel notice:
    "Try it?" Try / Later / Don't ask. Try = pull the model (online machines only), run the hard bench
    locally, show before/after scores; the person confirms the switch; Undo is offered. Never download
    or switch silently. Offline machines get models from a bundle built on an online machine.
    A monthly scheduled Claude task opens PRs that update models.json (never pushes main).
-4. Older items: rail style settled: "line" stays the default (person wants minimal and sleek); hardcoded
+5. Older items: rail style settled: "line" stays the default (person wants minimal and sleek); hardcoded
    teal #4ec9b0 has no light variant in places; pyproject and `mentat use` still mention Cline;
    offline trial on the work PC and Windows end-to-end not done.
 
