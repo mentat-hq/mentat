@@ -92,7 +92,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Built: single-model orchestrator + disposable worker (on by default, setting `mentat.orchestrator`),
   SSH phase 1 (`remote_read`/`remote_write`/`remote_exec` when ~/.ssh/config has hosts, remembered users
   in ~/.config/mentat/ssh_users.json), rules + attribution, remembered approvals, steer/stop/queue,
-  pasted images (persisted), `#workerPop` live worker popup, Stats popover, uicheck phases 1-3.
+  pasted images (persisted), worker run cards (one card per worker run, one fixed row per tool call; replaced the `#workerPop` popup), Stats popover, uicheck phases 1-3.
 - Run control (0.1.171): Stop reaches the worker; failed edit gets one nudge; ReadBudget caps paging at
   900 lines; first edit on main/master moves to a `mentat/<task>` branch (MENTAT_ALLOW_MAIN=1 opts out).
 - Tests: `uv run --group dev pytest -q` = 219 passed, 1 skipped (Dec 17). uicheck runs in CI when

@@ -97,7 +97,7 @@ Data flow for one turn: person types → webview → host → orchestrator (stdi
 - **Verbatim user request passthrough:** when `orchestrator` dispatches a `worker`, Python always includes the user's original message verbatim alongside orchestrator notes so edge-case requirements are never lost to paraphrasing.
 - **Compact repo map:** `repo_map()` in `src/mentat/agent.py` injects file paths and top symbols into `project_context()` up front (~500 tokens) to save exploratory turns.
 - **Append-only `.jsonl` local stats:** lightweight local event log (zero locks, zero dependencies) for Stats for Nerds and productivity tracking.
-- **Lowercase naming:** stylize `mentat`, `orchestrator`, and `worker` in lowercase across UI, docs, and code. The worker popup is labelled `fedaykin` (Dune flavour for the worker); older docs say Mentat/Fedaykin for orchestrator/worker.
+- **Lowercase naming:** stylize `mentat`, `orchestrator`, and `worker` in lowercase across UI, docs, and code. Worker run cards are labelled `fedaykin` (Dune flavour for the worker); older docs say Mentat/Fedaykin for orchestrator/worker.
 
 ## System Integration Flow
 

@@ -23,5 +23,5 @@ Claude, Antigravity and mentat itself (gemma4:12b) all work on this repo. Read H
   - Taking over: continue the existing branch and PR, don't start a new one. Leave main clean.
 - **main is the release:** the Update button installs from main. PRs merge only through auto-merge after CI "checks" pass (or by the person). Never leave a PR open: finish it, or close it with an issue for what's left.
 - **Local-only invariant:** `mentat agent` and the Mentat VS Code extension must never make outbound network calls—only `127.0.0.1` / `localhost` / `::1` (Ollama).
-- **Naming:** stylize `mentat`, `orchestrator`, and `worker` in lowercase across UI, docs, and code (the worker popup's `fedaykin` label is the one Dune exception).
+- **Naming:** stylize `mentat`, `orchestrator`, and `worker` in lowercase across UI, docs, and code (the worker run card's `fedaykin` label is the one Dune exception).
 - **Privacy & git hygiene:** Never include personal email addresses in external requests; use repo-local git identity; never add firewall rules without asking.

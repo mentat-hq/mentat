@@ -18,6 +18,7 @@
 //   {"reload": true}            reload the webview page and wait for it to reconnect
 //   {"host": {...}}             deliver a message to the webview as if the extension host sent it
 //   {"type": ["#sel", "text"]}  set an input's value (then use click/press to submit)
+// Recipe "orchestrator": true runs the agent in conductor + worker mode (both roles use the fake model).
 // Recipe "files": {"path": "text"} are written into the test workspace first (e.g. .mentat/starters/x.md).
 // Built-in checks after every step: page errors, and "fixed" elements (default: the composer) must not
 // move or resize (layout shift). Exit code 1 if anything failed. Report: OUT/report.json.
@@ -200,7 +201,8 @@ async function runOne(recipe, theme, browser) {
     "--log", path.join(work, ".fake-requests.jsonl")]);
   await waitHttp(`http://127.0.0.1:${oport}/api/version`);
   const panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work,
-    "--model", (recipe.model && recipe.model.model) || "fake:1b", "--ollama", `http://127.0.0.1:${oport}`]);
+    "--model", (recipe.model && recipe.model.model) || "fake:1b", "--ollama", `http://127.0.0.1:${oport}`]
+    .concat(recipe.orchestrator ? ["--orchestrator"] : []));
   await waitHttp(`http://127.0.0.1:${wport}/?theme=${theme}`);
   const { cdp, evaluate, events } = browser;
   events.splice(0);
