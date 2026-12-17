@@ -1333,14 +1333,14 @@ class MentatViewProvider {
   .live-status .live-quote.detail { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.72; }
   .live-peek {
     display: none; position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); z-index: 6;
-    max-height: 168px; overflow: auto; padding: 7px 9px; border-radius: 9px;
-    background: var(--vscode-editorWidget-background, var(--vscode-input-background));
+    height: 150px; overflow: auto; padding: 0 9px 7px; border-radius: 9px;
+    background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
     border: 1px solid color-mix(in srgb, var(--m-sand) 35%, var(--vscode-panel-border));
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); cursor: default;
-    font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; line-height: 1.45;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); cursor: default;
+    font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; line-height: 1.4;
   }
   .live-status.peek-open.has-peek .live-peek { display: block; }
-  .live-peek .pk-head { font-family: var(--vscode-font-family); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--m-sand); margin-bottom: 3px; }
+  .live-peek .pk-head { position: sticky; top: 0; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); padding: 6px 0 4px; font-family: var(--vscode-font-family); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--m-sand); }
   .live-peek .pk-cmd { white-space: pre-wrap; word-break: break-all; color: var(--vscode-foreground); margin-bottom: 4px; }
   .live-peek .pk-out { white-space: pre-wrap; word-break: break-word; opacity: 0.75; }
   .live-peek .pk-think { font-family: var(--vscode-font-family); font-size: 11.5px; font-style: italic; white-space: pre-wrap; opacity: 0.75; }
