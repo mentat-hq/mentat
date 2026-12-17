@@ -78,6 +78,19 @@ function resolveMentatCommand(configured) {
   return configured || "mentat";
 }
 
+/* mentat.allowCommands is a string array (0.1.173+). Older configs hold one string, one command per
+   line or comma-separated; migrateAllowCommands rewrites those. Commas split too because the CLI's
+   --allow-add takes a comma list. */
+function parseAllowCommands(raw) {
+  const parts = Array.isArray(raw) ? raw : String(raw || "").split(/[\n,]/);
+  const out = [];
+  for (const p of parts) {
+    const c = String(p).trim().replace(/\s+/g, " ");
+    if (c && !out.includes(c)) out.push(c);
+  }
+  return out;
+}
+
 class MentatViewProvider {
   constructor(context, diffProvider) {
     this._context = context;
@@ -165,7 +178,8 @@ class MentatViewProvider {
     const model = (this._model || cfg.get("model", "") || "").trim();
     const autoEdit = Boolean(cfg.get("autoEdit", false));
     const useOrchestrator = Boolean(cfg.get("orchestrator", true));
-    const extraAllow = cfg.get("allowCommands", []);
+    const extraAllow = parseAllowCommands(cfg.get("allowCommands", []));
+    this._allowRestartPending = false;
     const root = this._workspaceRoot();
 
     const args = ["agent", "--json", "--dir", root];
@@ -173,9 +187,9 @@ class MentatViewProvider {
     if (autoEdit) args.push("--auto-edit");
     if (useOrchestrator) args.push("--orchestrator");
     if (!cfg.get("attribution", true)) args.push("--no-attribution");
-    if (Array.isArray(extraAllow) && extraAllow.length > 0) {
+    if (extraAllow.length > 0) {
       // Added to the defaults (--allow would replace them, and then git status, ls... all ask again)
-      args.push("--allow-add", extraAllow.map((s) => String(s).trim()).filter(Boolean).join(","));
+      args.push("--allow-add", extraAllow.join(","));
     }
 
     const env = { ...process.env };
@@ -213,11 +227,12 @@ class MentatViewProvider {
         type: "error",
         text: `Could not start '${cmd}': ${err.message}. Run 'uv tool install --force git+https://github.com/reshdesu/mentat' in WSL/Linux.`,
       });
-      this._proc = null;
+      if (this._proc === proc) this._proc = null;
     });
 
     proc.on("exit", (code) => {
-      this._proc = null;
+      // A restart spawns the new agent before the old one exits: only clear our own handle.
+      if (this._proc === proc) this._proc = null;
       if (code && code !== 0) {
         this._post({ type: "info", text: `agent exited (code ${code})` });
       }
@@ -356,6 +371,7 @@ class MentatViewProvider {
       { label: "$(book) Init project rules", description: "generate .mentat/rules.md", action: "init" },
       { label: "$(discard) Rollback", description: "revert last turn", action: "rollback" },
       { label: "$(checklist) Rules...", description: "what the agent always follows (worktrees, warnings, tests)", action: "agent_rules" },
+      { label: "$(terminal) Allowed commands...", description: "prefixes that run without asking", action: "allowed_commands" },
       { label: "$(shield) Approved commands...", description: "view or remove remembered approvals", action: "rules" },
       { label: "$(folder-opened) Add readable folder...", description: "e.g. another repo mentat may read", action: "add_folder" },
       { label: "$(key) .env values", description: "masked or shown to the model in this project", action: "trust_env" },
@@ -366,10 +382,12 @@ class MentatViewProvider {
       { label: "$(play) Start Ollama", action: "start" },
       { label: "$(debug-stop) Stop Ollama", action: "stop" },
       { label: "$(cloud-download) Update mentat", action: "update" },
-      { label: "$(gear) Settings...", description: "allowCommands, railStyle, autoEdit", action: "settings" },
+      { label: "$(gear) Settings...", description: "railStyle, autoEdit, model", action: "settings" },
     ], { placeHolder: `mentat v${this._extVersion()} · local` });
     if (!pick) return;
-    if (pick.action === "rules") {
+    if (pick.action === "allowed_commands") {
+      this.openAllowedCommands();
+    } else if (pick.action === "rules") {
       this.showRules();
       return;
     }
@@ -647,7 +665,20 @@ class MentatViewProvider {
       this._sendRepoHints();
       return;
     }
+    if (msg.type === "get_allow") {
+      this._postAllowList();
+      return;
+    }
+    if (msg.type === "set_allow" && Array.isArray(msg.items)) {
+      this._saveAllowList(msg.items);
+      return;
+    }
+    if (msg.type === "open_settings") {
+      vscode.commands.executeCommand("workbench.action.openSettings", "@ext:mentat.mentat-agent");
+      return;
+    }
     if (msg.type === "task") {
+      if (this._allowRestartPending) this._stopProcess(); // pick up new allowed commands between turns
       const payload = { type: "task", text: msg.text };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
       this._send(payload);
@@ -823,6 +854,32 @@ class MentatViewProvider {
         vscode.commands.executeCommand("vscode.diff", diff.oldUri, diff.newUri, `Mentat proposed: ${diff.relPath}`);
       }
     }
+  }
+
+  async openAllowedCommands() {
+    if (!this._view) await vscode.commands.executeCommand("mentat.chatView.focus");
+    else this._view.show(true);
+    this._post({ type: "open_allow" });
+    this._postAllowList();
+  }
+
+  _postAllowList() {
+    const items = parseAllowCommands(vscode.workspace.getConfiguration("mentat").get("allowCommands", []));
+    this._post({ type: "allow_list", items, pending: Boolean(this._allowRestartPending) });
+  }
+
+  async _saveAllowList(list) {
+    const items = parseAllowCommands(list);
+    const cfg = vscode.workspace.getConfiguration("mentat");
+    const before = parseAllowCommands(cfg.get("allowCommands", [])).join("\n");
+    try {
+      await cfg.update("allowCommands", items, vscode.ConfigurationTarget.Global);
+    } catch (err) {
+      vscode.window.showErrorMessage(`Could not save allowed commands: ${err.message}`);
+    }
+    // The agent reads the list at startup, so restart it before the next message (never mid-turn).
+    if (items.join("\n") !== before && this._proc) this._allowRestartPending = true;
+    this._postAllowList();
   }
 
   _getHtml(webview) {
@@ -1196,6 +1253,67 @@ class MentatViewProvider {
     display: none; font-size: 11.5px;
   }
   .usage-pop.open { display: block; }
+  /* Allowed commands manager: fixed-size popover so adding/removing tags never moves anything */
+  .allow-pop {
+    position: absolute; left: 10px; right: 10px; bottom: calc(100% + 4px); z-index: 31;
+    max-width: 420px; margin: 0 auto; padding: 11px 12px 9px; border-radius: 10px;
+    background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+    color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+    border: 1px solid color-mix(in srgb, var(--m-sand) 30%, var(--vscode-panel-border));
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    display: none; flex-direction: column; gap: 8px; font-size: 11.5px;
+  }
+  .allow-pop.open { display: flex; }
+  .allow-pop .up-head { margin-bottom: 0; }
+  .allow-pop .al-count {
+    font-size: 10px; padding: 0 6px; border-radius: 999px; font-variant-numeric: tabular-nums;
+    color: var(--m-sand); border: 1px solid color-mix(in srgb, var(--m-sand) 45%, transparent);
+  }
+  .allow-pop .al-hint { opacity: 0.72; line-height: 1.4; margin: 0; }
+  .allow-pop .al-add { display: flex; gap: 6px; }
+  .allow-pop .al-add input {
+    flex: 1; min-width: 0; height: 26px; padding: 0 8px; border-radius: 6px;
+    font-family: var(--vscode-editor-font-family, monospace); font-size: 11.5px;
+    color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); outline: none;
+  }
+  .allow-pop .al-add input:focus { border-color: var(--m-spice); }
+  .allow-pop .al-add button {
+    height: 26px; padding: 0 12px; border-radius: 6px; opacity: 1; font-weight: 600;
+    color: var(--m-spice); border-color: color-mix(in srgb, var(--m-spice) 55%, transparent);
+    background: color-mix(in srgb, var(--m-spice) 12%, transparent);
+  }
+  .allow-pop .al-add button:hover { background: color-mix(in srgb, var(--m-spice) 22%, transparent); }
+  .allow-pop .al-tags {
+    display: flex; flex-wrap: wrap; align-content: flex-start; gap: 5px;
+    height: 116px; overflow-y: auto; padding: 6px; border-radius: 7px;
+    background: color-mix(in srgb, var(--m-sand) 6%, transparent);
+    border: 1px dashed color-mix(in srgb, var(--m-sand) 28%, transparent);
+    scrollbar-width: thin;
+  }
+  .allow-pop .al-empty { margin: auto; opacity: 0.55; font-style: italic; }
+  .allow-pop .al-tag {
+    display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 22px;
+    padding: 0 2px 0 8px; border-radius: 999px;
+    font-family: var(--vscode-editor-font-family, monospace); font-size: 11px;
+    color: var(--vscode-foreground);
+    background: color-mix(in srgb, var(--m-spice) 13%, transparent);
+    border: 1px solid color-mix(in srgb, var(--m-spice) 42%, transparent);
+    transition: box-shadow 0.2s;
+  }
+  .allow-pop .al-tag.flash { box-shadow: 0 0 0 2px var(--m-spice); }
+  .allow-pop .al-tag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .allow-pop .al-tag button {
+    width: 18px; height: 18px; padding: 0; border-radius: 50%; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center; opacity: 0.6;
+  }
+  .allow-pop .al-tag button svg { width: 10px; height: 10px; }
+  .allow-pop .al-tag button:hover { opacity: 1; color: var(--m-ember); background: color-mix(in srgb, var(--m-ember) 18%, transparent); }
+  .allow-pop .al-foot { display: flex; align-items: center; gap: 8px; min-height: 18px; }
+  .allow-pop .al-status { opacity: 0.65; font-size: 10.5px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .allow-pop .al-status.saved { color: var(--m-teal); opacity: 0.95; }
+  .allow-pop .al-all { font-size: 10.5px; color: var(--m-sand); padding: 1px 4px; }
+  .allow-pop .al-all:hover { color: var(--m-spice); }
   .worker-pop {
     position: absolute; left: 10px; right: 10px; bottom: calc(100% + 4px); z-index: 30;
     padding: 8px 12px 6px; border-radius: 10px;
@@ -1453,6 +1571,14 @@ class MentatViewProvider {
       <span class="ctx-usage" id="ctxUsage" title="Context window usage"></span>
     </div>
     <div class="usage-pop" id="usagePop" role="dialog" aria-label="Usage"></div>
+    <div class="allow-pop" id="allowPop" role="dialog" aria-label="Allowed commands">
+      <div class="up-head"><strong>Allowed commands</strong><span class="al-count" id="allowCount">0</span>
+        <span class="up-acts" style="margin-left:auto;"><button id="allowClose" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></span></div>
+      <p class="al-hint">Run without asking, on top of the built-in safe list. A prefix also covers longer commands, so <code>make</code> allows <code>make test</code>.</p>
+      <div class="al-add"><input id="allowInput" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. docker compose ps" aria-label="Command prefix to allow"><button id="allowAddBtn">Add</button></div>
+      <div class="al-tags" id="allowTags" aria-live="polite"></div>
+      <div class="al-foot"><span class="al-status" id="allowStatus"></span><button class="al-all" id="allowAll">All settings…</button></div>
+    </div>
     <div class="worker-pop" id="workerPop" role="dialog" aria-label="Worker output"></div>
     <div class="composer-card" id="composerCard">
       <div class="img-bar" id="imgBar"></div>
@@ -1831,6 +1957,83 @@ class MentatViewProvider {
     if (usagePop.classList.contains("open") && !usagePop.contains(e.target)) usagePop.classList.remove("open");
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") usagePop.classList.remove("open"); });
+  // ---- Allowed commands manager (mentat.allowCommands) ----
+  const allowPop = document.getElementById("allowPop");
+  const allowTags = document.getElementById("allowTags");
+  const allowInput = document.getElementById("allowInput");
+  const allowStatus = document.getElementById("allowStatus");
+  let allowItems = [];
+  const X_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+  function renderAllow() {
+    document.getElementById("allowCount").textContent = String(allowItems.length);
+    allowTags.innerHTML = "";
+    if (!allowItems.length) {
+      const em = document.createElement("span");
+      em.className = "al-empty";
+      em.textContent = "No extra commands yet.";
+      allowTags.appendChild(em);
+      return;
+    }
+    allowItems.forEach((cmd, i) => {
+      const tag = document.createElement("span");
+      tag.className = "al-tag";
+      tag.title = cmd;
+      const label = document.createElement("span");
+      label.textContent = cmd;
+      const rm = document.createElement("button");
+      rm.innerHTML = X_ICON;
+      rm.title = "Remove " + cmd;
+      rm.setAttribute("aria-label", "Remove " + cmd);
+      rm.onclick = (e) => {
+        e.stopPropagation();
+        allowItems.splice(i, 1);
+        saveAllow("Removed " + cmd);
+      };
+      tag.append(label, rm);
+      allowTags.appendChild(tag);
+    });
+  }
+  function saveAllow(note) {
+    renderAllow();
+    allowStatus.textContent = note + " · saving…";
+    allowStatus.classList.remove("saved");
+    vscode.postMessage({ type: "set_allow", items: allowItems.slice() });
+  }
+  function addAllow() {
+    const fresh = [];
+    for (const raw of allowInput.value.split(/[\\n,]/)) {
+      const c = raw.trim().replace(/\\s+/g, " ");
+      if (!c) continue;
+      const at = allowItems.indexOf(c);
+      if (at >= 0) {
+        const el = allowTags.children[at];
+        if (el) { el.classList.add("flash"); el.scrollIntoView({ block: "nearest" }); setTimeout(() => el.classList.remove("flash"), 700); }
+      } else if (!fresh.includes(c)) fresh.push(c);
+    }
+    allowInput.value = "";
+    allowInput.focus();
+    if (!fresh.length) return;
+    allowItems.push(...fresh);
+    saveAllow("Added " + fresh.join(", "));
+    allowTags.scrollTop = allowTags.scrollHeight;
+  }
+  function openAllow() {
+    usagePop.classList.remove("open");
+    allowStatus.textContent = "";
+    allowStatus.classList.remove("saved");
+    allowPop.classList.add("open");
+    setTimeout(() => allowInput.focus(), 0);
+  }
+  document.getElementById("allowAddBtn").onclick = addAllow;
+  allowInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); addAllow(); }
+  });
+  document.getElementById("allowClose").onclick = () => allowPop.classList.remove("open");
+  document.getElementById("allowAll").onclick = () => vscode.postMessage({ type: "open_settings" });
+  allowPop.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", () => allowPop.classList.remove("open"));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && allowPop.classList.contains("open")) { allowPop.classList.remove("open"); input.focus(); } });
+  renderAllow();
   const AUTO_COMPACT_PCT = 85; // mirrors agent.py auto-compact threshold
   let ctxTotal = 32768, ctxEstimate = 0;
   // Always show the ring (0% before the first turn) so the usage popover is reachable any time.
@@ -2516,6 +2719,16 @@ class MentatViewProvider {
       curMode = ev.mode || (ev.plan ? "ask" : "edit");
       isPlan = curMode === "ask";
       updatePlanBtn();
+    } else if (ev.type === "open_allow") {
+      openAllow();
+    } else if (ev.type === "allow_list" && Array.isArray(ev.items)) {
+      const wasSaving = /saving…$/.test(allowStatus.textContent);
+      allowItems = ev.items.slice();
+      renderAllow();
+      if (wasSaving) {
+        allowStatus.textContent = ev.pending ? "Saved · applies next turn" : "Saved";
+        allowStatus.classList.add("saved");
+      }
     } else if (ev.type === "models_list") {
       const models = Array.isArray(ev.models) ? ev.models : [];
       modelList.innerHTML = "";
@@ -3014,8 +3227,28 @@ function migrateRailStyle() {
   }
 }
 
+// mentat.allowCommands used to be a single string (one per line / comma list); it is now a list so
+// VS Code's Settings page shows one row per command with Add Item and remove, like the panel's chips.
+function migrateAllowCommands() {
+  const cfg = vscode.workspace.getConfiguration("mentat");
+  if (typeof cfg.inspect !== "function") return;
+  const info = cfg.inspect("allowCommands") || {};
+  const targets = [
+    ["globalValue", vscode.ConfigurationTarget.Global],
+    ["workspaceValue", vscode.ConfigurationTarget.Workspace],
+  ];
+  for (const [key, target] of targets) {
+    const old = info[key];
+    if (typeof old === "string") {
+      const list = parseAllowCommands(old);
+      Promise.resolve(cfg.update("allowCommands", list.length ? list : undefined, target)).catch(() => {});
+    }
+  }
+}
+
 function activate(context) {
   migrateRailStyle();
+  migrateAllowCommands();
   const diffProvider = new DiffContentProvider();
   const viewProvider = new MentatViewProvider(context, diffProvider);
   context.subscriptions.push(
@@ -3033,7 +3266,8 @@ function activate(context) {
     vscode.commands.registerCommand("mentat.update", () => viewProvider._runUpdate()),
     vscode.commands.registerCommand("mentat.serverMenu", () => viewProvider.serverMenu()),
     vscode.commands.registerCommand("mentat.history", () => viewProvider.showHistory()),
-    vscode.commands.registerCommand("mentat.askSelection", () => viewProvider.askSelection())
+    vscode.commands.registerCommand("mentat.askSelection", () => viewProvider.askSelection()),
+    vscode.commands.registerCommand("mentat.allowedCommands", () => viewProvider.openAllowedCommands())
   );
 }
 
