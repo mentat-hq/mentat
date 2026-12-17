@@ -370,9 +370,19 @@ class MentatViewProvider {
       if (this._proc === proc) this._proc = null;
     });
 
-    proc.on("exit", (code) => {
+    proc.on("exit", (code, signal) => {
       // A restart spawns the new agent before the old one exits: only clear our own handle.
-      if (this._proc === proc) this._proc = null;
+      const ours = this._proc === proc;
+      if (ours) this._proc = null;
+      if (ours && this._taskRunning) {
+        // Died mid-task (crash, OOM, killed): never leave the panel spinning. Say so, then start a fresh
+        // agent, which restores the chat and notes where the task stopped (edits stay on disk).
+        this._taskRunning = false;
+        this._post({ type: "cancelled", text: `mentat's agent stopped unexpectedly (${signal || "exit code " + code}) `
+          + "in the middle of the task. Edits it already made are kept. Restarting it now; say \"continue\" to pick up where it stopped." });
+        setTimeout(() => this._ensureProcess(), 800);
+        return;
+      }
       if (code && code !== 0) {
         this._post({ type: "info", text: `agent exited (code ${code})` });
       }
@@ -380,6 +390,7 @@ class MentatViewProvider {
   }
 
   _stopProcess() {
+    this._taskRunning = false;
     if (this._proc && !this._proc.killed) {
       this._proc.kill("SIGTERM");
     }
@@ -826,6 +837,7 @@ class MentatViewProvider {
   }
 
   _onAgentEvent(ev) {
+    if (ev.type === "done" || ev.type === "cancelled" || ev.type === "error") this._taskRunning = false;
     if (ev.type === "cancelled") {
       for (const [id, d] of this._pendingDiffs) {
         this._closeDiffTab(d.newUri).catch(() => {});
@@ -941,6 +953,7 @@ class MentatViewProvider {
       if (this._restartPending && !this._incognito) this._stopProcess();
       const payload = { type: "task", text: starterContext(msg.ctx, msg.text) };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
+      this._taskRunning = true;
       this._send(payload);
     } else if (msg.type === "approval") {
       const diff = this._pendingDiffs.get(msg.id);

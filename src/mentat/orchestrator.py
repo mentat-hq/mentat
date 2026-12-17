@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
+import time
 import urllib.request
 from pathlib import Path
 from typing import Callable
@@ -43,12 +45,21 @@ ORCHESTRATOR_SYSTEM = """You are mentat, the fast orchestrator for a local codin
 You have two tools:
 - dispatch_worker(notes): delegate coding, file edits, debugging, stats, or shell work to a disposable worker.
 - steer_worker(instruction): send a mid-run course correction to a currently running worker.
+- retry_step(): the running worker's current step (a model request or a command) is stuck; kill it and let it try again.
+- restart_worker(note): stop the running worker and start a fresh one on the same request; note says what went wrong.
+- stop_worker(): stop the running worker for good.
 
 Rules:
 - For simple factual questions, greetings, or status questions you can answer directly from the worker's live status, reply concisely with NO tool call.
 - For any coding, file editing, testing, or shell task, call dispatch_worker immediately. Pass short notes (target files, constraints); the user's exact original request is automatically included verbatim.
 - If a worker is already running and the user asks to change its direction, call steer_worker immediately.
+- If the user says it is stuck, asks to redo the last step, or to start over, use retry_step or restart_worker. If they ask to stop it, use stop_worker.
 {repo_map}"""
+
+STALL_SECONDS = 180  # no sign of progress this long = the worker is stuck; the conductor steps in
+MAX_RESTARTS = 2     # fresh workers the conductor may start for one request before it gives up
+RETRY_WORDS = re.compile(r"^\s*(?:please\s+)?(?:retry|try again|redo|do (?:the |that )?(?:last )?step again|"
+                         r"do (?:it|that) again|you(?:'re| are) (?:stuck|hung))\b", re.I)
 
 ORCHESTRATOR_TOOLS = [
     {
@@ -63,6 +74,34 @@ ORCHESTRATOR_TOOLS = [
                 },
                 "required": ["notes"],
             },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "retry_step",
+            "description": "Kill the running worker's current stuck step (model request or command) so it tries again.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "restart_worker",
+            "description": "Stop the running worker and start a fresh one on the same request, with a note on what went wrong.",
+            "parameters": {
+                "type": "object",
+                "properties": {"note": {"type": "string", "description": "What went wrong, for the fresh worker"}},
+                "required": ["note"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "stop_worker",
+            "description": "Stop the running worker for good.",
+            "parameters": {"type": "object", "properties": {}},
         },
     },
     {
@@ -126,6 +165,9 @@ class Orchestrator:
         self.busy = False
         self.pending_steer: list[dict] = []  # steer typed before a worker exists; handed to the next worker
         self.lock = threading.Lock()
+        self._restart_note: str | None = None
+        self.restarts = 0
+        self.stop_reason = ""
         smap = agent_mod.repo_map(self.root)
         self.messages: list[dict] = [
             {"role": "system", "content": ORCHESTRATOR_SYSTEM.format(root=self.root, repo_map=smap)},
@@ -133,6 +175,7 @@ class Orchestrator:
 
     def clear(self) -> None:
         self.messages = self.messages[:1]
+        self.worker_runs = 0
         self.was_cancelled = False
         self.actions = []
 
@@ -190,6 +233,87 @@ class Orchestrator:
         if worker is not None and hasattr(worker, "remove_steer"):
             worker.remove_steer(item_id)
 
+    def retry_step(self, why: str = "") -> str:
+        worker = self.active_worker
+        if not self.busy or worker is None:
+            return "Nothing is running right now."
+        worker.retry.set()
+        return "Retrying the worker's current step" + (f" ({why})." if why else ".")
+
+    def restart_worker(self, note: str = "") -> str:
+        if not self.busy:
+            return "Nothing is running to restart."
+        if self.restarts >= MAX_RESTARTS:
+            return self.stop_worker(f"it was already restarted {self.restarts} times")
+        self._restart_note = (note or "it stopped making progress").strip()
+        self.cancel.set()
+        return f"Restarting the worker with a fresh context ({self._restart_note})."
+
+    def stop_worker(self, why: str = "") -> str:
+        if not self.busy:
+            return "Nothing is running."
+        self._restart_note = None
+        self.stop_reason = why
+        self.cancel.set()
+        return "Stopping the worker" + (f": {why}." if why else ".")
+
+    def _control(self, name: str, args: dict, user_text: str) -> str | None:
+        """Run a conductor control tool. None when `name` isn't one."""
+        if name == "retry_step":
+            return self.retry_step("asked in chat")
+        if name == "restart_worker":
+            return self.restart_worker(str(args.get("note") or user_text))
+        if name == "stop_worker":
+            return self.stop_worker("asked in chat")
+        return None
+
+    def _watchdog(self) -> None:
+        """While a worker runs, step in on its own when it stops moving: first retry the stuck step, on the
+        next stall start a fresh worker with a note (at most MAX_RESTARTS), then stop and say why.
+        The person sees one quiet line per action, not a "might be hung" warning."""
+        stalls, seen_restarts = 0, 0
+        while self.busy:
+            time.sleep(STALL_SECONDS / 60 if STALL_SECONDS < 60 else 1.0)
+            act = getattr(self.ui, "last_activity", None)
+            if act is None or self.cancel.is_set() or getattr(self.ui, "waiting", None):
+                continue  # waiting on the person is not a stall
+            if self.restarts != seen_restarts:  # a fresh worker gets a fresh retry
+                seen_restarts, stalls = self.restarts, 0
+            idle = time.monotonic() - act
+            if idle < STALL_SECONDS:
+                continue
+            stalls += 1
+            what = self.status_line() or "no detail"
+            if stalls == 1:
+                self.ui.info(f"(conductor: no progress for {int(idle)}s, retrying the stuck step)")
+                self.retry_step()
+            else:
+                msg = self.restart_worker(f"no progress for {int(idle)}s even after a retry. {what}")
+                self.ui.info(f"(conductor: {msg[0].lower() + msg[1:]})")
+            if hasattr(self.ui, "last_activity"):
+                self.ui.last_activity = time.monotonic()  # give the action a full window to work
+
+    def status_line(self) -> str:
+        """One plain sentence on what the running worker is doing right now, from the UI's live state."""
+        if not self.busy:
+            return ""
+        now = time.time()
+
+        def ago(t) -> str:
+            s = int(max(0, now - float(t or now)))
+            return f"{s // 60}m {s % 60}s" if s >= 60 else f"{s}s"
+
+        waiting = getattr(self.ui, "waiting", None)
+        if waiting:
+            what = str(waiting.get("what") or "answer a question").strip()
+            return (f"The worker is paused, waiting for the person to {what} (asked {ago(waiting.get('since'))} ago). "
+                    "Nothing happens until they answer the card in the chat or press Stop.")
+        tool = getattr(self.ui, "current_tool", None)
+        if tool:
+            detail = str(tool.get("detail") or "")[:200]
+            return f"The worker's latest step is {tool.get('name')}: {detail} (started {ago(tool.get('since'))} ago)."
+        return "The worker is thinking about its next step."
+
     def _front_chat(self, messages: list[dict]) -> dict:
         """Call the front model on a thread so Stop works while it thinks (it can take minutes)."""
         box: dict = {}
@@ -219,7 +343,8 @@ class Orchestrator:
         notes = (notes or "").strip()
         parts = []
         if history:
-            parts.append(f"Earlier in this chat (for context; the request below is what to do now):\n{history}")
+            parts.append("Earlier in this chat (context only: do NOT redo or resume an earlier request, above all one "
+                         "marked STOPPED, unless the request below asks for it):\n" + history)
         if not notes or notes == original_request.strip():
             if not parts:
                 return original_request
@@ -236,6 +361,8 @@ class Orchestrator:
             text = str(m["content"]).strip()
             if len(text) > chars:
                 text = text[:chars] + " ..."
+            if m["role"] == "assistant" and text.startswith("(Stopped by"):
+                text = "STOPPED before finishing; the person moved on. " + text
             lines.append(f"{'Person' if m['role'] == 'user' else 'mentat'}: {text}")
         return "\n".join(lines)
 
@@ -252,7 +379,7 @@ class Orchestrator:
         except agent_mod.Cancelled:
             self.was_cancelled = True
             reply = "(Stopped by the person before finishing.)"
-            self.messages.append({"role": "assistant", "content": reply})
+            self.messages.append({"role": "assistant", "content": self._memory_note(reply)})
             return reply
         finally:
             self.cancel.clear()
@@ -297,7 +424,7 @@ class Orchestrator:
         # Default tool path: dispatch_worker (fresh disposable context)
         notes = str(args.get("notes") or "").strip()
         brief = self.build_worker_brief(user_text, notes, self.recent_history())
-        summary, plan = self._run_worker(brief, images=images, take_early=True)
+        summary, plan = self._run_worker(brief, images=images, take_early=True, title=user_text)
         if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
             summary = self._run_steps(user_text, plan, summary)
         elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
@@ -308,8 +435,8 @@ class Orchestrator:
                 f"Previous worker left failing checks:\n{summary[:1500]}\n\n"
                 "Inspect the current diff/files and fix the remaining failure cleanly."
             )
-            summary, _ = self._run_worker(retry_brief, images=images)
-        self.messages.append({"role": "assistant", "content": summary})
+            summary, _ = self._run_worker(retry_brief, images=images, kind="retry", title=user_text)
+        self.messages.append({"role": "assistant", "content": self._memory_note(summary)})
         return summary
 
     def submit(self, user_text: str, images: list[str] | None = None,
@@ -323,13 +450,31 @@ class Orchestrator:
             self.messages.append(msg)
             snapshot = list(self.messages)
             worker_active = self.busy
+        status = self.status_line() if worker_active else ""
+        if worker_active and RETRY_WORDS.match(user_text):
+            reply = self.retry_step("asked in chat") + (f" {status}" if status else "")
+            with self.lock:
+                self.messages.append({"role": "assistant", "content": reply})
+            return reply, True
+        if status:
+            # The front model can only answer "what's going on?" from what it is told.
+            snapshot.insert(len(snapshot) - 1, {"role": "system", "content": f"Live worker status: {status}"})
 
-        resp = self._front_chat(snapshot)
+        try:
+            resp = self._front_chat(snapshot)
+        except agent_mod.Cancelled:
+            raise
+        except Exception:  # noqa: BLE001 - mid-run, a status line beats silence
+            if not worker_active:
+                raise
+            resp = {}
         assistant_msg = resp.get("message", {}) if isinstance(resp, dict) else {}
         calls = assistant_msg.get("tool_calls") or []
         content = str(assistant_msg.get("content", "")).strip()
 
         if not calls:
+            if not content and status:
+                content = f"Still working. {status}"
             with self.lock:
                 self.messages.append({"role": "assistant", "content": content})
             return content, worker_active
@@ -337,6 +482,13 @@ class Orchestrator:
         call = calls[0].get("function", {})
         name = call.get("name", "")
         args = call.get("arguments") or {}
+
+        if worker_active:
+            ctl = self._control(name, args, user_text)
+            if ctl is not None:
+                with self.lock:
+                    self.messages.append({"role": "assistant", "content": ctl})
+                return ctl, True
 
         if name == "steer_worker" and self.active_worker is not None:
             instruction = str(args.get("instruction") or user_text).strip()
@@ -349,6 +501,19 @@ class Orchestrator:
                 self.messages.append({"role": "assistant", "content": reply})
             return reply, True
 
+        if worker_active:
+            # Never start a second worker beside the running one: hand the message to it as a steer.
+            with self.lock:
+                worker = self.active_worker
+                if worker is None:
+                    self.pending_steer.append({"id": None, "text": user_text, "images": images})
+            if worker is not None:
+                worker.add_steer({"id": None, "text": user_text, "images": images})
+            reply = "I'll pass that to the running task." + (f" {status}" if status else "")
+            with self.lock:
+                self.messages.append({"role": "assistant", "content": reply})
+            return reply, True
+
         notes = str(args.get("notes") or "").strip()
         brief = self.build_worker_brief(user_text, notes, self.recent_history())
 
@@ -357,11 +522,33 @@ class Orchestrator:
             self.was_cancelled = False
             self.actions = []
             self._undo_all = []
+            if hasattr(self.ui, "current_tool"):
+                self.ui.current_tool = None
+            self._restart_note, self.restarts, self.stop_reason = None, 0, ""
             with self.lock:
                 self.busy = True
+            if hasattr(self.ui, "last_activity"):
+                self.ui.last_activity = time.monotonic()
+            threading.Thread(target=self._watchdog, daemon=True).start()
             summary = ""
             try:
-                summary, plan = self._run_worker(brief, images=images, take_early=True)
+                summary, plan = self._run_worker(brief, images=images, take_early=True, title=user_text)
+                while self._restart_note is not None:
+                    note, self._restart_note = self._restart_note, None
+                    self.restarts += 1
+                    self.cancel.clear()
+                    self.was_cancelled = False
+                    if hasattr(self.ui, "last_activity"):
+                        self.ui.last_activity = time.monotonic()
+                    done = "; ".join(f"{a.get('kind')} {a.get('what')} ({a.get('status')})"
+                                     for a in self.actions[-12:]) or "nothing yet"
+                    summary, plan = self._run_worker(
+                        f"Original request:\n{user_text}\n\nA previous worker on this request was stopped and "
+                        f"restarted because: {note}\nWhat it had done: {done}\n\nIts file edits are kept. Check "
+                        "the current files, then finish the request. Don't repeat the step that got it stuck.",
+                        images=images, kind="restart", title=user_text)
+                if self.was_cancelled and self.stop_reason:
+                    summary = f"(Stopped by mentat's conductor: {self.stop_reason}.)\n{summary}"
                 if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
                     summary = self._run_steps(user_text, plan, summary)
                 elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
@@ -371,7 +558,7 @@ class Orchestrator:
                         f"Previous worker left failing checks:\n{summary[:1500]}\n\n"
                         "Inspect the current diff/files and fix the remaining failure cleanly."
                     )
-                    summary, _ = self._run_worker(retry_brief, images=images)
+                    summary, _ = self._run_worker(retry_brief, images=images, kind="retry", title=user_text)
             except agent_mod.Cancelled:
                 self.was_cancelled = True
                 summary = "(Stopped by the person before finishing.)"
@@ -382,7 +569,7 @@ class Orchestrator:
                 with self.lock:
                     self.busy = False
                     self.active_worker = None
-                    self.messages.append({"role": "assistant", "content": summary})
+                    self.messages.append({"role": "assistant", "content": self._memory_note(summary)})
                 if on_done:
                     on_done(summary, self.was_cancelled, list(self.actions))
 
@@ -390,8 +577,26 @@ class Orchestrator:
         t.start()
         return None, True
 
-    def _run_worker(self, brief: str, images=None, take_early: bool = False, plan=None, step=None, review=None):
-        """One disposable worker run. Returns (summary, the plan it worked to)."""
+    def _memory_note(self, summary: str) -> str:
+        """What the conductor remembers of a run. A stopped run also lists what it already did, so the next
+        worker can see it as fact instead of redoing it from scratch."""
+        summary = str(summary or "")
+        if not self.was_cancelled or not self.actions:
+            return summary
+        done = "; ".join(f"{a.get('kind')} {a.get('what')} ({a.get('status')})" for a in self.actions[-12:])
+        return f"{summary}\nAlready done before the stop: {done}"
+
+    def _announce_run(self, kind: str, title: str) -> None:
+        """Tell the panel a new worker run starts, so each run gets its own labelled step list (#worker-steps)."""
+        emit = getattr(self.ui, "emit", None)
+        if callable(emit):
+            first = next((ln.strip() for ln in str(title or "").splitlines() if ln.strip()), "")
+            emit({"type": "run_start", "run": self.worker_runs, "kind": kind, "title": first[:120]})
+
+    def _run_worker(self, brief: str, images=None, take_early: bool = False, plan=None, step=None, review=None,
+                    kind: str = "new", title: str = ""):
+        """One disposable worker run. Returns (summary, the plan it worked to).
+        kind/title label the run in the panel: new, restart, retry, step N, review."""
         worker = self._spawn_worker()
         if hasattr(worker, "stepwise"):
             worker.stepwise = True
@@ -406,6 +611,7 @@ class Orchestrator:
         for it in early:
             worker.add_steer(it)
         self.worker_runs += 1
+        self._announce_run(kind, title or brief)
         if self.cancel.is_set():
             raise agent_mod.Cancelled()
         summary, used_plan = "", None
@@ -414,10 +620,11 @@ class Orchestrator:
         try:
             summary = worker.run(brief, images=images)
             self.was_cancelled = bool(getattr(worker, "was_cancelled", False))
-            self.actions = self.actions + list(getattr(worker, "actions", []))
             used_plan = getattr(worker, "work_plan", None)
-            self._undo_all.extend(list(getattr(getattr(worker, "ws", None), "undo", []) or []))
         finally:
+            # Kept even when Stop raises mid-run, so the stopped run's actions reach the next worker's brief.
+            self.actions = self.actions + list(getattr(worker, "actions", []))
+            self._undo_all.extend(list(getattr(getattr(worker, "ws", None), "undo", []) or []))
             with self.lock:
                 self.active_worker = None
             saved = agent_mod.save_worker_log(self.transcript_dir, worker, brief, summary)
@@ -447,7 +654,8 @@ class Orchestrator:
                 emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
                       "done": k - 1, "big": True})
             self.ui.info(f"(step {k} of {len(plan.steps)}: {plan.steps[k - 1]})")
-            summary, _ = self._run_worker(self.step_brief(original_request, plan, k, notes), plan=plan, step=k)
+            summary, _ = self._run_worker(self.step_brief(original_request, plan, k, notes), plan=plan, step=k,
+                                          kind=f"step {k}/{len(plan.steps)}", title=plan.steps[k - 1])
             notes.append(summary)
             if self.was_cancelled:
                 break
@@ -504,5 +712,5 @@ class Orchestrator:
             return ""
         brief = (f"Original request:\n{original_request}\n\nThe accepted plan (all steps done):\n{plan.text(len(plan.steps))}"
                  f"\n\n{reviewer.note(model, problems)}")
-        summary, _ = self._run_worker(brief, plan=plan, step=None, review="off")
+        summary, _ = self._run_worker(brief, plan=plan, step=None, review="off", kind="review", title=original_request)
         return f"(review fixes) {summary}"

@@ -410,40 +410,6 @@
   .allow-pop .al-status.saved { color: var(--m-teal); opacity: 0.95; }
   .allow-pop .al-all { font-size: 10.5px; color: var(--m-sand); padding: 1px 4px; }
   .allow-pop .al-all:hover { color: var(--m-spice); }
-  .worker-pop {
-    position: absolute; left: 10px; right: 10px; bottom: calc(100% + 4px); z-index: 30;
-    padding: 8px 12px 6px; border-radius: 10px;
-    background: color-mix(in srgb, var(--vscode-editorWidget-background, var(--vscode-editor-background)) 94%, var(--vscode-foreground) 6%);
-    color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
-    display: none; flex-direction: column; gap: 4px; font-size: 12px;
-  }
-  body.vscode-light .worker-pop { border-color: rgba(0, 0, 0, 0.12); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14); }
-  .worker-pop.open { display: flex; }
-  .wp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 11px; opacity: 0.85; padding-bottom: 2px; }
-  .wp-title { display: inline-flex; align-items: center; gap: 6px; }
-  .wp-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--m-teal); flex-shrink: 0; animation: pulse 1.6s ease-in-out infinite; }
-  .wp-close { background: none; border: none; color: inherit; cursor: pointer; opacity: 0.65; padding: 0 4px; font-size: 13px; line-height: 1; }
-  .wp-close:hover { opacity: 1; }
-  .wp-acts { display: inline-flex; align-items: center; gap: 2px; }
-  .wp-sz { background: none; border: none; color: inherit; cursor: pointer; opacity: 0.45; padding: 1px 4px; font-size: 10px; border-radius: 4px; font-weight: 600; }
-  .wp-sz:hover { opacity: 0.85; }
-  .wp-sz.active { opacity: 1; background: rgba(127, 127, 127, 0.22); }
-  .wp-body {
-    height: 160px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; padding: 6px 0;
-    font-size: 12px; line-height: 1.5; overflow-wrap: anywhere;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
-    mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
-  }
-  .wp-body::-webkit-scrollbar { display: none; }
-  .worker-pop.sz-m .wp-body { height: 240px; }
-  .worker-pop.sz-l .wp-body { height: 360px; }
-  .wp-body .msg.assistant { max-width: 100%; padding: 0; margin: 0; background: none; border: none; font-size: 12px; line-height: 1.5; }
-  .wp-cmd { font-family: var(--vscode-editor-font-family, monospace); font-size: 11.5px; color: var(--m-teal); font-weight: 500; margin-bottom: 4px; white-space: pre-wrap; }
-  .wp-out { font-family: var(--vscode-editor-font-family, monospace); font-size: 11.5px; opacity: 0.85; white-space: pre-wrap; }
-  .wp-think { font-style: normal; opacity: 0.78; }
-  .wp-think code { opacity: 1; }
   .up-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .up-head strong { font-size: 12.5px; color: var(--m-spice); letter-spacing: 0.02em; }
   .up-head .up-model { opacity: 0.6; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: auto; min-width: 0; }
@@ -597,15 +563,60 @@
   }
   .queue-item .q-acts button:hover { opacity: 1; background: rgba(127, 127, 127, 0.18); }
   .queue-item .q-acts svg { width: 12px; height: 12px; }
-  /* Live step: 1-line status bar; click to toggle the in-chat Worked drawer. No floating popup over chat. */
-  .live-status { position: relative; cursor: pointer; }
+  /* Live step: 1-line status bar. The steps themselves are in the chat's run card; no popup over the chat. */
+  .live-status { position: relative; }
   .live-status .live-caret { display: none; }
   .live-status .live-quote.detail { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.72; }
-  .live-peek { display: none !important; }
-  .live-peek .pk-head { display: none; }
-  .live-peek .pk-cmd { white-space: pre-wrap; word-break: break-all; color: var(--m-teal); font-weight: 500; margin-bottom: 4px; }
-  .live-peek .pk-out { white-space: pre-wrap; overflow-wrap: anywhere; opacity: 0.75; }
-  .live-peek .pk-think { font-family: var(--vscode-font-family); font-size: 11.5px; font-style: italic; white-space: pre-wrap; overflow-wrap: anywhere; opacity: 0.75; }
+  /* Worker run cards (step list). Every row is a fixed 21px grid: icon | verb | target (ellipsis) | time.
+     Output tail is a fixed 3 lines; thoughts open in a fixed-height box. Finished runs fold to their header. */
+  .runs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+  .run { border: 1px solid color-mix(in srgb, var(--m-sand) 28%, var(--vscode-panel-border)); border-radius: 8px;
+    background: color-mix(in srgb, var(--vscode-editor-background) 70%, transparent); font-size: 11.5px; overflow: hidden; }
+  .run:not(.live) { border-style: dashed; }
+  .run .rh { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; font-size: 11px; }
+  .run:not(.live) .rh { cursor: pointer; }
+  .run:not(.live) .rh:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.12)); }
+  .run .rh .work-icon { width: 12px; height: 12px; color: var(--m-sand); opacity: 0.8; }
+  .run.live .rh .work-icon { color: var(--m-teal); opacity: 1; animation: mentat-pulse 1.4s ease-in-out infinite; }
+  .run .rt { font-weight: 600; color: var(--m-sand); white-space: nowrap; }
+  .run .rb { font-size: 10px; padding: 0 6px; border-radius: 999px; line-height: 15px; border: 1px solid; white-space: nowrap; }
+  .run .b-new { color: var(--m-sand); border-color: color-mix(in srgb, var(--m-sand) 50%, transparent); }
+  .run .b-ok { color: var(--m-teal); border-color: color-mix(in srgb, var(--m-teal) 50%, transparent); }
+  .run .b-stop { color: var(--m-ember); border-color: color-mix(in srgb, var(--m-ember) 50%, transparent); }
+  .run .rs { margin-left: auto; color: var(--vscode-descriptionForeground); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .run:not(.live) .rs::after { content: " ›"; display: inline-block; transition: transform 0.12s; }
+  .run.open .rs::after { transform: rotate(90deg); }
+  .run .rbrief { padding: 0 9px 6px; color: var(--vscode-descriptionForeground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+  .run .steps { border-top: 1px solid var(--vscode-panel-border); padding: 3px 0; max-height: 252px; overflow-y: auto; scrollbar-width: none; }
+  .run .steps::-webkit-scrollbar { display: none; }
+  .run:not(.live):not(.open) .steps, .run:not(.live):not(.open) .rfoot, .run:not(.live):not(.open) .rbrief { display: none; }
+  .run .st { display: grid; grid-template-columns: 14px 52px minmax(0, 1fr) 52px; align-items: center; column-gap: 4px; height: 21px; padding: 0 9px; }
+  .run .st .ic { text-align: center; font-size: 10.5px; }
+  .run .st .v { color: var(--vscode-descriptionForeground); white-space: nowrap; overflow: hidden; }
+  .run .st .tg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--vscode-editor-font-family); font-size: 11px; }
+  .run .st .d { text-align: right; font-variant-numeric: tabular-nums; font-size: 10.5px; color: var(--vscode-descriptionForeground); white-space: nowrap; }
+  .run .st.cur { background: color-mix(in srgb, var(--m-teal) 9%, transparent); }
+  .run .st.wait { background: color-mix(in srgb, var(--m-spice) 12%, transparent); }
+  .run .st.wait .d { color: var(--m-spice); }
+  .run .st.note { grid-template-columns: 14px minmax(0, 1fr); }
+  .run .st.note .tg { font-family: var(--vscode-font-family); color: var(--vscode-descriptionForeground); font-style: italic; }
+  .run .ic.ok, .run .ic.live { color: var(--m-teal); }
+  .run .ic.live { animation: mentat-pulse 1.4s ease-in-out infinite; }
+  .run .ic.bad { color: var(--vscode-gitDecoration-deletedResourceForeground, #e06c5a); }
+  .run .ic.dim { opacity: 0.5; }
+  .run .tail { margin: 1px 9px 4px 27px; height: 48px; overflow: hidden; padding: 0 6px; white-space: pre; text-overflow: ellipsis;
+    font-family: var(--vscode-editor-font-family); font-size: 10.5px; line-height: 16px; color: var(--vscode-descriptionForeground);
+    border-left: 2px solid color-mix(in srgb, var(--m-teal) 45%, transparent); }
+  .run .rfoot { display: flex; align-items: center; gap: 10px; height: 22px; padding: 0 9px; border-top: 1px solid var(--vscode-panel-border); color: var(--vscode-descriptionForeground); font-size: 10.5px; }
+  .run .rthink { padding: 0; font-size: 10.5px; color: inherit; font-variant-numeric: tabular-nums; }
+  .run .rthink::after { content: " ›"; }
+  .run.show-think .rthink::after { content: " ⌄"; }
+  .run .rcount { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .run:not(.live) .rcount { visibility: hidden; }
+  .run .rthoughts { display: none; height: 140px; overflow-y: auto; scrollbar-width: none; padding: 6px 9px; border-top: 1px solid var(--vscode-panel-border);
+    white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; line-height: 1.5; color: var(--vscode-descriptionForeground); }
+  .run .rthoughts::-webkit-scrollbar { display: none; }
+  .run.show-think .rthoughts { display: block; }
   /* Stall watchdog bar */
   .stall-bar { display: none; align-items: center; gap: 8px; margin-bottom: 6px; padding: 6px 8px 6px 10px; border-radius: 10px;
     font-size: 11.5px; border: 1px solid color-mix(in srgb, var(--m-ember) 55%, transparent);

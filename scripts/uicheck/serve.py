@@ -75,6 +75,8 @@ class Bridge:
                     "agent", "--json", "--dir", args.dir]
         if args.model:
             self.cmd += ["--model", args.model]
+        if getattr(args, "orchestrator", False):
+            self.cmd += ["--orchestrator"]
         self.listeners: list[queue.Queue[str]] = []
         self.lock = threading.Lock()
         self.last_ready: str | None = None
@@ -261,6 +263,7 @@ def main() -> None:
     ap.add_argument("--dir", required=True)
     ap.add_argument("--model", default="")
     ap.add_argument("--ollama", default="")
+    ap.add_argument("--orchestrator", action="store_true")
     a = ap.parse_args()
     bridge = Bridge(a)
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(bridge))

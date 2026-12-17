@@ -40,6 +40,52 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
              "dist", "build", ".next", ".cache", ".tox", ".idea", ".vscode"}
 MAX_TOOL_OUTPUT = 8000  # characters of a tool result sent to the model
+MAX_COMMAND_SECONDS = 1800  # hard ceiling on any run_command timeout, whatever the model asks for
+HEARTBEAT_SECONDS = 5  # how often a long tool run or a wait on the person tells the panel it's alive
+REPLY_TYPES = ("approval", "answer", "diagnostics")
+OLLAMA_WAIT_SECONDS = 180  # how long a run waits for Ollama to come back after it drops, before giving up
+MAX_OLLAMA_OUTAGES = 3     # outages one run will ride out
+
+
+def _ollama_transient(e: BaseException) -> bool:
+    """Ollama went away (crash, restart, model evicted mid-stream), as opposed to a request it rejected."""
+    if isinstance(e, OSError):  # refused, reset, timed out, RemoteDisconnected
+        return True
+    text = str(e)
+    return bool(re.search(r"HTTP 5\d\d|connection|EOF|reset|unexpected end", text, re.I))  # panel replies to a question a run is waiting on
+
+
+def _is_activity(event: dict) -> bool:
+    """Does this panel event show the run moving? Streamed tokens, tools, output, a live command or a wait
+    on the person count. A model request that has gone silent with an idle GPU does not."""
+    kind = event.get("type")
+    if kind == "progress":
+        if event.get("phase") in ("thinking", "writing", "compacting"):
+            return True
+        if event.get("phase") == "drafting":
+            gpu = event.get("gpu")
+            return gpu is None or gpu >= 10  # no GPU reading yet, or still generating
+        return False  # reading / loading: counted by the watchdog's own limit
+    if kind == "info" and str(event.get("text") or "").startswith(("(conductor", "(retrying this step")):
+        return False  # the watchdog's own actions aren't progress
+    return kind not in ("usage", "stats", "sessions")
+
+
+def _kill_tree(proc: subprocess.Popen) -> None:
+    """Kill a command and everything it started (it runs in its own session/process group)."""
+    try:
+        if os.name != "nt":
+            os.killpg(proc.pid, 9)
+        else:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        proc.kill()
+    except OSError:
+        pass
+
+
 MAX_TURNS = 200
 
 DEFAULT_RULES = """\
@@ -893,6 +939,7 @@ class Workspace:
     access: "access_mod.Access | None" = None
     stash: str | None = None  # content from a write_file call that failed for a missing path
     cancel: "threading.Event | None" = None
+    retry: "threading.Event | None" = None  # Retry step: kill the running command and let the model decide again
     attribution: str = ""  # commit trailer value, e.g. "mentat (gemma4:12b) <mentat@local>"; "" = off
     task_hint: str = ""     # the person's request, used to name a branch when moving work off main
     branch_guard: bool = field(default_factory=lambda: os.environ.get("MENTAT_ALLOW_MAIN", "") != "1")
@@ -1181,19 +1228,23 @@ class Workspace:
             return (f"NOT RUN: {tgt[0]} is this machine ({me.hostname}), so ssh isn't needed. Run the command "
                     f"directly here instead" + (f": {tgt[1]}" if tgt[1] else "."))
         command = command.strip()
-        try:
-            p = self.path(command)
-            if p.is_file() and not os.access(p, os.X_OK):
-                return self.read_file(command)
-        except (ValueError, PermissionError):
-            pass
-
+        bare = self._bare_file(command)
+        if bare is not None:
+            # Small models sometimes "run" a file path to look at it. That only fails (or, unlisted, waits for
+            # an approval nobody expects), so read it instead and say why.
+            return (f"error: [fix-arg] NOT RUN: {bare} is a file, not a command. Use read_file to read a file and "
+                    f"the edit tools to change it. Here it is via read_file:\n" + self.read_file(bare))
         command = ssh_batch_mode(command)
         if self.attribution:
             command = add_commit_trailer(command, self.attribution)
         if not self.ui.approve_command(command):
+            if self.cancel is not None and self.cancel.is_set():
+                return "STOPPED by the person before the command ran. Nothing happened."
             return "NOT RUN: the person declined this command. Nothing happened."
-        limit = int(timeout or 120)
+        try:
+            limit = max(1, min(int(timeout or 120), MAX_COMMAND_SECONDS))
+        except (TypeError, ValueError):
+            limit = 120
         chunks: list[str] = []
         try:
             env = self.access.direnv_env() if self.access else None
@@ -1201,10 +1252,32 @@ class Workspace:
                 command, shell=True, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
             )
-            assert proc.stdout
-            if self.cancel is not None:
-                threading.Thread(target=self._kill_on_cancel, args=(proc,), daemon=True).start()
-            for line in proc.stdout:
+        except OSError as e:
+            return f"error: [retry] could not start the command: {e}"
+        assert proc.stdout
+        lines: queue.Queue = queue.Queue()
+
+        def pump() -> None:  # read on a thread so the deadline holds even when the command prints nothing
+            try:
+                for ln in proc.stdout:
+                    lines.put(ln)
+            except (OSError, ValueError):
+                pass
+            lines.put(None)
+
+        threading.Thread(target=pump, daemon=True).start()
+        start = time.monotonic()
+        next_beat = start + HEARTBEAT_SECONDS
+        beat = getattr(self.ui, "heartbeat", None)
+        why = ""
+        while True:
+            try:
+                line = lines.get(timeout=0.25)
+            except queue.Empty:
+                line = ""
+            if line is None:
+                break
+            if line:
                 chunks.append(line)
                 stripped = line.rstrip()
                 if stripped and len(chunks) <= 40:
@@ -1212,10 +1285,37 @@ class Workspace:
                     self.ui.info("  " + shown[:140])
                 elif stripped and len(chunks) <= 5000 and hasattr(self.ui, "tool_output"):
                     self.ui.tool_output((self.access.mask(stripped) if self.access else stripped)[:300])
-            rc = proc.wait(timeout=limit)
+            now = time.monotonic()
+            if self.cancel is not None and self.cancel.is_set():
+                why = "stopped"
+                break
+            if self.retry is not None and self.retry.is_set():
+                self.retry.clear()
+                why = "retry"
+                break
+            if now - start > limit:
+                why = "timeout"
+                break
+            if beat and now >= next_beat:
+                next_beat = now + HEARTBEAT_SECONDS
+                beat({"what": "command", "elapsed": int(now - start), "limit": limit, "lines": len(chunks)})
+        if why:
+            _kill_tree(proc)
+        try:
+            rc = proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            proc.kill()
-            return f"TIMED OUT after {limit} seconds: the command was killed and may not have finished."
+            rc = -9
+        if why == "retry":
+            tail = "".join(chunks).strip()[-1500:]
+            return (f"INTERRUPTED after {int(time.monotonic() - start)} seconds: the step was retried because it "
+                    f"made no progress, and mentat killed the command. Don't run it the same way again; try "
+                    f"another approach." + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
+        if why == "timeout":
+            tail = "".join(chunks).strip()[-2000:]
+            return (f"TIMED OUT after {limit} seconds: mentat killed the command and every process it started. "
+                    f"It may not have finished. If it is a server or watcher, don't run it in the foreground; "
+                    f"if it is just slow, pass a larger timeout." + (f"\nLast output:\n{tail}" if tail else
+                                                                     "\nIt printed nothing."))
         out = "".join(chunks).strip()
         if len(out) > MAX_TOOL_OUTPUT:  # keep the end: that's where test failures and errors are
             out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
@@ -1229,18 +1329,22 @@ class Workspace:
             ssh_mod.remember_ssh_user(uh[1], uh[0])
         return f"exit code 0\n{out}"
 
-    def _kill_on_cancel(self, proc: subprocess.Popen) -> None:
-        assert self.cancel is not None
-        while proc.poll() is None:
-            if self.cancel.wait(0.3):
-                try:
-                    if os.name != "nt":
-                        os.killpg(proc.pid, 9)
-                    else:
-                        proc.kill()
-                except OSError:
-                    pass
-                return
+    def _bare_file(self, command: str) -> str | None:
+        """The path when `command` is only a project file that isn't executable, bare or as `bash -c "file"`."""
+        m = re.fullmatch(r"(?:(?:/usr)?/bin/)?(?:ba)?sh\s+-c\s+(['\"]?)(.+?)\1", command)
+        cand = (m.group(2) if m else command).strip().strip("'\"")
+        if not cand or any(ch.isspace() for ch in cand) or any(ch in cand for ch in "|;&<>$`*?"):
+            return None
+        try:
+            p = self.path(cand)
+        except (ValueError, PermissionError, OSError):
+            return None
+        try:
+            if p.is_file() and not os.access(p, os.X_OK):
+                return cand
+        except OSError:
+            return None
+        return None
 
     def ask_user(self, question: str) -> str:
         return self.ui.ask(question)
@@ -1491,6 +1595,7 @@ class Agent:
         self.cancel = threading.Event()  # Stop: end the current run, keep the conversation
         self.retry = threading.Event()   # re-send the current model request
         self.ws.cancel = self.cancel
+        self.ws.retry = self.retry
         self.busy = False
         self.quiet = False               # set during mid-run compaction: don't stream the summary as a reply
         self.owns_cancel = True          # False when an orchestrator shares its Stop event and clears it itself
@@ -1760,6 +1865,77 @@ class Agent:
                 visible.append(entry)
         return visible
 
+    def _wait_for_ollama(self, err: BaseException) -> None:
+        """Ollama dropped mid-run: wait for it (it restarts under systemd, or reloads an evicted model),
+        then redo the same step. Edits so far stay on disk. Stop still works while waiting."""
+        self.ui.info(f"(lost the connection to Ollama: {str(err)[:120]}. Waiting up to "
+                     f"{OLLAMA_WAIT_SECONDS // 60} min for it to come back, then redoing this step)")
+        start = time.monotonic()
+        beat = getattr(self.ui, "heartbeat", None)
+        next_beat = start
+        while time.monotonic() - start < OLLAMA_WAIT_SECONDS:
+            if self.cancel.is_set():
+                raise Cancelled()
+            if ollama.running():
+                self.ui.info("(Ollama is back; redoing the step)")
+                return
+            if beat and time.monotonic() >= next_beat:
+                next_beat = time.monotonic() + HEARTBEAT_SECONDS
+                beat({"what": "ollama", "elapsed": int(time.monotonic() - start)})
+            self.cancel.wait(min(2.0, OLLAMA_WAIT_SECONDS / 10))
+        raise RuntimeError(f"Ollama did not come back within {OLLAMA_WAIT_SECONDS} s ({err}). "
+                           "Edits made so far are kept; start Ollama and say 'continue'.")
+
+    # ---- in-flight marker: lets a restarted mentat say which task was cut off (crash, kill, window reload)
+    def _inflight_file(self) -> Path | None:
+        if not self.session_file or self.incognito:
+            return None
+        return self.session_file.with_suffix(".inflight.json")
+
+    def mark_inflight(self, task: str) -> None:
+        f = self._inflight_file()
+        if f is None:
+            return
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps({"task": task[:2000], "started": time.time()}))
+        except OSError:
+            pass
+
+    def clear_inflight(self) -> None:
+        f = self._inflight_file()
+        if f is not None:
+            f.unlink(missing_ok=True)
+
+    def recover_inflight(self) -> str | None:
+        """After a restart: if the last task never finished, note it in the chat (so 'continue' has the
+        context) and return the note. Edits stay on disk; git status shows what changed."""
+        f = self._inflight_file()
+        if f is None or not f.is_file():
+            return None
+        try:
+            info = json.loads(f.read_text())
+        except (OSError, json.JSONDecodeError):
+            info = {}
+        f.unlink(missing_ok=True)
+        task = str(info.get("task") or "the last task").strip()
+        when = time.strftime("%H:%M", time.localtime(float(info.get("started") or time.time())))
+        try:
+            st = subprocess.run(["git", "status", "--short"], cwd=self.ws.root, capture_output=True,
+                                text=True, timeout=5).stdout.rstrip("\n")
+        except (OSError, subprocess.SubprocessError):
+            st = ""
+        changed = ", ".join(line[3:] for line in st.splitlines()[:12] if line.strip()) or "none that git sees"
+        note = (f"(mentat restarted while working on: \"{task[:200]}\" (started {when}), so that task did not "
+                f"finish. Edits already made are kept on disk. Changed files: {changed}. "
+                "Say \"continue\" to pick it up from here.)")
+        if not self.messages or self.messages[-1].get("role") != "user" or \
+                str(self.messages[-1].get("content") or "").strip() != task:
+            self.messages.append({"role": "user", "content": task})
+        self.messages.append({"role": "assistant", "content": note})
+        self.save_session()
+        return note
+
     def save_session(self) -> None:
         if not self.session_file or self.incognito:
             return
@@ -1870,6 +2046,7 @@ class Agent:
         prog = Progress(self, self.last_prompt_tokens or sum(len(json.dumps(m)) for m in self.messages) // 3)
         threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
+        finished = False  # Ollama's last chunk says done; a stream that just stops means it went away
         while True:
             if self.cancel.is_set() or self.retry.is_set():
                 abort()
@@ -1887,11 +2064,14 @@ class Agent:
                     raise val
                 raise RuntimeError(str(val))
             if kind == "end":
+                if not finished:
+                    raise ConnectionResetError("Ollama closed the stream before the reply finished")
                 break
             chunk = json.loads(val)
             if chunk.get("error"):
                 raise RuntimeError(chunk["error"])
             if chunk.get("done"):
+                finished = True
                 done_reason = str(chunk.get("done_reason") or "")
                 if chunk.get("prompt_eval_count"):
                     self.last_prompt_tokens = int(chunk["prompt_eval_count"])
@@ -2047,6 +2227,11 @@ class Agent:
                     out.append(rel)
         return out
 
+    def _tool_end(self, name: str, status: str, detail: str = "") -> None:
+        fn = getattr(self.ui, "tool_end", None)
+        if fn:
+            fn(name, status, detail)
+
     def _run_checks(self, changed: list[str]) -> list[tuple[str, str]]:
         """Run the detected checks; record each in the action log. Returns the failures (label, output)."""
         fails: list[tuple[str, str]] = []
@@ -2064,6 +2249,7 @@ class Agent:
             status = ("ok" if checks_mod.passed(result) else "declined" if first.startswith("NOT RUN") else
                       "timed out" if first.startswith("TIMED OUT") else "failed")
             self.actions.append({"kind": "command", "what": f"check: {label}", "status": status, "detail": first[:80]})
+            self._tool_end("run_command", status, first)
             if status in ("failed", "timed out"):
                 fails.append((label, result))
         return fails
@@ -2103,14 +2289,20 @@ class Agent:
         while th.is_alive():
             if self.cancel.is_set():
                 raise Cancelled()
+            if self.retry.is_set():  # a stuck review is skipped, not retried
+                self.retry.clear()
+                box["err"] = RuntimeError("review made no progress and was skipped")
+                break
             th.join(0.2)
         if "err" in box:
             self.actions.append({"kind": "command", "what": f"review: {model}", "status": "declined",
                                  "detail": f"skipped: {box['err']}"[:80]})
+            self._tool_end("review", "declined", f"skipped: {box['err']}")
             return None
         passed, problems = reviewer_mod.parse(box.get("text", ""))
         self.actions.append({"kind": "command", "what": f"review: {model}", "status": "ok",
                              "detail": "PASS" if passed else f"{len(problems)} point(s) sent back for a fix"})
+        self._tool_end("review", "ok" if passed else "failed", "PASS" if passed else f"{len(problems)} point(s) to fix")
         self.ui.info(f"(review by {model}: " + ("PASS)" if passed else f"{len(problems)} point(s); fixing)"))
         return None if passed else (model, problems)
 
@@ -2326,6 +2518,7 @@ class Agent:
         reviewed = False
         ws_nudged = False
         checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
+        outages = 0
         for _ in range(MAX_TURNS):
             if self.cancel.is_set():
                 raise Cancelled()
@@ -2341,6 +2534,12 @@ class Agent:
                 reply = self.chat()
             except RetryStep:
                 self.ui.info("(retrying this step)")
+                continue
+            except (OSError, RuntimeError) as e:
+                if not _ollama_transient(e) or outages >= MAX_OLLAMA_OUTAGES:
+                    raise
+                outages += 1
+                self._wait_for_ollama(e)
                 continue
             done_reason = reply.pop("done_reason", "")
             self.messages.append(reply)
@@ -2440,6 +2639,9 @@ class Agent:
                 entry = action_entry(name, safe_args, result)
                 if entry:
                     self.actions.append(entry)
+                first = (result or "").split("\n", 1)[0]
+                self._tool_end(name, entry["status"] if entry else ("failed" if first.lower().startswith("error") else "ok"),
+                               first)
                 if self.cancel.is_set():
                     raise Cancelled()
             stuck = loops.check()
@@ -2568,6 +2770,15 @@ class JsonUI(TerminalUI):
         self._deferred: list[dict] = []
         self._agent: "Agent | None" = None
         self._out_lock = threading.Lock()
+        # Replies to approval/ask cards. The stdin reader files them here by id, so a worker waiting on one
+        # never reads the main message queue (#62 made that queue shared, and the two readers stole each
+        # other's messages: approvals were dropped and the person's questions were held until the run ended).
+        self._replies: dict[int, dict] = {}
+        self._reply_cv = threading.Condition()
+        self._reader_done = False
+        self.waiting: dict | None = None  # what a run is waiting on the person for, for status answers
+        self.last_activity = time.monotonic()  # last sign the run is moving, for the conductor's watchdog
+        self.current_tool: dict | None = None  # the tool a run is in, for status answers
 
     def start_reader(self, agent: "Agent", inp=None, orchestrator=None) -> None:
         """Read stdin on a thread so Stop, Retry and steer messages reach a run that is busy.
@@ -2621,8 +2832,15 @@ class JsonUI(TerminalUI):
                     agent.remove_steer(msg.get("id"))
                     if orchestrator is not None:
                         orchestrator.remove_steer(msg.get("id"))
+                elif kind in REPLY_TYPES:
+                    with self._reply_cv:
+                        self._replies[msg.get("id")] = msg
+                        self._reply_cv.notify_all()
                 else:
                     q.put(msg)
+            with self._reply_cv:
+                self._reader_done = True
+                self._reply_cv.notify_all()
             q.put(None)
 
         threading.Thread(target=read, daemon=True).start()
@@ -2640,7 +2858,16 @@ class JsonUI(TerminalUI):
         self.emit({"type": "progress", **state})
 
     def tool_start(self, name: str, detail: str) -> None:
+        self.current_tool = {"name": name, "detail": detail[:300], "since": time.time()}
         self.emit({"type": "tool_start", "name": name, "detail": detail[:4000]})
+
+    def tool_end(self, name: str, status: str, detail: str = "") -> None:
+        """A tool call finished: closes its row in the panel's step list."""
+        self.emit({"type": "tool_end", "name": name, "status": status, "detail": detail[:200]})
+
+    def heartbeat(self, state: dict) -> None:
+        """Proof of life during a long tool run or a wait on the person, so the panel never sits silent."""
+        self.emit({"type": "heartbeat", **state})
 
     def tool_output(self, text: str) -> None:
         self.emit({"type": "tool_output", "text": text})
@@ -2649,6 +2876,8 @@ class JsonUI(TerminalUI):
         self.emit({"type": "steered", "ids": ids})
 
     def emit(self, event: dict) -> None:
+        if _is_activity(event):
+            self.last_activity = time.monotonic()
         with self._out_lock:
             self._out.write(json.dumps(event) + "\n")
             self._out.flush()
@@ -2657,21 +2886,33 @@ class JsonUI(TerminalUI):
         self._seq += 1
         return self._seq
 
-    def _wait(self, req_id: int, expected_type: str) -> dict:
+    def _wait(self, req_id: int, expected_type: str, what: str = "", limit: float | None = None) -> dict:
         if self._q is not None:
+            # Never touch the main queue here: the reader files card replies in _replies by id.
             agent = self._agent
-            while True:
-                if agent is not None and agent.cancel.is_set():
-                    return {}
-                msg = self._q.get()
-                if msg is None:
-                    self._q.put(None)
-                    return {}
-                if msg.get("type") == "_wake":
-                    continue
-                if msg.get("type") == expected_type and msg.get("id") == req_id:
-                    return msg
-                self._deferred.append(msg)
+            start = time.monotonic()
+            next_beat = start + HEARTBEAT_SECONDS
+            if expected_type != "diagnostics":
+                self.waiting = {"kind": expected_type, "what": what, "since": time.time()}
+            try:
+                with self._reply_cv:
+                    while True:
+                        if req_id in self._replies:
+                            msg = self._replies.pop(req_id)
+                            if msg.get("type") == expected_type:
+                                return msg
+                        if self._reader_done or (agent is not None and agent.cancel.is_set()):
+                            return {}
+                        self._reply_cv.wait(0.25)
+                        now = time.monotonic()
+                        if limit is not None and now - start > limit:
+                            return {}
+                        if expected_type != "diagnostics" and now >= next_beat:
+                            next_beat = now + HEARTBEAT_SECONDS
+                            self.emit({"type": "heartbeat", "what": "person", "kind": expected_type,
+                                       "detail": what[:300], "elapsed": int(now - start)})
+            finally:
+                self.waiting = None
         for line in self._in:
             line = line.strip()
             if not line:
@@ -2700,7 +2941,7 @@ class JsonUI(TerminalUI):
         req_id = self._next_id()
         self.emit({"type": "approve_edit", "id": req_id, "path": path, "diff": diff,
                    "old": old or "", "new": new or ""})
-        return bool(self._wait(req_id, "approval").get("approved"))
+        return bool(self._wait(req_id, "approval", f"approve the edit to {path}").get("approved"))
 
     def approve_command(self, command: str) -> bool:
         if _auto_allowed(self, command) or remembered(self, command):
@@ -2709,7 +2950,7 @@ class JsonUI(TerminalUI):
         req_id = self._next_id()
         opts = remember_options(self, command)
         self.emit({"type": "approve_command", "id": req_id, "command": command, "remember": opts})
-        msg = self._wait(req_id, "approval")
+        msg = self._wait(req_id, "approval", f"approve the command: {command}")
         approved = bool(msg.get("approved"))
         if approved and msg.get("remember") in ("chat", "project"):
             note = remember(self, str(msg["remember"]), opts.get("project"))
@@ -2721,18 +2962,18 @@ class JsonUI(TerminalUI):
         req_id = self._next_id()
         self.emit({"type": "approve_access", "id": req_id, "path": path, "kind": kind, "choices": choices,
                    "question": ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)})
-        choice = str(self._wait(req_id, "approval").get("choice") or "no")
+        choice = str(self._wait(req_id, "approval", f"allow access to {path}").get("choice") or "no")
         return choice if choice in choices else "no"
 
     def ask(self, question: str) -> str:
         req_id = self._next_id()
         self.emit({"type": "ask", "id": req_id, "question": question})
-        return str(self._wait(req_id, "answer").get("text", ""))
+        return str(self._wait(req_id, "answer", f"answer: {question}").get("text", ""))
 
     def check_diagnostics(self, path: str) -> list[str]:
         req_id = self._next_id()
         self.emit({"type": "check_diagnostics", "id": req_id, "path": path})
-        errs = self._wait(req_id, "diagnostics").get("errors")
+        errs = self._wait(req_id, "diagnostics", limit=30).get("errors")
         return [str(e) for e in errs] if isinstance(errs, list) else []
 
 
@@ -2741,12 +2982,15 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
              "incognito": agent.incognito, "orchestrator": orchestrator is not None})
-    if agent.load_session() > 0:
-        visible = agent._visible_messages()
-        if visible:
-            ui.emit({"type": "restored", "messages": visible})
-            if orchestrator is not None:
-                orchestrator.load_history(visible)
+    agent.load_session()
+    interrupted = agent.recover_inflight()
+    visible = agent._visible_messages() if len(agent.messages) > 1 else []
+    if visible:
+        ui.emit({"type": "restored", "messages": visible})
+        if orchestrator is not None:
+            orchestrator.load_history(visible)
+    if interrupted:
+        ui.emit({"type": "interrupted", "text": interrupted})
     ui.start_reader(agent, inp, orchestrator=orchestrator)
     while True:
         msg = ui.next_message()
@@ -2906,16 +3150,22 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     if images:
                         user_entry["images"] = images
                     agent.messages.append(user_entry)
+                    if not orchestrator.busy:
+                        agent.save_session()  # the request survives a crash or window reload mid-task
+                        agent.mark_inflight(req_text)
 
                     def _on_worker_done(summary: str, was_cancelled: bool, worker_actions: list[dict]) -> None:
                         agent.messages.append({"role": "assistant", "content": summary})
                         agent.save_session()
+                        agent.clear_inflight()
                         if was_cancelled:
                             ui.emit({"type": "cancelled", "text": summary, "actions": worker_actions})
                         else:
                             ui.emit({"type": "done", "text": summary, "actions": worker_actions})
 
                     reply, worker_running = orchestrator.submit(req_text, images=images, on_done=_on_worker_done)
+                    if reply is not None and not worker_running:
+                        agent.clear_inflight()  # answered directly, no work was started
                     if reply is not None:
                         agent.messages.append({"role": "assistant", "content": reply})
                         agent.save_session()
@@ -2925,7 +3175,11 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                             ui.emit({"type": "done", "text": reply, "actions": []})
                     continue
                 else:
-                    out = agent.run(text or "Inspect this image.", images=images)
+                    agent.mark_inflight(text or "Inspect this image.")
+                    try:
+                        out = agent.run(text or "Inspect this image.", images=images)
+                    finally:
+                        agent.clear_inflight()
                     cancelled = agent.was_cancelled
                     actions = agent.actions
                 if cancelled:

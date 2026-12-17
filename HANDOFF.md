@@ -11,7 +11,9 @@ the merged PRs. Edit it with small replace_in_file changes. Never paste read_fil
 2. Never work on main. One branch per task, from the latest origin/main. No git worktrees unless the
    person asks.
 3. Push your own branch as often as you like (after every meaningful step). Never push to main (it is
-   protected and rejects it). Never merge a PR unless the person says so.
+   protected and rejects it). Merge only through auto-merge (`gh pr merge <n> --auto --squash`), which
+   waits for CI "checks"; never merge red. The person wants zero open PRs: finish each PR, or close it
+   with an issue (label agy) that captures what is left.
 4. Small commits, one change each, a clear message, ending with a Co-Authored-By line (AGENTS.md).
 5. Test before saying it works (see "How to test"). Say what you did not verify. Warnings are never
    ignored: fix them or report them.
@@ -35,7 +37,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   `Done:` what works and how you checked it. `Next:` the exact next step. `Tried and failed:` dead ends.
 - Taking over someone's branch: read its PR notes, `git switch <branch> && git pull`, carry on there.
   Don't start a second branch for the same issue.
-- When done: run all checks, mark the PR ready, tell the person. They merge.
+- When done: run all checks, mark the PR ready, turn on auto-merge, tell the person.
 - New work you discover goes into a new issue, not into this file's task list.
 
 ## Branch and PR flow
@@ -44,12 +46,50 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 2. Commit on the branch. Run the checks locally (see "How to test").
 3. `git push -u origin <branch>`, then open a draft PR to main (Claude: GitHub API; agy/mentat without
    gh: give the person https://github.com/reshdesu/mentat/compare/main...<branch>).
-4. CI (.github/workflows/ci.yml, job "checks") must pass. No review approval is needed; the person
-   merges (squash). The branch is deleted on merge.
+4. When the PR is ready (not a draft): `gh pr merge <n> --auto --squash` (Claude without porcelain gh:
+   `gh api -X PUT repos/reshdesu/mentat/pulls/<n>/ccr/auto_merge -f merge_method=squash`; agy/mentat
+   without gh: ask the person to click "Enable auto-merge"). It merges itself once CI
+   (.github/workflows/ci.yml, job "checks") passes. No review approval is needed. A red check blocks
+   it: fix and push. The branch is deleted on merge. Repo setting allow_auto_merge is on (Dec 17).
 5. After merge: `git switch main && git pull --ff-only`. Only then run Update / `mentat update`
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
+## Where things stand (Dec 17, 20:30 UTC)
+- main = 0.1.198 + PR 125 (0.1.199, auto-merge armed). Merged today: #116 hang fix, #118 auto-merge flow,
+  #119 conductor self-recovery, #120 graceful recovery, #117/#124 self-hosting benchmark.
+- Benchmark baseline: mentat 11/15 vs Claude 15/15 (docs/self-hosting-benchmark.md). Fails are issues
+  #121 (a message typed mid-run ends the run; top priority), #122 (checks-bash flails), #123 (review ~190 s).
+- Worker view (PR 125, design A picked by the person): one card per worker run in the reply, fixed rows,
+  no popover; the brief marks stopped requests STOPPED and carries their actions, so a message after
+  Stop no longer makes the new worker redo the stopped task. Not yet tried on odin with real gemma.
+- Person's odin checkout was last seen on branch `mentat/fix-turnrail-dots` with their own uncommitted
+  rail.css (+ agent.py) edits. Don't touch them. The dots-rail fixes (amber colour, active dot shifts
+  left, oblong edges) are still not done.
+
 ## Current state
+- Dec 17 (0.1.198, graceful recovery): Ollama dropping mid-run (crash, restart, evicted model, HTTP 5xx)
+  no longer ends the task: `Agent._wait_for_ollama` waits up to `OLLAMA_WAIT_SECONDS` (180) with
+  heartbeats, then redoes the same step (max 3 outages per run); Stop works while waiting; a rejected
+  request (404 etc.) is not retried. A task that never finished (agent crash/kill, VS Code window reload)
+  leaves `<session>.inflight.json`; the next agent start adds a chat note with the task and the files git
+  sees as changed and emits `interrupted`, so "continue" picks it up. The extension turns an unexpected
+  agent exit mid-task into a `cancelled` message and restarts the agent. Tests: tests/test_graceful_recovery.py.
+- Dec 17 (0.1.197, conductor handles hangs): `Orchestrator._watchdog` runs beside each worker. When the
+  UI sees no activity (`JsonUI.last_activity`, `_is_activity`) for `STALL_SECONDS` (180) and nobody is
+  waiting on the person, it retries the stuck step (`worker.retry`, which now also kills a running
+  command and skips a stuck review), then on the next stall restarts with a fresh worker and a failure
+  note (`MAX_RESTARTS` 2), then stops and says why. The person only sees "(conductor: ...)" lines; the
+  panel's "might be hung" bar is off in orchestrator mode except when the backend goes silent for 90 s.
+  The front model has `retry_step`/`restart_worker`/`stop_worker`; typed "retry"/"do last step again"
+  goes straight to `retry_step`. Tests: tests/test_conductor_hangs.py.
+- Dec 17 (0.1.196, hang fix): in orchestrator mode the worker's `_wait` and json_repl's main loop both
+  read one queue, so an approval click could be dropped (worker waited for hours on "Running command") and
+  questions typed mid-run were held. Now the stdin reader files card replies (`REPLY_TYPES`) by id in
+  `JsonUI._replies`; `_wait` never reads the main queue and sends `heartbeat` events. The front model gets a
+  `Live worker status` line (`Orchestrator.status_line`, from `ui.waiting`/`ui.current_tool`) and never
+  starts a second worker mid-run. `run_command` reads output on a thread: hard deadline (cap
+  `MAX_COMMAND_SECONDS`), kills the whole process group, `TIMED OUT` result; a bare file path (or
+  `bash -c "file"`) is read instead of run. Tests: tests/test_hang_regressions.py.
 - Dec 17 (0.1.188): Ghost chat = switch in the middle of the new-chat screen (pick before the first
   message; locked after; pill above the composer while on; saves no session/history/worker logs). New chat
   returns to a normal chat. History: x on Recent chats, multi-select delete, Clear all, `mentat.historyKeep`.
@@ -64,15 +104,17 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Built: single-model orchestrator + disposable worker (on by default, setting `mentat.orchestrator`),
   SSH phase 1 (`remote_read`/`remote_write`/`remote_exec` when ~/.ssh/config has hosts, remembered users
   in ~/.config/mentat/ssh_users.json), rules + attribution, remembered approvals, steer/stop/queue,
-  pasted images (persisted), `#workerPop` live worker popup, Stats popover, uicheck phases 1-3.
+  pasted images (persisted), worker run cards (one card per worker run, one fixed row per tool call; replaced the `#workerPop` popup), Stats popover, uicheck phases 1-3.
 - Run control (0.1.171): Stop reaches the worker; failed edit gets one nudge; ReadBudget caps paging at
   900 lines; first edit on main/master moves to a `mentat/<task>` branch (MENTAT_ALLOW_MAIN=1 opts out).
-- Tests: `uv run --group dev pytest -q` = 219 passed, 1 skipped (Dec 17). uicheck runs in CI when
-  Chromium is present.
+- Tests: `uv run --group dev pytest -q` = 279 tests (Dec 17). uicheck runs in CI when Chromium is present.
 - Ollama on odin has `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0`
   (/etc/systemd/system/ollama.service.d/mentat-tuning.conf).
 
 ## Next tasks (priority order; each should be a GitHub issue)
+- #121 first (mid-run message ends the run), then #122, #123. Then the dots-rail fixes.
+- Self-hosting benchmark (project goal: mentat works on itself, close to Claude on scoped tasks):
+  design and status in docs/self-hosting-benchmark.md. Code in bench/selfhost/.
 0. Redo #70 (split webview out of extension.js) from main, then #83-#87 (cache-friendly prompt, fixed num_ctx, chunked masking,
    typed tool errors, fresh-worker retry).
 1. Async worker + queue-free orchestrator chat (#62). Today `orchestrator.run()` calls `worker.run()` on the
@@ -101,13 +143,15 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   (`submit_plan`, big-file edit gate, step-per-worker big plans), `checks.py` (checks after edits, 3 repair
   tries), `reviewer.py` (other-family model reviews the diff once). Worker logs: `<session>.workers/`.
 - `src/mentat/orchestrator.py`: orchestrator chat with `dispatch_worker` / `steer_worker`; spawns a fresh
-  `Agent` per job with the user's request verbatim; workers can't spawn workers.
+  `Agent` per job with the user's request verbatim; workers can't spawn workers. Emits `run_start`; the
+  agent emits `tool_start`/`tool_end`; the panel draws them as run cards (panel.js "Worker step list").
 - `src/mentat/ssh.py`: ~/.ssh/config parsing, ControlMaster sessions, BatchMode, self-host refusal.
 - `src/mentat/access.py`: outside-project reads, credentials, .env masking, command rules.
 - `src/mentat/mcp.py`: stdio MCP client, config discovery (Claude, Kiro, agy), ask once to start.
 - `vscode-extension/extension.js`: extension host (spawns `mentat agent --json`, `_onAgentEvent`,
   `_onWebviewMessage`, menus) + the whole webview in `_getHtml` (one template literal: no backticks or
   `${` in webview code; double every backslash, e.g. "\\n" and /\\s+/).
+- `bench/selfhost/`: self-hosting benchmark (docs/self-hosting-benchmark.md).
 - `bench/`: hard bench (`run.py`, `tasks_hard.py`) and `bench_orchestrator.py` (model-pairing matrix).
 - `scripts/uicheck/`: headless UI tests (see below). `scripts/build_vsix.py`: build/bump/install.
 
