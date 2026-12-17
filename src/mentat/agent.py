@@ -42,7 +42,17 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cach
 MAX_TOOL_OUTPUT = 8000  # characters of a tool result sent to the model
 MAX_COMMAND_SECONDS = 1800  # hard ceiling on any run_command timeout, whatever the model asks for
 HEARTBEAT_SECONDS = 5  # how often a long tool run or a wait on the person tells the panel it's alive
-REPLY_TYPES = ("approval", "answer", "diagnostics")  # panel replies to a question a run is waiting on
+REPLY_TYPES = ("approval", "answer", "diagnostics")
+OLLAMA_WAIT_SECONDS = 180  # how long a run waits for Ollama to come back after it drops, before giving up
+MAX_OLLAMA_OUTAGES = 3     # outages one run will ride out
+
+
+def _ollama_transient(e: BaseException) -> bool:
+    """Ollama went away (crash, restart, model evicted mid-stream), as opposed to a request it rejected."""
+    if isinstance(e, OSError):  # refused, reset, timed out, RemoteDisconnected
+        return True
+    text = str(e)
+    return bool(re.search(r"HTTP 5\d\d|connection|EOF|reset|unexpected end", text, re.I))  # panel replies to a question a run is waiting on
 
 
 def _is_activity(event: dict) -> bool:
@@ -1855,6 +1865,77 @@ class Agent:
                 visible.append(entry)
         return visible
 
+    def _wait_for_ollama(self, err: BaseException) -> None:
+        """Ollama dropped mid-run: wait for it (it restarts under systemd, or reloads an evicted model),
+        then redo the same step. Edits so far stay on disk. Stop still works while waiting."""
+        self.ui.info(f"(lost the connection to Ollama: {str(err)[:120]}. Waiting up to "
+                     f"{OLLAMA_WAIT_SECONDS // 60} min for it to come back, then redoing this step)")
+        start = time.monotonic()
+        beat = getattr(self.ui, "heartbeat", None)
+        next_beat = start
+        while time.monotonic() - start < OLLAMA_WAIT_SECONDS:
+            if self.cancel.is_set():
+                raise Cancelled()
+            if ollama.running():
+                self.ui.info("(Ollama is back; redoing the step)")
+                return
+            if beat and time.monotonic() >= next_beat:
+                next_beat = time.monotonic() + HEARTBEAT_SECONDS
+                beat({"what": "ollama", "elapsed": int(time.monotonic() - start)})
+            self.cancel.wait(min(2.0, OLLAMA_WAIT_SECONDS / 10))
+        raise RuntimeError(f"Ollama did not come back within {OLLAMA_WAIT_SECONDS} s ({err}). "
+                           "Edits made so far are kept; start Ollama and say 'continue'.")
+
+    # ---- in-flight marker: lets a restarted mentat say which task was cut off (crash, kill, window reload)
+    def _inflight_file(self) -> Path | None:
+        if not self.session_file or self.incognito:
+            return None
+        return self.session_file.with_suffix(".inflight.json")
+
+    def mark_inflight(self, task: str) -> None:
+        f = self._inflight_file()
+        if f is None:
+            return
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps({"task": task[:2000], "started": time.time()}))
+        except OSError:
+            pass
+
+    def clear_inflight(self) -> None:
+        f = self._inflight_file()
+        if f is not None:
+            f.unlink(missing_ok=True)
+
+    def recover_inflight(self) -> str | None:
+        """After a restart: if the last task never finished, note it in the chat (so 'continue' has the
+        context) and return the note. Edits stay on disk; git status shows what changed."""
+        f = self._inflight_file()
+        if f is None or not f.is_file():
+            return None
+        try:
+            info = json.loads(f.read_text())
+        except (OSError, json.JSONDecodeError):
+            info = {}
+        f.unlink(missing_ok=True)
+        task = str(info.get("task") or "the last task").strip()
+        when = time.strftime("%H:%M", time.localtime(float(info.get("started") or time.time())))
+        try:
+            st = subprocess.run(["git", "status", "--short"], cwd=self.ws.root, capture_output=True,
+                                text=True, timeout=5).stdout.rstrip("\n")
+        except (OSError, subprocess.SubprocessError):
+            st = ""
+        changed = ", ".join(line[3:] for line in st.splitlines()[:12] if line.strip()) or "none that git sees"
+        note = (f"(mentat restarted while working on: \"{task[:200]}\" (started {when}), so that task did not "
+                f"finish. Edits already made are kept on disk. Changed files: {changed}. "
+                "Say \"continue\" to pick it up from here.)")
+        if not self.messages or self.messages[-1].get("role") != "user" or \
+                str(self.messages[-1].get("content") or "").strip() != task:
+            self.messages.append({"role": "user", "content": task})
+        self.messages.append({"role": "assistant", "content": note})
+        self.save_session()
+        return note
+
     def save_session(self) -> None:
         if not self.session_file or self.incognito:
             return
@@ -1965,6 +2046,7 @@ class Agent:
         prog = Progress(self, self.last_prompt_tokens or sum(len(json.dumps(m)) for m in self.messages) // 3)
         threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
+        finished = False  # Ollama's last chunk says done; a stream that just stops means it went away
         while True:
             if self.cancel.is_set() or self.retry.is_set():
                 abort()
@@ -1982,11 +2064,14 @@ class Agent:
                     raise val
                 raise RuntimeError(str(val))
             if kind == "end":
+                if not finished:
+                    raise ConnectionResetError("Ollama closed the stream before the reply finished")
                 break
             chunk = json.loads(val)
             if chunk.get("error"):
                 raise RuntimeError(chunk["error"])
             if chunk.get("done"):
+                finished = True
                 done_reason = str(chunk.get("done_reason") or "")
                 if chunk.get("prompt_eval_count"):
                     self.last_prompt_tokens = int(chunk["prompt_eval_count"])
@@ -2425,6 +2510,7 @@ class Agent:
         reviewed = False
         ws_nudged = False
         checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
+        outages = 0
         for _ in range(MAX_TURNS):
             if self.cancel.is_set():
                 raise Cancelled()
@@ -2440,6 +2526,12 @@ class Agent:
                 reply = self.chat()
             except RetryStep:
                 self.ui.info("(retrying this step)")
+                continue
+            except (OSError, RuntimeError) as e:
+                if not _ollama_transient(e) or outages >= MAX_OLLAMA_OUTAGES:
+                    raise
+                outages += 1
+                self._wait_for_ollama(e)
                 continue
             done_reason = reply.pop("done_reason", "")
             self.messages.append(reply)
@@ -2875,12 +2967,15 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
              "incognito": agent.incognito, "orchestrator": orchestrator is not None})
-    if agent.load_session() > 0:
-        visible = agent._visible_messages()
-        if visible:
-            ui.emit({"type": "restored", "messages": visible})
-            if orchestrator is not None:
-                orchestrator.load_history(visible)
+    agent.load_session()
+    interrupted = agent.recover_inflight()
+    visible = agent._visible_messages() if len(agent.messages) > 1 else []
+    if visible:
+        ui.emit({"type": "restored", "messages": visible})
+        if orchestrator is not None:
+            orchestrator.load_history(visible)
+    if interrupted:
+        ui.emit({"type": "interrupted", "text": interrupted})
     ui.start_reader(agent, inp, orchestrator=orchestrator)
     while True:
         msg = ui.next_message()
@@ -3040,16 +3135,22 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     if images:
                         user_entry["images"] = images
                     agent.messages.append(user_entry)
+                    if not orchestrator.busy:
+                        agent.save_session()  # the request survives a crash or window reload mid-task
+                        agent.mark_inflight(req_text)
 
                     def _on_worker_done(summary: str, was_cancelled: bool, worker_actions: list[dict]) -> None:
                         agent.messages.append({"role": "assistant", "content": summary})
                         agent.save_session()
+                        agent.clear_inflight()
                         if was_cancelled:
                             ui.emit({"type": "cancelled", "text": summary, "actions": worker_actions})
                         else:
                             ui.emit({"type": "done", "text": summary, "actions": worker_actions})
 
                     reply, worker_running = orchestrator.submit(req_text, images=images, on_done=_on_worker_done)
+                    if reply is not None and not worker_running:
+                        agent.clear_inflight()  # answered directly, no work was started
                     if reply is not None:
                         agent.messages.append({"role": "assistant", "content": reply})
                         agent.save_session()
@@ -3059,7 +3160,11 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                             ui.emit({"type": "done", "text": reply, "actions": []})
                     continue
                 else:
-                    out = agent.run(text or "Inspect this image.", images=images)
+                    agent.mark_inflight(text or "Inspect this image.")
+                    try:
+                        out = agent.run(text or "Inspect this image.", images=images)
+                    finally:
+                        agent.clear_inflight()
                     cancelled = agent.was_cancelled
                     actions = agent.actions
                 if cancelled:
