@@ -899,7 +899,10 @@
     r.steps.appendChild(row);
     let tail = null;
     if (name === "run_command" || name === "remote_exec") { tail = el("div", "tail"); r.steps.appendChild(tail); }
-    r.cur = { row, ic, d, tail, name, start: Date.now(), out: [] };
+    // #138: the model's thinking before this step counts toward it. Reads take ~0s, so tool time alone showed
+    // a busy run as a column of "0.0s" steps.
+    const now = Date.now();
+    r.cur = { row, ic, d, tail, name, start: now, think: Math.max(0, now - (r.lastEnd || r.start || now)), out: [] };
     r.n += 1;
     syncRunCount();
     scroll();
@@ -912,7 +915,10 @@
     c.ic.textContent = mark[status] || "✓";
     c.ic.className = "ic " + (status === "ok" ? "ok" : status === "declined" || status === "stopped" ? "dim" : "bad");
     c.row.classList.remove("cur", "wait");
-    c.d.textContent = fmtDur(Date.now() - c.start);
+    const ran = Date.now() - c.start;
+    r.lastEnd = Date.now();
+    c.d.textContent = fmtDur(c.think + ran);
+    c.d.title = "thinking " + fmtDur(c.think) + " + " + (STEP_VERB[c.name] || c.name) + " " + fmtDur(ran);
     if (detail && status !== "ok") c.row.title = detail;
     if (c.tail) c.tail.remove();
     if (EDIT_TOOLS.test(c.name) && status === "ok") r.edits += 1;
