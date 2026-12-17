@@ -2775,8 +2775,7 @@ class MentatViewProvider {
       if (rem.project) {
         const always = document.createElement("button");
         always.className = "outline";
-        const short = rem.project.rule.split("\\n")[0];
-        always.textContent = rem.project.kind === "prefix" ? "Always: " + (short.length > 22 ? short.slice(0, 21) + "…" : short) + " …" : "Always";
+        always.textContent = "Always";
         always.title = rem.project.kind === "prefix"
           ? "Run, and never ask again in this project for commands starting with: " + rem.project.rule + " (simple commands only; remove it under Approved commands)"
           : "Run, and never ask again in this project for this exact command (remove it under Approved commands)";
