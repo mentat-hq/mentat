@@ -93,3 +93,49 @@ def test_spawn_real_agent_worker(tmp_path):
     w = orch._spawn_worker()
     assert w.plan is True
     assert w.model == "gemma4:12b"
+
+
+class _LoggingWorker(_FakeWorker):
+    def run(self, brief: str, images=None) -> str:
+        self.messages = [
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": brief, "images": ["aGk="]},
+            {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "replace_in_file", "arguments": {"path": "x.js"}}}]},
+            {"role": "tool", "tool_name": "replace_in_file", "content": "error: the old text appears 0 times " + "z" * 7000},
+        ]
+        self.actions = [{"kind": "edit", "what": "x.js", "status": "failed"}]
+        return "Not finished"
+
+
+def _dispatch_chat(model, messages, tools):
+    return {"message": {"role": "assistant", "content": "",
+                        "tool_calls": [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]}}
+
+
+def test_worker_transcript_saved_trimmed_and_pruned(tmp_path):
+    import json
+    from mentat import agent
+
+    logs = agent.worker_log_dir(tmp_path / "sessions" / "abc.json")
+    assert logs == tmp_path / "sessions" / "abc.workers"
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_LoggingWorker, chat_fn=_dispatch_chat,
+                        transcript_dir=logs)
+    orch.run("fix x.js")
+    saved = agent.latest_worker_log(logs)
+    assert saved is not None and saved == orch.last_worker_log
+    data = json.loads(saved.read_text())
+    assert data["brief"] == "fix x.js" and data["summary"] == "Not finished"
+    assert data["actions"][0]["status"] == "failed"
+    tool = data["messages"][3]
+    assert tool["content"].startswith("error: the old text appears 0 times") and "(cut," in tool["content"]
+    assert data["messages"][1]["images"] == "[1 image(s) not saved]"
+    for i in range(25):
+        agent.save_worker_log(logs, _LoggingWorker(tmp_path, "m"), f"t{i}", "s")
+    assert len(list(logs.glob("*.json"))) == agent.WORKER_LOGS_KEEP
+
+
+def test_no_transcript_when_dir_is_none(tmp_path):
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_LoggingWorker, chat_fn=_dispatch_chat)
+    orch.run("fix x.js")
+    assert orch.last_worker_log is None
+    assert not list(tmp_path.rglob("*.workers"))

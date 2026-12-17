@@ -30,6 +30,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import outline as outline_mod
 from . import access as access_mod, mcp, ollama, ssh as ssh_mod
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -130,6 +131,9 @@ Keep every tool call small: this computer writes about 50 tokens a second, so a 
 takes minutes with nothing visible. Change existing files with replace_in_file. For a new file over
 about 150 lines, write_file the first part, then append_file the rest in parts. Never copy read_file's
 line numbers into file content.
+Big files (over 500 lines): never page through them. Call outline(path) to see their functions with line
+numbers, read_file only the range you need, then edit with replace_lines (guarded by first_line) or
+replace_in_file. Only change functions that exist in the code map or outline; never guess a name.
 Act, don't narrate: when you decide to do something, make the tool call in that same reply. A reply
 without a tool call ends your turn, so never end with "I'll now...", "Let's start..." or "Next I will...".
 Environment: you run directly on the person's own computer ({host}, {os_name}), not in a sandbox.
@@ -183,6 +187,10 @@ READ_TOOLS = [
           path_="folder to list, default the project folder"),
     _tool("read_file", "Read a text file. Lines are numbered. Use start/end for big files.",
           path="file path", start_="int:first line (1-based)", end_="int:last line"),
+    _tool("outline", "Show the structure of a file: classes, functions and methods with their start-end lines, "
+          "and big template regions (an HTML page inside a JS string). Call it first for any file over 500 "
+          "lines, then read_file only the range you need.",
+          path="file path", start_="int:only list symbols from this line", end_="int:only list symbols up to this line"),
     _tool("search", "Search file contents with a regular expression. Returns file:line: text.",
           pattern="regular expression", path_="folder or file to search, default the project folder",
           glob_="only files matching this, e.g. *.py"),
@@ -191,6 +199,12 @@ WRITE_TOOLS = [
     _tool("replace_in_file", "Replace an exact piece of text in a file. old must appear exactly once; "
           "include enough surrounding lines to make it unique.",
           path="file path", old="exact text to replace", new="replacement text"),
+    _tool("replace_lines", "Replace lines start..end (inclusive) of a file with new text. first_line must be the "
+          "current text of line start (copy it from read_file without the line number); if the file changed "
+          "and it doesn't match, nothing is written. Best for big files and text inside template strings, "
+          "where exact-match replace_in_file is hard. Line numbers after the edit shift; the result says how.",
+          path="file path", start="int:first line to replace (1-based)", end="int:last line to replace",
+          first_line="current text of line start", new="replacement text (may be more or fewer lines; empty deletes)"),
     _tool("write_file", "Create a file, or replace all of its content.", path="file path", content="full file content"),
     _tool("append_file", "Add text to the end of a file (creates it if missing). Use it to write a long file "
           "in parts: write_file the first part, then append_file the rest.", path="file path", content="text to add"),
@@ -251,7 +265,7 @@ NUDGE = ("(Automatic note from mentat, not the person.) You said what you'd do n
 
 UNFINISHED_NUDGE = ("(Automatic note from mentat, not the person.) Your edit to {paths} failed and you haven't "
                     "made it succeed since, so the task is not done. Read the file again and retry the edit with "
-                    "replace_in_file, copying the old text exactly. If you can't make it work, say plainly at the "
+                    "replace_in_file, copying the old text exactly, or with replace_lines. If you can't make it work, say plainly at the "
                     "start of your reply that the task is NOT finished and what is left.")
 
 
@@ -279,7 +293,7 @@ class ReadBudget:
             return ""
         return (f"NOT READ: you've already paged through {self.seen[path]} lines of {path} in this task. The whole "
                 "file won't fit in your memory, so reading on just makes you forget the start. Use "
-                f"search(pattern, path='{path}') to find the exact function or text you need, then read_file with "
+                f"outline(path='{path}') to see its functions with line numbers, or search(pattern, path='{path}') to find the exact function or text you need, then read_file with "
                 f"start and end at most {self.SMALL} lines apart, and make the edit.")
 
     def record(self, args: dict, result: str) -> None:
@@ -689,7 +703,7 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
                                   "timed out" if first.startswith("TIMED OUT") else
                                   "stopped" if first.startswith("STOPPED") else "failed")
         return {"kind": "command", "what": cmd, "status": status, "detail": first[:80]}
-    if name in ("write_file", "append_file", "replace_in_file"):
+    if name in ("write_file", "append_file", "replace_in_file", "replace_lines"):
         ok = first.startswith(("created", "updated"))
         status = "ok" if ok else ("declined" if "rejected" in first else "failed")
         return {"kind": "edit", "what": str(args.get("path", "")), "status": status, "detail": first[:80]}
@@ -933,7 +947,13 @@ class Workspace:
         body = "\n".join(f"{i:5} {lines[i - 1]}" for i in range(s, default_end + 1))
         if end is None and default_end < len(lines):
             body += f"\n...(showing lines {s}-{default_end} of {len(lines)}; pass start/end for more)"
+            if len(lines) > outline_mod.BIG_FILE:
+                body += f"\nThis is a big file: call outline(path='{path}') to find the part you need instead of paging."
         return body
+
+    def outline(self, path: str, start: int | None = None, end: int | None = None) -> str:
+        p = self.path(path)
+        return outline_mod.outline(self.rel(p), p.read_text(errors="replace"), start, end)
 
     def search(self, pattern: str, path: str = ".", glob: str | None = None) -> str:
         start = self.path(path)
@@ -1033,8 +1053,49 @@ class Workspace:
             if close:
                 nums = [i + 1 for i, ln in enumerate(lines) if ln.strip() in close][:3]
                 hint = f" Closest matching lines in {path}: {nums}."
+            gone = outline_mod.missing_symbols(old, text)
+            if gone:
+                hint += (f" Note: {', '.join(gone)} does not exist anywhere in {path}, so this edit can never match. "
+                         f"Call outline(path='{path}') to see the functions that do exist.")
         return f"error: the old text appears {n} times in {path}; it must appear exactly once. " \
                f"Read the file and copy the text exactly, with more surrounding lines.{hint}"
+
+    def replace_lines(self, path: str, start: int, end: int, first_line: str, new: str) -> str:
+        p = self.path(path, write=True)
+        text = p.read_text()
+        lines = text.splitlines(keepends=True)
+        try:
+            start, end = int(start), int(end)
+        except (TypeError, ValueError):
+            return "error: start and end must be line numbers."
+        if not (1 <= start <= len(lines)) or end < start - 1 or end > len(lines):
+            return f"error: {path} has {len(lines)} lines; start={start}, end={end} is out of range."
+        want, _ = strip_line_numbers(str(first_line))
+        want = want.splitlines()[0].strip() if want.strip() else ""
+        have = lines[start - 1].strip()
+        if want != have and re.sub(r"^\d+ ", "", want).strip() == have:
+            want = have  # copied with its read_file line number
+        if want != have:
+            where = [i + 1 for i, ln in enumerate(lines) if ln.strip() == want][:5] if want else []
+            moved = (f" That text is now at line(s) {where}; re-read around there and retry." if where else
+                     " Re-read the range with read_file and retry with the current text.")
+            return (f"error: nothing written. Line {start} of {path} is {have[:120]!r}, not {want[:120]!r}, so your "
+                    f"line numbers are stale.{moved}")
+        new, _ = strip_line_numbers(str(new))
+        repl = new
+        if repl and not repl.endswith("\n") and (end < len(lines) or text.endswith("\n")):
+            repl += "\n"
+        result = self._write(p, "".join(lines[:start - 1]) + repl + "".join(lines[end:]))
+        if not result.startswith(("created", "updated")):
+            return result
+        added = len(repl.splitlines())
+        shift = added - (end - start + 1)
+        note = f"\nreplaced lines {start}-{end} with {added} line(s)"
+        if added:
+            note += f" (now lines {start}-{start + added - 1})"
+        if shift and end < len(lines):
+            note += f"; lines after {end} moved by {shift:+d}"
+        return result + note + "."
 
     def _content(self, content: str | None) -> tuple[str, str]:
         note = ""
@@ -1139,42 +1200,66 @@ class Workspace:
 
 # ---------- the agent loop ----------
 
-def repo_map(root: Path, max_files: int = 40, max_chars: int = 2000) -> str:
-    """Compact symbol outline of top-level Python and TS/JS definitions to cut exploration turns."""
-    ts_rx = re.compile(r"^\s*(?:export\s+)?(?:async\s+)?(?:function|class|interface|type)\s+(\w+)")
-    entries, total = [], 0
-    count = 0
+_MAP_LATER = {"tests", "test", "bench", "benchmarks", "scripts", "examples", "docs", "fixtures"}
+
+
+def repo_map(root: Path, max_files: int = 40, max_chars: int = 3000) -> str:
+    """Code map with line numbers: per source file its length and its classes/functions (start line),
+    methods of classes, and big template regions. Main source first, biggest files first, so the files
+    a small model is most likely to get lost in are always on the map. Tests, bench and scripts come last."""
+    found: list[tuple[int, int, Path]] = []
     for dirpath, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
-        for fname in sorted(files):
-            if count >= max_files or total >= max_chars:
-                break
+        rel_dir = Path(dirpath).relative_to(root).parts
+        later = 1 if any(part in _MAP_LATER for part in rel_dir) else 0
+        for fname in files:
             p = Path(dirpath) / fname
-            suf = p.suffix.lower()
-            if suf not in (".py", ".ts", ".tsx", ".js", ".jsx"):
+            if p.suffix.lower() not in (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".go", ".rs"):
                 continue
-            count += 1
-            syms: list[str] = []
             try:
-                src = p.read_text(errors="ignore")
-                if suf == ".py":
-                    tree = ast.parse(src)
-                    for node in tree.body:
-                        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                            syms.append(node.name)
-                else:
-                    for line in src.splitlines():
-                        m = ts_rx.match(line)
-                        if m:
-                            syms.append(m.group(1))
-            except (OSError, SyntaxError):
+                size = p.stat().st_size
+            except OSError:
                 continue
-            if syms:
-                rel = str(p.relative_to(root))
-                row = f"  {rel}: {', '.join(syms[:12])}"
-                entries.append(row)
-                total += len(row) + 1
-    return "\nSymbols:\n" + "\n".join(entries) if entries else ""
+            if size > 2_000_000:
+                continue
+            found.append((later, -size, p))
+    found.sort()
+    entries, total = [], 0
+    for later, _, p in found[:max_files]:
+        try:
+            src = p.read_text(errors="ignore")
+            syms, regions = outline_mod.symbols(p.name, src)
+        except (OSError, ValueError, RecursionError):
+            continue
+        n_lines = src.count("\n") + 1
+        big = n_lines > outline_mod.BIG_FILE
+        parts: list[str] = []
+        for s in sorted(syms + regions, key=lambda s: s.start):
+            if s.kind == "region":
+                parts.append(f"{s.name} {s.start}-{s.end}")
+            elif s.depth == 0 and not s.note:
+                kids = [k for k in syms if k.depth == 1 and s.end and s.start < k.start <= s.end and not k.note]
+                label = f"{'class ' if s.kind == 'class' else ''}{s.name}:{s.start}"
+                if kids and (big or len(kids) <= 8):
+                    shown = ", ".join(f"{k.name}:{k.start}" for k in kids[:24])
+                    more = f", +{len(kids) - 24}" if len(kids) > 24 else ""
+                    label += f" [{shown}{more}]"
+                parts.append(label)
+        rel = p.relative_to(root).as_posix()
+        row = f"  {rel} ({n_lines} lines{', BIG' if big else ''}): {', '.join(parts[:30]) or '-'}"
+        if total + len(row) > max_chars:
+            row = row[:max(0, max_chars - total - 4)] + " ..."
+            if len(row) < 60:
+                break
+        entries.append(row)
+        total += len(row) + 1
+        if total >= max_chars:
+            break
+    if not entries:
+        return ""
+    return ("\nCode map (name:start line). For a BIG file, call outline(path) before reading it, then "
+            "read only the range you need. Only edit functions that are on the map or in outline output:\n"
+            + "\n".join(entries))
 
 
 def project_context(root: Path) -> str:
@@ -1240,6 +1325,53 @@ def _record_historic(model: str, turns: int = 0, tool_calls: int = 0, eval_token
         p.write_text(json.dumps(data, indent=2))
     except OSError:
         pass
+
+
+WORKER_LOGS_KEEP = 20
+
+
+def worker_log_dir(session_file: Path | None) -> Path | None:
+    """Where orchestrator-mode worker transcripts go: next to the chat's session file (#69)."""
+    return session_file.parent / f"{session_file.stem}.workers" if session_file else None
+
+
+def latest_worker_log(log_dir: Path | None) -> Path | None:
+    if not log_dir or not log_dir.is_dir():
+        return None
+    logs = sorted(log_dir.glob("*.json"))
+    return logs[-1] if logs else None
+
+
+def save_worker_log(log_dir: Path | None, worker, brief: str, summary: str, keep: int = WORKER_LOGS_KEEP) -> Path | None:
+    """Write one worker run (messages, tool calls and results, trimmed) so a failed run can be traced.
+    Keeps the newest `keep` files. Never raises: a log that can't be written must not break the run."""
+    if not log_dir:
+        return None
+    try:
+        msgs = []
+        for m in list(getattr(worker, "messages", []) or []):
+            entry = {k: v for k, v in m.items() if k not in ("images",)}
+            if m.get("images"):
+                entry["images"] = f"[{len(m['images'])} image(s) not saved]"
+            if isinstance(entry.get("content"), str) and len(entry["content"]) > 6000:
+                entry["content"] = entry["content"][:6000] + f"\n...(cut, {len(m['content'])} chars)"
+            msgs.append(entry)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        data = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "model": getattr(worker, "model", ""),
+                "brief": brief, "summary": summary, "cancelled": bool(getattr(worker, "was_cancelled", False)),
+                "actions": list(getattr(worker, "actions", []) or []), "messages": msgs}
+        log_dir.mkdir(parents=True, exist_ok=True)
+        path = log_dir / f"{stamp}.json"
+        n = 1
+        while path.exists():
+            n += 1
+            path = log_dir / f"{stamp}-{n}.json"
+        path.write_text(json.dumps(data, indent=1, default=str))
+        for old in sorted(log_dir.glob("*.json"))[:-keep]:
+            old.unlink(missing_ok=True)
+        return path
+    except (OSError, TypeError, ValueError):
+        return None
 
 
 def session_path(root: Path) -> Path:
@@ -1981,7 +2113,7 @@ class Agent:
                     if rkey is not None:
                         last_read_key = rkey
                         reads.record(safe_args, result)
-                    elif name in ("replace_in_file", "write_file", "append_file", "run_command"):
+                    elif name in ("replace_in_file", "replace_lines", "write_file", "append_file", "run_command"):
                         last_read_key = None
                         reads.edited(safe_args.get("path"))
                 src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name == "read_file" else None
@@ -2350,6 +2482,13 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             path = ensure_user_rules(reset=kind == "reset_rules")
             agent._system()
             ui.emit({"type": "rules_file", "path": str(path), "reset": kind == "reset_rules"})
+        elif kind == "open_worker_log":
+            log = latest_worker_log(getattr(orchestrator, "transcript_dir", None))
+            if log:
+                ui.emit({"type": "open_path", "path": str(log)})
+            else:
+                ui.emit({"type": "info", "text": "No worker log yet. Logs are saved in orchestrator mode, "
+                                                 "after a worker runs (not in incognito)."})
         elif kind == "reload_rules":
             agent._system()
         elif kind == "list_rules":

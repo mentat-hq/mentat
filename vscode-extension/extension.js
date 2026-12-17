@@ -376,6 +376,7 @@ class MentatViewProvider {
       { label: "$(folder-opened) Add readable folder...", description: "e.g. another repo mentat may read", action: "add_folder" },
       { label: "$(key) .env values", description: "masked or shown to the model in this project", action: "trust_env" },
       { label: "$(pulse) Stats for Nerds", description: "tok/s, VRAM, history", action: "stats" },
+      { label: "$(output) Open last worker log", description: "what the worker did in its last run", action: "worker_log" },
       { label: "$(clear-all) Unload GPU", description: "free VRAM", action: "unload" },
       { label: "$(trash) Remove model...", description: "free disk space", action: "remove_model" },
       { label: "$(play) Start Ollama", action: "start" },
@@ -432,6 +433,8 @@ class MentatViewProvider {
       this._send({ type: "rollback" });
     } else if (pick.action === "stats") {
       this._send({ type: "stats" });
+    } else if (pick.action === "worker_log") {
+      this._send({ type: "open_worker_log" });
     } else if (pick.action === "switch") {
       cp.execFile("ollama", ["list"], async (err, stdout) => {
         if (err) {
@@ -581,6 +584,10 @@ class MentatViewProvider {
     if ((ev.type === "cancelled" || ev.type === "done" || ev.type === "error") && this._stopTimer) {
       clearTimeout(this._stopTimer);
       this._stopTimer = null;
+    }
+    if (ev.type === "open_path" && ev.path) {
+      vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc, { preview: true }), () => {});
+      return;
     }
     if (ev.type === "rules_file" && ev.path) {
       this._rulesPath = ev.path;

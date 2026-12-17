@@ -458,8 +458,8 @@ def test_post_edit_syntax_warning_and_replace_hint_and_repo_map(tmp_path: Path):
     (tmp_path / "app.ts").write_text("export function renderCart() {}\n")
 
     smap = agent.repo_map(tmp_path)
-    assert "calc.py: add" in smap
-    assert "app.ts: renderCart" in smap
+    assert "calc.py (3 lines): add:1" in smap
+    assert "app.ts (2 lines): renderCart:1" in smap
 
     ws = agent.Workspace(tmp_path.resolve(), FakeUI(approve_edits=True))
     bad_edit = ws.write_file("calc.py", "def add(a, b):\n    return (\n")
