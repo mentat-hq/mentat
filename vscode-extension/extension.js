@@ -1074,11 +1074,30 @@ class MentatViewProvider {
   .img-bar { display: none; flex-wrap: wrap; gap: 6px; padding: 6px 10px 0; }
   .img-bar.has { display: flex; }
   .img-chip {
-    display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px;
-    padding: 2px 6px; border-radius: 6px; border: 1px solid var(--vscode-panel-border);
+    position: relative; width: 48px; height: 48px; flex-shrink: 0; border-radius: 8px; overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--m-sand) 30%, var(--vscode-panel-border));
     background: var(--vscode-sideBar-background);
   }
-  .img-chip img { width: 18px; height: 18px; object-fit: cover; border-radius: 3px; }
+  .img-chip img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
+  .img-chip button {
+    position: absolute; top: 2px; right: 2px; width: 16px; height: 16px; min-width: 16px; padding: 0;
+    border-radius: 50%; border: none; font-size: 11px; line-height: 16px; text-align: center;
+    background: rgba(0, 0, 0, 0.65); color: #fff; opacity: 0; transition: opacity 0.12s;
+  }
+  .img-chip:hover button, .img-chip button:focus { opacity: 1; }
+  .msg-imgs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+  .msg-imgs + * { margin-top: 6px; }
+  .msg-img {
+    display: block; max-width: min(220px, 100%); max-height: 160px; width: auto; height: auto; object-fit: contain;
+    border-radius: 9px; border: 1px solid var(--vscode-panel-border); cursor: zoom-in; background: var(--vscode-sideBar-background);
+  }
+  .msg.user.img-only { background: transparent; border: none; padding: 0; }
+  .lightbox {
+    display: none; position: fixed; inset: 0; z-index: 50; align-items: center; justify-content: center;
+    background: rgba(0, 0, 0, 0.78); cursor: zoom-out; padding: 14px;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,0.5); }
   .composer-card {
     border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; overflow: hidden;
     background: var(--vscode-editor-background); display: flex; flex-direction: column;
@@ -1321,6 +1340,7 @@ class MentatViewProvider {
     <button class="jump-latest" id="jumpLatest" title="Jump to latest" aria-label="Jump to latest"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button>
   </div>
   <div id="log"></div>
+  <div class="lightbox" id="lightbox"><img alt=""></div>
   <div class="live-status" id="liveStatus">
     <svg class="work-icon active" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>
     <div class="live-lines">
@@ -1449,7 +1469,7 @@ class MentatViewProvider {
     renderQueue();
     resetAssistant();
     autoScroll = true;
-    addMsg("user", next.text || "[image]");
+    addUserMsg(next.text, next.images);
     setBusy(true);
     ensureWork();
     vscode.postMessage({ type: "task", text: next.text, images: next.images });
@@ -2088,6 +2108,55 @@ class MentatViewProvider {
     workStart = 0;
   }
 
+  // Images: shown like the Claude app (thumbnail in the bubble, click to enlarge), resized before sending.
+  const lightbox = document.getElementById("lightbox");
+  function openLightbox(src) { lightbox.querySelector("img").src = src; lightbox.classList.add("open"); }
+  lightbox.onclick = () => lightbox.classList.remove("open");
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") lightbox.classList.remove("open"); });
+  function imgSrc(b64) { return (b64.startsWith("/9j/") ? "data:image/jpeg;base64," : "data:image/png;base64,") + b64; }
+  const MAX_IMG_SIDE = 1568;
+  function fitImage(b64) {
+    // Big screenshots cost thousands of context tokens; scale the longest side down to MAX_IMG_SIDE.
+    return new Promise((resolve) => {
+      const im = new Image();
+      im.onload = () => {
+        const w = im.naturalWidth, h = im.naturalHeight, k = Math.min(1, MAX_IMG_SIDE / Math.max(w, h));
+        if (k >= 1 && b64.length < 2500000) { resolve(b64); return; }
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        let out = c.toDataURL("image/png");
+        if (out.length > 2500000) out = c.toDataURL("image/jpeg", 0.88);
+        resolve(out.split(",")[1] || b64);
+      };
+      im.onerror = () => resolve(b64);
+      im.src = imgSrc(b64);
+    });
+  }
+  async function addPendingImage(b64) {
+    pendingImages.push(await fitImage(b64));
+    renderImgBar();
+    syncSendState();
+  }
+  function addUserMsg(text, images) {
+    const el = addMsg("user", text || "");
+    if (images && images.length) {
+      const box = document.createElement("div");
+      box.className = "msg-imgs";
+      images.forEach((b64) => {
+        const im = document.createElement("img");
+        im.className = "msg-img";
+        im.alt = "pasted image";
+        im.src = imgSrc(b64);
+        im.onclick = () => openLightbox(im.src);
+        box.appendChild(im);
+      });
+      el.insertBefore(box, el.firstChild);
+      if (!text) el.classList.add("img-only");
+      scroll();
+    }
+    return el;
+  }
   function renderImgBar() {
     imgBar.innerHTML = "";
     imgBar.classList.toggle("has", pendingImages.length > 0);
@@ -2095,11 +2164,14 @@ class MentatViewProvider {
       const chip = document.createElement("span");
       chip.className = "img-chip";
       const thumb = document.createElement("img");
-      thumb.src = "data:image/png;base64," + b64;
+      thumb.src = imgSrc(b64);
+      thumb.alt = "pasted image";
+      thumb.onclick = () => openLightbox(thumb.src);
       const rm = document.createElement("button");
       rm.textContent = "×";
+      rm.title = "Remove image";
       rm.onclick = () => { pendingImages.splice(idx, 1); renderImgBar(); syncSendState(); };
-      chip.append(thumb, document.createTextNode("image"), rm);
+      chip.append(thumb, rm);
       imgBar.appendChild(chip);
     });
   }
@@ -2115,7 +2187,7 @@ class MentatViewProvider {
         reader.onload = () => {
           const res = String(reader.result || "");
           const b64 = res.includes(",") ? res.split(",")[1] : res;
-          if (b64) { pendingImages.push(b64); renderImgBar(); syncSendState(); }
+          if (b64) addPendingImage(b64);
         };
         reader.readAsDataURL(file);
       }
@@ -2165,7 +2237,7 @@ class MentatViewProvider {
     }
     resetAssistant();
     autoScroll = true;
-    addMsg("user", text || "[image]");
+    addUserMsg(text, imgs);
     setBusy(true);
     ensureWork();
     vscode.postMessage({ type: "task", text, images: imgs });
@@ -2357,9 +2429,7 @@ class MentatViewProvider {
       isPlan = Boolean(ev.plan);
       updatePlanBtn();
     } else if (ev.type === "attach_image" && ev.b64) {
-      pendingImages.push(ev.b64);
-      renderImgBar();
-      syncSendState();
+      addPendingImage(ev.b64);
     } else if (ev.type === "repo_hints") {
       repoHints = { dirtyCount: Number(ev.dirtyCount || 0) };
       if (log.querySelector(".welcome")) showWelcome();
@@ -2499,7 +2569,7 @@ class MentatViewProvider {
         if (curBody && curRaw.trim()) curBody.innerHTML = renderMarkdown(curRaw.trim(), false);
         const keepStart = runStart;
         resetAssistant();
-        addMsg("user", t.text || "[image]");
+        addUserMsg(t.text, t.images);
         if (!busy) setBusy(true); else runStart = keepStart;
         ensureWork();
       });
