@@ -100,9 +100,9 @@ def changed_files(clone: Path, rev: str) -> list[str]:
 
 def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Path, orchestrator: bool,
                hang: int = 300, harness: Path = REPO,
-               steer: bool = True) -> dict:
+               steer: bool = True, reviewer: str = "auto") -> dict:
     cmd = [sys.executable, "-m", "mentat", "agent", "--json", "--dir", str(clone), "--model", model,
-           "--auto-edit", "--incognito"] + (["--orchestrator"] if orchestrator else [])
+           "--auto-edit", "--incognito", "--reviewer", reviewer] + (["--orchestrator"] if orchestrator else [])
     env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1"}
     p = subprocess.Popen(cmd, cwd=clone, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, env=env, bufsize=1)
@@ -120,10 +120,11 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
 
     m = {"tool_calls": 0, "invalid_tool_calls": 0, "asks": 0, "denied": 0, "access_declined": 0,
          "stalls": 0, "max_gap_s": 0.0, "steer_sent": False, "steer_answered": False, "steer_latency_s": None,
-         "end": "crash", "final": ""}
+         "end": "crash", "final": "", "reviews": 0, "review_s": 0.0, "review_points": 0}
     t0 = last = time.time()
     first_tool = None
     steer_at = None
+    review_at = None  # #123: time the review step started; it ends at the next event
     sent_task = False
     with events_path.open("w") as ev:
         while True:
@@ -156,6 +157,18 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
                     m["max_gap_s"] = max(m["max_gap_s"], round(gap, 1))
                     if gap > STALL_S:
                         m["stalls"] += 1
+            if review_at is not None and e.get("type") != "heartbeat":
+                m["review_s"] = round(m["review_s"] + now - review_at, 1)
+                review_at = None
+            txt = str(e.get("text", "") or e.get("detail", ""))
+            if e.get("type") == "info" and txt.startswith("→ review"):  # both review paths say this first
+                m["reviews"] += 1
+                review_at = now
+            elif e.get("type") == "tool_start" and e.get("name") == "review":
+                review_at = now  # same review, announced again as a tool step
+            elif e.get("type") == "info" and txt.startswith("(review by") and "point" in txt:
+                pts = re.search(r"(\d+) point", txt)
+                m["review_points"] += int(pts.group(1)) if pts else 1
             ev.write(json.dumps({"t": round(now - t0, 2), **e}) + "\n")
             ev.flush()
             k = e.get("type")
@@ -283,14 +296,15 @@ def category(r: dict) -> str:
 
 
 def table(results: list[dict]) -> str:
-    rows = ["| task | kind | result | category | wall s | tools | invalid | stalls | asks | steer |",
-            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    rows = ["| task | kind | result | category | wall s | tools | invalid | stalls | asks | steer | review s (points) |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for r in results:
         steer = "-" if r.get("steer_answered") is None else ("yes" if r["steer_answered"] else
                                                              ("no" if r.get("steer_sent") else "not sent"))
         res = "PASS" if r["pass"] else ("fixed, no finish" if r.get("task_ok") and r.get("regression_ok") else "fail")
         rows.append(f"| {r['id']} | {r['kind']} | {res} | {r['category']} | {r['wall_s']} | "
-                    f"{r['tool_calls']} | {r['invalid_tool_calls']} | {r['stalls']} | {r['asks']} | {steer} |")
+                    f"{r['tool_calls']} | {r['invalid_tool_calls']} | {r['stalls']} | {r['asks']} | {steer} | "
+                    + (f"{r['review_s']} ({r['review_points']})" if r.get("reviews") else "-") + " |")
     n = len(results)
     ok = sum(r["pass"] for r in results)
     cats: dict[str, int] = {}
@@ -300,6 +314,12 @@ def table(results: list[dict]) -> str:
     rows.append("")
     rows.append(f"**{ok}/{n} passed** ({100 * ok // max(n, 1)}%). Failures by category: "
                 + (", ".join(f"{k} {v}" for k, v in sorted(cats.items(), key=lambda x: -x[1])) or "none"))
+    walls = sorted(r["wall_s"] for r in results if r["pass"])
+    if walls:
+        rows.append(f"Median wall time of passing tasks: {walls[len(walls) // 2]} s. Review: "
+                    f"{sum(r.get('reviews', 0) for r in results)} run(s), "
+                    f"{round(sum(r.get('review_s', 0) for r in results))} s total, "
+                    f"{sum(r.get('review_points', 0) for r in results)} point(s) raised.")
     return "\n".join(rows)
 
 
@@ -332,6 +352,7 @@ def main() -> int:
     ap.add_argument("--harness", default=str(REPO), help="mentat checkout whose src/ runs as the agent (default: this repo)")
     ap.add_argument("--no-steer", action="store_true", help="mentat: don't send the mid-run steer probe")
     ap.add_argument("--hang", type=int, default=300, help="mentat: end a task after this many silent seconds")
+    ap.add_argument("--reviewer", default="auto", help="mentat: reviewer model, off, or auto (default) (#123 A/B)")
     ap.add_argument("--no-orchestrator", action="store_true", help="mentat: single agent instead of orchestrator")
     ap.add_argument("--out", help="results folder (default bench/selfhost/results/<agent>-<time>)")
     ap.add_argument("--keep", action="store_true", help="keep the task clones")
@@ -368,7 +389,7 @@ def main() -> int:
         clone, rev = prepare(t, Path(a.repo), work)
         if a.agent == "mentat":
             m = run_mentat(t, clone, model, a.limit, tdir / "events.jsonl", not a.no_orchestrator, a.hang,
-                           Path(a.harness), not a.no_steer)
+                           Path(a.harness), not a.no_steer, a.reviewer)
         else:
             m = run_claude(t, clone, model, a.limit, tdir / "events.jsonl")
         changed = [f for f in changed_files(clone, rev) if not f.startswith(".mentat/")]

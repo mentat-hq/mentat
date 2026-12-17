@@ -2353,7 +2353,8 @@ class Agent:
 
         def call() -> None:
             try:
-                box["text"] = reviewer_mod.ask(local_only(ollama.API), model, task, plan_text, diff)
+                box["text"] = reviewer_mod.ask(local_only(ollama.API), model, task, plan_text, diff,
+                                                    num_ctx=self.context if model == self.model else None)
             except Exception as e:  # noqa: BLE001 - reported below, never breaks the run
                 box["err"] = e
 

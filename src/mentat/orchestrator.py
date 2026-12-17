@@ -804,7 +804,8 @@ class Orchestrator:
 
         def call() -> None:
             try:
-                box["text"] = reviewer.ask(agent_mod.local_only(ollama.API), model, original_request, plan.text(), diff)
+                box["text"] = reviewer.ask(agent_mod.local_only(ollama.API), model, original_request, plan.text(), diff,
+                                           num_ctx=ollama.DEFAULT_NUM_CTX if model == self.worker_model else None)
             except Exception as e:  # noqa: BLE001 - a failed review never breaks the run
                 box["err"] = e
 
