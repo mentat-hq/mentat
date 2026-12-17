@@ -56,12 +56,14 @@
 .rail-dots .turn-dots::before { display: none; }
 .rail-dots .turn-dots { gap: 4px; }
 .rail-dots .turn-dots .turn-dot {
-  flex: none; width: var(--dw, 5px); height: var(--dh, 5px); padding: 0; border-radius: 999px;
+  flex: none; width: var(--dw, 6px); height: var(--dh, 6px); padding: 0; border-radius: 999px;
   background-color: var(--m-sand); background-clip: border-box; opacity: var(--o, 0.35);
 }
 .rail-dots .turn-dots .turn-dot:hover { opacity: 0.75; background-color: var(--m-sand); }
+/* Active: same 6px layout box as the others (so nothing shifts and hit areas stay put), drawn 8px with a 1px
+   ring in its own colour, which stays on whole pixels. */
 .rail-dots .turn-dots .turn-dot.active, .rail-dots .turn-dots .turn-dot.active:hover {
   width: 6px; height: 6px; padding: 0; border-radius: 50%;
   background-color: var(--m-spice); opacity: 1;
-  box-shadow: 0 0 4px color-mix(in srgb, var(--m-spice) 55%, transparent);
+  box-shadow: 0 0 0 1px var(--m-spice), 0 0 5px color-mix(in srgb, var(--m-spice) 55%, transparent);
 }

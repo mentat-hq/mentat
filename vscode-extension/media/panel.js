@@ -3,6 +3,7 @@
   const turnRail = document.getElementById("turnRail");
   const turnDots = document.getElementById("turnDots");
   // One dot per turn; past what fits in ~70% of the panel height, each dot stands for a range of turns.
+  let railPinned = null;  // turn index picked on the rail; cleared when the person scrolls by hand
   function syncTurnRail() {
     const turns = Array.from(log.querySelectorAll(".msg.user"));
     const n = turns.length;
@@ -21,14 +22,20 @@
         d.title = per > 1 ? "Jump to turns " + (a + 1) + "–" + (b + 1) : "Jump to turn " + (a + 1);
         d.onclick = () => {
           const t = log.querySelectorAll(".msg.user")[a];
+          // The clicked turn stays selected until the person scrolls by hand. Without this, a short turn
+          // scrolled to the top let the next turn cross the 35% line and the rail selected the turn below.
+          railPinned = a;
           if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+          syncTurnRail();
         };
         turnDots.appendChild(d);
       }
     }
     const mid = log.scrollTop + log.clientHeight * 0.35;
     let activeIdx = 0;
-    if (log.scrollHeight - log.scrollTop - log.clientHeight <= 4) {
+    if (railPinned !== null && railPinned < n) {
+      activeIdx = railPinned;
+    } else if (log.scrollHeight - log.scrollTop - log.clientHeight <= 4) {
       activeIdx = n - 1;
     } else {
       for (let i = 0; i < n; i++) { if (turns[i].offsetTop <= mid) activeIdx = i; else break; }
@@ -458,6 +465,9 @@
   // Stick to the bottom unless the person scrolled away. A scroll caused by the panel itself
   // resizing (reload, hidden -> visible, composer growing) must not unstick it.
   let lastLogH = log.clientHeight;
+  for (const ev of ["wheel", "touchmove", "keydown", "mousedown"]) {
+    log.addEventListener(ev, () => { if (railPinned !== null) { railPinned = null; syncTurnRailSoon(); } }, { passive: true });
+  }
   log.addEventListener("scroll", () => {
     const resized = log.clientHeight !== lastLogH;
     lastLogH = log.clientHeight;
