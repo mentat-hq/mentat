@@ -72,6 +72,17 @@ class DiffContentProvider {
   }
 }
 
+/* F5 dev mode: the "Run mentat extension" launch config sets MENTAT_DEV_ROOT to the repo, so the dev
+   window runs the agent from the working tree (python3 -m mentat, PYTHONPATH=src) instead of the
+   installed CLI. Normal installs never set it. MENTAT_DEV_PYTHON overrides the interpreter. */
+function devAgent() {
+  const root = String(process.env.MENTAT_DEV_ROOT || "").trim();
+  if (!root) return null;
+  const src = path.join(root, "src");
+  if (!fs.existsSync(path.join(src, "mentat", "cli.py"))) return null;
+  return { python: String(process.env.MENTAT_DEV_PYTHON || "python3").trim() || "python3", src };
+}
+
 function resolveMentatCommand(configured) {
   if (configured && configured !== "mentat") return configured;
   const localBin = path.join(os.homedir(), ".local", "bin", "mentat");
@@ -217,7 +228,11 @@ class MentatViewProvider {
     }
 
     this._buf = "";
-    const proc = cp.spawn(cmd, args, { cwd: root, env, stdio: ["pipe", "pipe", "pipe"] });
+    const dev = devAgent();
+    if (dev) env.PYTHONPATH = dev.src + (env.PYTHONPATH ? path.delimiter + env.PYTHONPATH : "");
+    const proc = dev
+      ? cp.spawn(dev.python, ["-m", "mentat", ...args], { cwd: root, env, stdio: ["pipe", "pipe", "pipe"] })
+      : cp.spawn(cmd, args, { cwd: root, env, stdio: ["pipe", "pipe", "pipe"] });
     this._proc = proc;
 
     proc.stdout.on("data", (chunk) => {
@@ -402,7 +417,7 @@ class MentatViewProvider {
       { label: "$(debug-stop) Stop Ollama", action: "stop" },
       { label: "$(cloud-download) Update mentat", action: "update" },
       { label: "$(gear) Settings...", description: "model, permissions, appearance", action: "settings" },
-    ], { placeHolder: `mentat v${this._extVersion()} · local` });
+    ], { placeHolder: `mentat v${this._extVersion()} · ${devAgent() ? "dev (working tree)" : "local"}` });
     if (!pick) return;
     if (pick.action === "allowed_commands") {
       this.openAllowedCommands();

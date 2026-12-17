@@ -106,9 +106,8 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - `scripts/uicheck/`: headless UI tests (see below). `scripts/build_vsix.py`: build/bump/install.
 
 ## How to test
-- Try local changes without committing: F5 in VS Code ("Run mentat extension", .vscode/launch.json)
-  opens a dev window with vscode-extension/; or `python3 scripts/build_vsix.py --try` installs the
-  working tree (temp vsix + CLI) and you reload the window. Update/`mentat update` puts main back.
+- Try changes without committing: F5 ("Run mentat extension") runs vscode-extension/ and the agent
+  from src/ (menu says "dev"). Or `python3 scripts/build_vsix.py --try`, then reload the window.
 - Every change: `uv run --group dev pytest -q`; `node --check vscode-extension/extension.js`;
   `node scripts/webcheck.mjs vscode-extension/extension.js` (evaluates the webview template, catches
   escaping bugs node --check misses). CI runs the same.
