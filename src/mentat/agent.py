@@ -1013,6 +1013,9 @@ class Workspace:
         out += warning_note(out)
         if rc != 0:
             return f"FAILED (exit code {rc})\n{out}"
+        uh = ssh_mod.extract_ssh_user_host(command)
+        if uh:
+            ssh_mod.remember_ssh_user(uh[1], uh[0])
         return f"exit code 0\n{out}"
 
     def _kill_on_cancel(self, proc: subprocess.Popen) -> None:
@@ -1418,7 +1421,7 @@ class Agent:
         mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "")
         self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode,
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
-                                                    os_name=_os_name(), identity=local_identity().describe(),
+                                                    os_name=_os_name(), identity=local_identity().describe() + ssh_mod.format_ssh_users(),
                                                     rules=engineering_rules(),
                                                     attribution=(f"\nWhen you write a pull request description, end it with this line: "
                                                                  f"Generated with mentat · {self.model} · offline. Your git commits "
