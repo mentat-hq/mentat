@@ -61,6 +61,43 @@ MAX_RESTARTS = 2     # fresh workers the conductor may start for one request bef
 RETRY_WORDS = re.compile(r"^\s*(?:please\s+)?(?:retry|try again|redo|do (?:the |that )?(?:last )?step again|"
                          r"do (?:it|that) again|you(?:'re| are) (?:stuck|hung))\b", re.I)
 
+# #136: the front model must not report work as done when no worker did it, and a worker's summary must not
+# claim git/GitHub actions that no successful command in this task backs up.
+DONE_CLAIM = re.compile(
+    r"\bI(?:'ve| have)?\s+(?:now\s+|successfully\s+|just\s+|also\s+)*(?:updated|pushed|merged|committed|created|"
+    r"opened|deleted|removed|edited|fixed|written|wrote|added|renamed|released|cleaned up|finalized)\b", re.I)
+ACTION_ASK = re.compile(
+    r"^\s*(?:(?:ok|yes|now|please|pls|go ahead and|can you|could you)[,\s]+)*(?:update|commit|push|merge|release|"
+    r"open|create|fix|delete|clean ?up|write|add|edit|rename|remove|run|finish|document|implement)\b", re.I)
+_CLAIM_CHECKS = [
+    # (claimed verb, command that must have succeeded, what to say when it didn't)
+    (re.compile(r"\bpushed\b", re.I), re.compile(r"\bgit\s+push\b"), "no `git push` succeeded in this task"),
+    (re.compile(r"\bcommitted\b", re.I), re.compile(r"\bgit\s+commit\b"), "no `git commit` succeeded in this task"),
+    (re.compile(r"\b(?:created|opened)\b[^.\n]{0,40}\b(?:pull request|PR)\b", re.I),
+     re.compile(r"\bgh\s+pr\s+create\b"), "no `gh pr create` succeeded in this task"),
+    (re.compile(r"\bmerged\b", re.I), re.compile(r"\b(?:gh\s+pr\s+merge|git\s+merge)\b"),
+     "no merge command succeeded in this task"),
+]
+# A sentence only counts as a claim when it is in the first person ("I pushed and merged ...") or a bare
+# summary bullet ("- Pushed the branch"); "PR 127 was merged earlier" is a report, not a claim.
+_FIRST_PERSON = re.compile(r"\bI(?:'ve| have)?\b|^\s*(?:[-*]|\d+\.)?\s*(?:pushed|committed|created|opened|merged)\b", re.I)
+
+
+def check_claims(summary: str, actions: list[dict]) -> str:
+    """Notes for claims in a worker summary that this task's actions don't back up (#136). '' when all is fine."""
+    ok_cmds = [str(a.get("what", "")) for a in actions if a.get("kind") == "command" and a.get("status") == "ok"]
+    claims = " \n ".join(x for x in re.split(r"(?<=[.!?])\s+|\n", str(summary)) if _FIRST_PERSON.search(x))
+    notes = []
+    for claim, cmd, why in _CLAIM_CHECKS:
+        m = claim.search(claims)
+        if m and not any(cmd.search(c) for c in ok_cmds):
+            notes.append(f"it says \"{m.group(0)}\" but {why}")
+    merges = [c for c in ok_cmds if re.search(r"\bgh\s+pr\s+merge\b", c)]
+    if _CLAIM_CHECKS[3][0].search(claims) and merges and all("--auto" in c for c in merges):
+        notes.append("`gh pr merge --auto` only arms auto-merge: GitHub merges after CI passes (check `gh pr view`)")
+    return "; ".join(notes)
+
+
 ORCHESTRATOR_TOOLS = [
     {
         "type": "function",
@@ -403,6 +440,8 @@ class Orchestrator:
         calls = assistant_msg.get("tool_calls") or []
         content = str(assistant_msg.get("content", "")).strip()
 
+        if not calls and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text)):
+            calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]  # #136
         if not calls:
             self.messages.append({"role": "assistant", "content": content})
             return content
@@ -436,6 +475,9 @@ class Orchestrator:
                 "Inspect the current diff/files and fix the remaining failure cleanly."
             )
             summary, _ = self._run_worker(retry_brief, images=images, kind="retry", title=user_text)
+        unbacked = check_claims(str(summary), self.actions) if not self.was_cancelled else ""
+        if unbacked:
+            summary = f"{summary}\n\n(mentat check: {unbacked}.)"
         self.messages.append({"role": "assistant", "content": self._memory_note(summary)})
         return summary
 
@@ -472,6 +514,12 @@ class Orchestrator:
         calls = assistant_msg.get("tool_calls") or []
         content = str(assistant_msg.get("content", "")).strip()
 
+        if not calls and not worker_active and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text)):
+            # #136: "update handoff" got a summary that said it was done, with no worker run. Work is done by
+            # workers only, so a reply that claims work, or skips work the person asked for, becomes a dispatch.
+            calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]
+        elif not calls and worker_active and DONE_CLAIM.search(content):
+            content = ""  # mid-run the task isn't done yet; say what is really happening instead
         if not calls:
             if not content and status:
                 content = f"Still working. {status}"
@@ -547,6 +595,9 @@ class Orchestrator:
                         f"restarted because: {note}\nWhat it had done: {done}\n\nIts file edits are kept. Check "
                         "the current files, then finish the request. Don't repeat the step that got it stuck.",
                         images=images, kind="restart", title=user_text)
+                unbacked = check_claims(str(summary), self.actions) if not self.was_cancelled else ""
+                if unbacked:
+                    summary = f"{summary}\n\n(mentat check: {unbacked}.)"
                 if self.was_cancelled and self.stop_reason:
                     summary = f"(Stopped by mentat's conductor: {self.stop_reason}.)\n{summary}"
                 if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
