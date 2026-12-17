@@ -1,6 +1,6 @@
 {
   "name": "rail-styles",
-  "about": "#134: each turn-rail style keeps its shape in the real chat. Line = thin track segments with the track line. Dots = sand dots, no track line, 4px apart; older turns (top 40%) fade and stretch into dashes, newer ones are 6px circles on whole pixels; the active dot is a 6px spice circle with a ring, on the same centre line. Clicking a dot selects that turn, not the one below.",
+  "about": "#134: each turn-rail style keeps its shape in the real chat. Line = thin track segments with the track line. Dots = sand dots, no track line, 4px apart; older turns (top 40%) fade and stretch into dashes, newer ones are 6px circles on whole pixels; the active dot is a round 8px spice circle (border-radius 50%, no box-shadow: at 1x a box-shadow ring made it read as a square) in the same 6px slot, on the same centre line. Clicking a dot selects that turn, not the one below.",
   "model": {
     "model": "fake:1b",
     "turns": [
@@ -217,8 +217,12 @@
       "sleep": 250
     },
     {
-      "assert": "(() => { const all = [...document.querySelectorAll('.turn-dot')]; const ds = all.filter((e) => !e.classList.contains('active')); const cs = (e) => getComputedStyle(e); const f = cs(ds[0]), l = cs(ds[ds.length - 1]); const a = cs(document.querySelector('.turn-dot.active')); const cx = all.map((e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; }); const whole = all.every((e) => Number.isInteger(e.getBoundingClientRect().left)); return parseFloat(f.height) > parseFloat(f.width) * 1.8 && parseFloat(f.opacity) < parseFloat(l.opacity) && l.width === '6px' && l.height === '6px' && a.width === '6px' && a.height === '6px' && cx.every((x) => x === cx[0]) && whole; })()",
+      "assert": "(() => { const all = [...document.querySelectorAll('.turn-dot')]; const ds = all.filter((e) => !e.classList.contains('active')); const cs = (e) => getComputedStyle(e); const f = cs(ds[0]), l = cs(ds[ds.length - 1]); const a = cs(document.querySelector('.turn-dot.active')); const cx = all.map((e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; }); const whole = all.every((e) => Number.isInteger(e.getBoundingClientRect().left)); return parseFloat(f.height) > parseFloat(f.width) * 1.8 && parseFloat(f.opacity) < parseFloat(l.opacity) && l.width === '6px' && l.height === '6px' && a.width === '8px' && a.height === '8px' && cx.every((x) => x === cx[0]) && whole; })()",
       "msg": "dots rail: oldest turn is a faint dash, newer dots are 6px circles, active dot on the same centre line, all on whole pixels (no half-pixel shift)"
+    },
+    {
+      "assert": "(() => { const all = [...document.querySelectorAll('.turn-dot')]; const i = all.findIndex((e) => e.classList.contains('active')); const a = getComputedStyle(all[i]); const mid = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }; const step = (j) => mid(all[j + 1]) - mid(all[j]); return a.borderRadius === '50%' && a.boxShadow === 'none' && step(i - 1) === 10 && (i + 1 >= all.length || step(i) === 10); })()",
+      "msg": "dots rail: the active dot is round (border-radius 50%, no square box-shadow ring) and keeps the 10px dot spacing, so nothing around it shifts"
     },
     {
       "assert": "(() => { const d = getComputedStyle(document.querySelector('.turn-dot:not(.active)')); const a = getComputedStyle(document.querySelector('.turn-dot.active')); const b = getComputedStyle(document.body); return d.backgroundColor !== a.backgroundColor && !d.backgroundColor.includes('204, 204, 204'); })()",

@@ -60,10 +60,10 @@
   background-color: var(--m-sand); background-clip: border-box; opacity: var(--o, 0.35);
 }
 .rail-dots .turn-dots .turn-dot:hover { opacity: 0.75; background-color: var(--m-sand); }
-/* Active: same 6px layout box as the others (so nothing shifts and hit areas stay put), drawn 8px with a 1px
-   ring in its own colour, which stays on whole pixels. */
+/* Active: a real 8px circle with a -1px margin, so it takes the same 6px slot as the others (nothing shifts,
+   centre stays on whole pixels). No box-shadow: at 1x a 6px box plus a ring and glow reads as a square. */
 .rail-dots .turn-dots .turn-dot.active, .rail-dots .turn-dots .turn-dot.active:hover {
-  width: 6px; height: 6px; padding: 0; border-radius: 50%;
-  background-color: var(--m-spice); opacity: 1;
-  box-shadow: 0 0 0 1px var(--m-spice), 0 0 5px color-mix(in srgb, var(--m-spice) 55%, transparent);
+  width: 8px; height: 8px; margin: -1px 0; padding: 0; border-radius: 50%;
+  background-color: var(--m-spice); opacity: 1; box-shadow: none;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--m-spice) 60%, transparent));
 }
