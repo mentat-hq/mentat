@@ -50,12 +50,9 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
 ## Current state
-- Dec 17: merged #74 plan-first, #77 check+repair, #78 cross-family reviewer, #79 harness fixes, #81
-  Settings tab (0.1.178). Draft PR 80 (split chat panel into media/panel.*): CI green but conflicts
-  with main, rebase it. Draft PR 82 (`claude/slim-menu`, WIP 0.1.179): menu trim to ~7 items into
-  mentat's own panel, real rail previews, live apply, dropdown jitter, full model list; untested UI.
-  Incognito/history UI: not started in code. Research (https://claude.ai/artifact/Y5Kz6sBD5fewLtJXTsxY32)
-  filed as issues #83-#87, label agy.
+- Dec 17: #89 incognito + history cleanup merged (0.1.179). PR 80 closed: redo #70 split from main.
+  Draft PR 82 (`claude/slim-menu`): menu trim, rail previews, model dropdown; UI unchecked, rebase it.
+  Research issues #83-#87 (label agy).
 - Version and recent changes: `git log --oneline -10` and `vscode-extension/package.json`. Don't
   hardcode SHAs here; they go stale with the next merge.
 - Built: single-model orchestrator + disposable worker (on by default, setting `mentat.orchestrator`),
@@ -109,6 +106,9 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - `scripts/uicheck/`: headless UI tests (see below). `scripts/build_vsix.py`: build/bump/install.
 
 ## How to test
+- Try local changes without committing: F5 in VS Code ("Run mentat extension", .vscode/launch.json)
+  opens a dev window with vscode-extension/; or `python3 scripts/build_vsix.py --try` installs the
+  working tree (temp vsix + CLI) and you reload the window. Update/`mentat update` puts main back.
 - Every change: `uv run --group dev pytest -q`; `node --check vscode-extension/extension.js`;
   `node scripts/webcheck.mjs vscode-extension/extension.js` (evaluates the webview template, catches
   escaping bugs node --check misses). CI runs the same.

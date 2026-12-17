@@ -1161,7 +1161,7 @@ class MentatViewProvider {
   .msg.assistant td:first-child { white-space: nowrap; }
   .msg.assistant th { background: rgba(127, 127, 127, 0.12); font-weight: 600; }
   .file-link {
-    color: var(--vscode-textLink-foreground, #3794ff); text-decoration: none; cursor: pointer;
+    color: var(--vscode-textLink-foreground, #3794ff); text-decoration: none; cursor: pointer; font-size: 11.5px;
   }
   .file-link:hover { text-decoration: underline; }
   .msg.assistant code {

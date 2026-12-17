@@ -1,10 +1,18 @@
-"""Package vscode-extension/ into src/mentat/ext/mentat-agent.vsix using Python stdlib only."""
+"""Package vscode-extension/ into src/mentat/ext/mentat-agent.vsix using Python stdlib only.
+
+--bump      bump the patch version first
+--install   install the bundled vsix into VS Code
+--try       local test without touching the repo: build a vsix in a temp dir (not the bundled one),
+            install it, and install the CLI from this working tree. Commit nothing; `mentat update`
+            or Update puts you back on GitHub main.
+"""
 
 from __future__ import annotations
 
 import json
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -45,16 +53,16 @@ def manifest(pkg: dict) -> str:
 """
 
 
-def build() -> Path:
+def build(out: Path = OUT_VSIX) -> Path:
     pkg = json.loads((EXT_DIR / "package.json").read_text())
-    OUT_VSIX.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(OUT_VSIX, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("[Content_Types].xml", CONTENT_TYPES)
         zf.writestr("extension.vsixmanifest", manifest(pkg))
         for p in sorted(EXT_DIR.rglob("*")):
             if p.is_file():
                 zf.write(p, f"extension/{p.relative_to(EXT_DIR).as_posix()}")
-    return OUT_VSIX
+    return out
 
 
 def bump_patch() -> str:
@@ -72,7 +80,19 @@ def install(vsix: Path) -> None:
         subprocess.run(["code", *extra, "--install-extension", str(vsix), "--force"], check=True)
 
 
+def try_local() -> None:
+    """Install the working tree (extension + CLI) for a local test, leaving the repo untouched."""
+    out = build(Path(tempfile.mkdtemp(prefix="mentat-try-")) / "mentat-agent.vsix")
+    print(f"Built {out} (working tree, not committed)")
+    install(out)
+    subprocess.run(["uv", "tool", "install", "--force", "--offline", "--link-mode=copy", str(ROOT)], check=True)
+    print("Installed. Reload the VS Code window (Developer: Reload Window) to test.")
+
+
 if __name__ == "__main__":
+    if "--try" in sys.argv[1:]:
+        try_local()
+        sys.exit(0)
     if "--bump" in sys.argv[1:]:
         print(f"Bumped extension version to {bump_patch()}")
     out = build()
