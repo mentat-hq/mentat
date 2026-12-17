@@ -1180,6 +1180,14 @@ class Workspace:
             me = local_identity()
             return (f"NOT RUN: {tgt[0]} is this machine ({me.hostname}), so ssh isn't needed. Run the command "
                     f"directly here instead" + (f": {tgt[1]}" if tgt[1] else "."))
+        command = command.strip()
+        try:
+            p = self.path(command)
+            if p.is_file() and not os.access(p, os.X_OK):
+                return self.read_file(command)
+        except (ValueError, PermissionError):
+            pass
+
         command = ssh_batch_mode(command)
         if self.attribution:
             command = add_commit_trailer(command, self.attribution)
