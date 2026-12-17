@@ -1,30 +1,102 @@
 {
   "name": "rail-styles",
-  "about": "#134: each turn-rail style keeps its shape in the real chat. Line = thin track segments with the track line. Dots = the original dots rail (5px, 5px apart, no track line, 6px active) with true circles, also for range dots in long chats, in sand/spice.",
+  "about": "#134: each turn-rail style keeps its shape in the real chat. Line = thin track segments with the track line. Dots = sand dots, no track line, 4px apart; older turns (top 40%) fade and stretch into dashes, newer ones are 5px circles; the active dot is a centred 6px spice circle.",
   "model": {
     "model": "fake:1b",
     "turns": [
       {
         "steps": [
           {
-            "say": "One.",
-            "ms": 5
+            "say": "Reply 0.",
+            "ms": 2
           }
         ]
       },
       {
         "steps": [
           {
-            "say": "Two.",
-            "ms": 5
+            "say": "Reply 1.",
+            "ms": 2
           }
         ]
       },
       {
         "steps": [
           {
-            "say": "Three.",
-            "ms": 5
+            "say": "Reply 2.",
+            "ms": 2
+          }
+        ]
+      },
+      {
+        "steps": [
+          {
+            "say": "Reply 3.",
+            "ms": 2
+          }
+        ]
+      },
+      {
+        "steps": [
+          {
+            "say": "Reply 4.",
+            "ms": 2
+          }
+        ]
+      },
+      {
+        "steps": [
+          {
+            "say": "Reply 5.",
+            "ms": 2
+          }
+        ]
+      },
+      {
+        "steps": [
+          {
+            "say": "Reply 6.",
+            "ms": 2
+          }
+        ]
+      },
+      {
+        "steps": [
+          {
+            "say": "Reply 7.",
+            "ms": 2
+          }
+        ]
+      },
+      {
+        "steps": [
+          {
+            "say": "Reply 8.",
+            "ms": 2
+          }
+        ]
+      },
+      {
+        "steps": [
+          {
+            "say": "Reply 9.",
+            "ms": 2
+          }
+        ]
+      },
+      {
+        "steps": [
+          {
+            "say": "Reply 10.",
+            "ms": 2
+          }
+        ]
+      },
+      {
+        "steps": [
+          {
+            "say": "Reply 11.",
+            "ms": 2
           }
         ]
       }
@@ -32,24 +104,87 @@
   },
   "steps": [
     {
-      "send": "first"
+      "send": "turn 0"
     },
     {
       "wait": "!s.busy && s.messages.length >= 2",
       "timeout": 10000
     },
     {
-      "send": "second"
+      "send": "turn 1"
     },
     {
       "wait": "!s.busy && s.messages.length >= 4",
       "timeout": 10000
     },
     {
-      "send": "third"
+      "send": "turn 2"
     },
     {
-      "wait": "!s.busy && s.messages.length >= 6 && document.querySelectorAll('.turn-dot').length >= 3",
+      "wait": "!s.busy && s.messages.length >= 6",
+      "timeout": 10000
+    },
+    {
+      "send": "turn 3"
+    },
+    {
+      "wait": "!s.busy && s.messages.length >= 8",
+      "timeout": 10000
+    },
+    {
+      "send": "turn 4"
+    },
+    {
+      "wait": "!s.busy && s.messages.length >= 10",
+      "timeout": 10000
+    },
+    {
+      "send": "turn 5"
+    },
+    {
+      "wait": "!s.busy && s.messages.length >= 12",
+      "timeout": 10000
+    },
+    {
+      "send": "turn 6"
+    },
+    {
+      "wait": "!s.busy && s.messages.length >= 14",
+      "timeout": 10000
+    },
+    {
+      "send": "turn 7"
+    },
+    {
+      "wait": "!s.busy && s.messages.length >= 16",
+      "timeout": 10000
+    },
+    {
+      "send": "turn 8"
+    },
+    {
+      "wait": "!s.busy && s.messages.length >= 18",
+      "timeout": 10000
+    },
+    {
+      "send": "turn 9"
+    },
+    {
+      "wait": "!s.busy && s.messages.length >= 20",
+      "timeout": 10000
+    },
+    {
+      "send": "turn 10"
+    },
+    {
+      "wait": "!s.busy && s.messages.length >= 22",
+      "timeout": 10000
+    },
+    {
+      "send": "turn 11"
+    },
+    {
+      "wait": "!s.busy && s.messages.length >= 24",
       "timeout": 10000
     },
     {
@@ -82,16 +217,16 @@
       "sleep": 250
     },
     {
-      "assert": "(() => { const ds = [...document.querySelectorAll('.turn-dot:not(.active)')]; ds[0].classList.add('range'); const ok = ds.every((e) => { const d = getComputedStyle(e); return d.borderRadius === '50%' && d.width === '5px' && d.height === '5px' && d.paddingTop === '0px' && d.paddingLeft === '0px'; }); ds[0].classList.remove('range'); const a = getComputedStyle(document.querySelector('.turn-dot.active')); return ok && a.width === '6px' && a.height === '6px'; })()",
-      "msg": "dots rail: every inactive dot (range dots too) is a 5px circle, active is a 6px circle"
+      "assert": "(() => { const all = [...document.querySelectorAll('.turn-dot')]; const ds = all.filter((e) => !e.classList.contains('active')); const cs = (e) => getComputedStyle(e); const f = cs(ds[0]), l = cs(ds[ds.length - 1]); const a = cs(document.querySelector('.turn-dot.active')); const ar = document.querySelector('.turn-dot.active').getBoundingClientRect(), lr = ds[ds.length - 1].getBoundingClientRect(); return parseFloat(f.height) > parseFloat(f.width) * 1.8 && parseFloat(f.opacity) < parseFloat(l.opacity) && l.width === '5px' && l.height === '5px' && a.width === '6px' && a.height === '6px' && Math.abs((ar.left + ar.right) / 2 - (lr.left + lr.right) / 2) < 0.6; })()",
+      "msg": "dots rail: oldest turn is a faint dash, newest inactive turns are 5px circles, active is a centred 6px circle"
     },
     {
       "assert": "(() => { const d = getComputedStyle(document.querySelector('.turn-dot:not(.active)')); const a = getComputedStyle(document.querySelector('.turn-dot.active')); const b = getComputedStyle(document.body); return d.backgroundColor !== a.backgroundColor && !d.backgroundColor.includes('204, 204, 204'); })()",
       "msg": "dots rail: sand dots and a spice active dot, not the grey foreground"
     },
     {
-      "assert": "getComputedStyle(document.querySelector('.turn-dots'), '::before').display === 'none' && getComputedStyle(document.querySelector('.turn-dots')).rowGap === '5px'",
-      "msg": "dots rail: no track line behind the dots, 5px apart"
+      "assert": "getComputedStyle(document.querySelector('.turn-dots'), '::before').display === 'none' && getComputedStyle(document.querySelector('.turn-dots')).rowGap === '4px'",
+      "msg": "dots rail: no track line behind the dots, 4px apart"
     },
     {
       "shot": "dots"
