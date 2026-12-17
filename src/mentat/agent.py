@@ -40,6 +40,26 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
              "dist", "build", ".next", ".cache", ".tox", ".idea", ".vscode"}
 MAX_TOOL_OUTPUT = 8000  # characters of a tool result sent to the model
+MAX_COMMAND_SECONDS = 1800  # hard ceiling on any run_command timeout, whatever the model asks for
+HEARTBEAT_SECONDS = 5  # how often a long tool run or a wait on the person tells the panel it's alive
+REPLY_TYPES = ("approval", "answer", "diagnostics")  # panel replies to a question a run is waiting on
+
+
+def _kill_tree(proc: subprocess.Popen) -> None:
+    """Kill a command and everything it started (it runs in its own session/process group)."""
+    try:
+        if os.name != "nt":
+            os.killpg(proc.pid, 9)
+        else:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        proc.kill()
+    except OSError:
+        pass
+
+
 MAX_TURNS = 200
 
 DEFAULT_RULES = """\
@@ -1180,12 +1200,24 @@ class Workspace:
             me = local_identity()
             return (f"NOT RUN: {tgt[0]} is this machine ({me.hostname}), so ssh isn't needed. Run the command "
                     f"directly here instead" + (f": {tgt[1]}" if tgt[1] else "."))
+        command = command.strip()
+        bare = self._bare_file(command)
+        if bare is not None:
+            # Small models sometimes "run" a file path to look at it. That only fails (or, unlisted, waits for
+            # an approval nobody expects), so read it instead and say why.
+            return (f"error: [fix-arg] NOT RUN: {bare} is a file, not a command. Use read_file to read a file and "
+                    f"the edit tools to change it. Here it is via read_file:\n" + self.read_file(bare))
         command = ssh_batch_mode(command)
         if self.attribution:
             command = add_commit_trailer(command, self.attribution)
         if not self.ui.approve_command(command):
+            if self.cancel is not None and self.cancel.is_set():
+                return "STOPPED by the person before the command ran. Nothing happened."
             return "NOT RUN: the person declined this command. Nothing happened."
-        limit = int(timeout or 120)
+        try:
+            limit = max(1, min(int(timeout or 120), MAX_COMMAND_SECONDS))
+        except (TypeError, ValueError):
+            limit = 120
         chunks: list[str] = []
         try:
             env = self.access.direnv_env() if self.access else None
@@ -1193,10 +1225,32 @@ class Workspace:
                 command, shell=True, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
             )
-            assert proc.stdout
-            if self.cancel is not None:
-                threading.Thread(target=self._kill_on_cancel, args=(proc,), daemon=True).start()
-            for line in proc.stdout:
+        except OSError as e:
+            return f"error: [retry] could not start the command: {e}"
+        assert proc.stdout
+        lines: queue.Queue = queue.Queue()
+
+        def pump() -> None:  # read on a thread so the deadline holds even when the command prints nothing
+            try:
+                for ln in proc.stdout:
+                    lines.put(ln)
+            except (OSError, ValueError):
+                pass
+            lines.put(None)
+
+        threading.Thread(target=pump, daemon=True).start()
+        start = time.monotonic()
+        next_beat = start + HEARTBEAT_SECONDS
+        beat = getattr(self.ui, "heartbeat", None)
+        why = ""
+        while True:
+            try:
+                line = lines.get(timeout=0.25)
+            except queue.Empty:
+                line = ""
+            if line is None:
+                break
+            if line:
                 chunks.append(line)
                 stripped = line.rstrip()
                 if stripped and len(chunks) <= 40:
@@ -1204,10 +1258,28 @@ class Workspace:
                     self.ui.info("  " + shown[:140])
                 elif stripped and len(chunks) <= 5000 and hasattr(self.ui, "tool_output"):
                     self.ui.tool_output((self.access.mask(stripped) if self.access else stripped)[:300])
-            rc = proc.wait(timeout=limit)
+            now = time.monotonic()
+            if self.cancel is not None and self.cancel.is_set():
+                why = "stopped"
+                break
+            if now - start > limit:
+                why = "timeout"
+                break
+            if beat and now >= next_beat:
+                next_beat = now + HEARTBEAT_SECONDS
+                beat({"what": "command", "elapsed": int(now - start), "limit": limit, "lines": len(chunks)})
+        if why:
+            _kill_tree(proc)
+        try:
+            rc = proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            proc.kill()
-            return f"TIMED OUT after {limit} seconds: the command was killed and may not have finished."
+            rc = -9
+        if why == "timeout":
+            tail = "".join(chunks).strip()[-2000:]
+            return (f"TIMED OUT after {limit} seconds: mentat killed the command and every process it started. "
+                    f"It may not have finished. If it is a server or watcher, don't run it in the foreground; "
+                    f"if it is just slow, pass a larger timeout." + (f"\nLast output:\n{tail}" if tail else
+                                                                     "\nIt printed nothing."))
         out = "".join(chunks).strip()
         if len(out) > MAX_TOOL_OUTPUT:  # keep the end: that's where test failures and errors are
             out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
@@ -1221,18 +1293,22 @@ class Workspace:
             ssh_mod.remember_ssh_user(uh[1], uh[0])
         return f"exit code 0\n{out}"
 
-    def _kill_on_cancel(self, proc: subprocess.Popen) -> None:
-        assert self.cancel is not None
-        while proc.poll() is None:
-            if self.cancel.wait(0.3):
-                try:
-                    if os.name != "nt":
-                        os.killpg(proc.pid, 9)
-                    else:
-                        proc.kill()
-                except OSError:
-                    pass
-                return
+    def _bare_file(self, command: str) -> str | None:
+        """The path when `command` is only a project file that isn't executable, bare or as `bash -c "file"`."""
+        m = re.fullmatch(r"(?:(?:/usr)?/bin/)?(?:ba)?sh\s+-c\s+(['\"]?)(.+?)\1", command)
+        cand = (m.group(2) if m else command).strip().strip("'\"")
+        if not cand or any(ch.isspace() for ch in cand) or any(ch in cand for ch in "|;&<>$`*?"):
+            return None
+        try:
+            p = self.path(cand)
+        except (ValueError, PermissionError, OSError):
+            return None
+        try:
+            if p.is_file() and not os.access(p, os.X_OK):
+                return cand
+        except OSError:
+            return None
+        return None
 
     def ask_user(self, question: str) -> str:
         return self.ui.ask(question)
@@ -2560,6 +2636,14 @@ class JsonUI(TerminalUI):
         self._deferred: list[dict] = []
         self._agent: "Agent | None" = None
         self._out_lock = threading.Lock()
+        # Replies to approval/ask cards. The stdin reader files them here by id, so a worker waiting on one
+        # never reads the main message queue (#62 made that queue shared, and the two readers stole each
+        # other's messages: approvals were dropped and the person's questions were held until the run ended).
+        self._replies: dict[int, dict] = {}
+        self._reply_cv = threading.Condition()
+        self._reader_done = False
+        self.waiting: dict | None = None  # what a run is waiting on the person for, for status answers
+        self.current_tool: dict | None = None  # the tool a run is in, for status answers
 
     def start_reader(self, agent: "Agent", inp=None, orchestrator=None) -> None:
         """Read stdin on a thread so Stop, Retry and steer messages reach a run that is busy.
@@ -2613,8 +2697,15 @@ class JsonUI(TerminalUI):
                     agent.remove_steer(msg.get("id"))
                     if orchestrator is not None:
                         orchestrator.remove_steer(msg.get("id"))
+                elif kind in REPLY_TYPES:
+                    with self._reply_cv:
+                        self._replies[msg.get("id")] = msg
+                        self._reply_cv.notify_all()
                 else:
                     q.put(msg)
+            with self._reply_cv:
+                self._reader_done = True
+                self._reply_cv.notify_all()
             q.put(None)
 
         threading.Thread(target=read, daemon=True).start()
@@ -2632,7 +2723,12 @@ class JsonUI(TerminalUI):
         self.emit({"type": "progress", **state})
 
     def tool_start(self, name: str, detail: str) -> None:
+        self.current_tool = {"name": name, "detail": detail[:300], "since": time.time()}
         self.emit({"type": "tool_start", "name": name, "detail": detail[:4000]})
+
+    def heartbeat(self, state: dict) -> None:
+        """Proof of life during a long tool run or a wait on the person, so the panel never sits silent."""
+        self.emit({"type": "heartbeat", **state})
 
     def tool_output(self, text: str) -> None:
         self.emit({"type": "tool_output", "text": text})
@@ -2649,21 +2745,33 @@ class JsonUI(TerminalUI):
         self._seq += 1
         return self._seq
 
-    def _wait(self, req_id: int, expected_type: str) -> dict:
+    def _wait(self, req_id: int, expected_type: str, what: str = "", limit: float | None = None) -> dict:
         if self._q is not None:
+            # Never touch the main queue here: the reader files card replies in _replies by id.
             agent = self._agent
-            while True:
-                if agent is not None and agent.cancel.is_set():
-                    return {}
-                msg = self._q.get()
-                if msg is None:
-                    self._q.put(None)
-                    return {}
-                if msg.get("type") == "_wake":
-                    continue
-                if msg.get("type") == expected_type and msg.get("id") == req_id:
-                    return msg
-                self._deferred.append(msg)
+            start = time.monotonic()
+            next_beat = start + HEARTBEAT_SECONDS
+            if expected_type != "diagnostics":
+                self.waiting = {"kind": expected_type, "what": what, "since": time.time()}
+            try:
+                with self._reply_cv:
+                    while True:
+                        if req_id in self._replies:
+                            msg = self._replies.pop(req_id)
+                            if msg.get("type") == expected_type:
+                                return msg
+                        if self._reader_done or (agent is not None and agent.cancel.is_set()):
+                            return {}
+                        self._reply_cv.wait(0.25)
+                        now = time.monotonic()
+                        if limit is not None and now - start > limit:
+                            return {}
+                        if expected_type != "diagnostics" and now >= next_beat:
+                            next_beat = now + HEARTBEAT_SECONDS
+                            self.emit({"type": "heartbeat", "what": "person", "kind": expected_type,
+                                       "detail": what[:300], "elapsed": int(now - start)})
+            finally:
+                self.waiting = None
         for line in self._in:
             line = line.strip()
             if not line:
@@ -2692,7 +2800,7 @@ class JsonUI(TerminalUI):
         req_id = self._next_id()
         self.emit({"type": "approve_edit", "id": req_id, "path": path, "diff": diff,
                    "old": old or "", "new": new or ""})
-        return bool(self._wait(req_id, "approval").get("approved"))
+        return bool(self._wait(req_id, "approval", f"approve the edit to {path}").get("approved"))
 
     def approve_command(self, command: str) -> bool:
         if _auto_allowed(self, command) or remembered(self, command):
@@ -2701,7 +2809,7 @@ class JsonUI(TerminalUI):
         req_id = self._next_id()
         opts = remember_options(self, command)
         self.emit({"type": "approve_command", "id": req_id, "command": command, "remember": opts})
-        msg = self._wait(req_id, "approval")
+        msg = self._wait(req_id, "approval", f"approve the command: {command}")
         approved = bool(msg.get("approved"))
         if approved and msg.get("remember") in ("chat", "project"):
             note = remember(self, str(msg["remember"]), opts.get("project"))
@@ -2713,18 +2821,18 @@ class JsonUI(TerminalUI):
         req_id = self._next_id()
         self.emit({"type": "approve_access", "id": req_id, "path": path, "kind": kind, "choices": choices,
                    "question": ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)})
-        choice = str(self._wait(req_id, "approval").get("choice") or "no")
+        choice = str(self._wait(req_id, "approval", f"allow access to {path}").get("choice") or "no")
         return choice if choice in choices else "no"
 
     def ask(self, question: str) -> str:
         req_id = self._next_id()
         self.emit({"type": "ask", "id": req_id, "question": question})
-        return str(self._wait(req_id, "answer").get("text", ""))
+        return str(self._wait(req_id, "answer", f"answer: {question}").get("text", ""))
 
     def check_diagnostics(self, path: str) -> list[str]:
         req_id = self._next_id()
         self.emit({"type": "check_diagnostics", "id": req_id, "path": path})
-        errs = self._wait(req_id, "diagnostics").get("errors")
+        errs = self._wait(req_id, "diagnostics", limit=30).get("errors")
         return [str(e) for e in errs] if isinstance(errs, list) else []
 
 

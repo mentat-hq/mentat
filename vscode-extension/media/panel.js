@@ -160,7 +160,7 @@
   const stallText = document.getElementById("stallText");
   let lastEventAt = Date.now();
   let runStart = 0, lastProgress = null, lastProgressAt = 0, curPhase = "", stopping = false;
-  let thinkTail = "", toolCmd = "", toolName = "", toolOut = [];
+  let thinkTail = "", toolCmd = "", toolName = "", toolOut = [], hb = null;
   let peekOpen = false;
   liveStatus.classList.toggle("peek-open", peekOpen);
   const workerPop = document.getElementById("workerPop");
@@ -222,10 +222,17 @@
     const esc = (x) => escHtml(String(x || ""));
     let title = "Worker";
     let body = "";
-    if (curPhase === "tool" && toolCmd) {
+    if (curPhase === "person") {
+      // The run is paused on a card in the chat; say so here, since this popover can cover that card.
+      title = "Waiting for you";
+      body = '<div class="msg assistant wp-think">Paused until you answer the card in the chat'
+        + (hb && hb.what === "person" && hb.detail ? " (" + esc(hb.detail) + ")" : "")
+        + (hb && hb.what === "person" ? ", " + fmtElapsed(hb.elapsed) + " so far" : "") + ". Close this to see it, or press Stop.</div>";
+    } else if (curPhase === "tool" && toolCmd) {
       title = "Running command";
+      const quiet = hb && hb.what === "command" ? "No output yet, " + fmtElapsed(hb.elapsed) + " of the " + fmtElapsed(hb.limit) + " limit..." : "Waiting for output...";
       body = '<div class="wp-cmd">$ ' + esc(toolCmd) + "</div>"
-        + (toolOut.length ? '<div class="wp-out">' + esc(toolOut.slice(-40).join("\n")) + "</div>" : '<div class="wp-out">Waiting for output...</div>');
+        + (toolOut.length ? '<div class="wp-out">' + esc(toolOut.slice(-40).join("\n")) + "</div>" : '<div class="wp-out">' + esc(quiet) + "</div>");
     } else if (curPhase === "thinking" && thinkTail.trim()) {
       title = "Thinking";
       body = '<div class="msg assistant wp-think">' + renderMarkdown(thinkTail.slice(-3000), true) + "</div>";
@@ -1507,9 +1514,14 @@
       curPhase = ev.phase; if (ev.phase !== "drafting") toolCmd = "";
       renderLive();
     } else if (ev.type === "tool_start") {
-      curPhase = "tool"; toolName = String(ev.name || ""); toolCmd = String(ev.detail || ""); toolOut = [];
+      curPhase = "tool"; toolName = String(ev.name || ""); toolCmd = String(ev.detail || ""); toolOut = []; hb = null;
       curAction = TOOL_LABELS[toolName] || toolName.replace(/^mcp__/, "MCP ");
       renderLive();
+    } else if (ev.type === "heartbeat") {
+      hb = ev;
+      if (ev.what === "person" && curPhase !== "person") waitingOnPerson();
+      if (workStart && ev.what === "command") liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - workStart) / 1000)));
+      renderPeek();
     } else if (ev.type === "tool_output") {
       const clean = String(ev.text || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
       if (clean) toolOut.push(clean);
