@@ -1,0 +1,23 @@
+{
+  "name": "restore-at-bottom",
+  "about": "Reloading a long conversation restores messages and lands scrolled to the latest message.",
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "steps": [
+          {"say": "Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6\nLine 7\nLine 8\nLine 9\nLine 10\nLine 11\nLine 12\nLine 13\nLine 14\nLine 15\nLine 16\nLine 17\nLine 18\nLine 19\nLine 20\nLine 21\nLine 22\nLine 23\nLine 24\nLine 25\nLine 26\nLine 27\nLine 28\nLine 29\nLine 30\nFINAL_LINE_MARKER", "ms": 10}
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {"send": "Give me 30 lines"},
+    {"wait": "!s.busy && s.messages.some((m) => m.text.includes('FINAL_LINE_MARKER'))", "timeout": 15000},
+    {"reload": true, "timeout": 10000},
+    {"wait": "s.messages.length >= 2 && s.messages.some((m) => m.text.includes('FINAL_LINE_MARKER'))", "timeout": 10000},
+    {"sleep": 200},
+    {"assert": "s.scroll.away <= 2", "msg": "restored chat should land at the bottom"},
+    {"shot": "restored"}
+  ]
+}

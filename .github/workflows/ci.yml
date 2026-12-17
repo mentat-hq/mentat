@@ -31,3 +31,10 @@ jobs:
         run: node --check vscode-extension/extension.js
       - name: Webview script syntax
         run: node scripts/webcheck.mjs vscode-extension/extension.js
+      - name: UI self-test (uicheck)
+        run: |
+          if command -v google-chrome >/dev/null 2>&1 || command -v chromium >/dev/null 2>&1 || command -v chromium-browser >/dev/null 2>&1; then
+            node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json
+          else
+            echo "Skipping uicheck: no Chromium/Chrome binary found"
+          fi

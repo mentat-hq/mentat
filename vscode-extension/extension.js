@@ -1443,7 +1443,11 @@ class MentatViewProvider {
     }
     const mid = log.scrollTop + log.clientHeight * 0.35;
     let activeIdx = 0;
-    for (let i = 0; i < n; i++) { if (turns[i].offsetTop <= mid) activeIdx = i; else break; }
+    if (log.scrollHeight - log.scrollTop - log.clientHeight <= 4) {
+      activeIdx = n - 1;
+    } else {
+      for (let i = 0; i < n; i++) { if (turns[i].offsetTop <= mid) activeIdx = i; else break; }
+    }
     const activeDot = Math.floor(activeIdx / per);
     if (document.body.classList.contains("rail-worm")) {
       const ds = turnDots.children, nd = ds.length;

@@ -67,25 +67,44 @@ def build_html(theme: str) -> str:
 
 class Bridge:
     def __init__(self, args: argparse.Namespace):
-        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+        self.args = args
+        self.env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
         if args.ollama:
-            env["MENTAT_OLLAMA_API"] = args.ollama
-        cmd = [sys.executable, "-c", "import sys; from mentat.cli import main; sys.exit(main())",
-               "agent", "--json", "--dir", args.dir]
+            self.env["MENTAT_OLLAMA_API"] = args.ollama
+        self.cmd = [sys.executable, "-c", "import sys; from mentat.cli import main; sys.exit(main())",
+                    "agent", "--json", "--dir", args.dir]
         if args.model:
-            cmd += ["--model", args.model]
+            self.cmd += ["--model", args.model]
         self.listeners: list[queue.Queue[str]] = []
         self.lock = threading.Lock()
-        self.proc = subprocess.Popen(cmd, cwd=args.dir, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     stderr=open(Path(args.dir) / ".uicheck-agent.log", "w"), text=True, bufsize=1)
-        threading.Thread(target=self._read, daemon=True).start()
+        self.last_ready: str | None = None
+        self.last_restored: str | None = None
+        self._start()
 
-    last_ready: str | None = None
-    last_restored: str | None = None
+    def _start(self) -> None:
+        self.proc = subprocess.Popen(self.cmd, cwd=self.args.dir, env=self.env, stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE,
+                                     stderr=open(Path(self.args.dir) / ".uicheck-agent.log", "a"), text=True, bufsize=1)
+        threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
 
-    def _read(self) -> None:
-        assert self.proc.stdout
-        for line in self.proc.stdout:
+    def restart(self) -> None:
+        try:
+            self.proc.terminate()
+            self.proc.wait(timeout=3)
+        except Exception:
+            try:
+                self.proc.kill()
+            except Exception:
+                pass
+        self.last_ready = None
+        self.last_restored = None
+        self._start()
+
+    def _read(self, proc: subprocess.Popen) -> None:
+        assert proc.stdout
+        for line in proc.stdout:
+            if proc is not self.proc:
+                break
             line = line.strip()
             if not line:
                 continue
@@ -164,6 +183,11 @@ def make_handler(bridge: Bridge):
             self.wfile.write(body)
 
         def do_POST(self):
+            if self.path == "/restart":
+                bridge.restart()
+                self.send_response(204)
+                self.end_headers()
+                return
             n = int(self.headers.get("Content-Length", 0))
             bridge.send(self.rfile.read(n).decode())
             self.send_response(204)

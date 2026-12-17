@@ -106,12 +106,14 @@ pasted read_file line numbers into HANDOFF.md.
    themes/*.json, real agent from src/, same message translation as the host); run.mjs (headless
    Chromium over CDP, JSON recipes, page-error and composer layout-shift checks on every step,
    screenshots per theme). Run: `node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json`
-   (~80 s for 2 recipes x 2 themes, prints PASS/FAIL, exit 1 on failure). Recipes: reply-streams,
-   stop-keeps-queue. Next for Phase 1: more recipes (approval card + "This chat" remembered, steer
-   mid-run, pasted image, restore lands at bottom), and add run.mjs to CI if Chromium is available.
-   Phase 2, computed checks: layout shift from bounding-box diffs between steps, clipped text, overlap,
-   contrast; console errors; pixel diff against baselines, with one-click approve that makes the new
-   screenshot the baseline.
+   (~80 s for 2 recipes x 2 themes, prints PASS/FAIL, exit 1 on failure). Recipes (6 total, all passing
+   in dark+light): reply-streams, stop-keeps-queue, approval-remembered, steer-mid-run, pasted-image,
+   restore-at-bottom (`run.mjs` also supports `attachImage` and `reload` via `serve.py` `POST /restart`).
+   Next for Phase 1: done (wired into .github/workflows/ci.yml when Chrome/Chromium is available).
+   Phase 2 DONE (scripts/uicheck/): computed checks on every step in run.mjs (bounding-box layout shift,
+   viewport horizontal overflow, sibling control overlap in composer-bar/mode-seg, WCAG contrast >= 3.0,
+   console errors); stdlib PNG pixel diff (pngdiff.py, --baseline / --threshold / --update-baselines) +
+   one-click baseline approval (node scripts/uicheck/approve.mjs).
    Phase 3, agent use: assert-first (write the recipe before editing, not done until it passes, keep it
    as a regression test); narrow vision checks for gemma4 (cropped, numbered-label screenshots, yes/no
    questions); invariant fuzzing (random clicks and messages; flag console errors, lost queue items,

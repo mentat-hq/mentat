@@ -14,9 +14,11 @@
 //   {"assert": "expr", "msg"}   fail the recipe if expr is false
 //   {"shot": "name"}            screenshot -> OUT/<recipe>-<theme>-<name>.png
 //   {"sleep": ms}
+//   {"attachImage": {"name": "a.png", "b64": "..."}}  attach an image via attach_image message
+//   {"reload": true}            reload the webview page and wait for it to reconnect
 // Built-in checks after every step: page errors, and "fixed" elements (default: the composer) must not
 // move or resize (layout shift). Exit code 1 if anything failed. Report: OUT/report.json.
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -28,6 +30,9 @@ const opt = (name, dflt) => { const i = argv.indexOf(name); if (i < 0) return df
 const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return false; argv.splice(i, 1); return true; };
 const themes = opt("--theme", "dark,light").split(",");
 const outDir = path.resolve(opt("--out", path.join(os.tmpdir(), "mentat-uicheck")));
+const baselineDir = opt("--baseline", "");
+const updateBaselines = flag("--update-baselines");
+const diffThreshold = Number(opt("--threshold", "1.5"));
 const keep = flag("--keep");
 const recipes = argv;
 if (!recipes.length) { console.error("usage: run.mjs RECIPE.json... [--theme dark,light] [--out DIR]"); process.exit(2); }
@@ -50,7 +55,8 @@ function findChrome() {
 async function openBrowser() {
   const port = await freePort();
   const prof = fs.mkdtempSync(path.join("/tmp", "mentat-uicheck-prof-")); // snap Chromium can only write /tmp
-  start(findChrome(), ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`,
+  start(findChrome(), ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
+    `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`,
     "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "about:blank"]);
   await waitHttp(`http://127.0.0.1:${port}/json/version`);
   const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
@@ -82,6 +88,89 @@ function pageErrors(events) {
     if (e.method === "Runtime.consoleAPICalled" && e.params.type === "error") out.push("console.error: " + e.params.args.map((a) => a.value ?? a.description).join(" "));
   }
   return out;
+}
+
+// Phase 2 computed UI checks: viewport overflow, control overlap, and WCAG contrast.
+const COMPUTED_CHECK_JS = `(() => {
+  const issues = [];
+  const vw = window.innerWidth;
+  const vis = (el) => {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none" && Number(cs.opacity) > 0.05;
+  };
+  // 1. Viewport horizontal overflow on composer and cards
+  for (const q of ["#composerCard", ".mode-strip", ".card"]) {
+    for (const el of document.querySelectorAll(q)) {
+      if (!vis(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.right > vw + 2 || r.left < -2) {
+        issues.push("overflow: " + q + " [" + Math.round(r.left) + ".." + Math.round(r.right) + "] > vw " + vw);
+      }
+    }
+  }
+  // 2. Overlap between sibling controls in .composer-bar and .mode-seg
+  for (const q of [".composer-bar", ".mode-seg"]) {
+    const box = document.querySelector(q);
+    if (!vis(box)) continue;
+    const kids = Array.from(box.children).filter(vis).map((el) => ({ el, r: el.getBoundingClientRect() }));
+    for (let i = 0; i < kids.length; i++) {
+      for (let j = i + 1; j < kids.length; j++) {
+        const a = kids[i].r, b = kids[j].r;
+        const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (ox > 2 && oy > 2) issues.push("overlap in " + q + " (" + Math.round(ox) + "x" + Math.round(oy) + "px)");
+      }
+    }
+  }
+  // 3. Contrast check on key readable text (WCAG >= 3.0)
+  const parseRgba = (s) => {
+    const m = /rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/.exec(s || "");
+    return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null;
+  };
+  const lum = ([r, g, b]) => {
+    const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const effBg = (el) => {
+    let cur = el;
+    while (cur && cur.nodeType === 1) {
+      const c = parseRgba(getComputedStyle(cur).backgroundColor);
+      if (c && c[3] > 0.6) return c;
+      cur = cur.parentElement;
+    }
+    return document.body.classList.contains("vscode-light") ? [255, 255, 255, 1] : [30, 30, 30, 1];
+  };
+  for (const q of [".msg.user", ".msg.assistant", ".mode-seg button.active"]) {
+    const el = document.querySelector(q);
+    if (!vis(el) || !el.textContent.trim()) continue;
+    const fg = parseRgba(getComputedStyle(el).color);
+    const bg = effBg(el);
+    if (fg && bg) {
+      const l1 = lum(fg), l2 = lum(bg);
+      const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+      if (ratio < 3.0) issues.push("low contrast on " + q + ": " + ratio.toFixed(2));
+    }
+  }
+  return issues;
+})()`;
+
+function checkBaseline(shotFile, tag, shotName, failures) {
+  const bDir = baselineDir ? path.resolve(baselineDir) : path.join(HERE, "baselines");
+  if (updateBaselines) {
+    fs.mkdirSync(bDir, { recursive: true });
+    fs.copyFileSync(shotFile, path.join(bDir, `${tag}-${shotName}.png`));
+    return;
+  }
+  const baseFile = path.join(bDir, `${tag}-${shotName}.png`);
+  if (!fs.existsSync(baseFile)) return;
+  try {
+    execFileSync("python3", [path.join(HERE, "pngdiff.py"), baseFile, shotFile, "--threshold", String(diffThreshold)], { encoding: "utf8" });
+  } catch (e) {
+    const out = (e.stdout || "").trim();
+    failures.push(`pixel diff > ${diffThreshold}% for ${tag}-${shotName}: ${out || e.message}`);
+  }
 }
 
 // ---------- one recipe in one theme ----------
@@ -127,12 +216,25 @@ async function runOne(recipe, theme, browser) {
       else if ("wait" in step) { if (!(await waitFor(step.wait, ms))) failures.push(`${label}: timed out after ${ms} ms; state ${JSON.stringify(await evaluate("window.__mentat.state()")).slice(0, 400)}`); }
       else if ("assert" in step) { if (!(await evaluate(state(step.assert)))) failures.push(`${label}: ${step.msg || "assert failed"}; state ${JSON.stringify(await evaluate("window.__mentat.state()")).slice(0, 400)}`); }
       else if ("sleep" in step) await sleep(step.sleep);
+      else if ("attachImage" in step) {
+        const img = step.attachImage;
+        await evaluate(`window.postMessage({ type: "attach_image", b64: ${JSON.stringify(img.b64)}, name: ${JSON.stringify(img.name || "image.png")} }, "*")`);
+      }
+      else if ("reload" in step) {
+        await fetch(`http://127.0.0.1:${wport}/restart`, { method: "POST" });
+        await cdp("Page.reload");
+        if (!(await waitFor("s.messages !== undefined", ms))) failures.push(`${label}: panel did not reload`);
+        await waitFor("document.getElementById('modelBadge').textContent.length > 0", 8000);
+      }
       else if ("shot" in step) {
         const r = await cdp("Page.captureScreenshot", { format: "png" });
         const f = path.join(outDir, `${tag}-${step.shot}.png`);
         fs.writeFileSync(f, Buffer.from(r.result.data, "base64")); shots.push(f);
+        checkBaseline(f, tag, step.shot, failures);
       }
       for (const err of pageErrors(events)) failures.push(`${label}: ${err}`);
+      const domIssues = await evaluate(COMPUTED_CHECK_JS);
+      for (const iss of domIssues || []) failures.push(`${label}: ${iss}`);
       if (!step.allowShift) {
         const now = await rects();
         now.forEach((r, k) => { if (r && base[k] && r.some((v, j) => Math.abs(v - base[k][j]) > 1)) failures.push(`${label}: layout shift of ${fixed[k]} from [${base[k]}] to [${r}]`); });
