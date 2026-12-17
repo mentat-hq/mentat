@@ -1342,23 +1342,11 @@ class MentatViewProvider {
   }
   .queue-item .q-acts button:hover { opacity: 1; background: rgba(127, 127, 127, 0.18); }
   .queue-item .q-acts svg { width: 12px; height: 12px; }
-  /* Live step: click the status line to peek at the full command + output tail or the thinking. Overlay, no reflow. */
-  .live-status { position: relative; cursor: default; }
-  .live-status.has-peek { cursor: pointer; }
-  .live-status .live-caret { display: none; flex-shrink: 0; width: 10px; height: 10px; opacity: 0.45; transition: transform 0.15s; }
-  .live-status.has-peek .live-caret { display: block; }
-  .live-status.peek-open .live-caret { transform: rotate(180deg); }
+  /* Live step: 1-line status bar; click to toggle the in-chat Worked drawer. No floating popup over chat. */
+  .live-status { position: relative; cursor: pointer; }
+  .live-status .live-caret { display: none; }
   .live-status .live-quote.detail { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.72; }
-  .live-peek {
-    display: none; position: absolute; left: 10px; right: 10px; bottom: calc(100% + 6px); z-index: 6;
-    height: 120px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; padding: 8px 10px;
-    background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
-    border: 1px solid color-mix(in srgb, var(--m-sand) 35%, var(--vscode-panel-border)); border-radius: 9px;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); cursor: default;
-    font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; line-height: 1.4;
-  }
-  .live-peek::-webkit-scrollbar { display: none; }
-  .live-status.peek-open.has-peek .live-peek { display: block; }
+  .live-peek { display: none !important; }
   .live-peek .pk-head { display: none; }
   .live-peek .pk-cmd { white-space: pre-wrap; word-break: break-all; color: var(--m-teal); font-weight: 500; margin-bottom: 4px; }
   .live-peek .pk-out { white-space: pre-wrap; overflow-wrap: anywhere; opacity: 0.75; }
@@ -1617,13 +1605,9 @@ class MentatViewProvider {
   let thinkTail = "", toolCmd = "", toolName = "", toolOut = [];
   let peekOpen = false;
   liveStatus.classList.toggle("peek-open", peekOpen);
-  liveStatus.onclick = (e) => {
-    if (e.target.closest(".open-log-btn")) { e.stopPropagation(); vscode.postMessage({ type: "open_output" }); return; }
-    if (livePeek.contains(e.target)) return;
-    peekOpen = !peekOpen;
-    liveStatus.classList.toggle("peek-open", peekOpen);
-    vscode.setState(Object.assign({}, vscode.getState() || {}, { peekOpen }));
-    renderPeek();
+  liveStatus.title = "Click to open live worker output";
+  liveStatus.onclick = () => {
+    vscode.postMessage({ type: "open_output" });
   };
   const PHASES = { reading: "Reading context", loading: "Loading model", thinking: "Thinking", writing: "Writing",
     drafting: "Drafting tool call", compacting: "Compacting" };
