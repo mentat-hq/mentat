@@ -11,6 +11,7 @@ import ast
 import base64
 import difflib
 import fnmatch
+import getpass
 import hashlib
 import http.client
 import json
@@ -53,6 +54,9 @@ line numbers into file content.
 Act, don't narrate: when you decide to do something, make the tool call in that same reply. A reply
 without a tool call ends your turn, so never end with "I'll now...", "Let's start..." or "Next I will...".
 Environment: you run directly on the person's own computer ({host}, {os_name}), not in a sandbox.
+This machine is {identity}. When a task targets this machine, run commands here directly; never ssh to it.
+Never present something as verified unless a tool result in this chat shows it. Otherwise say it is not
+verified and offer to check.
 run_command runs a real shell there with their network access, SSH keys and tools, after their approval.
 Commands can't answer interactive prompts (passwords, confirmations), so use non-interactive flags.
 You may read files outside the project (absolute paths or ~/...) when the task needs it; the person
@@ -389,6 +393,132 @@ _ALWAYS_ASK = [
 ]
 _MULTIWORD = {"git", "npm", "pnpm", "yarn", "cargo", "go", "docker", "kubectl", "make", "pip", "uv", "poetry",
               "systemctl", "brew", "apt", "dotnet", "mvn", "gradle", "terraform", "helm", "ollama", "gh"}
+
+
+@dataclass
+class Identity:
+    hostname: str
+    user: str
+    names: set[str]
+    addrs: set[str]
+
+    def describe(self) -> str:
+        other = sorted(n for n in self.names if n != self.hostname.lower())[:4]
+        def rank(a: str) -> tuple:
+            lan = a.startswith(("192.168.", "10.")) or bool(re.match(r"172\.(1[6-9]|2\d|3[01])\.", a)) and not a.startswith(("172.17.", "172.18.", "172.19."))
+            return (0 if lan else 1 if ":" not in a and not a.startswith("172.") else 2, a)
+        ips = sorted((a for a in self.addrs if not a.startswith(("127.", "fe80")) and a != "::1"), key=rank)[:5]
+        out = f"hostname {self.hostname}, user {self.user}"
+        if other:
+            out += f", also called {', '.join(other)}"
+        if ips:
+            out += f", addresses {', '.join(ips)}"
+        return out
+
+    def is_self(self, host: str) -> bool:
+        h = host.strip("[]").lower()
+        return h in self.names or h in self.addrs or h.startswith("127.") or h in ("localhost", "::1")
+
+
+_IDENTITY: Identity | None = None
+
+
+def _ssh_config_aliases(addrs: set[str], names: set[str]) -> set[str]:
+    """Host aliases in ~/.ssh/config whose HostName points at this machine (only alias names are kept)."""
+    cfg = Path.home() / ".ssh" / "config"
+    out: set[str] = set()
+    try:
+        text = cfg.read_text(errors="ignore")
+    except OSError:
+        return out
+    hosts: list[str] = []
+    for line in text.splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) != 2:
+            continue
+        key, val = parts[0].lower(), parts[1].strip()
+        if key == "host":
+            hosts = [h for h in val.split() if not any(c in h for c in "*?!")]
+        elif key == "hostname" and hosts:
+            v = val.lower()
+            if v in addrs or v in names or v.startswith("127.") or v == "localhost":
+                out.update(h.lower() for h in hosts)
+    return out
+
+
+def local_identity(refresh: bool = False) -> Identity:
+    """Who and where mentat runs, detected at runtime (no network traffic): hostnames, local IPs, user."""
+    global _IDENTITY
+    if _IDENTITY is not None and not refresh:
+        return _IDENTITY
+    host = socket.gethostname() or "localhost"
+    names = {host.lower(), host.split(".")[0].lower(), "localhost"}
+    try:
+        names.add(socket.getfqdn().lower())
+    except OSError:
+        pass
+    addrs = {"127.0.0.1", "::1"}
+    try:
+        for info in socket.getaddrinfo(host, None):
+            addrs.add(str(info[4][0]).split("%")[0])
+    except OSError:
+        pass
+    try:  # UDP "connect" picks the outgoing interface without sending a packet
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
+            sk.connect(("192.0.2.1", 9))
+            addrs.add(sk.getsockname()[0])
+    except OSError:
+        pass
+    for cmd in (["hostname", "-I"], ["ip", "-o", "addr", "show"]):
+        if shutil.which(cmd[0]) and os.name != "nt":
+            try:
+                out = subprocess.run(cmd, capture_output=True, text=True, timeout=2).stdout
+                found = re.findall(r"inet\s+(\d{1,3}(?:\.\d{1,3}){3})", out) if cmd[0] == "ip" else out.split()
+                addrs.update(x for x in found if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", x))
+                addrs.update(m.split("%")[0] for m in re.findall(r"inet6\s+([0-9a-f:]+)", out))
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    addrs.discard("0.0.0.0")
+    names |= _ssh_config_aliases(addrs, names)
+    try:
+        user = getpass.getuser()
+    except Exception:  # noqa: BLE001
+        user = os.environ.get("USER") or os.environ.get("USERNAME") or "unknown"
+    _IDENTITY = Identity(host, user, names, addrs)
+    return _IDENTITY
+
+
+_SSH_OPTS_WITH_VALUE = set("BbcDEeFIiJLlmOoPpQRSWw")
+
+
+def ssh_target(command: str) -> tuple[str, str] | None:
+    """(host, remote command) of a plain `ssh ... [user@]host [cmd]` command, else None."""
+    try:
+        w = shlex.split(command)
+    except ValueError:
+        return None
+    if not w or w[0] != "ssh":
+        return None
+    i = 1
+    while i < len(w):
+        a = w[i]
+        if a == "--":
+            i += 1
+            break
+        if a.startswith("-") and len(a) > 1:
+            if a[-1] in _SSH_OPTS_WITH_VALUE and len(a) == 2:
+                i += 2
+            else:
+                i += 1
+            continue
+        break
+    if i >= len(w):
+        return None
+    host = w[i].split("@")[-1]
+    if host.startswith("ssh://"):
+        host = host[6:]
+    host = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+    return host, " ".join(w[i + 1:])
 
 
 def ssh_batch_mode(command: str) -> str:
@@ -742,6 +872,11 @@ class Workspace:
         return self._write(p, old + sep + content) + note
 
     def run_command(self, command: str, timeout: int | None = None) -> str:
+        tgt = ssh_target(command.strip())
+        if tgt and local_identity().is_self(tgt[0]):
+            me = local_identity()
+            return (f"NOT RUN: {tgt[0]} is this machine ({me.hostname}), so ssh isn't needed. Run the command "
+                    f"directly here instead" + (f": {tgt[1]}" if tgt[1] else "."))
         command = ssh_batch_mode(command)
         if not self.ui.approve_command(command):
             return "NOT RUN: the person declined this command. Nothing happened."
@@ -762,6 +897,8 @@ class Workspace:
                 if stripped and len(chunks) <= 40:
                     shown = self.access.mask(stripped) if self.access else stripped
                     self.ui.info("  " + shown[:140])
+                elif stripped and len(chunks) <= 5000 and hasattr(self.ui, "tool_output"):
+                    self.ui.tool_output((self.access.mask(stripped) if self.access else stripped)[:300])
             rc = proc.wait(timeout=limit)
         except subprocess.TimeoutExpired:
             proc.kill()
@@ -1069,7 +1206,7 @@ class Agent:
         mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "")
         self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode,
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
-                                                    os_name=_os_name(),
+                                                    os_name=_os_name(), identity=local_identity().describe(),
                                                     context=project_context(self.ws.root))
 
     def set_profile(self, profile: str) -> bool:
@@ -1479,6 +1616,10 @@ class Agent:
                 shown = ", ".join(f"{k}={str(v)[:60]!r}" for k, v in safe_args.items()
                                   if k not in ("content", "old", "new"))
                 self.ui.info(f"→ {name}({shown})")
+                fn = getattr(self.ui, "tool_start", None)
+                if fn:
+                    detail = (safe_args.get("command") if name == "run_command" else safe_args.get("path")) or shown
+                    fn(name, ssh_batch_mode(str(detail)) if name == "run_command" else str(detail))
                 result = self.call(name, safe_args)
                 src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name == "read_file" else None
                 result = self.access.mask(result, src)
@@ -1672,6 +1813,12 @@ class JsonUI(TerminalUI):
 
     def progress(self, state: dict) -> None:
         self.emit({"type": "progress", **state})
+
+    def tool_start(self, name: str, detail: str) -> None:
+        self.emit({"type": "tool_start", "name": name, "detail": detail[:4000]})
+
+    def tool_output(self, text: str) -> None:
+        self.emit({"type": "tool_output", "text": text})
 
     def steered(self, ids: list) -> None:
         self.emit({"type": "steered", "ids": ids})

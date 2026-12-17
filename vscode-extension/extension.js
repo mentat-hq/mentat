@@ -530,6 +530,13 @@ class MentatViewProvider {
   }
 
   _onAgentEvent(ev) {
+    if (ev.type === "cancelled") {
+      for (const [id, d] of this._pendingDiffs) {
+        this._closeDiffTab(d.newUri).catch(() => {});
+        this._diffProvider.delete(d.newUri);
+        this._pendingDiffs.delete(id);
+      }
+    }
     if ((ev.type === "cancelled" || ev.type === "done" || ev.type === "error") && this._stopTimer) {
       clearTimeout(this._stopTimer);
       this._stopTimer = null;
@@ -1219,10 +1226,11 @@ class MentatViewProvider {
   body.vscode-light .mode-seg button.active.plan { color: #2f7d70; }
   body.vscode-light .mode-seg button.active.auto { color: var(--m-sand); }
   .done-foot {
-    display: flex; align-items: center; gap: 6px; font-size: 10.5px; opacity: 0.55;
-    padding: 2px 0 4px;
+    display: block; font-size: 10.5px; opacity: 0.55; padding: 2px 0 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .done-foot::before { content: "✓"; color: var(--m-teal); font-weight: 700; }
+  .done-foot::before { content: "✓"; color: var(--m-teal); font-weight: 700; margin-right: 6px; }
+  .done-foot.stopped::before { content: "■"; color: var(--m-ember); font-size: 9px; }
   .card.ask-card {
     border-left: 2px solid var(--m-sand);
     background: color-mix(in srgb, var(--vscode-editor-background) 96%, var(--m-sand) 4%);
@@ -1271,6 +1279,41 @@ class MentatViewProvider {
   }
   .queue-item .q-acts button:hover { opacity: 1; background: rgba(127, 127, 127, 0.18); }
   .queue-item .q-acts svg { width: 12px; height: 12px; }
+  /* Live step: click the status line to peek at the full command + output tail or the thinking. Overlay, no reflow. */
+  .live-status { position: relative; cursor: pointer; }
+  .live-status .live-caret { flex-shrink: 0; width: 10px; height: 10px; opacity: 0.45; transition: transform 0.15s; }
+  .live-status.peek-open .live-caret { transform: rotate(180deg); }
+  .live-status .live-quote.detail { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.72; }
+  .live-peek {
+    display: none; position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); z-index: 6;
+    max-height: 168px; overflow: auto; padding: 7px 9px; border-radius: 9px;
+    background: var(--vscode-editorWidget-background, var(--vscode-input-background));
+    border: 1px solid color-mix(in srgb, var(--m-sand) 35%, var(--vscode-panel-border));
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); cursor: default;
+    font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; line-height: 1.45;
+  }
+  .live-status.peek-open.has-peek .live-peek { display: block; }
+  .live-peek .pk-head { font-family: var(--vscode-font-family); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--m-sand); margin-bottom: 3px; }
+  .live-peek .pk-cmd { white-space: pre-wrap; word-break: break-all; color: var(--vscode-foreground); margin-bottom: 4px; }
+  .live-peek .pk-out { white-space: pre-wrap; word-break: break-word; opacity: 0.75; }
+  .live-peek .pk-think { font-family: var(--vscode-font-family); font-size: 11.5px; font-style: italic; white-space: pre-wrap; opacity: 0.75; }
+  /* Stall watchdog bar */
+  .stall-bar { display: none; align-items: center; gap: 8px; margin-bottom: 6px; padding: 6px 8px 6px 10px; border-radius: 10px;
+    font-size: 11.5px; border: 1px solid color-mix(in srgb, var(--m-ember) 55%, transparent);
+    background: color-mix(in srgb, var(--m-ember) 10%, transparent); }
+  .stall-bar.on { display: flex; }
+  .stall-bar .st-text { flex: 1; min-width: 0; }
+  .stall-bar button, .queue-head .q-ctl { border-radius: 6px; padding: 2px 9px; font-size: 11px; background: transparent;
+    color: var(--m-sand); border: 1px solid color-mix(in srgb, var(--m-sand) 45%, transparent); text-transform: none; letter-spacing: 0; }
+  .stall-bar button:hover, .queue-head .q-ctl:hover { background: color-mix(in srgb, var(--m-sand) 18%, transparent); }
+  .queue-head .q-ctl { margin-left: 4px; padding: 1px 8px; font-size: 10.5px; opacity: 1; }
+  .queue-head .q-spacer { flex: 1; }
+  .queue-bar.paused .queue-head { opacity: 0.85; }
+  .queue-item .q-mode { flex-shrink: 0; width: 46px; height: 18px; padding: 0; border-radius: 9px; font-size: 10px; margin-top: 1px;
+    background: transparent; border: 1px solid var(--vscode-panel-border); color: var(--vscode-foreground); opacity: 0.7; }
+  .queue-item .q-mode.steer { color: var(--m-sand); border-color: color-mix(in srgb, var(--m-sand) 55%, transparent); opacity: 1; }
+  .cmd-why { font-size: 11px; opacity: 0.7; margin: 2px 0 0; }
+  .done-foot .acts-bad { color: var(--m-ember); }
 </style>
 </head>
 <body class="${railCls}">
@@ -1285,6 +1328,8 @@ class MentatViewProvider {
       <span class="live-quote" id="liveLabel"></span>
     </div>
     <span class="live-time" id="liveTime"></span>
+    <svg class="live-caret" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4"/></svg>
+    <div class="live-peek" id="livePeek"></div>
   </div>
   <div class="composer-wrap">
     <div class="ctx-menu" id="ctxMenu">
@@ -1301,6 +1346,7 @@ class MentatViewProvider {
       <div class="menu-div"></div>
       <button id="menuUnloadBtn"><span>Unload GPU</span></button>
     </div>
+    <div class="stall-bar" id="stallBar"><span class="st-text" id="stallText"></span><button id="stallRetry" title="Cancel this model request and send it again">Retry step</button><button id="stallStop">Stop</button></div>
     <div class="queue-bar" id="queueBar"></div>
     <div class="mode-strip">
       <div class="mode-seg" title="Switch Ask / Edit / Auto mode (Shift+Tab)">
@@ -1391,20 +1437,61 @@ class MentatViewProvider {
   const Q_EDIT_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>';
   const Q_DEL_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
   const Q_CLOCK_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 5v3l2 1.5"/></svg>';
+  // Queue: "Steer" items go to the model at its next step (after the current tool or reply); "After" items
+  // wait until the run ends. Stop pauses the queue instead of clearing it.
+  let queuePaused = false;
+  let qSeq = 0;
+  function postSteer(t) { t.sent = true; vscode.postMessage({ type: "steer", id: t.id, text: t.text, images: t.images }); }
+  function unsteer(t) { if (t.sent) { t.sent = false; vscode.postMessage({ type: "unsteer", id: t.id }); } }
+  function sendNextQueued() {
+    const next = queuedTasks.shift();
+    if (!next) return;
+    renderQueue();
+    resetAssistant();
+    autoScroll = true;
+    addMsg("user", next.text || "[image]");
+    setBusy(true);
+    ensureWork();
+    vscode.postMessage({ type: "task", text: next.text, images: next.images });
+  }
   function renderQueue() {
     queueBar.classList.toggle("has", queuedTasks.length > 0);
+    queueBar.classList.toggle("paused", queuePaused && queuedTasks.length > 0);
     queueBar.innerHTML = "";
-    if (!queuedTasks.length) return;
+    if (!queuedTasks.length) { queuePaused = false; return; }
     const head = document.createElement("div");
     head.className = "queue-head";
     head.innerHTML = Q_CLOCK_SVG;
     const label = document.createElement("span");
-    label.textContent = (queuedTasks.length === 1 ? "Queued" : queuedTasks.length + " queued") + " · sends when mentat finishes";
+    const n = queuedTasks.length;
+    label.textContent = queuePaused ? "Paused · " + n + " queued" : (n === 1 ? "Queued" : n + " queued");
     head.appendChild(label);
+    if (queuePaused && !busy) {
+      const sp = document.createElement("span"); sp.className = "q-spacer"; head.appendChild(sp);
+      const one = document.createElement("button"); one.className = "q-ctl"; one.textContent = "Send next";
+      one.title = "Send the first queued message, keep the rest paused";
+      one.onclick = () => sendNextQueued();
+      const all = document.createElement("button"); all.className = "q-ctl"; all.textContent = "Resume";
+      all.title = "Send queued messages one after another again";
+      all.onclick = () => { queuePaused = false; sendNextQueued(); };
+      head.append(one, all);
+    }
     queueBar.appendChild(head);
     queuedTasks.forEach((t, i) => {
       const row = document.createElement("div");
       row.className = "queue-item";
+      const mode = document.createElement("button");
+      mode.className = "q-mode" + (t.mode === "steer" ? " steer" : "");
+      mode.textContent = t.mode === "steer" ? "Steer" : "After";
+      mode.title = t.mode === "steer"
+        ? "Steer: mentat reads this at its next step, without waiting for the run to end. Click to send after instead."
+        : "After: sends when mentat finishes. Click to steer the current run with it.";
+      mode.onclick = () => {
+        if (t.mode === "steer") { unsteer(t); t.mode = "after"; }
+        else { t.mode = "steer"; if (busy && !queuePaused) postSteer(t); }
+        renderQueue();
+      };
+      row.appendChild(mode);
       const txt = document.createElement("div");
       txt.className = "q-text";
       txt.textContent = t.text || "Image";
@@ -1419,53 +1506,22 @@ class MentatViewProvider {
       const acts = document.createElement("span");
       acts.className = "q-acts";
       const edit = document.createElement("button");
-      edit.title = "Edit";
+      edit.title = "Edit (moves it back to the input)";
       edit.innerHTML = Q_EDIT_SVG;
-      edit.style.marginLeft = "8px";
-      edit.style.padding = "2px";
       edit.onclick = () => {
-        const txtDiv = row.querySelector(".q-text");
-        if (txtDiv.tagName === "DIV") {
-           const oldText = txtDiv.textContent;
-           txtDiv.innerHTML = '<textarea id="edit-area-' + i + '" style="width: 100%; min-height: 60px; border: 1px solid currentColor; padding: 4px; font-family: inherit; font-size: inherit;"></textarea>';
-           const area = document.getElementById("edit-area-" + i);
-           area.value = oldText;
-           
-           const saveBtn = document.createElement("button");
-          saveBtn.textContent = "Save";
-          saveBtn.style.marginLeft = "4px";
-          saveBtn.style.padding = "2px";
-          saveBtn.onclick = () => {
-            queuedTasks[i].text = area.value;
-            renderQueue();
-          };
-          
-          const cancelBtn = document.createElement("button");
-          cancelBtn.textContent = "Cancel";
-          cancelBtn.style.marginLeft = "4px";
-          cancelBtn.style.padding = "2px";
-          cancelBtn.onclick = () => {
-            renderQueue();
-          };
-          
-          txtDiv.appendChild(saveBtn);
-          txtDiv.appendChild(cancelBtn);
-         } else {
-           const area = document.getElementById("edit-area-" + i);
-           if (area) {
-             const oldText = area.value;
-             txtDiv.innerHTML = "";
-             txtDiv.textContent = oldText;
-             renderQueue();
-           }
-         }
-       };
+        unsteer(t);
+        queuedTasks.splice(i, 1);
+        input.value = t.text || "";
+        pendingImages = pendingImages.concat(t.images || []);
+        renderImgBar();
+        renderQueue();
+        syncSendState();
+        input.focus();
+      };
       const del = document.createElement("button");
       del.title = "Remove from queue";
       del.innerHTML = Q_DEL_SVG;
-      del.style.marginLeft = "8px";
-      del.style.padding = "2px";
-      del.onclick = () => { queuedTasks.splice(i, 1); renderQueue(); };
+      del.onclick = () => { unsteer(t); queuedTasks.splice(i, 1); renderQueue(); };
       acts.appendChild(edit);
       acts.appendChild(del);
       row.appendChild(acts);
@@ -1481,6 +1537,127 @@ class MentatViewProvider {
   function fmtElapsed(sec) { return sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s"; }
   function setQuote(q) { liveLabel.textContent = q; liveLabel.title = q; }
   let curAction = "Thinking";
+  // ---- live step: phase + detail from the agent's progress events, peek panel, stall watchdog ----
+  const livePeek = document.getElementById("livePeek");
+  const stallBar = document.getElementById("stallBar");
+  const stallText = document.getElementById("stallText");
+  let runStart = 0, lastProgress = null, lastProgressAt = 0, curPhase = "", stopping = false;
+  let thinkTail = "", toolCmd = "", toolName = "", toolOut = [];
+  let peekOpen = (vscode.getState() || {}).peekOpen !== false;
+  liveStatus.classList.toggle("peek-open", peekOpen);
+  liveStatus.onclick = (e) => {
+    if (livePeek.contains(e.target)) return;
+    peekOpen = !peekOpen;
+    liveStatus.classList.toggle("peek-open", peekOpen);
+    vscode.setState(Object.assign({}, vscode.getState() || {}, { peekOpen }));
+    renderPeek();
+  };
+  const PHASES = { reading: "Reading context", loading: "Loading model", thinking: "Thinking", writing: "Writing",
+    drafting: "Drafting tool call", compacting: "Compacting" };
+  function kTok(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
+  function setDetail(t) { liveLabel.classList.add("detail"); liveLabel.textContent = t; liveLabel.title = t; }
+  function detailFor(p) {
+    if (p.phase === "reading" || p.phase === "loading") return "~" + kTok(p.prompt_est) + " tokens of context";
+    if (p.phase === "thinking") return kTok(p.tokens) + " tok · " + thinkTail.replace(/\\s+/g, " ").slice(-90);
+    if (p.phase === "writing") return kTok(p.tokens) + " tok · " + p.tok_s + " tok/s";
+    if (p.phase === "drafting") return "~" + kTok(p.draft_est) + " tokens so far" + (p.gpu !== null && p.gpu !== undefined ? " · GPU " + p.gpu + "%" : "") + " · not streamed by Ollama";
+    if (p.phase === "compacting") return "summarizing the chat to free context";
+    return "";
+  }
+  function renderPeek() {
+    let html = "";
+    const esc = (x) => escHtml(String(x || ""));
+    if (curPhase === "tool" && toolCmd) {
+      html = '<div class="pk-head">' + esc(TOOL_LABELS[toolName] || toolName) + '</div><div class="pk-cmd">' + esc(toolCmd) + "</div>"
+        + (toolOut.length ? '<div class="pk-out">' + esc(toolOut.slice(-10).join("\\n")) + "</div>" : "");
+    } else if (curPhase === "thinking" && thinkTail.trim()) {
+      html = '<div class="pk-head">Thinking</div><div class="pk-think">' + esc(thinkTail.slice(-600)) + "</div>";
+    } else if (curPhase === "drafting" && lastProgress) {
+      html = '<div class="pk-head">Drafting a tool call</div><div class="pk-think">Ollama sends tool arguments only when the call is complete, so a long file write shows up here as silence. Estimated ~'
+        + kTok(lastProgress.draft_est) + " tokens at " + lastProgress.tok_s + " tok/s"
+        + (lastProgress.gpu !== null && lastProgress.gpu !== undefined ? ", GPU " + lastProgress.gpu + "% busy." : ".") + "</div>";
+    }
+    liveStatus.classList.toggle("has-peek", !!html && busy);
+    if (peekOpen && html && livePeek.dataset.html !== html) {
+      livePeek.innerHTML = html;
+      livePeek.dataset.html = html;
+      livePeek.scrollTop = livePeek.scrollHeight;
+    }
+  }
+  const STALL_GPU_S = 45, STALL_NOGPU_S = 150, NO_UPDATES_S = 25;
+  function checkStall() {
+    let why = "";
+    const now = Date.now();
+    const modelPhase = curPhase && curPhase !== "tool";
+    if (busy && !stopping && modelPhase && lastProgress) {
+      const p = lastProgress;
+      const silent = p.silent + (now - lastProgressAt) / 1000;
+      if (now - lastProgressAt > NO_UPDATES_S * 1000) why = "No updates from mentat for " + fmtElapsed(Math.round((now - lastProgressAt) / 1000)) + ".";
+      else if (p.gpu !== null && p.gpu !== undefined && p.gpu < 10 && silent >= STALL_GPU_S) why = "No output for " + fmtElapsed(Math.round(silent)) + " and the GPU is idle. The model may be stuck.";
+      else if ((p.gpu === null || p.gpu === undefined) && silent >= STALL_NOGPU_S) why = "No output for " + fmtElapsed(Math.round(silent)) + ". It may be drafting a big tool call, or stuck.";
+    }
+    stallBar.classList.toggle("on", !!why);
+    if (why) stallText.textContent = why;
+  }
+  document.getElementById("stallRetry").onclick = () => { vscode.postMessage({ type: "retry" }); lastProgressAt = Date.now(); stallBar.classList.remove("on"); };
+  document.getElementById("stallStop").onclick = () => stopBtn.click();
+  const TOOL_LABELS = { run_command: "Running command", read_file: "Reading file", list_files: "Listing files", search: "Searching",
+    write_file: "Writing file", append_file: "Appending to file", replace_in_file: "Editing file", ask_specialist: "Asking specialist" };
+  function waitingOnPerson() { curPhase = "person"; curAction = "Waiting for you"; renderLive(); }
+  function personAnswered() { if (curPhase === "person") { curPhase = "tool"; curAction = TOOL_LABELS[toolName] || "Working"; toolOut = []; } }
+  function renderLive() {
+    if (!busy) return;
+    liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - (runStart || Date.now())) / 1000)));
+    if (stopping) { liveAction.textContent = "Stopping"; setDetail("cancelling the current step"); }
+    else if (lastProgress && curPhase !== "tool" && Date.now() - lastProgressAt < 4000) {
+      liveAction.textContent = PHASES[lastProgress.phase] || "Working";
+      setDetail(detailFor(lastProgress));
+    } else {
+      liveAction.textContent = curAction;
+      if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
+    }
+    renderPeek();
+    checkStall();
+  }
+  setInterval(renderLive, 1000);
+  function actionsSummary(acts) {
+    if (!Array.isArray(acts) || !acts.length) return null;
+    const cmds = acts.filter((a) => a.kind !== "edit"), edits = acts.filter((a) => a.kind === "edit");
+    const bad = (xs, st) => xs.filter((a) => a.status === st).length;
+    const parts = [];
+    if (cmds.length) {
+      let t = cmds.length + (cmds.length === 1 ? " command" : " commands");
+      const f = bad(cmds, "failed") + bad(cmds, "timed out"), d = bad(cmds, "declined");
+      if (f) t += ", " + f + " failed";
+      if (d) t += ", " + d + " not run";
+      parts.push({ t, bad: f + d > 0 });
+    }
+    if (edits.length) {
+      const ok = edits.filter((a) => a.status === "ok").length;
+      parts.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits.length ? ", " + (edits.length - ok) + " rejected" : ""), bad: ok < edits.length });
+    }
+    const mark = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
+    const title = acts.map((a) => (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? "  (" + a.detail + ")" : "")).join("\\n");
+    return { parts, title };
+  }
+  function addFoot(prefix, acts) {
+    const foot = document.createElement("div");
+    foot.className = "done-foot" + (prefix === "Stopped" ? " stopped" : "");
+    foot.appendChild(document.createTextNode(prefix + " · " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })));
+    const sum = actionsSummary(acts);
+    if (sum) {
+      foot.title = "Actions taken (from the real tool results):\\n" + sum.title;
+      sum.parts.forEach((p) => {
+        foot.appendChild(document.createTextNode(" · "));
+        const s = document.createElement("span");
+        if (p.bad) s.className = "acts-bad";
+        s.textContent = p.t;
+        foot.appendChild(s);
+      });
+    }
+    log.appendChild(foot);
+    scroll();
+  }
   const ctxUsage = document.getElementById("ctxUsage");
   const usagePop = document.getElementById("usagePop");
   let wantUsagePop = false;
@@ -1675,7 +1852,13 @@ class MentatViewProvider {
     sendBtn.style.display = on ? "none" : "inline-flex";
     stopBtn.style.display = on ? "inline-flex" : "none";
     liveStatus.classList.toggle("on", on);
-    if (on) { setQuote(pickQuote()); liveAction.textContent = "Thinking"; liveTime.textContent = ""; }
+    if (on) {
+      setQuote(pickQuote()); liveLabel.classList.remove("detail"); liveAction.textContent = "Thinking"; liveTime.textContent = "";
+      runStart = Date.now(); lastProgress = null; lastProgressAt = 0; curPhase = ""; thinkTail = ""; toolCmd = ""; toolOut = [];
+      curAction = "Thinking";
+    } else {
+      stopping = false; stallBar.classList.remove("on"); liveStatus.classList.remove("has-peek");
+    }
     if (!on && workTimer) { clearInterval(workTimer); workTimer = null; }
   }
 
@@ -1870,9 +2053,7 @@ class MentatViewProvider {
         if (busy) {
           const s = Math.max(1, Math.round((Date.now() - workStart) / 1000));
           if (curWorkLabel) curWorkLabel.textContent = "Working · " + s + "s";
-          liveAction.textContent = curAction;
-          liveTime.textContent = fmtElapsed(s);
-          if (s % 6 === 0) setQuote(pickQuote());
+          if (s % 6 === 0 && !liveLabel.classList.contains("detail")) setQuote(pickQuote());
         }
       }, 1000);
     }
@@ -1973,7 +2154,9 @@ class MentatViewProvider {
     input.value = "";
     syncSendState();
     if (busy) {
-      queuedTasks.push({ text, images: imgs });
+      const t = { id: ++qSeq, text, images: imgs, mode: "steer", sent: false };
+      queuedTasks.push(t);
+      if (!stopping) postSteer(t);
       renderQueue();
       return;
     }
@@ -2039,12 +2222,16 @@ class MentatViewProvider {
   askModeBtn.onclick = () => setMode("ask");
   editModeBtn.onclick = () => setMode("edit");
   autoModeBtn.onclick = () => setMode("auto");
-   stopBtn.onclick = () => {
-     renderQueue();
-     setBusy(false);
-     resetAssistant();
-     vscode.postMessage({ type: "stop" });
-   };
+  stopBtn.onclick = () => {
+    if (!busy) return;
+    // Take steer messages back first so the agent doesn't run them after the stop; they stay queued, paused.
+    queuedTasks.forEach((t) => unsteer(t));
+    stopping = true;
+    queuePaused = queuedTasks.length > 0;
+    renderQueue();
+    renderLive();
+    vscode.postMessage({ type: "stop" });
+  };
 
   function updatePlanBtn() {
     askModeBtn.className = curMode === "ask" ? "active plan" : "";
@@ -2191,6 +2378,7 @@ class MentatViewProvider {
       showWelcome();
     } else if (ev.type === "think") {
       curAction = "Thinking";
+      thinkTail = (thinkTail + ev.text).slice(-1200);
       const wb = ensureWork();
       if (!curThinkEl) {
         curThinkEl = document.createElement("div");
@@ -2213,7 +2401,11 @@ class MentatViewProvider {
       scroll();
     } else if (ev.type === "info") {
       if (busy) {
-        curAction = String(ev.text || "Working").replace(/^\[|\]$/g, "").slice(0, 60);
+        const it = String(ev.text || "");
+        if (/^→ /.test(it)) { curPhase = "tool"; toolName = it.slice(2).split("(")[0]; toolCmd = it.slice(2); toolOut = []; }
+        else if (/^\\$ /.test(it)) { curPhase = "tool"; toolName = "run_command"; toolCmd = it.slice(2); toolOut = []; }
+        else if (curPhase === "tool" && /^  /.test(it)) { toolOut.push(it.slice(2)); if (toolOut.length > 50) toolOut.shift(); }
+        curAction = curPhase === "tool" && TOOL_LABELS[toolName] ? TOOL_LABELS[toolName] : it.replace(/^\[|\]$/g, "").slice(0, 60);
         if (workStart) { liveAction.textContent = curAction; liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - workStart) / 1000))); }
         const wb = ensureWork();
         curThinkEl = null;
@@ -2284,6 +2476,43 @@ class MentatViewProvider {
       log.appendChild(card);
       // Always bring the card into view, even when the chat is scrolled up
       card.scrollIntoView({ behavior: "smooth", block: "end" });
+    } else if (ev.type === "progress") {
+      if (ev.phase === "reading" && curPhase !== "reading") thinkTail = "";
+      lastProgress = ev; lastProgressAt = Date.now();
+      curPhase = ev.phase; if (ev.phase !== "drafting") toolCmd = "";
+      renderLive();
+    } else if (ev.type === "tool_start") {
+      curPhase = "tool"; toolName = String(ev.name || ""); toolCmd = String(ev.detail || ""); toolOut = [];
+      curAction = TOOL_LABELS[toolName] || toolName.replace(/^mcp__/, "MCP ");
+      renderLive();
+    } else if (ev.type === "tool_output") {
+      toolOut.push(String(ev.text || "")); if (toolOut.length > 50) toolOut.shift();
+    } else if (ev.type === "steered") {
+      (ev.ids || []).forEach((id) => {
+        const i = queuedTasks.findIndex((t) => t.id === id);
+        if (i < 0) return;
+        const t = queuedTasks.splice(i, 1)[0];
+        if (curBody && curRaw.trim()) curBody.innerHTML = renderMarkdown(curRaw.trim(), false);
+        const keepStart = runStart;
+        resetAssistant();
+        addMsg("user", t.text || "[image]");
+        if (!busy) setBusy(true); else runStart = keepStart;
+        ensureWork();
+      });
+      renderQueue();
+    } else if (ev.type === "cancelled") {
+      if (ev.idle && !busy) return;
+      if (curBody && curRaw.trim()) curBody.innerHTML = renderMarkdown(curRaw.trim(), false);
+      log.querySelectorAll(".card-actions").forEach((a) => {
+        if (a.querySelector("button")) a.innerHTML = '<span style="font-size:11px;opacity:0.6;">Cancelled by Stop</span>';
+      });
+      log.querySelectorAll(".ask-card .ask-input, .ask-card button").forEach((x) => { x.disabled = true; });
+      const hadWork = Boolean(workStart);
+      setBusy(false);
+      resetAssistant();
+      if (hadWork || ev.text) addFoot("Stopped", ev.actions);
+      queuePaused = queuedTasks.length > 0;
+      renderQueue();
     } else if (ev.type === "error") {
       setBusy(false);
       resetAssistant();
@@ -2301,22 +2530,12 @@ class MentatViewProvider {
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();
-      if (hadWork) {
-        const foot = document.createElement("div");
-        foot.className = "done-foot";
-        foot.textContent = "Done · " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-        log.appendChild(foot);
-        scroll();
-      }
-      if (queuedTasks.length) {
-        const next = queuedTasks.shift();
-        renderQueue();
-        addMsg("user", next.text || "[image]");
-        setBusy(true);
-        ensureWork();
-        vscode.postMessage({ type: "task", text: next.text, images: next.images });
-      }
+      if (hadWork || (ev.actions && ev.actions.length)) addFoot("Done", ev.actions);
+      // Steer messages already handed to the agent run next on their own; "After" items go when nothing is pending.
+      if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
+      else renderQueue();
     } else if (ev.type === "approve_edit") {
+      waitingOnPerson();
       finishWork();
       clearWelcome();
       const st = diffStats(ev.diff || "");
@@ -2343,6 +2562,7 @@ class MentatViewProvider {
         actions.innerHTML = approved
           ? '<span style="font-size:11px;color:var(--m-teal);">&#10003; Accepted</span>'
           : '<span style="font-size:11px;color:#f48771;">&#10005; Rejected</span>';
+        personAnswered();
         vscode.postMessage({ type: "approval", id: ev.id, approved });
       };
       accept.onclick = () => resolve(true);
@@ -2352,6 +2572,7 @@ class MentatViewProvider {
       log.appendChild(card);
       scroll();
     } else if (ev.type === "approve_command") {
+      waitingOnPerson();
       finishWork();
       clearWelcome();
       const card = document.createElement("div");
@@ -2376,31 +2597,49 @@ class MentatViewProvider {
       run.className = "primary"; run.textContent = "Run";
       const deny = document.createElement("button");
       deny.className = "outline"; deny.textContent = "Decline";
-      const resolve = (approved, alwaysAllow) => {
+      const resolve = (approved, remember) => {
         card.remove();
         const m = { type: "approval", id: ev.id, approved };
-        if (alwaysAllow) m.alwaysAllow = alwaysAllow;
+        if (remember) m.remember = remember;
+        personAnswered();
         vscode.postMessage(m);
       };
       run.onclick = () => resolve(true);
       deny.onclick = () => resolve(false);
       actions.append(run);
-      if (!label) {
-        const base = cmdText.trim().split(/\\s+/)[0] || "";
-        if (base) {
-          const always = document.createElement("button");
-          always.className = "outline";
-          always.textContent = "Always allow " + base;
-          always.title = "Save '" + base + "' to mentat.allowCommands and run";
-          always.onclick = () => resolve(true, base);
-          actions.append(always);
-        }
+      const rem = ev.remember || {};
+      if (rem.chat) {
+        const chat = document.createElement("button");
+        chat.className = "outline"; chat.textContent = "This chat";
+        chat.title = rem.project && rem.project.kind === "prefix"
+          ? "Run, and don't ask again in this chat for commands starting with: " + rem.project.rule
+          : "Run, and don't ask again in this chat for this exact command";
+        chat.onclick = () => resolve(true, "chat");
+        actions.append(chat);
+      }
+      if (rem.project) {
+        const always = document.createElement("button");
+        always.className = "outline";
+        const short = rem.project.rule.split("\\n")[0];
+        always.textContent = rem.project.kind === "prefix" ? "Always: " + (short.length > 22 ? short.slice(0, 21) + "…" : short) + " …" : "Always";
+        always.title = rem.project.kind === "prefix"
+          ? "Run, and never ask again in this project for commands starting with: " + rem.project.rule + " (simple commands only; remove it under Approved commands)"
+          : "Run, and never ask again in this project for this exact command (remove it under Approved commands)";
+        always.onclick = () => resolve(true, "project");
+        actions.append(always);
       }
       actions.append(deny);
+      if (rem.why) {
+        const w = document.createElement("div");
+        w.className = "cmd-why";
+        w.textContent = rem.why;
+        card.appendChild(w);
+      }
       card.appendChild(actions);
       log.appendChild(card);
       scroll();
     } else if (ev.type === "approve_access") {
+      waitingOnPerson();
       finishWork();
       clearWelcome();
       const card = document.createElement("div");
@@ -2418,6 +2657,7 @@ class MentatViewProvider {
       const labels = { once: "Allow once", always: ev.kind === "env" ? "Always in this project" : "Always allow this folder" };
       const resolve = (choice) => {
         card.remove();
+        personAnswered();
         vscode.postMessage({ type: "approval", id: ev.id, approved: choice !== "no", choice });
       };
       choices.forEach((c, i) => {
@@ -2435,6 +2675,7 @@ class MentatViewProvider {
       log.appendChild(card);
       scroll();
     } else if (ev.type === "ask") {
+      waitingOnPerson();
       finishWork();
       clearWelcome();
       const card = document.createElement("div");
@@ -2456,6 +2697,7 @@ class MentatViewProvider {
         const val = ans.value.trim();
         row.innerHTML = '<span style="font-size:11px;color:var(--m-teal);">&#10003; Replied: ' + escHtml(val || "(empty)") + '</span>';
         resetAssistant();
+        personAnswered();
         vscode.postMessage({ type: "answer", id: ev.id, text: val });
       };
       btn.onclick = submit;

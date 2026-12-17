@@ -86,3 +86,22 @@ def test_ssh_batch_mode_and_clear_results(tmp_path: Path):
     e = agent.action_entry("run_command", {"command": "ssh x"}, "FAILED (exit code 255)\nPermission denied")
     assert e["status"] == "failed"
     assert agent.action_entry("run_command", {"command": "x"}, "NOT RUN: the person declined")["status"] == "declined"
+
+
+def test_never_ssh_to_itself(tmp_path: Path, monkeypatch):
+    me = agent.Identity("boxy", "me", {"boxy", "boxy.lan", "localhost", "myalias"}, {"127.0.0.1", "10.0.0.7"})
+    monkeypatch.setattr(agent, "_IDENTITY", me)
+    ui = agent.TerminalUI(allow=[], color=False)
+    ws = agent.Workspace(tmp_path, ui)
+    for cmd in ["ssh boxy uptime", "ssh -o ConnectTimeout=5 -p 22 me@10.0.0.7 'ss -tlnp'", "ssh myalias", "ssh localhost ls"]:
+        out = ws.run_command(cmd)
+        assert out.startswith("NOT RUN") and "this machine (boxy)" in out, cmd
+    assert agent.ssh_target("ssh -i key -l bob other.host df -h") == ("other.host", "df -h")
+    assert not me.is_self("odin")
+    assert "hostname boxy" in me.describe() and "10.0.0.7" in me.describe()
+
+
+def test_local_identity_detects_this_machine():
+    import socket
+    me = agent.local_identity(refresh=True)
+    assert me.is_self(socket.gethostname()) and me.is_self("127.0.0.1") and me.user
