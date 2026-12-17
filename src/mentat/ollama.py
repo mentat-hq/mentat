@@ -16,6 +16,14 @@ from .models import Tier
 from .system import Runner, sudo_prefix
 
 API = "http://127.0.0.1:11434"
+DEFAULT_NUM_CTX = 32768
+
+
+def chat_options(num_ctx: int = DEFAULT_NUM_CTX, **extra) -> dict:
+    """Unified Ollama options dict (#84) so identical num_ctx is sent on every call and KV cache is preserved."""
+    opts: dict = {"num_ctx": int(num_ctx or DEFAULT_NUM_CTX)}
+    opts.update(extra)
+    return opts
 # Tests (scripts/uicheck) point the agent at a scripted fake Ollama. Only this machine is accepted.
 _override = os.environ.get("MENTAT_OLLAMA_API", "").rstrip("/")
 if _override.startswith(("http://127.0.0.1:", "http://localhost:")):

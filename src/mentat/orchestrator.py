@@ -17,12 +17,18 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
-from . import agent as agent_mod
+from . import agent as agent_mod, ollama as ollama_mod
 
 
-def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None) -> dict:
+def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
+                  num_ctx: int = ollama_mod.DEFAULT_NUM_CTX) -> dict:
     base = (os.environ.get("MENTAT_OLLAMA_API") or "http://127.0.0.1:11434").rstrip("/")
-    payload: dict = {"model": model, "messages": messages, "stream": False}
+    payload: dict = {
+        "model": model,
+        "messages": messages,
+        "stream": False,
+        "options": ollama_mod.chat_options(num_ctx),
+    }
     if tools:
         payload["tools"] = tools
     req = urllib.request.Request(
