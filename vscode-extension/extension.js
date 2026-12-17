@@ -86,6 +86,7 @@ class MentatViewProvider {
     this._proc = null;
     this._buf = "";
     this._pendingDiffs = new Map();
+    this._outChannel = vscode.window.createOutputChannel ? vscode.window.createOutputChannel("mentat") : null;
   }
 
   resolveWebviewView(webviewView) {
@@ -613,6 +614,12 @@ class MentatViewProvider {
       });
       return;
     }
+    if (ev.type === "tool_start" && this._outChannel) {
+      this._outChannel.appendLine(`\n$ ${ev.detail || ev.name || ""}`);
+    } else if (ev.type === "tool_output" && this._outChannel) {
+      const clean = String(ev.text || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
+      if (clean) this._outChannel.append(clean.endsWith("\n") ? clean : clean + "\n");
+    }
     if (ev.type === "approve_edit") {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});
     }
@@ -665,6 +672,8 @@ class MentatViewProvider {
           this._post({ type: "insert_input", text: "Review my current git diff:\n```diff\n" + snippet + "\n```\n" });
         });
       });
+    } else if (msg.type === "open_output") {
+      if (this._outChannel) this._outChannel.show(true);
     } else if (msg.type === "open_file") {
       this._openFile(msg.path, msg.line);
     } else if (msg.type === "run_in_terminal" && msg.command) {
@@ -1607,6 +1616,7 @@ class MentatViewProvider {
   let peekOpen = false;
   liveStatus.classList.toggle("peek-open", peekOpen);
   liveStatus.onclick = (e) => {
+    if (e.target.closest(".open-log-btn")) { e.stopPropagation(); vscode.postMessage({ type: "open_output" }); return; }
     if (livePeek.contains(e.target)) return;
     peekOpen = !peekOpen;
     liveStatus.classList.toggle("peek-open", peekOpen);
@@ -1629,7 +1639,9 @@ class MentatViewProvider {
     let html = "";
     const esc = (x) => escHtml(String(x || ""));
     if (curPhase === "tool" && toolCmd) {
-      html = '<div class="pk-head">' + esc(TOOL_LABELS[toolName] || toolName) + '</div><div class="pk-cmd">' + esc(toolCmd) + "</div>"
+      html = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:4px;">'
+        + '<span class="pk-cmd" style="margin:0;">$ ' + esc(toolCmd) + '</span>'
+        + '<button class="copy-btn open-log-btn" title="Open full output in VS Code Output panel" style="flex-shrink:0;">↗</button></div>'
         + (toolOut.length ? '<div class="pk-out">' + esc(toolOut.slice(-10).join("\\n")) + "</div>" : "");
     } else if (curPhase === "thinking" && thinkTail.trim()) {
       html = '<div class="pk-head">Thinking</div><div class="pk-think">' + esc(thinkTail.slice(-600)) + "</div>";
