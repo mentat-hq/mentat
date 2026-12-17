@@ -1203,10 +1203,10 @@ class MentatViewProvider {
   .wp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 11px; opacity: 0.85; }
   .wp-close { background: none; border: none; color: inherit; cursor: pointer; opacity: 0.65; padding: 0 4px; font-size: 13px; line-height: 1; }
   .wp-close:hover { opacity: 1; }
-  .wp-body { max-height: 220px; overflow-y: auto; overflow-x: hidden; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .wp-cmd { font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; color: var(--m-teal); font-weight: 500; margin-bottom: 4px; }
-  .wp-out { font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; opacity: 0.8; }
-  .wp-think { font-style: italic; opacity: 0.82; }
+  .wp-body { height: 180px; overflow-y: auto; overflow-x: hidden; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .wp-cmd { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--m-teal); font-weight: 500; margin-bottom: 6px; }
+  .wp-out { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; opacity: 0.9; }
+  .wp-think { font-style: normal; opacity: 0.92; }
   .up-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .up-head strong { font-size: 12.5px; color: var(--m-spice); letter-spacing: 0.02em; }
   .up-head .up-model { opacity: 0.6; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: auto; min-width: 0; }
