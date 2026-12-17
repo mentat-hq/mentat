@@ -1,0 +1,41 @@
+{
+  "name": "incognito-history",
+  "about": "Delete a past chat with its x, and an incognito (ghost) chat never shows up in Recent chats.",
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {"steps": [{"say": "First answer.", "ms": 5}]},
+      {"steps": [{"say": "Second answer.", "ms": 5}]},
+      {"steps": [{"say": "Ghost answer.", "ms": 5}]}
+    ]
+  },
+  "steps": [
+    {"send": "Keep this chat"},
+    {"wait": "!s.busy && s.messages.some((m) => m.text.includes('First answer'))", "timeout": 15000},
+    {"host": {"type": "noop"}},
+    {"click": "#ghostBtn"},
+    {"wait": "s.incognito && s.recent.length === 0 && !!document.querySelector('.welcome.ghost')"},
+    {"assert": "document.getElementById('composerCard').classList.contains('ghost')", "msg": "composer marks incognito"},
+    {"shot": "ghost-welcome"},
+    {"send": "Secret question"},
+    {"wait": "!s.busy && s.messages.some((m) => m.text.includes('Second answer'))", "timeout": 15000},
+    {"shot": "ghost-chat"},
+    {"click": "#ghostBtn"},
+    {"wait": "!s.incognito && s.recent.length === 1"},
+    {"assert": "s.recent[0] === 'Keep this chat'", "msg": "only the normal chat is in Recent chats"},
+    {"send": "Delete me later"},
+    {"wait": "!s.busy && s.messages.some((m) => m.text.includes('Ghost answer'))", "timeout": 15000},
+    {"press": "New"},
+    {"sleep": 1},
+    {"wait": "s.recent.length === 2 && (document.querySelector('.recent-row').focus(), true)"},
+    {"sleep": 150},
+    {"shot": "recent-hover"},
+    {"click": ".recent-row .r-del"},
+    {"wait": "s.recent.length === 1 && s.recent[0] === 'Keep this chat'"},
+    {"click": "#recentClear"},
+    {"assert": "document.getElementById('recentClear').textContent === 'Confirm'", "msg": "clear all asks once"},
+    {"shot": "clear-armed"},
+    {"click": "#recentClear"},
+    {"wait": "s.recent.length === 0"}
+  ]
+}
