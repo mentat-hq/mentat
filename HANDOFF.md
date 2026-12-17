@@ -53,8 +53,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Dec 17: #89 incognito + history cleanup merged (0.1.179). PR 80 closed: redo #70 split from main.
   Draft PR 82 (`claude/slim-menu`): menu trim, rail previews, model dropdown; UI unchecked, rebase it.
   Research issues #83-#87 (label agy).
-- Version and recent changes: `git log --oneline -10` and `vscode-extension/package.json`. Don't
-  hardcode SHAs here; they go stale with the next merge.
+- Version: `git log --oneline -10`, `vscode-extension/package.json`. No SHAs here (they go stale).
 - Built: single-model orchestrator + disposable worker (on by default, setting `mentat.orchestrator`),
   SSH phase 1 (`remote_read`/`remote_write`/`remote_exec` when ~/.ssh/config has hosts, remembered users
   in ~/.config/mentat/ssh_users.json), rules + attribution, remembered approvals, steer/stop/queue,
@@ -104,6 +103,10 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   `${` in webview code; double every backslash, e.g. "\\n" and /\\s+/).
 - `bench/`: hard bench (`run.py`, `tasks_hard.py`) and `bench_orchestrator.py` (model-pairing matrix).
 - `scripts/uicheck/`: headless UI tests (see below). `scripts/build_vsix.py`: build/bump/install.
+
+## Try a PR
+Menu "Try PR" / `mentat try N|main`: a green PR into VS Code profile "mentat dev" (own venv
+and extension id, devchannel.py); prod untouched. Dev Update = back to main.
 
 ## How to test
 - Try changes without committing: F5 ("Run mentat extension") runs vscode-extension/ and the agent
