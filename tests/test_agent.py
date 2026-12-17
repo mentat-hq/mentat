@@ -102,13 +102,13 @@ def test_replace_in_file_requires_exact_single_match(tmp_path: Path):
 
     f.write_text("a = 1\nb = 2\n")
     res1 = ws.replace_in_file("app.py", "b = 2", "b = 3")
-    assert res1 == "updated app.py"
+    assert res1.startswith("updated app.py")
     assert f.read_text() == "a = 1\nb = 3\n"
 
     # Whitespace-trimmed fallback succeeds when old has slight indentation drift
     f.write_text("def foo():\n    return 1\n")
     res_fuzzy = ws.replace_in_file("app.py", "def foo():\n  return 1", "def foo():\n    return 2")
-    assert res_fuzzy == "updated app.py"
+    assert res_fuzzy.startswith("updated app.py")
     assert f.read_text() == "def foo():\n    return 2\n"
 
 
@@ -1127,3 +1127,27 @@ def test_async_orchestrator_answers_while_worker_runs(tmp_path):
     gate.set()
     assert done_ev.wait(timeout=2)
     assert results == ["Worker finished refactoring."]
+
+
+def test_postmortem_harness_checks(tmp_path):
+    """#63: YAML validation, post-edit diff snippet, and whitespace-only git diff detection."""
+    a = agent.Agent(tmp_path, "m", ui=FakeUI(), enable_mcp=False)
+    # Tab indentation in YAML triggers warning
+    res = a.ws.write_file("cfg.yml", "session:\n\tdomain: loki.lab\n")
+    assert "warning: YAML error" in res
+
+    # Post-edit diff snippet shown on update
+    res2 = a.ws.replace_in_file("cfg.yml", "\tdomain: loki.lab", "  domain: loki.lab")
+    assert "Diff:" in res2 and "+  domain: loki.lab" in res2
+
+    # Whitespace-only git diff detection
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.email", "t@local"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "t"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "cfg.yml"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=tmp_path, check=True)
+    assert agent._is_whitespace_only_diff(tmp_path) is False
+    (tmp_path / "cfg.yml").write_text("session:\n    domain: loki.lab\n")
+    assert agent._is_whitespace_only_diff(tmp_path) is True
+    (tmp_path / "cfg.yml").write_text("session:\n  domain: odin.local\n")
+    assert agent._is_whitespace_only_diff(tmp_path) is False
