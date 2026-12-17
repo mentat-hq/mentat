@@ -54,17 +54,18 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 5. After merge: `git switch main && git pull --ff-only`. Only then run Update / `mentat update`
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
-## Where things stand (Dec 17, 20:30 UTC)
-- main = 0.1.198 + PR 125 (0.1.199, auto-merge armed). Merged today: #116 hang fix, #118 auto-merge flow,
-  #119 conductor self-recovery, #120 graceful recovery, #117/#124 self-hosting benchmark.
+## Where things stand (Dec 17, 22:45 UTC)
+- main = 0.1.200. Merged today: #116 hang fix, #118 auto-merge flow, #119 conductor self-recovery,
+  #120 graceful recovery, #117/#124 self-hosting benchmark, #125 worker step list, and from mentat
+  itself #126/#127 (dots rail amber, round, no shift) and #133 (docs/evolution/autonomous_roadmap.md).
 - Benchmark baseline: mentat 11/15 vs Claude 15/15 (docs/self-hosting-benchmark.md). Fails are issues
   #121 (a message typed mid-run ends the run; top priority), #122 (checks-bash flails), #123 (review ~190 s).
-- Worker view (PR 125, design A picked by the person): one card per worker run in the reply, fixed rows,
-  no popover; the brief marks stopped requests STOPPED and carries their actions, so a message after
-  Stop no longer makes the new worker redo the stopped task. Not yet tried on odin with real gemma.
-- Person's odin checkout was last seen on branch `mentat/fix-turnrail-dots` with their own uncommitted
-  rail.css (+ agent.py) edits. Don't touch them. The dots-rail fixes (amber colour, active dot shifts
-  left, oblong edges) are still not done.
+- Review of mentat's own Dec 17 session found new issues #134-#139: #134 the panel.css `.turn-dot` rule
+  from #127 breaks the line rail and the dots gap; #135 test_vsix_in_sync skips rail.css; #136 claims
+  actions it didn't do; #137 git habits on main; #138 "0.0s" steps and restarts of healthy workers;
+  #139 can't find its own session logs. #128-#132 (filed by mentat) are vague and need triage.
+- Session logs: `~/.local/share/mentat/sessions/<id>.json` (chat) and `<id>.workers/<time>.json` (one per
+  worker run: brief, summary, cancelled, actions, messages). Read these, not the code, to analyse a session.
 
 ## Current state
 - Dec 17 (0.1.198, graceful recovery): Ollama dropping mid-run (crash, restart, evicted model, HTTP 5xx)
