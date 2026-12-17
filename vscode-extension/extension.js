@@ -3448,6 +3448,17 @@ function activate(context) {
       if (e.affectsConfiguration("mentat.historyKeep")) viewProvider._historyKeepChanged();
     })
   );
+  // F5 dev window: close the Welcome tab and open the mentat panel, so testing starts right away.
+  if (devAgent()) {
+    setTimeout(() => {
+      for (const g of vscode.window.tabGroups.all) {
+        for (const t of g.tabs) {
+          if (!t.input && /^Welcome/.test(t.label)) vscode.window.tabGroups.close(t).then(undefined, () => {});
+        }
+      }
+      vscode.commands.executeCommand("mentat.chatView.focus").then(undefined, () => {});
+    }, 500);
+  }
 }
 
 function deactivate() {}
