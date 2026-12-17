@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import urllib.request
 from pathlib import Path
 from typing import Callable
@@ -106,6 +107,12 @@ class Orchestrator:
         self.worker_runs: int = 0
         self.was_cancelled: bool = False
         self.actions: list[dict] = []
+        # Stop: json_repl swaps in the main agent's event so the stdin reader's Stop reaches every phase:
+        # the front model call, and the worker (which shares this event for its whole run).
+        self.cancel = threading.Event()
+        self.busy = False
+        self.pending_steer: list[dict] = []  # steer typed before a worker exists; handed to the next worker
+        self.lock = threading.Lock()
         smap = agent_mod.repo_map(self.root)
         self.messages: list[dict] = [
             {"role": "system", "content": ORCHESTRATOR_SYSTEM.format(root=self.root, repo_map=smap)},
@@ -129,7 +136,7 @@ class Orchestrator:
                 self.messages.append(entry)
 
     def _spawn_worker(self) -> agent_mod.Agent:
-        return self._worker_factory(
+        worker = self._worker_factory(
             self.root,
             self.worker_model,
             ui=self.ui,
@@ -138,29 +145,119 @@ class Orchestrator:
             enable_mcp=self.enable_mcp,
             attribution=self.attribution,
         )
+        # The worker listens to the orchestrator's Stop and leaves clearing it to the orchestrator, so a
+        # Stop pressed while the front model is still deciding is not wiped when the worker starts.
+        worker.cancel = self.cancel
+        if getattr(worker, "ws", None) is not None:
+            worker.ws.cancel = self.cancel
+        worker.owns_cancel = False
+        return worker
+
+    def add_steer(self, item: dict) -> bool:
+        """A message typed mid-run. Goes to the running worker, or waits for the one being dispatched.
+        False when nothing is running (the caller queues it as a normal task)."""
+        with self.lock:
+            if not self.busy:
+                return False
+            worker = self.active_worker
+            if worker is None:
+                self.pending_steer.append(item)
+                return True
+        worker.add_steer(item)
+        return True
+
+    def remove_steer(self, item_id) -> None:
+        with self.lock:
+            self.pending_steer = [it for it in self.pending_steer if it.get("id") != item_id]
+            worker = self.active_worker
+        if worker is not None and hasattr(worker, "remove_steer"):
+            worker.remove_steer(item_id)
+
+    def _front_chat(self, messages: list[dict]) -> dict:
+        """Call the front model on a thread so Stop works while it thinks (it can take minutes)."""
+        box: dict = {}
+
+        def call() -> None:
+            try:
+                box["resp"] = self._chat_fn(self.front_model, messages, ORCHESTRATOR_TOOLS)
+            except Exception as e:  # noqa: BLE001 - re-raised on the caller's thread
+                box["err"] = e
+
+        th = threading.Thread(target=call, daemon=True)
+        th.start()
+        while th.is_alive():
+            if self.cancel.is_set():
+                raise agent_mod.Cancelled()
+            th.join(0.2)
+        if self.cancel.is_set():
+            raise agent_mod.Cancelled()
+        if "err" in box:
+            raise box["err"]
+        return box.get("resp") or {}
 
     @staticmethod
-    def build_worker_brief(original_request: str, notes: str = "") -> str:
-        """Always pass the user's original request verbatim so edge-case requirements are never lost."""
+    def build_worker_brief(original_request: str, notes: str = "", history: str = "") -> str:
+        """Always pass the user's original request verbatim so edge-case requirements are never lost.
+        history: the last few turns, so "continue" or "fix that" means something to a fresh worker."""
         notes = (notes or "").strip()
+        parts = []
+        if history:
+            parts.append(f"Earlier in this chat (for context; the request below is what to do now):\n{history}")
         if not notes or notes == original_request.strip():
-            return original_request
-        return f"Original request:\n{original_request}\n\nOrchestrator notes:\n{notes}"
+            if not parts:
+                return original_request
+            parts.append(f"Original request:\n{original_request}")
+        else:
+            parts.append(f"Original request:\n{original_request}\n\nOrchestrator notes:\n{notes}")
+        return "\n\n".join(parts)
+
+    def recent_history(self, turns: int = 4, chars: int = 700) -> str:
+        """The last few user/assistant messages before the current one, trimmed."""
+        prior = [m for m in self.messages[1:-1] if m.get("role") in ("user", "assistant") and m.get("content")]
+        lines = []
+        for m in prior[-turns:]:
+            text = str(m["content"]).strip()
+            if len(text) > chars:
+                text = text[:chars] + " ..."
+            lines.append(f"{'Person' if m['role'] == 'user' else 'mentat'}: {text}")
+        return "\n".join(lines)
 
     def run(self, user_text: str, images: list[str] | None = None) -> str:
         """Handle a user turn: reply directly, steer an active worker, or dispatch a disposable worker."""
+        self.cancel.clear()
+        self.was_cancelled = False
+        self.actions = []
+        with self.lock:
+            self.busy = True
+        try:
+            return self._run(user_text, images)
+        except agent_mod.Cancelled:
+            self.was_cancelled = True
+            reply = "(Stopped by the person before finishing.)"
+            self.messages.append({"role": "assistant", "content": reply})
+            return reply
+        finally:
+            self.cancel.clear()
+            with self.lock:
+                self.busy = False
+                self.active_worker = None
+                left, self.pending_steer = self.pending_steer, []
+            spill = getattr(self, "steer_spill", None)
+            for it in left:
+                if spill:
+                    spill(it)
+
+    def _run(self, user_text: str, images: list[str] | None = None) -> str:
         msg: dict = {"role": "user", "content": user_text}
         if images:
             msg["images"] = images
         self.messages.append(msg)
 
-        resp = self._chat_fn(self.front_model, self.messages, ORCHESTRATOR_TOOLS)
+        resp = self._front_chat(self.messages)
         assistant_msg = resp.get("message", {}) if isinstance(resp, dict) else {}
         calls = assistant_msg.get("tool_calls") or []
         content = str(assistant_msg.get("content", "")).strip()
 
-        self.was_cancelled = False
-        self.actions = []
         if not calls:
             self.messages.append({"role": "assistant", "content": content})
             return content
@@ -171,23 +268,33 @@ class Orchestrator:
 
         if name == "steer_worker" and self.active_worker is not None:
             instruction = str(args.get("instruction") or user_text).strip()
-            self.active_worker.steer(instruction)
+            if hasattr(self.active_worker, "add_steer"):
+                self.active_worker.add_steer({"id": None, "text": instruction, "images": None})
+            else:
+                self.active_worker.steer(instruction)
             reply = f"Steered active worker: {instruction}"
             self.messages.append({"role": "assistant", "content": reply})
             return reply
 
         # Default tool path: dispatch_worker (fresh disposable context)
         notes = str(args.get("notes") or "").strip()
-        brief = self.build_worker_brief(user_text, notes)
+        brief = self.build_worker_brief(user_text, notes, self.recent_history())
         worker = self._spawn_worker()
-        self.active_worker = worker
+        with self.lock:
+            self.active_worker = worker
+            early, self.pending_steer = self.pending_steer, []
+        for it in early:
+            worker.add_steer(it)
         self.worker_runs += 1
+        if self.cancel.is_set():
+            raise agent_mod.Cancelled()
         try:
             summary = worker.run(brief, images=images)
             self.was_cancelled = bool(getattr(worker, "was_cancelled", False))
             self.actions = list(getattr(worker, "actions", []))
         finally:
-            self.active_worker = None
+            with self.lock:
+                self.active_worker = None
             del worker  # disposable context
 
         self.messages.append({"role": "assistant", "content": summary})

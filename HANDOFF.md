@@ -56,7 +56,12 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   SSH phase 1 (`remote_read`/`remote_write`/`remote_exec` when ~/.ssh/config has hosts, remembered users
   in ~/.config/mentat/ssh_users.json), rules + attribution, remembered approvals, steer/stop/queue,
   pasted images (persisted), `#workerPop` live worker popup, Stats popover, uicheck phases 1-3.
-- Tests: `uv run --group dev pytest -q` = 209 passed, 1 skipped (Dec 17). uicheck runs in CI when
+- Run control (0.1.171): Stop reaches the orchestrator's worker (shared cancel event, cancellable front
+  call); mid-run compaction is silent; a failed edit gets one nudge and the foot says "Not finished";
+  ReadBudget stops paging a big file after 900 lines (search + small ranges instead); workers get the
+  last 4 chat turns; the first edit on main/master moves work to a new `mentat/<task>` branch
+  (MENTAT_ALLOW_MAIN=1 opts out). Keep these when building #62.
+- Tests: `uv run --group dev pytest -q` = 219 passed, 1 skipped (Dec 17). uicheck runs in CI when
   Chromium is present.
 - Ollama on odin has `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0`
   (/etc/systemd/system/ollama.service.d/mentat-tuning.conf).

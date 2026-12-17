@@ -1328,6 +1328,7 @@ class MentatViewProvider {
   }
   .done-foot::before { content: "✓"; color: var(--m-teal); font-weight: 700; margin-right: 6px; }
   .done-foot.stopped::before { content: "■"; color: var(--m-ember); font-size: 9px; }
+  .done-foot.unfinished::before { content: "!"; color: var(--m-ember); font-weight: 700; }
   .card.ask-card {
     border-left: 2px solid var(--m-sand);
     background: color-mix(in srgb, var(--vscode-editor-background) 96%, var(--m-sand) 4%);
@@ -1795,7 +1796,7 @@ class MentatViewProvider {
   }
   function addFoot(prefix, acts) {
     const foot = document.createElement("div");
-    foot.className = "done-foot" + (prefix === "Stopped" ? " stopped" : "");
+    foot.className = "done-foot" + (prefix === "Stopped" ? " stopped" : prefix === "Not finished" ? " unfinished" : "");
     foot.appendChild(document.createTextNode(prefix + " · " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })));
     const sum = actionsSummary(acts);
     if (sum) {
@@ -2793,7 +2794,8 @@ class MentatViewProvider {
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();
-      if (hadWork || (ev.actions && ev.actions.length)) addFoot("Done", ev.actions);
+      const unfinished = Array.isArray(ev.unfinished) ? ev.unfinished : [];
+      if (hadWork || (ev.actions && ev.actions.length) || unfinished.length) addFoot(unfinished.length ? "Not finished" : "Done", ev.actions);
       // Steer messages already handed to the agent run next on their own; "After" items go when nothing is pending.
       if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
       else renderQueue();
