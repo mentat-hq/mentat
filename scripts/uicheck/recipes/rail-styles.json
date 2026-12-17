@@ -1,0 +1,112 @@
+{
+  "name": "rail-styles",
+  "about": "#134: each turn-rail style keeps its shape in the real chat. Line = thin track segments with the track line. Dots = the original dots rail (5px, 5px apart, no track line, 6px active) with true circles, also for range dots in long chats, in sand/spice.",
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "steps": [
+          {
+            "say": "One.",
+            "ms": 5
+          }
+        ]
+      },
+      {
+        "steps": [
+          {
+            "say": "Two.",
+            "ms": 5
+          }
+        ]
+      },
+      {
+        "steps": [
+          {
+            "say": "Three.",
+            "ms": 5
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "send": "first"
+    },
+    {
+      "wait": "!s.busy && s.messages.length >= 2",
+      "timeout": 10000
+    },
+    {
+      "send": "second"
+    },
+    {
+      "wait": "!s.busy && s.messages.length >= 4",
+      "timeout": 10000
+    },
+    {
+      "send": "third"
+    },
+    {
+      "wait": "!s.busy && s.messages.length >= 6 && document.querySelectorAll('.turn-dot').length >= 3",
+      "timeout": 10000
+    },
+    {
+      "host": {
+        "type": "rail_style",
+        "value": "line"
+      }
+    },
+    {
+      "sleep": 250
+    },
+    {
+      "assert": "(() => { const d = getComputedStyle(document.querySelector('.turn-dot:not(.active)')); return d.borderRadius === '1px' && d.height === '9px' && d.paddingTop === '2px'; })()",
+      "msg": "line rail: turns must be thin track segments (10x9, radius 1px), not round dots"
+    },
+    {
+      "assert": "getComputedStyle(document.querySelector('.turn-dots'), '::before').display !== 'none'",
+      "msg": "line rail: track line must show"
+    },
+    {
+      "shot": "line"
+    },
+    {
+      "host": {
+        "type": "rail_style",
+        "value": "dots"
+      }
+    },
+    {
+      "sleep": 250
+    },
+    {
+      "assert": "(() => { const ds = [...document.querySelectorAll('.turn-dot:not(.active)')]; ds[0].classList.add('range'); const ok = ds.every((e) => { const d = getComputedStyle(e); return d.borderRadius === '50%' && d.width === '5px' && d.height === '5px' && d.paddingTop === '0px' && d.paddingLeft === '0px'; }); ds[0].classList.remove('range'); const a = getComputedStyle(document.querySelector('.turn-dot.active')); return ok && a.width === '6px' && a.height === '6px'; })()",
+      "msg": "dots rail: every inactive dot (range dots too) is a 5px circle, active is a 6px circle"
+    },
+    {
+      "assert": "(() => { const d = getComputedStyle(document.querySelector('.turn-dot:not(.active)')); const a = getComputedStyle(document.querySelector('.turn-dot.active')); const b = getComputedStyle(document.body); return d.backgroundColor !== a.backgroundColor && !d.backgroundColor.includes('204, 204, 204'); })()",
+      "msg": "dots rail: sand dots and a spice active dot, not the grey foreground"
+    },
+    {
+      "assert": "getComputedStyle(document.querySelector('.turn-dots'), '::before').display === 'none' && getComputedStyle(document.querySelector('.turn-dots')).rowGap === '5px'",
+      "msg": "dots rail: no track line behind the dots, 5px apart"
+    },
+    {
+      "shot": "dots"
+    },
+    {
+      "host": {
+        "type": "rail_style",
+        "value": "sandworm"
+      }
+    },
+    {
+      "sleep": 250
+    },
+    {
+      "shot": "sandworm"
+    }
+  ]
+}

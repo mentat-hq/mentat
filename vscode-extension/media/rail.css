@@ -50,14 +50,17 @@
 .turn-dot:hover { opacity: 0.95; background-color: var(--m-sand); background-clip: content-box; }
 .turn-dot.range { padding: 0.5px 4px; }
 .turn-dot.active, .turn-dot.active:hover { opacity: 1; padding: 0 3.5px; background-color: var(--m-spice); }
-/* Antigravity-style minimal vertical dots rail */
-.rail-dots .turn-dot {
-   width: 7px; height: 7px; padding: 0; border-radius: 50%;
-   background-color: var(--m-sand); opacity: var(--o, 0.45);
+/* Antigravity-style minimal vertical dots rail. Selectors carry .turn-dots so they outrank .turn-dot.range,
+   .active and :hover from the line style above: every dot stays a true circle, never a stretched pill. */
+.rail-dots .turn-dots::before { display: none; }
+.rail-dots .turn-dots { gap: 5px; }
+.rail-dots .turn-dots .turn-dot {
+  flex: none; width: 5px; height: 5px; padding: 0; border-radius: 50%;
+  background-color: var(--m-sand); background-clip: border-box; opacity: 0.35;
 }
-.rail-dots .turn-dot:hover { opacity: 0.65; background-color: var(--m-sand); }
-.rail-dots .turn-dot.active, .rail-dots .turn-dot.active:hover {
-  width: 7px; height: 7px; padding: 0; border-radius: 50%;
+.rail-dots .turn-dots .turn-dot:hover { opacity: 0.75; background-color: var(--m-sand); }
+.rail-dots .turn-dots .turn-dot.active, .rail-dots .turn-dots .turn-dot.active:hover {
+  width: 6px; height: 6px; padding: 0; border-radius: 50%;
   background-color: var(--m-spice); opacity: 1;
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--m-spice) 65%, transparent));
+  box-shadow: 0 0 4px color-mix(in srgb, var(--m-spice) 55%, transparent);
 }
