@@ -249,6 +249,57 @@ NUDGE = ("(Automatic note from mentat, not the person.) You said what you'd do n
          "is actually finished, reply with a short summary.")
 
 
+UNFINISHED_NUDGE = ("(Automatic note from mentat, not the person.) Your edit to {paths} failed and you haven't "
+                    "made it succeed since, so the task is not done. Read the file again and retry the edit with "
+                    "replace_in_file, copying the old text exactly. If you can't make it work, say plainly at the "
+                    "start of your reply that the task is NOT finished and what is left.")
+
+
+class ReadBudget:
+    """Stops the page-through-the-whole-file loop: a 12B model reads a 3,000-line file 300 lines at a time,
+    the pages fill the context, compaction forgets them, and it starts again from line 1, forever.
+    Small explicit ranges are always allowed; open-ended paging stops after PAGE_LIMIT lines per file."""
+
+    PAGE_LIMIT = 900
+    SMALL = 150
+
+    def __init__(self) -> None:
+        self.seen: dict[str, int] = {}
+
+    def check(self, args: dict) -> str:
+        path = str(args.get("path") or "")
+        try:
+            start = int(args.get("start") or 1)
+            end = int(args["end"]) if args.get("end") is not None else None
+        except (TypeError, ValueError):
+            return ""
+        if end is not None and end - start <= self.SMALL:
+            return ""
+        if self.seen.get(path, 0) < self.PAGE_LIMIT:
+            return ""
+        return (f"NOT READ: you've already paged through {self.seen[path]} lines of {path} in this task. The whole "
+                "file won't fit in your memory, so reading on just makes you forget the start. Use "
+                f"search(pattern, path='{path}') to find the exact function or text you need, then read_file with "
+                f"start and end at most {self.SMALL} lines apart, and make the edit.")
+
+    def record(self, args: dict, result: str) -> None:
+        path = str(args.get("path") or "")
+        n = sum(1 for ln in (result or "").splitlines() if re.match(r"^\s*\d+ ", ln))
+        self.seen[path] = self.seen.get(path, 0) + n
+
+    def edited(self, path) -> None:
+        self.seen.pop(str(path or ""), None)
+
+
+def unfinished_edits(actions: list[dict]) -> list[str]:
+    """Files whose last edit attempt failed (a later successful edit to the same file clears it)."""
+    last: dict[str, str] = {}
+    for a in actions or []:
+        if a.get("kind") == "edit":
+            last[str(a.get("what"))] = str(a.get("status"))
+    return [p for p, st in last.items() if st == "failed"]
+
+
 def announces_action(text: str) -> bool:
     """True when a reply ends by promising an action instead of asking or summarizing."""
     tail = (text or "").strip()[-300:]
@@ -802,6 +853,42 @@ class Workspace:
     stash: str | None = None  # content from a write_file call that failed for a missing path
     cancel: "threading.Event | None" = None
     attribution: str = ""  # commit trailer value, e.g. "mentat (gemma4:12b) <mentat@local>"; "" = off
+    task_hint: str = ""     # the person's request, used to name a branch when moving work off main
+    branch_guard: bool = field(default_factory=lambda: os.environ.get("MENTAT_ALLOW_MAIN", "") != "1")
+
+    def _git(self, *args: str) -> tuple[int, str]:
+        try:
+            r = subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError) as e:
+            return 1, str(e)
+        return r.returncode, (r.stdout or r.stderr).strip()
+
+    def ensure_branch(self) -> tuple[bool, str]:
+        """Rule 1 enforced by the harness, not left to the model: never edit on main/master or the default
+        branch. Moves the work (with any uncommitted changes) onto a new branch first. (ok, note)."""
+        if not self.branch_guard:
+            return True, ""
+        code, branch = self._git("rev-parse", "--abbrev-ref", "HEAD")
+        if code != 0 or not branch or branch == "HEAD":
+            return True, ""  # not a git repo, no commits yet, or detached: nothing to protect
+        _, head = self._git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+        default = head.split("/", 1)[1] if head.startswith("origin/") else ""
+        if branch not in ("main", "master") and branch != default:
+            return True, ""
+        hint = re.sub(r"^\s*original request:\s*", "", self.task_hint, flags=re.I)
+        words = re.findall(r"[a-z0-9]+", hint.lower())[:5] or ["task"]
+        base = "mentat/" + "-".join(words)[:40].strip("-")
+        name, n = base, 2
+        while self._git("rev-parse", "--verify", "--quiet", f"refs/heads/{name}")[0] == 0:
+            name, n = f"{base}-{n}", n + 1
+        code, out = self._git("switch", "-c", name)
+        if code != 0:
+            return False, (f"error: not editing on {branch}: the rules say never to work on {branch}, and mentat "
+                           f"couldn't create a branch ({out[:200]}). Tell the person and ask how to continue.")
+        note = (f"Moved this work off {branch} onto a new branch, {name} (rule: never work on {branch}). "
+                "Uncommitted changes came along.")
+        self.ui.info(note)
+        return True, "\nnote: " + note
 
     def raw_path(self, rel: str) -> Path:
         return (self.root / Path(rel or ".").expanduser()).resolve()
@@ -902,6 +989,11 @@ class Workspace:
                 self.ui.auto_edit = saved_auto
         if not ok:
             return "The person rejected this change. Ask what they want instead, or try another approach."
+        branch_note = ""
+        if not outside:
+            moved, branch_note = self.ensure_branch()
+            if not moved:
+                return branch_note
         p.parent.mkdir(parents=True, exist_ok=True)
         self.undo.append((p, old))
         p.write_text(new)
@@ -910,7 +1002,7 @@ class Workspace:
             diag = self.ui.check_diagnostics(self.rel(p))
             if diag:
                 note += "\nVS Code diagnostics:\n" + "\n".join(f"  - {d}" for d in diag[:10])
-        return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + note
+        return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + note + branch_note
 
     def replace_in_file(self, path: str, old: str, new: str) -> str:
         p = self.path(path, write=True)
@@ -1191,6 +1283,8 @@ class Agent:
         self.retry = threading.Event()   # re-send the current model request
         self.ws.cancel = self.cancel
         self.busy = False
+        self.quiet = False               # set during mid-run compaction: don't stream the summary as a reply
+        self.owns_cancel = True          # False when an orchestrator shares its Stop event and clears it itself
         self.was_cancelled = False
         self.actions: list[dict] = []    # what the last run actually did (from tool results)
         self.steer: list[dict] = []      # messages typed while a run is going, delivered at the next step
@@ -1467,7 +1561,9 @@ class Agent:
                 m["content"] = replacement
 
     def chat(self) -> dict:
-        """One streamed reply from the model: text shown as it arrives, tool calls collected."""
+        """One streamed reply from the model: text shown as it arrives, tool calls collected.
+        While self.quiet is set the text isn't shown (compaction summaries are bookkeeping, not an answer)."""
+        quiet = self.quiet
         body = json.dumps({"model": self.model, "messages": self.messages, "tools": self.tools(),
                            "stream": True, "options": {"num_ctx": self.context}}).encode()
         url = urllib.parse.urlparse(local_only(ollama.API + "/api/chat"))
@@ -1547,15 +1643,17 @@ class Agent:
             msg = chunk.get("message") or {}
             if msg.get("thinking"):
                 thinking += msg["thinking"]
-                self.ui.think(msg["thinking"])
+                if not quiet:
+                    self.ui.think(msg["thinking"])
                 thought = True
                 prog.chunk("thinking")
             if msg.get("content"):
-                if thought and msg["content"].strip():
+                if thought and msg["content"].strip() and not quiet:
                     self.ui.say("\n")
                     thought = False
                 content += msg["content"]
-                self.ui.say(msg["content"])
+                if not quiet:
+                    self.ui.say(msg["content"])
                 prog.chunk("writing")
             calls += msg.get("tool_calls") or []
         conn.close()
@@ -1648,8 +1746,9 @@ class Agent:
         except (OSError, ValueError, PermissionError, re.error, UnicodeDecodeError) as e:
             return f"error: {e}"
 
-    def compact(self) -> str:
-        """Summarize the conversation into a fresh context window to avoid 32k drift."""
+    def compact(self, quiet: bool = False) -> str:
+        """Summarize the conversation into a fresh context window to avoid 32k drift.
+        quiet (mid-run): keep the summary out of the chat, where it reads like a finished answer."""
         if len(self.messages) <= 2:
             return "nothing to compact"
         self.messages.append({
@@ -1660,10 +1759,12 @@ class Agent:
         })
         saved_plan = self.plan
         self.plan = True
+        self.quiet = quiet
         try:
             reply = self.chat()
         finally:
             self.plan = saved_plan
+            self.quiet = False
         summary = reply.get("content", "").strip()
         self.reset()
         self.last_prompt_tokens = 0
@@ -1782,7 +1883,8 @@ class Agent:
         return msg
 
     def run(self, task: str, images: list[str] | None = None) -> str:
-        self.cancel.clear()
+        if self.owns_cancel:
+            self.cancel.clear()
         self.retry.clear()
         self.was_cancelled = False
         with self.steer_lock:
@@ -1793,7 +1895,8 @@ class Agent:
             self.was_cancelled = True
             return self._after_cancel()
         finally:
-            self.cancel.clear()
+            if self.owns_cancel:
+                self.cancel.clear()
             with self.steer_lock:
                 self.busy = False
                 left, self.steer = self.steer, []
@@ -1805,12 +1908,15 @@ class Agent:
         self.stats["turns"] += 1
         _record_historic(self.model, turns=1)
         self.checkpoints.append((len(self.messages), len(self.ws.undo)))
+        self.ws.task_hint = task
         user_msg: dict = {"role": "user", "content": task}
         if images:
             user_msg["images"] = images
         self.messages.append(user_msg)
         loops = LoopGuard()
         nudges = 0
+        failed_nudged = False
+        reads = ReadBudget()
         last_read_key = None
         self.actions = []
         for _ in range(MAX_TURNS):
@@ -1821,7 +1927,8 @@ class Agent:
                 fn = getattr(self.ui, "progress", None)
                 if fn:
                     fn({"phase": "compacting", "tokens": 0, "tok_s": 0, "silent": 0, "elapsed": 0})
-                self.compact()
+                self.compact(quiet=True)
+                self.ui.info("(compacted the conversation to free up context; still working)")
             self.trim()
             try:
                 reply = self.chat()
@@ -1838,6 +1945,12 @@ class Agent:
                     nudges += 1
                     self.ui.info("(reply was cut off; continuing)" if cut_off else "(continuing: it said what it would do but didn't do it)")
                     self.messages.append({"role": "user", "content": CONTINUE_CUT if cut_off else NUDGE})
+                    continue
+                failed = unfinished_edits(self.actions)
+                if failed and not failed_nudged and not self.plan:
+                    failed_nudged = True
+                    self.ui.info(f"(continuing: the edit to {', '.join(failed)} failed and wasn't redone)")
+                    self.messages.append({"role": "user", "content": UNFINISHED_NUDGE.format(paths=", ".join(failed))})
                     continue
                 self.save_session()
                 return reply["content"]
@@ -1858,14 +1971,19 @@ class Agent:
                     detail = (safe_args.get("command") if name == "run_command" else safe_args.get("path")) or shown
                     fn(name, ssh_batch_mode(str(detail)) if name == "run_command" else str(detail))
                 rkey = (safe_args.get("path"), safe_args.get("start"), safe_args.get("end")) if name == "read_file" else None
+                paging = reads.check(safe_args) if name == "read_file" else ""
                 if rkey is not None and rkey == last_read_key:
                     result = f"Already read {safe_args.get('path')} above with no changes since — do not re-read it; make your edit or reply now."
+                elif paging:
+                    result = paging
                 else:
                     result = self.call(name, safe_args)
                     if rkey is not None:
                         last_read_key = rkey
+                        reads.record(safe_args, result)
                     elif name in ("replace_in_file", "write_file", "append_file", "run_command"):
                         last_read_key = None
+                        reads.edited(safe_args.get("path"))
                 src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name == "read_file" else None
                 result = self.access.mask(result, src)
                 if len(result) > MAX_TOOL_OUTPUT:
@@ -2004,8 +2122,9 @@ class JsonUI(TerminalUI):
         self._agent: "Agent | None" = None
         self._out_lock = threading.Lock()
 
-    def start_reader(self, agent: "Agent", inp=None) -> None:
-        """Read stdin on a thread so Stop, Retry and steer messages reach a run that is busy."""
+    def start_reader(self, agent: "Agent", inp=None, orchestrator=None) -> None:
+        """Read stdin on a thread so Stop, Retry and steer messages reach a run that is busy.
+        With an orchestrator the work runs in its worker, not in `agent`, so Stop and steer must go there."""
         self._agent = agent
         self._q = queue.Queue()
         src = inp or self._in
@@ -2016,6 +2135,16 @@ class JsonUI(TerminalUI):
                    "steer_id": item.get("id")})
 
         agent.steer_spill = spill
+        if orchestrator is not None:
+            orchestrator.cancel = agent.cancel  # one Stop event for the front call, the worker and _wait
+            orchestrator.steer_spill = spill
+
+        def busy() -> bool:
+            return agent.busy or bool(orchestrator is not None and orchestrator.busy)
+
+        def retry_target():
+            w = orchestrator.active_worker if orchestrator is not None else None
+            return w if w is not None else agent
 
         def read() -> None:
             for raw in src:
@@ -2028,19 +2157,23 @@ class JsonUI(TerminalUI):
                     continue
                 kind = msg.get("type")
                 if kind == "cancel":
-                    if agent.busy:
+                    if busy():
                         agent.cancel.set()
                         q.put({"type": "_wake"})
                     else:
                         self.emit({"type": "cancelled", "idle": True})
                 elif kind == "retry":
-                    if agent.busy:
-                        agent.retry.set()
+                    if busy():
+                        retry_target().retry.set()
                 elif kind == "steer":
-                    agent.add_steer({"id": msg.get("id"), "text": str(msg.get("text") or ""),
-                                     "images": msg.get("images") if isinstance(msg.get("images"), list) else None})
+                    item = {"id": msg.get("id"), "text": str(msg.get("text") or ""),
+                            "images": msg.get("images") if isinstance(msg.get("images"), list) else None}
+                    if orchestrator is None or not orchestrator.add_steer(item):
+                        agent.add_steer(item)
                 elif kind == "unsteer":
                     agent.remove_steer(msg.get("id"))
+                    if orchestrator is not None:
+                        orchestrator.remove_steer(msg.get("id"))
                 else:
                     q.put(msg)
             q.put(None)
@@ -2166,7 +2299,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             ui.emit({"type": "restored", "messages": visible})
             if orchestrator is not None:
                 orchestrator.load_history(visible)
-    ui.start_reader(agent, inp)
+    ui.start_reader(agent, inp, orchestrator=orchestrator)
     while True:
         msg = ui.next_message()
         if msg is None:
@@ -2284,7 +2417,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                 if cancelled:
                     ui.emit({"type": "cancelled", "text": out, "actions": actions})
                 else:
-                    ui.emit({"type": "done", "text": out, "actions": actions})
+                    ui.emit({"type": "done", "text": out, "actions": actions,
+                             "unfinished": unfinished_edits(actions)})
             except (OSError, RuntimeError) as e:
                 ui.emit({"type": "error", "text": f"error talking to Ollama: {e}"})
     return 0
