@@ -399,7 +399,7 @@ class MentatViewProvider {
     const model = this._model || "gemma4:12b";
     const pick = await vscode.window.showQuickPick([
       { label: "$(history) History", description: "resume a past chat", action: "history" },
-      { label: "$(eye-closed) Incognito", description: "nothing saved", action: "incognito" },
+      { label: "$(eye-closed) New ghost chat", description: "nothing saved", action: "incognito" },
       { label: "$(sparkle) Model", description: model, action: "switch" },
       { label: "$(person) Profile", description: "coder · ux · stats · sysops", action: "profile" },
       { label: "$(book) Init project rules", description: "generate .mentat/rules.md", action: "init" },
@@ -447,7 +447,7 @@ class MentatViewProvider {
       return;
     }
     if (pick.action === "incognito") {
-      this.setIncognito(!this._incognito);
+      this.setIncognito(true);
       return;
     }
     if (pick.action === "history") {
@@ -1109,16 +1109,16 @@ class MentatViewProvider {
   .welcome-sub { font-size: 11px; opacity: 0.65; margin-top: -6px; }
   .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
   /* Starter cards: tidy 2-column grid, fixed height, icon + label + one-line hint. No size change on hover. */
-  .chips.starters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; width: min(330px, 100%); margin-top: 8px; }
+  .chips.starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: min(330px, 100%); margin-top: 8px; }
   .chip.starter {
-    display: grid; grid-template-columns: 16px 1fr; grid-template-rows: auto auto; column-gap: 7px; align-items: center;
-    height: 46px; padding: 6px 9px; border-radius: 8px; text-align: left; white-space: normal; opacity: 1;
+    display: grid; grid-template-columns: 14px 1fr; column-gap: 7px; align-items: center;
+    height: 30px; padding: 0 10px; border-radius: 8px; text-align: left; white-space: nowrap; opacity: 1;
     background: color-mix(in srgb, var(--m-sand) 5%, var(--vscode-editor-background));
     border: 1px solid color-mix(in srgb, var(--m-sand) 22%, var(--vscode-panel-border));
   }
   .chip.starter:hover { border-color: color-mix(in srgb, var(--m-spice) 60%, transparent); background: color-mix(in srgb, var(--m-spice) 8%, var(--vscode-editor-background)); }
   .chip.starter:focus-visible { outline: 1px solid var(--m-spice); outline-offset: 1px; }
-  .chip.starter svg { grid-row: 1 / 3; width: 15px; height: 15px; opacity: 1; color: var(--m-sand); }
+  .chip.starter svg { width: 14px; height: 14px; opacity: 1; color: var(--m-sand); }
   .chip.starter:hover svg { color: var(--m-spice); }
   .recent { width: min(330px, 100%); margin-top: 6px; display: none; text-align: left; }
   .recent.has { display: block; }
@@ -1134,15 +1134,25 @@ class MentatViewProvider {
   .recent-row .r-del:hover, .recent-row .r-del:focus-visible { opacity: 1; color: var(--m-ember); }
   .recent-row .r-del svg { width: 11px; height: 11px; }
   /* Incognito (ghost) chat: nothing is saved. Same size everywhere, only colour and border style change. */
-  #ghostBtn.on { color: var(--m-spice); background: color-mix(in srgb, var(--m-spice) 16%, transparent); opacity: 1; }
-  .composer-card.ghost { border-style: dashed; border-color: color-mix(in srgb, var(--m-sand) 60%, transparent); }
+  .composer-card.ghost, .composer-card.ghost.plan-mode, .composer-card.ghost.auto-mode {
+    border-style: dashed; border-color: color-mix(in srgb, var(--m-spice) 65%, transparent);
+    background: color-mix(in srgb, var(--m-sand) 9%, var(--vscode-editor-background)); }
+  /* "Ghost chat" pill: always in the layout (visibility only), so turning incognito on moves nothing. */
+  .ghost-pill { visibility: hidden; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 6px;
+    border-radius: 999px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; opacity: 1;
+    color: var(--m-spice); background: color-mix(in srgb, var(--m-spice) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--m-spice) 45%, transparent); }
+  .ghost-pill svg { width: 13px; height: 13px; }
+  .ghost-pill.on { visibility: visible; }
   .welcome.ghost svg.w-sigil { color: var(--m-sand); }
   .welcome.ghost .welcome-title { letter-spacing: 0.1em; text-indent: 0.1em; }
   .recent-row .r-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .recent-row .r-when { font-size: 10.5px; opacity: 0.55; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .recent-row:first-of-type .r-title::before { content: "Continue · "; color: var(--m-spice); }
   .chip.starter .s-label { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .chip.starter .s-hint { font-size: 10.5px; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip.starter.toggle.on { color: var(--m-spice); border-style: dashed; border-color: color-mix(in srgb, var(--m-spice) 65%, transparent);
+    background: color-mix(in srgb, var(--m-spice) 12%, var(--vscode-editor-background)); }
+  .chip.starter.toggle.on svg { color: var(--m-spice); }
   .chip {
     border: 1px solid var(--vscode-panel-border); border-radius: 999px;
     padding: 4px 10px; font-size: 11px; background: var(--vscode-editor-background); opacity: 0.85;
@@ -1678,6 +1688,9 @@ class MentatViewProvider {
         <button id="editModeBtn" class="active" title="Safe default: asks before editing files or running commands">Edit</button>
         <button id="autoModeBtn" title="Auto-applies file edits &amp; safe tests; still asks before shell commands">Auto</button>
       </div>
+      <span class="ghost-pill" id="ghostPill" title="Nothing saved" role="status">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg><span>Ghost chat</span>
+      </span>
       <span class="ctx-usage" id="ctxUsage" title="Context window usage"></span>
     </div>
     <div class="usage-pop" id="usagePop" role="dialog" aria-label="Usage"></div>
@@ -1696,9 +1709,6 @@ class MentatViewProvider {
       <div class="composer-bar">
         <button id="addCtxBtn" class="icon-btn" title="Add context (file or selection)">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
-        </button>
-        <button id="ghostBtn" class="icon-btn" title="Incognito chat" aria-label="Incognito chat" aria-pressed="false">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3.5 14V7.2a4.5 4.5 0 0 1 9 0V14l-1.5-1.2L9.5 14 8 12.8 6.5 14 5 12.8z"/><circle cx="6.3" cy="7.4" r=".9" fill="currentColor" stroke="none"/><circle cx="9.7" cy="7.4" r=".9" fill="currentColor" stroke="none"/></svg>
         </button>
         <button id="serverBtn" class="local-pill" title="Switch local model">
           <span class="m-ico" id="modelIconEl"></span><span class="model-name" id="modelBadge">gemma4:12b</span><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg>
@@ -2357,27 +2367,39 @@ class MentatViewProvider {
     if (!on && workTimer) { clearInterval(workTimer); workTimer = null; }
   }
 
+  // New-chat screen chips: one entry per chip, label 2 words max, hint shows as the tooltip.
+  // kind "prompt" sends the prompt; kind "toggle" flips a mode (on() says if it is on).
+  // when (optional) hides a chip unless it returns true. Add a starter by adding one line here.
+  const ICON = {
+    folder: '<path d="M2 3.5h4.5l1.5 1.5H14v7.5H2z"/>',
+    flask: '<path d="M6 2v4L2.8 12.2A1.2 1.2 0 0 0 3.9 14h8.2a1.2 1.2 0 0 0 1.1-1.8L10 6V2M5 2h6"/>',
+    branch: '<circle cx="4.5" cy="4" r="1.6"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="11.5" cy="8" r="1.6"/><path d="M4.5 5.6v4.8M6 4.3c3 .3 4 1.5 4.3 2.4"/>',
+    doc: '<path d="M3 2.5h7.5L13 5v8.5H3zM5.5 7h5M5.5 9.5h5"/>',
+    search: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 14 14"/>',
+    ghost: '<path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/>',
+  };
   const STARTERS = [
-    { label: "Explain project", hint: "Map the codebase", prompt: "Summarize this project's structure and how the main pieces fit together.",
-      icon: '<path d="M2 3.5h4.5l1.5 1.5H14v7.5H2z"/>' },
-    { label: "Run tests & fix", hint: "Run, diagnose, patch", prompt: "Run the tests and fix any failures.",
-      icon: '<path d="M6 2v4L2.8 12.2A1.2 1.2 0 0 0 3.9 14h8.2a1.2 1.2 0 0 0 1.1-1.8L10 6V2M5 2h6"/>' },
-    { label: "Review changes", hint: "Check the git diff", prompt: "Review my uncommitted changes (git diff) for bugs and risks.",
-      icon: '<circle cx="4.5" cy="4" r="1.6"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="11.5" cy="8" r="1.6"/><path d="M4.5 5.6v4.8M6 4.3c3 .3 4 1.5 4.3 2.4"/>' },
-    { label: "Find issues", hint: "Bugs, smells, quick wins", prompt: "Review the codebase and suggest the top improvements.",
-      icon: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 14 14"/>' },
+    { id: "explain", label: "Explain repo", hint: "Map the codebase", icon: "folder", prompt: "Summarize this project's structure and how the main pieces fit together." },
+    { id: "tests", label: "Fix tests", hint: "Run the tests, diagnose and patch failures", icon: "flask", prompt: "Run the tests and fix any failures." },
+    { id: "review", label: "Review changes", hint: () => repoHints.dirtyCount + " uncommitted file" + (repoHints.dirtyCount === 1 ? "" : "s"), icon: "branch", prompt: "Review my uncommitted changes (git diff) for bugs and risks.", when: () => repoHints.dirtyCount > 0 },
+    { id: "init", label: "Init rules", hint: "Generate .mentat/rules.md", icon: "doc", prompt: "/init", when: () => !(repoHints.dirtyCount > 0) },
+    { id: "issues", label: "Find issues", hint: "Bugs, smells, quick wins", icon: "search", prompt: "Review the codebase and suggest the top improvements." },
+    { id: "ghost", label: "Ghost chat", hint: "This chat saves nothing (no history, no logs)", icon: "ghost", kind: "toggle", on: () => incognito,
+      act: () => vscode.postMessage({ type: "set_incognito", on: !incognito }) },
   ];
   let repoHints = { dirtyCount: 0 };
   function getStarters() {
-    const third = repoHints.dirtyCount > 0
-      ? { label: "Review changes", hint: repoHints.dirtyCount + " uncommitted file" + (repoHints.dirtyCount === 1 ? "" : "s"),
-          prompt: "Review my uncommitted changes (git diff) for bugs and risks.",
-          icon: '<circle cx="4.5" cy="4" r="1.6"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="11.5" cy="8" r="1.6"/><path d="M4.5 5.6v4.8M6 4.3c3 .3 4 1.5 4.3 2.4"/>' }
-      : { label: "Init project rules", hint: "Generate .mentat/rules.md", prompt: "/init",
-          icon: '<path d="M3 2.5h7.5L13 5v8.5H3zM5.5 7h5M5.5 9.5h5"/>' };
-    return [STARTERS[0], STARTERS[1], third, STARTERS[3]];
+    return STARTERS.filter((c) => !c.when || c.when());
   }
-  const GHOST_SVG = '<svg class="w-sigil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3.5 14V7.2a4.5 4.5 0 0 1 9 0V14l-1.5-1.2L9.5 14 8 12.8 6.5 14 5 12.8z"/><circle cx="6.3" cy="7.4" r=".9" fill="currentColor" stroke="none"/><circle cx="9.7" cy="7.4" r=".9" fill="currentColor" stroke="none"/></svg>';
+  function starterHtml(c) {
+    const hint = typeof c.hint === "function" ? c.hint() : (c.hint || "");
+    const on = c.kind === "toggle" && c.on();
+    return '<button class="chip starter' + (c.kind === "toggle" ? " toggle" : "") + (on ? " on" : "") + '" data-starter="' + c.id + '"'
+      + ' title="' + escHtml(hint) + '"' + (c.kind === "toggle" ? ' aria-pressed="' + on + '"' : "") + '>'
+      + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + ICON[c.icon] + '</svg>'
+      + '<span class="s-label">' + escHtml(c.label) + '</span></button>';
+  }
+  const GHOST_SVG = '<svg class="w-sigil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg>';
   let incognito = false;
   function showWelcome() {
     log.innerHTML = '<div class="welcome' + (incognito ? ' ghost' : '') + '">'
@@ -2386,9 +2408,7 @@ class MentatViewProvider {
       + '<div class="welcome-title">' + (incognito ? 'incognito' : 'mentat') + '</div>'
       + '<div class="welcome-sub">' + escHtml(incognito ? "Nothing saved" : pickQuote()) + '</div>'
       + '<div class="chips starters">'
-      + getStarters().map((c) => '<button class="chip starter" title="' + escHtml(c.prompt) + '" data-prompt="' + escHtml(c.prompt) + '">'
-        + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + c.icon + '</svg>'
-        + '<span class="s-label">' + escHtml(c.label) + '</span><span class="s-hint">' + escHtml(c.hint) + '</span></button>').join("")
+      + getStarters().map(starterHtml).join("")
       + '</div>' + (incognito ? '' : '<div class="recent" id="recentChats"></div>') + '</div>';
     syncJumpLatest();
     if (!incognito) vscode.postMessage({ type: "list_sessions" });
@@ -2486,6 +2506,13 @@ class MentatViewProvider {
     if (fl) {
       e.preventDefault();
       vscode.postMessage({ type: "open_file", path: fl.getAttribute("data-path"), line: Number(fl.getAttribute("data-line") || 1) });
+      return;
+    }
+    const st = e.target.closest("[data-starter]");
+    if (st) {
+      const c = STARTERS.find((x) => x.id === st.getAttribute("data-starter"));
+      if (c && c.kind === "toggle") { c.act(); return; }
+      if (c) { input.value = c.prompt; sendTask(); }
       return;
     }
     const chip = e.target.closest(".chip");
@@ -2731,21 +2758,18 @@ class MentatViewProvider {
   const ctxMenu = document.getElementById("ctxMenu");
   const modelMenu = document.getElementById("modelMenu");
   const modelList = document.getElementById("modelList");
-  const ghostBtn = document.getElementById("ghostBtn");
+  const ghostPill = document.getElementById("ghostPill");
   const composerCardEl = document.getElementById("composerCard");
   const BASE_PLACEHOLDER = input.placeholder;
+  // Ghost or not is picked on the new-chat screen (the "Ghost chat" card), before the first message.
   function setIncognito(on) {
     const changed = on !== incognito;
     incognito = on;
-    ghostBtn.classList.toggle("on", on);
-    ghostBtn.setAttribute("aria-pressed", String(on));
-    ghostBtn.title = on ? "Leave incognito" : "Incognito chat";
-    ghostBtn.setAttribute("aria-label", ghostBtn.title);
+    ghostPill.classList.toggle("on", on);
     composerCardEl.classList.toggle("ghost", on);
-    input.placeholder = on ? "Incognito chat" : BASE_PLACEHOLDER;
+    input.placeholder = on ? "Ghost chat" : BASE_PLACEHOLDER;
     if (changed && log.querySelector(".welcome")) showWelcome();
   }
-  ghostBtn.onclick = () => vscode.postMessage({ type: "set_incognito", on: !incognito });
   const addCtxBtn = document.getElementById("addCtxBtn");
   addCtxBtn.onclick = (e) => { e.stopPropagation(); modelMenu.classList.remove("open"); ctxMenu.classList.toggle("open"); };
   document.addEventListener("click", () => { ctxMenu.classList.remove("open"); modelMenu.classList.remove("open"); });
@@ -3433,7 +3457,7 @@ function activate(context) {
     vscode.commands.registerCommand("mentat.update", () => viewProvider._runUpdate()),
     vscode.commands.registerCommand("mentat.serverMenu", () => viewProvider.serverMenu()),
     vscode.commands.registerCommand("mentat.history", () => viewProvider.showHistory()),
-    vscode.commands.registerCommand("mentat.incognito", () => viewProvider.setIncognito(!viewProvider._incognito)),
+    vscode.commands.registerCommand("mentat.incognito", () => viewProvider.setIncognito(true)),
     vscode.commands.registerCommand("mentat.askSelection", () => viewProvider.askSelection()),
     vscode.commands.registerCommand("mentat.allowedCommands", () => viewProvider.openAllowedCommands()),
     vscode.commands.registerCommand("mentat.openSettings", async (focusKey) => {

@@ -2715,10 +2715,20 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
         elif kind == "rollback":
             ui.emit({"type": "info", "text": agent.rollback_turn()})
         elif kind == "clear":
-            agent.reset()
+            # New chat is a normal chat; incognito is picked when a chat starts (New ghost chat).
+            was_ghost = agent.incognito
+            if was_ghost:
+                agent.set_incognito(False)
+                if orchestrator is not None:
+                    orchestrator.transcript_dir = getattr(orchestrator, "saved_transcript_dir", None) \
+                        or worker_log_dir(agent.session_file)
+            else:
+                agent.reset()
             if orchestrator is not None:
                 orchestrator.clear()
             ui.emit({"type": "cleared"})
+            if was_ghost:
+                ui.emit({"type": "incognito", "on": False})
         elif kind in ("open_rules", "reset_rules"):
             path = ensure_user_rules(reset=kind == "reset_rules")
             agent._system()
@@ -2763,7 +2773,12 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             agent.prune_history()
         elif kind == "set_incognito":
             on = bool(msg.get("on"))
-            if agent.set_incognito(on):
+            if on and agent.incognito:
+                agent.reset()  # New ghost chat while in one: a fresh ghost chat
+                if orchestrator is not None:
+                    orchestrator.clear()
+                ui.emit({"type": "cleared"})
+            elif agent.set_incognito(on):
                 if orchestrator is not None:
                     orchestrator.clear()
                     if on:

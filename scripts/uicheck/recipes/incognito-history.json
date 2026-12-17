@@ -1,6 +1,6 @@
 {
   "name": "incognito-history",
-  "about": "Delete a past chat with its x, and an incognito (ghost) chat never shows up in Recent chats.",
+  "about": "Ghost chat is picked on the new-chat screen, saves nothing, and New chat goes back to a normal chat. Delete a past chat with its x.",
   "model": {
     "model": "fake:1b",
     "turns": [
@@ -39,7 +39,16 @@
       "timeout": 15000
     },
     {
-      "click": "#ghostBtn"
+      "wait": "(vscode.postMessage({ type: 'clear' }), true)"
+    },
+    {
+      "wait": "!!document.querySelector('[data-starter=ghost]') && s.recent.length === 1"
+    },
+    {
+      "shot": "new-chat"
+    },
+    {
+      "click": "[data-starter=ghost]"
     },
     {
       "wait": "s.incognito && s.recent.length === 0 && !!document.querySelector('.welcome.ghost')"
@@ -47,6 +56,10 @@
     {
       "assert": "document.getElementById('composerCard').classList.contains('ghost')",
       "msg": "composer marks incognito"
+    },
+    {
+      "assert": "getComputedStyle(document.getElementById('ghostPill')).visibility === 'visible'",
+      "msg": "Ghost chat pill shows"
     },
     {
       "shot": "ghost-welcome"
@@ -62,7 +75,7 @@
       "shot": "ghost-chat"
     },
     {
-      "click": "#ghostBtn"
+      "wait": "(vscode.postMessage({ type: 'clear' }), true)"
     },
     {
       "wait": "!s.incognito && s.recent.length === 1"
@@ -115,5 +128,10 @@
     {
       "wait": "s.recent.length === 0"
     }
+  ],
+  "fixed": [
+    "#composerCard",
+    "#ctxUsage",
+    ".mode-seg"
   ]
 }
