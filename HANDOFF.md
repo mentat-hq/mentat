@@ -19,8 +19,8 @@ line numbers into it. Edit it with small replace_in_file changes, not a full rew
 8. Never put the person's email in external requests. Git identity is repo-local.
 
 ## Current state
-- origin/main is at 0d33364. Local commits since then are NOT pushed (agy's 0.1.118-0.1.133 work,
-  mentat's WIP dd56929, Claude's 0.1.134-0.1.138 work). Ask before pushing.
+- origin/main is at ec87c2e (0.1.133, agy's work is pushed). Local commits after it are NOT pushed
+  (mentat's WIP dd56929, Claude's 0.1.134-0.1.138 work). Ask before pushing.
 - Installed locally: extension 0.1.138 (desktop VS Code + ~/.vscode-server), CLI via
   `uv tool install --force --offline --link-mode=copy ~/development/mentat`.
 - Tests: `uv run --group dev pytest -q` = 191 passed, 1 skipped.
