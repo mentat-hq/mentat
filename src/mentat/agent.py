@@ -2046,6 +2046,7 @@ class Agent:
         prog = Progress(self, self.last_prompt_tokens or sum(len(json.dumps(m)) for m in self.messages) // 3)
         threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
+        finished = False  # Ollama's last chunk says done; a stream that just stops means it went away
         while True:
             if self.cancel.is_set() or self.retry.is_set():
                 abort()
@@ -2063,11 +2064,14 @@ class Agent:
                     raise val
                 raise RuntimeError(str(val))
             if kind == "end":
+                if not finished:
+                    raise ConnectionResetError("Ollama closed the stream before the reply finished")
                 break
             chunk = json.loads(val)
             if chunk.get("error"):
                 raise RuntimeError(chunk["error"])
             if chunk.get("done"):
+                finished = True
                 done_reason = str(chunk.get("done_reason") or "")
                 if chunk.get("prompt_eval_count"):
                     self.last_prompt_tokens = int(chunk["prompt_eval_count"])

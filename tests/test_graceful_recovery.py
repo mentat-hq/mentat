@@ -141,3 +141,39 @@ def test_incognito_writes_no_marker(tmp_path: Path):
     a.incognito = True
     a.mark_inflight("secret task")
     assert not session.with_suffix(".inflight.json").exists()
+
+
+class _FlakyOllama(__import__("http.server").server.BaseHTTPRequestHandler):
+    """First request: a few tokens, then the connection drops (Ollama killed mid-stream). Then normal."""
+    calls = 0
+
+    def do_POST(self):  # noqa: N802
+        self.rfile.read(int(self.headers["Content-Length"]))
+        _FlakyOllama.calls += 1
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.end_headers()
+        self.wfile.write((json.dumps({"message": {"role": "assistant", "content": "Sta"}}) + "\n").encode())
+        if _FlakyOllama.calls == 1:
+            return  # stream just stops: no done chunk
+        self.wfile.write((json.dumps({"message": {"role": "assistant", "content": "rted over."}, "done": True,
+                                      "done_reason": "stop"}) + "\n").encode())
+
+    def log_message(self, *a):
+        pass
+
+
+def test_stream_cut_mid_reply_is_an_outage_not_an_empty_answer(tmp_path: Path, monkeypatch):
+    """Found on odin: killing Ollama mid-stream ended the task with an empty 'done'."""
+    import http.server
+    import threading
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _FlakyOllama)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(agent.ollama, "API", f"http://127.0.0.1:{srv.server_port}")
+    monkeypatch.setattr(agent.ollama, "running", lambda: True)
+    monkeypatch.setattr(agent, "_gpu_util", lambda: None)
+    a = _agent(tmp_path)
+    assert a.run("say something") == "Started over."
+    assert _FlakyOllama.calls == 2
+    assert any("lost the connection to Ollama" in t for t in a.ui.infos)
+    srv.shutdown()
