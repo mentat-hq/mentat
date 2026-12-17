@@ -1332,16 +1332,16 @@ class MentatViewProvider {
   .live-status.peek-open .live-caret { transform: rotate(180deg); }
   .live-status .live-quote.detail { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.72; }
   .live-peek {
-    display: none; position: absolute; left: 10px; right: 10px; bottom: calc(100% + 4px); z-index: 6;
-    height: 150px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; padding: 0 9px 7px; border-radius: 9px;
-    background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
-    border: 1px solid color-mix(in srgb, var(--m-sand) 35%, var(--vscode-panel-border));
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); cursor: default;
+    display: none; position: absolute; left: 12px; right: 12px; bottom: calc(100% + 2px); z-index: 6;
+    height: 104px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; padding: 4px 8px 6px 10px;
+    background: var(--vscode-sideBar-background);
+    border: none; border-left: 2px solid color-mix(in srgb, var(--m-sand) 45%, transparent); border-radius: 0;
+    box-shadow: none; cursor: default;
     font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; line-height: 1.4;
   }
   .live-peek::-webkit-scrollbar { display: none; }
   .live-status.peek-open.has-peek .live-peek { display: block; }
-  .live-peek .pk-head { position: sticky; top: 0; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); padding: 6px 0 4px; font-family: var(--vscode-font-family); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--m-sand); }
+  .live-peek .pk-head { display: none; }
   .live-peek .pk-cmd { white-space: pre-wrap; word-break: break-all; color: var(--vscode-foreground); margin-bottom: 4px; }
   .live-peek .pk-out { white-space: pre-wrap; overflow-wrap: anywhere; opacity: 0.75; }
   .live-peek .pk-think { font-family: var(--vscode-font-family); font-size: 11.5px; font-style: italic; white-space: pre-wrap; overflow-wrap: anywhere; opacity: 0.75; }
@@ -1597,7 +1597,7 @@ class MentatViewProvider {
   let lastEventAt = Date.now();
   let runStart = 0, lastProgress = null, lastProgressAt = 0, curPhase = "", stopping = false;
   let thinkTail = "", toolCmd = "", toolName = "", toolOut = [];
-  let peekOpen = Boolean((vscode.getState() || {}).peekOpen);
+  let peekOpen = false;
   liveStatus.classList.toggle("peek-open", peekOpen);
   liveStatus.onclick = (e) => {
     if (livePeek.contains(e.target)) return;
