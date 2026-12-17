@@ -529,7 +529,12 @@ def cmd_agent(args: argparse.Namespace) -> int:
         a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
                         read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
                         attribution=getattr(args, "attribution", True))
-        return agent.json_repl(a)
+        orch = None
+        if getattr(args, "orchestrator", False):
+            from .orchestrator import Orchestrator
+            orch = Orchestrator(root=root, model=model, ui=ui, plan_only=plan, profile=profile,
+                                attribution=getattr(args, "attribution", True))
+        return agent.json_repl(a, orchestrator=orch)
     ui = agent.TerminalUI(allow=allow, auto_edit=args.auto_edit)
     if getattr(args, "orchestrator", False):
         from .orchestrator import Orchestrator

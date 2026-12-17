@@ -87,10 +87,17 @@ class Orchestrator:
         self._chat_fn = chat_fn or agent_mod.chat
         self.active_worker: agent_mod.Agent | None = None
         self.worker_runs: int = 0
+        self.was_cancelled: bool = False
+        self.actions: list[dict] = []
         smap = agent_mod.repo_map(self.root)
         self.messages: list[dict] = [
             {"role": "system", "content": ORCHESTRATOR_SYSTEM.format(root=self.root, repo_map=smap)},
         ]
+
+    def clear(self) -> None:
+        self.messages = self.messages[:1]
+        self.was_cancelled = False
+        self.actions = []
 
     def _spawn_worker(self) -> agent_mod.Agent:
         return self._worker_factory(
@@ -123,6 +130,8 @@ class Orchestrator:
         calls = assistant_msg.get("tool_calls") or []
         content = str(assistant_msg.get("content", "")).strip()
 
+        self.was_cancelled = False
+        self.actions = []
         if not calls:
             self.messages.append({"role": "assistant", "content": content})
             return content
@@ -146,6 +155,8 @@ class Orchestrator:
         self.worker_runs += 1
         try:
             summary = worker.run(brief, images=images)
+            self.was_cancelled = bool(getattr(worker, "was_cancelled", False))
+            self.actions = list(getattr(worker, "actions", []))
         finally:
             self.active_worker = None
             del worker  # disposable context
