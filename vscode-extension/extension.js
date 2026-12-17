@@ -78,8 +78,9 @@ function resolveMentatCommand(configured) {
   return configured || "mentat";
 }
 
-/* mentat.allowCommands is a string setting ("one per line"); older configs may hold an array.
-   Commas also split, since the CLI's --allow-add takes a comma list. */
+/* mentat.allowCommands is a string array (0.1.173+). Older configs hold one string, one command per
+   line or comma-separated; migrateAllowCommands rewrites those. Commas split too because the CLI's
+   --allow-add takes a comma list. */
 function parseAllowCommands(raw) {
   const parts = Array.isArray(raw) ? raw : String(raw || "").split(/[\n,]/);
   const out = [];
@@ -177,7 +178,7 @@ class MentatViewProvider {
     const model = (this._model || cfg.get("model", "") || "").trim();
     const autoEdit = Boolean(cfg.get("autoEdit", false));
     const useOrchestrator = Boolean(cfg.get("orchestrator", true));
-    const extraAllow = parseAllowCommands(cfg.get("allowCommands", ""));
+    const extraAllow = parseAllowCommands(cfg.get("allowCommands", []));
     this._allowRestartPending = false;
     const root = this._workspaceRoot();
 
@@ -856,16 +857,16 @@ class MentatViewProvider {
   }
 
   _postAllowList() {
-    const items = parseAllowCommands(vscode.workspace.getConfiguration("mentat").get("allowCommands", ""));
+    const items = parseAllowCommands(vscode.workspace.getConfiguration("mentat").get("allowCommands", []));
     this._post({ type: "allow_list", items, pending: Boolean(this._allowRestartPending) });
   }
 
   async _saveAllowList(list) {
     const items = parseAllowCommands(list);
     const cfg = vscode.workspace.getConfiguration("mentat");
-    const before = parseAllowCommands(cfg.get("allowCommands", "")).join("\n");
+    const before = parseAllowCommands(cfg.get("allowCommands", [])).join("\n");
     try {
-      await cfg.update("allowCommands", items.join("\n"), vscode.ConfigurationTarget.Global);
+      await cfg.update("allowCommands", items, vscode.ConfigurationTarget.Global);
     } catch (err) {
       vscode.window.showErrorMessage(`Could not save allowed commands: ${err.message}`);
     }
@@ -3219,8 +3220,28 @@ function migrateRailStyle() {
   }
 }
 
+// mentat.allowCommands used to be a single string (one per line / comma list); it is now a list so
+// VS Code's Settings page shows one row per command with Add Item and remove, like the panel's chips.
+function migrateAllowCommands() {
+  const cfg = vscode.workspace.getConfiguration("mentat");
+  if (typeof cfg.inspect !== "function") return;
+  const info = cfg.inspect("allowCommands") || {};
+  const targets = [
+    ["globalValue", vscode.ConfigurationTarget.Global],
+    ["workspaceValue", vscode.ConfigurationTarget.Workspace],
+  ];
+  for (const [key, target] of targets) {
+    const old = info[key];
+    if (typeof old === "string") {
+      const list = parseAllowCommands(old);
+      Promise.resolve(cfg.update("allowCommands", list.length ? list : undefined, target)).catch(() => {});
+    }
+  }
+}
+
 function activate(context) {
   migrateRailStyle();
+  migrateAllowCommands();
   const diffProvider = new DiffContentProvider();
   const viewProvider = new MentatViewProvider(context, diffProvider);
   context.subscriptions.push(

@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat",
   "description": "Private AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.173",
+  "version": "0.1.174",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
@@ -144,10 +144,12 @@
           "description": "Use single-model orchestrator + disposable worker mode (fast direct chat/routing + fresh worker context per task)."
         },
         "mentat.allowCommands": {
-          "type": "string",
-          "default": "",
-          "editPresentation": "multilineText",
-          "description": "Additional shell command prefixes allowed to run without prompting (one per line, e.g. 'docker compose ps', 'make test'). Easier to manage from the mentat menu: Allowed commands."
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Shell command prefixes allowed to run without prompting, on top of the built-in safe list (e.g. `docker compose ps`, `make test`). Same list as **mentat menu > Allowed commands...** in the chat panel."
         },
         "mentat.railStyle": {
           "type": "string",

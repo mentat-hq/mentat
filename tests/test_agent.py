@@ -382,6 +382,55 @@ def test_extension_js_badge_behavior():
     assert res.returncode == 0, res.stderr
 
 
+def test_extension_allow_commands_list_and_migration():
+    """mentat.allowCommands is a list; an old single-string value is migrated, and the panel's
+    chip popover reads and writes that same list."""
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    ext_path = Path(__file__).resolve().parents[1] / "vscode-extension" / "extension.js"
+    script = f"""
+    const assert = require("assert");
+    const Module = require("module");
+    const origLoad = Module._load;
+    const store = {{ allowCommands: "docker compose ps\\nmake test, make test" }};
+    const updates = [];
+    let provider = null;
+    const cfg = {{
+      get: (k, d) => (k in store ? store[k] : d),
+      inspect: (k) => ({{ globalValue: store[k] }}),
+      update: async (k, v, target) => {{ updates.push([k, v, target]); store[k] = v; }},
+    }};
+    Module._load = function (req) {{
+      if (req === "vscode") return {{
+        ConfigurationTarget: {{ Global: 1, Workspace: 2 }},
+        EventEmitter: class {{ constructor() {{ this.event = () => {{}}; }} fire() {{}} }},
+        Uri: {{ file: (p) => ({{ toString: () => "file://" + p, fsPath: p }}), parse: (s) => ({{ toString: () => s }}) }},
+        workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => cfg, registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}) }},
+        window: {{ registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }}, tabGroups: {{ all: [] }} }},
+        commands: {{ registerCommand: () => ({{ dispose() {{}} }}), executeCommand: async () => {{}} }},
+      }};
+      return origLoad.apply(this, arguments);
+    }};
+    require({json.dumps(str(ext_path))}).activate({{ subscriptions: [] }});
+    (async () => {{
+      await new Promise((r) => setTimeout(r, 10));
+      assert.deepStrictEqual(updates[0], ["allowCommands", ["docker compose ps", "make test"], 1]);
+      const posted = [];
+      provider._view = {{ webview: {{ postMessage: (m) => posted.push(m) }} }};
+      provider._proc = {{ killed: false }};
+      await provider._saveAllowList(["uv  run pytest", "", "make test", "make test"]);
+      assert.deepStrictEqual(store.allowCommands, ["uv run pytest", "make test"]);
+      const last = posted[posted.length - 1];
+      assert.deepStrictEqual(last, {{ type: "allow_list", items: ["uv run pytest", "make test"], pending: true }});
+    }})().catch((e) => {{ console.error(e); process.exit(1); }});
+    """
+    res = subprocess.run([node, "-e", script], capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr
+
+
 def test_cli_update_ext_only_dry_run(monkeypatch, capsys):
     monkeypatch.setattr(cli.vscode, "find_code", lambda *a: "/usr/bin/code")
     assert cli.main(["update", "--ext-only", "--dry-run"]) == 0
