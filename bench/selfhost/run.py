@@ -98,10 +98,11 @@ def changed_files(clone: Path, rev: str) -> list[str]:
 
 # ---------------------------------------------------------------- agents
 
-def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Path, orchestrator: bool) -> dict:
+def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Path, orchestrator: bool,
+               hang: int = 300, harness: Path = REPO) -> dict:
     cmd = [sys.executable, "-m", "mentat", "agent", "--json", "--dir", str(clone), "--model", model,
            "--auto-edit", "--incognito"] + (["--orchestrator"] if orchestrator else [])
-    env = {**os.environ, "PYTHONPATH": str(REPO / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1"}
+    env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1"}
     p = subprocess.Popen(cmd, cwd=clone, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, env=env, bufsize=1)
     q: queue.Queue = queue.Queue()
@@ -126,8 +127,11 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
     with events_path.open("w") as ev:
         while True:
             now = time.time()
-            if now - t0 > limit:
-                m["end"] = "timeout"
+            if now - t0 > limit or (sent_task and now - last > hang):
+                m["end"] = "timeout" if now - t0 > limit else "hang"
+                if now - last > STALL_S:
+                    m["stalls"] += 1
+                m["max_gap_s"] = max(m["max_gap_s"], round(now - last, 1))
                 send({"type": "cancel"})
                 break
             try:
@@ -140,17 +144,19 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
             if line is None:
                 break
             now = time.time()
-            gap = now - last
-            last = now
-            if sent_task:
-                m["max_gap_s"] = max(m["max_gap_s"], round(gap, 1))
-                if gap > STALL_S:
-                    m["stalls"] += 1
             try:
                 e = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            if e.get("type") != "heartbeat":  # keep-alives aren't progress
+                gap = now - last
+                last = now
+                if sent_task:
+                    m["max_gap_s"] = max(m["max_gap_s"], round(gap, 1))
+                    if gap > STALL_S:
+                        m["stalls"] += 1
             ev.write(json.dumps({"t": round(now - t0, 2), **e}) + "\n")
+            ev.flush()
             k = e.get("type")
             if k == "ready" and not sent_task:
                 send({"type": "task", "text": task["prompt"] + SUFFIX})
@@ -228,6 +234,7 @@ def run_claude(task: dict, clone: Path, model: str | None, limit: int, events_pa
             m["stalls"] += 1 if now - last > STALL_S else 0
             last = now
             ev.write(line)
+            ev.flush()
             try:
                 e = json.loads(line)
             except json.JSONDecodeError:
@@ -254,8 +261,8 @@ def run_claude(task: dict, clone: Path, model: str | None, limit: int, events_pa
 def category(r: dict) -> str:
     if r["pass"]:
         return "pass"
-    if r["end"] == "timeout":
-        return "timeout"
+    if r["end"] in ("timeout", "hang"):
+        return "hang" if r["end"] == "hang" else ("stall" if r["stalls"] else "timeout")
     if r["end"] in ("crash", "error"):
         return "crash"
     if not r["changed"]:
@@ -275,7 +282,8 @@ def table(results: list[dict]) -> str:
     for r in results:
         steer = "-" if r.get("steer_answered") is None else ("yes" if r["steer_answered"] else
                                                              ("no" if r.get("steer_sent") else "not sent"))
-        rows.append(f"| {r['id']} | {r['kind']} | {'PASS' if r['pass'] else 'fail'} | {r['category']} | {r['wall_s']} | "
+        res = "PASS" if r["pass"] else ("fixed, no finish" if r.get("task_ok") and r.get("regression_ok") else "fail")
+        rows.append(f"| {r['id']} | {r['kind']} | {res} | {r['category']} | {r['wall_s']} | "
                     f"{r['tool_calls']} | {r['invalid_tool_calls']} | {r['stalls']} | {r['asks']} | {steer} |")
     n = len(results)
     ok = sum(r["pass"] for r in results)
@@ -315,6 +323,8 @@ def main() -> int:
     ap.add_argument("--only", help="comma-separated task ids")
     ap.add_argument("--repo", default=str(REPO), help="git repo to clone tasks from (needs the BASE commit)")
     ap.add_argument("--limit", type=int, default=900, help="seconds per task (default 900)")
+    ap.add_argument("--harness", default=str(REPO), help="mentat checkout whose src/ runs as the agent (default: this repo)")
+    ap.add_argument("--hang", type=int, default=300, help="mentat: end a task after this many silent seconds")
     ap.add_argument("--no-orchestrator", action="store_true", help="mentat: single agent instead of orchestrator")
     ap.add_argument("--out", help="results folder (default bench/selfhost/results/<agent>-<time>)")
     ap.add_argument("--keep", action="store_true", help="keep the task clones")
@@ -331,7 +341,7 @@ def main() -> int:
     out = Path(a.out or HERE / "results" / f"{a.agent}-{(model or 'default').replace(':', '_')}-{time.strftime('%Y%m%d-%H%M')}")
     out.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="mentat-bench-"))
-    head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True, text=True).stdout.strip()
+    head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=a.harness, capture_output=True, text=True).stdout.strip()
     meta = {"agent": a.agent, "model": model, "harness": head, "base": BASE, "orchestrator": not a.no_orchestrator,
             "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
     for t in tasks:
@@ -340,14 +350,16 @@ def main() -> int:
         print(f"[{time.strftime('%H:%M:%S')}] {t['id']} ...", flush=True)
         clone, rev = prepare(t, Path(a.repo), work)
         if a.agent == "mentat":
-            m = run_mentat(t, clone, model, a.limit, tdir / "events.jsonl", not a.no_orchestrator)
+            m = run_mentat(t, clone, model, a.limit, tdir / "events.jsonl", not a.no_orchestrator, a.hang,
+                           Path(a.harness))
         else:
             m = run_claude(t, clone, model, a.limit, tdir / "events.jsonl")
         changed = [f for f in changed_files(clone, rev) if not f.startswith(".mentat/")]
         subprocess.run(["git", "diff", rev], cwd=clone, stdout=(tdir / "diff.patch").open("w"))
         ok, reg, log = check(t, clone, rev)
         (tdir / "check.log").write_text(log)
-        r = {"id": t["id"], "kind": t["kind"], **m, "task_ok": ok, "regression_ok": reg, "pass": ok and reg,
+        r = {"id": t["id"], "kind": t["kind"], **m, "task_ok": ok, "regression_ok": reg,
+             "pass": ok and reg and m["end"] == "done",
              "changed": changed, "overreach": [f for f in changed if f not in t.get("scope", [])]}
         r["category"] = category(r)
         meta["results"].append(r)
