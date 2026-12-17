@@ -10,6 +10,11 @@ Claude, Antigravity and mentat itself (gemma4:12b) all work on this repo. Read H
 - **Verify before claiming:** only say something works, ran or was fixed if a command output shows it. Say what you didn't check.
 - **Small writes:** edit with replace_in_file; write big files in parts (write_file, then append_file). Never copy read_file line numbers into files.
 - **Commits:** small, one change each, clear message ending with a `Co-Authored-By:` line naming the agent and model, e.g. `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, `Co-Authored-By: Antigravity (<model>) <agy@local>`, `Co-Authored-By: mentat (gemma4:12b) <mentat@local>` (mentat adds its own automatically). PR descriptions end with a matching line, e.g. `Generated with mentat · gemma4:12b · offline`. Update HANDOFF.md when state changes.
+- **Continuous handoff** (any agent may stop mid-task when its usage runs out):
+  - Push your branch after each meaningful step. Unfinished work goes in a draft PR.
+  - Keep progress notes in the PR description or issue: Done / Next / Tried and failed.
+  - Leave main clean. The queue lives in GitHub issues, labelled by owner (claude, agy, mentat); pick up
+    an issue by assigning its label to yourself and linking your branch.
 - **Branches:** never work on main (it is PR-only). One branch per task, created from the latest `origin/main`. No git worktrees unless the person asks. Warnings are never ignored: fix them or report them.
 - **Never push** to GitHub without the person's OK (the Update button reinstalls from GitHub and drops unpushed work).
 - **Local-only invariant:** `mentat agent` and the Mentat VS Code extension must never make outbound network calls—only `127.0.0.1` / `localhost` / `::1` (Ollama).
