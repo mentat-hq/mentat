@@ -531,6 +531,24 @@ def cmd_agent(args: argparse.Namespace) -> int:
                         attribution=getattr(args, "attribution", True))
         return agent.json_repl(a)
     ui = agent.TerminalUI(allow=allow, auto_edit=args.auto_edit)
+    if getattr(args, "orchestrator", False):
+        from .orchestrator import Orchestrator
+        orch = Orchestrator(root=root, model=model, ui=ui, plan_only=plan, profile=profile,
+                            attribution=getattr(args, "attribution", True))
+        if args.task:
+            print(orch.run(args.task))
+            if args.once or not sys.stdin.isatty():
+                return 0
+        while True:
+            try:
+                line = input("\nmentat (orchestrator)> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                return 0
+            if not line:
+                continue
+            if line in ("/quit", "/exit"):
+                return 0
+            print(orch.run(line))
     a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
                     read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
                         attribution=getattr(args, "attribution", True))
@@ -649,6 +667,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="don't add the mentat Co-Authored-By trailer to commits or the PR footer")
     ag.add_argument("--once", action="store_true", help="exit after finishing the first task")
     ag.add_argument("--resume", action="store_true", help="resume the last saved conversation for this folder")
+    ag.add_argument("--orchestrator", action="store_true",
+                    help="run in orchestrator + disposable worker mode (same model, two contexts)")
     ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for the VS Code panel)")
     ag.set_defaults(func=cmd_agent)
 
