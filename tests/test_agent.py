@@ -325,7 +325,8 @@ def test_extension_js_badge_behavior():
     Module._load = function (req) {{
       if (req === "vscode") return {{
         EventEmitter: class {{ constructor() {{ this.event = () => {{}}; }} fire() {{}} }},
-        Uri: {{ file: (p) => ({{ toString: () => "file://" + p, fsPath: p }}), parse: (s) => ({{ toString: () => s }}) }},
+        Uri: {{ file: (p) => ({{ toString: () => "file://" + p, fsPath: p }}), parse: (s) => ({{ toString: () => s }}),
+               joinPath: (b, ...p) => ({{ toString: () => [b.toString(), ...p].join("/"), fsPath: [b.fsPath, ...p].join("/") }}) }},
         workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => ({{ get: (_, d) => d }}), registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}), onDidChangeConfiguration: () => ({{ dispose() {{}} }}) }},
         window: {{
           activeTextEditor: {{
@@ -339,20 +340,23 @@ def test_extension_js_badge_behavior():
       }};
       return origLoad.apply(this, arguments);
     }};
-    require({json.dumps(str(ext_path))}).activate({{ subscriptions: [] }});
+    require({json.dumps(str(ext_path))}).activate({{ subscriptions: [], extensionUri: {{ toString: () => "file:///ext", fsPath: "/ext" }} }});
     let visCb = null;
-    const view = {{ visible: false, badge: undefined, webview: {{ options: {{}}, html: "", onDidReceiveMessage: () => {{}}, postMessage: (m) => {{ posted.push(m); }} }}, onDidChangeVisibility: (cb) => {{ visCb = cb; }}, onDidDispose: () => {{}} }};
+    const view = {{ visible: false, badge: undefined, webview: {{ options: {{}}, html: "", cspSource: "vscode-resource:", asWebviewUri: (u) => u, onDidReceiveMessage: () => {{}}, postMessage: (m) => {{ posted.push(m); }} }}, onDidChangeVisibility: (cb) => {{ visCb = cb; }}, onDidDispose: () => {{}} }};
     provider._ensureProcess = () => {{}};
     provider._send = () => {{}};
     provider.resolveWebviewView(view);
-    assert(view.webview.html.includes("renderMarkdown"));
-    assert(view.webview.html.includes("renderDiffHtml"));
+    const panelJs = require("fs").readFileSync({json.dumps(str(ext_path.parent / "media" / "panel.js"))}, "utf8");
+    assert(view.webview.html.includes('src="file:///ext/media/panel.js"'), view.webview.html.slice(0, 600));
+    assert(view.webview.html.includes('href="file:///ext/media/panel.css"'));
+    assert(view.webview.options.localResourceRoots[0].toString() === "file:///ext/media");
+    assert(panelJs.includes("renderMarkdown"));
+    assert(panelJs.includes("renderDiffHtml"));
     assert(view.webview.html.includes("addFileBtn"));
     assert(view.webview.html.includes("addSelBtn"));
     assert(view.webview.html.includes("serverBtn"));
-    const m = view.webview.html.match(/<script[^>]*>([\\s\\S]*?)<\\/script>/);
-    assert(m && m[1], "inline webview script present");
-    new Function(m[1]);  // syntax-check inner webview JS
+    const m = [null, panelJs];
+    new Function(m[1]);  // syntax-check the webview JS
     const mdFn = new Function("escHtml", "COPY_SVG", m[1].match(/function renderMarkdown[\\s\\S]*?\\n  \\}}/)[0] + "; return renderMarkdown;")((s) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"), "<svg/>");
     const out = mdFn("## Title\\n\\n| A | B |\\n|---|---|\\n| 1 | 2 |\\n\\n**bold** and *em* and `a * b`\\n```py\\nx = 1\\n```");
     assert(out.includes("<h2>Title</h2>"), out);
@@ -408,7 +412,8 @@ def test_extension_allow_commands_list_and_migration():
       if (req === "vscode") return {{
         ConfigurationTarget: {{ Global: 1, Workspace: 2 }},
         EventEmitter: class {{ constructor() {{ this.event = () => {{}}; }} fire() {{}} }},
-        Uri: {{ file: (p) => ({{ toString: () => "file://" + p, fsPath: p }}), parse: (s) => ({{ toString: () => s }}) }},
+        Uri: {{ file: (p) => ({{ toString: () => "file://" + p, fsPath: p }}), parse: (s) => ({{ toString: () => s }}),
+               joinPath: (b, ...p) => ({{ toString: () => [b.toString(), ...p].join("/"), fsPath: [b.fsPath, ...p].join("/") }}) }},
         workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => cfg, registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}), onDidChangeConfiguration: () => ({{ dispose() {{}} }}) }},
         window: {{ registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }}, tabGroups: {{ all: [] }} }},
         commands: {{ registerCommand: () => ({{ dispose() {{}} }}), executeCommand: async () => {{}} }},
@@ -899,7 +904,8 @@ def test_vsix_in_sync():
     vsix = root / "src" / "mentat" / "ext" / "mentat-agent.vsix"
     assert vsix.exists(), "missing bundled vsix; run python3 scripts/build_vsix.py"
     with zipfile.ZipFile(vsix) as zf:
-        for name in ("extension.js", "package.json"):
+        for name in ("extension.js", "webview.js", "package.json", "media/panel.html", "media/panel.css",
+                     "media/panel.js"):
             expected = (root / "vscode-extension" / name).read_bytes()
             actual = zf.read(f"extension/{name}")
             assert actual == expected, (
