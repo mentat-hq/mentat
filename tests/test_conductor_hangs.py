@@ -1,0 +1,152 @@
+"""The conductor handles a stuck worker by itself: retry the step, then restart with a note, then stop."""
+import io
+import os
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from mentat import agent, orchestrator
+from mentat.orchestrator import Orchestrator
+
+
+def _dispatch(model, messages, tools):
+    return {"message": {"role": "assistant", "content": "",
+                        "tool_calls": [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]}}
+
+
+def _until(pred, secs=5.0):
+    end = time.monotonic() + secs
+    while time.monotonic() < end:
+        if pred():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+class _UI(agent.TerminalUI):
+    def __init__(self):
+        super().__init__(allow=[], auto_edit=True, color=False)
+
+    def approve_command(self, command):
+        return True
+
+    def info(self, text):
+        pass
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+def test_retry_interrupts_a_running_command(tmp_path: Path):
+    ws = agent.Workspace(tmp_path.resolve(), _UI())
+    ws.retry = threading.Event()
+    threading.Timer(0.5, ws.retry.set).start()
+    t0 = time.monotonic()
+    res = ws.run_command("sleep 30")
+    assert res.startswith("INTERRUPTED after"), res
+    assert time.monotonic() - t0 < 5
+    assert not ws.retry.is_set()
+
+
+def _orch(tmp_path, monkeypatch, behaviours, chat_fn=_dispatch):
+    """behaviours[i] decides what worker i does: 'stuck' ignores retry and waits for Stop, 'ok' finishes."""
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 0.3)
+    out = io.StringIO()
+    ui = agent.JsonUI(out=out)
+    spawned = []
+
+    def factory(root, model, **kw):
+        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        kind = behaviours[min(len(spawned), len(behaviours) - 1)]
+        spawned.append((w, kind))
+
+        def run(task, images=None):
+            w.brief = task
+            if kind == "ok":
+                return "done fine"
+            while not w.cancel.is_set():  # stuck: no events at all, retry does nothing
+                time.sleep(0.02)
+            w.was_cancelled = True
+            return "(Stopped by the person before finishing.)"
+
+        w.run = run  # type: ignore[method-assign]
+        return w
+
+    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory, chat_fn=chat_fn)
+    done: dict = {}
+    orch.submit("fix the dots", on_done=lambda s, c, a: done.update(summary=s, cancelled=c))
+    return orch, out, spawned, done
+
+
+def test_conductor_retries_then_restarts_a_stuck_worker(tmp_path: Path, monkeypatch):
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck", "ok"])
+    assert _until(lambda: "summary" in done, 10), out.getvalue()
+    assert done == {"summary": "done fine", "cancelled": False}
+    assert len(spawned) == 2
+    first, second = spawned[0][0], spawned[1][0]
+    assert "stopped and restarted because: no progress" in second.brief and "fix the dots" in second.brief
+    log = out.getvalue()
+    assert "conductor: no progress" in log and "retrying the stuck step" in log
+    assert "conductor: restarting the worker" in log
+    assert "might be hung" not in log
+
+
+def test_conductor_gives_up_after_max_restarts(tmp_path: Path, monkeypatch):
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck"])
+    assert _until(lambda: "summary" in done, 15), out.getvalue()
+    assert len(spawned) == 1 + orchestrator.MAX_RESTARTS
+    assert done["cancelled"] and "Stopped by mentat's conductor" in done["summary"]
+    assert not orch.busy
+
+
+def test_waiting_on_the_person_is_not_a_stall(tmp_path: Path, monkeypatch):
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck"])
+    assert _until(lambda: orch.active_worker is not None)
+    orch.ui.waiting = {"kind": "approval", "what": "approve the command: ls", "since": time.time()}
+    time.sleep(1.2)
+    assert len(spawned) == 1 and "conductor" not in out.getvalue()
+    orch.ui.waiting = None
+    orch.stop_worker("test over")
+    assert _until(lambda: "summary" in done)
+
+
+def test_typed_retry_goes_straight_to_the_worker(tmp_path: Path, monkeypatch):
+    calls = []
+
+    def chat(model, messages, tools):
+        calls.append(1)
+        return _dispatch(model, messages, tools)
+
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck"], chat_fn=chat)
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 999)
+    assert _until(lambda: orch.active_worker is not None)
+    n = len(calls)
+    reply, running = orch.submit("do last step again")
+    assert running and reply.startswith("Retrying the worker's current step")
+    assert len(calls) == n  # no model call needed
+    assert orch.active_worker.retry.is_set()
+    orch.stop_worker()
+    assert _until(lambda: "summary" in done)
+
+
+def test_front_model_can_restart_and_stop(tmp_path: Path, monkeypatch):
+    plan = iter(["dispatch", "restart_worker", "stop_worker"])
+
+    def chat(model, messages, tools):
+        step = next(plan)
+        if step == "dispatch":
+            return _dispatch(model, messages, tools)
+        args = {"note": "you looped on rail.css"} if step == "restart_worker" else {}
+        return {"message": {"role": "assistant", "content": "",
+                            "tool_calls": [{"function": {"name": step, "arguments": args}}]}}
+
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck"], chat_fn=chat)
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 999)
+    assert _until(lambda: orch.active_worker is not None)
+    reply, _ = orch.submit("you are going in circles, start over")
+    assert reply.startswith("Restarting the worker")
+    assert _until(lambda: len(spawned) == 2 and orch.active_worker is spawned[1][0])
+    assert "you looped on rail.css" in spawned[1][0].brief
+    reply, _ = orch.submit("ok just stop")
+    assert reply.startswith("Stopping the worker")
+    assert _until(lambda: "summary" in done) and done["cancelled"]

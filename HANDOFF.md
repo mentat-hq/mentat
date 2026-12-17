@@ -55,6 +55,14 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
 ## Current state
+- Dec 17 (0.1.197, conductor handles hangs): `Orchestrator._watchdog` runs beside each worker. When the
+  UI sees no activity (`JsonUI.last_activity`, `_is_activity`) for `STALL_SECONDS` (180) and nobody is
+  waiting on the person, it retries the stuck step (`worker.retry`, which now also kills a running
+  command and skips a stuck review), then on the next stall restarts with a fresh worker and a failure
+  note (`MAX_RESTARTS` 2), then stops and says why. The person only sees "(conductor: ...)" lines; the
+  panel's "might be hung" bar is off in orchestrator mode except when the backend goes silent for 90 s.
+  The front model has `retry_step`/`restart_worker`/`stop_worker`; typed "retry"/"do last step again"
+  goes straight to `retry_step`. Tests: tests/test_conductor_hangs.py.
 - Dec 17 (0.1.196, hang fix): in orchestrator mode the worker's `_wait` and json_repl's main loop both
   read one queue, so an approval click could be dropped (worker waited for hours on "Running command") and
   questions typed mid-run were held. Now the stdin reader files card replies (`REPLY_TYPES`) by id in
