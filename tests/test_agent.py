@@ -1153,3 +1153,12 @@ def test_postmortem_harness_checks(tmp_path):
     assert agent._is_whitespace_only_diff(tmp_path) is True
     (tmp_path / "cfg.yml").write_text("session:\n  domain: odin.local\n")
     assert agent._is_whitespace_only_diff(tmp_path) is False
+
+
+def test_agents_md_fits_what_mentat_reads():
+    """#139: project_context only passes the first 3000 characters of AGENTS.md to the model; anything after
+    that was invisible to mentat (it was 3600 on Dec 17)."""
+    root = Path(__file__).resolve().parent.parent
+    text = (root / "AGENTS.md").read_text()
+    assert len(text) <= 3000, f"AGENTS.md is {len(text)} characters; mentat only reads 3000"
+    assert ".local/share/mentat/sessions" in text  # where its own logs live

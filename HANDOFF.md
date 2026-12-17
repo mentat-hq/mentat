@@ -57,7 +57,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 ## Where things stand (Dec 17, 22:45 UTC)
 - main = 0.1.200. Merged today: #116 hang fix, #118 auto-merge flow, #119 conductor self-recovery,
   #120 graceful recovery, #117/#124 self-hosting benchmark, #125 worker step list, and from mentat
-  itself #126/#127 (dots rail amber, round, no shift) and #133 (docs/evolution/autonomous_roadmap.md).
+  itself #126/#127 (dots rail amber, round, no shift) and #133 (a roadmap doc, since removed as too generic to help).
 - Benchmark baseline: mentat 11/15 vs Claude 15/15 (docs/self-hosting-benchmark.md). Fails are issues
   #121 (a message typed mid-run ends the run; top priority), #122 (checks-bash flails), #123 (review ~190 s).
 - Review of mentat's own Dec 17 session found new issues #134-#139: #134 the panel.css `.turn-dot` rule
