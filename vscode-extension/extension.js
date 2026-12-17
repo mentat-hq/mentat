@@ -667,6 +667,10 @@ class MentatViewProvider {
       });
     } else if (msg.type === "open_file") {
       this._openFile(msg.path, msg.line);
+    } else if (msg.type === "run_in_terminal" && msg.command) {
+      const term = vscode.window.terminals.find((t) => t.name === "mentat") || vscode.window.createTerminal("mentat");
+      term.show();
+      term.sendText(String(msg.command));
     } else if (msg.type === "server_menu") {
       this._showServerMenu();
     } else if (msg.type === "list_models") {
@@ -1342,7 +1346,7 @@ class MentatViewProvider {
   .live-peek::-webkit-scrollbar { display: none; }
   .live-status.peek-open.has-peek .live-peek { display: block; }
   .live-peek .pk-head { display: none; }
-  .live-peek .pk-cmd { white-space: pre-wrap; word-break: break-all; color: var(--vscode-foreground); margin-bottom: 4px; }
+  .live-peek .pk-cmd { white-space: pre-wrap; word-break: break-all; color: var(--m-teal); font-weight: 500; margin-bottom: 4px; }
   .live-peek .pk-out { white-space: pre-wrap; overflow-wrap: anywhere; opacity: 0.75; }
   .live-peek .pk-think { font-family: var(--vscode-font-family); font-size: 11.5px; font-style: italic; white-space: pre-wrap; overflow-wrap: anywhere; opacity: 0.75; }
   /* Stall watchdog bar */
@@ -2003,8 +2007,11 @@ class MentatViewProvider {
         const nl = inner.indexOf("\\n");
         const lang = nl >= 0 ? inner.slice(0, nl).trim() : "";
         const code = nl >= 0 ? inner.slice(nl + 1) : inner;
+        const isSh = /^(bash|sh|shell|zsh)$/i.test(lang);
+        const runBtn = isSh ? '<button class="copy-btn run-code-btn" title="Run in terminal" data-code="' + encodeURIComponent(code.trim()) + '">▶</button>' : "";
         return '<div class="code-block"><div class="code-header"><span>' + escHtml(lang || "code")
-          + '</span><button class="copy-btn" title="Copy code" data-code="' + encodeURIComponent(code) + '">' + COPY_SVG + '</button></div><pre>'
+          + '</span><span style="display:inline-flex;gap:4px;">' + runBtn
+          + '<button class="copy-btn" title="Copy code" data-code="' + encodeURIComponent(code) + '">' + COPY_SVG + '</button></span></div><pre>'
           + escHtml(code) + "</pre></div>";
       }
       const codes = [];
@@ -2066,6 +2073,12 @@ class MentatViewProvider {
     if (chip) {
       input.value = chip.getAttribute("data-prompt") || "";
       sendTask();
+      return;
+    }
+    const runBtn = e.target.closest(".run-code-btn");
+    if (runBtn) {
+      const cmd = decodeURIComponent(runBtn.getAttribute("data-code") || "");
+      if (cmd) vscode.postMessage({ type: "run_in_terminal", command: cmd });
       return;
     }
     const btn = e.target.closest(".copy-btn");
