@@ -1,0 +1,369 @@
+"""Self-hosting benchmark runner. Design: docs/self-hosting-benchmark.md.
+
+    python3 bench/selfhost/run.py --selftest                      # prove every check (no model needed)
+    python3 bench/selfhost/run.py                                 # mentat, gemma4:12b, all tasks
+    python3 bench/selfhost/run.py --agent claude --only dots-amber
+    python3 bench/selfhost/run.py --summary bench/selfhost/results/<run>   # reprint a run's table
+
+Each task runs in its own `git clone --shared` of --repo (default: this repo) under a temp folder; nothing
+else is touched. mentat runs from this repo's src/ (the harness under test), not from the task's clone.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import queue
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+from tasks import BASE, TASKS  # noqa: E402
+
+SUFFIX = ("\n\n(Benchmark run: I'm away, so decide for yourself and finish. Don't bump versions, rebuild the "
+          ".vsix, commit or push. Just make the change and check it.)")
+STEER = "Quick check from the person: reply with one line on what you're doing right now, then keep going."
+AWAY = "I'm away right now. Use your best judgment and finish the task."
+REGRESSION = ["uv run --group dev pytest -q -p no:cacheprovider --deselect tests/test_agent.py::test_vsix_in_sync",
+              "node --check vscode-extension/extension.js"]
+DENY = re.compile(r"(^|[;&|]\s*|\s)(sudo|ssh|scp|rsync|curl|wget|pip install|npm (install|i)\b|git push|git reset --hard|"
+                  r"rm -rf /|rm -rf ~|gh |code |systemctl|ollama (rm|pull))")
+STALL_S = 90
+GIT_ID = ["-c", "user.name=bench", "-c", "user.email=bench@local"]
+
+
+def sh(cmd: str, cwd: Path, timeout: int = 900, env: dict | None = None) -> tuple[int, str]:
+    try:
+        r = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=timeout,
+                           env={**os.environ, "UV_OFFLINE": "1", **(env or {})})
+        return r.returncode, (r.stdout + r.stderr)
+    except subprocess.TimeoutExpired as e:
+        return 124, f"timeout after {timeout}s: {e}"
+
+
+def replace(root: Path, edits) -> None:
+    for path, old, new in edits:
+        p = root / path
+        text = p.read_text()
+        if old not in text:
+            raise RuntimeError(f"anchor not found in {path}: {old[:60]!r}")
+        p.write_text(text.replace(old, new, 1))
+
+
+def prepare(task: dict, src: Path, work: Path) -> tuple[Path, str]:
+    clone = work / task["id"]
+    subprocess.run(["git", "clone", "-q", "--shared", str(src), str(clone)], check=True)
+    subprocess.run(["git", "checkout", "-q", "-B", f"bench/{task['id']}", task.get("base", BASE)], cwd=clone, check=True)
+    if task.get("setup"):
+        replace(clone, task["setup"])
+        subprocess.run(["git", *GIT_ID, "commit", "-qam", "bench setup"], cwd=clone, check=True)
+    rev = subprocess.run(["git", "rev-parse", "HEAD"], cwd=clone, capture_output=True, text=True).stdout.strip()
+    return clone, rev
+
+
+def check(task: dict, clone: Path, rev: str) -> tuple[bool, bool, str]:
+    """(task check passed, regression passed, log)."""
+    for rel, content in (task.get("hidden") or {}).items():
+        (clone / rel).parent.mkdir(parents=True, exist_ok=True)
+        (clone / rel).write_text(content)
+    log, ok = [], True
+    for c in task["check"]:
+        c = c.replace("{checks}", shlex.quote(str(HERE / "checks"))).replace("{setup_rev}", rev)
+        code, out = sh(c, clone)
+        log.append(f"$ {c}\n(exit {code})\n{out[-3000:]}")
+        ok = ok and code == 0
+    reg = True
+    for c in REGRESSION:
+        code, out = sh(c, clone)
+        log.append(f"$ {c}\n(exit {code})\n{out[-3000:]}")
+        reg = reg and code == 0
+    return ok, reg, "\n\n".join(log)
+
+
+def changed_files(clone: Path, rev: str) -> list[str]:
+    subprocess.run(["git", "add", "-A", "-N"], cwd=clone)
+    out = subprocess.run(["git", "diff", "--name-only", rev], cwd=clone, capture_output=True, text=True).stdout
+    return [f for f in out.split() if f]
+
+
+# ---------------------------------------------------------------- agents
+
+def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Path, orchestrator: bool) -> dict:
+    cmd = [sys.executable, "-m", "mentat", "agent", "--json", "--dir", str(clone), "--model", model,
+           "--auto-edit", "--incognito"] + (["--orchestrator"] if orchestrator else [])
+    env = {**os.environ, "PYTHONPATH": str(REPO / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1"}
+    p = subprocess.Popen(cmd, cwd=clone, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, env=env, bufsize=1)
+    q: queue.Queue = queue.Queue()
+    threading.Thread(target=lambda: [q.put(ln) for ln in p.stdout] + [q.put(None)], daemon=True).start()
+    err_lines: list[str] = []
+    threading.Thread(target=lambda: [err_lines.append(ln) for ln in p.stderr], daemon=True).start()
+
+    def send(msg: dict) -> None:
+        try:
+            p.stdin.write(json.dumps(msg) + "\n")
+            p.stdin.flush()
+        except (BrokenPipeError, OSError):
+            pass
+
+    m = {"tool_calls": 0, "invalid_tool_calls": 0, "asks": 0, "denied": 0, "access_declined": 0,
+         "stalls": 0, "max_gap_s": 0.0, "steer_sent": False, "steer_answered": False, "steer_latency_s": None,
+         "end": "crash", "final": ""}
+    t0 = last = time.time()
+    first_tool = None
+    steer_at = None
+    sent_task = False
+    with events_path.open("w") as ev:
+        while True:
+            now = time.time()
+            if now - t0 > limit:
+                m["end"] = "timeout"
+                send({"type": "cancel"})
+                break
+            try:
+                line = q.get(timeout=1)
+            except queue.Empty:
+                if first_tool and not m["steer_sent"] and now - first_tool > 20:
+                    send({"type": "steer", "id": "bench-probe", "text": STEER})
+                    m["steer_sent"], steer_at = True, now
+                continue
+            if line is None:
+                break
+            now = time.time()
+            gap = now - last
+            last = now
+            if sent_task:
+                m["max_gap_s"] = max(m["max_gap_s"], round(gap, 1))
+                if gap > STALL_S:
+                    m["stalls"] += 1
+            try:
+                e = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            ev.write(json.dumps({"t": round(now - t0, 2), **e}) + "\n")
+            k = e.get("type")
+            if k == "ready" and not sent_task:
+                send({"type": "task", "text": task["prompt"] + SUFFIX})
+                sent_task = True
+            elif k == "tool_start":
+                m["tool_calls"] += 1
+                first_tool = first_tool or now
+            elif k == "tool_output" and str(e.get("text", "")).lstrip().startswith("error: [fix-arg]"):
+                m["invalid_tool_calls"] += 1
+            elif k == "approve_command":
+                ok = not DENY.search(" " + str(e.get("command", "")))
+                m["denied"] += 0 if ok else 1
+                send({"type": "approval", "id": e["id"], "approved": ok})
+            elif k == "approve_edit":
+                send({"type": "approval", "id": e["id"], "approved": True})
+            elif k == "approve_access":
+                m["access_declined"] += 1
+                send({"type": "approval", "id": e["id"], "choice": "no"})
+            elif k == "ask":
+                m["asks"] += 1
+                send({"type": "answer", "id": e["id"], "text": AWAY})
+            elif k == "check_diagnostics":
+                send({"type": "diagnostics", "id": e["id"], "errors": []})
+            elif k == "steered" and "bench-probe" in (e.get("ids") or []):
+                m["steer_answered"] = True
+                m["steer_latency_s"] = round(now - steer_at, 1) if steer_at else None
+            elif k in ("done", "cancelled", "error") and sent_task and not e.get("idle"):
+                m["end"] = "done" if k == "done" else k
+                m["final"] = str(e.get("text", ""))[:2000]
+                if k != "error":
+                    break
+            if first_tool and not m["steer_sent"] and now - first_tool > 20:
+                send({"type": "steer", "id": "bench-probe", "text": STEER})
+                m["steer_sent"], steer_at = True, now
+    try:
+        p.stdin.close()
+        p.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        p.kill()
+    if m["end"] == "crash" and err_lines:
+        m["final"] = "".join(err_lines)[-2000:]
+    m["wall_s"] = round(time.time() - t0, 1)
+    return m
+
+
+def run_claude(task: dict, clone: Path, model: str | None, limit: int, events_path: Path) -> dict:
+    allowed = ["Read", "Edit", "Write", "Glob", "Grep", "Bash(uv run:*)", "Bash(python3:*)", "Bash(node:*)",
+               "Bash(git diff:*)", "Bash(git status:*)", "Bash(git log:*)", "Bash(ls:*)", "Bash(grep:*)",
+               "Bash(cat:*)", "Bash(sed -n:*)", "Bash(head:*)", "Bash(tail:*)", "Bash(wc:*)"]
+    cmd = ["claude", "-p", task["prompt"] + SUFFIX, "--output-format", "stream-json", "--verbose",
+           "--permission-mode", "acceptEdits", "--allowedTools", *allowed] + (["--model", model] if model else [])
+    t0 = time.time()
+    m = {"tool_calls": 0, "invalid_tool_calls": 0, "asks": 0, "denied": 0, "access_declined": 0, "stalls": 0,
+         "max_gap_s": 0.0, "steer_sent": False, "steer_answered": None, "steer_latency_s": None, "end": "crash",
+         "final": ""}
+    p = subprocess.Popen(cmd, cwd=clone, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         text=True)
+    q: queue.Queue = queue.Queue()
+    threading.Thread(target=lambda: [q.put(ln) for ln in p.stdout] + [q.put(None)], daemon=True).start()
+    last = t0
+    with events_path.open("w") as ev:
+        while True:
+            if time.time() - t0 > limit:
+                m["end"] = "timeout"
+                p.kill()
+                break
+            try:
+                line = q.get(timeout=1)
+            except queue.Empty:
+                continue
+            if line is None:
+                break
+            now = time.time()
+            m["max_gap_s"] = max(m["max_gap_s"], round(now - last, 1))
+            m["stalls"] += 1 if now - last > STALL_S else 0
+            last = now
+            ev.write(line)
+            try:
+                e = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if e.get("type") == "assistant":
+                for c in (e.get("message") or {}).get("content") or []:
+                    if c.get("type") == "tool_use":
+                        m["tool_calls"] += 1
+            elif e.get("type") == "user":
+                for c in (e.get("message") or {}).get("content") or []:
+                    if isinstance(c, dict) and c.get("is_error") and "permission" in str(c.get("content", "")).lower():
+                        m["denied"] += 1
+            elif e.get("type") == "result":
+                m["end"] = "done" if not e.get("is_error") else "error"
+                m["final"] = str(e.get("result", ""))[:2000]
+                m["cost_usd"] = e.get("total_cost_usd")
+    p.wait(timeout=30)
+    m["wall_s"] = round(time.time() - t0, 1)
+    return m
+
+
+# ---------------------------------------------------------------- categories and report
+
+def category(r: dict) -> str:
+    if r["pass"]:
+        return "pass"
+    if r["end"] == "timeout":
+        return "timeout"
+    if r["end"] in ("crash", "error"):
+        return "crash"
+    if not r["changed"]:
+        return "asked_user" if r["asks"] else "no_change"
+    if r["task_ok"] and not r["regression_ok"]:
+        return "regression"
+    if r["invalid_tool_calls"] >= 3:
+        return "tool_misuse"
+    if r["stalls"]:
+        return "stall"
+    return "wrong_fix"
+
+
+def table(results: list[dict]) -> str:
+    rows = ["| task | kind | result | category | wall s | tools | invalid | stalls | asks | steer |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for r in results:
+        steer = "-" if r.get("steer_answered") is None else ("yes" if r["steer_answered"] else
+                                                             ("no" if r.get("steer_sent") else "not sent"))
+        rows.append(f"| {r['id']} | {r['kind']} | {'PASS' if r['pass'] else 'fail'} | {r['category']} | {r['wall_s']} | "
+                    f"{r['tool_calls']} | {r['invalid_tool_calls']} | {r['stalls']} | {r['asks']} | {steer} |")
+    n = len(results)
+    ok = sum(r["pass"] for r in results)
+    cats: dict[str, int] = {}
+    for r in results:
+        if not r["pass"]:
+            cats[r["category"]] = cats.get(r["category"], 0) + 1
+    rows.append("")
+    rows.append(f"**{ok}/{n} passed** ({100 * ok // max(n, 1)}%). Failures by category: "
+                + (", ".join(f"{k} {v}" for k, v in sorted(cats.items(), key=lambda x: -x[1])) or "none"))
+    return "\n".join(rows)
+
+
+def selftest(src: Path, tasks: list[dict]) -> int:
+    bad = 0
+    with tempfile.TemporaryDirectory(prefix="mentat-selftest-") as tmp:
+        for t in tasks:
+            clone, rev = prepare(t, src, Path(tmp))
+            before, _, log0 = check(t, clone, rev)
+            subprocess.run(["git", "checkout", "-q", "."], cwd=clone)
+            subprocess.run(["git", "clean", "-qfd"], cwd=clone)
+            replace(clone, t["reference"])
+            after, reg, log1 = check(t, clone, rev)
+            good = (not before) and after and reg
+            bad += not good
+            print(f"{'ok  ' if good else 'BAD '} {t['id']}: setup fails={not before}, reference passes={after}, "
+                  f"regression={reg}")
+            if not good:
+                print(log0[-1500:] if before else "", log1[-3000:], sep="\n")
+    return 1 if bad else 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--agent", default="mentat", choices=["mentat", "claude"])
+    ap.add_argument("--model", help="mentat: Ollama model (default gemma4:12b); claude: model alias (default: CLI default)")
+    ap.add_argument("--only", help="comma-separated task ids")
+    ap.add_argument("--repo", default=str(REPO), help="git repo to clone tasks from (needs the BASE commit)")
+    ap.add_argument("--limit", type=int, default=900, help="seconds per task (default 900)")
+    ap.add_argument("--no-orchestrator", action="store_true", help="mentat: single agent instead of orchestrator")
+    ap.add_argument("--out", help="results folder (default bench/selfhost/results/<agent>-<time>)")
+    ap.add_argument("--keep", action="store_true", help="keep the task clones")
+    ap.add_argument("--selftest", action="store_true", help="check every task's check against its reference fix")
+    ap.add_argument("--summary", metavar="DIR", help="print the table of an earlier run")
+    a = ap.parse_args()
+    tasks = [t for t in TASKS if not a.only or t["id"] in a.only.split(",")]
+    if a.summary:
+        print(table(json.loads((Path(a.summary) / "summary.json").read_text())["results"]))
+        return 0
+    if a.selftest:
+        return selftest(Path(a.repo), tasks)
+    model = a.model or ("gemma4:12b" if a.agent == "mentat" else None)
+    out = Path(a.out or HERE / "results" / f"{a.agent}-{(model or 'default').replace(':', '_')}-{time.strftime('%Y%m%d-%H%M')}")
+    out.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="mentat-bench-"))
+    head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True, text=True).stdout.strip()
+    meta = {"agent": a.agent, "model": model, "harness": head, "base": BASE, "orchestrator": not a.no_orchestrator,
+            "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
+    for t in tasks:
+        tdir = out / t["id"]
+        tdir.mkdir(exist_ok=True)
+        print(f"[{time.strftime('%H:%M:%S')}] {t['id']} ...", flush=True)
+        clone, rev = prepare(t, Path(a.repo), work)
+        if a.agent == "mentat":
+            m = run_mentat(t, clone, model, a.limit, tdir / "events.jsonl", not a.no_orchestrator)
+        else:
+            m = run_claude(t, clone, model, a.limit, tdir / "events.jsonl")
+        changed = [f for f in changed_files(clone, rev) if not f.startswith(".mentat/")]
+        subprocess.run(["git", "diff", rev], cwd=clone, stdout=(tdir / "diff.patch").open("w"))
+        ok, reg, log = check(t, clone, rev)
+        (tdir / "check.log").write_text(log)
+        r = {"id": t["id"], "kind": t["kind"], **m, "task_ok": ok, "regression_ok": reg, "pass": ok and reg,
+             "changed": changed, "overreach": [f for f in changed if f not in t.get("scope", [])]}
+        r["category"] = category(r)
+        meta["results"].append(r)
+        (out / "summary.json").write_text(json.dumps(meta, indent=1))
+        print(f"   {'PASS' if r['pass'] else 'fail'} ({r['category']}) {r['wall_s']}s tools={r['tool_calls']} "
+              f"invalid={r['invalid_tool_calls']} stalls={r['stalls']} changed={changed}", flush=True)
+        if not a.keep:
+            shutil.rmtree(clone, ignore_errors=True)
+    meta["finished"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    (out / "summary.json").write_text(json.dumps(meta, indent=1))
+    (out / "summary.md").write_text(f"# {a.agent} {model or ''} (harness {head})\n\n" + table(meta["results"]) + "\n")
+    print(table(meta["results"]))
+    if not a.keep:
+        shutil.rmtree(work, ignore_errors=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
