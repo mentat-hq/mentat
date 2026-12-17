@@ -145,6 +145,9 @@ Environment: you run directly on the person's own computer ({host}, {os_name}), 
 This machine is {identity}. When a task targets this machine, run commands here directly; never ssh to it.
 Never present something as verified unless a tool result in this chat shows it. Otherwise say it is not
 verified and offer to check.
+Before proposing or applying a fix for a live service error, capture the failing HTTP status/body or
+service/container logs first. In multi-node repos, editing a file on this host does not update a service
+running on another node until deployed or restarted there.
 run_command runs a real shell there with their network access, SSH keys and tools, after their approval.
 When SSHing to another host, try the configured ~/.ssh/config alias or the current logged-in user first (`ssh -o BatchMode=yes <host> ...`) before asking for a username; only ask if key auth fails.
 Commands can't answer interactive prompts (passwords, confirmations), so use non-interactive flags.
@@ -1015,6 +1018,24 @@ class Workspace:
                 json.loads(content)
             except json.JSONDecodeError as e:
                 return f"\nwarning: JSON error on line {e.lineno}: {e.msg}"
+        elif suf in (".yml", ".yaml"):
+            try:
+                import yaml  # type: ignore[import-not-found]
+                yaml.safe_load(content)
+            except ImportError:
+                for i, ln in enumerate(content.splitlines(), 1):
+                    if "\t" in ln.split("#", 1)[0]:
+                        return f"\nwarning: YAML error on line {i}: tabs are not allowed for indentation"
+            except Exception as e:
+                return f"\nwarning: YAML error: {e}"
+        elif p.name == "Caddyfile" and shutil.which("caddy"):
+            try:
+                r = subprocess.run(["caddy", "validate", "--config", str(p)], capture_output=True, text=True, timeout=10)
+                if r.returncode != 0:
+                    err = (r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip() else "invalid Caddyfile"
+                    return f"\nwarning: Caddyfile error: {err}"
+            except (OSError, subprocess.TimeoutExpired):
+                pass
         return ""
 
     def _write(self, p: Path, new: str) -> str:
@@ -1045,7 +1066,12 @@ class Workspace:
             diag = self.ui.check_diagnostics(self.rel(p))
             if diag:
                 note += "\nVS Code diagnostics:\n" + "\n".join(f"  - {d}" for d in diag[:10])
-        return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + note + branch_note
+        diff_snippet = ""
+        if old is not None and diff:
+            dlines = [ln for ln in diff.splitlines() if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]
+            if dlines:
+                diff_snippet = "\nDiff:\n" + "\n".join(dlines[:12])
+        return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + diff_snippet + note + branch_note
 
     def replace_in_file(self, path: str, old: str, new: str) -> str:
         p = self.path(path, write=True)
@@ -1319,6 +1345,20 @@ def git_status_note(root: Path) -> str:
         return ("\n\n(Current git status:\n" + st[:1000] + ")") if st else ""
     except (OSError, subprocess.TimeoutExpired):
         return ""
+
+
+def _is_whitespace_only_diff(root: Path) -> bool:
+    """True when a git repo has unstaged edits that vanish under `git diff -w` (#63)."""
+    if not (root / ".git").exists():
+        return False
+    try:
+        raw = subprocess.run(["git", "diff"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
+        if not raw:
+            return False
+        nowsp = subprocess.run(["git", "diff", "-w"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
+        return not nowsp
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def stats_path() -> Path:
@@ -2273,6 +2313,7 @@ class Agent:
         plan_nudged = False
         check_tries = 0
         reviewed = False
+        ws_nudged = False
         checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         for _ in range(MAX_TURNS):
             if self.cancel.is_set():
@@ -2320,6 +2361,13 @@ class Agent:
                                         + str(reply.get("content") or ""))
                 changed = self._changed_files() if (self.auto_checks and not self.plan) else []
                 fails: list[tuple[str, str]] = []
+                if changed and not ws_nudged and _is_whitespace_only_diff(self.ws.root):
+                    ws_nudged = True
+                    self.messages.append({"role": "user", "content": (
+                        "(Automatic note from mentat, not the person.) Your git diff is whitespace-only "
+                        "(no semantic change). Inspect `git diff` and verify you actually made the intended edit."
+                    )})
+                    continue
                 if changed and len(self.ws.undo) != checked_at:
                     checked_at = len(self.ws.undo)
                     fails = self._run_checks(changed)
