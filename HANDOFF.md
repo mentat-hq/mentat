@@ -54,16 +54,16 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 5. After merge: `git switch main && git pull --ff-only`. Only then run Update / `mentat update`
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
-## Where things stand (Dec 17, 22:45 UTC)
-- main = 0.1.200. Merged today: #116 hang fix, #118 auto-merge flow, #119 conductor self-recovery,
-  #120 graceful recovery, #117/#124 self-hosting benchmark, #125 worker step list, and from mentat
-  itself #126/#127 (dots rail amber, round, no shift) and #133 (a roadmap doc, since removed as too generic to help).
-- Benchmark baseline: mentat 11/15 vs Claude 15/15 (docs/self-hosting-benchmark.md). Fails are issues
-  #121 (a message typed mid-run ends the run; top priority), #122 (checks-bash flails), #123 (review ~190 s).
-- Review of mentat's own Dec 17 session found new issues #134-#139: #134 the panel.css `.turn-dot` rule
-  from #127 breaks the line rail and the dots gap; #135 test_vsix_in_sync skips rail.css; #136 claims
-  actions it didn't do; #137 git habits on main; #138 "0.0s" steps and restarts of healthy workers;
-  #139 can't find its own session logs. #128-#132 (filed by mentat) are vague and need triage.
+## Where things stand (Dec 17, 23:40 UTC)
+- main = 0.1.206 with #145 (worker line + split view) and #150. Today: #116 hang fix, #119 conductor self-recovery, #120 graceful
+  recovery, #117/#124 benchmark, #125 worker step list, #126/#127/#133 by mentat itself, then fixes from
+  reviewing that session: #141/#144/#147 rail (line style back; dots fade into dashes, sand/spice,
+  centred, a click selects that turn), #142 vsix test covers every file, #143 harness refuses
+  commit/merge/push on main, #146 no "done" claims without a worker + `(mentat check: ...)` on unbacked
+  git claims, #148 step time includes thinking + no restart of a busy worker, #149 AGENTS.md under the
+  3000 chars mentat reads, #150 a message typed mid-run no longer ends the run (#121).
+- Benchmark baseline: mentat 11/15 vs Claude 15/15 (docs/self-hosting-benchmark.md). 3 fails were #121
+  (fixed by #150, re-run pending). Still open: #122 (checks-bash flails), #123 (review ~190 s).
 - Worker line + split view (branch claude/worker-chips-split, 0.1.206; replaces the #125 run cards in the
   chat): the conductor posts a one-line ack (`job_start` event: job, title, ack), then ONE fixed 22px line
   per worker job (title + mark: dots working, "needs you", ✓, ■). Hover/click the mark = step checklist
@@ -72,7 +72,8 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   else an accepted plan, else four phases ticked from real activity. panel.js keeps each job's events;
   markdown.js is shared. Checks: recipes worker-chips, worker-split (`"split": true`), tests/test_worker_chips.py.
 - Session logs: `~/.local/share/mentat/sessions/<id>.json` (chat) and `<id>.workers/<time>.json` (one per
-  worker run: brief, summary, cancelled, actions, messages). Read these, not the code, to analyse a session.
+  worker run: brief, summary, cancelled, actions, timeline, messages). Read these, not the code, to
+  analyse a session.
 
 ## Current state
 - Dec 17 (0.1.198, graceful recovery): Ollama dropping mid-run (crash, restart, evicted model, HTTP 5xx)
