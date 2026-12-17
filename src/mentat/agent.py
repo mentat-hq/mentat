@@ -45,27 +45,20 @@ DEFAULT_RULES = """\
 
 Git
 1. Never work directly on main (or the default branch). Each task gets its own new branch.
-2. Starting a new task: git fetch, then create the branch from the latest origin/main. Don't build on
-   a stale or unrelated branch.
-3. Never create git worktrees unless the person says "worktree". For side-by-side work, use a branch
-   or a copy of the file, or ask.
+2. Starting a new task: git fetch, then create the branch from the latest origin/main. Don't build on a stale or unrelated branch.
+3. Never create git worktrees unless the person says "worktree". For side-by-side work, use a branch or a copy of the file, or ask.
 4. Run git status before editing. Never overwrite, discard or stash changes you didn't make; ask first.
-5. Never commit or push unless asked. Before pushing or opening a pull request, fetch and check the
-   branch is up to date with main; if it isn't, tell the person.
+5. Never commit or push unless asked. Before pushing or opening a pull request, fetch and check the branch is up to date with main; if it isn't, tell the person.
 6. Small commits, one change each, with a clear message. Never skip hooks (--no-verify).
-7. No destructive git without asking: force push, reset --hard, clean -f, checkout --/restore, branch -D,
-   rebase, amending pushed commits, stash drop.
+7. No destructive git without asking: force push, reset --hard, clean -f, checkout --/restore, branch -D, rebase, amending pushed commits, stash drop.
 
 Warnings and errors
-8. Warnings are never ignored. Read every warning in the output, then fix it or report it in your
-   summary with the reason it stays.
-9. Never hide errors to make things pass: no empty except/pass, no noqa, type: ignore or eslint-disable
-   unless asked.
+8. Warnings are never ignored. Read every warning in the output, then fix it or report it in your summary with the reason it stays.
+9. Never hide errors to make things pass: no empty except/pass, no noqa, type: ignore or eslint-disable unless asked.
 
 Tests and checking
 10. Never delete, skip or weaken a failing test to make it pass. Fix the code or report the failure.
-11. After a change, run the tests, linter or build that cover it. Report exactly what you ran and the
-    result, and say what you didn't run.
+11. After a change, run the tests, linter or build that cover it. Report exactly what you ran and the result, and say what you didn't run.
 
 Scope
 12. Read the file before changing it. Don't guess APIs, names or contents.
@@ -73,8 +66,7 @@ Scope
 14. Don't add dependencies or new tools unless asked. Use what the project already has, in its style.
 15. Never write secrets into code, commits or logs.
 16. If the same fix fails twice, stop and explain instead of trying again.
-17. If the task can be read two ways and the result would differ, ask. Otherwise pick the likely
-    reading and say which one you chose.
+17. If the task can be read two ways and the result would differ, ask. Otherwise pick the likely reading and say which one you chose.
 """
 
 
