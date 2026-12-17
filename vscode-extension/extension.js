@@ -131,15 +131,25 @@ class MentatViewProvider {
       return;
     }
     const where = { chat: "this chat", project: "this project", global: "all projects (older)" };
-    const items = rules.map((r) => ({
+    const trashBtn = { iconPath: new vscode.ThemeIcon("trash"), tooltip: "Remove approval" };
+    const qp = vscode.window.createQuickPick();
+    qp.title = "Approved commands";
+    qp.placeholder = "Click the trash icon on a rule to remove it (Esc to close)";
+    qp.items = rules.map((r) => ({
       label: (r.kind === "prefix" ? "$(symbol-key) " + r.rule + " ..." : "$(terminal) " + r.rule.split("\n")[0].slice(0, 90)),
       description: (r.kind === "prefix" ? "any command starting with this" : "this exact command") + " · " + (where[r.scope] || r.scope),
+      buttons: [trashBtn],
       rule: r,
     }));
-    const picks = await vscode.window.showQuickPick(items, {
-      canPickMany: true, title: "Approved commands", placeHolder: "Select approvals to remove, then press Enter",
+    qp.onDidTriggerItemButton((e) => {
+      const r = e.item.rule;
+      this._send({ type: "revoke_rule", scope: r.scope, kind: r.kind, rule: r.rule });
+      qp.items = qp.items.filter((it) => it !== e.item);
+      vscode.window.setStatusBarMessage(`$(trash) Removed approval: ${r.rule.split("\n")[0].slice(0, 50)}`, 3000);
+      if (!qp.items.length) qp.hide();
     });
-    for (const p of picks || []) this._send({ type: "revoke_rule", scope: p.rule.scope, kind: p.rule.kind, rule: p.rule.rule });
+    qp.onDidHide(() => qp.dispose());
+    qp.show();
   }
 
   _workspaceRoot() {
