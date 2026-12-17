@@ -38,6 +38,73 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cach
 MAX_TOOL_OUTPUT = 8000  # characters of a tool result sent to the model
 MAX_TURNS = 200
 
+DEFAULT_RULES = """\
+# mentat rules
+# The agent follows these in every chat. Edit freely: one short rule per line.
+# Delete this file (or use "Reset to defaults") to get the built-in list back.
+
+Git
+1. Never work directly on main (or the default branch). Each task gets its own new branch.
+2. Starting a new task: git fetch, then create the branch from the latest origin/main. Don't build on
+   a stale or unrelated branch.
+3. Never create git worktrees unless the person asks for one.
+4. Run git status before editing. Never overwrite, discard or stash changes you didn't make; ask first.
+5. Never commit or push unless asked. Before pushing or opening a pull request, fetch and check the
+   branch is up to date with main; if it isn't, tell the person.
+6. Small commits, one change each, with a clear message. Never skip hooks (--no-verify).
+7. No destructive git without asking: force push, reset --hard, clean -f, checkout --/restore, branch -D,
+   rebase, amending pushed commits, stash drop.
+
+Warnings and errors
+8. Warnings are never ignored. Read every warning in the output, then fix it or report it in your
+   summary with the reason it stays.
+9. Never hide errors to make things pass: no empty except/pass, no noqa, type: ignore or eslint-disable
+   unless asked.
+
+Tests and checking
+10. Never delete, skip or weaken a failing test to make it pass. Fix the code or report the failure.
+11. After a change, run the tests, linter or build that cover it. Report exactly what you ran and the
+    result, and say what you didn't run.
+
+Scope
+12. Read the file before changing it. Don't guess APIs, names or contents.
+13. Change only what the task needs. No unrelated refactors, renames or reformatting.
+14. Don't add dependencies or new tools unless asked. Use what the project already has, in its style.
+15. Never write secrets into code, commits or logs.
+16. If the same fix fails twice, stop and explain instead of trying again.
+17. If the task can be read two ways and the result would differ, ask. Otherwise pick the likely
+    reading and say which one you chose.
+"""
+
+
+def user_rules_path() -> Path:
+    """The person's editable rules file. It replaces DEFAULT_RULES when present and not empty."""
+    return Path.home() / ".config" / "mentat" / "rules.md"
+
+
+def ensure_user_rules(reset: bool = False) -> Path:
+    """Create the rules file from the defaults (or overwrite it when reset) and return its path."""
+    path = user_rules_path()
+    if reset or not path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(DEFAULT_RULES)
+    return path
+
+
+def engineering_rules() -> str:
+    """The rules for the system prompt: the person's file if it has content, else the built-in list.
+    Comment lines (# ...) are left out so the model sees only the rules."""
+    text = ""
+    try:
+        text = user_rules_path().read_text(errors="replace")
+    except OSError:
+        pass
+    lines = [ln for ln in text.splitlines() if not ln.lstrip().startswith("#")]
+    if not "\n".join(lines).strip():
+        lines = [ln for ln in DEFAULT_RULES.splitlines() if not ln.lstrip().startswith("#")]
+    return "\n".join(lines).strip()[:4000]
+
+
 SYSTEM = """You are a coding agent working in the project folder {root}.
 Use the tools to look at the code, change it and run commands (tests, linters, builds).
 Work in small steps: read the relevant files before changing them, change only what the task needs,
@@ -60,7 +127,9 @@ verified and offer to check.
 run_command runs a real shell there with their network access, SSH keys and tools, after their approval.
 Commands can't answer interactive prompts (passwords, confirmations), so use non-interactive flags.
 You may read files outside the project (absolute paths or ~/...) when the task needs it; the person
-approves that. Secret values from .env files and direnv appear as •••• — never try to reveal them.{mode}
+approves that. Secret values from .env files and direnv appear as •••• — never try to reveal them.
+RULES (always follow these; the person's instructions in this chat come first):
+{rules}{mode}
 {context}"""
 
 PLAN_MODE = """
@@ -386,6 +455,11 @@ _ALWAYS_ASK = [
     (re.compile(r"\bfind\b.*\s-(?:delete|exec|execdir|ok|okdir|fprint\w*)\b"), "find that deletes or runs commands"),
     (re.compile(r"\bgit\s+push\b.*(?:\s--force(?:-with-lease)?\b|\s-\w*f\b|\s\+\S)"), "force-pushes"),
     (re.compile(r"\bgit\s+branch\b.*\s-(?:D|d|-delete)\b"), "deletes a branch"),
+    (re.compile(r"\bgit\s+worktree\s+add\b"), "creates a git worktree"),
+    (re.compile(r"\bgit\b.*\s--no-verify\b"), "skips git hooks"),
+    (re.compile(r"\bgit\s+rebase\b"), "rewrites history"),
+    (re.compile(r"\bgit\s+commit\b.*\s--amend\b"), "rewrites the last commit"),
+    (re.compile(r"\bgit\s+stash\s+(?:drop|clear)\b"), "deletes stashed changes"),
     (re.compile(r"\bgit\s+(?:reset\s+--hard|clean\s+-\w*[fdx]|checkout\s+--\s|restore\s)"), "discards changes"),
     (re.compile(r"\b(?:mkfs\S*|wipefs|shred)\b|\bdd\s+\S*of="), "can wipe disks"),
     (re.compile(r"(?:^|[\s;&|(])sudo\b"), "runs as root"),
@@ -982,7 +1056,10 @@ def repo_map(root: Path, max_files: int = 40, max_chars: int = 2000) -> str:
 def project_context(root: Path) -> str:
     """What the model sees about the project up front: its own notes, top files, symbols, and git status."""
     parts = []
-    for name in (".mentat/rules.md", "AGENTS.md", "CLAUDE.md", ".clinerules", "README.md"):
+    mrules = root / ".mentat" / "rules.md"
+    if mrules.is_file():
+        parts.append(f"\n.mentat/rules.md:\n{mrules.read_text(errors='replace')[:3000]}")
+    for name in ("AGENTS.md", "CLAUDE.md", ".clinerules", "README.md"):
         f = root / name
         if f.is_file():
             parts.append(f"\n{name}:\n{f.read_text(errors='replace')[:3000]}")
@@ -1207,7 +1284,7 @@ class Agent:
         self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode,
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe(),
-                                                    context=project_context(self.ws.root))
+                                                    rules=engineering_rules(), context=project_context(self.ws.root))
 
     def set_profile(self, profile: str) -> bool:
         if profile not in PROFILES:
@@ -1969,6 +2046,12 @@ def json_repl(agent: Agent, inp=None) -> int:
         elif kind == "clear":
             agent.reset()
             ui.emit({"type": "cleared"})
+        elif kind in ("open_rules", "reset_rules"):
+            path = ensure_user_rules(reset=kind == "reset_rules")
+            agent._system()
+            ui.emit({"type": "rules_file", "path": str(path), "reset": kind == "reset_rules"})
+        elif kind == "reload_rules":
+            agent._system()
         elif kind == "list_rules":
             rules = [{"scope": "chat", **r} for r in getattr(ui, "chat_rules", [])]
             rules += [{"scope": "project", **r} for r in agent.access.command_rules()]

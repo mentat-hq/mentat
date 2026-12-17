@@ -324,7 +324,7 @@ def test_extension_js_badge_behavior():
       if (req === "vscode") return {{
         EventEmitter: class {{ constructor() {{ this.event = () => {{}}; }} fire() {{}} }},
         Uri: {{ file: (p) => ({{ toString: () => "file://" + p, fsPath: p }}), parse: (s) => ({{ toString: () => s }}) }},
-        workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => ({{ get: (_, d) => d }}), registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}) }},
+        workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => ({{ get: (_, d) => d }}), registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}) }},
         window: {{
           activeTextEditor: {{
             document: {{ uri: {{ fsPath: "/tmp/calc.py" }}, getText: () => "return a - b" }},
@@ -761,3 +761,44 @@ def test_different_arguments_are_not_a_loop(tmp_path: Path):
     a = _loop_agent(tmp_path, seq + [{"role": "assistant", "content": "k"}])
     a.run("x")
     assert _nudges(a) == 0
+
+
+def test_project_context_reads_mentat_rules_and_agents_md(tmp_path):
+    (tmp_path / ".mentat").mkdir()
+    (tmp_path / ".mentat" / "rules.md").write_text("Use uv.")
+    (tmp_path / "AGENTS.md").write_text("Read HANDOFF.md first.")
+    ctx = agent.project_context(tmp_path)
+    assert "Use uv." in ctx and "Read HANDOFF.md first." in ctx
+
+
+def test_engineering_rules_default_and_user_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent.Path, "home", lambda: tmp_path)
+    rules = agent.engineering_rules()
+    assert "Never create git worktrees" in rules and "Warnings are never ignored" in rules
+    assert not any(ln.startswith("#") for ln in rules.splitlines())
+    path = agent.ensure_user_rules()
+    assert path == tmp_path / ".config" / "mentat" / "rules.md" and path.read_text() == agent.DEFAULT_RULES
+    path.write_text("# my rules\n1. Always use tabs.\n")
+    assert agent.engineering_rules() == "1. Always use tabs."
+    agent.ensure_user_rules()  # existing file is kept
+    assert "tabs" in path.read_text()
+    path.write_text("# only comments\n\n")
+    assert "Never create git worktrees" in agent.engineering_rules()
+    agent.ensure_user_rules(reset=True)
+    assert path.read_text() == agent.DEFAULT_RULES
+
+
+def test_rules_in_system_prompt_and_reload(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent.Path, "home", lambda: tmp_path / "home")
+    buf = io.StringIO()
+    ui = agent.JsonUI(out=buf)
+    (tmp_path / "proj").mkdir()
+    a = agent.Agent(tmp_path / "proj", "m", ui=ui, enable_mcp=False)
+    assert "Never create git worktrees" in a.messages[0]["content"]
+    agent.json_repl(a, inp=io.StringIO('{"type":"open_rules"}\n{"type":"quit"}\n'))
+    path = tmp_path / "home" / ".config" / "mentat" / "rules.md"
+    assert path.is_file() and '"type": "rules_file"' in buf.getvalue()
+    path.write_text("1. Say hello first.\n")
+    agent.json_repl(a, inp=io.StringIO('{"type":"reload_rules"}\n{"type":"quit"}\n'))
+    assert "Say hello first." in a.messages[0]["content"]
+    assert "Never create git worktrees" not in a.messages[0]["content"]

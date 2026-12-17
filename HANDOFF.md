@@ -17,6 +17,9 @@ line numbers into it. Edit it with small replace_in_file changes, not a full rew
    the extension (a test bans them); use CLIs like `ollama ps` and `nvidia-smi`.
 7. Dune theme, readable in dark and light. No layout shift: fixed sizes, reserved slots, overlays.
 8. Never put the person's email in external requests. Git identity is repo-local.
+9. The person's standing rules: never create git worktrees unless asked; warnings are never ignored
+   (fix or report them); never work on main, one branch per task from the latest origin/main. The full
+   list the agent follows is DEFAULT_RULES in src/mentat/agent.py.
 
 ## Current state
 - origin/main is at ec87c2e (0.1.133, agy's work is pushed). Local commits after it are NOT pushed
@@ -28,6 +31,10 @@ line numbers into it. Edit it with small replace_in_file changes, not a full rew
   debug_auto_allowed.py, verify_always_allow.py, test_project*/): not ours, left alone. Ask before deleting.
 
 ## Done 2026-12-17 (Claude)
+- Built-in best-practice rules (0.1.140): DEFAULT_RULES (17 rules: git, warnings, tests, scope) go into
+  every system prompt. The person edits them in ~/.config/mentat/rules.md (menu: Rules... > Edit rules /
+  Reset to defaults; saving reloads them). Always-ask now also covers `git worktree add`, `--no-verify`,
+  `rebase`, `commit --amend`, `stash drop/clear`. Project context reads .mentat/rules.md AND AGENTS.md.
 Why runs sat on "Thinking": gemma wrote a 7k-token write_file (Ollama does not stream tool-call
 arguments, so 2+ minutes of silence), forgot `path`, and regenerated it 3 more times (~8 min). It also
 pasted read_file line numbers into HANDOFF.md.
