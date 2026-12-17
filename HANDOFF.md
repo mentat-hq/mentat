@@ -73,6 +73,8 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   (/etc/systemd/system/ollama.service.d/mentat-tuning.conf).
 
 ## Next tasks (priority order; each should be a GitHub issue)
+- Self-hosting benchmark (project goal: mentat works on itself, close to Claude on scoped tasks):
+  design and status in docs/self-hosting-benchmark.md. Code in bench/selfhost/.
 0. Redo #70 (split webview out of extension.js) from main, then #83-#87 (cache-friendly prompt, fixed num_ctx, chunked masking,
    typed tool errors, fresh-worker retry).
 1. Async worker + queue-free orchestrator chat (#62). Today `orchestrator.run()` calls `worker.run()` on the
@@ -108,6 +110,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - `vscode-extension/extension.js`: extension host (spawns `mentat agent --json`, `_onAgentEvent`,
   `_onWebviewMessage`, menus) + the whole webview in `_getHtml` (one template literal: no backticks or
   `${` in webview code; double every backslash, e.g. "\\n" and /\\s+/).
+- `bench/selfhost/`: self-hosting benchmark (docs/self-hosting-benchmark.md).
 - `bench/`: hard bench (`run.py`, `tasks_hard.py`) and `bench_orchestrator.py` (model-pairing matrix).
 - `scripts/uicheck/`: headless UI tests (see below). `scripts/build_vsix.py`: build/bump/install.
 
