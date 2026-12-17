@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -15,6 +16,10 @@ from .models import Tier
 from .system import Runner, sudo_prefix
 
 API = "http://127.0.0.1:11434"
+# Tests (scripts/uicheck) point the agent at a scripted fake Ollama. Only this machine is accepted.
+_override = os.environ.get("MENTAT_OLLAMA_API", "").rstrip("/")
+if _override.startswith(("http://127.0.0.1:", "http://localhost:")):
+    API = _override
 INSTALL_URL = "https://ollama.com/install.sh"
 DROPIN = Path("/etc/systemd/system/ollama.service.d/mentat.conf")
 LEGACY_DROPINS = [Path("/etc/systemd/system/ollama.service.d/localcoder.conf")]  # earlier name of this tool

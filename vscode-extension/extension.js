@@ -2331,6 +2331,32 @@ class MentatViewProvider {
     composerCard.classList.toggle("auto-mode", curMode === "auto");
   }
 
+  // Test hook for scripts/uicheck: read-only panel state plus a few actions. Nothing calls it in normal use.
+  window.__mentat = {
+    state() {
+      const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+      const btns = (c) => Array.from(c.querySelectorAll("button")).filter((b) => !b.disabled).map((b) => b.textContent.trim());
+      return {
+        busy, mode: curMode, phase: curPhase, stopping,
+        queue: queuedTasks.map((t) => ({ text: t.text, mode: t.mode, sent: !!t.sent })),
+        paused: queuePaused,
+        live: shown(liveStatus) ? liveStatus.textContent.replace(/\\s+/g, " ").trim().slice(0, 200) : "",
+        stall: shown(stallBar),
+        cards: Array.from(log.querySelectorAll(".card")).map((c) => ({ text: c.textContent.replace(/\\s+/g, " ").trim().slice(0, 200), buttons: btns(c) })),
+        messages: Array.from(log.querySelectorAll(".msg")).map((m) => ({ role: m.classList.contains("user") ? "user" : "assistant", text: m.textContent.replace(/\\s+/g, " ").trim().slice(0, 300) })),
+        input: input.value, images: pendingImages.length,
+        scroll: { away: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), auto: autoScroll },
+      };
+    },
+    send(text) { input.value = text; syncSendState(); sendTask(); },
+    stop() { stopBtn.click(); },
+    clickCard(label) {
+      const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && x.textContent.trim().startsWith(label));
+      if (b) b.click();
+      return !!b;
+    },
+  };
+
   window.addEventListener("message", ({ data: ev }) => {
     lastEventAt = Date.now();
     if (ev.type === "ready") {

@@ -88,10 +88,15 @@ pasted read_file line numbers into HANDOFF.md.
    run_playwright_code...) can be called from an extension with vscode.lm.invokeTool, no Copilot needed,
    but opening a page shows a Yes/Cancel dialog, needs a desktop window, and cannot reach our webview.
    So the loop uses `code serve-web` + headless Chromium over CDP (already working).
-   Phase 1, harness: test hook `window.__mentat` in the webview (state() as JSON: busy, phase, queue,
-   cards, messages, scroll; actions: send, stop, steer, approve); a fake Ollama with scripted replies so
-   runs are deterministic; `mentat uicheck` runs JSON recipes (steps + asserts) and saves screenshots in
-   dark and light themes.
+   Phase 1 DONE (scripts/uicheck/, branch feat/ui-selftest): `window.__mentat` hook in the webview
+   (state() + send/stop/clickCard); fake_ollama.py (scripted replies, MENTAT_OLLAMA_API points the agent
+   at it, 127.0.0.1 only); serve.py (webview outside VS Code with real Dark/Light Modern theme vars from
+   themes/*.json, real agent from src/, same message translation as the host); run.mjs (headless
+   Chromium over CDP, JSON recipes, page-error and composer layout-shift checks on every step,
+   screenshots per theme). Run: `node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json`
+   (~80 s for 2 recipes x 2 themes, prints PASS/FAIL, exit 1 on failure). Recipes: reply-streams,
+   stop-keeps-queue. Next for Phase 1: more recipes (approval card + "This chat" remembered, steer
+   mid-run, pasted image, restore lands at bottom), and add run.mjs to CI if Chromium is available.
    Phase 2, computed checks: layout shift from bounding-box diffs between steps, clipped text, overlap,
    contrast; console errors; pixel diff against baselines, with one-click approve that makes the new
    screenshot the baseline.

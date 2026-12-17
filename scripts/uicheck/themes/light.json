@@ -1,0 +1,32 @@
+{
+ "bodyClass": "vscode-light",
+ "vars": {
+  "--vscode-button-background": "#0069cc",
+  "--vscode-button-foreground": "#ffffff",
+  "--vscode-button-hoverBackground": "#0063c1",
+  "--vscode-descriptionForeground": "#606060",
+  "--vscode-editor-background": "#ffffff",
+  "--vscode-editor-font-family": "'Droid Sans Mono', monospace",
+  "--vscode-editor-font-size": "14px",
+  "--vscode-editor-font-weight": "normal",
+  "--vscode-editorWidget-background": "#fafafd",
+  "--vscode-editorWidget-foreground": "#202020",
+  "--vscode-focusBorder": "#0069cc",
+  "--vscode-font-family": "system-ui, \"Ubuntu\", \"Droid Sans\", sans-serif",
+  "--vscode-font-size": "13px",
+  "--vscode-font-weight": "normal",
+  "--vscode-foreground": "#202020",
+  "--vscode-gitDecoration-addedResourceForeground": "#587c0c",
+  "--vscode-gitDecoration-deletedResourceForeground": "#ad0707",
+  "--vscode-input-background": "#ffffff",
+  "--vscode-input-foreground": "#202020",
+  "--vscode-inputValidation-errorBackground": "#fdeded",
+  "--vscode-inputValidation-errorBorder": "#ad0707",
+  "--vscode-menu-background": "#fafafd",
+  "--vscode-panel-border": "#f0f1f2",
+  "--vscode-sideBar-background": "#fafafd",
+  "--vscode-textCodeBlock-background": "#ececec",
+  "--vscode-textLink-foreground": "#0069cc",
+  "--vscode-toolbar-hoverBackground": "rgba(0, 0, 0, 0.12)"
+ }
+}
