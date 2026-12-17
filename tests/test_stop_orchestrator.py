@@ -185,3 +185,62 @@ def test_worker_brief_carries_recent_turns(tmp_path: Path):
     orch.run("continue")
     assert "Earlier in this chat" in briefs[1] and "Redesign the allowed commands UI" in briefs[1]
     assert briefs[1].rstrip().endswith("continue")
+
+
+def test_stopped_request_is_marked_and_its_actions_carried(tmp_path: Path):
+    """After Stop, the next worker was handed the stopped request as plain history and redid it (Dec 17)."""
+    briefs = []
+
+    class W:
+        def __init__(self, *a, **k):
+            self.actions = []
+            self.was_cancelled = False
+
+        def run(self, brief, images=None):
+            briefs.append(brief)
+            if len(briefs) == 1:
+                self.actions = [{"kind": "edit", "what": "rail.css", "status": "ok", "detail": "updated"}]
+                raise agent.Cancelled()
+            return "fixed the hang"
+
+    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), enable_mcp=False, worker_factory=W, chat_fn=_dispatch)
+    orch.run("Fix the dots rail")
+    orch.run("You got stuck. Fix the hang first.")
+    b = briefs[1]
+    assert "do NOT redo or resume" in b
+    assert "STOPPED before finishing" in b
+    assert "edit rail.css (ok)" in b  # what the stopped worker did, as fact
+    assert b.rstrip().endswith("Fix the hang first.")
+
+
+def test_each_worker_run_is_announced(tmp_path: Path):
+    class UI(FakeUI):
+        def __init__(self):
+            super().__init__()
+            self.events = []
+
+        def emit(self, ev):
+            self.events.append(ev)
+
+    class W:
+        def __init__(self, *a, **k):
+            pass
+
+        def run(self, brief, images=None):
+            return "ok"
+
+    ui = UI()
+    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=W, chat_fn=_dispatch)
+    orch.run("First task\nwith detail")
+    orch.run("Second task")
+    runs = [e for e in ui.events if e.get("type") == "run_start"]
+    assert [(r["run"], r["kind"], r["title"]) for r in runs] == [(1, "new", "First task"), (2, "new", "Second task")]
+
+
+def test_tool_end_closes_each_step(tmp_path: Path):
+    out = io.StringIO()
+    ui = agent.JsonUI(inp=io.StringIO(), out=out, auto_edit=True)
+    ui.tool_start("run_command", "git status")
+    ui.tool_end("run_command", "ok", "exit code 0")
+    evs = [json.loads(l) for l in out.getvalue().splitlines()]
+    assert evs[-1] == {"type": "tool_end", "name": "run_command", "status": "ok", "detail": "exit code 0"}

@@ -2227,6 +2227,11 @@ class Agent:
                     out.append(rel)
         return out
 
+    def _tool_end(self, name: str, status: str, detail: str = "") -> None:
+        fn = getattr(self.ui, "tool_end", None)
+        if fn:
+            fn(name, status, detail)
+
     def _run_checks(self, changed: list[str]) -> list[tuple[str, str]]:
         """Run the detected checks; record each in the action log. Returns the failures (label, output)."""
         fails: list[tuple[str, str]] = []
@@ -2244,6 +2249,7 @@ class Agent:
             status = ("ok" if checks_mod.passed(result) else "declined" if first.startswith("NOT RUN") else
                       "timed out" if first.startswith("TIMED OUT") else "failed")
             self.actions.append({"kind": "command", "what": f"check: {label}", "status": status, "detail": first[:80]})
+            self._tool_end("run_command", status, first)
             if status in ("failed", "timed out"):
                 fails.append((label, result))
         return fails
@@ -2291,10 +2297,12 @@ class Agent:
         if "err" in box:
             self.actions.append({"kind": "command", "what": f"review: {model}", "status": "declined",
                                  "detail": f"skipped: {box['err']}"[:80]})
+            self._tool_end("review", "declined", f"skipped: {box['err']}")
             return None
         passed, problems = reviewer_mod.parse(box.get("text", ""))
         self.actions.append({"kind": "command", "what": f"review: {model}", "status": "ok",
                              "detail": "PASS" if passed else f"{len(problems)} point(s) sent back for a fix"})
+        self._tool_end("review", "ok" if passed else "failed", "PASS" if passed else f"{len(problems)} point(s) to fix")
         self.ui.info(f"(review by {model}: " + ("PASS)" if passed else f"{len(problems)} point(s); fixing)"))
         return None if passed else (model, problems)
 
@@ -2631,6 +2639,9 @@ class Agent:
                 entry = action_entry(name, safe_args, result)
                 if entry:
                     self.actions.append(entry)
+                first = (result or "").split("\n", 1)[0]
+                self._tool_end(name, entry["status"] if entry else ("failed" if first.lower().startswith("error") else "ok"),
+                               first)
                 if self.cancel.is_set():
                     raise Cancelled()
             stuck = loops.check()
@@ -2849,6 +2860,10 @@ class JsonUI(TerminalUI):
     def tool_start(self, name: str, detail: str) -> None:
         self.current_tool = {"name": name, "detail": detail[:300], "since": time.time()}
         self.emit({"type": "tool_start", "name": name, "detail": detail[:4000]})
+
+    def tool_end(self, name: str, status: str, detail: str = "") -> None:
+        """A tool call finished: closes its row in the panel's step list."""
+        self.emit({"type": "tool_end", "name": name, "status": status, "detail": detail[:200]})
 
     def heartbeat(self, state: dict) -> None:
         """Proof of life during a long tool run or a wait on the person, so the panel never sits silent."""
