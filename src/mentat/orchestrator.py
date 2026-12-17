@@ -92,6 +92,7 @@ class Orchestrator:
         attribution: bool = True,
         worker_factory: Callable[..., agent_mod.Agent] | None = None,
         chat_fn: Callable | None = None,
+        transcript_dir: Path | None = None,
     ):
         self.root = Path(root).resolve()
         self.worker_model = model
@@ -103,6 +104,8 @@ class Orchestrator:
         self.attribution = attribution
         self._worker_factory = worker_factory or agent_mod.Agent
         self._chat_fn = chat_fn or _default_chat
+        self.transcript_dir = transcript_dir  # worker logs (#69); None = don't save (incognito)
+        self.last_worker_log: Path | None = None
         self.active_worker: agent_mod.Agent | None = None
         self.worker_runs: int = 0
         self.was_cancelled: bool = False
@@ -288,6 +291,7 @@ class Orchestrator:
         self.worker_runs += 1
         if self.cancel.is_set():
             raise agent_mod.Cancelled()
+        summary = ""
         try:
             summary = worker.run(brief, images=images)
             self.was_cancelled = bool(getattr(worker, "was_cancelled", False))
@@ -295,6 +299,9 @@ class Orchestrator:
         finally:
             with self.lock:
                 self.active_worker = None
+            saved = agent_mod.save_worker_log(self.transcript_dir, worker, brief, summary)
+            if saved:
+                self.last_worker_log = saved
             del worker  # disposable context
 
         self.messages.append({"role": "assistant", "content": summary})
