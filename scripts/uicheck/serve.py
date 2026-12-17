@@ -24,7 +24,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-EXT_JS = ROOT / "vscode-extension" / "extension.js"
+WEBVIEW_JS = ROOT / "vscode-extension" / "webview.js"  # builds the panel from media/panel.*
 
 SHIM = """<script>
 window.acquireVsCodeApi = () => ({
@@ -53,10 +53,9 @@ def theme_css(name: str) -> tuple[str, str]:
 def build_html(theme: str) -> str:
     out = subprocess.check_output(
         ["node", "-e",
-         "const fs=require('fs');const s=fs.readFileSync(process.argv[1],'utf8');"
-         "const m=s.match(/_getHtml\\(webview\\)\\s*\\{[\\s\\S]*?return\\s+(`<!DOCTYPE[\\s\\S]*?<\\/html>`);/);"
-         "const nonce='preview'; const rawRail='line'; const railCls='rail-line'; console.log(eval(m[1]));",
-         str(EXT_JS)],
+         "const {buildPanelHtml}=require(process.argv[1]);"
+         "process.stdout.write(buildPanelHtml({inline:true,nonce:'preview',railCls:'rail-line'}));",
+         str(WEBVIEW_JS)],
         text=True,
     )
     out = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>', "", out)

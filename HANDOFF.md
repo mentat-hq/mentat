@@ -101,15 +101,16 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - `src/mentat/access.py`: outside-project reads, credentials, .env masking, command rules.
 - `src/mentat/mcp.py`: stdio MCP client, config discovery (Claude, Kiro, agy), ask once to start.
 - `vscode-extension/extension.js`: extension host (spawns `mentat agent --json`, `_onAgentEvent`,
-  `_onWebviewMessage`, menus) + the whole webview in `_getHtml` (one template literal: no backticks or
-  `${` in webview code; double every backslash, e.g. "\\n" and /\\s+/).
+  `_onWebviewMessage`, menus). The chat panel is plain files: `media/panel.html` (shell with {{nonce}},
+  {{csp}}, {{railCls}}, {{cssUri}}, {{jsUri}}), `media/panel.css`, `media/panel.js` (normal JS, normal
+  escapes), put together by `webview.js` (`buildPanelHtml`, inline mode for tests and previews).
 - `bench/`: hard bench (`run.py`, `tasks_hard.py`) and `bench_orchestrator.py` (model-pairing matrix).
 - `scripts/uicheck/`: headless UI tests (see below). `scripts/build_vsix.py`: build/bump/install.
 
 ## How to test
 - Every change: `uv run --group dev pytest -q`; `node --check vscode-extension/extension.js`;
-  `node scripts/webcheck.mjs vscode-extension/extension.js` (evaluates the webview template, catches
-  escaping bugs node --check misses). CI runs the same.
+  `node scripts/webcheck.mjs vscode-extension/extension.js` (builds the panel, syntax-checks its JS,
+  checks the shell placeholders). CI runs the same.
 - Extension changes: `python3 scripts/build_vsix.py --bump --install` (the bundled .vsix must match;
   `test_vsix_in_sync` fails otherwise), then
   `node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json` (headless Chromium, fake Ollama, dark and

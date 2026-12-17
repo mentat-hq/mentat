@@ -15,7 +15,7 @@ import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXT_JS = ROOT / "vscode-extension" / "extension.js"
+WEBVIEW_JS = ROOT / "vscode-extension" / "webview.js"  # builds the panel from media/panel.*
 DEMO_DIR = Path.home() / "mentat-demo"
 
 DARK_VARS = """<style>
@@ -53,14 +53,11 @@ es.onmessage = (e) => window.postMessage(JSON.parse(e.data), "*");
 
 
 def build_html() -> str:
-    js = EXT_JS.read_text()
-    # Extract _getHtml return template via node so template escapes match VS Code 100%
     out = subprocess.check_output(
         ["node", "-e",
-         "const fs=require('fs');const s=fs.readFileSync(process.argv[1],'utf8');"
-         "const m=s.match(/_getHtml\\(webview\\)\\s*\\{[\\s\\S]*?return\\s+(`<!DOCTYPE[\\s\\S]*?<\\/html>`);/);"
-         "const nonce='preview'; console.log(eval(m[1]));",
-         str(EXT_JS)],
+         "const {buildPanelHtml}=require(process.argv[1]);"
+         "process.stdout.write(buildPanelHtml({inline:true,nonce:'preview',railCls:'rail-line'}));",
+         str(WEBVIEW_JS)],
         text=True,
     )
     out = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>', "", out)

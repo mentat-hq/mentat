@@ -1,0 +1,1598 @@
+  const vscode = acquireVsCodeApi();
+  const log = document.getElementById("log");
+  const turnRail = document.getElementById("turnRail");
+  const turnDots = document.getElementById("turnDots");
+  // One dot per turn; past what fits in ~70% of the panel height, each dot stands for a range of turns.
+  function syncTurnRail() {
+    const turns = Array.from(log.querySelectorAll(".msg.user"));
+    const n = turns.length;
+    turnRail.classList.toggle("on", n >= 2);
+    if (n < 2) { turnDots.innerHTML = ""; turnDots.dataset.key = ""; return; }
+    const maxDots = Math.max(8, Math.floor((window.innerHeight * 0.7) / 9));
+    const per = Math.ceil(n / maxDots);
+    const key = n + ":" + per;
+    if (turnDots.dataset.key !== key) {
+      turnDots.dataset.key = key;
+      turnDots.innerHTML = "";
+      for (let a = 0; a < n; a += per) {
+        const b = Math.min(n, a + per) - 1;
+        const d = document.createElement("button");
+        d.className = "turn-dot" + (per > 1 ? " range" : "");
+        d.title = per > 1 ? "Jump to turns " + (a + 1) + "–" + (b + 1) : "Jump to turn " + (a + 1);
+        d.onclick = () => {
+          const t = log.querySelectorAll(".msg.user")[a];
+          if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+        };
+        turnDots.appendChild(d);
+      }
+    }
+    const mid = log.scrollTop + log.clientHeight * 0.35;
+    let activeIdx = 0;
+    if (log.scrollHeight - log.scrollTop - log.clientHeight <= 4) {
+      activeIdx = n - 1;
+    } else {
+      for (let i = 0; i < n; i++) { if (turns[i].offsetTop <= mid) activeIdx = i; else break; }
+    }
+    const activeDot = Math.floor(activeIdx / per);
+    if (document.body.classList.contains("rail-worm")) {
+      const ds = turnDots.children, nd = ds.length;
+      for (let i = 0; i < nd; i++) {
+        const t = nd > 1 ? i / (nd - 1) : 1;
+        ds[i].style.setProperty("--w", (3 + t * 5).toFixed(1) + "px");
+        ds[i].style.setProperty("--o", (0.35 + t * 0.45).toFixed(2));
+        ds[i].style.setProperty("--dx", (Math.sin(i * 0.65) * 1.8).toFixed(2) + "px");
+      }
+    }
+    Array.from(turnDots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
+  }
+  let railRaf = 0;
+  function syncTurnRailSoon() {
+    if (railRaf) return;
+    railRaf = requestAnimationFrame(() => { railRaf = 0; syncTurnRail(); });
+  }
+  window.addEventListener("resize", syncTurnRailSoon);
+  const input = document.getElementById("input");
+  const composerCard = document.getElementById("composerCard");
+  const askModeBtn = document.getElementById("askModeBtn");
+  const editModeBtn = document.getElementById("editModeBtn");
+  const autoModeBtn = document.getElementById("autoModeBtn");
+  let curMode = "edit";
+  const queueBar = document.getElementById("queueBar");
+  let queuedTasks = [];
+  const Q_EDIT_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>';
+  const Q_DEL_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+  const Q_CLOCK_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 5v3l2 1.5"/></svg>';
+  // Queue: "Steer" items go to the model at its next step (after the current tool or reply); "After" items
+  // wait until the run ends. Stop pauses the queue instead of clearing it.
+  let queuePaused = false;
+  let qSeq = 0;
+  function postSteer(t) { t.sent = true; vscode.postMessage({ type: "steer", id: t.id, text: t.text, images: t.images }); }
+  function unsteer(t) { if (t.sent) { t.sent = false; vscode.postMessage({ type: "unsteer", id: t.id }); } }
+  function sendNextQueued() {
+    const next = queuedTasks.shift();
+    if (!next) return;
+    renderQueue();
+    resetAssistant();
+    autoScroll = true;
+    addUserMsg(next.text, next.images);
+    setBusy(true);
+    ensureWork();
+    vscode.postMessage({ type: "task", text: next.text, images: next.images });
+  }
+  function renderQueue() {
+    queueBar.classList.toggle("has", queuedTasks.length > 0);
+    queueBar.classList.toggle("paused", queuePaused && queuedTasks.length > 0);
+    queueBar.innerHTML = "";
+    if (!queuedTasks.length) { queuePaused = false; return; }
+    const head = document.createElement("div");
+    head.className = "queue-head";
+    head.innerHTML = Q_CLOCK_SVG;
+    const label = document.createElement("span");
+    const n = queuedTasks.length;
+    label.textContent = queuePaused ? "Paused · " + n + " queued" : (n === 1 ? "Queued" : n + " queued");
+    head.appendChild(label);
+    if (queuePaused && !busy) {
+      const sp = document.createElement("span"); sp.className = "q-spacer"; head.appendChild(sp);
+      const one = document.createElement("button"); one.className = "q-ctl"; one.textContent = "Send next";
+      one.title = "Send the first queued message, keep the rest paused";
+      one.onclick = () => sendNextQueued();
+      const all = document.createElement("button"); all.className = "q-ctl"; all.textContent = "Resume";
+      all.title = "Send queued messages one after another again";
+      all.onclick = () => { queuePaused = false; sendNextQueued(); };
+      head.append(one, all);
+    }
+    queueBar.appendChild(head);
+    queuedTasks.forEach((t, i) => {
+      const row = document.createElement("div");
+      row.className = "queue-item";
+      const mode = document.createElement("button");
+      mode.className = "q-mode" + (t.mode === "steer" ? " steer" : "");
+      mode.textContent = t.mode === "steer" ? "Steer" : "After";
+      mode.title = t.mode === "steer"
+        ? "Steer: mentat reads this at its next step, without waiting for the run to end. Click to send after instead."
+        : "After: sends when mentat finishes. Click to steer the current run with it.";
+      mode.onclick = () => {
+        if (t.mode === "steer") { unsteer(t); t.mode = "after"; }
+        else { t.mode = "steer"; if (busy && !queuePaused) postSteer(t); }
+        renderQueue();
+      };
+      row.appendChild(mode);
+      const txt = document.createElement("div");
+      txt.className = "q-text";
+      txt.textContent = t.text || "Image";
+      txt.title = t.text || "";
+      row.appendChild(txt);
+      if (t.images && t.images.length) {
+        const im = document.createElement("span");
+        im.className = "q-img";
+        im.textContent = t.images.length === 1 ? "+1 image" : "+" + t.images.length + " images";
+        row.appendChild(im);
+      }
+      const acts = document.createElement("span");
+      acts.className = "q-acts";
+      const edit = document.createElement("button");
+      edit.title = "Edit (moves it back to the input)";
+      edit.innerHTML = Q_EDIT_SVG;
+      edit.onclick = () => {
+        unsteer(t);
+        queuedTasks.splice(i, 1);
+        input.value = t.text || "";
+        pendingImages = pendingImages.concat(t.images || []);
+        renderImgBar();
+        renderQueue();
+        syncSendState();
+        input.focus();
+      };
+      const del = document.createElement("button");
+      del.title = "Remove from queue";
+      del.innerHTML = Q_DEL_SVG;
+      del.onclick = () => { unsteer(t); queuedTasks.splice(i, 1); renderQueue(); };
+      acts.appendChild(edit);
+      acts.appendChild(del);
+      row.appendChild(acts);
+      queueBar.appendChild(row);
+    });
+  }
+  const sendBtn = document.getElementById("sendBtn");
+  const stopBtn = document.getElementById("stopBtn");
+  const liveStatus = document.getElementById("liveStatus");
+  const liveAction = document.getElementById("liveAction");
+  const liveLabel = document.getElementById("liveLabel");
+  const liveTime = document.getElementById("liveTime");
+  function fmtElapsed(sec) { return sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s"; }
+  function setQuote(q) { liveLabel.textContent = q; liveLabel.title = q; }
+  let curAction = "Thinking";
+  // ---- live step: phase + detail from the agent's progress events, peek panel, stall watchdog ----
+  const livePeek = document.getElementById("livePeek");
+  const stallBar = document.getElementById("stallBar");
+  const stallText = document.getElementById("stallText");
+  let lastEventAt = Date.now();
+  let runStart = 0, lastProgress = null, lastProgressAt = 0, curPhase = "", stopping = false;
+  let thinkTail = "", toolCmd = "", toolName = "", toolOut = [];
+  let peekOpen = false;
+  liveStatus.classList.toggle("peek-open", peekOpen);
+  const workerPop = document.getElementById("workerPop");
+  let wpSize = (vscode.getState() && vscode.getState().wpSize) || "s";
+  function applyWpSize(sz) {
+    wpSize = sz;
+    workerPop.classList.toggle("sz-m", sz === "m");
+    workerPop.classList.toggle("sz-l", sz === "l");
+    vscode.setState(Object.assign({}, vscode.getState() || {}, { wpSize: sz }));
+  }
+  applyWpSize(wpSize);
+  liveStatus.title = "Click to inspect worker output";
+  liveStatus.onclick = (e) => {
+    e.stopPropagation();
+    workerPop.classList.toggle("open");
+    if (workerPop.classList.contains("open")) renderPeek(true);
+  };
+  document.addEventListener("click", (e) => {
+    if (workerPop.classList.contains("open") && !workerPop.contains(e.target) && !liveStatus.contains(e.target)) {
+      workerPop.classList.remove("open");
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") workerPop.classList.remove("open");
+  });
+  const PHASES = { reading: "Reading context", loading: "Loading model", thinking: "Thinking", writing: "Writing",
+    drafting: "Drafting tool call", compacting: "Compacting" };
+  function kTok(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
+  function setDetail(t) { liveLabel.classList.add("detail"); liveLabel.textContent = t; liveLabel.title = t; }
+  function detailFor(p) {
+    if (p.phase === "reading" || p.phase === "loading") return "~" + kTok(p.prompt_est) + " tokens of context";
+    if (p.phase === "thinking") return kTok(p.tokens) + " tok";
+    if (p.phase === "writing") return kTok(p.tokens) + " tok · " + p.tok_s + " tok/s";
+    if (p.phase === "drafting") return "~" + kTok(p.draft_est) + " tokens so far" + (p.gpu !== null && p.gpu !== undefined ? " · GPU " + p.gpu + "%" : "") + " · not streamed by Ollama";
+    if (p.phase === "compacting") return "summarizing the chat to free context";
+    return "";
+  }
+  let peekRaf = 0;
+  function ensureWorkerPopShell() {
+    if (workerPop.dataset.shell) return;
+    workerPop.dataset.shell = "1";
+    const szBtn = (k, lbl) => '<button class="wp-sz" data-sz="' + k + '" title="Height: ' + lbl + '">' + lbl + "</button>";
+    workerPop.innerHTML = '<div class="wp-head"><span class="wp-title"><svg class="work-icon active" style="width:12px;height:12px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg><span class="wp-title-text">fedaykin</span></span>'
+      + '<span class="wp-acts">' + szBtn("s", "S") + szBtn("m", "M") + szBtn("l", "L")
+      + '<button class="wp-close" title="Close" aria-label="Close">✕</button></span></div>'
+      + '<div class="wp-body"></div>';
+    workerPop.querySelectorAll(".wp-sz").forEach((b) => {
+      b.onclick = (ev) => { ev.stopPropagation(); applyWpSize(b.getAttribute("data-sz")); syncWpSzBtns(); };
+    });
+    workerPop.querySelector(".wp-close").onclick = (ev) => { ev.stopPropagation(); workerPop.classList.remove("open"); };
+    syncWpSzBtns();
+  }
+  function syncWpSzBtns() {
+    workerPop.querySelectorAll(".wp-sz").forEach((b) => b.classList.toggle("active", b.getAttribute("data-sz") === wpSize));
+  }
+  function renderPeekNow(force) {
+    if (!workerPop.classList.contains("open")) return;
+    ensureWorkerPopShell();
+    const esc = (x) => escHtml(String(x || ""));
+    let title = "Worker";
+    let body = "";
+    if (curPhase === "tool" && toolCmd) {
+      title = "Running command";
+      body = '<div class="wp-cmd">$ ' + esc(toolCmd) + "</div>"
+        + (toolOut.length ? '<div class="wp-out">' + esc(toolOut.slice(-40).join("\n")) + "</div>" : '<div class="wp-out">Waiting for output...</div>');
+    } else if (curPhase === "thinking" && thinkTail.trim()) {
+      title = "Thinking";
+      body = '<div class="msg assistant wp-think">' + renderMarkdown(thinkTail.slice(-3000), true) + "</div>";
+    } else if (curPhase === "drafting" && lastProgress) {
+      title = "Drafting tool call";
+      body = '<div class="msg assistant wp-think">Estimated ~' + kTok(lastProgress.draft_est) + " tokens at " + lastProgress.tok_s + " tok/s"
+        + (lastProgress.gpu !== null && lastProgress.gpu !== undefined ? ", GPU " + lastProgress.gpu + "% busy." : ".") + "</div>";
+    } else if (thinkTail.trim()) {
+      title = curAction || "Worker";
+      body = '<div class="msg assistant wp-think">' + renderMarkdown(thinkTail.slice(-3000), true) + "</div>";
+    } else {
+      title = curAction || "Worker";
+      body = '<div class="msg assistant wp-think">' + esc(liveLabel.textContent || "Working...") + "</div>";
+    }
+    const key = title + "|" + body;
+    if (!force && workerPop.dataset.key === key) return;
+    workerPop.dataset.key = key;
+    const titleEl = workerPop.querySelector(".wp-title-text");
+    if (titleEl && titleEl.textContent !== "fedaykin · " + title) titleEl.textContent = "fedaykin · " + title;
+    const bodyEl = workerPop.querySelector(".wp-body");
+    if (bodyEl) {
+      const wasAtBottom = (bodyEl.scrollHeight - bodyEl.scrollTop - bodyEl.clientHeight) < 28;
+      bodyEl.innerHTML = body;
+      if (wasAtBottom) bodyEl.scrollTop = bodyEl.scrollHeight;
+    }
+  }
+  function renderPeek(force) {
+    if (!workerPop.classList.contains("open")) return;
+    if (force) { renderPeekNow(true); return; }
+    if (peekRaf) return;
+    peekRaf = requestAnimationFrame(() => { peekRaf = 0; renderPeekNow(false); });
+  }
+  const STALL_GPU_S = 45, STALL_NOGPU_S = 150, NO_UPDATES_S = 25;
+  function checkStall() {
+    let why = "";
+    const now = Date.now();
+    const modelPhase = curPhase && curPhase !== "tool" && curPhase !== "person";
+    if (busy && !stopping && curPhase !== "tool" && curPhase !== "person" && now - lastEventAt > 60000) {
+      why = "No updates from mentat for " + fmtElapsed(Math.round((now - lastEventAt) / 1000)) + ". It may have lost its connection.";
+    } else if (busy && !stopping && modelPhase && lastProgress) {
+      const p = lastProgress;
+      const silent = p.silent + (now - lastProgressAt) / 1000;
+      if (now - lastProgressAt > NO_UPDATES_S * 1000) why = "No updates from mentat for " + fmtElapsed(Math.round((now - lastProgressAt) / 1000)) + ".";
+      else if (p.gpu !== null && p.gpu !== undefined && p.gpu < 10 && silent >= STALL_GPU_S) why = "No output for " + fmtElapsed(Math.round(silent)) + " and the GPU is idle. The model may be stuck.";
+      else if ((p.gpu === null || p.gpu === undefined) && silent >= STALL_NOGPU_S) why = "No output for " + fmtElapsed(Math.round(silent)) + ". It may be drafting a big tool call, or stuck.";
+    }
+    stallBar.classList.toggle("on", !!why);
+    if (why) stallText.textContent = why;
+  }
+  document.getElementById("stallRetry").onclick = () => { vscode.postMessage({ type: "retry" }); lastProgressAt = Date.now(); stallBar.classList.remove("on"); };
+  document.getElementById("stallStop").onclick = () => stopBtn.click();
+  const TOOL_LABELS = { run_command: "Running command", read_file: "Reading file", list_files: "Listing files", search: "Searching",
+    write_file: "Writing file", append_file: "Appending to file", replace_in_file: "Editing file", ask_specialist: "Asking specialist" };
+  function waitingOnPerson() { curPhase = "person"; curAction = "Waiting for you"; renderLive(); }
+  function personAnswered() { if (curPhase === "person") { curPhase = "tool"; curAction = TOOL_LABELS[toolName] || "Working"; toolOut = []; } }
+  function renderLive() {
+    if (!busy) return;
+    liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - (runStart || Date.now())) / 1000)));
+    if (stopping) { liveAction.textContent = "Stopping"; setDetail("cancelling the current step"); }
+    else if (lastProgress && curPhase !== "tool" && Date.now() - lastProgressAt < 4000) {
+      liveAction.textContent = PHASES[lastProgress.phase] || "Working";
+      setDetail(detailFor(lastProgress));
+    } else {
+      liveAction.textContent = curAction;
+      if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
+    }
+    renderPeek();
+    checkStall();
+  }
+  setInterval(renderLive, 1000);
+  function actionsSummary(acts) {
+    if (!Array.isArray(acts) || !acts.length) return null;
+    const cmds = acts.filter((a) => a.kind !== "edit"), edits = acts.filter((a) => a.kind === "edit");
+    const bad = (xs, st) => xs.filter((a) => a.status === st).length;
+    const parts = [];
+    if (cmds.length) {
+      let t = cmds.length + (cmds.length === 1 ? " command" : " commands");
+      const f = bad(cmds, "failed") + bad(cmds, "timed out"), d = bad(cmds, "declined");
+      if (f) t += ", " + f + " failed";
+      if (d) t += ", " + d + " not run";
+      parts.push({ t, bad: f + d > 0 });
+    }
+    if (edits.length) {
+      const ok = edits.filter((a) => a.status === "ok").length;
+      parts.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits.length ? ", " + (edits.length - ok) + " rejected" : ""), bad: ok < edits.length });
+    }
+    const mark = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
+    const title = acts.map((a) => (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? "  (" + a.detail + ")" : "")).join("\n");
+    return { parts, title };
+  }
+  function addFoot(prefix, acts) {
+    const foot = document.createElement("div");
+    foot.className = "done-foot" + (prefix === "Stopped" ? " stopped" : prefix === "Not finished" ? " unfinished" : "");
+    foot.appendChild(document.createTextNode(prefix + " · " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })));
+    const sum = actionsSummary(acts);
+    if (sum) {
+      foot.title = "Actions taken (from the real tool results):\n" + sum.title;
+      sum.parts.forEach((p) => {
+        foot.appendChild(document.createTextNode(" · "));
+        const s = document.createElement("span");
+        if (p.bad) s.className = "acts-bad";
+        s.textContent = p.t;
+        foot.appendChild(s);
+      });
+    }
+    log.appendChild(foot);
+    scroll();
+  }
+  const ctxUsage = document.getElementById("ctxUsage");
+  const usagePop = document.getElementById("usagePop");
+  let wantUsagePop = false;
+  ctxUsage.onclick = (e) => {
+    e.stopPropagation();
+    if (usagePop.classList.contains("open")) { usagePop.classList.remove("open"); return; }
+    wantUsagePop = true;
+    vscode.postMessage({ type: "stats" });
+  };
+  document.addEventListener("click", (e) => {
+    if (usagePop.classList.contains("open") && !usagePop.contains(e.target)) usagePop.classList.remove("open");
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") usagePop.classList.remove("open"); });
+  // ---- Allowed commands manager (mentat.allowCommands) ----
+  const allowPop = document.getElementById("allowPop");
+  const allowTags = document.getElementById("allowTags");
+  const allowInput = document.getElementById("allowInput");
+  const allowStatus = document.getElementById("allowStatus");
+  let allowItems = [];
+  const X_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+  function renderAllow() {
+    document.getElementById("allowCount").textContent = String(allowItems.length);
+    allowTags.innerHTML = "";
+    if (!allowItems.length) {
+      const em = document.createElement("span");
+      em.className = "al-empty";
+      em.textContent = "No extra commands yet.";
+      allowTags.appendChild(em);
+      return;
+    }
+    allowItems.forEach((cmd, i) => {
+      const tag = document.createElement("span");
+      tag.className = "al-tag";
+      tag.title = cmd;
+      const label = document.createElement("span");
+      label.textContent = cmd;
+      const rm = document.createElement("button");
+      rm.innerHTML = X_ICON;
+      rm.title = "Remove " + cmd;
+      rm.setAttribute("aria-label", "Remove " + cmd);
+      rm.onclick = (e) => {
+        e.stopPropagation();
+        allowItems.splice(i, 1);
+        saveAllow("Removed " + cmd);
+      };
+      tag.append(label, rm);
+      allowTags.appendChild(tag);
+    });
+  }
+  function saveAllow(note) {
+    renderAllow();
+    allowStatus.textContent = note + " · saving…";
+    allowStatus.classList.remove("saved");
+    vscode.postMessage({ type: "set_allow", items: allowItems.slice() });
+  }
+  function addAllow() {
+    const fresh = [];
+    for (const raw of allowInput.value.split(/[\n,]/)) {
+      const c = raw.trim().replace(/\s+/g, " ");
+      if (!c) continue;
+      const at = allowItems.indexOf(c);
+      if (at >= 0) {
+        const el = allowTags.children[at];
+        if (el) { el.classList.add("flash"); el.scrollIntoView({ block: "nearest" }); setTimeout(() => el.classList.remove("flash"), 700); }
+      } else if (!fresh.includes(c)) fresh.push(c);
+    }
+    allowInput.value = "";
+    allowInput.focus();
+    if (!fresh.length) return;
+    allowItems.push(...fresh);
+    saveAllow("Added " + fresh.join(", "));
+    allowTags.scrollTop = allowTags.scrollHeight;
+  }
+  function openAllow() {
+    usagePop.classList.remove("open");
+    allowStatus.textContent = "";
+    allowStatus.classList.remove("saved");
+    allowPop.classList.add("open");
+    setTimeout(() => allowInput.focus(), 0);
+  }
+  document.getElementById("allowAddBtn").onclick = addAllow;
+  allowInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); addAllow(); }
+  });
+  document.getElementById("allowClose").onclick = () => allowPop.classList.remove("open");
+  document.getElementById("allowAll").onclick = () => vscode.postMessage({ type: "open_settings" });
+  allowPop.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", () => allowPop.classList.remove("open"));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && allowPop.classList.contains("open")) { allowPop.classList.remove("open"); input.focus(); } });
+  renderAllow();
+  const AUTO_COMPACT_PCT = 85; // mirrors agent.py auto-compact threshold
+  let ctxTotal = 32768, ctxEstimate = 0;
+  // Always show the ring (0% before the first turn) so the usage popover is reachable any time.
+  function setRing(used, estimated) {
+    const total = ctxTotal;
+    const pct = Math.min(1, Math.max(0, used / total));
+    const pctInt = Math.round(pct * 100);
+    const circ = 2 * Math.PI * 5.2;
+    const dash = (circ * (1 - pct)).toFixed(2);
+    const usedStr = used >= 1000 ? (used / 1000).toFixed(1) + "k" : String(used);
+    ctxUsage.title = (estimated ? "Context (estimated): ~" : "Context: ") + usedStr + " / " + Math.round(total / 1024) + "k (" + pctInt + "%) — click for usage";
+    ctxUsage.innerHTML = '<svg class="ctx-ring" viewBox="0 0 14 14"><circle class="bg" cx="7" cy="7" r="5.2"/>'
+      + (used > 0 ? '<circle class="fg" cx="7" cy="7" r="5.2" stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + dash + '"/>' : "")
+      + "</svg><span>" + (estimated ? "~" : "") + pctInt + "%</span>";
+    ctxUsage.className = "ctx-usage" + (pct >= 0.85 ? " crit" : pct >= 0.7 ? " warn" : "");
+  }
+  setRing(0, false);
+  function fmtTok(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(n); }
+  function renderUsagePop(s) {
+    const estimated = !(Number(s.prompt_tokens) > 0) && ctxEstimate > 0;
+    const used = estimated ? ctxEstimate : (Number(s.prompt_tokens) || 0), total = Number(s.context) || ctxTotal;
+    const pct = total ? Math.min(100, Math.round(100 * used / total)) : 0;
+    const cAt = Number(s.compact_at_pct) || AUTO_COMPACT_PCT;
+    const fillCls = pct >= cAt ? "fill crit" : pct >= 70 ? "fill warn" : "fill";
+    const row = (k, v) => '<div class="up-row"><span class="k">' + escHtml(k) + '</span><span class="v">' + escHtml(String(v)) + "</span></div>";
+    const h = s.historic || {};
+    const icoCompact = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5 8 5.5 11 2.5M5 13.5 8 10.5 11 13.5M2.5 8h11"/></svg>';
+    const icoStats = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8.5h3l2-5 3 9 2-4h3"/></svg>';
+    let html = '<div class="up-head"><strong>Usage</strong><span class="up-model">' + escHtml(s.model || "") + "</span>"
+      + '<span class="up-acts"><button id="upCompact" title="Compact now: summarize older messages to free context" aria-label="Compact now">' + icoCompact + "</button>"
+      + '<button id="upDetails" title="Stats for Nerds: full details in the chat" aria-label="Stats for Nerds">' + icoStats + "</button></span></div>";
+    if (total) {
+      html += row("Context window" + (estimated ? " (est.)" : ""), (estimated ? "~" : "") + fmtTok(used) + " / " + fmtTok(total) + " · " + pct + "%")
+        + '<div class="up-bar"><div class="' + fillCls + '" style="width:' + pct + '%"></div><div class="tick" style="left:calc(' + cAt + '% - 1px)" title="Auto-compact"></div></div>'
+        + '<div class="up-note">Auto-compacts at ' + cAt + "% (" + fmtTok(total * cAt / 100) + " tokens)</div>";
+    }
+    html += '<div class="up-sec">This chat</div>'
+      + row("Output tokens", fmtTok(s.total_eval_tokens))
+      + row("Turns · tools · edits", (s.turns || 0) + " · " + (s.tool_calls || 0) + " · " + (s.files_edited || 0));
+    if (s.last_tok_s) html += (row("Speed", s.last_tok_s + " tok/s" + (s.last_prefill_s ? " · prefill " + s.last_prefill_s + "s" : "")));
+    const v = s.vram;
+    const loaded = Array.isArray(s.loaded) ? s.loaded : null;
+    if (v || loaded) {
+      html += '<div class="up-sep"></div><div class="up-sec">GPU</div>';
+      if (v) {
+        const vp = Math.min(100, Math.round(100 * v.used_mb / v.total_mb));
+        html += row("VRAM in use (all apps)", (v.used_mb / 1024).toFixed(1) + " / " + (v.total_mb / 1024).toFixed(1) + " GB · " + vp + "%")
+          + '<div class="up-bar"><div class="' + (vp >= 90 ? "fill crit" : vp >= 75 ? "fill warn" : "fill") + '" style="width:' + vp + '%"></div></div>'
+          + (v.name ? '<div class="up-note">' + escHtml(String(v.name).replace(/^NVIDIA (GeForce )?/, "")) + "</div>" : "");
+      }
+      if (loaded) {
+        const left = (u) => {
+          const m = String(u || "").replace(/ from now$/, "");
+          return m && !/forever|stopping/i.test(m) ? " · unloads in " + m : (/forever/i.test(m) ? " · kept loaded" : "");
+        };
+        const mine = loaded.find((m) => m.name === s.model);
+        html += row(s.model, mine ? "loaded · " + mine.size + left(mine.until) : "unloaded (idle)");
+        if (!mine) html += '<div class="up-note">Loads into the GPU on your next message.</div>';
+        for (const m of loaded.filter((x) => x.name !== s.model)) {
+          html += row(m.name + " (other)", m.size + left(m.until));
+        }
+      }
+    }
+    if (h.turns) {
+      html += '<div class="up-sep"></div><div class="up-sec">All time</div>'
+        + row("Output tokens", fmtTok(h.total_eval_tokens)) + row("Turns", h.turns)
+        + (h.peak_tok_s ? row("Peak speed", h.peak_tok_s + " tok/s") : "");
+    }
+    usagePop.innerHTML = html;
+    usagePop.classList.add("open");
+    document.getElementById("upCompact").onclick = () => { usagePop.classList.remove("open"); vscode.postMessage({ type: "compact" }); };
+    document.getElementById("upDetails").onclick = () => { usagePop.classList.remove("open"); vscode.postMessage({ type: "stats" }); };
+  }
+  const imgBar = document.getElementById("imgBar");
+  const modelBadge = document.getElementById("modelBadge");
+  const modelIconEl = document.getElementById("modelIconEl");
+  function modelIcon(n) {
+    const low = String(n || "").toLowerCase();
+    if (low.includes("gemma") || low.includes("gemini")) {
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z" fill="#60a5fa"/></svg>';
+    }
+    if (low.includes("qwen")) {
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z" stroke="#a78bfa" stroke-width="2" fill="rgba(167,139,250,0.18)"/><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z" fill="#c4b5fd"/></svg>';
+    }
+    if (low.includes("gpt")) {
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none" stroke="var(--m-teal)" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2" opacity="0.85"/><circle cx="12" cy="12" r="2.6" fill="var(--vscode-editor-background)"/></svg>';
+    }
+    return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="#9ca3af"/></svg>';
+  }
+  modelIconEl.innerHTML = modelIcon(modelBadge.textContent);
+  let pendingImages = [];
+  const promptHistory = [];
+  let histIdx = -1;
+  let isPlan = false;
+  let busy = false;
+  let curAssistant = null;
+  let curBody = null;
+  let curRaw = "";
+  let curWork = null;
+  let curWorkSum = null;
+  let curWorkLabel = null;
+  let curWorkIcon = null;
+  let curWorkBody = null;
+  let curThinkEl = null;
+  let workStart = 0;
+  let workTimer = null;
+
+  let autoScroll = true;
+  const jumpLatest = document.getElementById("jumpLatest");
+  function syncJumpLatest() {
+    const away = log.scrollHeight - log.scrollTop - log.clientHeight;
+    jumpLatest.classList.toggle("on", away > 120);
+  }
+  jumpLatest.onclick = () => { autoScroll = true; log.scrollTo({ top: log.scrollHeight, behavior: "smooth" }); };
+  // Stick to the bottom unless the person scrolled away. A scroll caused by the panel itself
+  // resizing (reload, hidden -> visible, composer growing) must not unstick it.
+  let lastLogH = log.clientHeight;
+  log.addEventListener("scroll", () => {
+    const resized = log.clientHeight !== lastLogH;
+    lastLogH = log.clientHeight;
+    if (!resized) autoScroll = (log.scrollHeight - log.scrollTop - log.clientHeight) < 40;
+    syncTurnRailSoon();
+    syncJumpLatest();
+  }, { passive: true });
+  function scroll(force) { if (force || autoScroll) log.scrollTop = log.scrollHeight; syncJumpLatest(); }
+  function scrollToLatestSoon() {
+    autoScroll = true;
+    scroll(true);
+    requestAnimationFrame(() => scroll());
+    setTimeout(() => scroll(), 120);
+    setTimeout(() => scroll(), 500);
+  }
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => { lastLogH = log.clientHeight; if (autoScroll) scroll(true); }).observe(log);
+  }
+
+  const MENTAT_QUOTES = [
+    "It is by will alone I set my mind in motion.",
+    "Walk without rhythm.",
+    "Precision before force.",
+    "No wasted motion.",
+    "Still water holds the clearest reflection.",
+    "The first step in avoiding a trap is knowing of its existence.",
+    "A process cannot be understood by stopping it.",
+    "Understanding must move with the flow of the process.",
+    "Without change, something sleeps inside us, and seldom awakens.",
+    "Deep in the human unconscious is a pervasive need for a logical universe.",
+    "What do you despise? By this are you truly known.",
+    "Seek freedom and become captive of your desires.",
+    "Seek discipline and find your liberty.",
+    "The mind can go either direction under stress.",
+    "Truth suffers from too much analysis.",
+    "Computation is only the beginning of comprehension.",
+    "Every pattern conceals a deeper pattern.",
+    "Observe the system before altering a single variable.",
+    "Precision is the quietest form of power.",
+    "Assumptions are the quietest source of failure.",
+    "A Mentat does not guess; a Mentat computes.",
+    "Clarity precedes speed.",
+    "Measure twice; cut once; verify always.",
+    "The simplest explanation is rarely the complete one.",
+    "Noise hides the signal only from the impatient.",
+    "Read the whole board before moving a piece.",
+    "Small errors compound faster than large ones.",
+    "Control the inputs and the outputs will follow.",
+    "A calm mind sees the edge case first.",
+    "Complexity is easy; simplicity requires discipline.",
+    "Every bug is an unspoken assumption made visible.",
+    "Trace the cause, not the symptom.",
+    "Data without context is merely static.",
+    "Question the premise before optimizing the method.",
+    "Silence is where the sharpest deductions form.",
+    "Verify the boundary; the center rarely breaks.",
+    "One clean diff is worth a thousand theories.",
+    "The system reveals itself to those who listen.",
+    "Doubt is the whetstone of reason.",
+    "Order emerges from patient attention.",
+    "Never confuse motion with progress.",
+    "Hold the whole graph in mind before touching a node.",
+    "What is not tested is merely hoped for.",
+    "Elegance is what remains when nothing else can be removed.",
+    "Look where the invariants bend.",
+    "A clear mind needs no external oracle.",
+    "Every constraint is a guide, not a cage.",
+    "Think in systems, act in small steps.",
+    "The answer is already in the evidence.",
+    "Patience turns impossible problems into routine ones.",
+    "Master the fundamentals; the rest is composition.",
+    "See what is there, not what you expect to see.",
+    "Reason is a blade kept sharp by use.",
+    "Begin with the facts; end with proof."
+  ];
+  function pickQuote() { return MENTAT_QUOTES[Math.floor(Math.random() * MENTAT_QUOTES.length)]; }
+
+  function setBusy(on) {
+    document.body.classList.toggle("busy", !!on);
+    busy = on;
+    sendBtn.style.display = on ? "none" : "inline-flex";
+    stopBtn.style.display = on ? "inline-flex" : "none";
+    liveStatus.classList.toggle("on", on);
+    if (on) {
+      setQuote(pickQuote()); liveLabel.classList.remove("detail"); liveAction.textContent = "Thinking"; liveTime.textContent = "";
+      runStart = Date.now(); lastEventAt = Date.now(); lastProgress = null; lastProgressAt = 0; curPhase = ""; thinkTail = ""; toolCmd = ""; toolOut = [];
+      curAction = "Thinking";
+    } else {
+      stopping = false; stallBar.classList.remove("on"); liveStatus.classList.remove("has-peek");
+    }
+    if (!on && workTimer) { clearInterval(workTimer); workTimer = null; }
+  }
+
+  const STARTERS = [
+    { label: "Explain project", hint: "Map the codebase", prompt: "Summarize this project's structure and how the main pieces fit together.",
+      icon: '<path d="M2 3.5h4.5l1.5 1.5H14v7.5H2z"/>' },
+    { label: "Run tests & fix", hint: "Run, diagnose, patch", prompt: "Run the tests and fix any failures.",
+      icon: '<path d="M6 2v4L2.8 12.2A1.2 1.2 0 0 0 3.9 14h8.2a1.2 1.2 0 0 0 1.1-1.8L10 6V2M5 2h6"/>' },
+    { label: "Review changes", hint: "Check the git diff", prompt: "Review my uncommitted changes (git diff) for bugs and risks.",
+      icon: '<circle cx="4.5" cy="4" r="1.6"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="11.5" cy="8" r="1.6"/><path d="M4.5 5.6v4.8M6 4.3c3 .3 4 1.5 4.3 2.4"/>' },
+    { label: "Find issues", hint: "Bugs, smells, quick wins", prompt: "Review the codebase and suggest the top improvements.",
+      icon: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 14 14"/>' },
+  ];
+  let repoHints = { dirtyCount: 0 };
+  function getStarters() {
+    const third = repoHints.dirtyCount > 0
+      ? { label: "Review changes", hint: repoHints.dirtyCount + " uncommitted file" + (repoHints.dirtyCount === 1 ? "" : "s"),
+          prompt: "Review my uncommitted changes (git diff) for bugs and risks.",
+          icon: '<circle cx="4.5" cy="4" r="1.6"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="11.5" cy="8" r="1.6"/><path d="M4.5 5.6v4.8M6 4.3c3 .3 4 1.5 4.3 2.4"/>' }
+      : { label: "Init project rules", hint: "Generate .mentat/rules.md", prompt: "/init",
+          icon: '<path d="M3 2.5h7.5L13 5v8.5H3zM5.5 7h5M5.5 9.5h5"/>' };
+    return [STARTERS[0], STARTERS[1], third, STARTERS[3]];
+  }
+  function showWelcome() {
+    log.innerHTML = '<div class="welcome">'
+      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>'
+      + '<div class="welcome-title">mentat</div>'
+      + '<div class="welcome-sub">' + escHtml(pickQuote()) + '</div>'
+      + '<div class="chips starters">'
+      + getStarters().map((c) => '<button class="chip starter" title="' + escHtml(c.prompt) + '" data-prompt="' + escHtml(c.prompt) + '">'
+        + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + c.icon + '</svg>'
+        + '<span class="s-label">' + escHtml(c.label) + '</span><span class="s-hint">' + escHtml(c.hint) + '</span></button>').join("")
+      + '</div><div class="recent" id="recentChats"></div></div>';
+    syncJumpLatest();
+    vscode.postMessage({ type: "list_sessions" });
+  }
+  showWelcome();
+
+  function clearWelcome() {
+    const w = log.querySelector(".welcome");
+    if (w) w.remove();
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  const COPY_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"/></svg>';
+  const CHECK_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="var(--m-teal)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
+
+  function renderMarkdown(md, streaming) {
+    let text = md.replace(/^\n+/, "");
+    if (streaming) {
+      // Hold back an incomplete trailing pipe-table header/row until complete
+      text = text.replace(/(?:^|\n)\|[^\n]*(?:\n\|[^\n]*)?$/, (m) => {
+        // Only hold back if it's an incomplete table start or partial trailing row
+        return m.endsWith("\n") && m.split("\n").length > 3 ? m : "";
+      });
+      // Auto-close an in-progress fenced code block so it renders styled immediately
+      const fences = (text.match(/```/g) || []).length;
+      if (fences % 2 === 1) text += "\n```";
+    }
+    const parts = text.split(/(```[\s\S]*?```)/g);
+    return parts.map((part) => {
+      if (part.startsWith("```") && part.endsWith("```")) {
+        const inner = part.slice(3, -3);
+        const nl = inner.indexOf("\n");
+        const lang = nl >= 0 ? inner.slice(0, nl).trim() : "";
+        const code = nl >= 0 ? inner.slice(nl + 1) : inner;
+        const isSh = /^(bash|sh|shell|zsh)$/i.test(lang);
+        const runBtn = isSh ? '<button class="copy-btn run-code-btn" title="Run in terminal" data-code="' + encodeURIComponent(code.trim()) + '">▶</button>' : "";
+        return '<div class="code-block"><div class="code-header"><span>' + escHtml(lang || "code")
+          + '</span><span style="display:inline-flex;gap:4px;">' + runBtn
+          + '<button class="copy-btn" title="Copy code" data-code="' + encodeURIComponent(code) + '">' + COPY_SVG + '</button></span></div><pre>'
+          + escHtml(code) + "</pre></div>";
+      }
+      const codes = [];
+      let s = escHtml(part).replace(/`([^`]+)`/g, (_, c) => {
+        codes.push("<code>" + c + "</code>");
+        return "\x00CODE" + (codes.length - 1) + "\x00";
+      });
+      s = s.replace(/(^\|.+\|$\n^\|[\s:|-]+\|$\n(?:^\|.+\|$\n?)+)/gm, (tbl) => {
+        const rows = tbl.trim().split("\n").map((r) => r.replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
+        const head = "<tr>" + rows[0].map((c) => "<th>" + c + "</th>").join("") + "</tr>";
+        const body = rows.slice(2).map((r) => "<tr>" + r.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("");
+        return '<div class="table-wrap"><table><thead>' + head + "</thead><tbody>" + body + "</tbody></table></div>";
+      });
+      s = s
+        .replace(/^ {0,3}(#{1,6}) +(.+?)[ #]*$/gm, (_, h, t) => "<h" + h.length + ">" + t + "</h" + h.length + ">")
+        .replace(/<\/h([1-6])>\n+/g, "</h$1>")
+        .replace(/^ {0,3}([-*_])(?: *\1){2,} *$/gm, "\x00HR\x00")
+        .replace(/^( *)([-*+]|\d{1,3}[.)]) +(.+)$/gm, (_, ind, mk, t) =>
+          '<div class="li" style="margin-left:' + (Math.min(ind.length, 12) * 0.6) + 'em"><span class="li-mk">'
+          + (/\d/.test(mk) ? mk : "\u2022") + "</span><span>" + t + "</span></div>")
+        .replace(/(<div class="li"[^\n]*<\/div>)\n/g, "$1")
+        .replace(/\n*\x00HR\x00\n*/g, "<hr>")
+        .replace(/\*\*([^\*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*(?=\S)([^\*\n]*?\S)\*/g, "<em>$1</em>")
+        .replace(/\b([\w./-]+\.(?:py|ts|tsx|js|jsx|json|md|yml|yaml|sh|sql|css|html)):(\d+)\b/g,
+          '<a class="file-link" data-path="$1" data-line="$2">$1:$2</a>')
+        .replace(/\x00CODE(\d+)\x00/g, (_, i) => codes[Number(i)]);
+      return s;
+    }).join("");
+  }
+
+  function renderDiffHtml(diffText) {
+    return (diffText || "").split("\n").map((line) => {
+      const safe = escHtml(line);
+      if (line.startsWith("+") && !line.startsWith("+++")) return '<span class="diff-add">' + safe + "</span>";
+      if (line.startsWith("-") && !line.startsWith("---")) return '<span class="diff-del">' + safe + "</span>";
+      if (line.startsWith("@@")) return '<span class="diff-hunk">' + safe + "</span>";
+      return safe;
+    }).join("\n");
+  }
+
+  function diffStats(diffText) {
+    let add = 0, del = 0;
+    for (const line of (diffText || "").split("\n")) {
+      if (line.startsWith("+") && !line.startsWith("+++")) add++;
+      else if (line.startsWith("-") && !line.startsWith("---")) del++;
+    }
+    return { add, del };
+  }
+
+  log.addEventListener("click", (e) => {
+    const fl = e.target.closest(".file-link");
+    if (fl) {
+      e.preventDefault();
+      vscode.postMessage({ type: "open_file", path: fl.getAttribute("data-path"), line: Number(fl.getAttribute("data-line") || 1) });
+      return;
+    }
+    const chip = e.target.closest(".chip");
+    if (chip) {
+      input.value = chip.getAttribute("data-prompt") || "";
+      sendTask();
+      return;
+    }
+    const runBtn = e.target.closest(".run-code-btn");
+    if (runBtn) {
+      const cmd = decodeURIComponent(runBtn.getAttribute("data-code") || "");
+      if (cmd) vscode.postMessage({ type: "run_in_terminal", command: cmd });
+      return;
+    }
+    const btn = e.target.closest(".copy-btn");
+    if (!btn) return;
+    const code = decodeURIComponent(btn.getAttribute("data-code") || "");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).then(() => {
+        btn.innerHTML = CHECK_SVG;
+        setTimeout(() => { btn.innerHTML = COPY_SVG; }, 1200);
+      });
+    }
+  });
+
+  function addMsg(cls, text) {
+    clearWelcome();
+    const el = document.createElement("div");
+    el.className = "msg " + cls;
+    if (cls === "user" && text) {
+      el.innerHTML = renderMarkdown(text, false);
+    } else {
+      el.textContent = text;
+    }
+    log.appendChild(el);
+    scroll();
+    if (cls === "user") syncTurnRail();
+    return el;
+  }
+
+  function ensureAssistant() {
+    if (!curAssistant) {
+      curAssistant = addMsg("assistant", "");
+      curBody = document.createElement("div");
+      curAssistant.appendChild(curBody);
+      curRaw = "";
+      curWork = null;
+      curWorkSum = null;
+      curWorkBody = null;
+      curThinkEl = null;
+    }
+    return curAssistant;
+  }
+
+  function ensureWork() {
+    const box = ensureAssistant();
+    if (!curWork) {
+      curWork = document.createElement("details");
+      curWork.className = "work";
+      curWork.style.display = "none";
+      curWorkSum = document.createElement("summary");
+      curWorkSum.innerHTML = '<span>Worked</span>';
+      curWorkIcon = null;
+      curWorkLabel = curWorkSum.querySelector("span");
+      workStart = Date.now();
+      curWorkBody = document.createElement("div");
+      curWorkBody.className = "work-body";
+      curWork.append(curWorkSum, curWorkBody);
+      box.insertBefore(curWork, curBody);
+      if (workTimer) clearInterval(workTimer);
+      workTimer = setInterval(() => {
+        if (busy) {
+          const s = Math.max(1, Math.round((Date.now() - workStart) / 1000));
+          if (curWorkLabel) curWorkLabel.textContent = "Working · " + s + "s";
+          if (s % 6 === 0 && !liveLabel.classList.contains("detail")) setQuote(pickQuote());
+        }
+      }, 1000);
+    }
+    return curWorkBody;
+  }
+
+  function finishWork() {
+    if (workTimer) { clearInterval(workTimer); workTimer = null; }
+    if (curWork && curWorkBody && curWorkBody.childNodes.length > 0) {
+      curWork.style.display = "";
+    }
+    if (curWorkLabel && workStart) {
+      const s = Math.max(1, Math.round((Date.now() - workStart) / 1000));
+      curWorkLabel.textContent = "Worked for " + s + "s";
+    }
+  }
+
+  function resetAssistant() {
+    finishWork();
+    curAssistant = null;
+    curBody = null;
+    curRaw = "";
+    curWork = null;
+    curWorkSum = null;
+    curWorkLabel = null;
+    curWorkIcon = null;
+    curWorkBody = null;
+    curThinkEl = null;
+    workStart = 0;
+  }
+
+  // Images: shown like the Claude app (thumbnail in the bubble, click to enlarge), resized before sending.
+  const lightbox = document.getElementById("lightbox");
+  function openLightbox(src) { lightbox.querySelector("img").src = src; lightbox.classList.add("open"); }
+  lightbox.onclick = () => lightbox.classList.remove("open");
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") lightbox.classList.remove("open"); });
+  function imgSrc(b64) { return (b64.startsWith("/9j/") ? "data:image/jpeg;base64," : "data:image/png;base64,") + b64; }
+  const MAX_IMG_SIDE = 1568;
+  function fitImage(b64) {
+    // Big screenshots cost thousands of context tokens; scale the longest side down to MAX_IMG_SIDE.
+    return new Promise((resolve) => {
+      const im = new Image();
+      im.onload = () => {
+        const w = im.naturalWidth, h = im.naturalHeight, k = Math.min(1, MAX_IMG_SIDE / Math.max(w, h));
+        if (k >= 1 && b64.length < 2500000) { resolve(b64); return; }
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        let out = c.toDataURL("image/png");
+        if (out.length > 2500000) out = c.toDataURL("image/jpeg", 0.88);
+        resolve(out.split(",")[1] || b64);
+      };
+      im.onerror = () => resolve(b64);
+      im.src = imgSrc(b64);
+    });
+  }
+  async function addPendingImage(b64) {
+    pendingImages.push(await fitImage(b64));
+    renderImgBar();
+    syncSendState();
+  }
+  function addUserMsg(text, images) {
+    const el = addMsg("user", text || "");
+    if (images && images.length) {
+      const box = document.createElement("div");
+      box.className = "msg-imgs";
+      images.forEach((b64) => {
+        const im = document.createElement("img");
+        im.className = "msg-img";
+        im.alt = "pasted image";
+        im.src = imgSrc(b64);
+        im.onclick = () => openLightbox(im.src);
+        box.appendChild(im);
+      });
+      el.insertBefore(box, el.firstChild);
+      if (!text) el.classList.add("img-only");
+      scroll();
+    }
+    return el;
+  }
+  function renderImgBar() {
+    imgBar.innerHTML = "";
+    imgBar.classList.toggle("has", pendingImages.length > 0);
+    pendingImages.forEach((b64, idx) => {
+      const chip = document.createElement("span");
+      chip.className = "img-chip";
+      const thumb = document.createElement("img");
+      thumb.src = imgSrc(b64);
+      thumb.alt = "pasted image";
+      thumb.onclick = () => openLightbox(thumb.src);
+      const rm = document.createElement("button");
+      rm.textContent = "×";
+      rm.title = "Remove image";
+      rm.onclick = () => { pendingImages.splice(idx, 1); renderImgBar(); syncSendState(); };
+      chip.append(thumb, rm);
+      imgBar.appendChild(chip);
+    });
+  }
+
+  input.addEventListener("paste", (e) => {
+    const items = (e.clipboardData && e.clipboardData.items) || [];
+    for (const item of items) {
+      if (item.type && item.type.startsWith("image/")) {
+        e.preventDefault();
+        const file = item.getAsFile();
+        if (!file) continue;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = String(reader.result || "");
+          const b64 = res.includes(",") ? res.split(",")[1] : res;
+          if (b64) addPendingImage(b64);
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+  });
+
+  function syncSendState() {
+    sendBtn.classList.toggle("ready", input.value.trim().length > 0 || pendingImages.length > 0);
+  }
+  input.addEventListener("input", syncSendState);
+
+  function sendTask() {
+    const text = input.value.trim();
+    if (!text && pendingImages.length === 0) return;
+    if (text && pendingImages.length === 0) {
+      const cmd = text.toLowerCase();
+      if (cmd === "/plan" || cmd === "/act") {
+        input.value = ""; syncSendState();
+        isPlan = cmd === "/plan"; updatePlanBtn();
+        vscode.postMessage({ type: "set_plan", plan: isPlan });
+        return;
+      }
+      if (cmd === "/init") {
+        input.value = "Inspect this repository (structure, stack, build/test commands, key conventions) and write a concise .mentat/rules.md file (under 40 lines) so future sessions start grounded.";
+        sendTask();
+        return;
+      }
+      if (cmd === "/undo" || cmd === "/rollback" || cmd === "/clear" || cmd === "/stats" || cmd === "/update") {
+        input.value = ""; syncSendState();
+        if (cmd === "/clear") { resetAssistant(); setBusy(false); showWelcome(); }
+        vscode.postMessage({ type: cmd.slice(1) });
+        return;
+      }
+    }
+    if (text) { promptHistory.push(text); histIdx = promptHistory.length; }
+    const imgs = pendingImages.slice();
+    pendingImages = [];
+    renderImgBar();
+    input.value = "";
+    syncSendState();
+    if (busy) {
+      const t = { id: ++qSeq, text, images: imgs, mode: "steer", sent: false };
+      queuedTasks.push(t);
+      if (!stopping) postSteer(t);
+      renderQueue();
+      return;
+    }
+    resetAssistant();
+    autoScroll = true;
+    addUserMsg(text, imgs);
+    setBusy(true);
+    ensureWork();
+    vscode.postMessage({ type: "task", text, images: imgs });
+  }
+
+  sendBtn.onclick = sendTask;
+  const ctxMenu = document.getElementById("ctxMenu");
+  const modelMenu = document.getElementById("modelMenu");
+  const modelList = document.getElementById("modelList");
+  const addCtxBtn = document.getElementById("addCtxBtn");
+  addCtxBtn.onclick = (e) => { e.stopPropagation(); modelMenu.classList.remove("open"); ctxMenu.classList.toggle("open"); };
+  document.addEventListener("click", () => { ctxMenu.classList.remove("open"); modelMenu.classList.remove("open"); });
+  document.getElementById("serverBtn").onclick = (e) => {
+    e.stopPropagation();
+    ctxMenu.classList.remove("open");
+    const willOpen = !modelMenu.classList.contains("open");
+    modelMenu.classList.toggle("open", willOpen);
+    if (willOpen) {
+      modelList.innerHTML = '<div style="padding:4px 8px;opacity:0.6;font-size:11px;">Loading models...</div>';
+      vscode.postMessage({ type: "list_models" });
+    }
+  };
+  document.getElementById("menuUnloadBtn").onclick = () => { modelMenu.classList.remove("open"); vscode.postMessage({ type: "unload_gpu" }); };
+  document.getElementById("addFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_context", selectionOnly: false }); };
+  document.getElementById("addSelBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_context", selectionOnly: true }); };
+  document.getElementById("pickFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "pick_file" }); };
+  document.getElementById("addDiffBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_diff" }); };
+  document.getElementById("pickImgBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "pick_image" }); };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Tab" && e.shiftKey) {
+      e.preventDefault();
+      const order = ["ask", "edit", "auto"];
+      const next = order[(order.indexOf(curMode) + 1) % order.length];
+      setMode(next);
+      return;
+    }
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
+    if (e.key === "Escape" && busy) { stopBtn.click(); }
+    if (e.key === "ArrowUp" && input.selectionStart === 0 && promptHistory.length > 0) {
+      e.preventDefault();
+      histIdx = Math.max(0, histIdx - 1);
+      input.value = promptHistory[histIdx];
+      syncSendState();
+    } else if (e.key === "ArrowDown" && input.selectionEnd === input.value.length && histIdx >= 0 && histIdx < promptHistory.length) {
+      e.preventDefault();
+      histIdx++;
+      input.value = histIdx < promptHistory.length ? promptHistory[histIdx] : "";
+      syncSendState();
+    }
+  });
+  function setMode(m) {
+    curMode = m;
+    isPlan = (m === "ask");
+    updatePlanBtn();
+    vscode.postMessage({ type: "set_mode", mode: m });
+  }
+  askModeBtn.onclick = () => setMode("ask");
+  editModeBtn.onclick = () => setMode("edit");
+  autoModeBtn.onclick = () => setMode("auto");
+  stopBtn.onclick = () => {
+    if (!busy) return;
+    // Take steer messages back first so the agent doesn't run them after the stop; they stay queued, paused.
+    queuedTasks.forEach((t) => unsteer(t));
+    stopping = true;
+    queuePaused = queuedTasks.length > 0;
+    renderQueue();
+    renderLive();
+    vscode.postMessage({ type: "stop" });
+  };
+
+  function updatePlanBtn() {
+    askModeBtn.className = curMode === "ask" ? "active plan" : "";
+    editModeBtn.className = curMode === "edit" ? "active" : "";
+    autoModeBtn.className = curMode === "auto" ? "active auto" : "";
+    composerCard.classList.toggle("plan-mode", curMode === "ask");
+    composerCard.classList.toggle("auto-mode", curMode === "auto");
+  }
+
+  // Test hook for scripts/uicheck: read-only panel state plus a few actions. Nothing calls it in normal use.
+  window.__mentat = {
+    state() {
+      const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+      const btns = (c) => Array.from(c.querySelectorAll("button")).filter((b) => !b.disabled).map((b) => b.textContent.trim());
+      return {
+        busy, mode: curMode, phase: curPhase, stopping,
+        queue: queuedTasks.map((t) => ({ text: t.text, mode: t.mode, sent: !!t.sent })),
+        paused: queuePaused,
+        live: shown(liveStatus) ? liveStatus.textContent.replace(/\s+/g, " ").trim().slice(0, 200) : "",
+        stall: shown(stallBar),
+        cards: Array.from(log.querySelectorAll(".card")).map((c) => ({ text: c.textContent.replace(/\s+/g, " ").trim().slice(0, 200), buttons: btns(c) })),
+        messages: Array.from(log.querySelectorAll(".msg")).map((m) => ({ role: m.classList.contains("user") ? "user" : "assistant", text: m.textContent.replace(/\s+/g, " ").trim().slice(0, 300) })),
+        input: input.value, images: pendingImages.length,
+        scroll: { away: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), auto: autoScroll },
+      };
+    },
+    send(text) { input.value = text; syncSendState(); sendTask(); },
+    stop() { stopBtn.click(); },
+    clickCard(label) {
+      const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && x.textContent.trim().startsWith(label));
+      if (b) b.click();
+      return !!b;
+    },
+  };
+
+  window.addEventListener("message", ({ data: ev }) => {
+    lastEventAt = Date.now();
+    if (ev.type === "ready") {
+      if (document.getElementById("recentChats")) vscode.postMessage({ type: "list_sessions" });
+      modelBadge.textContent = ev.model;
+      modelIconEl.innerHTML = modelIcon(ev.model);
+      curMode = ev.mode || (ev.plan ? "ask" : "edit");
+      isPlan = curMode === "ask";
+      updatePlanBtn();
+    } else if (ev.type === "open_allow") {
+      openAllow();
+    } else if (ev.type === "allow_list" && Array.isArray(ev.items)) {
+      const wasSaving = /saving…$/.test(allowStatus.textContent);
+      allowItems = ev.items.slice();
+      renderAllow();
+      if (wasSaving) {
+        allowStatus.textContent = ev.pending ? "Saved · applies next turn" : "Saved";
+        allowStatus.classList.add("saved");
+      }
+    } else if (ev.type === "models_list") {
+      const models = Array.isArray(ev.models) ? ev.models : [];
+      modelList.innerHTML = "";
+      if (!models.length) {
+        modelList.innerHTML = '<div style="padding:4px 8px;opacity:0.6;font-size:11px;">No local models found</div>';
+      } else {
+        const trashSvg = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M6 4V2.5h4V4M4.5 4l.6 9.5h5.8l.6-9.5"/></svg>';
+        const visRe = /qwen3.5|gemma4|llava|vision/i;
+        const allVis = models.every((n) => visRe.test(n)); // only tag Vision when it tells models apart
+        for (const name of models) {
+          const b = document.createElement("button");
+          const active = name === ev.current;
+          const isVis = !allVis && visRe.test(name);
+          b.title = name + (visRe.test(name) ? " · can read images" : "");
+          const right = '<span class="m-slot">' + (active
+            ? '<span class="chk">&#10003;</span>'
+            : '<span class="m-rm" title="Remove ' + escHtml(name) + '">' + trashSvg + '</span>') + "</span>";
+          b.innerHTML = '<span class="m-row">' + modelIcon(name) + '<span class="m-name">' + escHtml(name) + '</span>'
+            + (isVis ? '<span class="m-tag">Vision</span>' : '') + '</span>' + right;
+          const rmBtn = b.querySelector(".m-rm");
+          if (rmBtn) {
+            rmBtn.onclick = (e) => {
+              e.stopPropagation();
+              modelMenu.classList.remove("open");
+              vscode.postMessage({ type: "remove_model_direct", model: name });
+            };
+          }
+          b.onclick = () => {
+            modelMenu.classList.remove("open");
+            if (!active) vscode.postMessage({ type: "select_model", model: name });
+          };
+          modelList.appendChild(b);
+        }
+      }
+      const recs = Array.isArray(ev.recommended) ? ev.recommended : [];
+      if (recs.length) {
+        const div = document.createElement("div");
+        div.className = "menu-div";
+        modelList.appendChild(div);
+        const hdr = document.createElement("div");
+        hdr.className = "ctx-menu-title";
+        hdr.textContent = "Recommended";
+        modelList.appendChild(hdr);
+        for (const r of recs) {
+          const b = document.createElement("button");
+          b.title = "Download " + r.name + " (" + r.note + ")";
+          const tagCls = r.tag === "New" ? "m-tag new" : "m-tag";
+          b.innerHTML = '<span class="m-row">' + modelIcon(r.name) + '<span class="m-name">' + escHtml(r.name) + '</span>'
+            + '<span class="' + tagCls + '">' + escHtml(r.tag) + '</span></span>'
+            + '<span class="m-slot"><span class="m-dl">&#8595;</span></span>';
+          b.onclick = () => {
+            modelMenu.classList.remove("open");
+            vscode.postMessage({ type: "download_model", model: r.name });
+          };
+          modelList.appendChild(b);
+        }
+      }
+    } else if (ev.type === "sessions") {
+      const box = document.getElementById("recentChats");
+      const list = Array.isArray(ev.sessions) ? ev.sessions.slice(0, 3) : [];
+      if (box && list.length) {
+        const ago = (ts) => {
+          const d = Math.max(0, Date.now() / 1000 - ts);
+          if (d < 3600) return Math.max(1, Math.round(d / 60)) + "m ago";
+          if (d < 86400) return Math.round(d / 3600) + "h ago";
+          return Math.round(d / 86400) + "d ago";
+        };
+        box.innerHTML = '<div class="recent-head"><span>Recent chats</span><button id="recentAll" title="All chats for this workspace">View all</button></div>'
+          + list.map((x) => '<button class="recent-row" data-sid="' + escHtml(x.id) + '" title="' + escHtml(x.title || "Untitled chat") + " · " + (x.turns || 0) + ' turns">'
+            + '<span class="r-title">' + escHtml(x.title || "Untitled chat") + '</span><span class="r-when">' + (x.ts ? ago(x.ts) : "") + "</span></button>").join("");
+        box.classList.add("has");
+        box.querySelectorAll(".recent-row").forEach((b) => { b.onclick = () => vscode.postMessage({ type: "load_session", id: b.getAttribute("data-sid") }); });
+        document.getElementById("recentAll").onclick = () => vscode.postMessage({ type: "show_history" });
+      }
+    } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
+      log.innerHTML = "";
+      clearWelcome();
+      for (const m of ev.messages) {
+        if (m.role === "user" && /^Summary of earlier work:/i.test(String(m.content || ""))) {
+          const det = document.createElement("details");
+          det.className = "work";
+          const sum = document.createElement("summary");
+          sum.textContent = "Earlier conversation compacted";
+          const body = document.createElement("div");
+          body.className = "work-body";
+          body.innerHTML = renderMarkdown(String(m.content).replace(/^Summary of earlier work:\s*/i, ""), false);
+          det.append(sum, body);
+          log.appendChild(det);
+        } else if (m.role === "assistant" && String(m.content || "").trim() === "Understood. Ready to continue.") {
+          continue;
+        } else if (m.role === "user") {
+          addUserMsg(m.content, m.images);
+        } else if (m.role === "assistant") {
+          const el = addMsg("assistant", "");
+          el.innerHTML = renderMarkdown(m.content, false);
+        }
+      }
+      // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
+      ctxEstimate = Math.round(ev.messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
+      setRing(ctxEstimate, true);
+      scrollToLatestSoon();
+    } else if (ev.type === "mode") {
+      isPlan = Boolean(ev.plan);
+      updatePlanBtn();
+    } else if (ev.type === "attach_image" && ev.b64) {
+      addPendingImage(ev.b64);
+    } else if (ev.type === "repo_hints") {
+      repoHints = { dirtyCount: Number(ev.dirtyCount || 0) };
+      if (log.querySelector(".welcome")) showWelcome();
+    } else if (ev.type === "run_init") {
+      input.value = "/init";
+      sendTask();
+    } else if (ev.type === "insert_input") {
+      input.value = (input.value ? input.value + "\n" : "") + ev.text;
+      syncSendState();
+      input.focus();
+    } else if (ev.type === "usage") {
+      ctxTotal = Number(ev.context) || ctxTotal;
+      ctxEstimate = 0;
+      setRing(Number(ev.prompt_tokens || 0), false);
+    } else if (ev.type === "cleared") {
+      ctxEstimate = 0;
+      setRing(0, false);
+      resetAssistant();
+      setBusy(false);
+      showWelcome();
+    } else if (ev.type === "think") {
+      curAction = "Thinking";
+      thinkTail = (thinkTail + ev.text).slice(-1200);
+      const wb = ensureWork();
+      if (!curThinkEl) {
+        curThinkEl = document.createElement("div");
+        wb.appendChild(curThinkEl);
+      }
+      curThinkEl.textContent += ev.text;
+      scroll();
+    } else if (ev.type === "say") {
+      ensureAssistant();
+      curRaw += ev.text;
+      curBody.innerHTML = renderMarkdown(curRaw.replace(/\n+$/, ""), true);
+      scroll();
+    } else if (ev.type === "info" && /^MCP:/.test(String(ev.text || ""))) {
+      // MCP status line: keep it visible above the reply rather than inside the collapsed work log
+      clearWelcome();
+      const n = document.createElement("div");
+      n.className = "mcp-note";
+      n.textContent = ev.text;
+      log.appendChild(n);
+      scroll();
+    } else if (ev.type === "info") {
+      if (busy) {
+        const it = String(ev.text || "");
+        if (/^→ /.test(it)) { curPhase = "tool"; toolName = it.slice(2).split("(")[0]; toolCmd = it.slice(2); toolOut = []; }
+        else if (/^\$ /.test(it)) { curPhase = "tool"; toolName = "run_command"; toolCmd = it.slice(2); toolOut = []; }
+        else if (curPhase === "tool" && /^  /.test(it)) { toolOut.push(it.slice(2)); if (toolOut.length > 50) toolOut.shift(); }
+        curAction = curPhase === "tool" && TOOL_LABELS[toolName] ? TOOL_LABELS[toolName] : it.replace(/^[|]$/g, "").slice(0, 60);
+        if (workStart) { liveAction.textContent = curAction; liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - workStart) / 1000))); }
+        const wb = ensureWork();
+        curThinkEl = null;
+        const row = document.createElement("div");
+        row.textContent = ev.text;
+        wb.appendChild(row);
+        scroll();
+      } else {
+        addMsg("assistant", ev.text);
+      }
+    } else if (ev.type === "stats" && ev.stats && wantUsagePop) {
+      wantUsagePop = false;
+      renderUsagePop(ev.stats);
+    } else if (ev.type === "stats" && ev.stats) {
+      const s = ev.stats;
+      const h = s.historic || {};
+      const pct = Math.min(100, Math.max(0, Number(s.context_pct) || 0));
+      const barCls = pct >= 85 ? "stat-bar-fill crit" : pct >= 70 ? "stat-bar-fill warn" : "stat-bar-fill";
+      const ctxK = (s.prompt_tokens / 1000).toFixed(1) + "k / " + Math.round(s.context / 1000) + "k (" + pct + "%)";
+      const row = (k, v) => '<span class="stats-k">' + escHtml(k) + '</span><span class="stats-v">' + escHtml(String(v)) + '</span>';
+      let sparkHtml = "";
+      const pts = Array.isArray(s.tok_s_history) ? s.tok_s_history.filter((x) => x > 0) : [];
+      if (pts.length >= 2) {
+        const mn = Math.min(...pts), mx = Math.max(...pts), span = Math.max(1, mx - mn);
+        const coords = pts.map((v, i) => {
+          const x = (i / (pts.length - 1)) * 100;
+          const y = 22 - ((v - mn) / span) * 18;
+          return x.toFixed(1) + "," + y.toFixed(1);
+        }).join(" ");
+        sparkHtml = '<div class="stat-bar-wrap"><svg class="spark-svg" viewBox="0 0 100 26" preserveAspectRatio="none">'
+          + '<polyline fill="none" stroke="var(--m-teal)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="' + coords + '"/>'
+          + '</svg></div>';
+      }
+      let modelsHtml = "";
+      const mEntries = Object.entries(h.models || {}).filter(([n]) => !n.startsWith("fake:")).sort((a, b) => (b[1].turns || 0) - (a[1].turns || 0)).slice(0, 5);
+      if (mEntries.length) {
+        const maxT = Math.max(1, ...mEntries.map(([, v]) => v.turns || 0));
+        modelsHtml = '<div class="stats-sec">Models Used</div>' + mEntries.map(([mName, mv]) => {
+          const w = Math.max(6, Math.round(100 * (mv.turns || 0) / maxT));
+          const pk = mv.peak_tok_s ? " · " + mv.peak_tok_s + " tok/s" : "";
+          return '<div class="mb-row"><div class="mb-head"><span>' + escHtml(mName) + '</span><span>'
+            + (mv.turns || 0) + ' turns' + escHtml(pk) + '</span></div>'
+            + '<div class="stat-bar-track"><div class="stat-bar-fill" style="width:' + w + '%"></div></div></div>';
+        }).join("");
+      }
+      const savedUsd = (((h.total_eval_tokens || 0) * 15) / 1e6 + ((h.turns || 0) * 4000 * 3) / 1e6);
+      const savedStr = "$" + savedUsd.toFixed(2) + " est. vs cloud API";
+      const html = [
+        '<div class="stats-sec">Session</div>',
+        row("mentat", "v" + (s.ext_version || "0.1")),
+        row("Model", s.model + " (" + s.profile + " · " + s.mode + ")"),
+        row("Speed", (s.last_tok_s ? s.last_tok_s + " tok/s" : "—") + (s.last_prefill_s ? " · prefill " + s.last_prefill_s + "s" : "")),
+        sparkHtml,
+        row("Context", ctxK),
+        '<div class="stat-bar-wrap"><div class="stat-bar-track"><div class="' + barCls + '" style="width:' + pct + '%"></div></div></div>',
+        row("Activity", s.turns + " turns · " + s.tool_calls + " tools · " + s.files_edited + " edits"),
+        row("Output", s.total_eval_tokens + " tok"),
+        row("GPU", s.gpu || "idle"),
+        row("MCP", s.mcp_servers && s.mcp_servers.length ? s.mcp_servers.join(", ") : "none"),
+        '<div class="stats-sec">All-Time (local)</div>',
+        row("Totals", (h.turns || 0) + " turns · " + (h.tool_calls || 0) + " tools"),
+        row("Output", (h.total_eval_tokens || 0) + " tok"),
+        row("API saved", savedStr),
+        row("Peak", h.peak_tok_s ? h.peak_tok_s + " tok/s" : "—"),
+        modelsHtml,
+      ].join("");
+      usagePop.innerHTML = '<div class="up-head"><strong>Stats for Nerds</strong><span class="up-acts" style="margin-left:auto;">'
+        + '<button id="closeStatsPop" title="Close">✕</button></span></div>'
+        + '<div class="stats-grid" style="max-height:58vh;overflow-y:auto;">' + html + '</div>';
+      usagePop.classList.add("open");
+      const cb = document.getElementById("closeStatsPop");
+      if (cb) cb.onclick = () => usagePop.classList.remove("open");
+    } else if (ev.type === "progress") {
+      if (ev.phase === "reading" && curPhase !== "reading") thinkTail = "";
+      lastProgress = ev; lastProgressAt = Date.now();
+      curPhase = ev.phase; if (ev.phase !== "drafting") toolCmd = "";
+      renderLive();
+    } else if (ev.type === "tool_start") {
+      curPhase = "tool"; toolName = String(ev.name || ""); toolCmd = String(ev.detail || ""); toolOut = [];
+      curAction = TOOL_LABELS[toolName] || toolName.replace(/^mcp__/, "MCP ");
+      renderLive();
+    } else if (ev.type === "tool_output") {
+      const clean = String(ev.text || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
+      if (clean) toolOut.push(clean);
+      if (toolOut.length > 50) toolOut.shift();
+    } else if (ev.type === "steered") {
+      (ev.ids || []).forEach((id) => {
+        const i = queuedTasks.findIndex((t) => t.id === id);
+        if (i < 0) return;
+        const t = queuedTasks.splice(i, 1)[0];
+        if (curBody && curRaw.trim()) curBody.innerHTML = renderMarkdown(curRaw.trim(), false);
+        const keepStart = runStart;
+        resetAssistant();
+        addUserMsg(t.text, t.images);
+        if (!busy) setBusy(true); else runStart = keepStart;
+        ensureWork();
+      });
+      renderQueue();
+    } else if (ev.type === "cancelled") {
+      if (ev.idle && !busy) return;
+      if (curBody && curRaw.trim()) curBody.innerHTML = renderMarkdown(curRaw.trim(), false);
+      log.querySelectorAll(".card-actions").forEach((a) => {
+        if (a.querySelector("button")) a.innerHTML = '<span style="font-size:11px;opacity:0.6;">Cancelled by Stop</span>';
+      });
+      log.querySelectorAll(".ask-card .ask-input, .ask-card button").forEach((x) => { x.disabled = true; });
+      const hadWork = Boolean(workStart);
+      setBusy(false);
+      resetAssistant();
+      if (hadWork || ev.text) addFoot("Stopped", ev.actions);
+      queuePaused = queuedTasks.length > 0;
+      renderQueue();
+    } else if (ev.type === "error") {
+      setBusy(false);
+      resetAssistant();
+      addMsg("error", ev.text);
+    } else if (ev.type === "done") {
+      const finalTxt = String(ev.text || "").trim();
+      if (curBody) {
+        let out = curRaw.trim();
+        if (finalTxt && !out.endsWith(finalTxt)) out = (out ? out + "\n\n" : "") + finalTxt;
+        curBody.innerHTML = renderMarkdown(out, false);
+      } else if (finalTxt) {
+        const el = addMsg("assistant", "");
+        el.innerHTML = renderMarkdown(finalTxt, false);
+      }
+      const hadWork = Boolean(workStart);
+      setBusy(false);
+      resetAssistant();
+      const unfinished = Array.isArray(ev.unfinished) ? ev.unfinished : [];
+      if (hadWork || (ev.actions && ev.actions.length) || unfinished.length) addFoot(unfinished.length ? "Not finished" : "Done", ev.actions);
+      // Steer messages already handed to the agent run next on their own; "After" items go when nothing is pending.
+      if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
+      else renderQueue();
+    } else if (ev.type === "approve_edit") {
+      waitingOnPerson();
+      finishWork();
+      clearWelcome();
+      const st = diffStats(ev.diff || "");
+      const card = document.createElement("div");
+      card.className = "card";
+      const head = document.createElement("div");
+      head.className = "card-head";
+      head.innerHTML = "<strong>" + escHtml(ev.path) + '</strong><span class="stats"><span class="stat-add">+'
+        + st.add + '</span> <span class="stat-del">-' + st.del + "</span></span>";
+      card.appendChild(head);
+      const pre = document.createElement("pre");
+      pre.innerHTML = renderDiffHtml(ev.diff || "");
+      card.appendChild(pre);
+      const actions = document.createElement("div");
+      actions.className = "card-actions";
+      const accept = document.createElement("button");
+      accept.className = "primary"; accept.textContent = "Accept";
+      const reject = document.createElement("button");
+      reject.className = "outline"; reject.textContent = "Reject";
+      const show = document.createElement("button");
+      show.className = "outline"; show.textContent = "Review";
+      show.onclick = () => vscode.postMessage({ type: "show_diff", id: ev.id });
+      const resolve = (approved) => {
+        actions.innerHTML = approved
+          ? '<span style="font-size:11px;color:var(--m-teal);">&#10003; Accepted</span>'
+          : '<span style="font-size:11px;color:#f48771;">&#10005; Rejected</span>';
+        personAnswered();
+        vscode.postMessage({ type: "approval", id: ev.id, approved });
+      };
+      accept.onclick = () => resolve(true);
+      reject.onclick = () => resolve(false);
+      actions.append(accept, reject, show);
+      card.appendChild(actions);
+      log.appendChild(card);
+      scroll();
+    } else if (ev.type === "approve_command") {
+      waitingOnPerson();
+      finishWork();
+      clearWelcome();
+      const card = document.createElement("div");
+      card.className = "card";
+      const cmdText = String(ev.command || "");
+      let label = "", body = "$ " + cmdText;
+      if (/^start MCP server/i.test(cmdText)) { label = "MCP server"; body = cmdText.replace(/^start MCP servers*/i, ""); }
+      else if (/^mcp:/i.test(cmdText)) { label = "MCP tool"; body = cmdText.replace(/^mcp:/i, ""); }
+      if (label) {
+        const lab = document.createElement("div");
+        lab.className = "cmd-label";
+        lab.textContent = label;
+        card.appendChild(lab);
+      }
+      const pre = document.createElement("pre");
+      pre.className = "wrap";
+      pre.textContent = body;
+      card.appendChild(pre);
+      const actions = document.createElement("div");
+      actions.className = "card-actions";
+      const run = document.createElement("button");
+      run.className = "primary"; run.textContent = "Once";
+      const deny = document.createElement("button");
+      deny.className = "outline"; deny.textContent = "Decline";
+      const resolve = (approved, remember) => {
+        card.remove();
+        const m = { type: "approval", id: ev.id, approved };
+        if (remember) m.remember = remember;
+        personAnswered();
+        vscode.postMessage(m);
+      };
+      run.onclick = () => resolve(true);
+      deny.onclick = () => resolve(false);
+      actions.append(run);
+      const rem = ev.remember || {};
+      if (rem.chat) {
+        const chat = document.createElement("button");
+        chat.className = "outline"; chat.textContent = "Session";
+        chat.title = rem.project && rem.project.kind === "prefix"
+          ? "Run, and don't ask again in this chat for commands starting with: " + rem.project.rule
+          : "Run, and don't ask again in this chat for this exact command";
+        chat.onclick = () => resolve(true, "chat");
+        actions.append(chat);
+      }
+      if (rem.project) {
+        const always = document.createElement("button");
+        always.className = "outline";
+        always.textContent = "Always";
+        always.title = rem.project.kind === "prefix"
+          ? "Run, and never ask again in this project for commands starting with: " + rem.project.rule + " (simple commands only; remove it under Approved commands)"
+          : "Run, and never ask again in this project for this exact command (remove it under Approved commands)";
+        always.onclick = () => resolve(true, "project");
+        actions.append(always);
+      }
+      actions.append(deny);
+      if (rem.why) {
+        const w = document.createElement("div");
+        w.className = "cmd-why";
+        w.textContent = rem.why;
+        card.appendChild(w);
+      }
+      card.appendChild(actions);
+      log.appendChild(card);
+      scroll();
+    } else if (ev.type === "approve_access") {
+      waitingOnPerson();
+      finishWork();
+      clearWelcome();
+      const card = document.createElement("div");
+      card.className = "card";
+      const lab = document.createElement("div");
+      lab.className = "cmd-label";
+      lab.textContent = ev.kind === "credentials" ? "Credentials" : ev.kind === "env" ? "Secrets file" : "Outside the project";
+      card.appendChild(lab);
+      const q = document.createElement("div");
+      q.textContent = String(ev.question || "Allow access?");
+      card.appendChild(q);
+      const actions = document.createElement("div");
+      actions.className = "card-actions";
+      const choices = Array.isArray(ev.choices) ? ev.choices : ["once"];
+      const labels = { once: "Once", always: "Always" };
+      const titles = {
+        once: "Allow this access once",
+        always: ev.kind === "env" ? "Always allow reading .env files in this project" : "Always allow reading files in this folder",
+      };
+      const resolve = (choice) => {
+        card.remove();
+        personAnswered();
+        vscode.postMessage({ type: "approval", id: ev.id, approved: choice !== "no", choice });
+      };
+      choices.forEach((c, i) => {
+        const b = document.createElement("button");
+        b.className = i === 0 ? "primary" : "outline";
+        b.textContent = labels[c] || c;
+        if (titles[c]) b.title = titles[c];
+        b.onclick = () => resolve(c);
+        actions.appendChild(b);
+      });
+      const no = document.createElement("button");
+      no.className = "outline"; no.textContent = "Decline";
+      no.onclick = () => resolve("no");
+      actions.appendChild(no);
+      card.appendChild(actions);
+      log.appendChild(card);
+      scroll();
+    } else if (ev.type === "ask") {
+      waitingOnPerson();
+      finishWork();
+      clearWelcome();
+      const card = document.createElement("div");
+      card.className = "card ask-card";
+      const lbl = document.createElement("div");
+      lbl.className = "ask-label";
+      lbl.textContent = "Question";
+      const q = document.createElement("div");
+      q.className = "ask-q";
+      q.innerHTML = renderMarkdown(String(ev.question || ""), false);
+      const row = document.createElement("div");
+      row.className = "card-actions";
+      const ans = document.createElement("input");
+      ans.className = "ask-input";
+      ans.placeholder = "Type your reply and press Enter...";
+      const btn = document.createElement("button");
+      btn.className = "ask-reply-btn"; btn.textContent = "Reply";
+      const submit = () => {
+        const val = ans.value.trim();
+        row.innerHTML = '<span style="font-size:11px;color:var(--m-teal);">&#10003; Replied: ' + escHtml(val || "(empty)") + '</span>';
+        resetAssistant();
+        personAnswered();
+        vscode.postMessage({ type: "answer", id: ev.id, text: val });
+      };
+      btn.onclick = submit;
+      ans.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } };
+      row.append(ans, btn);
+      card.append(lbl, q, row);
+      log.appendChild(card);
+      scroll();
+      ans.focus();
+    }
+  });
+  vscode.postMessage({ type: "webview_ready" });
