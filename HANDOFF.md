@@ -97,6 +97,8 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   `first_line`. Files over 500 lines: outline first, read only the range needed.
 - `src/mentat/plan.py`: `submit_plan` (#68): big-file edits need an accepted plan; names are checked;
   big plans run one worker per step (orchestrator `_run_steps`); unchanged planned files get a nudge.
+- `src/mentat/checks.py`: after edits, checks run by themselves (py_compile, node --check, pytest, npm
+  lint/test; `.mentat/checks` overrides); failures go back to the model, 3 tries (#75).
 - `src/mentat/orchestrator.py`: orchestrator chat with `dispatch_worker` / `steer_worker`; spawns a fresh
   `Agent` per job with the user's request verbatim; workers can't spawn workers.
 - `src/mentat/ssh.py`: ~/.ssh/config parsing, ControlMaster sessions, BatchMode, self-host refusal.

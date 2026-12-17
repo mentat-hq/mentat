@@ -93,6 +93,7 @@ class Orchestrator:
         worker_factory: Callable[..., agent_mod.Agent] | None = None,
         chat_fn: Callable | None = None,
         transcript_dir: Path | None = None,
+        auto_checks: bool = True,
     ):
         self.root = Path(root).resolve()
         self.worker_model = model
@@ -104,6 +105,7 @@ class Orchestrator:
         self.attribution = attribution
         self._worker_factory = worker_factory or agent_mod.Agent
         self._chat_fn = chat_fn or _default_chat
+        self.auto_checks = auto_checks
         self.transcript_dir = transcript_dir  # worker logs (#69); None = don't save (incognito)
         self.last_worker_log: Path | None = None
         self.active_worker: agent_mod.Agent | None = None
@@ -154,6 +156,8 @@ class Orchestrator:
         if getattr(worker, "ws", None) is not None:
             worker.ws.cancel = self.cancel
         worker.owns_cancel = False
+        if hasattr(worker, "auto_checks"):
+            worker.auto_checks = self.auto_checks
         return worker
 
     def add_steer(self, item: dict) -> bool:

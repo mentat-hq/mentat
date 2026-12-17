@@ -187,6 +187,7 @@ class MentatViewProvider {
     if (autoEdit) args.push("--auto-edit");
     if (useOrchestrator) args.push("--orchestrator");
     if (!cfg.get("attribution", true)) args.push("--no-attribution");
+    if (!cfg.get("autoChecks", true)) args.push("--no-checks");
     if (extraAllow.length > 0) {
       // Added to the defaults (--allow would replace them, and then git status, ls... all ask again)
       args.push("--allow-add", extraAllow.join(","));
