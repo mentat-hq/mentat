@@ -54,6 +54,18 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 5. After merge: `git switch main && git pull --ff-only`. Only then run Update / `mentat update`
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
+## Where things stand (Dec 17, 20:30 UTC)
+- main = 0.1.198 + PR 125 (0.1.199, auto-merge armed). Merged today: #116 hang fix, #118 auto-merge flow,
+  #119 conductor self-recovery, #120 graceful recovery, #117/#124 self-hosting benchmark.
+- Benchmark baseline: mentat 11/15 vs Claude 15/15 (docs/self-hosting-benchmark.md). Fails are issues
+  #121 (a message typed mid-run ends the run; top priority), #122 (checks-bash flails), #123 (review ~190 s).
+- Worker view (PR 125, design A picked by the person): one card per worker run in the reply, fixed rows,
+  no popover; the brief marks stopped requests STOPPED and carries their actions, so a message after
+  Stop no longer makes the new worker redo the stopped task. Not yet tried on odin with real gemma.
+- Person's odin checkout was last seen on branch `mentat/fix-turnrail-dots` with their own uncommitted
+  rail.css (+ agent.py) edits. Don't touch them. The dots-rail fixes (amber colour, active dot shifts
+  left, oblong edges) are still not done.
+
 ## Current state
 - Dec 17 (0.1.198, graceful recovery): Ollama dropping mid-run (crash, restart, evicted model, HTTP 5xx)
   no longer ends the task: `Agent._wait_for_ollama` waits up to `OLLAMA_WAIT_SECONDS` (180) with
@@ -95,12 +107,12 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   pasted images (persisted), worker run cards (one card per worker run, one fixed row per tool call; replaced the `#workerPop` popup), Stats popover, uicheck phases 1-3.
 - Run control (0.1.171): Stop reaches the worker; failed edit gets one nudge; ReadBudget caps paging at
   900 lines; first edit on main/master moves to a `mentat/<task>` branch (MENTAT_ALLOW_MAIN=1 opts out).
-- Tests: `uv run --group dev pytest -q` = 219 passed, 1 skipped (Dec 17). uicheck runs in CI when
-  Chromium is present.
+- Tests: `uv run --group dev pytest -q` = 279 tests (Dec 17). uicheck runs in CI when Chromium is present.
 - Ollama on odin has `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0`
   (/etc/systemd/system/ollama.service.d/mentat-tuning.conf).
 
 ## Next tasks (priority order; each should be a GitHub issue)
+- #121 first (mid-run message ends the run), then #122, #123. Then the dots-rail fixes.
 - Self-hosting benchmark (project goal: mentat works on itself, close to Claude on scoped tasks):
   design and status in docs/self-hosting-benchmark.md. Code in bench/selfhost/.
 0. Redo #70 (split webview out of extension.js) from main, then #83-#87 (cache-friendly prompt, fixed num_ctx, chunked masking,
@@ -131,7 +143,8 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   (`submit_plan`, big-file edit gate, step-per-worker big plans), `checks.py` (checks after edits, 3 repair
   tries), `reviewer.py` (other-family model reviews the diff once). Worker logs: `<session>.workers/`.
 - `src/mentat/orchestrator.py`: orchestrator chat with `dispatch_worker` / `steer_worker`; spawns a fresh
-  `Agent` per job with the user's request verbatim; workers can't spawn workers.
+  `Agent` per job with the user's request verbatim; workers can't spawn workers. Emits `run_start`; the
+  agent emits `tool_start`/`tool_end`; the panel draws them as run cards (panel.js "Worker step list").
 - `src/mentat/ssh.py`: ~/.ssh/config parsing, ControlMaster sessions, BatchMode, self-host refusal.
 - `src/mentat/access.py`: outside-project reads, credentials, .env masking, command rules.
 - `src/mentat/mcp.py`: stdio MCP client, config discovery (Claude, Kiro, agy), ask once to start.
