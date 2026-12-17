@@ -1,6 +1,6 @@
 # mentat — Agent Guidelines
 
-Claude, Antigravity and mentat itself (gemma4:12b) all work on this repo. Read HANDOFF.md first.
+Claude, Antigravity and mentat itself (gemma4:12b) all work on this repo. Read HANDOFF.md first; ARCHITECTURE.md has the diagram of how the parts fit.
 
 - **Check first:** `git status` and `git log --oneline -5` before editing. Don't overwrite or discard
   changes you didn't make; commit them as WIP or ask.
