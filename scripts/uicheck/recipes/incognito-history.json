@@ -1,6 +1,6 @@
 {
   "name": "incognito-history",
-  "about": "Ghost chat is picked with the pill beside the composer before the first message, saves nothing, and New chat goes back to a normal chat. Delete a past chat with its x.",
+  "about": "Ghost chat is switched on from the new-chat screen, saves nothing, and New chat goes back to a normal chat. Delete a past chat with its x.",
   "model": {
     "model": "fake:1b",
     "turns": [
@@ -48,10 +48,10 @@
       "shot": "new-chat"
     },
     {
-      "click": "#ghostPill"
+      "click": "#ghostSwitch"
     },
     {
-      "wait": "s.incognito && s.recent.length === 0 && !!document.querySelector('.welcome.ghost')"
+      "wait": "s.incognito && !!document.querySelector('.welcome.ghost') && document.getElementById('ghostSwitch').getAttribute('aria-checked') === 'true'"
     },
     {
       "assert": "document.getElementById('composerCard').classList.contains('ghost')",
@@ -72,8 +72,8 @@
       "timeout": 15000
     },
     {
-      "assert": "document.getElementById('ghostPill').classList.contains('locked') && getComputedStyle(document.getElementById('ghostPill')).visibility === 'visible'",
-      "msg": "ghost pill stays, locked, once the chat starts"
+      "assert": "getComputedStyle(document.getElementById('ghostPill')).visibility === 'visible' && !document.getElementById('ghostSwitch')",
+      "msg": "in-chat Ghost chat indicator shows, switch is gone (locked)"
     },
     {
       "shot": "ghost-chat"

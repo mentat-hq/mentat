@@ -30,11 +30,33 @@
       "msg": "cap of 8 drops the last default"
     },
     {
-      "assert": "getComputedStyle(document.getElementById('ghostPill')).visibility === 'visible' && !document.getElementById('ghostPill').disabled",
-      "msg": "ghost toggle offered before the first message"
+      "assert": "!!document.getElementById('ghostSwitch') && getComputedStyle(document.getElementById('ghostPill')).visibility === 'hidden'",
+      "msg": "ghost switch offered on the new-chat screen; no in-chat indicator while off"
     },
     {
       "shot": "welcome"
+    },
+    {
+      "click": "#ghostSwitch"
+    },
+    {
+      "wait": "s.incognito"
+    },
+    {
+      "assert": "document.querySelectorAll('.chips.starters [data-starter]').length === 8 && !!document.getElementById('ghostSwitch')",
+      "msg": "switching ghost on keeps the screen in place"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "shot": "ghost-on"
+    },
+    {
+      "click": "#ghostSwitch"
+    },
+    {
+      "wait": "!s.incognito"
     },
     {
       "wait": "(document.querySelector('[data-starter=explain-file]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })), true)"
@@ -63,5 +85,10 @@
     {
       "shot": "slash-ran"
     }
+  ],
+  "fixed": [
+    "#composerCard",
+    "#ghostSwitch",
+    ".chips.starters"
   ]
 }

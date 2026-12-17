@@ -1155,7 +1155,6 @@ ${RAIL_CSS}
     margin: auto 0; padding: 16px 2px; display: flex; flex-direction: column; align-items: center;
     text-align: center; gap: 10px; opacity: 0.9;
   }
-  .welcome svg { width: 28px; height: 28px; opacity: 0.9; color: var(--m-spice); }
   .welcome-title {
     font-size: 26px; font-weight: 300; letter-spacing: 0.14em; text-indent: 0.14em; line-height: 1.15;
     color: var(--m-spice);
@@ -1200,13 +1199,26 @@ ${RAIL_CSS}
     border: 1px solid color-mix(in srgb, var(--m-spice) 45%, transparent); }
   .ghost-pill svg { width: 13px; height: 13px; }
   .ghost-pill.on { visibility: visible; }
-  /* Before the first message it is a toggle (off: outlined, dim); once a chat starts it locks. */
-  .ghost-pill.avail { visibility: visible; }
-  .ghost-pill.avail:not(.on) { color: var(--vscode-foreground); opacity: 0.6; background: transparent;
-    border-color: color-mix(in srgb, var(--vscode-foreground) 25%, transparent); }
-  .ghost-pill.avail:not(.on):hover { opacity: 1; color: var(--m-spice); border-color: color-mix(in srgb, var(--m-spice) 45%, transparent); }
-  .ghost-pill.locked { pointer-events: none; }
-  .welcome.ghost svg.w-sigil { color: var(--m-sand); }
+  .w-sigil-slot { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; }
+  .w-sigil-slot svg { width: 28px; height: 28px; opacity: 0.9; color: var(--m-spice); }
+  .welcome.ghost .w-sigil-slot svg { color: var(--m-sand); }
+  .welcome.ghost .recent { visibility: hidden; }
+  /* Ghost chat switch: fixed size; only colours and the knob move. */
+  .ghost-switch { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 6px 0 9px; border-radius: 999px; opacity: 1;
+    font-size: 11.5px; font-weight: 500; color: var(--vscode-foreground); background: transparent;
+    border: 1px solid color-mix(in srgb, var(--m-sand) 35%, var(--vscode-panel-border)); }
+  .ghost-switch:hover { border-color: color-mix(in srgb, var(--m-spice) 60%, transparent); }
+  .ghost-switch:focus-visible { outline: 1px solid var(--m-spice); outline-offset: 1px; }
+  .ghost-switch .gs-ico { width: 14px; height: 14px; color: var(--m-sand); }
+  .ghost-switch .gs-track { position: relative; width: 26px; height: 15px; border-radius: 999px; transition: background 0.15s;
+    background: color-mix(in srgb, var(--vscode-foreground) 28%, transparent); }
+  .ghost-switch .gs-knob { position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--vscode-editor-background); transition: transform 0.15s; }
+  .ghost-switch.on { color: var(--m-spice); border-color: color-mix(in srgb, var(--m-spice) 65%, transparent);
+    background: color-mix(in srgb, var(--m-spice) 10%, transparent); }
+  .ghost-switch.on .gs-ico { color: var(--m-spice); }
+  .ghost-switch.on .gs-track { background: var(--m-spice); }
+  .ghost-switch.on .gs-knob { transform: translateX(11px); }
   .welcome.ghost .welcome-title { letter-spacing: 0.1em; text-indent: 0.1em; }
   .recent-row .r-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .recent-row .r-when { font-size: 10.5px; opacity: 0.55; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -1750,9 +1762,9 @@ ${RAIL_CSS}
         <button id="editModeBtn" class="active" title="Safe default: asks before editing files or running commands">Edit</button>
         <button id="autoModeBtn" title="Auto-applies file edits &amp; safe tests; still asks before shell commands">Auto</button>
       </div>
-      <button class="ghost-pill" id="ghostPill" title="Nothing saved" aria-pressed="false">
+      <span class="ghost-pill" id="ghostPill" title="Nothing saved" role="status">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg><span>Ghost chat</span>
-      </button>
+      </span>
       <span class="ctx-usage" id="ctxUsage" title="Context window usage"></span>
     </div>
     <div class="usage-pop" id="usagePop" role="dialog" aria-label="Usage"></div>
@@ -2475,26 +2487,45 @@ ${RAIL_JS}
   }
   const GHOST_SVG = '<svg class="w-sigil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg>';
   let incognito = false;
+  const SIGIL_SVG = '<svg class="w-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>';
+  // Ghost chat switch on the new-chat screen, under the tagline. Toggling updates in place (no re-render),
+  // so nothing moves; once the first message is sent the welcome goes away and the choice is locked.
+  function ghostSwitchHtml() {
+    return '<button class="ghost-switch' + (incognito ? ' on' : '') + '" id="ghostSwitch" role="switch" aria-checked="' + incognito + '" title="Saves nothing">'
+      + GHOST_SVG.replace(' class="w-sigil"', ' class="gs-ico"') + '<span class="gs-label">Ghost chat</span><span class="gs-track"><span class="gs-knob"></span></span></button>';
+  }
+  let welcomeQuote = "";
   function showWelcome() {
+    // Re-rendering an already shown welcome (e.g. Ghost chat on/off) keeps its quote, so nothing moves.
+    const oldSub = log.querySelector(".welcome .welcome-sub");
+    welcomeQuote = oldSub && welcomeQuote ? welcomeQuote : pickQuote();
     log.innerHTML = '<div class="welcome' + (incognito ? ' ghost' : '') + '">'
-      + (incognito ? GHOST_SVG
-        : '<svg class="w-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>')
+      + '<span class="w-sigil-slot">' + (incognito ? GHOST_SVG : SIGIL_SVG) + '</span>'
       + '<div class="welcome-title">' + (incognito ? 'incognito' : 'mentat') + '</div>'
-      + '<div class="welcome-sub">' + escHtml(incognito ? "Nothing saved" : pickQuote()) + '</div>'
+      + '<div class="welcome-sub">' + escHtml(welcomeQuote) + '</div>'
+      + ghostSwitchHtml()
       + '<div class="chips starters">'
       + getStarters().map(starterHtml).join("")
-      + '</div>' + (incognito ? '' : '<div class="recent" id="recentChats"></div>') + '</div>';
+      + '</div><div class="recent" id="recentChats"></div></div>';
     syncJumpLatest();
-    syncGhost();
-    if (!incognito) vscode.postMessage({ type: "list_sessions" });
+    vscode.postMessage({ type: "list_sessions" });
     vscode.postMessage({ type: "get_starters" });
+  }
+  function paintWelcomeGhost() {
+    const w = log.querySelector(".welcome");
+    if (!w) return;
+    w.classList.toggle("ghost", incognito);
+    w.querySelector(".w-sigil-slot").innerHTML = incognito ? GHOST_SVG : SIGIL_SVG;
+    w.querySelector(".welcome-title").textContent = incognito ? "incognito" : "mentat";
+    const sw = w.querySelector("#ghostSwitch");
+    sw.classList.toggle("on", incognito);
+    sw.setAttribute("aria-checked", String(incognito));
   }
   showWelcome();
 
   function clearWelcome() {
     const w = log.querySelector(".welcome");
     if (w) w.remove();
-    syncGhost();
   }
 
   function escHtml(s) {
@@ -2594,6 +2625,10 @@ ${RAIL_JS}
     if (fl) {
       e.preventDefault();
       vscode.postMessage({ type: "open_file", path: fl.getAttribute("data-path"), line: Number(fl.getAttribute("data-line") || 1) });
+      return;
+    }
+    if (e.target.closest("#ghostSwitch")) {
+      vscode.postMessage({ type: "set_incognito", on: !incognito });
       return;
     }
     const st = e.target.closest("[data-starter]");
@@ -2852,27 +2887,14 @@ ${RAIL_JS}
   const ghostPill = document.getElementById("ghostPill");
   const composerCardEl = document.getElementById("composerCard");
   const BASE_PLACEHOLDER = input.placeholder;
-  // Ghost or not is picked on the new-chat screen (the "Ghost chat" card), before the first message.
+  // Ghost or not is picked with the switch on the new-chat screen; the pill above the composer shows it.
   function setIncognito(on) {
-    const changed = on !== incognito;
     incognito = on;
     ghostPill.classList.toggle("on", on);
-    ghostPill.setAttribute("aria-pressed", String(on));
     composerCardEl.classList.toggle("ghost", on);
     input.placeholder = on ? "Ghost chat" : BASE_PLACEHOLDER;
-    if (changed && log.querySelector(".welcome")) showWelcome();
-    syncGhost();
+    paintWelcomeGhost();
   }
-  // Ghost or not is picked before the first message; once the chat starts the pill locks.
-  function syncGhost() {
-    const ghostPill = document.getElementById("ghostPill"); // also runs from the first showWelcome()
-    const fresh = !!log.querySelector(".welcome");
-    ghostPill.classList.toggle("avail", fresh);
-    ghostPill.classList.toggle("locked", !fresh);
-    ghostPill.disabled = !fresh;
-    ghostPill.title = incognito ? "Nothing saved" : "Ghost chat";
-  }
-  ghostPill.onclick = () => { if (log.querySelector(".welcome")) vscode.postMessage({ type: "set_incognito", on: !incognito }); };
   const addCtxBtn = document.getElementById("addCtxBtn");
   addCtxBtn.onclick = (e) => { e.stopPropagation(); modelMenu.classList.remove("open"); ctxMenu.classList.toggle("open"); };
   document.addEventListener("click", () => { ctxMenu.classList.remove("open"); modelMenu.classList.remove("open"); });
