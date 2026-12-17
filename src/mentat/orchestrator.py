@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import time
 import urllib.request
 from pathlib import Path
 from typing import Callable
@@ -190,6 +191,27 @@ class Orchestrator:
         if worker is not None and hasattr(worker, "remove_steer"):
             worker.remove_steer(item_id)
 
+    def status_line(self) -> str:
+        """One plain sentence on what the running worker is doing right now, from the UI's live state."""
+        if not self.busy:
+            return ""
+        now = time.time()
+
+        def ago(t) -> str:
+            s = int(max(0, now - float(t or now)))
+            return f"{s // 60}m {s % 60}s" if s >= 60 else f"{s}s"
+
+        waiting = getattr(self.ui, "waiting", None)
+        if waiting:
+            what = str(waiting.get("what") or "answer a question").strip()
+            return (f"The worker is paused, waiting for the person to {what} (asked {ago(waiting.get('since'))} ago). "
+                    "Nothing happens until they answer the card in the chat or press Stop.")
+        tool = getattr(self.ui, "current_tool", None)
+        if tool:
+            detail = str(tool.get("detail") or "")[:200]
+            return f"The worker's latest step is {tool.get('name')}: {detail} (started {ago(tool.get('since'))} ago)."
+        return "The worker is thinking about its next step."
+
     def _front_chat(self, messages: list[dict]) -> dict:
         """Call the front model on a thread so Stop works while it thinks (it can take minutes)."""
         box: dict = {}
@@ -323,13 +345,26 @@ class Orchestrator:
             self.messages.append(msg)
             snapshot = list(self.messages)
             worker_active = self.busy
+        status = self.status_line() if worker_active else ""
+        if status:
+            # The front model can only answer "what's going on?" from what it is told.
+            snapshot.insert(len(snapshot) - 1, {"role": "system", "content": f"Live worker status: {status}"})
 
-        resp = self._front_chat(snapshot)
+        try:
+            resp = self._front_chat(snapshot)
+        except agent_mod.Cancelled:
+            raise
+        except Exception:  # noqa: BLE001 - mid-run, a status line beats silence
+            if not worker_active:
+                raise
+            resp = {}
         assistant_msg = resp.get("message", {}) if isinstance(resp, dict) else {}
         calls = assistant_msg.get("tool_calls") or []
         content = str(assistant_msg.get("content", "")).strip()
 
         if not calls:
+            if not content and status:
+                content = f"Still working. {status}"
             with self.lock:
                 self.messages.append({"role": "assistant", "content": content})
             return content, worker_active
@@ -349,6 +384,19 @@ class Orchestrator:
                 self.messages.append({"role": "assistant", "content": reply})
             return reply, True
 
+        if worker_active:
+            # Never start a second worker beside the running one: hand the message to it as a steer.
+            with self.lock:
+                worker = self.active_worker
+                if worker is None:
+                    self.pending_steer.append({"id": None, "text": user_text, "images": images})
+            if worker is not None:
+                worker.add_steer({"id": None, "text": user_text, "images": images})
+            reply = "I'll pass that to the running task." + (f" {status}" if status else "")
+            with self.lock:
+                self.messages.append({"role": "assistant", "content": reply})
+            return reply, True
+
         notes = str(args.get("notes") or "").strip()
         brief = self.build_worker_brief(user_text, notes, self.recent_history())
 
@@ -357,6 +405,8 @@ class Orchestrator:
             self.was_cancelled = False
             self.actions = []
             self._undo_all = []
+            if hasattr(self.ui, "current_tool"):
+                self.ui.current_tool = None
             with self.lock:
                 self.busy = True
             summary = ""

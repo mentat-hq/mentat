@@ -50,6 +50,14 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
 ## Current state
+- Dec 17 (0.1.196, hang fix): in orchestrator mode the worker's `_wait` and json_repl's main loop both
+  read one queue, so an approval click could be dropped (worker waited for hours on "Running command") and
+  questions typed mid-run were held. Now the stdin reader files card replies (`REPLY_TYPES`) by id in
+  `JsonUI._replies`; `_wait` never reads the main queue and sends `heartbeat` events. The front model gets a
+  `Live worker status` line (`Orchestrator.status_line`, from `ui.waiting`/`ui.current_tool`) and never
+  starts a second worker mid-run. `run_command` reads output on a thread: hard deadline (cap
+  `MAX_COMMAND_SECONDS`), kills the whole process group, `TIMED OUT` result; a bare file path (or
+  `bash -c "file"`) is read instead of run. Tests: tests/test_hang_regressions.py.
 - Dec 17 (0.1.188): Ghost chat = switch in the middle of the new-chat screen (pick before the first
   message; locked after; pill above the composer while on; saves no session/history/worker logs). New chat
   returns to a normal chat. History: x on Recent chats, multi-select delete, Clear all, `mentat.historyKeep`.
