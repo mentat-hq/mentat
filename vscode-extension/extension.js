@@ -1206,12 +1206,19 @@ class MentatViewProvider {
   .wp-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--m-teal); flex-shrink: 0; animation: pulse 1.6s ease-in-out infinite; }
   .wp-close { background: none; border: none; color: inherit; cursor: pointer; opacity: 0.65; padding: 0 4px; font-size: 13px; line-height: 1; }
   .wp-close:hover { opacity: 1; }
+  .wp-acts { display: inline-flex; align-items: center; gap: 2px; }
+  .wp-sz { background: none; border: none; color: inherit; cursor: pointer; opacity: 0.45; padding: 1px 4px; font-size: 10px; border-radius: 4px; font-weight: 600; }
+  .wp-sz:hover { opacity: 0.85; }
+  .wp-sz.active { opacity: 1; background: rgba(127, 127, 127, 0.22); }
   .wp-body {
-    min-height: 44px; max-height: 180px; overflow-y: auto; overflow-x: hidden; padding: 6px 0;
+    height: 160px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; padding: 6px 0;
     font-size: 12px; line-height: 1.5; overflow-wrap: anywhere;
     -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
     mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
   }
+  .wp-body::-webkit-scrollbar { display: none; }
+  .worker-pop.sz-m .wp-body { height: 240px; }
+  .worker-pop.sz-l .wp-body { height: 360px; }
   .wp-body .msg.assistant { max-width: 100%; padding: 0; margin: 0; background: none; border: none; font-size: 12px; line-height: 1.5; }
   .wp-cmd { font-family: var(--vscode-editor-font-family, monospace); font-size: 11.5px; color: var(--m-teal); font-weight: 500; margin-bottom: 4px; white-space: pre-wrap; }
   .wp-out { font-family: var(--vscode-editor-font-family, monospace); font-size: 11.5px; opacity: 0.85; white-space: pre-wrap; }
@@ -1634,6 +1641,14 @@ class MentatViewProvider {
   let peekOpen = false;
   liveStatus.classList.toggle("peek-open", peekOpen);
   const workerPop = document.getElementById("workerPop");
+  let wpSize = (vscode.getState() && vscode.getState().wpSize) || "s";
+  function applyWpSize(sz) {
+    wpSize = sz;
+    workerPop.classList.toggle("sz-m", sz === "m");
+    workerPop.classList.toggle("sz-l", sz === "l");
+    vscode.setState(Object.assign({}, vscode.getState() || {}, { wpSize: sz }));
+  }
+  applyWpSize(wpSize);
   liveStatus.title = "Click to inspect worker output";
   liveStatus.onclick = (e) => {
     e.stopPropagation();
@@ -1689,8 +1704,14 @@ class MentatViewProvider {
     const wasAtBottom = !prevBody || (prevBody.scrollHeight - prevBody.scrollTop - prevBody.clientHeight) < 28;
     const prevTop = prevBody ? prevBody.scrollTop : 0;
     workerPop.dataset.key = key;
-    workerPop.innerHTML = '<div class="wp-head"><span class="wp-title"><span class="wp-dot"></span>fedaykin · ' + esc(title) + '</span><button class="wp-close" title="Close" aria-label="Close">✕</button></div>'
+    const szBtn = (k, lbl) => '<button class="wp-sz' + (wpSize === k ? " active" : "") + '" data-sz="' + k + '" title="Height: ' + lbl + '">' + lbl + "</button>";
+    workerPop.innerHTML = '<div class="wp-head"><span class="wp-title"><span class="wp-dot"></span>fedaykin · ' + esc(title) + '</span>'
+      + '<span class="wp-acts">' + szBtn("s", "S") + szBtn("m", "M") + szBtn("l", "L")
+      + '<button class="wp-close" title="Close" aria-label="Close">✕</button></span></div>'
       + '<div class="wp-body">' + body + "</div>";
+    workerPop.querySelectorAll(".wp-sz").forEach((b) => {
+      b.onclick = (ev) => { ev.stopPropagation(); applyWpSize(b.getAttribute("data-sz")); renderPeek(true); };
+    });
     workerPop.querySelector(".wp-close").onclick = (ev) => { ev.stopPropagation(); workerPop.classList.remove("open"); };
     const nextBody = workerPop.querySelector(".wp-body");
     if (nextBody) nextBody.scrollTop = wasAtBottom ? nextBody.scrollHeight : prevTop;
