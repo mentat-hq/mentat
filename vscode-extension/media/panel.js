@@ -155,37 +155,11 @@
   function setQuote(q) { liveLabel.textContent = q; liveLabel.title = q; }
   let curAction = "Thinking";
   // ---- live step: phase + detail from the agent's progress events, peek panel, stall watchdog ----
-  const livePeek = document.getElementById("livePeek");
   const stallBar = document.getElementById("stallBar");
   const stallText = document.getElementById("stallText");
   let lastEventAt = Date.now();
   let runStart = 0, lastProgress = null, lastProgressAt = 0, curPhase = "", stopping = false;
-  let thinkTail = "", toolCmd = "", toolName = "", toolOut = [], hb = null;
-  let peekOpen = false;
-  liveStatus.classList.toggle("peek-open", peekOpen);
-  const workerPop = document.getElementById("workerPop");
-  let wpSize = (vscode.getState() && vscode.getState().wpSize) || "s";
-  function applyWpSize(sz) {
-    wpSize = sz;
-    workerPop.classList.toggle("sz-m", sz === "m");
-    workerPop.classList.toggle("sz-l", sz === "l");
-    vscode.setState(Object.assign({}, vscode.getState() || {}, { wpSize: sz }));
-  }
-  applyWpSize(wpSize);
-  liveStatus.title = "Click to inspect worker output";
-  liveStatus.onclick = (e) => {
-    e.stopPropagation();
-    workerPop.classList.toggle("open");
-    if (workerPop.classList.contains("open")) renderPeek(true);
-  };
-  document.addEventListener("click", (e) => {
-    if (workerPop.classList.contains("open") && !workerPop.contains(e.target) && !liveStatus.contains(e.target)) {
-      workerPop.classList.remove("open");
-    }
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") workerPop.classList.remove("open");
-  });
+  let toolCmd = "", toolName = "", hb = null;
   const PHASES = { reading: "Reading context", loading: "Loading model", thinking: "Thinking", writing: "Writing",
     drafting: "Drafting tool call", compacting: "Compacting" };
   function kTok(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
@@ -197,73 +171,6 @@
     if (p.phase === "drafting") return "~" + kTok(p.draft_est) + " tokens so far" + (p.gpu !== null && p.gpu !== undefined ? " · GPU " + p.gpu + "%" : "") + " · not streamed by Ollama";
     if (p.phase === "compacting") return "summarizing the chat to free context";
     return "";
-  }
-  let peekRaf = 0;
-  function ensureWorkerPopShell() {
-    if (workerPop.dataset.shell) return;
-    workerPop.dataset.shell = "1";
-    const szBtn = (k, lbl) => '<button class="wp-sz" data-sz="' + k + '" title="Height: ' + lbl + '">' + lbl + "</button>";
-    workerPop.innerHTML = '<div class="wp-head"><span class="wp-title"><svg class="work-icon active" style="width:12px;height:12px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg><span class="wp-title-text">fedaykin</span></span>'
-      + '<span class="wp-acts">' + szBtn("s", "S") + szBtn("m", "M") + szBtn("l", "L")
-      + '<button class="wp-close" title="Close" aria-label="Close">✕</button></span></div>'
-      + '<div class="wp-body"></div>';
-    workerPop.querySelectorAll(".wp-sz").forEach((b) => {
-      b.onclick = (ev) => { ev.stopPropagation(); applyWpSize(b.getAttribute("data-sz")); syncWpSzBtns(); };
-    });
-    workerPop.querySelector(".wp-close").onclick = (ev) => { ev.stopPropagation(); workerPop.classList.remove("open"); };
-    syncWpSzBtns();
-  }
-  function syncWpSzBtns() {
-    workerPop.querySelectorAll(".wp-sz").forEach((b) => b.classList.toggle("active", b.getAttribute("data-sz") === wpSize));
-  }
-  function renderPeekNow(force) {
-    if (!workerPop.classList.contains("open")) return;
-    ensureWorkerPopShell();
-    const esc = (x) => escHtml(String(x || ""));
-    let title = "Worker";
-    let body = "";
-    if (curPhase === "person") {
-      // The run is paused on a card in the chat; say so here, since this popover can cover that card.
-      title = "Waiting for you";
-      body = '<div class="msg assistant wp-think">Paused until you answer the card in the chat'
-        + (hb && hb.what === "person" && hb.detail ? " (" + esc(hb.detail) + ")" : "")
-        + (hb && hb.what === "person" ? ", " + fmtElapsed(hb.elapsed) + " so far" : "") + ". Close this to see it, or press Stop.</div>";
-    } else if (curPhase === "tool" && toolCmd) {
-      title = "Running command";
-      const quiet = hb && hb.what === "command" ? "No output yet, " + fmtElapsed(hb.elapsed) + " of the " + fmtElapsed(hb.limit) + " limit..." : "Waiting for output...";
-      body = '<div class="wp-cmd">$ ' + esc(toolCmd) + "</div>"
-        + (toolOut.length ? '<div class="wp-out">' + esc(toolOut.slice(-40).join("\n")) + "</div>" : '<div class="wp-out">' + esc(quiet) + "</div>");
-    } else if (curPhase === "thinking" && thinkTail.trim()) {
-      title = "Thinking";
-      body = '<div class="msg assistant wp-think">' + renderMarkdown(thinkTail.slice(-3000), true) + "</div>";
-    } else if (curPhase === "drafting" && lastProgress) {
-      title = "Drafting tool call";
-      body = '<div class="msg assistant wp-think">Estimated ~' + kTok(lastProgress.draft_est) + " tokens at " + lastProgress.tok_s + " tok/s"
-        + (lastProgress.gpu !== null && lastProgress.gpu !== undefined ? ", GPU " + lastProgress.gpu + "% busy." : ".") + "</div>";
-    } else if (thinkTail.trim()) {
-      title = curAction || "Worker";
-      body = '<div class="msg assistant wp-think">' + renderMarkdown(thinkTail.slice(-3000), true) + "</div>";
-    } else {
-      title = curAction || "Worker";
-      body = '<div class="msg assistant wp-think">' + esc(liveLabel.textContent || "Working...") + "</div>";
-    }
-    const key = title + "|" + body;
-    if (!force && workerPop.dataset.key === key) return;
-    workerPop.dataset.key = key;
-    const titleEl = workerPop.querySelector(".wp-title-text");
-    if (titleEl && titleEl.textContent !== "fedaykin · " + title) titleEl.textContent = "fedaykin · " + title;
-    const bodyEl = workerPop.querySelector(".wp-body");
-    if (bodyEl) {
-      const wasAtBottom = (bodyEl.scrollHeight - bodyEl.scrollTop - bodyEl.clientHeight) < 28;
-      bodyEl.innerHTML = body;
-      if (wasAtBottom) bodyEl.scrollTop = bodyEl.scrollHeight;
-    }
-  }
-  function renderPeek(force) {
-    if (!workerPop.classList.contains("open")) return;
-    if (force) { renderPeekNow(true); return; }
-    if (peekRaf) return;
-    peekRaf = requestAnimationFrame(() => { peekRaf = 0; renderPeekNow(false); });
   }
   const STALL_GPU_S = 45, STALL_NOGPU_S = 150, NO_UPDATES_S = 25, STALL_REVIEW_S = 180, STALL_TOOL_S = 300;
   function checkStall() {
@@ -293,7 +200,7 @@
   const TOOL_LABELS = { run_command: "Running command", read_file: "Reading file", list_files: "Listing files", search: "Searching",
     write_file: "Writing file", append_file: "Appending to file", replace_in_file: "Editing file", ask_specialist: "Asking specialist" };
   function waitingOnPerson() { curPhase = "person"; curAction = "Waiting for you"; renderLive(); }
-  function personAnswered() { if (curPhase === "person") { curPhase = "tool"; curAction = TOOL_LABELS[toolName] || "Working"; toolOut = []; } }
+  function personAnswered() { if (curPhase === "person") { curPhase = "tool"; curAction = TOOL_LABELS[toolName] || "Working"; stepWaiting(false); } }
   function renderLive() {
     if (!busy) return;
     liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - (runStart || Date.now())) / 1000)));
@@ -305,7 +212,7 @@
       liveAction.textContent = curAction;
       if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
     }
-    renderPeek();
+    tickStep();
     checkStall();
   }
   setInterval(renderLive, 1000);
@@ -536,11 +443,7 @@
   let curBody = null;
   let curRaw = "";
   let curWork = null;
-  let curWorkSum = null;
-  let curWorkLabel = null;
-  let curWorkIcon = null;
   let curWorkBody = null;
-  let curThinkEl = null;
   let workStart = 0;
   let workTimer = null;
 
@@ -639,10 +542,10 @@
     liveStatus.classList.toggle("on", on);
     if (on) {
       setQuote(pickQuote()); liveLabel.classList.remove("detail"); liveAction.textContent = "Thinking"; liveTime.textContent = "";
-      runStart = Date.now(); lastEventAt = Date.now(); lastProgress = null; lastProgressAt = 0; curPhase = ""; thinkTail = ""; toolCmd = ""; toolOut = [];
+      runStart = Date.now(); lastEventAt = Date.now(); lastProgress = null; lastProgressAt = 0; curPhase = ""; toolCmd = "";
       curAction = "Thinking";
     } else {
-      runStart = 0; stopping = false; stallBar.classList.remove("on"); liveStatus.classList.remove("has-peek");
+      runStart = 0; stopping = false; stallBar.classList.remove("on");
     }
     if (!on && workTimer) { clearInterval(workTimer); workTimer = null; }
   }
@@ -898,49 +801,189 @@
       curAssistant.appendChild(curBody);
       curRaw = "";
       curWork = null;
-      curWorkSum = null;
       curWorkBody = null;
-      curThinkEl = null;
     }
     return curAssistant;
   }
 
+  // ---- Worker step list: one card per worker run, one fixed-height row per tool call (design A, Dec 17).
+  // Rows never reflow: verb, target and duration sit in fixed columns; command output goes to a fixed
+  // 3-line tail; thoughts are counted, not streamed (open them from the card's foot). A finished run folds
+  // to one labelled line, so an earlier run can't be mistaken for the live one.
   function ensureWork() {
     const box = ensureAssistant();
     if (!curWork) {
-      curWork = document.createElement("details");
-      curWork.className = "work";
-      curWork.style.display = "none";
-      curWorkSum = document.createElement("summary");
-      curWorkSum.innerHTML = '<span>Worked</span>';
-      curWorkIcon = null;
-      curWorkLabel = curWorkSum.querySelector("span");
+      curWork = document.createElement("div");
+      curWork.className = "runs";
+      curWorkBody = curWork;
       workStart = Date.now();
-      curWorkBody = document.createElement("div");
-      curWorkBody.className = "work-body";
-      curWork.append(curWorkSum, curWorkBody);
       box.insertBefore(curWork, curBody);
       if (workTimer) clearInterval(workTimer);
       workTimer = setInterval(() => {
         if (busy) {
           const s = Math.max(1, Math.round((Date.now() - workStart) / 1000));
-          if (curWorkLabel) curWorkLabel.textContent = "Working · " + s + "s";
           if (s % 6 === 0 && !liveLabel.classList.contains("detail")) setQuote(pickQuote());
         }
       }, 1000);
     }
     return curWorkBody;
   }
+  const STEP_VERB = { run_command: "Run", read_file: "Read", list_files: "List", search: "Search", outline: "Outline",
+    write_file: "Write", append_file: "Append", replace_in_file: "Edit", replace_lines: "Edit", ask_specialist: "Ask",
+    review: "Review", submit_plan: "Plan", remote_read: "Read", remote_write: "Write", remote_exec: "Run" };
+  const EDIT_TOOLS = /^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/;
+  const SIGIL = '<svg class="work-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>';
+  let curRun = null, runSeq = 0;
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function runKindLabel(kind) {
+    if (!kind || kind === "new") return "New request";
+    if (kind === "restart") return "Restarted";
+    if (kind === "retry") return "Fix retry";
+    if (kind === "review") return "Final review";
+    return kind.replace(/^step /, "Step ");
+  }
+  function startRun(n, kind, title) {
+    if (curRun) endRun("Done");
+    const box = ensureWork();
+    runSeq = n || runSeq + 1;
+    const card = el("div", "run live");
+    const head = el("div", "rh");
+    head.innerHTML = SIGIL;
+    const who = el("span", "rt", (hasOrchestrator ? "fedaykin" : "mentat") + " · run " + runSeq);
+    const badge = el("span", "rb b-new", runKindLabel(kind));
+    const meta = el("span", "rs", "");
+    head.append(who, badge, meta);
+    head.onclick = () => { if (!card.classList.contains("live")) card.classList.toggle("open"); };
+    card.appendChild(head);
+    if (title) { const br = el("div", "rbrief", title); br.title = title; card.appendChild(br); }
+    const steps = el("div", "steps");
+    const foot = el("div", "rfoot");
+    const thinkBtn = el("button", "rthink", "");
+    thinkBtn.style.visibility = "hidden";
+    const count = el("span", "rcount", "");
+    foot.append(thinkBtn, count);
+    const thoughts = el("div", "rthoughts");
+    thinkBtn.onclick = (e) => { e.stopPropagation(); card.classList.toggle("show-think"); if (card.classList.contains("show-think")) { thoughts.textContent = curRunThink(card); thoughts.scrollTop = thoughts.scrollHeight; } };
+    card.append(steps, thoughts, foot);
+    box.appendChild(card);
+    curRun = { card, head, badge, meta, steps, foot, thinkBtn, count, thoughts, start: Date.now(), n: 0, edits: 0, fails: 0, cur: null, think: "", thinkTok: 0 };
+    card._run = curRun;
+    scroll();
+    return curRun;
+  }
+  function curRunThink(card) { return card._run ? card._run.think : ""; }
+  function ensureRun() { return curRun || startRun(0, "new", ""); }
+  function fmtDur(ms) { const s = ms / 1000; return s < 10 ? s.toFixed(1) + "s" : fmtElapsed(Math.round(s)); }
+  function addStep(name, detail) {
+    const r = ensureRun();
+    closeStep("ok", "");
+    const row = el("div", "st cur");
+    const ic = el("span", "ic live", "●");
+    const verb = el("span", "v", STEP_VERB[name] || (String(name).startsWith("mcp__") ? "MCP" : name.replace(/_/g, " ")));
+    const first = String(detail || "").split("\n")[0];
+    const tg = el("span", "tg", first);
+    tg.title = String(detail || "");
+    const d = el("span", "d", "");
+    row.append(ic, verb, tg, d);
+    r.steps.appendChild(row);
+    let tail = null;
+    if (name === "run_command" || name === "remote_exec") { tail = el("div", "tail"); r.steps.appendChild(tail); }
+    r.cur = { row, ic, d, tail, name, start: Date.now(), out: [] };
+    r.n += 1;
+    syncRunCount();
+    scroll();
+  }
+  function closeStep(status, detail) {
+    const r = curRun;
+    if (!r || !r.cur) return;
+    const c = r.cur;
+    const mark = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
+    c.ic.textContent = mark[status] || "✓";
+    c.ic.className = "ic " + (status === "ok" ? "ok" : status === "declined" || status === "stopped" ? "dim" : "bad");
+    c.row.classList.remove("cur", "wait");
+    c.d.textContent = fmtDur(Date.now() - c.start);
+    if (detail && status !== "ok") c.row.title = detail;
+    if (c.tail) c.tail.remove();
+    if (EDIT_TOOLS.test(c.name) && status === "ok") r.edits += 1;
+    if (status === "failed" || status === "timed out") r.fails += 1;
+    r.cur = null;
+    syncRunCount();
+  }
+  function addNote(text) {
+    const r = ensureRun();
+    const row = el("div", "st note");
+    row.append(el("span", "ic dim", "·"), el("span", "tg", text));
+    row.title = text;
+    r.steps.appendChild(row);
+    scroll();
+  }
+  function stepOutput(text) {
+    const r = curRun;
+    if (!r || !r.cur || !r.cur.tail) return;
+    r.cur.out.push(...String(text).split("\n").filter((x) => x.trim()));
+    if (r.cur.out.length > 3) r.cur.out = r.cur.out.slice(-3);
+    r.cur.tail.textContent = r.cur.out.join("\n");
+  }
+  function stepWaiting(on) {
+    if (!curRun || !curRun.cur) return;
+    curRun.cur.row.classList.toggle("wait", !!on);
+    if (on) curRun.cur.d.textContent = "waiting";
+  }
+  function addThought(text) {
+    const r = ensureRun();
+    r.think += text;
+    if (r.think.length > 20000) r.think = r.think.slice(-20000);
+    r.thinkTok += Math.max(1, Math.round(String(text).length / 4));
+    r.thinkBtn.style.visibility = "visible";
+    r.thinkBtn.textContent = "Thinking · " + kTok(r.thinkTok) + " tok";
+    if (r.card.classList.contains("show-think")) {
+      const stick = r.thoughts.scrollHeight - r.thoughts.scrollTop - r.thoughts.clientHeight < 24;
+      r.thoughts.textContent = r.think;
+      if (stick) r.thoughts.scrollTop = r.thoughts.scrollHeight;
+    }
+  }
+  function syncRunCount() {
+    const r = curRun;
+    if (!r) return;
+    r.count.textContent = r.n + (r.n === 1 ? " step" : " steps") + (r.edits ? " · " + r.edits + (r.edits === 1 ? " edit" : " edits") : "")
+      + (r.fails ? " · " + r.fails + " failed" : "");
+  }
+  function tickStep() {
+    const r = curRun;
+    if (!r) return;
+    r.meta.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - r.start) / 1000)));
+    if (r.cur && !r.cur.row.classList.contains("wait")) r.cur.d.textContent = fmtElapsed(Math.max(0, Math.round((Date.now() - r.cur.start) / 1000)));
+  }
+  function endRun(how) {
+    const r = curRun;
+    if (!r) return;
+    closeStep(how === "Stopped" ? "stopped" : "ok", "");
+    curRun = null;
+    r.card.classList.remove("live", "show-think");
+    r.badge.textContent = how;
+    r.badge.className = "rb " + (how === "Done" ? "b-ok" : "b-stop");
+    r.meta.textContent = (r.count.textContent ? r.count.textContent + " · " : "") + fmtElapsed(Math.max(1, Math.round((Date.now() - r.start) / 1000)));
+    if (!r.n && !r.think) r.card.remove();
+  }
+
+  // The reply streams in whole blocks: only text up to the last blank line outside a code fence is shown,
+  // already rendered as markdown, so nothing appears raw and then jumps when it turns into markdown.
+  function renderStable() {
+    let cut = -1, pos = 0, fence = false;
+    for (const ln of curRaw.split("\n")) {
+      if (/^\s*```/.test(ln)) fence = !fence;
+      else if (!fence && !ln.trim() && pos > 0) cut = pos;
+      pos += ln.length + 1;
+    }
+    const stable = cut > 0 ? curRaw.slice(0, cut).trim() : "";
+    if (curBody.dataset.shown === String(stable.length)) return;
+    curBody.dataset.shown = String(stable.length);
+    curBody.innerHTML = stable ? renderMarkdown(stable, false) : "";
+    scroll();
+  }
 
   function finishWork() {
     if (workTimer) { clearInterval(workTimer); workTimer = null; }
-    if (curWork && curWorkBody && curWorkBody.childNodes.length > 0) {
-      curWork.style.display = "";
-    }
-    if (curWorkLabel && workStart) {
-      const s = Math.max(1, Math.round((Date.now() - workStart) / 1000));
-      curWorkLabel.textContent = "Worked for " + s + "s";
-    }
   }
 
   function resetAssistant() {
@@ -949,11 +992,7 @@
     curBody = null;
     curRaw = "";
     curWork = null;
-    curWorkSum = null;
-    curWorkLabel = null;
-    curWorkIcon = null;
     curWorkBody = null;
-    curThinkEl = null;
     workStart = 0;
   }
 
@@ -1198,6 +1237,11 @@
         live: shown(liveStatus) ? liveStatus.textContent.replace(/\s+/g, " ").trim().slice(0, 200) : "",
         stall: shown(stallBar),
         cards: Array.from(log.querySelectorAll(".card")).map((c) => ({ text: c.textContent.replace(/\s+/g, " ").trim().slice(0, 200), buttons: btns(c) })),
+        runs: Array.from(log.querySelectorAll(".run")).map((r) => ({
+          head: r.querySelector(".rh").textContent.replace(/\s+/g, " ").trim(), live: r.classList.contains("live"),
+          open: r.classList.contains("open") || r.classList.contains("live"),
+          steps: Array.from(r.querySelectorAll(".st")).map((x) => x.textContent.replace(/\s+/g, " ").trim()),
+          tail: (r.querySelector(".tail") || {}).textContent || "" })),
         messages: Array.from(log.querySelectorAll(".msg")).map((m) => ({ role: m.classList.contains("user") ? "user" : "assistant", text: m.textContent.replace(/\s+/g, " ").trim().slice(0, 300) })),
         input: input.value, images: pendingImages.length, incognito,
         recent: Array.from(log.querySelectorAll(".recent-row .r-title")).map((t) => t.textContent),
@@ -1411,19 +1455,11 @@
       showWelcome();
     } else if (ev.type === "think") {
       curAction = "Thinking";
-      thinkTail = (thinkTail + ev.text).slice(-1200);
-      const wb = ensureWork();
-      if (!curThinkEl) {
-        curThinkEl = document.createElement("div");
-        wb.appendChild(curThinkEl);
-      }
-      curThinkEl.textContent += ev.text;
-      scroll();
+      addThought(String(ev.text || ""));
     } else if (ev.type === "say") {
       ensureAssistant();
       curRaw += ev.text;
-      curBody.innerHTML = renderMarkdown(curRaw.replace(/\n+$/, ""), true);
-      scroll();
+      renderStable();
     } else if (ev.type === "info" && /^MCP:/.test(String(ev.text || ""))) {
       // MCP status line: keep it visible above the reply rather than inside the collapsed work log
       clearWelcome();
@@ -1435,17 +1471,13 @@
     } else if (ev.type === "info") {
       if (busy) {
         const it = String(ev.text || "");
-        if (/^→ /.test(it)) { curPhase = "tool"; toolName = it.slice(2).split("(")[0]; toolCmd = it.slice(2); toolOut = []; }
-        else if (/^\$ /.test(it)) { curPhase = "tool"; toolName = "run_command"; toolCmd = it.slice(2); toolOut = []; }
-        else if (curPhase === "tool" && /^  /.test(it)) { toolOut.push(it.slice(2)); if (toolOut.length > 50) toolOut.shift(); }
+        // "→ tool(...)" and "$ cmd" lines duplicate tool_start, which draws the step row; the rest are notes.
+        if (/^→ /.test(it)) { curPhase = "tool"; toolName = it.slice(2).split("(")[0]; toolCmd = it.slice(2); }
+        else if (/^\$ /.test(it)) { curPhase = "tool"; toolName = "run_command"; toolCmd = it.slice(2); }
+        else if (curPhase === "tool" && /^  /.test(it)) stepOutput(it.slice(2));
+        else if (it.trim()) addNote(it.trim());
         curAction = curPhase === "tool" && TOOL_LABELS[toolName] ? TOOL_LABELS[toolName] : it.replace(/^[|]$/g, "").slice(0, 60);
         if (workStart) { liveAction.textContent = curAction; liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - workStart) / 1000))); }
-        const wb = ensureWork();
-        curThinkEl = null;
-        const row = document.createElement("div");
-        row.textContent = ev.text;
-        wb.appendChild(row);
-        scroll();
       } else {
         addMsg("assistant", ev.text);
       }
@@ -1512,23 +1544,26 @@
       const cb = document.getElementById("closeStatsPop");
       if (cb) cb.onclick = () => usagePop.classList.remove("open");
     } else if (ev.type === "progress") {
-      if (ev.phase === "reading" && curPhase !== "reading") thinkTail = "";
       lastProgress = ev; lastProgressAt = Date.now();
       curPhase = ev.phase; if (ev.phase !== "drafting") toolCmd = "";
       renderLive();
     } else if (ev.type === "tool_start") {
-      curPhase = "tool"; toolName = String(ev.name || ""); toolCmd = String(ev.detail || ""); toolOut = []; hb = null;
+      curPhase = "tool"; toolName = String(ev.name || ""); toolCmd = String(ev.detail || ""); hb = null;
       curAction = TOOL_LABELS[toolName] || toolName.replace(/^mcp__/, "MCP ");
+      if (busy) addStep(toolName, toolCmd);
       renderLive();
+    } else if (ev.type === "tool_end") {
+      closeStep(String(ev.status || "ok"), String(ev.detail || ""));
+    } else if (ev.type === "run_start") {
+      if (busy) startRun(Number(ev.run) || 0, String(ev.kind || "new"), String(ev.title || ""));
     } else if (ev.type === "heartbeat") {
       hb = ev;
       if (ev.what === "person" && curPhase !== "person") waitingOnPerson();
       if (workStart && ev.what === "command") liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - workStart) / 1000)));
-      renderPeek();
+      stepWaiting(ev.what === "person");
     } else if (ev.type === "tool_output") {
       const clean = String(ev.text || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
-      if (clean) toolOut.push(clean);
-      if (toolOut.length > 50) toolOut.shift();
+      if (clean) stepOutput(clean);
     } else if (ev.type === "steered") {
       (ev.ids || []).forEach((id) => {
         const i = queuedTasks.findIndex((t) => t.id === id);
@@ -1549,6 +1584,7 @@
         if (a.querySelector("button")) a.innerHTML = '<span style="font-size:11px;opacity:0.6;">Cancelled by Stop</span>';
       });
       log.querySelectorAll(".ask-card .ask-input, .ask-card button").forEach((x) => { x.disabled = true; });
+      endRun("Stopped");
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();
@@ -1556,6 +1592,7 @@
       queuePaused = queuedTasks.length > 0;
       renderQueue();
     } else if (ev.type === "error") {
+      endRun("Error");
       setBusy(false);
       resetAssistant();
       addMsg("error", ev.text);
@@ -1565,10 +1602,13 @@
         let out = curRaw.trim();
         if (finalTxt && !out.endsWith(finalTxt)) out = (out ? out + "\n\n" : "") + finalTxt;
         curBody.innerHTML = renderMarkdown(out, false);
+        curBody.dataset.shown = "";
       } else if (finalTxt) {
         const el = addMsg("assistant", "");
         el.innerHTML = renderMarkdown(finalTxt, false);
       }
+      const unfinished0 = Array.isArray(ev.unfinished) && ev.unfinished.length;
+      endRun(unfinished0 ? "Not finished" : "Done");
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();
