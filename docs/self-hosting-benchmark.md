@@ -143,3 +143,21 @@ Next (in order, each has an issue labeled agy):
    after N edits to the same file without passing checks. Delete scratch files before finishing.
 3. #123 Review latency: keep the reviewer warm, or run it only on bigger diffs.
 4. Rerun the full suite on main. With 80% reached and stable, wire up the release gate.
+
+## Next: after-fixes re-run and the review A/B (#123), for agy to finish
+
+The person approved this on Dec 17. Run everything on odin in the benchmark clones, never in the person's checkout.
+
+1. **After-fixes re-run** (started Dec 17 ~23:05 UTC, review on auto = qwen3.5:9b): results in
+   `~/.cache/mentat-bench/results/*-after-fixes/`. If it isn't there or is incomplete, run it again:
+   `cd ~/.cache/mentat-bench/main && git fetch origin main && git reset --hard origin/main`, then
+   `python3 bench/selfhost/run.py --harness ~/.cache/mentat-bench/main --out ~/.cache/mentat-bench/results/$(date +%Y%m%d-%H%M)-after-fixes`.
+2. **Review off**: the same command with `--reviewer off` and an `-review-off` out folder.
+3. **Review by gemma4:12b** (no model swap since PR 153): `--reviewer gemma4:12b`, `-review-gemma` folder.
+4. Read each run with `python3 bench/selfhost/run.py --summary <dir>`. The table has a `review s (points)`
+   column and a line with the median wall time and review totals. For the review runs, check in each task's
+   `events.jsonl` whether the review points changed the result (task failed before the repair and passed after).
+5. Record pass/15, median wall time, review seconds and points for all three runs in a new section here.
+6. **Decide:** if neither review run passes more tasks than review off, make review off by default
+   (`--reviewer` default and `mentat.reviewer` setting to `off`; checks still run), in a PR with
+   auto-merge, and close #123 with the numbers. If review helps, keep it and use the faster of qwen/gemma.

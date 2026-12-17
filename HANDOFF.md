@@ -54,7 +54,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 5. After merge: `git switch main && git pull --ff-only`. Only then run Update / `mentat update`
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
-## Where things stand (Dec 17, 23:40 UTC)
+## Where things stand (Dec 18, 00:00 UTC)
 - main = 0.1.206 with #145 (worker line + split view) and #150. Today: #116 hang fix, #119 conductor self-recovery, #120 graceful
   recovery, #117/#124 benchmark, #125 worker step list, #126/#127/#133 by mentat itself, then fixes from
   reviewing that session: #141/#144/#147 rail (line style back; dots fade into dashes, sand/spice,
@@ -63,7 +63,12 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   git claims, #148 step time includes thinking + no restart of a busy worker, #149 AGENTS.md under the
   3000 chars mentat reads, #150 a message typed mid-run no longer ends the run (#121).
 - Benchmark baseline: mentat 11/15 vs Claude 15/15 (docs/self-hosting-benchmark.md). 3 fails were #121
-  (fixed by #150, re-run pending). Still open: #122 (checks-bash flails), #123 (review ~190 s).
+  (fixed by #150). Still open: #122 (checks-bash flails), #123 (review ~190 s). **agy next:** read the
+  after-fixes re-run and run the approved review A/B (off vs gemma4:12b, `--reviewer`, PR 153), then decide the
+  review default: steps in docs/self-hosting-benchmark.md "Next".
+- Dec 18 00:00 UTC: main 0.1.208. #152 lessons file, #153 bench `--reviewer` + same-model review without
+  reload, #154 round active dot + uicheck waits 60 s for a cold Chrome, rail fits inside the chat (no dot
+  under the arrow or the composer; recipe rail-edges). Open rail edge cases: #156.
 - Worker line + split view (branch claude/worker-chips-split, 0.1.206; replaces the #125 run cards in the
   chat): the conductor posts a one-line ack (`job_start` event: job, title, ack), then ONE fixed 22px line
   per worker job (title + mark: dots working, "needs you", ✓, ■). Hover/click the mark = step checklist
