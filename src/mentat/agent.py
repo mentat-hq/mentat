@@ -33,6 +33,7 @@ from pathlib import Path
 from . import outline as outline_mod
 from . import plan as plan_mod
 from . import checks as checks_mod
+from . import reviewer as reviewer_mod
 from . import access as access_mod, mcp, ollama, ssh as ssh_mod
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -1402,7 +1403,7 @@ class Agent:
                    plan: bool = False, sysops: bool = False, profile: str = "coder",
                    session_file: Path | None = None, enable_mcp: bool = True,
                    read_dirs: list[str] | None = None, incognito: bool = False, attribution: bool = True,
-                   auto_checks: bool = True):
+                   auto_checks: bool = True, reviewer: str = "auto"):
         self.ws = Workspace(root.resolve(), ui)
         self.attribution = attribution
         if attribution:
@@ -1447,6 +1448,7 @@ class Agent:
         self.step: int | None = None                  # step number this worker does, in step-by-step mode
         self.stepwise = False                         # orchestrator workers: big plans run one step per worker
         self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
+        self.reviewer = reviewer                      # cross-family review of the diff, once per task (#76)
         self.reset(clear_saved=False)
 
     def _history_dir(self) -> Path | None:
@@ -1943,6 +1945,52 @@ class Agent:
                 fails.append((label, result))
         return fails
 
+    def _review_due(self) -> bool:
+        if self.plan or (self.reviewer or "auto").lower() in ("off", "none", "false", "no", ""):
+            return False
+        if self.step is not None and self.work_plan is not None and self.step < len(self.work_plan.steps):
+            return False  # step-by-step: review once, after the last step
+        return bool(self._changed_files())
+
+    def _review(self, task: str) -> tuple[str, list[str]] | None:
+        """Ask a model from another family to review this run's diff. Returns (model, problems) or None."""
+        model = reviewer_mod.pick(self.model, ollama.local_models(), self.reviewer)
+        if not model:
+            self.actions.append({"kind": "command", "what": "review", "status": "declined",
+                                 "detail": "skipped: no model from another family installed"})
+            return None
+        diff = reviewer_mod.diff_from_undo(self.ws.root, self.ws.undo)
+        if not diff.strip():
+            return None
+        self.ui.info(f"→ review: {model}")
+        fn = getattr(self.ui, "tool_start", None)
+        if fn:
+            fn("review", model)
+        plan_text = self.work_plan.text() if self.work_plan else ""
+        box: dict = {}
+
+        def call() -> None:
+            try:
+                box["text"] = reviewer_mod.ask(local_only(ollama.API), model, task, plan_text, diff)
+            except Exception as e:  # noqa: BLE001 - reported below, never breaks the run
+                box["err"] = e
+
+        th = threading.Thread(target=call, daemon=True)
+        th.start()
+        while th.is_alive():
+            if self.cancel.is_set():
+                raise Cancelled()
+            th.join(0.2)
+        if "err" in box:
+            self.actions.append({"kind": "command", "what": f"review: {model}", "status": "declined",
+                                 "detail": f"skipped: {box['err']}"[:80]})
+            return None
+        passed, problems = reviewer_mod.parse(box.get("text", ""))
+        self.actions.append({"kind": "command", "what": f"review: {model}", "status": "ok",
+                             "detail": "PASS" if passed else f"{len(problems)} point(s) sent back for a fix"})
+        self.ui.info(f"(review by {model}: " + ("PASS)" if passed else f"{len(problems)} point(s); fixing)"))
+        return None if passed else (model, problems)
+
     def _resolve_inside(self, rel: str) -> Path:
         p = self.ws.raw_path(rel)
         if not (p == self.ws.root or self.ws.root in p.parents):
@@ -2150,6 +2198,7 @@ class Agent:
         self.work_plan = self.preset_plan
         plan_nudged = False
         check_tries = 0
+        reviewed = False
         checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         for _ in range(MAX_TURNS):
             if self.cancel.is_set():
@@ -2196,6 +2245,7 @@ class Agent:
                     reply["content"] = (f"Plan check: not changed yet: {', '.join(left)}. "
                                         + str(reply.get("content") or ""))
                 changed = self._changed_files() if (self.auto_checks and not self.plan) else []
+                fails: list[tuple[str, str]] = []
                 if changed and len(self.ws.undo) != checked_at:
                     checked_at = len(self.ws.undo)
                     fails = self._run_checks(changed)
@@ -2210,6 +2260,12 @@ class Agent:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
+                if not fails and not reviewed and self._review_due():
+                    reviewed = True  # once per task: after a repair round there is no second review
+                    problems = self._review(task)
+                    if problems:
+                        self.messages.append({"role": "user", "content": reviewer_mod.note(*problems)})
+                        continue
                 self.save_session()
                 return reply["content"]
             for c in reply["tool_calls"]:
