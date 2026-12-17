@@ -1203,9 +1203,10 @@ class MentatViewProvider {
   .wp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 11px; opacity: 0.85; }
   .wp-close { background: none; border: none; color: inherit; cursor: pointer; opacity: 0.65; padding: 0 4px; font-size: 13px; line-height: 1; }
   .wp-close:hover { opacity: 1; }
-  .wp-body { height: 180px; overflow-y: auto; overflow-x: hidden; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .wp-cmd { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--m-teal); font-weight: 500; margin-bottom: 6px; }
-  .wp-out { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; opacity: 0.9; }
+  .wp-body { height: 220px; overflow-y: auto; overflow-x: hidden; font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
+  .wp-body .msg.assistant { max-width: 100%; padding: 0; margin: 0; background: none; border: none; }
+  .wp-cmd { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--m-teal); font-weight: 500; margin-bottom: 6px; white-space: pre-wrap; }
+  .wp-out { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; opacity: 0.9; white-space: pre-wrap; }
   .wp-think { font-style: normal; opacity: 0.92; }
   .up-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .up-head strong { font-size: 12.5px; color: var(--m-spice); letter-spacing: 0.02em; }
@@ -1661,17 +1662,17 @@ class MentatViewProvider {
         + (toolOut.length ? '<div class="wp-out">' + esc(toolOut.slice(-40).join("\\n")) + "</div>" : '<div class="wp-out">Waiting for output...</div>');
     } else if (curPhase === "thinking" && thinkTail.trim()) {
       title = "Thinking";
-      body = '<div class="wp-think">' + esc(thinkTail.slice(-2000)) + "</div>";
+      body = '<div class="msg assistant wp-think">' + renderMarkdown(thinkTail.slice(-3000), false) + "</div>";
     } else if (curPhase === "drafting" && lastProgress) {
       title = "Drafting tool call";
-      body = '<div class="wp-think">Estimated ~' + kTok(lastProgress.draft_est) + " tokens at " + lastProgress.tok_s + " tok/s"
+      body = '<div class="msg assistant wp-think">Estimated ~' + kTok(lastProgress.draft_est) + " tokens at " + lastProgress.tok_s + " tok/s"
         + (lastProgress.gpu !== null && lastProgress.gpu !== undefined ? ", GPU " + lastProgress.gpu + "% busy." : ".") + "</div>";
     } else if (thinkTail.trim()) {
       title = curAction || "Worker";
-      body = '<div class="wp-think">' + esc(thinkTail.slice(-2000)) + "</div>";
+      body = '<div class="msg assistant wp-think">' + renderMarkdown(thinkTail.slice(-3000), false) + "</div>";
     } else {
       title = curAction || "Worker";
-      body = '<div class="wp-think">' + esc(liveLabel.textContent || "Working...") + "</div>";
+      body = '<div class="msg assistant wp-think">' + esc(liveLabel.textContent || "Working...") + "</div>";
     }
     const key = title + "|" + body;
     if (!force && workerPop.dataset.key === key) return;
