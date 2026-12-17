@@ -1680,7 +1680,7 @@ class MentatViewProvider {
     if (workerPop.dataset.shell) return;
     workerPop.dataset.shell = "1";
     const szBtn = (k, lbl) => '<button class="wp-sz" data-sz="' + k + '" title="Height: ' + lbl + '">' + lbl + "</button>";
-    workerPop.innerHTML = '<div class="wp-head"><span class="wp-title"><span class="wp-dot"></span><span class="wp-title-text">fedaykin</span></span>'
+    workerPop.innerHTML = '<div class="wp-head"><span class="wp-title"><svg class="work-icon active" style="width:12px;height:12px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg><span class="wp-title-text">fedaykin</span></span>'
       + '<span class="wp-acts">' + szBtn("s", "S") + szBtn("m", "M") + szBtn("l", "L")
       + '<button class="wp-close" title="Close" aria-label="Close">✕</button></span></div>'
       + '<div class="wp-body"></div>';
