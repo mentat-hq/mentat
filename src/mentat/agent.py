@@ -2024,6 +2024,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
         ]
         if visible:
             ui.emit({"type": "restored", "messages": visible})
+            if orchestrator is not None:
+                orchestrator.load_history(visible)
     ui.start_reader(agent, inp)
     while True:
         msg = ui.next_message()
@@ -2129,6 +2131,9 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     out = orchestrator.run(text or "Inspect this image.", images=images)
                     cancelled = orchestrator.was_cancelled
                     actions = orchestrator.actions
+                    agent.messages.append({"role": "user", "content": text or "Inspect this image."})
+                    agent.messages.append({"role": "assistant", "content": out})
+                    agent.save_session()
                 else:
                     out = agent.run(text or "Inspect this image.", images=images)
                     cancelled = agent.was_cancelled
