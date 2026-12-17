@@ -64,6 +64,13 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   from #127 breaks the line rail and the dots gap; #135 test_vsix_in_sync skips rail.css; #136 claims
   actions it didn't do; #137 git habits on main; #138 "0.0s" steps and restarts of healthy workers;
   #139 can't find its own session logs. #128-#132 (filed by mentat) are vague and need triage.
+- Worker line + split view (branch claude/worker-chips-split, 0.1.202; replaces the #125 run cards in the
+  chat): the conductor posts a one-line ack (`job_start` event: job, title, ack), then ONE fixed 22px line
+  per worker job (title + mark: dots working, "needs you", ✓, ■). Hover/click the mark = step checklist
+  overlay; click the title = transcript in an editor-area webview beside the chat (media/worker.*), where
+  a reply goes to the running worker as a steer. Steps come from the worker's `checklist(steps, done)` tool,
+  else an accepted plan, else four phases ticked from real activity. panel.js keeps each job's events;
+  markdown.js is shared. Checks: recipes worker-chips, worker-split (`"split": true`), tests/test_worker_chips.py.
 - Session logs: `~/.local/share/mentat/sessions/<id>.json` (chat) and `<id>.workers/<time>.json` (one per
   worker run: brief, summary, cancelled, actions, messages). Read these, not the code, to analyse a session.
 
@@ -105,7 +112,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Built: single-model orchestrator + disposable worker (on by default, setting `mentat.orchestrator`),
   SSH phase 1 (`remote_read`/`remote_write`/`remote_exec` when ~/.ssh/config has hosts, remembered users
   in ~/.config/mentat/ssh_users.json), rules + attribution, remembered approvals, steer/stop/queue,
-  pasted images (persisted), worker run cards (one card per worker run, one fixed row per tool call; replaced the `#workerPop` popup), Stats popover, uicheck phases 1-3.
+  pasted images (persisted), worker lines with a step popover and a split-view transcript (see "Where things stand"), Stats popover, uicheck phases 1-3.
 - Run control (0.1.171): Stop reaches the worker; failed edit gets one nudge; ReadBudget caps paging at
   900 lines; first edit on main/master moves to a `mentat/<task>` branch (MENTAT_ALLOW_MAIN=1 opts out).
 - Tests: `uv run --group dev pytest -q` = 279 tests (Dec 17). uicheck runs in CI when Chromium is present.
