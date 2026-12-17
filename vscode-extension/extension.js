@@ -11,7 +11,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { SettingsPanel } = require("./settings/panel");
 // Turn rail look and worm shaping, shared with the Settings tab's preview (media/rail.*).
-const { buildPanelHtml } = require("./webview");
+const { buildPanelHtml, buildWorkerHtml } = require("./webview");
 
 // Models Ollama currently holds in memory, via the local `ollama ps` CLI (no network code here).
 // Columns: NAME ID SIZE PROCESSOR CONTEXT RUNNER UNTIL. Returns [] when unavailable.
@@ -935,6 +935,14 @@ class MentatViewProvider {
       this._postStarters();
       return;
     }
+    if (msg.type === "open_worker") {
+      this._openWorker(msg.job);
+      return;
+    }
+    if (msg.type === "worker_event") {
+      this._relayWorker(msg);
+      return;
+    }
     if (msg.type === "get_allow") {
       this._postAllowList();
       return;
@@ -1188,8 +1196,69 @@ class MentatViewProvider {
       railCssUri: media("rail.css"),
       cssUri: media("panel.css"),
       railJsUri: media("rail.js"),
+      mdJsUri: media("markdown.js"),
       jsUri: media("panel.js"),
     });
+  }
+
+  // ---- Worker transcript beside the chat (split view). The chat panel owns the worker's events; this host
+  // only opens the editor-area page, relays events to it, and turns replies typed there into steer messages.
+  _openWorker(job) {
+    if (!job || !job.meta) return;
+    this._workerJob = { meta: job.meta, events: Array.isArray(job.events) ? job.events.slice() : [] };
+    if (!this._workerPanel) {
+      const panel = vscode.window.createWebviewPanel("mentat.worker", job.meta.title || "worker",
+        { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+        { enableScripts: true, retainContextWhenHidden: true,
+          localResourceRoots: [vscode.Uri.joinPath(this._context.extensionUri, "media")] });
+      panel.iconPath = vscode.Uri.joinPath(this._context.extensionUri, "media", "icon.svg");
+      const nonce = crypto.randomBytes(16).toString("hex");
+      const media = (f) => panel.webview.asWebviewUri(vscode.Uri.joinPath(this._context.extensionUri, "media", f)).toString();
+      panel.webview.html = buildWorkerHtml({
+        nonce,
+        csp: `default-src 'none'; img-src data:; style-src ${panel.webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';`,
+        cssUri: media("panel.css"),
+        workerCssUri: media("worker.css"),
+        mdJsUri: media("markdown.js"),
+        workerJsUri: media("worker.js"),
+      });
+      panel.webview.onDidReceiveMessage((m) => this._onWorkerMessage(m));
+      panel.onDidDispose(() => {
+        this._workerPanel = null;
+        this._workerJob = null;
+        this._post({ type: "split_closed" });
+      });
+      this._workerPanel = panel;
+    } else {
+      this._workerPanel.title = job.meta.title || "worker";
+      this._workerPanel.reveal(undefined, true);
+      this._workerPanel.webview.postMessage({ type: "load", job: this._workerJob });
+    }
+  }
+
+  _onWorkerMessage(m) {
+    if (!m || !this._workerPanel) return;
+    if (m.type === "worker_ready" && this._workerJob) {
+      this._workerPanel.webview.postMessage({ type: "load", job: this._workerJob });
+    } else if (m.type === "worker_reply" && typeof m.text === "string" && m.text.trim()) {
+      const job = this._workerJob;
+      if (!job || job.meta.id !== m.job || !this._taskRunning) return;
+      // Delivered to the running worker at its next step, like a steer message typed in the chat.
+      this._send({ type: "steer", id: "w" + Date.now(), text: m.text.trim() });
+      this._post({ type: "worker_reply", job: m.job, text: m.text.trim() });
+    }
+  }
+
+  _relayWorker(msg) {
+    const job = this._workerJob;
+    if (!this._workerPanel || !job || job.meta.id !== msg.job) return;
+    if (msg.meta) {
+      job.meta = msg.meta;
+      if (this._workerPanel.title !== msg.meta.title) this._workerPanel.title = msg.meta.title || "worker";
+    }
+    if (msg.ev) job.events.push(msg.ev);
+    if (job.events.length > 4000) job.events.splice(0, job.events.length - 4000);
+    this._workerPanel.webview.postMessage({ type: "event", job: msg.job, meta: msg.meta, ev: msg.ev });
   }
 }
 

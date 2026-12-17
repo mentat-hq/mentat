@@ -567,56 +567,59 @@
   .live-status { position: relative; }
   .live-status .live-caret { display: none; }
   .live-status .live-quote.detail { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.72; }
-  /* Worker run cards (step list). Every row is a fixed 21px grid: icon | verb | target (ellipsis) | time.
-     Output tail is a fixed 3 lines; thoughts open in a fixed-height box. Finished runs fold to their header. */
-  .runs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
-  .run { border: 1px solid color-mix(in srgb, var(--m-sand) 28%, var(--vscode-panel-border)); border-radius: 8px;
-    background: color-mix(in srgb, var(--vscode-editor-background) 70%, transparent); font-size: 11.5px; overflow: hidden; }
-  .run:not(.live) { border-style: dashed; }
-  .run .rh { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; font-size: 11px; }
-  .run:not(.live) .rh { cursor: pointer; }
-  .run:not(.live) .rh:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.12)); }
-  .run .rh .work-icon { width: 12px; height: 12px; color: var(--m-sand); opacity: 0.8; }
-  .run.live .rh .work-icon { color: var(--m-teal); opacity: 1; animation: mentat-pulse 1.4s ease-in-out infinite; }
-  .run .rt { font-weight: 600; color: var(--m-sand); white-space: nowrap; }
-  .run .rb { font-size: 10px; padding: 0 6px; border-radius: 999px; line-height: 15px; border: 1px solid; white-space: nowrap; }
-  .run .b-new { color: var(--m-sand); border-color: color-mix(in srgb, var(--m-sand) 50%, transparent); }
-  .run .b-ok { color: var(--m-teal); border-color: color-mix(in srgb, var(--m-teal) 50%, transparent); }
-  .run .b-stop { color: var(--m-ember); border-color: color-mix(in srgb, var(--m-ember) 50%, transparent); }
-  .run .rs { margin-left: auto; color: var(--vscode-descriptionForeground); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .run:not(.live) .rs::after { content: " ›"; display: inline-block; transition: transform 0.12s; }
-  .run.open .rs::after { transform: rotate(90deg); }
-  .run .rbrief { padding: 0 9px 6px; color: var(--vscode-descriptionForeground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
-  .run .steps { border-top: 1px solid var(--vscode-panel-border); padding: 3px 0; max-height: 252px; overflow-y: auto; scrollbar-width: none; }
-  .run .steps::-webkit-scrollbar { display: none; }
-  .run:not(.live):not(.open) .steps, .run:not(.live):not(.open) .rfoot, .run:not(.live):not(.open) .rbrief { display: none; }
-  .run .st { display: grid; grid-template-columns: 14px 52px minmax(0, 1fr) 52px; align-items: center; column-gap: 4px; height: 21px; padding: 0 9px; }
-  .run .st .ic { text-align: center; font-size: 10.5px; }
-  .run .st .v { color: var(--vscode-descriptionForeground); white-space: nowrap; overflow: hidden; }
-  .run .st .tg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--vscode-editor-font-family); font-size: 11px; }
-  .run .st .d { text-align: right; font-variant-numeric: tabular-nums; font-size: 10.5px; color: var(--vscode-descriptionForeground); white-space: nowrap; }
-  .run .st.cur { background: color-mix(in srgb, var(--m-teal) 9%, transparent); }
-  .run .st.wait { background: color-mix(in srgb, var(--m-spice) 12%, transparent); }
-  .run .st.wait .d { color: var(--m-spice); }
-  .run .st.note { grid-template-columns: 14px minmax(0, 1fr); }
-  .run .st.note .tg { font-family: var(--vscode-font-family); color: var(--vscode-descriptionForeground); font-style: italic; }
-  .run .ic.ok, .run .ic.live { color: var(--m-teal); }
-  .run .ic.live { animation: mentat-pulse 1.4s ease-in-out infinite; }
-  .run .ic.bad { color: var(--vscode-gitDecoration-deletedResourceForeground, #e06c5a); }
-  .run .ic.dim { opacity: 0.5; }
-  .run .tail { margin: 1px 9px 4px 27px; height: 48px; overflow: hidden; padding: 0 6px; white-space: pre; text-overflow: ellipsis;
-    font-family: var(--vscode-editor-font-family); font-size: 10.5px; line-height: 16px; color: var(--vscode-descriptionForeground);
-    border-left: 2px solid color-mix(in srgb, var(--m-teal) 45%, transparent); }
-  .run .rfoot { display: flex; align-items: center; gap: 10px; height: 22px; padding: 0 9px; border-top: 1px solid var(--vscode-panel-border); color: var(--vscode-descriptionForeground); font-size: 10.5px; }
-  .run .rthink { padding: 0; font-size: 10.5px; color: inherit; font-variant-numeric: tabular-nums; }
-  .run .rthink::after { content: " ›"; }
-  .run.show-think .rthink::after { content: " ⌄"; }
-  .run .rcount { margin-left: auto; font-variant-numeric: tabular-nums; }
-  .run:not(.live) .rcount { visibility: hidden; }
-  .run .rthoughts { display: none; height: 140px; overflow-y: auto; scrollbar-width: none; padding: 6px 9px; border-top: 1px solid var(--vscode-panel-border);
-    white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; line-height: 1.5; color: var(--vscode-descriptionForeground); }
-  .run .rthoughts::-webkit-scrollbar { display: none; }
-  .run.show-think .rthoughts { display: block; }
+  /* Worker line: one fixed 22px row per worker job (hook, title, status mark). Nothing here grows while it runs;
+     the steps are an overlay (.wpop) and the transcript opens beside the chat (worker.html). */
+  .ack { margin-bottom: 2px; }
+  .ack > :first-child { margin-top: 0; }
+  .wchips { display: flex; flex-direction: column; margin: 0 0 6px; }
+  .wchip { display: flex; align-items: center; gap: 5px; height: 22px; min-width: 0; font-size: 11.5px; color: var(--vscode-descriptionForeground); }
+  .wchip .wc-hook { width: 12px; height: 12px; flex-shrink: 0; margin: -6px 0 0 2px; color: color-mix(in srgb, var(--m-sand) 70%, transparent); }
+  .wchip button { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+  .wchip .wc-title { min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--vscode-foreground); opacity: 0.85; }
+  .wchip .wc-title:hover { opacity: 1; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--m-sand) 60%, transparent); text-underline-offset: 2px; }
+  .wchip .wc-ind { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: flex-start; width: 62px; height: 18px; padding: 0 4px; border-radius: 4px; }
+  .wchip .wc-ind:hover, .wchip .wc-ind:focus-visible { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.14)); }
+  .wchip .wc-dots { display: none; gap: 3px; }
+  .wchip .wc-dots i { width: 3.5px; height: 3.5px; border-radius: 50%; background: var(--m-spice); animation: wc-dot 1.2s ease-in-out infinite; }
+  .wchip .wc-dots i:nth-child(2) { animation-delay: 0.2s; }
+  .wchip .wc-dots i:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes wc-dot { 0%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+  .wchip.working .wc-dots { display: inline-flex; }
+  .wchip .wc-mark { font-size: 10.5px; white-space: nowrap; }
+  .wchip.working .wc-mark { display: none; }
+  .wchip.done .wc-mark { color: var(--m-teal); }
+  .wchip.stopped .wc-mark { color: var(--m-ember); font-size: 9px; }
+  .wchip.failed .wc-mark, .wchip.unfinished .wc-mark { color: var(--m-ember); font-weight: 700; }
+  .wchip.needs .wc-mark { color: var(--m-spice); font-weight: 600; animation: mentat-pulse 1.6s ease-in-out infinite; }
+  .wchip.done .wc-title, .wchip.stopped .wc-title { opacity: 0.7; }
+  .full-report { display: inline-block; margin-top: 4px; background: none; border: 0; padding: 0; font: inherit; font-size: 11.5px; cursor: pointer;
+    color: var(--m-sand); text-decoration: underline; text-underline-offset: 2px; }
+  .wpop { position: fixed; z-index: 50; display: none; padding: 6px 0 4px; border-radius: 8px; font-size: 11.5px;
+    background: var(--vscode-editorHoverWidget-background, var(--vscode-editorWidget-background));
+    border: 1px solid color-mix(in srgb, var(--m-sand) 30%, var(--vscode-editorHoverWidget-border, var(--vscode-panel-border)));
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28); color: var(--vscode-foreground); }
+  .wpop.open { display: block; }
+  .wpop .wp-head { display: flex; align-items: center; height: 20px; padding: 0 10px; font-size: 10.5px; color: var(--vscode-descriptionForeground); text-transform: uppercase; letter-spacing: 0.06em; }
+  .wpop .wp-count { margin-left: auto; font-variant-numeric: tabular-nums; text-transform: none; }
+  .wpop .wp-step { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; column-gap: 6px; height: 22px; padding: 0 10px; }
+  .wpop .wp-tx { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wpop .wp-ic { width: 11px; height: 11px; border-radius: 50%; justify-self: center; border: 1.3px dashed var(--vscode-descriptionForeground); opacity: 0.7; }
+  .wpop .wp-step.done .wp-ic { border: 0; opacity: 1; background: var(--m-teal);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.3 5 8.7 9.6 3.4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.3 5 8.7 9.6 3.4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .wpop .wp-step.done .wp-tx { color: var(--vscode-descriptionForeground); }
+  .wpop .wp-step.cur .wp-ic { border: 1.5px solid color-mix(in srgb, var(--m-spice) 25%, transparent); border-top-color: var(--m-spice); opacity: 1; animation: wp-spin 0.9s linear infinite; }
+  .wpop .wp-step.cur .wp-tx { color: var(--vscode-foreground); font-weight: 600; }
+  .wpop .wp-step.skip .wp-ic, .wpop .wp-step.todo .wp-ic { opacity: 0.45; }
+  .wpop .wp-step.skip .wp-tx { opacity: 0.5; text-decoration: line-through; }
+  .wpop .wp-step.stopped .wp-ic { border: 0; border-radius: 2px; width: 8px; height: 8px; background: var(--m-ember); opacity: 0.9; }
+  @keyframes wp-spin { to { transform: rotate(360deg); } }
+  .wpop .wp-now { height: 20px; line-height: 20px; margin-top: 3px; padding: 0 10px; border-top: 1px solid var(--vscode-panel-border);
+    color: var(--vscode-descriptionForeground); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wpop .wp-now:empty { display: none; }
+  .wpop .wp-open { display: block; width: 100%; text-align: left; height: 22px; padding: 0 10px; background: none; border: 0; font: inherit; font-size: 11px;
+    color: var(--m-sand); cursor: pointer; }
+  .wpop .wp-open:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.12)); }
   /* Stall watchdog bar */
   .stall-bar { display: none; align-items: center; gap: 8px; margin-bottom: 6px; padding: 6px 8px 6px 10px; border-radius: 10px;
     font-size: 11.5px; border: 1px solid color-mix(in srgb, var(--m-ember) 55%, transparent);

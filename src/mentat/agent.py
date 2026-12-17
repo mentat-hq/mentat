@@ -185,6 +185,8 @@ numbers, read_file only the range you need, then edit with replace_lines (guarde
 replace_in_file. Only change functions that exist in the code map or outline; never guess a name.
 Before editing a big file or changing several files, call submit_plan(files, symbols, steps): the names
 you list are checked against the code, and big-file edits are refused until a plan is accepted.
+For a task with 3 or more steps, first call checklist(steps) so the person sees your plan, and call
+checklist(done=N) as steps finish. Don't call it for a quick question or a one-step change.
 Act, don't narrate: when you decide to do something, make the tool call in that same reply. A reply
 without a tool call ends your turn, so never end with "I'll now...", "Let's start..." or "Next I will...".
 Environment: you run directly on the person's own computer ({host}, {os_name}), not in a sandbox.
@@ -275,6 +277,14 @@ PLAN_TOOL = _tool(
     files="files you will change or create, comma-separated",
     symbols_="existing functions/methods you will change, e.g. extension.js:_onWebviewMessage (not new ones)",
     steps="short numbered steps, one change each, one per line",
+)
+CHECKLIST_TOOL = _tool(
+    "checklist",
+    "Show the person your step list for this task (3-6 short steps, verb first, one per line), and later "
+    "how many are done. Call it once at the start of a task with 3 or more steps, then with done=N as you "
+    "finish steps. It changes nothing in the project.",
+    steps_="short steps, one per line (leave out to only update done)",
+    done_="int:how many steps are finished so far",
 )
 ASK_TOOL = _tool("ask_user", "Ask the person a question and wait for the answer.", question="the question")
 SPECIALIST_TOOL = _tool(
@@ -1651,6 +1661,7 @@ class Agent:
         self.steer_spill = None          # callable(item): where steer messages go when no run is going
         self.incognito = incognito
         self.work_plan: plan_mod.Plan | None = None   # accepted plan for the current run (#68)
+        self.check_steps: list[str] = []  # the worker's own step list (checklist tool), shown in the panel
         self.preset_plan: plan_mod.Plan | None = None # set by the orchestrator for step workers
         self.step: int | None = None                  # step number this worker does, in step-by-step mode
         self.stepwise = False                         # orchestrator workers: big plans run one step per worker
@@ -2035,7 +2046,7 @@ class Agent:
             if note:
                 self.ui.info(note)
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
-        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL]
+        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL]
 
     def trim(self) -> None:
         """Chunked masking of old tool output (#85): only mask when over 75% budget, and drop to 55%
@@ -2204,6 +2215,8 @@ class Agent:
             return f"error: [fix-arg] {name} is missing required argument(s): {', '.join(missing)}."
         if name == "submit_plan":
             return self.submit_plan(args)
+        if name == "checklist":
+            return self.checklist(args)
         if name in plan_mod.EDIT_TOOLS and self.work_plan is None and not self.plan:
             target = self.ws.raw_path(str(args.get("path") or ""))
             if plan_mod.needs_plan(target):
@@ -2356,6 +2369,29 @@ class Agent:
         if not (p == self.ws.root or self.ws.root in p.parents):
             raise PermissionError(f"{rel} is outside the project folder")
         return p
+
+    def checklist(self, args: dict) -> str:
+        """The worker's own step list for the panel's worker line and split view. Changes nothing on disk."""
+        raw = args.get("steps")
+        if isinstance(raw, list):
+            raw = "\n".join(str(x) for x in raw)
+        steps = [re.sub(r"^\s*(?:(?:[-*]|\d+[.)]|\[[ xX]\])\s*)+", "", ln).strip() for ln in str(raw or "").splitlines()]
+        steps = [x[:80] for x in steps if x][:8]
+        if steps:
+            self.check_steps = steps
+        try:
+            done = max(0, int(args.get("done") or 0))
+        except (TypeError, ValueError):
+            done = 0
+        have = getattr(self, "check_steps", [])
+        if not have:
+            return "error: [fix-arg] give steps (one per line) the first time you call checklist."
+        done = min(done, len(have))
+        emit = getattr(self.ui, "emit", None)
+        if callable(emit):
+            emit({"type": "checklist", "steps": have, "done": done})
+        nxt = f" Next: {have[done]}." if done < len(have) else " All steps done: check your work and reply."
+        return f"ok ({done}/{len(have)} done).{nxt}"
 
     def submit_plan(self, args: dict) -> str:
         if self.preset_plan is not None:

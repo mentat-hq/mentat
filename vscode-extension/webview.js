@@ -1,5 +1,6 @@
 "use strict";
-// Builds the chat panel's HTML from media/panel.html, rail.css, panel.css, rail.js and panel.js (#70).
+// Builds the chat panel's HTML from media/panel.html, rail.css, panel.css, rail.js, markdown.js and panel.js (#70),
+// and the worker transcript page (media/worker.html) that opens beside the chat.
 // No `vscode` import, so tests and previews can load it with plain node.
 const fs = require("fs");
 const path = require("path");
@@ -10,29 +11,36 @@ function read(name) {
   return fs.readFileSync(path.join(MEDIA, name), "utf8");
 }
 
-// opts: { nonce, railCls, csp, railCssUri, cssUri, railJsUri, jsUri } for VS Code, or
-// { inline: true, nonce, railCls } to put the CSS and JS inside the page (headless tests, previews).
-function buildPanelHtml(opts) {
+const KEYS = ["nonce", "railCls", "csp", "railCssUri", "cssUri", "railJsUri", "mdJsUri", "jsUri", "workerCssUri", "workerJsUri"];
+// {{uriKey}} placeholder -> media file, for inline pages (headless tests, previews).
+const CSS = { railCssUri: "rail.css", cssUri: "panel.css", workerCssUri: "worker.css" };
+const JS = { railJsUri: "rail.js", mdJsUri: "markdown.js", jsUri: "panel.js", workerJsUri: "worker.js" };
+
+function fill(html, opts) {
   const o = Object.assign({ nonce: "", railCls: "rail-line", csp: "" }, opts || {});
-  let html = read("panel.html");
   if (o.inline) {
-    html = html.replace('<link rel="stylesheet" href="{{railCssUri}}">', () => "<style>\n" + read("rail.css") + "</style>");
-    html = html.replace('<link rel="stylesheet" href="{{cssUri}}">', () => "<style>\n" + read("panel.css") + "</style>");
-    html = html.replace('<script nonce="{{nonce}}" src="{{railJsUri}}"></script>',
-      () => '<script nonce="{{nonce}}">\n' + read("rail.js") + "</script>");
-    html = html.replace('<script nonce="{{nonce}}" src="{{jsUri}}"></script>',
-      () => '<script nonce="{{nonce}}">\n' + read("panel.js") + "</script>");
+    for (const [k, f] of Object.entries(CSS)) {
+      html = html.replace('<link rel="stylesheet" href="{{' + k + '}}">', () => "<style>\n" + read(f) + "</style>");
+    }
+    for (const [k, f] of Object.entries(JS)) {
+      html = html.replace('<script nonce="{{nonce}}" src="{{' + k + '}}"></script>',
+        () => '<script nonce="{{nonce}}">\n' + read(f) + "</script>");
+    }
   }
-  const vals = {
-    nonce: o.nonce,
-    railCls: o.railCls,
-    csp: o.csp,
-    railCssUri: o.railCssUri || "",
-    cssUri: o.cssUri || "",
-    railJsUri: o.railJsUri || "",
-    jsUri: o.jsUri || "",
-  };
-  return html.replace(/\{\{(nonce|railCls|csp|railCssUri|cssUri|railJsUri|jsUri)\}\}/g, (_, k) => String(vals[k]));
+  const vals = {};
+  for (const k of KEYS) vals[k] = o[k] === undefined ? "" : o[k];
+  return html.replace(new RegExp("\\{\\{(" + KEYS.join("|") + ")\\}\\}", "g"), (_, k) => String(vals[k]));
 }
 
-module.exports = { buildPanelHtml, MEDIA };
+// opts: { nonce, railCls, csp, railCssUri, cssUri, railJsUri, mdJsUri, jsUri } for VS Code, or
+// { inline: true, nonce, railCls } to put the CSS and JS inside the page (headless tests, previews).
+function buildPanelHtml(opts) {
+  return fill(read("panel.html"), opts);
+}
+
+// The worker transcript (split view). opts: { nonce, csp, cssUri, mdJsUri, workerCssUri, workerJsUri } or { inline: true }.
+function buildWorkerHtml(opts) {
+  return fill(read("worker.html"), opts);
+}
+
+module.exports = { buildPanelHtml, buildWorkerHtml, MEDIA };

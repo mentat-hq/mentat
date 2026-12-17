@@ -18,6 +18,8 @@
 //   {"reload": true}            reload the webview page and wait for it to reconnect
 //   {"host": {...}}             deliver a message to the webview as if the extension host sent it
 //   {"type": ["#sel", "text"]}  set an input's value (then use click/press to submit)
+// Recipe "split": true opens the chat panel and the worker transcript side by side (/split, 960 px wide);
+// selectors then match in either page, and s.worker is the transcript's state.
 // Recipe "orchestrator": true runs the agent in conductor + worker mode (both roles use the fake model).
 // Recipe "files": {"path": "text"} are written into the test workspace first (e.g. .mentat/starters/x.md).
 // Built-in checks after every step: page errors, and "fixed" elements (default: the composer) must not
@@ -203,13 +205,16 @@ async function runOne(recipe, theme, browser) {
   const panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work,
     "--model", (recipe.model && recipe.model.model) || "fake:1b", "--ollama", `http://127.0.0.1:${oport}`]
     .concat(recipe.orchestrator ? ["--orchestrator"] : []));
-  await waitHttp(`http://127.0.0.1:${wport}/?theme=${theme}`);
+  const pagePath = recipe.split ? "/split" : "/";
+  await waitHttp(`http://127.0.0.1:${wport}${pagePath}?theme=${theme}`);
   const { cdp, evaluate, events } = browser;
   events.splice(0);
-  await cdp("Page.navigate", { url: `http://127.0.0.1:${wport}/?theme=${theme}` });
+  await cdp("Emulation.setDeviceMetricsOverride", { width: recipe.split ? 960 : 300, height: 720, deviceScaleFactor: 1, mobile: false });
+  await cdp("Page.navigate", { url: `http://127.0.0.1:${wport}${pagePath}?theme=${theme}` });
   const failures = [], shots = [];
   const fixed = recipe.fixed || ["#composerCard"];
-  const rects = () => evaluate(`JSON.stringify(${JSON.stringify(fixed)}.map((q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; }))`).then(JSON.parse);
+  const QS = "(window.__splitQuery || ((x) => document.querySelector(x)))";
+  const rects = () => evaluate(`JSON.stringify(${JSON.stringify(fixed)}.map((q) => { const e = ${QS}(q); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; }))`).then(JSON.parse);
   const state = (expr) => `(() => { const s = window.__mentat.state(); return (${expr}); })()`;
   const waitFor = async (expr, ms) => {
     const t = Date.now() + ms;
@@ -218,7 +223,7 @@ async function runOne(recipe, theme, browser) {
   };
   try {
     if (!(await waitFor("s.messages !== undefined", 15000))) throw new Error("panel did not load (no window.__mentat)");
-    await waitFor("document.getElementById('modelBadge').textContent.length > 0", 8000);
+    await waitFor(`${QS}('#modelBadge').textContent.length > 0`, 8000);
     let base = await rects();
     for (const [i, step] of (recipe.steps || []).entries()) {
       const label = `step ${i + 1} ${JSON.stringify(step).slice(0, 80)}`;
@@ -227,8 +232,9 @@ async function runOne(recipe, theme, browser) {
       else if ("stop" in step) await evaluate("window.__mentat.stop()");
       else if ("clickCard" in step) { if (!(await waitFor(`window.__mentat.clickCard(${JSON.stringify(step.clickCard)})`, ms))) failures.push(`${label}: no card button "${step.clickCard}"`); }
       else if ("host" in step) await evaluate(`window.postMessage(${JSON.stringify(step.host)}, "*")`);
-      else if ("type" in step) await evaluate(`(() => { const e = document.querySelector(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);
-      else if ("click" in step) await evaluate(`document.querySelector(${JSON.stringify(step.click)}).click()`);
+      else if ("type" in step) await evaluate(`(() => { const e = ${QS}(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);
+      else if ("click" in step) await evaluate(`${QS}(${JSON.stringify(step.click)}).click()`);
+      else if ("js" in step) await evaluate(step.js);
       else if ("press" in step) {
         const js = `(() => { const b = Array.from(document.querySelectorAll("button")).find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(step.press)})); if (b) b.click(); return !!b; })()`;
         if (!(await waitFor(js, ms))) failures.push(`${label}: no visible button "${step.press}"`);
@@ -244,7 +250,7 @@ async function runOne(recipe, theme, browser) {
         await fetch(`http://127.0.0.1:${wport}/restart`, { method: "POST" });
         await cdp("Page.reload");
         if (!(await waitFor("s.messages !== undefined", ms))) failures.push(`${label}: panel did not reload`);
-        await waitFor("document.getElementById('modelBadge').textContent.length > 0", 8000);
+        await waitFor(`${QS}('#modelBadge').textContent.length > 0`, 8000);
       }
       else if ("shot" in step) {
         const r = await cdp("Page.captureScreenshot", { format: "png" });

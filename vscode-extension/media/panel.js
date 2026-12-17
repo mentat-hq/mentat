@@ -1,4 +1,6 @@
   const vscode = acquireVsCodeApi();
+  // Markdown and escaping live in markdown.js, shared with the worker transcript beside the chat (worker.js).
+  const { escHtml, renderMarkdown, COPY_SVG, CHECK_SVG } = window.mentatMd;
   const log = document.getElementById("log");
   const turnRail = document.getElementById("turnRail");
   const turnDots = document.getElementById("turnDots");
@@ -207,7 +209,7 @@
   document.getElementById("stallStop").onclick = () => stopBtn.click();
   const TOOL_LABELS = { run_command: "Running command", read_file: "Reading file", list_files: "Listing files", search: "Searching",
     write_file: "Writing file", append_file: "Appending to file", replace_in_file: "Editing file", ask_specialist: "Asking specialist" };
-  function waitingOnPerson() { curPhase = "person"; curAction = "Waiting for you"; renderLive(); }
+  function waitingOnPerson() { curPhase = "person"; curAction = "Waiting for you"; stepWaiting(true); renderLive(); }
   function personAnswered() { if (curPhase === "person") { curPhase = "tool"; curAction = TOOL_LABELS[toolName] || "Working"; stepWaiting(false); } }
   function renderLive() {
     if (!busy) return;
@@ -220,7 +222,6 @@
       liveAction.textContent = curAction;
       if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
     }
-    tickStep();
     checkStall();
   }
   setInterval(renderLive, 1000);
@@ -658,68 +659,6 @@
     if (w) w.remove();
   }
 
-  function escHtml(s) {
-    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
-
-  const COPY_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"/></svg>';
-  const CHECK_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="var(--m-teal)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
-
-  function renderMarkdown(md, streaming) {
-    let text = md.replace(/^\n+/, "");
-    if (streaming) {
-      // Hold back an incomplete trailing pipe-table header/row until complete
-      text = text.replace(/(?:^|\n)\|[^\n]*(?:\n\|[^\n]*)?$/, (m) => {
-        // Only hold back if it's an incomplete table start or partial trailing row
-        return m.endsWith("\n") && m.split("\n").length > 3 ? m : "";
-      });
-      // Auto-close an in-progress fenced code block so it renders styled immediately
-      const fences = (text.match(/```/g) || []).length;
-      if (fences % 2 === 1) text += "\n```";
-    }
-    const parts = text.split(/(```[\s\S]*?```)/g);
-    return parts.map((part) => {
-      if (part.startsWith("```") && part.endsWith("```")) {
-        const inner = part.slice(3, -3);
-        const nl = inner.indexOf("\n");
-        const lang = nl >= 0 ? inner.slice(0, nl).trim() : "";
-        const code = nl >= 0 ? inner.slice(nl + 1) : inner;
-        const isSh = /^(bash|sh|shell|zsh)$/i.test(lang);
-        const runBtn = isSh ? '<button class="copy-btn run-code-btn" title="Run in terminal" data-code="' + encodeURIComponent(code.trim()) + '">▶</button>' : "";
-        return '<div class="code-block"><div class="code-header"><span>' + escHtml(lang || "code")
-          + '</span><span style="display:inline-flex;gap:4px;">' + runBtn
-          + '<button class="copy-btn" title="Copy code" data-code="' + encodeURIComponent(code) + '">' + COPY_SVG + '</button></span></div><pre>'
-          + escHtml(code) + "</pre></div>";
-      }
-      const codes = [];
-      let s = escHtml(part).replace(/`([^`]+)`/g, (_, c) => {
-        codes.push("<code>" + c + "</code>");
-        return "\x00CODE" + (codes.length - 1) + "\x00";
-      });
-      s = s.replace(/(^\|.+\|$\n^\|[\s:|-]+\|$\n(?:^\|.+\|$\n?)+)/gm, (tbl) => {
-        const rows = tbl.trim().split("\n").map((r) => r.replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
-        const head = "<tr>" + rows[0].map((c) => "<th>" + c + "</th>").join("") + "</tr>";
-        const body = rows.slice(2).map((r) => "<tr>" + r.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("");
-        return '<div class="table-wrap"><table><thead>' + head + "</thead><tbody>" + body + "</tbody></table></div>";
-      });
-      s = s
-        .replace(/^ {0,3}(#{1,6}) +(.+?)[ #]*$/gm, (_, h, t) => "<h" + h.length + ">" + t + "</h" + h.length + ">")
-        .replace(/<\/h([1-6])>\n+/g, "</h$1>")
-        .replace(/^ {0,3}([-*_])(?: *\1){2,} *$/gm, "\x00HR\x00")
-        .replace(/^( *)([-*+]|\d{1,3}[.)]) +(.+)$/gm, (_, ind, mk, t) =>
-          '<div class="li" style="margin-left:' + (Math.min(ind.length, 12) * 0.6) + 'em"><span class="li-mk">'
-          + (/\d/.test(mk) ? mk : "\u2022") + "</span><span>" + t + "</span></div>")
-        .replace(/(<div class="li"[^\n]*<\/div>)\n/g, "$1")
-        .replace(/\n*\x00HR\x00\n*/g, "<hr>")
-        .replace(/\*\*([^\*]+)\*\*/g, "<strong>$1</strong>")
-        .replace(/\*(?=\S)([^\*\n]*?\S)\*/g, "<em>$1</em>")
-        .replace(/\b([\w./-]+\.(?:py|ts|tsx|js|jsx|json|md|yml|yaml|sh|sql|css|html)):(\d+)\b/g,
-          '<a class="file-link" data-path="$1" data-line="$2">$1:$2</a>')
-        .replace(/\x00CODE(\d+)\x00/g, (_, i) => codes[Number(i)]);
-      return s;
-    }).join("");
-  }
-
   function renderDiffHtml(diffText) {
     return (diffText || "").split("\n").map((line) => {
       const safe = escHtml(line);
@@ -817,18 +756,14 @@
     return curAssistant;
   }
 
-  // ---- Worker step list: one card per worker run, one fixed-height row per tool call (design A, Dec 17).
-  // Rows never reflow: verb, target and duration sit in fixed columns; command output goes to a fixed
-  // 3-line tail; thoughts are counted, not streamed (open them from the card's foot). A finished run folds
-  // to one labelled line, so an earlier run can't be mistaken for the live one.
+  // ---- Worker line (Dec 17, "worker chips"): the chat shows the conductor's one-line ack, then ONE fixed-height
+  // line per worker job: a hook, the task title and a small status mark. Nothing in the chat grows or moves while
+  // the worker runs. Hover or click the mark for the step checklist (an overlay, no layout shift). Click the title
+  // to open the full transcript beside the chat (worker.js), where the person can also reply to the worker.
   function ensureWork() {
-    const box = ensureAssistant();
-    if (!curWork) {
-      curWork = document.createElement("div");
-      curWork.className = "runs";
-      curWorkBody = curWork;
+    ensureAssistant();
+    if (!workStart) {
       workStart = Date.now();
-      box.insertBefore(curWork, curBody);
       if (workTimer) clearInterval(workTimer);
       workTimer = setInterval(() => {
         if (busy) {
@@ -837,151 +772,184 @@
         }
       }, 1000);
     }
-    return curWorkBody;
+    return curAssistant;
+  }
+  const HOOK_SVG = '<svg class="wc-hook" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 1.5v4.5a4 4 0 0 0 4 4h5"/></svg>';
+  const jobs = new Map();
+  let curJob = null, jobSeq = 0, splitJob = 0, pendingThink = "";
+  const AUTO_STEPS = ["Look at the code", "Make the changes", "Run checks", "Report back"];
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function firstLine(t) { return (String(t || "").split("\n").map((x) => x.trim()).find(Boolean) || "").slice(0, 120); }
+  function lastUserText() { const u = log.querySelectorAll(".msg.user"); return u.length ? u[u.length - 1].textContent : ""; }
+  function shortTitle(t) {
+    t = firstLine(t).replace(/^\/\S+\s*/, "") || "Work on the request";
+    if (t.length > 60) t = t.slice(0, 60).replace(/\s+\S*$/, "") + "…";
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  // Steps for the checklist: the worker's own (checklist tool), else an accepted plan, else four fixed phases
+  // ticked off from what the worker actually did.
+  function jobSteps(job) {
+    if (job.steps.length) {
+      return job.steps.map((text, i) => ({ text, state: i < job.done ? "done" : (i === job.done && job.status !== "done" ? (job.status === "stopped" ? "stopped" : "cur") : (job.status === "done" ? "done" : "todo")) }));
+    }
+    const f = job.flags, fin = job.status !== "working" && job.status !== "needs";
+    const reached = [true, f.edit, f.check, fin];
+    let cur = reached.lastIndexOf(true);
+    return AUTO_STEPS.map((text, i) => {
+      let state = i < cur ? (i === 1 && !f.edit ? "skip" : i === 2 && !f.check ? "skip" : "done") : i === cur ? "cur" : "todo";
+      if (fin) state = i === 3 ? (job.status === "done" ? "done" : "stopped") : (i === 0 || (i === 1 && f.edit) || (i === 2 && f.check)) ? "done" : "skip";
+      return { text, state };
+    });
+  }
+  function jobMeta(job) {
+    return { id: job.id, title: job.title, status: job.status, steps: jobSteps(job), auto: !job.steps.length,
+      start: job.start, end: job.end, now: job.now };
+  }
+  function startJob(title, ack) {
+    if (curJob) finishJob(curJob, "done");
+    const box = ensureWork();
+    const id = ++jobSeq;
+    if (ack) {
+      let a = box.querySelector(":scope > .ack");
+      if (!a) { a = el("div", "ack"); box.insertBefore(a, box.firstChild); }
+      a.innerHTML = renderMarkdown(ack, false);
+    }
+    let chips = box.querySelector(":scope > .wchips");
+    if (!chips) { chips = el("div", "wchips"); box.insertBefore(chips, curBody); }
+    const chip = el("div", "wchip working");
+    chip.dataset.job = String(id);
+    chip.innerHTML = HOOK_SVG;
+    const t = el("button", "wc-title", title);
+    t.title = "Open the worker's transcript beside the chat";
+    const ind = el("button", "wc-ind");
+    ind.setAttribute("aria-label", "Worker steps");
+    ind.innerHTML = '<span class="wc-dots"><i></i><i></i><i></i></span><span class="wc-mark"></span>';
+    chip.append(t, ind);
+    chips.appendChild(chip);
+    const job = { id, title, status: "working", steps: [], done: 0, flags: { edit: false, check: false }, start: Date.now(), end: 0,
+      events: [], chip, ind, now: "" };
+    jobs.set(id, job);
+    curJob = job;
+    t.onclick = () => openSplit(job);
+    ind.onmouseenter = () => showPop(job, false);
+    ind.onmouseleave = () => { if (!pop.classList.contains("pinned")) hidePop(); };
+    ind.onclick = (e) => { e.stopPropagation(); if (popJob === job && pop.classList.contains("pinned")) hidePop(); else showPop(job, true); };
+    if (pendingThink) { jobEvent(job, { type: "think", text: pendingThink }); pendingThink = ""; }
+    scroll();
+    return job;
+  }
+  function ensureJob() {
+    if (curJob) return curJob;
+    const job = startJob(shortTitle(lastUserText()), "");
+    // Single-agent mode: narration streamed before the first tool belongs to the worker's transcript.
+    if (curRaw.trim()) { jobEvent(job, { type: "say", text: curRaw }); curRaw = ""; if (curBody) { curBody.innerHTML = ""; curBody.dataset.shown = ""; } }
+    return job;
+  }
+  const STATUS_MARK = { done: "✓", stopped: "■", failed: "!", unfinished: "!", needs: "needs you" };
+  function setJobStatus(job, status) {
+    if (!job || job.status === status) return;
+    job.status = status;
+    job.chip.className = "wchip " + status;
+    job.ind.querySelector(".wc-mark").textContent = STATUS_MARK[status] || "";
+    job.ind.setAttribute("aria-label", "Worker " + (status === "working" ? "working" : status) + " · steps");
+    jobChanged(job);
+  }
+  function finishJob(job, status) {
+    if (!job) return;
+    job.end = job.end || Date.now();
+    job.now = "";
+    setJobStatus(job, status);
+    if (curJob === job) curJob = null;
+  }
+  // Every worker event is kept on its job (the transcript is rebuilt from them) and forwarded while it is open.
+  const MAX_JOB_EVENTS = 4000;
+  function jobEvent(job, ev) {
+    if (!job) return;
+    ev = Object.assign({ at: Date.now() }, ev);  // the transcript shows real step durations, also when replayed
+    job.events.push(ev);
+    if (job.events.length > MAX_JOB_EVENTS) job.events.splice(0, job.events.length - MAX_JOB_EVENTS);
+    if (ev.type === "tool_start") {
+      const n = String(ev.name || "");
+      if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) job.flags.edit = true;
+      if (/^(run_command|review|remote_exec)$/.test(n)) job.flags.check = true;
+      if (n !== "checklist") job.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60);
+    } else if (ev.type === "checklist" || ev.type === "plan") {
+      if (Array.isArray(ev.steps) && ev.steps.length) job.steps = ev.steps.map((x) => String(x)).slice(0, 12);
+      job.done = Math.max(0, Number(ev.done) || 0);
+    }
+    if (splitJob === job.id) vscode.postMessage({ type: "worker_event", job: job.id, meta: jobMeta(job), ev });
+    if (popJob === job && pop.classList.contains("open")) renderPop(job);
+  }
+  function jobChanged(job) {
+    if (popJob === job && pop.classList.contains("open")) renderPop(job);
+    if (splitJob === job.id) vscode.postMessage({ type: "worker_event", job: job.id, meta: jobMeta(job), ev: null });
   }
   const STEP_VERB = { run_command: "Run", read_file: "Read", list_files: "List", search: "Search", outline: "Outline",
     write_file: "Write", append_file: "Append", replace_in_file: "Edit", replace_lines: "Edit", ask_specialist: "Ask",
     review: "Review", submit_plan: "Plan", remote_read: "Read", remote_write: "Write", remote_exec: "Run" };
-  const EDIT_TOOLS = /^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/;
-  const SIGIL = '<svg class="work-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>';
-  let curRun = null, runSeq = 0;
-  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
-  function runKindLabel(kind) {
-    if (!kind || kind === "new") return "New request";
-    if (kind === "restart") return "Restarted";
-    if (kind === "retry") return "Fix retry";
-    if (kind === "review") return "Final review";
-    return kind.replace(/^step /, "Step ");
+  function openSplit(job) {
+    splitJob = job.id;
+    hidePop();
+    vscode.postMessage({ type: "open_worker", job: { meta: jobMeta(job), events: job.events } });
   }
-  function startRun(n, kind, title) {
-    if (curRun) endRun("Done");
-    const box = ensureWork();
-    runSeq = n || runSeq + 1;
-    const card = el("div", "run live");
-    const head = el("div", "rh");
-    head.innerHTML = SIGIL;
-    const who = el("span", "rt", (hasOrchestrator ? "fedaykin" : "mentat") + " · run " + runSeq);
-    const badge = el("span", "rb b-new", runKindLabel(kind));
-    const meta = el("span", "rs", "");
-    head.append(who, badge, meta);
-    head.onclick = () => { if (!card.classList.contains("live")) card.classList.toggle("open"); };
-    card.appendChild(head);
-    if (title) { const br = el("div", "rbrief", title); br.title = title; card.appendChild(br); }
-    const steps = el("div", "steps");
-    const foot = el("div", "rfoot");
-    const thinkBtn = el("button", "rthink", "");
-    thinkBtn.style.visibility = "hidden";
-    const count = el("span", "rcount", "");
-    foot.append(thinkBtn, count);
-    const thoughts = el("div", "rthoughts");
-    thinkBtn.onclick = (e) => { e.stopPropagation(); card.classList.toggle("show-think"); if (card.classList.contains("show-think")) { thoughts.textContent = curRunThink(card); thoughts.scrollTop = thoughts.scrollHeight; } };
-    card.append(steps, thoughts, foot);
-    box.appendChild(card);
-    curRun = { card, head, badge, meta, steps, foot, thinkBtn, count, thoughts, start: Date.now(), n: 0, edits: 0, fails: 0, cur: null, think: "", thinkTok: 0 };
-    card._run = curRun;
-    scroll();
-    return curRun;
+  // The step popover: one element, positioned over the chat under the mark. Hover shows it, click pins it.
+  const pop = el("div", "wpop");
+  pop.setAttribute("role", "dialog");
+  document.body.appendChild(pop);
+  let popJob = null;
+  function showPop(job, pinned) {
+    popJob = job;
+    renderPop(job);
+    pop.classList.add("open");
+    pop.classList.toggle("pinned", !!pinned);
+    const r = job.ind.getBoundingClientRect();
+    const w = Math.min(280, window.innerWidth - 16);
+    pop.style.width = w + "px";
+    pop.style.left = Math.max(8, Math.min(r.left - 12, window.innerWidth - w - 8)) + "px";
+    const h = pop.offsetHeight;
+    pop.style.top = (r.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
   }
-  function curRunThink(card) { return card._run ? card._run.think : ""; }
-  function ensureRun() { return curRun || startRun(0, "new", ""); }
-  function fmtDur(ms) { const s = ms / 1000; return s < 10 ? s.toFixed(1) + "s" : fmtElapsed(Math.round(s)); }
-  function addStep(name, detail) {
-    const r = ensureRun();
-    closeStep("ok", "");
-    const row = el("div", "st cur");
-    const ic = el("span", "ic live", "●");
-    const verb = el("span", "v", STEP_VERB[name] || (String(name).startsWith("mcp__") ? "MCP" : name.replace(/_/g, " ")));
-    const first = String(detail || "").split("\n")[0];
-    const tg = el("span", "tg", first);
-    tg.title = String(detail || "");
-    const d = el("span", "d", "");
-    row.append(ic, verb, tg, d);
-    r.steps.appendChild(row);
-    let tail = null;
-    if (name === "run_command" || name === "remote_exec") { tail = el("div", "tail"); r.steps.appendChild(tail); }
-    // #138: the model's thinking before this step counts toward it. Reads take ~0s, so tool time alone showed
-    // a busy run as a column of "0.0s" steps.
-    const now = Date.now();
-    r.cur = { row, ic, d, tail, name, start: now, think: Math.max(0, now - (r.lastEnd || r.start || now)), out: [] };
-    r.n += 1;
-    syncRunCount();
-    scroll();
-  }
-  function closeStep(status, detail) {
-    const r = curRun;
-    if (!r || !r.cur) return;
-    const c = r.cur;
-    const mark = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
-    c.ic.textContent = mark[status] || "✓";
-    c.ic.className = "ic " + (status === "ok" ? "ok" : status === "declined" || status === "stopped" ? "dim" : "bad");
-    c.row.classList.remove("cur", "wait");
-    const ran = Date.now() - c.start;
-    r.lastEnd = Date.now();
-    c.d.textContent = fmtDur(c.think + ran);
-    c.d.title = "thinking " + fmtDur(c.think) + " + " + (STEP_VERB[c.name] || c.name) + " " + fmtDur(ran);
-    if (detail && status !== "ok") c.row.title = detail;
-    if (c.tail) c.tail.remove();
-    if (EDIT_TOOLS.test(c.name) && status === "ok") r.edits += 1;
-    if (status === "failed" || status === "timed out") r.fails += 1;
-    r.cur = null;
-    syncRunCount();
-  }
-  function addNote(text) {
-    const r = ensureRun();
-    const row = el("div", "st note");
-    row.append(el("span", "ic dim", "·"), el("span", "tg", text));
-    row.title = text;
-    r.steps.appendChild(row);
-    scroll();
-  }
-  function stepOutput(text) {
-    const r = curRun;
-    if (!r || !r.cur || !r.cur.tail) return;
-    r.cur.out.push(...String(text).split("\n").filter((x) => x.trim()));
-    if (r.cur.out.length > 3) r.cur.out = r.cur.out.slice(-3);
-    r.cur.tail.textContent = r.cur.out.join("\n");
-  }
-  function stepWaiting(on) {
-    if (!curRun || !curRun.cur) return;
-    curRun.cur.row.classList.toggle("wait", !!on);
-    if (on) curRun.cur.d.textContent = "waiting";
-  }
-  function addThought(text) {
-    const r = ensureRun();
-    r.think += text;
-    if (r.think.length > 20000) r.think = r.think.slice(-20000);
-    r.thinkTok += Math.max(1, Math.round(String(text).length / 4));
-    r.thinkBtn.style.visibility = "visible";
-    r.thinkBtn.textContent = "Thinking · " + kTok(r.thinkTok) + " tok";
-    if (r.card.classList.contains("show-think")) {
-      const stick = r.thoughts.scrollHeight - r.thoughts.scrollTop - r.thoughts.clientHeight < 24;
-      r.thoughts.textContent = r.think;
-      if (stick) r.thoughts.scrollTop = r.thoughts.scrollHeight;
+  function hidePop() { pop.classList.remove("open", "pinned"); popJob = null; }
+  function renderPop(job) {
+    const steps = jobSteps(job);
+    const done = steps.filter((s) => s.state === "done").length;
+    pop.innerHTML = "";
+    const head = el("div", "wp-head");
+    head.append(el("span", "wp-title", job.steps.length ? "Steps" : "Progress"), el("span", "wp-count", done + "/" + steps.length));
+    pop.appendChild(head);
+    for (const s of steps) {
+      const row = el("div", "wp-step " + s.state);
+      row.append(el("span", "wp-ic"), el("span", "wp-tx", s.text));
+      row.title = s.text;
+      pop.appendChild(row);
     }
+    const foot = el("div", "wp-now", job.status === "needs" ? "Waiting for you in the chat" : job.now ? "Now: " + job.now : job.status === "working" ? "Thinking" : "");
+    pop.appendChild(foot);
+    const open = el("button", "wp-open", "Open transcript");
+    open.onclick = (e) => { e.stopPropagation(); openSplit(job); };
+    pop.appendChild(open);
   }
-  function syncRunCount() {
-    const r = curRun;
-    if (!r) return;
-    r.count.textContent = r.n + (r.n === 1 ? " step" : " steps") + (r.edits ? " · " + r.edits + (r.edits === 1 ? " edit" : " edits") : "")
-      + (r.fails ? " · " + r.fails + " failed" : "");
+  document.addEventListener("click", (e) => { if (pop.classList.contains("open") && !pop.contains(e.target)) hidePop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hidePop(); });
+  log.addEventListener("scroll", () => { if (pop.classList.contains("open")) hidePop(); });
+  function stepWaiting(on) {
+    if (!curJob) return;
+    if (on && curJob.status === "working") setJobStatus(curJob, "needs");
+    else if (!on && curJob.status === "needs") setJobStatus(curJob, "working");
   }
-  function tickStep() {
-    const r = curRun;
-    if (!r) return;
-    r.meta.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - r.start) / 1000)));
-    if (r.cur && !r.cur.row.classList.contains("wait")) r.cur.d.textContent = fmtElapsed(Math.max(0, Math.round((Date.now() - r.cur.start) / 1000)));
+  // A long report shows its first block in the chat; the rest is in the transcript ("Full report").
+  function reportHtml(text, job) {
+    const t = String(text || "").trim();
+    if (!job || t.length <= 700) return renderMarkdown(t, false);
+    const blocks = t.split(/\n\s*\n/);
+    let head = blocks[0];
+    if (head.length > 500 || /^```/.test(head)) head = head.slice(0, 400).replace(/\s+\S*$/, "") + "…";
+    return renderMarkdown(head, false) + '<button class="full-report" data-job="' + job.id + '">Full report</button>';
   }
-  function endRun(how) {
-    const r = curRun;
-    if (!r) return;
-    closeStep(how === "Stopped" ? "stopped" : "ok", "");
-    curRun = null;
-    r.card.classList.remove("live", "show-think");
-    r.badge.textContent = how;
-    r.badge.className = "rb " + (how === "Done" ? "b-ok" : "b-stop");
-    r.meta.textContent = (r.count.textContent ? r.count.textContent + " · " : "") + fmtElapsed(Math.max(1, Math.round((Date.now() - r.start) / 1000)));
-    if (!r.n && !r.think) r.card.remove();
-  }
+  log.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest(".full-report");
+    if (b) { const j = jobs.get(Number(b.dataset.job)); if (j) openSplit(j); }
+  });
 
   // The reply streams in whole blocks: only text up to the last blank line outside a code fence is shown,
   // already rendered as markdown, so nothing appears raw and then jumps when it turns into markdown.
@@ -1254,11 +1222,12 @@
         live: shown(liveStatus) ? liveStatus.textContent.replace(/\s+/g, " ").trim().slice(0, 200) : "",
         stall: shown(stallBar),
         cards: Array.from(log.querySelectorAll(".card")).map((c) => ({ text: c.textContent.replace(/\s+/g, " ").trim().slice(0, 200), buttons: btns(c) })),
-        runs: Array.from(log.querySelectorAll(".run")).map((r) => ({
-          head: r.querySelector(".rh").textContent.replace(/\s+/g, " ").trim(), live: r.classList.contains("live"),
-          open: r.classList.contains("open") || r.classList.contains("live"),
-          steps: Array.from(r.querySelectorAll(".st")).map((x) => x.textContent.replace(/\s+/g, " ").trim()),
-          tail: (r.querySelector(".tail") || {}).textContent || "" })),
+        jobs: Array.from(jobs.values()).map((j) => ({ id: j.id, title: j.title, status: j.status,
+          chip: j.chip.isConnected ? j.chip.textContent.replace(/\s+/g, " ").trim() : "",
+          h: Math.round(j.chip.getBoundingClientRect().height), steps: jobSteps(j).map((x) => x.state + ":" + x.text),
+          events: j.events.length, ack: ((j.chip.closest(".msg") || document).querySelector(".ack") || {}).textContent || "" })),
+        pop: pop.classList.contains("open") ? pop.textContent.replace(/\s+/g, " ").trim() : "",
+        split: splitJob,
         messages: Array.from(log.querySelectorAll(".msg")).map((m) => ({ role: m.classList.contains("user") ? "user" : "assistant", text: m.textContent.replace(/\s+/g, " ").trim().slice(0, 300) })),
         input: input.value, images: pendingImages.length, incognito,
         recent: Array.from(log.querySelectorAll(".recent-row .r-title")).map((t) => t.textContent),
@@ -1267,6 +1236,7 @@
     },
     send(text) { input.value = text; syncSendState(); sendTask(); },
     stop() { stopBtn.click(); },
+    hoverJob(i) { const j = Array.from(jobs.values())[i]; if (j) showPop(j, true); return !!j; },
     clickCard(label) {
       const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && x.textContent.trim().startsWith(label));
       if (b) b.click();
@@ -1472,11 +1442,23 @@
       showWelcome();
     } else if (ev.type === "think") {
       curAction = "Thinking";
-      addThought(String(ev.text || ""));
+      if (curJob) jobEvent(curJob, ev);
+      else if (busy) pendingThink = (pendingThink + String(ev.text || "")).slice(-20000);
     } else if (ev.type === "say") {
+      // While a worker runs, its narration is transcript (split view), not chat: the chat gets the report at the end.
+      if (busy && (curJob || hasOrchestrator)) { jobEvent(ensureJob(), ev); return; }
       ensureAssistant();
       curRaw += ev.text;
       renderStable();
+    } else if (ev.type === "job_start") {
+      if (busy) startJob(String(ev.title || "") || shortTitle(lastUserText()), String(ev.ack || ""));
+    } else if (ev.type === "checklist" || ev.type === "plan") {
+      if (busy) jobEvent(ensureJob(), ev);
+    } else if (ev.type === "worker_reply") {
+      const j = jobs.get(Number(ev.job));
+      if (j) jobEvent(j, { type: "reply", text: String(ev.text || "") });
+    } else if (ev.type === "split_closed") {
+      splitJob = 0;
     } else if (ev.type === "info" && /^MCP:/.test(String(ev.text || ""))) {
       // MCP status line: keep it visible above the reply rather than inside the collapsed work log
       clearWelcome();
@@ -1491,8 +1473,8 @@
         // "→ tool(...)" and "$ cmd" lines duplicate tool_start, which draws the step row; the rest are notes.
         if (/^→ /.test(it)) { curPhase = "tool"; toolName = it.slice(2).split("(")[0]; toolCmd = it.slice(2); }
         else if (/^\$ /.test(it)) { curPhase = "tool"; toolName = "run_command"; toolCmd = it.slice(2); }
-        else if (curPhase === "tool" && /^  /.test(it)) stepOutput(it.slice(2));
-        else if (it.trim()) addNote(it.trim());
+        else if (curPhase === "tool" && /^  /.test(it)) jobEvent(curJob, { type: "tool_output", text: it.slice(2) });
+        else if (it.trim()) jobEvent(ensureJob(), { type: "info", text: it.trim() });
         curAction = curPhase === "tool" && TOOL_LABELS[toolName] ? TOOL_LABELS[toolName] : it.replace(/^[|]$/g, "").slice(0, 60);
         if (workStart) { liveAction.textContent = curAction; liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - workStart) / 1000))); }
       } else {
@@ -1567,12 +1549,12 @@
     } else if (ev.type === "tool_start") {
       curPhase = "tool"; toolName = String(ev.name || ""); toolCmd = String(ev.detail || ""); hb = null;
       curAction = TOOL_LABELS[toolName] || toolName.replace(/^mcp__/, "MCP ");
-      if (busy) addStep(toolName, toolCmd);
+      if (busy) jobEvent(ensureJob(), ev);
       renderLive();
     } else if (ev.type === "tool_end") {
-      closeStep(String(ev.status || "ok"), String(ev.detail || ""));
+      jobEvent(curJob, ev);
     } else if (ev.type === "run_start") {
-      if (busy) startRun(Number(ev.run) || 0, String(ev.kind || "new"), String(ev.title || ""));
+      if (busy) jobEvent(ensureJob(), ev);
     } else if (ev.type === "heartbeat") {
       hb = ev;
       if (ev.what === "person" && curPhase !== "person") waitingOnPerson();
@@ -1580,7 +1562,7 @@
       stepWaiting(ev.what === "person");
     } else if (ev.type === "tool_output") {
       const clean = String(ev.text || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
-      if (clean) stepOutput(clean);
+      if (clean) jobEvent(curJob, { type: "tool_output", text: clean });
     } else if (ev.type === "steered") {
       (ev.ids || []).forEach((id) => {
         const i = queuedTasks.findIndex((t) => t.id === id);
@@ -1601,7 +1583,7 @@
         if (a.querySelector("button")) a.innerHTML = '<span style="font-size:11px;opacity:0.6;">Cancelled by Stop</span>';
       });
       log.querySelectorAll(".ask-card .ask-input, .ask-card button").forEach((x) => { x.disabled = true; });
-      endRun("Stopped");
+      if (curJob) { const j = curJob; finishJob(j, "stopped"); jobEvent(j, { type: "end", how: "Stopped", text: String(ev.text || "") }); }
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();
@@ -1609,23 +1591,24 @@
       queuePaused = queuedTasks.length > 0;
       renderQueue();
     } else if (ev.type === "error") {
-      endRun("Error");
+      if (curJob) { const j = curJob; finishJob(j, "failed"); jobEvent(j, { type: "end", how: "Error", text: String(ev.text || "") }); }
       setBusy(false);
       resetAssistant();
       addMsg("error", ev.text);
     } else if (ev.type === "done") {
       const finalTxt = String(ev.text || "").trim();
+      const job = curJob;
       if (curBody) {
         let out = curRaw.trim();
         if (finalTxt && !out.endsWith(finalTxt)) out = (out ? out + "\n\n" : "") + finalTxt;
-        curBody.innerHTML = renderMarkdown(out, false);
+        curBody.innerHTML = reportHtml(out, job);
         curBody.dataset.shown = "";
       } else if (finalTxt) {
         const el = addMsg("assistant", "");
-        el.innerHTML = renderMarkdown(finalTxt, false);
+        el.innerHTML = reportHtml(finalTxt, job);
       }
-      const unfinished0 = Array.isArray(ev.unfinished) && ev.unfinished.length;
-      endRun(unfinished0 ? "Not finished" : "Done");
+      const unfinished0 = (Array.isArray(ev.unfinished) && ev.unfinished.length) || /^NOT finished/.test(finalTxt);
+      if (job) { finishJob(job, unfinished0 ? "unfinished" : "done"); jobEvent(job, { type: "end", how: unfinished0 ? "Not finished" : "Done", text: finalTxt }); }
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();

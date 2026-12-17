@@ -351,11 +351,13 @@ def test_extension_js_badge_behavior():
     assert(view.webview.html.includes('href="file:///ext/media/panel.css"'));
     assert(view.webview.options.localResourceRoots[0].toString() === "file:///ext/media");
     assert(panelJs.includes("renderMarkdown"));
+    assert(view.webview.html.includes('src="file:///ext/media/markdown.js"'));
     assert(panelJs.includes("renderDiffHtml"));
     assert(view.webview.html.includes("addFileBtn"));
     assert(view.webview.html.includes("addSelBtn"));
     assert(view.webview.html.includes("serverBtn"));
-    const m = [null, panelJs];
+    const mdJs = require("fs").readFileSync({json.dumps(str(ext_path.parent / "media" / "markdown.js"))}, "utf8");
+    const m = [null, mdJs];
     new Function(m[1]);  // syntax-check the webview JS
     const mdFn = new Function("escHtml", "COPY_SVG", m[1].match(/function renderMarkdown[\\s\\S]*?\\n  \\}}/)[0] + "; return renderMarkdown;")((s) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"), "<svg/>");
     const out = mdFn("## Title\\n\\n| A | B |\\n|---|---|\\n| 1 | 2 |\\n\\n**bold** and *em* and `a * b`\\n```py\\nx = 1\\n```");
