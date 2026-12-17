@@ -58,7 +58,7 @@ function findChrome() {
   }
   throw new Error("no Chromium/Chrome found; set MENTAT_UICHECK_CHROME");
 }
-async function openBrowser() {
+async function launchChrome() {
   const port = await freePort();
   const prof = fs.mkdtempSync(path.join("/tmp", "mentat-uicheck-prof-")); // snap Chromium can only write /tmp
   const chromeProc = start(findChrome(), ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
@@ -67,10 +67,24 @@ async function openBrowser() {
   let chromeErr = "";
   chromeProc.stderr.on("data", (d) => { chromeErr = (chromeErr + d.toString()).slice(-800); });
   try {
-    await waitHttp(`http://127.0.0.1:${port}/json/version`, 30000);
+    // A cold Chrome on a GitHub runner has taken 30+ s to open its debug port (CI failed twice on Dec 17 with
+    // "no answer from .../json/version" while Chrome was still starting), so wait 60 s.
+    await waitHttp(`http://127.0.0.1:${port}/json/version`, 60000);
+    return { port, chromeProc, prof };
   } catch (e) {
+    try { chromeProc.kill("SIGKILL"); } catch {}
     throw new Error(`${e.message}${chromeErr ? "\nchrome stderr: " + chromeErr.trim() : ""}`);
   }
+}
+async function openBrowser() {
+  let launched;
+  try {
+    launched = await launchChrome();
+  } catch (e) {
+    console.error(`Chrome did not start (${e.message.split("\n")[0]}); trying once more on a new port`);
+    launched = await launchChrome();
+  }
+  const { port, chromeProc, prof } = launched;
   const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
   const page = targets.find((t) => t.type === "page");
   const ws = new WebSocket(page.webSocketDebuggerUrl);
