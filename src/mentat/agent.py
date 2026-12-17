@@ -378,6 +378,21 @@ class ReadBudget:
         self.seen.pop(str(path or ""), None)
 
 
+STEER_CONTINUE = ("(Automatic note from mentat, not the person.) That answers the person's message; they have "
+                  "seen it. The task is not finished: continue it now with your next tool call, and only stop "
+                  "when the original request is done.")
+
+
+STEER_ENDS = re.compile(r"\b(?:stop|never ?mind|cancel|abort|that'?s (?:all|enough)|forget it|don'?t (?:do|bother)|"
+                        r"no need|leave it|skip it|halt)\b", re.I)
+
+
+def _interim_answer(reply: dict) -> bool:
+    """A short text reply right after a steer: a status answer, not the end of the task (#121)."""
+    text = str(reply.get("content") or "").strip()
+    return bool(text) and len(text) <= 400 and text.count("\n") <= 3
+
+
 def unfinished_edits(actions: list[dict]) -> list[str]:
     """Files whose last edit attempt failed (a later successful edit to the same file clears it)."""
     last: dict[str, str] = {}
@@ -2493,6 +2508,7 @@ class Agent:
             items, self.steer = self.steer, []
         if not items:
             return False
+        self.last_steer = " ".join(str(it.get("text") or "") for it in items)
         for it in items:
             m: dict = {"role": "user", "content": str(it.get("text") or "") or "Look at this image."}
             if it.get("images"):
@@ -2554,6 +2570,7 @@ class Agent:
         reads = ReadBudget()
         last_read_key = None
         self.actions = []
+        steered_at: int | None = None  # message count right after a mid-run steer was delivered (#121)
         self.work_plan = self.preset_plan
         plan_nudged = False
         check_tries = 0
@@ -2588,6 +2605,20 @@ class Agent:
             if not reply.get("tool_calls"):
                 if self._take_steer():
                     continue
+                if steered_at is not None and len(self.messages) == steered_at + 1 and _interim_answer(reply) \
+                        and not STEER_ENDS.search(getattr(self, "last_steer", "")):
+                    # #121: a message typed mid-run ("what are you doing right now?") got a short answer with no
+                    # tool call. That answers the person; it doesn't finish the task. Show it and keep going.
+                    steered_at = None
+                    text = str(reply.get("content") or "").strip()
+                    emit = getattr(self.ui, "emit", None)
+                    if callable(emit):
+                        emit({"type": "orch_reply", "text": text})
+                    else:
+                        self.ui.info(text)
+                    self.messages.append({"role": "user", "content": STEER_CONTINUE})
+                    continue
+                steered_at = None
                 cut_off = done_reason == "length"
                 if nudges < MAX_NUDGES and (cut_off or (not self.plan and announces_action(reply["content"]))):
                     nudges += 1
@@ -2696,7 +2727,8 @@ class Agent:
                 self.messages.append({"role": "assistant", "content": msg})
                 self.save_session()
                 return msg
-            self._take_steer()
+            if self._take_steer():
+                steered_at = len(self.messages)  # #121: the next text-only reply may just be answering it
         return f"Stopped after {MAX_TURNS} steps. Say 'continue' to keep going."
 
 
