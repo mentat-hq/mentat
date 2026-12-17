@@ -1,7 +1,8 @@
 # mentat architecture
 
 Everything runs on the person's own machine. The only network traffic goes to Ollama on 127.0.0.1.
-Solid boxes and lines exist today. Dashed ones are planned (GitHub issues #6, #7, #8).
+Solid boxes and lines exist today. Dashed ones are planned; each links to a GitHub issue or HANDOFF.md "Next tasks".
+When a planned part ships, make it solid and remove it from the Planned row.
 
 ```mermaid
 flowchart LR
@@ -16,14 +17,19 @@ flowchart LR
 
   subgraph AGENT["Python agent: mentat agent --json (src/mentat/agent.py)"]
     direction TB
-    loop["Agent loop<br/>chat, steer, cancel, progress events,<br/>loop detection, compaction"]
+    orch["orchestrator (orchestrator.py)<br/>chats, dispatch_worker, steer_worker<br/>same model, own context"]
+    loop["worker = Agent loop<br/>chat, steer, cancel, progress events,<br/>loop detection, compaction<br/>(fresh context per job)"]
     prompt["System prompt<br/>SYSTEM + RULES + mode/profile<br/>+ project context"]
     tools["Tools<br/>list_files, read_file, search,<br/>replace_in_file, write_file, append_file,<br/>run_command, ask_user"]
+    ssh["SSH (ssh.py)<br/>hosts from ~/.ssh/config, ControlMaster,<br/>remote_read / write / exec"]
     guard["Approvals and access<br/>allowlist, remembered approvals,<br/>always-ask list, access.py<br/>(outside reads, secrets, .env masking)"]
     mcp["MCP hub (mcp.py)<br/>servers from Claude / Kiro / agy configs,<br/>ask once to start"]
+    orch -->|"job (verbatim request + notes) / steer"| loop
+    loop -->|"result + actions"| orch
     loop --> prompt
     loop --> tools
     tools --> guard
+    tools --> ssh
     loop --> mcp
   end
 
@@ -33,10 +39,11 @@ flowchart LR
   fs[("Project files and shell<br/>on this machine")]
 
   person <--> webview
-  host <-->|"JSON lines over stdin/stdout"| loop
+  host <-->|"JSON lines over stdin/stdout"| orch
   rules --> prompt
   projnotes --> prompt
   loop <-->|"/api/chat streaming"| ollama
+  orch <-->|"/api/chat"| ollama
   guard -->|"approved calls only"| fs
   guard -.->|"approval cards"| host
 
@@ -51,16 +58,16 @@ flowchart LR
 
   subgraph PLANNED["Planned"]
     direction TB
-    front["Mentat front agent<br/>small fast model (e.g. qwen3.5:4b)<br/>routes and chats"]
-    worker["Fedaykin worker<br/>gemma4:12b<br/>plans, does, reviews"]
-    ssh["SSH module<br/>hosts from ~/.ssh/config,<br/>ControlMaster sessions,<br/>remote_read / write / exec"]
-    front -->|"job / progress / interjections / result"| worker
+    asyncw["Async worker thread<br/>orchestrator answers while<br/>the worker runs (#62)"]
+    ssh2["SSH phase 2 (#8)<br/>prompt cards, tmux jobs,<br/>Hosts panel"]
+    catalog["Model catalog (#9)<br/>models.json per VRAM tier,<br/>Try it with local bench"]
   end
-  loop -.-> front
-  tools -.-> ssh
+  orch -.-> asyncw
+  ssh -.-> ssh2
+  host -.-> catalog
 
   classDef planned stroke-dasharray: 5 5,fill:#f6f1e7,color:#555;
-  class front,worker,ssh planned
+  class asyncw,ssh2,catalog planned
   style PLANNED stroke-dasharray: 5 5
 ```
 
@@ -70,15 +77,17 @@ flowchart LR
 |---|---|---|
 | Chat panel | `vscode-extension/extension.js` (webview HTML/JS) | What the person sees: messages, approval and diff cards, queue, Stop/Steer. |
 | Extension host | `vscode-extension/extension.js` | Starts `mentat agent --json`, relays JSON lines, opens diffs, menus (Rules..., Approved commands...), settings. |
-| Agent loop | `src/mentat/agent.py` | Talks to the model, runs tools, emits progress, handles steer/cancel. |
+| orchestrator | `src/mentat/orchestrator.py` | Front chat. Answers directly or dispatches a worker job; relays steering. On by default (`mentat.orchestrator`). |
+| worker (Agent loop) | `src/mentat/agent.py` | Talks to the model, runs tools, emits progress, handles steer/cancel. Fresh context per job, discarded after. |
+| SSH | `src/mentat/ssh.py` | `remote_read`/`remote_write`/`remote_exec` on hosts from ~/.ssh/config; never ssh to itself. |
 | System prompt | `SYSTEM`, `DEFAULT_RULES`, `project_context()` | Base instructions, the rules list, mode/profile, project notes and git status. |
 | Approvals and access | `agent.py` (`_ALWAYS_ASK`, `remember*`), `src/mentat/access.py` | Decides what runs without asking; destructive and secret commands ask every time. |
 | MCP hub | `src/mentat/mcp.py` | Starts local MCP servers found in other tools' configs, after one approval. |
 | Ollama | odin, RTX 4060 Ti 16 GB | Local models only. No other outbound calls (CI test enforces it for the extension). |
 | Test harness | `tests/`, `scripts/uicheck/`, `.github/workflows/ci.yml` | Unit tests, headless UI recipes against a fake Ollama, CI on every PR. |
-| Planned (dashed) | issues #6, #7, #8 | Mentat/Fedaykin split (after the benchmark) and the SSH module. |
+| Planned (dashed) | issues #62, #8, #9 | Async worker thread, SSH phase 2, model catalog. |
 
-Data flow for one turn: person types → webview → host → agent (stdin) → Ollama → tool call → approval check
+Data flow for one turn: person types → webview → host → orchestrator (stdin) → worker → Ollama → tool call → approval check
 → tool runs → result back to the model → progress/messages to host (stdout) → webview.
 
 ## Decisions
@@ -88,7 +97,7 @@ Data flow for one turn: person types → webview → host → agent (stdin) → 
 - **Verbatim user request passthrough:** when `orchestrator` dispatches a `worker`, Python always includes the user's original message verbatim alongside orchestrator notes so edge-case requirements are never lost to paraphrasing.
 - **Compact repo map:** `repo_map()` in `src/mentat/agent.py` injects file paths and top symbols into `project_context()` up front (~500 tokens) to save exploratory turns.
 - **Append-only `.jsonl` local stats:** lightweight local event log (zero locks, zero dependencies) for Stats for Nerds and productivity tracking.
-- **Lowercase naming:** stylize `mentat`, `orchestrator`, and `worker` in lowercase across UI, docs, and code.
+- **Lowercase naming:** stylize `mentat`, `orchestrator`, and `worker` in lowercase across UI, docs, and code. The worker popup is labelled `fedaykin` (Dune flavour for the worker); older docs say Mentat/Fedaykin for orchestrator/worker.
 
 ## System Integration Flow
 
@@ -113,7 +122,7 @@ sequenceDiagram
       Work->>LLM: chat (focused context + 7 tools)
       LLM-->>Work: tool call (read / edit / run_command)
       opt Needs approval
-        Work-->>Panel: approval card (Run / This chat / Always / Decline)
+        Work-->>Panel: approval card (Once / Session / Always / Decline)
         User->>Panel: approve
         Panel->>Work: approval reply
       end
