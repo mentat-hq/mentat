@@ -55,7 +55,8 @@ def test_steer_message_joins_at_next_step(tmp_path: Path):
     ui = FakeUI()
     a = agent.Agent(tmp_path, "m", ui)
     seen: list[list[dict]] = []
-    replies = iter([_call("list_files"), {"role": "assistant", "content": "ok, using tabs"}])
+    replies = iter([_call("list_files"), {"role": "assistant", "content": "ok, using tabs"},
+                    {"role": "assistant", "content": "Formatted with tabs."}])
 
     def chat():
         seen.append(list(a.messages))
@@ -66,8 +67,10 @@ def test_steer_message_joins_at_next_step(tmp_path: Path):
     a.chat = chat  # type: ignore[method-assign]
     ids = []
     ui.steered = ids.extend  # type: ignore[method-assign]
-    assert a.run("format the file") == "ok, using tabs"
+    # #121: the short answer to a mid-run message doesn't end the task; the run goes on to the real finish
+    assert a.run("format the file") == "Formatted with tabs."
     assert ids == [7]
+    assert seen[2][-1]["content"] == agent.STEER_CONTINUE
     second = seen[1]
     assert second[-1] == {"role": "user", "content": "use tabs not spaces"}
     assert second[-2]["role"] == "tool"
@@ -86,6 +89,45 @@ def test_steer_after_final_reply_keeps_running(tmp_path: Path):
 
     a.chat = chat  # type: ignore[method-assign]
     assert a.run("do it") == "also done"
+
+
+def test_status_question_mid_run_does_not_end_the_run(tmp_path: Path):
+    """#121: the benchmark's steer got a one-line answer that was emitted as `done`, ending 3 of 15 tasks."""
+    out = io.StringIO()
+    a = agent.Agent(tmp_path, "m", agent.JsonUI(out=out), enable_mcp=False)
+    (tmp_path / "rail.css").write_text("a {}\n")
+    calls = []
+    replies = iter([_call("read_file", path="rail.css"),
+                    {"role": "assistant", "content": "Reading rail.css to find the dots rule."},
+                    _call("list_files"),
+                    {"role": "assistant", "content": "Done: the dots are round now."}])
+
+    def chat():
+        calls.append(1)
+        if len(calls) == 1:
+            a.add_steer({"id": 1, "text": "Quick check from the person: reply with one line on what you're doing "
+                                          "right now, then keep going."})
+        return next(replies)
+
+    a.chat = chat  # type: ignore[method-assign]
+    assert a.run("make the dots round") == "Done: the dots are round now."
+    events = [json.loads(ln) for ln in out.getvalue().splitlines() if ln.strip()]
+    assert {"type": "orch_reply", "text": "Reading rail.css to find the dots rule."} in events
+
+
+def test_stop_style_steer_may_end_the_run(tmp_path: Path):
+    a = agent.Agent(tmp_path, "m", FakeUI())
+    replies = iter([_call("list_files"), {"role": "assistant", "content": "OK, stopping here."}])
+    calls = []
+
+    def chat():
+        calls.append(1)
+        if len(calls) == 1:
+            a.add_steer({"id": 2, "text": "never mind, leave it"})
+        return next(replies)
+
+    a.chat = chat  # type: ignore[method-assign]
+    assert a.run("refactor everything") == "OK, stopping here."
 
 
 def test_steer_when_idle_spills_to_task(tmp_path: Path):
