@@ -8,8 +8,9 @@ line numbers into it. Edit it with small replace_in_file changes, not a full rew
 1. Before any change: `git status` and `git log --oneline -5`. If files you didn't change are modified,
    commit them as "WIP from <agent>" or ask. Never discard someone else's work.
 2. Small commits, one change each, a clear message, ending with a Co-Authored-By line.
-3. Never `git push` without the person's OK. The Update button / `mentat update` reinstalls from GitHub,
-   so unpushed local commits get replaced when it runs.
+3. main is protected: no direct pushes. Work on a branch, push it, open a PR (see "Branch and PR flow").
+   The Update button / `mentat update` installs from main, so main must always work. Ask the person
+   before pushing anything.
 4. Test before saying it works (commands in "How to test"). Say what you did not verify.
 5. Write files in small parts: replace_in_file for edits; for a big new file, write_file the first part
    and append_file the rest. Big tool calls take minutes with nothing visible.
@@ -17,6 +18,18 @@ line numbers into it. Edit it with small replace_in_file changes, not a full rew
    the extension (a test bans them); use CLIs like `ollama ps` and `nvidia-smi`.
 7. Dune theme, readable in dark and light. No layout shift: fixed sizes, reserved slots, overlays.
 8. Never put the person's email in external requests. Git identity is repo-local.
+
+## Branch and PR flow
+1. `git fetch && git switch main && git pull --ff-only`, then `git switch -c <agent>/<short-topic>`
+   (e.g. `claude/stall-fix`, `agy/ssh-hosts`, `mentat/fix-typo`).
+2. Commit on the branch. Run the checks locally first: `uv run --group dev pytest -q`,
+   `node --check vscode-extension/extension.js`, `node scripts/webcheck.mjs`.
+3. `git push -u origin <branch>` and open a PR to main (Claude: GitHub API; agy/mentat: give the
+   person the compare link https://github.com/reshdesu/mentat/compare/<branch>).
+4. CI (.github/workflows/ci.yml, job "checks") must pass. No review approval is needed; the person
+   merges with one click (squash). Never merge your own PR unless the person says so.
+5. After merge: `git switch main && git pull --ff-only`, delete the branch. Only then run Update.
+   A push to main is rejected; if that happens, move your commits to a branch and open a PR.
 
 ## Current state
 - origin/main is at ec87c2e (0.1.133, agy's work is pushed). Local commits after it are NOT pushed

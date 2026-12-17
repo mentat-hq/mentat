@@ -10,6 +10,9 @@ Claude, Antigravity and mentat itself (gemma4:12b) all work on this repo. Read H
 - **Verify before claiming:** only say something works, ran or was fixed if a command output shows it. Say what you didn't check.
 - **Small writes:** edit with replace_in_file; write big files in parts (write_file, then append_file). Never copy read_file line numbers into files.
 - **Commits:** small, one change each, clear message ending with a `Co-Authored-By:` line. Update HANDOFF.md when state changes.
-- **Never push** to GitHub without the person's OK (the Update button reinstalls from GitHub and drops unpushed work).
+- **Branches and PRs:** main is protected. Never commit or push to main. Make a branch
+  (`<agent>/<topic>`), push it, open a PR; CI job "checks" must pass, then the person merges.
+  Ask the person before pushing. Details: HANDOFF.md "Branch and PR flow".
+- **main is the release:** the Update button installs from main, so only merge work that passed the checks.
 - **Local-only invariant:** `mentat agent` and the Mentat VS Code extension must never make outbound network calls—only `127.0.0.1` / `localhost` / `::1` (Ollama).
 - **Privacy & git hygiene:** Never include personal email addresses in external requests; use repo-local git identity; never add firewall rules without asking.
