@@ -258,12 +258,15 @@
     if (peekRaf) return;
     peekRaf = requestAnimationFrame(() => { peekRaf = 0; renderPeekNow(false); });
   }
-  const STALL_GPU_S = 45, STALL_NOGPU_S = 150, NO_UPDATES_S = 25;
+  const STALL_GPU_S = 45, STALL_NOGPU_S = 150, NO_UPDATES_S = 25, STALL_REVIEW_S = 180, STALL_TOOL_S = 300;
   function checkStall() {
     let why = "";
     const now = Date.now();
     const modelPhase = curPhase && curPhase !== "tool" && curPhase !== "person";
-    if (busy && !stopping && curPhase !== "tool" && curPhase !== "person" && now - lastEventAt > 60000) {
+    if (busy && !stopping && curPhase === "tool" && now - lastEventAt > (toolName === "review" ? STALL_REVIEW_S : STALL_TOOL_S) * 1000) {
+      why = (toolName === "review" ? "Review" : "Tool") + " has produced no updates for "
+        + fmtElapsed(Math.round((now - lastEventAt) / 1000)) + ". It may be hung.";
+    } else if (busy && !stopping && curPhase !== "tool" && curPhase !== "person" && now - lastEventAt > 60000) {
       why = "No updates from mentat for " + fmtElapsed(Math.round((now - lastEventAt) / 1000)) + ". It may have lost its connection.";
     } else if (busy && !stopping && modelPhase && lastProgress) {
       const p = lastProgress;
@@ -629,7 +632,7 @@
       runStart = Date.now(); lastEventAt = Date.now(); lastProgress = null; lastProgressAt = 0; curPhase = ""; thinkTail = ""; toolCmd = ""; toolOut = [];
       curAction = "Thinking";
     } else {
-      stopping = false; stallBar.classList.remove("on"); liveStatus.classList.remove("has-peek");
+      runStart = 0; stopping = false; stallBar.classList.remove("on"); liveStatus.classList.remove("has-peek");
     }
     if (!on && workTimer) { clearInterval(workTimer); workTimer = null; }
   }
