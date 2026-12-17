@@ -1,0 +1,189 @@
+{
+  "name": "worker-wide",
+  "about": "Wide view (a maximized sidebar, 900px): the transcript opens as a second column beside the chat; the chat stays on the left with its composer.",
+  "orchestrator": true,
+  "fixed": [
+    "#composerCard",
+    ".wchip"
+  ],
+  "files": {
+    "README.md": "line one\nline two\n",
+    "notes.txt": "a\nb\nc\nd\ne\n"
+  },
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "when": "^make the rail dots amber$",
+        "steps": [
+          {
+            "say": "On it: switching the rail dots to amber."
+          },
+          {
+            "tool": {
+              "name": "dispatch_worker",
+              "arguments": {
+                "notes": "amber-notes",
+                "title": "Make the rail dots amber"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "steps": "Find the dot styles\nSwitch them to amber\nRun the checks"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-notes",
+        "steps": [
+          {
+            "think": "The dots are styled in the rail stylesheet.",
+            "ms": 15
+          },
+          {
+            "say": "Looking for the dot styles first.",
+            "ms": 10
+          },
+          {
+            "tool": {
+              "name": "search",
+              "arguments": {
+                "pattern": "line",
+                "path": "."
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "read_file",
+              "arguments": {
+                "path": "README.md"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "done": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "run_command",
+              "arguments": {
+                "command": "cat notes.txt"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-notes|light theme",
+        "steps": [
+          {
+            "think": "Waiting a moment.",
+            "ms": 10
+          },
+          {
+            "pause": 6000
+          },
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "done": 3
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-notes|light theme",
+        "steps": [
+          {
+            "say": "Done: the rail dots are amber now, in dark and light.\n\nI checked `notes.txt` and the README. Nothing else changed.",
+            "ms": 10
+          }
+        ]
+      }
+    ],
+    "default": "OK."
+  },
+  "steps": [
+    {
+      "send": "make the rail dots amber"
+    },
+    {
+      "wait": "s.jobs.length === 1 && s.jobs[0].events >= 6",
+      "timeout": 15000
+    },
+    {
+      "click": ".wc-title",
+      "allowShift": true
+    },
+    {
+      "wait": "s.split === 1 && s.worker && s.worker.steps.length >= 3",
+      "timeout": 10000
+    },
+    {
+      "sleep": 400
+    },
+    {
+      "assert": "s.workerRect[0] === 450 && s.workerRect[1] === 450 && s.logRect[0] + s.logRect[1] <= 451",
+      "msg": "wide: chat on the left half, transcript on the right half"
+    },
+    {
+      "shot": "two-column-live"
+    },
+    {
+      "wait": "!s.busy && s.messages.some((m) => m.text.includes('rail dots are amber'))",
+      "timeout": 25000
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "s.split === 1 && s.worker.status === 'done' && s.jobs[0].status === 'done'",
+      "msg": "both columns show the finished worker"
+    },
+    {
+      "shot": "two-column-done"
+    },
+    {
+      "click": ".wk-close",
+      "allowShift": true
+    },
+    {
+      "assert": "s.split === 0 && s.logRect[1] > 800",
+      "msg": "close gives the chat the full width again"
+    }
+  ],
+  "width": 900
+}

@@ -18,8 +18,7 @@
 //   {"reload": true}            reload the webview page and wait for it to reconnect
 //   {"host": {...}}             deliver a message to the webview as if the extension host sent it
 //   {"type": ["#sel", "text"]}  set an input's value (then use click/press to submit)
-// Recipe "split": true opens the chat panel and the worker transcript side by side (/split, 960 px wide);
-// selectors then match in either page, and s.worker is the transcript's state.
+// Recipe "width": 900 makes the panel that wide (a maximized sidebar); the default is a 300 px sidebar.
 // Recipe "orchestrator": true runs the agent in conductor + worker mode (both roles use the fake model).
 // Recipe "files": {"path": "text"} are written into the test workspace first (e.g. .mentat/starters/x.md).
 // Built-in checks after every step: page errors, and "fixed" elements (default: the composer) must not
@@ -222,15 +221,15 @@ async function runOne(recipe, theme, browser) {
   const panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work,
     "--model", (recipe.model && recipe.model.model) || "fake:1b", "--ollama", ollamaUrl]
     .concat(recipe.orchestrator ? ["--orchestrator"] : []));
-  const pagePath = recipe.split ? "/split" : "/";
-  await waitHttp(`http://127.0.0.1:${wport}${pagePath}?theme=${theme}`);
+  const pageUrl = `http://127.0.0.1:${wport}/?theme=${theme}` + (recipe.width ? "&wide=1" : "");
+  await waitHttp(pageUrl);
   const { cdp, evaluate, events } = browser;
   events.splice(0);
-  await cdp("Emulation.setDeviceMetricsOverride", { width: recipe.split ? 960 : 300, height: 720, deviceScaleFactor: 1, mobile: false });
-  await cdp("Page.navigate", { url: `http://127.0.0.1:${wport}${pagePath}?theme=${theme}` });
+  await cdp("Emulation.setDeviceMetricsOverride", { width: recipe.width || 300, height: 720, deviceScaleFactor: 1, mobile: false });
+  await cdp("Page.navigate", { url: pageUrl });
   const failures = [], shots = [];
   const fixed = recipe.fixed || ["#composerCard"];
-  const QS = "(window.__splitQuery || ((x) => document.querySelector(x)))";
+  const QS = "((x) => document.querySelector(x))";
   const rects = () => evaluate(`JSON.stringify(${JSON.stringify(fixed)}.map((q) => { const e = ${QS}(q); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; }))`).then(JSON.parse);
   const state = (expr) => `(() => { const s = window.__mentat.state(); return (${expr}); })()`;
   const waitFor = async (expr, ms) => {

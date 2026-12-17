@@ -53,7 +53,7 @@ def theme_css(name: str) -> tuple[str, str]:
     return css, data["bodyClass"]
 
 
-def build_html(theme: str, page: str = "panel") -> str:
+def build_html(theme: str, page: str = "panel", wide: bool = False) -> str:
     fn = "buildWorkerHtml" if page == "worker" else "buildPanelHtml"
     out = subprocess.check_output(
         ["node", "-e",
@@ -68,29 +68,11 @@ def build_html(theme: str, page: str = "panel") -> str:
     if page == "worker":
         shim = SHIM.replace('"/send"', '"/send-worker"').replace('"/events"', '"/worker-events"')
         css = re.sub(r"var\(--vscode-sideBar-background\);\s*width: 300px;", "var(--vscode-editor-background); width: 100%;", css)
+    if wide:  # a maximized sidebar: the page is as wide as the browser window
+        css = re.sub(r"width: 300px;", "width: 100%;", css)
     out = out.replace("<head>", "<head>" + css + shim, 1)
     return out.replace('<body class="', f'<body class="{body_class} ', 1)
 
-
-# The split view: the chat panel and the worker transcript side by side, as VS Code shows them.
-SPLIT = """<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
-html, body { margin: 0; height: 100vh; display: flex; background: #888; }
-iframe { border: 0; height: 100vh; }
-#panelFrame { width: 300px; flex-shrink: 0; border-right: 1px solid rgba(128,128,128,.4); }
-#workerFrame { width: calc(100vw - 301px); }
-</style></head><body>
-<iframe id="panelFrame" src="/?theme=THEME"></iframe><iframe id="workerFrame" src="/worker?theme=THEME"></iframe>
-<script>
-const P = () => document.getElementById("panelFrame").contentWindow;
-const W = () => document.getElementById("workerFrame").contentWindow;
-window.__splitQuery = (q) => P().document.querySelector(q) || W().document.querySelector(q);
-window.__mentat = {
-  state() { const s = P().__mentat.state(); s.worker = W().__worker ? W().__worker.state() : null; return s; },
-  send(t) { return P().__mentat.send(t); }, stop() { return P().__mentat.stop(); },
-  clickCard(l) { return P().__mentat.clickCard(l); }, hoverJob(i) { return P().__mentat.hoverJob(i); },
-  reply(t) { return W().__worker.reply(t); },
-};
-</script></body></html>"""
 
 
 class Bridge:
@@ -106,7 +88,7 @@ class Bridge:
         if getattr(args, "orchestrator", False):
             self.cmd += ["--orchestrator"]
         self.listeners: list[queue.Queue[str]] = []
-        self.wlisteners: list[queue.Queue[str]] = []  # the worker transcript page (split view)
+        self.wlisteners: list[queue.Queue[str]] = []  # the worker transcript page (editor tab)
         self.worker_job: dict | None = None
         self.lock = threading.Lock()
         self.last_ready: str | None = None
@@ -197,7 +179,11 @@ class Bridge:
     def send(self, raw: str) -> None:
         msg = json.loads(raw)
         kind = msg.get("type")
-        if kind == "open_worker" and isinstance(msg.get("job"), dict):
+        if kind == "worker_steer" and str(msg.get("text", "")).strip():
+            text = str(msg["text"]).strip()
+            self._to_agent({"type": "steer", "id": f"w{time.time_ns()}", "text": text})
+            self.post(json.dumps({"type": "worker_reply", "job": msg.get("job"), "text": text}))
+        elif kind == "open_worker" and isinstance(msg.get("job"), dict):
             self.worker_job = {"meta": msg["job"].get("meta"), "events": list(msg["job"].get("events") or [])}
             self.post_worker({"type": "load", "job": self.worker_job})
         elif kind == "worker_event":
@@ -299,10 +285,8 @@ def make_handler(bridge: Bridge):
                 return
             theme = urllib.parse.parse_qs(url.query).get("theme", ["dark"])[0]
             theme = "light" if theme == "light" else "dark"
-            if url.path == "/split":
-                body = SPLIT.replace("THEME", theme).encode()
-            else:
-                body = build_html(theme, "worker" if url.path == "/worker" else "panel").encode()
+            wide = urllib.parse.parse_qs(url.query).get("wide", ["0"])[0] == "1"
+            body = build_html(theme, "worker" if url.path == "/worker" else "panel", wide).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))

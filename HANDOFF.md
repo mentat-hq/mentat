@@ -64,13 +64,15 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   3000 chars mentat reads, #150 a message typed mid-run no longer ends the run (#121).
 - Benchmark baseline: mentat 11/15 vs Claude 15/15 (docs/self-hosting-benchmark.md). 3 fails were #121
   (fixed by #150, re-run pending). Still open: #122 (checks-bash flails), #123 (review ~190 s).
-- Worker line + split view (branch claude/worker-chips-split, 0.1.206; replaces the #125 run cards in the
-  chat): the conductor posts a one-line ack (`job_start` event: job, title, ack), then ONE fixed 22px line
-  per worker job (title + mark: dots working, "needs you", ✓, ■). Hover/click the mark = step checklist
-  overlay; click the title = transcript in an editor-area webview beside the chat (media/worker.*), where
-  a reply goes to the running worker as a steer. Steps come from the worker's `checklist(steps, done)` tool,
-  else an accepted plan, else four phases ticked from real activity. panel.js keeps each job's events;
-  markdown.js is shared. Checks: recipes worker-chips, worker-split (`"split": true`), tests/test_worker_chips.py.
+- Worker line (0.1.206, #145) + transcript inside the panel (0.1.208): the conductor posts a one-line ack
+  (`job_start` event: job, title, ack), then ONE fixed 22px line per worker job (title + mark: dots working,
+  "needs you", ✓, ■). Hover/click the mark = step checklist overlay. Click the title = the worker transcript
+  inside the mentat view (media/worker.js `mentatWorker.mount`): a drill-down page with a back button (Esc)
+  when narrow, a second column beside the chat at 600px+ (panel.css `body.wv-open`). Its reply box steers the
+  running worker (`worker_steer`). "Open in editor" in its header is the only path to the editor tab
+  (worker.html). Steps come from the worker's `checklist(steps, done)` tool, else an accepted plan, else four
+  phases ticked from real activity. Checks: recipes worker-chips, worker-split (narrow), worker-wide
+  (`"width": 900`), tests/test_worker_chips.py; real gemma run: scripts/uicheck/real/.
 - Lessons: `.mentat/rules.md` lists rules from mentat's own logged mistakes (issue per rule, under
   3000 chars, loaded into every run). The gemma-written docs/evolution roadmap was removed (#149).
 - Session logs: `~/.local/share/mentat/sessions/<id>.json` (chat) and `<id>.workers/<time>.json` (one per

@@ -3,11 +3,9 @@
   "about": "Manual run on a machine with Ollama: a real small model fixes a bug while the worker line and split transcript are watched. node scripts/uicheck/run.mjs scripts/uicheck/real/worker-split-gemma.json",
   "real": true,
   "orchestrator": true,
-  "split": true,
   "fixed": [
     "#composerCard",
-    ".wchip",
-    ".wk-head"
+    ".wchip"
   ],
   "files": {
     "calc.py": "def add(a, b):\n    return a - b\n\n\ndef mul(a, b):\n    return a * b\n",
@@ -18,7 +16,7 @@
   },
   "steps": [
     {
-      "js": "document.getElementById('panelFrame').contentWindow.document.getElementById('autoModeBtn').click()"
+      "js": "document.getElementById('autoModeBtn').click()"
     },
     {
       "sleep": 500
@@ -31,7 +29,8 @@
       "timeout": 180000
     },
     {
-      "click": ".wc-title"
+      "click": ".wc-title",
+      "allowShift": true
     },
     {
       "wait": "s.worker && s.worker.steps.length >= 1",
@@ -50,5 +49,6 @@
     {
       "shot": "split-done"
     }
-  ]
+  ],
+  "width": 900
 }
