@@ -36,7 +36,6 @@
     {"clickCard": "This chat"},
     {"wait": "!s.busy && s.messages.some((m) => m.text.includes('First command succeeded'))", "timeout": 15000},
     {"send": "second run"},
-    {"wait": "s.busy", "timeout": 5000},
     {"wait": "!s.busy && s.messages.some((m) => m.text.includes('Second command ran automatically'))", "timeout": 15000},
     {"assert": "s.cards.every((c) => c.buttons.length === 0)", "msg": "second run should not have left an open approval card"},
     {"shot": "remembered"}

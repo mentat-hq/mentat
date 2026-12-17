@@ -121,7 +121,7 @@ class Orchestrator:
             self.root,
             self.worker_model,
             ui=self.ui,
-            plan_only=self.plan_only,
+            plan=self.plan_only,
             profile=self.profile,
             enable_mcp=self.enable_mcp,
             attribution=self.attribution,
