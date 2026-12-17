@@ -1581,7 +1581,8 @@ def save_worker_log(log_dir: Path | None, worker, brief: str, summary: str, keep
         stamp = time.strftime("%Y%m%d-%H%M%S")
         data = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "model": getattr(worker, "model", ""),
                 "brief": brief, "summary": summary, "cancelled": bool(getattr(worker, "was_cancelled", False)),
-                "actions": list(getattr(worker, "actions", []) or []), "messages": msgs}
+                "actions": list(getattr(worker, "actions", []) or []),
+                "timeline": list(getattr(worker, "timeline", []) or []), "messages": msgs}
         log_dir.mkdir(parents=True, exist_ok=True)
         path = log_dir / f"{stamp}.json"
         n = 1
@@ -1643,6 +1644,8 @@ class Agent:
         self.owns_cancel = True          # False when an orchestrator shares its Stop event and clears it itself
         self.was_cancelled = False
         self.actions: list[dict] = []    # what the last run actually did (from tool results)
+        self.timeline: list[dict] = []   # #138: when each tool call ended (s since run start) and how long it ran
+        self._t0 = time.monotonic()
         self.steer: list[dict] = []      # messages typed while a run is going, delivered at the next step
         self.steer_lock = threading.Lock()
         self.steer_spill = None          # callable(item): where steer messages go when no run is going
@@ -2554,6 +2557,7 @@ class Agent:
         reads = ReadBudget()
         last_read_key = None
         self.actions = []
+        self.timeline, self._t0 = [], time.monotonic()
         self.work_plan = self.preset_plan
         plan_nudged = False
         check_tries = 0
@@ -2682,6 +2686,8 @@ class Agent:
                 if entry:
                     self.actions.append(entry)
                 first = (result or "").split("\n", 1)[0]
+                self.timeline.append({"at": round(time.monotonic() - self._t0, 1), "tool": name,
+                                      "status": entry["status"] if entry else ("failed" if first.lower().startswith("error") else "ok")})
                 self._tool_end(name, entry["status"] if entry else ("failed" if first.lower().startswith("error") else "ok"),
                                first)
                 if self.cancel.is_set():
@@ -2901,6 +2907,7 @@ class JsonUI(TerminalUI):
 
     def tool_start(self, name: str, detail: str) -> None:
         self.current_tool = {"name": name, "detail": detail[:300], "since": time.time()}
+        self.tool_calls = getattr(self, "tool_calls", 0) + 1  # this run's count, for the conductor's status line
         self.emit({"type": "tool_start", "name": name, "detail": detail[:4000]})
 
     def tool_end(self, name: str, status: str, detail: str = "") -> None:
