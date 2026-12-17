@@ -1078,3 +1078,52 @@ def test_typed_tool_errors_and_fresh_worker_retry(tmp_path):
     assert out == "Fixed and passing."
     assert len(calls) == 2
     assert "Previous worker left failing checks:" in calls[1]
+
+
+def test_async_orchestrator_answers_while_worker_runs(tmp_path):
+    """#62: Orchestrator replies immediately while a background worker is mid-run."""
+    import threading
+    from mentat.orchestrator import Orchestrator
+
+    gate = threading.Event()
+    started = threading.Event()
+    done_ev = threading.Event()
+    results = []
+
+    class SlowWorker:
+        def __init__(self):
+            self.actions = []
+            self.ws = type("W", (), {"undo": []})()
+            self.was_cancelled = False
+
+        def run(self, brief, images=None):
+            started.set()
+            gate.wait(timeout=5)
+            return "Worker finished refactoring."
+
+    def fake_chat(model, msgs, tools):
+        last = msgs[-1]["content"]
+        if "what is going on" in last:
+            return {"message": {"content": "The worker is currently refactoring the module."}}
+        return {"message": {"tool_calls": [{"function": {"name": "dispatch_worker", "arguments": {"notes": "refactor"}}}]}}
+
+    orch = Orchestrator(
+        tmp_path,
+        "m",
+        ui=agent.JsonUI(out=io.StringIO()),
+        chat_fn=fake_chat,
+        worker_factory=lambda *args, **kw: SlowWorker(),
+    )
+
+    reply1, running1 = orch.submit("refactor module", on_done=lambda s, c, a: (results.append(s), done_ev.set()))
+    assert reply1 is None and running1 is True
+    assert started.wait(timeout=2)
+
+    # While worker is blocked on `gate`, orchestrator answers immediately!
+    reply2, running2 = orch.submit("what is going on?")
+    assert reply2 == "The worker is currently refactoring the module."
+    assert running2 is True
+
+    gate.set()
+    assert done_ev.wait(timeout=2)
+    assert results == ["Worker finished refactoring."]
