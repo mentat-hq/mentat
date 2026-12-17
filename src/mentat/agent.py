@@ -288,6 +288,10 @@ PLAN_NUDGE = ("(Automatic note from mentat, not the person.) Your plan lists {fi
               "say so plainly at the start of your reply.")
 
 
+# gemma4 sometimes leaks its thinking-channel marker ("<channel|>") into the reply text.
+_CHANNEL_RX = re.compile(r"<\|?channel\|?>")
+
+
 class ReadBudget:
     """Stops the page-through-the-whole-file loop: a 12B model reads a 3,000-line file 300 lines at a time,
     the pages fill the context, compaction forgets them, and it starts again from line 1, forever.
@@ -1817,7 +1821,7 @@ class Agent:
         conn.close()
         if content or thinking:
             self.ui.say("\n")
-        reply = {"role": "assistant", "content": content}
+        reply = {"role": "assistant", "content": _CHANNEL_RX.sub("", content)}
         if thinking:
             reply["thinking"] = thinking
         if calls:
