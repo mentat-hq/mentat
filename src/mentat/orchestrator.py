@@ -282,20 +282,36 @@ class Orchestrator:
         # Default tool path: dispatch_worker (fresh disposable context)
         notes = str(args.get("notes") or "").strip()
         brief = self.build_worker_brief(user_text, notes, self.recent_history())
+        summary, plan = self._run_worker(brief, images=images, take_early=True)
+        if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
+            summary = self._run_steps(user_text, plan, summary)
+        self.messages.append({"role": "assistant", "content": summary})
+        return summary
+
+    def _run_worker(self, brief: str, images=None, take_early: bool = False, plan=None, step=None):
+        """One disposable worker run. Returns (summary, the plan it worked to)."""
         worker = self._spawn_worker()
+        if hasattr(worker, "stepwise"):
+            worker.stepwise = True
+            worker.preset_plan = plan
+            worker.step = step
         with self.lock:
             self.active_worker = worker
-            early, self.pending_steer = self.pending_steer, []
+            if take_early:
+                early, self.pending_steer = self.pending_steer, []
+            else:
+                early = []
         for it in early:
             worker.add_steer(it)
         self.worker_runs += 1
         if self.cancel.is_set():
             raise agent_mod.Cancelled()
-        summary = ""
+        summary, used_plan = "", None
         try:
             summary = worker.run(brief, images=images)
             self.was_cancelled = bool(getattr(worker, "was_cancelled", False))
-            self.actions = list(getattr(worker, "actions", []))
+            self.actions = self.actions + list(getattr(worker, "actions", []))
+            used_plan = getattr(worker, "work_plan", None)
         finally:
             with self.lock:
                 self.active_worker = None
@@ -303,6 +319,42 @@ class Orchestrator:
             if saved:
                 self.last_worker_log = saved
             del worker  # disposable context
+        return summary, used_plan
 
-        self.messages.append({"role": "assistant", "content": summary})
-        return summary
+    @staticmethod
+    def step_brief(original_request: str, plan, k: int, notes: list[str]) -> str:
+        done = "\n\n".join(f"Step {i}: {n.strip()[:1200]}" for i, n in enumerate(notes, 1))
+        return (f"Original request:\n{original_request}\n\nThe accepted plan (steps marked [x] are done):\n"
+                f"{plan.text(done=k - 1)}\n\nNotes from earlier steps:\n{done or '(none)'}\n\n"
+                f"Do ONLY step {k} now: {plan.steps[k - 1]}\nThe plan is already accepted, so don't submit a new "
+                f"one. Use outline and read only the lines you need. When step {k} is done, reply with no tool "
+                "call: 'Done:' what you changed and how you checked it, and 'Next:' anything the next step must know.")
+
+    def _run_steps(self, original_request: str, plan, first_summary: str) -> str:
+        """A big plan: one fresh worker per step, the plan and Done/Next notes carried over (#68)."""
+        notes = [first_summary]
+        emit = getattr(self.ui, "emit", None)
+        for k in range(2, len(plan.steps) + 1):
+            if agent_mod.unfinished_edits(self.actions):
+                break  # an edit failed and wasn't fixed: don't build on it
+            if callable(emit):
+                emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
+                      "done": k - 1, "big": True})
+            self.ui.info(f"(step {k} of {len(plan.steps)}: {plan.steps[k - 1]})")
+            summary, _ = self._run_worker(self.step_brief(original_request, plan, k, notes), plan=plan, step=k)
+            notes.append(summary)
+            if self.was_cancelled:
+                break
+        done = len(notes) if not self.was_cancelled else len(notes) - 1
+        left = [f"{i}. {s}" for i, s in enumerate(plan.steps, 1) if i > done]
+        failed = agent_mod.unfinished_edits(self.actions)
+        if callable(emit):
+            emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
+                  "done": done, "big": True})
+        if not left and not failed:
+            head = f"Finished all {len(plan.steps)} plan steps."
+        else:
+            head = "NOT finished. " + (f"Steps not done: {'; '.join(left)}. " if left else "") \
+                + (f"Failed edits: {', '.join(failed)}." if failed else "")
+        body = "\n\n".join(f"Step {i}: {n.strip()}" for i, n in enumerate(notes, 1))
+        return f"{head.strip()}\n\n{body}"

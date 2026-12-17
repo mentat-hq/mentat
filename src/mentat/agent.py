@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import outline as outline_mod
+from . import plan as plan_mod
 from . import access as access_mod, mcp, ollama, ssh as ssh_mod
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -134,6 +135,8 @@ line numbers into file content.
 Big files (over 500 lines): never page through them. Call outline(path) to see their functions with line
 numbers, read_file only the range you need, then edit with replace_lines (guarded by first_line) or
 replace_in_file. Only change functions that exist in the code map or outline; never guess a name.
+Before editing a big file or changing several files, call submit_plan(files, symbols, steps): the names
+you list are checked against the code, and big-file edits are refused until a plan is accepted.
 Act, don't narrate: when you decide to do something, make the tool call in that same reply. A reply
 without a tool call ends your turn, so never end with "I'll now...", "Let's start..." or "Next I will...".
 Environment: you run directly on the person's own computer ({host}, {os_name}), not in a sandbox.
@@ -212,6 +215,15 @@ WRITE_TOOLS = [
           "stderr). Use for tests, linters, builds, git status. Not for long-running servers.",
           command="the command", timeout_="int:seconds before it is stopped, default 120"),
 ]
+PLAN_TOOL = _tool(
+    "submit_plan",
+    "Before editing a file over 500 lines (or any multi-file change), submit a short plan. The existing "
+    "functions/methods you list are checked against the code, so wrong names are caught before any edit. "
+    "Edits to big files are refused until a plan is accepted.",
+    files="files you will change or create, comma-separated",
+    symbols_="existing functions/methods you will change, e.g. extension.js:_onWebviewMessage (not new ones)",
+    steps="short numbered steps, one change each, one per line",
+)
 ASK_TOOL = _tool("ask_user", "Ask the person a question and wait for the answer.", question="the question")
 SPECIALIST_TOOL = _tool(
     "ask_specialist",
@@ -267,6 +279,11 @@ UNFINISHED_NUDGE = ("(Automatic note from mentat, not the person.) Your edit to 
                     "made it succeed since, so the task is not done. Read the file again and retry the edit with "
                     "replace_in_file, copying the old text exactly, or with replace_lines. If you can't make it work, say plainly at the "
                     "start of your reply that the task is NOT finished and what is left.")
+
+
+PLAN_NUDGE = ("(Automatic note from mentat, not the person.) Your plan lists {files}, but you haven't changed "
+              "it. The plan:\n{plan}\nFinish the missing steps now. If a step isn't needed or you can't do it, "
+              "say so plainly at the start of your reply.")
 
 
 class ReadBudget:
@@ -1423,6 +1440,10 @@ class Agent:
         self.steer_lock = threading.Lock()
         self.steer_spill = None          # callable(item): where steer messages go when no run is going
         self.incognito = incognito
+        self.work_plan: plan_mod.Plan | None = None   # accepted plan for the current run (#68)
+        self.preset_plan: plan_mod.Plan | None = None # set by the orchestrator for step workers
+        self.step: int | None = None                  # step number this worker does, in step-by-step mode
+        self.stepwise = False                         # orchestrator workers: big plans run one step per worker
         self.reset(clear_saved=False)
 
     def _history_dir(self) -> Path | None:
@@ -1677,7 +1698,7 @@ class Agent:
             if note:
                 self.ui.info(note)
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
-        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS) + ssh_tools + extra + [SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL]
+        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL]
 
     def trim(self) -> None:
         """Keep the conversation inside the context window: blank out the oldest tool results first."""
@@ -1836,6 +1857,13 @@ class Agent:
                 return (f"error: {name} is missing {', '.join(missing)}. Your content ({n} lines) was kept, so don't "
                         f"write it again: call {name} with path set and content left out, and the kept content is used.")
             return f"error: {name} is missing required argument(s): {', '.join(missing)}."
+        if name == "submit_plan":
+            return self.submit_plan(args)
+        if name in plan_mod.EDIT_TOOLS and self.work_plan is None and not self.plan:
+            target = self.ws.raw_path(str(args.get("path") or ""))
+            if plan_mod.needs_plan(target):
+                return (f"NOT WRITTEN: {args.get('path')} is a big file. First call outline(path) to see its real "
+                        "functions, then submit_plan(files, symbols, steps). Edits are allowed once the plan is accepted.")
         if name == "ask_specialist":
             return self.consult_specialist(str(args.get("profile", "")), str(args.get("prompt", "")))
         if name == "open_preview":
@@ -1877,6 +1905,37 @@ class Agent:
             return f"error: wrong arguments for {name}: {e}"
         except (OSError, ValueError, PermissionError, re.error, UnicodeDecodeError) as e:
             return f"error: {e}"
+
+    def _resolve_inside(self, rel: str) -> Path:
+        p = self.ws.raw_path(rel)
+        if not (p == self.ws.root or self.ws.root in p.parents):
+            raise PermissionError(f"{rel} is outside the project folder")
+        return p
+
+    def submit_plan(self, args: dict) -> str:
+        if self.preset_plan is not None:
+            return (f"The plan is already accepted; don't submit a new one. Do step {self.step}: "
+                    f"{self.preset_plan.steps[(self.step or 1) - 1]}")
+        plan = plan_mod.parse(args.get("files"), args.get("symbols"), args.get("steps"))
+        ok, msg = plan_mod.check(plan, self._resolve_inside)
+        if not ok:
+            return msg
+        shown = plan.text()
+        if isinstance(self.ui, JsonUI):
+            self.ui.emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
+                          "done": 0, "big": plan.big})
+        self.ui.info("Plan:\n" + shown)
+        if not getattr(self.ui, "auto_edit", False):
+            answer = self.ui.ask(f"Plan:\n{shown}\n\nGo ahead? (yes, or say what to change)").strip()
+            if answer and not re.match(r"^(y|yes|ok|okay|go|sure|fine|lgtm|approve|do it)\b", answer, re.I):
+                return f"NOT ACCEPTED: the person wants changes to the plan: {answer}\nRevise it and call submit_plan again."
+        self.work_plan = plan
+        if plan.big and self.stepwise and len(plan.steps) > 1:
+            self.step = 1
+            return ("plan accepted. It is big, so it runs one step at a time with a fresh memory for each step. "
+                    f"Do ONLY step 1 now: {plan.steps[0]}\nWhen step 1 is done, reply with no tool call: 'Done:' what "
+                    "you changed and how you checked it, and 'Next:' anything the next step must know.")
+        return "plan accepted. Do the steps in order; before you finish, check every step is done."
 
     def compact(self, quiet: bool = False) -> str:
         """Summarize the conversation into a fresh context window to avoid 32k drift.
@@ -2051,6 +2110,8 @@ class Agent:
         reads = ReadBudget()
         last_read_key = None
         self.actions = []
+        self.work_plan = self.preset_plan
+        plan_nudged = False
         for _ in range(MAX_TURNS):
             if self.cancel.is_set():
                 raise Cancelled()
@@ -2084,6 +2145,17 @@ class Agent:
                     self.ui.info(f"(continuing: the edit to {', '.join(failed)} failed and wasn't redone)")
                     self.messages.append({"role": "user", "content": UNFINISHED_NUDGE.format(paths=", ".join(failed))})
                     continue
+                left = plan_mod.untouched(self.work_plan, self.actions) if (self.work_plan and self.step is None
+                                                                            and not self.plan) else []
+                if left and not plan_nudged:
+                    plan_nudged = True
+                    self.ui.info(f"(continuing: the plan lists {', '.join(left)} but it wasn't changed)")
+                    self.messages.append({"role": "user", "content": PLAN_NUDGE.format(
+                        files=", ".join(left), plan=self.work_plan.text())})
+                    continue
+                if left:
+                    reply["content"] = (f"Plan check: not changed yet: {', '.join(left)}. "
+                                        + str(reply.get("content") or ""))
                 self.save_session()
                 return reply["content"]
             for c in reply["tool_calls"]:
