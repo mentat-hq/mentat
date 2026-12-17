@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat",
   "description": "Private AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.176",
+  "version": "0.1.177",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
@@ -142,6 +142,11 @@
           "type": "boolean",
           "default": true,
           "description": "After edits, run the project's checks (syntax, tests, lint) and let mentat fix failures, up to 3 tries, before it says done."
+        },
+        "mentat.reviewer": {
+          "type": "string",
+          "default": "auto",
+          "markdownDescription": "Once per task, a model from another family reviews the diff before mentat says done (gemma work is reviewed by qwen and the other way round). `auto` picks an installed one, `off` turns it off, or name a model, e.g. `qwen3.5:9b`."
         },
         "mentat.orchestrator": {
           "type": "boolean",

@@ -188,6 +188,8 @@ class MentatViewProvider {
     if (useOrchestrator) args.push("--orchestrator");
     if (!cfg.get("attribution", true)) args.push("--no-attribution");
     if (!cfg.get("autoChecks", true)) args.push("--no-checks");
+    const reviewer = String(cfg.get("reviewer", "auto") || "auto").trim();
+    if (reviewer !== "auto") args.push("--reviewer", reviewer);
     if (extraAllow.length > 0) {
       // Added to the defaults (--allow would replace them, and then git status, ls... all ask again)
       args.push("--allow-add", extraAllow.join(","));
