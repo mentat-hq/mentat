@@ -2641,7 +2641,9 @@ class MentatViewProvider {
       curAction = TOOL_LABELS[toolName] || toolName.replace(/^mcp__/, "MCP ");
       renderLive();
     } else if (ev.type === "tool_output") {
-      toolOut.push(String(ev.text || "")); if (toolOut.length > 50) toolOut.shift();
+      const clean = String(ev.text || "").replace(/\\x1b\\[[0-9;?]*[A-Za-z]/g, "").replace(/\\r/g, "");
+      if (clean) toolOut.push(clean);
+      if (toolOut.length > 50) toolOut.shift();
     } else if (ev.type === "steered") {
       (ev.ids || []).forEach((id) => {
         const i = queuedTasks.findIndex((t) => t.id === id);
