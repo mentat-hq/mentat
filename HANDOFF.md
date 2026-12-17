@@ -3,6 +3,7 @@
 Shared notes for every agent on this repo: Claude, Antigravity (agy) and mentat itself (gemma4:12b).
 Keep this file short (under 10 KB) so a small model can read it in one go. Never paste read_file
 line numbers into it. Edit it with small replace_in_file changes, not a full rewrite.
+Architecture diagram (panel, agent, tools, approvals, MCP, Ollama, tests, planned parts): ARCHITECTURE.md.
 
 ## Rules (read first)
 1. Before any change: `git status` and `git log --oneline -5`. If files you didn't change are modified,
