@@ -96,9 +96,10 @@ def parse(text: str) -> tuple[bool, list[str]]:
 
 
 def ask(api: str, model: str, request: str, plan_text: str, diff: str, timeout: int = 300) -> str:
+    from . import ollama as ollama_mod
     body = json.dumps({
         "model": model, "stream": False, "keep_alive": 0,
-        "options": {"num_ctx": REVIEW_CTX, "temperature": 0},
+        "options": ollama_mod.chat_options(REVIEW_CTX, temperature=0),
         "messages": [{"role": "user", "content": PROMPT.format(
             request=request[:3000], plan=f"\nPLAN:\n{plan_text}\n" if plan_text else "", diff=diff)}],
     }).encode()

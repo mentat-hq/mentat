@@ -1307,14 +1307,18 @@ def project_context(root: Path) -> str:
     smap = repo_map(root)
     if smap:
         parts.append(smap)
-    if (root / ".git").exists():
-        try:
-            st = subprocess.run(["git", "status", "--short"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
-            if st:
-                parts.append("\nGit status:\n" + st[:1000])
-        except (OSError, subprocess.TimeoutExpired):
-            pass
     return "\n".join(parts)
+
+
+def git_status_note(root: Path) -> str:
+    """Volatile git status kept out of the system prompt (#83) so the cached prefix stays byte-identical."""
+    if not (root / ".git").exists():
+        return ""
+    try:
+        st = subprocess.run(["git", "status", "--short"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
+        return ("\n\n(Current git status:\n" + st[:1000] + ")") if st else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
 
 
 def stats_path() -> Path:
@@ -1764,11 +1768,15 @@ class Agent:
         return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL]
 
     def trim(self) -> None:
-        """Keep the conversation inside the context window: blank out the oldest tool results first."""
-        budget = int(self.context * 0.75) * 3  # ~3 characters per token, conservatively
+        """Chunked masking of old tool output (#85): only mask when over 75% budget, and drop to 55%
+        in one chunk so the KV-cached prefix isn't invalidated on every single turn."""
+        high = int(self.context * 0.75) * 3  # ~3 characters per token, conservatively
         size = sum(len(json.dumps(m)) for m in self.messages)
+        if size <= high:
+            return
+        target = int(self.context * 0.55) * 3
         for m in self.messages[1:-6]:
-            if size <= budget:
+            if size <= target:
                 break
             if m.get("role") == "tool" and len(m["content"]) > 200:
                 first_line = m["content"].splitlines()[0][:80]
@@ -1781,7 +1789,7 @@ class Agent:
         While self.quiet is set the text isn't shown (compaction summaries are bookkeeping, not an answer)."""
         quiet = self.quiet
         body = json.dumps({"model": self.model, "messages": self.messages, "tools": self.tools(),
-                           "stream": True, "options": {"num_ctx": self.context}}).encode()
+                           "stream": True, "options": ollama.chat_options(self.context)}).encode()
         url = urllib.parse.urlparse(local_only(ollama.API + "/api/chat"))
         conn = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=900)
         lines: queue.Queue = queue.Queue()
@@ -1894,7 +1902,7 @@ class Agent:
                 {"role": "user", "content": prompt},
             ],
             "stream": False,
-            "options": {"num_ctx": self.context},
+            "options": ollama.chat_options(self.context),
         }).encode()
         req = urllib.request.Request(local_only(ollama.API + "/api/chat"), data=body,
                                      headers={"Content-Type": "application/json"})

@@ -1015,3 +1015,29 @@ def test_json_repl_incognito_and_delete(tmp_path):
     assert events[0]["incognito"] is False
     sess = [e for e in events if e["type"] == "sessions"]
     assert [s["title"] for s in sess[-1]["sessions"]] == ["keep me"]
+
+
+def test_kv_cache_prefix_options_and_chunked_trim(tmp_path):
+    """#83 stable system prefix, #84 unified Ollama options, #85 chunked tool-output masking."""
+    from mentat import ollama as ollama_mod
+
+    # #83: project_context omits volatile git status so system prompt stays byte-identical
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "dirty.txt").write_text("hi")
+    ctx = agent.project_context(tmp_path)
+    assert "Git status:" not in ctx
+    assert "dirty.txt" in agent.git_status_note(tmp_path)
+
+    # #84: unified Ollama options
+    assert ollama_mod.chat_options() == {"num_ctx": ollama_mod.DEFAULT_NUM_CTX}
+    assert ollama_mod.chat_options(16384, temperature=0) == {"num_ctx": 16384, "temperature": 0}
+
+    # #85: chunked trim drops from >75% to <=55% in one pass instead of trimming 1 item per turn
+    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), context=1000, enable_mcp=False)
+    for i in range(10):
+        a.messages.append({"role": "tool", "content": f"line{i}\n" + ("x" * 300)})
+    for i in range(6):
+        a.messages.append({"role": "user", "content": f"recent {i}"})
+    a.trim()
+    masked = sum(1 for m in a.messages if "(old output removed to save space)" in str(m.get("content", "")))
+    assert masked >= 3  # trimmed a full chunk, not just 1 message
