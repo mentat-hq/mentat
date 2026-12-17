@@ -431,7 +431,8 @@ class MentatViewProvider {
     const pick = await vscode.window.showQuickPick([
       { label: "$(history) History", description: "past chats", action: "history" },
       { label: "$(eye-closed) New ghost chat", description: "nothing saved", action: "incognito" },
-      { label: "$(eye) Show starters", description: "unhide all", action: "show_starters" },
+      ...(this._context.globalState.get("mentat.hiddenStarters", []).length
+        ? [{ label: "$(eye) Show starters", description: "unhide all", action: "show_starters" }] : []),
       { label: "$(sparkle) Model", description: model, action: "switch" },
       { label: "$(discard) Rollback", description: "last turn", action: "rollback" },
       { label: "$(pulse) Stats for Nerds", description: "speed, VRAM", action: "stats" },
