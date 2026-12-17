@@ -35,6 +35,7 @@
     }
     const activeDot = Math.floor(activeIdx / per);
     if (document.body.classList.contains("rail-worm")) shapeWorm(turnDots.children);
+    else if (document.body.classList.contains("rail-dots")) shapeDots(turnDots.children);
     Array.from(turnDots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
   }
   let railRaf = 0;
@@ -1291,7 +1292,7 @@
       document.body.classList.toggle("rail-worm", worm);
       document.body.classList.toggle("rail-dots", dots);
       document.body.classList.toggle("rail-head", worm);
-      for (const d of turnDots.children) { d.style.removeProperty("--w"); d.style.removeProperty("--o"); d.style.removeProperty("--dx"); }
+      for (const d of turnDots.children) { d.style.removeProperty("--w"); d.style.removeProperty("--o"); d.style.removeProperty("--dx"); d.style.removeProperty("--dw"); d.style.removeProperty("--dh"); }
       syncTurnRail();
     } else if (ev.type === "open_allow") {
       openAllow();

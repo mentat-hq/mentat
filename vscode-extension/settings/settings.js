@@ -226,8 +226,10 @@
     }
     const rail = h("div", "turn-rail on");
     const dots = h("div", "turn-dots");
-    for (let i = 0; i < 7; i++) dots.appendChild(h("button", "turn-dot" + (i === 4 ? " active" : "")));
+    const nDots = isDots ? 12 : 7;  // enough dots for the dots style to show its faded dashes
+    for (let i = 0; i < nDots; i++) dots.appendChild(h("button", "turn-dot" + (i === nDots - 3 ? " active" : "")));
     if (worm) shapeWorm(dots.children);
+    else if (isDots) shapeDots(dots.children);
     const jump = h("button", "jump-latest on");
     jump.innerHTML = CHEVRON;
     rail.append(dots, jump);
