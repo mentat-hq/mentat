@@ -75,3 +75,20 @@ def test_agent_exposes_and_calls_ssh_tools(tmp_path):
         assert not approved  # remote_read is read-only
         assert a.call("remote_exec", {"host": "loki", "command": "uptime"}) == "ok"
         assert approved and "ssh loki: uptime" in approved[0]
+
+
+def test_remember_ssh_users_and_format(tmp_path):
+    from mentat import ssh
+    store = tmp_path / "ssh_users.json"
+    assert ssh.extract_ssh_user_host("ssh -o BatchMode=yes reshdesu@192.168.50.243 uptime") == (
+        "reshdesu",
+        "192.168.50.243",
+    )
+    ssh.remember_ssh_user("192.168.50.243", "reshdesu", path=store)
+    assert ssh.load_ssh_users(store) == {"192.168.50.243": ["reshdesu"]}
+    assert "192.168.50.243=reshdesu" in ssh.format_ssh_users(store)
+
+    # Adding a second username promotes it to default while keeping the previous one
+    ssh.remember_ssh_user("192.168.50.243", "admin", path=store)
+    assert ssh.load_ssh_users(store) == {"192.168.50.243": ["admin", "reshdesu"]}
+    assert "192.168.50.243=admin (default) | reshdesu" in ssh.format_ssh_users(store)
