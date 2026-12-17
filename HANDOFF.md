@@ -1,4 +1,4 @@
-# mentat handoff (updated 2026-12-17, extension 0.1.138)
+# mentat handoff (updated 2026-12-17, extension 0.1.163)
 
 Shared notes for every agent on this repo: Claude, Antigravity (agy) and mentat itself (gemma4:12b).
 Keep this file short (under 10 KB) so a small model can read it in one go. Never paste read_file
@@ -36,13 +36,40 @@ Architecture diagram (panel, agent, tools, approvals, MCP, Ollama, tests, planne
    A push to main is rejected; if that happens, move your commits to a branch and open a PR.
 
 ## Current state
-- origin/main is at ec87c2e (0.1.133, agy's work is pushed). Local commits after it are NOT pushed
-  (mentat's WIP dd56929, Claude's 0.1.134-0.1.139 work). Ask before pushing.
-- Installed locally: extension 0.1.139 (desktop VS Code + ~/.vscode-server), CLI via
-  `uv tool install --force --offline --link-mode=copy ~/development/mentat`.
-- Tests: `uv run --group dev pytest -q` = 191 passed, 1 skipped.
-- Untracked scratch files in the repo root from a mentat session (test_persistence*.py,
-  debug_auto_allowed.py, verify_always_allow.py, test_project*/): not ours, left alone. Ask before deleting.
+- `origin/main` is at `18f39a4` (**0.1.163**), clean, all PRs (#14-#49) squash-merged and CI green.
+- Installed locally: extension **0.1.163** (desktop VS Code + `~/.vscode-server`), CLI via
+  `uv tool install --force .`.
+- Tests: `uv run --group dev pytest -q` = **209 passed, 1 skipped** (includes `test_vsix_in_sync` so CI
+  fails if `src/mentat/ext/mentat-agent.vsix` is stale); `uicheck` = **12/12 passing** in CI.
+- Ollama on `odin`: `OLLAMA_FLASH_ATTENTION=1` + `OLLAMA_KV_CACHE_TYPE=q8_0` enabled in
+  `/etc/systemd/system/ollama.service.d/mentat-tuning.conf`.
+- Untracked scratch files in the repo root from a mentat session (`test_persistence*.py`,
+  `debug_auto_allowed.py`, `verify_always_allow.py`, `test_project*/`): not ours, left alone. Ask before deleting.
+
+## Done 2026-12-17 (agy, 0.1.143 -> 0.1.163, PRs #14-#49)
+- **Orchestrator-Worker (`src/mentat/orchestrator.py`)**: single-model `gemma4:12b` x 2 contexts
+  (beat 5-way benchmark incl. `qwen3.5:9b`/`4b` and `gemma4:26b` which spilled 23% to RAM). Persistent
+  lightweight orchestrator with `dispatch_worker` + `steer_worker`, flat depth=1 disposable `Agent`
+  workers, verbatim request passthrough, `load_history()` + `agent.save_session()` sync across reloads,
+  enabled by default (`mentat.orchestrator`). Back-to-back duplicate `read_file` nudge in `agent.py`.
+- **SSH Phase 1 + user memory (`src/mentat/ssh.py`, `tests/test_ssh.py`)**: `parse_ssh_config`,
+  `SSHManager` (persistent `ControlMaster`, `BatchMode=yes`, self-host refusal via `local_identity()`),
+  `remote_read`/`remote_write`/`remote_exec` wired into `Agent` when `~/.ssh/config` defines hosts.
+  System prompt tries `~/.ssh/config` or current host user before asking for a username; successful
+  `ssh user@host` auto-saves `{host: [default, ...]}` in `~/.config/mentat/ssh_users.json`.
+- **Session image persistence (`agent.py`, `orchestrator.py`, `extension.js`)**: pasted images stored
+  content-addressed under `sessions/images/<sha256[:16]>.img` with a 50 MB oldest-first cap; reloaded
+  chats restore both the webview thumbnail (`addUserMsg`) and the model's image context.
+- **UX / UI polish (`vscode-extension/extension.js`)**:
+  - Removed floating `.live-peek` popup so nothing covers chat or QUESTION/approval cards; clicking the
+    1-line bottom status bar opens the separate VS Code `mentat` Output panel (live thinking + tool output).
+  - Concise 1-word approval buttons (`Once · Session · Always · Decline` / `Once · Always · Decline`),
+    inline trash icons in Approved commands, auto-dedupe of narrower command rules in `access.py`.
+  - Stats for Nerds moved to dismissible `#usagePop` popover (right-aligned `✕`, Cloud API $ saved,
+    excludes `fake:*` uicheck models).
+  - ANSI escape codes stripped from `tool_output`, `▶ Run` button on shell code blocks, sticky
+    `Worked for … ›` drawer, `rail-head` jump circle hidden at bottom and shown only when scrolled up.
+  - Lowercase naming (`mentat`, `orchestrator`, `worker`) and Mermaid diagram documented in `ARCHITECTURE.md` / `AGENTS.md`.
 
 ## Done 2026-12-17 (Claude)
 - Built-in best-practice rules (0.1.141): DEFAULT_RULES (17 rules: git, warnings, tests, scope) go into
@@ -119,19 +146,9 @@ pasted read_file line numbers into HANDOFF.md.
    stuck spinners); session replay DONE (`python3 scripts/uicheck/replay.py SESSION.json -o recipe.json`
    turns any saved session into a deterministic uicheck recipe). Remaining: assert-first habit + narrow
    vision checks for gemma4.
-2. Benchmark Mentat/Fedaykin (orchestrator-worker) — DONE (bench/bench_orchestrator.py,
-   bench/results-orchestrator.json):
-   - (A) qwen3.5:4b front + gemma4:12b worker: routing 5/6 (missed steer_2, avg 3.48s incl. 10.69s cold load),
-     concurrent front=1.12s, worker=10.46s (evicted gemma4:12b from VRAM and had to reload!).
-   - (B) gemma4:12b for both roles (one model, two contexts): routing 6/6 (avg 1.50s), concurrent
-     front=5.59s, worker=4.70s, total=5.99s (zero VRAM swap, nearly 2x faster end-to-end).
-   Winner: (B) single-model gemma4:12b (two contexts). Next: wire the single-model orchestrator-worker
-   using the existing progress / steer / cancel / actions protocol.
-3. SSH module, approved by the person. Phase 1: hosts registry from ~/.ssh/config with per-host role
-   and rules (read-only, ask before writes); persistent sessions (ControlMaster) keeping cwd/env;
-   tools remote_read, remote_write (diff approval), remote_exec instead of ssh + heredoc.
-   Phase 2: password/sudo/host-key prompts as panel cards (model never sees secrets), tmux long jobs,
-   Hosts panel. Reuse local_identity() so it never connects to itself. Offline only.
+2. Benchmark & Orchestrator-Worker — DONE (bench/bench_orchestrator.py, src/mentat/orchestrator.py).
+3. SSH module — Phase 1 DONE (src/mentat/ssh.py + remembered SSH users in ~/.config/mentat/ssh_users.json).
+   Phase 2 (optional): password/sudo/host-key prompts as panel cards, tmux long jobs, Hosts panel.
 4. Model catalog, approved by the person ("we can try"). models.json in the repo: picks per VRAM tier
    (8/12/16/24 GB) and role (Mentat front, Fedaykin worker), with model, size, leaderboard and local
    bench scores. When a better pick exists for this machine's tier, show a one-time panel notice:
