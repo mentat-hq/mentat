@@ -1191,23 +1191,32 @@ class MentatViewProvider {
   }
   .usage-pop.open { display: block; }
   .worker-pop {
-    position: absolute; left: 10px; right: 10px; bottom: calc(100% + 26px); z-index: 30;
-    padding: 10px 12px; border-radius: 10px;
-    background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+    position: absolute; left: 10px; right: 10px; bottom: calc(100% + 4px); z-index: 30;
+    padding: 8px 12px 6px; border-radius: 10px;
+    background: color-mix(in srgb, var(--vscode-editorWidget-background, var(--vscode-editor-background)) 94%, var(--vscode-foreground) 6%);
     color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
-    border: 1px solid color-mix(in srgb, var(--m-sand) 30%, var(--vscode-panel-border));
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
-    display: none; flex-direction: column; gap: 6px; font-size: 11.5px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    display: none; flex-direction: column; gap: 4px; font-size: 12px;
   }
+  body.vscode-light .worker-pop { border-color: rgba(0, 0, 0, 0.12); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14); }
   .worker-pop.open { display: flex; }
-  .wp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 11px; opacity: 0.85; }
+  .wp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 11px; opacity: 0.85; padding-bottom: 2px; }
+  .wp-title { display: inline-flex; align-items: center; gap: 6px; }
+  .wp-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--m-teal); flex-shrink: 0; animation: pulse 1.6s ease-in-out infinite; }
   .wp-close { background: none; border: none; color: inherit; cursor: pointer; opacity: 0.65; padding: 0 4px; font-size: 13px; line-height: 1; }
   .wp-close:hover { opacity: 1; }
-  .wp-body { height: 220px; overflow-y: auto; overflow-x: hidden; font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
-  .wp-body .msg.assistant { max-width: 100%; padding: 0; margin: 0; background: none; border: none; }
-  .wp-cmd { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--m-teal); font-weight: 500; margin-bottom: 6px; white-space: pre-wrap; }
-  .wp-out { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; opacity: 0.9; white-space: pre-wrap; }
-  .wp-think { font-style: normal; opacity: 0.92; }
+  .wp-body {
+    min-height: 44px; max-height: 180px; overflow-y: auto; overflow-x: hidden; padding: 6px 0;
+    font-size: 12px; line-height: 1.5; overflow-wrap: anywhere;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+  }
+  .wp-body .msg.assistant { max-width: 100%; padding: 0; margin: 0; background: none; border: none; font-size: 12px; line-height: 1.5; }
+  .wp-cmd { font-family: var(--vscode-editor-font-family, monospace); font-size: 11.5px; color: var(--m-teal); font-weight: 500; margin-bottom: 4px; white-space: pre-wrap; }
+  .wp-out { font-family: var(--vscode-editor-font-family, monospace); font-size: 11.5px; opacity: 0.85; white-space: pre-wrap; }
+  .wp-think { font-style: normal; opacity: 0.78; }
+  .wp-think code { opacity: 1; }
   .up-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .up-head strong { font-size: 12.5px; color: var(--m-spice); letter-spacing: 0.02em; }
   .up-head .up-model { opacity: 0.6; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: auto; min-width: 0; }
@@ -1680,7 +1689,7 @@ class MentatViewProvider {
     const wasAtBottom = !prevBody || (prevBody.scrollHeight - prevBody.scrollTop - prevBody.clientHeight) < 28;
     const prevTop = prevBody ? prevBody.scrollTop : 0;
     workerPop.dataset.key = key;
-    workerPop.innerHTML = '<div class="wp-head"><span>fedaykin · ' + esc(title) + '</span><button class="wp-close" title="Close" aria-label="Close">✕</button></div>'
+    workerPop.innerHTML = '<div class="wp-head"><span class="wp-title"><span class="wp-dot"></span>fedaykin · ' + esc(title) + '</span><button class="wp-close" title="Close" aria-label="Close">✕</button></div>'
       + '<div class="wp-body">' + body + "</div>";
     workerPop.querySelector(".wp-close").onclick = (ev) => { ev.stopPropagation(); workerPop.classList.remove("open"); };
     const nextBody = workerPop.querySelector(".wp-body");
