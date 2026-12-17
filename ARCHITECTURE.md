@@ -80,3 +80,12 @@ flowchart LR
 
 Data flow for one turn: person types → webview → host → agent (stdin) → Ollama → tool call → approval check
 → tool runs → result back to the model → progress/messages to host (stdout) → webview.
+
+## Decisions
+
+- **100% local, zero runtime dependencies:** pure Python stdlib + zero-dependency VS Code extension. Talks only to local Ollama (`127.0.0.1`).
+- **Single-model `orchestrator` + disposable `worker` (depth=1 flat):** same loaded model (`gemma4:12b` on 12–16 GB GPUs) serves both roles via two contexts — avoids VRAM swapping and beats mixed `4b`/`12b` pairings on routing (`6/6`) and total latency. Workers cannot spawn sub-workers.
+- **Verbatim user request passthrough:** when `orchestrator` dispatches a `worker`, Python always includes the user's original message verbatim alongside orchestrator notes so edge-case requirements are never lost to paraphrasing.
+- **Compact repo map:** `repo_map()` in `src/mentat/agent.py` injects file paths and top symbols into `project_context()` up front (~500 tokens) to save exploratory turns.
+- **Append-only `.jsonl` local stats:** lightweight local event log (zero locks, zero dependencies) for Stats for Nerds and productivity tracking.
+- **Lowercase naming:** stylize `mentat`, `orchestrator`, and `worker` in lowercase across UI, docs, and code.
