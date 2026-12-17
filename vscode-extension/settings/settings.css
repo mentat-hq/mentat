@@ -1,0 +1,173 @@
+/* mentat Settings panel. Dune palette (spice / sand / ember / teal), darker variants on light themes,
+   same values as the chat panel. Every control has a fixed size so saving never moves the layout. */
+* { box-sizing: border-box; }
+body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #c8642a; --m-teal: #4ec9b0; }
+body.vscode-light { --m-spice: #b4561c; --m-sand: #8c6a2e; --m-ember: #9a4316; --m-teal: #0f7b6c; }
+body {
+  margin: 0; padding: 0;
+  font-family: var(--vscode-font-family); font-size: 13px;
+  color: var(--vscode-foreground); background: var(--vscode-editor-background);
+}
+button { font-family: inherit; font-size: inherit; color: inherit; cursor: pointer; }
+code { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.92em; }
+
+.wrap { max-width: 760px; margin: 0 auto; padding: 28px 28px 40px; }
+
+.top { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+.glyph { width: 30px; height: 30px; color: var(--m-spice); flex-shrink: 0; }
+.titles { flex: 1; min-width: 0; }
+h1 {
+  margin: 0; font-size: 20px; font-weight: 300; letter-spacing: 0.14em; color: var(--m-spice);
+}
+.sub { margin: 3px 0 0; font-size: 12px; opacity: 0.65; }
+.status {
+  flex-shrink: 0; width: 120px; text-align: right; font-size: 11.5px; color: var(--m-teal);
+  opacity: 0; transition: opacity 0.2s; white-space: nowrap;
+}
+.status.on { opacity: 1; }
+
+.section { margin-bottom: 18px; }
+.section h2 {
+  margin: 0 0 8px 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--m-sand);
+}
+.card {
+  border-radius: 10px; overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--m-sand) 26%, var(--vscode-panel-border, transparent));
+  background: color-mix(in srgb, var(--m-sand) 4%, var(--vscode-editor-background));
+}
+.row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; row-gap: 10px;
+  align-items: center; padding: 12px 16px;
+  border-top: 1px solid color-mix(in srgb, var(--m-sand) 14%, transparent);
+  transition: background 0.4s;
+}
+.row:first-child { border-top: 0; }
+.row.wide { grid-template-columns: minmax(0, 1fr); }
+.row.flash { background: color-mix(in srgb, var(--m-spice) 12%, transparent); }
+.label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-weight: 600; min-height: 20px; }
+.desc { margin: 3px 0 0; font-size: 12px; opacity: 0.72; line-height: 1.45; }
+.meta { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; font-weight: 400; }
+.badge {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 500;
+  color: var(--m-sand); border: 1px solid color-mix(in srgb, var(--m-sand) 45%, transparent);
+}
+.badge.ws { color: var(--m-spice); border-color: color-mix(in srgb, var(--m-spice) 55%, transparent); }
+.mini {
+  height: 18px; padding: 0 6px; border-radius: 4px; border: 0; background: transparent;
+  font-size: 10.5px; color: var(--m-sand); opacity: 0.85;
+}
+.mini:hover { opacity: 1; color: var(--m-spice); background: color-mix(in srgb, var(--m-spice) 10%, transparent); }
+
+/* toggle */
+.toggle {
+  position: relative; width: 38px; height: 20px; border-radius: 999px; padding: 0; flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--vscode-foreground) 30%, transparent);
+  background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+  transition: background 0.15s, border-color 0.15s;
+}
+.toggle::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--vscode-foreground); opacity: 0.75; transition: transform 0.15s, background 0.15s;
+}
+.toggle[aria-checked="true"] { background: var(--m-spice); border-color: var(--m-spice); }
+.toggle[aria-checked="true"]::after { transform: translateX(18px); background: var(--vscode-editor-background); opacity: 1; }
+.toggle:focus-visible, .seg button:focus-visible, .text:focus, .chips-add input:focus, .chips-add button:focus-visible {
+  outline: 1px solid var(--m-spice); outline-offset: 1px;
+}
+
+/* text */
+.text {
+  width: 260px; height: 28px; padding: 0 9px; border-radius: 6px;
+  color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, color-mix(in srgb, var(--vscode-foreground) 22%, transparent));
+  font-family: inherit; font-size: 12.5px;
+}
+.text.mono { font-family: var(--vscode-editor-font-family, monospace); }
+
+/* segmented */
+.seg { display: inline-flex; padding: 2px; border-radius: 8px; gap: 2px;
+  border: 1px solid color-mix(in srgb, var(--m-sand) 35%, transparent); }
+.seg button {
+  height: 26px; min-width: 86px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; opacity: 0.8;
+}
+.seg button:hover { opacity: 1; background: color-mix(in srgb, var(--m-sand) 12%, transparent); }
+.seg button[aria-pressed="true"] {
+  opacity: 1; font-weight: 600; color: var(--m-spice);
+  background: color-mix(in srgb, var(--m-spice) 16%, transparent);
+}
+.seg-about { font-size: 12px; opacity: 0.72; min-height: 18px; line-height: 1.45; margin-top: 2px; }
+
+/* chips */
+.chips-add { display: flex; gap: 8px; margin-top: 10px; }
+.chips-add input {
+  flex: 1; min-width: 0; height: 28px; padding: 0 9px; border-radius: 6px;
+  font-family: var(--vscode-editor-font-family, monospace); font-size: 12px;
+  color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, color-mix(in srgb, var(--vscode-foreground) 22%, transparent));
+}
+.chips-add button {
+  height: 28px; padding: 0 16px; border-radius: 6px; font-weight: 600; color: var(--m-spice);
+  border: 1px solid color-mix(in srgb, var(--m-spice) 55%, transparent);
+  background: color-mix(in srgb, var(--m-spice) 12%, transparent);
+}
+.chips-add button:hover { background: color-mix(in srgb, var(--m-spice) 22%, transparent); }
+.chips {
+  display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px;
+  height: 112px; overflow-y: auto; padding: 8px; margin-top: 8px; border-radius: 8px;
+  background: color-mix(in srgb, var(--m-sand) 6%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--m-sand) 30%, transparent);
+  scrollbar-width: thin;
+}
+.chips .empty { margin: auto; opacity: 0.55; font-style: italic; font-size: 12px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 24px;
+  padding: 0 3px 0 10px; border-radius: 999px;
+  font-family: var(--vscode-editor-font-family, monospace); font-size: 11.5px;
+  background: color-mix(in srgb, var(--m-spice) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--m-spice) 42%, transparent);
+  transition: box-shadow 0.2s;
+}
+.chip.flash { box-shadow: 0 0 0 2px var(--m-spice); }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip button {
+  width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: transparent; opacity: 0.6;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.chip button svg { width: 10px; height: 10px; }
+.chip button:hover { opacity: 1; color: var(--m-ember); background: color-mix(in srgb, var(--m-ember) 18%, transparent); }
+
+.reload-note { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--m-sand); visibility: hidden; }
+.reload-note.on { visibility: visible; }
+
+.foot { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 22px; }
+.link { border: 0; background: transparent; padding: 2px 0; font-size: 12px; color: var(--m-sand); }
+.link:hover { color: var(--m-spice); text-decoration: underline; }
+
+@media (max-width: 560px) {
+  .wrap { padding: 18px 14px 30px; }
+  .row { grid-template-columns: minmax(0, 1fr); }
+  .text { width: 100%; }
+}
+.row.wide .seg { margin-top: 10px; }
+
+/* previews for visual choices: fixed box so switching never moves anything */
+.seg-wrap { display: flex; align-items: center; gap: 20px; }
+.preview {
+  width: 140px; height: 110px; flex-shrink: 0; margin-top: 10px; padding: 6px; border-radius: 8px;
+  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  border: 1px solid color-mix(in srgb, var(--m-sand) 30%, transparent);
+}
+.preview svg { width: 100%; height: 100%; display: block; }
+.pv-bars rect { fill: color-mix(in srgb, var(--vscode-foreground) 16%, transparent); }
+.pv-line { stroke: color-mix(in srgb, var(--vscode-foreground) 35%, transparent); stroke-width: 1.2; }
+.pv-dot { fill: color-mix(in srgb, var(--vscode-foreground) 45%, transparent); }
+.pv-dot.on { fill: var(--m-spice); }
+.pv-chev { fill: none; stroke: var(--m-sand); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pv-worm rect { fill: color-mix(in srgb, var(--m-sand) 70%, transparent); }
+.pv-worm rect:last-child { fill: var(--m-spice); }
+.pv-mouth { fill: none; stroke: var(--m-spice); stroke-width: 2.4; }
+.pv-pulse { fill: none; stroke: var(--m-spice); stroke-width: 1.4; transform-origin: 16px 75px; animation: pv-pulse 1.6s ease-out infinite; }
+@keyframes pv-pulse { from { transform: scale(1); opacity: 0.8; } to { transform: scale(1.9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pv-pulse { animation: none; opacity: 0; } }

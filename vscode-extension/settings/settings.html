@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="{{csp}}">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="{{css}}">
+<title>mentat Settings</title>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top">
+      <svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>
+      <div class="titles">
+        <h1>mentat settings</h1>
+        <p class="sub">Synced with VS Code settings.</p>
+      </div>
+      <span class="status" id="status" aria-live="polite"></span>
+    </header>
+    <div id="sections"></div>
+    <footer class="foot">
+      <button class="link" id="openUserJson">Open user settings.json</button>
+      <button class="link" id="openWsJson">Open workspace settings.json</button>
+      <button class="link" id="openVsSettings">VS Code Settings page</button>
+    </footer>
+  </main>
+  <script nonce="{{nonce}}" src="{{js}}"></script>
+</body>
+</html>

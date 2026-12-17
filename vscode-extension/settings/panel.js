@@ -1,0 +1,173 @@
+// mentat Settings panel: a Dune-styled editor tab for every mentat.* setting.
+// Values still live in VS Code configuration (User, or the Workspace when it overrides), so Settings
+// Sync, per-project overrides and hand-edited settings.json keep working. Local only: the one external
+// process is `ollama list` for model suggestions.
+"use strict";
+const vscode = require("vscode");
+const cp = require("child_process");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+
+// Layout of the panel. Types, defaults and enum values come from package.json, so this only adds
+// labels and grouping. Keys missing here still show up under "Other".
+const SECTIONS = [
+  { title: "Agent", rows: [
+    { key: "model", label: "Model", control: "text", placeholder: "mentat's default", suggest: "models" },
+    { key: "orchestrator", label: "orchestrator mode", control: "toggle" },
+    { key: "autoEdit", label: "Apply edits without asking", control: "toggle" },
+    { key: "attribution", label: "Sign commits", control: "toggle" },
+  ] },
+  { title: "Permissions", rows: [
+    { key: "allowCommands", label: "Allowed commands", control: "chips", placeholder: "e.g. docker compose ps" },
+  ] },
+  { title: "Appearance", rows: [
+    { key: "railStyle", label: "Turn rail", control: "segmented", reload: true },
+  ] },
+  { title: "Advanced", rows: [
+    { key: "command", label: "mentat CLI", control: "text", placeholder: "mentat", mono: true },
+  ] },
+];
+
+function schema() {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
+  const props = pkg.contributes.configuration.properties;
+  const out = {};
+  for (const [full, s] of Object.entries(props)) {
+    if (full.startsWith("mentat.")) out[full.slice("mentat.".length)] = s;
+  }
+  return out;
+}
+
+function controlFor(s) {
+  if (s.type === "boolean") return "toggle";
+  if (s.type === "array") return "chips";
+  if (Array.isArray(s.enum)) return "segmented";
+  return "text";
+}
+
+class SettingsPanel {
+  /** Open (or reveal) the panel; focusKey scrolls to and highlights one setting. */
+  static show(context, focusKey) {
+    if (SettingsPanel.current) {
+      SettingsPanel.current.panel.reveal(vscode.ViewColumn.Active);
+      if (focusKey) SettingsPanel.current.post({ type: "focus", key: focusKey });
+      return SettingsPanel.current;
+    }
+    SettingsPanel.current = new SettingsPanel(context, focusKey);
+    return SettingsPanel.current;
+  }
+
+  constructor(context, focusKey) {
+    this.dir = __dirname;
+    this.focusKey = focusKey;
+    this.models = [];
+    this.panel = vscode.window.createWebviewPanel("mentat.settings", "mentat Settings", vscode.ViewColumn.Active, {
+      enableScripts: true,
+      retainContextWhenHidden: true,
+      localResourceRoots: [vscode.Uri.file(this.dir)],
+    });
+    const icon = vscode.Uri.file(path.join(this.dir, "..", "media", "icon.svg"));
+    this.panel.iconPath = icon;
+    this.panel.webview.html = this.html();
+    this.subs = [
+      this.panel.webview.onDidReceiveMessage((m) => this.onMessage(m)),
+      vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("mentat")) this.postState(); }),
+      this.panel.onDidDispose(() => this.dispose()),
+    ];
+    this.loadModels();
+  }
+
+  dispose() {
+    for (const s of this.subs) s.dispose();
+    if (SettingsPanel.current === this) SettingsPanel.current = undefined;
+  }
+
+  post(msg) { this.panel.webview.postMessage(msg); }
+
+  html() {
+    const w = this.panel.webview;
+    const nonce = crypto.randomBytes(16).toString("hex");
+    const uri = (f) => w.asWebviewUri(vscode.Uri.file(path.join(this.dir, f))).toString();
+    return fs.readFileSync(path.join(this.dir, "settings.html"), "utf8")
+      .replace(/\{\{csp\}\}/g, `default-src 'none'; img-src ${w.cspSource} data:; style-src ${w.cspSource}; script-src 'nonce-${nonce}';`)
+      .replace(/\{\{nonce\}\}/g, nonce)
+      .replace(/\{\{css\}\}/g, uri("settings.css"))
+      .replace(/\{\{js\}\}/g, uri("settings.js"));
+  }
+
+  state() {
+    const cfg = vscode.workspace.getConfiguration("mentat");
+    const sch = schema();
+    const seen = new Set();
+    const row = (spec) => {
+      const s = sch[spec.key];
+      if (!s) return null;
+      seen.add(spec.key);
+      const info = cfg.inspect(spec.key) || {};
+      return {
+        ...spec,
+        control: spec.control || controlFor(s),
+        description: (s.markdownDescription || s.description || "").replace(/\s*\[[^\]]*\]\([^)]*\)\.?/g, "").replace(/`/g, "").trim(),
+        options: Array.isArray(s.enum) ? s.enum.map((v, i) => ({ value: v, about: (s.enumDescriptions || [])[i] || "" })) : undefined,
+        value: cfg.get(spec.key),
+        defaultValue: info.defaultValue !== undefined ? info.defaultValue : s.default,
+        userSet: info.globalValue !== undefined,
+        workspaceSet: info.workspaceValue !== undefined,
+      };
+    };
+    const sections = SECTIONS.map((sec) => ({ title: sec.title, rows: sec.rows.map(row).filter(Boolean) }));
+    const rest = Object.keys(sch).filter((k) => !seen.has(k)).map((k) => row({ key: k, label: k }));
+    if (rest.length) sections.push({ title: "Other", rows: rest });
+    return { type: "state", sections, hasWorkspace: Boolean(vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length), models: this.models };
+  }
+
+  postState() { this.post(this.state()); }
+
+  loadModels() {
+    cp.execFile("ollama", ["list"], { encoding: "utf8", timeout: 4000, windowsHide: true }, (err, out) => {
+      if (err || !out) return;
+      this.models = out.split("\n").slice(1).map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
+      this.post({ type: "models", models: this.models });
+    });
+  }
+
+  async onMessage(m) {
+    const cfg = vscode.workspace.getConfiguration("mentat");
+    if (m.type === "ready") {
+      this.postState();
+      if (this.focusKey) this.post({ type: "focus", key: this.focusKey });
+    } else if (m.type === "set" && typeof m.key === "string") {
+      // Edit where the value currently comes from: the workspace when it overrides, else the user.
+      const info = cfg.inspect(m.key) || {};
+      const target = info.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+      let value = m.value;
+      if (info.defaultValue !== undefined && JSON.stringify(value) === JSON.stringify(info.defaultValue) && target === vscode.ConfigurationTarget.Global) {
+        value = undefined; // back to default: drop the line from settings.json
+      }
+      await this.update(cfg, m.key, value, target);
+      this.post({ type: "saved", key: m.key, reload: Boolean(m.reload) });
+    } else if (m.type === "reset" && typeof m.key === "string") {
+      const target = m.scope === "workspace" ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+      await this.update(cfg, m.key, undefined, target);
+      this.post({ type: "saved", key: m.key });
+    } else if (m.type === "reload_window") {
+      vscode.commands.executeCommand("workbench.action.reloadWindow");
+    } else if (m.type === "open_json") {
+      vscode.commands.executeCommand(m.scope === "workspace" ? "workbench.action.openWorkspaceSettingsFile" : "workbench.action.openSettingsJson");
+    } else if (m.type === "open_vscode_settings") {
+      vscode.commands.executeCommand("workbench.action.openSettings", "@ext:mentat.mentat-agent");
+    }
+  }
+
+  async update(cfg, key, value, target) {
+    try {
+      await cfg.update(key, value, target);
+    } catch (err) {
+      vscode.window.showErrorMessage(`Could not save mentat.${key}: ${err.message}`);
+    }
+    this.postState();
+  }
+}
+
+module.exports = { SettingsPanel, SECTIONS };
