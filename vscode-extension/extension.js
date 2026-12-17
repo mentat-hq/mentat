@@ -83,7 +83,27 @@ function devAgent() {
   return { python: String(process.env.MENTAT_DEV_PYTHON || "python3").trim() || "python3", src };
 }
 
+/* Dev channel: `mentat try` installs a PR (or main) as the extension mentat.mentat-agent-dev in the
+   VS Code profile "mentat dev", with channel.json next to this file naming its own CLI (a venv, never
+   prod's ~/.local/bin/mentat). Prod installs have no channel.json. */
+function readChannel() {
+  try {
+    const c = JSON.parse(fs.readFileSync(path.join(__dirname, "channel.json"), "utf8"));
+    return c && c.channel === "dev" ? c : null;
+  } catch (_) {
+    return null;
+  }
+}
+const CHANNEL = readChannel();
+
+/* The prod CLI runs `mentat try`: a PR's own CLI may predate it. */
+function prodMentat() {
+  const localBin = path.join(os.homedir(), ".local", "bin", "mentat");
+  return fs.existsSync(localBin) ? localBin : "mentat";
+}
+
 function resolveMentatCommand(configured) {
+  if (CHANNEL && CHANNEL.cli && fs.existsSync(CHANNEL.cli)) return CHANNEL.cli;
   if (configured && configured !== "mentat") return configured;
   const localBin = path.join(os.homedir(), ".local", "bin", "mentat");
   if (fs.existsSync(localBin)) return localBin;
@@ -415,9 +435,10 @@ class MentatViewProvider {
       { label: "$(trash) Remove model...", description: "free disk space", action: "remove_model" },
       { label: "$(play) Start Ollama", action: "start" },
       { label: "$(debug-stop) Stop Ollama", action: "stop" },
-      { label: "$(cloud-download) Update mentat", action: "update" },
+      { label: "$(cloud-download) Update mentat", description: CHANNEL ? "back to main" : undefined, action: "update" },
+      { label: "$(beaker) Try PR", description: CHANNEL ? CHANNEL.label : undefined, action: "try_pr" },
       { label: "$(gear) Settings...", description: "model, permissions, appearance", action: "settings" },
-    ], { placeHolder: `mentat v${this._extVersion()} · ${devAgent() ? "dev (working tree)" : "local"}` });
+    ], { placeHolder: `mentat v${this._extVersion()} · ${CHANNEL ? `dev · ${CHANNEL.label}` : devAgent() ? "dev (working tree)" : "local"}` });
     if (!pick) return;
     if (pick.action === "allowed_commands") {
       this.openAllowedCommands();
@@ -542,10 +563,63 @@ class MentatViewProvider {
       vscode.commands.executeCommand("mentat.openSettings");
     } else if (pick.action === "update") {
       await this._runUpdate();
+    } else if (pick.action === "try_pr") {
+      await this._tryPr();
+    }
+  }
+
+  /* Run the prod CLI's `mentat try ... --json` and resolve with its one JSON line. */
+  _mentatTry(args, title) {
+    return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, () =>
+      new Promise((resolve) => {
+        cp.execFile(prodMentat(), ["try", ...args, "--json"], { timeout: 600000, windowsHide: true }, (err, stdout, stderr) => {
+          let res = null;
+          try { res = JSON.parse(String(stdout || "").trim().split("\n").pop()); } catch (_) { res = null; }
+          if (!res) {
+            const detail = String(stderr || (err && err.message) || "no output").trim();
+            res = { error: /invalid choice/.test(detail) ? "update mentat first" : detail.slice(-300) };
+          }
+          resolve(res);
+        });
+      }));
+  }
+
+  /* Try PR: pick an open PR with green CI (or Back to main) and install it into the "mentat dev"
+     profile. From prod, a dev window opens; inside the dev window, it reloads. */
+  async _tryPr() {
+    const list = await this._mentatTry(["--list"], "Listing PRs...");
+    if (list.error) {
+      vscode.window.showErrorMessage(`Try PR: ${list.error}`);
+      return;
+    }
+    const cur = list.current || {};
+    const items = [{ label: "$(home) Back to main", description: cur.label === "main" ? "current" : undefined, ref: "main" }];
+    for (const p of list.prs || []) {
+      items.push({ label: `#${p.number} ${p.title}`, description: cur.pr === p.number ? "current" : undefined, ref: String(p.number) });
+    }
+    const pick = await vscode.window.showQuickPick(items, { placeHolder: (list.prs || []).length ? "Try in mentat dev" : "No green PRs" });
+    if (!pick) return;
+    const args = [pick.ref];
+    if (!CHANNEL) args.push("--open", this._workspaceRoot());
+    const res = await this._mentatTry(args, `Installing ${pick.ref === "main" ? "main" : "PR " + pick.ref}...`);
+    if (res.error) {
+      vscode.window.showErrorMessage(`Try PR: ${res.error}`);
+      return;
+    }
+    if (CHANNEL) {
+      vscode.commands.executeCommand("workbench.action.reloadWindow");
+    } else {
+      vscode.window.setStatusBarMessage(`$(beaker) mentat dev: ${res.current.label}`, 6000);
     }
   }
 
   async _runUpdate() {
+    if (CHANNEL) {
+      const res = await this._mentatTry(["main"], "Back to main...");
+      if (res.error) vscode.window.showErrorMessage(`Back to main: ${res.error}`);
+      else vscode.commands.executeCommand("workbench.action.reloadWindow");
+      return;
+    }
     const cfg = vscode.workspace.getConfiguration("mentat");
     const cmd = resolveMentatCommand(cfg.get("command", "mentat"));
     const env = { ...process.env };

@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, demo, dockerhub, offline, ollama, vscode, windows
+from . import __version__, agent, demo, devchannel, dockerhub, offline, ollama, vscode, windows
 from .models import DOCKER_MIRRORS, HF_MIRRORS, ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 
@@ -463,6 +463,14 @@ def cmd_update(args: argparse.Namespace) -> int:
     """Update the mentat CLI from GitHub and reinstall the bundled VS Code extension."""
     import shutil
     r = Runner(dry_run=args.dry_run)
+    if Path(sys.prefix).resolve().is_relative_to(devchannel.dev_dir().resolve()):
+        # This is the dev channel's CLI: Update means "back to main" there, never touching prod.
+        print("  dev channel: installing latest main into the 'mentat dev' profile")
+        if r.dry_run:
+            return 0
+        st = devchannel.install("main", os_name=detect().os)
+        ok(f"dev profile now runs main ({st['sha'][:7]}). Reload the window.")
+        return 0
     if not args.ext_only:
         if not r.dry_run:
             cur, latest = _installed_commit(), _remote_commit()
@@ -491,6 +499,48 @@ def cmd_update(args: argparse.Namespace) -> int:
     if settings:
         vscode.merge_json_file(settings, vscode.PRIVACY_SETTINGS, r)
     ok("Mentat updated (CLI + VS Code extension). Reload VS Code: Ctrl+Shift+P > Developer: Reload Window.")
+    return 0
+
+
+# ---------- try (dev channel) ----------
+
+def cmd_try(args: argparse.Namespace) -> int:
+    """Try an open PR, or main, in the "mentat dev" VS Code profile. Prod stays as it is."""
+    import json
+    emit = (lambda obj: print(json.dumps(obj), flush=True)) if args.json else None
+    try:
+        if args.list:
+            prs = devchannel.list_prs()
+            if not args.all:
+                prs = [p for p in prs if p["ci"] == "pass"]
+            if emit:
+                emit({"prs": prs, "current": devchannel.load_state()})
+            else:
+                for p in prs:
+                    print(f"#{p['number']:<5} {p['ci']:<8} {p['title']}")
+                if not prs:
+                    print("No open PRs with green CI.")
+            return 0
+        if args.status or not args.ref:
+            st = devchannel.load_state()
+            if emit:
+                emit({"current": st})
+            else:
+                print(f"dev: {st.get('label')} {st.get('sha', '')[:7]} {st.get('title', '')}" if st else "dev: not installed")
+            return 0
+        log = (lambda m: None) if emit else (lambda m: print(f"  {m}"))
+        st = devchannel.install(args.ref, open_dir=args.open, os_name=detect().os, log=log)
+    except Exception as e:  # noqa: BLE001 - reported to the panel as one line
+        detail = getattr(e, "stderr", None) or str(e)
+        if emit:
+            emit({"error": str(detail).strip()[-400:]})
+        else:
+            bad(str(detail).strip()[-400:])
+        return 1
+    if emit:
+        emit({"current": st})
+    else:
+        ok(f"dev profile now runs {st['label']} ({st['sha'][:7]}). Open it: code --profile \"{devchannel.PROFILE}\"")
     return 0
 
 
@@ -663,6 +713,15 @@ def build_parser() -> argparse.ArgumentParser:
     up.add_argument("--ext-only", action="store_true", help="only reinstall the bundled VS Code extension")
     up.add_argument("--dry-run", action="store_true")
     up.set_defaults(func=cmd_update)
+
+    tr = sub.add_parser("try", help="try an open PR (or main) in the 'mentat dev' VS Code profile")
+    tr.add_argument("ref", nargs="?", help="PR number, or main to go back to main")
+    tr.add_argument("--list", action="store_true", help="list open PRs with green CI")
+    tr.add_argument("--all", action="store_true", help="with --list, include PRs whose CI isn't green")
+    tr.add_argument("--status", action="store_true", help="show what the dev profile runs")
+    tr.add_argument("--open", metavar="DIR", help="open a 'mentat dev' window on DIR afterwards")
+    tr.add_argument("--json", action="store_true", help="one JSON line (for the VS Code panel)")
+    tr.set_defaults(func=cmd_try)
 
     ag = sub.add_parser("agent", help="local-only coding agent (talks only to Ollama on 127.0.0.1)")
     ag.add_argument("task", nargs="?", help="optional first task to run")
