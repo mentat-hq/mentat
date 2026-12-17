@@ -159,6 +159,7 @@ class MentatViewProvider {
     const args = ["agent", "--json", "--dir", root];
     if (model) args.push("--model", model);
     if (autoEdit) args.push("--auto-edit");
+    if (!cfg.get("attribution", true)) args.push("--no-attribution");
     if (Array.isArray(extraAllow) && extraAllow.length > 0) {
       // Added to the defaults (--allow would replace them, and then git status, ls... all ask again)
       args.push("--allow-add", extraAllow.map((s) => String(s).trim()).filter(Boolean).join(","));
@@ -341,6 +342,7 @@ class MentatViewProvider {
       { label: "$(person) Profile", description: "coder · ux · stats · sysops", action: "profile" },
       { label: "$(book) Init project rules", description: "generate .mentat/rules.md", action: "init" },
       { label: "$(discard) Rollback", description: "revert last turn", action: "rollback" },
+      { label: "$(checklist) Rules...", description: "what the agent always follows (worktrees, warnings, tests)", action: "agent_rules" },
       { label: "$(shield) Approved commands...", description: "view or remove remembered approvals", action: "rules" },
       { label: "$(folder-opened) Add readable folder...", description: "e.g. another repo mentat may read", action: "add_folder" },
       { label: "$(key) .env values", description: "masked or shown to the model in this project", action: "trust_env" },
@@ -355,6 +357,14 @@ class MentatViewProvider {
     if (!pick) return;
     if (pick.action === "rules") {
       this.showRules();
+      return;
+    }
+    if (pick.action === "agent_rules") {
+      const r = await vscode.window.showQuickPick([
+        { label: "$(edit) Edit rules", description: "opens your rules file; saving applies it", reset: false },
+        { label: "$(discard) Reset to defaults", description: "replace your rules file with the built-in list", reset: true },
+      ], { placeHolder: "Rules the agent follows in every chat" });
+      if (r) this._send({ type: r.reset ? "reset_rules" : "open_rules" });
       return;
     }
     if (pick.action === "add_folder") {
@@ -540,6 +550,12 @@ class MentatViewProvider {
     if ((ev.type === "cancelled" || ev.type === "done" || ev.type === "error") && this._stopTimer) {
       clearTimeout(this._stopTimer);
       this._stopTimer = null;
+    }
+    if (ev.type === "rules_file" && ev.path) {
+      this._rulesPath = ev.path;
+      vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc), () => {});
+      if (ev.reset) vscode.window.showInformationMessage("mentat rules reset to the built-in list.");
+      return;
     }
     if (ev.type === "rules" && this._awaitingRules) {
       this._awaitingRules = false;
@@ -2813,6 +2829,11 @@ function activate(context) {
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffProvider),
     vscode.window.registerWebviewViewProvider("mentat.chatView", viewProvider, {
       webviewOptions: { retainContextWhenHidden: true },
+    }),
+    vscode.workspace.onDidSaveTextDocument((doc) => {
+      if (viewProvider._rulesPath && path.resolve(doc.uri.fsPath) === path.resolve(viewProvider._rulesPath)) {
+        viewProvider._send({ type: "reload_rules" });
+      }
     }),
     vscode.commands.registerCommand("mentat.newChat", () => viewProvider.newChat()),
     vscode.commands.registerCommand("mentat.undo", () => viewProvider.undoLast()),

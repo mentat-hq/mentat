@@ -50,12 +50,16 @@ def test_chat_rules_clear_with_new_chat(tmp_path: Path):
 def test_destructive_and_secret_commands_never_remembered(tmp_path: Path):
     ui = _ui(tmp_path)
     for cmd in ["rm -rf build", "find . -name '*.o' -delete", "git push --force origin main", "git branch -D old",
-                "git reset --hard HEAD~1", "sudo systemctl restart x", "cat ~/.ssh/id_ed25519", "cat .env"]:
+                "git reset --hard HEAD~1", "sudo systemctl restart x", "git worktree add ../wt main",
+                "git commit --no-verify -m x", "git rebase -i HEAD~3", "git commit --amend --no-edit",
+                "git stash drop", "git stash clear", "cat ~/.ssh/id_ed25519", "cat .env"]:
         opts = agent.remember_options(ui, cmd)
         assert "project" not in opts and opts["why"].startswith("Asks every time"), cmd
         agent.remember(ui, "chat", {"kind": "exact", "rule": cmd})
         assert not agent.remembered(ui, cmd), cmd
     assert agent.always_ask_reason("git push origin main") == ""
+    assert agent.always_ask_reason("git worktree list") == ""
+    assert agent.always_ask_reason("git stash list") == ""
 
 
 def test_revoke_project_rule(tmp_path: Path):

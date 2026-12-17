@@ -527,11 +527,13 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if args.json:
         ui = agent.JsonUI(allow=allow, auto_edit=args.auto_edit)
         a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
-                        read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False))
+                        read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
+                        attribution=getattr(args, "attribution", True))
         return agent.json_repl(a)
     ui = agent.TerminalUI(allow=allow, auto_edit=args.auto_edit)
     a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
-                    read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False))
+                    read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
+                        attribution=getattr(args, "attribution", True))
     if getattr(args, "resume", False):
         n = a.load_session()
         if n:
@@ -643,6 +645,8 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--read-dir", action="append", default=[], metavar="PATH",
                     help="extra folder mentat may read without asking (repeatable), e.g. a sibling ETL repo")
     ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")
+    ag.add_argument("--no-attribution", dest="attribution", action="store_false",
+                    help="don't add the mentat Co-Authored-By trailer to commits or the PR footer")
     ag.add_argument("--once", action="store_true", help="exit after finishing the first task")
     ag.add_argument("--resume", action="store_true", help="resume the last saved conversation for this folder")
     ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for the VS Code panel)")
