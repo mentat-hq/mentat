@@ -53,6 +53,11 @@
         "icon": "$(history)"
       },
       {
+        "command": "mentat.incognito",
+        "title": "Incognito Chat",
+        "category": "mentat"
+      },
+      {
         "command": "mentat.undo",
         "title": "Undo Last Edit",
         "category": "mentat",
@@ -176,6 +181,23 @@
           },
           "default": [],
           "markdownDescription": "Run without asking. [Edit as chips](command:mentat.openSettings?%5B%22allowCommands%22%5D)."
+        },
+        "mentat.historyKeep": {
+          "type": "string",
+          "enum": [
+            "forever",
+            "90 days",
+            "30 days",
+            "7 days"
+          ],
+          "default": "forever",
+          "enumDescriptions": [
+            "Never delete",
+            "Older deleted",
+            "Older deleted",
+            "Older deleted"
+          ],
+          "description": "Keep chats."
         },
         "mentat.railStyle": {
           "type": "string",

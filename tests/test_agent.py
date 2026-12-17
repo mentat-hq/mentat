@@ -6,6 +6,7 @@ import io
 import json
 import re
 import subprocess
+import time
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -940,3 +941,71 @@ def test_session_image_persistence_and_prune(tmp_path):
     b.save_session()
     remaining = list((sess.parent / "images").glob("*.img"))
     assert len(remaining) == 1
+
+
+def _chat(a, text):
+    a.messages.append({"role": "user", "content": text})
+    a.messages.append({"role": "assistant", "content": "ok"})
+    a.save_session()
+
+
+def test_incognito_chat_saves_nothing(tmp_path):
+    sfile = tmp_path / "sess.json"
+    a = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=sfile, enable_mcp=False)
+    _chat(a, "normal chat")
+    assert a.set_incognito(True) is True
+    # going incognito files the normal chat in history and starts blank
+    assert [s["title"] for s in a.list_sessions()] == ["normal chat"]
+    assert not sfile.exists()
+    _chat(a, "secret chat")
+    assert not sfile.exists()
+    a.reset()  # New chat while incognito: still incognito, nothing archived
+    assert a.incognito is True
+    _chat(a, "another secret")
+    assert a.set_incognito(False) is True
+    assert [s["title"] for s in a.list_sessions()] == ["normal chat"]
+    assert all("secret" not in p.read_text() for p in tmp_path.rglob("*.json"))
+    assert a.set_incognito(False) is False
+
+
+def test_delete_clear_and_prune_history(tmp_path):
+    sfile = tmp_path / "sess.json"
+    a = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=sfile, enable_mcp=False)
+    for t in ("one", "two", "three"):
+        _chat(a, t)
+        a.reset()
+        time.sleep(0.002)
+    ids = {s["title"]: s["id"] for s in a.list_sessions()}
+    assert a.delete_sessions([ids["two"], "../sess", "x"]) == 1
+    assert [s["title"] for s in a.list_sessions()] == ["three", "one"]
+    # age out: make "one" 10 days old
+    hdir = sfile.parent / "sess.history"
+    old_id = str(int((time.time() - 10 * 86400) * 1000))
+    (hdir / f"{ids['one']}.json").rename(hdir / f"{old_id}.json")
+    a.history_days = 7
+    assert [s["title"] for s in a.list_sessions()] == ["three"]
+    wdir = agent.worker_log_dir(sfile)
+    wdir.mkdir()
+    (wdir / "w.json").write_text("{}")
+    a.clear_history()
+    assert a.list_sessions() == [] and not list(wdir.iterdir())
+
+
+def test_json_repl_incognito_and_delete(tmp_path):
+    sfile = tmp_path / "sess.json"
+    buf = io.StringIO()
+    ui = agent.JsonUI(out=buf)
+    a = agent.Agent(tmp_path, "m", ui=ui, session_file=sfile, enable_mcp=False)
+    _chat(a, "keep me")
+    a.reset()
+    _chat(a, "drop me")
+    a.reset()
+    sid = next(s["id"] for s in a.list_sessions() if s["title"] == "drop me")
+    cmds = [{"type": "set_incognito", "on": True}, {"type": "delete_sessions", "ids": [sid]},
+            {"type": "set_incognito", "on": False}, {"type": "quit"}]
+    agent.json_repl(a, inp=io.StringIO("".join(json.dumps(c) + "\n" for c in cmds)))
+    events = [json.loads(line) for line in buf.getvalue().splitlines() if line.strip()]
+    assert [e["on"] for e in events if e["type"] == "incognito"] == [True, False]
+    assert events[0]["incognito"] is False
+    sess = [e for e in events if e["type"] == "sessions"]
+    assert [s["title"] for s in sess[-1]["sessions"]] == ["keep me"]

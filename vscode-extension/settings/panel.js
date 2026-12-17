@@ -23,6 +23,9 @@ const SECTIONS = [
   { title: "Permissions", rows: [
     { key: "allowCommands", label: "Allowed commands", control: "chips", placeholder: "e.g. docker compose ps" },
   ] },
+  { title: "History", rows: [
+    { key: "historyKeep", label: "Keep chats", control: "segmented" },
+  ] },
   { title: "Appearance", rows: [
     { key: "railStyle", label: "Turn rail", control: "segmented", reload: true },
   ] },

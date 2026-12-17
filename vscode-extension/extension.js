@@ -135,6 +135,17 @@ class MentatViewProvider {
     this._send({ type: "list_sessions" });
   }
 
+  /** Start (or leave) an incognito chat: no session file, no history entry, no worker transcripts. */
+  setIncognito(on) {
+    this._ensureProcess();
+    this._send({ type: "set_incognito", on: Boolean(on) });
+  }
+
+  _historyKeepChanged() {
+    const days = historyKeepDays(vscode.workspace.getConfiguration("mentat").get("historyKeep", "forever"));
+    this._send({ type: "set_history_days", days });
+  }
+
   showRules() {
     this._awaitingRules = true;
     this._send({ type: "list_rules" });
@@ -189,6 +200,9 @@ class MentatViewProvider {
     if (useOrchestrator) args.push("--orchestrator");
     if (!cfg.get("attribution", true)) args.push("--no-attribution");
     if (!cfg.get("autoChecks", true)) args.push("--no-checks");
+    if (this._incognito) args.push("--incognito");
+    const keepDays = historyKeepDays(cfg.get("historyKeep", "forever"));
+    if (keepDays > 0) args.push("--history-days", String(keepDays));
     const reviewer = String(cfg.get("reviewer", "auto") || "auto").trim();
     if (reviewer !== "auto") args.push("--reviewer", reviewer);
     if (extraAllow.length > 0) {
@@ -370,6 +384,7 @@ class MentatViewProvider {
     const model = this._model || "gemma4:12b";
     const pick = await vscode.window.showQuickPick([
       { label: "$(history) History", description: "resume a past chat", action: "history" },
+      { label: "$(eye-closed) Incognito", description: "nothing saved", action: "incognito" },
       { label: "$(sparkle) Model", description: model, action: "switch" },
       { label: "$(person) Profile", description: "coder · ux · stats · sysops", action: "profile" },
       { label: "$(book) Init project rules", description: "generate .mentat/rules.md", action: "init" },
@@ -414,6 +429,10 @@ class MentatViewProvider {
         { label: "Trust this project", description: "the model sees real .env and direnv values", on: true },
       ], { placeHolder: ".env and direnv values in this project" });
       if (t) this._send({ type: "trust_env", on: t.on });
+      return;
+    }
+    if (pick.action === "incognito") {
+      this.setIncognito(!this._incognito);
       return;
     }
     if (pick.action === "history") {
@@ -566,15 +585,57 @@ class MentatViewProvider {
       vscode.window.showInformationMessage("No previous chat sessions for this workspace yet.");
       return;
     }
-    const items = sessions.map((s) => {
+    const toItem = (s) => {
       const when = s.ts ? new Date(s.ts * 1000).toLocaleString() : "";
       const turns = `${s.turns || 1} turn${s.turns === 1 ? "" : "s"}`;
-      return { label: s.title || "Untitled chat", description: `${turns}${when ? " · " + when : ""}`, id: s.id };
+      return { label: s.title || "Untitled chat", description: `${turns}${when ? " · " + when : ""}`, id: s.id, buttons: [delBtn] };
+    };
+    const delBtn = { iconPath: new vscode.ThemeIcon("trash"), tooltip: "Delete chat" };
+    const selectBtn = { iconPath: new vscode.ThemeIcon("checklist"), tooltip: "Select chats" };
+    const clearBtn = { iconPath: new vscode.ThemeIcon("clear-all"), tooltip: "Clear all" };
+    const qp = vscode.window.createQuickPick();
+    qp.title = "Chat history";
+    qp.placeholder = "Resume a chat · trash icon deletes";
+    qp.items = sessions.map(toItem);
+    qp.buttons = [selectBtn, clearBtn];
+    let selecting = false;
+    const drop = (ids) => {
+      if (!ids.length) return;
+      this._send({ type: "delete_sessions", ids });
+      qp.items = qp.items.filter((it) => !ids.includes(it.id));
+      vscode.window.setStatusBarMessage(`$(trash) Deleted ${ids.length} chat${ids.length === 1 ? "" : "s"}`, 3000);
+      if (!qp.items.length) qp.hide();
+    };
+    qp.onDidTriggerItemButton((e) => drop([e.item.id]));
+    qp.onDidTriggerButton(async (b) => {
+      if (b === selectBtn) {
+        // Multi-select: tick chats, Enter deletes them.
+        selecting = !selecting;
+        qp.canSelectMany = selecting;
+        qp.placeholder = selecting ? "Tick chats, Enter deletes" : "Resume a chat · trash icon deletes";
+        qp.items = qp.items.map((it) => ({ ...it }));
+      } else if (b === clearBtn) {
+        const n = qp.items.length;
+        qp.hide();
+        const ok = await vscode.window.showWarningMessage(`Delete all ${n} past chat${n === 1 ? "" : "s"}?`, { modal: true }, "Delete");
+        if (ok === "Delete") {
+          this._send({ type: "clear_history" });
+          vscode.window.setStatusBarMessage("$(trash) Chat history cleared", 3000);
+        }
+      }
     });
-    const chosen = await vscode.window.showQuickPick(items, { placeHolder: "Resume a previous mentat session" });
-    if (chosen) {
-      this._send({ type: "load_session", id: chosen.id });
-    }
+    qp.onDidAccept(() => {
+      if (selecting) {
+        drop(qp.selectedItems.map((it) => it.id));
+        qp.selectedItems = [];
+        return;
+      }
+      const chosen = qp.selectedItems[0] || qp.activeItems[0];
+      qp.hide();
+      if (chosen) this._send({ type: "load_session", id: chosen.id });
+    });
+    qp.onDidHide(() => qp.dispose());
+    qp.show();
   }
 
   _onAgentEvent(ev) {
@@ -618,6 +679,11 @@ class MentatViewProvider {
     }
     if (ev.type === "cleared") {
       this._lastRestored = null;
+    }
+    if (ev.type === "incognito") {
+      this._incognito = Boolean(ev.on);
+      if (this._lastReady) this._lastReady = { ...this._lastReady, incognito: this._incognito };
+      if (!this._incognito && this._restartPending) this._stopProcess(); // apply settings held back
     }
     if (ev.type === "check_diagnostics") {
       this._replyDiagnostics(ev.id, ev.path);
@@ -682,7 +748,9 @@ class MentatViewProvider {
       return;
     }
     if (msg.type === "task") {
-      if (this._restartPending) this._stopProcess(); // pick up changed settings between turns
+      // pick up changed settings between turns; an incognito chat lives only in the running agent,
+      // so its restart waits until the chat leaves incognito.
+      if (this._restartPending && !this._incognito) this._stopProcess();
       const payload = { type: "task", text: msg.text };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
       this._send(payload);
@@ -828,6 +896,12 @@ class MentatViewProvider {
       this._send({ type: msg.type });
     } else if (msg.type === "load_session" && msg.id) {
       this._send({ type: "load_session", id: String(msg.id) });
+    } else if (msg.type === "set_incognito") {
+      this.setIncognito(Boolean(msg.on));
+    } else if (msg.type === "delete_sessions" && Array.isArray(msg.ids)) {
+      this._send({ type: "delete_sessions", ids: msg.ids.map(String) });
+    } else if (msg.type === "clear_history") {
+      this._send({ type: "clear_history" });
     } else if (msg.type === "show_history") {
       this.showHistory();
     } else if (msg.type === "stop") {
@@ -1035,7 +1109,20 @@ class MentatViewProvider {
   .recent.has { display: block; }
   .recent-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.55; padding: 0 2px 4px; }
   .recent-head button { font-size: 10.5px; text-transform: none; letter-spacing: 0; padding: 0 2px; color: var(--m-sand); opacity: 1; }
-  .recent-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; width: 100%; height: 26px; align-items: center; padding: 0 8px; border-radius: 6px; text-align: left; font-size: 11.5px; }
+  .recent-head .rh-acts { display: inline-flex; gap: 6px; }
+  .recent-head #recentClear { min-width: 7ch; text-align: right; }
+  .recent-head #recentClear.armed { color: var(--m-ember); }
+  .recent-row { display: grid; grid-template-columns: 1fr auto 18px; gap: 6px; width: 100%; height: 26px; align-items: center; padding: 0 2px 0 8px; border-radius: 6px; text-align: left; font-size: 11.5px; cursor: pointer; }
+  .recent-row:hover, .recent-row:focus-visible { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.16)); outline: none; }
+  .recent-row .r-del { width: 18px; height: 18px; padding: 0; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; opacity: 0; }
+  .recent-row:hover .r-del, .recent-row:focus-within .r-del { opacity: 0.6; }
+  .recent-row .r-del:hover, .recent-row .r-del:focus-visible { opacity: 1; color: var(--m-ember); }
+  .recent-row .r-del svg { width: 11px; height: 11px; }
+  /* Incognito (ghost) chat: nothing is saved. Same size everywhere, only colour and border style change. */
+  #ghostBtn.on { color: var(--m-spice); background: color-mix(in srgb, var(--m-spice) 16%, transparent); opacity: 1; }
+  .composer-card.ghost { border-style: dashed; border-color: color-mix(in srgb, var(--m-sand) 60%, transparent); }
+  .welcome.ghost svg.w-sigil { color: var(--m-sand); }
+  .welcome.ghost .welcome-title { letter-spacing: 0.1em; text-indent: 0.1em; }
   .recent-row .r-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .recent-row .r-when { font-size: 10.5px; opacity: 0.55; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .recent-row:first-of-type .r-title::before { content: "Continue · "; color: var(--m-spice); }
@@ -1594,6 +1681,9 @@ class MentatViewProvider {
       <div class="composer-bar">
         <button id="addCtxBtn" class="icon-btn" title="Add context (file or selection)">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
+        </button>
+        <button id="ghostBtn" class="icon-btn" title="Incognito chat" aria-label="Incognito chat" aria-pressed="false">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3.5 14V7.2a4.5 4.5 0 0 1 9 0V14l-1.5-1.2L9.5 14 8 12.8 6.5 14 5 12.8z"/><circle cx="6.3" cy="7.4" r=".9" fill="currentColor" stroke="none"/><circle cx="9.7" cy="7.4" r=".9" fill="currentColor" stroke="none"/></svg>
         </button>
         <button id="serverBtn" class="local-pill" title="Switch local model">
           <span class="m-ico" id="modelIconEl"></span><span class="model-name" id="modelBadge">gemma4:12b</span><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg>
@@ -2272,18 +2362,21 @@ class MentatViewProvider {
           icon: '<path d="M3 2.5h7.5L13 5v8.5H3zM5.5 7h5M5.5 9.5h5"/>' };
     return [STARTERS[0], STARTERS[1], third, STARTERS[3]];
   }
+  const GHOST_SVG = '<svg class="w-sigil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3.5 14V7.2a4.5 4.5 0 0 1 9 0V14l-1.5-1.2L9.5 14 8 12.8 6.5 14 5 12.8z"/><circle cx="6.3" cy="7.4" r=".9" fill="currentColor" stroke="none"/><circle cx="9.7" cy="7.4" r=".9" fill="currentColor" stroke="none"/></svg>';
+  let incognito = false;
   function showWelcome() {
-    log.innerHTML = '<div class="welcome">'
-      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>'
-      + '<div class="welcome-title">mentat</div>'
-      + '<div class="welcome-sub">' + escHtml(pickQuote()) + '</div>'
+    log.innerHTML = '<div class="welcome' + (incognito ? ' ghost' : '') + '">'
+      + (incognito ? GHOST_SVG
+        : '<svg class="w-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>')
+      + '<div class="welcome-title">' + (incognito ? 'incognito' : 'mentat') + '</div>'
+      + '<div class="welcome-sub">' + escHtml(incognito ? "Nothing saved" : pickQuote()) + '</div>'
       + '<div class="chips starters">'
       + getStarters().map((c) => '<button class="chip starter" title="' + escHtml(c.prompt) + '" data-prompt="' + escHtml(c.prompt) + '">'
         + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + c.icon + '</svg>'
         + '<span class="s-label">' + escHtml(c.label) + '</span><span class="s-hint">' + escHtml(c.hint) + '</span></button>').join("")
-      + '</div><div class="recent" id="recentChats"></div></div>';
+      + '</div>' + (incognito ? '' : '<div class="recent" id="recentChats"></div>') + '</div>';
     syncJumpLatest();
-    vscode.postMessage({ type: "list_sessions" });
+    if (!incognito) vscode.postMessage({ type: "list_sessions" });
   }
   showWelcome();
 
@@ -2623,6 +2716,21 @@ class MentatViewProvider {
   const ctxMenu = document.getElementById("ctxMenu");
   const modelMenu = document.getElementById("modelMenu");
   const modelList = document.getElementById("modelList");
+  const ghostBtn = document.getElementById("ghostBtn");
+  const composerCardEl = document.getElementById("composerCard");
+  const BASE_PLACEHOLDER = input.placeholder;
+  function setIncognito(on) {
+    const changed = on !== incognito;
+    incognito = on;
+    ghostBtn.classList.toggle("on", on);
+    ghostBtn.setAttribute("aria-pressed", String(on));
+    ghostBtn.title = on ? "Leave incognito" : "Incognito chat";
+    ghostBtn.setAttribute("aria-label", ghostBtn.title);
+    composerCardEl.classList.toggle("ghost", on);
+    input.placeholder = on ? "Incognito chat" : BASE_PLACEHOLDER;
+    if (changed && log.querySelector(".welcome")) showWelcome();
+  }
+  ghostBtn.onclick = () => vscode.postMessage({ type: "set_incognito", on: !incognito });
   const addCtxBtn = document.getElementById("addCtxBtn");
   addCtxBtn.onclick = (e) => { e.stopPropagation(); modelMenu.classList.remove("open"); ctxMenu.classList.toggle("open"); };
   document.addEventListener("click", () => { ctxMenu.classList.remove("open"); modelMenu.classList.remove("open"); });
@@ -2721,12 +2829,15 @@ class MentatViewProvider {
   window.addEventListener("message", ({ data: ev }) => {
     lastEventAt = Date.now();
     if (ev.type === "ready") {
+      if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
       if (document.getElementById("recentChats")) vscode.postMessage({ type: "list_sessions" });
       modelBadge.textContent = ev.model;
       modelIconEl.innerHTML = modelIcon(ev.model);
       curMode = ev.mode || (ev.plan ? "ask" : "edit");
       isPlan = curMode === "ask";
       updatePlanBtn();
+    } else if (ev.type === "incognito") {
+      setIncognito(Boolean(ev.on));
     } else if (ev.type === "open_allow") {
       openAllow();
     } else if (ev.type === "allow_list" && Array.isArray(ev.items)) {
@@ -2797,6 +2908,7 @@ class MentatViewProvider {
     } else if (ev.type === "sessions") {
       const box = document.getElementById("recentChats");
       const list = Array.isArray(ev.sessions) ? ev.sessions.slice(0, 3) : [];
+      if (box && !list.length) { box.innerHTML = ""; box.classList.remove("has"); }
       if (box && list.length) {
         const ago = (ts) => {
           const d = Math.max(0, Date.now() / 1000 - ts);
@@ -2804,12 +2916,35 @@ class MentatViewProvider {
           if (d < 86400) return Math.round(d / 3600) + "h ago";
           return Math.round(d / 86400) + "d ago";
         };
-        box.innerHTML = '<div class="recent-head"><span>Recent chats</span><button id="recentAll" title="All chats for this workspace">View all</button></div>'
-          + list.map((x) => '<button class="recent-row" data-sid="' + escHtml(x.id) + '" title="' + escHtml(x.title || "Untitled chat") + " · " + (x.turns || 0) + ' turns">'
-            + '<span class="r-title">' + escHtml(x.title || "Untitled chat") + '</span><span class="r-when">' + (x.ts ? ago(x.ts) : "") + "</span></button>").join("");
+        const DEL_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+        box.innerHTML = '<div class="recent-head"><span>Recent chats</span><span class="rh-acts">'
+          + '<button id="recentClear" title="Delete all past chats">Clear all</button>'
+          + '<button id="recentAll" title="All chats for this workspace">View all</button></span></div>'
+          + list.map((x) => '<div class="recent-row" role="button" tabindex="0" data-sid="' + escHtml(x.id) + '" title="' + escHtml(x.title || "Untitled chat") + " · " + (x.turns || 0) + ' turns">'
+            + '<span class="r-title">' + escHtml(x.title || "Untitled chat") + '</span><span class="r-when">' + (x.ts ? ago(x.ts) : "") + "</span>"
+            + '<button class="r-del" title="Delete chat" aria-label="Delete chat">' + DEL_SVG + "</button></div>").join("");
         box.classList.add("has");
-        box.querySelectorAll(".recent-row").forEach((b) => { b.onclick = () => vscode.postMessage({ type: "load_session", id: b.getAttribute("data-sid") }); });
+        box.querySelectorAll(".recent-row").forEach((b) => {
+          const sid = b.getAttribute("data-sid");
+          b.onclick = (e) => {
+            if (e.target.closest(".r-del")) { e.stopPropagation(); vscode.postMessage({ type: "delete_sessions", ids: [sid] }); return; }
+            vscode.postMessage({ type: "load_session", id: sid });
+          };
+          b.onkeydown = (e) => {
+            if (e.target !== b) return;
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); vscode.postMessage({ type: "load_session", id: sid }); }
+            else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); vscode.postMessage({ type: "delete_sessions", ids: [sid] }); }
+          };
+        });
         document.getElementById("recentAll").onclick = () => vscode.postMessage({ type: "show_history" });
+        // Two clicks: "Clear all" arms to "Confirm" (same width) for 3 s, the second click deletes.
+        const clr = document.getElementById("recentClear");
+        let armT = null;
+        clr.onclick = () => {
+          if (clr.classList.contains("armed")) { clearTimeout(armT); vscode.postMessage({ type: "clear_history" }); return; }
+          clr.classList.add("armed"); clr.textContent = "Confirm";
+          armT = setTimeout(() => { clr.classList.remove("armed"); clr.textContent = "Clear all"; }, 3000);
+        };
       }
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
       log.innerHTML = "";
@@ -3254,6 +3389,12 @@ function migrateAllowCommands() {
   }
 }
 
+// mentat.historyKeep: "forever" or "<N> days" -> N (0 = keep forever).
+function historyKeepDays(v) {
+  const m = /^(\d+)/.exec(String(v || ""));
+  return m ? Number(m[1]) : 0;
+}
+
 const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "reviewer", "orchestrator", "attribution", "allowCommands"];
 
 function activate(context) {
@@ -3276,6 +3417,7 @@ function activate(context) {
     vscode.commands.registerCommand("mentat.update", () => viewProvider._runUpdate()),
     vscode.commands.registerCommand("mentat.serverMenu", () => viewProvider.serverMenu()),
     vscode.commands.registerCommand("mentat.history", () => viewProvider.showHistory()),
+    vscode.commands.registerCommand("mentat.incognito", () => viewProvider.setIncognito(!viewProvider._incognito)),
     vscode.commands.registerCommand("mentat.askSelection", () => viewProvider.askSelection()),
     vscode.commands.registerCommand("mentat.allowedCommands", () => viewProvider.openAllowedCommands()),
     vscode.commands.registerCommand("mentat.openSettings", async (focusKey) => {
@@ -3287,6 +3429,7 @@ function activate(context) {
       // Settings the agent reads at startup: restart it before the next message (never mid-turn).
       if (AGENT_START_SETTINGS.some((k) => e.affectsConfiguration(`mentat.${k}`))) viewProvider._markRestart();
       if (e.affectsConfiguration("mentat.allowCommands")) viewProvider._postAllowList();
+      if (e.affectsConfiguration("mentat.historyKeep")) viewProvider._historyKeepChanged();
     })
   );
 }

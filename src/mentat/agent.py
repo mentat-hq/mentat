@@ -1453,6 +1453,7 @@ class Agent:
         self.stepwise = False                         # orchestrator workers: big plans run one step per worker
         self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
         self.reviewer = reviewer                      # cross-family review of the diff, once per task (#76)
+        self.history_days = 0                         # auto-delete history older than this many days (0 = keep)
         self.reset(clear_saved=False)
 
     def _history_dir(self) -> Path | None:
@@ -1471,7 +1472,10 @@ class Agent:
             return None
         hdir.mkdir(parents=True, exist_ok=True)
         ts = time.time()
-        sid = f"{int(ts * 1000)}"
+        ms = int(ts * 1000)
+        while (hdir / f"{ms}.json").exists():  # two chats filed in the same millisecond
+            ms += 1
+        sid = str(ms)
         title = " ".join(str(users[0]).split())[:80] or "Untitled chat"
         payload = {"id": sid, "ts": int(ts), "title": title, "messages": self.messages[1:]}
         (hdir / f"{sid}.json").write_text(json.dumps(payload))
@@ -1480,11 +1484,58 @@ class Agent:
             old.unlink(missing_ok=True)
         return sid
 
+    def set_incognito(self, on: bool) -> bool:
+        """Start or leave an incognito chat. Going in files the current chat in history (like New chat)
+        and starts a blank one that is never saved. Leaving drops the incognito chat. Returns True if it changed."""
+        on = bool(on)
+        if on == self.incognito:
+            return False
+        if on:
+            self.reset()            # archive the normal chat, delete its session file
+            self.incognito = True
+        else:
+            self.reset()            # incognito: nothing archived, nothing on disk to delete
+            self.incognito = False
+        return True
+
+    def _safe_sid(self, session_id: str) -> bool:
+        return bool(session_id) and session_id.isdigit()
+
+    def delete_sessions(self, session_ids: list[str]) -> int:
+        """Delete chats from history by id. Returns how many were removed."""
+        hdir = self._history_dir()
+        if not hdir:
+            return 0
+        n = 0
+        for sid in session_ids:
+            sid = str(sid)
+            if not self._safe_sid(sid):
+                continue
+            f = hdir / f"{sid}.json"
+            if f.is_file():
+                f.unlink(missing_ok=True)
+                n += 1
+        return n
+
+    def prune_history(self, days: int | None = None) -> int:
+        """Delete history chats older than `days` (default self.history_days; 0 keeps all)."""
+        days = self.history_days if days is None else days
+        hdir = self._history_dir()
+        if not days or days <= 0 or not hdir or not hdir.is_dir():
+            return 0
+        cutoff_ms = (time.time() - days * 86400) * 1000
+        n = 0
+        for f in hdir.glob("*.json"):
+            if f.stem.isdigit() and int(f.stem) < cutoff_ms:
+                f.unlink(missing_ok=True)
+                n += 1
+        return n
 
     def list_sessions(self) -> list[dict]:
         hdir = self._history_dir()
         if not hdir or not hdir.is_dir():
             return []
+        self.prune_history()
         out: list[dict] = []
         for f in sorted(hdir.glob("*.json"), reverse=True)[:20]:
             try:
@@ -1504,8 +1555,11 @@ class Agent:
         return out
 
     def clear_history(self) -> None:
-        hdir = self._history_dir()
-        if hdir and hdir.is_dir():
+        """Delete every past chat of this workspace and its worker transcripts (the live chat stays)."""
+        wdir = worker_log_dir(self.session_file)
+        for hdir in (self._history_dir(), wdir):
+            if not hdir or not hdir.is_dir():
+                continue
             for f in hdir.glob("*"):
                 try:
                     if f.is_file():
@@ -2610,7 +2664,8 @@ class JsonUI(TerminalUI):
 def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     ui = agent.ui
     assert isinstance(ui, JsonUI)
-    ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan})
+    ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
+             "incognito": agent.incognito})
     if agent.load_session() > 0:
         visible = agent._visible_messages()
         if visible:
@@ -2695,13 +2750,43 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             ui.emit({"type": "info", "text": f"Removed approval: {rule}"})
         elif kind == "clear_history":
             agent.clear_history()
-            ui.emit({"type": "info", "text": "History cleared."})
+            ui.emit({"type": "sessions", "sessions": [], "changed": True})
+        elif kind == "delete_sessions":
+            ids = msg.get("ids") if isinstance(msg.get("ids"), list) else [msg.get("id")]
+            agent.delete_sessions([str(i) for i in ids if i is not None])
+            ui.emit({"type": "sessions", "sessions": agent.list_sessions(), "changed": True})
+        elif kind == "set_history_days":
+            try:
+                agent.history_days = max(0, int(msg.get("days") or 0))
+            except (TypeError, ValueError):
+                agent.history_days = 0
+            agent.prune_history()
+        elif kind == "set_incognito":
+            on = bool(msg.get("on"))
+            if agent.set_incognito(on):
+                if orchestrator is not None:
+                    orchestrator.clear()
+                    if on:
+                        orchestrator.saved_transcript_dir = orchestrator.transcript_dir
+                        orchestrator.transcript_dir = None
+                    else:
+                        orchestrator.transcript_dir = getattr(orchestrator, "saved_transcript_dir", None) \
+                            or worker_log_dir(agent.session_file)
+                ui.emit({"type": "cleared"})
+            ui.emit({"type": "incognito", "on": agent.incognito})
         elif kind == "list_sessions":
             ui.emit({"type": "sessions", "sessions": agent.list_sessions()})
         elif kind == "stats":
             ui.emit({"type": "stats", "stats": agent.get_stats()})
         elif kind == "load_session":
             sid = str(msg.get("id") or "").strip()
+            if agent.incognito:
+                # Opening a saved chat leaves incognito (the incognito chat is dropped, as on New chat).
+                agent.set_incognito(False)
+                if orchestrator is not None:
+                    orchestrator.transcript_dir = getattr(orchestrator, "saved_transcript_dir", None) \
+                        or worker_log_dir(agent.session_file)
+                ui.emit({"type": "incognito", "on": False})
             visible = agent.load_history_session(sid)
             if visible is not None:
                 ui.emit({"type": "cleared"})
