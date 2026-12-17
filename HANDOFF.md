@@ -71,6 +71,8 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   a reply goes to the running worker as a steer. Steps come from the worker's `checklist(steps, done)` tool,
   else an accepted plan, else four phases ticked from real activity. panel.js keeps each job's events;
   markdown.js is shared. Checks: recipes worker-chips, worker-split (`"split": true`), tests/test_worker_chips.py.
+- Lessons: `.mentat/rules.md` lists rules from mentat's own logged mistakes (issue per rule, under
+  3000 chars, loaded into every run). The gemma-written docs/evolution roadmap was removed (#149).
 - Session logs: `~/.local/share/mentat/sessions/<id>.json` (chat) and `<id>.workers/<time>.json` (one per
   worker run: brief, summary, cancelled, actions, timeline, messages). Read these, not the code, to
   analyse a session.

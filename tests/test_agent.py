@@ -1164,3 +1164,13 @@ def test_agents_md_fits_what_mentat_reads():
     text = (root / "AGENTS.md").read_text()
     assert len(text) <= 3000, f"AGENTS.md is {len(text)} characters; mentat only reads 3000"
     assert ".local/share/mentat/sessions" in text  # where its own logs live
+
+
+def test_lessons_file_fits_and_is_loaded():
+    """.mentat/rules.md holds lessons from mentat's own logged mistakes; it only helps if mentat sees all of it."""
+    from mentat.agent import project_context
+    root = Path(__file__).resolve().parent.parent
+    text = (root / ".mentat" / "rules.md").read_text()
+    assert len(text) <= 3000, f".mentat/rules.md is {len(text)} characters; mentat only reads 3000"
+    ctx = project_context(root)
+    assert text.strip().splitlines()[-1] in ctx
