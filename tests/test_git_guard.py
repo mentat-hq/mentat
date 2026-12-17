@@ -1,0 +1,62 @@
+"""#137: the harness refuses commits, merges and pushes on main instead of trusting the model."""
+import subprocess
+
+import pytest
+
+from mentat import agent
+
+
+def _git(root, *args):
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+@pytest.fixture
+def ws(tmp_path, monkeypatch):
+    monkeypatch.delenv("MENTAT_ALLOW_MAIN", raising=False)
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init")
+    return agent.Workspace(tmp_path, agent.TerminalUI())
+
+
+@pytest.mark.parametrize("cmd", [
+    "git commit -m x",
+    "git merge docs/add-roadmap",
+    "git add a && git commit -am x",
+    "git push origin main",
+    "git push",
+    "git push origin HEAD",
+    "git push origin feature:main",
+    "git pull --no-ff origin main",
+])
+def test_refused_on_main(ws, cmd):
+    assert ws.main_git_guard(cmd).startswith("NOT RUN")
+
+
+@pytest.mark.parametrize("cmd", [
+    "git status",
+    "git pull --ff-only",
+    "git switch -c mentat/x && git commit -m x",
+    "git push -u origin mentat/x",
+    "git fetch origin && git log --oneline -5",
+    "gh pr merge 3 --auto --squash",
+])
+def test_allowed_on_main(ws, cmd):
+    assert ws.main_git_guard(cmd) == ""
+
+
+def test_switch_to_main_then_merge_is_refused(ws):
+    _git(ws.root, "switch", "-q", "-c", "feature")
+    assert ws.main_git_guard("git commit -m x") == ""
+    assert ws.main_git_guard("git checkout main && git pull origin main && git merge feature").startswith("NOT RUN")
+
+
+def test_run_command_does_not_run_it(ws):
+    out = ws.run_command("git commit --allow-empty -m sneaky")
+    assert "NOT RUN" in out
+    log = subprocess.run(["git", "log", "--oneline"], cwd=ws.root, capture_output=True, text=True).stdout
+    assert "sneaky" not in log
+
+
+def test_off_switch(ws, monkeypatch):
+    ws.branch_guard = False
+    assert ws.main_git_guard("git push origin main") == ""
