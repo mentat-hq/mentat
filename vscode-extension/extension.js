@@ -2588,7 +2588,7 @@ class MentatViewProvider {
           + '</svg></div>';
       }
       let modelsHtml = "";
-      const mEntries = Object.entries(h.models || {}).sort((a, b) => (b[1].turns || 0) - (a[1].turns || 0)).slice(0, 5);
+      const mEntries = Object.entries(h.models || {}).filter(([n]) => !n.startsWith("fake:")).sort((a, b) => (b[1].turns || 0) - (a[1].turns || 0)).slice(0, 5);
       if (mEntries.length) {
         const maxT = Math.max(1, ...mEntries.map(([, v]) => v.turns || 0));
         modelsHtml = '<div class="stats-sec">Models Used</div>' + mEntries.map(([mName, mv]) => {
@@ -2620,7 +2620,7 @@ class MentatViewProvider {
         row("Peak", h.peak_tok_s ? h.peak_tok_s + " tok/s" : "—"),
         modelsHtml,
       ].join("");
-      usagePop.innerHTML = '<div class="up-head"><strong>Stats for Nerds</strong><span class="up-acts">'
+      usagePop.innerHTML = '<div class="up-head"><strong>Stats for Nerds</strong><span class="up-acts" style="margin-left:auto;">'
         + '<button id="closeStatsPop" title="Close">✕</button></span></div>'
         + '<div class="stats-grid" style="max-height:58vh;overflow-y:auto;">' + html + '</div>';
       usagePop.classList.add("open");
