@@ -13,21 +13,34 @@ const crypto = require("crypto");
 // labels and grouping. Keys missing here still show up under "Other".
 const SECTIONS = [
   { title: "Agent", rows: [
-    { key: "model", label: "Model", control: "text", placeholder: "mentat's default", suggest: "models" },
+    { key: "model", label: "Model", control: "text", placeholder: "mentat's default", suggest: "models", fixed: [""] },
     { key: "orchestrator", label: "orchestrator mode", control: "toggle" },
     { key: "autoEdit", label: "Apply edits without asking", control: "toggle" },
     { key: "autoChecks", label: "Check after edits", control: "toggle" },
-    { key: "reviewer", label: "Reviewer", control: "text", placeholder: "auto", suggest: "models" },
+    { key: "reviewer", label: "Reviewer", control: "text", placeholder: "auto", suggest: "models", fixed: ["auto", "off"] },
     { key: "attribution", label: "Sign commits", control: "toggle" },
   ] },
   { title: "Permissions", rows: [
     { key: "allowCommands", label: "Allowed commands", control: "chips", placeholder: "e.g. docker compose ps" },
+    { action: "rules", label: "Approved commands", description: "Remembered approvals.", button: "Manage" },
+    { action: "add_folder", label: "Readable folders", description: "Extra reads.", button: "Add folder" },
+    { action: "trust_env", label: ".env values", description: "Masked values.", button: "Choose" },
+  ] },
+  { title: "Project", rows: [
+    { action: "profile", label: "Profile", description: "Specialist role.", button: "Choose" },
+    { action: "agent_rules", label: "Agent rules", description: "Always followed.", button: "Edit" },
+    { action: "init", label: "Project rules", description: "Generate rules.md.", button: "Generate" },
+  ] },
+  { title: "Ollama", rows: [
+    { action: "unload", label: "Unload GPU", description: "Free VRAM.", button: "Unload" },
+    { action: "remove_model", label: "Remove model", description: "Free disk.", button: "Remove" },
+    { action: "start", label: "Ollama service", description: "Start/stop.", button: "Start", button2: { action: "stop", label: "Stop" } },
   ] },
   { title: "History", rows: [
     { key: "historyKeep", label: "Keep chats", control: "segmented" },
   ] },
   { title: "Appearance", rows: [
-    { key: "railStyle", label: "Turn rail", control: "segmented", reload: true },
+    { key: "railStyle", label: "Turn rail", control: "segmented", preview: "rail" },
   ] },
   { title: "Advanced", rows: [
     { key: "command", label: "mentat CLI", control: "text", placeholder: "mentat", mono: true },
@@ -70,7 +83,7 @@ class SettingsPanel {
     this.panel = vscode.window.createWebviewPanel("mentat.settings", "mentat Settings", vscode.ViewColumn.Active, {
       enableScripts: true,
       retainContextWhenHidden: true,
-      localResourceRoots: [vscode.Uri.file(this.dir)],
+      localResourceRoots: [vscode.Uri.file(this.dir), vscode.Uri.file(path.join(this.dir, "..", "media"))],
     });
     const icon = vscode.Uri.file(path.join(this.dir, "..", "media", "icon.svg"));
     this.panel.iconPath = icon;
@@ -98,6 +111,8 @@ class SettingsPanel {
       .replace(/\{\{csp\}\}/g, `default-src 'none'; img-src ${w.cspSource} data:; style-src ${w.cspSource}; script-src 'nonce-${nonce}';`)
       .replace(/\{\{nonce\}\}/g, nonce)
       .replace(/\{\{css\}\}/g, uri("settings.css"))
+      .replace(/\{\{railCss\}\}/g, uri("../media/rail.css"))
+      .replace(/\{\{railJs\}\}/g, uri("../media/rail.js"))
       .replace(/\{\{js\}\}/g, uri("settings.js"));
   }
 
@@ -106,6 +121,7 @@ class SettingsPanel {
     const sch = schema();
     const seen = new Set();
     const row = (spec) => {
+      if (spec.action) return { ...spec, control: "action", key: "action:" + spec.action };
       const s = sch[spec.key];
       if (!s) return null;
       seen.add(spec.key);
@@ -156,12 +172,12 @@ class SettingsPanel {
       const target = m.scope === "workspace" ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
       await this.update(cfg, m.key, undefined, target);
       this.post({ type: "saved", key: m.key });
+    } else if (m.type === "action" && typeof m.action === "string") {
+      vscode.commands.executeCommand("mentat.menuAction", m.action);
     } else if (m.type === "reload_window") {
       vscode.commands.executeCommand("workbench.action.reloadWindow");
     } else if (m.type === "open_json") {
       vscode.commands.executeCommand(m.scope === "workspace" ? "workbench.action.openWorkspaceSettingsFile" : "workbench.action.openSettingsJson");
-    } else if (m.type === "open_vscode_settings") {
-      vscode.commands.executeCommand("workbench.action.openSettings", "@ext:mentat.mentat-agent");
     }
   }
 

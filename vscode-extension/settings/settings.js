@@ -71,19 +71,48 @@
     i.spellcheck = false;
     i.placeholder = row.spec.placeholder || "";
     i.setAttribute("aria-label", row.spec.label);
+    let wrap = i;
     if (row.spec.suggest === "models") {
-      const dl = h("datalist");
-      dl.id = "dl-" + row.spec.key;
-      i.setAttribute("list", dl.id);
-      document.body.appendChild(dl);
-      row.fillModels = () => { dl.innerHTML = ""; for (const m of models) { const o = h("option"); o.value = m; dl.appendChild(o); } };
-      row.fillModels();
+      // Own dropdown instead of a datalist: a datalist filters by the current text (so only the saved
+      // model showed) and its native popup flickers in webviews.
+      wrap = h("div", "combo");
+      const btn = h("button", "combo-btn");
+      btn.innerHTML = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg>';
+      btn.setAttribute("aria-label", "Choose " + row.spec.label);
+      btn.tabIndex = -1;
+      const list = h("div", "combo-list");
+      list.setAttribute("role", "listbox");
+      wrap.append(i, btn, list);
+      const close = () => wrap.classList.remove("open");
+      const open = () => {
+        list.innerHTML = "";
+        const opts = [...(row.spec.fixed || []), ...models.filter((m) => !(row.spec.fixed || []).includes(m))];
+        for (const v of opts) {
+          const o = h("button", "combo-opt" + (v === String(row.spec.value || "") ? " on" : ""), v || "default");
+          o.setAttribute("role", "option");
+          o.onclick = (e) => { e.stopPropagation(); i.value = v; close(); if (v !== String(row.spec.value || "")) setValue(row.spec, v); };
+          list.appendChild(o);
+        }
+        if (!opts.length) list.appendChild(h("span", "combo-empty", "No models found"));
+        wrap.classList.add("open");
+      };
+      btn.onclick = (e) => { e.stopPropagation(); wrap.classList.contains("open") ? close() : open(); };
+      i.addEventListener("keydown", (e) => { if (e.key === "ArrowDown") { e.preventDefault(); open(); const f = list.querySelector(".combo-opt"); if (f) f.focus(); } if (e.key === "Escape") close(); });
+      list.addEventListener("keydown", (e) => {
+        const items = Array.from(list.querySelectorAll(".combo-opt"));
+        const at = items.indexOf(document.activeElement);
+        if (e.key === "ArrowDown" && at < items.length - 1) { e.preventDefault(); items[at + 1].focus(); }
+        if (e.key === "ArrowUp") { e.preventDefault(); (at > 0 ? items[at - 1] : i).focus(); }
+        if (e.key === "Escape") { close(); i.focus(); }
+      });
+      document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) close(); });
+      row.fillModels = () => { if (wrap.classList.contains("open")) open(); };
     }
     const commit = () => { const v = i.value.trim(); if (v !== String(row.spec.value || "")) setValue(row.spec, v); };
     i.addEventListener("change", commit);
     i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); commit(); i.blur(); } });
     row.update.push((spec) => { if (document.activeElement !== i) i.value = spec.value == null ? "" : String(spec.value); });
-    return i;
+    return wrap;
   }
 
   function segmented(row) {
@@ -92,9 +121,9 @@
     seg.setAttribute("role", "group");
     seg.setAttribute("aria-label", row.spec.label);
     const about = h("div", "seg-about");
-    const hasPreview = (row.spec.options || []).some((o) => PREVIEWS[row.spec.key + ":" + o.value]);
-    const preview = hasPreview ? h("div", "preview") : null;
-    const show = (v) => { if (preview) preview.innerHTML = PREVIEWS[row.spec.key + ":" + v] || ""; };
+    const make = PREVIEWS[row.spec.preview];
+    const preview = make ? h("div", "preview") : null;
+    const show = (v) => { if (preview) preview.replaceChildren(make(v)); };
     const btns = (row.spec.options || []).map((o) => {
       const b = h("button", "", o.value);
       b.addEventListener("mouseenter", () => { show(o.value); about.textContent = o.about; });
@@ -180,21 +209,44 @@
     return wrap;
   }
 
-  // Mini previews for visual choices, drawn as they look in the chat panel. Keyed "setting:value".
-  const BARS = '<g class="pv-bars"><rect x="34" y="10" width="70" height="7" rx="3.5"/><rect x="54" y="24" width="50" height="7" rx="3.5"/>'
-    + '<rect x="34" y="40" width="62" height="7" rx="3.5"/><rect x="48" y="54" width="56" height="7" rx="3.5"/><rect x="34" y="70" width="44" height="7" rx="3.5"/></g>';
-  const PREVIEWS = {
-    "railStyle:line": '<svg viewBox="0 0 112 88" aria-hidden="true">' + BARS
-      + '<line class="pv-line" x1="16" y1="8" x2="16" y2="70"/>'
-      + '<circle class="pv-dot" cx="16" cy="14" r="2"/><circle class="pv-dot" cx="16" cy="28" r="2"/><circle class="pv-dot" cx="16" cy="44" r="2"/><circle class="pv-dot on" cx="16" cy="58" r="2.6"/>'
-      + '<path class="pv-chev" d="M11 75l5 5 5-5"/></svg>',
-    "railStyle:sandworm": '<svg viewBox="0 0 112 88" aria-hidden="true">' + BARS
-      + '<g class="pv-worm"><rect x="14.5" y="8" width="3" height="7" rx="1.5"/><rect x="14" y="18" width="4" height="8" rx="2"/>'
-      + '<rect x="13" y="29" width="6" height="9" rx="3"/><rect x="12" y="41" width="8" height="10" rx="4"/><rect x="11" y="54" width="10" height="11" rx="5"/></g>'
-      + '<circle class="pv-mouth" cx="16" cy="75" r="6"/><circle class="pv-pulse" cx="16" cy="75" r="6"/></svg>',
-  };
+  // Previews for visual choices, built from the chat panel's own rail markup and CSS (media/rail.*).
+  const CHEVRON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6 8 10.5 12.5 6"/></svg>';
+  function railPreview(value) {
+    const worm = value === "sandworm";
+    const pv = h("div", "pv " + (worm ? "rail-worm rail-head busy" : "rail-line"));
+    const bars = h("div", "pv-bars");
+    for (const [w, right] of [[70, 0], [50, 1], [62, 0], [56, 1], [44, 0]]) {
+      const bar = h("span");
+      bar.style.width = w + "%";
+      if (right) bar.style.marginLeft = "auto";
+      bars.appendChild(bar);
+    }
+    const rail = h("div", "turn-rail on");
+    const dots = h("div", "turn-dots");
+    for (let i = 0; i < 7; i++) dots.appendChild(h("button", "turn-dot" + (i === 6 ? " active" : "")));
+    if (worm) shapeWorm(dots.children);
+    const jump = h("button", "jump-latest on");
+    jump.innerHTML = CHEVRON;
+    rail.append(dots, jump);
+    pv.append(rail, bars);
+    return pv;
+  }
+  const PREVIEWS = { rail: railPreview };
 
-  const CONTROLS = { toggle, text, segmented, chips };
+  // One-shot actions (pickers, Ollama service): a button, no stored value.
+  function action(row) {
+    const wrap = h("div", "acts");
+    const mk = (act, label) => {
+      const b = h("button", "act", label);
+      b.onclick = () => send({ type: "action", action: act });
+      wrap.appendChild(b);
+    };
+    mk(row.spec.action, row.spec.button || "Open");
+    if (row.spec.button2) mk(row.spec.button2.action, row.spec.button2.label);
+    return wrap;
+  }
+
+  const CONTROLS = { toggle, text, segmented, chips, action };
 
   function buildRow(spec) {
     const row = { spec, update: [] };
@@ -252,6 +304,5 @@
 
   document.getElementById("openUserJson").onclick = () => send({ type: "open_json", scope: "user" });
   document.getElementById("openWsJson").onclick = () => send({ type: "open_json", scope: "workspace" });
-  document.getElementById("openVsSettings").onclick = () => send({ type: "open_vscode_settings" });
   send({ type: "ready" });
 })();
