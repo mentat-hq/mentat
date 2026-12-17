@@ -2749,7 +2749,7 @@ class MentatViewProvider {
       const actions = document.createElement("div");
       actions.className = "card-actions";
       const run = document.createElement("button");
-      run.className = "primary"; run.textContent = "Run";
+      run.className = "primary"; run.textContent = "Once";
       const deny = document.createElement("button");
       deny.className = "outline"; deny.textContent = "Decline";
       const resolve = (approved, remember) => {
@@ -2765,7 +2765,7 @@ class MentatViewProvider {
       const rem = ev.remember || {};
       if (rem.chat) {
         const chat = document.createElement("button");
-        chat.className = "outline"; chat.textContent = "This chat";
+        chat.className = "outline"; chat.textContent = "Session";
         chat.title = rem.project && rem.project.kind === "prefix"
           ? "Run, and don't ask again in this chat for commands starting with: " + rem.project.rule
           : "Run, and don't ask again in this chat for this exact command";
