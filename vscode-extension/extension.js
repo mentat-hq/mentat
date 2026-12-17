@@ -175,6 +175,14 @@ class MentatViewProvider {
     this._send({ type: "set_incognito", on: Boolean(on) });
   }
 
+  _postStarters() {
+    const items = [
+      ...loadStarterFiles(path.join(this._workspaceRoot(), ".mentat", "starters"), "repo"),
+      ...loadStarterFiles(path.join(os.homedir(), ".mentat", "starters"), "user"),
+    ];
+    this._post({ type: "starters", items, hidden: this._context.globalState.get("mentat.hiddenStarters", []) });
+  }
+
   _historyKeepChanged() {
     const days = historyKeepDays(vscode.workspace.getConfiguration("mentat").get("historyKeep", "forever"));
     this._send({ type: "set_history_days", days });
@@ -423,6 +431,8 @@ class MentatViewProvider {
     const pick = await vscode.window.showQuickPick([
       { label: "$(history) History", description: "past chats", action: "history" },
       { label: "$(eye-closed) New ghost chat", description: "nothing saved", action: "incognito" },
+      ...(this._context.globalState.get("mentat.hiddenStarters", []).length
+        ? [{ label: "$(eye) Show starters", description: "unhide all", action: "show_starters" }] : []),
       { label: "$(sparkle) Model", description: model, action: "switch" },
       { label: "$(discard) Rollback", description: "last turn", action: "rollback" },
       { label: "$(pulse) Stats for Nerds", description: "speed, VRAM", action: "stats" },
@@ -473,6 +483,10 @@ class MentatViewProvider {
         { label: "Trust this project", description: "the model sees real .env and direnv values", on: true },
       ], { placeHolder: ".env and direnv values in this project" });
       if (t) this._send({ type: "trust_env", on: t.on });
+      return;
+    }
+    if (pick.action === "show_starters") {
+      Promise.resolve(this._context.globalState.update("mentat.hiddenStarters", [])).then(() => this._postStarters());
       return;
     }
     if (pick.action === "incognito") {
@@ -830,6 +844,7 @@ class MentatViewProvider {
       if (this._lastReady) this._post(this._lastReady);
       if (this._lastRestored) this._post(this._lastRestored);
       this._sendRepoHints();
+      this._postStarters();
       return;
     }
     if (msg.type === "get_allow") {
@@ -848,7 +863,7 @@ class MentatViewProvider {
       // pick up changed settings between turns; an incognito chat lives only in the running agent,
       // so its restart waits until the chat leaves incognito.
       if (this._restartPending && !this._incognito) this._stopProcess();
-      const payload = { type: "task", text: msg.text };
+      const payload = { type: "task", text: starterContext(msg.ctx, msg.text) };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
       this._send(payload);
     } else if (msg.type === "approval") {
@@ -993,6 +1008,13 @@ class MentatViewProvider {
       this._send({ type: msg.type });
     } else if (msg.type === "load_session" && msg.id) {
       this._send({ type: "load_session", id: String(msg.id) });
+    } else if (msg.type === "get_starters") {
+      this._postStarters();
+    } else if (msg.type === "hide_starter" && msg.id) {
+      const hidden = this._context.globalState.get("mentat.hiddenStarters", []);
+      if (!hidden.includes(String(msg.id))) hidden.push(String(msg.id));
+      Promise.resolve(this._context.globalState.update("mentat.hiddenStarters", hidden)).then(() => this._postStarters());
+      vscode.window.setStatusBarMessage("Starter hidden · mentat menu › Show starters", 4000);
     } else if (msg.type === "set_incognito") {
       this.setIncognito(Boolean(msg.on));
     } else if (msg.type === "delete_sessions" && Array.isArray(msg.ids)) {
@@ -1130,7 +1152,7 @@ class MentatViewProvider {
   }
 ${RAIL_CSS}
   .welcome {
-    margin: auto 0; padding: 16px 8px; display: flex; flex-direction: column; align-items: center;
+    margin: auto 0; padding: 16px 2px; display: flex; flex-direction: column; align-items: center;
     text-align: center; gap: 10px; opacity: 0.9;
   }
   .welcome svg { width: 28px; height: 28px; opacity: 0.9; color: var(--m-spice); }
@@ -1143,16 +1165,16 @@ ${RAIL_CSS}
   .welcome-sub { font-size: 11px; opacity: 0.65; margin-top: -6px; }
   .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
   /* Starter cards: tidy 2-column grid, fixed height, icon + label + one-line hint. No size change on hover. */
-  .chips.starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: min(330px, 100%); margin-top: 8px; }
+  .chips.starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; width: min(340px, 100%); margin-top: 8px; }
   .chip.starter {
-    display: grid; grid-template-columns: 14px 1fr; column-gap: 7px; align-items: center;
-    height: 30px; padding: 0 10px; border-radius: 8px; text-align: left; white-space: nowrap; opacity: 1;
+    display: grid; grid-template-columns: 13px 1fr; column-gap: 6px; align-items: center;
+    height: 30px; padding: 0 7px 0 8px; border-radius: 8px; text-align: left; white-space: nowrap; opacity: 1;
     background: color-mix(in srgb, var(--m-sand) 5%, var(--vscode-editor-background));
     border: 1px solid color-mix(in srgb, var(--m-sand) 22%, var(--vscode-panel-border));
   }
   .chip.starter:hover { border-color: color-mix(in srgb, var(--m-spice) 60%, transparent); background: color-mix(in srgb, var(--m-spice) 8%, var(--vscode-editor-background)); }
   .chip.starter:focus-visible { outline: 1px solid var(--m-spice); outline-offset: 1px; }
-  .chip.starter svg { width: 14px; height: 14px; opacity: 1; color: var(--m-sand); }
+  .chip.starter svg { width: 13px; height: 13px; opacity: 1; color: var(--m-sand); }
   .chip.starter:hover svg { color: var(--m-spice); }
   .recent { width: min(330px, 100%); margin-top: 6px; display: none; text-align: left; }
   .recent.has { display: block; }
@@ -1178,12 +1200,18 @@ ${RAIL_CSS}
     border: 1px solid color-mix(in srgb, var(--m-spice) 45%, transparent); }
   .ghost-pill svg { width: 13px; height: 13px; }
   .ghost-pill.on { visibility: visible; }
+  /* Before the first message it is a toggle (off: outlined, dim); once a chat starts it locks. */
+  .ghost-pill.avail { visibility: visible; }
+  .ghost-pill.avail:not(.on) { color: var(--vscode-foreground); opacity: 0.6; background: transparent;
+    border-color: color-mix(in srgb, var(--vscode-foreground) 25%, transparent); }
+  .ghost-pill.avail:not(.on):hover { opacity: 1; color: var(--m-spice); border-color: color-mix(in srgb, var(--m-spice) 45%, transparent); }
+  .ghost-pill.locked { pointer-events: none; }
   .welcome.ghost svg.w-sigil { color: var(--m-sand); }
   .welcome.ghost .welcome-title { letter-spacing: 0.1em; text-indent: 0.1em; }
   .recent-row .r-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .recent-row .r-when { font-size: 10.5px; opacity: 0.55; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .recent-row:first-of-type .r-title::before { content: "Continue · "; color: var(--m-spice); }
-  .chip.starter .s-label { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip.starter .s-label { font-size: 11.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chip.starter.toggle.on { color: var(--m-spice); border-style: dashed; border-color: color-mix(in srgb, var(--m-spice) 65%, transparent);
     background: color-mix(in srgb, var(--m-spice) 12%, var(--vscode-editor-background)); }
   .chip.starter.toggle.on svg { color: var(--m-spice); }
@@ -1722,9 +1750,9 @@ ${RAIL_CSS}
         <button id="editModeBtn" class="active" title="Safe default: asks before editing files or running commands">Edit</button>
         <button id="autoModeBtn" title="Auto-applies file edits &amp; safe tests; still asks before shell commands">Auto</button>
       </div>
-      <span class="ghost-pill" id="ghostPill" title="Nothing saved" role="status">
+      <button class="ghost-pill" id="ghostPill" title="Nothing saved" aria-pressed="false">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg><span>Ghost chat</span>
-      </span>
+      </button>
       <span class="ctx-usage" id="ctxUsage" title="Context window usage"></span>
     </div>
     <div class="usage-pop" id="usagePop" role="dialog" aria-label="Usage"></div>
@@ -2394,36 +2422,55 @@ ${RAIL_JS}
     if (!on && workTimer) { clearInterval(workTimer); workTimer = null; }
   }
 
-  // New-chat screen chips: one entry per chip, label 2 words max, hint shows as the tooltip.
-  // kind "prompt" sends the prompt; kind "toggle" flips a mode (on() says if it is on).
-  // when (optional) hides a chip unless it returns true. Add a starter by adding one line here.
+  // New-chat screen chips. Defaults are this list (label 2 words max, hint = tooltip). Custom starters are
+  // markdown files in .mentat/starters/ (repo) and ~/.mentat/starters/ (user), sent by the extension host.
+  // Order: pinned, repo, user, defaults; at most 8; never reordered by use. Right-click hides a chip.
+  // Each starter also runs as /id in chat. ctx asks the host to add context: "file" (active file),
+  // "problems" (VS Code diagnostics).
   const ICON = {
     folder: '<path d="M2 3.5h4.5l1.5 1.5H14v7.5H2z"/>',
+    file: '<path d="M4 2h5l3 3v9H4zM9 2v3h3"/>',
     flask: '<path d="M6 2v4L2.8 12.2A1.2 1.2 0 0 0 3.9 14h8.2a1.2 1.2 0 0 0 1.1-1.8L10 6V2M5 2h6"/>',
     branch: '<circle cx="4.5" cy="4" r="1.6"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="11.5" cy="8" r="1.6"/><path d="M4.5 5.6v4.8M6 4.3c3 .3 4 1.5 4.3 2.4"/>',
     doc: '<path d="M3 2.5h7.5L13 5v8.5H3zM5.5 7h5M5.5 9.5h5"/>',
     search: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 14 14"/>',
+    wrench: '<path d="M10.5 2.5a3 3 0 0 0-2.8 4L2.5 11.7l1.8 1.8 5.2-5.2a3 3 0 0 0 4-2.8l-1.7 1.2-1.6-.4-.4-1.6z"/>',
+    check: '<path d="M3 8.5 6.2 11.5 13 4.5"/>',
+    commit: '<circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/>',
+    spark: '<path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l2 2M10 10l2 2M12 4l-2 2M6 10l-2 2"/>',
     ghost: '<path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/>',
   };
-  const STARTERS = [
-    { id: "explain", label: "Explain repo", hint: "Map the codebase", icon: "folder", prompt: "Summarize this project's structure and how the main pieces fit together." },
-    { id: "tests", label: "Fix tests", hint: "Run the tests, diagnose and patch failures", icon: "flask", prompt: "Run the tests and fix any failures." },
-    { id: "review", label: "Review changes", hint: () => repoHints.dirtyCount + " uncommitted file" + (repoHints.dirtyCount === 1 ? "" : "s"), icon: "branch", prompt: "Review my uncommitted changes (git diff) for bugs and risks.", when: () => repoHints.dirtyCount > 0 },
-    { id: "init", label: "Init rules", hint: "Generate .mentat/rules.md", icon: "doc", prompt: "/init", when: () => !(repoHints.dirtyCount > 0) },
-    { id: "issues", label: "Find issues", hint: "Bugs, smells, quick wins", icon: "search", prompt: "Review the codebase and suggest the top improvements." },
-    { id: "ghost", label: "Ghost chat", hint: "This chat saves nothing (no history, no logs)", icon: "ghost", kind: "toggle", on: () => incognito,
-      act: () => vscode.postMessage({ type: "set_incognito", on: !incognito }) },
+  const DEFAULT_STARTERS = [
+    { id: "explain", label: "Explain project", hint: "Map the codebase", icon: "folder", prompt: "Summarize this project's structure and how the main pieces fit together." },
+    { id: "explain-file", label: "Explain file", hint: "The file open in the editor", icon: "file", ctx: "file", prompt: "Explain what the active file does, its main parts, and how it fits into the project." },
+    { id: "fix-problems", label: "Fix problems", hint: "Errors and warnings from VS Code", icon: "wrench", ctx: "problems", prompt: "Fix these problems reported by VS Code. Change as little as possible." },
+    { id: "fix-tests", label: "Fix tests", hint: "Run the tests, fix failures", icon: "flask", prompt: "Run the tests and fix any failures." },
+    { id: "write-tests", label: "Write tests", hint: "Tests for the open file", icon: "check", ctx: "file", prompt: "Write focused tests for the active file, using the project's existing test style, and run them." },
+    { id: "review", label: "Review changes", hint: () => repoHints.dirtyCount ? repoHints.dirtyCount + " uncommitted file" + (repoHints.dirtyCount === 1 ? "" : "s") : "Check the git diff", icon: "branch", prompt: "Review my uncommitted changes (git diff) for bugs and risks." },
+    { id: "commit-message", label: "Draft commit", hint: "Commit message only; doesn't commit", icon: "commit", prompt: "Write a commit message for my uncommitted changes (git diff): a short summary line, then a few bullet points. Don't commit." },
+    { id: "rules", label: "Project rules", hint: "Write .mentat/rules.md", icon: "doc", prompt: "/init" },
   ];
+  const MAX_STARTERS = 8;
+  let customStarters = [];   // from the host: { id, label, hint, icon, prompt, pin, source: "repo" | "user" }
+  let hiddenStarters = [];
   let repoHints = { dirtyCount: 0 };
-  function getStarters() {
-    return STARTERS.filter((c) => !c.when || c.when());
+  function allStarters() {
+    const seen = new Set(), out = [];
+    const rank = (c) => (c.pin ? 0 : c.source === "repo" ? 1 : c.source === "user" ? 2 : 3);
+    const list = customStarters.concat(DEFAULT_STARTERS).map((c, i) => ({ c, i })).sort((x, y) => rank(x.c) - rank(y.c) || x.i - y.i);
+    for (const { c } of list) { if (!seen.has(c.id)) { seen.add(c.id); out.push(c); } }
+    return out;
   }
+  function getStarters() {
+    return allStarters().filter((c) => !hiddenStarters.includes(c.id)).slice(0, MAX_STARTERS);
+  }
+  function findStarter(id) { return allStarters().find((c) => c.id === id); }
   function starterHtml(c) {
     const hint = typeof c.hint === "function" ? c.hint() : (c.hint || "");
     const on = c.kind === "toggle" && c.on();
-    return '<button class="chip starter' + (c.kind === "toggle" ? " toggle" : "") + (on ? " on" : "") + '" data-starter="' + c.id + '"'
-      + ' title="' + escHtml(hint) + '"' + (c.kind === "toggle" ? ' aria-pressed="' + on + '"' : "") + '>'
-      + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + ICON[c.icon] + '</svg>'
+    return '<button class="chip starter' + (c.kind === "toggle" ? " toggle" : "") + (on ? " on" : "") + '" data-starter="' + escHtml(c.id) + '"'
+      + ' title="' + escHtml(hint + (hint ? " · " : "") + "/" + c.id) + '"' + (c.kind === "toggle" ? ' aria-pressed="' + on + '"' : "") + '>'
+      + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + (ICON[c.icon] || ICON.spark) + '</svg>'
       + '<span class="s-label">' + escHtml(c.label) + '</span></button>';
   }
   const GHOST_SVG = '<svg class="w-sigil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg>';
@@ -2438,13 +2485,16 @@ ${RAIL_JS}
       + getStarters().map(starterHtml).join("")
       + '</div>' + (incognito ? '' : '<div class="recent" id="recentChats"></div>') + '</div>';
     syncJumpLatest();
+    syncGhost();
     if (!incognito) vscode.postMessage({ type: "list_sessions" });
+    vscode.postMessage({ type: "get_starters" });
   }
   showWelcome();
 
   function clearWelcome() {
     const w = log.querySelector(".welcome");
     if (w) w.remove();
+    syncGhost();
   }
 
   function escHtml(s) {
@@ -2528,6 +2578,17 @@ ${RAIL_JS}
     return { add, del };
   }
 
+  function runStarter(c, extra) {
+    if (c.prompt === "/init") { input.value = "/init"; sendTask(); return; }
+    input.value = c.prompt + (extra ? "\\n\\n" + extra : "");
+    sendTask(c.ctx || "");
+  }
+  log.addEventListener("contextmenu", (e) => {
+    const st = e.target.closest("[data-starter]");
+    if (!st) return;
+    e.preventDefault();
+    vscode.postMessage({ type: "hide_starter", id: st.getAttribute("data-starter") });
+  });
   log.addEventListener("click", (e) => {
     const fl = e.target.closest(".file-link");
     if (fl) {
@@ -2537,9 +2598,8 @@ ${RAIL_JS}
     }
     const st = e.target.closest("[data-starter]");
     if (st) {
-      const c = STARTERS.find((x) => x.id === st.getAttribute("data-starter"));
-      if (c && c.kind === "toggle") { c.act(); return; }
-      if (c) { input.value = c.prompt; sendTask(); }
+      const c = findStarter(st.getAttribute("data-starter"));
+      if (c) runStarter(c, "");
       return;
     }
     const chip = e.target.closest(".chip");
@@ -2737,7 +2797,8 @@ ${RAIL_JS}
   }
   input.addEventListener("input", syncSendState);
 
-  function sendTask() {
+  function sendTask(ctx) {
+    ctx = typeof ctx === "string" ? ctx : "";
     const text = input.value.trim();
     if (!text && pendingImages.length === 0) return;
     if (text && pendingImages.length === 0) {
@@ -2753,6 +2814,9 @@ ${RAIL_JS}
         sendTask();
         return;
       }
+      const slash = /^\\/([a-z0-9][a-z0-9-]*)(?:\\s+([^]*))?$/i.exec(text);
+      const sc = slash && findStarter(slash[1].toLowerCase());
+      if (sc && sc.prompt !== "/init") { runStarter(sc, (slash[2] || "").trim()); return; }
       if (cmd === "/undo" || cmd === "/rollback" || cmd === "/clear" || cmd === "/stats" || cmd === "/update") {
         input.value = ""; syncSendState();
         if (cmd === "/clear") { resetAssistant(); setBusy(false); showWelcome(); }
@@ -2778,7 +2842,7 @@ ${RAIL_JS}
     addUserMsg(text, imgs);
     setBusy(true);
     ensureWork();
-    vscode.postMessage({ type: "task", text, images: imgs });
+    vscode.postMessage(ctx ? { type: "task", text, images: imgs, ctx } : { type: "task", text, images: imgs });
   }
 
   sendBtn.onclick = sendTask;
@@ -2793,10 +2857,22 @@ ${RAIL_JS}
     const changed = on !== incognito;
     incognito = on;
     ghostPill.classList.toggle("on", on);
+    ghostPill.setAttribute("aria-pressed", String(on));
     composerCardEl.classList.toggle("ghost", on);
     input.placeholder = on ? "Ghost chat" : BASE_PLACEHOLDER;
     if (changed && log.querySelector(".welcome")) showWelcome();
+    syncGhost();
   }
+  // Ghost or not is picked before the first message; once the chat starts the pill locks.
+  function syncGhost() {
+    const ghostPill = document.getElementById("ghostPill"); // also runs from the first showWelcome()
+    const fresh = !!log.querySelector(".welcome");
+    ghostPill.classList.toggle("avail", fresh);
+    ghostPill.classList.toggle("locked", !fresh);
+    ghostPill.disabled = !fresh;
+    ghostPill.title = incognito ? "Nothing saved" : "Ghost chat";
+  }
+  ghostPill.onclick = () => { if (log.querySelector(".welcome")) vscode.postMessage({ type: "set_incognito", on: !incognito }); };
   const addCtxBtn = document.getElementById("addCtxBtn");
   addCtxBtn.onclick = (e) => { e.stopPropagation(); modelMenu.classList.remove("open"); ctxMenu.classList.toggle("open"); };
   document.addEventListener("click", () => { ctxMenu.classList.remove("open"); modelMenu.classList.remove("open"); });
@@ -2903,6 +2979,11 @@ ${RAIL_JS}
       curMode = ev.mode || (ev.plan ? "ask" : "edit");
       isPlan = curMode === "ask";
       updatePlanBtn();
+    } else if (ev.type === "starters") {
+      customStarters = Array.isArray(ev.items) ? ev.items : [];
+      hiddenStarters = Array.isArray(ev.hidden) ? ev.hidden : [];
+      const grid = log.querySelector(".welcome .chips.starters");
+      if (grid) grid.innerHTML = getStarters().map(starterHtml).join("");
     } else if (ev.type === "incognito") {
       setIncognito(Boolean(ev.on));
     } else if (ev.type === "rail_style") {
@@ -3461,6 +3542,59 @@ function migrateAllowCommands() {
       Promise.resolve(cfg.update("allowCommands", list.length ? list : undefined, target)).catch(() => {});
     }
   }
+}
+
+// Custom starters: <dir>/*.md, optional front matter (label, icon, hint, pin), body = the prompt.
+// The file name (lowercase, a-z 0-9 -) is the id and the /command.
+function loadStarterFiles(dir, source) {
+  let names = [];
+  try { names = fs.readdirSync(dir).filter((n) => n.toLowerCase().endsWith(".md")).sort(); } catch { return []; }
+  const out = [];
+  for (const name of names.slice(0, 30)) {
+    let raw = "";
+    try { raw = fs.readFileSync(path.join(dir, name), "utf8"); } catch { continue; }
+    const id = name.slice(0, -3).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+    if (!id) continue;
+    const meta = {};
+    let body = raw.replace(/^\uFEFF/, "");
+    const fm = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(body);
+    if (fm) {
+      for (const line of fm[1].split(/\r?\n/)) {
+        const m = /^\s*([A-Za-z]+)\s*:\s*(.*?)\s*$/.exec(line);
+        if (m) meta[m[1].toLowerCase()] = m[2].replace(/^["']|["']$/g, "");
+      }
+      body = body.slice(fm[0].length);
+    }
+    const prompt = body.trim();
+    if (!prompt) continue;
+    const label = (meta.label || id.replace(/-/g, " ")).split(/\s+/).slice(0, 2).join(" ");
+    out.push({ id, label: label.charAt(0).toUpperCase() + label.slice(1), hint: meta.hint || meta.description || "",
+      icon: meta.icon || "spark", prompt, pin: /^(true|yes|1)$/i.test(meta.pin || ""), source });
+  }
+  return out;
+}
+
+// Extra context a starter asks for (ctx "file" or "problems"), added to the prompt the agent gets.
+function starterContext(ctx, text) {
+  if (ctx === "file") {
+    const ed = vscode.window.activeTextEditor;
+    if (!ed) return text + "\n\n(No file is open in the editor; ask which file.)";
+    return text + "\n\nActive file: " + vscode.workspace.asRelativePath(ed.document.uri);
+  }
+  if (ctx === "problems") {
+    const lines = [];
+    for (const [uri, diags] of vscode.languages.getDiagnostics()) {
+      for (const d of diags) {
+        if (d.severity > vscode.DiagnosticSeverity.Warning) continue;
+        const sev = d.severity === vscode.DiagnosticSeverity.Error ? "error" : "warning";
+        lines.push(`${vscode.workspace.asRelativePath(uri)}:${d.range.start.line + 1}: ${sev}: ${d.message.split("\n")[0]}`);
+        if (lines.length >= 40) break;
+      }
+      if (lines.length >= 40) break;
+    }
+    return text + "\n\n" + (lines.length ? "Problems:\n" + lines.join("\n") : "(VS Code reports no problems right now.)");
+  }
+  return text;
 }
 
 // mentat.historyKeep: "forever" or "<N> days" -> N (0 = keep forever).

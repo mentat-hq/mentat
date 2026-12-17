@@ -1,6 +1,6 @@
 {
   "name": "incognito-history",
-  "about": "Ghost chat is picked on the new-chat screen, saves nothing, and New chat goes back to a normal chat. Delete a past chat with its x.",
+  "about": "Ghost chat is picked with the pill beside the composer before the first message, saves nothing, and New chat goes back to a normal chat. Delete a past chat with its x.",
   "model": {
     "model": "fake:1b",
     "turns": [
@@ -42,13 +42,13 @@
       "wait": "(vscode.postMessage({ type: 'clear' }), true)"
     },
     {
-      "wait": "!!document.querySelector('[data-starter=ghost]') && s.recent.length === 1"
+      "wait": "!!document.querySelector('#ghostPill') && s.recent.length === 1"
     },
     {
       "shot": "new-chat"
     },
     {
-      "click": "[data-starter=ghost]"
+      "click": "#ghostPill"
     },
     {
       "wait": "s.incognito && s.recent.length === 0 && !!document.querySelector('.welcome.ghost')"
@@ -70,6 +70,10 @@
     {
       "wait": "!s.busy && s.messages.some((m) => m.text.includes('Second answer'))",
       "timeout": 15000
+    },
+    {
+      "assert": "document.getElementById('ghostPill').classList.contains('locked') && getComputedStyle(document.getElementById('ghostPill')).visibility === 'visible'",
+      "msg": "ghost pill stays, locked, once the chat starts"
     },
     {
       "shot": "ghost-chat"
