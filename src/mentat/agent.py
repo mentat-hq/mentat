@@ -1242,6 +1242,53 @@ def _record_historic(model: str, turns: int = 0, tool_calls: int = 0, eval_token
         pass
 
 
+WORKER_LOGS_KEEP = 20
+
+
+def worker_log_dir(session_file: Path | None) -> Path | None:
+    """Where orchestrator-mode worker transcripts go: next to the chat's session file (#69)."""
+    return session_file.parent / f"{session_file.stem}.workers" if session_file else None
+
+
+def latest_worker_log(log_dir: Path | None) -> Path | None:
+    if not log_dir or not log_dir.is_dir():
+        return None
+    logs = sorted(log_dir.glob("*.json"))
+    return logs[-1] if logs else None
+
+
+def save_worker_log(log_dir: Path | None, worker, brief: str, summary: str, keep: int = WORKER_LOGS_KEEP) -> Path | None:
+    """Write one worker run (messages, tool calls and results, trimmed) so a failed run can be traced.
+    Keeps the newest `keep` files. Never raises: a log that can't be written must not break the run."""
+    if not log_dir:
+        return None
+    try:
+        msgs = []
+        for m in list(getattr(worker, "messages", []) or []):
+            entry = {k: v for k, v in m.items() if k not in ("images",)}
+            if m.get("images"):
+                entry["images"] = f"[{len(m['images'])} image(s) not saved]"
+            if isinstance(entry.get("content"), str) and len(entry["content"]) > 6000:
+                entry["content"] = entry["content"][:6000] + f"\n...(cut, {len(m['content'])} chars)"
+            msgs.append(entry)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        data = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "model": getattr(worker, "model", ""),
+                "brief": brief, "summary": summary, "cancelled": bool(getattr(worker, "was_cancelled", False)),
+                "actions": list(getattr(worker, "actions", []) or []), "messages": msgs}
+        log_dir.mkdir(parents=True, exist_ok=True)
+        path = log_dir / f"{stamp}.json"
+        n = 1
+        while path.exists():
+            n += 1
+            path = log_dir / f"{stamp}-{n}.json"
+        path.write_text(json.dumps(data, indent=1, default=str))
+        for old in sorted(log_dir.glob("*.json"))[:-keep]:
+            old.unlink(missing_ok=True)
+        return path
+    except (OSError, TypeError, ValueError):
+        return None
+
+
 def session_path(root: Path) -> Path:
     key = hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:16]
     return Path.home() / ".local" / "share" / "mentat" / "sessions" / f"{key}.json"
@@ -2350,6 +2397,13 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             path = ensure_user_rules(reset=kind == "reset_rules")
             agent._system()
             ui.emit({"type": "rules_file", "path": str(path), "reset": kind == "reset_rules"})
+        elif kind == "open_worker_log":
+            log = latest_worker_log(getattr(orchestrator, "transcript_dir", None))
+            if log:
+                ui.emit({"type": "open_path", "path": str(log)})
+            else:
+                ui.emit({"type": "info", "text": "No worker log yet. Logs are saved in orchestrator mode, "
+                                                 "after a worker runs (not in incognito)."})
         elif kind == "reload_rules":
             agent._system()
         elif kind == "list_rules":

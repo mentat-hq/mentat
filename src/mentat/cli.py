@@ -533,13 +533,15 @@ def cmd_agent(args: argparse.Namespace) -> int:
         if getattr(args, "orchestrator", False):
             from .orchestrator import Orchestrator
             orch = Orchestrator(root=root, model=model, ui=ui, plan_only=plan, profile=profile,
-                                attribution=getattr(args, "attribution", True))
+                                attribution=getattr(args, "attribution", True),
+                                transcript_dir=None if getattr(args, "incognito", False) else agent.worker_log_dir(sfile))
         return agent.json_repl(a, orchestrator=orch)
     ui = agent.TerminalUI(allow=allow, auto_edit=args.auto_edit)
     if getattr(args, "orchestrator", False):
         from .orchestrator import Orchestrator
         orch = Orchestrator(root=root, model=model, ui=ui, plan_only=plan, profile=profile,
-                            attribution=getattr(args, "attribution", True))
+                            attribution=getattr(args, "attribution", True),
+                            transcript_dir=None if getattr(args, "incognito", False) else agent.worker_log_dir(sfile))
         if args.task:
             print(orch.run(args.task))
             if args.once or not sys.stdin.isatty():
