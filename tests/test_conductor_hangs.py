@@ -150,3 +150,69 @@ def test_front_model_can_restart_and_stop(tmp_path: Path, monkeypatch):
     reply, _ = orch.submit("ok just stop")
     assert reply.startswith("Stopping the worker")
     assert _until(lambda: "summary" in done) and done["cancelled"]
+
+
+def _control_chat(steps):
+    plan = iter(steps)
+
+    def chat(model, messages, tools):
+        step = next(plan)
+        if step == "dispatch":
+            return _dispatch(model, messages, tools)
+        args = {"note": "hanging on a file read (took >30s)"} if step == "restart_worker" else {}
+        return {"message": {"role": "assistant", "content": "",
+                            "tool_calls": [{"function": {"name": step, "arguments": args}}]}}
+    return chat
+
+
+def test_status_question_does_not_restart_a_busy_worker(tmp_path: Path, monkeypatch):
+    # #138, Dec 17: "everything is 0.0 seconds, another bug" made the front model restart a worker that was
+    # busy reading files; "do you know what is going on?" made it retry. Questions must not kill a working run.
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck"],
+                                     chat_fn=_control_chat(["dispatch", "restart_worker", "retry_step"]))
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 999)
+    assert _until(lambda: orch.active_worker is not None)
+    orch.ui.last_activity = time.monotonic()  # the worker just did something
+    reply, running = orch.submit("everything is 0.0 seconds, another bug")
+    assert running and reply.startswith("It is still working, so I left it running.")
+    assert len(spawned) == 1 and orch.restarts == 0
+    reply, _ = orch.submit("do you know what is going on?")
+    assert reply.startswith("It is still working")
+    assert not orch.active_worker.retry.is_set()
+    orch.stop_worker()
+    assert _until(lambda: "summary" in done)
+
+
+def test_idle_worker_can_still_be_restarted_by_the_model(tmp_path: Path, monkeypatch):
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck", "ok"],
+                                     chat_fn=_control_chat(["dispatch", "restart_worker"]))
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 999)
+    assert _until(lambda: orch.active_worker is not None)
+    orch.ui.last_activity = time.monotonic() - 120  # quiet for two minutes
+    reply, _ = orch.submit("what is taking this long?")
+    assert reply.startswith("Restarting the worker")
+    assert _until(lambda: "summary" in done)
+
+
+def test_status_line_has_run_time_and_step_count(tmp_path: Path, monkeypatch):
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck"])
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 999)
+    assert _until(lambda: orch.active_worker is not None)
+    orch.run_started = time.time() - 185
+    for _ in range(24):
+        orch.ui.tool_start("read_file", "vscode-extension/media/panel.js")
+    line = orch.status_line()
+    assert "running 3m 5s" in line and "24 tool calls" in line and "read_file" in line
+    orch.stop_worker()
+    assert _until(lambda: "summary" in done)
+
+
+def test_worker_log_has_a_timeline(tmp_path: Path):
+    class W:
+        model = "m"
+        messages = []
+        actions = []
+        timeline = [{"at": 0.4, "tool": "read_file", "status": "ok"}, {"at": 41.2, "tool": "run_command", "status": "ok"}]
+    p = agent.save_worker_log(tmp_path, W(), "brief", "summary")
+    import json
+    assert json.loads(p.read_text())["timeline"][1]["at"] == 41.2

@@ -56,6 +56,10 @@ Rules:
 - If the user says it is stuck, asks to redo the last step, or to start over, use retry_step or restart_worker. If they ask to stop it, use stop_worker.
 {repo_map}"""
 
+# #138: retry/restart only when the person asks for it in these words, or the worker has been idle this long
+STUCK_WORDS = re.compile(r"\b(?:stuck|hung|hang(?:ing)?|frozen|freez\w*|restart|start (?:it )?over|retry|try again|"
+                         r"redo|kill|cancel it|unstick)\b", re.I)
+BUSY_GRACE_SECONDS = 60
 STALL_SECONDS = 180  # no sign of progress this long = the worker is stuck; the conductor steps in
 MAX_RESTARTS = 2     # fresh workers the conductor may start for one request before it gives up
 RETRY_WORDS = re.compile(r"^\s*(?:please\s+)?(?:retry|try again|redo|do (?:the |that )?(?:last )?step again|"
@@ -200,6 +204,7 @@ class Orchestrator:
         # the front model call, and the worker (which shares this event for its whole run).
         self.cancel = threading.Event()
         self.busy = False
+        self.run_started = 0.0  # time.time() when the current request's worker run began (status line)
         self.pending_steer: list[dict] = []  # steer typed before a worker exists; handed to the next worker
         self.lock = threading.Lock()
         self._restart_note: str | None = None
@@ -296,6 +301,13 @@ class Orchestrator:
 
     def _control(self, name: str, args: dict, user_text: str) -> str | None:
         """Run a conductor control tool. None when `name` isn't one."""
+        if name in ("retry_step", "restart_worker") and not STUCK_WORDS.search(user_text):
+            # #138: "what is taking this long?" or "do you know what is going on?" are questions, not orders.
+            # The model may only kill or restart a worker that is really idle, or when the person asks for it.
+            act = getattr(self.ui, "last_activity", None)
+            if act is None or time.monotonic() - act < BUSY_GRACE_SECONDS:
+                status = self.status_line()
+                return f"It is still working, so I left it running. {status}".strip()
         if name == "retry_step":
             return self.retry_step("asked in chat")
         if name == "restart_worker":
@@ -345,11 +357,18 @@ class Orchestrator:
             what = str(waiting.get("what") or "answer a question").strip()
             return (f"The worker is paused, waiting for the person to {what} (asked {ago(waiting.get('since'))} ago). "
                     "Nothing happens until they answer the card in the chat or press Stop.")
+        run = ""
+        if self.run_started:
+            n = int(getattr(self.ui, "tool_calls", 0) or 0)
+            run = f"The worker has been running {ago(self.run_started)} and has made {n} tool call{'s' if n != 1 else ''}. "
+        act = getattr(self.ui, "last_activity", None)
+        alive = (f" Its last sign of progress was {int(max(0, time.monotonic() - act))}s ago." if act is not None else "")
         tool = getattr(self.ui, "current_tool", None)
         if tool:
             detail = str(tool.get("detail") or "")[:200]
-            return f"The worker's latest step is {tool.get('name')}: {detail} (started {ago(tool.get('since'))} ago)."
-        return "The worker is thinking about its next step."
+            return (f"{run}Its latest step is {tool.get('name')}: {detail} (started {ago(tool.get('since'))} ago)."
+                    f"{alive}")
+        return f"{run}It is thinking about its next step.{alive}"
 
     def _front_chat(self, messages: list[dict]) -> dict:
         """Call the front model on a thread so Stop works while it thinks (it can take minutes)."""
@@ -573,6 +592,11 @@ class Orchestrator:
             if hasattr(self.ui, "current_tool"):
                 self.ui.current_tool = None
             self._restart_note, self.restarts, self.stop_reason = None, 0, ""
+            self.run_started = time.time()
+            try:
+                self.ui.tool_calls = 0
+            except AttributeError:
+                pass
             with self.lock:
                 self.busy = True
             if hasattr(self.ui, "last_activity"):
