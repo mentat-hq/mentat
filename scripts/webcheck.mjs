@@ -15,9 +15,11 @@ for (const ph of ["{{csp}}", "{{cssUri}}", "{{jsUri}}", "{{nonce}}", "{{railCls}
   if (!shell.includes(ph)) { ok = false; console.log("FAILED: media/panel.html is missing " + ph); }
 }
 const require = createRequire(import.meta.url);
-const { buildPanelHtml } = require(path.join(extDir, "webview.js"));
-const html = buildPanelHtml({ inline: true, nonce: "x", railCls: "rail-line", csp: "" });
-if (/\{\{(nonce|railCls|csp|cssUri|jsUri)\}\}/.test(html)) { ok = false; console.log("FAILED: unfilled placeholder"); }
+const { buildPanelHtml, buildWorkerHtml } = require(path.join(extDir, "webview.js"));
+// The chat panel and the worker transcript beside it (media/worker.html) must both parse.
+const html = buildPanelHtml({ inline: true, nonce: "x", railCls: "rail-line", csp: "" })
+  + buildWorkerHtml({ inline: true, nonce: "x", csp: "" });
+if (/\{\{\w+\}\}/.test(html)) { ok = false; console.log("FAILED: unfilled placeholder"); }
 const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((x) => x[1]);
 if (!scripts.length) ok = false;
 for (const s of scripts) { try { new Function(s); } catch (e) { ok = false; console.log("SYNTAX:", e.message); } }
