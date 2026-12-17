@@ -30,7 +30,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import access as access_mod, mcp, ollama
+from . import access as access_mod, mcp, ollama, ssh as ssh_mod
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
@@ -209,6 +209,18 @@ PREVIEW_TOOL = _tool(
     "Open a local URL (127.0.0.1 / localhost only) in VS Code's Simple Browser so the person can view the app live.",
     url="local URL, e.g. http://127.0.0.1:3000",
 )
+SSH_READ_TOOLS = [
+    _tool("remote_read", "Read a file on a remote SSH host from ~/.ssh/config.",
+          host="SSH host alias from ~/.ssh/config", path="remote file path",
+          start_="int:first line (1-based)", end_="int:last line"),
+]
+SSH_WRITE_TOOLS = [
+    _tool("remote_write", "Write a file on a remote SSH host (asks for approval).",
+          host="SSH host alias from ~/.ssh/config", path="remote file path", content="full file content"),
+    _tool("remote_exec", "Run a shell command on a remote SSH host via persistent ControlMaster (asks for approval).",
+          host="SSH host alias from ~/.ssh/config", command="shell command to run remotely",
+          timeout_="int:timeout seconds, default 60"),
+]
 
 
 def _os_name() -> str:
@@ -1160,6 +1172,8 @@ class Agent:
         self.sysops = self.profile == "sysops"
         self.session_file = session_file
         self.mcp = mcp.MCPHub(self.ws.root, approve=self._approve_mcp) if enable_mcp else None
+        ident = local_identity()
+        self.ssh = ssh_mod.SSHManager(local_hosts=ident.names | ident.addrs)
         self._mcp_announced = False
         self.last_prompt_tokens = 0
         self.stats = {
@@ -1331,7 +1345,8 @@ class Agent:
             note = self.mcp.summary()
             if note:
                 self.ui.info(note)
-        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS) + extra + [SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL]
+        ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
+        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS) + ssh_tools + extra + [SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL]
 
     def trim(self) -> None:
         """Keep the conversation inside the context window: blank out the oldest tool results first."""
@@ -1498,6 +1513,22 @@ class Agent:
             else:
                 self.ui.info(f"preview: {url}")
             return f"opened preview at {url}"
+        if name in ("remote_read", "remote_write", "remote_exec"):
+            host = str(args.get("host") or "").strip()
+            if name == "remote_read":
+                try:
+                    return self.ssh.remote_read(host, str(args.get("path") or ""), int(args.get("start") or 1), int(args.get("end") or 200))
+                except (ValueError, OSError) as e:
+                    return f"error: {e}"
+            desc = f"ssh {host}: {args.get('command')}" if name == "remote_exec" else f"ssh {host}: write {args.get('path')}"
+            if not self.ui.approve_command(desc):
+                return f"NOT RUN: the person declined {name} on {host}. Nothing happened."
+            try:
+                if name == "remote_exec":
+                    return self.ssh.remote_exec(host, str(args.get("command") or ""), int(args.get("timeout") or 60))
+                return self.ssh.remote_write(host, str(args.get("path") or ""), str(args.get("content") or ""))
+            except (ValueError, OSError) as e:
+                return f"error: {e}"
         if self.mcp and self.mcp.has_tool(name):
             if not self.ui.approve_command(f"mcp:{name} {json.dumps(args)[:120]}"):
                 return "NOT RUN: the person declined this MCP tool. Nothing happened."
