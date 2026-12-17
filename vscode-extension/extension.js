@@ -1662,14 +1662,14 @@ class MentatViewProvider {
         + (toolOut.length ? '<div class="wp-out">' + esc(toolOut.slice(-40).join("\\n")) + "</div>" : '<div class="wp-out">Waiting for output...</div>');
     } else if (curPhase === "thinking" && thinkTail.trim()) {
       title = "Thinking";
-      body = '<div class="msg assistant wp-think">' + renderMarkdown(thinkTail.slice(-3000), false) + "</div>";
+      body = '<div class="msg assistant wp-think">' + renderMarkdown(thinkTail.slice(-3000), true) + "</div>";
     } else if (curPhase === "drafting" && lastProgress) {
       title = "Drafting tool call";
       body = '<div class="msg assistant wp-think">Estimated ~' + kTok(lastProgress.draft_est) + " tokens at " + lastProgress.tok_s + " tok/s"
         + (lastProgress.gpu !== null && lastProgress.gpu !== undefined ? ", GPU " + lastProgress.gpu + "% busy." : ".") + "</div>";
     } else if (thinkTail.trim()) {
       title = curAction || "Worker";
-      body = '<div class="msg assistant wp-think">' + renderMarkdown(thinkTail.slice(-3000), false) + "</div>";
+      body = '<div class="msg assistant wp-think">' + renderMarkdown(thinkTail.slice(-3000), true) + "</div>";
     } else {
       title = curAction || "Worker";
       body = '<div class="msg assistant wp-think">' + esc(liveLabel.textContent || "Working...") + "</div>";
@@ -1680,7 +1680,7 @@ class MentatViewProvider {
     const wasAtBottom = !prevBody || (prevBody.scrollHeight - prevBody.scrollTop - prevBody.clientHeight) < 28;
     const prevTop = prevBody ? prevBody.scrollTop : 0;
     workerPop.dataset.key = key;
-    workerPop.innerHTML = '<div class="wp-head"><span>' + esc(title) + '</span><button class="wp-close" title="Close" aria-label="Close">✕</button></div>'
+    workerPop.innerHTML = '<div class="wp-head"><span>fedaykin · ' + esc(title) + '</span><button class="wp-close" title="Close" aria-label="Close">✕</button></div>'
       + '<div class="wp-body">' + body + "</div>";
     workerPop.querySelector(".wp-close").onclick = (ev) => { ev.stopPropagation(); workerPop.classList.remove("open"); };
     const nextBody = workerPop.querySelector(".wp-body");
