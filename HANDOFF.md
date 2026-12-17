@@ -55,6 +55,13 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
 ## Current state
+- Dec 17 (0.1.198, graceful recovery): Ollama dropping mid-run (crash, restart, evicted model, HTTP 5xx)
+  no longer ends the task: `Agent._wait_for_ollama` waits up to `OLLAMA_WAIT_SECONDS` (180) with
+  heartbeats, then redoes the same step (max 3 outages per run); Stop works while waiting; a rejected
+  request (404 etc.) is not retried. A task that never finished (agent crash/kill, VS Code window reload)
+  leaves `<session>.inflight.json`; the next agent start adds a chat note with the task and the files git
+  sees as changed and emits `interrupted`, so "continue" picks it up. The extension turns an unexpected
+  agent exit mid-task into a `cancelled` message and restarts the agent. Tests: tests/test_graceful_recovery.py.
 - Dec 17 (0.1.197, conductor handles hangs): `Orchestrator._watchdog` runs beside each worker. When the
   UI sees no activity (`JsonUI.last_activity`, `_is_activity`) for `STALL_SECONDS` (180) and nobody is
   waiting on the person, it retries the stuck step (`worker.retry`, which now also kills a running
