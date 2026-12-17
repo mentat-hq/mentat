@@ -42,7 +42,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((r) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 const children = [];
 const start = (cmd, args, opts = {}) => { const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], ...opts }); children.push(p); return p; };
-const waitHttp = async (url, ms = 15000) => { const t = Date.now() + ms; while (Date.now() < t) { try { const r = await fetch(url); if (r.ok) return r; } catch {} await sleep(150); } throw new Error("no answer from " + url); };
+const waitHttp = async (url, ms = 15000) => { const t = Date.now() + ms; while (Date.now() < t) { try { const r = await fetch(url); await r.arrayBuffer().catch(() => {}); if (r.ok) return r; } catch {} await sleep(150); } throw new Error("no answer from " + url); };
 
 // ---------- a tiny CDP client ----------
 function findChrome() {
@@ -83,7 +83,7 @@ async function openBrowser() {
   };
   await cdp("Runtime.enable"); await cdp("Page.enable"); await cdp("Log.enable");
   await cdp("Emulation.setDeviceMetricsOverride", { width: 300, height: 720, deviceScaleFactor: 1, mobile: false });
-  const close = async () => { try { await cdp("Browser.close"); } catch {} try { ws.close(); } catch {} fs.rmSync(prof, { recursive: true, force: true }); };
+  const close = async () => { try { await cdp("Browser.close"); } catch {} try { ws.close(); } catch {} try { fs.rmSync(prof, { recursive: true, force: true }); } catch {} };
   return { cdp, evaluate, events, close };
 }
 
