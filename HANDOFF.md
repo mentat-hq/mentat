@@ -105,6 +105,15 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - `bench/`: hard bench (`run.py`, `tasks_hard.py`) and `bench_orchestrator.py` (model-pairing matrix).
 - `scripts/uicheck/`: headless UI tests (see below). `scripts/build_vsix.py`: build/bump/install.
 
+## Try a PR before merging (dev channel)
+- Panel menu "Try PR" (or `mentat try --list`, `mentat try 97`, `mentat try main`) installs an open PR
+  with green CI into the VS Code profile "mentat dev" and opens a window there. Prod (default profile,
+  ~/.local/bin/mentat) is untouched. Dev CLI: venv per commit in ~/.local/share/mentat/dev/; dev
+  extension id mentat.mentat-agent-dev with channel.json (src/mentat/devchannel.py).
+- In the dev window, Update = back to main. Then merge the PR and Update prod as usual.
+- Test hooks: MENTAT_CODE_USER_DATA_DIR / MENTAT_CODE_EXTENSIONS_DIR / MENTAT_CODE_FLAGS point `code`
+  at a throwaway VS Code. Not tested on WSL/Windows.
+
 ## How to test
 - Try changes without committing: F5 ("Run mentat extension") runs vscode-extension/ and the agent
   from src/ in ~/mentat-demo (menu says "dev"). Or `python3 scripts/build_vsix.py --try`, then reload the window.

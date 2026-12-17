@@ -107,7 +107,7 @@ def _code_flags() -> list[str]:
         flags += ["--user-data-dir", os.environ["MENTAT_CODE_USER_DATA_DIR"]]
     if os.environ.get("MENTAT_CODE_EXTENSIONS_DIR"):
         flags += ["--extensions-dir", os.environ["MENTAT_CODE_EXTENSIONS_DIR"]]
-    return flags
+    return flags + os.environ.get("MENTAT_CODE_FLAGS", "").split()
 
 
 def code_user_dir(os_name: str) -> Path | None:
