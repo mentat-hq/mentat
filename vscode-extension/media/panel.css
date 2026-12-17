@@ -1,7 +1,7 @@
   * { box-sizing: border-box; }
   /* Dune palette: spice (melange orange) and sand. Darker variants keep contrast on light themes. */
-body { --m-spice: #e8913a !important; --m-sand: #d9b36c !important; --m-ember: #c8642a !important; --m-teal: #4ec9b0 !important; }
-body.vscode-light { --m-spice: #b4561c !important; --m-sand: #8c6a2e !important; --m-ember: #9a4316 !important; --m-teal: #0f7b6c !important; }
+  body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #c8642a; --m-teal: #4ec9b0; }
+  body.vscode-light { --m-spice: #b4561c; --m-sand: #8c6a2e; --m-ember: #9a4316; --m-teal: #0f7b6c; }
   html, body { overflow-x: hidden; }
   body {
     margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column;
@@ -35,8 +35,7 @@ body.vscode-light { --m-spice: #b4561c !important; --m-sand: #8c6a2e !important;
   .local-pill span.model-name {
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .local-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--m-spice); flex-shrink: 0; }
-  .turn-dot { width: 10px; height: 10px; border-radius: 50%; border: none; padding: 0; }
+  .local-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--m-teal); flex-shrink: 0; }
   .local-pill .chev { width: 10px; height: 10px; opacity: 0.6; flex-shrink: 0; margin-left: 1px; }
   button {
     background: transparent; color: var(--vscode-foreground); opacity: 0.82;
