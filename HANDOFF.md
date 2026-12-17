@@ -156,7 +156,19 @@ pasted read_file line numbers into HANDOFF.md.
    locally, show before/after scores; the person confirms the switch; Undo is offered. Never download
    or switch silently. Offline machines get models from a bundle built on an online machine.
    A monthly scheduled Claude task opens PRs that update models.json (never pushes main).
-5. Older items: rail style settled: "line" stays the default (person wants minimal and sleek); hardcoded
+5. Harness improvements (from 2026-12-17 homelab postmortem of gemma4:12b):
+   - **Observe-before-editing rule**: before proposing or applying a fix for a live service error, require
+     capturing the failing HTTP status/response body or container/service logs first (no blind guessing).
+   - **Post-edit syntax validation**: run a lightweight validator after `replace_in_file`/`write_file`
+     (JSON via stdlib `json.loads`, Python via `ast.parse`, YAML via `yaml.safe_load` if available or
+     indentation check, `caddy validate` for `Caddyfile`) and feed parse errors straight back to the model.
+   - **Pre-finish diff sanity check**: before ending a turn that edited files, check `git diff` — if the
+     diff is whitespace-only (e.g. a 2-space YAML shift), nudge the model to inspect and fix it.
+   - **Multi-node deploy boundaries**: in `AGENTS.md` / repo context, note that editing a file locally on
+     one node does not update a service on another node without deploying/restarting on the target host.
+   - **Structured edits / post-edit diff review**: prefer targeted structured edits (or show a compact
+     post-edit diff snippet) so 12B models catch YAML/JSON indentation mistakes immediately.
+6. Older items: rail style settled: "line" stays the default (person wants minimal and sleek); hardcoded
    teal #4ec9b0 has no light variant in places; pyproject and `mentat use` still mention Cline;
    offline trial on the work PC and Windows end-to-end not done.
 
