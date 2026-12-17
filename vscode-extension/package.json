@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat",
   "description": "Private AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.175",
+  "version": "0.1.176",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
@@ -137,6 +137,11 @@
           "type": "boolean",
           "default": false,
           "description": "Apply file edits without asking for diff approval."
+        },
+        "mentat.autoChecks": {
+          "type": "boolean",
+          "default": true,
+          "description": "After edits, run the project's checks (syntax, tests, lint) and let mentat fix failures, up to 3 tries, before it says done."
         },
         "mentat.orchestrator": {
           "type": "boolean",

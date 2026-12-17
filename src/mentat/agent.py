@@ -32,6 +32,7 @@ from pathlib import Path
 
 from . import outline as outline_mod
 from . import plan as plan_mod
+from . import checks as checks_mod
 from . import access as access_mod, mcp, ollama, ssh as ssh_mod
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -1400,7 +1401,8 @@ class Agent:
     def __init__(self, root: Path, model: str, ui: TerminalUI, context: int = 32768,
                    plan: bool = False, sysops: bool = False, profile: str = "coder",
                    session_file: Path | None = None, enable_mcp: bool = True,
-                   read_dirs: list[str] | None = None, incognito: bool = False, attribution: bool = True):
+                   read_dirs: list[str] | None = None, incognito: bool = False, attribution: bool = True,
+                   auto_checks: bool = True):
         self.ws = Workspace(root.resolve(), ui)
         self.attribution = attribution
         if attribution:
@@ -1444,6 +1446,7 @@ class Agent:
         self.preset_plan: plan_mod.Plan | None = None # set by the orchestrator for step workers
         self.step: int | None = None                  # step number this worker does, in step-by-step mode
         self.stepwise = False                         # orchestrator workers: big plans run one step per worker
+        self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
         self.reset(clear_saved=False)
 
     def _history_dir(self) -> Path | None:
@@ -1906,6 +1909,40 @@ class Agent:
         except (OSError, ValueError, PermissionError, re.error, UnicodeDecodeError) as e:
             return f"error: {e}"
 
+    def _changed_files(self) -> list[str]:
+        """Project files this run edited successfully, relative to the root."""
+        out: list[str] = []
+        for a in self.actions:
+            if a.get("kind") != "edit" or a.get("status") != "ok":
+                continue
+            p = self.ws.raw_path(str(a.get("what") or ""))
+            if (self.ws.root in p.parents) and p.is_file():
+                rel = p.relative_to(self.ws.root).as_posix()
+                if rel not in out:
+                    out.append(rel)
+        return out
+
+    def _run_checks(self, changed: list[str]) -> list[tuple[str, str]]:
+        """Run the detected checks; record each in the action log. Returns the failures (label, output)."""
+        fails: list[tuple[str, str]] = []
+        for label, cmd in checks_mod.detect(self.ws.root, changed):
+            if self.cancel.is_set():
+                raise Cancelled()
+            self.ui.info(f"→ check: {label}")
+            fn = getattr(self.ui, "tool_start", None)
+            if fn:
+                fn("run_command", cmd)
+            result = self.ws.run_command(cmd, timeout=300)
+            if self.cancel.is_set():
+                raise Cancelled()
+            first = result.split("\n", 1)[0]
+            status = ("ok" if checks_mod.passed(result) else "declined" if first.startswith("NOT RUN") else
+                      "timed out" if first.startswith("TIMED OUT") else "failed")
+            self.actions.append({"kind": "command", "what": f"check: {label}", "status": status, "detail": first[:80]})
+            if status in ("failed", "timed out"):
+                fails.append((label, result))
+        return fails
+
     def _resolve_inside(self, rel: str) -> Path:
         p = self.ws.raw_path(rel)
         if not (p == self.ws.root or self.ws.root in p.parents):
@@ -2112,6 +2149,8 @@ class Agent:
         self.actions = []
         self.work_plan = self.preset_plan
         plan_nudged = False
+        check_tries = 0
+        checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         for _ in range(MAX_TURNS):
             if self.cancel.is_set():
                 raise Cancelled()
@@ -2156,6 +2195,21 @@ class Agent:
                 if left:
                     reply["content"] = (f"Plan check: not changed yet: {', '.join(left)}. "
                                         + str(reply.get("content") or ""))
+                changed = self._changed_files() if (self.auto_checks and not self.plan) else []
+                if changed and len(self.ws.undo) != checked_at:
+                    checked_at = len(self.ws.undo)
+                    fails = self._run_checks(changed)
+                    if fails and check_tries < checks_mod.MAX_TRIES:
+                        check_tries += 1
+                        self.ui.info(f"(checks failed: {', '.join(l for l, _ in fails)}; asking it to fix them, "
+                                     f"try {check_tries} of {checks_mod.MAX_TRIES})")
+                        self.messages.append({"role": "user", "content": checks_mod.failure_note(
+                            fails, checks_mod.MAX_TRIES - check_tries)})
+                        continue
+                    if fails:
+                        reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
+                                            f"tries ({', '.join(l for l, _ in fails)}). "
+                                            + str(reply.get("content") or ""))
                 self.save_session()
                 return reply["content"]
             for c in reply["tool_calls"]:
@@ -2643,7 +2697,7 @@ def default_allow() -> list[str]:
         "python -m pytest", "python3 -m pytest", "python -m unittest", "python3 -m unittest",
         "npm test", "npm run test", "npm run lint", "npm run typecheck", "npx tsc --noEmit",
         "pnpm test", "pnpm run test", "pnpm run lint", "pnpm run typecheck", "pnpm exec tsc --noEmit",
-        "node --test", "node --check", "ruff check", "mypy", "flake8",
+        "node --test", "node --check", "python3 -m py_compile", "python -m py_compile", "ruff check", "mypy", "flake8",
         "cargo test", "cargo check", "go test", "go vet",
         # Git read-only
         "git status", "git diff", "git log", "git show", "git branch",
