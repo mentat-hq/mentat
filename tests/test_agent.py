@@ -1041,3 +1041,40 @@ def test_kv_cache_prefix_options_and_chunked_trim(tmp_path):
     a.trim()
     masked = sum(1 for m in a.messages if "(old output removed to save space)" in str(m.get("content", "")))
     assert masked >= 3  # trimmed a full chunk, not just 1 message
+
+
+def test_typed_tool_errors_and_fresh_worker_retry(tmp_path):
+    """#86 typed tool errors (fix-arg/stop/retry) and #87 fresh-worker retry after failed repair loop."""
+    from mentat.orchestrator import Orchestrator
+
+    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    assert "error: [fix-arg]" in a.call("no_such_tool", {})
+    assert "error: [fix-arg]" in a.call("read_file", {})
+    assert "error: [stop]" in a.call("open_preview", {"url": "https://example.com"})
+
+    # #87: Orchestrator spawns one fresh worker when the first worker returns "NOT finished: checks still fail..."
+    calls = []
+
+    class FakeWorker:
+        def __init__(self, reply):
+            self._reply = reply
+            self.actions = []
+            self.ws = type("W", (), {"undo": []})()
+            self.was_cancelled = False
+
+        def run(self, brief, images=None):
+            calls.append(brief)
+            return self._reply
+
+    replies = iter(["NOT finished: checks still fail after 3 repair tries (pytest).", "Fixed and passing."])
+    orch = Orchestrator(
+        tmp_path,
+        "m",
+        ui=agent.JsonUI(out=io.StringIO()),
+        chat_fn=lambda m, msgs, tools: {"message": {"tool_calls": [{"function": {"name": "dispatch_worker", "arguments": {"notes": "fix"}}}]}},
+        worker_factory=lambda *args, **kw: FakeWorker(next(replies)),
+    )
+    out = orch.run("fix the bug")
+    assert out == "Fixed and passing."
+    assert len(calls) == 2
+    assert "Previous worker left failing checks:" in calls[1]
