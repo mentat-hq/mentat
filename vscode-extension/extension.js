@@ -1024,12 +1024,15 @@ class MentatViewProvider {
   }
   details.work summary:hover { opacity: 1; }
   details.work summary::after { content: "›"; font-size: 13px; transition: transform 0.12s; }
+  details.work[open] summary { position: sticky; top: 0; z-index: 2; background: var(--vscode-sideBar-background); display: flex; padding: 4px 0; }
   details.work[open] summary::after { transform: rotate(90deg); }
   .work-body {
-    margin-top: 5px; padding-left: 8px; border-left: 2px solid var(--vscode-panel-border);
-    display: flex; flex-direction: column; gap: 4px; font-size: 11px;
-    font-family: var(--vscode-editor-font-family); white-space: pre-wrap; opacity: 0.85;
+    margin-top: 4px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--m-sand) 35%, var(--vscode-panel-border));
+    display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; line-height: 1.5;
+    font-family: var(--vscode-font-family); white-space: pre-wrap; overflow-wrap: anywhere; opacity: 0.85;
+    max-height: 260px; overflow-y: auto; scrollbar-width: none;
   }
+  .work-body::-webkit-scrollbar { display: none; }
   .code-block {
     margin: 6px 0; border: 1px solid var(--vscode-panel-border); border-radius: 7px; overflow: hidden;
     background: var(--vscode-textCodeBlock-background, var(--vscode-editor-background));
