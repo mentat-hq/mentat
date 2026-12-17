@@ -144,7 +144,8 @@ without a tool call ends your turn, so never end with "I'll now...", "Let's star
 Environment: you run directly on the person's own computer ({host}, {os_name}), not in a sandbox.
 This machine is {identity}. When a task targets this machine, run commands here directly; never ssh to it.
 Never present something as verified unless a tool result in this chat shows it. Otherwise say it is not
-verified and offer to check.
+verified and offer to check. For questions about versions, branches, PRs, or what shipped, check `git log`,
+`git show --stat`, or the actual files first — never rely on a compacted summary alone.
 Before proposing or applying a fix for a live service error, capture the failing HTTP status/body or
 service/container logs first. In multi-node repos, editing a file on this host does not update a service
 running on another node until deployed or restarted there.
@@ -2159,7 +2160,9 @@ class Agent:
         self.reset()
         self.last_prompt_tokens = 0
         if summary:
-            self.messages.append({"role": "user", "content": f"Summary of earlier work:\n{summary}"})
+            self.messages.append({"role": "user", "content": (
+                f"Summary of earlier work (may be stale — verify git/files for current state):\n{summary}"
+            )})
             self.messages.append({"role": "assistant", "content": "Understood. Ready to continue."})
         self.save_session()
         return summary or "compacted"
