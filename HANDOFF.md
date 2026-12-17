@@ -1,4 +1,4 @@
-# mentat handoff (updated 2026-12-17, extension 0.1.170)
+# mentat handoff (updated 2026-12-17, extension 0.1.171)
 
 Shared notes for every agent on this repo: Claude, Antigravity (agy) and mentat itself (gemma4:12b).
 Keep this file short (under 10 KB) so a small model can read it in one go. Never paste read_file
@@ -73,6 +73,11 @@ Architecture diagram (panel, agent, tools, approvals, MCP, Ollama, tests, planne
   - Lowercase naming (`mentat`, `orchestrator`, `worker`) and Mermaid diagram documented in `ARCHITECTURE.md` / `AGENTS.md`.
 
 ## Done 2026-12-17 (Claude)
+- 0.1.171 run-control fixes: Stop now reaches the orchestrator's worker (shared cancel event; front
+  model call is cancellable). Mid-run compaction no longer prints its summary as a reply. A failed
+  edit gets one nudge and the reply foot says "Not finished". ReadBudget stops paging a whole big
+  file (900 lines/file, then search + small ranges). Workers get the last few chat turns. Edits on
+  main/master auto-move to a new `mentat/<task>` branch (opt out: MENTAT_ALLOW_MAIN=1).
 - Built-in best-practice rules (0.1.141): DEFAULT_RULES (17 rules: git, warnings, tests, scope) go into
   every system prompt. The person edits them in ~/.config/mentat/rules.md (menu: Rules... > Edit rules /
   Reset to defaults; saving reloads them). Always-ask now also covers `git worktree add`, `--no-verify`,
