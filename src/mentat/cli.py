@@ -531,6 +531,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
                         attribution=getattr(args, "attribution", True),
                         auto_checks=getattr(args, "checks", True),
                         reviewer=getattr(args, "reviewer", "auto"))
+        a.history_days = max(0, int(getattr(args, "history_days", 0) or 0))
+        a.prune_history()
         orch = None
         if getattr(args, "orchestrator", False):
             from .orchestrator import Orchestrator
@@ -672,6 +674,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="specialist profile: coder, sysops, ux, stats (default: coder)")
     ag.add_argument("--sysops", action="store_true", help="shorthand for --profile sysops (PLAN mode + read-only Linux allowlist)")
     ag.add_argument("--incognito", action="store_true", help="do not save session or history")
+    ag.add_argument("--history-days", type=int, default=0, metavar="N",
+                    help="auto-delete past chats older than N days (0 keeps them)")
     ag.add_argument("--allow", help="comma-separated command prefixes allowed without asking (empty to ask for all)")
     ag.add_argument("--allow-add", metavar="PREFIXES",
                     help="comma-separated command prefixes added to the default allowlist (the panel's mentat.allowCommands)")
