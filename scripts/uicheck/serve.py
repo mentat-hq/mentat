@@ -82,6 +82,7 @@ class Bridge:
         # mentat.allowCommands, held here instead of VS Code settings; applied on the next agent start
         self.allow: list[str] = []
         self.allow_pending = False
+        self.hidden: list[str] = []
         self._start()
 
     def _start(self) -> None:
@@ -149,7 +150,14 @@ class Bridge:
             if items != self.allow:
                 self.allow, self.allow_pending = items, True
             self._post_allow()
+        elif kind == "get_starters":
+            self.post(json.dumps({"type": "starters", "items": self._starters(), "hidden": self.hidden}))
+        elif kind == "hide_starter":
+            if msg.get("id") and msg["id"] not in self.hidden:
+                self.hidden.append(str(msg["id"]))
+            self.post(json.dumps({"type": "starters", "items": self._starters(), "hidden": self.hidden}))
         elif kind == "webview_ready":
+            self.post(json.dumps({"type": "starters", "items": self._starters(), "hidden": self.hidden}))
             for line in (self.last_ready, self.last_restored):
                 if line:
                     self.post(line)
@@ -166,6 +174,25 @@ class Bridge:
                 self.restart()  # like extension.js: pick up new allowed commands between turns
             self._to_agent(msg)
 
+    def _starters(self) -> list[dict]:
+        """Repo starters, like loadStarterFiles in extension.js (front matter: label, icon, hint, pin)."""
+        out = []
+        d = Path(self.args.dir) / ".mentat" / "starters"
+        for f in sorted(d.glob("*.md")) if d.is_dir() else []:
+            text, meta = f.read_text(), {}
+            m = re.match(r"^---\r?\n(.*?)\r?\n---\r?\n?", text, re.S)
+            if m:
+                for line in m.group(1).splitlines():
+                    k, _, v = line.partition(":")
+                    meta[k.strip().lower()] = v.strip().strip("\"'")
+                text = text[m.end():]
+            sid = re.sub(r"[^a-z0-9-]+", "-", f.stem.lower()).strip("-")
+            label = " ".join((meta.get("label") or sid.replace("-", " ")).split()[:2])
+            out.append({"id": sid, "label": label[:1].upper() + label[1:], "hint": meta.get("hint", ""),
+                        "icon": meta.get("icon", "spark"), "prompt": text.strip(),
+                        "pin": meta.get("pin", "").lower() in ("true", "yes", "1"), "source": "repo"})
+        return out
+
     def _post_allow(self) -> None:
         self.post(json.dumps({"type": "allow_list", "items": self.allow, "pending": self.allow_pending}))
 
@@ -181,6 +208,9 @@ def make_handler(bridge: Bridge):
                 q: queue.Queue[str] = queue.Queue()
                 with bridge.lock:
                     bridge.listeners.append(q)
+                # Messages the page posts before this stream opens get answers nobody hears; starters
+                # come from files here (not the agent), so send them on connect.
+                q.put(json.dumps({"type": "starters", "items": bridge._starters(), "hidden": bridge.hidden}))
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Cache-Control", "no-cache")

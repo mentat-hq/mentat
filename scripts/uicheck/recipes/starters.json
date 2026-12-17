@@ -1,0 +1,67 @@
+{
+  "name": "starters",
+  "about": "Starter chips: defaults plus a pinned repo starter from .mentat/starters, capped at 8, right-click hides, /id runs it, ghost pill locks after the first message.",
+  "files": {
+    ".mentat/starters/deploy-check.md": "---\nlabel: Deploy check\nicon: check\npin: true\nhint: Pre-deploy list\n---\nRun the deploy checklist for STARTER_MARKER.\n"
+  },
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "steps": [
+          {
+            "say": "Checklist done.",
+            "ms": 5
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "wait": "!!document.querySelector('[data-starter=deploy-check]') && document.querySelectorAll('.chips.starters [data-starter]').length === 8"
+    },
+    {
+      "assert": "document.querySelector('.chips.starters [data-starter]').getAttribute('data-starter') === 'deploy-check'",
+      "msg": "pinned repo starter comes first"
+    },
+    {
+      "assert": "!document.querySelector('[data-starter=rules]')",
+      "msg": "cap of 8 drops the last default"
+    },
+    {
+      "assert": "getComputedStyle(document.getElementById('ghostPill')).visibility === 'visible' && !document.getElementById('ghostPill').disabled",
+      "msg": "ghost toggle offered before the first message"
+    },
+    {
+      "shot": "welcome"
+    },
+    {
+      "wait": "(document.querySelector('[data-starter=explain-file]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })), true)"
+    },
+    {
+      "wait": "!document.querySelector('[data-starter=explain-file]') && !!document.querySelector('[data-starter=rules]')"
+    },
+    {
+      "shot": "hidden-one"
+    },
+    {
+      "send": "/deploy-check staging"
+    },
+    {
+      "wait": "!s.busy && s.messages.some((m) => m.text.includes('Checklist done'))",
+      "timeout": 15000
+    },
+    {
+      "assert": "s.messages[0].text.includes('STARTER_MARKER') && s.messages[0].text.includes('staging')",
+      "msg": "/id expands to the starter prompt plus extra text"
+    },
+    {
+      "assert": "getComputedStyle(document.getElementById('ghostPill')).visibility === 'hidden'",
+      "msg": "ghost toggle gone once a normal chat starts"
+    },
+    {
+      "shot": "slash-ran"
+    }
+  ]
+}

@@ -18,6 +18,7 @@
 //   {"reload": true}            reload the webview page and wait for it to reconnect
 //   {"host": {...}}             deliver a message to the webview as if the extension host sent it
 //   {"type": ["#sel", "text"]}  set an input's value (then use click/press to submit)
+// Recipe "files": {"path": "text"} are written into the test workspace first (e.g. .mentat/starters/x.md).
 // Built-in checks after every step: page errors, and "fixed" elements (default: the composer) must not
 // move or resize (layout shift). Exit code 1 if anything failed. Report: OUT/report.json.
 import { spawn, execFileSync } from "node:child_process";
@@ -187,6 +188,13 @@ async function runOne(recipe, theme, browser) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "mentat-uicheck-ws-"));
   fs.writeFileSync(path.join(work, "README.md"), "# uicheck workspace\n");
   fs.writeFileSync(path.join(work, ".fake-model.json"), JSON.stringify(recipe.model || { turns: [] }));
+  // Recipe "files": { "relative/path": "content" } written into the workspace before the panel starts.
+  for (const [rel, content] of Object.entries(recipe.files || {})) {
+    const dest = path.join(work, rel);
+    if (!dest.startsWith(work + path.sep)) continue;
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, content);
+  }
   const oport = await freePort(), wport = await freePort();
   const model = start("python3", [path.join(HERE, "fake_ollama.py"), path.join(work, ".fake-model.json"), "--port", String(oport),
     "--log", path.join(work, ".fake-requests.jsonl")]);
