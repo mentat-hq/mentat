@@ -840,3 +840,18 @@ def test_warning_note():
     assert "never ignored" in agent.warning_note("app.py:4: DeprecationWarning: old")
     assert "never ignored" in agent.warning_note("npm WARN deprecated x")
     assert agent.warning_note("5\n3") == ""
+
+
+def test_vsix_in_sync():
+    """Bundled mentat-agent.vsix must match vscode-extension/ so `mentat update` never ships stale code."""
+    import zipfile
+    root = Path(__file__).resolve().parent.parent
+    vsix = root / "src" / "mentat" / "ext" / "mentat-agent.vsix"
+    assert vsix.exists(), "missing bundled vsix; run python3 scripts/build_vsix.py"
+    with zipfile.ZipFile(vsix) as zf:
+        for name in ("extension.js", "package.json"):
+            expected = (root / "vscode-extension" / name).read_bytes()
+            actual = zf.read(f"extension/{name}")
+            assert actual == expected, (
+                f"bundled vsix is stale for {name}; run `python3 scripts/build_vsix.py --bump` and commit it"
+            )
