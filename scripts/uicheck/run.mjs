@@ -14,6 +14,8 @@
 //   {"assert": "expr", "msg"}   fail the recipe if expr is false
 //   {"shot": "name"}            screenshot -> OUT/<recipe>-<theme>-<name>.png
 //   {"sleep": ms}
+//   {"attachImage": {"name": "a.png", "b64": "..."}}  attach an image via attach_image message
+//   {"reload": true}            reload the webview page and wait for it to reconnect
 // Built-in checks after every step: page errors, and "fixed" elements (default: the composer) must not
 // move or resize (layout shift). Exit code 1 if anything failed. Report: OUT/report.json.
 import { spawn } from "node:child_process";
@@ -127,6 +129,16 @@ async function runOne(recipe, theme, browser) {
       else if ("wait" in step) { if (!(await waitFor(step.wait, ms))) failures.push(`${label}: timed out after ${ms} ms; state ${JSON.stringify(await evaluate("window.__mentat.state()")).slice(0, 400)}`); }
       else if ("assert" in step) { if (!(await evaluate(state(step.assert)))) failures.push(`${label}: ${step.msg || "assert failed"}; state ${JSON.stringify(await evaluate("window.__mentat.state()")).slice(0, 400)}`); }
       else if ("sleep" in step) await sleep(step.sleep);
+      else if ("attachImage" in step) {
+        const img = step.attachImage;
+        await evaluate(`window.postMessage({ type: "attach_image", b64: ${JSON.stringify(img.b64)}, name: ${JSON.stringify(img.name || "image.png")} }, "*")`);
+      }
+      else if ("reload" in step) {
+        await fetch(`http://127.0.0.1:${wport}/restart`, { method: "POST" });
+        await cdp("Page.reload");
+        if (!(await waitFor("s.messages !== undefined", ms))) failures.push(`${label}: panel did not reload`);
+        await waitFor("document.getElementById('modelBadge').textContent.length > 0", 8000);
+      }
       else if ("shot" in step) {
         const r = await cdp("Page.captureScreenshot", { format: "png" });
         const f = path.join(outDir, `${tag}-${step.shot}.png`);
