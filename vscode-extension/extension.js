@@ -1343,8 +1343,10 @@ class MentatViewProvider {
   .queue-item .q-acts button:hover { opacity: 1; background: rgba(127, 127, 127, 0.18); }
   .queue-item .q-acts svg { width: 12px; height: 12px; }
   /* Live step: click the status line to peek at the full command + output tail or the thinking. Overlay, no reflow. */
-  .live-status { position: relative; cursor: pointer; }
-  .live-status .live-caret { flex-shrink: 0; width: 10px; height: 10px; opacity: 0.45; transition: transform 0.15s; }
+  .live-status { position: relative; cursor: default; }
+  .live-status.has-peek { cursor: pointer; }
+  .live-status .live-caret { display: none; flex-shrink: 0; width: 10px; height: 10px; opacity: 0.45; transition: transform 0.15s; }
+  .live-status.has-peek .live-caret { display: block; }
   .live-status.peek-open .live-caret { transform: rotate(180deg); }
   .live-status .live-quote.detail { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.72; }
   .live-peek {
@@ -2522,7 +2524,7 @@ class MentatViewProvider {
         } else if (m.role === "assistant" && String(m.content || "").trim() === "Understood. Ready to continue.") {
           continue;
         } else if (m.role === "user") {
-          addMsg("user", m.content);
+          addUserMsg(m.content, m.images);
         } else if (m.role === "assistant") {
           const el = addMsg("assistant", "");
           el.innerHTML = renderMarkdown(m.content, false);

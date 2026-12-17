@@ -123,7 +123,10 @@ class Orchestrator:
             role = m.get("role")
             content = str(m.get("content") or "").strip()
             if role in ("user", "assistant") and content:
-                self.messages.append({"role": role, "content": content[:2000]})
+                entry: dict = {"role": role, "content": content[:2000]}
+                if role == "user" and isinstance(m.get("images"), list) and m["images"]:
+                    entry["images"] = m["images"]
+                self.messages.append(entry)
 
     def _spawn_worker(self) -> agent_mod.Agent:
         return self._worker_factory(
