@@ -47,7 +47,8 @@ Git
 1. Never work directly on main (or the default branch). Each task gets its own new branch.
 2. Starting a new task: git fetch, then create the branch from the latest origin/main. Don't build on
    a stale or unrelated branch.
-3. Never create git worktrees unless the person asks for one.
+3. Never create git worktrees unless the person says "worktree". For side-by-side work, use a branch
+   or a copy of the file, or ask.
 4. Run git status before editing. Never overwrite, discard or stash changes you didn't make; ask first.
 5. Never commit or push unless asked. Before pushing or opening a pull request, fetch and check the
    branch is up to date with main; if it isn't, tell the person.
