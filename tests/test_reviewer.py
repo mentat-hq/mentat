@@ -44,7 +44,7 @@ def test_review_problems_get_exactly_one_repair_round(tmp_path: Path, monkeypatc
     monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     asked = []
 
-    def fake_ask(api, model, request, plan_text, diff, timeout=300):
+    def fake_ask(api, model, request, plan_text, diff, timeout=300, num_ctx=None):
         asked.append((model, diff))
         return "PROBLEMS:\n- a.py: should be 3"
 
@@ -75,3 +75,22 @@ def test_review_pass_and_skip(tmp_path: Path, monkeypatch):
     b.chat = lambda: next(replies)
     assert b.run("set x") == "Done."
     assert any(x["what"] == "review" and x["status"] == "declined" for x in b.actions)
+
+
+def test_same_model_review_keeps_model_loaded(monkeypatch):
+    """#123: a gemma review of gemma's diff must not reload gemma at REVIEW_CTX and unload it (keep_alive 0)."""
+    import io
+    import json as _json
+    from mentat import ollama, reviewer
+    sent = []
+
+    def fake_urlopen(req, timeout=0):
+        sent.append(_json.loads(req.data))
+        return io.BytesIO(_json.dumps({"message": {"content": "PASS"}}).encode())
+
+    monkeypatch.setattr(reviewer.urllib.request, "urlopen", fake_urlopen)
+    reviewer.ask("http://127.0.0.1:11434", "gemma4:12b", "r", "", "d", num_ctx=ollama.DEFAULT_NUM_CTX)
+    reviewer.ask("http://127.0.0.1:11434", "qwen3.5:9b", "r", "", "d")
+    same, other = sent
+    assert "keep_alive" not in same and same["options"]["num_ctx"] == ollama.DEFAULT_NUM_CTX
+    assert other["keep_alive"] == 0 and other["options"]["num_ctx"] == reviewer.REVIEW_CTX

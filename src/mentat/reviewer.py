@@ -95,11 +95,15 @@ def parse(text: str) -> tuple[bool, list[str]]:
     return False, problems[:5]
 
 
-def ask(api: str, model: str, request: str, plan_text: str, diff: str, timeout: int = 300) -> str:
+def ask(api: str, model: str, request: str, plan_text: str, diff: str, timeout: int = 300,
+        num_ctx: int | None = None) -> str:
+    """num_ctx: pass the worker's context when the reviewer IS the worker model (#123). Ollama then reuses the
+    loaded model instead of reloading it at REVIEW_CTX and unloading it afterwards (keep_alive 0)."""
     from . import ollama as ollama_mod
+    same = {"options": ollama_mod.chat_options(num_ctx, temperature=0)} if num_ctx else \
+        {"keep_alive": 0, "options": ollama_mod.chat_options(REVIEW_CTX, temperature=0)}
     body = json.dumps({
-        "model": model, "stream": False, "keep_alive": 0,
-        "options": ollama_mod.chat_options(REVIEW_CTX, temperature=0),
+        "model": model, "stream": False, **same,
         "messages": [{"role": "user", "content": PROMPT.format(
             request=request[:3000], plan=f"\nPLAN:\n{plan_text}\n" if plan_text else "", diff=diff)}],
     }).encode()
