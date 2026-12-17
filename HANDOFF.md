@@ -11,7 +11,9 @@ the merged PRs. Edit it with small replace_in_file changes. Never paste read_fil
 2. Never work on main. One branch per task, from the latest origin/main. No git worktrees unless the
    person asks.
 3. Push your own branch as often as you like (after every meaningful step). Never push to main (it is
-   protected and rejects it). Never merge a PR unless the person says so.
+   protected and rejects it). Merge only through auto-merge (`gh pr merge <n> --auto --squash`), which
+   waits for CI "checks"; never merge red. The person wants zero open PRs: finish each PR, or close it
+   with an issue (label agy) that captures what is left.
 4. Small commits, one change each, a clear message, ending with a Co-Authored-By line (AGENTS.md).
 5. Test before saying it works (see "How to test"). Say what you did not verify. Warnings are never
    ignored: fix them or report them.
@@ -35,7 +37,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   `Done:` what works and how you checked it. `Next:` the exact next step. `Tried and failed:` dead ends.
 - Taking over someone's branch: read its PR notes, `git switch <branch> && git pull`, carry on there.
   Don't start a second branch for the same issue.
-- When done: run all checks, mark the PR ready, tell the person. They merge.
+- When done: run all checks, mark the PR ready, turn on auto-merge, tell the person.
 - New work you discover goes into a new issue, not into this file's task list.
 
 ## Branch and PR flow
@@ -44,8 +46,11 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 2. Commit on the branch. Run the checks locally (see "How to test").
 3. `git push -u origin <branch>`, then open a draft PR to main (Claude: GitHub API; agy/mentat without
    gh: give the person https://github.com/reshdesu/mentat/compare/main...<branch>).
-4. CI (.github/workflows/ci.yml, job "checks") must pass. No review approval is needed; the person
-   merges (squash). The branch is deleted on merge.
+4. When the PR is ready (not a draft): `gh pr merge <n> --auto --squash` (Claude without porcelain gh:
+   `gh api -X PUT repos/reshdesu/mentat/pulls/<n>/ccr/auto_merge -f merge_method=squash`; agy/mentat
+   without gh: ask the person to click "Enable auto-merge"). It merges itself once CI
+   (.github/workflows/ci.yml, job "checks") passes. No review approval is needed. A red check blocks
+   it: fix and push. The branch is deleted on merge. Repo setting allow_auto_merge is on (Dec 17).
 5. After merge: `git switch main && git pull --ff-only`. Only then run Update / `mentat update`
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
