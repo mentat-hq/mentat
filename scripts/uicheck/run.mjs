@@ -199,11 +199,14 @@ async function runOne(recipe, theme, browser) {
     fs.writeFileSync(dest, content);
   }
   const oport = await freePort(), wport = await freePort();
-  const model = start("python3", [path.join(HERE, "fake_ollama.py"), path.join(work, ".fake-model.json"), "--port", String(oport),
+  // Recipe "real": true talks to the real local Ollama (127.0.0.1:11434) with recipe.model.model, e.g. gemma4:12b.
+  // Only for manual runs on a machine with the model (scripts/uicheck/real/); CI has no Ollama.
+  const model = recipe.real ? { kill() {} } : start("python3", [path.join(HERE, "fake_ollama.py"), path.join(work, ".fake-model.json"), "--port", String(oport),
     "--log", path.join(work, ".fake-requests.jsonl")]);
-  await waitHttp(`http://127.0.0.1:${oport}/api/version`);
+  const ollamaUrl = recipe.real ? "http://127.0.0.1:11434" : `http://127.0.0.1:${oport}`;
+  await waitHttp(`${ollamaUrl}/api/version`);
   const panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work,
-    "--model", (recipe.model && recipe.model.model) || "fake:1b", "--ollama", `http://127.0.0.1:${oport}`]
+    "--model", (recipe.model && recipe.model.model) || "fake:1b", "--ollama", ollamaUrl]
     .concat(recipe.orchestrator ? ["--orchestrator"] : []));
   const pagePath = recipe.split ? "/split" : "/";
   await waitHttp(`http://127.0.0.1:${wport}${pagePath}?theme=${theme}`);

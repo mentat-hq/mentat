@@ -1,0 +1,25 @@
+{
+  "name": "worker-split-gemma",
+  "about": "Manual run on a machine with Ollama: a real small model fixes a bug while the worker line and split transcript are watched. node scripts/uicheck/run.mjs scripts/uicheck/real/worker-split-gemma.json",
+  "real": true,
+  "orchestrator": true,
+  "split": true,
+  "fixed": ["#composerCard", ".wchip", ".wk-head"],
+  "files": {
+    "calc.py": "def add(a, b):\n    return a - b\n\n\ndef mul(a, b):\n    return a * b\n",
+    "test_calc.py": "from calc import add, mul\n\n\ndef test_add():\n    assert add(2, 3) == 5\n\n\ndef test_mul():\n    assert mul(2, 3) == 6\n"
+  },
+  "model": {"model": "gemma4:12b"},
+  "steps": [
+    {"send": "add() in calc.py gives the wrong answer. Fix it, then run python3 -m pytest -q to check."},
+    {"wait": "s.jobs.length === 1", "timeout": 180000},
+    {"click": ".wc-title"},
+    {"wait": "s.worker && s.worker.steps.length >= 1", "timeout": 240000},
+    {"shot": "split-live"},
+    {"clickCard": "Accept", "timeout": 400000},
+    {"shot": "split-after-approve"},
+    {"wait": "!s.busy", "timeout": 600000},
+    {"sleep": 500},
+    {"shot": "split-done"}
+  ]
+}
