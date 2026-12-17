@@ -1824,12 +1824,27 @@ class MentatViewProvider {
     jumpLatest.classList.toggle("on", away > 120);
   }
   jumpLatest.onclick = () => { autoScroll = true; log.scrollTo({ top: log.scrollHeight, behavior: "smooth" }); };
+  // Stick to the bottom unless the person scrolled away. A scroll caused by the panel itself
+  // resizing (reload, hidden -> visible, composer growing) must not unstick it.
+  let lastLogH = log.clientHeight;
   log.addEventListener("scroll", () => {
-    autoScroll = (log.scrollHeight - log.scrollTop - log.clientHeight) < 40;
+    const resized = log.clientHeight !== lastLogH;
+    lastLogH = log.clientHeight;
+    if (!resized) autoScroll = (log.scrollHeight - log.scrollTop - log.clientHeight) < 40;
     syncTurnRailSoon();
     syncJumpLatest();
   }, { passive: true });
   function scroll(force) { if (force || autoScroll) log.scrollTop = log.scrollHeight; syncJumpLatest(); }
+  function scrollToLatestSoon() {
+    autoScroll = true;
+    scroll(true);
+    requestAnimationFrame(() => scroll());
+    setTimeout(() => scroll(), 120);
+    setTimeout(() => scroll(), 500);
+  }
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => { lastLogH = log.clientHeight; if (autoScroll) scroll(true); }).observe(log);
+  }
 
   const MENTAT_QUOTES = [
     "It is by will alone I set my mind in motion.",
@@ -2441,6 +2456,7 @@ class MentatViewProvider {
       // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
       ctxEstimate = Math.round(ev.messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
       setRing(ctxEstimate, true);
+      scrollToLatestSoon();
     } else if (ev.type === "mode") {
       isPlan = Boolean(ev.plan);
       updatePlanBtn();

@@ -44,7 +44,7 @@ line numbers into it. Edit it with small replace_in_file changes, not a full rew
   debug_auto_allowed.py, verify_always_allow.py, test_project*/): not ours, left alone. Ask before deleting.
 
 ## Done 2026-12-17 (Claude)
-- Built-in best-practice rules (0.1.140): DEFAULT_RULES (17 rules: git, warnings, tests, scope) go into
+- Built-in best-practice rules (0.1.141): DEFAULT_RULES (17 rules: git, warnings, tests, scope) go into
   every system prompt. The person edits them in ~/.config/mentat/rules.md (menu: Rules... > Edit rules /
   Reset to defaults; saving reloads them). Always-ask now also covers `git worktree add`, `--no-verify`,
   `rebase`, `commit --amend`, `stash drop/clear`. Project context reads .mentat/rules.md AND AGENTS.md.
@@ -87,6 +87,8 @@ pasted read_file line numbers into HANDOFF.md.
 - Verified in VS Code web on gemma4:12b: drafting phase, thinking peek, steering (a mid-run "3 bullets,
   start with SANDWORM" message was obeyed), Stop with 2 queued items, Always on a piped command
   (second run had no card).
+- Restored chats land at the latest message (0.1.140): forced scroll after restore, resize/visibility
+  changes no longer unstick the bottom.
 - Pasted images like the Claude app (0.1.139): composer chip with x, rounded thumbnail in the bubble,
   click to enlarge, images over 1568px are resized before sending. gemma4 read a test image correctly.
 
@@ -108,7 +110,7 @@ pasted read_file line numbers into HANDOFF.md.
    locally, show before/after scores; the person confirms the switch; Undo is offered. Never download
    or switch silently. Offline machines get models from a bundle built on an online machine.
    A monthly scheduled Claude task opens PRs that update models.json (never pushes main).
-4. Older items: rail style choice (mentat.railStyle line|worm|head) pending from the person; hardcoded
+4. Older items: rail style settled: "line" stays the default (person wants minimal and sleek); hardcoded
    teal #4ec9b0 has no light variant in places; pyproject and `mentat use` still mention Cline;
    offline trial on the work PC and Windows end-to-end not done.
 
