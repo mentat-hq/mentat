@@ -116,6 +116,15 @@ class Orchestrator:
         self.was_cancelled = False
         self.actions = []
 
+    def load_history(self, visible: list[dict]) -> None:
+        """Seed orchestrator memory from restored session messages so reloads keep context."""
+        self.messages = self.messages[:1]
+        for m in visible[-20:]:
+            role = m.get("role")
+            content = str(m.get("content") or "").strip()
+            if role in ("user", "assistant") and content:
+                self.messages.append({"role": role, "content": content[:2000]})
+
     def _spawn_worker(self) -> agent_mod.Agent:
         return self._worker_factory(
             self.root,
