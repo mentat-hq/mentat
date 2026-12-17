@@ -79,10 +79,15 @@ class Bridge:
         self.lock = threading.Lock()
         self.last_ready: str | None = None
         self.last_restored: str | None = None
+        # mentat.allowCommands, held here instead of VS Code settings; applied on the next agent start
+        self.allow: list[str] = []
+        self.allow_pending = False
         self._start()
 
     def _start(self) -> None:
-        self.proc = subprocess.Popen(self.cmd, cwd=self.args.dir, env=self.env, stdin=subprocess.PIPE,
+        cmd = self.cmd + (["--allow-add", ",".join(self.allow)] if self.allow else [])
+        self.allow_pending = False
+        self.proc = subprocess.Popen(cmd, cwd=self.args.dir, env=self.env, stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE,
                                      stderr=open(Path(self.args.dir) / ".uicheck-agent.log", "a"), text=True, bufsize=1)
         threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
@@ -135,7 +140,15 @@ class Bridge:
     def send(self, raw: str) -> None:
         msg = json.loads(raw)
         kind = msg.get("type")
-        if kind == "webview_ready":
+        if kind == "get_allow":
+            self._post_allow()
+        elif kind == "set_allow":
+            items = [" ".join(str(x).split()) for x in msg.get("items") or []]
+            items = list(dict.fromkeys(x for x in items if x))
+            if items != self.allow:
+                self.allow, self.allow_pending = items, True
+            self._post_allow()
+        elif kind == "webview_ready":
             for line in (self.last_ready, self.last_restored):
                 if line:
                     self.post(line)
@@ -148,7 +161,12 @@ class Bridge:
                     reply[k] = msg[k]
             self._to_agent(reply)
         elif kind in self.PASS:
+            if kind == "task" and self.allow_pending:
+                self.restart()  # like extension.js: pick up new allowed commands between turns
             self._to_agent(msg)
+
+    def _post_allow(self) -> None:
+        self.post(json.dumps({"type": "allow_list", "items": self.allow, "pending": self.allow_pending}))
 
 
 def make_handler(bridge: Bridge):

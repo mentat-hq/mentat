@@ -16,6 +16,8 @@
 //   {"sleep": ms}
 //   {"attachImage": {"name": "a.png", "b64": "..."}}  attach an image via attach_image message
 //   {"reload": true}            reload the webview page and wait for it to reconnect
+//   {"host": {...}}             deliver a message to the webview as if the extension host sent it
+//   {"type": ["#sel", "text"]}  set an input's value (then use click/press to submit)
 // Built-in checks after every step: page errors, and "fixed" elements (default: the composer) must not
 // move or resize (layout shift). Exit code 1 if anything failed. Report: OUT/report.json.
 import { spawn, execFileSync } from "node:child_process";
@@ -214,6 +216,8 @@ async function runOne(recipe, theme, browser) {
       if ("send" in step) await evaluate(`window.__mentat.send(${JSON.stringify(step.send)})`);
       else if ("stop" in step) await evaluate("window.__mentat.stop()");
       else if ("clickCard" in step) { if (!(await waitFor(`window.__mentat.clickCard(${JSON.stringify(step.clickCard)})`, ms))) failures.push(`${label}: no card button "${step.clickCard}"`); }
+      else if ("host" in step) await evaluate(`window.postMessage(${JSON.stringify(step.host)}, "*")`);
+      else if ("type" in step) await evaluate(`(() => { const e = document.querySelector(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);
       else if ("click" in step) await evaluate(`document.querySelector(${JSON.stringify(step.click)}).click()`);
       else if ("press" in step) {
         const js = `(() => { const b = Array.from(document.querySelectorAll("button")).find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(step.press)})); if (b) b.click(); return !!b; })()`;
