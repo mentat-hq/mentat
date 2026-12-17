@@ -1,0 +1,186 @@
+"""Stop without losing the chat, steering mid-run, live progress, and write_file guards."""
+import http.server
+import io
+import json
+import threading
+import time
+from pathlib import Path
+
+from mentat import agent
+from test_agent import FakeUI
+
+
+def _call(name: str, **args) -> dict:
+    return {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": name, "arguments": args}}]}
+
+
+# ---------- write_file guards ----------
+
+def test_strip_line_numbers_undoes_read_file_output(tmp_path: Path):
+    src = "# title\n\n  - item\nlast"
+    (tmp_path / "a.md").write_text(src)
+    ws = agent.Workspace(tmp_path, FakeUI())
+    pasted = ws.read_file("a.md")
+    assert pasted.startswith("    1 # title")
+    assert agent.strip_line_numbers(pasted) == (src, True)
+
+
+def test_strip_line_numbers_leaves_normal_text():
+    for text in ["1 apple\n3 pear\n4 fig", "x = 1\ny = 2\nz = 3", "10 PRINT\n20 GOTO 10\n30 END"]:
+        assert agent.strip_line_numbers(text) == (text, False)
+
+
+def test_write_file_missing_path_keeps_content(tmp_path: Path):
+    a = agent.Agent(tmp_path, "m", FakeUI())
+    err = a.call("write_file", {"content": "line1\nline2\n"})
+    assert "was kept" in err and not (tmp_path / "x.txt").exists()
+    ok = a.call("write_file", {"path": "x.txt"})
+    assert ok.startswith("created x.txt") and "kept" in ok
+    assert (tmp_path / "x.txt").read_text() == "line1\nline2\n"
+    assert "missing" in a.call("write_file", {"path": "y.txt"})  # stash is used once
+
+
+def test_append_file_and_big_write_note(tmp_path: Path):
+    a = agent.Agent(tmp_path, "m", FakeUI())
+    a.call("write_file", {"path": "f.txt", "content": "a"})
+    a.call("append_file", {"path": "f.txt", "content": "b\n"})
+    assert (tmp_path / "f.txt").read_text() == "a\nb\n"
+    note = a.call("write_file", {"path": "big.txt", "content": "x\n" * 7000})
+    assert "append_file" in note
+
+
+# ---------- steering ----------
+
+def test_steer_message_joins_at_next_step(tmp_path: Path):
+    ui = FakeUI()
+    a = agent.Agent(tmp_path, "m", ui)
+    seen: list[list[dict]] = []
+    replies = iter([_call("list_files"), {"role": "assistant", "content": "ok, using tabs"}])
+
+    def chat():
+        seen.append(list(a.messages))
+        if len(seen) == 1:
+            a.add_steer({"id": 7, "text": "use tabs not spaces"})
+        return next(replies)
+
+    a.chat = chat  # type: ignore[method-assign]
+    ids = []
+    ui.steered = ids.extend  # type: ignore[method-assign]
+    assert a.run("format the file") == "ok, using tabs"
+    assert ids == [7]
+    second = seen[1]
+    assert second[-1] == {"role": "user", "content": "use tabs not spaces"}
+    assert second[-2]["role"] == "tool"
+
+
+def test_steer_after_final_reply_keeps_running(tmp_path: Path):
+    a = agent.Agent(tmp_path, "m", FakeUI())
+    replies = iter([{"role": "assistant", "content": "done"}, {"role": "assistant", "content": "also done"}])
+    calls = []
+
+    def chat():
+        calls.append(1)
+        if len(calls) == 1:
+            a.add_steer({"id": 1, "text": "and add a test"})
+        return next(replies)
+
+    a.chat = chat  # type: ignore[method-assign]
+    assert a.run("do it") == "also done"
+
+
+def test_steer_when_idle_spills_to_task(tmp_path: Path):
+    a = agent.Agent(tmp_path, "m", FakeUI())
+    got = []
+    a.steer_spill = got.append
+    a.add_steer({"id": 3, "text": "hi"})
+    assert got == [{"id": 3, "text": "hi"}] and a.steer == []
+
+
+# ---------- cancel ----------
+
+def test_cancel_mid_tool_keeps_conversation_valid(tmp_path: Path):
+    a = agent.Agent(tmp_path, "m", FakeUI())
+    a.chat = lambda: (a.cancel.set(), _call("list_files"))[1]  # type: ignore[method-assign]
+    out = a.run("look around")
+    assert a.was_cancelled and "Stopped by the person" in out
+    roles = [m["role"] for m in a.messages[1:]]
+    assert roles == ["user", "assistant", "tool", "assistant"]
+    assert not a.cancel.is_set() and not a.busy
+
+
+class _SlowOllama(http.server.BaseHTTPRequestHandler):
+    """Streams a few thinking chunks, then goes silent like a model drafting a tool call."""
+    closed = threading.Event()
+
+    def do_POST(self):  # noqa: N802
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.end_headers()
+        try:
+            for w in ["The", " user", " wants"]:
+                self.wfile.write((json.dumps({"message": {"role": "assistant", "thinking": w}}) + "\n").encode())
+                self.wfile.flush()
+            for _ in range(100):
+                time.sleep(0.1)
+                self.wfile.write(b"\n")
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            _SlowOllama.closed.set()
+
+    def log_message(self, *a):
+        pass
+
+
+def test_chat_reports_drafting_and_stop_closes_connection(tmp_path: Path, monkeypatch):
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _SlowOllama)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(agent.ollama, "API", f"http://127.0.0.1:{srv.server_port}")
+    monkeypatch.setattr(agent, "_gpu_util", lambda: 93)
+    out = io.StringIO()
+    ui = agent.JsonUI(out=out)
+    a = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
+    a.messages.append({"role": "user", "content": "hi"})
+    threading.Timer(3.2, a.cancel.set).start()
+    t0 = time.monotonic()
+    try:
+        a.chat()
+        raise AssertionError("expected Cancelled")
+    except agent.Cancelled:
+        pass
+    assert time.monotonic() - t0 < 4.5
+    events = [json.loads(x) for x in out.getvalue().splitlines()]
+    prog = [e for e in events if e["type"] == "progress"]
+    assert any(e["phase"] == "thinking" for e in prog)
+    assert prog[-1]["phase"] == "drafting" and prog[-1]["tokens"] == 3
+    assert _SlowOllama.closed.wait(3)
+    srv.shutdown()
+
+
+def test_json_repl_cancel_emits_cancelled(tmp_path: Path):
+    r, w = io.StringIO(), None  # placeholder for type checkers
+    import os
+    rfd, wfd = os.pipe()
+    inp = os.fdopen(rfd, "r")
+    feed = os.fdopen(wfd, "w")
+    out = io.StringIO()
+    ui = agent.JsonUI(inp=inp, out=out)
+    a = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
+
+    def chat():
+        while not a.cancel.is_set():
+            time.sleep(0.05)
+        raise agent.Cancelled()
+
+    a.chat = chat  # type: ignore[method-assign]
+    th = threading.Thread(target=agent.json_repl, args=(a,), kwargs={"inp": inp}, daemon=True)
+    th.start()
+    feed.write(json.dumps({"type": "task", "text": "long job"}) + "\n"); feed.flush()
+    time.sleep(0.3)
+    feed.write(json.dumps({"type": "cancel"}) + "\n"); feed.flush()
+    time.sleep(0.3)
+    feed.write(json.dumps({"type": "quit"}) + "\n"); feed.flush()
+    th.join(3)
+    types = [json.loads(x)["type"] for x in out.getvalue().splitlines()]
+    assert "cancelled" in types and "done" not in types
+    assert a.messages[-1]["content"].startswith("(Stopped by the person")

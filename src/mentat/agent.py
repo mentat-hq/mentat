@@ -12,13 +12,17 @@ import base64
 import difflib
 import fnmatch
 import hashlib
+import http.client
 import json
 import os
+import queue
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -41,6 +45,10 @@ write_file only for new files or complete rewrites. Paths are relative to the pr
 When the task is done, reply with a short summary and no tool call. Do not paste full file contents
 or long scripts into chat — write or edit them with tools and name the file paths in your summary.
 If you need a decision from the person, use ask_user.
+Keep every tool call small: this computer writes about 50 tokens a second, so a 300-line write_file
+takes minutes with nothing visible. Change existing files with replace_in_file. For a new file over
+about 150 lines, write_file the first part, then append_file the rest in parts. Never copy read_file's
+line numbers into file content.
 Act, don't narrate: when you decide to do something, make the tool call in that same reply. A reply
 without a tool call ends your turn, so never end with "I'll now...", "Let's start..." or "Next I will...".
 Environment: you run directly on the person's own computer ({host}, {os_name}), not in a sandbox.
@@ -97,6 +105,8 @@ WRITE_TOOLS = [
           "include enough surrounding lines to make it unique.",
           path="file path", old="exact text to replace", new="replacement text"),
     _tool("write_file", "Create a file, or replace all of its content.", path="file path", content="full file content"),
+    _tool("append_file", "Add text to the end of a file (creates it if missing). Use it to write a long file "
+          "in parts: write_file the first part, then append_file the rest.", path="file path", content="text to add"),
     _tool("run_command", "Run a shell command in the project folder and return its output (stdout and "
           "stderr). Use for tests, linters, builds, git status. Not for long-running servers.",
           command="the command", timeout_="int:seconds before it is stopped, default 120"),
@@ -148,6 +158,120 @@ def announces_action(text: str) -> bool:
     last = re.split(r"(?<=[.!])\s+|\n+", tail.strip())
     last = [s for s in last if s.strip()][-2:]
     return any(_ANNOUNCE_RX.search(s) for s in last)
+
+
+_LINE_NO_RX = re.compile(r"^ *\d+(?: |$)")
+_SHOWING_RX = re.compile(r"^\.\.\.\(showing lines \d+-\d+ of \d+")
+
+
+def strip_line_numbers(text: str) -> tuple[str, bool]:
+    """Undo read_file's "{n:5} " prefixes when a model pastes them back into file content.
+    Only when nearly every line has one and the numbers count up by one."""
+    lines = text.split("\n")
+    body = [ln for ln in lines if ln and not _SHOWING_RX.match(ln)]
+    if len(body) < 3:
+        return text, False
+    nums = []
+    for ln in body:
+        m = _LINE_NO_RX.match(ln)
+        if m:
+            nums.append(int(ln.split(None, 1)[0]))
+    if len(nums) < 0.9 * len(body) or any(b != a + 1 for a, b in zip(nums, nums[1:])):
+        return text, False
+    out = []
+    for ln in lines:
+        if _SHOWING_RX.match(ln):
+            continue
+        out.append(re.sub(r"^ *\d+ ?", "", ln, count=1) if _LINE_NO_RX.match(ln) else ln)
+    return "\n".join(out), True
+
+
+BIG_WRITE = 12000  # characters (~4k tokens, over a minute to generate here)
+
+
+class Cancelled(Exception):
+    """The person pressed Stop."""
+
+
+class RetryStep(Exception):
+    """The person asked to retry the current model request."""
+
+
+def _gpu_util() -> int | None:
+    """GPU utilization in percent (busiest GPU), or None when nvidia-smi isn't there."""
+    exe = shutil.which("nvidia-smi")
+    if not exe:
+        return None
+    try:
+        out = subprocess.run([exe, "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=2).stdout
+        vals = [int(x) for x in re.findall(r"\d+", out)]
+        return max(vals) if vals else None
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+
+
+def _model_loaded(model: str) -> bool | None:
+    try:
+        out = subprocess.run(["ollama", "ps"], capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return any(line.split()[:1] == [model] for line in out.splitlines()[1:])
+
+
+class Progress:
+    """Live state of one model request, sent to the panel about twice a second.
+    Ollama streams thinking and reply text but not tool-call arguments, so a long silence after output
+    means the model is drafting a tool call; its size is estimated from the recent token rate."""
+
+    def __init__(self, agent: "Agent", prompt_est: int):
+        self.a = agent
+        self.t0 = self.last = time.monotonic()
+        self.first: float | None = None
+        self.tokens = 0
+        self.phase = "reading"
+        self.prompt_est = prompt_est
+        self.rate = float(agent.stats.get("last_tok_s") or 0.0)
+        self.emit_at = 0.0
+        self.gpu: int | None = None
+        self.gpu_at = 0.0
+        self.loaded: bool | None = None
+
+    def chunk(self, phase: str) -> None:
+        now = time.monotonic()
+        if self.first is None:
+            self.first = now
+        self.tokens += 1
+        self.last = now
+        self.phase = phase
+        self.tick(now)
+
+    def tick(self, now: float | None = None) -> None:
+        now = now or time.monotonic()
+        silent = now - self.last
+        phase = self.phase
+        if self.first is None:
+            if self.loaded is None and now - self.t0 > 3:
+                self.loaded = _model_loaded(self.a.model) is not False
+            phase = "loading" if self.loaded is False else "reading"
+        elif silent > 2.0:
+            phase = "drafting"
+        if silent > 10 and now - self.gpu_at > 5:
+            self.gpu, self.gpu_at = _gpu_util(), now
+        elif silent <= 10:
+            self.gpu = None
+        if now - self.emit_at < 0.5:
+            return
+        self.emit_at = now
+        gen = (self.last - self.first) if self.first else 0.0
+        if gen > 1 and self.tokens > 20:
+            self.rate = self.tokens / gen
+        fn = getattr(self.a.ui, "progress", None)
+        if fn:
+            fn({"phase": phase, "tokens": self.tokens, "tok_s": round(self.rate, 1),
+                "silent": round(silent, 1), "elapsed": round(now - self.t0, 1),
+                "draft_est": int(silent * self.rate) if phase == "drafting" else 0,
+                "prompt_est": self.prompt_est, "gpu": self.gpu})
 
 
 LOOP_NUDGE = ("(Automatic note from mentat, not the person.) You have called {what} several times with the "
@@ -277,6 +401,12 @@ class TerminalUI:
     def info(self, text: str) -> None:
         print(self._c("36", text), flush=True)
 
+    def progress(self, state: dict) -> None:
+        pass
+
+    def steered(self, ids: list) -> None:
+        pass
+
     def _yes(self, question: str) -> bool:
         if not sys.stdin.isatty():
             self.info("  (not a terminal: refused; use --allow or --auto-edit)")
@@ -328,6 +458,8 @@ class Workspace:
     ui: TerminalUI
     undo: list[tuple[Path, str | None]] = field(default_factory=list)
     access: "access_mod.Access | None" = None
+    stash: str | None = None  # content from a write_file call that failed for a missing path
+    cancel: "threading.Event | None" = None
 
     def raw_path(self, rel: str) -> Path:
         return (self.root / Path(rel or ".").expanduser()).resolve()
@@ -440,6 +572,8 @@ class Workspace:
 
     def replace_in_file(self, path: str, old: str, new: str) -> str:
         p = self.path(path, write=True)
+        old, _ = strip_line_numbers(old)
+        new, _ = strip_line_numbers(new)
         text = p.read_text()
         n = text.count(old)
         if n == 1:
@@ -468,8 +602,32 @@ class Workspace:
         return f"error: the old text appears {n} times in {path}; it must appear exactly once. " \
                f"Read the file and copy the text exactly, with more surrounding lines.{hint}"
 
-    def write_file(self, path: str, content: str) -> str:
-        return self._write(self.path(path, write=True), content)
+    def _content(self, content: str | None) -> tuple[str, str]:
+        note = ""
+        if content is None:
+            if self.stash is None:
+                raise TypeError("missing 1 required argument: 'content'")
+            content, note = self.stash, "\n(wrote the content kept from your earlier call)"
+        self.stash = None
+        content, stripped = strip_line_numbers(str(content))
+        if stripped:
+            note += "\nnote: removed read_file line numbers from the content. Never copy them into files."
+        if len(content) > BIG_WRITE:
+            note += ("\nnote: that was a very large tool call and took minutes to generate. Next time use "
+                     "replace_in_file for changes, or write_file the first ~150 lines and append_file the rest.")
+        return content, note
+
+    def write_file(self, path: str, content: str | None = None) -> str:
+        p = self.path(path, write=True)
+        content, note = self._content(content)
+        return self._write(p, content) + note
+
+    def append_file(self, path: str, content: str | None = None) -> str:
+        p = self.path(path, write=True)
+        content, note = self._content(content)
+        old = p.read_text() if p.exists() else ""
+        sep = "" if not old or old.endswith("\n") else "\n"
+        return self._write(p, old + sep + content) + note
 
     def run_command(self, command: str, timeout: int | None = None) -> str:
         if not self.ui.approve_command(command):
@@ -480,9 +638,11 @@ class Workspace:
             env = self.access.direnv_env() if self.access else None
             proc = subprocess.Popen(
                 command, shell=True, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env,
+                text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
             )
             assert proc.stdout
+            if self.cancel is not None:
+                threading.Thread(target=self._kill_on_cancel, args=(proc,), daemon=True).start()
             for line in proc.stdout:
                 chunks.append(line)
                 stripped = line.rstrip()
@@ -497,6 +657,19 @@ class Workspace:
         if len(out) > MAX_TOOL_OUTPUT:  # keep the end: that's where test failures and errors are
             out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
         return f"exit code {rc}\n{out}"
+
+    def _kill_on_cancel(self, proc: subprocess.Popen) -> None:
+        assert self.cancel is not None
+        while proc.poll() is None:
+            if self.cancel.wait(0.3):
+                try:
+                    if os.name != "nt":
+                        os.killpg(proc.pid, 9)
+                    else:
+                        proc.kill()
+                except OSError:
+                    pass
+                return
 
     def ask_user(self, question: str) -> str:
         return self.ui.ask(question)
@@ -646,6 +819,14 @@ class Agent:
         }
         self.messages: list[dict] = []
         self.checkpoints: list[tuple[int, int]] = []
+        self.cancel = threading.Event()  # Stop: end the current run, keep the conversation
+        self.retry = threading.Event()   # re-send the current model request
+        self.ws.cancel = self.cancel
+        self.busy = False
+        self.was_cancelled = False
+        self.steer: list[dict] = []      # messages typed while a run is going, delivered at the next step
+        self.steer_lock = threading.Lock()
+        self.steer_spill = None          # callable(item): where steer messages go when no run is going
         self.incognito = incognito
         self.reset(clear_saved=False)
 
@@ -812,50 +993,95 @@ class Agent:
         """One streamed reply from the model: text shown as it arrives, tool calls collected."""
         body = json.dumps({"model": self.model, "messages": self.messages, "tools": self.tools(),
                            "stream": True, "options": {"num_ctx": self.context}}).encode()
-        req = urllib.request.Request(local_only(ollama.API + "/api/chat"), data=body,
-                                     headers={"Content-Type": "application/json"})
+        url = urllib.parse.urlparse(local_only(ollama.API + "/api/chat"))
+        conn = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=900)
+        lines: queue.Queue = queue.Queue()
+        socks: list = []
+
+        def pump() -> None:
+            try:
+                conn.request("POST", url.path, body=body, headers={"Content-Type": "application/json"})
+                socks.append(conn.sock)  # getresponse() may hand the socket to the response object
+                resp = conn.getresponse()
+                if resp.status != 200:
+                    raise RuntimeError(f"Ollama returned HTTP {resp.status}: {resp.read()[:300]!r}")
+                for raw in resp:
+                    if raw.strip():
+                        lines.put(("line", raw))
+                lines.put(("end", None))
+            except Exception as e:  # noqa: BLE001 - handed to the main thread
+                lines.put(("err", e))
+
+        def abort() -> None:
+            for sk in socks or [conn.sock]:
+                try:
+                    if sk:
+                        sk.shutdown(socket.SHUT_RDWR)  # Ollama stops generating when the client goes away
+                except OSError:
+                    pass
+            conn.close()
+
+        prog = Progress(self, self.last_prompt_tokens or sum(len(json.dumps(m)) for m in self.messages) // 3)
+        threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
-        with urllib.request.urlopen(req, timeout=900) as resp:
-            for line in resp:
-                if not line.strip():
-                    continue
-                chunk = json.loads(line)
-                if chunk.get("error"):
-                    raise RuntimeError(chunk["error"])
-                if chunk.get("done"):
-                    done_reason = str(chunk.get("done_reason") or "")
-                    if chunk.get("prompt_eval_count"):
-                        self.last_prompt_tokens = int(chunk["prompt_eval_count"])
-                        if isinstance(self.ui, JsonUI):
-                            self.ui.emit({"type": "usage", "prompt_tokens": self.last_prompt_tokens,
-                                          "context": self.context})
-                    ev_cnt = int(chunk.get("eval_count") or 0)
-                    ev_ns = int(chunk.get("eval_duration") or 0)
-                    pf_ns = int(chunk.get("prompt_eval_duration") or 0)
-                    tok_s = round(ev_cnt / (ev_ns / 1e9), 1) if (ev_cnt > 0 and ev_ns > 0) else 0.0
-                    if ev_cnt > 0 and ev_ns > 0:
-                        self.stats["last_tok_s"] = tok_s
-                        self.stats["last_eval_tokens"] = ev_cnt
-                        self.stats["total_eval_tokens"] += ev_cnt
-                        hist_arr = self.stats["tok_s_history"]
-                        hist_arr.append(tok_s)
-                        if len(hist_arr) > 12:
-                            del hist_arr[:-12]
-                        _record_historic(self.model, eval_tokens=ev_cnt, tok_s=tok_s)
-                    if pf_ns > 0:
-                        self.stats["last_prefill_s"] = round(pf_ns / 1e9, 2)
-                msg = chunk.get("message") or {}
-                if msg.get("thinking"):
-                    thinking += msg["thinking"]
-                    self.ui.think(msg["thinking"])
-                    thought = True
-                if msg.get("content"):
-                    if thought and msg["content"].strip():
-                        self.ui.say("\n")
-                        thought = False
-                    content += msg["content"]
-                    self.ui.say(msg["content"])
-                calls += msg.get("tool_calls") or []
+        while True:
+            if self.cancel.is_set() or self.retry.is_set():
+                abort()
+                if self.cancel.is_set():
+                    raise Cancelled()
+                self.retry.clear()
+                raise RetryStep()
+            try:
+                kind, val = lines.get(timeout=0.25)
+            except queue.Empty:
+                prog.tick()
+                continue
+            if kind == "err":
+                if isinstance(val, (OSError, RuntimeError)):
+                    raise val
+                raise RuntimeError(str(val))
+            if kind == "end":
+                break
+            chunk = json.loads(val)
+            if chunk.get("error"):
+                raise RuntimeError(chunk["error"])
+            if chunk.get("done"):
+                done_reason = str(chunk.get("done_reason") or "")
+                if chunk.get("prompt_eval_count"):
+                    self.last_prompt_tokens = int(chunk["prompt_eval_count"])
+                    if isinstance(self.ui, JsonUI):
+                        self.ui.emit({"type": "usage", "prompt_tokens": self.last_prompt_tokens,
+                                      "context": self.context})
+                ev_cnt = int(chunk.get("eval_count") or 0)
+                ev_ns = int(chunk.get("eval_duration") or 0)
+                pf_ns = int(chunk.get("prompt_eval_duration") or 0)
+                tok_s = round(ev_cnt / (ev_ns / 1e9), 1) if (ev_cnt > 0 and ev_ns > 0) else 0.0
+                if ev_cnt > 0 and ev_ns > 0:
+                    self.stats["last_tok_s"] = tok_s
+                    self.stats["last_eval_tokens"] = ev_cnt
+                    self.stats["total_eval_tokens"] += ev_cnt
+                    hist_arr = self.stats["tok_s_history"]
+                    hist_arr.append(tok_s)
+                    if len(hist_arr) > 12:
+                        del hist_arr[:-12]
+                    _record_historic(self.model, eval_tokens=ev_cnt, tok_s=tok_s)
+                if pf_ns > 0:
+                    self.stats["last_prefill_s"] = round(pf_ns / 1e9, 2)
+            msg = chunk.get("message") or {}
+            if msg.get("thinking"):
+                thinking += msg["thinking"]
+                self.ui.think(msg["thinking"])
+                thought = True
+                prog.chunk("thinking")
+            if msg.get("content"):
+                if thought and msg["content"].strip():
+                    self.ui.say("\n")
+                    thought = False
+                content += msg["content"]
+                self.ui.say(msg["content"])
+                prog.chunk("writing")
+            calls += msg.get("tool_calls") or []
+        conn.close()
         if content or thinking:
             self.ui.say("\n")
         reply = {"role": "assistant", "content": content}
@@ -891,6 +1117,18 @@ class Agent:
         allowed = {t["function"]["name"] for t in self.tools()}
         if name not in allowed:
             return f"error: no tool named {name}. Tools: {', '.join(sorted(allowed))}"
+        spec = next((t for t in self.tools() if t["function"]["name"] == name), None)
+        required = list(spec["function"]["parameters"].get("required", [])) if spec else []
+        missing = [k for k in required if args.get(k) is None]
+        if name in ("write_file", "append_file") and "content" in missing and self.ws.stash is not None:
+            missing.remove("content")
+        if missing:
+            if name in ("write_file", "append_file") and isinstance(args.get("content"), str):
+                self.ws.stash = args["content"]
+                n = len(args["content"].splitlines())
+                return (f"error: {name} is missing {', '.join(missing)}. Your content ({n} lines) was kept, so don't "
+                        f"write it again: call {name} with path set and content left out, and the kept content is used.")
+            return f"error: {name} is missing required argument(s): {', '.join(missing)}."
         if name == "ask_specialist":
             return self.consult_specialist(str(args.get("profile", "")), str(args.get("prompt", "")))
         if name == "open_preview":
@@ -1005,7 +1243,70 @@ class Agent:
             },
         }
 
+    def add_steer(self, item: dict) -> None:
+        """A message the person sent while mentat works: goes in at the next step boundary."""
+        with self.steer_lock:
+            if self.busy or not self.steer_spill:
+                self.steer.append(item)
+                return
+        self.steer_spill(item)
+
+    def remove_steer(self, item_id) -> bool:
+        with self.steer_lock:
+            n = len(self.steer)
+            self.steer = [it for it in self.steer if it.get("id") != item_id]
+            return len(self.steer) < n
+
+    def _take_steer(self) -> bool:
+        with self.steer_lock:
+            items, self.steer = self.steer, []
+        if not items:
+            return False
+        for it in items:
+            m: dict = {"role": "user", "content": str(it.get("text") or "") or "Look at this image."}
+            if it.get("images"):
+                m["images"] = it["images"]
+            self.messages.append(m)
+        fn = getattr(self.ui, "steered", None)
+        if fn:
+            fn([it.get("id") for it in items])
+        return True
+
+    def _after_cancel(self) -> str:
+        """Keep the conversation valid after Stop: answer unanswered tool calls, then note the stop."""
+        last_call = max((i for i, m in enumerate(self.messages) if m.get("role") == "assistant"
+                         and m.get("tool_calls")), default=-1)
+        if last_call >= 0:
+            answered = sum(1 for m in self.messages[last_call + 1:] if m.get("role") == "tool")
+            for c in self.messages[last_call]["tool_calls"][answered:]:
+                name = (c.get("function") or {}).get("name", "")
+                self.messages.append({"role": "tool", "tool_name": name, "content": "(cancelled: the person pressed Stop)"})
+        msg = "(Stopped by the person before finishing.)"
+        self.messages.append({"role": "assistant", "content": msg})
+        self.save_session()
+        return msg
+
     def run(self, task: str, images: list[str] | None = None) -> str:
+        self.cancel.clear()
+        self.retry.clear()
+        self.was_cancelled = False
+        with self.steer_lock:
+            self.busy = True
+        try:
+            return self._run(task, images)
+        except Cancelled:
+            self.was_cancelled = True
+            return self._after_cancel()
+        finally:
+            self.cancel.clear()
+            with self.steer_lock:
+                self.busy = False
+                left, self.steer = self.steer, []
+            for it in left:
+                if self.steer_spill:
+                    self.steer_spill(it)
+
+    def _run(self, task: str, images: list[str] | None = None) -> str:
         self.stats["turns"] += 1
         _record_historic(self.model, turns=1)
         self.checkpoints.append((len(self.messages), len(self.ws.undo)))
@@ -1016,14 +1317,25 @@ class Agent:
         loops = LoopGuard()
         nudges = 0
         for _ in range(MAX_TURNS):
+            if self.cancel.is_set():
+                raise Cancelled()
             if self.last_prompt_tokens >= int(self.context * 0.85) and len(self.messages) > 6:
                 self.ui.info("Compacting...")
+                fn = getattr(self.ui, "progress", None)
+                if fn:
+                    fn({"phase": "compacting", "tokens": 0, "tok_s": 0, "silent": 0, "elapsed": 0})
                 self.compact()
             self.trim()
-            reply = self.chat()
+            try:
+                reply = self.chat()
+            except RetryStep:
+                self.ui.info("(retrying this step)")
+                continue
             done_reason = reply.pop("done_reason", "")
             self.messages.append(reply)
             if not reply.get("tool_calls"):
+                if self._take_steer():
+                    continue
                 cut_off = done_reason == "length"
                 if nudges < MAX_NUDGES and (cut_off or (not self.plan and announces_action(reply["content"]))):
                     nudges += 1
@@ -1051,6 +1363,8 @@ class Agent:
                     result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
                 self.messages.append({"role": "tool", "tool_name": name, "content": result})
                 loops.record(name, safe_args, result, len(self.ws.undo))
+                if self.cancel.is_set():
+                    raise Cancelled()
             stuck = loops.check()
             if stuck == "nudge":
                 self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")
@@ -1061,6 +1375,7 @@ class Agent:
                 self.messages.append({"role": "assistant", "content": msg})
                 self.save_session()
                 return msg
+            self._take_steer()
         return f"Stopped after {MAX_TURNS} steps. Say 'continue' to keep going."
 
 
@@ -1172,16 +1487,93 @@ class JsonUI(TerminalUI):
         self._in = inp or sys.stdin
         self._out = out or sys.stdout
         self._seq = 0
+        self._q: queue.Queue | None = None
+        self._deferred: list[dict] = []
+        self._agent: "Agent | None" = None
+        self._out_lock = threading.Lock()
+
+    def start_reader(self, agent: "Agent", inp=None) -> None:
+        """Read stdin on a thread so Stop, Retry and steer messages reach a run that is busy."""
+        self._agent = agent
+        self._q = queue.Queue()
+        src = inp or self._in
+        q = self._q
+
+        def spill(item: dict) -> None:
+            q.put({"type": "task", "text": item.get("text") or "", "images": item.get("images"),
+                   "steer_id": item.get("id")})
+
+        agent.steer_spill = spill
+
+        def read() -> None:
+            for raw in src:
+                raw = raw.strip()
+                if not raw:
+                    continue
+                try:
+                    msg = json.loads(raw)
+                except json.JSONDecodeError:
+                    continue
+                kind = msg.get("type")
+                if kind == "cancel":
+                    if agent.busy:
+                        agent.cancel.set()
+                        q.put({"type": "_wake"})
+                    else:
+                        self.emit({"type": "cancelled", "idle": True})
+                elif kind == "retry":
+                    if agent.busy:
+                        agent.retry.set()
+                elif kind == "steer":
+                    agent.add_steer({"id": msg.get("id"), "text": str(msg.get("text") or ""),
+                                     "images": msg.get("images") if isinstance(msg.get("images"), list) else None})
+                elif kind == "unsteer":
+                    agent.remove_steer(msg.get("id"))
+                else:
+                    q.put(msg)
+            q.put(None)
+
+        threading.Thread(target=read, daemon=True).start()
+
+    def next_message(self) -> dict | None:
+        assert self._q is not None
+        if self._deferred:
+            return self._deferred.pop(0)
+        while True:
+            msg = self._q.get()
+            if msg is None or msg.get("type") != "_wake":
+                return msg
+
+    def progress(self, state: dict) -> None:
+        self.emit({"type": "progress", **state})
+
+    def steered(self, ids: list) -> None:
+        self.emit({"type": "steered", "ids": ids})
 
     def emit(self, event: dict) -> None:
-        self._out.write(json.dumps(event) + "\n")
-        self._out.flush()
+        with self._out_lock:
+            self._out.write(json.dumps(event) + "\n")
+            self._out.flush()
 
     def _next_id(self) -> int:
         self._seq += 1
         return self._seq
 
     def _wait(self, req_id: int, expected_type: str) -> dict:
+        if self._q is not None:
+            agent = self._agent
+            while True:
+                if agent is not None and agent.cancel.is_set():
+                    return {}
+                msg = self._q.get()
+                if msg is None:
+                    self._q.put(None)
+                    return {}
+                if msg.get("type") == "_wake":
+                    continue
+                if msg.get("type") == expected_type and msg.get("id") == req_id:
+                    return msg
+                self._deferred.append(msg)
         for line in self._in:
             line = line.strip()
             if not line:
@@ -1257,15 +1649,11 @@ def json_repl(agent: Agent, inp=None) -> int:
         ]
         if visible:
             ui.emit({"type": "restored", "messages": visible})
-    stream = inp or ui._in
-    for raw in stream:
-        raw = raw.strip()
-        if not raw:
-            continue
-        try:
-            msg = json.loads(raw)
-        except json.JSONDecodeError:
-            continue
+    ui.start_reader(agent, inp)
+    while True:
+        msg = ui.next_message()
+        if msg is None:
+            break
         kind = msg.get("type")
         if kind == "quit":
             return 0
@@ -1334,9 +1722,14 @@ def json_repl(agent: Agent, inp=None) -> int:
             images = msg.get("images") if isinstance(msg.get("images"), list) else None
             if not text and not images:
                 continue
+            if msg.get("steer_id") is not None:
+                ui.steered([msg.get("steer_id")])
             try:
                 out = agent.run(text or "Inspect this image.", images=images)
-                ui.emit({"type": "done", "text": out})
+                if agent.was_cancelled:
+                    ui.emit({"type": "cancelled", "text": out})
+                else:
+                    ui.emit({"type": "done", "text": out})
             except (OSError, RuntimeError) as e:
                 ui.emit({"type": "error", "text": f"error talking to Ollama: {e}"})
     return 0
