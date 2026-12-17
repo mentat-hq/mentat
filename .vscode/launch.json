@@ -6,7 +6,9 @@
       "type": "extensionHost",
       "request": "launch",
       "args": [
-        "--extensionDevelopmentPath=${workspaceFolder}/vscode-extension"
+        "--extensionDevelopmentPath=${workspaceFolder}/vscode-extension",
+        "--disable-workspace-trust",
+        "${userHome}/mentat-demo"
       ],
       "env": {
         "MENTAT_DEV_ROOT": "${workspaceFolder}"
