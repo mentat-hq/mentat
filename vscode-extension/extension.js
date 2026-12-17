@@ -163,12 +163,14 @@ class MentatViewProvider {
     const cmd = resolveMentatCommand(cfg.get("command", "mentat"));
     const model = (this._model || cfg.get("model", "") || "").trim();
     const autoEdit = Boolean(cfg.get("autoEdit", false));
+    const useOrchestrator = Boolean(cfg.get("orchestrator", true));
     const extraAllow = cfg.get("allowCommands", []);
     const root = this._workspaceRoot();
 
     const args = ["agent", "--json", "--dir", root];
     if (model) args.push("--model", model);
     if (autoEdit) args.push("--auto-edit");
+    if (useOrchestrator) args.push("--orchestrator");
     if (!cfg.get("attribution", true)) args.push("--no-attribution");
     if (Array.isArray(extraAllow) && extraAllow.length > 0) {
       // Added to the defaults (--allow would replace them, and then git status, ls... all ask again)

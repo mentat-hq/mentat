@@ -2011,7 +2011,7 @@ class JsonUI(TerminalUI):
         return [str(e) for e in errs] if isinstance(errs, list) else []
 
 
-def json_repl(agent: Agent, inp=None) -> int:
+def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     ui = agent.ui
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan})
@@ -2068,6 +2068,8 @@ def json_repl(agent: Agent, inp=None) -> int:
             ui.emit({"type": "info", "text": agent.rollback_turn()})
         elif kind == "clear":
             agent.reset()
+            if orchestrator is not None:
+                orchestrator.clear()
             ui.emit({"type": "cleared"})
         elif kind in ("open_rules", "reset_rules"):
             path = ensure_user_rules(reset=kind == "reset_rules")
@@ -2122,11 +2124,19 @@ def json_repl(agent: Agent, inp=None) -> int:
             if msg.get("steer_id") is not None:
                 ui.steered([msg.get("steer_id")])
             try:
-                out = agent.run(text or "Inspect this image.", images=images)
-                if agent.was_cancelled:
-                    ui.emit({"type": "cancelled", "text": out, "actions": agent.actions})
+                if orchestrator is not None:
+                    orchestrator.plan_only = agent.plan
+                    out = orchestrator.run(text or "Inspect this image.", images=images)
+                    cancelled = orchestrator.was_cancelled
+                    actions = orchestrator.actions
                 else:
-                    ui.emit({"type": "done", "text": out, "actions": agent.actions})
+                    out = agent.run(text or "Inspect this image.", images=images)
+                    cancelled = agent.was_cancelled
+                    actions = agent.actions
+                if cancelled:
+                    ui.emit({"type": "cancelled", "text": out, "actions": actions})
+                else:
+                    ui.emit({"type": "done", "text": out, "actions": actions})
             except (OSError, RuntimeError) as e:
                 ui.emit({"type": "error", "text": f"error talking to Ollama: {e}"})
     return 0

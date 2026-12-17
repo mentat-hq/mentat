@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat",
   "description": "Private AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.143",
+  "version": "0.1.144",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
@@ -132,6 +132,11 @@
           "type": "boolean",
           "default": false,
           "description": "Apply file edits without asking for diff approval."
+        },
+        "mentat.orchestrator": {
+          "type": "boolean",
+          "default": true,
+          "description": "Use single-model orchestrator + disposable worker mode (fast direct chat/routing + fresh worker context per task)."
         },
         "mentat.allowCommands": {
           "type": "array",
