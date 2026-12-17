@@ -103,5 +103,43 @@ than one task. Target: 80% unattended pass on this suite (12 of 15).
 
 ## Status
 
-- Dec 17: design written (this file). Runner, tasks and first baseline in progress on branch
-  `claude/selfhost-bench`. If that stops mid-way, the PR description says what's done and next.
+- Dec 17: design, 15 tasks and runner merged (PRs 115, 117). `run.py --selftest` = 15/15 checks proven.
+- Smoke run on main 157cbb6 found the orchestrator hang: the worker's approval/diagnostics replies were
+  eaten by the main loop, so every run froze after its first edit. Fixed in PR 116.
+- Runner additions (PR after 117): `steer_ends_run` category, `--no-steer`, `--summary DIR DIR` merges
+  reruns, stops if the `--harness` folder disappears.
+
+## First baseline (Dec 17, odin, gemma4:12b, orchestrator on, harness = PR 116 / main aa3aa9b)
+
+Results on odin: `~/.cache/mentat-bench/results/` (`mentat-gemma4-hangfix` = first 7 tasks,
+`mentat-gemma4-main-rest` = last 8, rerun after the first harness folder was deleted mid-run; `claude`).
+
+| | mentat (gemma4:12b) | Claude (CLI default model) |
+| --- | --- | --- |
+| passed | **11/15 (73%)** | **15/15 (100%)** |
+| median time, passing task | 284 s | 24 s |
+| invalid tool calls | 0 | 0 |
+| hangs | 0 (after PR 116) | 0 |
+| cost | local | $3.78 total |
+
+mentat failures:
+
+| task | category | what happened |
+| --- | --- | --- |
+| dots-circles, dots-no-shift, plan-checkbox | `steer_ends_run` (3) | The mid-run "quick check, then keep going" message got a one-line answer, and that answer ended the run as `done`, with no edit made. |
+| checks-bash | `wrong_fix` + flailing (1) | Used label `bash syntax X` instead of the asked `bash -n X`, broke indentation in `failure_note`, made 99 tool calls, left 5 scratch `test_*.py` files at the repo root, and hit the 900 s cap. |
+
+Other findings:
+- About 190 s of each mentat task is the cross-family review step (the qwen3.5:9b load plus the review).
+  That's most of the time gap to Claude on small tasks.
+- Scratch files: md-fence left `test_fix.py` at the repo root; checks-bash left 5.
+- Without the steer probe, mentat probably passes 14/15. The steer failure is real, though: the person
+  does send mid-run messages.
+
+Next (in order, each has an issue labeled agy):
+1. #121 Steer must not end the run: answer the status question and keep working (fix in the orchestrator/worker
+   steer path). Rerun `--only dots-circles,dots-no-shift,plan-checkbox`.
+2. #122 Spec adherence and flailing: when the prompt gives exact strings, the plan should quote them. Stop
+   after N edits to the same file without passing checks. Delete scratch files before finishing.
+3. #123 Review latency: keep the reviewer warm, or run it only on bigger diffs.
+4. Rerun the full suite on main. With 80% reached and stable, wire up the release gate.

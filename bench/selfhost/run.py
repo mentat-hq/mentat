@@ -99,7 +99,8 @@ def changed_files(clone: Path, rev: str) -> list[str]:
 # ---------------------------------------------------------------- agents
 
 def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Path, orchestrator: bool,
-               hang: int = 300, harness: Path = REPO) -> dict:
+               hang: int = 300, harness: Path = REPO,
+               steer: bool = True) -> dict:
     cmd = [sys.executable, "-m", "mentat", "agent", "--json", "--dir", str(clone), "--model", model,
            "--auto-edit", "--incognito"] + (["--orchestrator"] if orchestrator else [])
     env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1"}
@@ -137,7 +138,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
             try:
                 line = q.get(timeout=1)
             except queue.Empty:
-                if first_tool and not m["steer_sent"] and now - first_tool > 20:
+                if steer and first_tool and not m["steer_sent"] and now - first_tool > 20:
                     send({"type": "steer", "id": "bench-probe", "text": STEER})
                     m["steer_sent"], steer_at = True, now
                 continue
@@ -182,13 +183,15 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
                 send({"type": "diagnostics", "id": e["id"], "errors": []})
             elif k == "steered" and "bench-probe" in (e.get("ids") or []):
                 m["steer_answered"] = True
+                m["steered_at_s"] = round(now - t0, 1)
                 m["steer_latency_s"] = round(now - steer_at, 1) if steer_at else None
             elif k in ("done", "cancelled", "error") and sent_task and not e.get("idle"):
+                m["done_at_s"] = round(now - t0, 1)
                 m["end"] = "done" if k == "done" else k
                 m["final"] = str(e.get("text", ""))[:2000]
                 if k != "error":
                     break
-            if first_tool and not m["steer_sent"] and now - first_tool > 20:
+            if steer and first_tool and not m["steer_sent"] and now - first_tool > 20:
                 send({"type": "steer", "id": "bench-probe", "text": STEER})
                 m["steer_sent"], steer_at = True, now
     try:
@@ -266,6 +269,9 @@ def category(r: dict) -> str:
     if r["end"] in ("crash", "error"):
         return "crash"
     if not r["changed"]:
+        if r.get("steered_at_s") is not None and r.get("done_at_s") is not None \
+                and r["done_at_s"] - r["steered_at_s"] < 30:
+            return "steer_ends_run"  # answered the mid-run status question as if it were the final reply
         return "asked_user" if r["asks"] else "no_change"
     if r["task_ok"] and not r["regression_ok"]:
         return "regression"
@@ -324,16 +330,24 @@ def main() -> int:
     ap.add_argument("--repo", default=str(REPO), help="git repo to clone tasks from (needs the BASE commit)")
     ap.add_argument("--limit", type=int, default=900, help="seconds per task (default 900)")
     ap.add_argument("--harness", default=str(REPO), help="mentat checkout whose src/ runs as the agent (default: this repo)")
+    ap.add_argument("--no-steer", action="store_true", help="mentat: don't send the mid-run steer probe")
     ap.add_argument("--hang", type=int, default=300, help="mentat: end a task after this many silent seconds")
     ap.add_argument("--no-orchestrator", action="store_true", help="mentat: single agent instead of orchestrator")
     ap.add_argument("--out", help="results folder (default bench/selfhost/results/<agent>-<time>)")
     ap.add_argument("--keep", action="store_true", help="keep the task clones")
     ap.add_argument("--selftest", action="store_true", help="check every task's check against its reference fix")
-    ap.add_argument("--summary", metavar="DIR", help="print the table of an earlier run")
+    ap.add_argument("--summary", metavar="DIR", nargs="+",
+                    help="print the table of earlier run(s); with several, later folders win per task (for reruns)")
     a = ap.parse_args()
     tasks = [t for t in TASKS if not a.only or t["id"] in a.only.split(",")]
     if a.summary:
-        print(table(json.loads((Path(a.summary) / "summary.json").read_text())["results"]))
+        by_id: dict[str, dict] = {}
+        for d in a.summary:
+            for r in json.loads((Path(d) / "summary.json").read_text())["results"]:
+                r["category"] = category(r)
+                by_id[r["id"]] = r
+        order = [t["id"] for t in TASKS]
+        print(table(sorted(by_id.values(), key=lambda r: order.index(r["id"]) if r["id"] in order else 99)))
         return 0
     if a.selftest:
         return selftest(Path(a.repo), tasks)
@@ -345,13 +359,16 @@ def main() -> int:
     meta = {"agent": a.agent, "model": model, "harness": head, "base": BASE, "orchestrator": not a.no_orchestrator,
             "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
     for t in tasks:
+        if a.agent == "mentat" and not (Path(a.harness) / "src" / "mentat" / "agent.py").is_file():
+            print(f"harness {a.harness} has no src/mentat (moved or deleted?); stopping", flush=True)
+            break
         tdir = out / t["id"]
         tdir.mkdir(exist_ok=True)
         print(f"[{time.strftime('%H:%M:%S')}] {t['id']} ...", flush=True)
         clone, rev = prepare(t, Path(a.repo), work)
         if a.agent == "mentat":
             m = run_mentat(t, clone, model, a.limit, tdir / "events.jsonl", not a.no_orchestrator, a.hang,
-                           Path(a.harness))
+                           Path(a.harness), not a.no_steer)
         else:
             m = run_claude(t, clone, model, a.limit, tdir / "events.jsonl")
         changed = [f for f in changed_files(clone, rev) if not f.startswith(".mentat/")]
