@@ -128,6 +128,11 @@
           "default": "",
           "description": "Optional Ollama model override (leave empty to use mentat's default)."
         },
+        "mentat.attribution": {
+          "type": "boolean",
+          "default": true,
+          "description": "Add 'Co-Authored-By: mentat (model) <mentat@local>' to commits the agent makes, and a 'Generated with mentat' footer to pull request descriptions it writes."
+        },
         "mentat.autoEdit": {
           "type": "boolean",
           "default": false,

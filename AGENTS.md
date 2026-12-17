@@ -9,7 +9,8 @@ Claude, Antigravity and mentat itself (gemma4:12b) all work on this repo. Read H
   - VS Code extension changes: run `node --check vscode-extension/extension.js`, `python3 scripts/build_vsix.py --bump --install` (bumping the patch version busts VS Code & browser asset caches), `uv run --group dev pytest -q`, restart `code serve-web` (if running), and reload `http://127.0.0.1:8000/?folder=/home/reshdesu/mentat-demo` to verify the extension loads cleanly.
 - **Verify before claiming:** only say something works, ran or was fixed if a command output shows it. Say what you didn't check.
 - **Small writes:** edit with replace_in_file; write big files in parts (write_file, then append_file). Never copy read_file line numbers into files.
-- **Commits:** small, one change each, clear message ending with a `Co-Authored-By:` line. Update HANDOFF.md when state changes.
+- **Commits:** small, one change each, clear message ending with a `Co-Authored-By:` line naming the agent and model, e.g. `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, `Co-Authored-By: Antigravity (<model>) <agy@local>`, `Co-Authored-By: mentat (gemma4:12b) <mentat@local>` (mentat adds its own automatically). PR descriptions end with a matching line, e.g. `Generated with mentat · gemma4:12b · offline`. Update HANDOFF.md when state changes.
+- **Branches:** never work on main (it is PR-only). One branch per task, created from the latest `origin/main`. No git worktrees unless the person asks. Warnings are never ignored: fix them or report them.
 - **Never push** to GitHub without the person's OK (the Update button reinstalls from GitHub and drops unpushed work).
 - **Local-only invariant:** `mentat agent` and the Mentat VS Code extension must never make outbound network calls—only `127.0.0.1` / `localhost` / `::1` (Ollama).
 - **Privacy & git hygiene:** Never include personal email addresses in external requests; use repo-local git identity; never add firewall rules without asking.

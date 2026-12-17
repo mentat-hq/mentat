@@ -35,6 +35,10 @@ line numbers into it. Edit it with small replace_in_file changes, not a full rew
   every system prompt. The person edits them in ~/.config/mentat/rules.md (menu: Rules... > Edit rules /
   Reset to defaults; saving reloads them). Always-ask now also covers `git worktree add`, `--no-verify`,
   `rebase`, `commit --amend`, `stash drop/clear`. Project context reads .mentat/rules.md AND AGENTS.md.
+  Command output with warnings gets a NOTE telling the model to fix or report them.
+- Attribution (on by default, setting `mentat.attribution` / `--no-attribution`): the agent's `git commit`
+  gets `--trailer "Co-Authored-By: mentat (<model>) <mentat@local>"` before approval; the system prompt
+  asks for a "Generated with mentat · <model> · offline" PR footer. AGENTS.md has the convention for all agents.
 Why runs sat on "Thinking": gemma wrote a 7k-token write_file (Ollama does not stream tool-call
 arguments, so 2+ minutes of silence), forgot `path`, and regenerated it 3 more times (~8 min). It also
 pasted read_file line numbers into HANDOFF.md.

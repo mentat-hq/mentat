@@ -77,6 +77,25 @@ Scope
 """
 
 
+_WARNING_RX = re.compile(r"\bwarn(?:ing)?s?\b|\w+Warning\b", re.I)
+
+
+def warning_note(output: str) -> str:
+    """A reminder appended to command output that contains warnings, so small models don't skip them."""
+    if not _WARNING_RX.search(output):
+        return ""
+    return ("\nNOTE: this output contains warnings. Warnings are never ignored: fix them, or name each one "
+            "in your summary and say why it stays.")
+
+
+def add_commit_trailer(command: str, who: str) -> str:
+    """Add a Co-Authored-By trailer to the first `git commit` in a command (shown to the person before it runs)."""
+    if "Co-Authored-By: mentat" in command:
+        return command
+    return re.sub(r"\bgit\s+commit\b", lambda m: m.group(0) + " --trailer " + shlex.quote(f"Co-Authored-By: {who}"),
+                  command, count=1)
+
+
 def user_rules_path() -> Path:
     """The person's editable rules file. It replaces DEFAULT_RULES when present and not empty."""
     return Path.home() / ".config" / "mentat" / "rules.md"
@@ -129,7 +148,7 @@ Commands can't answer interactive prompts (passwords, confirmations), so use non
 You may read files outside the project (absolute paths or ~/...) when the task needs it; the person
 approves that. Secret values from .env files and direnv appear as •••• — never try to reveal them.
 RULES (always follow these; the person's instructions in this chat come first):
-{rules}{mode}
+{rules}{attribution}{mode}
 {context}"""
 
 PLAN_MODE = """
@@ -776,6 +795,7 @@ class Workspace:
     access: "access_mod.Access | None" = None
     stash: str | None = None  # content from a write_file call that failed for a missing path
     cancel: "threading.Event | None" = None
+    attribution: str = ""  # commit trailer value, e.g. "mentat (gemma4:12b) <mentat@local>"; "" = off
 
     def raw_path(self, rel: str) -> Path:
         return (self.root / Path(rel or ".").expanduser()).resolve()
@@ -952,6 +972,8 @@ class Workspace:
             return (f"NOT RUN: {tgt[0]} is this machine ({me.hostname}), so ssh isn't needed. Run the command "
                     f"directly here instead" + (f": {tgt[1]}" if tgt[1] else "."))
         command = ssh_batch_mode(command)
+        if self.attribution:
+            command = add_commit_trailer(command, self.attribution)
         if not self.ui.approve_command(command):
             return "NOT RUN: the person declined this command. Nothing happened."
         limit = int(timeout or 120)
@@ -982,6 +1004,7 @@ class Workspace:
             out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
         if self.cancel is not None and self.cancel.is_set():
             return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
+        out += warning_note(out)
         if rc != 0:
             return f"FAILED (exit code {rc})\n{out}"
         return f"exit code 0\n{out}"
@@ -1127,8 +1150,11 @@ class Agent:
     def __init__(self, root: Path, model: str, ui: TerminalUI, context: int = 32768,
                    plan: bool = False, sysops: bool = False, profile: str = "coder",
                    session_file: Path | None = None, enable_mcp: bool = True,
-                   read_dirs: list[str] | None = None, incognito: bool = False):
+                   read_dirs: list[str] | None = None, incognito: bool = False, attribution: bool = True):
         self.ws = Workspace(root.resolve(), ui)
+        self.attribution = attribution
+        if attribution:
+            self.ws.attribution = f"mentat ({model}) <mentat@local>"
         self.access = access_mod.Access(self.ws.root, extra_read=read_dirs)
         self.ws.access = self.access
         ui.access = self.access
@@ -1284,7 +1310,11 @@ class Agent:
         self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode,
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe(),
-                                                    rules=engineering_rules(), context=project_context(self.ws.root))
+                                                    rules=engineering_rules(),
+                                                    attribution=(f"\nWhen you write a pull request description, end it with this line: "
+                                                                 f"Generated with mentat · {self.model} · offline. Your git commits "
+                                                                 f"get a Co-Authored-By trailer added automatically."
+                                                                 if self.attribution else ""), context=project_context(self.ws.root))
 
     def set_profile(self, profile: str) -> bool:
         if profile not in PROFILES:

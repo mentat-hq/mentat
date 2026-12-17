@@ -159,6 +159,7 @@ class MentatViewProvider {
     const args = ["agent", "--json", "--dir", root];
     if (model) args.push("--model", model);
     if (autoEdit) args.push("--auto-edit");
+    if (!cfg.get("attribution", true)) args.push("--no-attribution");
     if (Array.isArray(extraAllow) && extraAllow.length > 0) {
       // Added to the defaults (--allow would replace them, and then git status, ls... all ask again)
       args.push("--allow-add", extraAllow.map((s) => String(s).trim()).filter(Boolean).join(","));

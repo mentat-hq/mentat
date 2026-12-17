@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import subprocess
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -802,3 +803,40 @@ def test_rules_in_system_prompt_and_reload(tmp_path, monkeypatch):
     agent.json_repl(a, inp=io.StringIO('{"type":"reload_rules"}\n{"type":"quit"}\n'))
     assert "Say hello first." in a.messages[0]["content"]
     assert "Never create git worktrees" not in a.messages[0]["content"]
+
+
+def test_commit_trailer_added_once():
+    who = "mentat (gemma4:12b) <mentat@local>"
+    out = agent.add_commit_trailer('git add app.py && git commit -m "Add x"', who)
+    assert out == "git add app.py && git commit --trailer 'Co-Authored-By: mentat (gemma4:12b) <mentat@local>' -m \"Add x\""
+    assert agent.add_commit_trailer(out, who) == out
+    assert agent.add_commit_trailer("git status", who) == "git status"
+
+
+def test_commit_trailer_in_real_commit(tmp_path):
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "t"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.email", "t@t"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "core.hooksPath", "/dev/null"], cwd=tmp_path, check=True)
+    (tmp_path / "a.txt").write_text("x")
+    ui = agent.JsonUI(out=io.StringIO(), allow=["git"])
+    a = agent.Agent(tmp_path, "gemma4:12b", ui=ui, enable_mcp=False)
+    seen = []
+    ui.approve_command = lambda c: seen.append(c) or True
+    r = a.ws.run_command('git add a.txt && git commit -q -m "Add a"')
+    assert r.startswith("exit code 0"), r
+    assert "--trailer" in seen[0]  # the person approves the command with the trailer in it
+    msg = subprocess.run(["git", "log", "-1", "--format=%B"], cwd=tmp_path, capture_output=True, text=True).stdout
+    assert "Co-Authored-By: mentat (gemma4:12b) <mentat@local>" in msg
+    assert "Generated with mentat · gemma4:12b · offline" in a.messages[0]["content"]
+
+
+def test_no_attribution(tmp_path):
+    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False, attribution=False)
+    assert a.ws.attribution == "" and "Generated with mentat" not in a.messages[0]["content"]
+
+
+def test_warning_note():
+    assert "never ignored" in agent.warning_note("app.py:4: DeprecationWarning: old")
+    assert "never ignored" in agent.warning_note("npm WARN deprecated x")
+    assert agent.warning_note("5\n3") == ""
