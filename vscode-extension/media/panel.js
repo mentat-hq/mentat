@@ -776,7 +776,7 @@
   }
   const HOOK_SVG = '<svg class="wc-hook" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 1.5v4.5a4 4 0 0 0 4 4h5"/></svg>';
   const jobs = new Map();
-  let curJob = null, jobSeq = 0, splitJob = 0, pendingThink = "";
+  let curJob = null, jobSeq = 0, splitJob = 0, editorJob = 0, pendingThink = "";
   const AUTO_STEPS = ["Look at the code", "Make the changes", "Run checks", "Report back"];
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function firstLine(t) { return (String(t || "").split("\n").map((x) => x.trim()).find(Boolean) || "").slice(0, 120); }
@@ -877,20 +877,41 @@
       if (Array.isArray(ev.steps) && ev.steps.length) job.steps = ev.steps.map((x) => String(x)).slice(0, 12);
       job.done = Math.max(0, Number(ev.done) || 0);
     }
-    if (splitJob === job.id) vscode.postMessage({ type: "worker_event", job: job.id, meta: jobMeta(job), ev });
+    if (splitJob === job.id) workerView.event(job.id, jobMeta(job), ev);
+    if (editorJob === job.id) vscode.postMessage({ type: "worker_event", job: job.id, meta: jobMeta(job), ev });
     if (popJob === job && pop.classList.contains("open")) renderPop(job);
   }
   function jobChanged(job) {
     if (popJob === job && pop.classList.contains("open")) renderPop(job);
-    if (splitJob === job.id) vscode.postMessage({ type: "worker_event", job: job.id, meta: jobMeta(job), ev: null });
+    if (splitJob === job.id) workerView.event(job.id, jobMeta(job), null);
+    if (editorJob === job.id) vscode.postMessage({ type: "worker_event", job: job.id, meta: jobMeta(job), ev: null });
   }
   const STEP_VERB = { run_command: "Run", read_file: "Read", list_files: "List", search: "Search", outline: "Outline",
     write_file: "Write", append_file: "Append", replace_in_file: "Edit", replace_lines: "Edit", ask_specialist: "Ask",
     review: "Review", submit_plan: "Plan", remote_read: "Read", remote_write: "Write", remote_exec: "Run" };
+  // The worker's transcript opens inside this view (#worker-drilldown): over the chat with a back button when the
+  // view is narrow, as a second column beside the chat when it is 600px or wider (panel.css). The chat stays the
+  // main page; "Open in editor" in the transcript's header still offers an editor tab.
+  const workerView = window.mentatWorker.mount(document.getElementById("workerView"), {
+    post: (m) => vscode.postMessage({ type: "worker_steer", job: m.job, text: m.text }),
+    onBack: () => closeSplit(),
+    onPopOut: (id) => { const j = jobs.get(id); if (!j) return; closeSplit(); editorJob = id; vscode.postMessage({ type: "open_worker", job: { meta: jobMeta(j), events: j.events } }); },
+  });
   function openSplit(job) {
-    splitJob = job.id;
     hidePop();
-    vscode.postMessage({ type: "open_worker", job: { meta: jobMeta(job), events: job.events } });
+    splitJob = job.id;
+    workerView.load({ meta: jobMeta(job), events: job.events });
+    document.body.classList.add("wv-open");
+    log.querySelectorAll(".wchip.viewing").forEach((c) => c.classList.remove("viewing"));
+    job.chip.classList.add("viewing");
+  }
+  function closeSplit() {
+    if (!splitJob) return;
+    const j = jobs.get(splitJob);
+    if (j) j.chip.classList.remove("viewing");
+    splitJob = 0;
+    document.body.classList.remove("wv-open");
+    input.focus();
   }
   // The step popover: one element, positioned over the chat under the mark. Hover shows it, click pins it.
   const pop = el("div", "wpop");
@@ -1169,6 +1190,7 @@
       return;
     }
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
+    if (e.key === "Escape" && splitJob) { closeSplit(); return; }
     if (e.key === "Escape" && busy) { stopBtn.click(); }
     if (e.key === "ArrowUp" && input.selectionStart === 0 && promptHistory.length > 0) {
       e.preventDefault();
@@ -1227,7 +1249,10 @@
           h: Math.round(j.chip.getBoundingClientRect().height), steps: jobSteps(j).map((x) => x.state + ":" + x.text),
           events: j.events.length, ack: ((j.chip.closest(".msg") || document).querySelector(".ack") || {}).textContent || "" })),
         pop: pop.classList.contains("open") ? pop.textContent.replace(/\s+/g, " ").trim() : "",
-        split: splitJob,
+        split: splitJob, editorJob,
+        worker: splitJob ? workerView.state() : null,
+        workerRect: (() => { const r = document.getElementById("workerView").getBoundingClientRect(); return splitJob ? [Math.round(r.left), Math.round(r.width)] : null; })(),
+        logRect: (() => { const r = log.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; })(),
         messages: Array.from(log.querySelectorAll(".msg")).map((m) => ({ role: m.classList.contains("user") ? "user" : "assistant", text: m.textContent.replace(/\s+/g, " ").trim().slice(0, 300) })),
         input: input.value, images: pendingImages.length, incognito,
         recent: Array.from(log.querySelectorAll(".recent-row .r-title")).map((t) => t.textContent),
@@ -1236,6 +1261,7 @@
     },
     send(text) { input.value = text; syncSendState(); sendTask(); },
     stop() { stopBtn.click(); },
+    replyWorker(text) { workerView.reply(text); },
     hoverJob(i) { const j = Array.from(jobs.values())[i]; if (j) showPop(j, true); return !!j; },
     clickCard(label) {
       const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && x.textContent.trim().startsWith(label));
@@ -1458,7 +1484,7 @@
       const j = jobs.get(Number(ev.job));
       if (j) jobEvent(j, { type: "reply", text: String(ev.text || "") });
     } else if (ev.type === "split_closed") {
-      splitJob = 0;
+      editorJob = 0;
     } else if (ev.type === "info" && /^MCP:/.test(String(ev.text || ""))) {
       // MCP status line: keep it visible above the reply rather than inside the collapsed work log
       clearWelcome();
