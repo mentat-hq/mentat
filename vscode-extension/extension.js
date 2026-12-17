@@ -1274,15 +1274,14 @@ ${RAIL_CSS}
   .w-sigil-slot svg { width: 28px; height: 28px; opacity: 0.9; color: var(--m-spice); }
   .welcome.ghost .w-sigil-slot svg { color: var(--m-sand); }
   .welcome.ghost .recent { visibility: hidden; }
-  /* Ghost chat switch: fixed size; only colours and the knob move. */
-  .ghost-switch { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 6px 0 9px; border-radius: 999px; opacity: 1;
-    font-size: 11.5px; font-weight: 500; color: var(--vscode-foreground); background: transparent;
-    border: 1px solid color-mix(in srgb, var(--m-sand) 35%, var(--vscode-panel-border)); }
-  .ghost-switch:hover { border-color: color-mix(in srgb, var(--m-spice) 60%, transparent); }
+  /* Ghost chat icon toggle: fixed size, icon-only with hover tooltip; only colour changes. */
+  .ghost-switch { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; opacity: 0.65;
+    color: var(--m-sand); background: transparent; border: 1px solid transparent; transition: background 0.15s, border-color 0.15s, opacity 0.15s, color 0.15s; }
+  .ghost-switch:hover { opacity: 1; background: color-mix(in srgb, var(--m-sand) 12%, transparent); }
   .ghost-switch:focus-visible { outline: 1px solid var(--m-spice); outline-offset: 1px; }
-  .ghost-switch .gs-ico { width: 14px; height: 14px; color: var(--m-sand); }
-  .ghost-switch .gs-track { position: relative; width: 26px; height: 15px; border-radius: 999px; transition: background 0.15s;
-    background: color-mix(in srgb, var(--vscode-foreground) 28%, transparent); }
+  .ghost-switch .gs-ico { width: 15px; height: 15px; }
+  .ghost-switch.on { opacity: 1; color: var(--m-spice); background: color-mix(in srgb, var(--m-spice) 16%, transparent);
+    border-color: color-mix(in srgb, var(--m-spice) 45%, transparent); }
   .ghost-switch .gs-knob { position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%;
     background: var(--vscode-editor-background); transition: transform 0.15s; }
   .ghost-switch.on { color: var(--m-spice); border-color: color-mix(in srgb, var(--m-spice) 65%, transparent);
@@ -2565,8 +2564,8 @@ ${RAIL_JS}
   // Ghost chat switch on the new-chat screen, under the tagline. Toggling updates in place (no re-render),
   // so nothing moves; once the first message is sent the welcome goes away and the choice is locked.
   function ghostSwitchHtml() {
-    return '<button class="ghost-switch' + (incognito ? ' on' : '') + '" id="ghostSwitch" role="switch" aria-checked="' + incognito + '" title="Saves nothing">'
-      + GHOST_SVG.replace(' class="w-sigil"', ' class="gs-ico"') + '<span class="gs-label">Ghost chat</span><span class="gs-track"><span class="gs-knob"></span></span></button>';
+    return '<button class="ghost-switch' + (incognito ? ' on' : '') + '" id="ghostSwitch" role="switch" aria-checked="' + incognito + '" title="Ghost chat — saves nothing" aria-label="Ghost chat">'
+      + GHOST_SVG.replace(' class="w-sigil"', ' class="gs-ico"') + '</button>';
   }
   let welcomeQuote = "";
   function showWelcome() {
