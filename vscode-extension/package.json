@@ -149,6 +149,16 @@
           "default": false,
           "description": "Skip diff prompts."
         },
+        "mentat.autoChecks": {
+          "type": "boolean",
+          "default": true,
+          "description": "Test and fix edits."
+        },
+        "mentat.reviewer": {
+          "type": "string",
+          "default": "auto",
+          "markdownDescription": "Second model reviews. `auto`, `off`, or a name."
+        },
         "mentat.orchestrator": {
           "type": "boolean",
           "default": true,

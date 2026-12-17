@@ -528,20 +528,26 @@ def cmd_agent(args: argparse.Namespace) -> int:
         ui = agent.JsonUI(allow=allow, auto_edit=args.auto_edit)
         a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
                         read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
-                        attribution=getattr(args, "attribution", True))
+                        attribution=getattr(args, "attribution", True),
+                        auto_checks=getattr(args, "checks", True),
+                        reviewer=getattr(args, "reviewer", "auto"))
         orch = None
         if getattr(args, "orchestrator", False):
             from .orchestrator import Orchestrator
             orch = Orchestrator(root=root, model=model, ui=ui, plan_only=plan, profile=profile,
                                 attribution=getattr(args, "attribution", True),
-                                transcript_dir=None if getattr(args, "incognito", False) else agent.worker_log_dir(sfile))
+                                transcript_dir=None if getattr(args, "incognito", False) else agent.worker_log_dir(sfile),
+                                auto_checks=getattr(args, "checks", True),
+                                reviewer=getattr(args, "reviewer", "auto"))
         return agent.json_repl(a, orchestrator=orch)
     ui = agent.TerminalUI(allow=allow, auto_edit=args.auto_edit)
     if getattr(args, "orchestrator", False):
         from .orchestrator import Orchestrator
         orch = Orchestrator(root=root, model=model, ui=ui, plan_only=plan, profile=profile,
                             attribution=getattr(args, "attribution", True),
-                            transcript_dir=None if getattr(args, "incognito", False) else agent.worker_log_dir(sfile))
+                            transcript_dir=None if getattr(args, "incognito", False) else agent.worker_log_dir(sfile),
+                            auto_checks=getattr(args, "checks", True),
+                            reviewer=getattr(args, "reviewer", "auto"))
         if args.task:
             print(orch.run(args.task))
             if args.once or not sys.stdin.isatty():
@@ -558,7 +564,9 @@ def cmd_agent(args: argparse.Namespace) -> int:
             print(orch.run(line))
     a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
                     read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
-                        attribution=getattr(args, "attribution", True))
+                        attribution=getattr(args, "attribution", True),
+                        auto_checks=getattr(args, "checks", True),
+                        reviewer=getattr(args, "reviewer", "auto"))
     if getattr(args, "resume", False):
         n = a.load_session()
         if n:
@@ -672,6 +680,10 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")
     ag.add_argument("--no-attribution", dest="attribution", action="store_false",
                     help="don't add the mentat Co-Authored-By trailer to commits or the PR footer")
+    ag.add_argument("--reviewer", default="auto", metavar="MODEL",
+                    help="model from another family that reviews the diff once per task: auto (default), off, or a name")
+    ag.add_argument("--no-checks", dest="checks", action="store_false",
+                    help="don't run the project's checks (tests, syntax) after edits or repair failures")
     ag.add_argument("--once", action="store_true", help="exit after finishing the first task")
     ag.add_argument("--resume", action="store_true", help="resume the last saved conversation for this folder")
     ag.add_argument("--orchestrator", action="store_true",

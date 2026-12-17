@@ -75,7 +75,11 @@ def test_final_gate_nudges_once_for_untouched_planned_file(tmp_path: Path):
 def test_plan_is_big_for_huge_files_or_many_files(tmp_path: Path):
     huge = tmp_path / "huge.js"
     huge.write_text("function a() {}\n" + "".join(f"// {i}\n" for i in range(1600)))
-    p = plan.parse("huge.js", "a", "1. x\n2. y")
+    p = plan.parse("huge.js", "a", "1. x\n2. y\n3. z\n4. w")
+    assert plan.check(p, lambda r: tmp_path / r)[0] and not p.big  # one big file, few steps: one worker
+    p = plan.parse("huge.js, other.js", "a", "1. x\n2. y")
+    assert plan.check(p, lambda r: tmp_path / r)[0] and p.big
+    p = plan.parse("huge.js", "a", "\n".join(f"{i}. s{i}" for i in range(1, 7)))
     assert plan.check(p, lambda r: tmp_path / r)[0] and p.big
     p2 = plan.parse("a, b, c, d", "", "1. x")
     assert plan.check(p2, lambda r: tmp_path / r)[0] and p2.big
@@ -116,3 +120,44 @@ def test_orchestrator_runs_big_plan_one_step_per_worker(tmp_path: Path):
     assert "[x] 1. add the message" in _StepWorker.briefs[1] and "Done: step 1" in _StepWorker.briefs[1]
     assert "Do ONLY step 3 now: save settings" in _StepWorker.briefs[2]
     assert out.startswith("Finished all 3 plan steps.")
+
+
+class _EditingStepWorker(_StepWorker):
+    def __init__(self, root, model, **kw):
+        super().__init__(root, model, **kw)
+        self.root = root
+        self.reviewer = "auto"
+        self.ws = type("WS", (), {})()
+        self.ws.undo = []
+
+    def run(self, brief, images=None):
+        out = super().run(brief, images)
+        f = self.root / "huge.js"
+        old = f.read_text() if f.exists() else None
+        self.ws.undo.append((f, old))
+        f.write_text((old or "") + f"// step {self.step or 1}\n")
+        return out
+
+
+def test_step_run_gets_one_review_of_the_whole_diff(tmp_path: Path, monkeypatch):
+    from mentat import ollama, reviewer
+    _StepWorker.briefs = []
+    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    seen = []
+
+    def fake_ask(api, model, request, plan_text, diff, timeout=300):
+        seen.append(diff)
+        return "PROBLEMS:\n- huge.js: step 2 comment is wrong"
+
+    monkeypatch.setattr(reviewer, "ask", fake_ask)
+
+    def chat(model, messages, tools):
+        return {"message": {"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]}}
+
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_EditingStepWorker, chat_fn=chat)
+    out = orch.run("Add an Allowed commands UI")
+    assert len(seen) == 1 and "+// step 1" in seen[0] and "+// step 3" in seen[0]
+    assert orch.worker_runs == 4  # 3 steps + 1 repair worker
+    assert "step 2 comment is wrong" in _StepWorker.briefs[-1]
+    assert "(review fixes)" in out

@@ -92,11 +92,9 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   rules (~/.config/mentat/access.json `command_rules`), DEFAULT_RULES, sessions, `json_repl` (the JSON
   protocol: `task`, `steer`/`unsteer`, `cancel`, `retry`, approvals; events `progress`, `steered`,
   `done`/`cancelled` with `actions`).
-- `src/mentat/outline.py`: `outline(path)` tool (classes/functions/methods with line ranges, big template
-  regions) and the code map in `repo_map()`. `replace_lines` (agent.py) edits a line range guarded by
-  `first_line`. Files over 500 lines: outline first, read only the range needed.
-- `src/mentat/plan.py`: `submit_plan` (#68): big-file edits need an accepted plan; names are checked;
-  big plans run one worker per step (orchestrator `_run_steps`); unchanged planned files get a nudge.
+- Harness (Dec 17): `outline.py` (outline tool + code map; `replace_lines` in agent.py), `plan.py`
+  (`submit_plan`, big-file edit gate, step-per-worker big plans), `checks.py` (checks after edits, 3 repair
+  tries), `reviewer.py` (other-family model reviews the diff once). Worker logs: `<session>.workers/`.
 - `src/mentat/orchestrator.py`: orchestrator chat with `dispatch_worker` / `steer_worker`; spawns a fresh
   `Agent` per job with the user's request verbatim; workers can't spawn workers.
 - `src/mentat/ssh.py`: ~/.ssh/config parsing, ControlMaster sessions, BatchMode, self-host refusal.

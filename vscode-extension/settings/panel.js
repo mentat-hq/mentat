@@ -16,6 +16,8 @@ const SECTIONS = [
     { key: "model", label: "Model", control: "text", placeholder: "mentat's default", suggest: "models" },
     { key: "orchestrator", label: "orchestrator mode", control: "toggle" },
     { key: "autoEdit", label: "Apply edits without asking", control: "toggle" },
+    { key: "autoChecks", label: "Check after edits", control: "toggle" },
+    { key: "reviewer", label: "Reviewer", control: "text", placeholder: "auto", suggest: "models" },
     { key: "attribution", label: "Sign commits", control: "toggle" },
   ] },
   { title: "Permissions", rows: [
