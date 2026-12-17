@@ -98,6 +98,17 @@ class Access:
         data = self._load()
         allp = data.get("command_rules") if isinstance(data.get("command_rules"), dict) else {}
         cur = [r for r in allp.get(str(self.root), []) if isinstance(r, dict)]
+        rule = rule.strip()
+        if kind == "prefix":
+            # Skip if already covered by an existing broader prefix rule
+            if any(r.get("kind") == "prefix" and (rule == r.get("rule") or rule.startswith(str(r.get("rule")) + " ")) for r in cur):
+                return
+            # Prune narrower prefix rules and unchained exact rules covered by this prefix
+            cur = [r for r in cur if not (
+                (r.get("kind") == "prefix" and str(r.get("rule", "")).startswith(rule + " ")) or
+                (r.get("kind") == "exact" and (r.get("rule") == rule or str(r.get("rule", "")).startswith(rule + " "))
+                 and not any(op in str(r.get("rule", "")) for op in ("|", "&&", "||", ";", "\n")))
+            )]
         if {"kind": kind, "rule": rule} not in cur:
             cur.append({"kind": kind, "rule": rule})
         allp[str(self.root)] = cur
