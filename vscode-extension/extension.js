@@ -175,10 +175,19 @@ class MentatViewProvider {
   }
 
   _postStarters() {
-    const items = [
-      ...loadStarterFiles(path.join(this._workspaceRoot(), ".mentat", "starters"), "repo"),
-      ...loadStarterFiles(path.join(os.homedir(), ".mentat", "starters"), "user"),
-    ];
+    const root = this._workspaceRoot();
+    const seen = new Set();
+    const items = [];
+    for (const [dir, src] of [
+      [path.join(root, ".mentat", "starters"), "repo"],
+      [path.join(root, ".claude", "commands"), "repo"],
+      [path.join(root, ".github", "prompts"), "repo"],
+      [path.join(os.homedir(), ".mentat", "starters"), "user"],
+    ]) {
+      for (const it of loadStarterFiles(dir, src)) {
+        if (!seen.has(it.id)) { seen.add(it.id); items.push(it); }
+      }
+    }
     this._post({ type: "starters", items, hidden: this._context.globalState.get("mentat.hiddenStarters", []),
       pinned: this._context.globalState.get("mentat.pinnedStarters", []) });
   }
@@ -1222,7 +1231,7 @@ function loadStarterFiles(dir, source) {
   for (const name of names.slice(0, 30)) {
     let raw = "";
     try { raw = fs.readFileSync(path.join(dir, name), "utf8"); } catch { continue; }
-    const id = name.slice(0, -3).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+    const id = name.replace(/(\.prompt)?\.md$/i, "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
     if (!id) continue;
     const meta = {};
     let body = raw.replace(/^\uFEFF/, "");
@@ -1234,7 +1243,7 @@ function loadStarterFiles(dir, source) {
       }
       body = body.slice(fm[0].length);
     }
-    const prompt = body.trim();
+    const prompt = body.replace(/\$ARGUMENTS|\$\{input:[^}]*\}/g, "").trim();
     if (!prompt) continue;
     const label = (meta.label || id.replace(/-/g, " ")).split(/\s+/).slice(0, 2).join(" ");
     out.push({ id, label: label.charAt(0).toUpperCase() + label.slice(1), hint: meta.hint || meta.description || "",
