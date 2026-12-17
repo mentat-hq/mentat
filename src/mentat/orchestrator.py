@@ -10,10 +10,27 @@ Architecture (see ARCHITECTURE.md):
 
 from __future__ import annotations
 
+import json
+import os
+import urllib.request
 from pathlib import Path
 from typing import Callable
 
 from . import agent as agent_mod
+
+
+def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None) -> dict:
+    base = (os.environ.get("MENTAT_OLLAMA_API") or "http://127.0.0.1:11434").rstrip("/")
+    payload: dict = {"model": model, "messages": messages, "stream": False}
+    if tools:
+        payload["tools"] = tools
+    req = urllib.request.Request(
+        f"{base}/api/chat",
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        return json.loads(resp.read().decode())
 
 ORCHESTRATOR_SYSTEM = """You are mentat, the fast orchestrator for a local coding agent working in {root}.
 You have two tools:
@@ -84,7 +101,7 @@ class Orchestrator:
         self.enable_mcp = enable_mcp
         self.attribution = attribution
         self._worker_factory = worker_factory or agent_mod.Agent
-        self._chat_fn = chat_fn or agent_mod.chat
+        self._chat_fn = chat_fn or _default_chat
         self.active_worker: agent_mod.Agent | None = None
         self.worker_runs: int = 0
         self.was_cancelled: bool = False
