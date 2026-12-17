@@ -2681,7 +2681,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     ui = agent.ui
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
-             "incognito": agent.incognito})
+             "incognito": agent.incognito, "orchestrator": orchestrator is not None})
     if agent.load_session() > 0:
         visible = agent._visible_messages()
         if visible:
@@ -2842,15 +2842,29 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             try:
                 if orchestrator is not None:
                     orchestrator.plan_only = agent.plan
-                    out = orchestrator.run(text or "Inspect this image.", images=images)
-                    cancelled = orchestrator.was_cancelled
-                    actions = orchestrator.actions
-                    user_entry: dict = {"role": "user", "content": text or "Inspect this image."}
+                    req_text = text or "Inspect this image."
+                    user_entry: dict = {"role": "user", "content": req_text}
                     if images:
                         user_entry["images"] = images
                     agent.messages.append(user_entry)
-                    agent.messages.append({"role": "assistant", "content": out})
-                    agent.save_session()
+
+                    def _on_worker_done(summary: str, was_cancelled: bool, worker_actions: list[dict]) -> None:
+                        agent.messages.append({"role": "assistant", "content": summary})
+                        agent.save_session()
+                        if was_cancelled:
+                            ui.emit({"type": "cancelled", "text": summary, "actions": worker_actions})
+                        else:
+                            ui.emit({"type": "done", "text": summary, "actions": worker_actions})
+
+                    reply, worker_running = orchestrator.submit(req_text, images=images, on_done=_on_worker_done)
+                    if reply is not None:
+                        agent.messages.append({"role": "assistant", "content": reply})
+                        agent.save_session()
+                        if worker_running:
+                            ui.emit({"type": "orch_reply", "text": reply})
+                        else:
+                            ui.emit({"type": "done", "text": reply, "actions": []})
+                    continue
                 else:
                     out = agent.run(text or "Inspect this image.", images=images)
                     cancelled = agent.was_cancelled

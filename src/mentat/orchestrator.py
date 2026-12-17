@@ -312,6 +312,84 @@ class Orchestrator:
         self.messages.append({"role": "assistant", "content": summary})
         return summary
 
+    def submit(self, user_text: str, images: list[str] | None = None,
+               on_done: Callable[[str, bool, list[dict]], None] | None = None) -> tuple[str | None, bool]:
+        """Async entry point (#62): replies directly or steers immediately; dispatches workers on a background thread.
+        Returns (immediate_reply_or_None, worker_is_running)."""
+        msg: dict = {"role": "user", "content": user_text}
+        if images:
+            msg["images"] = images
+        with self.lock:
+            self.messages.append(msg)
+            snapshot = list(self.messages)
+            worker_active = self.busy
+
+        resp = self._front_chat(snapshot)
+        assistant_msg = resp.get("message", {}) if isinstance(resp, dict) else {}
+        calls = assistant_msg.get("tool_calls") or []
+        content = str(assistant_msg.get("content", "")).strip()
+
+        if not calls:
+            with self.lock:
+                self.messages.append({"role": "assistant", "content": content})
+            return content, worker_active
+
+        call = calls[0].get("function", {})
+        name = call.get("name", "")
+        args = call.get("arguments") or {}
+
+        if name == "steer_worker" and self.active_worker is not None:
+            instruction = str(args.get("instruction") or user_text).strip()
+            if hasattr(self.active_worker, "add_steer"):
+                self.active_worker.add_steer({"id": None, "text": instruction, "images": None})
+            else:
+                self.active_worker.steer(instruction)
+            reply = f"Steered active worker: {instruction}"
+            with self.lock:
+                self.messages.append({"role": "assistant", "content": reply})
+            return reply, True
+
+        notes = str(args.get("notes") or "").strip()
+        brief = self.build_worker_brief(user_text, notes, self.recent_history())
+
+        def _bg() -> None:
+            self.cancel.clear()
+            self.was_cancelled = False
+            self.actions = []
+            self._undo_all = []
+            with self.lock:
+                self.busy = True
+            summary = ""
+            try:
+                summary, plan = self._run_worker(brief, images=images, take_early=True)
+                if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
+                    summary = self._run_steps(user_text, plan, summary)
+                elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
+                    self.ui.info("(starting one fresh worker to fix remaining check failures)")
+                    retry_brief = (
+                        f"Original request:\n{user_text}\n\n"
+                        f"Previous worker left failing checks:\n{summary[:1500]}\n\n"
+                        "Inspect the current diff/files and fix the remaining failure cleanly."
+                    )
+                    summary, _ = self._run_worker(retry_brief, images=images)
+            except agent_mod.Cancelled:
+                self.was_cancelled = True
+                summary = "(Stopped by the person before finishing.)"
+            except Exception as e:
+                summary = f"error: {e}"
+            finally:
+                self.cancel.clear()
+                with self.lock:
+                    self.busy = False
+                    self.active_worker = None
+                    self.messages.append({"role": "assistant", "content": summary})
+                if on_done:
+                    on_done(summary, self.was_cancelled, list(self.actions))
+
+        t = threading.Thread(target=_bg, daemon=True)
+        t.start()
+        return None, True
+
     def _run_worker(self, brief: str, images=None, take_early: bool = False, plan=None, step=None, review=None):
         """One disposable worker run. Returns (summary, the plan it worked to)."""
         worker = self._spawn_worker()

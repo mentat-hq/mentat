@@ -1068,11 +1068,17 @@
     renderImgBar();
     input.value = "";
     syncSendState();
-    if (busy) {
+    if (busy && !hasOrchestrator) {
       const t = { id: ++qSeq, text, images: imgs, mode: "steer", sent: false };
       queuedTasks.push(t);
       if (!stopping) postSteer(t);
       renderQueue();
+      return;
+    }
+    if (busy && hasOrchestrator) {
+      autoScroll = true;
+      addUserMsg(text, imgs);
+      vscode.postMessage(ctx ? { type: "task", text, images: imgs, ctx } : { type: "task", text, images: imgs });
       return;
     }
     resetAssistant();
@@ -1194,14 +1200,20 @@
     },
   };
 
+  let hasOrchestrator = false;
   window.addEventListener("message", ({ data: ev }) => {
     lastEventAt = Date.now();
     if (ev.type === "ready") {
+      if (typeof ev.orchestrator === "boolean") hasOrchestrator = ev.orchestrator;
       if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
       if (document.getElementById("recentChats")) vscode.postMessage({ type: "list_sessions" });
       modelBadge.textContent = ev.model;
       modelIconEl.innerHTML = modelIcon(ev.model);
       curMode = ev.mode || (ev.plan ? "ask" : "edit");
+    } else if (ev.type === "orch_reply" && ev.text) {
+      const el = addMsg("assistant", "");
+      el.innerHTML = renderMarkdown(ev.text, false);
+      scroll();
       isPlan = curMode === "ask";
       updatePlanBtn();
     } else if (ev.type === "starters_menu_request") {
