@@ -1,4 +1,4 @@
-# mentat handoff (updated 2026-12-17, extension 0.1.164)
+# mentat handoff (updated 2026-12-17, extension 0.1.170)
 
 Shared notes for every agent on this repo: Claude, Antigravity (agy) and mentat itself (gemma4:12b).
 Keep this file short (under 10 KB) so a small model can read it in one go. Never paste read_file
@@ -36,15 +36,14 @@ Architecture diagram (panel, agent, tools, approvals, MCP, Ollama, tests, planne
    A push to main is rejected; if that happens, move your commits to a branch and open a PR.
 
 ## Current state
-- `origin/main` is at `b683251` (**0.1.164**), clean, all PRs (#14-#52) squash-merged and CI green.
-- Installed locally: extension **0.1.164** (desktop VS Code + `~/.vscode-server`), CLI via
+- `origin/main` is at `df845ef` (**0.1.170**), clean, all PRs (#14-#59) squash-merged and CI green.
+- Installed locally: extension **0.1.170** (desktop VS Code + `~/.vscode-server`), CLI via
   `uv tool install --force .`.
 - Tests: `uv run --group dev pytest -q` = **209 passed, 1 skipped** (includes `test_vsix_in_sync` so CI
   fails if `src/mentat/ext/mentat-agent.vsix` is stale); `uicheck` = **12/12 passing** in CI.
 - Ollama on `odin`: `OLLAMA_FLASH_ATTENTION=1` + `OLLAMA_KV_CACHE_TYPE=q8_0` enabled in
   `/etc/systemd/system/ollama.service.d/mentat-tuning.conf`.
-- Untracked scratch files in the repo root from a mentat session (`test_persistence*.py`,
-  `debug_auto_allowed.py`, `verify_always_allow.py`, `test_project*/`): not ours, left alone. Ask before deleting.
+- Working tree is completely clean (the 8 old scratch files were deleted).
 
 ## Done 2026-12-17 (agy, 0.1.143 -> 0.1.163, PRs #14-#49)
 - **Orchestrator-Worker (`src/mentat/orchestrator.py`)**: single-model `gemma4:12b` x 2 contexts
@@ -62,7 +61,9 @@ Architecture diagram (panel, agent, tools, approvals, MCP, Ollama, tests, planne
   chats restore both the webview thumbnail (`addUserMsg`) and the model's image context.
 - **UX / UI polish (`vscode-extension/extension.js`)**:
   - Replaced floating `.live-peek` with a dismissible `#workerPop` modal popup matching `#usagePop`
-    (right-aligned `✕`, closes on `Esc`/outside click, respects scrolling up; never opens bottom Output panel).
+    (anchored flush above status bar, pulsing mentat SVG + `fedaykin · <phase>`, persistent `S/M/L`
+    fixed-height toggle, hidden scrollbar + fade mask, streaming `renderMarkdown`, persistent shell + rAF
+    updates for smooth 60fps streaming, closes on `✕`/`Esc`/outside click).
   - Concise 1-word approval buttons (`Once · Session · Always · Decline` / `Once · Always · Decline`),
     inline trash icons in Approved commands, auto-dedupe of narrower command rules in `access.py`.
   - Stats for Nerds moved to dismissible `#usagePop` popover (right-aligned `✕`, Cloud API $ saved,
@@ -121,6 +122,13 @@ pasted read_file line numbers into HANDOFF.md.
   click to enlarge, images over 1568px are resized before sending. gemma4 read a test image correctly.
 
 ## Next tasks (queued, in order)
+0. **Async background worker + queue-free orchestrator chat** (top priority):
+   - Currently `orchestrator.run()` calls `worker.run()` synchronously on the `json_repl` thread, so
+     messages typed while a worker is busy get queued as `Steer` instead of reaching the orchestrator.
+   - Move `worker.run()` onto a background thread (with `OLLAMA_NUM_PARALLEL=2` so Ollama serves both
+     `gemma4:12b` contexts concurrently), remove the message queue in orchestrator mode, and let the
+     orchestrator answer immediately (e.g. "what is going on") or call `steer_worker` live while the
+     worker runs.
 1. UI self-test ("check it yourself"), approved; do this before the benchmark. Offline and headless
    only: never open windows on the person's screen.
    Finding (2026-12-17): VS Code's integrated browser tools (open_browser_page, screenshot_page,
