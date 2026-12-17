@@ -1675,8 +1675,27 @@ class MentatViewProvider {
     if (p.phase === "compacting") return "summarizing the chat to free context";
     return "";
   }
-  function renderPeek(force) {
+  let peekRaf = 0;
+  function ensureWorkerPopShell() {
+    if (workerPop.dataset.shell) return;
+    workerPop.dataset.shell = "1";
+    const szBtn = (k, lbl) => '<button class="wp-sz" data-sz="' + k + '" title="Height: ' + lbl + '">' + lbl + "</button>";
+    workerPop.innerHTML = '<div class="wp-head"><span class="wp-title"><span class="wp-dot"></span><span class="wp-title-text">fedaykin</span></span>'
+      + '<span class="wp-acts">' + szBtn("s", "S") + szBtn("m", "M") + szBtn("l", "L")
+      + '<button class="wp-close" title="Close" aria-label="Close">✕</button></span></div>'
+      + '<div class="wp-body"></div>';
+    workerPop.querySelectorAll(".wp-sz").forEach((b) => {
+      b.onclick = (ev) => { ev.stopPropagation(); applyWpSize(b.getAttribute("data-sz")); syncWpSzBtns(); };
+    });
+    workerPop.querySelector(".wp-close").onclick = (ev) => { ev.stopPropagation(); workerPop.classList.remove("open"); };
+    syncWpSzBtns();
+  }
+  function syncWpSzBtns() {
+    workerPop.querySelectorAll(".wp-sz").forEach((b) => b.classList.toggle("active", b.getAttribute("data-sz") === wpSize));
+  }
+  function renderPeekNow(force) {
     if (!workerPop.classList.contains("open")) return;
+    ensureWorkerPopShell();
     const esc = (x) => escHtml(String(x || ""));
     let title = "Worker";
     let body = "";
@@ -1700,21 +1719,21 @@ class MentatViewProvider {
     }
     const key = title + "|" + body;
     if (!force && workerPop.dataset.key === key) return;
-    const prevBody = workerPop.querySelector(".wp-body");
-    const wasAtBottom = !prevBody || (prevBody.scrollHeight - prevBody.scrollTop - prevBody.clientHeight) < 28;
-    const prevTop = prevBody ? prevBody.scrollTop : 0;
     workerPop.dataset.key = key;
-    const szBtn = (k, lbl) => '<button class="wp-sz' + (wpSize === k ? " active" : "") + '" data-sz="' + k + '" title="Height: ' + lbl + '">' + lbl + "</button>";
-    workerPop.innerHTML = '<div class="wp-head"><span class="wp-title"><span class="wp-dot"></span>fedaykin · ' + esc(title) + '</span>'
-      + '<span class="wp-acts">' + szBtn("s", "S") + szBtn("m", "M") + szBtn("l", "L")
-      + '<button class="wp-close" title="Close" aria-label="Close">✕</button></span></div>'
-      + '<div class="wp-body">' + body + "</div>";
-    workerPop.querySelectorAll(".wp-sz").forEach((b) => {
-      b.onclick = (ev) => { ev.stopPropagation(); applyWpSize(b.getAttribute("data-sz")); renderPeek(true); };
-    });
-    workerPop.querySelector(".wp-close").onclick = (ev) => { ev.stopPropagation(); workerPop.classList.remove("open"); };
-    const nextBody = workerPop.querySelector(".wp-body");
-    if (nextBody) nextBody.scrollTop = wasAtBottom ? nextBody.scrollHeight : prevTop;
+    const titleEl = workerPop.querySelector(".wp-title-text");
+    if (titleEl && titleEl.textContent !== "fedaykin · " + title) titleEl.textContent = "fedaykin · " + title;
+    const bodyEl = workerPop.querySelector(".wp-body");
+    if (bodyEl) {
+      const wasAtBottom = (bodyEl.scrollHeight - bodyEl.scrollTop - bodyEl.clientHeight) < 28;
+      bodyEl.innerHTML = body;
+      if (wasAtBottom) bodyEl.scrollTop = bodyEl.scrollHeight;
+    }
+  }
+  function renderPeek(force) {
+    if (!workerPop.classList.contains("open")) return;
+    if (force) { renderPeekNow(true); return; }
+    if (peekRaf) return;
+    peekRaf = requestAnimationFrame(() => { peekRaf = 0; renderPeekNow(false); });
   }
   const STALL_GPU_S = 45, STALL_NOGPU_S = 150, NO_UPDATES_S = 25;
   function checkStall() {
