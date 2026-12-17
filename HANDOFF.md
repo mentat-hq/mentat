@@ -104,9 +104,9 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - `bench/`: hard bench (`run.py`, `tasks_hard.py`) and `bench_orchestrator.py` (model-pairing matrix).
 - `scripts/uicheck/`: headless UI tests (see below). `scripts/build_vsix.py`: build/bump/install.
 
-## Try a PR before merging
-Menu "Try PR" / `mentat try N|main` installs a green PR into VS Code profile "mentat dev" (own venv
-and extension id, src/mentat/devchannel.py); prod is untouched. Dev window Update = back to main.
+## Try a PR
+Menu "Try PR" / `mentat try N|main`: a green PR into VS Code profile "mentat dev" (own venv
+and extension id, devchannel.py); prod untouched. Dev Update = back to main.
 
 ## How to test
 - Try changes without committing: F5 ("Run mentat extension") runs vscode-extension/ and the agent
