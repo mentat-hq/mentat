@@ -119,11 +119,14 @@ pasted read_file line numbers into HANDOFF.md.
    stuck spinners); session replay DONE (`python3 scripts/uicheck/replay.py SESSION.json -o recipe.json`
    turns any saved session into a deterministic uicheck recipe). Remaining: assert-first habit + narrow
    vision checks for gemma4.
-2. Benchmark Mentat/Fedaykin (orchestrator-worker), approved by the person:
-   (A) qwen3.5:4b front for routing and chat + gemma4:12b plans, executes and reviews;
-   (B) gemma4:12b for both roles, one model loaded, two contexts.
-   Measure front latency while the worker runs, task success, tool-call validity. Minimal prototype OK.
-   The progress / steer / cancel / actions protocol above is meant to become the front-worker contract.
+2. Benchmark Mentat/Fedaykin (orchestrator-worker) — DONE (bench/bench_orchestrator.py,
+   bench/results-orchestrator.json):
+   - (A) qwen3.5:4b front + gemma4:12b worker: routing 5/6 (missed steer_2, avg 3.48s incl. 10.69s cold load),
+     concurrent front=1.12s, worker=10.46s (evicted gemma4:12b from VRAM and had to reload!).
+   - (B) gemma4:12b for both roles (one model, two contexts): routing 6/6 (avg 1.50s), concurrent
+     front=5.59s, worker=4.70s, total=5.99s (zero VRAM swap, nearly 2x faster end-to-end).
+   Winner: (B) single-model gemma4:12b (two contexts). Next: wire the single-model orchestrator-worker
+   using the existing progress / steer / cancel / actions protocol.
 3. SSH module, approved by the person. Phase 1: hosts registry from ~/.ssh/config with per-host role
    and rules (read-only, ask before writes); persistent sessions (ControlMaster) keeping cwd/env;
    tools remote_read, remote_write (diff approval), remote_exec instead of ssh + heredoc.
