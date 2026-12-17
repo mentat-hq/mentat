@@ -1190,6 +1190,23 @@ class MentatViewProvider {
     display: none; font-size: 11.5px;
   }
   .usage-pop.open { display: block; }
+  .worker-pop {
+    position: absolute; left: 10px; right: 10px; bottom: calc(100% + 26px); z-index: 30;
+    padding: 10px 12px; border-radius: 10px;
+    background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+    color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+    border: 1px solid color-mix(in srgb, var(--m-sand) 30%, var(--vscode-panel-border));
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+    display: none; flex-direction: column; gap: 6px; font-size: 11.5px;
+  }
+  .worker-pop.open { display: flex; }
+  .wp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 11px; opacity: 0.85; }
+  .wp-close { background: none; border: none; color: inherit; cursor: pointer; opacity: 0.65; padding: 0 4px; font-size: 13px; line-height: 1; }
+  .wp-close:hover { opacity: 1; }
+  .wp-body { max-height: 220px; overflow-y: auto; overflow-x: hidden; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .wp-cmd { font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; color: var(--m-teal); font-weight: 500; margin-bottom: 4px; }
+  .wp-out { font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; opacity: 0.8; }
+  .wp-think { font-style: italic; opacity: 0.82; }
   .up-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .up-head strong { font-size: 12.5px; color: var(--m-spice); letter-spacing: 0.02em; }
   .up-head .up-model { opacity: 0.6; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: auto; min-width: 0; }
@@ -1412,6 +1429,7 @@ class MentatViewProvider {
       <span class="ctx-usage" id="ctxUsage" title="Context window usage"></span>
     </div>
     <div class="usage-pop" id="usagePop" role="dialog" aria-label="Usage"></div>
+    <div class="worker-pop" id="workerPop" role="dialog" aria-label="Worker output"></div>
     <div class="composer-card" id="composerCard">
       <div class="img-bar" id="imgBar"></div>
       <textarea id="input" placeholder="Ask mentat... (Ctrl+V to paste screenshot)"></textarea>
@@ -1605,10 +1623,21 @@ class MentatViewProvider {
   let thinkTail = "", toolCmd = "", toolName = "", toolOut = [];
   let peekOpen = false;
   liveStatus.classList.toggle("peek-open", peekOpen);
-  liveStatus.title = "Click to open live worker output";
-  liveStatus.onclick = () => {
-    vscode.postMessage({ type: "open_output" });
+  const workerPop = document.getElementById("workerPop");
+  liveStatus.title = "Click to inspect worker output";
+  liveStatus.onclick = (e) => {
+    e.stopPropagation();
+    workerPop.classList.toggle("open");
+    if (workerPop.classList.contains("open")) renderPeek(true);
   };
+  document.addEventListener("click", (e) => {
+    if (workerPop.classList.contains("open") && !workerPop.contains(e.target) && !liveStatus.contains(e.target)) {
+      workerPop.classList.remove("open");
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") workerPop.classList.remove("open");
+  });
   const PHASES = { reading: "Reading context", loading: "Loading model", thinking: "Thinking", writing: "Writing",
     drafting: "Drafting tool call", compacting: "Compacting" };
   function kTok(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
@@ -1621,27 +1650,40 @@ class MentatViewProvider {
     if (p.phase === "compacting") return "summarizing the chat to free context";
     return "";
   }
-  function renderPeek() {
-    let html = "";
+  function renderPeek(force) {
+    if (!workerPop.classList.contains("open")) return;
     const esc = (x) => escHtml(String(x || ""));
+    let title = "Worker";
+    let body = "";
     if (curPhase === "tool" && toolCmd) {
-      html = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:4px;">'
-        + '<span class="pk-cmd" style="margin:0;">$ ' + esc(toolCmd) + '</span>'
-        + '<button class="copy-btn open-log-btn" title="Open full output in VS Code Output panel" style="flex-shrink:0;">↗</button></div>'
-        + (toolOut.length ? '<div class="pk-out">' + esc(toolOut.slice(-10).join("\\n")) + "</div>" : "");
+      title = "Running command";
+      body = '<div class="wp-cmd">$ ' + esc(toolCmd) + "</div>"
+        + (toolOut.length ? '<div class="wp-out">' + esc(toolOut.slice(-40).join("\\n")) + "</div>" : '<div class="wp-out">Waiting for output...</div>');
     } else if (curPhase === "thinking" && thinkTail.trim()) {
-      html = '<div class="pk-head">Thinking</div><div class="pk-think">' + esc(thinkTail.slice(-600)) + "</div>";
+      title = "Thinking";
+      body = '<div class="wp-think">' + esc(thinkTail.slice(-2000)) + "</div>";
     } else if (curPhase === "drafting" && lastProgress) {
-      html = '<div class="pk-head">Drafting a tool call</div><div class="pk-think">Ollama sends tool arguments only when the call is complete, so a long file write shows up here as silence. Estimated ~'
-        + kTok(lastProgress.draft_est) + " tokens at " + lastProgress.tok_s + " tok/s"
+      title = "Drafting tool call";
+      body = '<div class="wp-think">Estimated ~' + kTok(lastProgress.draft_est) + " tokens at " + lastProgress.tok_s + " tok/s"
         + (lastProgress.gpu !== null && lastProgress.gpu !== undefined ? ", GPU " + lastProgress.gpu + "% busy." : ".") + "</div>";
+    } else if (thinkTail.trim()) {
+      title = curAction || "Worker";
+      body = '<div class="wp-think">' + esc(thinkTail.slice(-2000)) + "</div>";
+    } else {
+      title = curAction || "Worker";
+      body = '<div class="wp-think">' + esc(liveLabel.textContent || "Working...") + "</div>";
     }
-    liveStatus.classList.toggle("has-peek", !!html && busy);
-    if (peekOpen && html && livePeek.dataset.html !== html) {
-      livePeek.innerHTML = html;
-      livePeek.dataset.html = html;
-      livePeek.scrollTop = livePeek.scrollHeight;
-    }
+    const key = title + "|" + body;
+    if (!force && workerPop.dataset.key === key) return;
+    const prevBody = workerPop.querySelector(".wp-body");
+    const wasAtBottom = !prevBody || (prevBody.scrollHeight - prevBody.scrollTop - prevBody.clientHeight) < 28;
+    const prevTop = prevBody ? prevBody.scrollTop : 0;
+    workerPop.dataset.key = key;
+    workerPop.innerHTML = '<div class="wp-head"><span>' + esc(title) + '</span><button class="wp-close" title="Close" aria-label="Close">✕</button></div>'
+      + '<div class="wp-body">' + body + "</div>";
+    workerPop.querySelector(".wp-close").onclick = (ev) => { ev.stopPropagation(); workerPop.classList.remove("open"); };
+    const nextBody = workerPop.querySelector(".wp-body");
+    if (nextBody) nextBody.scrollTop = wasAtBottom ? nextBody.scrollHeight : prevTop;
   }
   const STALL_GPU_S = 45, STALL_NOGPU_S = 150, NO_UPDATES_S = 25;
   function checkStall() {
