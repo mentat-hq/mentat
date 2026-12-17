@@ -902,9 +902,9 @@ class MentatViewProvider {
   body.rail-worm .turn-dots { gap: 2px; }
   body.rail-worm .turn-dot { height: 7px; border-radius: 3px; opacity: var(--o, 0.45); padding: 1px calc((10px - var(--w, 4px)) / 2); background-color: var(--m-sand); transform: translateX(var(--dx, 0px)); }
   body.rail-worm .turn-dot.active { padding: 0 calc((10px - var(--w, 4px) - 2px) / 2); background-color: var(--m-spice); opacity: 1; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--m-spice) 65%, transparent)); }
-  body.rail-head .jump-latest { opacity: 0.6; pointer-events: auto; width: 12px; height: 12px; margin-top: 3px; border-radius: 50%;
+  body.rail-head .jump-latest { opacity: 0; pointer-events: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 50%;
     background: var(--vscode-sideBar-background); border: 1.8px solid var(--m-sand); box-shadow: none; }
-  body.rail-head .jump-latest.on { opacity: 0.92; border-color: var(--m-spice); color: var(--m-spice); }
+  body.rail-head .jump-latest.on { opacity: 0.92; pointer-events: auto; border-color: var(--m-spice); color: var(--m-spice); }
   body.rail-head .jump-latest svg { width: 7px; height: 7px; opacity: 0; transition: opacity 0.15s; }
   body.rail-head .jump-latest.on svg, body.rail-head .jump-latest:hover svg { opacity: 1; }
   body.rail-head .jump-latest:hover { transform: none; box-shadow: 0 0 0 1px var(--m-spice), 0 0 6px var(--m-spice); }
