@@ -211,9 +211,11 @@
 
   // Previews for visual choices, built from the chat panel's own rail markup and CSS (media/rail.*).
   const CHEVRON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6 8 10.5 12.5 6"/></svg>';
+  // Shows the real rail's scrolled-up state (a middle turn active, jump-to-latest shown), the only
+  // state where both styles show all their parts. No "busy" pulse: the chat only pulses during a run.
   function railPreview(value) {
     const worm = value === "sandworm";
-    const pv = h("div", "pv " + (worm ? "rail-worm rail-head busy" : "rail-line"));
+    const pv = h("div", "pv " + (worm ? "rail-worm rail-head" : "rail-line"));
     const bars = h("div", "pv-bars");
     for (const [w, right] of [[70, 0], [50, 1], [62, 0], [56, 1], [44, 0]]) {
       const bar = h("span");
@@ -223,7 +225,7 @@
     }
     const rail = h("div", "turn-rail on");
     const dots = h("div", "turn-dots");
-    for (let i = 0; i < 7; i++) dots.appendChild(h("button", "turn-dot" + (i === 6 ? " active" : "")));
+    for (let i = 0; i < 7; i++) dots.appendChild(h("button", "turn-dot" + (i === 4 ? " active" : "")));
     if (worm) shapeWorm(dots.children);
     const jump = h("button", "jump-latest on");
     jump.innerHTML = CHEVRON;
