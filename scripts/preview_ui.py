@@ -59,7 +59,7 @@ def build_html() -> str:
         ["node", "-e",
          "const fs=require('fs');const s=fs.readFileSync(process.argv[1],'utf8');"
          "const m=s.match(/_getHtml\\(webview\\)\\s*\\{[\\s\\S]*?return\\s+(`<!DOCTYPE[\\s\\S]*?<\\/html>`);/);"
-         "const nonce='preview'; console.log(eval(m[1]));",
+         "const path=require('path');const md=path.join(path.dirname(process.argv[1]),'media');const RAIL_CSS=fs.readFileSync(path.join(md,'rail.css'),'utf8');const RAIL_JS=fs.readFileSync(path.join(md,'rail.js'),'utf8');const nonce='preview'; console.log(eval(m[1]));",
          str(EXT_JS)],
         text=True,
     )

@@ -10,6 +10,9 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const { SettingsPanel } = require("./settings/panel");
+// Turn rail look and worm shaping, shared with the Settings tab's preview (media/rail.*).
+const RAIL_CSS = fs.readFileSync(path.join(__dirname, "media", "rail.css"), "utf8");
+const RAIL_JS = fs.readFileSync(path.join(__dirname, "media", "rail.js"), "utf8");
 
 // Models Ollama currently holds in memory, via the local `ollama ps` CLI (no network code here).
 // Columns: NAME ID SIZE PROCESSOR CONTEXT RUNNER UNTIL. Returns [] when unavailable.
@@ -418,28 +421,33 @@ class MentatViewProvider {
   async _showServerMenu() {
     const model = this._model || "gemma4:12b";
     const pick = await vscode.window.showQuickPick([
-      { label: "$(history) History", description: "resume a past chat", action: "history" },
+      { label: "$(history) History", description: "past chats", action: "history" },
       { label: "$(eye-closed) New ghost chat", description: "nothing saved", action: "incognito" },
       { label: "$(sparkle) Model", description: model, action: "switch" },
-      { label: "$(person) Profile", description: "coder · ux · stats · sysops", action: "profile" },
-      { label: "$(book) Init project rules", description: "generate .mentat/rules.md", action: "init" },
-      { label: "$(discard) Rollback", description: "revert last turn", action: "rollback" },
-      { label: "$(checklist) Rules...", description: "what the agent always follows (worktrees, warnings, tests)", action: "agent_rules" },
-      { label: "$(terminal) Allowed commands...", description: "prefixes that run without asking", action: "allowed_commands" },
-      { label: "$(shield) Approved commands...", description: "view or remove remembered approvals", action: "rules" },
-      { label: "$(folder-opened) Add readable folder...", description: "e.g. another repo mentat may read", action: "add_folder" },
-      { label: "$(key) .env values", description: "masked or shown to the model in this project", action: "trust_env" },
-      { label: "$(pulse) Stats for Nerds", description: "tok/s, VRAM, history", action: "stats" },
-      { label: "$(output) Open last worker log", description: "what the worker did in its last run", action: "worker_log" },
-      { label: "$(clear-all) Unload GPU", description: "free VRAM", action: "unload" },
-      { label: "$(trash) Remove model...", description: "free disk space", action: "remove_model" },
-      { label: "$(play) Start Ollama", action: "start" },
-      { label: "$(debug-stop) Stop Ollama", action: "stop" },
-      { label: "$(cloud-download) Update mentat", description: CHANNEL ? "back to main" : undefined, action: "update" },
-      { label: "$(beaker) Try PR", description: CHANNEL ? CHANNEL.label : undefined, action: "try_pr" },
-      { label: "$(gear) Settings...", description: "model, permissions, appearance", action: "settings" },
+      { label: "$(discard) Rollback", description: "last turn", action: "rollback" },
+      { label: "$(pulse) Stats for Nerds", description: "speed, VRAM", action: "stats" },
+      { label: "$(output) Worker log", description: "last run", action: "worker_log" },
+      { label: "$(server) Ollama...", description: "GPU, models", action: "ollama" },
+      { label: "$(gear) Settings...", description: "rules, permissions", action: "settings" },
+      { label: "$(beaker) Try PR", description: CHANNEL ? CHANNEL.label : "dev profile", action: "try_pr" },
+      { label: "$(cloud-download) Update mentat", description: CHANNEL ? "back to main" : `v${this._extVersion()}`, action: "update" },
     ], { placeHolder: `mentat v${this._extVersion()} · ${CHANNEL ? `dev · ${CHANNEL.label}` : devAgent() ? "dev (working tree)" : "local"}` });
-    if (!pick) return;
+    if (pick) await this._menuAction(pick.action);
+  }
+
+  /** Runs one mentat menu action; also used by the Settings tab's Project and Ollama rows. */
+  async _menuAction(action) {
+    const pick = { action };
+    if (pick.action === "ollama") {
+      const o = await vscode.window.showQuickPick([
+        { label: "$(clear-all) Unload GPU", description: "free VRAM", action: "unload" },
+        { label: "$(trash) Remove model...", description: "free disk", action: "remove_model" },
+        { label: "$(play) Start Ollama", action: "start" },
+        { label: "$(debug-stop) Stop Ollama", action: "stop" },
+      ], { placeHolder: "Ollama" });
+      if (o) await this._menuAction(o.action);
+      return;
+    }
     if (pick.action === "allowed_commands") {
       this.openAllowedCommands();
     } else if (pick.action === "rules") {
@@ -1120,55 +1128,7 @@ class MentatViewProvider {
   #log {
     flex: 1; overflow-y: auto; padding: 12px 10px 12px 22px; display: flex; flex-direction: column; gap: 10px;
   }
-  .turn-rail {
-    position: fixed; left: 5px; top: 50%; transform: translateY(-50%);
-    display: none; flex-direction: column; align-items: center; gap: 0;
-    z-index: 15; padding: 4px 0;
-  }
-  .turn-rail.on { display: flex; }
-  .turn-dots {
-    position: relative; display: flex; flex-direction: column; align-items: center;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 100%);
-    mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 100%);
-  }
-  /* Rail style sandworm (setting mentat.railStyle) adds both classes: rail-worm = segmented body, rail-head = ring mouth at the end */
-  body.rail-worm .turn-dots::before { display: none; }
-  body.rail-worm .turn-dots { gap: 2px; }
-  body.rail-worm .turn-dot { height: 7px; border-radius: 3px; opacity: var(--o, 0.45); padding: 1px calc((10px - var(--w, 4px)) / 2); background-color: var(--m-sand); transform: translateX(var(--dx, 0px)); }
-  body.rail-worm .turn-dot.active { padding: 0 calc((10px - var(--w, 4px) - 2px) / 2); background-color: var(--m-spice); opacity: 1; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--m-spice) 65%, transparent)); }
-  body.rail-head .jump-latest { opacity: 0; pointer-events: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 50%;
-    background: var(--vscode-sideBar-background); border: 1.8px solid var(--m-sand); box-shadow: none; }
-  body.rail-head .jump-latest.on { opacity: 0.92; pointer-events: auto; border-color: var(--m-spice); color: var(--m-spice); }
-  body.rail-head .jump-latest svg { width: 7px; height: 7px; opacity: 0; transition: opacity 0.15s; }
-  body.rail-head .jump-latest.on svg, body.rail-head .jump-latest:hover svg { opacity: 1; }
-  body.rail-head .jump-latest:hover { transform: none; box-shadow: 0 0 0 1px var(--m-spice), 0 0 6px var(--m-spice); }
-  body.rail-head.busy .jump-latest { animation: wormpulse 1.6s ease-in-out infinite; }
-  @keyframes wormpulse { 0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--m-sand) 60%, transparent), 0 0 0 0 color-mix(in srgb, var(--m-spice) 50%, transparent); } 50% { box-shadow: 0 0 0 1px var(--m-spice), 0 0 0 4px color-mix(in srgb, var(--m-spice) 0%, transparent); } }
-  @media (prefers-reduced-motion: reduce) { body.rail-head.busy .jump-latest { animation: none; } }
-  .turn-dots::before {
-    content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px;
-    border-radius: 1px; background: var(--m-sand); opacity: 0.16; pointer-events: none;
-  }
-  /* End-of-rail chevron: jumps to the latest message; only shown when scrolled up */
-  .jump-latest {
-    width: 12px; height: 12px; padding: 0; margin-top: 3px; border: none; border-radius: 3px;
-    display: inline-flex; align-items: center; justify-content: center;
-    background: transparent; color: var(--m-sand); opacity: 0; pointer-events: none;
-    transition: opacity 0.15s, color 0.12s, transform 0.15s;
-  }
-  .jump-latest.on { opacity: 0.75; pointer-events: auto; }
-  .jump-latest:hover { opacity: 1; color: var(--m-spice); background: transparent; transform: translateY(1px); }
-  .jump-latest svg { width: 10px; height: 10px; }
-  .turn-dot {
-    /* Minimap track: turns are short segments on one continuous line (no standalone glyphs that read as
-       list bullets). Fixed 10x9 hit area; only padding changes between states, so nothing shifts. */
-    position: relative; width: 10px; height: 9px; border-radius: 1px; border: none; padding: 2px 4px;
-    background-color: var(--m-sand); background-clip: content-box; opacity: 0.28; cursor: pointer;
-    transition: opacity 0.15s, padding 0.15s, background 0.15s;
-  }
-  .turn-dot:hover { opacity: 0.95; background-color: var(--m-sand); background-clip: content-box; }
-  .turn-dot.range { padding: 0.5px 4px; }
-  .turn-dot.active, .turn-dot.active:hover { opacity: 1; padding: 0 3.5px; background-color: var(--m-spice); }
+${RAIL_CSS}
   .welcome {
     margin: auto 0; padding: 16px 8px; display: flex; flex-direction: column; align-items: center;
     text-align: center; gap: 10px; opacity: 0.9;
@@ -1801,6 +1761,7 @@ class MentatViewProvider {
   const log = document.getElementById("log");
   const turnRail = document.getElementById("turnRail");
   const turnDots = document.getElementById("turnDots");
+${RAIL_JS}
   // One dot per turn; past what fits in ~70% of the panel height, each dot stands for a range of turns.
   function syncTurnRail() {
     const turns = Array.from(log.querySelectorAll(".msg.user"));
@@ -1833,15 +1794,7 @@ class MentatViewProvider {
       for (let i = 0; i < n; i++) { if (turns[i].offsetTop <= mid) activeIdx = i; else break; }
     }
     const activeDot = Math.floor(activeIdx / per);
-    if (document.body.classList.contains("rail-worm")) {
-      const ds = turnDots.children, nd = ds.length;
-      for (let i = 0; i < nd; i++) {
-        const t = nd > 1 ? i / (nd - 1) : 1;
-        ds[i].style.setProperty("--w", (3 + t * 5).toFixed(1) + "px");
-        ds[i].style.setProperty("--o", (0.35 + t * 0.45).toFixed(2));
-        ds[i].style.setProperty("--dx", (Math.sin(i * 0.65) * 1.8).toFixed(2) + "px");
-      }
-    }
+    if (document.body.classList.contains("rail-worm")) shapeWorm(turnDots.children);
     Array.from(turnDots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
   }
   let railRaf = 0;
@@ -2952,6 +2905,13 @@ class MentatViewProvider {
       updatePlanBtn();
     } else if (ev.type === "incognito") {
       setIncognito(Boolean(ev.on));
+    } else if (ev.type === "rail_style") {
+      const worm = ev.value === "sandworm";
+      document.body.classList.toggle("rail-line", !worm);
+      document.body.classList.toggle("rail-worm", worm);
+      document.body.classList.toggle("rail-head", worm);
+      for (const d of turnDots.children) { d.style.removeProperty("--w"); d.style.removeProperty("--o"); d.style.removeProperty("--dx"); }
+      syncTurnRail();
     } else if (ev.type === "open_allow") {
       openAllow();
     } else if (ev.type === "allow_list" && Array.isArray(ev.items)) {
@@ -3530,6 +3490,7 @@ function activate(context) {
     vscode.commands.registerCommand("mentat.undo", () => viewProvider.undoLast()),
     vscode.commands.registerCommand("mentat.update", () => viewProvider._runUpdate()),
     vscode.commands.registerCommand("mentat.serverMenu", () => viewProvider.serverMenu()),
+    vscode.commands.registerCommand("mentat.menuAction", (action) => viewProvider._menuAction(String(action || ""))),
     vscode.commands.registerCommand("mentat.history", () => viewProvider.showHistory()),
     vscode.commands.registerCommand("mentat.incognito", () => viewProvider.setIncognito(true)),
     vscode.commands.registerCommand("mentat.askSelection", () => viewProvider.askSelection()),
@@ -3544,6 +3505,9 @@ function activate(context) {
       if (AGENT_START_SETTINGS.some((k) => e.affectsConfiguration(`mentat.${k}`))) viewProvider._markRestart();
       if (e.affectsConfiguration("mentat.allowCommands")) viewProvider._postAllowList();
       if (e.affectsConfiguration("mentat.historyKeep")) viewProvider._historyKeepChanged();
+      if (e.affectsConfiguration("mentat.railStyle")) {
+        viewProvider._post({ type: "rail_style", value: normalizeRailStyle(vscode.workspace.getConfiguration("mentat").get("railStyle")) });
+      }
     })
   );
   // F5 dev window: close the Welcome tab and open the mentat panel, so testing starts right away.
