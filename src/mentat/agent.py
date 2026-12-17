@@ -294,13 +294,9 @@ class TerminalUI:
         print(self._c("33", f"$ {command}"))
         if _auto_allowed(self, command):
             return True
-
-        ans = input("Allow this command? [y/N] ").strip().lower()
-        if ans not in ("y", "yes"):
+        if not self._yes("Allow this command?"):
             return False
-
-        always_allow = input("Always allow this command? [y/N] ").strip().lower()
-        if always_allow in ("y", "yes"):
+        if self._yes("Always allow this command?"):
             self.allow.append(command)
             if self.access:
                 self.access._add("allowed_commands", command)
@@ -678,6 +674,28 @@ class Agent:
             old.unlink(missing_ok=True)
         return sid
 
+
+    def list_sessions(self) -> list[dict]:
+        hdir = self._history_dir()
+        if not hdir or not hdir.is_dir():
+            return []
+        out: list[dict] = []
+        for f in sorted(hdir.glob("*.json"), reverse=True)[:20]:
+            try:
+                data = json.loads(f.read_text())
+            except (OSError, json.JSONDecodeError):
+                continue
+            msgs = data.get("messages") if isinstance(data, dict) else None
+            if not isinstance(msgs, list) or not msgs:
+                continue
+            turns = sum(1 for m in msgs if isinstance(m, dict) and m.get("role") == "user")
+            out.append({
+                "id": str(data.get("id") or f.stem),
+                "ts": int(data.get("ts") or 0),
+                "title": str(data.get("title") or "Untitled chat"),
+                "turns": turns,
+            })
+        return out
 
     def clear_history(self) -> None:
         hdir = self._history_dir()

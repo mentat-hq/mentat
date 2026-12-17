@@ -632,6 +632,7 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--plan", action="store_true", help="start in PLAN mode (read-only)")
     ag.add_argument("--profile", default="coder", choices=list(agent.PROFILES),
                     help="specialist profile: coder, sysops, ux, stats (default: coder)")
+    ag.add_argument("--sysops", action="store_true", help="shorthand for --profile sysops (PLAN mode + read-only Linux allowlist)")
     ag.add_argument("--incognito", action="store_true", help="do not save session or history")
     ag.add_argument("--allow", help="comma-separated command prefixes allowed without asking (empty to ask for all)")
     ag.add_argument("--read-dir", action="append", default=[], metavar="PATH",
