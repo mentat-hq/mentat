@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat",
   "description": "Private AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.170",
+  "version": "0.1.171",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
@@ -147,15 +147,12 @@
           "type": "string",
           "enum": [
             "line",
-            "sandworm",
-            "worm",
-            "head"
+            "sandworm"
           ],
           "default": "line",
           "enumDescriptions": [
-            "Thin minimap line (default)",
-            "Sandworm body: ring segments that widen toward the newest turn (experimental)",
-            "Thin line ending in a worm mouth that jumps to latest and pulses while working (experimental)"
+            "Thin minimap line with a small chevron that jumps to latest (default)",
+            "Segmented worm body that widens toward the newest turn, ending in a ring mouth that jumps to latest and pulses while working"
           ],
           "description": "Style of the turn rail at the left edge of the mentat chat. Reload the window after changing."
         }

@@ -820,9 +820,8 @@ class MentatViewProvider {
 
   _getHtml(webview) {
     const nonce = crypto.randomBytes(16).toString("hex");
-    const rawRail = vscode.workspace.getConfiguration("mentat").get("railStyle") || "line";
-    const railCls = rawRail === "sandworm" ? "rail-worm rail-head"
-      : ["line", "worm", "head"].includes(rawRail) ? `rail-${rawRail}` : "rail-line";
+    const rawRail = normalizeRailStyle(vscode.workspace.getConfiguration("mentat").get("railStyle"));
+    const railCls = rawRail === "sandworm" ? "rail-worm rail-head" : "rail-line";
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -897,7 +896,7 @@ class MentatViewProvider {
     -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 100%);
     mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 100%);
   }
-  /* Experimental rail styles (setting mentat.railStyle): worm = segmented body, head = worm mouth at the end */
+  /* Rail style sandworm (setting mentat.railStyle) adds both classes: rail-worm = segmented body, rail-head = ring mouth at the end */
   body.rail-worm .turn-dots::before { display: none; }
   body.rail-worm .turn-dots { gap: 2px; }
   body.rail-worm .turn-dot { height: 7px; border-radius: 3px; opacity: var(--o, 0.45); padding: 1px calc((10px - var(--w, 4px)) / 2); background-color: var(--m-sand); transform: translateX(var(--dx, 0px)); }
@@ -2983,7 +2982,31 @@ class MentatViewProvider {
   }
 }
 
+// mentat.railStyle used to offer "worm" and "head". They looked the same as "sandworm" and "line"
+// except for the jump-to-latest button, so they were folded into those two (0.1.171).
+const RAIL_STYLE_MIGRATION = { worm: "sandworm", head: "line" };
+function normalizeRailStyle(v) {
+  const s = RAIL_STYLE_MIGRATION[v] || v;
+  return s === "sandworm" ? "sandworm" : "line";
+}
+function migrateRailStyle() {
+  const cfg = vscode.workspace.getConfiguration("mentat");
+  if (typeof cfg.inspect !== "function") return;
+  const info = cfg.inspect("railStyle") || {};
+  const targets = [
+    ["globalValue", vscode.ConfigurationTarget.Global],
+    ["workspaceValue", vscode.ConfigurationTarget.Workspace],
+  ];
+  for (const [key, target] of targets) {
+    const old = info[key];
+    if (old !== undefined && RAIL_STYLE_MIGRATION[old]) {
+      Promise.resolve(cfg.update("railStyle", RAIL_STYLE_MIGRATION[old], target)).catch(() => {});
+    }
+  }
+}
+
 function activate(context) {
+  migrateRailStyle();
   const diffProvider = new DiffContentProvider();
   const viewProvider = new MentatViewProvider(context, diffProvider);
   context.subscriptions.push(
