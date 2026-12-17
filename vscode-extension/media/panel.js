@@ -1232,8 +1232,10 @@
       setIncognito(Boolean(ev.on));
     } else if (ev.type === "rail_style") {
       const worm = ev.value === "sandworm";
-      document.body.classList.toggle("rail-line", !worm);
+      const dots = ev.value === "dots";
+      document.body.classList.toggle("rail-line", !worm && !dots);
       document.body.classList.toggle("rail-worm", worm);
+      document.body.classList.toggle("rail-dots", dots);
       document.body.classList.toggle("rail-head", worm);
       for (const d of turnDots.children) { d.style.removeProperty("--w"); d.style.removeProperty("--o"); d.style.removeProperty("--dx"); }
       syncTurnRail();

@@ -1156,7 +1156,7 @@ class MentatViewProvider {
   _getHtml(webview) {
     const nonce = crypto.randomBytes(16).toString("hex");
     const rawRail = normalizeRailStyle(vscode.workspace.getConfiguration("mentat").get("railStyle"));
-    const railCls = rawRail === "sandworm" ? "rail-worm rail-head" : "rail-line";
+    const railCls = rawRail === "sandworm" ? "rail-worm rail-head" : rawRail === "dots" ? "rail-dots" : "rail-line";
     const media = (f) => webview.asWebviewUri(vscode.Uri.joinPath(this._context.extensionUri, "media", f)).toString();
     const csp = `default-src 'none'; img-src data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';`;
     return buildPanelHtml({
@@ -1176,7 +1176,7 @@ class MentatViewProvider {
 const RAIL_STYLE_MIGRATION = { worm: "sandworm", head: "line" };
 function normalizeRailStyle(v) {
   const s = RAIL_STYLE_MIGRATION[v] || v;
-  return s === "sandworm" ? "sandworm" : "line";
+  return s === "sandworm" || s === "dots" ? s : "line";
 }
 function migrateRailStyle() {
   const cfg = vscode.workspace.getConfiguration("mentat");

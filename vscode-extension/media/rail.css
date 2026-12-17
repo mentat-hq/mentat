@@ -50,3 +50,16 @@
 .turn-dot:hover { opacity: 0.95; background-color: var(--m-sand); background-clip: content-box; }
 .turn-dot.range { padding: 0.5px 4px; }
 .turn-dot.active, .turn-dot.active:hover { opacity: 1; padding: 0 3.5px; background-color: var(--m-spice); }
+/* Antigravity-style minimal vertical dots rail */
+.rail-dots .turn-dots::before { display: none; }
+.rail-dots .turn-dots { gap: 5px; }
+.rail-dots .turn-dot {
+  width: 5px; height: 5px; padding: 0; border-radius: 50%;
+  background-color: var(--vscode-foreground); opacity: 0.24;
+}
+.rail-dots .turn-dot:hover { opacity: 0.65; background-color: var(--vscode-foreground); }
+.rail-dots .turn-dot.active, .rail-dots .turn-dot.active:hover {
+  width: 6px; height: 6px; padding: 0; border-radius: 50%;
+  background-color: var(--vscode-foreground); opacity: 0.92;
+  box-shadow: 0 0 4px color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+}

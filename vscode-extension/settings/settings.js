@@ -215,7 +215,8 @@
   // state where both styles show all their parts. No "busy" pulse: the chat only pulses during a run.
   function railPreview(value) {
     const worm = value === "sandworm";
-    const pv = h("div", "pv " + (worm ? "rail-worm rail-head" : "rail-line"));
+    const isDots = value === "dots";
+    const pv = h("div", "pv " + (worm ? "rail-worm rail-head" : isDots ? "rail-dots" : "rail-line"));
     const bars = h("div", "pv-bars");
     for (const [w, right] of [[70, 0], [50, 1], [62, 0], [56, 1], [44, 0]]) {
       const bar = h("span");
