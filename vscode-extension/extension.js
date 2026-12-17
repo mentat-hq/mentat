@@ -1226,7 +1226,7 @@ class MentatViewProvider {
   body.vscode-light .mode-seg button.active.plan { color: #2f7d70; }
   body.vscode-light .mode-seg button.active.auto { color: var(--m-sand); }
   .done-foot {
-    display: block; font-size: 10.5px; opacity: 0.55; padding: 2px 0 4px;
+    display: block; flex-shrink: 0; font-size: 10.5px; opacity: 0.55; padding: 2px 0 4px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .done-foot::before { content: "✓"; color: var(--m-teal); font-weight: 700; margin-right: 6px; }
@@ -1541,6 +1541,7 @@ class MentatViewProvider {
   const livePeek = document.getElementById("livePeek");
   const stallBar = document.getElementById("stallBar");
   const stallText = document.getElementById("stallText");
+  let lastEventAt = Date.now();
   let runStart = 0, lastProgress = null, lastProgressAt = 0, curPhase = "", stopping = false;
   let thinkTail = "", toolCmd = "", toolName = "", toolOut = [];
   let peekOpen = (vscode.getState() || {}).peekOpen !== false;
@@ -1588,8 +1589,10 @@ class MentatViewProvider {
   function checkStall() {
     let why = "";
     const now = Date.now();
-    const modelPhase = curPhase && curPhase !== "tool";
-    if (busy && !stopping && modelPhase && lastProgress) {
+    const modelPhase = curPhase && curPhase !== "tool" && curPhase !== "person";
+    if (busy && !stopping && curPhase !== "tool" && curPhase !== "person" && now - lastEventAt > 60000) {
+      why = "No updates from mentat for " + fmtElapsed(Math.round((now - lastEventAt) / 1000)) + ". It may have lost its connection.";
+    } else if (busy && !stopping && modelPhase && lastProgress) {
       const p = lastProgress;
       const silent = p.silent + (now - lastProgressAt) / 1000;
       if (now - lastProgressAt > NO_UPDATES_S * 1000) why = "No updates from mentat for " + fmtElapsed(Math.round((now - lastProgressAt) / 1000)) + ".";
@@ -1854,7 +1857,7 @@ class MentatViewProvider {
     liveStatus.classList.toggle("on", on);
     if (on) {
       setQuote(pickQuote()); liveLabel.classList.remove("detail"); liveAction.textContent = "Thinking"; liveTime.textContent = "";
-      runStart = Date.now(); lastProgress = null; lastProgressAt = 0; curPhase = ""; thinkTail = ""; toolCmd = ""; toolOut = [];
+      runStart = Date.now(); lastEventAt = Date.now(); lastProgress = null; lastProgressAt = 0; curPhase = ""; thinkTail = ""; toolCmd = ""; toolOut = [];
       curAction = "Thinking";
     } else {
       stopping = false; stallBar.classList.remove("on"); liveStatus.classList.remove("has-peek");
@@ -2242,6 +2245,7 @@ class MentatViewProvider {
   }
 
   window.addEventListener("message", ({ data: ev }) => {
+    lastEventAt = Date.now();
     if (ev.type === "ready") {
       if (document.getElementById("recentChats")) vscode.postMessage({ type: "list_sessions" });
       modelBadge.textContent = ev.model;
