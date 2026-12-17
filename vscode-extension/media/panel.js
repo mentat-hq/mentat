@@ -429,9 +429,9 @@
       return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z" stroke="#a78bfa" stroke-width="2" fill="rgba(167,139,250,0.18)"/><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z" fill="#c4b5fd"/></svg>';
     }
     if (low.includes("gpt")) {
-      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none" stroke="var(--m-teal)" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2" opacity="0.85"/><circle cx="12" cy="12" r="2.6" fill="var(--vscode-editor-background)"/></svg>';
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none" stroke="var(--m-spice)" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2" opacity="0.85"/><circle cx="12" cy="12" r="2.6" fill="var(--vscode-editor-background)"/></svg>';
     }
-    return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="#9ca3af"/></svg>';
+    return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="var(--m-sand)"/></svg>';
   }
   modelIconEl.innerHTML = modelIcon(modelBadge.textContent);
   let pendingImages = [];
@@ -652,7 +652,7 @@
   }
 
   const COPY_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"/></svg>';
-  const CHECK_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="var(--m-teal)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
+  const CHECK_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="var(--m-spice)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
 
   function renderMarkdown(md, streaming) {
     let text = md.replace(/^\n+/, "");
@@ -1559,7 +1559,7 @@
     } else if (ev.type === "heartbeat") {
       hb = ev;
       if (ev.what === "person" && curPhase !== "person") waitingOnPerson();
-      if (workStart && ev.what === "command") liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - workStart) / 1000)));
+      renderLive();
       stepWaiting(ev.what === "person");
     } else if (ev.type === "tool_output") {
       const clean = String(ev.text || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
@@ -1644,7 +1644,7 @@
       const resolve = (approved) => {
         actions.innerHTML = approved
           ? '<span style="font-size:11px;color:var(--m-teal);">&#10003; Accepted</span>'
-          : '<span style="font-size:11px;color:#f48771;">&#10005; Rejected</span>';
+          : '<span style="font-size:11px;color:var(--m-ember);">&#10005; Rejected</span>';
         personAnswered();
         vscode.postMessage({ type: "approval", id: ev.id, approved });
       };
