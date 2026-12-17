@@ -50,9 +50,16 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
 ## Current state
-- Dec 17: #89 incognito + history cleanup merged (0.1.179). PR 80 closed: redo #70 split from main.
-  Draft PR 82 (`claude/slim-menu`): menu trim, rail previews, model dropdown; UI unchecked, rebase it.
-  Research issues #83-#87 (label agy).
+- Dec 17 (0.1.188): Ghost chat = switch in the middle of the new-chat screen (pick before the first
+  message; locked after; pill above the composer while on; saves no session/history/worker logs). New chat
+  returns to a normal chat. History: x on Recent chats, multi-select delete, Clear all, `mentat.historyKeep`.
+  Starters: 8 defaults in the webview (DEFAULT_STARTERS) + markdown files in `.mentat/starters/` (repo)
+  and `~/.mentat/starters/` (user), front matter label/icon/hint/pin, body = prompt, file name = `/id`.
+  Pinned first (menu pins, then file pins), then repo, user, defaults; max 8; right-click hides. Menu
+  "Starters..." adds (creates the file and opens it), pins, hides, edits. Issue #100: read other tools'
+  prompt files. Menu slimmed (PR 82), dev channel "Try PR" (PR 97). Research issues #83-#87 (agy).
+  Open bugs: #91 timer, #92 stall watchdog off during review, #93 stale summary, #94 Node 20 actions.
+- F5 runs the working tree: `git pull` first. A stale checkout looked like "F5 shows an old version".
 - Version: `git log --oneline -10`, `vscode-extension/package.json`. No SHAs here (they go stale).
 - Built: single-model orchestrator + disposable worker (on by default, setting `mentat.orchestrator`),
   SSH phase 1 (`remote_read`/`remote_write`/`remote_exec` when ~/.ssh/config has hosts, remembered users
@@ -66,7 +73,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   (/etc/systemd/system/ollama.service.d/mentat-tuning.conf).
 
 ## Next tasks (priority order; each should be a GitHub issue)
-0. Finish PR 82, rebase PR 80, then #83-#87 (cache-friendly prompt, fixed num_ctx, chunked masking,
+0. Redo #70 (split webview out of extension.js) from main, then #83-#87 (cache-friendly prompt, fixed num_ctx, chunked masking,
    typed tool errors, fresh-worker retry).
 1. Async worker + queue-free orchestrator chat (#62). Today `orchestrator.run()` calls `worker.run()` on the
    json_repl thread, so messages typed while a worker runs are queued as Steer instead of reaching the
