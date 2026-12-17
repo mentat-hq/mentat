@@ -76,6 +76,8 @@ pasted read_file line numbers into HANDOFF.md.
 - Verified in VS Code web on gemma4:12b: drafting phase, thinking peek, steering (a mid-run "3 bullets,
   start with SANDWORM" message was obeyed), Stop with 2 queued items, Always on a piped command
   (second run had no card).
+- Restored chats land at the latest message (0.1.140): forced scroll after restore, resize/visibility
+  changes no longer unstick the bottom.
 - Pasted images like the Claude app (0.1.139): composer chip with x, rounded thumbnail in the bubble,
   click to enlarge, images over 1568px are resized before sending. gemma4 read a test image correctly.
 
@@ -97,7 +99,7 @@ pasted read_file line numbers into HANDOFF.md.
    locally, show before/after scores; the person confirms the switch; Undo is offered. Never download
    or switch silently. Offline machines get models from a bundle built on an online machine.
    A monthly scheduled Claude task opens PRs that update models.json (never pushes main).
-4. Older items: rail style choice (mentat.railStyle line|worm|head) pending from the person; hardcoded
+4. Older items: rail style settled: "line" stays the default (person wants minimal and sleek); hardcoded
    teal #4ec9b0 has no light variant in places; pyproject and `mentat use` still mention Cline;
    offline trial on the work PC and Windows end-to-end not done.
 
