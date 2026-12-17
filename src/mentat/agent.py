@@ -45,6 +45,22 @@ HEARTBEAT_SECONDS = 5  # how often a long tool run or a wait on the person tells
 REPLY_TYPES = ("approval", "answer", "diagnostics")  # panel replies to a question a run is waiting on
 
 
+def _is_activity(event: dict) -> bool:
+    """Does this panel event show the run moving? Streamed tokens, tools, output, a live command or a wait
+    on the person count. A model request that has gone silent with an idle GPU does not."""
+    kind = event.get("type")
+    if kind == "progress":
+        if event.get("phase") in ("thinking", "writing", "compacting"):
+            return True
+        if event.get("phase") == "drafting":
+            gpu = event.get("gpu")
+            return gpu is None or gpu >= 10  # no GPU reading yet, or still generating
+        return False  # reading / loading: counted by the watchdog's own limit
+    if kind == "info" and str(event.get("text") or "").startswith(("(conductor", "(retrying this step")):
+        return False  # the watchdog's own actions aren't progress
+    return kind not in ("usage", "stats", "sessions")
+
+
 def _kill_tree(proc: subprocess.Popen) -> None:
     """Kill a command and everything it started (it runs in its own session/process group)."""
     try:
@@ -913,6 +929,7 @@ class Workspace:
     access: "access_mod.Access | None" = None
     stash: str | None = None  # content from a write_file call that failed for a missing path
     cancel: "threading.Event | None" = None
+    retry: "threading.Event | None" = None  # Retry step: kill the running command and let the model decide again
     attribution: str = ""  # commit trailer value, e.g. "mentat (gemma4:12b) <mentat@local>"; "" = off
     task_hint: str = ""     # the person's request, used to name a branch when moving work off main
     branch_guard: bool = field(default_factory=lambda: os.environ.get("MENTAT_ALLOW_MAIN", "") != "1")
@@ -1262,6 +1279,10 @@ class Workspace:
             if self.cancel is not None and self.cancel.is_set():
                 why = "stopped"
                 break
+            if self.retry is not None and self.retry.is_set():
+                self.retry.clear()
+                why = "retry"
+                break
             if now - start > limit:
                 why = "timeout"
                 break
@@ -1274,6 +1295,11 @@ class Workspace:
             rc = proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             rc = -9
+        if why == "retry":
+            tail = "".join(chunks).strip()[-1500:]
+            return (f"INTERRUPTED after {int(time.monotonic() - start)} seconds: the step was retried because it "
+                    f"made no progress, and mentat killed the command. Don't run it the same way again; try "
+                    f"another approach." + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
         if why == "timeout":
             tail = "".join(chunks).strip()[-2000:]
             return (f"TIMED OUT after {limit} seconds: mentat killed the command and every process it started. "
@@ -1559,6 +1585,7 @@ class Agent:
         self.cancel = threading.Event()  # Stop: end the current run, keep the conversation
         self.retry = threading.Event()   # re-send the current model request
         self.ws.cancel = self.cancel
+        self.ws.retry = self.retry
         self.busy = False
         self.quiet = False               # set during mid-run compaction: don't stream the summary as a reply
         self.owns_cancel = True          # False when an orchestrator shares its Stop event and clears it itself
@@ -2171,6 +2198,10 @@ class Agent:
         while th.is_alive():
             if self.cancel.is_set():
                 raise Cancelled()
+            if self.retry.is_set():  # a stuck review is skipped, not retried
+                self.retry.clear()
+                box["err"] = RuntimeError("review made no progress and was skipped")
+                break
             th.join(0.2)
         if "err" in box:
             self.actions.append({"kind": "command", "what": f"review: {model}", "status": "declined",
@@ -2643,6 +2674,7 @@ class JsonUI(TerminalUI):
         self._reply_cv = threading.Condition()
         self._reader_done = False
         self.waiting: dict | None = None  # what a run is waiting on the person for, for status answers
+        self.last_activity = time.monotonic()  # last sign the run is moving, for the conductor's watchdog
         self.current_tool: dict | None = None  # the tool a run is in, for status answers
 
     def start_reader(self, agent: "Agent", inp=None, orchestrator=None) -> None:
@@ -2737,6 +2769,8 @@ class JsonUI(TerminalUI):
         self.emit({"type": "steered", "ids": ids})
 
     def emit(self, event: dict) -> None:
+        if _is_activity(event):
+            self.last_activity = time.monotonic()
         with self._out_lock:
             self._out.write(json.dumps(event) + "\n")
             self._out.flush()

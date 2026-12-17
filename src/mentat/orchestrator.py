@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 import urllib.request
@@ -44,12 +45,21 @@ ORCHESTRATOR_SYSTEM = """You are mentat, the fast orchestrator for a local codin
 You have two tools:
 - dispatch_worker(notes): delegate coding, file edits, debugging, stats, or shell work to a disposable worker.
 - steer_worker(instruction): send a mid-run course correction to a currently running worker.
+- retry_step(): the running worker's current step (a model request or a command) is stuck; kill it and let it try again.
+- restart_worker(note): stop the running worker and start a fresh one on the same request; note says what went wrong.
+- stop_worker(): stop the running worker for good.
 
 Rules:
 - For simple factual questions, greetings, or status questions you can answer directly from the worker's live status, reply concisely with NO tool call.
 - For any coding, file editing, testing, or shell task, call dispatch_worker immediately. Pass short notes (target files, constraints); the user's exact original request is automatically included verbatim.
 - If a worker is already running and the user asks to change its direction, call steer_worker immediately.
+- If the user says it is stuck, asks to redo the last step, or to start over, use retry_step or restart_worker. If they ask to stop it, use stop_worker.
 {repo_map}"""
+
+STALL_SECONDS = 180  # no sign of progress this long = the worker is stuck; the conductor steps in
+MAX_RESTARTS = 2     # fresh workers the conductor may start for one request before it gives up
+RETRY_WORDS = re.compile(r"^\s*(?:please\s+)?(?:retry|try again|redo|do (?:the |that )?(?:last )?step again|"
+                         r"do (?:it|that) again|you(?:'re| are) (?:stuck|hung))\b", re.I)
 
 ORCHESTRATOR_TOOLS = [
     {
@@ -64,6 +74,34 @@ ORCHESTRATOR_TOOLS = [
                 },
                 "required": ["notes"],
             },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "retry_step",
+            "description": "Kill the running worker's current stuck step (model request or command) so it tries again.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "restart_worker",
+            "description": "Stop the running worker and start a fresh one on the same request, with a note on what went wrong.",
+            "parameters": {
+                "type": "object",
+                "properties": {"note": {"type": "string", "description": "What went wrong, for the fresh worker"}},
+                "required": ["note"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "stop_worker",
+            "description": "Stop the running worker for good.",
+            "parameters": {"type": "object", "properties": {}},
         },
     },
     {
@@ -127,6 +165,9 @@ class Orchestrator:
         self.busy = False
         self.pending_steer: list[dict] = []  # steer typed before a worker exists; handed to the next worker
         self.lock = threading.Lock()
+        self._restart_note: str | None = None
+        self.restarts = 0
+        self.stop_reason = ""
         smap = agent_mod.repo_map(self.root)
         self.messages: list[dict] = [
             {"role": "system", "content": ORCHESTRATOR_SYSTEM.format(root=self.root, repo_map=smap)},
@@ -190,6 +231,66 @@ class Orchestrator:
             worker = self.active_worker
         if worker is not None and hasattr(worker, "remove_steer"):
             worker.remove_steer(item_id)
+
+    def retry_step(self, why: str = "") -> str:
+        worker = self.active_worker
+        if not self.busy or worker is None:
+            return "Nothing is running right now."
+        worker.retry.set()
+        return "Retrying the worker's current step" + (f" ({why})." if why else ".")
+
+    def restart_worker(self, note: str = "") -> str:
+        if not self.busy:
+            return "Nothing is running to restart."
+        if self.restarts >= MAX_RESTARTS:
+            return self.stop_worker(f"it was already restarted {self.restarts} times")
+        self._restart_note = (note or "it stopped making progress").strip()
+        self.cancel.set()
+        return f"Restarting the worker with a fresh context ({self._restart_note})."
+
+    def stop_worker(self, why: str = "") -> str:
+        if not self.busy:
+            return "Nothing is running."
+        self._restart_note = None
+        self.stop_reason = why
+        self.cancel.set()
+        return "Stopping the worker" + (f": {why}." if why else ".")
+
+    def _control(self, name: str, args: dict, user_text: str) -> str | None:
+        """Run a conductor control tool. None when `name` isn't one."""
+        if name == "retry_step":
+            return self.retry_step("asked in chat")
+        if name == "restart_worker":
+            return self.restart_worker(str(args.get("note") or user_text))
+        if name == "stop_worker":
+            return self.stop_worker("asked in chat")
+        return None
+
+    def _watchdog(self) -> None:
+        """While a worker runs, step in on its own when it stops moving: first retry the stuck step, on the
+        next stall start a fresh worker with a note (at most MAX_RESTARTS), then stop and say why.
+        The person sees one quiet line per action, not a "might be hung" warning."""
+        stalls, seen_restarts = 0, 0
+        while self.busy:
+            time.sleep(STALL_SECONDS / 60 if STALL_SECONDS < 60 else 1.0)
+            act = getattr(self.ui, "last_activity", None)
+            if act is None or self.cancel.is_set() or getattr(self.ui, "waiting", None):
+                continue  # waiting on the person is not a stall
+            if self.restarts != seen_restarts:  # a fresh worker gets a fresh retry
+                seen_restarts, stalls = self.restarts, 0
+            idle = time.monotonic() - act
+            if idle < STALL_SECONDS:
+                continue
+            stalls += 1
+            what = self.status_line() or "no detail"
+            if stalls == 1:
+                self.ui.info(f"(conductor: no progress for {int(idle)}s, retrying the stuck step)")
+                self.retry_step()
+            else:
+                msg = self.restart_worker(f"no progress for {int(idle)}s even after a retry. {what}")
+                self.ui.info(f"(conductor: {msg[0].lower() + msg[1:]})")
+            if hasattr(self.ui, "last_activity"):
+                self.ui.last_activity = time.monotonic()  # give the action a full window to work
 
     def status_line(self) -> str:
         """One plain sentence on what the running worker is doing right now, from the UI's live state."""
@@ -346,6 +447,11 @@ class Orchestrator:
             snapshot = list(self.messages)
             worker_active = self.busy
         status = self.status_line() if worker_active else ""
+        if worker_active and RETRY_WORDS.match(user_text):
+            reply = self.retry_step("asked in chat") + (f" {status}" if status else "")
+            with self.lock:
+                self.messages.append({"role": "assistant", "content": reply})
+            return reply, True
         if status:
             # The front model can only answer "what's going on?" from what it is told.
             snapshot.insert(len(snapshot) - 1, {"role": "system", "content": f"Live worker status: {status}"})
@@ -372,6 +478,13 @@ class Orchestrator:
         call = calls[0].get("function", {})
         name = call.get("name", "")
         args = call.get("arguments") or {}
+
+        if worker_active:
+            ctl = self._control(name, args, user_text)
+            if ctl is not None:
+                with self.lock:
+                    self.messages.append({"role": "assistant", "content": ctl})
+                return ctl, True
 
         if name == "steer_worker" and self.active_worker is not None:
             instruction = str(args.get("instruction") or user_text).strip()
@@ -407,11 +520,31 @@ class Orchestrator:
             self._undo_all = []
             if hasattr(self.ui, "current_tool"):
                 self.ui.current_tool = None
+            self._restart_note, self.restarts, self.stop_reason = None, 0, ""
             with self.lock:
                 self.busy = True
+            if hasattr(self.ui, "last_activity"):
+                self.ui.last_activity = time.monotonic()
+            threading.Thread(target=self._watchdog, daemon=True).start()
             summary = ""
             try:
                 summary, plan = self._run_worker(brief, images=images, take_early=True)
+                while self._restart_note is not None:
+                    note, self._restart_note = self._restart_note, None
+                    self.restarts += 1
+                    self.cancel.clear()
+                    self.was_cancelled = False
+                    if hasattr(self.ui, "last_activity"):
+                        self.ui.last_activity = time.monotonic()
+                    done = "; ".join(f"{a.get('kind')} {a.get('what')} ({a.get('status')})"
+                                     for a in self.actions[-12:]) or "nothing yet"
+                    summary, plan = self._run_worker(
+                        f"Original request:\n{user_text}\n\nA previous worker on this request was stopped and "
+                        f"restarted because: {note}\nWhat it had done: {done}\n\nIts file edits are kept. Check "
+                        "the current files, then finish the request. Don't repeat the step that got it stuck.",
+                        images=images)
+                if self.was_cancelled and self.stop_reason:
+                    summary = f"(Stopped by mentat's conductor: {self.stop_reason}.)\n{summary}"
                 if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
                     summary = self._run_steps(user_text, plan, summary)
                 elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:

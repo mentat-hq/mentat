@@ -270,7 +270,10 @@
     let why = "";
     const now = Date.now();
     const modelPhase = curPhase && curPhase !== "tool" && curPhase !== "person";
-    if (busy && !stopping && curPhase === "tool" && now - lastEventAt > (toolName === "review" ? STALL_REVIEW_S : STALL_TOOL_S) * 1000) {
+    if (hasOrchestrator) {
+      // The conductor watches the worker and retries or restarts it by itself; only a silent backend is ours to report.
+      if (busy && !stopping && now - lastEventAt > 90000) why = "No updates from mentat for " + fmtElapsed(Math.round((now - lastEventAt) / 1000)) + ". It may have lost its connection.";
+    } else if (busy && !stopping && curPhase === "tool" && now - lastEventAt > (toolName === "review" ? STALL_REVIEW_S : STALL_TOOL_S) * 1000) {
       why = (toolName === "review" ? "Review" : "Tool") + " has produced no updates for "
         + fmtElapsed(Math.round((now - lastEventAt) / 1000)) + ". It may be hung.";
     } else if (busy && !stopping && curPhase !== "tool" && curPhase !== "person" && now - lastEventAt > 60000) {
