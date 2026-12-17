@@ -64,7 +64,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   from #127 breaks the line rail and the dots gap; #135 test_vsix_in_sync skips rail.css; #136 claims
   actions it didn't do; #137 git habits on main; #138 "0.0s" steps and restarts of healthy workers;
   #139 can't find its own session logs. #128-#132 (filed by mentat) are vague and need triage.
-- Worker line + split view (branch claude/worker-chips-split, 0.1.202; replaces the #125 run cards in the
+- Worker line + split view (branch claude/worker-chips-split, 0.1.204; replaces the #125 run cards in the
   chat): the conductor posts a one-line ack (`job_start` event: job, title, ack), then ONE fixed 22px line
   per worker job (title + mark: dots working, "needs you", ✓, ■). Hover/click the mark = step checklist
   overlay; click the title = transcript in an editor-area webview beside the chat (media/worker.*), where
