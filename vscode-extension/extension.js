@@ -1864,6 +1864,10 @@ class MentatViewProvider {
 
   const MENTAT_QUOTES = [
     "It is by will alone I set my mind in motion.",
+    "Walk without rhythm.",
+    "Precision before force.",
+    "No wasted motion.",
+    "Still water holds the clearest reflection.",
     "The first step in avoiding a trap is knowing of its existence.",
     "A process cannot be understood by stopping it.",
     "Understanding must move with the flow of the process.",
