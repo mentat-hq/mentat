@@ -114,10 +114,11 @@ pasted read_file line numbers into HANDOFF.md.
    viewport horizontal overflow, sibling control overlap in composer-bar/mode-seg, WCAG contrast >= 3.0,
    console errors); stdlib PNG pixel diff (pngdiff.py, --baseline / --threshold / --update-baselines) +
    one-click baseline approval (node scripts/uicheck/approve.mjs).
-   Phase 3, agent use: assert-first (write the recipe before editing, not done until it passes, keep it
-   as a regression test); narrow vision checks for gemma4 (cropped, numbered-label screenshots, yes/no
-   questions); invariant fuzzing (random clicks and messages; flag console errors, lost queue items,
-   stuck spinners); record real sessions and replay them through the fake model.
+   Phase 3, agent use: invariant fuzzing DONE (`node scripts/uicheck/fuzz.mjs --seed 42 --actions 8
+   --theme dark,light`, checks console errors, layout shift, overflow, overlap, contrast, lost queue items,
+   stuck spinners); session replay DONE (`python3 scripts/uicheck/replay.py SESSION.json -o recipe.json`
+   turns any saved session into a deterministic uicheck recipe). Remaining: assert-first habit + narrow
+   vision checks for gemma4.
 2. Benchmark Mentat/Fedaykin (orchestrator-worker), approved by the person:
    (A) qwen3.5:4b front for routing and chat + gemma4:12b plans, executes and reviews;
    (B) gemma4:12b for both roles, one model loaded, two contexts.
