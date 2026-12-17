@@ -68,6 +68,35 @@
       "shot": "hidden-one"
     },
     {
+      "host": {
+        "type": "starters",
+        "items": [
+          {
+            "id": "deploy-check",
+            "label": "Deploy check",
+            "hint": "Pre-deploy list",
+            "icon": "check",
+            "prompt": "Run the deploy checklist for STARTER_MARKER.",
+            "pin": true,
+            "source": "repo"
+          }
+        ],
+        "hidden": [
+          "explain-file"
+        ],
+        "pinned": [
+          "fix-tests"
+        ]
+      }
+    },
+    {
+      "wait": "document.querySelector('.chips.starters [data-starter]').getAttribute('data-starter') === 'fix-tests'"
+    },
+    {
+      "assert": "document.querySelectorAll('.chips.starters [data-starter]')[1].getAttribute('data-starter') === 'deploy-check'",
+      "msg": "menu pins come first, then file pins"
+    },
+    {
       "send": "/deploy-check staging"
     },
     {

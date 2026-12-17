@@ -180,7 +180,75 @@ class MentatViewProvider {
       ...loadStarterFiles(path.join(this._workspaceRoot(), ".mentat", "starters"), "repo"),
       ...loadStarterFiles(path.join(os.homedir(), ".mentat", "starters"), "user"),
     ];
-    this._post({ type: "starters", items, hidden: this._context.globalState.get("mentat.hiddenStarters", []) });
+    this._post({ type: "starters", items, hidden: this._context.globalState.get("mentat.hiddenStarters", []),
+      pinned: this._context.globalState.get("mentat.pinnedStarters", []) });
+  }
+
+  /** mentat menu > Starters: add (creates a markdown file), pin, hide, edit. Files stay the source of truth. */
+  async _starterMenu(items) {
+    const gs = this._context.globalState;
+    const addItem = { label: "$(add) Add starter", description: "new prompt file", add: true };
+    const btn = (icon, tooltip) => ({ iconPath: new vscode.ThemeIcon(icon), tooltip });
+    const build = () => {
+      const hidden = gs.get("mentat.hiddenStarters", []), pinned = gs.get("mentat.pinnedStarters", []);
+      return [addItem, { label: "", kind: vscode.QuickPickItemKind.Separator }, ...items.map((c) => {
+        const isPinned = c.pin || pinned.includes(c.id), isHidden = hidden.includes(c.id);
+        const buttons = [btn(isPinned ? "pinned" : "pin", isPinned ? "Unpin" : "Pin"), btn(isHidden ? "eye-closed" : "eye", isHidden ? "Show" : "Hide")];
+        if (c.file) buttons.push(btn("edit", "Edit file"));
+        return { label: (isPinned ? "$(pinned) " : "") + c.label, description: "/" + c.id + " · " + (c.source || "default") + (isHidden ? " · hidden" : ""),
+          detail: c.hint || undefined, buttons, starter: c };
+      })];
+    };
+    const qp = vscode.window.createQuickPick();
+    qp.title = "Starters";
+    qp.placeholder = "Pin, hide or edit · max 8 shown, pinned first";
+    qp.items = build();
+    qp.onDidTriggerItemButton(async (e) => {
+      const c = e.item.starter, tip = e.button.tooltip;
+      if (tip === "Edit file") { qp.hide(); this._openStarterFile(c.file); return; }
+      const key = tip === "Pin" || tip === "Unpin" ? "mentat.pinnedStarters" : "mentat.hiddenStarters";
+      const on = tip === "Pin" || tip === "Hide";
+      const list = gs.get(key, []).filter((x) => x !== c.id);
+      if (on) list.push(c.id);
+      if (tip === "Unpin" && c.pin) vscode.window.showInformationMessage(`"${c.label}" is pinned in its file (pin: true).`);
+      await gs.update(key, list);
+      const active = qp.activeItems[0] && qp.activeItems[0].starter && qp.activeItems[0].starter.id;
+      qp.items = build();
+      const again = qp.items.find((it) => it.starter && it.starter.id === active);
+      if (again) qp.activeItems = [again];
+      this._postStarters();
+    });
+    qp.onDidAccept(() => {
+      const it = qp.selectedItems[0];
+      qp.hide();
+      if (it && it.add) this._addStarter();
+      else if (it && it.starter && it.starter.file) this._openStarterFile(it.starter.file);
+    });
+    qp.onDidHide(() => qp.dispose());
+    qp.show();
+  }
+
+  async _addStarter() {
+    const where = await vscode.window.showQuickPick([
+      { label: "This project", description: ".mentat/starters", dir: path.join(this._workspaceRoot(), ".mentat", "starters") },
+      { label: "All projects", description: "~/.mentat/starters", dir: path.join(os.homedir(), ".mentat", "starters") },
+    ], { placeHolder: "Where should the starter live?" });
+    if (!where) return;
+    const label = await vscode.window.showInputBox({ prompt: "Starter name (2 words max)", placeHolder: "e.g. Deploy check",
+      validateInput: (v) => (!v.trim() ? "Name it" : v.trim().split(/\s+/).length > 2 ? "2 words max" : null) });
+    if (!label) return;
+    const id = label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "starter";
+    const file = path.join(where.dir, id + ".md");
+    if (!fs.existsSync(file)) {
+      fs.mkdirSync(where.dir, { recursive: true });
+      fs.writeFileSync(file, `---\nlabel: ${label.trim()}\nicon: spark\nhint: \npin: false\n---\nWrite the prompt mentat should run here.\n`);
+    }
+    this._postStarters();
+    this._openStarterFile(file);
+  }
+
+  _openStarterFile(file) {
+    vscode.workspace.openTextDocument(file).then((doc) => vscode.window.showTextDocument(doc), () => {});
   }
 
   _historyKeepChanged() {
@@ -431,8 +499,7 @@ class MentatViewProvider {
     const pick = await vscode.window.showQuickPick([
       { label: "$(history) History", description: "past chats", action: "history" },
       { label: "$(eye-closed) New ghost chat", description: "nothing saved", action: "incognito" },
-      ...(this._context.globalState.get("mentat.hiddenStarters", []).length
-        ? [{ label: "$(eye) Show starters", description: "unhide all", action: "show_starters" }] : []),
+      { label: "$(list-unordered) Starters...", description: "add, pin, hide", action: "starters" },
       { label: "$(sparkle) Model", description: model, action: "switch" },
       { label: "$(discard) Rollback", description: "last turn", action: "rollback" },
       { label: "$(pulse) Stats for Nerds", description: "speed, VRAM", action: "stats" },
@@ -485,8 +552,9 @@ class MentatViewProvider {
       if (t) this._send({ type: "trust_env", on: t.on });
       return;
     }
-    if (pick.action === "show_starters") {
-      Promise.resolve(this._context.globalState.update("mentat.hiddenStarters", [])).then(() => this._postStarters());
+    if (pick.action === "starters") {
+      this._awaitingStarterList = true;
+      this._post({ type: "starters_menu_request" }); // the webview answers with its full list (defaults + files)
       return;
     }
     if (pick.action === "incognito") {
@@ -1008,13 +1076,16 @@ class MentatViewProvider {
       this._send({ type: msg.type });
     } else if (msg.type === "load_session" && msg.id) {
       this._send({ type: "load_session", id: String(msg.id) });
+    } else if (msg.type === "starters_menu" && Array.isArray(msg.items) && this._awaitingStarterList) {
+      this._awaitingStarterList = false;
+      this._starterMenu(msg.items);
     } else if (msg.type === "get_starters") {
       this._postStarters();
     } else if (msg.type === "hide_starter" && msg.id) {
       const hidden = this._context.globalState.get("mentat.hiddenStarters", []);
       if (!hidden.includes(String(msg.id))) hidden.push(String(msg.id));
       Promise.resolve(this._context.globalState.update("mentat.hiddenStarters", hidden)).then(() => this._postStarters());
-      vscode.window.setStatusBarMessage("Starter hidden · mentat menu › Show starters", 4000);
+      vscode.window.setStatusBarMessage("Starter hidden · mentat menu › Starters", 4000);
     } else if (msg.type === "set_incognito") {
       this.setIncognito(Boolean(msg.on));
     } else if (msg.type === "delete_sessions" && Array.isArray(msg.ids)) {
@@ -2465,11 +2536,14 @@ ${RAIL_JS}
   const MAX_STARTERS = 8;
   let customStarters = [];   // from the host: { id, label, hint, icon, prompt, pin, source: "repo" | "user" }
   let hiddenStarters = [];
+  let pinnedStarters = [];  // ids pinned from the mentat menu (in pin order)
   let repoHints = { dirtyCount: 0 };
   function allStarters() {
     const seen = new Set(), out = [];
-    const rank = (c) => (c.pin ? 0 : c.source === "repo" ? 1 : c.source === "user" ? 2 : 3);
-    const list = customStarters.concat(DEFAULT_STARTERS).map((c, i) => ({ c, i })).sort((x, y) => rank(x.c) - rank(y.c) || x.i - y.i);
+    const pinIdx = (c) => { const k = pinnedStarters.indexOf(c.id); return k >= 0 ? k : c.pin ? 999 : -1; };
+    const rank = (c) => (pinIdx(c) >= 0 ? 0 : c.source === "repo" ? 1 : c.source === "user" ? 2 : 3);
+    const list = customStarters.concat(DEFAULT_STARTERS).map((c, i) => ({ c, i }))
+      .sort((x, y) => rank(x.c) - rank(y.c) || (rank(x.c) === 0 ? pinIdx(x.c) - pinIdx(y.c) : 0) || x.i - y.i);
     for (const { c } of list) { if (!seen.has(c.id)) { seen.add(c.id); out.push(c); } }
     return out;
   }
@@ -3001,9 +3075,13 @@ ${RAIL_JS}
       curMode = ev.mode || (ev.plan ? "ask" : "edit");
       isPlan = curMode === "ask";
       updatePlanBtn();
+    } else if (ev.type === "starters_menu_request") {
+      vscode.postMessage({ type: "starters_menu", items: allStarters().map((c) => ({ id: c.id, label: c.label, source: c.source || "default",
+        hint: typeof c.hint === "function" ? "" : (c.hint || ""), pin: !!c.pin, file: c.file || "" })) });
     } else if (ev.type === "starters") {
       customStarters = Array.isArray(ev.items) ? ev.items : [];
       hiddenStarters = Array.isArray(ev.hidden) ? ev.hidden : [];
+      pinnedStarters = Array.isArray(ev.pinned) ? ev.pinned : [];
       const grid = log.querySelector(".welcome .chips.starters");
       if (grid) grid.innerHTML = getStarters().map(starterHtml).join("");
     } else if (ev.type === "incognito") {
@@ -3591,7 +3669,7 @@ function loadStarterFiles(dir, source) {
     if (!prompt) continue;
     const label = (meta.label || id.replace(/-/g, " ")).split(/\s+/).slice(0, 2).join(" ");
     out.push({ id, label: label.charAt(0).toUpperCase() + label.slice(1), hint: meta.hint || meta.description || "",
-      icon: meta.icon || "spark", prompt, pin: /^(true|yes|1)$/i.test(meta.pin || ""), source });
+      icon: meta.icon || "spark", prompt, pin: /^(true|yes|1)$/i.test(meta.pin || ""), source, file: path.join(dir, name) });
   }
   return out;
 }
@@ -3641,6 +3719,7 @@ function activate(context) {
       if (viewProvider._rulesPath && path.resolve(doc.uri.fsPath) === path.resolve(viewProvider._rulesPath)) {
         viewProvider._send({ type: "reload_rules" });
       }
+      if (/[\\/]\.mentat[\\/]starters[\\/][^\\/]+\.md$/i.test(doc.uri.fsPath)) viewProvider._postStarters();
     }),
     vscode.commands.registerCommand("mentat.newChat", () => viewProvider.newChat()),
     vscode.commands.registerCommand("mentat.undo", () => viewProvider.undoLast()),
