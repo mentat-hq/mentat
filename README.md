@@ -100,16 +100,22 @@ On WSL, `wsl --shutdown` from Windows stops everything.
 
 ```
 mentat setup [--tier auto|small|medium|large] [--vision] [--model NAME] [--models-from SOURCE] [--dry-run] [--yes]
-                 [--with-cline] [--keep-approvals] [--update-vscode] [--skip-vscode]
+                 [--update-vscode] [--skip-vscode]
 mentat update [--ext-only] update CLI + reinstall bundled VS Code extension
 mentat agent [--dir PATH] [--model NAME] [--plan] [--sysops] [--auto-edit] [--once] [TASK]
 mentat models              tiers, what fits, what's downloaded
 mentat demo [--reset]      open a small project with bugs to try the agent on
-mentat use MODEL           download any Ollama model and switch Cline to it
+mentat use MODEL           download any Ollama model and switch mentat to it
 mentat doctor [--speed]    check everything
 mentat offline on|off|status   block the Ollama service from the internet
 mentat uninstall [--models]
 ```
+
+## Rules, attribution & workflow
+
+- **Built-in rules (`~/.config/mentat/rules.md`):** `mentat` ships with built-in engineering rules (`DEFAULT_RULES`: git hygiene, never ignore warnings, test before claiming done, stay in scope). Edit or reset them anytime from **mentat menu → Rules...**; saving reloads them automatically. Project-level `.mentat/rules.md` and `AGENTS.md` are also loaded automatically.
+- **Attribution (`mentat.attribution`):** On by default (`--no-attribution` to disable). Commits made by `mentat` include a `Co-Authored-By: mentat (<model>) <mentat@local>` trailer, and PR descriptions end with `Generated with mentat · <model> · offline`.
+- **PR-only `main`:** `main` is protected — all changes go through a branch (`<agent>/<topic>`) and a pull request with green CI (`pytest`, `node --check`, `webcheck.mjs`, `uicheck`).
 
 ## Other models
 
