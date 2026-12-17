@@ -1,4 +1,4 @@
-# mentat handoff (updated 2026-12-17, extension 0.1.163)
+# mentat handoff (updated 2026-12-17, extension 0.1.164)
 
 Shared notes for every agent on this repo: Claude, Antigravity (agy) and mentat itself (gemma4:12b).
 Keep this file short (under 10 KB) so a small model can read it in one go. Never paste read_file
@@ -36,8 +36,8 @@ Architecture diagram (panel, agent, tools, approvals, MCP, Ollama, tests, planne
    A push to main is rejected; if that happens, move your commits to a branch and open a PR.
 
 ## Current state
-- `origin/main` is at `18f39a4` (**0.1.163**), clean, all PRs (#14-#49) squash-merged and CI green.
-- Installed locally: extension **0.1.163** (desktop VS Code + `~/.vscode-server`), CLI via
+- `origin/main` is at `b683251` (**0.1.164**), clean, all PRs (#14-#52) squash-merged and CI green.
+- Installed locally: extension **0.1.164** (desktop VS Code + `~/.vscode-server`), CLI via
   `uv tool install --force .`.
 - Tests: `uv run --group dev pytest -q` = **209 passed, 1 skipped** (includes `test_vsix_in_sync` so CI
   fails if `src/mentat/ext/mentat-agent.vsix` is stale); `uicheck` = **12/12 passing** in CI.
@@ -61,8 +61,8 @@ Architecture diagram (panel, agent, tools, approvals, MCP, Ollama, tests, planne
   content-addressed under `sessions/images/<sha256[:16]>.img` with a 50 MB oldest-first cap; reloaded
   chats restore both the webview thumbnail (`addUserMsg`) and the model's image context.
 - **UX / UI polish (`vscode-extension/extension.js`)**:
-  - Removed floating `.live-peek` popup so nothing covers chat or QUESTION/approval cards; clicking the
-    1-line bottom status bar opens the separate VS Code `mentat` Output panel (live thinking + tool output).
+  - Replaced floating `.live-peek` with a dismissible `#workerPop` modal popup matching `#usagePop`
+    (right-aligned `✕`, closes on `Esc`/outside click, respects scrolling up; never opens bottom Output panel).
   - Concise 1-word approval buttons (`Once · Session · Always · Decline` / `Once · Always · Decline`),
     inline trash icons in Approved commands, auto-dedupe of narrower command rules in `access.py`.
   - Stats for Nerds moved to dismissible `#usagePop` popover (right-aligned `✕`, Cloud API $ saved,
