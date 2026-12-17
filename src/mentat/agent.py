@@ -98,7 +98,7 @@ Git
 2. Starting a new task: git fetch, then create the branch from the latest origin/main. Don't build on a stale or unrelated branch.
 3. Never create git worktrees unless the person says "worktree". For side-by-side work, use a branch or a copy of the file, or ask.
 4. Run git status before editing. Never overwrite, discard or stash changes you didn't make; ask first.
-5. Never commit or push unless asked. Before pushing or opening a pull request, fetch and check the branch is up to date with main; if it isn't, tell the person.
+5. Never commit or push unless asked. Never commit, merge or push on main (mentat refuses it). git add only the files this task changed. Before pushing or opening a pull request, fetch and check the branch is up to date with main; if it isn't, tell the person.
 6. Small commits, one change each, with a clear message. Never skip hooks (--no-verify).
 7. No destructive git without asking: force push, reset --hard, clean -f, checkout --/restore, branch -D, rebase, amending pushed commits, stash drop.
 
@@ -978,6 +978,45 @@ class Workspace:
         self.ui.info(note)
         return True, "\nnote: " + note
 
+    # #137: git subcommands that write history on the current branch. On main they make local main diverge
+    # from origin (main is PR-only), so the harness refuses them instead of trusting the model.
+    _MAIN_WRITE_GIT = ("commit", "merge", "cherry-pick", "revert", "am")
+
+    def main_git_guard(self, command: str) -> str:
+        """'' when the command is fine, else a NOT RUN message: no commits or merges on main/master or the default
+        branch, and no push to it (also via `git switch main && git merge x`). MENTAT_ALLOW_MAIN=1 turns it off."""
+        if not self.branch_guard or "git" not in command:
+            return ""
+        code, branch = self._git("rev-parse", "--abbrev-ref", "HEAD")
+        if code != 0:
+            return ""
+        _, head = self._git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+        protected = {"main", "master"} | ({head.split("/", 1)[1]} if head.startswith("origin/") else set())
+        why = ("main only changes through a pull request: commit on a branch (git switch -c mentat/<topic>), "
+               "push the branch, open a PR, then `gh pr merge <n> --auto --squash`")
+        for seg in re.split(r"&&|\|\||;|\||\n", command):
+            try:
+                words = shlex.split(seg)
+            except ValueError:
+                words = seg.split()
+            if len(words) < 2 or words[0] != "git":
+                continue
+            args = [w for w in words[1:] if not w.startswith("-")]
+            sub = args[0] if args else ""
+            if sub in ("checkout", "switch") and len(args) >= 2:
+                branch = args[-1]
+            elif sub in self._MAIN_WRITE_GIT and branch in protected:
+                return f"NOT RUN: `git {sub}` on {branch}. Nothing happened. {why}."
+            elif sub == "pull" and branch in protected and "--no-ff" in words:
+                return f"NOT RUN: `git pull --no-ff` on {branch} makes a merge commit. Use `git pull --ff-only`."
+            elif sub == "push":
+                refs = args[2:] if len(args) >= 3 else []
+                targets = {r.lstrip("+").split(":")[-1] for r in refs}
+                if (not refs and branch in protected) or targets & protected or {f"refs/heads/{b}" for b in protected} & targets \
+                        or ("HEAD" in targets and branch in protected):
+                    return f"NOT RUN: pushing to main is not allowed (it is protected). Nothing happened. {why}."
+        return ""
+
     def raw_path(self, rel: str) -> Path:
         return (self.root / Path(rel or ".").expanduser()).resolve()
 
@@ -1234,6 +1273,9 @@ class Workspace:
             # an approval nobody expects), so read it instead and say why.
             return (f"error: [fix-arg] NOT RUN: {bare} is a file, not a command. Use read_file to read a file and "
                     f"the edit tools to change it. Here it is via read_file:\n" + self.read_file(bare))
+        blocked = self.main_git_guard(command)
+        if blocked:
+            return "error: [fix-arg] " + blocked
         command = ssh_batch_mode(command)
         if self.attribution:
             command = add_commit_trailer(command, self.attribution)
