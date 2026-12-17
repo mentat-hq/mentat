@@ -238,6 +238,7 @@ class Orchestrator:
         self.cancel.clear()
         self.was_cancelled = False
         self.actions = []
+        self._undo_all = []
         with self.lock:
             self.busy = True
         try:
@@ -296,7 +297,7 @@ class Orchestrator:
         self.messages.append({"role": "assistant", "content": summary})
         return summary
 
-    def _run_worker(self, brief: str, images=None, take_early: bool = False, plan=None, step=None):
+    def _run_worker(self, brief: str, images=None, take_early: bool = False, plan=None, step=None, review=None):
         """One disposable worker run. Returns (summary, the plan it worked to)."""
         worker = self._spawn_worker()
         if hasattr(worker, "stepwise"):
@@ -315,11 +316,14 @@ class Orchestrator:
         if self.cancel.is_set():
             raise agent_mod.Cancelled()
         summary, used_plan = "", None
+        if review is not None and hasattr(worker, "reviewer"):
+            worker.reviewer = review
         try:
             summary = worker.run(brief, images=images)
             self.was_cancelled = bool(getattr(worker, "was_cancelled", False))
             self.actions = self.actions + list(getattr(worker, "actions", []))
             used_plan = getattr(worker, "work_plan", None)
+            self._undo_all.extend(list(getattr(getattr(worker, "ws", None), "undo", []) or []))
         finally:
             with self.lock:
                 self.active_worker = None
@@ -335,7 +339,8 @@ class Orchestrator:
         return (f"Original request:\n{original_request}\n\nThe accepted plan (steps marked [x] are done):\n"
                 f"{plan.text(done=k - 1)}\n\nNotes from earlier steps:\n{done or '(none)'}\n\n"
                 f"Do ONLY step {k} now: {plan.steps[k - 1]}\nThe plan is already accepted, so don't submit a new "
-                f"one. Use outline and read only the lines you need. When step {k} is done, reply with no tool "
+                "one. An earlier worker may already have done this step: check first, and if it is done, just "
+                f"say so. Use outline and read only the lines you need. When step {k} is done, reply with no tool "
                 "call: 'Done:' what you changed and how you checked it, and 'Next:' anything the next step must know.")
 
     def _run_steps(self, original_request: str, plan, first_summary: str) -> str:
@@ -364,5 +369,47 @@ class Orchestrator:
         else:
             head = "NOT finished. " + (f"Steps not done: {'; '.join(left)}. " if left else "") \
                 + (f"Failed edits: {', '.join(failed)}." if failed else "")
+        if not left and not failed and not self.was_cancelled:
+            fix = self._review_all(original_request, plan)
+            if fix:
+                notes.append(fix)
         body = "\n\n".join(f"Step {i}: {n.strip()}" for i, n in enumerate(notes, 1))
         return f"{head.strip()}\n\n{body}"
+
+    def _review_all(self, original_request: str, plan) -> str:
+        """Step-by-step runs: one review of the whole diff across all steps, and one repair worker if needed."""
+        from . import ollama, reviewer
+        if (self.reviewer or "auto").lower() in ("off", "none", "false", "no", ""):
+            return ""
+        model = reviewer.pick(self.worker_model, ollama.local_models(), self.reviewer)
+        diff = reviewer.diff_from_undo(self.root, self._undo_all)
+        if not model or not diff.strip():
+            return ""
+        self.ui.info(f"→ review: {model}")
+        box: dict = {}
+
+        def call() -> None:
+            try:
+                box["text"] = reviewer.ask(agent_mod.local_only(ollama.API), model, original_request, plan.text(), diff)
+            except Exception as e:  # noqa: BLE001 - a failed review never breaks the run
+                box["err"] = e
+
+        th = threading.Thread(target=call, daemon=True)
+        th.start()
+        while th.is_alive():
+            if self.cancel.is_set():
+                raise agent_mod.Cancelled()
+            th.join(0.2)
+        if "err" in box:
+            self.actions.append({"kind": "command", "what": f"review: {model}", "status": "declined",
+                                 "detail": f"skipped: {box['err']}"[:80]})
+            return ""
+        passed, problems = reviewer.parse(box.get("text", ""))
+        self.actions.append({"kind": "command", "what": f"review: {model}", "status": "ok",
+                             "detail": "PASS" if passed else f"{len(problems)} point(s) sent back for a fix"})
+        if passed:
+            return ""
+        brief = (f"Original request:\n{original_request}\n\nThe accepted plan (all steps done):\n{plan.text(len(plan.steps))}"
+                 f"\n\n{reviewer.note(model, problems)}")
+        summary, _ = self._run_worker(brief, plan=plan, step=None, review="off")
+        return f"(review fixes) {summary}"
