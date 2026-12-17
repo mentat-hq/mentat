@@ -20,4 +20,5 @@ Claude, Antigravity and mentat itself (gemma4:12b) all work on this repo. Read H
   - Leave main clean. The queue lives in GitHub issues, labelled by owner (claude, agy, mentat).
 - **main is the release:** the Update button installs from main, so only merge work that passed the checks.
 - **Local-only invariant:** `mentat agent` and the Mentat VS Code extension must never make outbound network calls—only `127.0.0.1` / `localhost` / `::1` (Ollama).
+- **Naming:** stylize `mentat`, `orchestrator`, and `worker` in lowercase across UI, docs, and code.
 - **Privacy & git hygiene:** Never include personal email addresses in external requests; use repo-local git identity; never add firewall rules without asking.
