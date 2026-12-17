@@ -58,7 +58,7 @@ flowchart LR
 
   subgraph PLANNED["Planned"]
     direction TB
-    asyncw["Async worker thread<br/>orchestrator answers while<br/>the worker runs (HANDOFF Next 1)"]
+    asyncw["Async worker thread<br/>orchestrator answers while<br/>the worker runs (#62)"]
     ssh2["SSH phase 2 (#8)<br/>prompt cards, tmux jobs,<br/>Hosts panel"]
     catalog["Model catalog (#9)<br/>models.json per VRAM tier,<br/>Try it with local bench"]
   end
@@ -85,7 +85,7 @@ flowchart LR
 | MCP hub | `src/mentat/mcp.py` | Starts local MCP servers found in other tools' configs, after one approval. |
 | Ollama | odin, RTX 4060 Ti 16 GB | Local models only. No other outbound calls (CI test enforces it for the extension). |
 | Test harness | `tests/`, `scripts/uicheck/`, `.github/workflows/ci.yml` | Unit tests, headless UI recipes against a fake Ollama, CI on every PR. |
-| Planned (dashed) | HANDOFF.md Next tasks, issues #8, #9 | Async worker thread, SSH phase 2, model catalog. |
+| Planned (dashed) | issues #62, #8, #9 | Async worker thread, SSH phase 2, model catalog. |
 
 Data flow for one turn: person types → webview → host → orchestrator (stdin) → worker → Ollama → tool call → approval check
 → tool runs → result back to the model → progress/messages to host (stdout) → webview.

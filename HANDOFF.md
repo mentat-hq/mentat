@@ -62,12 +62,12 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   (/etc/systemd/system/ollama.service.d/mentat-tuning.conf).
 
 ## Next tasks (priority order; each should be a GitHub issue)
-1. Async worker + queue-free orchestrator chat. Today `orchestrator.run()` calls `worker.run()` on the
+1. Async worker + queue-free orchestrator chat (#62). Today `orchestrator.run()` calls `worker.run()` on the
    json_repl thread, so messages typed while a worker runs are queued as Steer instead of reaching the
    orchestrator. Run the worker on a background thread (`OLLAMA_NUM_PARALLEL=2` so both gemma4:12b
    contexts are served), drop the queue in orchestrator mode, let the orchestrator answer at once or
    call `steer_worker` live.
-2. Harness improvements from the homelab postmortem of gemma4:12b: observe before editing (capture the
+2. Harness checks from the homelab postmortem of gemma4:12b (#63): observe before editing (capture the
    failing status/body or logs before a fix); validate after edits (json.loads, ast.parse, YAML, `caddy
    validate`) and feed errors back; before finishing, flag whitespace-only `git diff`s; note that editing
    a file on one node doesn't update a service on another without deploying; show a compact post-edit
