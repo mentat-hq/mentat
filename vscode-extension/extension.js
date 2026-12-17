@@ -2599,6 +2599,8 @@ class MentatViewProvider {
             + '<div class="stat-bar-track"><div class="stat-bar-fill" style="width:' + w + '%"></div></div></div>';
         }).join("");
       }
+      const savedUsd = (((h.total_eval_tokens || 0) * 15) / 1e6 + ((h.turns || 0) * 4000 * 3) / 1e6);
+      const savedStr = "$" + savedUsd.toFixed(2) + " est. vs cloud API";
       const html = [
         '<div class="stats-sec">Session</div>',
         row("mentat", "v" + (s.ext_version || "0.1")),
@@ -2614,16 +2616,16 @@ class MentatViewProvider {
         '<div class="stats-sec">All-Time (local)</div>',
         row("Totals", (h.turns || 0) + " turns · " + (h.tool_calls || 0) + " tools"),
         row("Output", (h.total_eval_tokens || 0) + " tok"),
+        row("API saved", savedStr),
         row("Peak", h.peak_tok_s ? h.peak_tok_s + " tok/s" : "—"),
         modelsHtml,
       ].join("");
-      clearWelcome();
-      const card = document.createElement("div");
-      card.className = "card";
-      card.innerHTML = '<div class="card-head"><strong>Stats for Nerds</strong></div><div class="stats-grid">' + html + '</div>';
-      log.appendChild(card);
-      // Always bring the card into view, even when the chat is scrolled up
-      card.scrollIntoView({ behavior: "smooth", block: "end" });
+      usagePop.innerHTML = '<div class="up-head"><strong>Stats for Nerds</strong><span class="up-acts">'
+        + '<button id="closeStatsPop" title="Close">✕</button></span></div>'
+        + '<div class="stats-grid" style="max-height:58vh;overflow-y:auto;">' + html + '</div>';
+      usagePop.classList.add("open");
+      const cb = document.getElementById("closeStatsPop");
+      if (cb) cb.onclick = () => usagePop.classList.remove("open");
     } else if (ev.type === "progress") {
       if (ev.phase === "reading" && curPhase !== "reading") thinkTail = "";
       lastProgress = ev; lastProgressAt = Date.now();
