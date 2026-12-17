@@ -1,0 +1,58 @@
+"""Unit tests for the SSH module (hosts registry, ControlMaster, self-guard, remote tools)."""
+
+from __future__ import annotations
+
+import subprocess
+from unittest.mock import patch
+
+import pytest
+
+from mentat.ssh import SSHManager, parse_ssh_config
+
+
+def test_parse_ssh_config_skips_wildcards(tmp_path):
+    cfg = tmp_path / "config"
+    cfg.write_text(
+        "# homelab hosts\n"
+        "Host *\n"
+        "  ServerAliveInterval 60\n\n"
+        "Host loki\n"
+        "  HostName 192.168.50.243\n"
+        "  User reshdesu\n"
+        "  Port 2222\n"
+        "  IdentityFile ~/.ssh/id_ed25519\n"
+    )
+    hosts = parse_ssh_config(cfg)
+    assert len(hosts) == 1
+    assert hosts[0].alias == "loki"
+    assert hosts[0].hostname == "192.168.50.243"
+    assert hosts[0].user == "reshdesu"
+    assert hosts[0].port == 2222
+
+
+def test_refuses_self_ssh(tmp_path):
+    cfg = tmp_path / "config"
+    cfg.write_text("Host odin\n  HostName 192.168.50.10\n")
+    mgr = SSHManager(config_path=cfg, local_hosts={"odin", "192.168.50.10"}, control_dir=tmp_path / "sock")
+    with pytest.raises(ValueError, match="Refusing to SSH into this machine"):
+        mgr.build_ssh_cmd("odin", "uptime")
+    with pytest.raises(ValueError, match="Refusing to SSH into this machine"):
+        mgr.build_ssh_cmd("localhost", "uptime")
+
+
+def test_controlmaster_and_remote_tools(tmp_path):
+    mgr = SSHManager(config_path=tmp_path / "none", local_hosts={"odin"}, control_dir=tmp_path / "sock")
+    cmd = mgr.build_ssh_cmd("loki", "uptime")
+    assert "ControlMaster=auto" in cmd
+    assert "BatchMode=yes" in cmd
+    assert cmd[-2:] == ["loki", "uptime"]
+
+    fake_ok = subprocess.CompletedProcess(cmd, 0, stdout="line1\nline2\n", stderr="")
+    with patch("mentat.ssh.subprocess.run", return_value=fake_ok) as m_run:
+        out = mgr.remote_read("loki", "/etc/hosts", 1, 10)
+        assert "line1" in out
+        assert "sed -n '1,10p' /etc/hosts" in m_run.call_args[0][0][-1]
+
+        w_out = mgr.remote_write("loki", "/tmp/a.txt", "hello world\n")
+        assert "line1" in w_out
+        assert "base64 -d > /tmp/a.txt" in m_run.call_args[0][0][-1]
