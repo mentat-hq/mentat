@@ -51,7 +51,7 @@ You have two tools:
 
 Rules:
 - For simple factual questions, greetings, or status questions you can answer directly from the worker's live status, reply concisely with NO tool call.
-- For any coding, file editing, testing, or shell task, call dispatch_worker immediately. Pass short notes (target files, constraints); the user's exact original request is automatically included verbatim.
+- For any coding, file editing, testing, or shell task, call dispatch_worker immediately. Pass short notes (target files, constraints) and a 3-6 word title, verb first (e.g. "Fix the dots rail colour"); the user's exact original request is automatically included verbatim. Your reply text with it is a one-line acknowledgement (e.g. "Looking into the rail colour now."), never a plan or an answer.
 - If a worker is already running and the user asks to change its direction, call steer_worker immediately.
 - If the user says it is stuck, asks to redo the last step, or to start over, use retry_step or restart_worker. If they ask to stop it, use stop_worker.
 {repo_map}"""
@@ -60,6 +60,28 @@ Rules:
 STUCK_WORDS = re.compile(r"\b(?:stuck|hung|hang(?:ing)?|frozen|freez\w*|restart|start (?:it )?over|retry|try again|"
                          r"redo|kill|cancel it|unstick)\b", re.I)
 BUSY_GRACE_SECONDS = 60
+
+
+def job_title_for(title, user_text: str) -> str:
+    """The worker line's title: the front model's short title, or the request's first line, cut at a word."""
+    t = " ".join(str(title or "").split()).strip(" .\"'")
+    if not t:
+        first = next((ln.strip() for ln in str(user_text or "").splitlines() if ln.strip()), "Work on the request")
+        t = first
+    if len(t) > 60:
+        t = t[:60].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    return t[:1].upper() + t[1:]
+
+
+def ack_line(content: str) -> str:
+    """The conductor's one-line acknowledgement when it starts a worker. Long text is cut to its first sentence."""
+    text = " ".join(str(content or "").split())
+    if not text:
+        return "On it."
+    m = re.match(r"(.{8,200}?[.!?])(\s|$)", text)
+    return (m.group(1) if m else text[:200]).strip()
+
+
 STALL_SECONDS = 180  # no sign of progress this long = the worker is stuck; the conductor steps in
 MAX_RESTARTS = 2     # fresh workers the conductor may start for one request before it gives up
 RETRY_WORDS = re.compile(r"^\s*(?:please\s+)?(?:retry|try again|redo|do (?:the |that )?(?:last )?step again|"
@@ -112,6 +134,7 @@ ORCHESTRATOR_TOOLS = [
                 "type": "object",
                 "properties": {
                     "notes": {"type": "string", "description": "Optional brief notes: target files, constraints, or plan"},
+                    "title": {"type": "string", "description": "Task title for the person, 3-6 words, verb first"},
                 },
                 "required": ["notes"],
             },
@@ -198,6 +221,7 @@ class Orchestrator:
         self.last_worker_log: Path | None = None
         self.active_worker: agent_mod.Agent | None = None
         self.worker_runs: int = 0
+        self.jobs: int = 0  # dispatched requests; each is one worker line in the panel, however many runs it takes
         self.was_cancelled: bool = False
         self.actions: list[dict] = []
         # Stop: json_repl swaps in the main agent's event so the stdin reader's Stop reaches every phase:
@@ -482,6 +506,7 @@ class Orchestrator:
         # Default tool path: dispatch_worker (fresh disposable context)
         notes = str(args.get("notes") or "").strip()
         brief = self.build_worker_brief(user_text, notes, self.recent_history())
+        self._start_job(args, user_text, content)
         summary, plan = self._run_worker(brief, images=images, take_early=True, title=user_text)
         if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
             summary = self._run_steps(user_text, plan, summary)
@@ -583,6 +608,7 @@ class Orchestrator:
 
         notes = str(args.get("notes") or "").strip()
         brief = self.build_worker_brief(user_text, notes, self.recent_history())
+        self._start_job(args, user_text, content)
 
         def _bg() -> None:
             self.cancel.clear()
@@ -651,6 +677,18 @@ class Orchestrator:
         t = threading.Thread(target=_bg, daemon=True)
         t.start()
         return None, True
+
+    def _start_job(self, args: dict, user_text: str, content: str) -> None:
+        """A request goes to a worker: the panel shows the conductor's one-line ack, then one fixed line for the
+        worker (title + status mark); its transcript opens beside the chat."""
+        self.jobs += 1
+        title = job_title_for(args.get("title"), user_text)
+        ack = ack_line(content)
+        with self.lock:
+            self.messages.append({"role": "assistant", "content": f"{ack} (started a worker: {title})"})
+        emit = getattr(self.ui, "emit", None)
+        if callable(emit):
+            emit({"type": "job_start", "job": self.jobs, "title": title, "ack": ack})
 
     def _memory_note(self, summary: str) -> str:
         """What the conductor remembers of a run. A stopped run also lists what it already did, so the next

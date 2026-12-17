@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="{{csp}}">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="{{cssUri}}">
+<link rel="stylesheet" href="{{workerCssUri}}">
+</head>
+<body class="worker-page">
+  <header class="wk-head">
+    <svg class="wk-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>
+    <span class="wk-who">fedaykin</span>
+    <span class="wk-title" id="wkTitle">Worker</span>
+    <span class="wk-status" id="wkStatus"></span>
+    <span class="wk-time" id="wkTime"></span>
+  </header>
+  <main class="wk-scroll" id="wkScroll">
+    <section class="wk-check" id="wkCheck" aria-label="Steps"></section>
+    <div class="wk-log" id="wkLog"></div>
+  </main>
+  <footer class="wk-compose">
+    <div class="composer-card wk-card">
+      <textarea id="wkInput" rows="1" placeholder="Reply to the worker..."></textarea>
+      <div class="composer-bar">
+        <span class="wk-hint" id="wkHint">Goes to this worker at its next step</span>
+        <button id="wkSend" class="icon-btn" title="Send (Enter)" aria-label="Send">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h9.5M8.5 4l4 4-4 4"/></svg>
+        </button>
+      </div>
+    </div>
+  </footer>
+<script nonce="{{nonce}}" src="{{mdJsUri}}"></script>
+<script nonce="{{nonce}}" src="{{workerJsUri}}"></script>
+</body>
+</html>

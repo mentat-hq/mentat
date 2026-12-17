@@ -55,7 +55,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
 ## Where things stand (Dec 17, 23:40 UTC)
-- main = 0.1.204 (+ #150 on auto-merge). Today: #116 hang fix, #119 conductor self-recovery, #120 graceful
+- main = 0.1.206 with #145 (worker line + split view) and #150. Today: #116 hang fix, #119 conductor self-recovery, #120 graceful
   recovery, #117/#124 benchmark, #125 worker step list, #126/#127/#133 by mentat itself, then fixes from
   reviewing that session: #141/#144/#147 rail (line style back; dots fade into dashes, sand/spice,
   centred, a click selects that turn), #142 vsix test covers every file, #143 harness refuses
@@ -64,6 +64,13 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   3000 chars mentat reads, #150 a message typed mid-run no longer ends the run (#121).
 - Benchmark baseline: mentat 11/15 vs Claude 15/15 (docs/self-hosting-benchmark.md). 3 fails were #121
   (fixed by #150, re-run pending). Still open: #122 (checks-bash flails), #123 (review ~190 s).
+- Worker line + split view (branch claude/worker-chips-split, 0.1.206; replaces the #125 run cards in the
+  chat): the conductor posts a one-line ack (`job_start` event: job, title, ack), then ONE fixed 22px line
+  per worker job (title + mark: dots working, "needs you", ✓, ■). Hover/click the mark = step checklist
+  overlay; click the title = transcript in an editor-area webview beside the chat (media/worker.*), where
+  a reply goes to the running worker as a steer. Steps come from the worker's `checklist(steps, done)` tool,
+  else an accepted plan, else four phases ticked from real activity. panel.js keeps each job's events;
+  markdown.js is shared. Checks: recipes worker-chips, worker-split (`"split": true`), tests/test_worker_chips.py.
 - Session logs: `~/.local/share/mentat/sessions/<id>.json` (chat) and `<id>.workers/<time>.json` (one per
   worker run: brief, summary, cancelled, actions, timeline, messages). Read these, not the code, to
   analyse a session.
@@ -106,7 +113,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Built: single-model orchestrator + disposable worker (on by default, setting `mentat.orchestrator`),
   SSH phase 1 (`remote_read`/`remote_write`/`remote_exec` when ~/.ssh/config has hosts, remembered users
   in ~/.config/mentat/ssh_users.json), rules + attribution, remembered approvals, steer/stop/queue,
-  pasted images (persisted), worker run cards (one card per worker run, one fixed row per tool call; replaced the `#workerPop` popup), Stats popover, uicheck phases 1-3.
+  pasted images (persisted), worker lines with a step popover and a split-view transcript (see "Where things stand"), Stats popover, uicheck phases 1-3.
 - Run control (0.1.171): Stop reaches the worker; failed edit gets one nudge; ReadBudget caps paging at
   900 lines; first edit on main/master moves to a `mentat/<task>` branch (MENTAT_ALLOW_MAIN=1 opts out).
 - Tests: `uv run --group dev pytest -q` = 279 tests (Dec 17). uicheck runs in CI when Chromium is present.
