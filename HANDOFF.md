@@ -50,33 +50,35 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
 ## Current state
+- Dec 17: merged #74 plan-first, #77 check+repair, #78 cross-family reviewer, #79 harness fixes, #81
+  Settings tab (0.1.178). Draft PR 80 (split chat panel into media/panel.*): CI green but conflicts
+  with main, rebase it. Draft PR 82 (`claude/slim-menu`, WIP 0.1.179): menu trim to ~7 items into
+  mentat's own panel, real rail previews, live apply, dropdown jitter, full model list; untested UI.
+  Incognito/history UI: not started in code. Research (https://claude.ai/artifact/Y5Kz6sBD5fewLtJXTsxY32)
+  filed as issues #83-#87, label agy.
 - Version and recent changes: `git log --oneline -10` and `vscode-extension/package.json`. Don't
   hardcode SHAs here; they go stale with the next merge.
 - Built: single-model orchestrator + disposable worker (on by default, setting `mentat.orchestrator`),
   SSH phase 1 (`remote_read`/`remote_write`/`remote_exec` when ~/.ssh/config has hosts, remembered users
   in ~/.config/mentat/ssh_users.json), rules + attribution, remembered approvals, steer/stop/queue,
   pasted images (persisted), `#workerPop` live worker popup, Stats popover, uicheck phases 1-3.
-- Run control (0.1.171): Stop reaches the orchestrator's worker (shared cancel event, cancellable front
-  call); mid-run compaction is silent; a failed edit gets one nudge and the foot says "Not finished";
-  ReadBudget stops paging a big file after 900 lines (search + small ranges instead); workers get the
-  last 4 chat turns; the first edit on main/master moves work to a new `mentat/<task>` branch
-  (MENTAT_ALLOW_MAIN=1 opts out). Keep these when building #62.
+- Run control (0.1.171): Stop reaches the worker; failed edit gets one nudge; ReadBudget caps paging at
+  900 lines; first edit on main/master moves to a `mentat/<task>` branch (MENTAT_ALLOW_MAIN=1 opts out).
 - Tests: `uv run --group dev pytest -q` = 219 passed, 1 skipped (Dec 17). uicheck runs in CI when
   Chromium is present.
 - Ollama on odin has `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0`
   (/etc/systemd/system/ollama.service.d/mentat-tuning.conf).
 
 ## Next tasks (priority order; each should be a GitHub issue)
+0. Finish PR 82, rebase PR 80, then #83-#87 (cache-friendly prompt, fixed num_ctx, chunked masking,
+   typed tool errors, fresh-worker retry).
 1. Async worker + queue-free orchestrator chat (#62). Today `orchestrator.run()` calls `worker.run()` on the
    json_repl thread, so messages typed while a worker runs are queued as Steer instead of reaching the
    orchestrator. Run the worker on a background thread (`OLLAMA_NUM_PARALLEL=2` so both gemma4:12b
    contexts are served), drop the queue in orchestrator mode, let the orchestrator answer at once or
    call `steer_worker` live.
-2. Harness checks from the homelab postmortem of gemma4:12b (#63): observe before editing (capture the
-   failing status/body or logs before a fix); validate after edits (json.loads, ast.parse, YAML, `caddy
-   validate`) and feed errors back; before finishing, flag whitespace-only `git diff`s; note that editing
-   a file on one node doesn't update a service on another without deploying; show a compact post-edit
-   diff.
+2. Harness checks from the homelab gemma4:12b postmortem (#63): observe before editing, validate after
+   edits, flag whitespace-only diffs, remember cross-node deploys.
 3. UI self-test leftovers (#5): assert-first habit and narrow set-of-marks vision checks for gemma4.
 4. Remove the dead Cline code (#10): `vscode.py` still has a Cline config section and `CLINE` id,
    `cli.py` `mentat use` calls `vscode.cline_model()`, `ollama.py` docstring. pyproject is clean.
