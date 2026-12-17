@@ -31,9 +31,9 @@
   },
   "steps": [
     {"send": "first run"},
-    {"wait": "s.cards.some((c) => c.buttons.some((b) => b.startsWith('This chat')))", "timeout": 10000},
+    {"wait": "s.cards.some((c) => c.buttons.some((b) => b.startsWith('Session')))", "timeout": 10000},
     {"shot": "card"},
-    {"clickCard": "This chat"},
+    {"clickCard": "Session"},
     {"wait": "!s.busy && s.messages.some((m) => m.text.includes('First command succeeded'))", "timeout": 15000},
     {"send": "second run"},
     {"wait": "!s.busy && s.messages.some((m) => m.text.includes('Second command ran automatically'))", "timeout": 15000},
