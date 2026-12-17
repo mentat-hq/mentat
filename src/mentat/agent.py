@@ -1675,6 +1675,7 @@ class Agent:
         self.messages.append(user_msg)
         loops = LoopGuard()
         nudges = 0
+        last_read_key = None
         self.actions = []
         for _ in range(MAX_TURNS):
             if self.cancel.is_set():
@@ -1720,7 +1721,15 @@ class Agent:
                 if fn:
                     detail = (safe_args.get("command") if name == "run_command" else safe_args.get("path")) or shown
                     fn(name, ssh_batch_mode(str(detail)) if name == "run_command" else str(detail))
-                result = self.call(name, safe_args)
+                rkey = (safe_args.get("path"), safe_args.get("start"), safe_args.get("end")) if name == "read_file" else None
+                if rkey is not None and rkey == last_read_key:
+                    result = f"Already read {safe_args.get('path')} above with no changes since — do not re-read it; make your edit or reply now."
+                else:
+                    result = self.call(name, safe_args)
+                    if rkey is not None:
+                        last_read_key = rkey
+                    elif name in ("replace_in_file", "write_file", "append_file", "run_command"):
+                        last_read_key = None
                 src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name == "read_file" else None
                 result = self.access.mask(result, src)
                 if len(result) > MAX_TOOL_OUTPUT:
