@@ -42,7 +42,8 @@ Use the tools to look at the code, change it and run commands (tests, linters, b
 Work in small steps: read the relevant files before changing them, change only what the task needs,
 then run the tests or the program to check your work. Prefer replace_in_file for edits; use
 write_file only for new files or complete rewrites. Paths are relative to the project folder.
-When the task is done, reply with a short summary and no tool call. Do not paste full file contents
+When the task is done, reply with a short summary and no tool call. Only claim actions that appear in
+your tool results in this chat: if a command failed, was declined or timed out, say so plainly. Do not paste full file contents
 or long scripts into chat — write or edit them with tools and name the file paths in your summary.
 If you need a decision from the person, use ask_user.
 Keep every tool call small: this computer writes about 50 tokens a second, so a 300-line write_file
@@ -360,18 +361,129 @@ def _has_shell_chain(command: str) -> bool:
     return any(tok in s for tok in ("&&", "||", ";", "|", "`", "$(", ">", "<"))
 
 
-def _auto_allowed(ui, command: str) -> bool:
+def _auto_allowed(ui, command: str, prefixes: list[str] | None = None) -> bool:
     """Allowlisted prefix, no chaining, no destructive flags, and no paths outside the project,
     to credentials or to .env files. Anything else goes to the person."""
     command = command.strip()
     if _has_shell_chain(command):
         return False
-    if not any(command == a.strip() or command.startswith(a.strip() + " ") for a in ui.allow):
+    allow = ui.allow if prefixes is None else prefixes
+    if not any(command == a.strip() or command.startswith(a.strip() + " ") for a in allow):
         return False
     if not access_mod.auto_run_ok(command):
         return False
     acc = getattr(ui, "access", None)
     return acc is None or acc.command_paths_ok(command)
+
+
+# Commands that ask every time, even with a remembered approval. (pattern, why)
+_ALWAYS_ASK = [
+    (re.compile(r"\brm\s+(?:-\S+\s+)*-\w*[rRf]"), "deletes files"),
+    (re.compile(r"\bfind\b.*\s-(?:delete|exec|execdir|ok|okdir|fprint\w*)\b"), "find that deletes or runs commands"),
+    (re.compile(r"\bgit\s+push\b.*(?:\s--force(?:-with-lease)?\b|\s-\w*f\b|\s\+\S)"), "force-pushes"),
+    (re.compile(r"\bgit\s+branch\b.*\s-(?:D|d|-delete)\b"), "deletes a branch"),
+    (re.compile(r"\bgit\s+(?:reset\s+--hard|clean\s+-\w*[fdx]|checkout\s+--\s|restore\s)"), "discards changes"),
+    (re.compile(r"\b(?:mkfs\S*|wipefs|shred)\b|\bdd\s+\S*of="), "can wipe disks"),
+    (re.compile(r"(?:^|[\s;&|(])sudo\b"), "runs as root"),
+    (re.compile(r"\b(?:chmod|chown)\s+-\w*R"), "changes permissions recursively"),
+]
+_MULTIWORD = {"git", "npm", "pnpm", "yarn", "cargo", "go", "docker", "kubectl", "make", "pip", "uv", "poetry",
+              "systemctl", "brew", "apt", "dotnet", "mvn", "gradle", "terraform", "helm", "ollama", "gh"}
+
+
+def ssh_batch_mode(command: str) -> str:
+    """ssh can't answer password prompts here; BatchMode makes it fail fast and clearly instead."""
+    stripped = command.lstrip()
+    if re.match(r"ssh\s", stripped) and "batchmode" not in command.lower():
+        return command[: len(command) - len(stripped)] + "ssh -o BatchMode=yes " + stripped[4:].lstrip()
+    return command
+
+
+def action_entry(name: str, args: dict, result: str) -> dict | None:
+    """One line of the per-reply action log, built from the real tool results."""
+    first = (result or "").split("\n", 1)[0]
+    if name == "run_command":
+        cmd = str(args.get("command", "")).split("\n", 1)[0][:100]
+        ok = first.startswith("exit code 0")
+        status = "ok" if ok else ("declined" if first.startswith("NOT RUN") else
+                                  "timed out" if first.startswith("TIMED OUT") else
+                                  "stopped" if first.startswith("STOPPED") else "failed")
+        return {"kind": "command", "what": cmd, "status": status, "detail": first[:80]}
+    if name in ("write_file", "append_file", "replace_in_file"):
+        ok = first.startswith(("created", "updated"))
+        status = "ok" if ok else ("declined" if "rejected" in first else "failed")
+        return {"kind": "edit", "what": str(args.get("path", "")), "status": status, "detail": first[:80]}
+    if name.startswith("mcp__"):
+        status = "declined" if first.startswith("NOT RUN") else ("failed" if first.startswith("error") else "ok")
+        return {"kind": "mcp", "what": name, "status": status, "detail": first[:80]}
+    return None
+
+
+def always_ask_reason(command: str, access=None) -> str:
+    """Why a command must be approved every time ("" when it can be remembered)."""
+    for rx, why in _ALWAYS_ASK:
+        if rx.search(command):
+            return why
+    if access is not None and access.command_touches_secrets(command):
+        return "reads credentials or secrets"
+    return ""
+
+
+def command_prefix(command: str) -> str:
+    """The rule an "Always allow" saves for a simple command: npm test, git status, pytest, ssh."""
+    try:
+        w = shlex.split(command)
+    except ValueError:
+        return ""
+    if not w or "=" in w[0]:
+        return ""
+    if len(w) > 2 and w[0] in ("uv", "npx", "pnpm", "poetry") and w[1] in ("run", "exec") and not w[2].startswith("-"):
+        return " ".join(w[:3])
+    if len(w) > 1 and w[0] in _MULTIWORD and not w[1].startswith("-"):
+        return " ".join(w[:2])
+    return w[0]
+
+
+def remember_options(ui, command: str) -> dict:
+    """What the approval card may offer for this command, so it never offers a rule it won't honor."""
+    cmd = command.strip()
+    acc = getattr(ui, "access", None)
+    why = always_ask_reason(cmd, acc)
+    if why:
+        return {"why": f"Asks every time: {why}"}
+    prefix = command_prefix(cmd)
+    if prefix and _auto_allowed(ui, cmd, [prefix]):
+        return {"chat": True, "project": {"kind": "prefix", "rule": prefix}}
+    return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
+
+
+def remembered(ui, command: str) -> bool:
+    """Approved before in this chat or project (exact text, or a prefix rule that still passes the checks)."""
+    cmd = command.strip()
+    acc = getattr(ui, "access", None)
+    if always_ask_reason(cmd, acc):
+        return False
+    rules = list(getattr(ui, "chat_rules", [])) + (acc.command_rules() if acc is not None else [])
+    for r in rules:
+        if r["kind"] == "exact" and r["rule"].strip() == cmd:
+            return True
+        if r["kind"] == "prefix" and _auto_allowed(ui, cmd, [r["rule"]]):
+            return True
+    return False
+
+
+def remember(ui, choice: str, rule: dict | None) -> str:
+    """Store an approval the person chose on the card; returns a short confirmation."""
+    if not rule or choice not in ("chat", "project"):
+        return ""
+    rule = {"kind": rule["kind"], "rule": rule["rule"]}
+    if choice == "chat":
+        if rule not in ui.chat_rules:
+            ui.chat_rules.append(rule)
+        return f"Allowed for this chat: {rule['rule']}"
+    if ui.access is not None:
+        ui.access.add_command_rule(rule["kind"], rule["rule"])
+    return f"Always allowed in this project: {rule['rule']}" + (" ..." if rule["kind"] == "prefix" else "")
 
 
 ACCESS_QUESTIONS = {
@@ -385,6 +497,7 @@ class TerminalUI:
     """Approvals and output in a terminal. A VS Code panel can provide the same methods."""
 
     def __init__(self, allow: list[str] | None = None, auto_edit: bool = False, color: bool | None = None):
+        self.chat_rules: list[dict] = []  # approvals remembered until the chat is cleared
         self.allow = allow or []
         self.auto_edit = auto_edit
         self.color = sys.stdout.isatty() if color is None else color
@@ -422,15 +535,14 @@ class TerminalUI:
 
     def approve_command(self, command: str) -> bool:
         print(self._c("33", f"$ {command}"))
-        if _auto_allowed(self, command):
+        if _auto_allowed(self, command) or remembered(self, command):
             return True
         if not self._yes("Allow this command?"):
             return False
-        if self._yes("Always allow this command?"):
-            self.allow.append(command)
-            if self.access:
-                self.access._add("allowed_commands", command)
-
+        opts = remember_options(self, command)
+        rule = opts.get("project")
+        if rule and self._yes(f"Always allow {rule['rule']}{' ...' if rule['kind'] == 'prefix' else ''} in this project?"):
+            self.info(remember(self, "project", rule))
         return True
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
@@ -630,8 +742,9 @@ class Workspace:
         return self._write(p, old + sep + content) + note
 
     def run_command(self, command: str, timeout: int | None = None) -> str:
+        command = ssh_batch_mode(command)
         if not self.ui.approve_command(command):
-            return "The person declined to run this command."
+            return "NOT RUN: the person declined this command. Nothing happened."
         limit = int(timeout or 120)
         chunks: list[str] = []
         try:
@@ -652,11 +765,15 @@ class Workspace:
             rc = proc.wait(timeout=limit)
         except subprocess.TimeoutExpired:
             proc.kill()
-            return f"error: stopped after {limit} seconds"
+            return f"TIMED OUT after {limit} seconds: the command was killed and may not have finished."
         out = "".join(chunks).strip()
         if len(out) > MAX_TOOL_OUTPUT:  # keep the end: that's where test failures and errors are
             out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
-        return f"exit code {rc}\n{out}"
+        if self.cancel is not None and self.cancel.is_set():
+            return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
+        if rc != 0:
+            return f"FAILED (exit code {rc})\n{out}"
+        return f"exit code 0\n{out}"
 
     def _kill_on_cancel(self, proc: subprocess.Popen) -> None:
         assert self.cancel is not None
@@ -824,6 +941,7 @@ class Agent:
         self.ws.cancel = self.cancel
         self.busy = False
         self.was_cancelled = False
+        self.actions: list[dict] = []    # what the last run actually did (from tool results)
         self.steer: list[dict] = []      # messages typed while a run is going, delivered at the next step
         self.steer_lock = threading.Lock()
         self.steer_spill = None          # callable(item): where steer messages go when no run is going
@@ -922,6 +1040,8 @@ class Agent:
             self.archive_session()
         self.messages = [{"role": "system", "content": ""}]
         self.checkpoints = []
+        if clear_saved and hasattr(self.ui, "chat_rules"):
+            self.ui.chat_rules.clear()
         self._system()
         if clear_saved and self.session_file and self.session_file.exists():
             self.session_file.unlink(missing_ok=True)
@@ -1143,7 +1263,7 @@ class Agent:
             return f"opened preview at {url}"
         if self.mcp and self.mcp.has_tool(name):
             if not self.ui.approve_command(f"mcp:{name} {json.dumps(args)[:120]}"):
-                return "The person declined to run this MCP tool."
+                return "NOT RUN: the person declined this MCP tool. Nothing happened."
             try:
                 return self.mcp.call(name, args)
             except Exception as e:
@@ -1161,7 +1281,9 @@ class Agent:
             return "nothing to compact"
         self.messages.append({
             "role": "user",
-            "content": "Summarize our work so far in 5-8 concise bullet points (files changed, decisions, remaining steps). Do not call any tools.",
+            "content": ("Summarize our work so far in 5-10 concise bullet points: files changed, decisions, remaining "
+                        "steps. Keep every exact fact needed to continue: hostnames and IPs, usernames, paths, "
+                        "commands that worked, and what failed and why (never secret values). Do not call any tools."),
         })
         saved_plan = self.plan
         self.plan = True
@@ -1316,6 +1438,7 @@ class Agent:
         self.messages.append(user_msg)
         loops = LoopGuard()
         nudges = 0
+        self.actions = []
         for _ in range(MAX_TURNS):
             if self.cancel.is_set():
                 raise Cancelled()
@@ -1363,6 +1486,9 @@ class Agent:
                     result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
                 self.messages.append({"role": "tool", "tool_name": name, "content": result})
                 loops.record(name, safe_args, result, len(self.ws.undo))
+                entry = action_entry(name, safe_args, result)
+                if entry:
+                    self.actions.append(entry)
                 if self.cancel.is_set():
                     raise Cancelled()
             stuck = loops.check()
@@ -1605,17 +1731,19 @@ class JsonUI(TerminalUI):
         return bool(self._wait(req_id, "approval").get("approved"))
 
     def approve_command(self, command: str) -> bool:
-        if _auto_allowed(self, command):
+        if _auto_allowed(self, command) or remembered(self, command):
             self.emit({"type": "info", "text": f"$ {command}"})
             return True
         req_id = self._next_id()
-        self.emit({"type": "approve_command", "id": req_id, "command": command})
+        opts = remember_options(self, command)
+        self.emit({"type": "approve_command", "id": req_id, "command": command, "remember": opts})
         msg = self._wait(req_id, "approval")
-        if msg.get("alwaysAllow"):
-            self.allow.append(msg.get("alwaysAllow"))
-            if self.access:
-                self.access._add("allowed_commands", msg.get("alwaysAllow"))
-        return bool(msg.get("approved"))
+        approved = bool(msg.get("approved"))
+        if approved and msg.get("remember") in ("chat", "project"):
+            note = remember(self, str(msg["remember"]), opts.get("project"))
+            if note:
+                self.emit({"type": "info", "text": note})
+        return approved
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         req_id = self._next_id()
@@ -1694,6 +1822,22 @@ def json_repl(agent: Agent, inp=None) -> int:
         elif kind == "clear":
             agent.reset()
             ui.emit({"type": "cleared"})
+        elif kind == "list_rules":
+            rules = [{"scope": "chat", **r} for r in getattr(ui, "chat_rules", [])]
+            rules += [{"scope": "project", **r} for r in agent.access.command_rules()]
+            rules += [{"scope": "global", "kind": "prefix", "rule": r} for r in agent.access.allowed_commands]
+            ui.emit({"type": "rules", "rules": rules, "project": str(agent.ws.root)})
+        elif kind == "revoke_rule":
+            scope, rk, rule = str(msg.get("scope")), str(msg.get("kind")), str(msg.get("rule") or "")
+            if scope == "chat":
+                ui.chat_rules[:] = [r for r in ui.chat_rules if not (r["kind"] == rk and r["rule"] == rule)]
+            elif scope == "project":
+                agent.access.remove_command_rule(rk, rule)
+            elif scope == "global":
+                agent.access.remove_global_command(rule)
+                if rule in ui.allow:
+                    ui.allow.remove(rule)
+            ui.emit({"type": "info", "text": f"Removed approval: {rule}"})
         elif kind == "clear_history":
             agent.clear_history()
             ui.emit({"type": "info", "text": "History cleared."})
@@ -1727,9 +1871,9 @@ def json_repl(agent: Agent, inp=None) -> int:
             try:
                 out = agent.run(text or "Inspect this image.", images=images)
                 if agent.was_cancelled:
-                    ui.emit({"type": "cancelled", "text": out})
+                    ui.emit({"type": "cancelled", "text": out, "actions": agent.actions})
                 else:
-                    ui.emit({"type": "done", "text": out})
+                    ui.emit({"type": "done", "text": out, "actions": agent.actions})
             except (OSError, RuntimeError) as e:
                 ui.emit({"type": "error", "text": f"error talking to Ollama: {e}"})
     return 0

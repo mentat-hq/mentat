@@ -520,6 +520,9 @@ def cmd_agent(args: argparse.Namespace) -> int:
     sysops = profile == "sysops"
     plan = bool(args.plan or sysops)
     allow = agent.split_allow(args.allow, sysops=sysops)
+    for extra in agent.split_allow(getattr(args, "allow_add", None) or "", sysops=sysops):
+        if extra not in allow:
+            allow.append(extra)
     sfile = agent.session_path(root)
     if args.json:
         ui = agent.JsonUI(allow=allow, auto_edit=args.auto_edit)
@@ -635,6 +638,8 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--sysops", action="store_true", help="shorthand for --profile sysops (PLAN mode + read-only Linux allowlist)")
     ag.add_argument("--incognito", action="store_true", help="do not save session or history")
     ag.add_argument("--allow", help="comma-separated command prefixes allowed without asking (empty to ask for all)")
+    ag.add_argument("--allow-add", metavar="PREFIXES",
+                    help="comma-separated command prefixes added to the default allowlist (the panel's mentat.allowCommands)")
     ag.add_argument("--read-dir", action="append", default=[], metavar="PATH",
                     help="extra folder mentat may read without asking (repeatable), e.g. a sibling ETL repo")
     ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")

@@ -120,6 +120,28 @@ class MentatViewProvider {
     this._send({ type: "list_sessions" });
   }
 
+  showRules() {
+    this._awaitingRules = true;
+    this._send({ type: "list_rules" });
+  }
+
+  async _pickRules(rules) {
+    if (!rules.length) {
+      vscode.window.showInformationMessage("No remembered command approvals. Use 'Always' or 'This chat' on a command card.");
+      return;
+    }
+    const where = { chat: "this chat", project: "this project", global: "all projects (older)" };
+    const items = rules.map((r) => ({
+      label: (r.kind === "prefix" ? "$(symbol-key) " + r.rule + " ..." : "$(terminal) " + r.rule.split("\n")[0].slice(0, 90)),
+      description: (r.kind === "prefix" ? "any command starting with this" : "this exact command") + " · " + (where[r.scope] || r.scope),
+      rule: r,
+    }));
+    const picks = await vscode.window.showQuickPick(items, {
+      canPickMany: true, title: "Approved commands", placeHolder: "Select approvals to remove, then press Enter",
+    });
+    for (const p of picks || []) this._send({ type: "revoke_rule", scope: p.rule.scope, kind: p.rule.kind, rule: p.rule.rule });
+  }
+
   _workspaceRoot() {
     const folders = vscode.workspace.workspaceFolders;
     return folders && folders.length > 0 ? folders[0].uri.fsPath : os.homedir();
@@ -138,7 +160,8 @@ class MentatViewProvider {
     if (model) args.push("--model", model);
     if (autoEdit) args.push("--auto-edit");
     if (Array.isArray(extraAllow) && extraAllow.length > 0) {
-      args.push("--allow", extraAllow.map((s) => String(s).trim()).filter(Boolean).join(","));
+      // Added to the defaults (--allow would replace them, and then git status, ls... all ask again)
+      args.push("--allow-add", extraAllow.map((s) => String(s).trim()).filter(Boolean).join(","));
     }
 
     const env = { ...process.env };
@@ -318,6 +341,7 @@ class MentatViewProvider {
       { label: "$(person) Profile", description: "coder · ux · stats · sysops", action: "profile" },
       { label: "$(book) Init project rules", description: "generate .mentat/rules.md", action: "init" },
       { label: "$(discard) Rollback", description: "revert last turn", action: "rollback" },
+      { label: "$(shield) Approved commands...", description: "view or remove remembered approvals", action: "rules" },
       { label: "$(folder-opened) Add readable folder...", description: "e.g. another repo mentat may read", action: "add_folder" },
       { label: "$(key) .env values", description: "masked or shown to the model in this project", action: "trust_env" },
       { label: "$(pulse) Stats for Nerds", description: "tok/s, VRAM, history", action: "stats" },
@@ -329,6 +353,10 @@ class MentatViewProvider {
       { label: "$(gear) Settings...", description: "allowCommands, railStyle, autoEdit", action: "settings" },
     ], { placeHolder: `mentat v${this._extVersion()} · local` });
     if (!pick) return;
+    if (pick.action === "rules") {
+      this.showRules();
+      return;
+    }
     if (pick.action === "add_folder") {
       const uris = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: "Let mentat read this folder" });
       if (uris && uris[0]) this._send({ type: "add_read_folder", path: uris[0].fsPath });
@@ -502,6 +530,15 @@ class MentatViewProvider {
   }
 
   _onAgentEvent(ev) {
+    if ((ev.type === "cancelled" || ev.type === "done" || ev.type === "error") && this._stopTimer) {
+      clearTimeout(this._stopTimer);
+      this._stopTimer = null;
+    }
+    if (ev.type === "rules" && this._awaitingRules) {
+      this._awaitingRules = false;
+      this._pickRules(ev.rules || []);
+      return;
+    }
     if (ev.type === "ready" && ev.model) {
       this._model = ev.model;
       const savedMode = this._context.workspaceState.get("mentat.mode", "edit");
@@ -574,18 +611,7 @@ class MentatViewProvider {
       }
       const reply = { type: "approval", id: msg.id, approved: Boolean(msg.approved) };
       if (typeof msg.choice === "string") reply.choice = msg.choice;
-      if (msg.alwaysAllow) {
-        const prefix = String(msg.alwaysAllow).trim();
-        if (prefix) {
-          const cfg = vscode.workspace.getConfiguration("mentat");
-          const cur = Array.isArray(cfg.get("allowCommands", [])) ? cfg.get("allowCommands", []) : [];
-          if (!cur.includes(prefix)) {
-            cfg.update("allowCommands", [...cur, prefix], vscode.ConfigurationTarget.Global);
-            vscode.window.setStatusBarMessage(`$(check) Added "${prefix}" to mentat.allowCommands`, 4000);
-          }
-          this._send({ type: "add_allow", prefix });
-        }
-      }
+      if (msg.remember === "chat" || msg.remember === "project") reply.remember = msg.remember;
       this._send(reply);
     } else if (msg.type === "attach_context") {
       this._attachActiveContext(Boolean(msg.selectionOnly));
@@ -715,9 +741,27 @@ class MentatViewProvider {
     } else if (msg.type === "show_history") {
       this.showHistory();
     } else if (msg.type === "stop") {
-      this._stopProcess();
-      this._post({ type: "info", text: "Stopped. Restarting agent..." });
-      this._ensureProcess();
+      // Ask the agent to cancel the run (keeps the chat and the process). Kill only if it doesn't answer.
+      if (!this._proc) { this._post({ type: "cancelled", idle: true }); return; }
+      this._send({ type: "cancel" });
+      clearTimeout(this._stopTimer);
+      this._stopTimer = setTimeout(() => {
+        this._stopTimer = null;
+        this._stopProcess();
+        this._post({ type: "cancelled", text: "Stopped (the agent didn't respond, so it was restarted)." });
+        this._ensureProcess();
+      }, 5000);
+    } else if (msg.type === "retry") {
+      this._send({ type: "retry" });
+    } else if ((msg.type === "steer" || msg.type === "unsteer") && msg.id !== undefined) {
+      const out = { type: msg.type, id: msg.id };
+      if (msg.type === "steer") {
+        out.text = String(msg.text || "");
+        if (Array.isArray(msg.images) && msg.images.length) out.images = msg.images;
+      }
+      this._send(out);
+    } else if (msg.type === "show_rules") {
+      this.showRules();
     } else if (msg.type === "show_diff") {
       const diff = this._pendingDiffs.get(msg.id);
       if (diff) {

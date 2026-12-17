@@ -1,0 +1,88 @@
+"""Remembered command approvals: the card only offers what will be honored, and it is honored."""
+from pathlib import Path
+
+from mentat import access as access_mod
+from mentat import agent
+
+SSH_HEREDOC = ("ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 reshdesu@192.168.50.243 "
+               "\"cat <<'EOF' > /home/reshdesu/homelab/stack/authelia/users_database.yml\nusers:\n  x: 1\nEOF\"")
+
+
+def _ui(tmp_path: Path) -> agent.TerminalUI:
+    ui = agent.TerminalUI(allow=agent.default_allow(), color=False)
+    ui.access = access_mod.Access(tmp_path / "proj", home=tmp_path / "home")
+    (tmp_path / "proj").mkdir(exist_ok=True)
+    return ui
+
+
+def test_multiline_ssh_offers_exact_rule_and_it_matches_next_time(tmp_path: Path):
+    ui = _ui(tmp_path)
+    opts = agent.remember_options(ui, SSH_HEREDOC)
+    assert opts["project"] == {"kind": "exact", "rule": SSH_HEREDOC}  # a bare "ssh" prefix would never match this
+    assert not agent.remembered(ui, SSH_HEREDOC)
+    agent.remember(ui, "project", opts["project"])
+    assert agent.remembered(ui, SSH_HEREDOC)
+    fresh = _ui(tmp_path)  # new agent process (Stop/restart): still remembered
+    assert agent.remembered(fresh, SSH_HEREDOC)
+
+
+def test_simple_command_saves_prefix(tmp_path: Path):
+    ui = _ui(tmp_path)
+    opts = agent.remember_options(ui, "ssh odin uptime")
+    assert opts["project"] == {"kind": "prefix", "rule": "ssh"}
+    agent.remember(ui, "chat", opts["project"])
+    assert agent.remembered(ui, "ssh odin 'df -h'")
+    assert not agent.remembered(ui, "ssh odin uptime; reboot")
+    assert agent.command_prefix("npm test -- --watch") == "npm test"
+    assert agent.command_prefix("uv run pytest -q") == "uv run pytest"
+
+
+def test_chat_rules_clear_with_new_chat(tmp_path: Path):
+    ui = _ui(tmp_path)
+    a = agent.Agent(tmp_path / "proj", "m", ui, enable_mcp=False)
+    ui.access = access_mod.Access(tmp_path / "proj", home=tmp_path / "home")
+    agent.remember(ui, "chat", {"kind": "prefix", "rule": "make"})
+    assert agent.remembered(ui, "make build")
+    a.reset()
+    assert not agent.remembered(ui, "make build")
+
+
+def test_destructive_and_secret_commands_never_remembered(tmp_path: Path):
+    ui = _ui(tmp_path)
+    for cmd in ["rm -rf build", "find . -name '*.o' -delete", "git push --force origin main", "git branch -D old",
+                "git reset --hard HEAD~1", "sudo systemctl restart x", "cat ~/.ssh/id_ed25519", "cat .env"]:
+        opts = agent.remember_options(ui, cmd)
+        assert "project" not in opts and opts["why"].startswith("Asks every time"), cmd
+        agent.remember(ui, "chat", {"kind": "exact", "rule": cmd})
+        assert not agent.remembered(ui, cmd), cmd
+    assert agent.always_ask_reason("git push origin main") == ""
+
+
+def test_revoke_project_rule(tmp_path: Path):
+    ui = _ui(tmp_path)
+    agent.remember(ui, "project", {"kind": "prefix", "rule": "docker compose"})
+    assert agent.remembered(ui, "docker compose ps")
+    assert ui.access.remove_command_rule("prefix", "docker compose")
+    assert not agent.remembered(ui, "docker compose ps")
+
+
+def test_allow_add_extends_defaults(tmp_path: Path):
+    from mentat import cli
+    args = cli.build_parser().parse_args(["agent", "--dir", str(tmp_path), "--allow-add", "ssh,make test"])
+    allow = agent.split_allow(args.allow)
+    for extra in agent.split_allow(args.allow_add):
+        allow.append(extra)
+    assert "git status" in allow and "ssh" in allow
+
+
+def test_ssh_batch_mode_and_clear_results(tmp_path: Path):
+    assert agent.ssh_batch_mode("ssh host ls") == "ssh -o BatchMode=yes host ls"
+    assert agent.ssh_batch_mode("ssh -o BatchMode=no host") == "ssh -o BatchMode=no host"
+    assert agent.ssh_batch_mode("sshfs a b") == "sshfs a b"
+    ui = agent.TerminalUI(allow=["false", "true"], color=False)
+    ws = agent.Workspace(tmp_path, ui)
+    assert ws.run_command("false").startswith("FAILED (exit code 1)")
+    assert ws.run_command("true").startswith("exit code 0")
+    e = agent.action_entry("run_command", {"command": "ssh x"}, "FAILED (exit code 255)\nPermission denied")
+    assert e["status"] == "failed"
+    assert agent.action_entry("run_command", {"command": "x"}, "NOT RUN: the person declined")["status"] == "declined"

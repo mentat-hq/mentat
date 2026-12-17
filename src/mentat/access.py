@@ -52,12 +52,8 @@ class Access:
         self._secrets: list[str] | None = None
         self._direnv: dict[str, str] | None = None
         self._direnv_key: tuple | None = None
-        self.allowed_commands: list[str] = []
-        
-        # Load persisted settings
-        data = self._load()
-        self.allowed_commands = [x for x in data.get("allowed_commands", []) if isinstance(x, str)]
-
+        # Older builds saved "Always allow" prefixes for every project under allowed_commands.
+        self.allowed_commands = [x for x in self._load().get("allowed_commands", []) if isinstance(x, str)]
 
     # ---------- persisted settings ----------
 
@@ -89,6 +85,54 @@ class Access:
         data = self._load()
         data[key] = [x for x in data.get(key, []) if x != value]
         self._save(data)
+
+    # ---------- remembered command approvals (per project) ----------
+
+    def command_rules(self) -> list[dict]:
+        """[{"kind": "exact"|"prefix", "rule": str}] remembered for this project."""
+        rules = self._load().get("command_rules", {}).get(str(self.root), [])
+        return [r for r in rules if isinstance(r, dict) and r.get("kind") in ("exact", "prefix")
+                and isinstance(r.get("rule"), str) and r["rule"]]
+
+    def add_command_rule(self, kind: str, rule: str) -> None:
+        data = self._load()
+        allp = data.get("command_rules") if isinstance(data.get("command_rules"), dict) else {}
+        cur = [r for r in allp.get(str(self.root), []) if isinstance(r, dict)]
+        if {"kind": kind, "rule": rule} not in cur:
+            cur.append({"kind": kind, "rule": rule})
+        allp[str(self.root)] = cur
+        data["command_rules"] = allp
+        self._save(data)
+
+    def remove_command_rule(self, kind: str, rule: str) -> bool:
+        data = self._load()
+        allp = data.get("command_rules") if isinstance(data.get("command_rules"), dict) else {}
+        cur = [r for r in allp.get(str(self.root), []) if isinstance(r, dict)]
+        new = [r for r in cur if not (r.get("kind") == kind and r.get("rule") == rule)]
+        allp[str(self.root)] = new
+        data["command_rules"] = allp
+        self._save(data)
+        return len(new) < len(cur)
+
+    def remove_global_command(self, rule: str) -> bool:
+        before = list(self.allowed_commands)
+        self._remove("allowed_commands", rule)
+        self.allowed_commands = [x for x in before if x != rule]
+        return len(self.allowed_commands) < len(before)
+
+    def command_touches_secrets(self, command: str) -> bool:
+        """Any path-like word (or a word inside a quoted remote command) that is credentials or .env."""
+        words = re.findall(r"[^\s'\"=<>|;&]+", command)
+        for w in words:
+            if not ("/" in w or w.startswith(("~", ".")) or "." in w):
+                continue
+            try:
+                p = (self.root / Path(w).expanduser()).resolve()
+            except (OSError, ValueError, RuntimeError):
+                continue
+            if self.is_secret(p) or is_env_file(p):
+                return True
+        return False
 
     def read_folders(self) -> list[Path]:
         saved = [Path(x).expanduser().resolve() for x in self._load().get("read_folders", []) if isinstance(x, str)]
