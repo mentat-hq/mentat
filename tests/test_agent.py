@@ -325,7 +325,7 @@ def test_extension_js_badge_behavior():
       if (req === "vscode") return {{
         EventEmitter: class {{ constructor() {{ this.event = () => {{}}; }} fire() {{}} }},
         Uri: {{ file: (p) => ({{ toString: () => "file://" + p, fsPath: p }}), parse: (s) => ({{ toString: () => s }}) }},
-        workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => ({{ get: (_, d) => d }}), registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}) }},
+        workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => ({{ get: (_, d) => d }}), registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}), onDidChangeConfiguration: () => ({{ dispose() {{}} }}) }},
         window: {{
           activeTextEditor: {{
             document: {{ uri: {{ fsPath: "/tmp/calc.py" }}, getText: () => "return a - b" }},
@@ -408,7 +408,7 @@ def test_extension_allow_commands_list_and_migration():
         ConfigurationTarget: {{ Global: 1, Workspace: 2 }},
         EventEmitter: class {{ constructor() {{ this.event = () => {{}}; }} fire() {{}} }},
         Uri: {{ file: (p) => ({{ toString: () => "file://" + p, fsPath: p }}), parse: (s) => ({{ toString: () => s }}) }},
-        workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => cfg, registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}) }},
+        workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => cfg, registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}), onDidChangeConfiguration: () => ({{ dispose() {{}} }}) }},
         window: {{ registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }}, tabGroups: {{ all: [] }} }},
         commands: {{ registerCommand: () => ({{ dispose() {{}} }}), executeCommand: async () => {{}} }},
       }};

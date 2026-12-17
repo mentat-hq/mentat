@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat",
   "description": "Private AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.177",
+  "version": "0.1.178",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
@@ -79,6 +79,12 @@
         "category": "Mentat"
       },
       {
+        "command": "mentat.openSettings",
+        "title": "Settings",
+        "category": "mentat",
+        "icon": "$(gear)"
+      },
+      {
         "command": "mentat.allowedCommands",
         "title": "Allowed Commands",
         "category": "mentat"
@@ -110,6 +116,11 @@
           "command": "mentat.serverMenu",
           "when": "view == mentat.chatView",
           "group": "navigation@5"
+        },
+        {
+          "command": "mentat.openSettings",
+          "when": "view == mentat.chatView",
+          "group": "settings@1"
         }
       ],
       "editor/context": [
@@ -126,32 +137,37 @@
         "mentat.command": {
           "type": "string",
           "default": "mentat",
-          "description": "Path to the mentat CLI executable (runs inside WSL when using Remote - WSL)."
+          "description": "CLI path."
         },
         "mentat.model": {
           "type": "string",
           "default": "",
-          "description": "Optional Ollama model override (leave empty to use mentat's default)."
+          "description": "Blank uses default."
         },
         "mentat.autoEdit": {
           "type": "boolean",
           "default": false,
-          "description": "Apply file edits without asking for diff approval."
+          "description": "Skip diff prompts."
         },
         "mentat.autoChecks": {
           "type": "boolean",
           "default": true,
-          "description": "After edits, run the project's checks (syntax, tests, lint) and let mentat fix failures, up to 3 tries, before it says done."
+          "description": "Test and fix edits."
         },
         "mentat.reviewer": {
           "type": "string",
           "default": "auto",
-          "markdownDescription": "Once per task, a model from another family reviews the diff before mentat says done (gemma work is reviewed by qwen and the other way round). `auto` picks an installed one, `off` turns it off, or name a model, e.g. `qwen3.5:9b`."
+          "markdownDescription": "Second model reviews. `auto`, `off`, or a name."
         },
         "mentat.orchestrator": {
           "type": "boolean",
           "default": true,
-          "description": "Use single-model orchestrator + disposable worker mode (fast direct chat/routing + fresh worker context per task)."
+          "description": "Router plus workers."
+        },
+        "mentat.attribution": {
+          "type": "boolean",
+          "default": true,
+          "description": "Credit mentat."
         },
         "mentat.allowCommands": {
           "type": "array",
@@ -159,7 +175,7 @@
             "type": "string"
           },
           "default": [],
-          "markdownDescription": "Shell command prefixes allowed to run without prompting, on top of the built-in safe list (e.g. `docker compose ps`, `make test`). Same list as **mentat menu > Allowed commands...** in the chat panel."
+          "markdownDescription": "Run without asking. [Edit as chips](command:mentat.openSettings?%5B%22allowCommands%22%5D)."
         },
         "mentat.railStyle": {
           "type": "string",
@@ -169,10 +185,10 @@
           ],
           "default": "line",
           "enumDescriptions": [
-            "Thin minimap line with a small chevron that jumps to latest (default)",
-            "Segmented worm body that widens toward the newest turn, ending in a ring mouth that jumps to latest and pulses while working"
+            "Thin line",
+            "Pulsing worm"
           ],
-          "description": "Style of the turn rail at the left edge of the mentat chat. Reload the window after changing."
+          "description": "Chat turn rail."
         }
       }
     }

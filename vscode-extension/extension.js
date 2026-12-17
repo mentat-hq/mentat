@@ -9,6 +9,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
+const { SettingsPanel } = require("./settings/panel");
 
 // Models Ollama currently holds in memory, via the local `ollama ps` CLI (no network code here).
 // Columns: NAME ID SIZE PROCESSOR CONTEXT RUNNER UNTIL. Returns [] when unavailable.
@@ -179,7 +180,7 @@ class MentatViewProvider {
     const autoEdit = Boolean(cfg.get("autoEdit", false));
     const useOrchestrator = Boolean(cfg.get("orchestrator", true));
     const extraAllow = parseAllowCommands(cfg.get("allowCommands", []));
-    this._allowRestartPending = false;
+    this._restartPending = false;
     const root = this._workspaceRoot();
 
     const args = ["agent", "--json", "--dir", root];
@@ -385,7 +386,7 @@ class MentatViewProvider {
       { label: "$(play) Start Ollama", action: "start" },
       { label: "$(debug-stop) Stop Ollama", action: "stop" },
       { label: "$(cloud-download) Update mentat", action: "update" },
-      { label: "$(gear) Settings...", description: "railStyle, autoEdit, model", action: "settings" },
+      { label: "$(gear) Settings...", description: "model, permissions, appearance", action: "settings" },
     ], { placeHolder: `mentat v${this._extVersion()} · local` });
     if (!pick) return;
     if (pick.action === "allowed_commands") {
@@ -504,7 +505,7 @@ class MentatViewProvider {
         term.sendText(`sudo systemctl ${pick.action} ollama`);
       }
     } else if (pick.action === "settings") {
-      vscode.commands.executeCommand("workbench.action.openSettings", "@ext:mentat.mentat-agent");
+      vscode.commands.executeCommand("mentat.openSettings");
     } else if (pick.action === "update") {
       await this._runUpdate();
     }
@@ -677,11 +678,11 @@ class MentatViewProvider {
       return;
     }
     if (msg.type === "open_settings") {
-      vscode.commands.executeCommand("workbench.action.openSettings", "@ext:mentat.mentat-agent");
+      vscode.commands.executeCommand("mentat.openSettings", "allowCommands");
       return;
     }
     if (msg.type === "task") {
-      if (this._allowRestartPending) this._stopProcess(); // pick up new allowed commands between turns
+      if (this._restartPending) this._stopProcess(); // pick up changed settings between turns
       const payload = { type: "task", text: msg.text };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
       this._send(payload);
@@ -868,7 +869,7 @@ class MentatViewProvider {
 
   _postAllowList() {
     const items = parseAllowCommands(vscode.workspace.getConfiguration("mentat").get("allowCommands", []));
-    this._post({ type: "allow_list", items, pending: Boolean(this._allowRestartPending) });
+    this._post({ type: "allow_list", items, pending: Boolean(this._restartPending) });
   }
 
   async _saveAllowList(list) {
@@ -881,8 +882,12 @@ class MentatViewProvider {
       vscode.window.showErrorMessage(`Could not save allowed commands: ${err.message}`);
     }
     // The agent reads the list at startup, so restart it before the next message (never mid-turn).
-    if (items.join("\n") !== before && this._proc) this._allowRestartPending = true;
+    if (items.join("\n") !== before) this._markRestart();
     this._postAllowList();
+  }
+
+  _markRestart() {
+    if (this._proc) this._restartPending = true;
   }
 
   _getHtml(webview) {
@@ -1577,7 +1582,7 @@ class MentatViewProvider {
     <div class="allow-pop" id="allowPop" role="dialog" aria-label="Allowed commands">
       <div class="up-head"><strong>Allowed commands</strong><span class="al-count" id="allowCount">0</span>
         <span class="up-acts" style="margin-left:auto;"><button id="allowClose" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></span></div>
-      <p class="al-hint">Run without asking, on top of the built-in safe list. A prefix also covers longer commands, so <code>make</code> allows <code>make test</code>.</p>
+      <p class="al-hint">Run without asking. <code>make</code> also covers <code>make test</code>.</p>
       <div class="al-add"><input id="allowInput" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. docker compose ps" aria-label="Command prefix to allow"><button id="allowAddBtn">Add</button></div>
       <div class="al-tags" id="allowTags" aria-live="polite"></div>
       <div class="al-foot"><span class="al-status" id="allowStatus"></span><button class="al-all" id="allowAll">All settings…</button></div>
@@ -3249,6 +3254,8 @@ function migrateAllowCommands() {
   }
 }
 
+const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "reviewer", "orchestrator", "attribution", "allowCommands"];
+
 function activate(context) {
   migrateRailStyle();
   migrateAllowCommands();
@@ -3270,7 +3277,17 @@ function activate(context) {
     vscode.commands.registerCommand("mentat.serverMenu", () => viewProvider.serverMenu()),
     vscode.commands.registerCommand("mentat.history", () => viewProvider.showHistory()),
     vscode.commands.registerCommand("mentat.askSelection", () => viewProvider.askSelection()),
-    vscode.commands.registerCommand("mentat.allowedCommands", () => viewProvider.openAllowedCommands())
+    vscode.commands.registerCommand("mentat.allowedCommands", () => viewProvider.openAllowedCommands()),
+    vscode.commands.registerCommand("mentat.openSettings", async (focusKey) => {
+      // Opened from VS Code's Settings page (it floats as a modal there): close it so ours is visible.
+      try { await vscode.commands.executeCommand("workbench.action.closeModalEditor"); } catch {}
+      SettingsPanel.show(context, typeof focusKey === "string" ? focusKey : undefined);
+    }),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      // Settings the agent reads at startup: restart it before the next message (never mid-turn).
+      if (AGENT_START_SETTINGS.some((k) => e.affectsConfiguration(`mentat.${k}`))) viewProvider._markRestart();
+      if (e.affectsConfiguration("mentat.allowCommands")) viewProvider._postAllowList();
+    })
   );
 }
 
