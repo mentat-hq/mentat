@@ -1271,16 +1271,12 @@ class Agent:
         if not isinstance(msgs, list) or not msgs:
             return None
         self.archive_session()
-        self.messages = [self.messages[0]] + [m for m in msgs if isinstance(m, dict) and "role" in m]
+        raw_msgs = [m for m in msgs if isinstance(m, dict) and "role" in m]
+        self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
         self.checkpoints = []
         self.save_session()
         path.unlink(missing_ok=True)
-        return [
-            {"role": m["role"], "content": m["content"]}
-            for m in self.messages[1:]
-            if m.get("role") in ("user", "assistant") and m.get("content")
-            and not str(m.get("content", "")).startswith("(Automatic note from mentat")
-        ]
+        return self._visible_messages()
 
     def reset(self, clear_saved: bool = True) -> None:
         if clear_saved:
@@ -1293,11 +1289,115 @@ class Agent:
         if clear_saved and self.session_file and self.session_file.exists():
             self.session_file.unlink(missing_ok=True)
 
+    _IMAGE_CACHE_MAX_BYTES = 50 * 1024 * 1024
+
+    def _images_dir(self) -> Path | None:
+        return (self.session_file.parent / "images") if self.session_file else None
+
+    def _prune_image_cache(self, img_dir: Path) -> None:
+        try:
+            files = sorted(
+                (p for p in img_dir.iterdir() if p.is_file()),
+                key=lambda p: p.stat().st_mtime,
+            )
+            total = sum(p.stat().st_size for p in files)
+            while files and total > self._IMAGE_CACHE_MAX_BYTES:
+                victim = files.pop(0)
+                try:
+                    total -= victim.stat().st_size
+                    victim.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        except OSError:
+            pass
+
+    def _dehydrate_messages(self, msgs: list[dict]) -> list[dict]:
+        img_dir = self._images_dir()
+        if not img_dir:
+            return msgs
+        out: list[dict] = []
+        wrote = False
+        for m in msgs:
+            imgs = m.get("images")
+            if not isinstance(imgs, list) or not imgs:
+                out.append(m)
+                continue
+            refs: list[str] = []
+            img_dir.mkdir(parents=True, exist_ok=True)
+            for b64 in imgs:
+                if not isinstance(b64, str) or not b64:
+                    continue
+                if b64.startswith("file:"):
+                    refs.append(b64)
+                    continue
+                try:
+                    raw = base64.b64decode(b64)
+                except Exception:
+                    continue
+                digest = hashlib.sha256(raw).hexdigest()[:16]
+                target = img_dir / f"{digest}.img"
+                if not target.is_file():
+                    target.write_bytes(raw)
+                    wrote = True
+                refs.append(f"file:{digest}.img")
+            copy = dict(m)
+            if refs:
+                copy["images"] = refs
+            else:
+                copy.pop("images", None)
+            out.append(copy)
+        if wrote:
+            self._prune_image_cache(img_dir)
+        return out
+
+    def _rehydrate_messages(self, msgs: list[dict]) -> list[dict]:
+        img_dir = self._images_dir()
+        out: list[dict] = []
+        for m in msgs:
+            imgs = m.get("images")
+            if not isinstance(imgs, list) or not imgs:
+                out.append(m)
+                continue
+            loaded: list[str] = []
+            for ref in imgs:
+                if not isinstance(ref, str) or not ref:
+                    continue
+                if ref.startswith("file:"):
+                    name = ref[5:]
+                    if img_dir and "/" not in name and "\\" not in name and ".." not in name:
+                        p = img_dir / name
+                        if p.is_file():
+                            try:
+                                loaded.append(base64.b64encode(p.read_bytes()).decode("ascii"))
+                            except OSError:
+                                pass
+                else:
+                    loaded.append(ref)
+            copy = dict(m)
+            if loaded:
+                copy["images"] = loaded
+            else:
+                copy.pop("images", None)
+            out.append(copy)
+        return out
+
+    def _visible_messages(self) -> list[dict]:
+        visible: list[dict] = []
+        for m in self.messages[1:]:
+            if m.get("role") in ("user", "assistant") and m.get("content") and not str(
+                m.get("content", "")
+            ).startswith("(Automatic note from mentat"):
+                entry: dict = {"role": m["role"], "content": m["content"]}
+                if m.get("images"):
+                    entry["images"] = m["images"]
+                visible.append(entry)
+        return visible
+
     def save_session(self) -> None:
         if not self.session_file or self.incognito:
             return
         self.session_file.parent.mkdir(parents=True, exist_ok=True)
-        self.session_file.write_text(json.dumps(self.messages[1:]))
+        self.session_file.write_text(json.dumps(self._dehydrate_messages(self.messages[1:])))
 
 
     def load_session(self) -> int:
@@ -1309,7 +1409,8 @@ class Agent:
             return 0
         if not isinstance(saved, list) or not saved:
             return 0
-        self.messages = [self.messages[0]] + [m for m in saved if isinstance(m, dict) and "role" in m]
+        raw_msgs = [m for m in saved if isinstance(m, dict) and "role" in m]
+        self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
         return len(self.messages) - 1
 
     def _system(self) -> None:
@@ -2056,12 +2157,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan})
     if agent.load_session() > 0:
-        visible = [
-            {"role": m["role"], "content": m["content"]}
-            for m in agent.messages[1:]
-            if m.get("role") in ("user", "assistant") and m.get("content")
-            and not str(m.get("content", "")).startswith("(Automatic note from mentat")
-        ]
+        visible = agent._visible_messages()
         if visible:
             ui.emit({"type": "restored", "messages": visible})
             if orchestrator is not None:
@@ -2171,7 +2267,10 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     out = orchestrator.run(text or "Inspect this image.", images=images)
                     cancelled = orchestrator.was_cancelled
                     actions = orchestrator.actions
-                    agent.messages.append({"role": "user", "content": text or "Inspect this image."})
+                    user_entry: dict = {"role": "user", "content": text or "Inspect this image."}
+                    if images:
+                        user_entry["images"] = images
+                    agent.messages.append(user_entry)
                     agent.messages.append({"role": "assistant", "content": out})
                     agent.save_session()
                 else:

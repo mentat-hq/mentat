@@ -855,3 +855,39 @@ def test_vsix_in_sync():
             assert actual == expected, (
                 f"bundled vsix is stale for {name}; run `python3 scripts/build_vsix.py --bump` and commit it"
             )
+
+
+def test_session_image_persistence_and_prune(tmp_path):
+    """Pasted images are stored content-addressed on disk, restored on reload, and pruned when over cap."""
+    import base64
+
+    sess = tmp_path / "sessions" / "proj.json"
+    img1 = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"A" * 128).decode("ascii")
+    img2 = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"B" * 128).decode("ascii")
+
+    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    a.session_file = sess
+    a.messages.append({"role": "user", "content": "still doesn't load", "images": [img1, img1]})
+    a.messages.append({"role": "assistant", "content": "Checking."})
+    a.save_session()
+
+    raw_saved = json.loads(sess.read_text())
+    assert raw_saved[0]["images"][0].startswith("file:")
+    # Duplicate image is deduplicated to the same file on disk
+    img_files = list((sess.parent / "images").glob("*.img"))
+    assert len(img_files) == 1
+
+    # Reload into a fresh Agent and verify base64 image + visible messages are restored
+    b = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    b.session_file = sess
+    assert b.load_session() == 2
+    assert b.messages[1]["images"] == [img1, img1]
+    vis = b._visible_messages()
+    assert vis[0]["images"] == [img1, img1]
+
+    # Pruning respects _IMAGE_CACHE_MAX_BYTES
+    b._IMAGE_CACHE_MAX_BYTES = 160
+    b.messages.append({"role": "user", "content": "second", "images": [img2]})
+    b.save_session()
+    remaining = list((sess.parent / "images").glob("*.img"))
+    assert len(remaining) == 1
