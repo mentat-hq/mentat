@@ -18,6 +18,7 @@ import queue
 import re
 import subprocess
 import sys
+import time
 import threading
 import urllib.parse
 from pathlib import Path
@@ -78,6 +79,7 @@ class Bridge:
         self.lock = threading.Lock()
         self.last_ready: str | None = None
         self.last_restored: str | None = None
+        self.ready_ev = threading.Event()
         # mentat.allowCommands, held here instead of VS Code settings; applied on the next agent start
         self.allow: list[str] = []
         self.allow_pending = False
@@ -103,7 +105,12 @@ class Bridge:
                 pass
         self.last_ready = None
         self.last_restored = None
+        self.ready_ev.clear()
         self._start()
+        # Wait until the new agent has emitted `ready` (and any immediate `restored` right after it)
+        # so the subsequent page reload always receives `last_restored` on `webview_ready` (#64).
+        if self.ready_ev.wait(timeout=10):
+            time.sleep(0.05)
 
     def _read(self, proc: subprocess.Popen) -> None:
         assert proc.stdout
@@ -116,6 +123,7 @@ class Bridge:
             kind = json.loads(line).get("type") if line.startswith("{") else None
             if kind == "ready":
                 self.last_ready = line
+                self.ready_ev.set()
             elif kind == "restored":
                 self.last_restored = line
             elif kind == "cleared":
@@ -210,6 +218,9 @@ def make_handler(bridge: Bridge):
                 # Messages the page posts before this stream opens get answers nobody hears; starters
                 # come from files here (not the agent), so send them on connect.
                 q.put(json.dumps({"type": "starters", "items": bridge._starters(), "hidden": bridge.hidden}))
+                for line in (bridge.last_ready, bridge.last_restored):
+                    if line:
+                        q.put(line)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Cache-Control", "no-cache")
