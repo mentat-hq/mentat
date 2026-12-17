@@ -2823,7 +2823,11 @@ class MentatViewProvider {
       const actions = document.createElement("div");
       actions.className = "card-actions";
       const choices = Array.isArray(ev.choices) ? ev.choices : ["once"];
-      const labels = { once: "Allow once", always: ev.kind === "env" ? "Always in this project" : "Always allow this folder" };
+      const labels = { once: "Once", always: "Always" };
+      const titles = {
+        once: "Allow this access once",
+        always: ev.kind === "env" ? "Always allow reading .env files in this project" : "Always allow reading files in this folder",
+      };
       const resolve = (choice) => {
         card.remove();
         personAnswered();
@@ -2833,11 +2837,12 @@ class MentatViewProvider {
         const b = document.createElement("button");
         b.className = i === 0 ? "primary" : "outline";
         b.textContent = labels[c] || c;
+        if (titles[c]) b.title = titles[c];
         b.onclick = () => resolve(c);
         actions.appendChild(b);
       });
       const no = document.createElement("button");
-      no.className = "outline"; no.textContent = "No";
+      no.className = "outline"; no.textContent = "Decline";
       no.onclick = () => resolve("no");
       actions.appendChild(no);
       card.appendChild(actions);
