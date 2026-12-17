@@ -898,19 +898,21 @@ def test_warning_note():
 
 
 def test_vsix_in_sync():
-    """Bundled mentat-agent.vsix must match vscode-extension/ so `mentat update` never ships stale code."""
+    """Bundled mentat-agent.vsix must match vscode-extension/ file for file, so `mentat update` never ships stale
+    code. #135: a fixed file list missed media/rail.css, so a rail change passed CI and shipped stale."""
     import zipfile
     root = Path(__file__).resolve().parent.parent
+    ext = root / "vscode-extension"
     vsix = root / "src" / "mentat" / "ext" / "mentat-agent.vsix"
     assert vsix.exists(), "missing bundled vsix; run python3 scripts/build_vsix.py"
+    fix = "run `python3 scripts/build_vsix.py --bump` and commit it"
+    on_disk = {p.relative_to(ext).as_posix() for p in ext.rglob("*") if p.is_file()}
     with zipfile.ZipFile(vsix) as zf:
-        for name in ("extension.js", "webview.js", "package.json", "media/panel.html", "media/panel.css",
-                     "media/panel.js"):
-            expected = (root / "vscode-extension" / name).read_bytes()
-            actual = zf.read(f"extension/{name}")
-            assert actual == expected, (
-                f"bundled vsix is stale for {name}; run `python3 scripts/build_vsix.py --bump` and commit it"
-            )
+        packed = {n[len("extension/"):] for n in zf.namelist() if n.startswith("extension/") and not n.endswith("/")}
+        assert not on_disk - packed, f"bundled vsix is missing {sorted(on_disk - packed)}; {fix}"
+        assert not packed - on_disk, f"bundled vsix has files no longer in vscode-extension/: {sorted(packed - on_disk)}; {fix}"
+        stale = sorted(n for n in on_disk if zf.read(f"extension/{n}") != (ext / n).read_bytes())
+    assert not stale, f"bundled vsix is stale for {stale}; {fix}"
 
 
 def test_session_image_persistence_and_prune(tmp_path):
