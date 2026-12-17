@@ -20,8 +20,8 @@ line numbers into it. Edit it with small replace_in_file changes, not a full rew
 
 ## Current state
 - origin/main is at ec87c2e (0.1.133, agy's work is pushed). Local commits after it are NOT pushed
-  (mentat's WIP dd56929, Claude's 0.1.134-0.1.138 work). Ask before pushing.
-- Installed locally: extension 0.1.138 (desktop VS Code + ~/.vscode-server), CLI via
+  (mentat's WIP dd56929, Claude's 0.1.134-0.1.139 work). Ask before pushing.
+- Installed locally: extension 0.1.139 (desktop VS Code + ~/.vscode-server), CLI via
   `uv tool install --force --offline --link-mode=copy ~/development/mentat`.
 - Tests: `uv run --group dev pytest -q` = 191 passed, 1 skipped.
 - Untracked scratch files in the repo root from a mentat session (test_persistence*.py,
@@ -63,20 +63,27 @@ pasted read_file line numbers into HANDOFF.md.
 - Verified in VS Code web on gemma4:12b: drafting phase, thinking peek, steering (a mid-run "3 bullets,
   start with SANDWORM" message was obeyed), Stop with 2 queued items, Always on a piped command
   (second run had no card).
+- Pasted images like the Claude app (0.1.139): composer chip with x, rounded thumbnail in the bubble,
+  click to enlarge, images over 1568px are resized before sending. gemma4 read a test image correctly.
 
 ## Next tasks (queued, in order)
-1. Pasted images like the Claude app: inline rounded thumbnail in the user bubble, click to enlarge,
-   removable chip in the composer, resize big images before sending, confirm gemma4 sees them.
-2. Benchmark Mentat/Fedaykin (orchestrator-worker), approved by the person:
+1. Benchmark Mentat/Fedaykin (orchestrator-worker), approved by the person:
    (A) qwen3.5:4b front for routing and chat + gemma4:12b plans, executes and reviews;
    (B) gemma4:12b for both roles, one model loaded, two contexts.
    Measure front latency while the worker runs, task success, tool-call validity. Minimal prototype OK.
    The progress / steer / cancel / actions protocol above is meant to become the front-worker contract.
-3. SSH module, approved by the person. Phase 1: hosts registry from ~/.ssh/config with per-host role
+2. SSH module, approved by the person. Phase 1: hosts registry from ~/.ssh/config with per-host role
    and rules (read-only, ask before writes); persistent sessions (ControlMaster) keeping cwd/env;
    tools remote_read, remote_write (diff approval), remote_exec instead of ssh + heredoc.
    Phase 2: password/sudo/host-key prompts as panel cards (model never sees secrets), tmux long jobs,
    Hosts panel. Reuse local_identity() so it never connects to itself. Offline only.
+3. Model catalog, approved by the person ("we can try"). models.json in the repo: picks per VRAM tier
+   (8/12/16/24 GB) and role (Mentat front, Fedaykin worker), with model, size, leaderboard and local
+   bench scores. When a better pick exists for this machine's tier, show a one-time panel notice:
+   "Try it?" Try / Later / Don't ask. Try = pull the model (online machines only), run the hard bench
+   locally, show before/after scores; the person confirms the switch; Undo is offered. Never download
+   or switch silently. Offline machines get models from a bundle built on an online machine.
+   A monthly scheduled Claude task opens PRs that update models.json (never pushes main).
 4. Older items: rail style choice (mentat.railStyle line|worm|head) pending from the person; hardcoded
    teal #4ec9b0 has no light variant in places; pyproject and `mentat use` still mention Cline;
    offline trial on the work PC and Windows end-to-end not done.
