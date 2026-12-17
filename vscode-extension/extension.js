@@ -1597,7 +1597,7 @@ class MentatViewProvider {
   let lastEventAt = Date.now();
   let runStart = 0, lastProgress = null, lastProgressAt = 0, curPhase = "", stopping = false;
   let thinkTail = "", toolCmd = "", toolName = "", toolOut = [];
-  let peekOpen = (vscode.getState() || {}).peekOpen !== false;
+  let peekOpen = Boolean((vscode.getState() || {}).peekOpen);
   liveStatus.classList.toggle("peek-open", peekOpen);
   liveStatus.onclick = (e) => {
     if (livePeek.contains(e.target)) return;
@@ -1612,7 +1612,7 @@ class MentatViewProvider {
   function setDetail(t) { liveLabel.classList.add("detail"); liveLabel.textContent = t; liveLabel.title = t; }
   function detailFor(p) {
     if (p.phase === "reading" || p.phase === "loading") return "~" + kTok(p.prompt_est) + " tokens of context";
-    if (p.phase === "thinking") return kTok(p.tokens) + " tok · " + thinkTail.replace(/\\s+/g, " ").slice(-90);
+    if (p.phase === "thinking") return peekOpen ? (kTok(p.tokens) + " tok") : (kTok(p.tokens) + " tok · " + thinkTail.replace(/\\s+/g, " ").slice(-90));
     if (p.phase === "writing") return kTok(p.tokens) + " tok · " + p.tok_s + " tok/s";
     if (p.phase === "drafting") return "~" + kTok(p.draft_est) + " tokens so far" + (p.gpu !== null && p.gpu !== undefined ? " · GPU " + p.gpu + "%" : "") + " · not streamed by Ollama";
     if (p.phase === "compacting") return "summarizing the chat to free context";
