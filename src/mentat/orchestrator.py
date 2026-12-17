@@ -300,6 +300,15 @@ class Orchestrator:
         summary, plan = self._run_worker(brief, images=images, take_early=True)
         if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
             summary = self._run_steps(user_text, plan, summary)
+        elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
+            # #87: one fresh-worker retry with a clean context after the repair loop gives up
+            self.ui.info("(starting one fresh worker to fix remaining check failures)")
+            retry_brief = (
+                f"Original request:\n{user_text}\n\n"
+                f"Previous worker left failing checks:\n{summary[:1500]}\n\n"
+                "Inspect the current diff/files and fix the remaining failure cleanly."
+            )
+            summary, _ = self._run_worker(retry_brief, images=images)
         self.messages.append({"role": "assistant", "content": summary})
         return summary
 

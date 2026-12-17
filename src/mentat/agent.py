@@ -1915,7 +1915,7 @@ class Agent:
         _record_historic(self.model, tool_calls=1)
         allowed = {t["function"]["name"] for t in self.tools()}
         if name not in allowed:
-            return f"error: no tool named {name}. Tools: {', '.join(sorted(allowed))}"
+            return f"error: [fix-arg] no tool named {name}. Tools: {', '.join(sorted(allowed))}"
         spec = next((t for t in self.tools() if t["function"]["name"] == name), None)
         required = list(spec["function"]["parameters"].get("required", [])) if spec else []
         missing = [k for k in required if args.get(k) is None]
@@ -1925,9 +1925,9 @@ class Agent:
             if name in ("write_file", "append_file") and isinstance(args.get("content"), str):
                 self.ws.stash = args["content"]
                 n = len(args["content"].splitlines())
-                return (f"error: {name} is missing {', '.join(missing)}. Your content ({n} lines) was kept, so don't "
+                return (f"error: [fix-arg] {name} is missing {', '.join(missing)}. Your content ({n} lines) was kept, so don't "
                         f"write it again: call {name} with path set and content left out, and the kept content is used.")
-            return f"error: {name} is missing required argument(s): {', '.join(missing)}."
+            return f"error: [fix-arg] {name} is missing required argument(s): {', '.join(missing)}."
         if name == "submit_plan":
             return self.submit_plan(args)
         if name in plan_mod.EDIT_TOOLS and self.work_plan is None and not self.plan:
@@ -1941,7 +1941,7 @@ class Agent:
             try:
                 url = local_only(str(args.get("url", "")))
             except PermissionError as e:
-                return f"error: {e}"
+                return f"error: [stop] {e}"
             if isinstance(self.ui, JsonUI):
                 self.ui.emit({"type": "open_preview", "url": url})
             else:
@@ -1952,8 +1952,10 @@ class Agent:
             if name == "remote_read":
                 try:
                     return self.ssh.remote_read(host, str(args.get("path") or ""), int(args.get("start") or 1), int(args.get("end") or 200))
-                except (ValueError, OSError) as e:
-                    return f"error: {e}"
+                except ValueError as e:
+                    return f"error: [fix-arg] {e}"
+                except OSError as e:
+                    return f"error: [retry] {e}"
             desc = f"ssh {host}: {args.get('command')}" if name == "remote_exec" else f"ssh {host}: write {args.get('path')}"
             if not self.ui.approve_command(desc):
                 return f"NOT RUN: the person declined {name} on {host}. Nothing happened."
@@ -1961,21 +1963,27 @@ class Agent:
                 if name == "remote_exec":
                     return self.ssh.remote_exec(host, str(args.get("command") or ""), int(args.get("timeout") or 60))
                 return self.ssh.remote_write(host, str(args.get("path") or ""), str(args.get("content") or ""))
-            except (ValueError, OSError) as e:
-                return f"error: {e}"
+            except ValueError as e:
+                return f"error: [fix-arg] {e}"
+            except OSError as e:
+                return f"error: [retry] {e}"
         if self.mcp and self.mcp.has_tool(name):
             if not self.ui.approve_command(f"mcp:{name} {json.dumps(args)[:120]}"):
                 return "NOT RUN: the person declined this MCP tool. Nothing happened."
             try:
                 return self.mcp.call(name, args)
             except Exception as e:
-                return f"error: {e}"
+                return f"error: [retry] {e}"
         try:
             return str(getattr(self.ws, name)(**args))
         except TypeError as e:
-            return f"error: wrong arguments for {name}: {e}"
-        except (OSError, ValueError, PermissionError, re.error, UnicodeDecodeError) as e:
-            return f"error: {e}"
+            return f"error: [fix-arg] wrong arguments for {name}: {e}"
+        except PermissionError as e:
+            return f"error: [stop] {e}"
+        except (FileNotFoundError, IsADirectoryError, ValueError, re.error, UnicodeDecodeError) as e:
+            return f"error: [fix-arg] {e}"
+        except OSError as e:
+            return f"error: [retry] {e}"
 
     def _changed_files(self) -> list[str]:
         """Project files this run edited successfully, relative to the root."""
