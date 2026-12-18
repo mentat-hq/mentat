@@ -1524,7 +1524,7 @@
     hwPill.classList.toggle("on", on);
     hwPill.classList.toggle("cpu", on && hw.name === "cpu");
     hwPill.innerHTML = on ? (hw.name === "cpu" ? HW_CPU : HW_SMALL) : "";
-    hwPill.title = on ? (hw.name === "cpu" ? "CPU only: slow, keep tasks short" : "Small GPU: no second reviewer") : "";
+    hwPill.dataset.tip = on ? (hw.name === "cpu" ? "CPU only: slow, keep tasks short" : "Small GPU: no second reviewer") : "";
     renderHw();
   }
   function renderHw() {

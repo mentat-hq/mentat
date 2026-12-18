@@ -19,7 +19,7 @@
       "msg": "CPU icon should show"
     },
     {
-      "assert": "document.getElementById('hwPill').title === 'CPU only: slow, keep tasks short'",
+      "assert": "document.getElementById('hwPill').dataset.tip === 'CPU only: slow, keep tasks short'",
       "msg": "tooltip names the tier and the slow warning"
     },
     {
