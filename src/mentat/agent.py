@@ -2872,8 +2872,14 @@ class Agent:
         self.ui.info("Plan:\n" + shown)
         if not getattr(self.ui, "auto_edit", False):
             answer = self.ui.ask(f"Plan:\n{shown}\n\nGo ahead? (yes, or say what to change)").strip()
-            if answer and not re.match(r"^(y|yes|ok|okay|go|sure|fine|lgtm|approve|do it)\b", answer, re.I):
+            yes = re.match(r"^(y|yes|ok|okay|go|sure|fine|lgtm|approve|do it)\b[\s,.!:;-]*", answer, re.I)
+            if answer and not yes:
                 return f"NOT ACCEPTED: the person wants changes to the plan: {answer}\nRevise it and call submit_plan again."
+            extra = answer[yes.end():].strip() if yes else ""
+            if len(extra.split()) >= 3:
+                # "Yes, and also add a test" was taken as a plain yes and the addition was dropped (Dec 18, #161).
+                return (f"NOT ACCEPTED YET: the person agrees and wants this added to the plan: {extra}\n"
+                        "Add it as steps and call submit_plan again.")
         self.work_plan = plan
         if plan.big and self.stepwise and len(plan.steps) > 1:
             self.step = 1
