@@ -1,6 +1,6 @@
 {
   "name": "gpu-queue",
-  "about": "GPU icon beside the usage ring shows the waiting count; click opens a compact themed list of the running and waiting jobs that fits inside the panel.",
+  "about": "The GPU queue (odin) lives in the Overview page: the inbox icon's tip names the holder and the waiting count, and the GPU section lists the holder first, then the waiters, with the VRAM bar. Without a queue the section is gone.",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -71,100 +71,29 @@
       }
     },
     {
-      "wait": "document.getElementById('gpuQ').classList.contains('on') && document.getElementById('gpuQn').textContent === '4'",
+      "wait": "document.getElementById('ovBtn').dataset.tip === 'GPU: bench git-fix-push +2, 4 waiting'",
       "timeout": 8000
     },
     {
-      "assert": "document.getElementById('gpuQ').classList.contains('busy')",
-      "msg": "chip should be spice while a job runs"
+      "click": "#ovBtn"
     },
     {
-      "click": "#gpuQ"
-    },
-    {
-      "host": {
-        "type": "gpu_queue",
-        "available": true,
-        "snap": {
-          "time": 1797568800,
-          "host": "odin",
-          "gpu": {
-            "name": "NVIDIA GeForce RTX 4060 Ti",
-            "used_mb": 10600,
-            "total_mb": 16380,
-            "util": 96
-          },
-          "ollama": {
-            "up": true,
-            "models": [
-              {
-                "name": "gemma4:12b",
-                "vram_mb": 1151
-              }
-            ]
-          },
-          "running": [
-            {
-              "name": "bench git-fix-push +2",
-              "where": "git-safety",
-              "pid": 2530280,
-              "seconds": 2100
-            }
-          ],
-          "waiting": [
-            {
-              "name": "run i10",
-              "where": "selffix",
-              "pid": 2434533,
-              "on": "idle",
-              "seconds": 3800
-            },
-            {
-              "name": "vram qwen3.5:4b",
-              "where": "tiers",
-              "pid": 2496772,
-              "on": "idle",
-              "seconds": 2500
-            },
-            {
-              "name": "react trial gemma4:12b",
-              "where": "mentat",
-              "pid": 2635647,
-              "on": "lock",
-              "seconds": 600
-            },
-            {
-              "name": "selffix-i10",
-              "where": "selffix",
-              "pid": 2750001,
-              "on": "ram",
-              "seconds": 120
-            }
-          ]
-        }
-      }
-    },
-    {
-      "wait": "document.querySelectorAll('#gpuPop.open li').length === 5",
+      "wait": "document.querySelectorAll('#ovGpu .ov-row').length === 5",
       "timeout": 5000
     },
     {
-      "assert": "(() => { const r = document.getElementById('gpuPop').getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth && r.top >= 0; })()",
-      "msg": "popover must fit inside the panel"
+      "assert": "document.querySelector('#ovGpu .ov-row.k-hold .ov-t').textContent === 'bench git-fix-push +2'",
+      "msg": "the holder comes first"
     },
     {
-      "assert": "document.querySelector('#gpuPop li.run .n').textContent === 'bench git-fix-push +2'",
-      "msg": "running job first"
+      "assert": "!!document.querySelector('#ovGpu .ov-vram i') && !!document.querySelector('#ovBody .ov-empty')",
+      "msg": "VRAM bar, and nothing else running"
     },
     {
-      "shot": "popover"
+      "sleep": 200
     },
     {
-      "js": "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))"
-    },
-    {
-      "wait": "!document.getElementById('gpuPop').classList.contains('open')",
-      "timeout": 3000
+      "shot": "overview"
     },
     {
       "host": {
@@ -173,7 +102,14 @@
       }
     },
     {
-      "wait": "!document.getElementById('gpuQ').classList.contains('on')",
+      "wait": "!document.getElementById('ovGpu')",
+      "timeout": 3000
+    },
+    {
+      "js": "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))"
+    },
+    {
+      "wait": "!document.body.classList.contains('ov-open')",
       "timeout": 3000
     }
   ]
