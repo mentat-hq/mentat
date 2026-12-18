@@ -3515,8 +3515,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             # A mode line in the chat, not a reply: the model learns the folders from its system prompt.
             if zones:
                 ui.emit({"type": "mode_note", "mode": "shai-hulud", "folders": [str(z) for z in zones],
-                         "text": "Shai-Hulud is loose in " + ", ".join(str(z) for z in zones) +
-                         ". Paths inside run without asking; anything else still asks."})
+                         "text": f"Shai-Hulud loose in {len(zones)} folder{'s' if len(zones) != 1 else ''}"})
             elif was_worm:
                 ui.emit({"type": "mode_note", "mode": m, "text": "Shai-Hulud is back under the sand. Approvals as usual."})
         elif kind == "add_allow":
