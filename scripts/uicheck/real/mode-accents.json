@@ -75,7 +75,7 @@
       "js": "console.log('contrast edit', window.__cr.toFixed(2))"
     },
     {
-      "assert": "getComputedStyle(document.querySelector('.mode-seg button.active')).color === getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor",
+      "assert": "(() => { const b = getComputedStyle(document.querySelector('.mode-seg button.active')); return (document.body.classList.contains('vscode-light') ? b.backgroundColor : b.color) === getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor; })()",
       "msg": "edit: active mode button and active rail dot should share the accent"
     },
     {
@@ -133,7 +133,7 @@
       "js": "console.log('contrast ask', window.__cr.toFixed(2))"
     },
     {
-      "assert": "getComputedStyle(document.querySelector('.mode-seg button.active')).color === getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor",
+      "assert": "(() => { const b = getComputedStyle(document.querySelector('.mode-seg button.active')); return (document.body.classList.contains('vscode-light') ? b.backgroundColor : b.color) === getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor; })()",
       "msg": "ask: active mode button and active rail dot should share the accent"
     },
     {
@@ -164,7 +164,7 @@
       "js": "console.log('contrast auto', window.__cr.toFixed(2))"
     },
     {
-      "assert": "getComputedStyle(document.querySelector('.mode-seg button.active')).color === getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor",
+      "assert": "(() => { const b = getComputedStyle(document.querySelector('.mode-seg button.active')); return (document.body.classList.contains('vscode-light') ? b.backgroundColor : b.color) === getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor; })()",
       "msg": "auto: active mode button and active rail dot should share the accent"
     },
     {
@@ -202,7 +202,7 @@
       "js": "console.log('contrast worm', window.__cr.toFixed(2))"
     },
     {
-      "assert": "getComputedStyle(document.querySelector('.mode-seg button.active')).color === getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor",
+      "assert": "(() => { const b = getComputedStyle(document.querySelector('.mode-seg button.active')); return (document.body.classList.contains('vscode-light') ? b.backgroundColor : b.color) === getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor; })()",
       "msg": "worm: active mode button and active rail dot should share the accent"
     },
     {
