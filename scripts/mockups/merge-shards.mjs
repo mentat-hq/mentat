@@ -9,8 +9,11 @@ import path from "node:path";
 
 const [out, ...shards] = process.argv.slice(2);
 if (!out || !shards.length) { console.error("usage: merge-shards.mjs OUT SHARD_DIR..."); process.exit(2); }
+fs.mkdirSync(out, { recursive: true });
 const mockOut = path.join(out, "mockups-drawn");
-fs.mkdirSync(mockOut, { recursive: true });
+// Made only when a shard has mockups: real-vscode-ci.sh merges a shard's own dark and light runs with this
+// too, and an empty mockups-drawn there would make the workflow's later `mv` nest the drawn mockups inside it.
+if (shards.some((d) => fs.existsSync(path.join(d, "mockups-drawn")))) fs.mkdirSync(mockOut, { recursive: true });
 const report = [];
 const seen = new Map();
 const copy = (from, toDir, shard) => {
