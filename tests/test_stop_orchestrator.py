@@ -97,6 +97,15 @@ def test_unfinished_edits():
     assert agent.unfinished_edits(acts) == ["a.js"]
 
 
+def test_failed_edit_to_a_missing_file_is_not_unfinished(tmp_path):
+    # Dec 18, #10: one replace_in_file on the typo path src/mentant/cli.py stopped a 7-step plan after step 3
+    (tmp_path / "a.js").write_text("x")
+    acts = [{"kind": "edit", "what": "a.js", "status": "failed"},
+            {"kind": "edit", "what": "src/mentant/cli.py", "status": "failed"}]
+    assert agent.unfinished_edits(acts) == ["a.js", "src/mentant/cli.py"]
+    assert agent.unfinished_edits(acts, tmp_path) == ["a.js"]
+
+
 def test_failed_edit_gets_one_nudge_before_done(tmp_path: Path):
     (tmp_path / "a.txt").write_text("hello\n")
     ui = FakeUI()
