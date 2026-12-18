@@ -609,7 +609,8 @@
     "Reason is a blade kept sharp by use.",
     "Begin with the facts; end with proof."
   ];
-  function pickQuote() { return MENTAT_QUOTES[Math.floor(Math.random() * MENTAT_QUOTES.length)]; }
+  let quotePin = -1;  // set by window.__mentat.pin() so mockups and their real renders show the same quote
+  function pickQuote() { return MENTAT_QUOTES[quotePin >= 0 ? quotePin : Math.floor(Math.random() * MENTAT_QUOTES.length)]; }
 
   function setBusy(on) {
     document.body.classList.toggle("busy", !!on);
@@ -752,11 +753,11 @@
   function renderDiffHtml(diffText) {
     return (diffText || "").split("\n").map((line) => {
       const safe = escHtml(line);
-      if (line.startsWith("+") && !line.startsWith("+++")) return '<span class="diff-add">' + safe + "</span>";
-      if (line.startsWith("-") && !line.startsWith("---")) return '<span class="diff-del">' + safe + "</span>";
-      if (line.startsWith("@@")) return '<span class="diff-hunk">' + safe + "</span>";
-      return safe;
-    }).join("\n");
+      // Every line is its own block, joined with nothing: a "\n" between block spans drew a blank line under each.
+      const cls = line.startsWith("+") && !line.startsWith("+++") ? "diff-add"
+        : line.startsWith("-") && !line.startsWith("---") ? "diff-del" : line.startsWith("@@") ? "diff-hunk" : "diff-ctx";
+      return '<span class="' + cls + '">' + (safe || " ") + "</span>";
+    }).join("");
   }
 
   function diffStats(diffText) {
@@ -1736,9 +1737,16 @@
 
   // Test hook for scripts/uicheck: read-only panel state plus a few actions. Nothing calls it in normal use.
   window.__mentat = {
+    // Tests: always show the first quote, so a screenshot is the same every run (scripts/mockups).
+    pin() {
+      quotePin = 0; welcomeQuote = MENTAT_QUOTES[0];
+      const sub = log.querySelector(".welcome .welcome-sub:not(.note)");
+      if (sub) sub.textContent = welcomeQuote;
+      return true;
+    },
     state() {
       const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
-      const btns = (c) => Array.from(c.querySelectorAll("button")).filter((b) => !b.disabled).map((b) => b.textContent.trim());
+      const btns = (c) => Array.from(c.querySelectorAll("button")).filter((b) => !b.disabled).map((b) => b.textContent.trim() || b.getAttribute("aria-label") || "");
       return {
         busy, mode: curMode, phase: curPhase, stopping,
         queue: queuedTasks.map((t) => ({ text: t.text, mode: t.mode, sent: !!t.sent })),
@@ -1780,7 +1788,7 @@
     clickReHead(i) { const h = log.querySelectorAll(".re-head")[i]; if (h) h.click(); return !!h; },
     hoverJob(i) { const j = Array.from(jobs.values())[i]; if (j) showPop(j, true); return !!j; },
     clickCard(label) {
-      const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && x.textContent.trim().startsWith(label));
+      const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && (x.textContent.trim() || x.getAttribute("aria-label") || "").startsWith(label));
       if (b) b.click();
       return !!b;
     },
@@ -2236,11 +2244,16 @@
       const actions = document.createElement("div");
       actions.className = "card-actions";
       const accept = document.createElement("button");
-      accept.className = "primary"; accept.textContent = "Accept";
+      // VS Code's own codicons (check, close, diff; CC BY 4.0), as its inline chat and diff editor use them.
+      const ic = (b, cls, label, path) => {
+        b.className = cls + " ic"; b.setAttribute("aria-label", label); b.dataset.tip = label;
+        b.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="' + path + '"/></svg>';
+      };
+      ic(accept, "primary", "Accept", "M13.6572 3.13573C13.8583 2.9465 14.175 2.95614 14.3643 3.15722C14.5535 3.35831 14.5438 3.675 14.3428 3.86425L5.84277 11.8642C5.64597 12.0494 5.33756 12.0446 5.14648 11.8535L1.64648 8.35351C1.45121 8.15824 1.45121 7.84174 1.64648 7.64647C1.84174 7.45121 2.15825 7.45121 2.35351 7.64647L5.50976 10.8027L13.6572 3.13573Z");
       const reject = document.createElement("button");
-      reject.className = "outline"; reject.textContent = "Reject";
+      ic(reject, "outline", "Reject", "M13.85 13.1502C14.05 13.3502 14.05 13.6602 13.85 13.8602C13.75 13.9602 13.62 14.0102 13.5 14.0102C13.38 14.0102 13.24 13.9602 13.15 13.8602L8 8.71023L2.85 13.8602C2.75 13.9602 2.62 14.0102 2.5 14.0102C2.38 14.0102 2.24 13.9602 2.15 13.8602C1.95 13.6602 1.95 13.3502 2.15 13.1502L7.3 8.00023L2.15 2.85023C1.95 2.65023 1.95 2.34023 2.15 2.14023C2.35 1.94023 2.66 1.94023 2.86 2.14023L8.01 7.29023L13.16 2.14023C13.36 1.94023 13.67 1.94023 13.87 2.14023C14.07 2.34023 14.07 2.65023 13.87 2.85023L8.72 8.00023L13.87 13.1502H13.85Z");
       const show = document.createElement("button");
-      show.className = "outline"; show.textContent = "Review";
+      ic(show, "outline", "Open diff", "M5.5 2H2.5C1.673 2 1 2.673 1 3.5V12.5C1 13.327 1.673 14 2.5 14H5.5C6.327 14 7 13.327 7 12.5V3.5C7 2.673 6.327 2 5.5 2ZM2.5 3H5.5C5.775 3 6 3.224 6 3.5V5H2V3.5C2 3.224 2.225 3 2.5 3ZM5.5 13H2.5C2.225 13 2 12.776 2 12.5V6H6V12.5C6 12.776 5.775 13 5.5 13ZM13.5 2H10.5C9.673 2 9 2.673 9 3.5V12.5C9 13.327 9.673 14 10.5 14H13.5C14.327 14 15 13.327 15 12.5V3.5C15 2.673 14.327 2 13.5 2ZM10.5 3H13.5C13.775 3 14 3.224 14 3.5V8H10V3.5C10 3.224 10.225 3 10.5 3ZM13.5 13H10.5C10.225 13 10 12.776 10 12.5V10H14V12.5C14 12.776 13.775 13 13.5 13Z");
       show.onclick = () => vscode.postMessage({ type: "show_diff", id: ev.id });
       const resolve = (approved) => {
         actions.innerHTML = approved
