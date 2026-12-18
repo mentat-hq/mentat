@@ -724,6 +724,16 @@
   const jobs = new Map();
   let curJob = null, jobSeq = 0, splitJob = 0, editorJob = 0, pendingThink = "";
   const AUTO_STEPS = ["Look at the code", "Make the changes", "Run checks", "Report back"];
+  // A question about the code (summarize, explain, review...) never edits, so the four phases above sat at 0/4 for
+  // the whole run. It gets its own three steps; if its worker starts editing after all, it switches to the four.
+  const READ_STEPS = ["Find the relevant files", "Read them", "Write the answer"];
+  const READ_ASK = /^\s*(?:\/explain\b|summari[sz]e|explain|describe|what\b|what's|why\b|how (?:does|do|is|are|can|would)|where\b|which\b|who\b|list\b|show me|tell me|give me an? (?:overview|summary)|walk me through|review|find\b|look at|check (?:what|how|whether|if)|is there|are there|does\b|do we|can you (?:explain|summari[sz]e|tell|describe|find|show))/i;
+  const CHANGE_WORDS = /\b(?:fix|add|change|edit|write|create|implement|refactor|rename|remove|delete|update|make|bump|install|commit|push|merge|apply|replace|move|convert|generate|set up|run)\b/i;
+  function readOnlyAsk(text) {
+    if (curMode === "ask") return true;
+    const t = firstLine(text);
+    return READ_ASK.test(t) && !CHANGE_WORDS.test(t.replace(/^\s*\S+/, ""));
+  }
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function firstLine(t) { return (String(t || "").split("\n").map((x) => x.trim()).find(Boolean) || "").slice(0, 120); }
   function lastUserText() { const u = log.querySelectorAll(".msg.user"); return u.length ? u[u.length - 1].textContent : ""; }
@@ -739,6 +749,15 @@
       return job.steps.map((text, i) => ({ text, state: i < job.done ? "done" : (i === job.done && job.status !== "done" ? (job.status === "stopped" ? "stopped" : "cur") : (job.status === "done" ? "done" : "todo")) }));
     }
     const f = job.flags, fin = job.status !== "working" && job.status !== "needs";
+    if (job.kind === "read" && !f.edit) {
+      // Find (start) -> Read (first file read) -> Write the answer (the worker writes its reply after using tools).
+      const cur = [true, f.read, f.report].lastIndexOf(true);
+      return READ_STEPS.map((text, i) => {
+        let state = i < cur ? "done" : i === cur ? "cur" : "todo";
+        if (fin) state = job.status === "done" || i < cur ? "done" : i === cur ? "stopped" : "todo";
+        return { text, state };
+      });
+    }
     // "Report back" is reached when the worker writes its answer after using tools (a read-only task never edits
     // or checks, so before this it sat on "Look at the code" 0/4 for the whole run).
     const reached = [true, f.edit, f.check, fin || f.report];
@@ -774,7 +793,7 @@
     ind.innerHTML = '<span class="wc-dots"><i></i><i></i><i></i></span><span class="wc-mark"></span>';
     chip.append(t, ind);
     chips.appendChild(chip);
-    const job = { id, title, status: "working", steps: [], done: 0, flags: { edit: false, check: false }, start: Date.now(), end: 0,
+    const job = { id, title, status: "working", steps: [], done: 0, flags: { edit: false, check: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
       events: [], chip, ind, now: "" };
     jobs.set(id, job);
     curJob = job;
@@ -820,6 +839,7 @@
       const n = String(ev.name || "");
       if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) job.flags.edit = true;
       if (/^(run_command|review|remote_exec)$/.test(n)) job.flags.check = true;
+      if (/^(read_file|remote_read|outline)$/.test(n)) job.flags.read = true;
       if (n !== "checklist") { job.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60); job.tools = (job.tools || 0) + 1; job.flags.report = false; }
     } else if (ev.type === "say") {
       if (job.tools && String(ev.text || "").trim() && !job.flags.report) { job.flags.report = true; job.now = "Writing the report"; }
