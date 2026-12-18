@@ -321,23 +321,38 @@
   const hostsQ = document.getElementById("hostsQ");
   const hostsQn = document.getElementById("hostsQn");
   const hostsPop = document.getElementById("hostsPop");
-  let hostsList = [], hostsErr = "";
+  let hostsList = [], hostsErr = "", sshActive = [], sshSeq = -1, hostsPopHtml = "";  // sshSeq: newest activity list seen (events race)
   const HOST_SVG = (p) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + p + "</svg>";
   const HOST_MODES = [
-    ["normal", "Looks run, changes ask", '<path d="M2.5 4.5 6 8l-3.5 3.5M8 12h5.5"/>'],
+    ["normal", "Looks run, changes ask", '<circle cx="8" cy="8" r="6.3"/><path d="M5.3 8.2 7.2 10l3.5-3.8"/>'],
     ["read-only", "Read-only: changes refused", '<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.8"/>'],
     ["ask", "Asks for everything", '<path d="M6 6.2a2 2 0 1 1 2.6 1.9c-.4.2-.6.6-.6 1V10M8 12.4h.01"/><circle cx="8" cy="8" r="6.3"/>'],
   ];
+  // What mentat runs on a host right now (a command, or a tmux job until it ends): the row shows it in spice
+  // with a Stop in the disconnect slot, and the chip pulses while anything runs.
+  const hostRuns = (alias) => sshActive.filter((a) => a.host === alias);
   function renderHostsPop() {
-    const rows = hostsList.map((h) => '<li class="' + (h.connected ? "live" : "") + '" data-alias="' + escHtml(h.alias) + '">'
-      + '<span class="hd" data-tip="' + (h.connected ? "Connected" : "Not connected") + '"></span>'
-      + '<span class="n">' + escHtml(h.alias) + '</span><span class="w" data-tip="' + escHtml((h.user ? h.user + "@" : "") + h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + '">' + escHtml(h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + "</span>"
+    const rows = hostsList.map((h) => {
+      const runs = hostRuns(h.alias), r = runs[0];
+      const addr = escHtml(h.hostname + (h.port && h.port !== 22 ? ":" + h.port : ""));
+      const w = r ? '<span class="w run" data-tip="' + escHtml((r.kind === "job" ? "tmux job: " : "Running: ") + r.what) + '">'
+        + (r.kind === "job" ? HOST_SVG('<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M8 2.5v11M8 8h6"/>') : "")
+        + escHtml("$ " + r.what) + (runs.length > 1 ? " +" + (runs.length - 1) : "") + "</span>"
+        : '<span class="w" data-tip="' + escHtml((h.user ? h.user + "@" : "") + h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + '">' + addr + "</span>";
+      return '<li class="' + (h.connected ? "live " : "") + (r ? "busy" : "") + '" data-alias="' + escHtml(h.alias) + '"' + (r ? ' data-run="' + escHtml(r.id) + '"' : "") + ">"
+      + '<span class="hd" data-tip="' + (r ? "Running now" : h.connected ? "Connected" : "Not connected") + '"></span>'
+      + '<span class="n">' + escHtml(h.alias) + "</span>" + w
+      + '<button class="ht" data-tip="Open terminal" aria-label="Open terminal on ' + escHtml(h.alias) + '">' + HOST_SVG('<rect x="1.5" y="2.5" width="13" height="11" rx="1.6"/><path d="M4.3 6.2 6.4 8l-2.1 1.8M8 10.2h3.6"/>') + "</button>"
       + '<span class="hm" role="radiogroup" aria-label="Rule for ' + escHtml(h.alias) + '">'
       + HOST_MODES.map(([m, tip, path]) => '<button role="radio" aria-checked="' + (h.mode === m) + '" class="' + (h.mode === m ? "on " : "") + (m === "ask" ? "ask" : "")
         + '" data-mode="' + m + '" data-tip="' + tip + '" aria-label="' + tip + '">' + HOST_SVG(path) + "</button>").join("")
-      + '</span><button class="hx" data-tip="Disconnect" aria-label="Disconnect">' + HOST_SVG('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>') + "</button></li>");
-    hostsPop.innerHTML = "<ul>" + (rows.length ? rows.join("") : '<li class="none">No hosts in ~/.ssh/config</li>') + "</ul>"
+      + "</span>" + (r ? '<button class="hx hs" data-tip="Stop it" aria-label="Stop">' + HOST_SVG('<rect x="4.5" y="4.5" width="7" height="7" rx="1.2" fill="currentColor" stroke="none"/>') + "</button>"
+        : '<button class="hx" data-tip="Disconnect" aria-label="Disconnect">' + HOST_SVG('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>') + "</button>") + "</li>";
+    });
+    const html = "<ul>" + (rows.length ? rows.join("") : '<li class="none">No hosts in ~/.ssh/config</li>') + "</ul>"
       + (hostsErr ? '<div class="err">' + escHtml(hostsErr) + "</div>" : "");
+    // Same rows: keep the DOM, so a click that lands during a refresh still hits its button.
+    if (html !== hostsPopHtml || !hostsPop.firstChild) { hostsPopHtml = html; hostsPop.innerHTML = html; }
   }
   function onHosts(ev) {
     hostsList = Array.isArray(ev.hosts) ? ev.hosts : [];
@@ -348,6 +363,25 @@
     hostsQn.textContent = live ? String(live) : "";
     hostsQ.dataset.tip = live ? live + " connected" : "SSH hosts";
     if (!hostsList.length) hostsPop.classList.remove("open");
+    const fresh = typeof ev.activitySeq !== "number" || ev.activitySeq >= sshSeq;
+    if (Array.isArray(ev.hosts) && fresh) {
+      sshActive = hostsList.flatMap((h) => (h.active || []).map((a) => ({ ...a, host: h.alias })));
+      if (typeof ev.activitySeq === "number") sshSeq = ev.activitySeq;
+    }
+    showSshActive();
+    if (hostsPop.classList.contains("open")) renderHostsPop();
+  }
+  function showSshActive() {
+    const hosts = [...new Set(sshActive.map((a) => a.host))];
+    hostsQ.classList.toggle("running", hosts.length > 0);
+    if (hosts.length) hostsQ.dataset.tip = "Running on " + (hosts.length === 1 ? hosts[0] : hosts.length + " hosts");
+    else { const live = hostsList.filter((h) => h.connected).length; hostsQ.dataset.tip = live ? live + " connected" : "SSH hosts"; }
+  }
+  function onSshActivity(ev) {
+    if (typeof ev.seq === "number") { if (ev.seq < sshSeq) return; sshSeq = ev.seq; }
+    sshActive = Array.isArray(ev.active) ? ev.active : [];
+    if (sshActive.length && !hostsQ.classList.contains("on") && hostsList.length) hostsQ.classList.add("on");
+    showSshActive();
     if (hostsPop.classList.contains("open")) renderHostsPop();
   }
   hostsPop.addEventListener("click", (e) => {
@@ -358,7 +392,9 @@
       const h = hostsList.find((x) => x.alias === alias); if (h) h.mode = mb.dataset.mode;
       renderHostsPop();  // show the choice at once; the agent's answer confirms it
       vscode.postMessage({ type: "host_rule", alias, mode: mb.dataset.mode });
-    } else if (e.target.closest(".hx")) vscode.postMessage({ type: "host_disconnect", alias });
+    } else if (e.target.closest(".hs")) { vscode.postMessage({ type: "host_stop", id: li.dataset.run }); }
+    else if (e.target.closest(".ht")) { hostsPop.classList.remove("open"); vscode.postMessage({ type: "host_terminal", alias }); }
+    else if (e.target.closest(".hx")) vscode.postMessage({ type: "host_disconnect", alias });
   });
   const toggleHostsPop = (e) => {
     e.stopPropagation();
@@ -1790,6 +1826,8 @@
   window.addEventListener("message", ({ data: ev }) => {
     if (ev.type === "gpu_queue") { onGpuQueue(ev); return; }
     if (ev.type === "hosts") { onHosts(ev); return; }
+    if (ev.type === "ssh_activity") { onSshActivity(ev); return; }
+    if (ev.type === "ssh_job_end") return;  // the extension shows a notice when the panel is hidden
     lastEventAt = Date.now();
     if (ev.type === "ready") {
       if (typeof ev.orchestrator === "boolean") hasOrchestrator = ev.orchestrator;

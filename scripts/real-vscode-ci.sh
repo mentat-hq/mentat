@@ -14,5 +14,16 @@ for (const d of ["scripts/uicheck/recipes", "scripts/uicheck/real"])
     if (r.realSkip) { console.error(`skip ${f}: ${r.realSkip}`); continue; }
     console.log(`${d}/${f}`);
   }')
+# Recipes with "sshHosts" talk to throwaway Docker sshd hosts (scripts/ssh-test-hosts.sh): start them if
+# they aren't up, and take down only what this run started.
+mapfile -t sshdirs < <(node -e '
+const fs = require("fs"), dirs = new Set();
+for (const f of process.argv.slice(1)) { const r = JSON.parse(fs.readFileSync(f, "utf8")); if (r.sshHosts) dirs.add(r.sshHosts); }
+for (const d of dirs) console.log(d);' "${recipes[@]}")
+started=()
+for d in "${sshdirs[@]}"; do
+  if [ ! -f "$d/ssh_config" ]; then scripts/ssh-test-hosts.sh up "$d"; started+=("$d"); fi
+done
+trap 'for d in "${started[@]}"; do scripts/ssh-test-hosts.sh down "$d" || true; done' EXIT
 echo "${#recipes[@]} recipes, dark and light"
-exec node scripts/vscode-real-check.mjs "${recipes[@]}" --theme dark,light "$@"
+node scripts/vscode-real-check.mjs "${recipes[@]}" --theme dark,light "$@"

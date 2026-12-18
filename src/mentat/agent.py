@@ -2333,6 +2333,12 @@ class Agent:
         self.mcp = mcp.MCPHub(self.ws.root, approve=self._approve_mcp) if enable_mcp else None
         ident = local_identity()
         self.ssh = ssh_mod.SSHManager(local_hosts=ident.names | ident.addrs)
+        if callable(getattr(ui, "emit", None)) and not getattr(ui, "_ssh_activity_on", False):
+            # The Hosts view shows what runs over ssh right now, and a notice when a long job ends.
+            ui._ssh_activity_on = True
+            ssh_mod.ACTIVITY.listen(lambda active, seq, ui=ui: ui.emit({"type": "ssh_activity", "active": active, "seq": seq}))
+            ssh_mod.ACTIVITY.on_job_end = lambda job, st, ui=ui: ui.emit(
+                {"type": "ssh_job_end", "host": job["host"], "what": job["what"], "state": st["state"], "exit": st["exit"]})
         self._mcp_announced = False
         self.last_prompt_tokens = 0
         self.stats = {
@@ -3911,7 +3917,7 @@ class JsonUI(TerminalUI):
                             "via": "worker" if msg.get("via") == "worker" else "chat"}
                     if orchestrator is None or not orchestrator.add_steer(item):
                         agent.add_steer(item)
-                elif kind in ("hosts", "host_rule", "host_disconnect"):
+                elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
                 elif kind == "unsteer":
                     agent.remove_steer(msg.get("id"))
@@ -4117,9 +4123,16 @@ def hosts_message(ui, agent: "Agent", msg: dict) -> None:
             ssh.set_mode(alias, str(msg.get("mode") or ""))
         elif kind == "host_disconnect" and alias and ssh.host(alias) is not None:
             ssh.disconnect(alias)
-        ui.emit({"type": "hosts", "hosts": ssh.hosts_snapshot()})
+        elif kind == "host_stop":
+            ssh_mod.ACTIVITY.stop(str(msg.get("id") or ""))
+        elif kind == "host_terminal":
+            ui.emit({"type": "host_terminal", "alias": alias, "argv": ssh.terminal_argv(alias)})  # the extension opens it
+            return
+        seq = ssh_mod.ACTIVITY.seq  # read before the snapshot: the list is at least this new
+        ui.emit({"type": "hosts", "hosts": ssh.hosts_snapshot(), "activitySeq": seq})
     except (OSError, ValueError) as e:
-        ui.emit({"type": "hosts", "hosts": ssh.hosts_snapshot(), "error": str(e)[:200]})
+        seq = ssh_mod.ACTIVITY.seq
+        ui.emit({"type": "hosts", "hosts": ssh.hosts_snapshot(), "activitySeq": seq, "error": str(e)[:200]})
 
 
 def edit_message(agent: Agent, orchestrator, msg: dict) -> None:

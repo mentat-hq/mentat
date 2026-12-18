@@ -162,3 +162,41 @@ def test_tmux_job_survives_a_dropped_connection(mgr):
     bad = mgr.job_start("test-plain", "echo nope; exit 3")
     time.sleep(1.5)
     assert mgr.job_status("test-plain", bad) == {"state": "done", "exit": 3, "output": "nope"}
+
+
+# ---------- Hosts view: terminal button and live activity ----------
+
+def test_terminal_argv_reuses_mentats_live_session(mgr):
+    import subprocess
+    mgr.remote_exec("test-plain", "true")  # mentat opens the connection
+    argv = mgr.terminal_argv("test-plain")
+    res = subprocess.run(argv + ["echo from-terminal; pgrep -c sshd"], capture_output=True, text=True, timeout=20,
+                         stdin=subprocess.DEVNULL)
+    assert res.stdout.startswith("from-terminal")
+    assert mgr.connected("test-plain")
+
+
+def test_stop_ends_a_running_command_and_a_job(mgr):
+    import threading
+    import time
+    from mentat import ssh as ssh_mod
+    out = {}
+    t = threading.Thread(target=lambda: out.update(r=mgr.remote_exec("test-plain", "sleep 30; echo late", timeout=40)))
+    started = time.time()
+    t.start()
+    for _ in range(100):
+        act = [a for a in ssh_mod.ACTIVITY.snapshot() if a["what"].startswith("sleep 30")]
+        if act:
+            break
+        time.sleep(0.05)
+    time.sleep(1)
+    assert ssh_mod.ACTIVITY.stop(act[0]["id"])
+    t.join(20)
+    assert time.time() - started < 15 and out["r"].startswith("STOPPED by the person on test-plain")
+    job = mgr.job_start("test-plain", "sleep 60", watch_every=0.5)
+    time.sleep(1)
+    assert ssh_mod.ACTIVITY.stop(job)
+    st = mgr.job_status("test-plain", job)
+    assert st["state"] == "done" and st["exit"] == 143
+    assert not [a for a in ssh_mod.ACTIVITY.snapshot() if a["id"] == job]
+    assert "mentat-" + job not in mgr.remote_exec("test-plain", "tmux ls 2>&1 || true")
