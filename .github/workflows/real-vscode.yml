@@ -51,9 +51,11 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
     steps:
+      # Full history, so the approved mockup commits (scripts/mockups/approved.json) are already here: a later
+      # `git fetch` of them failed during a github.com outage and left whole shards with no mockups.
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: "22"
@@ -132,7 +134,7 @@ jobs:
         if: needs.changes.outputs.ui == 'true'
         run: |
           echo "draw jobs: ${{ needs.draw.result }}"
-          [ "${{ needs.draw.result }}" = success ] || { echo "A real VS Code check failed: see the failing draw job and its shard-N artifact. Not scoring."; exit 1; }
+          [ "${{ needs.draw.result }}" = success ] || { echo "Draw jobs ${{ needs.draw.result }} (a failed one has its screenshots in its shard-N artifact). Not scoring."; exit 1; }
       - uses: actions/checkout@v6
         if: needs.changes.outputs.ui == 'true'
         with:
