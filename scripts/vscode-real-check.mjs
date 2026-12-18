@@ -18,7 +18,11 @@
 //   --theme dark,light   (default dark)      --out DIR  (default /tmp/mentat-real-check)
 //   --size 1280x800  window size in CSS px  --sidebar 300  mentat sidebar width in px (default: VS Code's own)
 //   --setting k=v    extra VS Code setting, repeatable (JSON values: --setting mentat.railStyle='"dots"')
-//   --visible        show the window on the desktop instead of headless
+//   --show           show the window on the desktop (watch it work) instead of headless; --visible is the same
+//   --my-profile     final check in YOUR setup: a throwaway copy of your VS Code user settings, keybindings,
+//                    snippets and extensions (~/.config/Code/User, ~/.vscode/extensions; the originals are only
+//                    read), your theme (unless --theme is given) and your display scaling. Not for CI.
+//   --scale N        device scale factor (default 1; with --my-profile your display's, read from GNOME)
 //
 // Recipes use the scripts/uicheck step format (send, stop, click, press, clickCard, type, host, wait, assert,
 // js, sleep, shot) plus: {"shot": "name", "crop": "#sel", "pad": 8, "zoom": 8} (1x crop, nearest-neighbour
@@ -43,11 +47,14 @@ const opts = (name) => { const out = []; for (let v; (v = opt(name, null)) !== n
 const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return false; argv.splice(i, 1); return true; };
 const outDir = path.resolve(opt("--out", path.join(os.tmpdir(), "mentat-real-check")));
 const SESSION = path.join(outDir, "session.json");
-const themes = opt("--theme", "dark").split(",");
+const themeOpt = opt("--theme", "");
+const themes = (themeOpt || (argv.includes("--my-profile") ? "mine" : "dark")).split(",");  // "mine": your own theme
 const [W, H] = opt("--size", "1280x800").split("x").map(Number);
 const sidebar = Number(opt("--sidebar", "0"));
 const extOpt = opt("--ext", ""), vsixOpt = opt("--vsix", ""), installed = flag("--installed");
-const visible = flag("--visible");
+const visible = flag("--show") || flag("--visible");
+const myProfile = flag("--my-profile");
+const scaleOpt = opt("--scale", "");
 const extraSettings = Object.fromEntries(opts("--setting").map((kv) => { const i = kv.indexOf("="); const v = kv.slice(i + 1); let j; try { j = JSON.parse(v); } catch { j = v; } return [kv.slice(0, i), j]; }));
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -60,6 +67,65 @@ function findCode() {
   for (const c of [process.env.MENTAT_VSCODE, "/usr/share/code/code", "/opt/visual-studio-code/code", "/snap/code/current/usr/share/code/code",
     "/Applications/Visual Studio Code.app/Contents/MacOS/Electron"]) if (c && fs.existsSync(c)) return c;
   throw new Error("VS Code not found; set MENTAT_VSCODE to its Electron binary (e.g. /usr/share/code/code, not the `code` shell script)");
+}
+
+// ---------- --my-profile: the person's own VS Code setup, copied, never written ----------
+const USER_DIR = process.env.MENTAT_VSCODE_USER || (process.platform === "darwin"
+  ? path.join(os.homedir(), "Library", "Application Support", "Code", "User") : path.join(os.homedir(), ".config", "Code", "User"));
+const USER_EXTS = path.join(os.homedir(), ".vscode", "extensions");
+// settings.json is JSONC: drop comments and trailing commas, leave strings alone.
+function parseJsonc(text) {
+  let out = "", i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"') { let j = i + 1; while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1; out += text.slice(i, j + 1); i = j + 1; }
+    else if (ch === "/" && text[i + 1] === "/") { while (i < text.length && text[i] !== "\n") i++; }
+    else if (ch === "/" && text[i + 1] === "*") { const j = text.indexOf("*/", i + 2); i = j < 0 ? text.length : j + 2; }
+    else { out += ch; i++; }
+  }
+  return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1") || "{}");
+}
+// The display scaling the person's VS Code renders at: GNOME's primary monitor scale (monitors.xml, else
+// the scaling-factor setting) times the text scaling factor, which Chromium also applies. 1 if unknown.
+function detectScale() {
+  let scale = 1, text = 1;
+  try {
+    const xml = fs.readFileSync(path.join(os.homedir(), ".config", "monitors.xml"), "utf8");
+    const lm = [...xml.matchAll(/<logicalmonitor>([\s\S]*?)<\/logicalmonitor>/g)].map((m) => m[1]);
+    const prim = lm.find((m) => /<primary>yes<\/primary>/.test(m)) || lm[0];
+    const s = prim && prim.match(/<scale>([\d.]+)<\/scale>/);
+    if (s) scale = Number(s[1]) || 1;
+  } catch {}
+  try {
+    const g = Number(execFileSync("gsettings", ["get", "org.gnome.desktop.interface", "scaling-factor"], { encoding: "utf8" }).trim().split(" ").pop());
+    if (g > 0 && scale === 1) scale = g;
+    text = Number(execFileSync("gsettings", ["get", "org.gnome.desktop.interface", "text-scaling-factor"], { encoding: "utf8" }).trim()) || 1;
+  } catch {}
+  return Math.round(scale * text * 100) / 100;
+}
+// null = leave it to the real display (a --show window in your own setup)
+const SCALE = scaleOpt ? Number(scaleOpt) : myProfile ? (visible ? null : detectScale()) : 1;
+function copyMyProfile(ud, exts, skipMentat) {
+  const user = path.join(ud, "User");
+  let settings = {};
+  if (fs.existsSync(USER_DIR)) {
+    for (const f of ["settings.json", "keybindings.json", "snippets"]) {
+      const src = path.join(USER_DIR, f);
+      if (fs.existsSync(src)) fs.cpSync(src, path.join(user, f), { recursive: true });
+    }
+    try { settings = parseJsonc(fs.readFileSync(path.join(USER_DIR, "settings.json"), "utf8")); }
+    catch (e) { log(`   (could not read your settings.json: ${e.message}; using VS Code defaults)`); }
+  } else log(`   (no VS Code user folder at ${USER_DIR}; set MENTAT_VSCODE_USER)`);
+  let n = 0;
+  if (fs.existsSync(USER_EXTS)) {
+    for (const d of fs.readdirSync(USER_EXTS)) {
+      if (skipMentat && /^mentat\.mentat-agent/.test(d)) continue;  // the extension under test replaces it
+      if (d === ".obsolete") continue;
+      fs.cpSync(path.join(USER_EXTS, d), path.join(exts, d), { recursive: true, dereference: true });
+      if (d !== "extensions.json") n++;
+    }
+  }
+  return { settings, extensions: n };
 }
 
 // ---------- which extension to load ----------
@@ -148,13 +214,23 @@ async function startSandbox(theme, recipe = {}) {
     fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, content);
   }
   const model = (recipe.model && recipe.model.model) || "fake:1b";
-  fs.writeFileSync(path.join(ud, "User", "settings.json"), JSON.stringify({
-    "workbench.colorTheme": theme === "light" ? "Default Light Modern" : "Default Dark Modern",
-    "window.zoomLevel": 0, "security.workspace.trust.enabled": false, "workbench.startupEditor": "none",
-    "chat.disableAIFeatures": true, "workbench.secondarySideBar.defaultVisibility": "hidden",
-    "telemetry.telemetryLevel": "off", "update.mode": "none", "extensions.autoCheckUpdates": false,
-    "extensions.autoUpdate": false, "workbench.enableExperiments": false, "workbench.tips.enabled": false,
-  }, null, 1));
+  const themeName = theme === "light" ? "Default Light Modern" : "Default Dark Modern";
+  const quiet = { "security.workspace.trust.enabled": false, "workbench.startupEditor": "none", "telemetry.telemetryLevel": "off",
+    "update.mode": "none", "extensions.autoCheckUpdates": false, "extensions.autoUpdate": false, "workbench.enableExperiments": false,
+    "workbench.tips.enabled": false };
+  let profile = "clean profile";
+  if (myProfile) {
+    // Your settings win (theme, fonts, zoom, AI features, sidebars); only update/trust/telemetry noise is off.
+    const mine = copyMyProfile(ud, exts, !installed);
+    const s = { ...mine.settings, ...quiet, ...(themeOpt ? { "workbench.colorTheme": themeName } : {}) };
+    fs.writeFileSync(path.join(ud, "User", "settings.json"), JSON.stringify(s, null, 1));
+    profile = `your profile (copy: ${mine.extensions} extensions, theme ${s["workbench.colorTheme"] || "VS Code default"}, zoom ${s["window.zoomLevel"] ?? 0})`;
+  } else {
+    fs.writeFileSync(path.join(ud, "User", "settings.json"), JSON.stringify({
+      "workbench.colorTheme": themeName, "window.zoomLevel": 0, ...quiet,
+      "chat.disableAIFeatures": true, "workbench.secondarySideBar.defaultVisibility": "hidden",
+    }, null, 1));
+  }
   fs.writeFileSync(path.join(work, ".vscode", "settings.json"), JSON.stringify({
     "mentat.model": model, "mentat.orchestrator": !!recipe.orchestrator, ...(recipe.vscodeSettings || {}), ...extraSettings,
   }, null, 1));
@@ -183,14 +259,14 @@ async function startSandbox(theme, recipe = {}) {
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
   const args = [work, `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
-    `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1", "--force-device-scale-factor=1",
-    "--disable-gpu", "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust"]
+    `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"]
+    .concat(SCALE ? [`--force-device-scale-factor=${SCALE}`] : []).concat(["--disable-gpu", "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust"])
     .concat(visible ? [] : ["--ozone-platform=headless"]);
   const codeProc = spawn(findCode(), args, { env, stdio: ["ignore", fs.openSync(path.join(tmp, "vscode.log"), "a"), fs.openSync(path.join(tmp, "vscode.log"), "a")], detached: true });
-  const sb = { tmp, ud, work, port, ext: ext.label, extDir: ext.dir, pids: [codeProc.pid, modelProc && modelProc.pid].filter(Boolean), theme };
+  const sb = { tmp, ud, work, port, ext: ext.label, extDir: ext.dir, profile, scale: SCALE || 0, pids: [codeProc.pid, modelProc && modelProc.pid].filter(Boolean), theme };
   try {
     const c = await connect(port);
-    await c.cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+    await c.cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: SCALE || 0, mobile: false });
     // Open the mentat view with a real click on its activity bar icon.
     let icon = null;
     for (let i = 0; i < 100 && !icon; i++) {
@@ -270,7 +346,7 @@ async function runOne(recipe, theme) {
   let sb = null, c = null;
   try {
     ({ sb, c } = await startSandbox(theme, recipe));
-    log(`   VS Code ${sb.info.vscode}, ${sb.ext}, panel ${sb.info.w}x${sb.info.h} at devicePixelRatio ${sb.info.dpr}`);
+    log(`   VS Code ${sb.info.vscode}, ${sb.ext}, ${sb.profile}, panel ${sb.info.w}x${sb.info.h} at devicePixelRatio ${sb.info.dpr}`);
     const state = (expr) => `(() => { const s = window.__mentat.state(); return (${expr}); })()`;
     const waitFor = async (expr, ms) => { const t = Date.now() + ms; while (Date.now() < t) { try { if (await c.inPanel(state(expr))) return true; } catch {} await sleep(100); } return false; };
     const QS = "((x) => document.querySelector(x))";
@@ -308,7 +384,7 @@ async function runOne(recipe, theme) {
     if (sb) stopSandbox(sb);
   }
   for (const s of skipped) log(`   skipped (not supported in real VS Code): ${s}`);
-  return { recipe: recipe.name, theme, ok: failures.length === 0, failures, shots, measures, skipped, vscode: sb && sb.info && sb.info.vscode, extension: sb && sb.ext };
+  return { recipe: recipe.name, theme, ok: failures.length === 0, failures, shots, measures, skipped, vscode: sb && sb.info && sb.info.vscode, extension: sb && sb.ext, profile: sb && sb.profile, dpr: sb && sb.info && sb.info.dpr };
 }
 
 // ---------- commands ----------
@@ -323,24 +399,24 @@ if (cmd === "open") {
   // sidebar shrinks for good), so a small detached helper holds the override until `stop`. It takes over
   // before this connection closes.
   const ready = path.join(sb.tmp, "hold.ready");
-  const hold = spawn(process.execPath, [new URL(import.meta.url).pathname, "_hold", String(sb.port), String(W), String(H), ready], { stdio: "ignore", detached: true });
+  const hold = spawn(process.execPath, [new URL(import.meta.url).pathname, "_hold", String(sb.port), String(W), String(H), ready, String(sb.scale)], { stdio: "ignore", detached: true });
   hold.unref(); sb.pids.push(hold.pid);
   for (let i = 0; i < 100 && !fs.existsSync(ready); i++) await sleep(100);
   c.close();
   fs.writeFileSync(SESSION, JSON.stringify({ ...sb, size: [W, H] }, null, 1));
-  log(`OPEN VS Code ${sb.info.vscode}, ${sb.ext}, devicePixelRatio ${sb.info.dpr}, CDP 127.0.0.1:${sb.port}`);
+  log(`OPEN VS Code ${sb.info.vscode}, ${sb.ext}, ${sb.profile}, devicePixelRatio ${sb.info.dpr}, CDP 127.0.0.1:${sb.port}`);
   log(`workspace ${sb.work}`);
   log(`next: eval 'window.__mentat.state()' | shot NAME [--crop SEL --zoom 8] | measure SEL | stop`);
   process.exit(0);
 } else if (cmd === "_hold") {
   const c = await connect(Number(argv[1]));
-  await c.cdp("Emulation.setDeviceMetricsOverride", { width: Number(argv[2]), height: Number(argv[3]), deviceScaleFactor: 1, mobile: false });
+  await c.cdp("Emulation.setDeviceMetricsOverride", { width: Number(argv[2]), height: Number(argv[3]), deviceScaleFactor: Number(argv[5] || 1), mobile: false });
   fs.writeFileSync(argv[4], "1");
   setInterval(() => {}, 1 << 30);
 } else if (cmd === "eval" || cmd === "shot" || cmd === "measure") {
   const sb = loadSession();
   const c = await connect(sb.port);
-  await c.cdp("Emulation.setDeviceMetricsOverride", { width: sb.size[0], height: sb.size[1], deviceScaleFactor: 1, mobile: false });
+  await c.cdp("Emulation.setDeviceMetricsOverride", { width: sb.size[0], height: sb.size[1], deviceScaleFactor: sb.scale ?? 1, mobile: false });
   try {
     if (cmd === "eval") log(JSON.stringify(await c.inPanel(argv[1]), null, 1));
     else if (cmd === "measure") log(JSON.stringify(await measure(c, argv[1])));

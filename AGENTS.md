@@ -13,7 +13,9 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
   `node scripts/uicheck/run.mjs scripts/uicheck/recipes/<name>.json` (headless, dark and light).
 - **UI changes in real VS Code:** `node scripts/vscode-real-check.mjs <recipe.json>` runs it in a sandboxed,
   headless VS Code at 1x and prints PASS/FAIL, measurements and screenshot paths. See
-  docs/real-vscode-testing.md (also `open`/`eval`/`shot`/`stop` to explore a bug step by step).
+  docs/real-vscode-testing.md (also `open`/`eval`/`shot`/`stop` to explore a bug step by step). A UI PR
+  is done only after a final run with `--my-profile` (the person's own settings, theme, extensions and
+  scaling, copied read-only) passes; quote its second output line. `--show` opens a visible window.
 - **Verify before claiming:** say something ran, merged, pushed or was fixed only if a command output in
   this task shows it. Say what you didn't check.
 - **Small writes:** replace_in_file for edits; big files in parts. Never copy read_file line numbers.

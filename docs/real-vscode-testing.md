@@ -11,6 +11,9 @@ everything down. Your own VS Code, profile and installed extensions are not touc
 
 Use it for any UI change before calling it done, and to reproduce a UI bug someone saw in VS Code.
 
+**Done means two runs pass:** the everyday headless run (clean profile, 1x), then a final run with
+`--my-profile`, which adds the person's own setup. Quote both PASS/FAIL lines in the PR.
+
 Needs: VS Code (the Electron binary, e.g. `/usr/share/code/code`; set `MENTAT_VSCODE` if elsewhere),
 Node 22+, python3. Pillow is optional (only for `zoom`). Works on odin; one run takes about 10 s.
 
@@ -49,7 +52,36 @@ Any recipe in `scripts/uicheck/recipes/` also runs here. Options:
 | `--size 1280x800` | window size |
 | `--setting k=v` | a VS Code setting, e.g. `--setting mentat.railStyle='"dots"'` |
 | `--out DIR` | output folder (default `/tmp/mentat-real-check`) |
-| `--visible` | show the window on the desktop instead of headless |
+| `--my-profile` | your own setup: a throwaway copy of your VS Code settings, keybindings, snippets and extensions, your theme (unless `--theme` is given) and your display scaling |
+| `--show` | show the window on the desktop so you can watch it (`--visible` is the same) |
+| `--scale N` | device scale factor (default 1; with `--my-profile`, your display's) |
+
+## Your own setup (`--my-profile`)
+
+Headless runs use a clean profile: VS Code's default theme and fonts at 1x, no other extensions. Bugs that
+depend on the person's setup (their theme, font, zoom level, display scaling, another extension) don't
+show there. `--my-profile` covers them:
+
+```bash
+node scripts/vscode-real-check.mjs scripts/uicheck/real/rail-end-dot.json --my-profile
+```
+
+- It copies `~/.config/Code/User/{settings.json,keybindings.json,snippets}` and `~/.vscode/extensions` into
+  the sandbox and deletes the copy afterwards. The originals are only read, never written
+  (`MENTAT_VSCODE_USER` points it at another user folder, e.g. on macOS or for the dev profile).
+- Your settings win, except that update checks, telemetry, tips and workspace trust are turned off. The
+  installed mentat extension is left out, because the one under test replaces it (with `--installed`, it is
+  the one under test).
+- Scaling: headless, it uses your primary monitor's GNOME scale times the text scaling factor (from
+  `~/.config/monitors.xml` and `gsettings`); `--scale N` overrides it. With `--show`, the real display decides.
+- The second output line says what it used, for example
+  `your profile (copy: 3 extensions, theme Solarized Light, zoom 1), panel 297x699 at devicePixelRatio 1.25`.
+  Quote it in the PR.
+- At a scale other than 1, measurements stay in CSS pixels, and screenshots are in device pixels.
+- Not for CI (it needs a person's profile).
+
+`--show` works with or without `--my-profile`. It opens a real window on the desktop for about 10 seconds,
+so use it when the person wants to watch, not for routine runs.
 
 ## Extra recipe steps
 
