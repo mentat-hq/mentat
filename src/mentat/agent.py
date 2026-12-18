@@ -3057,6 +3057,14 @@ class Agent:
         ok, msg = plan_mod.check(plan, self._resolve_inside)
         if not ok:
             return msg
+        need = plan_mod.points(plan_mod.request_of(self.ws.task_hint)) + list(getattr(self, "plan_needs", []))
+        left = plan_mod.uncovered(need, plan)
+        if left and getattr(self, "plan_rejects", 0) < 2:
+            # Dec 18: mentat planned 1 of 4 review points, and re-planned without the person's "and also X".
+            self.plan_rejects = getattr(self, "plan_rejects", 0) + 1
+            return ("NOT ACCEPTED: the plan leaves out what the person asked for:\n"
+                    + "\n".join(f"  - {p[:200]}" for p in left)
+                    + "\nAdd a step for each and call submit_plan again.")
         shown = plan.text()
         if isinstance(self.ui, JsonUI):
             self.ui.emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
@@ -3066,9 +3074,13 @@ class Agent:
             answer = self.ui.ask(f"Plan:\n{shown}\n\nGo ahead? (yes, or say what to change)").strip()
             yes = re.match(r"^(y|yes|ok|okay|go|sure|fine|lgtm|approve|do it)\b[\s,.!:;-]*", answer, re.I)
             if answer and not yes:
+                self.plan_needs = plan_mod.points(answer) or plan_mod.clauses(answer)
+                self.plan_rejects = 0
                 return f"NOT ACCEPTED: the person wants changes to the plan: {answer}\nRevise it and call submit_plan again."
             extra = answer[yes.end():].strip() if yes else ""
             if len(extra.split()) >= 3:
+                self.plan_needs = list(getattr(self, "plan_needs", [])) + (plan_mod.points(extra) or plan_mod.clauses(extra))
+                self.plan_rejects = 0
                 # "Yes, and also add a test" was taken as a plain yes and the addition was dropped (Dec 18, #161).
                 return (f"NOT ACCEPTED YET: the person agrees and wants this added to the plan: {extra}\n"
                         "Add it as steps and call submit_plan again.")
