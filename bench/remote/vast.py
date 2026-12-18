@@ -431,6 +431,13 @@ def run(a: argparse.Namespace) -> int:
         bench = ["python3", "bench/selfhost/run.py", "--model", a.model, "--out", f"/root/results/{a.run}", *a.bench]
         if a.only:
             bench += ["--only", a.only]
+        if a.review_eval:
+            # The reviewer eval instead of the task suite: pull the candidates, build the cases, review them.
+            models = [m for m in a.review_eval.split(",") if m]
+            ev, d = "uv run python bench/selfhost/review_eval.py", shlex.quote(f"/root/results/{a.run}")
+            bench = ["sh", "-c", " && ".join([f"ollama pull {shlex.quote(m)} >/dev/null 2>&1" for m in models]
+                                             + [f"{ev} --build {d}", f"{ev} --run {d} --repeat {int(a.repeat)} "
+                                                + " ".join(map(shlex.quote, models))])]
         cmd = (f"cd /root/mentat && export PATH=$HOME/.local/bin:$PATH && "
                f"(setsid nohup {' '.join(map(shlex.quote, bench))} >/root/results-{a.run}.log 2>&1 </dev/null & echo $!)")
         # The parentheses matter: without them `&` backgrounds the whole `cd && export && nohup` list, and that
@@ -659,6 +666,9 @@ def main() -> int:
                    help="MB/s: a slower model download destroys the box (judged over 90 s)")
     r.add_argument("--image", default=IMAGE, help="Docker image; one with Ollama and the model in it skips the pull")
     r.add_argument("--sync-every", type=int, default=300, help="seconds between partial result syncs")
+    r.add_argument("--review-eval", metavar="MODELS", help="run bench/selfhost/review_eval.py with these "
+                   "comma-separated reviewer models instead of the task suite (--model is loaded beside them)")
+    r.add_argument("--repeat", type=int, default=1, help="with --review-eval: review every case this many times")
     r.add_argument("bench", nargs="*", help="after --: extra run.py arguments")
     sub.add_parser("list")
     rp = sub.add_parser("report", help="spent vs estimate, tasks done and money that bought nothing, per plan")

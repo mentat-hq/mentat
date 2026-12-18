@@ -42,3 +42,22 @@ def test_rules_stay_in_budget(tmp_path: Path, monkeypatch):
     assert added == ["2. Run the failing test first. [bench a]"]
     assert over == ["x" * 80]
     assert len(f.read_text()) <= 120
+
+
+def test_review_eval_repeat_reviews_every_case_each_time(tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bench" / "selfhost"))
+    import review_eval
+    (tmp_path / "cases.json").write_text(json.dumps([
+        {"id": "a:reference", "label": "good", "request": "r", "diff": "d", "code": ""},
+        {"id": "a:swap", "label": "bad", "request": "r", "diff": "d", "code": ""}]))
+    asked = []
+    monkeypatch.setattr(review_eval, "_post", lambda *a, **k: {})
+    monkeypatch.setattr(review_eval, "_loaded", lambda: [review_eval.WORKER])
+    monkeypatch.setattr(review_eval.reviewer, "ask", lambda api, m, *a, **k: asked.append(m) or "PASS")
+    assert review_eval.run(tmp_path, ["m:1", "m:2"], repeat=3) == 0
+    assert asked == ["m:1"] * 6 + ["m:2"] * 6
+    assert sorted(p.name for p in tmp_path.glob("m_1*.json")) == ["m_1.r1.json", "m_1.r2.json", "m_1.r3.json"]
+    out = capsys.readouterr().out
+    assert "| m:1 | 0, 0, 0 of 1 | 0, 0, 0 of 1 |" in out and (tmp_path / "summary.md").read_text().count("m:2") == 3

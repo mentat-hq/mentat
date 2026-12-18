@@ -2,6 +2,8 @@
 
     python3 bench/selfhost/review_eval.py --build DIR             # make the cases (no model needed)
     python3 bench/selfhost/review_eval.py --run DIR qwen3:4b ...  # review every case with each model
+    python3 bench/selfhost/review_eval.py --run DIR --repeat 3 qwen3:4b ...  # ... three times each
+On a rented box (odin's GPU stays free): bench/remote/vast.py run ... --review-eval qwen3:4b,qwen3:1.7b
 
 Cases come from the benchmark tasks: the reference fix is a good diff; mutations of it (two characters swapped,
 the last character dropped) are bad diffs, kept only when the task's own check fails on them. Every model gets
@@ -108,10 +110,10 @@ def _loaded() -> list[str]:
         return [m["name"] for m in json.loads(f.read())["models"]]
 
 
-def run(out: Path, models: list[str]) -> int:
+def run(out: Path, models: list[str], repeat: int = 1) -> int:
     cases = json.loads((out / "cases.json").read_text())
     rows = []
-    for m in models:
+    for m, rep in [(m, r) for m in models for r in range(1, repeat + 1)]:
         _post("/api/generate", {"model": WORKER, "prompt": "OK", "stream": False, "keep_alive": "30m",
                                 "think": False, "options": {"num_ctx": 32768, "num_predict": 1}})
         res, swaps = [], 0
@@ -128,7 +130,8 @@ def run(out: Path, models: list[str]) -> int:
                 swaps += 1
             res.append({"id": c["id"], "label": c["label"], "passed": passed, "problems": problems, "s": s,
                         "raw": text[:600], "err": err})
-        (out / f"{m.replace(':', '_').replace('/', '_')}.json").write_text(json.dumps(res, indent=1))
+        (out / f"{m.replace(':', '_').replace('/', '_')}{f'.r{rep}' if repeat > 1 else ''}.json").write_text(
+            json.dumps(res, indent=1))
         bad = [r for r in res if r["label"] == "bad"]
         good = [r for r in res if r["label"] == "good"]
         times = sorted(r["s"] for r in res[1:]) or [0]
@@ -139,6 +142,15 @@ def run(out: Path, models: list[str]) -> int:
     print("| --- | --- | --- | --- | --- | --- | --- |")
     for m, cb, nb, fg, ng, first, med, sw, er in rows:
         print(f"| {m} | {cb}/{nb} | {fg}/{ng} | {first} | {med} | {sw} | {er} |")
+    if repeat > 1:  # the same cases again: how far one model's numbers move between runs
+        print("\n| reviewer | bad caught (each run) | good flagged (each run) |\n| --- | --- | --- |")
+        for m in models:
+            mine = [r for r in rows if r[0] == m]
+            print(f"| {m} | {', '.join(str(r[1]) for r in mine)} of {mine[0][2]} | "
+                  f"{', '.join(str(r[3]) for r in mine)} of {mine[0][4]} |")
+    (out / "summary.md").write_text("\n".join(
+        f"{m}: caught {cb}/{nb} bad, flagged {fg}/{ng} good, median {med} s, errors {er}"
+        for m, cb, nb, fg, ng, _f, med, _sw, er in rows) + "\n")
     return 0
 
 
@@ -146,12 +158,13 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--build", metavar="DIR")
     ap.add_argument("--run", metavar="DIR")
+    ap.add_argument("--repeat", type=int, default=1, help="review every case this many times per model")
     ap.add_argument("models", nargs="*")
     a = ap.parse_args()
     if a.build:
         return build(Path(a.build))
     if a.run:
-        return run(Path(a.run), a.models)
+        return run(Path(a.run), a.models, a.repeat)
     ap.print_help()
     return 2
 
