@@ -42,7 +42,7 @@
       "wait": "(vscode.postMessage({ type: 'clear' }), true)"
     },
     {
-      "wait": "!!document.querySelector('#ghostPill') && s.recent.length === 1"
+      "wait": "getComputedStyle(document.getElementById('ghostSwitch')).visibility === 'visible' && s.recent.length === 1"
     },
     {
       "shot": "new-chat"
@@ -58,8 +58,8 @@
       "msg": "composer marks incognito"
     },
     {
-      "assert": "getComputedStyle(document.getElementById('ghostPill')).visibility === 'visible'",
-      "msg": "Ghost chat pill shows"
+      "assert": "document.getElementById('ghostSwitch').classList.contains('on') && document.querySelector('.welcome-title').textContent === 'ghost' && document.querySelector('.welcome-sub').textContent === 'Nothing in this chat is saved.'",
+      "msg": "the ghost in the composer lights up and the welcome says what ghost means"
     },
     {
       "shot": "ghost-welcome"
@@ -72,8 +72,8 @@
       "timeout": 15000
     },
     {
-      "assert": "getComputedStyle(document.getElementById('ghostPill')).visibility === 'visible' && !document.getElementById('ghostSwitch')",
-      "msg": "in-chat Ghost chat indicator shows, switch is gone (locked)"
+      "assert": "(() => { const g = document.getElementById('ghostSwitch'); const r = g.getBoundingClientRect(), c = document.getElementById('composerCard').getBoundingClientRect(); g.click(); return getComputedStyle(document.getElementById('ghostSwitch')).visibility === 'visible' && g.classList.contains('on') && r.left >= c.left && r.right <= c.right && r.width === 26 && s.incognito; })()",
+      "msg": "the lit ghost stays whole inside the composer through a ghost chat, and clicking it no longer switches (locked)"
     },
     {
       "shot": "ghost-chat"

@@ -109,20 +109,11 @@
   .recent-row:hover .r-del, .recent-row:focus-within .r-del { opacity: 0.6; }
   .recent-row .r-del:hover, .recent-row .r-del:focus-visible { opacity: 1; color: var(--m-ember); }
   .recent-row .r-del svg { width: 11px; height: 11px; }
-  /* Incognito (ghost) chat: nothing is saved. Same size everywhere, only colour and border style change. */
-  .composer-card.ghost, .composer-card.ghost.plan-mode, .composer-card.ghost.edit-mode, .composer-card.ghost.auto-mode {
-    border-style: dashed; border-color: color-mix(in srgb, var(--m-spice) 65%, transparent);
-    background: color-mix(in srgb, var(--m-sand) 9%, var(--vscode-editor-background)); }
-  /* "Ghost chat" pill: always in the layout (visibility only), so turning incognito on moves nothing. */
-  .ghost-pill { visibility: hidden; display: inline-flex; min-width: 0; overflow: hidden; flex-shrink: 1; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 6px;
-    border-radius: 999px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; opacity: 1;
-    color: var(--m-spice); background: color-mix(in srgb, var(--m-spice) 14%, transparent);
-    border: 1px solid color-mix(in srgb, var(--m-spice) 45%, transparent); }
-  .ghost-pill svg { width: 13px; height: 13px; }
-  .ghost-pill.on { visibility: visible; }
+  /* Ghost chat (nothing is saved): the composer's outline goes dashed, in the mode's own accent. Same size
+     everywhere; only the border style changes. */
+  .composer-card.ghost, .composer-card.ghost.plan-mode, .composer-card.ghost.edit-mode, .composer-card.ghost.auto-mode { border-style: dashed; }
   .w-sigil-slot { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; }
   .w-sigil-slot svg { width: 28px; height: 28px; opacity: 0.9; color: var(--m-spice); }
-  .welcome.ghost .w-sigil-slot svg { color: var(--m-sand); }
   .welcome.ghost .recent { visibility: hidden; }
   /* The sigil and wordmark take the mode's accent, like the composer and the Settings tab: Ask bene, Edit oasis,
      Shai-Hulud ibad. Auto keeps the spice-sand-ember gradient, which is its own colour. */
@@ -145,21 +136,17 @@
   .welcome-sub.note.worm { color: var(--m-ibad); }
   .welcome-sub.note svg { width: 12px; height: 12px; flex-shrink: 0; }
   .welcome-sub.note span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  /* Ghost chat icon toggle: fixed size, icon-only with hover tooltip; only colour changes. */
-  .ghost-switch { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; opacity: 0.65;
-    color: var(--m-sand); background: transparent; border: 1px solid transparent; transition: background 0.15s, border-color 0.15s, opacity 0.15s, color 0.15s; }
-  .ghost-switch:hover { opacity: 1; background: color-mix(in srgb, var(--m-sand) 12%, transparent); }
-  .ghost-switch:focus-visible { outline: 1px solid var(--m-spice); outline-offset: 1px; }
+  /* Ghost chat switch in the composer bar (beside Send): shown on the new-chat screen and through a ghost chat;
+     hidden, slot kept, in a saved chat. Icon only; only colour changes. */
+  .ghost-switch { visibility: hidden; opacity: 0.6; color: var(--vscode-foreground); background: transparent; border: 1px solid transparent;
+    transition: background 0.15s, border-color 0.15s, opacity 0.15s, color 0.15s; }
+  body:has(#log > .welcome) .ghost-switch, .ghost-switch.on { visibility: visible; }
   .ghost-switch .gs-ico { width: 15px; height: 15px; }
-  .ghost-switch.on { opacity: 1; color: var(--m-spice); background: color-mix(in srgb, var(--m-spice) 16%, transparent);
-    border-color: color-mix(in srgb, var(--m-spice) 45%, transparent); }
-  .ghost-switch .gs-knob { position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%;
-    background: var(--vscode-editor-background); transition: transform 0.15s; }
-  .ghost-switch.on { color: var(--m-spice); border-color: color-mix(in srgb, var(--m-spice) 65%, transparent);
-    background: color-mix(in srgb, var(--m-spice) 10%, transparent); }
-  .ghost-switch.on .gs-ico { color: var(--m-spice); }
-  .ghost-switch.on .gs-track { background: var(--m-spice); }
-  .ghost-switch.on .gs-knob { transform: translateX(11px); }
+  .ghost-switch:hover { opacity: 1; background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.16)); }
+  .ghost-switch:focus-visible { outline: 1px solid var(--mode-accent, var(--m-spice)); outline-offset: 1px; }
+  .ghost-switch.on { opacity: 1; color: var(--mode-accent, var(--m-spice)); background: color-mix(in srgb, var(--mode-accent, var(--m-spice)) 16%, transparent);
+    border-color: color-mix(in srgb, var(--mode-accent, var(--m-spice)) 45%, transparent); }
+  body:not(:has(#log > .welcome)) .ghost-switch.on { cursor: default; }
   .welcome.ghost .welcome-title { letter-spacing: 0.1em; text-indent: 0.1em; }
   .recent-row .r-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .recent-row .r-when { font-size: 10.5px; opacity: 0.55; white-space: nowrap; font-variant-numeric: tabular-nums; }

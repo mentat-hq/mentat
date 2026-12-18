@@ -682,12 +682,16 @@
   const GHOST_SVG = '<svg class="w-sigil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg>';
   let incognito = false;
   const SIGIL_SVG = '<svg class="w-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>';
-  // Ghost chat switch on the new-chat screen, under the tagline. Toggling updates in place (no re-render),
-  // so nothing moves; once the first message is sent the welcome goes away and the choice is locked.
-  function ghostSwitchHtml() {
-    return '<button class="ghost-switch' + (incognito ? ' on' : '') + '" id="ghostSwitch" role="switch" aria-checked="' + incognito + '" data-tip="Ghost chat — saves nothing" aria-label="Ghost chat">'
-      + GHOST_SVG.replace(' class="w-sigil"', ' class="gs-ico"') + '</button>';
-  }
+  // Ghost chat switch: the ghost in the composer, beside Send. It shows on the new-chat screen (a dim ghost,
+  // click to turn on) and stays lit through a ghost chat as its sign; once the first message is sent the choice
+  // is locked. In a saved chat it is hidden but keeps its slot, so nothing moves.
+  const ghostSwitch = document.getElementById("ghostSwitch");
+  const GHOST_SUB = "Nothing in this chat is saved.";
+  const welcomeSubText = () => (incognito ? GHOST_SUB : welcomeQuote);
+  ghostSwitch.onclick = (e) => {
+    e.stopPropagation();
+    if (log.querySelector(".welcome")) vscode.postMessage({ type: "set_incognito", on: !incognito });
+  };
   let welcomeQuote = "";
   function showWelcome() {
     // Re-rendering an already shown welcome (e.g. Ghost chat on/off) keeps its quote, so nothing moves.
@@ -695,9 +699,8 @@
     welcomeQuote = oldSub && welcomeQuote ? welcomeQuote : pickQuote();
     log.innerHTML = '<div class="welcome' + (incognito ? ' ghost' : '') + '">'
       + '<span class="w-sigil-slot">' + (incognito ? GHOST_SVG : SIGIL_SVG) + '</span>'
-      + '<div class="welcome-title">' + (incognito ? 'incognito' : 'mentat') + '</div>'
-      + '<div class="welcome-sub">' + escHtml(welcomeQuote) + '</div>'
-      + ghostSwitchHtml()
+      + '<div class="welcome-title">' + (incognito ? 'ghost' : 'mentat') + '</div>'
+      + '<div class="welcome-sub">' + escHtml(welcomeSubText()) + '</div>'
       + '<div class="chips starters">'
       + getStarters().map(starterHtml).join("")
       + '</div><div class="recent" id="recentChats"></div></div>';
@@ -710,10 +713,9 @@
     if (!w) return;
     w.classList.toggle("ghost", incognito);
     w.querySelector(".w-sigil-slot").innerHTML = incognito ? GHOST_SVG : SIGIL_SVG;
-    w.querySelector(".welcome-title").textContent = incognito ? "incognito" : "mentat";
-    const sw = w.querySelector("#ghostSwitch");
-    sw.classList.toggle("on", incognito);
-    sw.setAttribute("aria-checked", String(incognito));
+    w.querySelector(".welcome-title").textContent = incognito ? "ghost" : "mentat";
+    const sub = w.querySelector(".welcome-sub:not(.note)");
+    if (sub) sub.textContent = welcomeSubText();
   }
   showWelcome();
 
@@ -738,7 +740,7 @@
       if (!sub.isConnected) return;
       sub.className = "welcome-sub";
       sub.removeAttribute("role"); delete sub.dataset.tip; sub.style.minHeight = "";
-      sub.textContent = welcomeQuote;
+      sub.textContent = welcomeSubText();
     }, 3500);
   }
 
@@ -782,10 +784,6 @@
     if (fl) {
       e.preventDefault();
       vscode.postMessage({ type: "open_file", path: fl.getAttribute("data-path"), line: Number(fl.getAttribute("data-line") || 1) });
-      return;
-    }
-    if (e.target.closest("#ghostSwitch")) {
-      vscode.postMessage({ type: "set_incognito", on: !incognito });
       return;
     }
     const st = e.target.closest("[data-starter]");
@@ -1517,13 +1515,13 @@
   const ctxMenu = document.getElementById("ctxMenu");
   const modelMenu = document.getElementById("modelMenu");
   const modelList = document.getElementById("modelList");
-  const ghostPill = document.getElementById("ghostPill");
   const composerCardEl = document.getElementById("composerCard");
   const BASE_PLACEHOLDER = input.placeholder;
-  // Ghost or not is picked with the switch on the new-chat screen; the pill above the composer shows it.
+  // Ghost or not is picked with the ghost in the composer on the new-chat screen; lit, it is the sign of a ghost chat.
   function setIncognito(on) {
     incognito = on;
-    ghostPill.classList.toggle("on", on);
+    ghostSwitch.classList.toggle("on", on);
+    ghostSwitch.setAttribute("aria-checked", String(on));
     composerCardEl.classList.toggle("ghost", on);
     input.placeholder = on ? "Ghost chat" : BASE_PLACEHOLDER;
     paintWelcomeGhost();
@@ -1944,7 +1942,7 @@
     pin() {
       quotePin = 0; welcomeQuote = MENTAT_QUOTES[0];
       const sub = log.querySelector(".welcome .welcome-sub:not(.note)");
-      if (sub) sub.textContent = welcomeQuote;
+      if (sub) sub.textContent = welcomeSubText();
       return true;
     },
     state() {
