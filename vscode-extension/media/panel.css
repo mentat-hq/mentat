@@ -801,9 +801,9 @@
   .mode-note svg { width: 13px; height: 13px; flex-shrink: 0; }
   .mode-note span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .mode-note.worm { color: var(--m-ibad); background: color-mix(in srgb, var(--m-ibad) 9%, transparent); opacity: 1; }
-  .mode-seg button.worm { padding: 1px 7px; display: inline-flex; align-items: center; color: var(--m-ibad); }
+  .mode-seg button.worm { padding: 1px 7px; display: inline-flex; align-items: center; }
   .mode-seg button.worm svg { width: 14px; height: 14px; display: block; }
-  .mode-seg button.worm:hover { opacity: 1; }
+  .mode-seg button.worm:hover { opacity: 1; color: var(--m-ibad); }
   .done-foot {
     display: block; flex-shrink: 0; font-size: 10.5px; opacity: 0.65; padding: 2px 0 4px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
