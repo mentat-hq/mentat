@@ -109,3 +109,49 @@ def test_local_identity_detects_this_machine():
     import socket
     me = agent.local_identity(refresh=True)
     assert me.is_self(socket.gethostname()) and me.is_self("127.0.0.1") and me.user
+
+
+def test_split_chain():
+    assert agent.split_chain('ps aux | grep -E "a|b" | grep -v grep') == ["ps aux", 'grep -E "a|b"', "grep -v grep"]
+    assert agent.split_chain("git status && git log --oneline -5") == ["git status", "git log --oneline -5"]
+    assert agent.split_chain("make 2>&1 | tail -n 20") == ["make", "tail -n 20"]
+    assert agent.split_chain("pgrep x >/dev/null || echo none") == ["pgrep x", "echo none"]
+    assert agent.split_chain("head -12 f.txt") == ["head -12 f.txt"]
+    for cmd in ["echo hi > out.txt", "cat $(ls)", "ls `pwd`", 'echo "$(id)"', "sleep 9 &", "a &&", "x\ny", "wc < f"]:
+        assert agent.split_chain(cmd) is None, cmd
+
+
+def test_pipe_remembers_prefixes_not_the_exact_text(tmp_path: Path):
+    ui = _ui(tmp_path)
+    opts = agent.remember_options(ui, 'ps aux | grep -E "eval|tasks"')
+    assert opts["project"] == {"kind": "prefix", "rule": "ps", "parts": ["ps"]}  # grep is already allowlisted
+    agent.remember(ui, "project", opts["project"])
+    fresh = _ui(tmp_path)
+    assert ui.access.command_rules() == [{"kind": "prefix", "rule": "ps"}]
+    assert agent.remembered(fresh, "ps aux | grep bench | grep -v grep")
+    assert agent.remembered(fresh, "ps -ef")
+    assert not agent.remembered(fresh, "ps aux | xargs kill")  # xargs isn't covered
+    assert not agent.remembered(fresh, "ps aux > procs.txt")  # writes a file
+
+
+def test_chain_of_two_unlisted_commands(tmp_path: Path):
+    ui = _ui(tmp_path)
+    opts = agent.remember_options(ui, "git fetch origin && git checkout -b topic origin/main")
+    assert opts["project"]["parts"] == ["git fetch", "git checkout"]
+    agent.remember(ui, "chat", opts["project"])
+    assert agent.remembered(ui, "git fetch origin main && git checkout -b other origin/main")
+    assert not agent.remembered(ui, "git fetch && git push origin main")
+
+
+def test_chain_of_allowlisted_parts_needs_no_rule(tmp_path: Path):
+    ui = _ui(tmp_path)
+    assert agent.remembered(ui, "git status && git log --oneline -5")
+    assert not agent.remembered(ui, "git status && git push")
+    assert not agent.remembered(ui, "ls && cat ~/.ssh/id_ed25519")
+    assert not agent.remembered(ui, "git log && git branch -D old")
+
+
+def test_chain_with_a_file_write_stays_exact(tmp_path: Path):
+    ui = _ui(tmp_path)
+    cmd = "git log -p x | grep y > out.txt"
+    assert agent.remember_options(ui, cmd)["project"] == {"kind": "exact", "rule": cmd}
