@@ -163,3 +163,14 @@ def test_failed_rent_is_recorded_under_the_plan_at_no_cost(tmp_path, monkeypatch
     (launch,) = json.loads((tmp_path / "plans" / f"{p['id']}.state.json").read_text())["launches"]
     assert launch["ended"] and launch["cost"] == 0.0 and launch["run"] == "screen-x"
     assert json.loads((tmp_path / "results" / "screen-x-vast-high" / "vast.json").read_text())["plan"] == p["id"]
+
+
+def test_high_tier_ranks_by_cost_per_run(monkeypatch):
+    """A 5090 at $0.50/h beats a 4090 at $0.40/h: 1.5x faster, so cheaper per run (Dec 18)."""
+    rows = [{"id": 1, "gpu_name": "RTX 4090", "dph_total": 0.40, "geolocation": "MY"},
+            {"id": 2, "gpu_name": "RTX 5090", "dph_total": 0.50, "geolocation": "KR"},
+            {"id": 3, "gpu_name": "RTX 5090", "dph_total": 0.70, "geolocation": "US"}]
+    monkeypatch.setattr(vast, "vast", lambda *a, **k: [dict(r) for r in rows])
+    got = [o["id"] for o in vast.offers("high", False, 3.0)]
+    assert got == [2, 1, 3]
+    assert "RTX_5090" in vast.TIERS["high"]
