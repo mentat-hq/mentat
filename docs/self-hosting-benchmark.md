@@ -47,7 +47,7 @@ For each task:
 1. `git clone --shared` the source repo into a temp folder (no worktrees, per the person's rule), check out
    `base`, apply `setup`, commit it. The person's checkout is never touched.
 2. Start the agent headless in that clone:
-   - mentat: `python3 -m mentat agent --json --dir CLONE --model M --auto-edit --incognito --orchestrator`
+   - mentat: `python3 -m mentat --json --dir CLONE --model M --auto-edit --incognito --orchestrator`
      (same flags as the VS Code panel's defaults, orchestrator on), using the mentat source of the runner's
      repo (the harness under test), not the frozen commit's.
    - claude: `claude -p PROMPT --output-format stream-json --verbose --permission-mode acceptEdits` with an

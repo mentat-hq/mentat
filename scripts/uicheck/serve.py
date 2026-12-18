@@ -1,4 +1,4 @@
-"""Serve the mentat webview outside VS Code for UI tests, bridged to a real `mentat agent --json`.
+"""Serve the mentat webview outside VS Code for UI tests, bridged to a real `mentat --json`.
 
 Usage: python3 serve.py --port 8011 --dir /tmp/ws [--model fake:1b] [--ollama http://127.0.0.1:11999]
 Open http://127.0.0.1:PORT/?theme=dark (or light). Theme variables are the real VS Code Dark Modern and
@@ -82,7 +82,7 @@ class Bridge:
         if args.ollama:
             self.env["MENTAT_OLLAMA_API"] = args.ollama
         self.cmd = [sys.executable, "-c", "import sys; from mentat.cli import main; sys.exit(main())",
-                    "agent", "--json", "--dir", args.dir]
+                    "--json", "--dir", args.dir]
         if args.model:
             self.cmd += ["--model", args.model]
         if getattr(args, "orchestrator", False):

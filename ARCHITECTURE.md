@@ -15,7 +15,7 @@ flowchart LR
     webview <-->|postMessage| host
   end
 
-  subgraph AGENT["Python agent: mentat agent --json (src/mentat/agent.py)"]
+  subgraph AGENT["Python agent: mentat --json (src/mentat/agent.py)"]
     direction TB
     orch["orchestrator (orchestrator.py)<br/>chats, dispatch_worker, steer_worker<br/>same model, own context"]
     loop["worker = Agent loop<br/>chat, steer, cancel, progress events,<br/>loop detection, compaction<br/>(fresh context per job)"]
@@ -76,7 +76,7 @@ flowchart LR
 | Part | Where | What it does |
 |---|---|---|
 | Chat panel | `vscode-extension/extension.js` (webview HTML/JS) | What the person sees: messages, approval and diff cards, queue, Stop/Steer. |
-| Extension host | `vscode-extension/extension.js` | Starts `mentat agent --json`, relays JSON lines, opens diffs, menus (Rules..., Approved commands...), settings. |
+| Extension host | `vscode-extension/extension.js` | Starts `mentat --json`, relays JSON lines, opens diffs, menus (Rules..., Approved commands...), settings. |
 | orchestrator | `src/mentat/orchestrator.py` | Front chat. Answers directly or dispatches a worker job; relays steering. On by default (`mentat.orchestrator`). |
 | worker (Agent loop) | `src/mentat/agent.py` | Talks to the model, runs tools, emits progress, handles steer/cancel. Fresh context per job, discarded after. |
 | SSH | `src/mentat/ssh.py` | `remote_read`/`remote_write`/`remote_exec` on hosts from ~/.ssh/config; never ssh to itself. |

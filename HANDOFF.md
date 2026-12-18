@@ -191,7 +191,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   Worker prompt starts with WORKER_ROLE (it is fedaykin; steers are labelled "(From the person ...)" or "(From
   mentat ...)"); a message typed in the worker view is also copied to the conductor; reports reach the conductor
   as "fedaykin's report: ...". Real check: scripts/uicheck/real/worker-chat.json.
-- `vscode-extension/extension.js`: extension host (spawns `mentat agent --json`, `_onAgentEvent`,
+- `vscode-extension/extension.js`: extension host (spawns `mentat --json`, `_onAgentEvent`,
   `_onWebviewMessage`, menus) + the whole webview in `_getHtml` (one template literal: no backticks or
   `${` in webview code; double every backslash, e.g. "\\n" and /\\s+/).
 - `bench/selfhost/`: self-hosting benchmark (docs/self-hosting-benchmark.md).

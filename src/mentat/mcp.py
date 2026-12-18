@@ -1,4 +1,4 @@
-"""Local-only stdio MCP (Model Context Protocol) client for mentat agent.
+"""Local-only stdio MCP (Model Context Protocol) client for the mentat agent.
 
 Discovers local stdio MCP servers from the configs of mentat, Kiro, KiroCrew, Claude Code and
 Antigravity. Remote HTTP/SSE servers are always skipped to keep the zero-outbound invariant.
