@@ -104,6 +104,7 @@
   },
   "exempt": {
     "imgBar": "Pending-image chips need run.mjs's attachImage step, which real VS Code can't drive; the headless gallery state pasted-image/chip shows them.",
-    "lightbox": "Opens from an image in a user message, which needs attachImage (run.mjs only); headless gallery state pasted-image/lightbox shows it."
+    "lightbox": "Opens from an image in a user message, which needs attachImage (run.mjs only); headless gallery state pasted-image/lightbox shows it.",
+    "mpWarn": "Empty (zero size) until Shai-Hulud refuses a folder the person picked; the shai-hulud states show the popover it sits in."
   }
 }

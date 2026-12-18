@@ -6,14 +6,17 @@ name: real-vscode
 
 on:
   pull_request:
+  push:
+    branches: [main]  # only to add the merged UI's fidelity scores to the fidelity-history branch
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write       # push one line to the fidelity-history branch (main pushes only)
+  pull-requests: write  # the sticky UI fidelity comment on the PR
 
 concurrency:
   group: real-vscode-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   real-vscode:
@@ -26,8 +29,8 @@ jobs:
       - name: UI files changed?
         id: ui
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "ui=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          # HEAD is the PR merged into main; HEAD^1 is that main.
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "ui=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # On a PR, HEAD is the PR merged into main and HEAD^1 is that main; on main, HEAD^1 is the commit before the squash.
           changed=$(git diff --name-only HEAD^1 HEAD | grep -E '^(vscode-extension/|src/mentat/ext/|scripts/uicheck/|scripts/mockups/|scripts/vscode-real-check\.mjs|scripts/real-vscode-ci\.sh|\.github/workflows/real-vscode\.yml)' || true)
           if [ -z "$changed" ]; then echo "No UI files changed: nothing to check."; echo "ui=false" >> "$GITHUB_OUTPUT"
           else echo "UI files changed:"; echo "$changed"; echo "ui=true" >> "$GITHUB_OUTPUT"; fi
@@ -74,11 +77,46 @@ jobs:
       # Every state the real check drew is scored 0-100 against its approved mockup (docs/mockups.md); under 90
       # fails. The per-state table goes to the job summary on the PR.
       - name: UI fidelity vs approved mockups (gate 90)
+        id: fidelity
         if: always() && steps.ui.outputs.ui == 'true'
         env:
           MENTAT_VSCODE: /usr/share/code/code
           MENTAT_REAL_NO_GUARD: "1"
         run: node scripts/mockups/fidelity.mjs --real "$RUNNER_TEMP/real-vscode" --out "$RUNNER_TEMP/real-vscode/fidelity" --gate 90
+      # One comment per PR, edited in place on every run: pass/fail, the states under the gate (or the lowest),
+      # each one's worst region, and coverage. Fork PRs get a read-only token, so this may be skipped there.
+      - name: Sticky UI fidelity comment
+        if: always() && github.event_name == 'pull_request' && steps.ui.outputs.ui == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          f="$RUNNER_TEMP/real-vscode/fidelity/comment.md"
+          [ -f "$f" ] || { echo "no comment.md (fidelity did not run)"; exit 0; }
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" --jq '[.[] | select(.body | startswith("<!-- mentat-ui-fidelity -->"))][0].id // empty')
+          if [ -n "$id" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$f" > /dev/null
+          else gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@"$f" > /dev/null; fi
+      # Score history: one JSON line per UI merge to main, on the unprotected fidelity-history branch
+      # (main is PR-only). Read it with: git show origin/fidelity-history:scores.jsonl
+      - name: Add scores to fidelity-history
+        if: always() && github.event_name == 'push' && steps.ui.outputs.ui == 'true'
+        run: |
+          f="$RUNNER_TEMP/real-vscode/fidelity/history.json"
+          [ -f "$f" ] || { echo "no history.json (fidelity did not run)"; exit 0; }
+          h="$RUNNER_TEMP/history"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3; do
+            rm -rf "$h"
+            if git fetch --quiet --depth=1 origin fidelity-history 2>/dev/null; then git worktree add --quiet "$h" FETCH_HEAD && git -C "$h" switch --quiet -c fidelity-history
+            else git worktree add --quiet --detach "$h" && git -C "$h" switch --quiet --orphan fidelity-history; fi
+            cat "$f" >> "$h/scores.jsonl"; echo >> "$h/scores.jsonl"
+            git -C "$h" add scores.jsonl && git -C "$h" commit --quiet -m "UI fidelity for ${GITHUB_SHA::7}"
+            git -C "$h" push --quiet origin HEAD:fidelity-history && exit 0
+            git worktree remove --force "$h"; sleep $((i * 5))
+          done
+          exit 1
       - name: Upload screenshots and report
         if: always() && steps.ui.outputs.ui == 'true'
         uses: actions/upload-artifact@v4
