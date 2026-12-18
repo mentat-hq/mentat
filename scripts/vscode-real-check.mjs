@@ -1,0 +1,366 @@
+#!/usr/bin/env node
+// Real VS Code check: run a uicheck recipe inside a real, sandboxed VS Code desktop window (headless, 1x),
+// take screenshots and pixel measurements, then shut everything down. For bugs the uicheck harness
+// (scripts/uicheck/run.mjs, Chromium + a fake host) cannot show: real fonts, real theme, real sidebar,
+// the real webview iframe, the extension host. See docs/real-vscode-testing.md.
+//
+//   node scripts/vscode-real-check.mjs RECIPE.json [RECIPE.json...] [options]   run recipes, then tear down
+//   node scripts/vscode-real-check.mjs open [options]                           start a sandbox, leave it running
+//   node scripts/vscode-real-check.mjs eval 'JS'                                run JS in the open mentat panel
+//   node scripts/vscode-real-check.mjs shot NAME [--crop SEL] [--zoom N]        screenshot the open sandbox
+//   node scripts/vscode-real-check.mjs measure SEL                              rects of SEL in window pixels
+//   node scripts/vscode-real-check.mjs stop                                     tear the open sandbox down
+//
+// Options:
+//   --ext DIR        extension folder to load (default: this repo's vscode-extension, agent from this repo's src)
+//   --installed      load the installed mentat extension (~/.vscode/extensions), agent = installed `mentat` CLI
+//   --vsix FILE      load a built .vsix (e.g. src/mentat/ext/mentat-agent.vsix), agent from this repo's src
+//   --theme dark,light   (default dark)      --out DIR  (default /tmp/mentat-real-check)
+//   --size 1280x800  window size in CSS px  --sidebar 300  mentat sidebar width in px (default: VS Code's own)
+//   --setting k=v    extra VS Code setting, repeatable (JSON values: --setting mentat.railStyle='"dots"')
+//   --visible        show the window on the desktop instead of headless
+//
+// Recipes use the scripts/uicheck step format (send, stop, click, press, clickCard, type, host, wait, assert,
+// js, sleep, shot) plus: {"shot": "name", "crop": "#sel", "pad": 8, "zoom": 8} (1x crop, nearest-neighbour
+// zoom), {"measure": "#sel", "as": "name"} (bounding rects in window pixels, saved to report.json),
+// {"mouse": "#sel"} (a real mouse click through VS Code, not element.click()), {"key": "Escape"}.
+// Recipe "vscodeSettings": {...} adds VS Code settings; "files" and "model" work as in uicheck.
+// Not supported here: "reload", "attachImage", recipe "width" (use --sidebar), layout-shift checks.
+//
+// Output: OUT/<recipe>-<theme>-<shot>.png, OUT/report.json. Exit code 1 if any recipe failed.
+// Local only: VS Code, the fake model and the CDP port all bind 127.0.0.1. Needs Node 22+ and VS Code.
+import { spawn, execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import net from "node:net";
+
+const HERE = path.dirname(new URL(import.meta.url).pathname);
+const ROOT = path.resolve(HERE, "..");
+const argv = process.argv.slice(2);
+const opt = (name, dflt) => { const i = argv.indexOf(name); if (i < 0) return dflt; const v = argv[i + 1]; argv.splice(i, 2); return v; };
+const opts = (name) => { const out = []; for (let v; (v = opt(name, null)) !== null;) out.push(v); return out; };
+const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return false; argv.splice(i, 1); return true; };
+const outDir = path.resolve(opt("--out", path.join(os.tmpdir(), "mentat-real-check")));
+const SESSION = path.join(outDir, "session.json");
+const themes = opt("--theme", "dark").split(",");
+const [W, H] = opt("--size", "1280x800").split("x").map(Number);
+const sidebar = Number(opt("--sidebar", "0"));
+const extOpt = opt("--ext", ""), vsixOpt = opt("--vsix", ""), installed = flag("--installed");
+const visible = flag("--visible");
+const extraSettings = Object.fromEntries(opts("--setting").map((kv) => { const i = kv.indexOf("="); const v = kv.slice(i + 1); let j; try { j = JSON.parse(v); } catch { j = v; } return [kv.slice(0, i), j]; }));
+fs.mkdirSync(outDir, { recursive: true });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (...a) => console.log(...a);
+const freePort = () => new Promise((r) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
+const waitHttp = async (url, ms = 20000) => { const t = Date.now() + ms; while (Date.now() < t) { try { const r = await fetch(url); if (r.ok) return r; } catch {} await sleep(200); } throw new Error("no answer from " + url); };
+
+function findCode() {
+  for (const c of [process.env.MENTAT_VSCODE, "/usr/share/code/code", "/opt/visual-studio-code/code", "/snap/code/current/usr/share/code/code",
+    "/Applications/Visual Studio Code.app/Contents/MacOS/Electron"]) if (c && fs.existsSync(c)) return c;
+  throw new Error("VS Code not found; set MENTAT_VSCODE to its Electron binary (e.g. /usr/share/code/code, not the `code` shell script)");
+}
+
+// ---------- which extension to load ----------
+function resolveExtension(tmp) {
+  if (installed) {
+    const base = path.join(os.homedir(), ".vscode", "extensions");
+    const dirs = fs.readdirSync(base).filter((d) => /^mentat\.mentat-agent-\d/.test(d))
+      .sort((a, b) => a.split("-").pop().localeCompare(b.split("-").pop(), undefined, { numeric: true }));
+    if (!dirs.length) throw new Error("no installed mentat extension in " + base);
+    return { dir: path.join(base, dirs.at(-1)), devRoot: "", label: "installed " + dirs.at(-1) };
+  }
+  if (vsixOpt) {
+    const dest = path.join(tmp, "vsix");
+    execFileSync("python3", ["-c", "import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])", path.resolve(vsixOpt), dest]);
+    return { dir: path.join(dest, "extension"), devRoot: ROOT, label: "vsix " + vsixOpt };
+  }
+  const dir = path.resolve(extOpt || path.join(ROOT, "vscode-extension"));
+  return { dir, devRoot: ROOT, label: "source " + dir };
+}
+
+// ---------- a small CDP client over the workbench page, with the webview frames auto-attached ----------
+async function connect(port) {
+  let page;
+  for (let i = 0; i < 100 && !page; i++) {
+    try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page" && t.url.includes("workbench")); } catch {}
+    if (!page) await sleep(200);
+  }
+  if (!page) throw new Error("VS Code workbench did not open a debug target on port " + port);
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  let id = 0; const pend = new Map(); const contexts = []; const errors = [];
+  const cdp = (method, params = {}, sessionId) => new Promise((r) => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });
+  const attach = { autoAttach: true, waitForDebuggerOnStart: false, flatten: true };
+  ws.onmessage = (e) => {
+    const d = JSON.parse(e.data);
+    if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); return; }
+    if (d.method === "Target.attachedToTarget") {
+      const sid = d.params.sessionId;
+      cdp("Runtime.enable", {}, sid); cdp("Target.setAutoAttach", attach, sid);
+    } else if (d.method === "Runtime.executionContextCreated" && d.sessionId) contexts.push({ sid: d.sessionId, id: d.params.context.id });
+    else if (d.method === "Runtime.executionContextDestroyed") { const k = contexts.findIndex((c) => c.sid === d.sessionId && c.id === d.params.executionContextId); if (k >= 0) contexts.splice(k, 1); }
+    else if (d.method === "Runtime.exceptionThrown" && d.sessionId) errors.push("exception: " + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text).split("\n")[0]);
+    else if (d.method === "Runtime.consoleAPICalled" && d.sessionId && d.params.type === "error") errors.push("console.error: " + d.params.args.map((a) => a.value ?? a.description).join(" ").slice(0, 300));
+  };
+  await cdp("Target.setAutoAttach", attach);
+  const ev = async (expr, sid, ctx) => {
+    const r = await cdp("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true, contextId: ctx }, sid);
+    if (r.error) throw new Error(r.error.message);
+    if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || "evaluate failed");
+    return r.result?.result?.value;
+  };
+  let panel = null; // { sid, id } of the frame that has window.__mentat
+  const findPanel = async (ms = 30000) => {
+    const t = Date.now() + ms;
+    while (Date.now() < t) {
+      for (const c of [...contexts]) { try { if (await ev("typeof window.__mentat === 'object'", c.sid, c.id)) return (panel = c); } catch {} }
+      await sleep(300);
+    }
+    throw new Error("mentat panel not found (no frame with window.__mentat)");
+  };
+  const inPanel = async (expr) => {
+    for (let k = 0; k < 2; k++) {
+      if (!panel || !contexts.includes(panel)) await findPanel();
+      try { return await ev(expr, panel.sid, panel.id); } catch (e) { if (k || !/context|Cannot find/i.test(e.message)) throw e; panel = null; }
+    }
+  };
+  const top = (expr) => ev(expr);
+  // Offset of the panel's document inside the window: the visible webview iframe in the workbench, plus the
+  // inner #active-frame inside it (normally 0,0).
+  const panelOffset = async () => top(`(() => { const f = [...document.querySelectorAll('iframe.webview')].map((e) => e.getBoundingClientRect()).find((r) => r.width > 0 && r.height > 0); return f ? [f.left, f.top, f.width, f.height] : null; })()`);
+  const mouse = async (x, y) => { for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
+  const key = async (k) => { for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: { Escape: 27, Enter: 13, Tab: 9, F1: 112 }[k] || 0 }); };
+  return { cdp, ev, top, inPanel, findPanel, panelOffset, mouse, key, errors, close: () => { try { ws.close(); } catch {} } };
+}
+
+// ---------- start / stop one sandbox ----------
+async function startSandbox(theme, recipe = {}) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mentat-real-"));
+  const ext = resolveExtension(tmp);
+  const work = path.join(tmp, "ws"), ud = path.join(tmp, "user-data"), exts = path.join(tmp, "extensions");
+  for (const d of [work, path.join(work, ".vscode"), path.join(ud, "User"), exts]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(work, "README.md"), "# real VS Code check workspace\n");
+  for (const [rel, content] of Object.entries(recipe.files || {})) {
+    const dest = path.join(work, rel);
+    if (!dest.startsWith(work + path.sep)) continue;
+    fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, content);
+  }
+  const model = (recipe.model && recipe.model.model) || "fake:1b";
+  fs.writeFileSync(path.join(ud, "User", "settings.json"), JSON.stringify({
+    "workbench.colorTheme": theme === "light" ? "Default Light Modern" : "Default Dark Modern",
+    "window.zoomLevel": 0, "security.workspace.trust.enabled": false, "workbench.startupEditor": "none",
+    "chat.disableAIFeatures": true, "workbench.secondarySideBar.defaultVisibility": "hidden",
+    "telemetry.telemetryLevel": "off", "update.mode": "none", "extensions.autoCheckUpdates": false,
+    "extensions.autoUpdate": false, "workbench.enableExperiments": false, "workbench.tips.enabled": false,
+  }, null, 1));
+  fs.writeFileSync(path.join(work, ".vscode", "settings.json"), JSON.stringify({
+    "mentat.model": model, "mentat.orchestrator": !!recipe.orchestrator, ...(recipe.vscodeSettings || {}), ...extraSettings,
+  }, null, 1));
+  // The fake model (scripts/uicheck/fake_ollama.py), unless the recipe asks for the real local Ollama.
+  let ollama = "http://127.0.0.1:11434", modelProc = null;
+  if (!recipe.real) {
+    const oport = await freePort();
+    fs.writeFileSync(path.join(tmp, "fake-model.json"), JSON.stringify(recipe.model || { turns: [] }));
+    modelProc = spawn("python3", [path.join(ROOT, "scripts", "uicheck", "fake_ollama.py"), path.join(tmp, "fake-model.json"),
+      "--port", String(oport), "--log", path.join(tmp, "fake-requests.jsonl")], { stdio: "ignore", detached: true });
+    ollama = `http://127.0.0.1:${oport}`;
+  }
+  await waitHttp(`${ollama}/api/version`);
+  const port = await freePort();
+  const env = { ...process.env, MENTAT_OLLAMA_API: ollama };
+  delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
+  if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
+  const args = [work, `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
+    `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1", "--force-device-scale-factor=1",
+    "--disable-gpu", "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust"]
+    .concat(visible ? [] : ["--ozone-platform=headless"]);
+  const codeProc = spawn(findCode(), args, { env, stdio: ["ignore", fs.openSync(path.join(tmp, "vscode.log"), "a"), fs.openSync(path.join(tmp, "vscode.log"), "a")], detached: true });
+  const sb = { tmp, ud, work, port, ext: ext.label, extDir: ext.dir, pids: [codeProc.pid, modelProc && modelProc.pid].filter(Boolean), theme };
+  try {
+    const c = await connect(port);
+    await c.cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+    // Open the mentat view with a real click on its activity bar icon.
+    let icon = null;
+    for (let i = 0; i < 100 && !icon; i++) {
+      icon = await c.top(`(() => { const e = [...document.querySelectorAll('.activitybar .action-item, .activitybar .action-label')].find((x) => /^mentat/i.test(x.getAttribute('aria-label') || '')); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`).catch(() => null);
+      if (!icon) await sleep(300);
+    }
+    if (!icon) throw new Error("mentat icon not in the activity bar (extension did not load? see " + path.join(tmp, "vscode.log") + ")");
+    await c.mouse(icon[0], icon[1]);
+    await c.findPanel(40000);
+    if (sidebar) await setSidebar(c, sidebar);
+    const t = Date.now() + 20000;
+    while (Date.now() < t && !(await c.inPanel("(() => { const s = window.__mentat.state(); return s.messages !== undefined && document.getElementById('modelBadge') && document.getElementById('modelBadge').textContent.length > 0; })()").catch(() => false))) await sleep(200);
+    sb.info = await c.inPanel("({ dpr: devicePixelRatio, w: innerWidth, h: innerHeight })");
+    sb.info.vscode = await c.top("navigator.userAgent.match(/Code\\/([\\d.]+)/)?.[1] || ''");
+    return { sb, c };
+  } catch (e) { stopSandbox(sb); throw e; }
+}
+
+// Drag the sash between the sidebar and the editor until the sidebar is `px` wide.
+async function setSidebar(c, px) {
+  const r = await c.top(`(() => { const s = document.querySelector('.part.sidebar'); if (!s) return null; const b = s.getBoundingClientRect(); return [b.left, b.right, b.top + b.height / 2]; })()`);
+  if (!r) return;
+  const [left, right, y] = r, to = left + px;
+  await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: right, y });
+  await c.cdp("Input.dispatchMouseEvent", { type: "mousePressed", x: right, y, button: "left", clickCount: 1 });
+  for (let k = 1; k <= 10; k++) await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: right + (to - right) * k / 10, y, button: "left", buttons: 1 });
+  await c.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x: to, y, button: "left", clickCount: 1 });
+  await sleep(500);
+}
+
+function stopSandbox(sb) {
+  for (const pid of sb.pids || []) { try { process.kill(-pid, "SIGTERM"); } catch {} }
+  // Backstop: anything still holding the sandbox's own user-data dir (VS Code helpers that left the group).
+  try { execFileSync("pkill", ["-f", sb.ud]); } catch {}
+  const t = Date.now() + 5000;
+  while (Date.now() < t) { try { execFileSync("pgrep", ["-f", sb.ud]); } catch { break; } execFileSync("sleep", ["0.2"]); }
+  try { execFileSync("pkill", ["-9", "-f", sb.ud]); } catch {}
+  for (const pid of sb.pids || []) { try { process.kill(-pid, "SIGKILL"); } catch {} }
+  try { fs.rmSync(sb.tmp, { recursive: true, force: true }); } catch {}
+}
+
+// ---------- screenshots and measurements ----------
+async function measure(c, sel) {
+  const off = (await c.panelOffset()) || [0, 0];
+  const rects = await c.inPanel(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })`);
+  return rects.map(([l, t, r, b]) => ({ left: l + off[0], top: t + off[1], right: r + off[0], bottom: b + off[1], width: r - l, height: b - t }));
+}
+async function shot(c, file, crop, pad = 8, zoom = 0) {
+  const params = { format: "png" };
+  let clip = null;
+  if (crop) {
+    const rs = await measure(c, crop);
+    if (!rs.length) throw new Error(`crop: nothing matches ${crop}`);
+    const l = Math.min(...rs.map((r) => r.left)) - pad, t = Math.min(...rs.map((r) => r.top)) - pad;
+    const r = Math.max(...rs.map((x) => x.right)) + pad, b = Math.max(...rs.map((x) => x.bottom)) + pad;
+    clip = { x: Math.max(0, Math.floor(l)), y: Math.max(0, Math.floor(t)), width: Math.ceil(r - l), height: Math.ceil(b - t), scale: 1 };
+    params.clip = clip;
+  }
+  const r = await c.cdp("Page.captureScreenshot", params);
+  if (!r.result) throw new Error("screenshot failed: " + JSON.stringify(r.error));
+  fs.writeFileSync(file, Buffer.from(r.result.data, "base64"));
+  const files = [file];
+  if (zoom > 1) {
+    const zf = file.replace(/\.png$/, `-x${zoom}.png`);
+    try {
+      execFileSync("python3", ["-c", "import sys; from PIL import Image; im=Image.open(sys.argv[1]); z=int(sys.argv[3]); im.resize((im.width*z, im.height*z), Image.NEAREST).save(sys.argv[2])", file, zf, String(zoom)]);
+      files.push(zf);
+    } catch { log(`   (zoom skipped: python3 Pillow not available)`); }
+  }
+  return { files, clip };
+}
+
+// ---------- one recipe in one theme ----------
+async function runOne(recipe, theme) {
+  const tag = `${recipe.name}-${theme}`;
+  const failures = [], shots = [], measures = {}, skipped = [];
+  let sb = null, c = null;
+  try {
+    ({ sb, c } = await startSandbox(theme, recipe));
+    log(`   VS Code ${sb.info.vscode}, ${sb.ext}, panel ${sb.info.w}x${sb.info.h} at devicePixelRatio ${sb.info.dpr}`);
+    const state = (expr) => `(() => { const s = window.__mentat.state(); return (${expr}); })()`;
+    const waitFor = async (expr, ms) => { const t = Date.now() + ms; while (Date.now() < t) { try { if (await c.inPanel(state(expr))) return true; } catch {} await sleep(100); } return false; };
+    const QS = "((x) => document.querySelector(x))";
+    for (const [i, step] of (recipe.steps || []).entries()) {
+      const label = `step ${i + 1} ${JSON.stringify(step).slice(0, 80)}`;
+      const ms = step.timeout || 15000;
+      if ("send" in step) await c.inPanel(`window.__mentat.send(${JSON.stringify(step.send)})`);
+      else if ("stop" in step) await c.inPanel("window.__mentat.stop()");
+      else if ("clickCard" in step) { if (!(await waitFor(`window.__mentat.clickCard(${JSON.stringify(step.clickCard)})`, ms))) failures.push(`${label}: no card button "${step.clickCard}"`); }
+      else if ("host" in step) await c.inPanel(`window.postMessage(${JSON.stringify(step.host)}, "*")`);
+      else if ("type" in step) await c.inPanel(`(() => { const e = ${QS}(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);
+      else if ("click" in step) await c.inPanel(`${QS}(${JSON.stringify(step.click)}).click()`);
+      else if ("mouse" in step) { const [r] = await measure(c, step.mouse); if (!r) failures.push(`${label}: nothing matches`); else await c.mouse(r.left + r.width / 2, r.top + r.height / 2); }
+      else if ("key" in step) await c.key(step.key);
+      else if ("js" in step) { const v = await c.inPanel(step.js); if (v !== undefined && v !== null) log(`   js -> ${JSON.stringify(v).slice(0, 300)}`); }
+      else if ("press" in step) {
+        const js = `(() => { const b = Array.from(document.querySelectorAll("button")).find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(step.press)})); if (b) b.click(); return !!b; })()`;
+        if (!(await waitFor(js, ms))) failures.push(`${label}: no visible button "${step.press}"`);
+      }
+      else if ("wait" in step) { if (!(await waitFor(step.wait, ms))) failures.push(`${label}: timed out after ${ms} ms; state ${JSON.stringify(await c.inPanel("window.__mentat.state()")).slice(0, 400)}`); }
+      else if ("assert" in step) { if (!(await c.inPanel(state(step.assert)))) failures.push(`${label}: ${step.msg || "assert failed"}`); }
+      else if ("sleep" in step) await sleep(step.sleep);
+      else if ("measure" in step) { const name = step.as || step.measure; measures[name] = await measure(c, step.measure); log(`   measure ${name}: ${JSON.stringify(measures[name].map((r) => [r.left, r.top, r.right, r.bottom]))}`); }
+      else if ("shot" in step) {
+        const r = await shot(c, path.join(outDir, `${tag}-${step.shot}.png`), step.crop, step.pad ?? 8, step.zoom || 0);
+        shots.push(...r.files); log(`   shot ${r.files.join(" ")}${r.clip ? ` (crop at ${r.clip.x},${r.clip.y} ${r.clip.width}x${r.clip.height})` : ""}`);
+      }
+      else skipped.push(label);
+      for (const e of c.errors.splice(0)) failures.push(`${label}: ${e}`);
+    }
+  } catch (e) {
+    failures.push(String(e.message || e));
+  } finally {
+    if (c) c.close();
+    if (sb) stopSandbox(sb);
+  }
+  for (const s of skipped) log(`   skipped (not supported in real VS Code): ${s}`);
+  return { recipe: recipe.name, theme, ok: failures.length === 0, failures, shots, measures, skipped, vscode: sb && sb.info && sb.info.vscode, extension: sb && sb.ext };
+}
+
+// ---------- commands ----------
+const cmd = argv[0];
+const loadSession = () => { if (!fs.existsSync(SESSION)) { console.error(`no open sandbox (${SESSION}); start one with: node scripts/vscode-real-check.mjs open`); process.exit(2); } return JSON.parse(fs.readFileSync(SESSION, "utf8")); };
+
+if (cmd === "open") {
+  if (fs.existsSync(SESSION)) { console.error(`a sandbox is already open (${SESSION}); run: node scripts/vscode-real-check.mjs stop`); process.exit(2); }
+  const recipe = argv[1] ? JSON.parse(fs.readFileSync(argv[1], "utf8")) : {};
+  const { sb, c } = await startSandbox(themes[0], recipe);
+  // Headless VS Code falls back to a 400x270 window once the size override's CDP connection closes (and the
+  // sidebar shrinks for good), so a small detached helper holds the override until `stop`. It takes over
+  // before this connection closes.
+  const ready = path.join(sb.tmp, "hold.ready");
+  const hold = spawn(process.execPath, [new URL(import.meta.url).pathname, "_hold", String(sb.port), String(W), String(H), ready], { stdio: "ignore", detached: true });
+  hold.unref(); sb.pids.push(hold.pid);
+  for (let i = 0; i < 100 && !fs.existsSync(ready); i++) await sleep(100);
+  c.close();
+  fs.writeFileSync(SESSION, JSON.stringify({ ...sb, size: [W, H] }, null, 1));
+  log(`OPEN VS Code ${sb.info.vscode}, ${sb.ext}, devicePixelRatio ${sb.info.dpr}, CDP 127.0.0.1:${sb.port}`);
+  log(`workspace ${sb.work}`);
+  log(`next: eval 'window.__mentat.state()' | shot NAME [--crop SEL --zoom 8] | measure SEL | stop`);
+  process.exit(0);
+} else if (cmd === "_hold") {
+  const c = await connect(Number(argv[1]));
+  await c.cdp("Emulation.setDeviceMetricsOverride", { width: Number(argv[2]), height: Number(argv[3]), deviceScaleFactor: 1, mobile: false });
+  fs.writeFileSync(argv[4], "1");
+  setInterval(() => {}, 1 << 30);
+} else if (cmd === "eval" || cmd === "shot" || cmd === "measure") {
+  const sb = loadSession();
+  const c = await connect(sb.port);
+  await c.cdp("Emulation.setDeviceMetricsOverride", { width: sb.size[0], height: sb.size[1], deviceScaleFactor: 1, mobile: false });
+  try {
+    if (cmd === "eval") log(JSON.stringify(await c.inPanel(argv[1]), null, 1));
+    else if (cmd === "measure") log(JSON.stringify(await measure(c, argv[1])));
+    else {
+      const crop = opt("--crop", ""), zoom = Number(opt("--zoom", "0"));
+      const r = await shot(c, path.join(outDir, `${argv[1] || "shot"}.png`), crop, 8, zoom);
+      log(`saved ${r.files.join(" ")}${r.clip ? ` (crop at ${r.clip.x},${r.clip.y} ${r.clip.width}x${r.clip.height})` : ""}`);
+    }
+    for (const e of c.errors) log("page error: " + e);
+  } catch (e) { console.error("ERROR " + (e.message || e)); process.exitCode = 1; }
+  c.close(); process.exit(process.exitCode || 0);
+} else if (cmd === "stop") {
+  if (!fs.existsSync(SESSION)) { log("nothing open"); process.exit(0); }
+  stopSandbox(loadSession()); fs.rmSync(SESSION, { force: true }); log("STOPPED"); process.exit(0);
+} else {
+  if (!argv.length || argv.some((a) => a.startsWith("--"))) { console.error("usage: vscode-real-check.mjs RECIPE.json... | open | eval JS | shot NAME | measure SEL | stop  (see the header of this file)"); process.exit(2); }
+  const results = [];
+  for (const file of argv) {
+    const recipe = JSON.parse(fs.readFileSync(file, "utf8"));
+    recipe.name = recipe.name || path.basename(file, ".json");
+    for (const theme of themes) {
+      log(`RUN ${recipe.name} (${theme})`);
+      const r = await runOne(recipe, theme);
+      results.push(r);
+      log(`${r.ok ? "PASS" : "FAIL"} ${r.recipe} (${theme})`);
+      for (const f of r.failures) log("   - " + f);
+    }
+  }
+  fs.writeFileSync(path.join(outDir, "report.json"), JSON.stringify(results, null, 1));
+  const bad = results.filter((r) => !r.ok).length;
+  log(`${results.length - bad}/${results.length} passed. Screenshots and report.json in ${outDir}`);
+  process.exit(bad ? 1 : 0);
+}

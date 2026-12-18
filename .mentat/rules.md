@@ -20,3 +20,5 @@ Keep this file under 3000 characters: mentat only reads the first 3000. Add a le
    on. Stop only when the person says stop. [#121]
 10. Before you say done, run the checks in AGENTS.md and quote the result.
 11. CSS: never add global rules or `!important` to fix one widget; scope the rule to that widget. [#134]
+12. A UI fix is not done until it is checked in real VS Code: run
+    `node scripts/vscode-real-check.mjs <recipe.json>` and quote its PASS/FAIL line and measurements. [PR 163]
