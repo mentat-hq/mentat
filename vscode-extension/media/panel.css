@@ -568,13 +568,16 @@
   .mb-row { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
   .mb-head { display: flex; justify-content: space-between; font-size: 10.5px; gap: 6px; }
   .mb-head span:last-child { opacity: 0.65; font-family: var(--vscode-editor-font-family); white-space: nowrap; }
-  /* The composer sits on the chat background (not the editor's), lightly tinted and outlined in the mode's accent */
+  /* The composer sits on the chat background (not the editor's), tinted, outlined and softly lit in the mode's
+     accent: the same hue Shai-Hulud has, but still. Only Shai-Hulud moves (the shimmer below), so it stays the warning. */
   .composer-card.plan-mode, .composer-card.edit-mode, .composer-card.auto-mode, .composer-card.worm-mode {
-    border-color: color-mix(in srgb, var(--mode-accent) 42%, transparent);
+    border-color: color-mix(in srgb, var(--mode-accent) 60%, transparent);
     background: color-mix(in srgb, var(--mode-accent) 4%, var(--vscode-sideBar-background));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-accent) 20%, transparent) inset, 0 0 6px color-mix(in srgb, var(--mode-accent) 18%, transparent);
   }
   .composer-card.plan-mode:focus-within, .composer-card.edit-mode:focus-within, .composer-card.auto-mode:focus-within {
-    border-color: color-mix(in srgb, var(--mode-accent) 65%, transparent);
+    border-color: color-mix(in srgb, var(--mode-accent) 75%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-accent) 26%, transparent) inset, 0 0 9px color-mix(in srgb, var(--mode-accent) 24%, transparent);
   }
   .mode-strip {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -598,10 +601,6 @@
   .mode-seg button .preset.hot { color: var(--m-ember); font-weight: 600; }
   body:not(.vscode-light) .mode-seg button .preset.hot { color: #f59e0b; }
   /* Shai-Hulud: the blue-within-blue of Fremen eyes, so it never reads as Auto's spice. */
-  .composer-card.worm-mode {
-    border-color: color-mix(in srgb, var(--m-ibad) 60%, transparent);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--m-ibad) 20%, transparent) inset;
-  }
   /* The worm stirs: a slow band of Ibad blue runs round the composer border. It is an overlay on the
      existing 1px border, so nothing moves; with reduced motion it is a steady glow instead. */
   .composer-card.worm-mode { position: relative; }
