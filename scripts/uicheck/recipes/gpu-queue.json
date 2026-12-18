@@ -58,13 +58,20 @@
               "pid": 2635647,
               "on": "lock",
               "seconds": 600
+            },
+            {
+              "name": "selffix-i10",
+              "where": "selffix",
+              "pid": 2750001,
+              "on": "ram",
+              "seconds": 120
             }
           ]
         }
       }
     },
     {
-      "wait": "document.getElementById('gpuQ').classList.contains('on') && document.getElementById('gpuQn').textContent === '3'",
+      "wait": "document.getElementById('gpuQ').classList.contains('on') && document.getElementById('gpuQn').textContent === '4'",
       "timeout": 8000
     },
     {
@@ -125,13 +132,20 @@
               "pid": 2635647,
               "on": "lock",
               "seconds": 600
+            },
+            {
+              "name": "selffix-i10",
+              "where": "selffix",
+              "pid": 2750001,
+              "on": "ram",
+              "seconds": 120
             }
           ]
         }
       }
     },
     {
-      "wait": "document.querySelectorAll('#gpuPop.open li').length === 4",
+      "wait": "document.querySelectorAll('#gpuPop.open li').length === 5",
       "timeout": 5000
     },
     {
