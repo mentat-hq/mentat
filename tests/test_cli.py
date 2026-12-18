@@ -118,7 +118,7 @@ class Term:
         raise AssertionError(f"never saw {text!r}; output so far:\n{self.buf[start - 2000 if start > 2000 else 0:].decode(errors='replace')}")
 
     def type(self, line: str) -> None:
-        os.write(self.fd, line.encode() + b"\n")
+        os.write(self.fd, line.encode() + b"\r")  # Enter sends CR, as a real keyboard does
 
     def key(self, raw: bytes) -> None:
         os.write(self.fd, raw)
@@ -329,6 +329,56 @@ def test_input_box_mode_cycles_with_shift_tab(fake, proj, term):
     t.type("say hello")
     t.wait("Hi from the box.")
     t.type("/quit")
+    assert t.close() == 0
+
+
+def test_standard_commands_and_keys(fake, proj, term):
+    env = _xterm(fake({"turns": [{"when": "two", "steps": [{"say": "Got two lines."}]},
+                                 {"when": "again", "steps": [{"say": "Again."}]}]}))
+    _trust(env, proj)
+    t = term(AGENT, env, proj)
+    t.wait("shift+tab to cycle")
+    t.key(b"/he\t\r")                      # Tab completes /help
+    t.wait("/status")
+    t.wait("Alt+Enter new line")
+    t.key(b"/status\r")
+    t.wait("context 0 of")
+    t.key(b"/model nope:1b\r")
+    t.wait("nope:1b isn't installed")
+    t.key(b"line one\x1b\rtwo\r")          # Alt+Enter adds a line, Enter sends both
+    t.wait("Got two lines.")
+    t.key(b"say again\r")
+    t.wait("Again.")
+    t.key(b"\x1b[A\x1b[A\x1b[A\x1b[A")      # Up walks back through history
+    t._read(1)
+    assert "/model nope:1b" in t.text.split("Again.")[-1]
+    t.key(b"\x03")                          # Ctrl-C clears the line
+    t.key(b"\x03")                          # on an empty line it asks for a second one
+    t.wait("press Ctrl-C again to exit")
+    t.key(b"\x03")
+    assert t.close() == 0
+    reqs = [json.loads(x) for x in (proj.parent / "requests.jsonl").read_text().splitlines()]
+    assert any("line one\ntwo" in json.dumps(r) or "line one\\ntwo" in json.dumps(r) for r in reqs)
+    hist = Path(env["HOME"]) / ".local" / "share" / "mentat" / "cli-history"
+    assert not hist.exists()  # AGENT runs --incognito: no history on disk
+
+
+def test_history_is_kept_across_sessions(fake, proj, term):
+    env = _xterm(fake({}))
+    _trust(env, proj)
+    args = [a for a in AGENT if a != "--incognito"]
+    t = term(args, env, proj)
+    t.wait("shift+tab to cycle")
+    t.key(b"/status\r")
+    t.wait("context 0 of")
+    t.key(b"/exit\r")
+    assert t.close() == 0
+    t = term(args, env, proj)
+    t.wait("shift+tab to cycle")
+    t.key(b"\x1b[A")
+    t._read(1)
+    assert "/exit" in t.text.split("shift+tab to cycle")[-1]   # the last line typed last time
+    t.key(b"\x03\x03\x03")
     assert t.close() == 0
 
 

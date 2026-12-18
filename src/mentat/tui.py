@@ -84,16 +84,46 @@ def _esc(s: str) -> str:
 
 # ---------- input box ----------
 
-class InputBox:
-    """`read()` shows the box and returns the typed line. Shift+tab cycles the mode; `on_mode` applies it."""
+def history_file() -> Path:
+    return Path.home() / ".local" / "share" / "mentat" / "cli-history"
 
-    def __init__(self, mode: str, right: str, on_mode):
+
+class InputBox:
+    """`read()` shows the box and returns the typed line. Shift+tab cycles the mode; `on_mode` applies it.
+
+    Keys, as in most agent CLIs: Enter sends, Alt+Enter adds a line, Tab completes /commands and
+    paths, Up/Down walk the history (kept across sessions unless incognito), Ctrl-L clears the screen,
+    Ctrl-C clears the line and twice in a row leaves, Ctrl-D on an empty line leaves. Pastes keep their lines."""
+
+    def __init__(self, mode: str, right: str, on_mode, commands: list[str] | None = None,
+                 history: Path | None = None):
+        import time
+
         from prompt_toolkit import PromptSession
-        from prompt_toolkit.history import InMemoryHistory
+        from prompt_toolkit.completion import Completer, Completion, PathCompleter
+        from prompt_toolkit.document import Document
+        from prompt_toolkit.history import FileHistory, InMemoryHistory
         from prompt_toolkit.key_binding import KeyBindings
         from prompt_toolkit.styles import Style
 
         self.mode, self.right, self.on_mode = mode, right, on_mode
+        self.note = ""          # one-off hint in the status line ("press Ctrl-C again to exit")
+        self._last_cc = 0.0
+        cmds = sorted(set(commands or []))
+        paths = PathCompleter(expanduser=True)
+
+        class _Complete(Completer):
+            def get_completions(self, document, event):
+                text = document.text_before_cursor
+                if text.startswith("/") and " " not in text:
+                    for c in cmds:
+                        if c.startswith(text):
+                            yield Completion(c, start_position=-len(text))
+                    return
+                word = text.split()[-1] if text and not text[-1].isspace() else ""
+                if word and ("/" in word or word.startswith(("~", "."))):
+                    yield from paths.get_completions(Document(word, len(word)), event)
+
         kb = KeyBindings()
 
         @kb.add("s-tab")
@@ -102,9 +132,51 @@ class InputBox:
             self.on_mode(self.mode)
             event.app.invalidate()
 
-        self.session = PromptSession(history=InMemoryHistory(), key_bindings=kb, style=Style.from_dict({
-            "rule": "#5c5c5c", "hint": "#7a7a7a", "bottom-toolbar": "noreverse", "placeholder": "#7a7a7a",
-            "right": "#9a9a9a"}))
+        complete = _Complete()
+
+        @kb.add("tab")
+        def _(event):
+            """Complete in place; with several matches, add what they share and list them in the status line."""
+            import os.path
+            buf = event.current_buffer
+            found = list(complete.get_completions(buf.document, None))
+            if not found:
+                return
+            texts = [c.text for c in found]
+            start = found[0].start_position
+            common = os.path.commonprefix(texts)
+            typed = buf.document.text_before_cursor[len(buf.document.text_before_cursor) + start:]
+            if len(found) == 1 or len(common) > len(typed):
+                buf.delete_before_cursor(-start)
+                buf.insert_text(texts[0] if len(found) == 1 else common)
+            self.note = "" if len(found) == 1 else "  ".join(c.display_text for c in found)[:80]
+            event.app.invalidate()
+
+        @kb.add("escape", "enter")  # not Ctrl-J: Enter typed ahead during a run arrives as Ctrl-J
+        def _(event):
+            event.current_buffer.insert_text("\n")
+
+        @kb.add("c-c")
+        def _(event):
+            buf = event.current_buffer
+            if buf.text:
+                buf.reset()
+                self.note = ""
+            elif time.monotonic() - self._last_cc < 2:
+                event.app.exit(exception=KeyboardInterrupt())
+                return
+            else:
+                self._last_cc = time.monotonic()
+                self.note = "press Ctrl-C again to exit"
+            event.app.invalidate()
+
+        if history:
+            history.parent.mkdir(parents=True, exist_ok=True)
+        self.session = PromptSession(
+            history=FileHistory(str(history)) if history else InMemoryHistory(), key_bindings=kb,
+
+            style=Style.from_dict({"rule": "#5c5c5c", "hint": "#7a7a7a", "bottom-toolbar": "noreverse",
+                                   "placeholder": "#7a7a7a", "right": "#9a9a9a", "note": "#e8913a"}))
 
     def _width(self) -> int:
         return shutil.get_terminal_size((80, 24)).columns
@@ -115,14 +187,15 @@ class InputBox:
     def _toolbar(self):
         w = self._width()
         left = f" ⏵⏵ {LABELS[self.mode]}"
-        hint = " (shift+tab to cycle)"
+        hint = f" · {self.note}" if self.note else " (shift+tab to cycle)"
         right = self.right + " "
         gap = max(1, w - len(left) - len(hint) - len(right))
-        return [("class:rule", "─" * w + "\n"), (f"fg:{COLORS[self.mode]}", left), ("class:hint", hint),
-                ("", " " * gap), ("class:right", right)]
+        return [("class:rule", "─" * w + "\n"), (f"fg:{COLORS[self.mode]}", left),
+                ("class:note" if self.note else "class:hint", hint), ("", " " * gap), ("class:right", right)]
 
     def read(self) -> str:
         from prompt_toolkit.formatted_text import FormattedText
+        self.note = ""
         return self.session.prompt(lambda: FormattedText(self._message()),
                                    bottom_toolbar=lambda: FormattedText(self._toolbar()),
                                    placeholder=FormattedText([("class:placeholder", 'Try "fix the failing test"')]),
