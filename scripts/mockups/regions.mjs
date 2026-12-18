@@ -29,7 +29,13 @@ export const REGION_SELECTORS = [
 export function regionsJS() {
   return `(() => {
   const SELS = ${JSON.stringify(REGION_SELECTORS)};
-  const parse = (s) => { const m = /rgba?\\(([\\d.]+),\\s*([\\d.]+),\\s*([\\d.]+)(?:,\\s*([\\d.]+))?\\)/.exec(s || ""); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; };
+  const parse = (s) => {
+    const m = /rgba?\\(([\\d.]+),\\s*([\\d.]+),\\s*([\\d.]+)(?:,\\s*([\\d.]+))?\\)/.exec(s || "");
+    if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+    // color-mix() and friends compute to color(srgb r g b / a), channels 0-1
+    const c = /color\\(srgb\\s+([\\d.e-]+)\\s+([\\d.e-]+)\\s+([\\d.e-]+)(?:\\s*\\/\\s*([\\d.]+))?\\)/.exec(s || "");
+    return c ? [255 * c[1], 255 * c[2], 255 * c[3], c[4] === undefined ? 1 : +c[4]] : null;
+  };
   const over = (top, under) => { const a = top[3]; return [0, 1, 2].map((i) => top[i] * a + under[i] * (1 - a)).concat(1); };
   const pageBg = (() => { const c = parse(getComputedStyle(document.body).backgroundColor); return c && c[3] > 0 ? c : (document.body.classList.contains("vscode-light") ? [255, 255, 255, 1] : [24, 24, 24, 1]); })();
   const bgOf = (el) => {

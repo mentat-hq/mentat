@@ -19,7 +19,7 @@ write a new recipe; `host` steps can put the panel in any state the extension ca
 an unlisted recipe shows under "More".
 
 The welcome quote is random, so both runners call `window.__mentat.pin()` after the panel loads (first quote
-every time). Anything else random or time-based in a state lowers its perceptual score a little.
+every time). Anything else random or time-based in a state (a clock, an animation frame) can move or recolour a region a little.
 
 ## The gallery
 
@@ -44,44 +44,44 @@ proposal and add a real recipe for it.
 
 `scripts/real-vscode-ci.sh --regions` saves, at every shot, the panel picture and its **named regions**: every
 visible element with an id, plus the class selectors in `scripts/mockups/regions.mjs` (messages, cards,
-buttons, popovers, rail dots...), each with its box, text colour, background colour, border, font size and
-text. Then `scripts/mockups/fidelity.mjs --real DIR`:
+buttons, popovers, rail dots...), each with its box, computed text, background and border colours (opacity up
+the tree included), font size and text. Then `scripts/mockups/fidelity.mjs --real DIR`:
 
 1. reads which commit each state was approved at (`scripts/mockups/approved.json`, `default` unless the state
    is listed),
-2. checks that commit out in a temporary worktree and draws the same recipes headless from it, at the real
-   panel's size and with the theme variables VS Code gave the real panel (so only mentat's code differs),
-3. scores each state with `scripts/mockups/fidelity.py` and writes the table to the job summary.
+2. if that commit's `vscode-extension/` is the same as the code under test, the real render *is* the approved
+   look, so it is its own mockup and only quality defects can cost points;
+3. otherwise checks the commit out in a temporary worktree and draws the same recipes from it in real VS Code
+   (`--ext <worktree>/vscode-extension`, its own agent), on the same machine, so only mentat's code differs.
+   `--engine headless` draws them in headless Chromium instead (quicker, a little less like VS Code);
+4. scores each state with `scripts/mockups/fidelity.py` and writes the table to the job summary.
 
 ### The score
 
-Regions are paired by name (when a name repeats, the nearest box).
+The same formula as the person's other projects, jander (PR 27, `docs/FIDELITY.md` there) and olivaw, so a
+score means the same everywhere. mentat measures regions from the DOM (computed boxes and colours) instead of
+pixels. Regions are paired by name (when a name repeats, the nearest box).
 
 | Part | Weight | Measures | Full marks → zero |
 |---|---|---|---|
-| Structure | 35 | region instances on both sides ÷ (mockup instances + app-only instances) | all present |
-| Layout | 30 | per pair, the worst edge offset (x, y, w, h), averaged | ≤ max(2 px, 2% of the region) → 10 px more |
-| Style | 20 | per pair, the largest OKLab ΔE×100 of background, text and border colour, averaged | ≤ 2 → ≥ 12 |
-| Perceptual | 15 | SSIM of the two panel pictures (grey, 8 px blocks) | ≥ 0.98 → ≤ 0.80 |
+| Structure | 40 | paired regions ÷ (mockup regions + names only the app has) | all present |
+| Layout | 35 | per pair, the worse axis: x/w offset against the region's width, y/h against its height | min(4, max(1, 10% of size)) px → min(24, max(6, 50% of size)) px |
+| Style | 25 | per pair, the worst OKLab ΔE×100 of background and border (2 → 12) and, on one-line leaf regions (48 px or less, no region inside), text colour (3 → 15) | |
 
-`match` is the weighted sum. **Defects** cap it: `cap = 100 − 5 × defects`, counting each distinct region name
-once per kind:
+`match` is the weighted sum. **Defects** cap it: `cap = 100 − 5 × defects`, one per:
 
-- missing in the app, or only in the app
-- moved (layout score under 0.5) or recoloured (style score under 0.5)
-- clipped text (cut off without an ellipsis)
-- text below WCAG AA contrast against what is behind it: 4.5:1, or 3:1 at 18 px+ or 14 px+ bold (opacity
-  counted)
-- the two panel pictures differ in size
+- mockup region missing in the app
+- broken region: a pair whose layout or style mark is 0
+- quality issue in the real render, even if the mockup shares it: clipped text (cut off without an ellipsis),
+  or text below WCAG AA contrast against what is behind it (4.5:1, or 3:1 at 18 px+ or 14 px+ bold)
 
-**score = floor(min(match, cap))**. Gate: 90. Three defects fail a state whatever the averages say.
+**score = min(match, cap)**, gated **unrounded** at 90 (89.96 fails and shows as 89.9). SSIM of the two panel
+pictures is reported beside it, not scored.
 
-This follows the method of the person's other projects (jander `docs/FIDELITY.md`, olivaw
-`docs/ui/fidelity.md`: 40 structure / 35 layout / 25 style, min with a quality cap) and fixes what let broken
-screens pass there: a weighted average alone passes a screen missing a quarter of its regions, averaging hides
-one badly broken region, fixed pixel tolerances ignore region size, only backgrounds were compared, and scores
-were rounded before the gate. Regions that only some states show still have to be tagged (id or selector) to be
-compared; the perceptual part catches some of what is untagged.
+Why this formula (a review of jander's first version, fixed in its PR 27): a weighted average alone passes a
+screen missing a quarter of its regions, averaging hides one badly broken region, fixed pixel tolerances ignore
+a region's size, and rounding passed 89.5. Defects in the cap fix the first two, size-relative tolerances the
+third. Regions must be tagged (an id or a selector in `regions.mjs`) to be compared.
 
 ### When a state drops under 90
 

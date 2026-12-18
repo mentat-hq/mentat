@@ -1,8 +1,8 @@
 /* mentat Settings panel. Dune palette (spice / sand / ember / teal), darker variants on light themes,
    same values as the chat panel. Every control has a fixed size so saving never moves the layout. */
 * { box-sizing: border-box; }
-body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #c8642a; --m-teal: #4ec9b0; }
-body.vscode-light { --m-spice: #a94f18; --m-sand: #8c6a2e; --m-ember: #9a4316; --m-teal: #0f7b6c; }
+body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #d46b2e; --m-teal: #4ec9b0; }
+body.vscode-light { --m-spice: #984516; --m-sand: #8c6a2e; --m-ember: #9a4316; --m-teal: #0f7b6c; }
 body {
   margin: 0; padding: 0;
   font-family: var(--vscode-font-family); font-size: 13px;

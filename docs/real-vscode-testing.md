@@ -54,6 +54,7 @@ Any recipe in `scripts/uicheck/recipes/` also runs here. Options:
 | `--out DIR` | output folder (default `/tmp/mentat-real-check`) |
 | `--my-profile` | your own setup: a throwaway copy of your VS Code settings, keybindings, snippets and extensions, your theme (unless `--theme` is given) and your display scaling |
 | `--show` | show the window on the desktop so you can watch it (`--visible` is the same) |
+| `--regions` | at every full shot also save the panel alone (`*.panel.png`) and its named regions (`*.regions.json`), for the fidelity score (docs/mockups.md) |
 | `--scale N` | device scale factor (default 1; with `--my-profile`, your display's) |
 
 ## Sharing the machine
@@ -93,6 +94,11 @@ node scripts/vscode-real-check.mjs scripts/uicheck/real/rail-end-dot.json --my-p
 
 `--show` works with or without `--my-profile`. It opens a real window on the desktop for about 10 seconds,
 so use it when the person wants to watch, not for routine runs.
+
+## Fidelity against approved mockups
+
+`--regions` also saves the panel picture and its named regions at every shot. CI then scores each state 0-100
+against its approved mockup and fails under 90: see docs/mockups.md (also the gallery of every state).
 
 ## UI limits (every recipe)
 
