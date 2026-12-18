@@ -14,9 +14,21 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-# The extension's sigil (two interlocking hooks, media/icon.svg) drawn without its 45 degree turn.
-SIGIL = (" ╭───┬──", " │   │  ", "─┴───╯  ")
+# The extension's sigil (media/icon.svg: two interlocking hooks turned 45 degrees) as 11x8 pixels,
+# a = spice hook, b = sand hook. Two pixel rows make one line of half blocks.
+SIGIL = (
+    "........aa.",
+    "......aa...",
+    "....aa.bb..",
+    "..aa.....bb",
+    "...aa...bb.",
+    ".....aabb..",
+    "....bb.aa..",
+    "..bb.......",
+)
 SPICE, SAND, DIM = "38;5;166", "38;5;136", "2"
+_FG = {"a": SPICE, "b": SAND}
+_BG = {"a": "48;5;166", "b": "48;5;136"}
 FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
 
@@ -48,9 +60,25 @@ def banner(version: str, model: str, api: str, folder: Path, plan: bool = False,
         f"{model} · review {reviewer or 'off'} · {'plan' if plan else 'act'}",
         f"{_short(folder)} · ollama {host}",
     ]
-    out = [_c(SPICE, s, color) + "  " + t for s, t in zip(SIGIL, lines)]
-    out.append(_c(DIM, "/help for commands · Ctrl-C stops a run · /quit to leave", color))
-    return "\n".join(out)
+    lines.append(_c(DIM, "/help for commands · Ctrl-C stops a run · /quit to leave", color))
+    return "\n".join(s + "  " + t for s, t in zip(sigil(color), lines))
+
+
+def sigil(color: bool) -> list[str]:
+    """The sigil as 4 lines of half blocks (top pixel ▀, bottom ▄, both █)."""
+    out = []
+    for top, bot in zip(SIGIL[::2], SIGIL[1::2]):
+        row = ""
+        for t, b in zip(top, bot):
+            t, b = (t if t != "." else None), (b if b != "." else None)
+            if t and b:
+                row += _c(_FG[t], "█", color) if t == b or not color else f"\033[{_FG[t]};{_BG[b]}m▀\033[0m"
+            elif t or b:
+                row += _c(_FG[t or b], "▀" if t else "▄", color)
+            else:
+                row += " "
+        out.append(row)
+    return out
 
 
 class Spinner:

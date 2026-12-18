@@ -243,7 +243,7 @@ def test_banner_in_a_terminal_has_the_sigil_in_colour(fake, proj, term):
     t = term(AGENT, env, proj)
     t.wait("act>")
     head = t.text.split("act>")[0]
-    assert "╭───┬──" in head and "\033[38;5;166m" in head and __version__ in head
+    assert "▀" in head and "\033[38;5;166m" in head and __version__ in head
     t.type("/quit")
     assert t.close() == 0
 
@@ -251,7 +251,7 @@ def test_banner_in_a_terminal_has_the_sigil_in_colour(fake, proj, term):
 def test_no_color_terminal_has_no_colour(fake, proj, term):
     t = term(AGENT, {**fake({}), "TERM": "xterm-256color"}, proj)  # NO_COLOR=1 from the fixture
     t.wait("act>")
-    assert "\033[38;5" not in t.text and "╭───┬──" in t.text
+    assert "\033[38;5" not in t.text and "▀" in t.text
     t.type("/quit")
     assert t.close() == 0
 
