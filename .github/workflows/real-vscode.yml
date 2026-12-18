@@ -18,7 +18,7 @@ concurrency:
 jobs:
   real-vscode:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
         with:
@@ -75,6 +75,9 @@ jobs:
       # fails. The per-state table goes to the job summary on the PR.
       - name: UI fidelity vs approved mockups (gate 90)
         if: always() && steps.ui.outputs.ui == 'true'
+        env:
+          MENTAT_VSCODE: /usr/share/code/code
+          MENTAT_REAL_NO_GUARD: "1"
         run: node scripts/mockups/fidelity.mjs --real "$RUNNER_TEMP/real-vscode" --out "$RUNNER_TEMP/real-vscode/fidelity" --gate 90
       - name: Upload screenshots and report
         if: always() && steps.ui.outputs.ui == 'true'

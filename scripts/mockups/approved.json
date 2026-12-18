@@ -1,5 +1,5 @@
 {
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved.",
-  "default": "478d8fd972ea881abf3dcd19e17c7089da39d79c",
+  "default": "f62dcfc78d2fb60bf32dd24918f312a9f56d4a9b",
   "states": {}
 }

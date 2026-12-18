@@ -148,7 +148,10 @@ function resolveExtension(tmp) {
     return { dir: path.join(dest, "extension"), devRoot: ROOT, label: "vsix " + vsixOpt };
   }
   const dir = path.resolve(extOpt || path.join(ROOT, "vscode-extension"));
-  return { dir, devRoot: ROOT, label: "source " + dir };
+  // --ext CHECKOUT/vscode-extension of another mentat checkout (an approved mockup's commit): its agent too.
+  const other = path.dirname(dir);
+  const devRoot = extOpt && fs.existsSync(path.join(other, "src", "mentat")) ? other : ROOT;
+  return { dir, devRoot, label: "source " + dir };
 }
 
 // ---------- a small CDP client over the workbench page, with the webview frames auto-attached ----------
