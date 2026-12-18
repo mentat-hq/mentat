@@ -39,13 +39,14 @@ def _short(path: Path) -> str:
     return "~" + s[len(home):] if s == home or s.startswith(home + os.sep) else s
 
 
-def banner(version: str, model: str, api: str, folder: Path, plan: bool = False, color: bool | None = None) -> str:
+def banner(version: str, model: str, api: str, folder: Path, plan: bool = False, reviewer: str | None = None,
+           color: bool | None = None) -> str:
     color = use_color() if color is None else color
     host = api.split("://", 1)[-1].rstrip("/")
     lines = [
         _c(SAND, "mentat", color) + " " + _c(DIM, version, color),
-        f"{model} · {'plan' if plan else 'act'} · ollama {host}",
-        _short(folder),
+        f"{model} · review {reviewer or 'off'} · {'plan' if plan else 'act'}",
+        f"{_short(folder)} · ollama {host}",
     ]
     out = [_c(SPICE, s, color) + "  " + t for s, t in zip(SIGIL, lines)]
     out.append(_c(DIM, "/help for commands · Ctrl-C stops a run · /quit to leave", color))

@@ -233,7 +233,7 @@ def test_banner_without_terminal_is_plain_text_with_version(fake, proj):
                                    "NO_COLOR": "", "TERM": "xterm-256color"}, proj)
     assert r.returncode == 0, r.stderr
     assert "\033" not in r.stdout + r.stderr and "\r" not in r.stdout
-    assert f"mentat {__version__}" in r.stdout and "fake:1b" in r.stdout and "/help" in r.stdout
+    assert f"mentat {__version__}" in r.stdout and "fake:1b · review off" in r.stdout and "/help" in r.stdout
 
 
 def test_banner_in_a_terminal_has_the_sigil_in_colour(fake, proj, term):

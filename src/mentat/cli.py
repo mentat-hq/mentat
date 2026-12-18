@@ -547,17 +547,18 @@ def cmd_agent(args: argparse.Namespace) -> int:
     plan = bool(args.plan or sysops)
     model = args.model or pick_tier(detect().vram_gb).model
     chat = not args.json
-    if chat:  # show something at once: the first look at the project can take a few seconds
-        print(banner.banner(__version__, model, ollama.API, root, plan=plan), flush=True)
-    spin = banner.Spinner() if chat else None
-    if spin:
-        spin.step("connecting to Ollama")
-    up = ollama.running()
-    if spin:
-        spin.stop()
+    with banner.spinner() as sp:  # shows at once on a terminal; the banner needs Ollama's model list
+        if chat:
+            sp.step("connecting to Ollama")
+        up = ollama.running()
+        installed = ollama.local_models() if up and chat else []
     if not up:
         bad(f"Ollama isn't answering on {ollama.API} (try: sudo systemctl restart ollama)")
         return 1
+    if chat:
+        from . import reviewer as reviewer_mod
+        rev = reviewer_mod.pick(model, installed, getattr(args, "reviewer", "auto"))
+        print(banner.banner(__version__, model, ollama.API, root, plan=plan, reviewer=rev), flush=True)
     ctx = args.context or _dropin_context()
     allow = agent.split_allow(args.allow, sysops=sysops)
     for extra in agent.split_allow(getattr(args, "allow_add", None) or "", sysops=sysops):
