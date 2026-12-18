@@ -259,6 +259,8 @@ async function startSandbox(theme, recipe = {}) {
   const env = { ...process.env, MENTAT_OLLAMA_API: ollama };
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
+  env.MENTAT_HW = env.MENTAT_HW || "full";  // same hardware tier on every machine
+  Object.assign(env, recipe.env || {});  // recipe "env", e.g. MENTAT_HW=cpu
   const args = [work, `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
     `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"]
     .concat(SCALE ? [`--force-device-scale-factor=${SCALE}`] : []).concat(["--disable-gpu", "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust"])

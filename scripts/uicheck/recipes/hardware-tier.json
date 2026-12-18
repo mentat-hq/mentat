@@ -1,0 +1,77 @@
+{
+  "name": "hardware-tier",
+  "about": "Hardware tier on a machine without a GPU (MENTAT_HW=cpu): a CPU icon sits beside the model name with the tier, model and slow warning as its tooltip; picking Auto tints it and adds one spice mode line saying Auto is slow; Edit clears the tint. On a full GPU (every other recipe) the slot is empty.",
+  "env": {
+    "MENTAT_HW": "cpu",
+    "MENTAT_VRAM_GB": "0"
+  },
+  "model": {
+    "turns": [],
+    "default": "Done."
+  },
+  "steps": [
+    {
+      "wait": "s.hardware === 'cpu'",
+      "timeout": 15000
+    },
+    {
+      "assert": "getComputedStyle(document.getElementById('hwPill')).visibility === 'visible'",
+      "msg": "CPU icon should show"
+    },
+    {
+      "assert": "document.getElementById('hwPill').title.includes('CPU') && document.getElementById('hwPill').title.includes('slow')",
+      "msg": "tooltip names the tier and the slow warning"
+    },
+    {
+      "assert": "document.getElementById('hwPill').getBoundingClientRect().width === 20",
+      "msg": "fixed 20px slot"
+    },
+    {
+      "assert": "(()=>{const s=document.getElementById('serverBtn').getBoundingClientRect(),h=document.getElementById('hwPill').getBoundingClientRect(),t=document.getElementById('stopBtn').getBoundingClientRect(),d=document.getElementById('sendBtn').getBoundingClientRect();return h.left>=s.right&&h.right<=d.left&&d.right<=document.documentElement.clientWidth})()",
+      "msg": "icon sits between the model and the stop/send buttons without pushing them"
+    },
+    {
+      "assert": "!s.hwSlow",
+      "msg": "no tint in Edit"
+    },
+    {
+      "shot": "cpu-edit"
+    },
+    {
+      "click": "#autoModeBtn"
+    },
+    {
+      "wait": "s.mode === 'auto' && s.hwSlow",
+      "timeout": 5000
+    },
+    {
+      "wait": "document.querySelectorAll('.mode-note.hw').length === 1",
+      "timeout": 5000
+    },
+    {
+      "assert": "document.querySelector('.mode-note.hw').textContent.includes('Auto is slow')",
+      "msg": "slow line"
+    },
+    {
+      "shot": "cpu-auto"
+    },
+    {
+      "click": "#editModeBtn"
+    },
+    {
+      "wait": "s.mode === 'edit' && !s.hwSlow",
+      "timeout": 5000
+    },
+    {
+      "click": "#autoModeBtn"
+    },
+    {
+      "wait": "s.mode === 'auto'",
+      "timeout": 5000
+    },
+    {
+      "assert": "document.querySelectorAll('.mode-note.hw').length === 1",
+      "msg": "the slow line is shown once per chat"
+    }
+  ]
+}

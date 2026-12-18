@@ -79,6 +79,7 @@ class Bridge:
     def __init__(self, args: argparse.Namespace):
         self.args = args
         self.env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+        self.env.setdefault("MENTAT_HW", "full")  # same tier on every machine (CI has no GPU); a recipe's "env" overrides
         if args.ollama:
             self.env["MENTAT_OLLAMA_API"] = args.ollama
         self.cmd = [sys.executable, "-c", "import sys; from mentat.cli import main; sys.exit(main())",
