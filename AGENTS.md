@@ -16,8 +16,8 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
   checkboxes/buttons/title= (webcheck flags them). Same rule in .mentat/rules.md.
 - **UI changes in real VS Code:** `node scripts/vscode-real-check.mjs <recipe.json>` runs it in a sandboxed,
   headless VS Code at 1x and prints PASS/FAIL, measurements, screenshots. See
-  docs/real-vscode-testing.md (also `open`/`eval`/`shot`/`stop` to explore a bug). A UI PR
-  is done only after a final run with `--my-profile` passes; quote its second output line. CI job real-vscode runs it on UI PRs.
+  docs/real-vscode-testing.md. A UI PR
+  is done only after a final run with `--my-profile` passes; quote its second output line. CI real-vscode also scores each state vs its approved mockup, gate 90 (docs/mockups.md).
 - **Spare the PC:** max 2 real VS Code checks at once (waits for a slot and 4 GB RAM). `stop` every
   `open` sandbox; never loop launches or kill another job.
 - **Verify before claiming:** say something ran, merged, pushed or was fixed only if command output in

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mentat UI states</title>
+<meta name="claude:search" content="A gallery of every screen state of the mentat VS Code chat panel, drawn from the real panel code, in dark and light at three panel widths. Each state is a card with its screenshots, a short description and, where measured, its UI fidelity score against the approved mockup. Reviewers scroll by group and leave comments on a state. Also called a mockup gallery or visual baseline board.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ece5d8,#14110d);--panel:light-dark(#f7f2e9,#1d1913);--ink:light-dark(#2a2118,#eadcc2);
+  --dim:light-dark(#6b5d4c,#a8977c);--line:light-dark(#d6cbb8,#342c22);--spice:#e8913a;--spice-ink:light-dark(#9a5410,#f0a75c);
+  --teal:light-dark(#2e7d70,#6bbfb0);--blue:light-dark(#2f6be0,#6fa2ff);--bad:light-dark(#b3361f,#ff7a5c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+header{padding:28px 16px 18px;max-width:1240px;margin:0 auto}
+h1{font:300 44px/1.05 Jost,system-ui,sans-serif;letter-spacing:.06em;margin:0 0 6px;color:var(--spice-ink)}
+.sub{color:var(--dim);margin:0;max-width:70ch}
+.meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px;color:var(--dim);font-size:13px}
+.meta b{color:var(--ink);font-weight:600}
+.bar{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.bar .in{max-width:1240px;margin:0 auto;padding:8px 16px;display:flex;gap:12px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;flex:none}
+.seg button{all:unset;cursor:pointer;padding:6px 12px;min-height:32px;box-sizing:border-box;border-radius:999px;font-size:13px;color:var(--dim)}
+.seg button[aria-pressed=true]{background:var(--spice);color:#1a1209}
+.seg button:focus-visible,.nav a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1}
+.nav a{flex:none;color:var(--ink);text-decoration:none;font-size:13px;padding:6px 10px;border-radius:8px;border:1px solid var(--line)}
+.nav a:hover{border-color:var(--spice)}
+main{max-width:1240px;margin:0 auto;padding:8px 16px 60px}
+h2{font:400 26px/1.1 Jost,system-ui,sans-serif;letter-spacing:.03em;margin:34px 0 4px;scroll-margin-top:64px}
+h2 small{font:13px Inter,sans-serif;color:var(--dim);margin-left:8px;letter-spacing:0}
+.state{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:14px 0;padding:14px;scroll-margin-top:64px}
+.st-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+.st-head h3{margin:0;font-size:16px;font-weight:600}
+.st-head a.id{font:12px ui-monospace,monospace;color:var(--dim);text-decoration:none}
+.tag{font-size:12px;border-radius:999px;padding:1px 8px;border:1px solid}
+.tag.prop{color:var(--blue);border-color:var(--blue)}
+.tag.fail{color:var(--bad);border-color:var(--bad)}
+.tag.score{color:var(--teal);border-color:var(--teal)}
+.tag.score.low{color:var(--bad);border-color:var(--bad)}
+.about{color:var(--dim);font-size:14px;margin:6px 0 0;max-width:80ch}
+.shots{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.row{overflow-x:auto;border-radius:8px}
+.row img{display:block;height:auto;max-width:none;border-radius:8px}
+.cap{display:flex;gap:24px;font-size:12px;color:var(--dim);margin-top:4px}
+.cap span{flex:none}
+.empty{color:var(--dim);padding:40px 0}
+@media(max-width:600px){h1{font-size:34px}.bar .in{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header>
+  <h1>mentat UI states</h1>
+  <p class="sub">Every state of the chat panel, drawn from the real panel code with a scripted model, in dark and light at the panel widths people use. Leave a comment on any state; name what you would change.</p>
+  <div class="meta" id="meta"></div>
+</header>
+<div class="bar"><div class="in">
+  <div class="seg" role="group" aria-label="Theme">
+    <button id="tDark" aria-pressed="true">Dark</button><button id="tLight" aria-pressed="false">Light</button><button id="tBoth" aria-pressed="false">Both</button>
+  </div>
+  <nav class="nav" id="nav"></nav>
+</div></div>
+<main id="main"><p class="empty">Loading states.</p></main>
+<script>
+{
+const DATA = /*DATA*/null;
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+let theme = "dark";
+try { theme = localStorage.getItem("mentat-gallery-theme") || "dark"; } catch {}
+const meta = document.getElementById("meta"), nav = document.getElementById("nav"), main = document.getElementById("main");
+
+function render() {
+  if (!DATA) { main.innerHTML = '<p class="empty">No states in this build.</p>'; return; }
+  const states = DATA.states;
+  const groups = [...new Set(states.map((s) => s.group))];
+  const scored = states.flatMap((s) => Object.values(s.fidelity));
+  const low = scored.filter((v) => v < 90).length;
+  const failed = states.filter((s) => Object.keys(s.failed).length).length;
+  meta.innerHTML = [
+    `<span><b>${states.length}</b> states</span>`,
+    `<span>Panel widths <b>${DATA.widths.join(", ")}</b> px</span>`,
+    scored.length ? `<span>Fidelity <b>${scored.length - low}/${scored.length}</b> at 90+</span>` : "",
+    failed ? `<span><b>${failed}</b> with a failed check</span>` : "",
+    `<span>Built from <b>${esc(DATA.commit)}</b> on ${esc(new Date(DATA.built).toLocaleString())}</span>`,
+  ].join("");
+  nav.innerHTML = groups.map((g) => `<a href="#${slug(g)}">${esc(g)}</a>`).join("");
+  const themes = theme === "both" ? ["dark", "light"] : [theme];
+  main.innerHTML = groups.map((g) => {
+    const list = states.filter((s) => s.group === g);
+    return `<h2 id="${slug(g)}">${esc(g)}<small>${list.length}</small></h2>` + list.map((s) => {
+      const tags = [
+        s.kind === "proposal" ? '<span class="tag prop">proposal</span>' : "",
+        ...Object.entries(s.fidelity).map(([t, v]) => `<span class="tag score${v < 90 ? " low" : ""}">${t} ${v}</span>`),
+        ...Object.entries(s.failed).map(([t, w]) => `<span class="tag fail">check failed, ${t} ${w.join("/")} px</span>`),
+      ].join("");
+      const shots = themes.filter((t) => s.img[t]).map((t) => {
+        const w = s.widths;
+        return `<div><div class="row"><img loading="lazy" src="${esc(s.img[t])}" alt="${esc(s.title)}, ${t}, ${w.join(", ")} px" width="${w.reduce((a, b) => a + b, 0) + 24 * (w.length - 1)}"></div>`
+          + `<div class="cap">${w.map((x) => `<span style="width:${x}px">${t} · ${x} px</span>`).join("")}</div></div>`;
+      }).join("");
+      return `<section class="state" id="${esc(s.id)}"><div class="st-head"><h3>${esc(s.title)}</h3>${tags}<a class="id" href="#${esc(s.id)}">${esc(s.recipe)} / ${esc(s.shot)}</a></div>`
+        + (s.about ? `<p class="about">${esc(s.about)}</p>` : "") + `<div class="shots">${shots}</div></section>`;
+    }).join("");
+  }).join("");
+  if (location.hash) { const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); }
+}
+const btns = { dark: document.getElementById("tDark"), light: document.getElementById("tLight"), both: document.getElementById("tBoth") };
+for (const [k, b] of Object.entries(btns)) b.addEventListener("click", () => {
+  theme = k; try { localStorage.setItem("mentat-gallery-theme", k); } catch {}
+  for (const [k2, b2] of Object.entries(btns)) b2.setAttribute("aria-pressed", String(k2 === k));
+  render();
+});
+for (const [k2, b2] of Object.entries(btns)) b2.setAttribute("aria-pressed", String(k2 === theme));
+addEventListener("claude:export", (e) => e.detail.setRows("#main", (DATA ? DATA.states : []).map((s) => ({ Group: s.group, State: s.title, Recipe: `${s.recipe}/${s.shot}`, About: s.about, Fidelity: Object.entries(s.fidelity).map(([t, v]) => `${t} ${v}`).join(", ") }))));
+render();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+{
+  "about": "Order and names of the UI mockup gallery (scripts/mockups/build.mjs, docs/mockups.md). Each group lists recipes; every shot of a recipe is one state. A recipe not listed here lands in 'More'. titles: optional names for single shots, key <recipe>/<shot>.",
+  "groups": [
+    { "name": "Welcome", "recipes": ["starters", "incognito-history"] },
+    { "name": "Chat and replies", "recipes": ["reply-streams", "short-reply", "reply-to", "reactions", "steer-mid-run", "stop-keeps-queue", "restore-at-bottom", "edit-message", "pasted-image"] },
+    { "name": "Workers", "recipes": ["worker-chips", "read-steps", "checkpoints", "worker-split", "worker-wide", "worker-chat"] },
+    { "name": "Cards and errors", "recipes": ["cards-and-errors", "approval-remembered", "allowed-commands"] },
+    { "name": "Modes", "recipes": ["mode-accents", "mode-popovers", "auto-presets", "own-preset", "shai-hulud"] },
+    { "name": "Popovers and menus", "recipes": ["model-menu", "usage-popover", "gpu-queue", "themed-tips"] },
+    { "name": "Turn rail", "recipes": ["rail-styles", "rail-edges", "rail-end-dot"] }
+  ],
+  "titles": {
+    "starters/welcome": "New chat screen",
+    "starters/ghost-on": "Ghost chat on",
+    "starters/hidden-one": "A starter hidden",
+    "starters/slash-ran": "A /starter ran",
+    "cards-and-errors/edit-card": "File edit card",
+    "cards-and-errors/command-card": "Command card",
+    "cards-and-errors/access-card": "Outside-the-project card",
+    "cards-and-errors/ask-card": "Question card",
+    "cards-and-errors/error": "Error line",
+    "model-menu/menu": "Model picker",
+    "usage-popover/popover": "Usage popover",
+    "gpu-queue/popover": "GPU queue popover",
+    "shai-hulud/popover": "Shai-Hulud folder popover",
+    "shai-hulud/welcome-worm": "Shai-Hulud on, new chat",
+    "shai-hulud/on": "Shai-Hulud on, composer",
+    "shai-hulud/outside-asks": "Shai-Hulud asks outside its folders",
+    "worker-chips/live-line": "Worker line, running",
+    "worker-chips/popover": "Worker steps popover",
+    "reply-to/late-report": "Late report, replying-to header",
+    "edit-message/editing": "Editing a sent message"
+  }
+}

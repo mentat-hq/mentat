@@ -543,7 +543,8 @@
     "Reason is a blade kept sharp by use.",
     "Begin with the facts; end with proof."
   ];
-  function pickQuote() { return MENTAT_QUOTES[Math.floor(Math.random() * MENTAT_QUOTES.length)]; }
+  let quotePin = -1;  // set by window.__mentat.pin() so mockups and their real renders show the same quote
+  function pickQuote() { return MENTAT_QUOTES[quotePin >= 0 ? quotePin : Math.floor(Math.random() * MENTAT_QUOTES.length)]; }
 
   function setBusy(on) {
     document.body.classList.toggle("busy", !!on);
@@ -1666,6 +1667,13 @@
 
   // Test hook for scripts/uicheck: read-only panel state plus a few actions. Nothing calls it in normal use.
   window.__mentat = {
+    // Tests: always show the first quote, so a screenshot is the same every run (scripts/mockups).
+    pin() {
+      quotePin = 0; welcomeQuote = MENTAT_QUOTES[0];
+      const sub = log.querySelector(".welcome .welcome-sub:not(.note)");
+      if (sub) sub.textContent = welcomeQuote;
+      return true;
+    },
     state() {
       const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
       const btns = (c) => Array.from(c.querySelectorAll("button")).filter((b) => !b.disabled).map((b) => b.textContent.trim());

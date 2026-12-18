@@ -28,7 +28,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" != "pull_request" ]; then echo "ui=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           # HEAD is the PR merged into main; HEAD^1 is that main.
-          changed=$(git diff --name-only HEAD^1 HEAD | grep -E '^(vscode-extension/|src/mentat/ext/|scripts/uicheck/|scripts/vscode-real-check\.mjs|scripts/real-vscode-ci\.sh|\.github/workflows/real-vscode\.yml)' || true)
+          changed=$(git diff --name-only HEAD^1 HEAD | grep -E '^(vscode-extension/|src/mentat/ext/|scripts/uicheck/|scripts/mockups/|scripts/vscode-real-check\.mjs|scripts/real-vscode-ci\.sh|\.github/workflows/real-vscode\.yml)' || true)
           if [ -z "$changed" ]; then echo "No UI files changed: nothing to check."; echo "ui=false" >> "$GITHUB_OUTPUT"
           else echo "UI files changed:"; echo "$changed"; echo "ui=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-node@v6
@@ -70,7 +70,12 @@ jobs:
         env:
           MENTAT_VSCODE: /usr/share/code/code
           MENTAT_REAL_NO_GUARD: "1"
-        run: scripts/real-vscode-ci.sh --out "$RUNNER_TEMP/real-vscode"
+        run: scripts/real-vscode-ci.sh --regions --out "$RUNNER_TEMP/real-vscode"
+      # Every state the real check drew is scored 0-100 against its approved mockup (docs/mockups.md); under 90
+      # fails. The per-state table goes to the job summary on the PR.
+      - name: UI fidelity vs approved mockups (gate 90)
+        if: always() && steps.ui.outputs.ui == 'true'
+        run: node scripts/mockups/fidelity.mjs --real "$RUNNER_TEMP/real-vscode" --out "$RUNNER_TEMP/real-vscode/fidelity" --gate 90
       - name: Upload screenshots and report
         if: always() && steps.ui.outputs.ui == 'true'
         uses: actions/upload-artifact@v4
