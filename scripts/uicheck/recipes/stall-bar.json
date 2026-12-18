@@ -1,5 +1,6 @@
 {
   "name": "stall-bar",
+  "slowSeconds": 150,
   "about": "The stall bar above the composer: the model started drafting, then sent no output for 150 s (no GPU reading, as on CI), so the panel offers Retry step and Stop. Slow on purpose: it waits for the real watchdog.",
   "model": {
     "model": "fake:1b",

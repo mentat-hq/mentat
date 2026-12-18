@@ -3,16 +3,67 @@
 # scripts/uicheck/real/*.json, minus "real": true (needs the real Ollama) and "realSkip": "why" (uses a
 # run.mjs-only step). Dark and light. CI job "real-vscode" runs this; it runs the same on odin.
 # Extra arguments go to vscode-real-check.mjs, e.g. --out DIR.
+#
+# --shard I/N (CI): run only shard I of N. The work is every (recipe, theme) pair, dealt out so the N shards
+# take about the same time (longest first, each to the least loaded shard; a recipe that waits on purpose says
+# so with "slowSeconds"), so N parallel jobs together run exactly the full list once. The real-vscode
+# workflow merges their folders (scripts/mockups/merge-shards.mjs) before scoring.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-mapfile -t recipes < <(node -e '
+shard="" out="" args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --shard) shard="$2"; shift 2 ;;
+    --out) out="$2"; args+=("$1" "$2"); shift 2 ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+# One line per piece of work: "<theme> <recipe file>" (all of it, or this shard's part).
+mapfile -t work < <(SHARD="$shard" node -e '
 const fs = require("fs");
+const units = [];
 for (const d of ["scripts/uicheck/recipes", "scripts/uicheck/real"])
   for (const f of fs.readdirSync(d).filter((f) => f.endsWith(".json")).sort()) {
     const r = JSON.parse(fs.readFileSync(`${d}/${f}`, "utf8"));
     if (r.real) continue;
     if (r.realSkip) { console.error(`skip ${f}: ${r.realSkip}`); continue; }
-    console.log(`${d}/${f}`);
-  }')
-echo "${#recipes[@]} recipes, dark and light"
-exec node scripts/vscode-real-check.mjs "${recipes[@]}" --theme dark,light "$@"
+    for (const theme of ["dark", "light"]) units.push({ theme, file: `${d}/${f}`, cost: 15 + (r.slowSeconds || 0) });
+  }
+let mine = units;
+if (process.env.SHARD) {
+  const [i, n] = process.env.SHARD.split("/").map(Number);
+  const load = Array(n).fill(0), pick = Array.from({ length: n }, () => []);
+  for (const u of [...units].sort((a, b) => b.cost - a.cost || (a.file + a.theme).localeCompare(b.file + b.theme))) {
+    const k = load.indexOf(Math.min(...load)); load[k] += u.cost; pick[k].push(u);
+  }
+  mine = pick[i - 1];
+  console.error(`shard ${i}/${n}: ${mine.length} of ${units.length} recipe runs, about ${load[i - 1]} s`);
+}
+for (const u of mine) console.log(`${u.theme} ${u.file}`);')
+[ ${#work[@]} -gt 0 ] || { echo "nothing to run"; exit 0; }
+dark=() light=()
+for w in "${work[@]}"; do
+  if [ "${w%% *}" = dark ]; then dark+=("${w#* }"); else light+=("${w#* }"); fi
+done
+if [ -z "$shard" ]; then
+  echo "${#dark[@]} recipes, dark and light"
+  exec node scripts/vscode-real-check.mjs "${dark[@]}" --theme dark,light ${args[@]+"${args[@]}"}
+fi
+# A shard can hold a recipe in one theme only: run each theme on its own, then merge the two folders.
+out="${out:-${TMPDIR:-/tmp}/mentat-real-check}"
+rest=() skip=0
+for a in ${args[@]+"${args[@]}"}; do
+  if [ $skip = 1 ]; then skip=0; continue; fi
+  if [ "$a" = --out ]; then skip=1; continue; fi
+  rest+=("$a")
+done
+status=0 parts=()
+for theme in dark light; do
+  if [ "$theme" = dark ]; then list=(${dark[@]+"${dark[@]}"}); else list=(${light[@]+"${light[@]}"}); fi
+  [ ${#list[@]} -gt 0 ] || continue
+  echo "${#list[@]} recipes, $theme"
+  node scripts/vscode-real-check.mjs "${list[@]}" --theme "$theme" --out "$out.$theme" ${rest[@]+"${rest[@]}"} || status=1
+  parts+=("$out.$theme")
+done
+node scripts/mockups/merge-shards.mjs "$out" "${parts[@]}"
+exit $status
