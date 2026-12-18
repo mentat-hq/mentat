@@ -55,6 +55,10 @@
    .active and :hover from the line style above. */
 .rail-dots .turn-dots::before { display: none; }
 .rail-dots .turn-dots { gap: 4px; }
+/* .turn-dots carries a mask-image, which clips to its own box. The active dot (dots: 8px in a 6px slot, so 1px
+   over each side) and its drop-shadow glow (2-3px) poke past the box, so the newest dot at the bottom of the
+   rail was cut flat. Room inside the box keeps them whole. */
+.rail-dots .turn-dots, .rail-worm .turn-dots { padding: 4px 0; }
 .rail-dots .turn-dots .turn-dot {
   flex: none; width: var(--dw, 6px); height: var(--dh, 6px); padding: 0; border-radius: 999px;
   background-color: var(--m-sand); background-clip: border-box; opacity: var(--o, 0.35);
