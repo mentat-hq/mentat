@@ -159,6 +159,27 @@ class MentatViewProvider {
     this._ensureProcess();
   }
 
+  /* Hosts view terminal button: an interactive ssh in the editor area (can be split, dragged out or maximised;
+     the remote side follows its size). The agent builds the argv: same ssh config, same
+     ControlMaster socket as mentat (a live session opens at once), and the host keys trusted on a card.
+     A second click on the same host shows its open tab instead of stacking new ones. */
+  _openHostTerminal(ev) {
+    const alias = String(ev.alias || "");
+    const argv = Array.isArray(ev.argv) ? ev.argv.map(String) : [];
+    if (!/^[\w.@:-]{1,128}$/.test(alias) || argv[0] !== "ssh" || argv[argv.length - 1] !== alias) return;
+    const name = "ssh " + alias;
+    const open = vscode.window.terminals.find((t) => t.name === name && t.exitStatus === undefined);
+    if (open) { open.show(); return; }
+    // Like the worker chat's pop-out: beside the file being edited (a split), or filling the editor area when
+    // nothing is open, and it takes focus, ready to type in. VS Code doesn't tell extensions the window size, so
+    // this doesn't guess "full screen": double-click the tab to maximise it, or drag it to its own window.
+    const term = vscode.window.createTerminal({
+      name, shellPath: argv[0], shellArgs: argv.slice(1), iconPath: new vscode.ThemeIcon("remote"),
+      location: { viewColumn: vscode.window.activeTextEditor ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active, preserveFocus: false },
+    });
+    term.show();
+  }
+
   /* GPU queue (odin): ~/.cache/mentat/gpu_queue.py --json says who holds the GPU lock and who waits.
      Installed by scripts/gpu-wait.sh --install; where it is missing the panel hides its GPU icon. */
   _gpuQueue() {
@@ -940,6 +961,13 @@ class MentatViewProvider {
   }
 
   _onAgentEvent(ev) {
+    if (ev.type === "host_terminal") { this._openHostTerminal(ev); return; }
+    if (ev.type === "ssh_job_end" && !(this._view && this._view.visible)) {
+      const ok = ev.state === "done" && ev.exit === 0;
+      const what = String(ev.what || "").slice(0, 60);
+      const msg = `mentat: job on ${ev.host} ${ok ? "finished" : ev.state === "done" ? "failed (exit " + ev.exit + ")" : "stopped"}: ${what}`;
+      (ok ? vscode.window.showInformationMessage(msg) : vscode.window.showWarningMessage(msg));
+    }
     if (ev.type === "done" || ev.type === "cancelled" || ev.type === "error") this._taskRunning = false;
     if (ev.type === "cancelled") {
       for (const [id, d] of this._pendingDiffs) {
@@ -1237,15 +1265,17 @@ class MentatViewProvider {
       this._wormAddFolder();
     } else if (msg.type === "gpu_queue") {
       this._gpuQueue();
-    } else if (process.env.MENTAT_HOSTS === "off" && /^host(s|_rule|_disconnect)$/.test(msg.type)) {
+    } else if (process.env.MENTAT_HOSTS === "off" && /^host(s|_rule|_disconnect|_terminal|_stop)$/.test(msg.type)) {
       // the real VS Code check: its recipes play the hosts list, so the runner's own ~/.ssh/config never shows
     } else if (msg.type === "hosts") {
       this._ensureProcess();
       this._send({ type: "hosts" });
-    } else if ((msg.type === "host_rule" || msg.type === "host_disconnect") && /^[\w.@:-]{1,128}$/.test(String(msg.alias || ""))) {
+    } else if ((msg.type === "host_rule" || msg.type === "host_disconnect" || msg.type === "host_terminal") && /^[\w.@:-]{1,128}$/.test(String(msg.alias || ""))) {
       const m = { type: msg.type, alias: String(msg.alias) };
       if (msg.type === "host_rule") m.mode = ["normal", "read-only", "ask"].includes(msg.mode) ? msg.mode : "normal";
       this._send(m);
+    } else if (msg.type === "host_stop" && /^[0-9a-z]{6,16}$/.test(String(msg.id || ""))) {
+      this._send({ type: "host_stop", id: String(msg.id) });
     } else if (msg.type === "undo") {
       this._send({ type: "undo" });
     } else if (msg.type === "edit_message" && String(msg.text || "").trim()) {

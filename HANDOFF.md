@@ -184,7 +184,8 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   agent emits `tool_start`/`tool_end`; the panel draws them as run cards (panel.js "Worker step list").
 - `src/mentat/ssh.py`: ~/.ssh/config hosts, per-host rules (~/.config/mentat/hosts.json: normal / read-only /
   ask), `decide()` for every remote read/write/exec, ControlMaster sessions, Hosts view snapshot, host-key /
-  password / sudo prompts as `ssh_prompt` cards, tmux jobs (`remote_job_start/status`). docs/ssh.md.
+  password / sudo prompts as `ssh_prompt` cards, tmux jobs (`remote_job_start/status`), live activity
+  (`ACTIVITY`: what runs now, Stop) and the one-click terminal (`terminal_argv`). docs/ssh.md.
 - `src/mentat/access.py`: outside-project reads, credentials, .env masking, command rules.
 - `src/mentat/mcp.py`: stdio MCP client, config discovery (Claude, Kiro, agy), ask once to start.
 - `vscode-extension/media/chatview.js` (`window.mentatChat`): the chat's shared parts (scroll area with no

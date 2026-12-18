@@ -1,91 +1,121 @@
 {
- "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved.",
- "default": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
- "states": {
-  "attach-menu/menu": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "cards-and-errors/access-card": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "cards-and-errors/ask-card": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "cards-and-errors/command-card": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "cards-and-errors/edit-card": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "cards-and-errors/error": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "pasted-image/chip": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "pasted-image/lightbox": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "pasted-image/sent": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "settings-mode-accent/window": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "ssh-prompts/hostkey": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "ssh-prompts/password": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "ssh-prompts/sudo": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "stall-bar/stalled": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "status-chips/idle": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "status-chips/live": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-  },
-  "status-cluster/window": {
-   "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
-   "date": "2026-12-18",
-   "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+  "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved.",
+  "default": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+  "states": {
+    "attach-menu/menu": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "cards-and-errors/access-card": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "cards-and-errors/ask-card": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "cards-and-errors/command-card": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "cards-and-errors/edit-card": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "cards-and-errors/error": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "hosts-view/cards": {
+      "sha": "d2fc85ba1e4d521d0ea9a4de472064bbe39b6330",
+      "date": "2026-12-18",
+      "note": "Person asked for the one-click SSH terminal and live SSH indicator (Dec 18 thread Build mentat's SSH module), PR 256"
+    },
+    "hosts-view/popover": {
+      "sha": "d2fc85ba1e4d521d0ea9a4de472064bbe39b6330",
+      "date": "2026-12-18",
+      "note": "Person asked for the one-click SSH terminal and live SSH indicator (Dec 18 thread Build mentat's SSH module), PR 256"
+    },
+    "hosts-view/running": {
+      "sha": "d2fc85ba1e4d521d0ea9a4de472064bbe39b6330",
+      "date": "2026-12-18",
+      "note": "Person asked for the one-click SSH terminal and live SSH indicator (Dec 18 thread Build mentat's SSH module), PR 256"
+    },
+    "pasted-image/chip": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "pasted-image/lightbox": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "pasted-image/sent": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "settings-mode-accent/window": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "ssh-activity/running": {
+      "sha": "d2fc85ba1e4d521d0ea9a4de472064bbe39b6330",
+      "date": "2026-12-18",
+      "note": "Person asked for the one-click SSH terminal and live SSH indicator (Dec 18 thread Build mentat's SSH module), PR 256"
+    },
+    "ssh-prompts/hostkey": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "ssh-prompts/password": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "ssh-prompts/sudo": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "ssh-terminal/connected": {
+      "sha": "d2fc85ba1e4d521d0ea9a4de472064bbe39b6330",
+      "date": "2026-12-18",
+      "note": "Person asked for the one-click SSH terminal and live SSH indicator (Dec 18 thread Build mentat's SSH module), PR 256"
+    },
+    "ssh-terminal/terminal": {
+      "sha": "d2fc85ba1e4d521d0ea9a4de472064bbe39b6330",
+      "date": "2026-12-18",
+      "note": "Person asked for the one-click SSH terminal and live SSH indicator (Dec 18 thread Build mentat's SSH module), PR 256"
+    },
+    "stall-bar/stalled": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "status-chips/idle": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "status-chips/live": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "status-cluster/window": {
+      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    }
   }
- }
 }

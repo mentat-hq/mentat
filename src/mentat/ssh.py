@@ -14,6 +14,8 @@ import secrets
 import shlex
 import subprocess
 import tempfile
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -200,7 +202,7 @@ _READ_PROGS = {
     "sensors", "nvidia-smi", "which", "type", "echo", "printf", "sort", "uniq", "cut", "tr",
     "column", "nl", "md5sum", "sha256sum", "readlink", "realpath", "dirname", "basename", "tree", "lscpu",
     "lsusb", "lspci", "lsof", "last", "w", "who", "getent", "dig", "host", "nslookup", "ping", "true",
-    "test", "[", "vmstat", "iostat", "uptime", "journalctl", "find", "sed", "zcat", "jq", "diff", "cmp",
+    "test", "[", "sleep", "vmstat", "iostat", "uptime", "journalctl", "find", "sed", "zcat", "jq", "diff", "cmp",
 }
 _READ_SUBCMDS = {
     "systemctl": {"status", "is-active", "is-enabled", "is-failed", "list-units", "list-unit-files",
@@ -442,6 +444,95 @@ def classify(stderr: str) -> str:
     return ""
 
 
+class Activity:
+    """What mentat runs over ssh right now, across every SSHManager in the process (the orchestrator and its
+    workers each have one): commands while they run, tmux jobs until a watcher sees them end. The Hosts view
+    shows it live and can stop an entry."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._items: dict[str, tuple[dict, "SSHManager"]] = {}
+        self._stopped: set[str] = set()
+        self._listeners: list = []
+        # Every change gets a higher number, so the panel can drop a list that arrives after a newer one
+        # (events come from several threads). Starts at the clock, so a restarted agent never counts backwards.
+        self.seq = int(time.time() * 1000)
+        self.on_job_end = lambda job, status: None
+
+    def listen(self, fn) -> None:
+        self._listeners.append(fn)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._items.clear()
+            self._stopped.clear()
+        self._listeners.clear()
+        self.on_job_end = lambda job, status: None
+
+    def snapshot(self) -> list[dict]:
+        with self._lock:
+            return [dict(v[0]) for v in self._items.values()]
+
+    def state(self) -> tuple[int, list[dict]]:
+        with self._lock:
+            return self.seq, [dict(v[0]) for v in self._items.values()]
+
+    def was_stopped(self, item_id: str) -> bool:
+        with self._lock:
+            if item_id in self._stopped:
+                self._stopped.discard(item_id)
+                return True
+            return False
+
+    def _changed(self) -> None:
+        seq, snap = self.state()
+        for fn in list(self._listeners):
+            try:
+                fn(snap, seq)
+            except Exception:  # noqa: BLE001  a closed panel must never break a remote command
+                pass
+
+    def add(self, item: dict, mgr: "SSHManager") -> None:
+        with self._lock:
+            self._items[item["id"]] = (item, mgr)
+            self.seq += 1
+        self._changed()
+
+    def remove(self, item_id: str) -> dict | None:
+        with self._lock:
+            got = self._items.pop(item_id, None)
+            self._stopped.discard(item_id)
+            if got:
+                self.seq += 1
+        if got:
+            self._changed()
+        return got[0] if got else None
+
+    def stop(self, item_id: str) -> bool:
+        """Stop a running command (its remote process group) or a job (its tmux session)."""
+        with self._lock:
+            got = self._items.get(item_id)
+        if not got or not JOB_ID.fullmatch(item_id):
+            return False
+        item, mgr = got
+        if item["kind"] == "cmd":
+            with self._lock:
+                self._stopped.add(item_id)
+        d = "~/.cache/mentat-jobs"
+        if item["kind"] == "job":
+            cmd = (f"tmux kill-session -t mentat-{item_id} 2>/dev/null; p=$(cat {d}/{item_id}.pid 2>/dev/null) && "
+                   f"kill -TERM -- -$p 2>/dev/null || kill -TERM $p 2>/dev/null; echo 143 > {d}/{item_id}.exit; true")
+        else:
+            cmd = f"p=$(cat {d}/run-{item_id}.pid 2>/dev/null) && kill -TERM -- -$p 2>/dev/null || kill -TERM $p 2>/dev/null; true"
+        mgr.remote_exec(item["host"], cmd, timeout=15, track=False)
+        if item["kind"] == "job":
+            self.remove(item_id)
+        return True
+
+
+ACTIVITY = Activity()
+
+
 class SSHManager:
     """Manages persistent ControlMaster SSH sessions, per-host rules and remote_read / remote_write / remote_exec."""
 
@@ -456,6 +547,7 @@ class SSHManager:
             config_path = config_path or d / "ssh_config"
             rules_path = rules_path or d / "hosts.json"
             known_hosts_path = known_hosts_path or d / "mentat_known_hosts"
+            control_dir = control_dir or d / "cm"
         self.config_path = config_path
         self.known_hosts_path = known_hosts_path or DEFAULT_KNOWN_HOSTS_PATH
         # The panel's cards: prompt(kind, host, info) -> True/False (hostkey) or the typed secret / None.
@@ -612,6 +704,18 @@ class SSHManager:
             remote_cmd,
         ]
 
+    def terminal_argv(self, alias: str) -> list[str]:
+        """An interactive ssh for the person (the Hosts view's terminal button): same config, same ControlMaster
+        socket (so a session mentat already opened, even a password one, is reused) and the keys trusted on a card."""
+        h = self.host(alias)
+        if h is None:
+            raise ValueError(f"{alias!r} isn't a host in ~/.ssh/config")
+        if self._is_self(h.alias):
+            raise ValueError(f"{alias} is this machine; open a local terminal instead")
+        base = self._base(h.alias)
+        return base[:1] + ["-o", "ControlMaster=auto"] + base[1:] + self._known_hosts_opt(h.alias) + \
+            ["-o", "ControlPersist=10m", h.alias]
+
     def connected(self, host: str) -> bool:
         try:
             res = subprocess.run(self._base(host) + ["-O", "check", host], capture_output=True, text=True, timeout=5)
@@ -633,8 +737,10 @@ class SSHManager:
         for h in self.list_hosts():
             if self._is_self(h.alias):
                 continue
+            active = [{k: a[k] for k in ("id", "what", "kind", "since")} for a in ACTIVITY.snapshot() if a["host"] == h.alias]
             out.append({"alias": h.alias, "hostname": h.hostname, "user": h.user, "port": h.port,
-                        "mode": rules.get(h.alias, {}).get("mode", "normal"), "connected": self.connected(h.alias)})
+                        "mode": rules.get(h.alias, {}).get("mode", "normal"), "connected": self.connected(h.alias),
+                        "active": active})
         return out
 
     # ----- tools -----
@@ -705,10 +811,26 @@ class SSHManager:
         return ("IFS= read -r MENTAT_SUDO_PW; sudo() { printf '%s\\n' \"$MENTAT_SUDO_PW\" | command sudo -S -p '' \"$@\"; }; "
                 + command)
 
-    def remote_exec(self, host: str, command: str, timeout: int = 60) -> str:
-        """Run a command; a host-key, password or sudo prompt becomes a card (self.prompt) instead of a failure."""
+    def remote_exec(self, host: str, command: str, timeout: int = 60, track: bool = True) -> str:
+        """Run a command; a host-key, password or sudo prompt becomes a card (self.prompt) instead of a failure.
+        While it runs it is listed in ACTIVITY (the Hosts view), and its remote pid is kept so Stop can end it."""
+        if not track:
+            return self._exec(host, command, timeout, None)
+        run_id = secrets.token_hex(4)
+        ACTIVITY.add({"id": run_id, "host": host, "what": " ".join(command.split())[:160], "kind": "cmd",
+                      "since": int(time.time())}, self)
+        try:
+            out = self._exec(host, command, timeout, run_id)
+            if ACTIVITY.was_stopped(run_id):
+                return f"STOPPED by the person on {host} before it finished: {command}"
+            return out
+        finally:
+            ACTIVITY.remove(run_id)
+
+    def _exec(self, host: str, command: str, timeout: int, run_id: str | None) -> str:
         stdin = None
-        sent = command
+        mark = (f"mkdir -p ~/.cache/mentat-jobs && echo $$ > ~/.cache/mentat-jobs/run-{run_id}.pid; ") if run_id else ""
+        sent = mark + command
         handled: set[str] = set()
         while True:
             try:
@@ -755,7 +877,7 @@ class SSHManager:
                 pw = self._ask("sudo", host, {"user": self.resolved(host).get("user", ""), "command": command[:300]})
                 if not pw:
                     return f"NOT RUN: no sudo password was given for {host}. Nothing ran as root."
-                stdin, sent = str(pw) + "\n", self.sudo_wrap(command)
+                stdin, sent = str(pw) + "\n", mark + self.sudo_wrap(command)
                 continue
         if res.returncode != 0:
             return f"FAILED (exit {res.returncode}) on {host}:\n{out}".strip()
@@ -763,7 +885,7 @@ class SSHManager:
 
     # ----- long jobs: tmux on the host, so they survive a dropped connection -----
 
-    def job_start(self, host: str, command: str) -> str:
+    def job_start(self, host: str, command: str, watch_every: float = 15.0) -> str:
         job = secrets.token_hex(4)
         d = "$HOME/.cache/mentat-jobs"
         script = (f"echo $$ > {d}/{job}.pid; ( {command}\n) > {d}/{job}.log 2>&1; "  # subshell: `exit 3` ends only the job
@@ -771,10 +893,32 @@ class SSHManager:
         inner = "bash -c " + shlex.quote(script)
         launch = (f"mkdir -p {d} && if command -v tmux >/dev/null 2>&1; then tmux new-session -d -s mentat-{job} "
                   f"{shlex.quote(inner)}; else nohup setsid {inner} >/dev/null 2>&1 < /dev/null & fi; echo started")
-        out = self.remote_exec(host, launch, timeout=30)
+        out = self.remote_exec(host, launch, timeout=30, track=False)
         if out.startswith(("FAILED", "NOT RUN", "REFUSED", "TIMED OUT")):
             raise OSError(out)
+        item = {"id": job, "host": host, "what": " ".join(command.split())[:160], "kind": "job", "since": int(time.time())}
+        ACTIVITY.add(item, self)
+        threading.Thread(target=self._watch_job, args=(item, watch_every), daemon=True).start()
         return job
+
+    def _watch_job(self, item: dict, every: float) -> None:
+        """Poll a job until it ends, then drop it from ACTIVITY and report the end (a notice if the panel is hidden)."""
+        misses = 0
+        while True:
+            time.sleep(every)
+            if item["id"] not in {a["id"] for a in ACTIVITY.snapshot()}:
+                return  # stopped from the Hosts view
+            try:
+                st = self.job_status(item["host"], item["id"], lines=5)
+            except (OSError, ValueError):
+                misses += 1
+                if misses < 20:  # host unreachable for a while: keep the job listed, it is still running there
+                    continue
+                st = {"state": "gone", "exit": None, "output": ""}
+            if st["state"] != "running":
+                ACTIVITY.remove(item["id"])
+                ACTIVITY.on_job_end(item, st)
+                return
 
     def job_status(self, host: str, job: str, lines: int = 40) -> dict:
         if not JOB_ID.fullmatch(job or ""):
@@ -784,7 +928,7 @@ class SSHManager:
         cmd = (f"if [ -f {f}.exit ]; then echo \"__STATE done $(cat {f}.exit)\"; "
                f"elif [ -f {f}.pid ] && kill -0 \"$(cat {f}.pid)\" 2>/dev/null; then echo '__STATE running'; "
                f"else echo '__STATE gone'; fi; tail -n {n} {f}.log 2>/dev/null")
-        out = self.remote_exec(host, cmd, timeout=30)
+        out = self.remote_exec(host, cmd, timeout=30, track=False)
         first, _, rest = out.partition("\n")
         m = re.match(r"__STATE (done|running|gone)(?: (\d+))?", first)
         if not m:

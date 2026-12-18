@@ -108,7 +108,118 @@
       "msg": "no native controls"
     },
     {
+      "assert": "document.querySelectorAll('#hostsPop li[data-alias] .ht').length === 3",
+      "msg": "every host has a terminal button"
+    },
+    {
+      "assert": "(() => { const xs = [...document.querySelectorAll('#hostsPop .ht')].map((b) => b.getBoundingClientRect().left); return xs.every((x) => Math.abs(x - xs[0]) < 1); })()",
+      "msg": "terminal buttons line up"
+    },
+    {
+      "assert": "!document.querySelector('#hostsPop .hm button[data-mode=\"normal\"] path[d^=\"M2.5 4.5\"]')",
+      "msg": "the normal rule no longer looks like a terminal prompt"
+    },
+    {
       "shot": "popover"
+    },
+    {
+      "host": {
+        "type": "ssh_activity",
+        "active": [
+          {
+            "id": "abcd1234",
+            "host": "loki",
+            "what": "journalctl -u nginx -n 50 --no-pager",
+            "kind": "cmd",
+            "since": 1797600000
+          },
+          {
+            "id": "beef0001",
+            "host": "nas",
+            "what": "zpool scrub tank",
+            "kind": "job",
+            "since": 1797600000
+          }
+        ]
+      }
+    },
+    {
+      "wait": "document.getElementById('hostsQ').classList.contains('running') && document.querySelectorAll('#hostsPop li.busy').length === 2",
+      "timeout": 3000
+    },
+    {
+      "assert": "document.querySelector('#hostsPop li[data-alias=\"loki\"] .w.run').textContent.startsWith('$ journalctl')",
+      "msg": "row shows what runs"
+    },
+    {
+      "assert": "!!document.querySelector('#hostsPop li[data-alias=\"nas\"] .hs') && getComputedStyle(document.querySelector('#hostsPop li[data-alias=\"nas\"] .hs')).visibility === 'visible'",
+      "msg": "Stop shows in the disconnect slot, even on a host with no live connection"
+    },
+    {
+      "assert": "(() => { const a = document.querySelector('#hostsPop li[data-alias=\"loki\"] .hm').getBoundingClientRect().left, b = document.querySelector('#hostsPop li[data-alias=\"vault-with-a-long-name\"] .hm').getBoundingClientRect().left; return Math.abs(a - b) < 1; })()",
+      "msg": "running rows don't shift the rule switch"
+    },
+    {
+      "assert": "document.getElementById('hostsQ').dataset.tip === 'Running on 2 hosts'",
+      "msg": "chip tip says where"
+    },
+    {
+      "shot": "running"
+    },
+    {
+      "host": {
+        "type": "ssh_activity",
+        "active": []
+      }
+    },
+    {
+      "wait": "!document.getElementById('hostsQ').classList.contains('running') && !document.querySelector('#hostsPop li.busy')",
+      "timeout": 3000
+    },
+    {
+      "click": "#hostsPop li[data-alias=\"loki\"] .ht"
+    },
+    {
+      "wait": "!document.getElementById('hostsPop').classList.contains('open')",
+      "timeout": 3000
+    },
+    {
+      "click": "#hostsQ"
+    },
+    {
+      "host": {
+        "type": "hosts",
+        "hosts": [
+          {
+            "alias": "loki",
+            "hostname": "192.168.50.243",
+            "user": "mentat",
+            "port": 22,
+            "mode": "normal",
+            "connected": true
+          },
+          {
+            "alias": "nas",
+            "hostname": "192.168.50.20",
+            "user": "admin",
+            "port": 22,
+            "mode": "read-only",
+            "connected": false
+          },
+          {
+            "alias": "vault-with-a-long-name",
+            "hostname": "vault.home.arpa",
+            "user": "root",
+            "port": 2222,
+            "mode": "ask",
+            "connected": false
+          }
+        ]
+      }
+    },
+    {
+      "wait": "document.querySelectorAll('#hostsPop.open li[data-alias]').length === 3",
+      "timeout": 5000
     },
     {
       "click": "#hostsPop li[data-alias=\"loki\"] button[data-mode=\"ask\"]"
