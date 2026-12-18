@@ -68,7 +68,8 @@ def credit() -> float:
 
 def instances(mine_only: bool = True) -> list[dict]:
     got = vast("show", "instances")
-    got = got if isinstance(got, list) else []
+    if not isinstance(got, list):  # an API error page is not "no instances": callers must not read it as gone
+        raise RuntimeError(f"vastai show instances: unexpected reply {str(got)[:200]}")
     return [i for i in got if not mine_only or str(i.get("label") or "").startswith(LABEL)]
 
 
@@ -163,8 +164,11 @@ def pull(target: tuple[str, int], remote: str, dest: Path) -> None:
     host, port = target
     dest.mkdir(parents=True, exist_ok=True)
     e = " ".join(["ssh", "-i", shlex.quote(str(KEY)), "-p", str(port), *SSH_OPTS])
-    subprocess.run(["rsync", "-az", "--timeout=120", "-e", e, f"{host}:{remote}", str(dest) + "/"],
-                   capture_output=True, text=True, timeout=600)
+    try:
+        subprocess.run(["rsync", "-az", "--timeout=120", "-e", e, f"{host}:{remote}", str(dest) + "/"],
+                       capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        log(f"rsync of {remote} timed out; the next sync retries")
 
 
 SETUP = r"""
@@ -249,8 +253,18 @@ def run(a: argparse.Namespace) -> int:
                                    str(started), str(meta["offer"]["_price"]), str(meta["dl_cost"])],
                                   start_new_session=True, stdout=(dest / "reaper.log").open("a"), stderr=subprocess.STDOUT)
 
+        seen: dict = {}
+
         def guard(where: str) -> dict | None:
-            inst = instance(iid)
+            try:
+                inst = instance(iid)
+                seen["inst"], seen["fails"] = inst, 0
+            except Exception as e:  # noqa: BLE001 - a Vast API hiccup is not a dead box; cap and deadline still apply
+                seen["fails"] = seen.get("fails", 0) + 1
+                log(f"vast API check failed ({seen['fails']}x): {e}")
+                if seen["fails"] >= 10:
+                    raise Stop("Vast API unreachable for 10 checks in a row") from e
+                inst = seen.get("inst", {})
             cost = spent(inst, started, meta["offer"]["_price"], credit0, meta["dl_cost"])
             meta["cost_so_far"] = cost
             if cost >= a.cap:
@@ -300,9 +314,12 @@ def run(a: argparse.Namespace) -> int:
             inst = guard("bench")
             if inst is None or inst.get("actual_status") not in ("running", None):
                 raise Stop(f"instance is {(inst or {}).get('actual_status', 'gone')} (interrupted?)")
-            code, _ = ssh(target, f"kill -0 {pid}", timeout=60, quiet=True)
-            if code == 255:
-                continue  # ssh hiccup; the guard above still bounds time and money
+            # 0 = still running, 1 = finished (gone or a zombie nobody reaped: PID 1 in a container may not
+            # reap); anything else (255 ssh error, 124 timeout) is a hiccup, never "finished"
+            code, _ = ssh(target, f's=$(ps -o stat= -p {pid}); [ -n "$s" ] && [ "${{s#Z}}" = "$s" ] || exit 1',
+                          timeout=60, quiet=True)
+            if code not in (0, 1):
+                continue  # the guard above still bounds time and money
             if time.time() - last_sync > a.sync_every or code:
                 pull(target, f"/root/results/{a.run}/", dest)
                 pull(target, f"/root/results-{a.run}.log", dest)
