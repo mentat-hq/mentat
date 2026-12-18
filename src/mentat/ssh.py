@@ -10,8 +10,10 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shlex
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -399,12 +401,38 @@ def _rule_covers(rule: dict, command: str) -> bool:
     return bool(pre) and bool(cmds) and len(cmds) == 1 and (cmd == pre or cmd.startswith(pre + " "))
 
 
+DEFAULT_KNOWN_HOSTS_PATH = Path.home() / ".config" / "mentat" / "known_hosts"
+JOB_ID = re.compile(r"[0-9a-z]{6,16}")
+_ASKPASS = "#!/bin/sh\n# mentat: hands ssh the password typed on the card once, then deletes it.\n" \
+           "f=\"$MENTAT_ASKPASS_FILE\"; [ -f \"$f\" ] && cat \"$f\"; rm -f \"$f\"\n"
+
+
+def classify(stderr: str) -> str:
+    """What stopped an ssh command: hostkey, hostkey_changed, password, pubkey_denied, sudo, or ""."""
+    t = stderr or ""
+    if "REMOTE HOST IDENTIFICATION HAS CHANGED" in t or "Host key for" in t and "has changed" in t:
+        return "hostkey_changed"
+    if "Host key verification failed" in t or "No ED25519 host key is known" in t:
+        return "hostkey"
+    m = re.search(r"Permission denied \(([^)]*)\)", t)
+    if m:
+        return "password" if re.search(r"password|keyboard-interactive", m.group(1)) else "pubkey_denied"
+    if re.search(r"sudo: (?:a terminal is required|a password is required|no tty present)", t):
+        return "sudo"
+    return ""
+
+
 class SSHManager:
     """Manages persistent ControlMaster SSH sessions, per-host rules and remote_read / remote_write / remote_exec."""
 
     def __init__(self, *, config_path: Path | None = None, local_hosts: set[str] | None = None,
-                 control_dir: Path | None = None, rules_path: Path | None = None):
+                 control_dir: Path | None = None, rules_path: Path | None = None,
+                 known_hosts_path: Path | None = None):
         self.config_path = config_path
+        self.known_hosts_path = known_hosts_path or DEFAULT_KNOWN_HOSTS_PATH
+        # The panel's cards: prompt(kind, host, info) -> True/False (hostkey) or the typed secret / None.
+        self.prompt = None
+        self._g: dict[str, dict[str, str]] = {}
         self.rules_path = rules_path or DEFAULT_HOST_RULES_PATH
         self.local_hosts = {h.lower() for h in (local_hosts or set())}
         self.control_dir = control_dir or (Path.home() / ".cache" / "mentat" / "ssh")
@@ -520,15 +548,37 @@ class SSHManager:
             cmd += ["-F", str(self.config_path)]
         return cmd + ["-o", f"ControlPath={self._control_path(host)}"]
 
+    def resolved(self, host: str) -> dict[str, str]:
+        """`ssh -G host`: the settings ssh will really use (hostname, port, known-hosts files)."""
+        if host not in self._g:
+            cmd = ["ssh"] + (["-F", str(self.config_path)] if self.config_path is not None else []) + ["-G", host]
+            g: dict[str, str] = {}
+            try:
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+                for line in (res.stdout or "").splitlines():
+                    k, _, v = line.partition(" ")
+                    g.setdefault(k.lower(), v.strip())
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            self._g[host] = g
+        return self._g[host]
+
+    def _known_hosts_opt(self, host: str) -> list[str]:
+        """The host's own known-hosts files plus mentat's (keys the person trusted on a card), so trusting a
+        key never edits ~/.ssh."""
+        own = self.resolved(host).get("userknownhostsfile") or "~/.ssh/known_hosts ~/.ssh/known_hosts2"
+        return ["-o", f"UserKnownHostsFile={own} {self.known_hosts_path}"]
+
     def build_ssh_cmd(self, host: str, remote_cmd: str) -> list[str]:
         if self._is_self(host):
             raise ValueError(f"Refusing to SSH into this machine ({host}); run commands locally instead.")
         base = self._base(host)
         return base[:1] + [
+            "-T",
             "-o", "BatchMode=yes",
             "-o", "ConnectTimeout=10",
             "-o", "ControlMaster=auto",
-        ] + base[1:] + [
+        ] + base[1:] + self._known_hosts_opt(host) + [
             "-o", "ControlPersist=10m",
             host,
             remote_cmd,
@@ -561,16 +611,157 @@ class SSHManager:
 
     # ----- tools -----
 
-    def remote_exec(self, host: str, command: str, timeout: int = 60) -> str:
+    def _run(self, host: str, command: str, timeout: int, stdin: str | None = None):
         cmd = self.build_ssh_cmd(host, command)
+        kw = {"capture_output": True, "text": True, "timeout": timeout}
+        kw["input" if stdin is not None else "stdin"] = stdin if stdin is not None else subprocess.DEVNULL
+        return subprocess.run(cmd, **kw)
+
+    def _ask(self, kind: str, host: str, info: dict):
+        return self.prompt(kind, host, info) if self.prompt is not None else None
+
+    def scan_host_key(self, host: str) -> tuple[str, list[str], str]:
+        """(known_hosts lines, fingerprints, address) for the host, from ssh-keyscan."""
+        g = self.resolved(host)
+        addr, port = g.get("hostname") or host, g.get("port") or "22"
+        res = subprocess.run(["ssh-keyscan", "-T", "5", "-p", port, addr], capture_output=True, text=True, timeout=15)
+        lines = "".join(ln + "\n" for ln in (res.stdout or "").splitlines() if ln and not ln.startswith("#"))
+        if not lines:
+            return "", [], addr
+        fp = subprocess.run(["ssh-keygen", "-lf", "-"], input=lines, capture_output=True, text=True, timeout=10)
+        fps = [ln for ln in (fp.stdout or "").splitlines() if ln.strip()]
+        fps.sort(key=lambda f: (0 if "ED25519" in f else 1 if "ECDSA" in f else 2))
+        return lines, fps, addr
+
+    def trust(self, lines: str) -> None:
+        self.known_hosts_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.known_hosts_path, "a") as f:
+            f.write(lines)
+
+    def open_with_password(self, host: str, password: str, timeout: int = 30) -> tuple[bool, str]:
+        """Log in once with a password typed on a card and keep the connection (ControlMaster, 10 min), so the
+        next commands reuse it. The password goes to ssh through a one-shot askpass file, never argv or env."""
+        self._control_path(host)
+        helper = self.control_dir / "askpass.sh"
+        if not helper.exists() or helper.read_text() != _ASKPASS:
+            helper.write_text(_ASKPASS)
+        os.chmod(helper, 0o700)
+        fd, secret_file = tempfile.mkstemp(prefix="pw-", dir=self.control_dir)
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            return f"TIMED OUT after {timeout}s on {host}: {command}"
-        out = (res.stdout or "") + (res.stderr or "")
+            with os.fdopen(fd, "w") as f:
+                f.write(password + "\n")
+            base = self._base(host)
+            cmd = base[:1] + ["-T", "-o", "ControlMaster=yes", "-o", "ControlPersist=10m", "-o", "BatchMode=no",
+                              "-o", "NumberOfPasswordPrompts=1", "-o", "ConnectTimeout=10",
+                              "-o", "PreferredAuthentications=password,keyboard-interactive"] + base[1:] + \
+                self._known_hosts_opt(host) + ["-N", "-f", host]
+            env = {**os.environ, "SSH_ASKPASS": str(helper), "SSH_ASKPASS_REQUIRE": "force",
+                   "DISPLAY": os.environ.get("DISPLAY") or ":0", "MENTAT_ASKPASS_FILE": secret_file}
+            err = Path(secret_file + ".err")
+            with open(err, "w") as ef:
+                # -f backgrounds the master: give it no pipes to hold open, or run() would wait for it
+                res = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=ef,
+                                     timeout=timeout, start_new_session=True)
+            msg = err.read_text(errors="replace").strip() if err.exists() else ""
+            err.unlink(missing_ok=True)
+            return res.returncode == 0, msg
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return False, str(e)
+        finally:
+            Path(secret_file).unlink(missing_ok=True)
+
+    @staticmethod
+    def sudo_wrap(command: str) -> str:
+        """Run `command` with every sudo fed the password from the first stdin line (sudo -S), so the password
+        never appears in argv on either machine."""
+        return ("IFS= read -r MENTAT_SUDO_PW; sudo() { printf '%s\\n' \"$MENTAT_SUDO_PW\" | command sudo -S -p '' \"$@\"; }; "
+                + command)
+
+    def remote_exec(self, host: str, command: str, timeout: int = 60) -> str:
+        """Run a command; a host-key, password or sudo prompt becomes a card (self.prompt) instead of a failure."""
+        stdin = None
+        sent = command
+        handled: set[str] = set()
+        while True:
+            try:
+                res = self._run(host, sent, timeout, stdin)
+            except subprocess.TimeoutExpired:
+                return f"TIMED OUT after {timeout}s on {host}: {command}"
+            out = (res.stdout or "") + (res.stderr or "")
+            need = classify(res.stderr or "") if res.returncode != 0 else ""
+            if need == "sudo" and "sudo" in handled:
+                need = ""
+            if not need or need in handled:
+                break
+            handled.add(need)
+            if need == "hostkey_changed":
+                return (f"REFUSED: the host key of {host} has CHANGED since it was trusted. That can mean someone is "
+                        f"in the middle of the connection, or the machine was reinstalled. Nothing ran. The person "
+                        f"must check and fix known_hosts themselves.")
+            if need == "pubkey_denied":
+                return (f"FAILED on {host}: the key login was refused and the host offers no password login. "
+                        f"Check User and IdentityFile in ~/.ssh/config.")
+            if need == "hostkey":
+                lines, fps, addr = self.scan_host_key(host)
+                if not lines:
+                    return f"FAILED on {host}: unknown host key, and its key could not be read (is it up?)."
+                ok = self._ask("hostkey", host, {"fingerprints": fps, "address": addr})
+                if ok is not True:
+                    return f"NOT RUN: the person didn't trust the host key of {host}. Nothing ran."
+                self.trust(lines)
+                continue
+            if need == "password":
+                if self.prompt is None:
+                    return f"FAILED on {host}: it needs a password and there is nobody to ask. Nothing ran."
+                pw = self._ask("password", host, {"user": self.resolved(host).get("user", "")})
+                if not pw:
+                    return f"NOT RUN: no password was given for {host}. Nothing ran."
+                ok, msg = self.open_with_password(host, str(pw))
+                if not ok:
+                    why = "wrong password?" if "denied" in msg.lower() else msg[:200]
+                    return f"FAILED: password login to {host} failed ({why}). Nothing ran."
+                continue
+            if need == "sudo":
+                if self.prompt is None:
+                    return f"FAILED on {host}: sudo needs a password and there is nobody to ask. Nothing ran as root."
+                pw = self._ask("sudo", host, {"user": self.resolved(host).get("user", ""), "command": command[:300]})
+                if not pw:
+                    return f"NOT RUN: no sudo password was given for {host}. Nothing ran as root."
+                stdin, sent = str(pw) + "\n", self.sudo_wrap(command)
+                continue
         if res.returncode != 0:
             return f"FAILED (exit {res.returncode}) on {host}:\n{out}".strip()
         return out.strip() or "(no output)"
+
+    # ----- long jobs: tmux on the host, so they survive a dropped connection -----
+
+    def job_start(self, host: str, command: str) -> str:
+        job = secrets.token_hex(4)
+        d = "$HOME/.cache/mentat-jobs"
+        script = (f"echo $$ > {d}/{job}.pid; ( {command}\n) > {d}/{job}.log 2>&1; "  # subshell: `exit 3` ends only the job
+                  f"echo $? > {d}/{job}.exit.tmp && mv {d}/{job}.exit.tmp {d}/{job}.exit")
+        inner = "bash -c " + shlex.quote(script)
+        launch = (f"mkdir -p {d} && if command -v tmux >/dev/null 2>&1; then tmux new-session -d -s mentat-{job} "
+                  f"{shlex.quote(inner)}; else nohup setsid {inner} >/dev/null 2>&1 < /dev/null & fi; echo started")
+        out = self.remote_exec(host, launch, timeout=30)
+        if out.startswith(("FAILED", "NOT RUN", "REFUSED", "TIMED OUT")):
+            raise OSError(out)
+        return job
+
+    def job_status(self, host: str, job: str, lines: int = 40) -> dict:
+        if not JOB_ID.fullmatch(job or ""):
+            raise ValueError(f"not a job id: {job!r}")
+        n = max(1, min(int(lines), 400))
+        f = f"$HOME/.cache/mentat-jobs/{job}"
+        cmd = (f"if [ -f {f}.exit ]; then echo \"__STATE done $(cat {f}.exit)\"; "
+               f"elif [ -f {f}.pid ] && kill -0 \"$(cat {f}.pid)\" 2>/dev/null; then echo '__STATE running'; "
+               f"else echo '__STATE gone'; fi; tail -n {n} {f}.log 2>/dev/null")
+        out = self.remote_exec(host, cmd, timeout=30)
+        first, _, rest = out.partition("\n")
+        m = re.match(r"__STATE (done|running|gone)(?: (\d+))?", first)
+        if not m:
+            raise OSError(out[:300])
+        return {"state": m.group(1), "exit": int(m.group(2)) if m.group(2) else None, "output": rest.strip()}
 
     def remote_read(self, host: str, path: str, start: int = 1, end: int = 200) -> str:
         s = max(1, int(start))

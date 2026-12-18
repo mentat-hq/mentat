@@ -358,9 +358,17 @@ SSH_READ_TOOLS = [
           host="SSH host alias from ~/.ssh/config", command="shell command to run remotely",
           timeout_="int:timeout seconds, default 60"),
 ]
+SSH_READ_TOOLS.append(
+    _tool("remote_job_status", "State (running / done + exit code / gone) and the last output lines of a job "
+          "started with remote_job_start.", host="SSH host alias", job="job id from remote_job_start",
+          lines_="int:how many output lines, default 40"))
 SSH_WRITE_TOOLS = [
     _tool("remote_write", "Write a file on a remote SSH host (asks for approval).",
           host="SSH host alias from ~/.ssh/config", path="remote file path", content="full file content"),
+    _tool("remote_job_start", "Start a long command (builds, upgrades, backups: more than a minute) on a remote "
+          "host in tmux, so it keeps running if the connection drops. Returns a job id; check it with "
+          "remote_job_status. sudo inside a job must not need a password.",
+          host="SSH host alias from ~/.ssh/config", command="shell command to run remotely"),
 ]
 
 
@@ -1246,6 +1254,19 @@ class TerminalUI:
         if rule and self._yes(f"Always allow {rule['rule']}{' ...' if rule['kind'] == 'prefix' else ''} in this project?"):
             self.info(remember(self, "project", rule))
         return True
+
+    def ssh_prompt(self, kind: str, host: str, info: dict):
+        """ssh asks something: trust a host key (True/False) or a password / sudo password (text or None)."""
+        if kind == "hostkey":
+            print(self._c("33", f"{host} ({info.get('address', '')}) is not known yet. Its keys:"))
+            for f in info.get("fingerprints") or []:
+                print("  " + f)
+            return self._yes(f"Trust {host}?")
+        if not sys.stdin.isatty():
+            self.info("  (not a terminal: no password)")
+            return None
+        label = "sudo password" if kind == "sudo" else "password"
+        return getpass.getpass(f"{label} for {info.get('user') or ''}@{host}: ") or None
 
     def approve_remote(self, host: str, text: str, remember: dict) -> tuple[bool, str | None]:
         """A card for a command or file on another host: (approved, None | "chat" | "project")."""
@@ -2581,7 +2602,20 @@ class Agent:
         """remote_read / remote_write / remote_exec through the host's rules (Hosts view) and the person's cards:
         credentials and dangerous commands ask every time, read-only hosts refuse writes."""
         host = str(args.get("host") or "").strip()
-        action = {"remote_read": "read", "remote_write": "write", "remote_exec": "exec"}[name]
+        self.ssh.prompt = self.ui.ssh_prompt  # host-key, password and sudo prompts become cards
+        if name == "remote_job_status":
+            if self.ssh.host(host) is None:
+                return f"NOT RUN: {host!r} isn't a host in ~/.ssh/config."
+            try:
+                st = self.ssh.job_status(host, str(args.get("job") or "").strip(), int(args.get("lines") or 40))
+            except ValueError as e:
+                return f"error: [fix-arg] {e}"
+            except OSError as e:
+                return f"error: [retry] {e}"
+            head = {"running": "running", "gone": "gone (not running and no exit code: the host may have rebooted)",
+                    "done": f"done, exit code {st['exit']}"}[st["state"]]
+            return f"job {args.get('job')} on {host}: {head}\n{st['output'] or '(no output yet)'}"
+        action = {"remote_read": "read", "remote_write": "write", "remote_exec": "exec", "remote_job_start": "exec"}[name]
         text = str(args.get("command") if action == "exec" else args.get("path") or "")
         if not host or not text.strip():
             return f"error: [fix-arg] {name} needs host and {'command' if action == 'exec' else 'path'}"
@@ -2607,6 +2641,9 @@ class Agent:
             if action == "write":
                 return self.ssh.remote_write(host, text, str(args.get("content") or ""))
             self.ui.info(f"{host}$ {text}") if d["action"] == "run" else None
+            if name == "remote_job_start":
+                job = self.ssh.job_start(host, text)
+                return f"started job {job} on {host} in tmux. Check it with remote_job_status(host, job=\"{job}\")."
             return self.ssh.remote_exec(host, text, int(args.get("timeout") or 60))
         except ValueError as e:
             return f"error: [fix-arg] {e}"
@@ -2853,7 +2890,7 @@ class Agent:
             else:
                 self.ui.info(f"preview: {url}")
             return f"opened preview at {url}"
-        if name in ("remote_read", "remote_write", "remote_exec"):
+        if name in ("remote_read", "remote_write", "remote_exec", "remote_job_start", "remote_job_status"):
             return self._remote(name, args)
         if self.mcp and self.mcp.has_tool(name):
             if not self.ui.approve_command(f"mcp:{name} {json.dumps(args)[:120]}"):
@@ -3825,6 +3862,22 @@ class JsonUI(TerminalUI):
             if note:
                 self.emit({"type": "info", "text": note})
         return approved
+
+    def ssh_prompt(self, kind: str, host: str, info: dict):
+        req_id = self._next_id()
+        ev = {"type": "ssh_prompt", "id": req_id, "kind": kind, "host": host,
+              "user": str(info.get("user") or ""), "address": str(info.get("address") or "")}
+        if kind == "hostkey":
+            ev["fingerprints"] = [str(f) for f in info.get("fingerprints") or []][:6]
+        if kind == "sudo":
+            ev["command"] = str(info.get("command") or "")[:300]
+        self.emit(ev)
+        what = f"trust the host key of {host}" if kind == "hostkey" else f"type the {kind} password for {host}"
+        msg = self._wait(req_id, "approval", what)
+        if kind == "hostkey":
+            return bool(msg.get("approved"))
+        secret = msg.get("secret") if msg.get("approved") else None
+        return secret if isinstance(secret, str) and secret else None
 
     def approve_remote(self, host: str, text: str, remember: dict) -> tuple[bool, str | None]:
         req_id = self._next_id()
