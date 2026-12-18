@@ -31,6 +31,13 @@ const SECTIONS = [
     { action: "agent_rules", label: "Agent rules", description: "Always followed.", button: "Edit" },
     { action: "init", label: "Project rules", description: "Generate rules.md.", button: "Generate" },
   ] },
+  { title: "Chat", rows: [
+    { action: "starters", label: "Starters", description: "Add, pin, hide.", button: "Edit" },
+    { action: "incognito", label: "Ghost chat", description: "Nothing saved.", button: "New" },
+    { action: "rollback", label: "Rollback", description: "Undo the last turn.", button: "Undo" },
+    { action: "stats", label: "Stats for nerds", description: "Speed, VRAM.", button: "Show" },
+    { action: "worker_log", label: "Worker log", description: "Last run.", button: "Open" },
+  ] },
   { title: "Ollama", rows: [
     { action: "unload", label: "Unload GPU", description: "Free VRAM.", button: "Unload" },
     { action: "remove_model", label: "Remove model", description: "Free disk.", button: "Remove" },
@@ -44,6 +51,9 @@ const SECTIONS = [
   ] },
   { title: "Advanced", rows: [
     { key: "command", label: "mentat CLI", control: "text", placeholder: "mentat", mono: true },
+    { info: "version", label: "Version" },
+    { action: "update", label: "Update mentat", description: "Get the latest.", button: "Update" },
+    { action: "try_pr", label: "Try PR", description: "Test a PR build.", button: "Pick" },
   ] },
 ];
 
@@ -56,6 +66,13 @@ function schema() {
   }
   return out;
 }
+
+function pkgVersion() {
+  return JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version;
+}
+
+// Actions whose result shows in the chat: bring the chat into view first.
+const CHAT_ACTIONS = new Set(["starters", "incognito", "rollback", "stats", "worker_log"]);
 
 function controlFor(s) {
   if (s.type === "boolean") return "toggle";
@@ -102,6 +119,12 @@ class SettingsPanel {
     if (SettingsPanel.current) SettingsPanel.current.post({ type: "mode", mode: SettingsPanel.mode });
   }
 
+  /** The running agent's version (from its "ready" event), shown next to the extension's in Advanced. */
+  static setAgentVersion(v) {
+    SettingsPanel.agentVersion = String(v || "");
+    if (SettingsPanel.current) SettingsPanel.current.postState();
+  }
+
   dispose() {
     for (const s of this.subs) s.dispose();
     if (SettingsPanel.current === this) SettingsPanel.current = undefined;
@@ -117,6 +140,7 @@ class SettingsPanel {
       .replace(/\{\{csp\}\}/g, `default-src 'none'; img-src ${w.cspSource} data:; style-src ${w.cspSource}; script-src 'nonce-${nonce}';`)
       .replace(/\{\{nonce\}\}/g, nonce)
       .replace(/\{\{css\}\}/g, uri("settings.css"))
+      .replace(/\{\{paletteCss\}\}/g, uri("../media/palette.css"))
       .replace(/\{\{railCss\}\}/g, uri("../media/rail.css"))
       .replace(/\{\{railJs\}\}/g, uri("../media/rail.js"))
       .replace(/\{\{js\}\}/g, uri("settings.js"));
@@ -128,6 +152,13 @@ class SettingsPanel {
     const seen = new Set();
     const row = (spec) => {
       if (spec.action) return { ...spec, control: "action", key: "action:" + spec.action };
+      if (spec.info === "version") {
+        // One version for the extension and the agent; the running agent can lag until Update.
+        const ext = pkgVersion();
+        const agent = SettingsPanel.agentVersion || "";
+        return { ...spec, control: "version", key: "info:version", value: ext, agentVersion: agent,
+          description: agent && agent !== ext ? "Agent differs." : "Agent and extension." };
+      }
       const s = sch[spec.key];
       if (!s) return null;
       seen.add(spec.key);
@@ -180,6 +211,7 @@ class SettingsPanel {
       await this.update(cfg, m.key, undefined, target);
       this.post({ type: "saved", key: m.key });
     } else if (m.type === "action" && typeof m.action === "string") {
+      if (CHAT_ACTIONS.has(m.action)) await vscode.commands.executeCommand("mentat.chatView.focus").then(undefined, () => {});
       vscode.commands.executeCommand("mentat.menuAction", m.action);
     } else if (m.type === "reload_window") {
       vscode.commands.executeCommand("workbench.action.reloadWindow");
@@ -199,5 +231,6 @@ class SettingsPanel {
 }
 
 SettingsPanel.mode = "edit";
+SettingsPanel.agentVersion = "";
 
 module.exports = { SettingsPanel, SECTIONS };

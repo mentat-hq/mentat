@@ -55,7 +55,7 @@ def test_host_mode_defaults_to_normal(mgr):
 @pytest.mark.parametrize("cmd", [
     "uptime", "df -h", "systemctl status nginx", "journalctl -u nginx -n 50 --no-pager",
     "docker ps -a", "cat /var/log/nginx/error.log", "ps aux | grep nginx", "ls -la /srv && du -sh /srv",
-    "free -m; uname -a", "ss -tlnp", "ip addr", "tail -n 100 /var/log/syslog 2>&1", "zpool status",
+    "free -m; uname -a", "ss -tlnp", "sleep 2; uptime", "ip addr", "tail -n 100 /var/log/syslog 2>&1", "zpool status",
     "find /var/log -name '*.log' -mtime -1", "sudo journalctl -u nginx -n 20",
 ])
 def test_read_only_commands(cmd):
@@ -167,7 +167,7 @@ def test_hosts_snapshot_and_disconnect(mgr):
         snap = mgr.hosts_snapshot()
         by = {h["alias"]: h for h in snap}
         assert by["loki"] == {"alias": "loki", "hostname": "192.168.50.243", "user": "mentat", "port": 22,
-                              "mode": "normal", "connected": True}
+                              "mode": "normal", "connected": True, "active": []}
         assert by["nas"]["mode"] == "read-only" and not by["nas"]["connected"]
         mgr.disconnect("loki")
         assert any("-O" in c.args[0] and "exit" in c.args[0] for c in run.call_args_list)
@@ -288,3 +288,36 @@ def test_task_naming_a_host_gets_the_remote_note(tmp_path, mgr):
     note = a.ssh_task_note("On loki, find why the web service is down.")
     assert "loki is an SSH host" in note and "remote_exec" in note and "run_command" in note
     assert a.ssh_task_note("fix the failing test in calc.py") == ""
+
+
+# ---------- one-click terminal ----------
+
+def test_terminal_argv_reuses_mentats_connection_and_keys(mgr):
+    argv = mgr.terminal_argv("loki")
+    assert argv[0] == "ssh" and argv[-1] == "loki"
+    assert "-F" in argv and str(mgr.config_path) in argv
+    assert f"ControlPath={mgr._control_path('loki')}" in argv
+    assert "ControlMaster=auto" in argv and "ControlPersist=10m" in argv
+    assert any(a.startswith("UserKnownHostsFile=") and str(mgr.known_hosts_path) in a for a in argv)
+    assert "BatchMode=yes" not in argv  # a person types here: passwords and host keys are asked in the terminal
+    with pytest.raises(ValueError):
+        mgr.terminal_argv("mystery")
+    mgr.local_hosts.add("192.168.50.243")
+    with pytest.raises(ValueError):
+        mgr.terminal_argv("loki")  # never a shell on this machine through ssh
+
+
+def test_host_terminal_message(tmp_path, mgr):
+    from mentat import agent as agent_mod
+    a, _ = _agent(tmp_path, mgr, [])
+    sent = []
+
+    class UI:
+        def emit(self, ev):
+            sent.append(ev)
+    with patch("mentat.ssh.subprocess.run", return_value=subprocess.CompletedProcess(["ssh"], 255, "", "")):
+        agent_mod.hosts_message(UI(), a, {"type": "host_terminal", "alias": "loki"})
+        assert sent[0]["type"] == "host_terminal" and sent[0]["alias"] == "loki" and sent[0]["argv"][-1] == "loki"
+        sent.clear()
+        agent_mod.hosts_message(UI(), a, {"type": "host_terminal", "alias": "nope"})
+        assert sent[0]["type"] == "hosts" and "nope" in sent[0]["error"]

@@ -59,6 +59,20 @@ ssh's own questions become cards in the panel instead of failures:
 the connection drops; `remote_job_status` reconnects and reads it. sudo inside a job must not need a
 password.
 
+## Hosts view: terminal, live activity, Stop
+
+- The terminal button on a host row opens `ssh <alias>` in a VS Code terminal in the editor area: beside the
+  open file if there is one, else filling the editor area (like the worker pop-out). It reuses mentat's
+  ControlMaster connection and trusted keys (`SSHManager.terminal_argv`), and a second click focuses the
+  same terminal. VS Code doesn't tell an extension the window size, so there is no separate full-screen
+  mode: double-click the tab to maximise it, or drag it out.
+- While mentat runs a command or a tmux job on a host, the SSH icon breathes in spice and its tip says where.
+  The host row shows `$ <command>` and a Stop button instead of Disconnect. `ssh.ACTIVITY` holds the list;
+  every change has a higher `seq`, so the panel drops a list that arrives after a newer one.
+- Stop kills the command's remote process group (its pid is kept in `~/.cache/mentat-jobs/run-<id>.pid`) or
+  the job's tmux session. The model gets "STOPPED by the person", not a failure.
+- When a tmux job ends while the panel is hidden, VS Code shows a short notice (finished, failed, stopped).
+
 ## Testing without real machines
 
 `scripts/ssh-test-hosts.sh up` starts three throwaway Docker sshd hosts on a private network with a fresh
@@ -77,5 +91,7 @@ host was cut. CI job `ssh-hosts` runs the same. Unit tests (`tests/test_ssh_rule
 
 `MENTAT_SSH_DIR=/tmp/mentat-ssh-hosts` makes mentat use that folder's `ssh_config`, `hosts.json` and
 `mentat_known_hosts` instead of `~/.ssh/config` and `~/.config/mentat`, so a run with a real model only sees
-the test hosts. In the real VS Code check, a recipe with `"real": true, "sshHosts": "/tmp/mentat-ssh-hosts"`
+the test hosts. `scripts/uicheck/real/ssh-terminal.json` and `ssh-activity.json` check the terminal button and Stop in real
+VS Code with the fake model; `scripts/real-vscode-ci.sh` starts the Docker hosts for them. In the real VS
+Code check, a recipe with `"real": true, "sshHosts": "/tmp/mentat-ssh-hosts"`
 does this (see `scripts/uicheck/real/gemma-ssh-*.json`).

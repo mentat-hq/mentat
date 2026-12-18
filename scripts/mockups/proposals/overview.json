@@ -1,0 +1,224 @@
+{
+  "name": "overview-mockup",
+  "proposal": {
+    "title": "Overview",
+    "about": "Proposal: an inbox icon in the mode strip (spice with a count when something waits on you) opens an Overview page over the panel, like Claude's Overview: Waiting on you, Working, Queued and Done for this chat's workers, then the GPU queue (holder and waiters) that replaces the separate GPU page. Each row opens what it is: the card, the worker transcript. Drawn over the real panel by overview.js. Same chat as the uicheck recipe overview, so the built page can be scored against it."
+  },
+  "inject": [
+    "overview.css",
+    "overview.js"
+  ],
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "when": "^fix the command hang$",
+        "steps": [
+          {
+            "tool": {
+              "name": "run_command",
+              "arguments": {
+                "command": "cat notes.txt"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "fix the command hang",
+        "steps": [
+          {
+            "say": "Fixed the hang.",
+            "ms": 20
+          }
+        ]
+      },
+      {
+        "when": "^fix the dots rail colour$",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "steps": "Read the rail code\nChange the dot colour\nRun the checks"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "dots rail",
+        "steps": [
+          {
+            "tool": {
+              "name": "read_file",
+              "arguments": {
+                "path": "README.md"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "dots rail",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "done": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "dots rail",
+        "steps": [
+          {
+            "think": "Thinking for a long time.",
+            "ms": 20
+          },
+          {
+            "pause": 60000
+          },
+          {
+            "say": "never"
+          }
+        ]
+      }
+    ],
+    "default": "OK."
+  },
+  "steps": [
+    {
+      "js": "window.__mentat.pin()"
+    },
+    {
+      "wait": "!!document.getElementById('ovBtn')",
+      "timeout": 3000
+    },
+    {
+      "send": "fix the command hang"
+    },
+    {
+      "wait": "!s.busy && s.jobs.length === 1 && s.jobs[0].status === 'done'",
+      "timeout": 20000
+    },
+    {
+      "send": "fix the dots rail colour"
+    },
+    {
+      "wait": "s.jobs.length === 2 && s.jobs[1].status === 'working' && s.jobs[1].steps.some((x) => x.startsWith('cur:Change'))",
+      "timeout": 15000
+    },
+    {
+      "send": "add a test for the rail colour"
+    },
+    {
+      "send": "then tidy the docs"
+    },
+    {
+      "assert": "s.queue.length === 2",
+      "msg": "two queued"
+    },
+    {
+      "host": {
+        "type": "approve_edit",
+        "id": "e1",
+        "path": "src/mentat/agent.py",
+        "diff": "@@ -1,2 +1,2 @@\n-a\n+b\n"
+      }
+    },
+    {
+      "wait": "s.cards.some((c) => c.buttons.includes('Accept'))",
+      "timeout": 5000
+    },
+    {
+      "host": {
+        "type": "gpu_queue",
+        "available": true,
+        "snap": {
+          "time": 1797568800,
+          "host": "odin",
+          "gpu": {
+            "name": "NVIDIA GeForce RTX 4060 Ti",
+            "used_mb": 10600,
+            "total_mb": 16380,
+            "util": 96
+          },
+          "ollama": {
+            "up": true,
+            "models": [
+              {
+                "name": "gemma4:12b",
+                "vram_mb": 1151
+              }
+            ]
+          },
+          "running": [
+            {
+              "name": "bench git-fix-push +2",
+              "where": "git-safety",
+              "pid": 2530280,
+              "seconds": 2100
+            }
+          ],
+          "waiting": [
+            {
+              "name": "run i10",
+              "where": "selffix",
+              "pid": 2434533,
+              "on": "idle",
+              "seconds": 3800
+            },
+            {
+              "name": "vram qwen3.5:4b",
+              "where": "tiers",
+              "pid": 2496772,
+              "on": "idle",
+              "seconds": 2500
+            },
+            {
+              "name": "react trial gemma4:12b",
+              "where": "mentat",
+              "pid": 2635647,
+              "on": "lock",
+              "seconds": 600
+            },
+            {
+              "name": "selffix-i10",
+              "where": "selffix",
+              "pid": 2750001,
+              "on": "ram",
+              "seconds": 120
+            }
+          ]
+        }
+      }
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "shot": "badge"
+    },
+    {
+      "click": "#ovBtn"
+    },
+    {
+      "wait": "document.body.classList.contains('ov-open')",
+      "timeout": 3000
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "shot": "open"
+    }
+  ],
+  "files": {
+    "README.md": "line one\nline two\n",
+    "notes.txt": "a\nb\nc\n"
+  }
+}

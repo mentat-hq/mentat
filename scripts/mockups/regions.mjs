@@ -19,6 +19,8 @@ export const REGION_SELECTORS = [
   ".m-tip.on", ".al-tag", ".up-row", ".stats-grid",
   // rail
   ".turn-dot",
+  // Settings tab (settings/settings.html), scored when a recipe shoots it after {"frame": "settings"}
+  ".top", ".top .glyph", ".top h1", ".section h2", ".row", ".row .label", ".toggle", ".act", ".chips-add button", ".badge",
 ];
 
 // A JS expression, evaluated inside the panel document, that returns

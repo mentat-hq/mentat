@@ -45,9 +45,20 @@ dark=() light=()
 for w in "${work[@]}"; do
   if [ "${w%% *}" = dark ]; then dark+=("${w#* }"); else light+=("${w#* }"); fi
 done
+# Recipes with "sshHosts" talk to throwaway Docker sshd hosts (scripts/ssh-test-hosts.sh): start them if
+# they aren't up, and take down only what this run started.
+mapfile -t sshdirs < <(node -e '
+const fs = require("fs"), dirs = new Set();
+for (const f of process.argv.slice(1)) { const r = JSON.parse(fs.readFileSync(f, "utf8")); if (r.sshHosts) dirs.add(r.sshHosts); }
+for (const d of dirs) console.log(d);' ${dark[@]+"${dark[@]}"} ${light[@]+"${light[@]}"})
+started=()
+for d in ${sshdirs[@]+"${sshdirs[@]}"}; do
+  if [ ! -f "$d/ssh_config" ]; then scripts/ssh-test-hosts.sh up "$d"; started+=("$d"); fi
+done
+trap 'for d in ${started[@]+"${started[@]}"}; do scripts/ssh-test-hosts.sh down "$d" || true; done' EXIT
 if [ -z "$shard" ]; then
   echo "${#dark[@]} recipes, dark and light"
-  exec node scripts/vscode-real-check.mjs "${dark[@]}" --theme dark,light ${args[@]+"${args[@]}"}
+  node scripts/vscode-real-check.mjs "${dark[@]}" --theme dark,light ${args[@]+"${args[@]}"}
 fi
 # A shard can hold a recipe in one theme only: run each theme on its own, then merge the two folders.
 out="${out:-${TMPDIR:-/tmp}/mentat-real-check}"
