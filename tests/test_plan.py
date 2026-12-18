@@ -238,3 +238,6 @@ def test_coverage_gives_up_after_two_sends(tmp_path: Path):
     assert a.call("submit_plan", p).startswith("NOT ACCEPTED")
     assert a.call("submit_plan", p).startswith("NOT ACCEPTED")
     assert a.call("submit_plan", p).startswith("plan accepted")
+    # Dec 18, #212: gemma sent the same plan three times; the missing asks become the plan's last steps
+    assert a.work_plan.steps == ["change things", "(asked by the person) rename f to g everywhere",
+                                 "(asked by the person) document the new name in README"]
