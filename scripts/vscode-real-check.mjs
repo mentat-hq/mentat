@@ -31,6 +31,8 @@
 // Recipe "vscodeSettings": {...} adds VS Code settings; "files" and "model" work as in uicheck.
 // Not supported here: "reload", "attachImage", recipe "width" (use --sidebar), layout-shift checks.
 //
+// --regions: at every full shot also save the panel alone (OUT/<tag>-<shot>.panel.png) and its named regions
+// (OUT/<tag>-<shot>.regions.json, scripts/mockups/regions.mjs), for the fidelity score (scripts/mockups/fidelity.mjs).
 // Output: OUT/<recipe>-<theme>-<shot>.png, OUT/report.json. Exit code 1 if any recipe failed.
 // Local only: VS Code, the fake model and the CDP port all bind 127.0.0.1. Needs Node 22+ and VS Code.
 import { spawn, execFileSync } from "node:child_process";
@@ -55,6 +57,8 @@ let sidebar = sidebars[0];
 const extOpt = opt("--ext", ""), vsixOpt = opt("--vsix", ""), installed = flag("--installed");
 const visible = flag("--show") || flag("--visible");
 const myProfile = flag("--my-profile");
+const dumpRegions = flag("--regions");
+const { regionsJS } = await import(path.join(HERE, "mockups", "regions.mjs"));
 const scaleOpt = opt("--scale", "");
 const extraSettings = Object.fromEntries(opts("--setting").map((kv) => { const i = kv.indexOf("="); const v = kv.slice(i + 1); let j; try { j = JSON.parse(v); } catch { j = v; } return [kv.slice(0, i), j]; }));
 fs.mkdirSync(outDir, { recursive: true });
@@ -144,7 +148,10 @@ function resolveExtension(tmp) {
     return { dir: path.join(dest, "extension"), devRoot: ROOT, label: "vsix " + vsixOpt };
   }
   const dir = path.resolve(extOpt || path.join(ROOT, "vscode-extension"));
-  return { dir, devRoot: ROOT, label: "source " + dir };
+  // --ext CHECKOUT/vscode-extension of another mentat checkout (an approved mockup's commit): its agent too.
+  const other = path.dirname(dir);
+  const devRoot = extOpt && fs.existsSync(path.join(other, "src", "mentat")) ? other : ROOT;
+  return { dir, devRoot, label: "source " + dir };
 }
 
 // ---------- a small CDP client over the workbench page, with the webview frames auto-attached ----------
@@ -292,6 +299,7 @@ async function startSandbox(theme, recipe = {}) {
     const t = Date.now() + 20000;
     while (Date.now() < t && !(await c.inPanel("(() => { const s = window.__mentat.state(); return s.messages !== undefined && document.getElementById('modelBadge') && document.getElementById('modelBadge').textContent.length > 0; })()").catch(() => false))) await sleep(200);
     sb.info = await c.inPanel("({ dpr: devicePixelRatio, w: innerWidth, h: innerHeight, theme: document.body.dataset.vscodeThemeId || '' })");
+    await c.inPanel("window.__mentat.pin && window.__mentat.pin()");  // the same welcome quote every run (mockups)
     // The theme VS Code actually applied (with no workbench.colorTheme setting that is its default, e.g. "Dark 2026").
     if (sb.info.theme) sb.profile = sb.profile.replace(/theme [^,]*,/, `theme ${sb.info.theme},`);
     sb.info.vscode = await c.top("navigator.userAgent.match(/Code\\/([\\d.]+)/)?.[1] || ''");
@@ -423,6 +431,15 @@ async function runOne(recipe, theme) {
       else if ("shot" in step) {
         const r = await shot(c, path.join(outDir, `${tag}-${step.shot}.png`), step.crop, step.pad ?? 8, step.zoom || 0);
         shots.push(...r.files); log(`   shot ${r.files.join(" ")}${r.clip ? ` (crop at ${r.clip.x},${r.clip.y} ${r.clip.width}x${r.clip.height})` : ""}`);
+        if (dumpRegions && !step.crop) {
+          const base = path.join(outDir, `${tag}-${step.shot}`);
+          const off = await c.panelOffset();
+          if (off) {
+            const p = await c.cdp("Page.captureScreenshot", { format: "png", clip: { x: off[0], y: off[1], width: off[2], height: off[3], scale: 1 } });
+            if (p.result) fs.writeFileSync(base + ".panel.png", Buffer.from(p.result.data, "base64"));
+          }
+          fs.writeFileSync(base + ".regions.json", JSON.stringify(await c.inPanel(regionsJS())));
+        }
         if (recipe.uiLimits !== false) for (const b of await c.inPanel(UI_LIMITS)) failures.push(`${label}: ${b}`);
       }
       else skipped.push(label);
@@ -436,7 +453,7 @@ async function runOne(recipe, theme) {
     if (sb) stopSandbox(sb);
   }
   for (const s of skipped) log(`   skipped (not supported in real VS Code): ${s}`);
-  return { recipe: recipe.name, theme, ok: failures.length === 0, failures, shots, measures, skipped, vscode: sb && sb.info && sb.info.vscode, extension: sb && sb.ext, profile: sb && sb.profile, dpr: sb && sb.info && sb.info.dpr };
+  return { recipe: recipe.name, theme, ok: failures.length === 0, failures, shots, measures, skipped, panel: sb && sb.info ? [sb.info.w, sb.info.h] : null, vscode: sb && sb.info && sb.info.vscode, extension: sb && sb.ext, profile: sb && sb.profile, dpr: sb && sb.info && sb.info.dpr };
 }
 
 // ---------- machine guard ----------

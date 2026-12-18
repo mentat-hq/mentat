@@ -1,6 +1,6 @@
 {
   "name": "settings-mode-accent",
-  "about": "Real VS Code check: the mentat view title has a settings gear (no ... menu) that opens the Settings tab, and the Settings page takes the chat mode's accent like the rail (Ask bene, Edit oasis, Auto spice, Shai-Hulud ibad) on toggles, title, logo and Add, live when the mode changes, with 3:1 contrast and nothing moving. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-mode-accent.json --theme dark,light",
+  "about": "Real VS Code check: the mentat view title has a settings gear (no ... menu) that opens the Settings tab, and the Settings page takes the chat mode's accent like the rail (Ask bene, Edit oasis, Auto spice, Shai-Hulud ibad) on toggles, title, logo and Add, live when the mode changes, with 3:1 contrast and nothing moving. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-mode-accent.json --theme dark,light Gallery and fidelity: real VS Code only (engine real; run.mjs has no Settings tab or view title).",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -44,9 +44,7 @@
       "msg": "layout baseline"
     },
     {
-      "shot": "settings-edit",
-      "crop": ".top, #sections > :first-child",
-      "pad": 8
+      "shot": "settings-edit"
     },
     {
       "frame": "panel"
@@ -87,9 +85,7 @@
       "msg": "auto: a mode change moved something on the Settings page"
     },
     {
-      "shot": "settings-auto",
-      "crop": ".top, #sections > :first-child",
-      "pad": 8
+      "shot": "settings-auto"
     },
     {
       "frame": "panel"
@@ -130,9 +126,7 @@
       "msg": "ask: a mode change moved something on the Settings page"
     },
     {
-      "shot": "settings-ask",
-      "crop": ".top, #sections > :first-child",
-      "pad": 8
+      "shot": "settings-ask"
     },
     {
       "frame": "panel"
@@ -180,9 +174,7 @@
       "msg": "shai-hulud: a mode change moved something on the Settings page"
     },
     {
-      "shot": "settings-shai-hulud",
-      "crop": ".top, #sections > :first-child",
-      "pad": 8
+      "shot": "settings-shai-hulud"
     },
     {
       "assert": "new Set(Object.values(window.__acc)).size === 4",
@@ -195,5 +187,6 @@
     {
       "shot": "window"
     }
-  ]
+  ],
+  "engine": "real"
 }

@@ -1,6 +1,6 @@
 {
   "name": "settings-unified-menu",
-  "about": "Real VS Code check: the view title is new chat, history, undo, settings (no logo menu, no update) from the view title; the gear opens Settings, which holds everything the menu had (Chat: starters, ghost chat, rollback, stats, worker log; Ollama; Advanced: update with version, try PR), and a Chat action reaches the chat panel. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-unified-menu.json --theme dark,light",
+  "about": "Real VS Code check: the view title is new chat, history, undo, settings (no logo menu, no update) from the view title; the gear opens Settings, which holds everything the menu had (Chat: starters, ghost chat, rollback, stats, worker log; Ollama; Advanced: update with version, try PR), and a Chat action reaches the chat panel. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-unified-menu.json --theme dark,light Gallery and fidelity: real VS Code only (engine real; run.mjs has no Settings tab or view title).",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -36,9 +36,7 @@
       "sleep": 200
     },
     {
-      "shot": "settings-chat",
-      "crop": "#secChat",
-      "pad": 8
+      "shot": "settings-chat"
     },
     {
       "js": "(() => { const s = [...document.querySelectorAll('.section')].find((s) => s.querySelector('h2').textContent.trim().toLowerCase() === 'advanced'); s.id = 'secAdv'; s.scrollIntoView({ block: 'end' }); return 'advanced section ' + s.querySelectorAll('.row').length + ' rows'; })()"
@@ -47,9 +45,7 @@
       "sleep": 200
     },
     {
-      "shot": "settings-advanced",
-      "crop": "#secAdv",
-      "pad": 8
+      "shot": "settings-advanced"
     },
     {
       "js": "(() => { const r = [...document.querySelectorAll('.row')].find((x) => x.textContent.includes('Ghost chat')); r.querySelector('button.act').click(); return 'clicked ghost'; })()"
@@ -64,5 +60,6 @@
     {
       "shot": "window"
     }
-  ]
+  ],
+  "engine": "real"
 }
