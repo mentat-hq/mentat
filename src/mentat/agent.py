@@ -38,6 +38,7 @@ from . import reviewer as reviewer_mod
 from . import switches
 from . import worktree as worktree_mod
 from . import memory as memory_mod
+from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from . import gpuqueue
 from . import access as access_mod, mcp, ollama, ssh as ssh_mod
@@ -2080,6 +2081,7 @@ class Agent:
         self.steer: list[dict] = []      # messages typed while a run is going, delivered at the next step
         self.steer_lock = threading.Lock()
         self.steer_spill = None          # callable(item): where steer messages go when no run is going
+        self.next_mid: str | None = None  # the panel's id for the next task's message (edit a sent message)
         self.incognito = incognito
         self.work_plan: plan_mod.Plan | None = None   # accepted plan for the current run (#68)
         self.check_steps: list[str] = []  # the worker's own step list (checklist tool), shown in the panel
@@ -2349,6 +2351,8 @@ class Agent:
                     entry["images"] = m["images"]
                 if m.get("reaction"):
                     entry["reaction"] = m["reaction"]
+                if m.get("mid"):
+                    entry["mid"] = m["mid"]  # the panel's id for the bubble, so it can be edited later
                 visible.append(entry)
         return visible
 
@@ -3074,6 +3078,8 @@ class Agent:
         user_msg: dict = {"role": "user", "content": task}
         if images:
             user_msg["images"] = images
+        if self.next_mid:
+            user_msg["mid"], self.next_mid = self.next_mid, None
         self.messages.append(user_msg)
         self._task_idx = len(self.messages) - 1
         self.wm = memory_mod.WorkingMemory(self.ws.root) if self.working_memory else None
@@ -3491,6 +3497,11 @@ class JsonUI(TerminalUI):
                     agent.remove_steer(msg.get("id"))
                     if orchestrator is not None:
                         orchestrator.remove_steer(msg.get("id"))
+                elif kind == "edit_message":
+                    if busy():
+                        agent.cancel.set()  # editing a sent message stops the work at once
+                        q.put({"type": "_wake"})
+                    q.put(msg)
                 elif kind in REPLY_TYPES:
                     with self._reply_cv:
                         self._replies[msg.get("id")] = msg
@@ -3649,6 +3660,39 @@ class JsonUI(TerminalUI):
         return [str(e) for e in errs] if isinstance(errs, list) else []
 
 
+def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
+    """Edit a sent message (panel pencil): stop the work, rewind the chat and the code to before that message,
+    then the panel sends the edited text. Asks first (edit_confirm) when rolling the files back isn't clean."""
+    ui = agent.ui
+    text = str(msg.get("text") or "").strip()
+    mid = msg.get("mid") if isinstance(msg.get("mid"), str) else None
+    index = msg.get("index") if isinstance(msg.get("index"), int) else None
+    code = str(msg.get("code") or "ask")
+    if not text:
+        return
+    if not rewind_mod.stop(orchestrator, agent):
+        ui.emit({"type": "error", "text": "Couldn't stop the running work to edit that message. Try again."})
+        return
+    agent.cancel.clear()
+    i = rewind_mod.find(agent.messages, mid, index)
+    if i is None:
+        ui.emit({"type": "error", "text": "That message can't be edited any more (the chat was compacted since)."})
+        return
+    entry = agent.messages[i]
+    if code == "ask":
+        p = rewind_mod.plan(orchestrator, entry)
+        if p["risks"]:
+            ui.emit({"type": "edit_confirm", "mid": mid, "index": index, "text": text, "risks": p["risks"],
+                     "keep_only": bool(p.get("keep_only"))})
+            return
+    ok, note = rewind_mod.rewind(agent, orchestrator, i, "keep" if code == "keep" else "rollback")
+    if not ok:
+        ui.emit({"type": "error", "text": f"Couldn't roll the files back, nothing changed: {note}"})
+        return
+    ui.emit({"type": "rewound", "messages": agent._visible_messages(), "text": text,
+             "images": entry.get("images") or [], "note": note})
+
+
 def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     ui = agent.ui
     assert isinstance(ui, JsonUI)
@@ -3728,6 +3772,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             ui.emit({"type": "info", "text": f"reverted {undone}" if undone else "nothing to undo"})
         elif kind == "rollback":
             ui.emit({"type": "info", "text": agent.rollback_turn()})
+        elif kind == "edit_message":
+            edit_message(agent, orchestrator, msg)
         elif kind == "restore_checkpoint":
             if orchestrator is None or not hasattr(orchestrator, "restore_checkpoint"):
                 ui.emit({"type": "error", "text": "Undo to a step needs the worker mode (mentat.orchestrator)."})
@@ -3850,6 +3896,11 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     user_entry: dict = {"role": "user", "content": req_text}
                     if images:
                         user_entry["images"] = images
+                    if isinstance(msg.get("mid"), str) and msg["mid"]:
+                        user_entry["mid"] = msg["mid"][:64]
+                    cp = rewind_mod.code_mark(orchestrator)
+                    if cp is not None:
+                        user_entry["cp"] = cp  # the code as it was: editing this message rolls back to here
                     agent.messages.append(user_entry)
                     if not orchestrator.busy:
                         agent.save_session()  # the request survives a crash or window reload mid-task
@@ -3884,6 +3935,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                             ui.emit({"type": "done", "text": reply, "actions": []})
                     continue
                 else:
+                    if isinstance(msg.get("mid"), str) and msg["mid"]:
+                        agent.next_mid = msg["mid"][:64]
                     agent.mark_inflight(text or "Inspect this image.")
                     try:
                         out = agent.run(text or "Inspect this image.", images=images)
