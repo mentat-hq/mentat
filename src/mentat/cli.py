@@ -9,7 +9,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, banner, demo, devchannel, dockerhub, gpuqueue, offline, ollama, vscode, windows
+from . import __version__, agent, banner, demo, devchannel, dockerhub, gpuqueue, offline, ollama, reviewer, vscode, windows
 from .models import DOCKER_MIRRORS, HF_MIRRORS, ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 
@@ -178,6 +178,15 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     if model is None:
         return 1
     tier = replace(tier, model=model)
+    # The reviewer model (the person's pick, see reviewer.PREFERRED): small enough to stay loaded beside the
+    # worker on 12 GB or more. Another reviewer (--reviewer NAME) is downloaded when someone switches to it.
+    rev = reviewer.PREFERRED[0]
+    if m.vram_gb >= 12 and reviewer.family(rev) != reviewer.family(tier.model):
+        print(f"  Reviewer model {rev}")
+        if not r.dry_run and ollama.has_model(rev):
+            ok(f"already downloaded: {rev}")
+        elif not ollama.pull(r, rev, check=False):
+            warn(f"could not download {rev}; mentat works without it (no reviewer)")
     if (not r.dry_run and m.vram_gb >= 12 and tier.model != "qwen3.5:9b"
             and "qwen3.5:9b" not in ollama.local_models() and sys.stdin.isatty()):
         ans = input("  Also download lightweight Vision companion qwen3.5:9b (~6.6 GB, 29/30)? [y/N] ").strip().lower()
