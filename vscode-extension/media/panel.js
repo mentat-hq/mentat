@@ -63,6 +63,8 @@
   const askModeBtn = document.getElementById("askModeBtn");
   const editModeBtn = document.getElementById("editModeBtn");
   const autoModeBtn = document.getElementById("autoModeBtn");
+  const wormModeBtn = document.getElementById("wormModeBtn");
+  const WORM_TITLE = wormModeBtn.title;
   let curMode = "edit";
   const queueBar = document.getElementById("queueBar");
   let queuedTasks = [];
@@ -1212,6 +1214,10 @@
     }
   });
   function setMode(m) {
+    if (m === "shai-hulud") {  // the host asks which folders first; the agent's "mode" event switches us
+      vscode.postMessage({ type: "set_mode", mode: m });
+      return;
+    }
     curMode = m;
     isPlan = (m === "ask");
     updatePlanBtn();
@@ -1220,6 +1226,7 @@
   askModeBtn.onclick = () => setMode("ask");
   editModeBtn.onclick = () => setMode("edit");
   autoModeBtn.onclick = () => setMode("auto");
+  wormModeBtn.onclick = () => setMode("shai-hulud");
   stopBtn.onclick = () => {
     if (!busy) return;
     // Take steer messages back first so the agent doesn't run them after the stop; they stay queued, paused.
@@ -1235,6 +1242,8 @@
     askModeBtn.className = curMode === "ask" ? "active plan" : "";
     editModeBtn.className = curMode === "edit" ? "active" : "";
     autoModeBtn.className = curMode === "auto" ? "active auto" : "";
+    wormModeBtn.className = curMode === "shai-hulud" ? "worm active" : "worm";
+    composerCard.classList.toggle("worm-mode", curMode === "shai-hulud");
     composerCard.classList.toggle("plan-mode", curMode === "ask");
     composerCard.classList.toggle("auto-mode", curMode === "auto");
   }
@@ -1450,7 +1459,10 @@
       setRing(ctxEstimate, true);
       scrollToLatestSoon();
     } else if (ev.type === "mode") {
+      if (ev.mode) curMode = ev.mode;
       isPlan = Boolean(ev.plan);
+      wormModeBtn.title = curMode === "shai-hulud" && ev.folders
+        ? "Shai-Hulud is loose in: " + ev.folders.join(", ") + ". Click Edit to calm it." : WORM_TITLE;
       updatePlanBtn();
     } else if (ev.type === "attach_image" && ev.b64) {
       addPendingImage(ev.b64);

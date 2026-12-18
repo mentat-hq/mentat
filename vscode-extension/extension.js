@@ -12,6 +12,9 @@ const crypto = require("crypto");
 const { SettingsPanel } = require("./settings/panel");
 // Turn rail look and worm shaping, shared with the Settings tab's preview (media/rail.*).
 const { buildPanelHtml, buildWorkerHtml } = require("./webview");
+// Same list as access.py _SYSTEM_DIRS: Shai-Hulud may never be given one of these as a whole.
+const WORM_SYSTEM_DIRS = new Set(["/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64", "/opt", "/proc", "/root", "/run",
+  "/sbin", "/srv", "/sys", "/usr", "/var", "/mnt", "/media", "/snap", "/Users", "/System", "/Library", "/Applications", "/private"]);
 
 // Models Ollama currently holds in memory, via the local `ollama ps` CLI (no network code here).
 // Columns: NAME ID SIZE PROCESSOR CONTEXT RUNNER UNTIL. Returns [] when unavailable.
@@ -294,6 +297,68 @@ class MentatViewProvider {
     });
     qp.onDidHide(() => qp.dispose());
     qp.show();
+  }
+
+  /** Shai-Hulud only acts inside folders the person ticks here. Suggests the project (ticked when it is a git
+   * repo, so changes can be undone), Downloads and temp folders; never the home folder or a folder holding it. */
+  _pickWormFolders() {
+    const home = fs.realpathSync(os.homedir());
+    const root = this._workspaceRoot();
+    const saved = this._context.workspaceState.get("mentat.wormFolders", null);
+    const refusal = (r) => {
+      if (r === home || home.startsWith(r + path.sep)) return "your home folder or contains it";
+      if (r === path.parse(r).root || WORM_SYSTEM_DIRS.has(r)) return "a whole system folder";
+      return "";
+    };
+    const cands = [];
+    const add = (p, why, on) => {
+      let r;
+      try { r = fs.realpathSync(p); if (!fs.statSync(r).isDirectory()) return; } catch { return; }
+      if (refusal(r) || cands.some((c) => c.path === r)) return;
+      cands.push({ path: r, why, on: saved ? saved.includes(r) : on });
+    };
+    const isGit = fs.existsSync(path.join(root, ".git"));
+    add(root, isGit ? "this project · git repo, changes can be undone" : "this project · not a git repo, so no undo", isGit);
+    add(path.join(home, "Downloads"), "downloads", true);
+    add(os.tmpdir(), "temp", true);
+    add("/tmp", "temp", true);
+    add("/var/tmp", "temp", true);
+    add(path.join(home, ".cache"), "app caches · safe to wipe, but other apps keep files here", false);
+    (saved || []).forEach((p) => add(p, "added before", true));
+    const addItem = { label: "$(add) Add another folder…", alwaysShow: true, addMore: true };
+    return new Promise((resolve) => {
+      const qp = vscode.window.createQuickPick();
+      qp.title = "Shai-Hulud: where may mentat act without asking?";
+      qp.placeholder = "Tick the folders. Outside them every command and edit still asks. Home and system folders are never allowed.";
+      qp.canSelectMany = true;
+      qp.ignoreFocusOut = true;
+      const mk = (c) => ({ label: "$(folder) " + c.path, description: c.why, path: c.path });
+      qp.items = [...cands.map(mk), addItem];
+      qp.selectedItems = qp.items.filter((it) => it.path && cands.find((c) => c.path === it.path).on);
+      let done = false;
+      qp.onDidAccept(async () => {
+        done = true;
+        const picked = qp.selectedItems.filter((it) => it.path).map((it) => it.path);
+        const more = qp.selectedItems.some((it) => it.addMore);
+        qp.hide();
+        if (more) {
+          const uris = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: true,
+            openLabel: "Let Shai-Hulud act here" });
+          for (const u of uris || []) {
+            let r;
+            try { r = fs.realpathSync(u.fsPath); } catch { continue; }
+            const why = refusal(r);
+            if (why) vscode.window.showWarningMessage(`Shai-Hulud can't have ${r}: it is ${why}.`);
+            else if (!picked.includes(r)) picked.push(r);
+          }
+        }
+        if (!picked.length) { resolve(null); return; }
+        this._context.workspaceState.update("mentat.wormFolders", picked);
+        resolve(picked);
+      });
+      qp.onDidHide(() => { qp.dispose(); if (!done) resolve(null); });
+      qp.show();
+    });
   }
 
   _workspaceRoot() {
@@ -1103,6 +1168,14 @@ class MentatViewProvider {
       this._send({ type: "set_plan", plan: Boolean(msg.plan) });
     } else if (msg.type === "set_mode") {
       const m = String(msg.mode || "edit");
+      if (m === "shai-hulud") {
+        // Never saved as the workspace mode: a reload or restart comes back in the last safe mode.
+        const back = this._context.workspaceState.get("mentat.mode", "edit");
+        this._pickWormFolders().then((folders) => {
+          this._send(folders ? { type: "set_mode", mode: m, folders } : { type: "set_mode", mode: back });
+        });
+        return;
+      }
       this._context.workspaceState.update("mentat.mode", m);
       this._send({ type: "set_mode", mode: m });
     } else if (msg.type === "undo") {

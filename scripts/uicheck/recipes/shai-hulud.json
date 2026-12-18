@@ -1,0 +1,111 @@
+{
+  "name": "shai-hulud",
+  "about": "Shai-Hulud mode: the sandworm button turns it on (host picks the workspace folder), a command inside it runs without a card, one reaching outside still asks, and Edit turns it off.",
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "when": "inside",
+        "steps": [
+          {
+            "tool": {
+              "name": "run_command",
+              "arguments": {
+                "command": "rm -rf build"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "steps": [
+          {
+            "say": "Removed build without asking.",
+            "ms": 20
+          }
+        ]
+      },
+      {
+        "when": "outside",
+        "steps": [
+          {
+            "tool": {
+              "name": "run_command",
+              "arguments": {
+                "command": "rm -rf ~/old-stuff"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "steps": [
+          {
+            "say": "Asked first.",
+            "ms": 20
+          }
+        ]
+      }
+    ],
+    "default": "Done."
+  },
+  "steps": [
+    {
+      "click": "#wormModeBtn"
+    },
+    {
+      "wait": "s.mode === 'shai-hulud'",
+      "timeout": 8000
+    },
+    {
+      "assert": "document.getElementById('composerCard').classList.contains('worm-mode')",
+      "msg": "composer should show the danger tint"
+    },
+    {
+      "assert": "document.getElementById('wormModeBtn').classList.contains('active')",
+      "msg": "sandworm button should be active"
+    },
+    {
+      "assert": "!document.getElementById('editModeBtn').classList.contains('active')",
+      "msg": "Edit should not look active in Shai-Hulud"
+    },
+    {
+      "shot": "on"
+    },
+    {
+      "send": "inside"
+    },
+    {
+      "wait": "!s.busy && s.messages.some((m) => m.text.includes('Removed build without asking'))",
+      "timeout": 15000
+    },
+    {
+      "assert": "s.cards.every((c) => c.buttons.length === 0)",
+      "msg": "a command inside the folder should not ask"
+    },
+    {
+      "send": "outside"
+    },
+    {
+      "wait": "s.cards.some((c) => c.buttons.some((b) => b.startsWith('Once')))",
+      "timeout": 10000
+    },
+    {
+      "shot": "outside-asks"
+    },
+    {
+      "clickCard": "Decline"
+    },
+    {
+      "wait": "!s.busy",
+      "timeout": 15000
+    },
+    {
+      "click": "#editModeBtn"
+    },
+    {
+      "wait": "s.mode === 'edit' && !document.getElementById('composerCard').classList.contains('worm-mode')",
+      "timeout": 5000
+    }
+  ]
+}

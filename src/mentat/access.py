@@ -42,6 +42,29 @@ def _under(p: Path, folder: Path) -> bool:
     return p == folder or folder in p.parents
 
 
+# Folders Shai-Hulud mode may never be given as a whole: deleting one of these loses everything under it.
+_SYSTEM_DIRS = {"/", "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64", "/opt", "/proc", "/root", "/run",
+                "/sbin", "/srv", "/sys", "/usr", "/var", "/mnt", "/media", "/snap", "/Users", "/System",
+                "/Library", "/Applications", "/private"}
+
+
+def worm_folder_refusal(folder: str | Path, home: Path | None = None) -> str:
+    """Why this folder can't be a Shai-Hulud folder ('' when it can): never the home folder, a folder that
+    contains it, or a whole system folder."""
+    try:
+        p = Path(folder).expanduser().resolve()
+    except (OSError, RuntimeError):
+        return "not a valid path"
+    h = (home or Path.home()).resolve()
+    if p == h or p in h.parents:
+        return "it is your home folder or contains it"
+    if str(p) in _SYSTEM_DIRS or len(p.parts) < 2:
+        return "it is a whole system folder"
+    if not p.is_dir():
+        return "not a folder"
+    return ""
+
+
 class Access:
     def __init__(self, root: Path, home: Path | None = None, extra_read: list[str] | None = None):
         self.root = root.resolve()
