@@ -22,7 +22,7 @@ wheels = [
 
 [[package]]
 name = "mentat"
-version = "0.1.253"
+version = "0.1.254"
 source = { editable = "." }
 dependencies = [
     { name = "prompt-toolkit" },
