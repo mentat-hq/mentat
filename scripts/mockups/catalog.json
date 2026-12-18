@@ -59,8 +59,7 @@
         "usage-popover",
         "gpu-queue",
         "themed-tips",
-        "attach-menu",
-        "overview"
+        "attach-menu"
       ]
     },
     {
@@ -78,6 +77,12 @@
         "rail-styles",
         "rail-edges",
         "rail-end-dot"
+      ]
+    },
+    {
+      "name": "Pages",
+      "recipes": [
+        "overview"
       ]
     },
     {
