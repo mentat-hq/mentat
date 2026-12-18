@@ -399,6 +399,7 @@ class MentatViewProvider {
     if (useOrchestrator) args.push("--orchestrator");
     if (!cfg.get("attribution", true)) args.push("--no-attribution");
     if (!cfg.get("autoChecks", true)) args.push("--no-checks");
+    if (useOrchestrator && cfg.get("workerWorktrees", true)) args.push("--worktrees");
     if (this._incognito) args.push("--incognito");
     const keepDays = historyKeepDays(cfg.get("historyKeep", "forever"));
     if (keepDays > 0) args.push("--history-days", String(keepDays));
@@ -1206,6 +1207,8 @@ class MentatViewProvider {
       this._wormAddFolder();
     } else if (msg.type === "undo") {
       this._send({ type: "undo" });
+    } else if (msg.type === "restore_checkpoint" && /^[0-9a-f]{7,64}$/.test(String(msg.sha || ""))) {
+      this._send({ type: "restore_checkpoint", sha: String(msg.sha) });
     } else if (msg.type === "update") {
       this._runUpdate();
     } else if (msg.type === "clear" || msg.type === "compact" || msg.type === "rollback" || msg.type === "stats" || msg.type === "list_sessions") {

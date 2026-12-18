@@ -34,6 +34,7 @@ from . import outline as outline_mod
 from . import plan as plan_mod
 from . import checks as checks_mod
 from . import reviewer as reviewer_mod
+from . import worktree as worktree_mod
 from . import access as access_mod, mcp, ollama, ssh as ssh_mod
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -1193,6 +1194,60 @@ class Workspace:
     attribution: str = ""  # commit trailer value, e.g. "mentat (gemma4:12b) <mentat@local>"; "" = off
     task_hint: str = ""     # the person's request, used to name a branch when moving work off main
     branch_guard: bool = field(default_factory=lambda: os.environ.get("MENTAT_ALLOW_MAIN", "") != "1")
+    # Per-worker worktree (#worktrees): the first change moves the work into its own worktree and branch, so the
+    # person's checkout is never switched or half-edited. home = the person's project folder once moved.
+    use_worktree: bool = False
+    branch_hint: str = ""  # names the worktree's branch (the job title); else task_hint
+    worktree: "worktree_mod.Worktree | None" = None
+    home: Path | None = None
+    on_reroot: object = None  # called with no args after the root moves into the worktree
+
+    def adopt_worktree(self, wt: "worktree_mod.Worktree") -> None:
+        """Work in an existing worktree (an earlier worker's) from the start."""
+        self.home = self.home or self.root
+        self.worktree = wt
+        self.root = wt.root
+        if callable(self.on_reroot):
+            self.on_reroot()
+
+    def ensure_worktree(self) -> tuple[bool, str]:
+        """Before the first change: move the work into a new worktree. Not a git repo (or it can't be made):
+        fall back to editing here, with the main-branch guard. (ok, note for the model)."""
+        if not self.use_worktree or self.worktree is not None:
+            return True, ""
+        wt, why = worktree_mod.create(self.root, self.branch_hint or self.task_hint)
+        if wt is None:
+            self.use_worktree = False
+            if why != "not a git repository":
+                self.ui.info(f"(no worktree: {why}; working in the checkout)")
+            return self.ensure_branch()
+        self.adopt_worktree(wt)
+        note = (f"Working in a separate git worktree, {wt.path}, on branch {wt.branch}, so the person's checkout "
+                "stays as it was. Paths relative to the project work the same; mentat commits a checkpoint after "
+                "each finished step.")
+        self.ui.info("(" + note + ")")
+        emit = getattr(self.ui, "emit", None)
+        if callable(emit):
+            emit({"type": "worktree", **wt.to_dict()})
+        return True, "\nnote: " + note
+
+    def checkpoint(self, label: str) -> dict | None:
+        """Commit the worktree's changes as one undo point and tell the panel. None when there is nothing new."""
+        if self.worktree is None:
+            return None
+        cp = worktree_mod.checkpoint(self.worktree, label, self.attribution)
+        emit = getattr(self.ui, "emit", None)
+        if cp and callable(emit):
+            emit({"type": "checkpoint", "branch": self.worktree.branch, **cp})
+        return cp
+
+    def _from_home(self, p: Path) -> Path:
+        """An absolute path into the person's checkout (seen before the move) points into the worktree instead."""
+        if self.home is None or self.worktree is None:
+            return p
+        if (p == self.home or self.home in p.parents) and not worktree_mod.inside_worktree_dir(p):
+            return (self.root / p.relative_to(self.home)).resolve()
+        return p
 
     def _git(self, *args: str) -> tuple[int, str]:
         try:
@@ -1268,7 +1323,7 @@ class Workspace:
         return ""
 
     def raw_path(self, rel: str) -> Path:
-        return (self.root / Path(rel or ".").expanduser()).resolve()
+        return self._from_home((self.root / Path(rel or ".").expanduser()).resolve())
 
     def path(self, rel: str, write: bool = False) -> Path:
         p = self.raw_path(rel)
@@ -1392,15 +1447,20 @@ class Workspace:
             return "The person rejected this change. Ask what they want instead, or try another approach."
         branch_note = ""
         if not outside:
-            moved, branch_note = self.ensure_branch()
+            before = self.root
+            moved, branch_note = self.ensure_worktree() if self.use_worktree else self.ensure_branch()
             if not moved:
                 return branch_note
+            if self.root != before and (p == before or before in p.parents):
+                p = (self.root / p.relative_to(before)).resolve()  # the write lands in the new worktree
         p.parent.mkdir(parents=True, exist_ok=True)
         self.undo.append((p, old))
         p.write_text(new)
         note = self._syntax_note(p, new)
         if isinstance(self.ui, JsonUI):
-            diag = self.ui.check_diagnostics(self.rel(p))
+            # VS Code resolves the path against the person's folder, which holds the worktree too.
+            home = self.home if self.worktree is not None and self.home is not None else self.root
+            diag = self.ui.check_diagnostics(os.path.relpath(p, home))
             if diag:
                 note += "\nVS Code diagnostics:\n" + "\n".join(f"  - {d}" for d in diag[:10])
         diff_snippet = ""
@@ -1526,6 +1586,13 @@ class Workspace:
         blocked = self.main_git_guard(command)
         if blocked:
             return "error: [fix-arg] " + blocked
+        worktree_note = ""
+        if self.use_worktree and self.worktree is None and not _auto_allowed(self.ui, command):
+            _, worktree_note = self.ensure_worktree()  # a command may change files: move off the checkout first
+        if self.worktree is not None and self.home is not None:
+            # A path into the person's checkout, seen before the move, runs in the worktree instead.
+            command = re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)",
+                             lambda m: str(self.root), command)
         command = ssh_batch_mode(command)
         if self.attribution:
             command = add_commit_trailer(command, self.attribution)
@@ -1614,6 +1681,7 @@ class Workspace:
         if self.cancel is not None and self.cancel.is_set():
             return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
         out += warning_note(out)
+        out += worktree_note
         if rc != 0:
             return f"FAILED (exit code {rc})\n{out}"
         uh = ssh_mod.extract_ssh_user_host(command)
@@ -1859,6 +1927,7 @@ class Agent:
                    read_dirs: list[str] | None = None, incognito: bool = False, attribution: bool = True,
                    auto_checks: bool = True, reviewer: str = "auto"):
         self.ws = Workspace(root.resolve(), ui)
+        self.ws.on_reroot = lambda: self._system() if getattr(self, "messages", None) else None
         self.attribution = attribution
         if attribution:
             self.ws.attribution = f"mentat ({model}) <mentat@local>"
@@ -2637,6 +2706,11 @@ class Agent:
         if not have:
             return "error: [fix-arg] give steps (one per line) the first time you call checklist."
         done = min(done, len(have))
+        if done > getattr(self, "check_done", 0):
+            # A finished step is an undo point: commit it in the worktree (the model never runs git for this).
+            for k in range(getattr(self, "check_done", 0), done):
+                self.ws.checkpoint(f"step {k + 1}: {have[k]}")
+        self.check_done = max(getattr(self, "check_done", 0), done)
         emit = getattr(self.ui, "emit", None)
         if callable(emit):
             emit({"type": "checklist", "steps": have, "done": done})
@@ -3424,6 +3498,12 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             ui.emit({"type": "info", "text": f"reverted {undone}" if undone else "nothing to undo"})
         elif kind == "rollback":
             ui.emit({"type": "info", "text": agent.rollback_turn()})
+        elif kind == "restore_checkpoint":
+            if orchestrator is None or not hasattr(orchestrator, "restore_checkpoint"):
+                ui.emit({"type": "error", "text": "Undo to a step needs the worker mode (mentat.orchestrator)."})
+            else:
+                ok, text = orchestrator.restore_checkpoint(str(msg.get("sha") or ""))
+                ui.emit({"type": "info" if ok else "error", "text": f"Undo to step: {text}"})
         elif kind == "clear":
             # New chat is a normal chat; incognito is picked when a chat starts (New ghost chat).
             was_ghost = agent.incognito

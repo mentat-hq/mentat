@@ -86,6 +86,13 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   analyse a session.
 
 ## Current state
+- Dec 18 (worker worktrees, `mentat.workerWorktrees`, on by default with the orchestrator): a worker's first change
+  (a write, or a command not on the allow list) moves the work into `<repo>/.mentat/worktrees/<slug>` on branch
+  `mentat/<slug>` (src/mentat/worktree.py; excluded via .git/info/exclude). The person's checkout is never switched.
+  The harness commits a checkpoint per finished checklist step and per worker run; the step popover lists them with
+  "Undo to here" (`restore_checkpoint`, a new commit, so it can be redone). The chat keeps its worktree across
+  workers and reloads (`<session>.workers/worktree.json`); New chat starts fresh. Tests: tests/test_worktrees.py,
+  recipe checkpoints (also in real VS Code).
 - Dec 17 (0.1.198, graceful recovery): Ollama dropping mid-run (crash, restart, evicted model, HTTP 5xx)
   no longer ends the task: `Agent._wait_for_ollama` waits up to `OLLAMA_WAIT_SECONDS` (180) with
   heartbeats, then redoes the same step (max 3 outages per run); Stop works while waiting; a rejected

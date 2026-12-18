@@ -87,6 +87,8 @@ class Bridge:
             self.cmd += ["--model", args.model]
         if getattr(args, "orchestrator", False):
             self.cmd += ["--orchestrator"]
+        if getattr(args, "worktrees", False):
+            self.cmd += ["--worktrees"]
         self.listeners: list[queue.Queue[str]] = []
         self.wlisteners: list[queue.Queue[str]] = []  # the worker transcript page (editor tab)
         self.worker_job: dict | None = None
@@ -142,6 +144,10 @@ class Bridge:
                 self.last_restored = line
             elif kind == "cleared":
                 self.last_restored = None
+            elif kind == "check_diagnostics":
+                # Like extension.js _replyDiagnostics, minus a language server: no errors (the agent waits 30 s).
+                self._to_agent({"type": "diagnostics", "id": json.loads(line).get("id"), "errors": []})
+                continue
             self.post(line)
 
     def post(self, line: str) -> None:
@@ -174,7 +180,7 @@ class Bridge:
     # downloads, menus) are dropped: they need VS Code.
     PASS = {"task", "answer", "set_plan", "set_mode", "undo", "clear", "compact", "rollback", "stats",
             "list_sessions", "load_session", "retry", "steer", "unsteer",
-            "set_incognito", "delete_sessions", "clear_history"}
+            "set_incognito", "delete_sessions", "clear_history", "restore_checkpoint"}
 
     def send(self, raw: str) -> None:
         msg = json.loads(raw)
@@ -329,6 +335,7 @@ def main() -> None:
     ap.add_argument("--model", default="")
     ap.add_argument("--ollama", default="")
     ap.add_argument("--orchestrator", action="store_true")
+    ap.add_argument("--worktrees", action="store_true")
     a = ap.parse_args()
     bridge = Bridge(a)
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(bridge))
