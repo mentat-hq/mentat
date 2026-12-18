@@ -161,3 +161,17 @@ def test_step_run_gets_one_review_of_the_whole_diff(tmp_path: Path, monkeypatch)
     assert orch.worker_runs == 4  # 3 steps + 1 repair worker
     assert "step 2 comment is wrong" in _StepWorker.briefs[-1]
     assert "(review fixes)" in out
+
+
+def test_commas_inside_a_step_do_not_split_it():
+    # Seen when mentat fixed #10: "remove docstrings, constants, comments, and functions" became 4 steps
+    raw = ("1. Modify src/mentat/vscode.py: remove Cline-related docstrings, constants, comments, and functions. "
+           "2. Modify src/mentat/cli.py: remove Cline logic from cmd_models, cmd_use, and setup_linux. "
+           "3. Modify src/mentat/ollama.py: remove the Cline mention.")
+    p = plan.parse("src/mentat/vscode.py, src/mentat/cli.py", "a, b", raw)
+    assert len(p.steps) == 3
+    assert p.steps[0].endswith("comments, and functions.")
+    assert p.files == ["src/mentat/vscode.py", "src/mentat/cli.py"] and p.symbols == ["a", "b"]
+    assert plan.parse("x", "", "1. a, b\n2. c").steps == ["a, b", "c"]
+    assert plan.parse("x", "", "do a, then b; then c").steps == ["do a, then b", "then c"]
+    assert plan.parse("x", "", ["a, b", "c"]).steps == ["a, b", "c"]
