@@ -299,6 +299,39 @@ class MentatViewProvider {
     qp.show();
   }
 
+  /** The Auto preset to send: a built-in name, or the person's own object from mentat.autoPresets. */
+  _autoPreset() {
+    const name = this._context.workspaceState.get("mentat.autoPreset", "default");
+    const own = (vscode.workspace.getConfiguration("mentat").get("autoPresets", []) || [])
+      .find((p) => p && typeof p === "object" && String(p.name || "") === name);
+    return own || (name === "aggressive" ? "aggressive" : "default");
+  }
+
+  async _pickAutoPreset() {
+    const cur = this._context.workspaceState.get("mentat.autoPreset", "default");
+    const own = (vscode.workspace.getConfiguration("mentat").get("autoPresets", []) || [])
+      .filter((p) => p && typeof p === "object" && String(p.name || "").trim());
+    const mark = (n) => (n === cur ? "$(check) " : "");
+    const items = [
+      { label: mark("default") + "Default", detail: "Applies edits in the project and runs the safe allowlist; asks before other commands.", id: "default" },
+      { label: mark("aggressive") + "$(flame) Aggressive", detail: "Also runs any command that stays inside the project. Still asks for rm -r/-f, force-push, history rewrites, discarding changes, sudo, secrets, paths outside the project, $VARS, cd, xargs, ssh and bash -c.", id: "aggressive" },
+      ...own.map((p) => ({ label: mark(String(p.name)) + "$(person) " + p.name,
+        detail: (p.about ? p.about + " · " : "") + `based on ${p.base === "aggressive" ? "Aggressive" : "Default"}` +
+          (p.allow && p.allow.length ? ` · also runs: ${p.allow.join(", ")}` : "") + (p.ask && p.ask.length ? ` · always asks: ${p.ask.join(", ")}` : ""),
+        id: String(p.name) })),
+      { label: "$(gear) Add or edit your own presets…", id: "__edit" },
+    ];
+    const pick = await vscode.window.showQuickPick(items, { title: "Auto preset", placeHolder: "How much may Auto run without asking?", matchOnDetail: true });
+    if (!pick) return;
+    if (pick.id === "__edit") {
+      vscode.commands.executeCommand("workbench.action.openSettingsJson", { revealSetting: { key: "mentat.autoPresets", edit: true } });
+      return;
+    }
+    await this._context.workspaceState.update("mentat.autoPreset", pick.id);
+    await this._context.workspaceState.update("mentat.mode", "auto");
+    this._send({ type: "set_mode", mode: "auto", preset: this._autoPreset() });
+  }
+
   /** Shai-Hulud only acts inside folders the person ticks here. Suggests the project (ticked when it is a git
    * repo, so changes can be undone), Downloads and temp folders; never the home folder or a folder holding it. */
   _pickWormFolders() {
@@ -933,7 +966,7 @@ class MentatViewProvider {
       this._model = ev.model;
       const savedMode = this._context.workspaceState.get("mentat.mode", "edit");
       if (savedMode && savedMode !== "edit") {
-        this._send({ type: "set_mode", mode: savedMode });
+        this._send(savedMode === "auto" ? { type: "set_mode", mode: savedMode, preset: this._autoPreset() } : { type: "set_mode", mode: savedMode });
         ev = { ...ev, mode: savedMode, plan: savedMode === "ask" };
       }
       this._lastReady = ev;
@@ -1177,7 +1210,9 @@ class MentatViewProvider {
         return;
       }
       this._context.workspaceState.update("mentat.mode", m);
-      this._send({ type: "set_mode", mode: m });
+      this._send(m === "auto" ? { type: "set_mode", mode: m, preset: this._autoPreset() } : { type: "set_mode", mode: m });
+    } else if (msg.type === "pick_auto_preset") {
+      this._pickAutoPreset();
     } else if (msg.type === "undo") {
       this._send({ type: "undo" });
     } else if (msg.type === "update") {
@@ -1481,6 +1516,9 @@ function activate(context) {
     vscode.workspace.onDidChangeConfiguration((e) => {
       // Settings the agent reads at startup: restart it before the next message (never mid-turn).
       if (AGENT_START_SETTINGS.some((k) => e.affectsConfiguration(`mentat.${k}`))) viewProvider._markRestart();
+      if (e.affectsConfiguration("mentat.autoPresets") && viewProvider._context.workspaceState.get("mentat.mode", "edit") === "auto") {
+        viewProvider._send({ type: "set_mode", mode: "auto", preset: viewProvider._autoPreset() });
+      }
       if (e.affectsConfiguration("mentat.allowCommands")) viewProvider._postAllowList();
       if (e.affectsConfiguration("mentat.historyKeep")) viewProvider._historyKeepChanged();
       if (e.affectsConfiguration("mentat.railStyle")) {

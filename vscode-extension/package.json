@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat",
   "description": "Private AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.213",
+  "version": "0.1.214",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
@@ -217,6 +217,45 @@
             "Minimal dots"
           ],
           "description": "Chat turn rail."
+        },
+        "mentat.autoPresets": {
+          "type": "array",
+          "default": [],
+          "markdownDescription": "Your own Auto presets, picked by clicking **Auto** again in the mentat panel. Each one: `name`, `base` (`default` or `aggressive`), `allow` (command prefixes Auto may also run, e.g. `\"npm install\"`), `ask` (prefixes that always ask), optional `about`.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "about": {
+                "type": "string"
+              },
+              "base": {
+                "type": "string",
+                "enum": [
+                  "default",
+                  "aggressive"
+                ],
+                "default": "default"
+              },
+              "allow": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "ask": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       }
     }

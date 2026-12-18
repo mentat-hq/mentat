@@ -65,6 +65,20 @@
   const autoModeBtn = document.getElementById("autoModeBtn");
   const wormModeBtn = document.getElementById("wormModeBtn");
   const WORM_TITLE = wormModeBtn.title;
+  const AUTO_TITLE = autoModeBtn.title;
+  let autoPreset = null;  // {name, label, about} from the agent's "mode" event
+  function renderAutoBtn() {
+    const own = autoPreset && autoPreset.name !== "default";
+    autoModeBtn.textContent = "Auto";
+    if (own) {
+      const tag = document.createElement("span");
+      tag.className = "preset" + (autoPreset.name === "aggressive" ? " hot" : "");
+      tag.textContent = autoPreset.label.length > 12 ? autoPreset.label.slice(0, 11) + "…" : autoPreset.label;
+      autoModeBtn.append(" ", tag);
+    }
+    autoModeBtn.title = (autoPreset ? "Auto · " + autoPreset.label + ": " + autoPreset.about : AUTO_TITLE) +
+      (curMode === "auto" ? "\nClick again to choose a preset." : "");
+  }
   let curMode = "edit";
   const queueBar = document.getElementById("queueBar");
   let queuedTasks = [];
@@ -1225,7 +1239,7 @@
   }
   askModeBtn.onclick = () => setMode("ask");
   editModeBtn.onclick = () => setMode("edit");
-  autoModeBtn.onclick = () => setMode("auto");
+  autoModeBtn.onclick = () => (curMode === "auto" ? vscode.postMessage({ type: "pick_auto_preset" }) : setMode("auto"));
   wormModeBtn.onclick = () => setMode("shai-hulud");
   stopBtn.onclick = () => {
     if (!busy) return;
@@ -1246,6 +1260,7 @@
     composerCard.classList.toggle("worm-mode", curMode === "shai-hulud");
     composerCard.classList.toggle("plan-mode", curMode === "ask");
     composerCard.classList.toggle("auto-mode", curMode === "auto");
+    renderAutoBtn();
   }
 
   // Test hook for scripts/uicheck: read-only panel state plus a few actions. Nothing calls it in normal use.
@@ -1460,6 +1475,7 @@
       scrollToLatestSoon();
     } else if (ev.type === "mode") {
       if (ev.mode) curMode = ev.mode;
+      if (ev.preset) autoPreset = ev.preset;
       isPlan = Boolean(ev.plan);
       wormModeBtn.title = curMode === "shai-hulud" && ev.folders
         ? "Shai-Hulud is loose in: " + ev.folders.join(", ") + ". Click Edit to calm it." : WORM_TITLE;

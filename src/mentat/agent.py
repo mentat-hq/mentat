@@ -931,10 +931,10 @@ _WORM_BLIND = {"cd", "pushd", "popd", "eval", "exec", "source", ".", "sudo", "su
                "chroot"}
 _WORM_INLINE = {"bash", "sh", "zsh", "dash", "fish", "ksh", "python", "python3", "node", "perl", "ruby", "php",
                 "deno", "bun", "pwsh", "powershell"}
-def in_worm(ui, path: str | Path) -> bool:
+def in_worm(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
     """True when Shai-Hulud mode is on and the path (relative paths from the project) is inside one of
-    the folders the person picked for it."""
-    zones = getattr(ui, "worm", None) or []
+    the folders the person picked for it (or inside `zones` when given)."""
+    zones = (getattr(ui, "worm", None) or []) if zones is None else zones
     if not zones:
         return False
     acc = getattr(ui, "access", None)
@@ -946,10 +946,12 @@ def in_worm(ui, path: str | Path) -> bool:
     return any(p == z or z in p.parents for z in zones)
 
 
-def worm_command_ok(ui, command: str) -> bool:
+def worm_command_ok(ui, command: str, zones: list[Path] | None = None) -> bool:
     """Shai-Hulud runs a command without asking only when every argument that could be a path stays in the
-    picked folders. Anything it can't see through ($VARS, `...`, cd, heredocs) goes back to the normal card."""
-    if not getattr(ui, "worm", None) or "\n" in command or "$" in command or "`" in command:
+    picked folders (or `zones`). Anything it can't see through ($VARS, `...`, cd, heredocs) goes back to the
+    normal card."""
+    zones = (getattr(ui, "worm", None) or []) if zones is None else zones
+    if not zones or "\n" in command or "$" in command or "`" in command:
         return False
     try:
         lex = shlex.shlex(command, posix=True, punctuation_chars=True)
@@ -978,9 +980,57 @@ def worm_command_ok(ui, command: str) -> bool:
         if val.startswith("-") or not val:
             continue
         base = re.split(r"[*?\[]", val, maxsplit=1)[0] or "."
-        if not in_worm(ui, base):
+        if not in_worm(ui, base, zones):
             return False
     return True
+
+
+AUTO_PRESETS = {
+    "default": {"name": "default", "label": "Default",
+                "about": "Applies edits in the project and runs the safe allowlist; asks before other commands."},
+    "aggressive": {"name": "aggressive", "label": "Aggressive", "aggressive": True,
+                   "about": "Also runs any command that stays inside the project, without asking. Still asks for: "
+                            "deleting files (rm -r/-f), force-push, history rewrites, discarding changes, sudo, "
+                            "secrets, paths outside the project, $VARS, cd, xargs, ssh, and inline code (bash -c)."},
+}
+
+
+def auto_preset(spec) -> dict:
+    """A preset from the panel: a built-in name, or a person's own {name, base, allow, ask}."""
+    if isinstance(spec, str):
+        return dict(AUTO_PRESETS.get(spec.strip().lower(), AUTO_PRESETS["default"]))
+    if not isinstance(spec, dict):
+        return dict(AUTO_PRESETS["default"])
+    base = auto_preset(str(spec.get("base") or "default")) if str(spec.get("name", "")).lower() not in AUTO_PRESETS \
+        else dict(AUTO_PRESETS[str(spec["name"]).lower()])
+    clean = lambda xs: [" ".join(str(x).split()) for x in (xs or []) if str(x).strip()]  # noqa: E731
+    out = dict(base)
+    if str(spec.get("name", "")).lower() not in AUTO_PRESETS:
+        out.update({"name": str(spec.get("name") or "custom")[:40], "label": str(spec.get("name") or "custom")[:40],
+                    "about": str(spec.get("about") or f"Your preset, based on {base['label']}.")})
+    out["allow"] = clean(spec.get("allow"))
+    out["ask"] = clean(spec.get("ask"))
+    return out
+
+
+def preset_runs(ui, command: str) -> bool:
+    """Auto mode's preset lets this command run without a card."""
+    p = getattr(ui, "auto_preset", None)
+    if not p or not getattr(ui, "auto_edit", False):
+        return False
+    cmd = command.strip()
+    starts = lambda pre: cmd == pre or cmd.startswith(pre + " ")  # noqa: E731
+    parts = split_chain(cmd) or [cmd]
+    if any(starts(a) or any(x.strip() == a or x.strip().startswith(a + " ") for x in parts) for a in p.get("ask") or []):
+        return False
+    acc = getattr(ui, "access", None)
+    if always_ask_reason(cmd, acc):
+        return False
+    if p.get("allow") and all(_auto_allowed(ui, x) or _auto_allowed(ui, x, p["allow"]) for x in parts):
+        return True
+    if p.get("aggressive") and acc is not None:
+        return worm_command_ok(ui, cmd, [acc.root])
+    return False
 
 
 def remembered(ui, command: str) -> bool:
@@ -1035,6 +1085,7 @@ class TerminalUI:
         self.allow = allow or []
         self.auto_edit = auto_edit
         self.worm: list[Path] = []  # Shai-Hulud mode: folders where nothing asks (empty = mode off)
+        self.auto_preset: dict | None = None  # Auto mode's preset (AUTO_PRESETS or the person's own)
         self.color = sys.stdout.isatty() if color is None else color
 
     def _c(self, code: str, text: str) -> str:
@@ -1070,7 +1121,8 @@ class TerminalUI:
 
     def approve_command(self, command: str) -> bool:
         print(self._c("33", f"$ {command}"))
-        if _auto_allowed(self, command) or remembered(self, command) or worm_command_ok(self, command):
+        if _auto_allowed(self, command) or remembered(self, command) or worm_command_ok(self, command) \
+                or preset_runs(self, command):
             return True
         if not self._yes("Allow this command?"):
             return False
@@ -3216,6 +3268,9 @@ class JsonUI(TerminalUI):
         if worm_command_ok(self, command):
             self.emit({"type": "info", "text": f"Shai-Hulud: $ {command}"})
             return True
+        if preset_runs(self, command):
+            self.emit({"type": "info", "text": f"Auto ({self.auto_preset.get('label')}): $ {command}"})
+            return True
         req_id = self._next_id()
         opts = remember_options(self, command)
         self.emit({"type": "approve_command", "id": req_id, "command": command, "remember": opts})
@@ -3288,7 +3343,10 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             agent.set_plan(m == "ask")
             agent.ws.ui.auto_edit = m in ("auto", "shai-hulud")
             agent.ws.ui.worm = zones
-            ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": [str(z) for z in zones]})
+            preset = auto_preset(msg.get("preset") or "default") if m == "auto" else None
+            agent.ws.ui.auto_preset = preset
+            ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": [str(z) for z in zones],
+                     "preset": {k: preset[k] for k in ("name", "label", "about")} if preset else None})
             if refused:
                 ui.emit({"type": "error", "text": "Shai-Hulud won't take: " + "; ".join(refused)})
             if zones:
