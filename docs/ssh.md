@@ -74,3 +74,8 @@ The live tests cover ControlMaster reuse, read-only refusals, the host-key / pas
 (right and wrong passwords, a changed key), and a tmux job that finishes after every connection to the
 host was cut. CI job `ssh-hosts` runs the same. Unit tests (`tests/test_ssh_rules.py`,
 `tests/test_ssh_prompts.py`) use a fake ssh.
+
+`MENTAT_SSH_DIR=/tmp/mentat-ssh-hosts` makes mentat use that folder's `ssh_config`, `hosts.json` and
+`mentat_known_hosts` instead of `~/.ssh/config` and `~/.config/mentat`, so a run with a real model only sees
+the test hosts. In the real VS Code check, a recipe with `"real": true, "sshHosts": "/tmp/mentat-ssh-hosts"`
+does this (see `scripts/uicheck/real/gemma-ssh-*.json`).

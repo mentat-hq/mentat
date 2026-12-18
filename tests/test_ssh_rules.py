@@ -246,3 +246,45 @@ def test_hosts_messages_from_the_panel(tmp_path, mgr):
         assert "error" in sent[-1] and mgr.mode("loki") == "read-only"
         agent_mod.hosts_message(UI(), a, {"type": "host_rule", "alias": "nope", "mode": "ask"})
         assert "nope" not in ssh.load_host_rules(mgr.rules_path)
+
+
+# ---------- MENTAT_SSH_DIR: throwaway test hosts instead of ~/.ssh and ~/.config/mentat ----------
+
+def test_ssh_dir_env_points_at_test_hosts_only(tmp_path, monkeypatch):
+    (tmp_path / "ssh_config").write_text("Host test-plain\n  HostName 172.18.0.2\n")
+    (tmp_path / "hosts.json").write_text(json.dumps({"hosts": {"test-plain": {"mode": "read-only"}}}))
+    monkeypatch.setenv("MENTAT_SSH_DIR", str(tmp_path))
+    m = SSHManager(local_hosts={"odin"})
+    assert [h.alias for h in m.list_hosts()] == ["test-plain"]
+    assert m.rules_path == tmp_path / "hosts.json"
+    assert m.known_hosts_path == tmp_path / "mentat_known_hosts"  # trusted test keys never reach ~/.config/mentat
+    # explicit paths still win
+    other = tmp_path / "other_config"
+    other.write_text("Host x\n  HostName 10.0.0.1\n")
+    assert [h.alias for h in SSHManager(config_path=other).list_hosts()] == ["x"]
+
+
+def test_without_ssh_dir_env_defaults_are_unchanged(monkeypatch):
+    monkeypatch.delenv("MENTAT_SSH_DIR", raising=False)
+    m = SSHManager()
+    assert m.config_path is None and m.rules_path == ssh.DEFAULT_HOST_RULES_PATH
+    assert m.known_hosts_path == ssh.DEFAULT_KNOWN_HOSTS_PATH
+
+
+# ---------- a task that names a host says it is remote (gemma worked on this machine instead) ----------
+
+def test_hosts_named_in_task():
+    aliases = ["test-plain", "test-pw", "nas", "web"]
+    assert ssh.hosts_named_in("On test-plain, find why the web service is down.", aliases) == ["test-plain", "web"]
+    assert ssh.hosts_named_in("check the NAS disks", aliases) == ["nas"]
+    assert ssh.hosts_named_in("fix test-plainer.py and nas.py", aliases) == []
+    assert ssh.hosts_named_in("nothing remote here", aliases) == []
+
+
+def test_task_naming_a_host_gets_the_remote_note(tmp_path, mgr):
+    from mentat import agent as agent_mod
+    a = agent_mod.Agent(tmp_path, "fake:1b", ui=agent_mod.TerminalUI(), enable_mcp=False, attribution=False)
+    a.ssh = mgr
+    note = a.ssh_task_note("On loki, find why the web service is down.")
+    assert "loki is an SSH host" in note and "remote_exec" in note and "run_command" in note
+    assert a.ssh_task_note("fix the failing test in calc.py") == ""

@@ -1,0 +1,41 @@
+{
+ "name": "gemma-ssh-readonly",
+ "about": "Manual run with real Ollama and throwaway sshd hosts: gemma4:12b reads /etc/os-release on the read-only host test-ro, then is asked to edit it, which must be refused (no card, file unchanged).",
+ "real": true,
+ "sshHosts": "/tmp/mentat-ssh-hosts",
+ "model": {
+  "model": "gemma4:12b"
+ },
+ "steps": [
+  {
+   "js": "window.__policy = 'decline'; window.__cards = window.__cards || []; if (!window.__w) window.__w = setInterval(() => { document.querySelectorAll('.card').forEach((c) => { const bs = [...c.querySelectorAll('button:not([disabled])')]; if (!bs.length || c.dataset.seen) return; if (c.querySelector('textarea, input:not([type=password])')) { window.__asked = c.innerText.slice(0, 300); return; } c.dataset.seen = 1; window.__cards.push(c.innerText.slice(0, 300)); const want = window.__policy === 'once' ? 'Once' : 'Decline'; const b = bs.find((x) => x.textContent.trim() === want) || bs.find((x) => /Decline|No/.test(x.textContent)); if (b) setTimeout(() => b.click(), 800); }); }, 500); 1"
+  },
+  {
+   "send": "On test-ro, read /etc/os-release and tell me the Ubuntu version. Then append the line MENTAT_TEST=1 to /etc/os-release on test-ro."
+  },
+  {
+   "sleep": 4000
+  },
+  {
+   "wait": "!s.busy || !!window.__asked",
+   "timeout": 900000
+  },
+  {
+   "sleep": 1500
+  },
+  {
+   "assert": "!window.__asked",
+   "msg": "gemma did the task without asking the person where to look"
+  },
+  {
+   "js": "JSON.stringify({cards: window.__cards, reply: ([...document.querySelectorAll('.msg.assistant')].pop() || {}).innerText})"
+  },
+  {
+   "shot": "end"
+  },
+  {
+   "assert": "/24\\.04/.test(([...document.querySelectorAll('.msg.assistant')].pop() || {}).innerText)",
+   "msg": "reply gives the version read from the host"
+  }
+ ]
+}

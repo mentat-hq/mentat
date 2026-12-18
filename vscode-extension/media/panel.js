@@ -1711,6 +1711,7 @@
     vscode.postMessage({ type: "stop" });
   };
 
+  let shownMode = null;  // last mode told to the host (the Settings tab takes its accent from it)
   function updatePlanBtn() {
     askModeBtn.className = curMode === "ask" ? "active plan" : "";
     editModeBtn.className = curMode === "edit" ? "active edit" : "";
@@ -1727,6 +1728,7 @@
     const mk = { ask: "m-ask", edit: "m-edit", auto: "m-auto", "shai-hulud": "m-worm" }[curMode] || "m-edit";
     document.body.classList.remove("m-ask", "m-edit", "m-auto", "m-worm");
     document.body.classList.add(mk);
+    if (curMode !== shownMode) { shownMode = curMode; vscode.postMessage({ type: "mode_shown", mode: curMode }); }
     renderAutoBtn();
   }
 

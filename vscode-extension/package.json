@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat",
   "description": "Private AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.240",
+  "version": "0.1.241",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
@@ -129,7 +129,7 @@
         {
           "command": "mentat.openSettings",
           "when": "view == mentat.chatView",
-          "group": "settings@1"
+          "group": "navigation@6"
         }
       ],
       "editor/context": [
