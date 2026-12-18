@@ -1,32 +1,60 @@
 """The terminal chat's start: a small banner with the mentat sigil, and a spinner while it gets ready.
 
-On a terminal the banner is drawn in mentat's spice and sand colours (256-colour codes that read on dark and
-light backgrounds). Off a terminal, or with NO_COLOR set, it is plain text with no escape codes, and the
-spinner prints nothing.
+On a colour terminal the sigil is animated while mentat starts: the icon's two hooks are two sandworms that
+crawl in and draw it, then it holds still. It is drawn in mentat's spice and sand colours (truecolor, or the
+nearest of 256, which read on dark and light backgrounds). Off a terminal, or with NO_COLOR set, the banner
+is plain text with no escape codes, and the spinner prints nothing.
 """
 
 from __future__ import annotations
 
+import atexit
 import itertools
 import os
+import shutil
 import sys
 import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
-# The extension icon (media/icon.svg) converted with chafa (quadrant blocks, 8 rows).
+# The extension icon (media/icon.svg) drawn in quadrant blocks, 6 rows: its two hooks are two sandworms.
 SIGIL = (
-    "        ▃▅▖   ",
-    "     ▂▅█▛▔    ",
-    "  ▁▄▇▀▘▝▀▇▄▁  ",
-    "▗▟▛▘      ▝▜▙▖",
-    "▝▜▙▃      ▃▟▛▘",
-    "  ▔▀▜▅▂▂▅█▀▔  ",
-    "    ▂▟█▀▘     ",
-    "   ▝▀▘        ",
+    "    ▄█   ",
+    "  ▄█▀█▄  ",
+    "▗█▀   ▀█▖",
+    "▝█▄   ▄█▘",
+    "  ▀█▄█▀  ",
+    "   █▀    ",
 )
+# How far along its worm each cell sits (a = tail tip ... z = head), for the pulse that runs along them.
+ORDER = (
+    "    dc   ",
+    "  jhfwu  ",
+    "onl   trq",
+    "qrt   lno",
+    "  uwfhj  ",
+    "   cd    ",
+)
+# The worms crawling in from the tail tips until they close the diamond.
+GROW = (
+    ("     █   ", "         ", "         ", "         ", "         ", "   █     "),
+    ("    ▄█   ", "    ▀    ", "         ", "         ", "    ▄    ", "   █▀    "),
+    ("    ▄█   ", "   █▀    ", "         ", "         ", "    ▄█   ", "   █▀    "),
+    ("    ▄█   ", "  ▄█▀    ", "  ▀      ", "      ▄  ", "    ▄█▀  ", "   █▀    "),
+    ("    ▄█   ", "  ▄█▀    ", " █▀      ", "      ▄█ ", "    ▄█▀  ", "   █▀    "),
+    ("    ▄█   ", "  ▄█▀    ", "▗█▀    ▄▖", "▝▀    ▄█▘", "    ▄█▀  ", "   █▀    "),
+    ("    ▄█   ", "  ▄█▀    ", "▗█▀   ▀█▖", "▝█▄   ▄█▘", "    ▄█▀  ", "   █▀    "),
+    ("    ▄█   ", "  ▄█▀▄▄  ", "▗█▀   ▀█▖", "▝█▄   ▄█▘", "  ▀▀▄█▀  ", "   █▀    "),
+    SIGIL,
+)
+# Amber at the top to spice at the bottom, one colour a row; and the pulse (head, trail).
+ROWS_TRUE = ("244;170;52", "240;150;40", "234;130;30", "228;112;22", "222;96;16", "214;82;10")
+ROWS_256 = (214, 214, 208, 208, 166, 166)
+PULSE_TRUE, PULSE_256 = ("255;228;92", "255;196;48"), (227, 220)
 SPICE, SAND, DIM = "38;5;166", "38;5;136", "2"
 FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+HINT = "/help · Ctrl-C stops a run · /quit"
 
 
 def is_tty(stream=None) -> bool:
@@ -48,29 +76,56 @@ def _short(path: Path) -> str:
     return "~" + s[len(home):] if s == home or s.startswith(home + os.sep) else s
 
 
+def _truecolor() -> bool:
+    return os.environ.get("COLORTERM", "").lower() in ("truecolor", "24bit")
+
+
+def sigil(rows=SIGIL, pulse: float | None = None, color: bool = True) -> list[str]:
+    """The icon's rows, coloured (truecolor where the terminal says it has it, else the nearest of 256).
+
+    `pulse` (0 = tail tips, 1 = heads) lights the cells just behind that point on both worms.
+    """
+    if not color:
+        return list(rows)
+    true, out = _truecolor(), []
+    for r, row in enumerate(rows):
+        line, last = "", None
+        for c, ch in enumerate(row):
+            if ch == " ":
+                line += ch
+                continue
+            behind = -1.0 if pulse is None or ORDER[r][c] == " " else pulse - (ord(ORDER[r][c]) - 97) / 25
+            level = 0 if 0 <= behind < 0.14 else 1 if 0.14 <= behind < 0.30 else None
+            if true:
+                code = "38;2;" + (ROWS_TRUE[r] if level is None else PULSE_TRUE[level])
+            else:
+                code = f"38;5;{ROWS_256[r] if level is None else PULSE_256[level]}"
+            if code != last:
+                line, last = line + f"\033[{code}m", code
+            line += ch
+        out.append(line + "\033[0m")
+    return out
+
+
+def _lines(version: str, model: str, api: str, folder: Path, plan: bool, reviewer: str | None, color: bool) -> list[str]:
+    host = api.split("://", 1)[-1].rstrip("/")
+    return [
+        _c(SAND, "mentat", color) + " " + _c(DIM, version, color),
+        f"{model} · review {reviewer or 'off'}",   # the mode is on the input box's status line
+        f"{_short(folder)} · ollama {host}",
+        _c(DIM, HINT, color),
+    ]
+
+
+def _join(art: list[str], lines: list[str]) -> list[str]:
+    top = (len(art) - len(lines)) // 2
+    return [(a + "  " + (lines[i - top] if 0 <= i - top < len(lines) else "")).rstrip() for i, a in enumerate(art)]
+
+
 def banner(version: str, model: str, api: str, folder: Path, plan: bool = False, reviewer: str | None = None,
            color: bool | None = None, auto: bool = False) -> str:
     color = use_color() if color is None else color
-    host = api.split("://", 1)[-1].rstrip("/")
-    lines = [
-        _c(SAND, "mentat", color) + " " + _c(DIM, version, color),
-        f"{model} · review {reviewer or 'off'}",
-        f"{_short(folder)} · ollama {host}",
-    ]
-    lines.append(_c(DIM, "/help · Ctrl-C stops a run · /quit", color))
-    top = (len(SIGIL) - len(lines)) // 2
-    rows = []
-    for i, art in enumerate(SIGIL):
-        text = lines[i - top] if 0 <= i - top < len(lines) else ""
-        rows.append((_c(_icon_color(), art, color) + "  " + text).rstrip())
-    return "\n".join(rows)
-
-
-def _icon_color() -> str:
-    """The icon's spice: truecolor where the terminal says it has it, else the nearest of 256."""
-    if os.environ.get("COLORTERM", "").lower() in ("truecolor", "24bit"):
-        return "38;2;215;110;40"
-    return SPICE
+    return "\n".join(_join(sigil(color=color), _lines(version, model, api, folder, plan, reviewer, color)))
 
 
 class Spinner:
@@ -113,3 +168,95 @@ def spinner(stream=None):
         yield s
     finally:
         s.stop()
+
+
+class Intro:
+    """The chat's start. On a colour terminal the two sandworms crawl in and draw the icon, a pulse runs along
+    them while mentat gets ready (`step`), and `done` leaves the still banner. Anywhere else it is the plain
+    spinner followed by the printed banner."""
+
+    GROW_S, PULSE_S, PULSE_STEPS = 0.06, 0.1, 13
+
+    def __init__(self, version: str, stream=None):
+        self.stream = stream or sys.stdout
+        self.version = version
+        self.color = use_color(self.stream)
+        size = shutil.get_terminal_size((0, 0))
+        self.live = self.color and size.columns >= 48 and size.lines >= len(SIGIL) + 4
+        self.lines: list[str] | None = None   # the banner's text, once the model and reviewer are known
+        self.status = ""
+        self._spin = None if self.live else Spinner(self.stream)
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+        self._drawn = False
+        self._grown = False
+        atexit.register(self.done)   # never leave the cursor hidden
+
+    def _frame(self, art: list[str], final: bool = False) -> None:
+        if self.lines:
+            text = list(self.lines)
+        else:
+            text = [_c(SAND, "mentat", True) + " " + _c(DIM, self.version, True), "", "", ""]
+        if not final and self.status:
+            text[3] = _c(DIM, self.status + "...", True)
+        # no cursor and no line wrap: a line too long for the window is clipped, so the art stays in one piece
+        up = f"\033[{len(art)}A" if self._drawn else "\033[?25l\033[?7l"
+        self.stream.write(up + "".join(f"\r{row}\033[K\n" for row in _join(art, text)))
+        self.stream.flush()
+        self._drawn = True
+
+    def _run(self) -> None:
+        for i, rows in enumerate(GROW):
+            with self._lock:
+                self._frame(sigil(rows, pulse=(i + 1) / len(GROW) + 0.02))
+            self._stop.wait(self.GROW_S)   # the worms always finish their crawl, about half a second
+        self._grown = True
+        for i in itertools.cycle(range(self.PULSE_STEPS)):
+            if self._stop.is_set():
+                break
+            with self._lock:
+                self._frame(sigil(pulse=i / 10))
+            self._stop.wait(self.PULSE_S)
+
+    def step(self, text: str) -> None:
+        self.status = text
+        if not self.live:
+            self._spin.step(text)
+        elif self._thread is None:
+            self._thread = threading.Thread(target=self._run, daemon=True)
+            self._thread.start()
+
+    def show(self, model: str, api: str, folder: Path, plan: bool = False, reviewer: str | None = None) -> None:
+        """The banner's text is known: print the banner (plain mode) or put the text beside the worms."""
+        lines = _lines(self.version, model, api, folder, plan, reviewer, self.color)
+        if self.live:
+            with self._lock:
+                self.lines = lines
+        else:
+            self._spin.stop()
+            self._spin = Spinner(self.stream)   # a stopped spinner does not start again
+            print("\n".join(_join(sigil(color=self.color), lines)), file=self.stream, flush=True)
+
+    def _halt(self) -> None:
+        if self._thread:
+            while not self._grown and self._thread.is_alive():
+                time.sleep(0.01)
+            self._stop.set()
+            self._thread.join()
+            self._thread = None
+
+    def done(self) -> None:
+        """Settle on the still banner (or stop the spinner). Safe to call twice."""
+        if not self.live:
+            self._spin.stop()
+            return
+        self._halt()
+        if self._drawn:
+            if self.lines:
+                self._frame(sigil(), final=True)
+            else:   # nothing to show after all (Ollama is down): take the worms away
+                self.stream.write(f"\033[{len(SIGIL)}A\r\033[J")
+            self.stream.write("\033[?7h\033[?25h")
+            self.stream.flush()
+            self._drawn = False

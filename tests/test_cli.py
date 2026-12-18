@@ -266,6 +266,31 @@ def test_banner_in_a_terminal_has_the_sigil_in_colour(fake, proj, term):
     assert t.close() == 0
 
 
+def test_banner_animates_on_a_roomy_colour_terminal_and_settles(fake, proj, term):
+    env = {**_xterm(fake({})), "COLUMNS": "100", "LINES": "30"}
+    _trust(env, proj)
+    t = term(AGENT, env, proj)
+    t.wait("shift+tab to cycle")
+    assert "\033[6A" in t.text, "the worms are redrawn in place"
+    assert t.text.split("\033[6A")[0].count("\033[?25l\033[?7l") == 1, "cursor hidden and line wrap off first"
+    last = t.text.rsplit("\033[6A", 1)[1]
+    assert "\033[?7h\033[?25h" in last, "line wrap and cursor come back after the still banner"
+    still = last.split("\033[?7h\033[?25h")[0]
+    assert "/help" in still and "fake:1b" in still and "..." not in still and "38;5;227" not in still, "still frame last"
+    t.type("/quit")
+    assert t.close() == 0
+
+
+def test_banner_does_not_animate_on_a_narrow_terminal(fake, proj, term):
+    env = {**_xterm(fake({})), "COLUMNS": "30", "LINES": "30"}
+    _trust(env, proj)
+    t = term(AGENT, env, proj)
+    t.wait("shift+tab")
+    assert "\033[6A" not in t.text and "▀" in t.text
+    t.type("/quit")
+    assert t.close() == 0
+
+
 def test_no_color_terminal_has_no_colour(fake, proj, term):
     env = {**fake({}), "TERM": "xterm-256color"}  # NO_COLOR=1 from the fixture
     _trust(env, proj)
