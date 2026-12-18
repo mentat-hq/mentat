@@ -56,6 +56,7 @@
       "recipes": [
         "model-menu",
         "usage-popover",
+        "overview",
         "gpu-queue",
         "themed-tips"
       ]
@@ -95,7 +96,6 @@
     "cards-and-errors/error": "Error line",
     "model-menu/menu": "Model picker",
     "usage-popover/popover": "Usage popover",
-    "gpu-queue/popover": "GPU queue popover",
     "shai-hulud/popover": "Shai-Hulud folder popover",
     "shai-hulud/welcome-worm": "Shai-Hulud on, new chat",
     "shai-hulud/on": "Shai-Hulud on, composer",
@@ -112,6 +112,10 @@
     "settings-mode-accent/settings-auto": "Settings in Auto mode (spice)",
     "settings-mode-accent/settings-ask": "Settings in Ask mode (bene)",
     "settings-mode-accent/settings-shai-hulud": "Settings in Shai-Hulud mode (ibad)",
-    "settings-mode-accent/window": "Settings beside the chat"
+    "settings-mode-accent/window": "Settings beside the chat",
+    "gpu-queue/overview": "GPU queue in the Overview",
+    "overview/empty": "Overview, nothing running",
+    "overview/badge": "Inbox icon: 1 waiting on you",
+    "overview/open": "Overview: waiting, working, queued, done, GPU"
   }
 }

@@ -246,6 +246,7 @@
   ctxUsage.onclick = (e) => {
     e.stopPropagation();
     if (usagePop.classList.contains("open")) { usagePop.classList.remove("open"); return; }
+    closeStatusPops();
     wantUsagePop = true;
     vscode.postMessage({ type: "stats" });
   };
@@ -253,62 +254,24 @@
     if (usagePop.classList.contains("open") && !usagePop.contains(e.target)) usagePop.classList.remove("open");
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") usagePop.classList.remove("open"); });
-  // ---- GPU queue (odin): chip icon with the waiting count; click lists the running and waiting jobs ----
-  const gpuQ = document.getElementById("gpuQ");
-  const gpuQn = document.getElementById("gpuQn");
-  const gpuPop = document.getElementById("gpuPop");
-  let gpuSnap = null, gpuTimer = null;
+  // One status popover at a time (usage, SSH hosts); its icon shows pressed while open.
+  const closeStatusPops = (keep) => { for (const id of ["usagePop", "hostsPop"]) { const p = document.getElementById(id); if (p && p !== keep) p.classList.remove("open"); } };
+  for (const [pop, btn] of [["usagePop", "ctxUsage"], ["hostsPop", "hostsQ"]]) {
+    const p = document.getElementById(pop), q = document.getElementById(btn);
+    if (p && q) new MutationObserver(() => q.classList.toggle("open", p.classList.contains("open"))).observe(p, { attributes: true, attributeFilter: ["class"] });
+  }
+  // ---- GPU queue (odin): who holds the GPU lock and who waits. Shown as the GPU section of the Overview page. ----
+  let gpuSnap = null, gpuOn = false, gpuTimer = null;
   const gpuDur = (s) => { s = Math.max(0, Math.floor(s)); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s % 3600 / 60)).padStart(2, "0"); };
   const GPU_ICON = { run: '<circle cx="8" cy="8" r="3.6" fill="currentColor" stroke="none"/>', idle: '<circle cx="8" cy="8" r="3.3"/>',
     lock: '<circle cx="8" cy="8" r="3.3"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/>',
     ram: '<rect x="2.5" y="5" width="11" height="5.5" rx="1"/><path d="M5.5 10.5v2M8 10.5v2M10.5 10.5v2"/>' };
-  const gpuSvg = (k) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + GPU_ICON[k] + "</svg>";
-  function renderGpuPop() {
-    const s = gpuSnap; if (!s) return;
-    const g = s.gpu, models = (s.ollama && s.ollama.models) || [];
-    const mod = models.reduce((a, m) => a + (m.vram_mb || 0), 0);
-    let html = '<div class="gq-top" data-tip="VRAM used">' + (g ? escHtml((g.used_mb / 1024).toFixed(1) + "/" + Math.round(g.total_mb / 1024) + " GB")
-      + '<span class="gq-bar"><i class="m" style="width:' + Math.min(100, mod / g.total_mb * 100) + '%"></i><i class="o" style="width:'
-      + Math.max(0, (g.used_mb - mod) / g.total_mb * 100) + '%"></i></span>' + escHtml(g.util + "%") : "")
-      + "<span>" + escHtml(models.map((m) => m.name).join(", ") || "no model") + "</span></div><ul>";
-    const max = Math.max(1, ...s.waiting.map((j) => j.seconds));
-    const row = (j, run) => {
-      const tip = "pid " + j.pid + (run ? ", holds the GPU" : j.on === "lock" ? ", waits for lock" : j.on === "ram" ? ", waits for free RAM" : j.on === "gate" ? ", Ollama call, waits its turn" : ", waits for idle GPU");
-      return '<li class="' + (run ? "run" : "") + '" data-tip="' + escHtml(tip) + '">'
-        + (run ? "" : '<span class="f" style="width:' + Math.min(100, j.seconds / max * 100) + '%"></span>')
-        + gpuSvg(run ? "run" : j.on === "lock" ? "lock" : j.on === "ram" ? "ram" : "idle") + '<span class="n">' + escHtml(j.name) + '</span><span class="w">'
-        + escHtml(j.where) + '</span><span class="t">' + gpuDur(j.seconds) + "</span></li>";
-    };
-    const rows = s.running.map((j) => row(j, true)).concat(s.waiting.map((j) => row(j, false)));
-    gpuPop.innerHTML = html + (rows.length ? rows.join("") : '<li class="none">GPU free, nobody waiting</li>') + "</ul>";
-  }
   function onGpuQueue(ev) {
-    if (!ev.available) { gpuQ.classList.remove("on"); gpuPop.classList.remove("open"); return; }
+    gpuOn = !!ev.available;
+    if (!gpuOn) return;
     gpuSnap = ev.snap || gpuSnap;
-    gpuQ.classList.add("on");
-    if (gpuSnap) {
-      const n = gpuSnap.waiting.length, run = gpuSnap.running[0];
-      gpuQ.classList.toggle("busy", !!run);
-      gpuQn.textContent = n ? String(n) : "";
-      gpuQ.dataset.tip = run ? "GPU: " + run.name + (n ? ", " + n + " waiting" : "") : "GPU free";
-      if (gpuPop.classList.contains("open")) renderGpuPop();
-    }
     if (!gpuTimer) gpuTimer = setInterval(() => { if (!document.hidden) vscode.postMessage({ type: "gpu_queue" }); }, 20000);
   }
-  const toggleGpuPop = (e) => {
-    e.stopPropagation();
-    if (gpuPop.classList.contains("open")) { gpuPop.classList.remove("open"); return; }
-    usagePop.classList.remove("open");
-    renderGpuPop();
-    gpuPop.classList.add("open");
-    vscode.postMessage({ type: "gpu_queue" });
-  };
-  gpuQ.onclick = toggleGpuPop;
-  gpuQ.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleGpuPop(e); } };
-  document.addEventListener("click", (e) => {
-    if (gpuPop.classList.contains("open") && !gpuPop.contains(e.target)) gpuPop.classList.remove("open");
-  });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") gpuPop.classList.remove("open"); });
   vscode.postMessage({ type: "gpu_queue" });
   // ---- SSH hosts (~/.ssh/config): live connections and each host's rule (looks run / read-only / asks) ----
   const hostsQ = document.getElementById("hostsQ");
@@ -324,7 +287,7 @@
   function renderHostsPop() {
     const rows = hostsList.map((h) => '<li class="' + (h.connected ? "live" : "") + '" data-alias="' + escHtml(h.alias) + '">'
       + '<span class="hd" data-tip="' + (h.connected ? "Connected" : "Not connected") + '"></span>'
-      + '<span class="n">' + escHtml(h.alias) + '</span><span class="w">' + escHtml((h.user ? h.user + "@" : "") + h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + "</span>"
+      + '<span class="n">' + escHtml(h.alias) + '</span><span class="w" data-tip="' + escHtml((h.user ? h.user + "@" : "") + h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + '">' + escHtml(h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + "</span>"
       + '<span class="hm" role="radiogroup" aria-label="Rule for ' + escHtml(h.alias) + '">'
       + HOST_MODES.map(([m, tip, path]) => '<button role="radio" aria-checked="' + (h.mode === m) + '" class="' + (h.mode === m ? "on " : "") + (m === "ask" ? "ask" : "")
         + '" data-mode="' + m + '" data-tip="' + tip + '" aria-label="' + tip + '">' + HOST_SVG(path) + "</button>").join("")
@@ -356,7 +319,7 @@
   const toggleHostsPop = (e) => {
     e.stopPropagation();
     if (hostsPop.classList.contains("open")) { hostsPop.classList.remove("open"); return; }
-    usagePop.classList.remove("open"); gpuPop.classList.remove("open");
+    closeStatusPops(hostsPop);
     renderHostsPop();
     hostsPop.classList.add("open");
     vscode.postMessage({ type: "hosts" });
@@ -506,6 +469,7 @@
       }
     }
     usagePop.innerHTML = html;
+    closeStatusPops(usagePop);
     usagePop.classList.add("open");
     const cb = document.getElementById("upCompact");
     if (cb) cb.onclick = (e) => { e.stopPropagation(); usagePop.classList.remove("open"); vscode.postMessage({ type: "compact" }); };
@@ -1725,6 +1689,100 @@
     renderAutoBtn();
   }
 
+  // ---- Overview (inbox icon in the mode strip): this chat's work grouped like Claude's Overview — Waiting on you
+  // (open cards), Working, Queued, Done — and the GPU queue (odin). A page over the panel, so opening it moves nothing.
+  const ovBtn = document.getElementById("ovBtn"), ovBtnN = document.getElementById("ovBtnN");
+  const ovEl = document.getElementById("overview"), ovBody = document.getElementById("ovBody");
+  const OV_SVG = (d, w) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="' + (w || 1.5) + '" stroke-linecap="round" stroke-linejoin="round">' + d + "</svg>";
+  const OV_ICON = {
+    chev: '<path d="m4 6 4 4 4-4"/>',
+    wait: '<circle cx="8" cy="8" r="5.6"/><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor"/>',
+    work: '<path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6"/>',
+    queue: '<circle cx="8" cy="8" r="5.6"/><path d="M8 5v3.2l2 1.3"/>',
+    done: '<circle cx="8" cy="8" r="5.6"/><path d="m5.6 8.2 1.7 1.7 3.2-3.4"/>',
+    stop: '<rect x="4.5" y="4.5" width="7" height="7" rx="1.2" fill="currentColor"/>',
+    hold: GPU_ICON.run, idle: GPU_ICON.idle, lock: GPU_ICON.lock, ram: GPU_ICON.ram,
+    inbox: '<path d="M2.5 9.5 4.2 3.5h7.6l1.7 6"/><path d="M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z"/>',
+  };
+  const ovShut = new Set();
+  let ovCards = [], ovHtml = "";
+  // Cards that wait on the person carry what they are about (ovTag at creation); answered ones lose their buttons.
+  function ovTag(card, kind, title) {
+    const j = Array.from(jobs.values()).reverse().find((x) => x.status === "working" || x.status === "needs");
+    card.dataset.ovKind = kind; card.dataset.ovTitle = String(title || "").replace(/\s+/g, " ").trim().slice(0, 200);
+    card.dataset.ovAt = String(Date.now()); card.dataset.ovJob = j ? j.title : "";
+  }
+  const ovPending = () => Array.from(log.querySelectorAll(".card[data-ov-kind]")).filter((c) => c.querySelector(".card-actions button, .card-actions input"));
+  const ovAgo = (t) => (t ? gpuDur((Date.now() - t) / 1000) : "");
+  function ovModel() {
+    ovCards = ovPending();
+    const wait = ovCards.map((c, i) => ({ k: "wait", ico: "wait", t: c.dataset.ovTitle, s: c.dataset.ovKind + (c.dataset.ovJob ? " · " + c.dataset.ovJob : ""), tm: ovAgo(Number(c.dataset.ovAt)), act: "card:" + i }));
+    const all = Array.from(jobs.values());
+    const work = all.filter((j) => j.status === "working" || j.status === "needs").map((j) => {
+      const st = j.steps.length ? " · " + Math.min(j.done, j.steps.length) + "/" + j.steps.length : "";
+      return { k: j.status === "needs" ? "wait" : "work", ico: j.status === "needs" ? "wait" : "work", t: j.title, s: (j.status === "needs" ? "Needs you" : j.now || "Starting") + st, tm: ovAgo(j.start), act: "job:" + j.id };
+    });
+    if (busy && !curJob) work.push({ k: "work", ico: "work", t: shortTitle(lastUserText()) || "Reply", s: curAction || "Thinking", tm: ovAgo(workStart), act: "" });
+    const queue = queuedTasks.map((t) => ({ k: "queue", ico: "queue", t: t.text || "Image", s: t.mode === "steer" ? "Steers this run" : queuePaused ? "Paused" : "After this run", tm: "", act: "queue" }));
+    const HOW = { done: "Done", stopped: "Stopped", failed: "Failed", unfinished: "Not finished" };
+    const done = all.filter((j) => HOW[j.status]).sort((a, b) => b.end - a.end).slice(0, 20).map((j) => ({ k: j.status === "done" ? "done" : "stop", ico: j.status === "done" ? "done" : "stop",
+      t: j.title, s: HOW[j.status] + (j.tools ? " · " + j.tools + (j.tools === 1 ? " step" : " steps") : ""), tm: ovAgo(j.end), act: "job:" + j.id }));
+    let gpu = null;
+    if (gpuOn && gpuSnap) {
+      const row = (j, run) => ({ k: run ? "hold" : "gw", ico: run ? "hold" : j.on === "lock" ? "lock" : j.on === "ram" ? "ram" : "idle", t: j.name, s: "", tm: gpuDur(j.seconds), act: "",
+        tip: (j.where ? j.where + ", " : "") + (run ? "holds the GPU" : j.on === "lock" ? "waits for lock" : j.on === "ram" ? "waits for RAM" : "waits for idle GPU") });
+      gpu = gpuSnap.running.map((j) => row(j, true)).concat(gpuSnap.waiting.map((j) => row(j, false)));
+    }
+    return { wait, work, queue, done, gpu };
+  }
+  function ovRender() {
+    const m = ovModel();
+    const row = (r) => '<li class="ov-row k-' + r.k + (r.act ? "" : " inert") + '"' + (r.act ? ' tabindex="0" data-act="' + r.act + '"' : "") + (r.tip ? ' data-tip="' + escHtml(r.tip) + '"' : "") + ">"
+      + '<span class="ov-ico">' + OV_SVG(OV_ICON[r.ico]) + '</span><span class="ov-txt"><div class="ov-t">' + escHtml(r.t) + "</div>"
+      + (r.s ? '<div class="ov-s">' + escHtml(r.s) + "</div>" : "") + '</span><span class="ov-tm">' + escHtml(r.tm) + "</span></li>";
+    const sec = (id, name, rows, cls, extra) => !rows || !rows.length && id !== "ovGpu" ? "" : '<section class="ov-sec' + (cls ? " " + cls : "") + (ovShut.has(id) ? " shut" : "") + '" id="' + id + '">'
+      + '<button class="ov-sh" data-sec="' + id + '" aria-expanded="' + !ovShut.has(id) + '">' + OV_SVG(OV_ICON.chev, 1.6) + "<span>" + name + '</span><span class="ov-n">· ' + rows.length + "</span>" + (extra || "") + "</button>"
+      + '<ul class="ov-rows">' + (rows.length ? rows.map(row).join("") : '<li class="ov-row inert k-gw"><span class="ov-ico">' + OV_SVG(OV_ICON.idle) + '</span><span class="ov-txt"><div class="ov-t">GPU free</div></span><span class="ov-tm"></span></li>') + "</ul></section>";
+    let vram = "";
+    const g = gpuSnap && gpuSnap.gpu;
+    if (m.gpu && g && g.total_mb) vram = '<span class="ov-vram" data-tip="VRAM ' + (g.used_mb / 1024).toFixed(1) + " / " + Math.round(g.total_mb / 1024) + ' GB"><i style="width:' + Math.min(100, g.used_mb / g.total_mb * 100).toFixed(0) + '%"></i></span>';
+    let html = sec("ovWait", "Waiting on you", m.wait) + sec("ovWork", "Working", m.work) + sec("ovQueue", "Queued", m.queue) + sec("ovDone", "Done", m.done);
+    if (!html) html = '<div class="ov-empty">' + OV_SVG(OV_ICON.inbox, 1.3) + "<span>Nothing running</span></div>";
+    html += sec("ovGpu", "GPU", m.gpu, "ov-gpu", vram);
+    if (html !== ovHtml) { ovBody.innerHTML = html; ovHtml = html; }
+  }
+  function ovBadge() {
+    const n = ovPending().length || Array.from(jobs.values()).filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
+    ovBtn.classList.toggle("needs", n > 0);
+    ovBtnN.textContent = n ? String(n) : "";
+    const run = gpuOn && gpuSnap && gpuSnap.running[0], gw = gpuOn && gpuSnap ? gpuSnap.waiting.length : 0;
+    ovBtn.dataset.tip = n ? n + " waiting on you" : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : "Overview";
+  }
+  function ovOpen() {
+    hidePop(); closeStatusPops(null);
+    ovHtml = ""; ovRender();
+    document.body.classList.add("ov-open");
+    if (gpuOn) vscode.postMessage({ type: "gpu_queue" });
+    const back = document.getElementById("ovBack"); if (back) back.focus();
+  }
+  function ovClose() { document.body.classList.remove("ov-open"); }
+  const ovIsOpen = () => document.body.classList.contains("ov-open");
+  ovBtn.onclick = (e) => { e.stopPropagation(); if (ovIsOpen()) ovClose(); else ovOpen(); };
+  ovBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ovBtn.onclick(e); } };
+  document.getElementById("ovBack").onclick = () => { ovClose(); input.focus(); };
+  ovBody.addEventListener("click", (e) => {
+    const h = e.target.closest(".ov-sh");
+    if (h) { const id = h.dataset.sec; if (ovShut.has(id)) ovShut.delete(id); else ovShut.add(id); ovHtml = ""; ovRender(); return; }
+    const r = e.target.closest(".ov-row[data-act]"); if (!r) return;
+    const [kind, arg] = r.dataset.act.split(":");
+    if (kind === "card") { const c = ovCards[Number(arg)]; ovClose(); if (c) { jumpToAsk(c); const f = c.querySelector(".card-actions input, .card-actions button.primary"); if (f) f.focus({ preventScroll: true }); } }
+    else if (kind === "job") { const j = jobs.get(Number(arg)); ovClose(); if (j) openSplit(j); }
+    else if (kind === "queue") { ovClose(); input.focus(); }
+  });
+  ovBody.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.closest(".ov-row[data-act]")) { e.preventDefault(); e.target.click(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ovIsOpen()) ovClose(); });
+  setInterval(() => { if (document.hidden) return; ovBadge(); if (ovIsOpen()) ovRender(); }, 1000);
+
   // Test hook for scripts/uicheck: read-only panel state plus a few actions. Nothing calls it in normal use.
   window.__mentat = {
     // Tests: always show the first quote, so a screenshot is the same every run (scripts/mockups).
@@ -1750,6 +1808,8 @@
           events: j.events.length, branch: j.branch || "", cps: (j.cps || []).map((c) => c.label), ack: ((j.chip.closest(".msg") || document).querySelector(".ack") || {}).textContent || "" })),
         pop: pop.classList.contains("open") ? pop.textContent.replace(/\s+/g, " ").trim() : "",
         split: splitJob, editorJob,
+        overview: document.body.classList.contains("ov-open") ? Array.from(ovBody.querySelectorAll(".ov-sec")).map((x) => x.id + ":" + x.querySelectorAll(".ov-row").length).join(",") : "",
+        ovBadge: ovBtnN.textContent,
         worker: splitJob ? workerView.state() : null,
         workerShown: workerViewEl.getClientRects().length > 0,
         workerRect: (() => { const r = workerViewEl.getBoundingClientRect(); return splitJob ? [Math.round(r.left), Math.round(r.width)] : null; })(),
@@ -2118,6 +2178,7 @@
       usagePop.innerHTML = '<div class="up-head"><strong>Stats for Nerds</strong><span class="up-acts" style="margin-left:auto;">'
         + '<button id="closeStatsPop" data-tip="Close">✕</button></span></div>'
         + '<div class="stats-grid">' + html + '</div>';
+      closeStatusPops(usagePop);
       usagePop.classList.add("open");
       const cb = document.getElementById("closeStatsPop");
       if (cb) cb.onclick = () => usagePop.classList.remove("open");
@@ -2226,6 +2287,7 @@
       head.innerHTML = "<strong>" + escHtml(ev.path) + '</strong><span class="stats"><span class="stat-add">+'
         + st.add + '</span> <span class="stat-del">-' + st.del + "</span></span>";
       card.appendChild(head);
+      ovTag(card, "Edit", ev.path);
       const pre = document.createElement("pre");
       pre.innerHTML = renderDiffHtml(ev.diff || "");
       card.appendChild(pre);
@@ -2273,6 +2335,7 @@
       pre.className = "wrap";
       pre.textContent = body;
       card.appendChild(pre);
+      ovTag(card, ev.host ? "Command on " + ev.host : label || "Command", cmdText.replace(/^mcp:/i, ""));
       const actions = document.createElement("div");
       actions.className = "card-actions";
       const run = document.createElement("button");
@@ -2338,6 +2401,7 @@
       q.textContent = ev.kind === "hostkey" ? "New host" + (ev.address && ev.address !== ev.host ? " " + ev.address : "") + ". Trust it only if this key is right."
         : ev.kind === "sudo" ? "sudo password for " + who : "Password for " + who;
       card.appendChild(q);
+      ovTag(card, "SSH " + (ev.kind === "hostkey" ? "host key" : "password"), q.textContent);
       if (ev.kind === "hostkey" || (ev.kind === "sudo" && ev.command)) {
         // A host key: the strongest fingerprint ("256 SHA256:x addr (ED25519)" -> type + hash); the rest on hover.
         const fps = (Array.isArray(ev.fingerprints) ? ev.fingerprints : []).map((f) => {
@@ -2406,6 +2470,7 @@
       const q = document.createElement("div");
       q.textContent = String(ev.question || "Allow access?");
       card.appendChild(q);
+      ovTag(card, lab.textContent, q.textContent);
       const actions = document.createElement("div");
       actions.className = "card-actions";
       const choices = Array.isArray(ev.choices) ? ev.choices : ["once"];
@@ -2464,6 +2529,7 @@
       ans.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } };
       row.append(ans, btn);
       card.append(lbl, q, row);
+      ovTag(card, "Question", q.textContent);
       log.appendChild(card);
       scroll();
       ans.focus();
