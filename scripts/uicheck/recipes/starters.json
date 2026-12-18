@@ -30,8 +30,8 @@
       "msg": "cap of 8 drops the last default"
     },
     {
-      "assert": "!!document.getElementById('ghostSwitch') && getComputedStyle(document.getElementById('ghostPill')).visibility === 'hidden'",
-      "msg": "ghost switch offered on the new-chat screen; no in-chat indicator while off"
+      "assert": "getComputedStyle(document.getElementById('ghostSwitch')).visibility === 'visible' && !document.getElementById('ghostSwitch').classList.contains('on')",
+      "msg": "ghost switch offered in the top right corner on the new-chat screen, unlit while off"
     },
     {
       "shot": "welcome"
@@ -108,8 +108,8 @@
       "msg": "/id expands to the starter prompt plus extra text"
     },
     {
-      "assert": "getComputedStyle(document.getElementById('ghostPill')).visibility === 'hidden'",
-      "msg": "ghost toggle gone once a normal chat starts"
+      "assert": "getComputedStyle(document.querySelector('.ghost-bar')).display === 'none'",
+      "msg": "no ghost bar once a normal chat starts"
     },
     {
       "shot": "slash-ran"
@@ -117,7 +117,6 @@
   ],
   "fixed": [
     "#composerCard",
-    "#ghostSwitch",
     ".chips.starters"
   ]
 }
