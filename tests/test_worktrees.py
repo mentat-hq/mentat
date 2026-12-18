@@ -225,3 +225,21 @@ def test_merge_waits_for_a_passing_test_run_after_the_last_edit(ws):
     assert ws.run_command("echo gh pr merge 207 --auto").startswith("exit code 0")
     ws.write_file("a.py", "x = 3\n")
     assert ws.run_command("gh pr merge 207 --auto --squash").startswith("error: [fix-arg] NOT RUN")
+
+
+def test_scratch_files_include_ones_a_checkpoint_already_committed(tmp_path):
+    # In a worker worktree each step is committed, so a scratch file may already be in a checkpoint (#122).
+    import subprocess as sp
+    def g(*a):
+        sp.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path, check=True, capture_output=True)
+    g("init", "-q")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_a.py").write_text("")
+    g("add", "-A"); g("commit", "-qm", "base")
+    base = sp.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, capture_output=True, text=True).stdout.strip()
+    (tmp_path / "test_fix.py").write_text("x\n")
+    g("add", "-A"); g("commit", "-qm", "checkpoint")
+    (tmp_path / "scratch.sh").write_text("x\n")
+    assert worktree.scratch_files(tmp_path, base) == ["scratch.sh", "test_fix.py"]
+    assert worktree.scratch_files(tmp_path) == ["scratch.sh"]  # no base: only untracked ones
+    assert worktree.remove_scratch(tmp_path, base, keep={"scratch.sh"}) == ["test_fix.py"]

@@ -200,3 +200,47 @@ def test_looking_into_ack_dispatches_without_an_action_verb(tmp_path):
     orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker, chat_fn=fake_chat)
     orch.run("the rail colour is wrong in light mode")
     assert orch.worker_runs == 1
+
+
+def _dispatch_chat(model, messages, tools):
+    return {"message": {"role": "assistant", "content": "", "tool_calls": [
+        {"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]}}
+
+
+def test_scratch_files_a_worker_leaves_are_removed(tmp_path):
+    # #122: a benchmark run left test_bash.py, test_debug_detect.py and test_detect_manual*.py at the root.
+    import subprocess
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_app.py").write_text("")
+    (tmp_path / "test_mine.py").write_text("# the person's own, there before the run\n")
+
+    class Scratchy(_FakeWorker):
+        def run(self, brief: str, images=None) -> str:
+            (self.root / "test_bash.py").write_text("print(1)\n")
+            (self.root / "debug_detect.py").write_text("print(2)\n")
+            (self.root / "app.py").write_text("x = 1\n")             # real work: not a scratch name
+            (self.root / "tests" / "test_new.py").write_text("")     # a real test, in tests/
+            return "Added x."
+
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=Scratchy, chat_fn=_dispatch_chat)
+    out = orch.run("add x to app.py")
+    assert not (tmp_path / "test_bash.py").exists() and not (tmp_path / "debug_detect.py").exists()
+    assert (tmp_path / "test_mine.py").exists() and (tmp_path / "app.py").exists()
+    assert (tmp_path / "tests" / "test_new.py").exists()
+    assert "Removed scratch files the worker left: debug_detect.py, test_bash.py." in out
+
+
+def test_a_scratch_name_the_person_asked_for_stays(tmp_path):
+    import subprocess
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "tests").mkdir()
+
+    class Asked(_FakeWorker):
+        def run(self, brief: str, images=None) -> str:
+            (self.root / "debug_dump.py").write_text("print(1)\n")
+            return "Added debug_dump.py."
+
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=Asked, chat_fn=_dispatch_chat)
+    orch.run("write a debug_dump.py script at the top of the repo")
+    assert (tmp_path / "debug_dump.py").exists()

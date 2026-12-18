@@ -30,11 +30,13 @@
 // {"mouse": "#sel"} (a real mouse click through VS Code, not element.click()), {"key": "Escape"}.
 // Recipe "vscodeSettings": {...} adds VS Code settings; "files" and "model" work as in uicheck.
 // Recipe "sshHosts": "/tmp/mentat-ssh-hosts" points mentat at throwaway SSH hosts (scripts/ssh-test-hosts.sh).
-// Not supported here: "reload", "attachImage", recipe "width" (use --sidebar), layout-shift checks.
+// Not supported here: "reload", "attachImage", recipe "width" (use --sidebar, or recipe "sidebar"), layout-shift checks.
 //
+// --regions: at every full shot also save the panel alone (OUT/<tag>-<shot>.panel.png) and its named regions
+// (OUT/<tag>-<shot>.regions.json, scripts/mockups/regions.mjs), for the fidelity score (scripts/mockups/fidelity.mjs).
 // Output: OUT/<recipe>-<theme>-<shot>.png, OUT/report.json. Exit code 1 if any recipe failed.
 // Local only: VS Code, the fake model and the CDP port all bind 127.0.0.1. Needs Node 22+ and VS Code.
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -56,6 +58,8 @@ let sidebar = sidebars[0];
 const extOpt = opt("--ext", ""), vsixOpt = opt("--vsix", ""), installed = flag("--installed");
 const visible = flag("--show") || flag("--visible");
 const myProfile = flag("--my-profile");
+const dumpRegions = flag("--regions");
+const { regionsJS } = await import(path.join(HERE, "mockups", "regions.mjs"));
 const scaleOpt = opt("--scale", "");
 const extraSettings = Object.fromEntries(opts("--setting").map((kv) => { const i = kv.indexOf("="); const v = kv.slice(i + 1); let j; try { j = JSON.parse(v); } catch { j = v; } return [kv.slice(0, i), j]; }));
 fs.mkdirSync(outDir, { recursive: true });
@@ -145,7 +149,10 @@ function resolveExtension(tmp) {
     return { dir: path.join(dest, "extension"), devRoot: ROOT, label: "vsix " + vsixOpt };
   }
   const dir = path.resolve(extOpt || path.join(ROOT, "vscode-extension"));
-  return { dir, devRoot: ROOT, label: "source " + dir };
+  // --ext CHECKOUT/vscode-extension of another mentat checkout (an approved mockup's commit): its agent too.
+  const other = path.dirname(dir);
+  const devRoot = extOpt && fs.existsSync(path.join(other, "src", "mentat")) ? other : ROOT;
+  return { dir, devRoot, label: "source " + dir };
 }
 
 // ---------- a small CDP client over the workbench page, with the webview frames auto-attached ----------
@@ -298,6 +305,7 @@ async function startSandbox(theme, recipe = {}) {
     const t = Date.now() + 20000;
     while (Date.now() < t && !(await c.inPanel("(() => { const s = window.__mentat.state(); return s.messages !== undefined && document.getElementById('modelBadge') && document.getElementById('modelBadge').textContent.length > 0; })()").catch(() => false))) await sleep(200);
     sb.info = await c.inPanel("({ dpr: devicePixelRatio, w: innerWidth, h: innerHeight, theme: document.body.dataset.vscodeThemeId || '' })");
+    await c.inPanel("window.__mentat.pin && window.__mentat.pin()");  // the same welcome quote every run (mockups)
     // The theme VS Code actually applied (with no workbench.colorTheme setting that is its default, e.g. "Dark 2026").
     if (sb.info.theme) sb.profile = sb.profile.replace(/theme [^,]*,/, `theme ${sb.info.theme},`);
     sb.info.vscode = await c.top("navigator.userAgent.match(/Code\\/([\\d.]+)/)?.[1] || ''");
@@ -407,7 +415,11 @@ async function runOne(recipe, theme) {
       else if ("hover" in step) {
         // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.
         if (!step.hover) await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-        else { const [r] = await measure(c, step.hover); if (!r) failures.push(`${label}: nothing matches`); else await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 }); }
+        else { const [r] = await measure(c, step.hover); if (!r) failures.push(`${label}: nothing matches`); else {
+          // From outside first: after a --regions panel capture the page can miss a move that starts on the target.
+          await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+          await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 });
+        } }
       }
       else if ("key" in step) await c.key(step.key);
       else if ("frame" in step) await c.useFrame(step.frame, ms);
@@ -429,6 +441,24 @@ async function runOne(recipe, theme) {
       else if ("shot" in step) {
         const r = await shot(c, path.join(outDir, `${tag}-${step.shot}.png`), step.crop, step.pad ?? 8, step.zoom || 0);
         shots.push(...r.files); log(`   shot ${r.files.join(" ")}${r.clip ? ` (crop at ${r.clip.x},${r.clip.y} ${r.clip.width}x${r.clip.height})` : ""}`);
+        if (dumpRegions && !step.crop) {
+          const base = path.join(outDir, `${tag}-${step.shot}`);
+          const off = await c.panelOffset();
+          if (off) {
+            // A full capture cropped with Pillow: a clipped Page.captureScreenshot leaves Electron's hit testing off,
+            // so a later hover step stops reaching the panel (the reactions recipe's tooltip check failed).
+            const p = await c.cdp("Page.captureScreenshot", { format: "png" });
+            if (p.result) {
+              fs.writeFileSync(base + ".full.png", Buffer.from(p.result.data, "base64"));
+              const box = off.map((v) => Math.round(v));
+              const py = spawnSync("python3", ["-c", "import sys; from PIL import Image; x, y, w, h = map(int, sys.argv[3:]); Image.open(sys.argv[1]).crop((x, y, x + w, y + h)).save(sys.argv[2])",
+                base + ".full.png", base + ".panel.png", ...box.map(String)], { encoding: "utf8" });
+              if (py.status !== 0) failures.push(`${label}: panel crop failed (needs Pillow): ${(py.stderr || "").trim().split("\n").pop()}`);
+              fs.rmSync(base + ".full.png", { force: true });
+            }
+          }
+          fs.writeFileSync(base + ".regions.json", JSON.stringify(await c.inPanel(regionsJS())));
+        }
         if (recipe.uiLimits !== false) for (const b of await c.inPanel(UI_LIMITS)) failures.push(`${label}: ${b}`);
       }
       else skipped.push(label);
@@ -442,7 +472,7 @@ async function runOne(recipe, theme) {
     if (sb) stopSandbox(sb);
   }
   for (const s of skipped) log(`   skipped (not supported in real VS Code): ${s}`);
-  return { recipe: recipe.name, theme, ok: failures.length === 0, failures, shots, measures, skipped, vscode: sb && sb.info && sb.info.vscode, extension: sb && sb.ext, profile: sb && sb.profile, dpr: sb && sb.info && sb.info.dpr };
+  return { recipe: recipe.name, theme, ok: failures.length === 0, failures, shots, measures, skipped, panel: sb && sb.info ? [sb.info.w, sb.info.h] : null, vscode: sb && sb.info && sb.info.vscode, extension: sb && sb.ext, profile: sb && sb.profile, dpr: sb && sb.info && sb.info.dpr };
 }
 
 // ---------- machine guard ----------
@@ -541,9 +571,11 @@ if (cmd === "open") {
   for (const file of argv) {
     const recipe = JSON.parse(fs.readFileSync(file, "utf8"));
     recipe.name = recipe.name || path.basename(file, ".json");
-    for (const theme of themes) for (const w of sidebars) {
+    // A recipe "sidebar": 170 always runs at that width (e.g. the phone layout), whatever --sidebar says.
+    const ws = recipe.sidebar ? [recipe.sidebar] : sidebars;
+    for (const theme of themes) for (const w of ws) {
       sidebar = w;
-      const label = sidebars.length > 1 ? `${theme}, sidebar ${w || "default"}` : theme;
+      const label = ws.length > 1 ? `${theme}, sidebar ${w || "default"}` : theme;
       log(`RUN ${recipe.name} (${label})`);
       const r = await runOne(recipe, theme);
       r.sidebar = w;
