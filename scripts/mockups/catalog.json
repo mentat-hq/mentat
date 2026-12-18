@@ -56,6 +56,7 @@
       "recipes": [
         "model-menu",
         "usage-popover",
+        "overview",
         "gpu-queue",
         "themed-tips"
       ]
@@ -88,7 +89,6 @@
     "cards-and-errors/error": "Error line",
     "model-menu/menu": "Model picker",
     "usage-popover/popover": "Usage popover",
-    "gpu-queue/popover": "GPU queue popover",
     "shai-hulud/popover": "Shai-Hulud folder popover",
     "shai-hulud/welcome-worm": "Shai-Hulud on, new chat",
     "shai-hulud/on": "Shai-Hulud on, composer",
@@ -97,6 +97,10 @@
     "worker-chips/popover": "Worker steps popover",
     "reply-to/late-report": "Late report, replying-to header",
     "edit-message/editing": "Editing a sent message",
-    "hosts-view/popover": "Hosts popover"
+    "hosts-view/popover": "Hosts popover",
+    "gpu-queue/overview": "GPU queue in the Overview",
+    "overview/empty": "Overview, nothing running",
+    "overview/badge": "Inbox icon: 1 waiting on you",
+    "overview/open": "Overview: waiting, working, queued, done, GPU"
   }
 }

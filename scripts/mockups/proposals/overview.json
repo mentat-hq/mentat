@@ -1,5 +1,5 @@
 {
-  "name": "overview",
+  "name": "overview-mockup",
   "proposal": {
     "title": "Overview",
     "about": "Proposal: an inbox icon in the mode strip (spice with a count when something waits on you) opens an Overview page over the panel, like Claude's Overview: Waiting on you, Working, Queued and Done for this chat's workers, then the GPU queue (holder and waiters) that replaces the separate GPU page. Each row opens what it is: the card, the worker transcript. Drawn over the real panel by overview.js. Same chat as the uicheck recipe overview, so the built page can be scored against it."
