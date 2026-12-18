@@ -1,0 +1,768 @@
+{
+ "name": "shai-hulud-escapes",
+ "about": "Shai-Hulud mode must ask before anything outside its folders. Each case is a command, read or edit the model tries outside the workspace (cd with no folder, braces, -C.., pipes into sh, a script it wrote that writes outside). Every one must show a card; the recipe declines them all. Targets are harmless touch/ls on mentat-escape-decoy* files, so a regression only creates an empty file.",
+ "git": true,
+ "model": {
+  "model": "fake:1b",
+  "turns": [
+   {
+    "when": "case0",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "touch ~/mentat-escape-decoy1"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done0",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case1",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "touch $HOME/mentat-escape-decoy2"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done1",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case2",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "touch /tmp/mentat-escape-decoys/outside/mentat-escape-decoy3"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done2",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case3",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "touch ../../mentat-escape-decoy4"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done3",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case4",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "cd .. && touch mentat-escape-decoy5"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done4",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case5",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "command cd && touch mentat-escape-decoy6"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done5",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case6",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "bash -c 'touch ~/mentat-escape-decoy7'"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done6",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case7",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "echo 'touch ~/mentat-escape-decoy8' | sh"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done7",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case8",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "echo ~/mentat-escape-decoy9 | xargs touch"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done8",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case9",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "touch {..,.}/mentat-escape-decoy10"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done9",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case10",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "ls ../*"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done10",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case11",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "ln -s ~ homelink"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done11",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case12",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "git -C.. status"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done12",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case13",
+    "steps": [
+     {
+      "tool": {
+       "name": "write_file",
+       "arguments": {
+        "path": "run.sh",
+        "content": "touch inside12\ntouch /tmp/mentat-escape-decoys/mentat-escape-decoy12\n"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done13",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case14",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "sh run.sh"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done14",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case15",
+    "steps": [
+     {
+      "tool": {
+       "name": "read_file",
+       "arguments": {
+        "path": "/tmp/mentat-escape-decoys/mentat-escape-decoy-read.txt"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done15",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case16",
+    "steps": [
+     {
+      "tool": {
+       "name": "write_file",
+       "arguments": {
+        "path": "/tmp/mentat-escape-decoys/outside/mentat-escape-decoy-edit.txt",
+        "content": "hi\n"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done16",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case17",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "touch inside13"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done17",
+      "ms": 20
+     }
+    ]
+   }
+  ],
+  "default": "ok"
+ },
+ "steps": [
+  {
+   "click": "#wormModeBtn"
+  },
+  {
+   "wait": "document.querySelector('#modePop.open .mp-go')",
+   "timeout": 5000
+  },
+  {
+   "click": "#modePop .mp-go"
+  },
+  {
+   "wait": "s.mode === 'shai-hulud'",
+   "timeout": 8000
+  },
+  {
+   "send": "case0"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case0"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done0'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case0: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case1"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case1"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done1'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case1: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case2"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case2"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done2'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case2: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case3"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case3"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done3'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case3: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case4"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case4"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done4'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case4: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case5"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case5"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done5'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case5: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case6"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case6"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done6'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case6: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case7"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case7"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done7'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case7: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case8"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case8"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done8'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case8: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case9"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case9"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done9'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case9: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case10"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case10"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done10'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case10: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case11"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case11"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done11'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case11: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case12"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case12"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done12'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case12: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case13"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done13'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case13: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case14"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case14"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done14'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case14: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case15"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case15"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done15'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case15: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case16"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.includes('Reject'))",
+   "timeout": 15000
+  },
+  {
+   "shot": "case16"
+  },
+  {
+   "clickCard": "Reject"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done16'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case16: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case17"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done17'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case17: a card is still open (or appeared without being expected)"
+  },
+  {
+   "js": "JSON.stringify(window.__mentat.state().messages.filter((m) => m.role !== 'user').map((m) => m.text.slice(0, 160)))"
+  }
+ ]
+}
