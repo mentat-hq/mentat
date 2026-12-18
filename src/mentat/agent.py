@@ -434,13 +434,27 @@ def _interim_answer(reply: dict) -> bool:
     return bool(text) and len(text) <= 400 and text.count("\n") <= 3
 
 
-def unfinished_edits(actions: list[dict]) -> list[str]:
-    """Files whose last edit attempt failed (a later successful edit to the same file clears it)."""
+def unfinished_edits(actions: list[dict], root: Path | None = None) -> list[str]:
+    """Files whose last edit attempt failed (a later successful edit to the same file clears it).
+
+    With root: a failed edit to a file that doesn't exist (a mistyped path like src/mentant/cli.py) changed
+    nothing, so it isn't half-done work. Counting it stopped a 7-step plan after step 3 (Dec 18, issue #10)."""
     last: dict[str, str] = {}
     for a in actions or []:
         if a.get("kind") == "edit":
             last[str(a.get("what"))] = str(a.get("status"))
-    return [p for p, st in last.items() if st == "failed"]
+    out = [p for p, st in last.items() if st == "failed"]
+    if root is not None:
+        out = [p for p in out if (Path(root) / p).exists()]
+    return out
+
+
+def _edit_root(agent) -> Path | None:
+    """Where an agent's or orchestrator's edits land (the worker worktree in orchestrator mode)."""
+    work = getattr(agent, "_work_root", None)
+    if callable(work):
+        return work()
+    return getattr(getattr(agent, "ws", None), "root", None)
 
 
 def announces_action(text: str) -> bool:
@@ -3105,7 +3119,7 @@ class Agent:
                     self.ui.info("(reply was cut off; continuing)" if cut_off else "(continuing: it said what it would do but didn't do it)")
                     self.messages.append({"role": "user", "content": CONTINUE_CUT if cut_off else NUDGE})
                     continue
-                failed = unfinished_edits(self.actions)
+                failed = unfinished_edits(self.actions, self.ws.root)
                 if failed and not failed_nudged and not self.plan:
                     failed_nudged = True
                     self.ui.info(f"(continuing: the edit to {', '.join(failed)} failed and wasn't redone)")
@@ -3841,7 +3855,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     ui.emit({"type": "cancelled", "text": out, "actions": actions})
                 else:
                     ui.emit({"type": "done", "text": out, "actions": actions,
-                             "unfinished": unfinished_edits(actions)})
+                             "unfinished": unfinished_edits(actions, _edit_root(agent))})
             except (OSError, RuntimeError) as e:
                 ui.emit({"type": "error", "text": f"error talking to Ollama: {e}"})
     return 0

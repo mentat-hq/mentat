@@ -947,6 +947,10 @@ class Orchestrator:
             del worker  # disposable context
         return summary, used_plan
 
+    def _work_root(self) -> Path:
+        """Where the workers' edits land: the chat's worktree, else the project folder."""
+        return self.worktree.root if self.worktree is not None else self.root
+
     @staticmethod
     def step_brief(original_request: str, plan, k: int, notes: list[str]) -> str:
         done = "\n\n".join(f"Step {i}: {n.strip()[:1200]}" for i, n in enumerate(notes, 1))
@@ -962,7 +966,7 @@ class Orchestrator:
         notes = [first_summary]
         emit = getattr(self.ui, "emit", None)
         for k in range(2, len(plan.steps) + 1):
-            if agent_mod.unfinished_edits(self.actions):
+            if agent_mod.unfinished_edits(self.actions, self._work_root()):
                 break  # an edit failed and wasn't fixed: don't build on it
             if callable(emit):
                 emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
@@ -975,7 +979,7 @@ class Orchestrator:
                 break
         done = len(notes) if not self.was_cancelled else len(notes) - 1
         left = [f"{i}. {s}" for i, s in enumerate(plan.steps, 1) if i > done]
-        failed = agent_mod.unfinished_edits(self.actions)
+        failed = agent_mod.unfinished_edits(self.actions, self._work_root())
         if callable(emit):
             emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
                   "done": done, "big": True})
