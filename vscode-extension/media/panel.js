@@ -2,62 +2,10 @@
   // Markdown and escaping live in markdown.js, shared with the worker transcript beside the chat (worker.js).
   const { escHtml, renderMarkdown, COPY_SVG, CHECK_SVG } = window.mentatMd;
   const log = document.getElementById("log");
-  const turnRail = document.getElementById("turnRail");
-  const turnDots = document.getElementById("turnDots");
-  // One dot per turn; past what fits in ~70% of the panel height, each dot stands for a range of turns.
-  let railPinned = null;  // turn index picked on the rail; cleared when the person scrolls by hand
-  function syncTurnRail() {
-    const turns = Array.from(log.querySelectorAll(".msg.user"));
-    const n = turns.length;
-    turnRail.classList.toggle("on", n >= 2);
-    if (n < 2) { turnDots.innerHTML = ""; turnDots.dataset.key = ""; return; }
-    // Fit the rail (dots + the jump-to-latest arrow slot) inside the visible chat, not the whole window: centred
-    // on the window, a long chat ran under the composer and the arrow covered the last dot.
-    const lr = log.getBoundingClientRect();
-    turnRail.style.top = Math.round(lr.top + lr.height / 2) + "px";
-    const pitch = document.body.classList.contains("rail-dots") ? 10 : 9;  // dot + gap per style
-    const maxDots = Math.max(2, Math.floor((lr.height * 0.85 - 28) / pitch));
-    const per = Math.ceil(n / maxDots);
-    const key = n + ":" + per;
-    if (turnDots.dataset.key !== key) {
-      turnDots.dataset.key = key;
-      turnDots.innerHTML = "";
-      for (let a = 0; a < n; a += per) {
-        const b = Math.min(n, a + per) - 1;
-        const d = document.createElement("button");
-        d.className = "turn-dot" + (per > 1 ? " range" : "");
-        d.title = per > 1 ? "Jump to turns " + (a + 1) + "–" + (b + 1) : "Jump to turn " + (a + 1);
-        d.onclick = () => {
-          const t = log.querySelectorAll(".msg.user")[a];
-          // The clicked turn stays selected until the person scrolls by hand. Without this, a short turn
-          // scrolled to the top let the next turn cross the 35% line and the rail selected the turn below.
-          railPinned = a;
-          if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
-          syncTurnRail();
-        };
-        turnDots.appendChild(d);
-      }
-    }
-    const mid = log.scrollTop + log.clientHeight * 0.35;
-    let activeIdx = 0;
-    if (railPinned !== null && railPinned < n) {
-      activeIdx = railPinned;
-    } else if (log.scrollHeight - log.scrollTop - log.clientHeight <= 4) {
-      activeIdx = n - 1;
-    } else {
-      for (let i = 0; i < n; i++) { if (turns[i].offsetTop <= mid) activeIdx = i; else break; }
-    }
-    const activeDot = Math.floor(activeIdx / per);
-    if (document.body.classList.contains("rail-worm")) shapeWorm(turnDots.children);
-    else if (document.body.classList.contains("rail-dots")) shapeDots(turnDots.children);
-    Array.from(turnDots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
-  }
-  let railRaf = 0;
-  function syncTurnRailSoon() {
-    if (railRaf) return;
-    railRaf = requestAnimationFrame(() => { railRaf = 0; syncTurnRail(); });
-  }
-  window.addEventListener("resize", syncTurnRailSoon);
+  // The scroll area, turn rail and jump arrow are the shared chat parts (chatview.js), also used by the worker view.
+  const chat = window.mentatChat.scroller(log, { rail: document.getElementById("turnRail") });
+  const turnDots = chat.dots;
+  const syncTurnRail = chat.sync, syncTurnRailSoon = chat.syncSoon;
   const input = document.getElementById("input");
   const composerCard = document.getElementById("composerCard");
   const askModeBtn = document.getElementById("askModeBtn");
@@ -96,7 +44,7 @@
     if (!next) return;
     renderQueue();
     resetAssistant();
-    autoScroll = true;
+    chat.auto = true;
     addUserMsg(next.text, next.images);
     setBusy(true);
     ensureWork();
@@ -178,10 +126,12 @@
   }
   const sendBtn = document.getElementById("sendBtn");
   const stopBtn = document.getElementById("stopBtn");
-  const liveStatus = document.getElementById("liveStatus");
-  const liveAction = document.getElementById("liveAction");
-  const liveLabel = document.getElementById("liveLabel");
-  const liveTime = document.getElementById("liveTime");
+  // The live status line is a shared chat part (chatview.js); the worker view shows the same line for its worker.
+  const live = window.mentatChat.live();
+  live.el.id = "liveStatus";
+  document.body.insertBefore(live.el, document.querySelector(".composer-wrap"));
+  const liveStatus = live.el, liveAction = live.act, liveLabel = live.quote, liveTime = live.time;
+  liveAction.id = "liveAction"; liveLabel.id = "liveLabel"; liveTime.id = "liveTime";
   function fmtElapsed(sec) { return sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s"; }
   function setQuote(q) { liveLabel.textContent = q; liveLabel.title = q; }
   let curAction = "Thinking";
@@ -243,6 +193,9 @@
       liveAction.textContent = curAction;
       if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
     }
+    // The worker view shows the same live line for its worker, so it never sits still between steps.
+    if (splitJob && curJob && curJob.id === splitJob) workerView.live({ act: liveAction.textContent, detail: liveLabel.textContent, time: liveTime.textContent });
+    else if (splitJob) workerView.live(null);
     checkStall();
   }
   setInterval(renderLive, 1000);
@@ -477,37 +430,9 @@
   let workStart = 0;
   let workTimer = null;
 
-  let autoScroll = true;
-  const jumpLatest = document.getElementById("jumpLatest");
-  function syncJumpLatest() {
-    const away = log.scrollHeight - log.scrollTop - log.clientHeight;
-    jumpLatest.classList.toggle("on", away > 120);
-  }
-  jumpLatest.onclick = () => { autoScroll = true; log.scrollTo({ top: log.scrollHeight, behavior: "smooth" }); };
-  // Stick to the bottom unless the person scrolled away. A scroll caused by the panel itself
-  // resizing (reload, hidden -> visible, composer growing) must not unstick it.
-  let lastLogH = log.clientHeight;
-  for (const ev of ["wheel", "touchmove", "keydown", "mousedown"]) {
-    log.addEventListener(ev, () => { if (railPinned !== null) { railPinned = null; syncTurnRailSoon(); } }, { passive: true });
-  }
-  log.addEventListener("scroll", () => {
-    const resized = log.clientHeight !== lastLogH;
-    lastLogH = log.clientHeight;
-    if (!resized) autoScroll = (log.scrollHeight - log.scrollTop - log.clientHeight) < 40;
-    syncTurnRailSoon();
-    syncJumpLatest();
-  }, { passive: true });
-  function scroll(force) { if (force || autoScroll) log.scrollTop = log.scrollHeight; syncJumpLatest(); }
-  function scrollToLatestSoon() {
-    autoScroll = true;
-    scroll(true);
-    requestAnimationFrame(() => scroll());
-    setTimeout(() => scroll(), 120);
-    setTimeout(() => scroll(), 500);
-  }
-  if (typeof ResizeObserver !== "undefined") {
-    new ResizeObserver(() => { lastLogH = log.clientHeight; if (autoScroll) scroll(true); }).observe(log);
-  }
+  const syncJumpLatest = chat.syncJump;
+  const scroll = chat.scroll;
+  function scrollToLatestSoon() { chat.toLatestSoon(); }
 
   const MENTAT_QUOTES = [
     "It is by will alone I set my mind in motion.",
@@ -814,7 +739,9 @@
       return job.steps.map((text, i) => ({ text, state: i < job.done ? "done" : (i === job.done && job.status !== "done" ? (job.status === "stopped" ? "stopped" : "cur") : (job.status === "done" ? "done" : "todo")) }));
     }
     const f = job.flags, fin = job.status !== "working" && job.status !== "needs";
-    const reached = [true, f.edit, f.check, fin];
+    // "Report back" is reached when the worker writes its answer after using tools (a read-only task never edits
+    // or checks, so before this it sat on "Look at the code" 0/4 for the whole run).
+    const reached = [true, f.edit, f.check, fin || f.report];
     let cur = reached.lastIndexOf(true);
     return AUTO_STEPS.map((text, i) => {
       let state = i < cur ? (i === 1 && !f.edit ? "skip" : i === 2 && !f.check ? "skip" : "done") : i === cur ? "cur" : "todo";
@@ -893,7 +820,9 @@
       const n = String(ev.name || "");
       if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) job.flags.edit = true;
       if (/^(run_command|review|remote_exec)$/.test(n)) job.flags.check = true;
-      if (n !== "checklist") job.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60);
+      if (n !== "checklist") { job.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60); job.tools = (job.tools || 0) + 1; job.flags.report = false; }
+    } else if (ev.type === "say") {
+      if (job.tools && String(ev.text || "").trim() && !job.flags.report) { job.flags.report = true; job.now = "Writing the report"; }
     } else if (ev.type === "checklist" || ev.type === "plan") {
       if (Array.isArray(ev.steps) && ev.steps.length) job.steps = ev.steps.map((x) => String(x)).slice(0, 12);
       job.done = Math.max(0, Number(ev.done) || 0);
@@ -926,6 +855,9 @@
     splitJob = job.id;
     workerView.load({ meta: jobMeta(job), events: job.events });
     document.body.classList.add("wv-open");
+    updatePlanBtn();
+    requestAnimationFrame(() => workerView.sync());
+    renderLive();
     log.querySelectorAll(".wchip.viewing").forEach((c) => c.classList.remove("viewing"));
     job.chip.classList.add("viewing");
   }
@@ -956,7 +888,7 @@
   function hidePop() { pop.classList.remove("open", "pinned"); popJob = null; }
   function renderPop(job) {
     const steps = jobSteps(job);
-    const done = steps.filter((s) => s.state === "done").length;
+    const done = steps.filter((s) => s.state === "done" || s.state === "skip").length;
     pop.innerHTML = "";
     const head = el("div", "wp-head");
     head.append(el("span", "wp-title", job.steps.length ? "Steps" : "Progress"), el("span", "wp-count", done + "/" + steps.length));
@@ -1170,13 +1102,13 @@
       return;
     }
     if (busy && hasOrchestrator) {
-      autoScroll = true;
+      chat.auto = true;
       addUserMsg(text, imgs);
       vscode.postMessage(ctx ? { type: "task", text, images: imgs, ctx } : { type: "task", text, images: imgs });
       return;
     }
     resetAssistant();
-    autoScroll = true;
+    chat.auto = true;
     addUserMsg(text, imgs);
     setBusy(true);
     ensureWork();
@@ -1343,9 +1275,12 @@
     editModeBtn.className = curMode === "edit" ? "active" : "";
     autoModeBtn.className = curMode === "auto" ? "active auto" : "";
     wormModeBtn.className = curMode === "shai-hulud" ? "worm active" : "worm";
-    composerCard.classList.toggle("worm-mode", curMode === "shai-hulud");
-    composerCard.classList.toggle("plan-mode", curMode === "ask");
-    composerCard.classList.toggle("auto-mode", curMode === "auto");
+    // Every composer card (the chat's and the worker view's) shows the mode, like the one composer it is.
+    for (const c of document.querySelectorAll(".composer-card")) {
+      c.classList.toggle("worm-mode", curMode === "shai-hulud");
+      c.classList.toggle("plan-mode", curMode === "ask");
+      c.classList.toggle("auto-mode", curMode === "auto");
+    }
     renderAutoBtn();
   }
 
@@ -1375,7 +1310,7 @@
           reaction: (m.querySelector(":scope > .msg-react") || {}).textContent || "" })),
         input: input.value, images: pendingImages.length, incognito,
         recent: Array.from(log.querySelectorAll(".recent-row .r-title")).map((t) => t.textContent),
-        scroll: { away: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), auto: autoScroll },
+        scroll: { away: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), auto: chat.auto },
       };
     },
     send(text) { input.value = text; syncSendState(); sendTask(); },

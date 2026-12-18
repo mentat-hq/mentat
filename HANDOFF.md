@@ -167,6 +167,13 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - `src/mentat/ssh.py`: ~/.ssh/config parsing, ControlMaster sessions, BatchMode, self-host refusal.
 - `src/mentat/access.py`: outside-project reads, credentials, .env masking, command rules.
 - `src/mentat/mcp.py`: stdio MCP client, config discovery (Claude, Kiro, agy), ask once to start.
+- `vscode-extension/media/chatview.js` (`window.mentatChat`): the chat's shared parts (scroll area with no
+  scrollbar + turn rail + jump arrow, live line, composer, message). panel.js and worker.js both build from it,
+  so the worker view is the main chat pointed at the worker. Change chat look/scroll there, not in either copy.
+  Worker view: fixed progress line under the header (click = full step list overlay), same live line as the chat.
+  Worker prompt starts with WORKER_ROLE (it is fedaykin; steers are labelled "(From the person ...)" or "(From
+  mentat ...)"); a message typed in the worker view is also copied to the conductor; reports reach the conductor
+  as "fedaykin's report: ...". Real check: scripts/uicheck/real/worker-chat.json.
 - `vscode-extension/extension.js`: extension host (spawns `mentat agent --json`, `_onAgentEvent`,
   `_onWebviewMessage`, menus) + the whole webview in `_getHtml` (one template literal: no backticks or
   `${` in webview code; double every backslash, e.g. "\\n" and /\\s+/).

@@ -8,12 +8,13 @@
     font-family: var(--vscode-font-family); font-size: 12.5px;
     color: var(--vscode-foreground); background: var(--vscode-sideBar-background);
   }
-  #log {
+  /* #log is the main chat; .chat-log is any chat scroll area (chatview.js scroller), e.g. the worker view's. */
+  #log, .chat-log {
     scrollbar-width: none;
     -ms-overflow-style: none;
     scrollbar-gutter: stable;
   }
-  #log::-webkit-scrollbar { display: none; }
+  #log::-webkit-scrollbar, .chat-log::-webkit-scrollbar { display: none; }
   .card pre, .code-block pre, .table-wrap {
     scrollbar-width: none;
     -ms-overflow-style: none;
@@ -51,7 +52,7 @@
   button.primary:hover { background: var(--vscode-button-hoverBackground); }
   button.outline { border-color: var(--vscode-panel-border); }
   button.plan-on { background: rgba(215, 160, 60, 0.22); color: #e8b85a; border-color: rgba(215, 160, 60, 0.45); opacity: 1; }
-  #log {
+  #log, .chat-log {
     flex: 1; overflow-y: auto; padding: 12px 10px 12px 22px; display: flex; flex-direction: column; gap: 10px;
   }
   .welcome {
@@ -486,14 +487,14 @@
     border-radius: 999px; padding: 3px 9px; font-weight: 500;
   }
   #planBtn.plan-on { background: rgba(215, 160, 60, 0.22); color: #e8b85a; border-color: rgba(215, 160, 60, 0.4); }
-  #sendBtn {
+  #sendBtn, .send-btn {
     background: rgba(127, 127, 127, 0.18); color: var(--vscode-foreground); opacity: 0.45;
     transition: background 0.15s, color 0.15s, opacity 0.15s;
   }
-  #sendBtn.ready {
+  #sendBtn.ready, .send-btn.ready {
     background: var(--vscode-foreground); color: var(--vscode-editor-background); opacity: 0.95;
   }
-  #sendBtn.ready:hover { opacity: 1; }
+  #sendBtn.ready:hover, .send-btn.ready:hover { opacity: 1; }
   #stopBtn { display: none; background: rgba(244, 135, 113, 0.22); color: #f48771; opacity: 1; }
   /* Fixed width so the menu never resizes with model names, hover or selection */
   .model-menu { left: 32px; width: 220px; min-width: 0; max-width: calc(100% - 20px); }

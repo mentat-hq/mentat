@@ -167,6 +167,13 @@ def engineering_rules() -> str:
     return "\n".join(lines).strip()[:4000]
 
 
+# A worker started by the orchestrator gets this above its system prompt, so it knows who it is and who is talking.
+WORKER_ROLE = ("You are fedaykin, a worker. mentat, the conductor, started you for one request: the first message is "
+               "mentat's brief with the person's request. Later messages say who wrote them: \"(From the person ...)\" "
+               "is the person's own words and wins over the brief; \"(From mentat, your conductor ...)\" is mentat. "
+               "Your final summary goes to mentat, which reports to the person.")
+STEER_FROM = {"person": "(From the person, typed while you work:) ", "conductor": "(From mentat, your conductor:) "}
+
 SYSTEM = """You are a coding agent working in the project folder {root}.
 Use the tools to look at the code, change it and run commands (tests, linters, builds).
 Work in small steps: read the relevant files before changing them, change only what the task needs,
@@ -503,6 +510,21 @@ class Progress:
         self.gpu: int | None = None
         self.gpu_at = 0.0
         self.loaded: bool | None = None
+        self._probing: set[str] = set()
+
+    def _probe(self, attr: str, fn) -> None:
+        """Run a slow check (`ollama ps`, `nvidia-smi`, up to 2 s each) on its own thread. Run inline, it held up
+        the progress events behind it, so the panel's live line froze while the model was silent."""
+        if attr in self._probing:
+            return
+        self._probing.add(attr)
+
+        def run() -> None:
+            try:
+                setattr(self, attr, fn())
+            finally:
+                self._probing.discard(attr)
+        threading.Thread(target=run, daemon=True).start()
 
     def chunk(self, phase: str) -> None:
         now = time.monotonic()
@@ -519,12 +541,13 @@ class Progress:
         phase = self.phase
         if self.first is None:
             if self.loaded is None and now - self.t0 > 3:
-                self.loaded = _model_loaded(self.a.model) is not False
+                self._probe("loaded", lambda: _model_loaded(self.a.model) is not False)
             phase = "loading" if self.loaded is False else "reading"
         elif silent > 2.0:
             phase = "drafting"
         if silent > 10 and now - self.gpu_at > 5:
-            self.gpu, self.gpu_at = _gpu_util(), now
+            self.gpu_at = now
+            self._probe("gpu", _gpu_util)
         elif silent <= 10:
             self.gpu = None
         if now - self.emit_at < 0.5:
@@ -2232,6 +2255,8 @@ class Agent:
         return len(self.messages) - 1
 
     def _system(self) -> None:
+        if not hasattr(self, "role_note"):
+            self.role_note = ""  # WORKER_ROLE for an orchestrator's worker
         mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "")
         worm = getattr(getattr(getattr(self, "ws", None), "ui", None), "worm", None)
         if worm:
@@ -2244,6 +2269,8 @@ class Agent:
                                                                  f"Generated with mentat · {self.model} · offline. Your git commits "
                                                                  f"get a Co-Authored-By trailer added automatically."
                                                                  if self.attribution else ""), context=project_context(self.ws.root))
+        if self.role_note:
+            self.messages[0]["content"] = self.role_note + "\n" + self.messages[0]["content"]
 
     def set_profile(self, profile: str) -> bool:
         if profile not in PROFILES:
@@ -2757,7 +2784,10 @@ class Agent:
             return False
         self.last_steer = " ".join(str(it.get("text") or "") for it in items)
         for it in items:
-            m: dict = {"role": "user", "content": str(it.get("text") or "") or "Look at this image."}
+            text = str(it.get("text") or "") or "Look at this image."
+            if getattr(self, "role_note", ""):  # a worker: say who wrote it (the person, or mentat through steer_worker)
+                text = STEER_FROM.get(str(it.get("from") or "person"), STEER_FROM["person"]) + text
+            m: dict = {"role": "user", "content": text}
             if it.get("images"):
                 m["images"] = it["images"]
             self.messages.append(m)
@@ -3149,7 +3179,8 @@ class JsonUI(TerminalUI):
                         retry_target().retry.set()
                 elif kind == "steer":
                     item = {"id": msg.get("id"), "text": str(msg.get("text") or ""),
-                            "images": msg.get("images") if isinstance(msg.get("images"), list) else None}
+                            "images": msg.get("images") if isinstance(msg.get("images"), list) else None,
+                            "via": "worker" if msg.get("via") == "worker" else "chat"}
                     if orchestrator is None or not orchestrator.add_steer(item):
                         agent.add_steer(item)
                 elif kind == "unsteer":
