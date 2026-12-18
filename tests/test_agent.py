@@ -461,7 +461,8 @@ def test_sysops_mode_defaults_to_plan_and_readonly_allowlist(tmp_path: Path):
         assert "systemctl status" in passed.ui.allow
 
 
-def test_post_edit_syntax_warning_and_replace_hint_and_repo_map(tmp_path: Path):
+def test_post_edit_syntax_warning_and_replace_hint_and_repo_map(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")  # with edit checks on, the broken edit is undone (test_edittx.py)
     f = tmp_path / "calc.py"
     f.write_text("def add(a, b):\n    return a + b\n")
     (tmp_path / "app.ts").write_text("export function renderCart() {}\n")

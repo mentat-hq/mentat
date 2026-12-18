@@ -42,6 +42,7 @@ from . import memory as memory_mod
 from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from . import gpuqueue
+from . import edittx
 from . import access as access_mod, mcp, ollama, ssh as ssh_mod
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -880,7 +881,13 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
         status = "ok" if ok else ("declined" if first.startswith("NOT RUN") else
                                   "timed out" if first.startswith("TIMED OUT") else
                                   "stopped" if first.startswith("STOPPED") else "failed")
-        return {"kind": "command", "what": cmd, "status": status, "detail": first[:80]}
+        entry = {"kind": "command", "what": cmd, "status": status, "detail": first[:80]}
+        if pr_mod.check_label(cmd):
+            entry["result"] = pr_mod.check_result(result)[1]  # "12 passed in 3s": the report states it as a fact
+        if ok and pr_mod.is_pr_create(cmd):
+            from .facts import pr_url
+            entry["url"] = pr_url(result)  # the report links the PR gh really opened
+        return entry
     if name in ("write_file", "append_file", "replace_in_file", "replace_lines"):
         ok = first.startswith(("created", "updated"))
         status = "ok" if ok else ("declined" if "rejected" in first else "failed")
@@ -1269,6 +1276,9 @@ class Workspace:
     checks_seen: dict = field(default_factory=dict)
     tests_ok_at: int | None = None  # len(undo) when a test run last passed: auto-merge waits for one after the last edit
     pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
+    # Edit transactions (edittx): each edit is compiled/imported/tested on save and undone if it broke what worked.
+    edit_check: "edittx.EditCheck | None" = None
+    edit_reverts: list = field(default_factory=list)  # [{path, why}] edits the harness undid in this task
 
     def adopt_worktree(self, wt: "worktree_mod.Worktree") -> None:
         """Work in an existing worktree (an earlier worker's) from the start."""
@@ -1528,8 +1538,18 @@ class Workspace:
             if self.root != before and (p == before or before in p.parents):
                 p = (self.root / p.relative_to(before)).resolve()  # the write lands in the new worktree
         p.parent.mkdir(parents=True, exist_ok=True)
+        tx = self._edit_check(p)
+        state = tx.before(p, old) if tx is not None else None
         self.undo.append((p, old))
         p.write_text(new)
+        if tx is not None:
+            broke = tx.after(p, new, state)
+            if broke:
+                self.undo_last()   # the file is back as it was (a new file is removed)
+                msg = tx.note(self.rel(p), broke)
+                self.edit_reverts.append(tx.reverted[-1])
+                self.ui.info(f"(edit check: undid the edit to {self.rel(p)}: {broke.splitlines()[0][:120]})")
+                return msg
         note = self._syntax_note(p, new)
         if isinstance(self.ui, JsonUI):
             # VS Code resolves the path against the person's folder, which holds the worktree too.
@@ -1802,6 +1822,14 @@ class Workspace:
 
     def ask_user(self, question: str) -> str:
         return self.ui.ask(question)
+
+    def _edit_check(self, p: Path) -> "edittx.EditCheck | None":
+        """The edit transaction for a file in the project (None when off or the file is outside it)."""
+        if not edittx.enabled() or not (self.root in p.parents):
+            return None
+        if self.edit_check is None or self.edit_check.root != self.root:
+            self.edit_check = edittx.EditCheck(self.root, info=self.ui.info)
+        return self.edit_check
 
     def undo_last(self) -> str | None:
         if not self.undo:
@@ -3156,6 +3184,7 @@ class Agent:
         edit_checked = not sw["CHECKLISTS"]
         done_checked = not sw["CHECKLISTS"]
         self.actions = []
+        self.ws.edit_check, self.ws.edit_reverts = None, []  # baselines are per task
         self.timeline, self._t0 = [], time.monotonic()
         steered_at: int | None = None  # message count right after a mid-run steer was delivered (#121)
         self.work_plan = self.preset_plan
