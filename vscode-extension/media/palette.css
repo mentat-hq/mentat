@@ -9,6 +9,10 @@ body.vscode-light { --m-spice: #b0500c; --m-sand: #8a6526; --m-ember: #a63d16; -
    --mode-accent  the accent itself
    --mode-soft    its quiet partner for labels, borders and hovers: sand in Auto, a muted accent in the other modes
    --mode-ink     accent text on its own tint (darkened on light themes to keep 4.5:1) */
+/* Meaning colours, the same in every mode: warn (amber), danger (red: errors, Stop, rejected), hot (a risky preset),
+   on-accent (text on a solid accent fill) and the light theme's warm diff lines. */
+body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-on-accent: #fffbf4; }
+body.vscode-light { --m-diff-add: #145c43; --m-diff-add-bg: #d3ead9; --m-diff-del: #9a2f15; --m-diff-del-bg: #f6d5c6; }
 body { --m-ink: #3d2810; --mode-accent: var(--m-spice); --mode-soft: var(--m-sand); --mode-ink: var(--mode-accent); }
 body.m-ask { --mode-accent: var(--m-bene); }
 body.m-edit { --mode-accent: var(--m-oasis); }

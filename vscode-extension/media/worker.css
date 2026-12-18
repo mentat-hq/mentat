@@ -87,7 +87,7 @@
   .wk-steps .st.note .tg { font-family: var(--vscode-font-family); color: var(--vscode-descriptionForeground); font-style: italic; }
   .wk-steps .ic.ok, .wk-steps .ic.live { color: var(--m-teal); }
   .wk-steps .ic.live { animation: mentat-pulse 1.4s ease-in-out infinite; }
-  .wk-steps .ic.bad { color: var(--vscode-gitDecoration-deletedResourceForeground, #e06c5a); }
+  .wk-steps .ic.bad { color: var(--vscode-gitDecoration-deletedResourceForeground, var(--m-danger)); }
   .wk-steps .ic.dim { opacity: 0.5; }
   .wk-steps .tail { margin: 1px 10px 4px 30px; height: 48px; overflow: hidden; padding: 0 6px; white-space: pre;
     font-family: var(--vscode-editor-font-family); font-size: 10.5px; line-height: 16px; color: var(--vscode-descriptionForeground);
