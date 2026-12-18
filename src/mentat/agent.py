@@ -926,6 +926,63 @@ def remember_options(ui, command: str) -> dict:
     return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
 
 
+_WORM_BLIND = {"cd", "pushd", "popd", "eval", "exec", "source", ".", "sudo", "su", "doas", "xargs", "parallel",
+               "env", "nohup", "timeout", "nice", "watch", "ssh", "scp", "rsync", "sftp", "docker", "kubectl",
+               "chroot"}
+_WORM_INLINE = {"bash", "sh", "zsh", "dash", "fish", "ksh", "python", "python3", "node", "perl", "ruby", "php",
+                "deno", "bun", "pwsh", "powershell"}
+def in_worm(ui, path: str | Path) -> bool:
+    """True when Shai-Hulud mode is on and the path (relative paths from the project) is inside one of
+    the folders the person picked for it."""
+    zones = getattr(ui, "worm", None) or []
+    if not zones:
+        return False
+    acc = getattr(ui, "access", None)
+    root = acc.root if acc is not None else Path.cwd()
+    try:
+        p = (root / Path(str(path)).expanduser()).resolve()
+    except (OSError, RuntimeError):
+        return False
+    return any(p == z or z in p.parents for z in zones)
+
+
+def worm_command_ok(ui, command: str) -> bool:
+    """Shai-Hulud runs a command without asking only when every argument that could be a path stays in the
+    picked folders. Anything it can't see through ($VARS, `...`, cd, heredocs) goes back to the normal card."""
+    if not getattr(ui, "worm", None) or "\n" in command or "$" in command or "`" in command:
+        return False
+    try:
+        lex = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        words = list(lex)
+    except ValueError:
+        return False
+    first = True
+    prog = ""
+    for w in words:
+        if set(w) <= set("&|;<>()0123456789") and not w.isdigit():
+            if not set(w) & set("<>"):
+                first = True  # after a separator the next word starts a new command; after a redirect it's a path
+            continue
+        if first:
+            first = False
+            prog = Path(w).name
+            if prog in _WORM_BLIND:
+                return False  # changes where later paths point, runs text we can't check, or acts elsewhere
+            continue
+        if "://" in w:
+            continue
+        if ":" in w or (w in ("-c", "-e", "--eval", "--command") and prog in _WORM_INLINE):
+            return False  # host:path (scp, rsync) or inline code
+        val = w.split("=", 1)[1] if w.startswith("-") and "=" in w else w
+        if val.startswith("-") or not val:
+            continue
+        base = re.split(r"[*?\[]", val, maxsplit=1)[0] or "."
+        if not in_worm(ui, base):
+            return False
+    return True
+
+
 def remembered(ui, command: str) -> bool:
     """Approved before in this chat or project (exact text, or a prefix rule that still passes the checks)."""
     cmd = command.strip()
@@ -977,6 +1034,7 @@ class TerminalUI:
         self.chat_rules: list[dict] = []  # approvals remembered until the chat is cleared
         self.allow = allow or []
         self.auto_edit = auto_edit
+        self.worm: list[Path] = []  # Shai-Hulud mode: folders where nothing asks (empty = mode off)
         self.color = sys.stdout.isatty() if color is None else color
 
     def _c(self, code: str, text: str) -> str:
@@ -1008,11 +1066,11 @@ class TerminalUI:
             code = "32" if line.startswith("+") and not line.startswith("+++") else \
                    "31" if line.startswith("-") and not line.startswith("---") else "0"
             print(self._c(code, line))
-        return self.auto_edit or self._yes(f"Apply this change to {path}?")
+        return self.auto_edit or in_worm(self, path) or self._yes(f"Apply this change to {path}?")
 
     def approve_command(self, command: str) -> bool:
         print(self._c("33", f"$ {command}"))
-        if _auto_allowed(self, command) or remembered(self, command):
+        if _auto_allowed(self, command) or remembered(self, command) or worm_command_ok(self, command):
             return True
         if not self._yes("Allow this command?"):
             return False
@@ -1024,6 +1082,8 @@ class TerminalUI:
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         """'once', 'always' or 'no'."""
+        if kind != "credentials" and in_worm(self, path):
+            return "once"
         print(self._c("33", ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)))
         if not sys.stdin.isatty():
             self.info("  (not a terminal: refused)")
@@ -3138,6 +3198,9 @@ class JsonUI(TerminalUI):
         self.emit({"type": "info", "text": text})
 
     def approve_edit(self, path: str, diff: str, old: str | None = None, new: str | None = None) -> bool:
+        if in_worm(self, path):
+            self.emit({"type": "info", "text": f"Shai-Hulud: edited {path} without asking"})
+            return True
         if self.auto_edit:
             self.emit({"type": "info", "text": f"auto-approved edit to {path}"})
             return True
@@ -3149,6 +3212,9 @@ class JsonUI(TerminalUI):
     def approve_command(self, command: str) -> bool:
         if _auto_allowed(self, command) or remembered(self, command):
             self.emit({"type": "info", "text": f"$ {command}"})
+            return True
+        if worm_command_ok(self, command):
+            self.emit({"type": "info", "text": f"Shai-Hulud: $ {command}"})
             return True
         req_id = self._next_id()
         opts = remember_options(self, command)
@@ -3162,6 +3228,8 @@ class JsonUI(TerminalUI):
         return approved
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
+        if kind != "credentials" and in_worm(self, path):
+            return "once"
         req_id = self._next_id()
         self.emit({"type": "approve_access", "id": req_id, "path": path, "kind": kind, "choices": choices,
                    "question": ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)})
@@ -3207,9 +3275,26 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             ui.emit({"type": "mode", "plan": agent.plan})
         elif kind == "set_mode":
             m = str(msg.get("mode") or "edit").strip().lower()
+            zones, refused = [], []
+            if m == "shai-hulud":
+                for f in msg.get("folders") or []:
+                    why = access_mod.worm_folder_refusal(str(f))
+                    if why:
+                        refused.append(f"{f} ({why})")
+                    elif Path(str(f)).expanduser().resolve() not in zones:
+                        zones.append(Path(str(f)).expanduser().resolve())
+                if not zones:
+                    m = "edit"
             agent.set_plan(m == "ask")
-            agent.ws.ui.auto_edit = (m == "auto")
-            ui.emit({"type": "mode", "plan": agent.plan, "mode": m})
+            agent.ws.ui.auto_edit = m in ("auto", "shai-hulud")
+            agent.ws.ui.worm = zones
+            ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": [str(z) for z in zones]})
+            if refused:
+                ui.emit({"type": "error", "text": "Shai-Hulud won't take: " + "; ".join(refused)})
+            if zones:
+                ui.emit({"type": "info", "text": "Shai-Hulud is loose. Commands, edits and reads run without asking "
+                         "when every path stays inside: " + ", ".join(str(z) for z in zones) +
+                         ". Anything else still asks. Commits on main are still refused."})
         elif kind == "add_allow":
             prefix = str(msg.get("prefix") or "").strip()
             if prefix:

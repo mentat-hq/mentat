@@ -506,6 +506,16 @@
   .mode-seg button.active.auto {
     background: rgba(217, 179, 108, 0.18); color: #d9b36c; opacity: 1;
   }
+  .composer-card.worm-mode {
+    border-color: rgba(200, 100, 42, 0.6);
+    background: rgba(200, 100, 42, 0.07);
+    box-shadow: 0 0 0 1px rgba(200, 100, 42, 0.18) inset;
+  }
+  .mode-seg button.worm { padding: 1px 7px; display: inline-flex; align-items: center; color: var(--m-spice); }
+  .mode-seg button.worm svg { width: 14px; height: 14px; display: block; }
+  .mode-seg button.worm:hover { opacity: 1; }
+  .mode-seg button.worm.active { background: rgba(200, 100, 42, 0.3); color: var(--m-ember); opacity: 1; }
+  body:not(.vscode-light) .mode-seg button.worm.active { color: #f59e0b; }
   body.vscode-light .mode-seg button.active.plan { color: #2f7d70; }
   body.vscode-light .mode-seg button.active.auto { color: var(--m-sand); }
   .done-foot {
