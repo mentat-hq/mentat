@@ -162,8 +162,12 @@ def take_reaction(calls: list[dict]) -> tuple[str | None, list[dict], str | None
     return emoji, rest, (None if emoji else rejected)
 
 
-def check_claims(summary: str, actions: list[dict]) -> str:
-    """Notes for claims in a worker summary that this task's actions don't back up (#136). '' when all is fine."""
+def check_claims(summary: str, actions: list[dict], unpushed: int = 0) -> str:
+    """Notes for claims in a worker summary that this task's actions don't back up (#136). '' when all is fine.
+
+    unpushed: commits on the branch its upstream doesn't have, from git. A summary that says "pushed" while
+    some are left (a fix committed after the push, or the harness's end-of-run checkpoint) gets a note: on PR
+    207 mentat said "The changes have been pushed" and CI ran on the commit before its test fix (#208)."""
     ok_cmds = [str(a.get("what", "")) for a in actions if a.get("kind") == "command" and a.get("status") == "ok"]
     claims = " \n ".join(x for x in re.split(r"(?<=[.!?])\s+|\n", str(summary)) if _FIRST_PERSON.search(x))
     notes = []
@@ -171,6 +175,9 @@ def check_claims(summary: str, actions: list[dict]) -> str:
         m = claim.search(claims)
         if m and not any(cmd.search(c) for c in ok_cmds):
             notes.append(f"it says \"{m.group(0)}\" but {why}")
+    if unpushed and re.search(r"\bpushed\b", str(summary), re.I) and not any("pushed" in n for n in notes):
+        notes.append(f"it says pushed, but {unpushed} commit{'s' if unpushed > 1 else ''} on this branch "
+                     "{} not pushed yet".format("are" if unpushed > 1 else "is"))
     merges = [c for c in ok_cmds if re.search(r"\bgh\s+pr\s+merge\b", c)]
     if _CLAIM_CHECKS[3][0].search(claims) and merges and all("--auto" in c for c in merges):
         notes.append("`gh pr merge --auto` only arms auto-merge: GitHub merges after CI passes (check `gh pr view`)")
@@ -645,7 +652,7 @@ class Orchestrator:
                 "Inspect the current diff/files and fix the remaining failure cleanly."
             )
             summary, _ = self._run_worker(retry_brief, images=images, kind="retry", title=user_text)
-        unbacked = check_claims(str(summary), self.actions) if not self.was_cancelled else ""
+        unbacked = check_claims(str(summary), self.actions, self._unpushed()) if not self.was_cancelled else ""
         if unbacked:
             summary = f"{summary}\n\n(mentat check: {unbacked}.)"
         if self.worktree_line():
@@ -777,7 +784,7 @@ class Orchestrator:
                         f"restarted because: {note}\nWhat it had done: {done}\n\nIts file edits are kept. Check "
                         "the current files, then finish the request. Don't repeat the step that got it stuck.",
                         images=images, kind="restart", title=user_text)
-                unbacked = check_claims(str(summary), self.actions) if not self.was_cancelled else ""
+                unbacked = check_claims(str(summary), self.actions, self._unpushed()) if not self.was_cancelled else ""
                 if unbacked:
                     summary = f"{summary}\n\n(mentat check: {unbacked}.)"
                 if self.was_cancelled and self.stop_reason:
@@ -950,6 +957,9 @@ class Orchestrator:
                 self.last_worker_log = saved
             del worker  # disposable context
         return summary, used_plan
+
+    def _unpushed(self) -> int:
+        return worktree_mod.unpushed(self.worktree) if self.worktree is not None else 0
 
     def _work_root(self) -> Path:
         """Where the workers' edits land: the chat's worktree, else the project folder."""
