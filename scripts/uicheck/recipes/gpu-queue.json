@@ -1,0 +1,166 @@
+{
+  "name": "gpu-queue",
+  "about": "GPU icon beside the usage ring shows the waiting count; click opens a compact themed list of the running and waiting jobs that fits inside the panel.",
+  "model": {
+    "model": "fake:1b",
+    "turns": [],
+    "default": "Done."
+  },
+  "steps": [
+    {
+      "host": {
+        "type": "gpu_queue",
+        "available": true,
+        "snap": {
+          "time": 1797568800,
+          "host": "odin",
+          "gpu": {
+            "name": "NVIDIA GeForce RTX 4060 Ti",
+            "used_mb": 10600,
+            "total_mb": 16380,
+            "util": 96
+          },
+          "ollama": {
+            "up": true,
+            "models": [
+              {
+                "name": "gemma4:12b",
+                "vram_mb": 1151
+              }
+            ]
+          },
+          "running": [
+            {
+              "name": "bench git-fix-push +2",
+              "where": "git-safety",
+              "pid": 2530280,
+              "seconds": 2100
+            }
+          ],
+          "waiting": [
+            {
+              "name": "run i10",
+              "where": "selffix",
+              "pid": 2434533,
+              "on": "idle",
+              "seconds": 3800
+            },
+            {
+              "name": "vram qwen3.5:4b",
+              "where": "tiers",
+              "pid": 2496772,
+              "on": "idle",
+              "seconds": 2500
+            },
+            {
+              "name": "react trial gemma4:12b",
+              "where": "mentat",
+              "pid": 2635647,
+              "on": "lock",
+              "seconds": 600
+            }
+          ]
+        }
+      }
+    },
+    {
+      "wait": "document.getElementById('gpuQ').classList.contains('on') && document.getElementById('gpuQn').textContent === '3'",
+      "timeout": 8000
+    },
+    {
+      "assert": "document.getElementById('gpuQ').classList.contains('busy')",
+      "msg": "chip should be spice while a job runs"
+    },
+    {
+      "click": "#gpuQ"
+    },
+    {
+      "host": {
+        "type": "gpu_queue",
+        "available": true,
+        "snap": {
+          "time": 1797568800,
+          "host": "odin",
+          "gpu": {
+            "name": "NVIDIA GeForce RTX 4060 Ti",
+            "used_mb": 10600,
+            "total_mb": 16380,
+            "util": 96
+          },
+          "ollama": {
+            "up": true,
+            "models": [
+              {
+                "name": "gemma4:12b",
+                "vram_mb": 1151
+              }
+            ]
+          },
+          "running": [
+            {
+              "name": "bench git-fix-push +2",
+              "where": "git-safety",
+              "pid": 2530280,
+              "seconds": 2100
+            }
+          ],
+          "waiting": [
+            {
+              "name": "run i10",
+              "where": "selffix",
+              "pid": 2434533,
+              "on": "idle",
+              "seconds": 3800
+            },
+            {
+              "name": "vram qwen3.5:4b",
+              "where": "tiers",
+              "pid": 2496772,
+              "on": "idle",
+              "seconds": 2500
+            },
+            {
+              "name": "react trial gemma4:12b",
+              "where": "mentat",
+              "pid": 2635647,
+              "on": "lock",
+              "seconds": 600
+            }
+          ]
+        }
+      }
+    },
+    {
+      "wait": "document.querySelectorAll('#gpuPop.open li').length === 4",
+      "timeout": 5000
+    },
+    {
+      "assert": "(() => { const r = document.getElementById('gpuPop').getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth && r.top >= 0; })()",
+      "msg": "popover must fit inside the panel"
+    },
+    {
+      "assert": "document.querySelector('#gpuPop li.run .n').textContent === 'bench git-fix-push +2'",
+      "msg": "running job first"
+    },
+    {
+      "shot": "popover"
+    },
+    {
+      "js": "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))"
+    },
+    {
+      "wait": "!document.getElementById('gpuPop').classList.contains('open')",
+      "timeout": 3000
+    },
+    {
+      "host": {
+        "type": "gpu_queue",
+        "available": false
+      }
+    },
+    {
+      "wait": "!document.getElementById('gpuQ').classList.contains('on')",
+      "timeout": 3000
+    }
+  ]
+}
