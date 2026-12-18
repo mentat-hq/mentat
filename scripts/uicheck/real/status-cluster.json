@@ -1,6 +1,6 @@
 {
   "name": "status-cluster",
-  "about": "Real VS Code check: the SSH hosts and Overview icons and the context ring sit as one evenly spaced cluster at the right of the mode row (same width, gap <= 4px, counts as a badge so 2 or 12 never shift the row); the hosts popover sits above the row and opening the Overview closes it. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/status-cluster.json --theme dark,light",
+  "about": "Real VS Code check: the SSH hosts, Context and Overview icons and the context ring sit as one evenly spaced cluster at the right of the mode row (same width, gap <= 4px, counts as a badge so 2 or 12 never shift the row); the hosts popover sits above the row and opening the Overview closes it. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/status-cluster.json --theme dark,light",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -95,18 +95,18 @@
       "sleep": 300
     },
     {
-      "js": "'gaps ' + JSON.stringify((() => { const r = ['hostsQ','ovBtn','ctxUsage'].map((i) => document.getElementById(i).getBoundingClientRect()); return [r[1].left - r[0].right, r[2].left - r[1].right]; })())"
+      "js": "'gaps ' + JSON.stringify((() => { const r = ['hostsQ','cxBtn','ovBtn','ctxUsage'].map((i) => document.getElementById(i).getBoundingClientRect()); return [r[1].left - r[0].right, r[2].left - r[1].right, r[3].left - r[2].right]; })())"
     },
     {
-      "measure": "#hostsQ, #ovBtn, #ctxUsage",
+      "measure": "#hostsQ, #cxBtn, #ovBtn, #ctxUsage",
       "as": "cluster"
     },
     {
-      "assert": "(() => { const g = (() => { const r = ['hostsQ','ovBtn','ctxUsage'].map((i) => document.getElementById(i).getBoundingClientRect()); return [r[1].left - r[0].right, r[2].left - r[1].right]; })(); return Math.abs(g[0] - g[1]) <= 0.5 && g[0] <= 4; })()",
+      "assert": "(() => { const g = (() => { const r = ['hostsQ','cxBtn','ovBtn','ctxUsage'].map((i) => document.getElementById(i).getBoundingClientRect()); return [r[1].left - r[0].right, r[2].left - r[1].right, r[3].left - r[2].right]; })(); return Math.max(...g) - Math.min(...g) <= 0.5 && Math.max(...g) <= 4; })()",
       "msg": "status icons should sit evenly, close together (gap <= 4px)"
     },
     {
-      "assert": "(() => { const w = ['hostsQ','ovBtn'].map((i) => document.getElementById(i).getBoundingClientRect().width); return w.every((x) => Math.abs(x - w[0]) < 0.5 && Number.isInteger(x)); })()",
+      "assert": "(() => { const w = ['hostsQ','cxBtn','ovBtn'].map((i) => document.getElementById(i).getBoundingClientRect().width); return w.every((x) => Math.abs(x - w[0]) < 0.5 && Number.isInteger(x)); })()",
       "msg": "status icons should have the same even pixel width"
     },
     {
