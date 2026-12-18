@@ -246,6 +246,7 @@
   ctxUsage.onclick = (e) => {
     e.stopPropagation();
     if (usagePop.classList.contains("open")) { usagePop.classList.remove("open"); return; }
+    closeStatusPops();
     wantUsagePop = true;
     vscode.postMessage({ type: "stats" });
   };
@@ -253,6 +254,12 @@
     if (usagePop.classList.contains("open") && !usagePop.contains(e.target)) usagePop.classList.remove("open");
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") usagePop.classList.remove("open"); });
+  // One status popover at a time (usage, SSH hosts); its icon shows pressed while open.
+  const closeStatusPops = (keep) => { for (const id of ["usagePop", "hostsPop"]) { const p = document.getElementById(id); if (p && p !== keep) p.classList.remove("open"); } };
+  for (const [pop, btn] of [["usagePop", "ctxUsage"], ["hostsPop", "hostsQ"]]) {
+    const p = document.getElementById(pop), q = document.getElementById(btn);
+    if (p && q) new MutationObserver(() => q.classList.toggle("open", p.classList.contains("open"))).observe(p, { attributes: true, attributeFilter: ["class"] });
+  }
   // ---- GPU queue (odin): who holds the GPU lock and who waits. Shown as the GPU section of the Overview page. ----
   let gpuSnap = null, gpuOn = false, gpuTimer = null;
   const gpuDur = (s) => { s = Math.max(0, Math.floor(s)); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s % 3600 / 60)).padStart(2, "0"); };
@@ -280,7 +287,7 @@
   function renderHostsPop() {
     const rows = hostsList.map((h) => '<li class="' + (h.connected ? "live" : "") + '" data-alias="' + escHtml(h.alias) + '">'
       + '<span class="hd" data-tip="' + (h.connected ? "Connected" : "Not connected") + '"></span>'
-      + '<span class="n">' + escHtml(h.alias) + '</span><span class="w">' + escHtml((h.user ? h.user + "@" : "") + h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + "</span>"
+      + '<span class="n">' + escHtml(h.alias) + '</span><span class="w" data-tip="' + escHtml((h.user ? h.user + "@" : "") + h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + '">' + escHtml(h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + "</span>"
       + '<span class="hm" role="radiogroup" aria-label="Rule for ' + escHtml(h.alias) + '">'
       + HOST_MODES.map(([m, tip, path]) => '<button role="radio" aria-checked="' + (h.mode === m) + '" class="' + (h.mode === m ? "on " : "") + (m === "ask" ? "ask" : "")
         + '" data-mode="' + m + '" data-tip="' + tip + '" aria-label="' + tip + '">' + HOST_SVG(path) + "</button>").join("")
@@ -312,7 +319,7 @@
   const toggleHostsPop = (e) => {
     e.stopPropagation();
     if (hostsPop.classList.contains("open")) { hostsPop.classList.remove("open"); return; }
-    usagePop.classList.remove("open");
+    closeStatusPops(hostsPop);
     renderHostsPop();
     hostsPop.classList.add("open");
     vscode.postMessage({ type: "hosts" });
@@ -462,6 +469,7 @@
       }
     }
     usagePop.innerHTML = html;
+    closeStatusPops(usagePop);
     usagePop.classList.add("open");
     const cb = document.getElementById("upCompact");
     if (cb) cb.onclick = (e) => { e.stopPropagation(); usagePop.classList.remove("open"); vscode.postMessage({ type: "compact" }); };
@@ -1660,6 +1668,7 @@
     vscode.postMessage({ type: "stop" });
   };
 
+  let shownMode = null;  // last mode told to the host (the Settings tab takes its accent from it)
   function updatePlanBtn() {
     askModeBtn.className = curMode === "ask" ? "active plan" : "";
     editModeBtn.className = curMode === "edit" ? "active edit" : "";
@@ -1676,6 +1685,7 @@
     const mk = { ask: "m-ask", edit: "m-edit", auto: "m-auto", "shai-hulud": "m-worm" }[curMode] || "m-edit";
     document.body.classList.remove("m-ask", "m-edit", "m-auto", "m-worm");
     document.body.classList.add(mk);
+    if (curMode !== shownMode) { shownMode = curMode; vscode.postMessage({ type: "mode_shown", mode: curMode }); }
     renderAutoBtn();
   }
 
@@ -1749,7 +1759,7 @@
     ovBtn.dataset.tip = n ? n + " waiting on you" : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : "Overview";
   }
   function ovOpen() {
-    hidePop(); usagePop.classList.remove("open"); hostsPop.classList.remove("open");
+    hidePop(); closeStatusPops(null);
     ovHtml = ""; ovRender();
     document.body.classList.add("ov-open");
     if (gpuOn) vscode.postMessage({ type: "gpu_queue" });
@@ -2168,6 +2178,7 @@
       usagePop.innerHTML = '<div class="up-head"><strong>Stats for Nerds</strong><span class="up-acts" style="margin-left:auto;">'
         + '<button id="closeStatsPop" data-tip="Close">✕</button></span></div>'
         + '<div class="stats-grid">' + html + '</div>';
+      closeStatusPops(usagePop);
       usagePop.classList.add("open");
       const cb = document.getElementById("closeStatsPop");
       if (cb) cb.onclick = () => usagePop.classList.remove("open");

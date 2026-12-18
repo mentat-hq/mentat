@@ -292,8 +292,16 @@
     }
   }
 
+  // The chat's current mode tints the page like the rail: Ask bene, Edit oasis, Auto spice, Shai-Hulud ibad.
+  function setMode(mode) {
+    const mk = { ask: "m-ask", edit: "m-edit", auto: "m-auto", "shai-hulud": "m-worm" }[mode] || "m-edit";
+    document.body.classList.remove("m-ask", "m-edit", "m-auto", "m-worm");
+    document.body.classList.add(mk);
+  }
+
   window.addEventListener("message", ({ data: m }) => {
     if (m.type === "state") applyState(m);
+    else if (m.type === "mode") setMode(m.mode);
     else if (m.type === "models") { models = m.models || []; for (const r of rows.values()) if (r.fillModels) r.fillModels(); }
     else if (m.type === "saved") flashStatus("Saved");
     else if (m.type === "focus") {
