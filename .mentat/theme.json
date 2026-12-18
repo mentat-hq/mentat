@@ -1,0 +1,8 @@
+{
+  "files": ["vscode-extension/media/*.css", "vscode-extension/media/*.js", "vscode-extension/media/*.html",
+            "vscode-extension/settings/*.css", "vscode-extension/settings/*.js", "vscode-extension/settings/*.html"],
+  "palette": ["vscode-extension/media/palette.css"],
+  "pinned": {"--m-spice": "--mode-accent"},
+  "hint": "use var(--mode-accent) or a palette.css token",
+  "baseline": ".mentat/theme-baseline.json"
+}

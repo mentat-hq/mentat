@@ -45,6 +45,7 @@ from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from . import gpuqueue
 from . import edittx
+from . import themecheck
 from . import access as access_mod, ctxguard, mcp, ollama, ssh as ssh_mod
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -1749,6 +1750,7 @@ class Workspace:
                 self.ui.info(f"(edit check: undid the edit to {self.rel(p)}: {broke.splitlines()[0][:120]})")
                 return msg
         note = self._syntax_note(p, new)
+        note += themecheck.edit_note(self.root, p, old, new)   # a hard-coded colour in themed UI code: say so now
         if isinstance(self.ui, JsonUI):
             # VS Code resolves the path against the person's folder, which holds the worktree too.
             home = self.home if self.worktree is not None and self.home is not None else self.root
