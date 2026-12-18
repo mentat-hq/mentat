@@ -277,6 +277,20 @@ workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depe
 | `INTENT` | worker briefs become goal (the person's words), done-when and limits, plus "act on the goal when a plan step doesn't fit" | brittle plans |
 | `CHECKLISTS` | the first edit is refused once with a 3-item pre-edit checklist; the first final answer is sent back once with a 3-item pre-done checklist | spec misses, scratch files |
 
+### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)
+
+Not switches: they move checks out of the model into the harness, which is what helped so far.
+
+- **Edit check** (`src/mentat/edittx.py`): each saved edit is compiled (Python, `node --check`, JSON), imported when
+  it is a package module, and its nearest test file (`tests/test_<stem>.py`) runs before and after. An edit that
+  breaks something that worked is undone and the model gets `REVERTED: ...` with the error. A new failing test in a
+  test file is allowed (red step). About 3 s per edit of `agent.py`. A/B: `run.py --edit-check off`.
+- **Factual reports** (`src/mentat/facts.py`): the worker report the person reads lists files changed (+/- on
+  disk), edits undone, checks and their real results, commits and push state from git, the PR link from `gh`'s
+  output. The model's text is cut to a short why, and a sentence claiming a push, commit, PR, merge or passing
+  tests that nothing backs is removed and named. PR text (`prtext.compose`) lists the diff's files with the model's
+  bullets as notes under them.
+
 ### How a switch earns "on"
 
 1. **Noise:** run the baseline (all off) 3 times on the screen set; a task that flips between runs is noisy.

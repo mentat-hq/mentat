@@ -1,0 +1,306 @@
+"""Edit transactions: every worker edit is checked the moment it is saved, and undone if it broke something.
+
+The Dec 18 review found gemma's worst runs were not missing ideas but edits it couldn't see were broken: 4 of 6
+PR tasks left agent.py unimportable (bad indent, `import yaml`, a made-up `import ssh_mod`), and broad rewrites
+broke 23 tests, followed by dozens of re-reads instead of an undo. Asking the model to "compile after each edit"
+(rule 17) did not stop it. So the harness does it, and keeps an edit only if nothing that worked before broke:
+
+- compile: Python `compile()`, `node --check` for JS, `json.loads` for JSON,
+- import: for a module inside a package, `python -c "import pkg.mod"` with the project's python,
+- tests: the nearest test file (`tests/test_<stem>.py`), before and after; a test that passed before and fails
+  now is a regression. In an edited test file, only a file that no longer collects counts (a new red test is fine).
+
+Only regressions undo an edit: a file that was already broken, or a test that already failed, is left to the model.
+An undone edit returns "REVERTED: ..." with the facts (what broke, the first error lines), so the model can make a
+smaller, correct edit. MENTAT_EDIT_CHECK=0 turns it off (bench A/B).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+IMPORT_TIMEOUT = 60
+TEST_TIMEOUT = 180
+ERROR_LINES = 12      # lines of the failure shown to the model
+JS_SUFFIXES = (".js", ".mjs", ".cjs")
+
+
+def enabled() -> bool:
+    return os.environ.get("MENTAT_EDIT_CHECK", "1").strip().lower() not in ("0", "off", "false", "no")
+
+
+@dataclass
+class Result:
+    """One check of one file state. ok=None means the check couldn't run (timed out, no tool): never a reason to undo."""
+    ok: bool | None
+    error: str = ""
+    passed: set[str] = field(default_factory=set)
+    failed: dict[str, str] = field(default_factory=dict)   # test id -> first lines of its failure
+    collect_error: str = ""
+
+
+def _tail(text: str, n: int = ERROR_LINES) -> str:
+    lines = [ln for ln in str(text).strip().splitlines() if ln.strip()]
+    return "\n".join(lines[-n:])
+
+
+# ---------------------------------------------------------------- compile
+
+def compile_error(path: Path, content: str | None) -> str | None:
+    """The syntax error in this content, '' when it compiles, None when this kind of file isn't checked."""
+    if content is None:
+        return ""
+    suf = path.suffix.lower()
+    if suf == ".py":
+        try:
+            compile(content, str(path), "exec", dont_inherit=True)
+        except SyntaxError as e:  # IndentationError and TabError are SyntaxErrors
+            return f"{type(e).__name__} on line {e.lineno}: {e.msg}"
+        except ValueError as e:  # null bytes
+            return str(e)
+        return ""
+    if suf == ".json":
+        try:
+            json.loads(content)
+        except json.JSONDecodeError as e:
+            return f"JSON error on line {e.lineno}: {e.msg}"
+        return ""
+    if suf in JS_SUFFIXES and shutil.which("node"):
+        with tempfile.NamedTemporaryFile("w", suffix=suf, delete=False) as fh:
+            fh.write(content)
+            tmp = fh.name
+        try:
+            r = subprocess.run(["node", "--check", tmp], capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        finally:
+            os.unlink(tmp)
+        if r.returncode == 0:
+            return ""
+        return _tail((r.stderr or r.stdout).replace(tmp, path.name), 6) or "node --check failed"
+    return None
+
+
+# ---------------------------------------------------------------- import
+
+def python_cmd(root: Path) -> list[str]:
+    """The project's python: its .venv, else `uv run` for a uv project, else the one running mentat."""
+    venvs = [root / ".venv"] + ([root.parent.parent / ".venv"] if root.parent.name == ".worktrees" else [])
+    for venv in venvs:  # a mentat worktree sits in <home>/.worktrees/<name> and shares the home's .venv
+        exe = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        if exe.is_file():
+            return [str(exe)]
+    if (root / "uv.lock").is_file() and shutil.which("uv"):
+        dev = ["--group", "dev"] if "[dependency-groups]" in _read(root / "pyproject.toml") else []
+        return ["uv", "run", *dev, "python"]
+    return [sys.executable]
+
+
+def _read(p: Path) -> str:
+    try:
+        return p.read_text(errors="replace")
+    except OSError:
+        return ""
+
+
+def module_name(root: Path, path: Path) -> tuple[str, Path] | None:
+    """(dotted module, sys.path entry) for a .py file inside a package, else None. Top-level scripts are not
+    imported: importing one runs it."""
+    if path.suffix != ".py" or not (path.parent / "__init__.py").is_file() or is_test_file(path):
+        return None
+    parts = [] if path.stem == "__init__" else [path.stem]
+    d = path.parent
+    while (d / "__init__.py").is_file() and (d == root or root in d.parents):
+        parts.insert(0, d.name)
+        d = d.parent
+    if path.stem == "__main__":
+        return None
+    return ".".join(parts), d
+
+
+def _env(extra_path: Path | None = None) -> dict[str, str]:
+    from .agent import command_env  # late: agent imports this module
+    env = command_env()
+    if extra_path is not None:
+        env["PYTHONPATH"] = os.pathsep.join([str(extra_path)] + [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x])
+    env.pop("MENTAT_EDIT_CHECK", None)
+    # Never trust a cached .pyc: an edit made within the same second that keeps the file's size (`a + b` ->
+    # `a - b`) looks unchanged to Python's mtime+size check, so the old code would be tested.
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["PYTHONPYCACHEPREFIX"] = os.path.join(tempfile.gettempdir(), "mentat-tx-nocache")
+    return env
+
+
+def import_check(root: Path, path: Path) -> Result:
+    mod = module_name(root, path)
+    if mod is None:
+        return Result(ok=None)
+    name, syspath = mod
+    try:
+        r = subprocess.run([*python_cmd(root), "-c", f"import {name}"], cwd=root, capture_output=True, text=True,
+                           timeout=IMPORT_TIMEOUT, env=_env(syspath))
+    except (OSError, subprocess.SubprocessError):
+        return Result(ok=None)
+    if r.returncode == 0:
+        return Result(ok=True)
+    return Result(ok=False, error=_tail(r.stderr or r.stdout, 6))
+
+
+# ---------------------------------------------------------------- tests
+
+def is_test_file(path: Path) -> bool:
+    return path.suffix == ".py" and (path.name.startswith("test_") or path.stem.endswith("_test"))
+
+
+def nearest_tests(root: Path, path: Path) -> Path | None:
+    """The test file for this file: itself when it is one, else test_<stem>.py beside it or in a tests/ folder."""
+    if path.suffix != ".py":
+        return None
+    if is_test_file(path):
+        return path if path.is_file() else None
+    name = f"test_{path.stem}.py"
+    for d in (path.parent, path.parent / "tests", root / "tests", root / "test"):
+        cand = d / name
+        if cand.is_file():
+            return cand
+    return None
+
+
+def pytest_cmd(root: Path) -> list[str]:
+    return [*python_cmd(root), "-m", "pytest"]
+
+
+def run_tests(root: Path, test_file: Path) -> Result:
+    """Run one test file; which tests passed and which failed, from pytest's junit XML."""
+    fd, xml = tempfile.mkstemp(prefix="mentat-tx-", suffix=".xml")
+    os.close(fd)
+    try:
+        try:
+            r = subprocess.run([*pytest_cmd(root), "-q", "-p", "no:cacheprovider", f"--junitxml={xml}",
+                                str(test_file.relative_to(root))], cwd=root, capture_output=True, text=True,
+                               timeout=TEST_TIMEOUT, env=_env())
+        except (OSError, subprocess.SubprocessError):
+            return Result(ok=None)
+        if r.returncode not in (0, 1, 2):   # 5 = no tests, 3/4 = pytest itself failed: no signal
+            return Result(ok=None)
+        try:
+            tree = ET.parse(xml)
+        except (ET.ParseError, OSError):
+            return Result(ok=None)
+    finally:
+        try:
+            os.unlink(xml)
+        except OSError:
+            pass
+    res = Result(ok=True)
+    for tc in tree.iter("testcase"):
+        tid = f"{tc.get('classname', '')}::{tc.get('name', '')}"
+        bad = next((c for c in tc if c.tag in ("failure", "error")), None)
+        if bad is None:
+            if not any(c.tag == "skipped" for c in tc):
+                res.passed.add(tid)
+            continue
+        text = (bad.text or bad.get("message") or "").strip()
+        if not tc.get("name"):  # a collection error is a testcase with no name
+            res.collect_error = _tail(text)
+        else:
+            res.failed[tid] = _tail(text, 8)
+    if res.collect_error or res.failed:
+        res.ok = False
+    out = r.stdout + r.stderr
+    if r.returncode == 2 and not res.collect_error:
+        res.collect_error = _tail(out)
+        res.ok = False
+    return res
+
+
+# ---------------------------------------------------------------- the transaction
+
+class EditCheck:
+    """Baselines per file and test file, kept between edits of one run. `generation` is bumped by every kept
+    edit, so a baseline is reused only while nothing else changed."""
+
+    def __init__(self, root: Path, info: Callable[[str], None] | None = None):
+        self.root = root
+        self.info = info or (lambda _t: None)
+        self.generation = 0
+        self._tests: dict[Path, tuple[int, Result]] = {}
+        self.reverted: list[dict] = []   # {path, why} for the summary's facts
+        self.kept = 0
+
+    def _baseline_tests(self, tf: Path) -> Result:
+        hit = self._tests.get(tf)
+        if hit and hit[0] == self.generation:
+            return hit[1]
+        self.info(f"→ edit check: baseline {tf.relative_to(self.root).as_posix()}")
+        res = run_tests(self.root, tf)
+        self._tests[tf] = (self.generation, res)
+        return res
+
+    def _new_module(self, path: Path) -> Result:
+        """A new module must import if its package does (so `import ssh_mod` in a new file is caught too)."""
+        if module_name(self.root, path) is None:
+            return Result(ok=None)
+        return import_check(self.root, path.parent / "__init__.py")
+
+    def before(self, path: Path, old: str | None) -> dict:
+        """Measure the file as it is now, before the write."""
+        state: dict = {"compile": compile_error(path, old) if old is not None else "",
+                       "import": import_check(self.root, path) if old is not None else self._new_module(path),
+                       "tests": None, "test_file": None}
+        tf = nearest_tests(self.root, path)   # for an existing test file: itself (does it still collect?)
+        if tf is not None:
+            state["test_file"] = tf
+            state["tests"] = self._baseline_tests(tf)
+        return state
+
+    def after(self, path: Path, new: str, state: dict) -> str:
+        """'' when the edit is kept, else the facts of what it broke (the caller undoes it)."""
+        rel = path.relative_to(self.root).as_posix() if self.root in path.parents else path.name
+        err = compile_error(path, new)
+        if err and not state["compile"]:
+            return f"{rel} no longer compiles: {err}"
+        if state["import"].ok and not err:
+            now = import_check(self.root, path)
+            if now.ok is False:
+                return f"`import {module_name(self.root, path)[0]}` worked before and fails now:\n{now.error}"
+        tf = state["test_file"] if path.suffix == ".py" else None
+        if tf is None and is_test_file(path) and path.is_file():
+            tf = path    # a new test file: it must at least collect
+        if tf is not None and not err:
+            before = state["tests"] or Result(ok=None)
+            self.info(f"→ edit check: {tf.relative_to(self.root).as_posix()}")
+            now = run_tests(self.root, tf)
+            trel = tf.relative_to(self.root).as_posix()
+            if now.ok is not None:
+                if now.collect_error and not before.collect_error:
+                    return f"{trel} no longer runs (collection error):\n{now.collect_error}"
+                if tf != path:
+                    broke = sorted(t for t in before.passed if t in now.failed)
+                    if broke:
+                        names = ", ".join(t.split("::")[-1] for t in broke[:5]) + (f" and {len(broke) - 5} more"
+                                                                                  if len(broke) > 5 else "")
+                        return (f"{len(broke)} test{'s' if len(broke) > 1 else ''} in {trel} passed before this edit "
+                                f"and fail{'' if len(broke) > 1 else 's'} now: {names}\n{now.failed[broke[0]]}")
+                self._tests[tf] = (self.generation + 1, now)
+        self.generation += 1
+        self.kept += 1
+        return ""
+
+    def note(self, rel: str, why: str) -> str:
+        lines = [ln.strip() for ln in why.strip().splitlines() if ln.strip()]
+        short = lines[0].rstrip(":") + (f" ({lines[-1]})" if len(lines) > 1 else "")
+        self.reverted.append({"path": rel, "why": short[:200]})
+        return (f"REVERTED: mentat undid this edit to {rel}, because {why}\n"
+                f"The file is back exactly as it was before the edit. Make a smaller edit that keeps it working. "
+                f"If a test asserts the old behaviour on purpose, change that test first, then redo the edit.")
