@@ -2130,6 +2130,8 @@ class Agent:
                 entry: dict = {"role": m["role"], "content": m["content"]}
                 if m.get("images"):
                     entry["images"] = m["images"]
+                if m.get("reaction"):
+                    entry["reaction"] = m["reaction"]
                 visible.append(entry)
         return visible
 
@@ -3510,9 +3512,17 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                             ui.emit({"type": "done", "text": summary, "actions": worker_actions})
 
                     reply, worker_running = orchestrator.submit(req_text, images=images, on_done=_on_worker_done)
+                    emoji = getattr(orchestrator, "reaction", None)
+                    if isinstance(emoji, str) and emoji:
+                        user_entry["reaction"] = emoji  # kept in the session JSON, shown under the bubble
+                        ui.emit({"type": "reaction", "emoji": emoji})
+                        agent.save_session()
                     if reply is not None and not worker_running:
                         agent.clear_inflight()  # answered directly, no work was started
-                    if reply is not None:
+                    if reply == "":  # the reaction was the whole answer
+                        if not worker_running:
+                            ui.emit({"type": "done", "text": "", "actions": [], "reacted": True})
+                    elif reply is not None:
                         agent.messages.append({"role": "assistant", "content": reply})
                         agent.save_session()
                         if worker_running:

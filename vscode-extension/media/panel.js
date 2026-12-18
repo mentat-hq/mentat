@@ -1074,6 +1074,19 @@
     }
     return el;
   }
+  // The conductor's react tool: an emoji pinned to the corner of a person's bubble instead of a reply.
+  function addReaction(el, emoji) {
+    if (!el || !emoji) return;
+    let pill = el.querySelector(":scope > .msg-react");
+    if (!pill) {
+      pill = document.createElement("span");
+      pill.className = "msg-react";
+      el.appendChild(pill);
+      el.classList.add("reacted");
+    }
+    pill.textContent = emoji;
+    pill.title = "mentat reacted " + emoji;
+  }
   function renderImgBar() {
     imgBar.innerHTML = "";
     imgBar.classList.toggle("has", pendingImages.length > 0);
@@ -1285,7 +1298,8 @@
         workerShown: workerViewEl.getClientRects().length > 0,
         workerRect: (() => { const r = workerViewEl.getBoundingClientRect(); return splitJob ? [Math.round(r.left), Math.round(r.width)] : null; })(),
         logRect: (() => { const r = log.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; })(),
-        messages: Array.from(log.querySelectorAll(".msg")).map((m) => ({ role: m.classList.contains("user") ? "user" : "assistant", text: m.textContent.replace(/\s+/g, " ").trim().slice(0, 300) })),
+        messages: Array.from(log.querySelectorAll(".msg")).map((m) => ({ role: m.classList.contains("user") ? "user" : "assistant", text: m.textContent.replace(/\s+/g, " ").trim().slice(0, 300),
+          reaction: (m.querySelector(":scope > .msg-react") || {}).textContent || "" })),
         input: input.value, images: pendingImages.length, incognito,
         recent: Array.from(log.querySelectorAll(".recent-row .r-title")).map((t) => t.textContent),
         scroll: { away: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), auto: autoScroll },
@@ -1463,7 +1477,7 @@
         } else if (m.role === "assistant" && String(m.content || "").trim() === "Understood. Ready to continue.") {
           continue;
         } else if (m.role === "user") {
-          addUserMsg(m.content, m.images);
+          addReaction(addUserMsg(m.content, m.images), m.reaction);
         } else if (m.role === "assistant") {
           const el = addMsg("assistant", "");
           el.innerHTML = renderMarkdown(m.content, false);
@@ -1657,6 +1671,16 @@
       setBusy(false);
       resetAssistant();
       addMsg("error", ev.text);
+    } else if (ev.type === "reaction" && ev.emoji) {
+      const users = log.querySelectorAll(".msg.user");
+      addReaction(users[users.length - 1], String(ev.emoji));
+    } else if (ev.type === "done" && ev.reacted && !String(ev.text || "").trim()) {
+      // A reaction was the whole answer: drop the empty reply bubble, no footer.
+      if (curAssistant && !curRaw.trim() && !curJob) curAssistant.remove();
+      setBusy(false);
+      resetAssistant();
+      if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
+      else renderQueue();
     } else if (ev.type === "done") {
       const finalTxt = String(ev.text || "").trim();
       const job = curJob;

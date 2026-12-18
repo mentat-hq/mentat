@@ -140,6 +140,15 @@
     background: var(--vscode-input-background); border: 1px solid var(--vscode-panel-border);
     white-space: pre-wrap;
   }
+  .msg.user.reacted { position: relative; margin-bottom: 9px; }
+  .msg-react {
+    position: absolute; right: 8px; bottom: -11px; display: inline-flex; align-items: center; justify-content: center;
+    min-width: 22px; height: 20px; padding: 0 5px; border-radius: 999px; font-size: 12px; line-height: 1;
+    background: var(--vscode-editor-background); border: 1px solid var(--vscode-panel-border);
+    white-space: nowrap; cursor: default; user-select: none; animation: msgReactIn 160ms ease-out;
+  }
+  @keyframes msgReactIn { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .msg-react { animation: none; } }
   .msg.assistant { align-self: stretch; padding: 2px 2px; white-space: pre-wrap; }
   .msg.assistant h1, .msg.assistant h2, .msg.assistant h3, .msg.assistant h4 {
     margin: 8px 0 4px; font-weight: 600; line-height: 1.3;
