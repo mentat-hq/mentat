@@ -210,6 +210,24 @@ words, the failing check. A writer model proposes one general rule per gap, or N
 already covers it. Output: `RESULTS/proposed-rules.md`. `--apply` appends the rules to `.mentat/rules.md` only
 while it stays under 3000 characters and lists the rest as over budget. Rules are reviewed in the PR before merge.
 
+
+### First run on the PR tasks (Dec 18, odin, gemma4:12b, harness 6c9cfec, review on)
+
+**0/6 passed.** Claude or agy solved each one in the merged PR. `~/.cache/mentat-bench/results/20261218-0041-prs-baseline`.
+
+| task | category | s | tools | gap (gap_rules.py, Claude as writer) |
+| --- | --- | --- | --- | --- |
+| pr150 | wrong_fix | 316 | 25 | an edit indented line 1 of agent.py; never imported it, so every test module failed to load |
+| pr146 | no_change | 512 | 36 | read orchestrator.py 23 times, tried a whole-file write, reverted, no diff |
+| pr143 | timeout | 900 | 47 | left an IndentationError in agent.py, spent the time on a scratch script |
+| pr109 | wrong_fix | 486 | 58 | top-level `import yaml` (not a dependency) broke every test import |
+| pr107 | timeout | 900 | 80 | broad new try/except broke 23 tests, then 38 re-reads instead of undoing |
+| pr49 | timeout | 900 | 105 | deleted a working function, added `import ssh_mod`, 48 re-reads, tests only at the end |
+
+Four of six left agent.py unimportable. Rules 17 and 18 in `.mentat/rules.md` come from these gaps; the
+`POKA_YOKE` switch covers the syntax half in the harness. Feature-sized PR tasks are much harder than the 15-task
+suite (73%): use them to see where the harness breaks, not as the release gate.
+
 ## Small-context switches and the smoke set (Dec 18)
 
 Two experimental harness switches, both off by default, aimed at the Dec 17 failures (#159 grep flailing,
