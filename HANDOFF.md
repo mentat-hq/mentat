@@ -60,7 +60,8 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - FIRST next session: restart mentat's self-fix queue on the new main once 275, 236 and 294 have landed.
   Before that, commit `bench/selfhost/drive.py` (still untracked in the odin worktree
   `.worktrees/self-fix`) through a PR, make sure nemotron review is on, score each run against the issue's own
-  checks, and write the results into `docs/self-hosting-benchmark.md`. Tonight's queue keeps running as is.
+  checks, and write the results into `docs/self-hosting-benchmark.md`. The queue is stopped (Dec 18, 18:48 EST, issue 8 was
+  mid-run with no PR); remove `~/.cache/mentat/selffix/PAUSE` before restarting.
 - Merged today: release 277 (0.1.251; carried 237, 241, 246, 249, 253, 254, 256, 260, 265, 267), 274
   (real-vscode in 6 shards, about 10 min), 268 (context overflow guard), 279 (status icons follow the mode),
   281 (SSH terminal resumes), 285 (GPU job memory watch), 286 (PR template + issue-link check).
@@ -92,7 +93,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - odin froze on Dec 18 (RAM: Ollama's prompt cache and context checkpoints). Now: `gpu-run.sh` stops a job
   under 2 GB free RAM (`~/.cache/mentat/gpu-run.log`), Ollama caches are capped
   (`/etc/systemd/system/ollama.service.d/mentat-ram.conf`), real-check scratch is on disk.
-- Self-fix queue: runs on odin from issue 8 (systemd scope mentat-selffix.scope; `status.sh` and STATUS.md in
+- Self-fix queue: stopped for the night; when running it lives in (systemd scope mentat-selffix.scope; `status.sh` and STATUS.md in
   `~/.cache/mentat/selffix/`). Unaided fixes so far: 0. Its PRs are never auto-merged: review them first.
 - The person's standing rules: PRs merge fast with no check loosened; zero open PRs (finish, or close with an
   issue labelled agy); every PR says `Closes #N` or `Refs #N` (or has the `no-issue` label); no big bundled
