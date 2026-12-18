@@ -3603,8 +3603,14 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
     task = first_task
     while True:
         if task is None:
-            if once or not sys.stdin.isatty():
+            if once:
                 return 0
+            if not sys.stdin.isatty():  # piped tasks, one per line: `echo "fix the test" | mentat agent`
+                line = sys.stdin.readline()
+                if not line:
+                    return 0
+                task = line.strip()
+                continue
             try:
                 task = input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
             except (EOFError, KeyboardInterrupt):
