@@ -10,7 +10,10 @@ from test_agent import FakeUI
 
 def test_pick_prefers_other_family():
     inst = ["gemma4:12b", "qwen3.5:9b", "qwen3.5:4b", "qwen3:4b", "nomic-embed-text:latest"]
-    assert reviewer.pick("gemma4:12b", inst) == "qwen3:4b"  # fits beside gemma, fewest false alarms
+    assert reviewer.pick("gemma4:12b", inst) == "qwen3:4b"  # fits beside gemma, second choice
+    assert reviewer.pick("gemma4:12b", [*inst, "nemotron-3-nano:4b"]) == "nemotron-3-nano:4b"  # the person's pick
+    # ... and the swap they asked for goes through the same setting (--reviewer / mentat.reviewer), by name
+    assert reviewer.pick("gemma4:12b", [*inst, "nemotron-3-nano:4b"], "qwen3.5:4b") == "qwen3.5:4b"
     assert reviewer.pick("gemma4:12b", ["gemma4:12b", "qwen3.5:9b"]) == "qwen3.5:9b"  # not preferred, still other family
     assert reviewer.pick("qwen3.5:9b", inst) == "gemma4:12b"
     assert reviewer.pick("gemma4:12b", ["gemma4:12b", "gemma3:4b"]) is None

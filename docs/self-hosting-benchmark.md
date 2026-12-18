@@ -416,4 +416,4 @@ sets `MENTAT_HW`, `MENTAT_VRAM_GB` and `MENTAT_NUM_GPU=0` for the CPU tier. Resu
   failed setup, so there is no same-box baseline. Offline (`bench/selfhost/review_eval.py`, 15 good and 22 bad
   diffs), qwen3:4b caught 10/22 and flagged 1/15 good ones. qwen3.5:4b caught 20/22 but flagged 11/15, which is
   too noisy. Default: **review off**
-  (`--reviewer` and `mentat.reviewer`). `auto` picks qwen3:4b, from another family, on a full-tier GPU.
+  (`--reviewer` and `mentat.reviewer`). `auto` picks nemotron-3-nano:4b when it is installed (the person's choice on Dec 18: in the repeated verdict eval it caught 13/22 broken diffs and flagged 2/15 good ones), else qwen3:4b, on a full-tier GPU. The reviewer only advises: its points go to the worker for one fix-up run. Whether that helps (stage two, `review_eval.py --fixup`) is not measured yet, so the default stays off. To swap in the sharper but noisier one, name it: `--reviewer qwen3.5:4b` or the `mentat.reviewer` setting.
