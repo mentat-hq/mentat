@@ -436,8 +436,8 @@ def reap(iid: int, deadline: float, cap: float, credit0: float, started: float, 
 
 
 def make_plan(a: argparse.Namespace) -> int:
-    commit = a.commit or subprocess.run(["git", "rev-parse", "origin/main"], capture_output=True, text=True,
-                                        check=True).stdout.strip()
+    commit = subprocess.run(["git", "rev-parse", a.commit or "origin/main"], capture_output=True, text=True,
+                            check=True).stdout.strip()  # a sha, so the plan says exactly what runs
     rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn)
     price = rows[0]["_price"] if rows else None
     dl = float(rows[0].get("inet_down_cost") or 0) * DOWNLOAD_GB if rows else 0.0
