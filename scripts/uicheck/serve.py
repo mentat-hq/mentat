@@ -230,7 +230,7 @@ class Bridge:
         elif kind == "worm_menu":
             # Stands in for the host's folder suggestions: the test workspace is the one Shai-Hulud folder.
             self.post(json.dumps({"type": "worm_menu", "items": [
-                {"path": str(Path(self.args.dir).resolve()), "why": "this project", "on": True}]}))
+                {"path": str(Path(self.args.dir).resolve()), "kind": "git", "why": "This project, a git repo: changes can be undone", "on": True}]}))
         elif kind == "auto_menu":
             self.post(json.dumps({"type": "auto_menu", "current": getattr(self, "auto_preset_id", "default"), "items": [
                 {"id": "default", "label": "Default", "detail": "Today's Auto."},

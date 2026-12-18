@@ -1256,53 +1256,92 @@
     let t = home && (p === home || p.startsWith(home + "/")) ? "~" + p.slice(home.length) : p;
     return t.length > 38 ? "…" + t.slice(-37) : t;
   }
+  // Popover icons (16px line icons, codicon-style). Rows show an icon and the short name; details live in tooltips.
+  const MP_ICO = {
+    folder: '<path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H7.5L6 3.5H2.5a1 1 0 0 0-1 1z"/>',
+    git: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="4.5" r="1.5"/><path d="M4.5 5v6M11.5 6c0 3-7 2.5-7 5"/>',
+    download: '<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11"/>',
+    temp: '<circle cx="8" cy="8" r="6"/><path d="M8 5v3l2 1.5"/>',
+    cache: '<path d="M2 3h12v3H2zM3 6v7h10V6M6.5 9h3"/>',
+    add: '<path d="M1.5 4.5v8a1 1 0 0 0 1 1h6M14.5 8V6a1 1 0 0 0-1-1H7.5L6 3.5H2.5a1 1 0 0 0-1 1M12.5 10v4.5M10.25 12.25h4.5"/>',
+    check: '<path d="M3.5 8.5 6.5 11.5 12.5 4.5"/>',
+    info: '<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v4M8 4.9v.1"/>',
+    shield: '<path d="M8 1.5 13 3.5v4c0 3.2-2.2 5.5-5 7-2.8-1.5-5-3.8-5-7v-4z"/>',
+    flame: '<path d="M8 14.5c-2.5 0-4.5-1.8-4.5-4.3 0-2.8 2.5-4 2.5-7.7 2 1.2 3 3 3 4.5.6-.5 1-1.4 1-2.2 1.6 1.4 2.5 3.2 2.5 5.4 0 2.5-2 4.3-4.5 4.3z"/>',
+    person: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3 14c0-2.8 2.2-4.5 5-4.5s5 1.7 5 4.5"/>',
+    edit: '<path d="M10.5 2.5l3 3L6 13H3v-3z"/>',
+    sliders: '<path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.5"/><circle cx="5.5" cy="11.5" r="1.5"/>',
+    worm: '<path d="M.8 15h1.4M6.2 15h9" stroke-width="1.3"/><path d="M3.5 15C3.5 8 6 4 10 3.2" stroke-width="3"/><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3" stroke-width="2.2"/>',
+  };
+  function mpIco(name, cls) {
+    const s = el("span", cls || "mp-ico");
+    s.innerHTML = '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + (MP_ICO[name] || MP_ICO.folder) + "</svg>";
+    return s;
+  }
+  function mpIconBtn(cls, icon, label, onclick) {
+    const b = el("button", cls); b.append(mpIco(icon, "mp-bico")); b.title = label; b.setAttribute("aria-label", label); b.onclick = onclick;
+    return b;
+  }
+  function mpHead(icon, text, tip) {
+    const h = el("div", "mp-title"); h.append(mpIco(icon), el("span", "mp-title-t", text));
+    if (tip) { const i = mpIco("info", "mp-ico mp-info"); i.title = tip; i.setAttribute("aria-label", tip); i.setAttribute("role", "img"); h.append(i); }
+    return h;
+  }
+  function setRowOn(row, on) { row.setAttribute("aria-checked", on ? "true" : "false"); }
   function wormRow(it) {
-    const row = el("label", "mp-row");
-    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!it.on; cb.value = it.path;
-    cb.onchange = syncWormGo;
-    const pth = el("span", "mp-path", shortPath(it.path)); pth.title = it.path;
-    row.append(cb, pth, el("span", "mp-why", it.why || ""));
+    const row = el("div", "mp-row");
+    row.setAttribute("role", "checkbox"); row.tabIndex = 0; row.dataset.path = it.path;
+    setRowOn(row, !!it.on);
+    row.title = it.path + (it.why ? "\n" + it.why : "");
+    const toggle = () => { setRowOn(row, row.getAttribute("aria-checked") !== "true"); syncWormGo(); };
+    row.onclick = toggle;
+    row.onkeydown = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggle(); } };
+    row.append(mpIco("check", "mp-check"), mpIco(it.kind || "folder"), el("span", "mp-path", shortPath(it.path)));
     return row;
   }
+  function wormChecked() { return [...modePop.querySelectorAll('.mp-list .mp-row[aria-checked="true"]')].map((r) => r.dataset.path); }
   function syncWormGo() {
     const go = modePop.querySelector(".mp-go");
-    if (go) go.disabled = !modePop.querySelector(".mp-list input:checked");
+    if (go) go.disabled = !wormChecked().length;
   }
   function openWormPop(items) {
     if (modePopKind !== "worm") return;
     modePop.className = "mode-pop worm open";
-    modePop.replaceChildren(el("div", "mp-title", "Shai-Hulud acts without asking in:"));
-    const list = el("div", "mp-list"); items.forEach((it) => list.append(wormRow(it)));
+    modePop.replaceChildren(mpHead("worm", "Acts without asking in", "Outside these folders every command and edit still asks. Home and system folders are never allowed."));
+    const list = el("div", "mp-list"); list.setAttribute("role", "group"); items.forEach((it) => list.append(wormRow(it)));
     const warn = el("div", "mp-warn"); warn.id = "mpWarn";
     const foot = el("div", "mp-foot");
-    const addB = el("button", "mp-link", "+ Add folder…"); addB.onclick = () => vscode.postMessage({ type: "worm_add_folder" });
-    const go = el("button", "mp-go", "Release the worm");
+    const addB = mpIconBtn("mp-add", "add", "Add folder", () => vscode.postMessage({ type: "worm_add_folder" }));
+    const go = el("button", "mp-go"); go.append(mpIco("worm", "mp-bico"), el("span", null, "Release"));
+    go.title = "Release the worm"; go.setAttribute("aria-label", "Release the worm");
     go.onclick = () => {
-      const folders = [...list.querySelectorAll("input:checked")].map((c) => c.value);
+      const folders = wormChecked();
       if (!folders.length) return;
       closeModePop();
       vscode.postMessage({ type: "set_mode", mode: "shai-hulud", folders });
     };
     foot.append(addB, go);
-    modePop.append(list, el("p", "mp-hint", "Outside these, every command and edit still asks. Home and system folders are never allowed."), warn, foot);
+    modePop.append(list, warn, foot);
     syncWormGo();
     placeModePop(wormModeBtn);
   }
   function openAutoPop(items, current) {
     if (modePopKind !== "auto") return;
     modePop.className = "mode-pop auto open";
-    modePop.replaceChildren(el("div", "mp-title", "Auto preset"));
+    modePop.replaceChildren(mpHead("sliders", "Auto preset"));
     const list = el("div", "mp-list");
     items.forEach((it) => {
-      const b = el("button", "mp-row" + (it.id === current ? " cur" : ""));
-      b.append(el("span", "mp-name" + (it.hot ? " hot" : ""), (it.id === current ? "✓ " : "") + it.label), el("span", "mp-why", it.detail || ""));
+      const cur = it.id === current;
+      const b = el("button", "mp-row" + (cur ? " cur" : "") + (it.hot ? " hot" : ""));
+      b.title = it.detail || it.label;
+      if (cur) b.setAttribute("aria-current", "true");
+      const icon = it.id === "default" ? "shield" : it.hot ? "flame" : "person";
+      b.append(mpIco(icon), el("span", "mp-name", it.label), cur ? mpIco("check", "mp-cur") : el("span", "mp-cur"));
       b.onclick = () => { closeModePop(); vscode.postMessage({ type: "set_auto_preset", id: it.id }); };
       list.append(b);
     });
     const foot = el("div", "mp-foot");
-    const edit = el("button", "mp-link", "Add or edit your own presets…");
-    edit.onclick = () => { closeModePop(); vscode.postMessage({ type: "set_auto_preset", id: "__edit" }); };
-    foot.append(edit);
+    foot.append(mpIconBtn("mp-add", "edit", "Add or edit your own presets", () => { closeModePop(); vscode.postMessage({ type: "set_auto_preset", id: "__edit" }); }));
     modePop.append(list, foot);
     placeModePop(autoModeBtn);
   }
@@ -1557,8 +1596,8 @@
     } else if (ev.type === "worm_added") {
       if (modePopKind === "worm") {
         const list = modePop.querySelector(".mp-list");
-        const have = new Set([...list.querySelectorAll("input")].map((c) => c.value));
-        (ev.items || []).forEach((it) => { if (!have.has(it.path)) list.append(wormRow(it)); else list.querySelector(`input[value="${CSS.escape(it.path)}"]`).checked = true; });
+        const rows = [...list.querySelectorAll(".mp-row")];
+        (ev.items || []).forEach((it) => { const r = rows.find((x) => x.dataset.path === it.path); if (r) setRowOn(r, true); else list.append(wormRow(it)); });
         const w = modePop.querySelector("#mpWarn"); if (w) w.textContent = (ev.refused || []).map((r) => "Not allowed: " + r).join(" · ");
         syncWormGo();
       }

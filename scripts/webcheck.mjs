@@ -23,6 +23,22 @@ if (/\{\{\w+\}\}/.test(html)) { ok = false; console.log("FAILED: unfilled placeh
 const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((x) => x[1]);
 if (!scripts.length) ok = false;
 for (const s of scripts) { try { new Function(s); } catch (e) { ok = false; console.log("SYNTAX:", e.message); } }
+// Minimal, themed UI (.mentat/rules.md): no native form controls or stock VS Code buttons in the webviews.
+// Native checkboxes, radios, selects and sliders ignore mentat's theme; draw a themed control instead.
+const media = path.join(extDir, "media");
+for (const f of fs.readdirSync(media).filter((n) => /\.(js|html|css)$/.test(n))) {
+  const t = fs.readFileSync(path.join(media, f), "utf8");
+  t.split("\n").forEach((line, i) => {
+    const at = `${f}:${i + 1}`;
+    if (/type\s*=\s*["'](checkbox|radio|range|color|date)["']|\.type\s*=\s*["'](checkbox|radio|range|color|date)["']|<select\b|createElement\(["']select["']\)/.test(line)) {
+      ok = false; console.log(`FAILED: ${at} native form control; use a themed one (see .mode-pop .mp-check)`);
+    }
+    if (f.endsWith(".css") && /accent-color\s*:/.test(line)) { ok = false; console.log(`FAILED: ${at} accent-color styles a native control; use a themed one`); }
+    if (f.endsWith(".css") && /--vscode-button-(background|hoverBackground)/.test(line) && !/^\s*(button\.primary|background: var\(--vscode-button-background\); color: var\(--vscode-button-foreground\); opacity: 1;)/.test(line)) {
+      ok = false; console.log(`FAILED: ${at} stock VS Code button colour; use mentat's sand, spice or the mode colour`);
+    }
+  });
+}
 console.log(ok ? `webview script OK (${scripts.length} blocks, ${html.length} chars)` : "FAILED");
 if (out) fs.writeFileSync(out, scripts.join("\n;\n"));
 process.exit(ok ? 0 : 1);

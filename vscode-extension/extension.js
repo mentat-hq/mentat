@@ -347,20 +347,21 @@ class MentatViewProvider {
     const root = this._workspaceRoot();
     const saved = this._context.workspaceState.get("mentat.wormFolders", null);
     const cands = [];
-    const add = (p, why, on) => {
+    // kind picks the row's icon in the panel; why is its tooltip.
+    const add = (p, kind, why, on) => {
       let r;
       try { r = fs.realpathSync(p); if (!fs.statSync(r).isDirectory()) return; } catch { return; }
       if (this._wormRefusal(r) || cands.some((c) => c.path === r)) return;
-      cands.push({ path: r, why, on: saved ? saved.includes(r) : on });
+      cands.push({ path: r, kind, why, on: saved ? saved.includes(r) : on });
     };
     const isGit = fs.existsSync(path.join(root, ".git"));
-    add(root, isGit ? "this project · git repo, so changes can be undone" : "this project · not a git repo, so no undo", isGit);
-    add(path.join(home, "Downloads"), "downloads", true);
-    add(os.tmpdir(), "temp", true);
-    add("/tmp", "temp", true);
-    add("/var/tmp", "temp", true);
-    add(path.join(home, ".cache"), "app caches · other apps keep files here", false);
-    (saved || []).forEach((p) => add(p, "added before", true));
+    add(root, isGit ? "git" : "folder", isGit ? "This project, a git repo: changes can be undone" : "This project, not a git repo: no undo", isGit);
+    add(path.join(home, "Downloads"), "download", "Downloads", true);
+    add(os.tmpdir(), "temp", "Temp", true);
+    add("/tmp", "temp", "Temp", true);
+    add("/var/tmp", "temp", "Temp", true);
+    add(path.join(home, ".cache"), "cache", "App caches: other apps keep files here", false);
+    (saved || []).forEach((p) => add(p, "folder", "Added before", true));
     this._post({ type: "worm_menu", items: cands, home });
   }
 
@@ -372,7 +373,7 @@ class MentatViewProvider {
       let r;
       try { r = fs.realpathSync(u.fsPath); } catch { continue; }
       const why = this._wormRefusal(r);
-      if (why) refused.push(`${r}: ${why}`); else items.push({ path: r, why: "added", on: true });
+      if (why) refused.push(`${r}: ${why}`); else items.push({ path: r, kind: "folder", why: "Added", on: true });
     }
     this._post({ type: "worm_added", items, refused });
   }
