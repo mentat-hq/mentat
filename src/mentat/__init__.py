@@ -1,3 +1,3 @@
 """mentat: one-command setup for local AI coding."""
 
-__version__ = "0.1.244"
+__version__ = "0.1.245"
