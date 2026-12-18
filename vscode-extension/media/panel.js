@@ -2390,6 +2390,7 @@
       q.textContent = ev.kind === "hostkey" ? "New host" + (ev.address && ev.address !== ev.host ? " " + ev.address : "") + ". Trust it only if this key is right."
         : ev.kind === "sudo" ? "sudo password for " + who : "Password for " + who;
       card.appendChild(q);
+      ovTag(card, "SSH " + (ev.kind === "hostkey" ? "host key" : "password"), q.textContent);
       if (ev.kind === "hostkey" || (ev.kind === "sudo" && ev.command)) {
         // A host key: the strongest fingerprint ("256 SHA256:x addr (ED25519)" -> type + hash); the rest on hover.
         const fps = (Array.isArray(ev.fingerprints) ? ev.fingerprints : []).map((f) => {
