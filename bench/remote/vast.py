@@ -35,6 +35,8 @@ DISK_GB = 40
 DOWNLOAD_GB = 11  # gemma4:12b (8 GB) + packages, for the bandwidth part of the price
 KEY = Path.home() / ".ssh" / "vast_bench"
 RESULTS = Path.home() / ".cache" / "mentat-bench" / "results"
+LEDGER = Path.home() / ".cache" / "mentat-bench" / "vast-spend.jsonl"  # one line per run: what it cost
+RESERVE = 1.0  # dollars of credit no run may eat into (person's rule, Dec 18)
 COMMON = "num_gpus=1 reliability>0.99 disk_space>=40 inet_down>=200 rentable=true"
 TIERS = {  # gpu_ram is in GB; a 4090 reports 23.99, so 23.5 means "24 GB"
     "high": "gpu_name=RTX_4090 gpu_ram>=23.5",
@@ -193,8 +195,9 @@ class Stop(Exception):
 
 
 def run(a: argparse.Namespace) -> int:
-    if a.cap > credit():
-        log(f"cap ${a.cap} is above the ${credit():.2f} credit left; refusing so nothing is billed beyond it")
+    left = credit()
+    if left - a.cap < RESERVE:
+        log(f"cap ${a.cap} would leave less than the ${RESERVE} reserve of the ${left:.2f} credit; refusing")
         return 2
     commit = a.commit or subprocess.run(["git", "rev-parse", "origin/main"], capture_output=True, text=True,
                                         check=True).stdout.strip()
@@ -340,6 +343,12 @@ def run(a: argparse.Namespace) -> int:
             log(f"cost: ~${meta['cost_estimate']:.3f} by price x time + download; credit ${credit0:.3f} -> "
                 f"${meta.get('credit_after', float('nan')):.3f} so far (Vast may bill the last minutes later)")
         (dest / "vast.json").write_text(json.dumps(meta, indent=1))
+        if iid is not None:
+            with LEDGER.open("a") as f:
+                f.write(json.dumps({"when": time.strftime("%Y-%m-%d %H:%M"), "run": a.run, "tier": a.tier,
+                                    "gpu": meta["offer"]["gpu_name"], "end": meta.get("end"),
+                                    "rented_s": meta.get("rented_s"), "cost": meta.get("cost_credit_drop"),
+                                    "estimate": meta.get("cost_estimate"), "credit_after": meta.get("credit_after")}) + "\n")
         if (dest / "summary.md").exists():
             print((dest / "summary.md").read_text())
         log(f"results: {dest}")
@@ -408,6 +417,11 @@ def main() -> int:
         for i in rows:
             print(i["id"], "destroyed" if destroy(int(i["id"])) else "NOT destroyed")
     print(f"{len(rows)} instance(s); credit ${credit():.2f}")
+    if a.cmd == "list" and LEDGER.exists():
+        runs = [json.loads(x) for x in LEDGER.read_text().splitlines() if x.strip()]
+        for x in runs:
+            print(f"  {x['when']}  {x['run']:<24} {x['gpu']:<9} {x['end'] or '':<12.12} ${x['cost'] or 0:.3f}")
+        print(f"spent on {len(runs)} run(s): ${sum(x['cost'] or 0 for x in runs):.3f}")
     return 0
 
 
