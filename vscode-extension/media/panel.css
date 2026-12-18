@@ -506,6 +506,9 @@
   .mode-seg button.active.auto {
     background: rgba(217, 179, 108, 0.18); color: #d9b36c; opacity: 1;
   }
+  .mode-seg button .preset { font-size: 9.5px; opacity: 0.85; }
+  .mode-seg button .preset.hot { color: var(--m-ember); font-weight: 600; }
+  body:not(.vscode-light) .mode-seg button .preset.hot { color: #f59e0b; }
   .composer-card.worm-mode {
     border-color: rgba(200, 100, 42, 0.6);
     background: rgba(200, 100, 42, 0.07);
