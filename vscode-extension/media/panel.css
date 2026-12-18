@@ -295,6 +295,10 @@
   .diff-add { color: var(--vscode-gitDecoration-addedResourceForeground, var(--m-teal)); background: rgba(78, 201, 176, 0.1); display: block; }
   .diff-del { color: var(--vscode-gitDecoration-deletedResourceForeground, #f48771); background: rgba(244, 135, 113, 0.1); display: block; }
   .diff-hunk { color: var(--vscode-textLink-foreground, #569cd6); opacity: 0.85; display: block; }
+  .diff-ctx { display: block; }
+  /* Icon-only card actions (Accept / Reject / Open diff): one fixed square each, the icon centred. */
+  .card-actions button.ic { width: 28px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .card-actions button.ic svg { display: block; }
   .card {
     border: 1px solid var(--vscode-panel-border); border-radius: 8px; padding: 8px 10px;
     background: var(--vscode-editor-background); display: flex; flex-direction: column; gap: 7px;

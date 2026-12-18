@@ -36,7 +36,7 @@
 // (OUT/<tag>-<shot>.regions.json, scripts/mockups/regions.mjs), for the fidelity score (scripts/mockups/fidelity.mjs).
 // Output: OUT/<recipe>-<theme>-<shot>.png, OUT/report.json. Exit code 1 if any recipe failed.
 // Local only: VS Code, the fake model and the CDP port all bind 127.0.0.1. Needs Node 22+ and VS Code.
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -413,7 +413,11 @@ async function runOne(recipe, theme) {
       else if ("hover" in step) {
         // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.
         if (!step.hover) await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-        else { const [r] = await measure(c, step.hover); if (!r) failures.push(`${label}: nothing matches`); else await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 }); }
+        else { const [r] = await measure(c, step.hover); if (!r) failures.push(`${label}: nothing matches`); else {
+          // From outside first: after a --regions panel capture the page can miss a move that starts on the target.
+          await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+          await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 });
+        } }
       }
       else if ("key" in step) await c.key(step.key);
       else if ("frame" in step) await c.useFrame(step.frame, ms);
@@ -439,8 +443,17 @@ async function runOne(recipe, theme) {
           const base = path.join(outDir, `${tag}-${step.shot}`);
           const off = await c.panelOffset();
           if (off) {
-            const p = await c.cdp("Page.captureScreenshot", { format: "png", clip: { x: off[0], y: off[1], width: off[2], height: off[3], scale: 1 } });
-            if (p.result) fs.writeFileSync(base + ".panel.png", Buffer.from(p.result.data, "base64"));
+            // A full capture cropped with Pillow: a clipped Page.captureScreenshot leaves Electron's hit testing off,
+            // so a later hover step stops reaching the panel (the reactions recipe's tooltip check failed).
+            const p = await c.cdp("Page.captureScreenshot", { format: "png" });
+            if (p.result) {
+              fs.writeFileSync(base + ".full.png", Buffer.from(p.result.data, "base64"));
+              const box = off.map((v) => Math.round(v));
+              const py = spawnSync("python3", ["-c", "import sys; from PIL import Image; x, y, w, h = map(int, sys.argv[3:]); Image.open(sys.argv[1]).crop((x, y, x + w, y + h)).save(sys.argv[2])",
+                base + ".full.png", base + ".panel.png", ...box.map(String)], { encoding: "utf8" });
+              if (py.status !== 0) failures.push(`${label}: panel crop failed (needs Pillow): ${(py.stderr || "").trim().split("\n").pop()}`);
+              fs.rmSync(base + ".full.png", { force: true });
+            }
           }
           fs.writeFileSync(base + ".regions.json", JSON.stringify(await c.inPanel(regionsJS())));
         }
