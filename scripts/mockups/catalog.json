@@ -1,5 +1,5 @@
 {
-  "about": "Order and names of the UI mockup gallery (scripts/mockups/build.mjs, docs/mockups.md). Each group lists recipes; every shot of a recipe is one state. A recipe not listed here lands in 'More'. titles: optional names for single shots, key <recipe>/<shot>.",
+  "about": "Order and names of the UI mockup gallery (scripts/mockups/build.mjs, docs/mockups.md). Each group lists recipes; every shot of a recipe is one state. A recipe not listed here lands in 'More'. titles: optional names for single shots, key <recipe>/<shot>. exempt: panel element ids allowed to show in no real state (fidelity.mjs coverage check), each with the reason.",
   "groups": [
     {
       "name": "Welcome",
@@ -38,7 +38,8 @@
       "recipes": [
         "cards-and-errors",
         "approval-remembered",
-        "allowed-commands"
+        "allowed-commands",
+        "stall-bar"
       ]
     },
     {
@@ -56,14 +57,16 @@
       "recipes": [
         "model-menu",
         "usage-popover",
-        "overview",
         "gpu-queue",
-        "themed-tips"
+        "themed-tips",
+        "attach-menu"
       ]
     },
     {
-      "name": "SSH hosts",
+      "name": "Status chips and SSH",
       "recipes": [
+        "status-chips",
+        "status-cluster",
         "hosts-view",
         "ssh-prompts"
       ]
@@ -74,6 +77,12 @@
         "rail-styles",
         "rail-edges",
         "rail-end-dot"
+      ]
+    },
+    {
+      "name": "Pages",
+      "recipes": [
+        "context-pane"
       ]
     }
   ],
@@ -89,6 +98,7 @@
     "cards-and-errors/error": "Error line",
     "model-menu/menu": "Model picker",
     "usage-popover/popover": "Usage popover",
+    "gpu-queue/popover": "GPU queue popover",
     "shai-hulud/popover": "Shai-Hulud folder popover",
     "shai-hulud/welcome-worm": "Shai-Hulud on, new chat",
     "shai-hulud/on": "Shai-Hulud on, composer",
@@ -97,10 +107,15 @@
     "worker-chips/popover": "Worker steps popover",
     "reply-to/late-report": "Late report, replying-to header",
     "edit-message/editing": "Editing a sent message",
-    "hosts-view/popover": "Hosts popover",
-    "gpu-queue/overview": "GPU queue in the Overview",
-    "overview/empty": "Overview, nothing running",
-    "overview/badge": "Inbox icon: 1 waiting on you",
-    "overview/open": "Overview: waiting, working, queued, done, GPU"
+    "hosts-view/popover": "Hosts popover"
+  },
+  "exempt": {
+    "imgBar": "Pending-image chips need run.mjs's attachImage step, which real VS Code can't drive; the headless gallery state pasted-image/chip shows them.",
+    "lightbox": "Opens from an image in a user message, which needs attachImage (run.mjs only); headless gallery state pasted-image/lightbox shows it.",
+    "mpWarn": "Empty (zero size) until Shai-Hulud refuses a folder the person picked; the shai-hulud states show the popover it sits in.",
+    "usagePop": "Only in usage-popover, whose shots are cropped, and cropped shots get no regions yet (follow-up PR scores them).",
+    "upCompact": "Only in usage-popover, whose shots are cropped, and cropped shots get no regions yet (follow-up PR scores them).",
+    "upDetails": "Only in usage-popover, whose shots are cropped, and cropped shots get no regions yet (follow-up PR scores them).",
+    "closeStatsPop": "Only in usage-popover, whose shots are cropped, and cropped shots get no regions yet (follow-up PR scores them)."
   }
 }

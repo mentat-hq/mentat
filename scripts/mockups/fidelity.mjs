@@ -7,7 +7,8 @@
 // For each state there (<recipe>-<theme>-<shot>), the approved mockup is the same recipe drawn from the
 // commit that scripts/mockups/approved.json names for it, in real VS Code (or headless at the real panel's
 // size and theme with --engine headless). scripts/mockups/fidelity.py then scores each pair 0-100.
-// Exit code 1 if any state scores under the gate or has no mockup. Writes OUT/scores.json and OUT/summary.md,
+// Exit code 1 if any state scores under the gate or has no mockup, or if an element of the panel (an id in
+// its code) shows in no state at all (coverage; exceptions in catalog.json "exempt"). Writes OUT/scores.json and OUT/summary.md,
 // and appends the table to $GITHUB_STEP_SUMMARY when set.
 import { spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -49,6 +50,24 @@ for (const r of report) {
   }
 }
 if (!states.length) { console.error(`no states with regions in ${realDir}`); process.exit(1); }
+
+// Coverage: every element the panel's code gives an id must be visible in at least one real state, so
+// nothing new ships without a mockup. Exceptions live in catalog.json "exempt" ({ id: why }).
+const catalog = JSON.parse(fs.readFileSync(path.join(HERE, "catalog.json"), "utf8"));
+const exempt = catalog.exempt || {};
+const codeIds = new Set();
+for (const f of ["panel.html", "panel.js", "chatview.js", "rail.js"]) {
+  const p = path.join(ROOT, "vscode-extension", "media", f);
+  if (!fs.existsSync(p)) continue;
+  const src = fs.readFileSync(p, "utf8");
+  for (const m of src.matchAll(/\bid="([A-Za-z][\w-]*)"|\.id\s*=\s*"([A-Za-z][\w-]*)"/g)) codeIds.add(m[1] || m[2]);
+}
+const shown = new Set();
+for (const s of states)
+  for (const r of JSON.parse(fs.readFileSync(path.join(realDir, s.state + ".regions.json"), "utf8")).regions)
+    if (r.name.startsWith("#")) shown.add(r.name.slice(1));
+const uncovered = [...codeIds].filter((id) => !shown.has(id) && !exempt[id] && !/^m-?tip/i.test(id)).sort();
+const staleExempt = Object.keys(exempt).filter((id) => !codeIds.has(id));
 const themeDir = path.join(outDir, "themes");
 fs.mkdirSync(themeDir, { recursive: true });
 for (const [t, th] of Object.entries(themes)) if (th && th.vars && Object.keys(th.vars).length) fs.writeFileSync(path.join(themeDir, `${t}.json`), JSON.stringify(th, null, 1));
@@ -119,10 +138,50 @@ for (const s of states) {
 }
 const sc = spawnSync("python3", [path.join(HERE, "fidelity.py"), mockAll, realDir, "--out", path.join(outDir, "scores.json"),
   "--md", path.join(outDir, "summary.md"), "--gate", gate], { stdio: "inherit" });
+let coverage = `\n### Coverage\n\n${codeIds.size} panel elements with an id; ${shown.size} shown in some state; ${Object.keys(exempt).length} exempt.\n`;
+if (uncovered.length) coverage += `\nFAIL: shown in no state (add a recipe shot to scripts/uicheck/recipes, or an "exempt" reason in scripts/mockups/catalog.json): ${uncovered.map((i) => "`#" + i + "`").join(", ")}\n`;
+if (staleExempt.length) coverage += `\nNote: exempt ids no longer in the code: ${staleExempt.join(", ")}\n`;
+console.log(coverage);
+fs.appendFileSync(path.join(outDir, "summary.md"), coverage);
 if (process.env.GITHUB_STEP_SUMMARY && fs.existsSync(path.join(outDir, "summary.md"))) {
   const shas = [...new Set([...groups.values()].map((g) => g.sha.slice(0, 7)))].join(", ");
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## UI fidelity\n\nMockups from ${shas} (scripts/mockups/approved.json)` +
     (sameCode.size ? `; ${sameCode.size} states have the approved commit's UI code, so only quality defects count there` : "") + ". " +
     "Gate " + gate + ". How it is scored: docs/mockups.md.\n\n" + fs.readFileSync(path.join(outDir, "summary.md"), "utf8"));
 }
-process.exit(sc.status ?? 1);
+
+// Reports beside the job summary: mockup | actual | diff pictures for states under the gate (in the
+// artifact), comment.md for the sticky PR comment, and history.json, one line of scores.jsonl on the
+// fidelity-history branch per merge to main (.github/workflows/real-vscode.yml).
+const scoresPath = path.join(outDir, "scores.json");
+if (fs.existsSync(scoresPath)) {
+  const rows = JSON.parse(fs.readFileSync(scoresPath, "utf8")).states;
+  const floor1 = (x) => Math.floor(x * 10) / 10;
+  const bad = rows.filter((r) => r.score < Number(gate));
+  const sbs = path.join(outDir, "side-by-side");
+  for (const r of bad) {
+    const m = path.join(mockAll, r.state + ".png"), a = path.join(realDir, r.state + ".panel.png");
+    if (!fs.existsSync(m) || !fs.existsSync(a)) continue;
+    fs.mkdirSync(sbs, { recursive: true });
+    spawnSync("python3", [path.join(HERE, "sidebyside.py"), m, a, path.join(sbs, r.state + ".png")], { stdio: "inherit" });
+  }
+  const run = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : "";
+  const worst = (r) => (r.worst && r.worst[0] ? `\`${r.worst[0].name}\` ${r.worst[0].off_px}px dE ${r.worst[0].dE}` : r.error || "");
+  const row = (r) => `| ${r.state} | ${r.score < Number(gate) ? "**" + floor1(r.score) + "**" : floor1(r.score)} | ${(r.defects || []).length} | ${worst(r)} |`;
+  const min = rows.length ? Math.min(...rows.map((r) => r.score)) : 0;
+  const mean = rows.length ? rows.reduce((t, r) => t + r.score, 0) / rows.length : 0;
+  const ok = !bad.length && !uncovered.length;
+  let c = `<!-- mentat-ui-fidelity -->\n### UI fidelity: ${ok ? "pass" : "FAIL"}\n\n`
+    + `${rows.length - bad.length}/${rows.length} states at ${gate}+, lowest ${floor1(min)}, mean ${floor1(mean)}. `
+    + `Coverage: ${uncovered.length ? "**" + uncovered.length + " element(s) in no state**: " + uncovered.map((i) => "`#" + i + "`").join(", ") : "every panel element shows in some state"}.\n\n`;
+  const list = bad.length ? bad : [...rows].sort((x, y) => x.score - y.score).slice(0, 8);
+  c += `${bad.length ? "Under the gate" : "Lowest states"}:\n\n| State | Score | Defects | Worst region |\n|---|---|---|---|\n${list.map(row).join("\n")}\n\n`;
+  if (bad.length) c += "Mockup | actual | diff pictures: `fidelity/side-by-side/` in the run's real-vscode-screenshots artifact.\n";
+  c += (run ? `Full table: [job summary](${run}). ` : "") + "How it is scored: docs/mockups.md.\n";
+  fs.writeFileSync(path.join(outDir, "comment.md"), c);
+  let sha = ""; try { sha = git("rev-parse", "HEAD"); } catch {}
+  fs.writeFileSync(path.join(outDir, "history.json"), JSON.stringify({ sha, time: new Date().toISOString(), gate: Number(gate),
+    states: rows.length, pass: rows.length - bad.length, min: floor1(min), mean: floor1(mean), uncovered,
+    scores: Object.fromEntries(rows.map((r) => [r.state, floor1(r.score)])) }));
+}
+process.exit(uncovered.length ? 1 : (sc.status ?? 1));

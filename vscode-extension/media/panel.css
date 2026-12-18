@@ -291,6 +291,10 @@
   .diff-add { color: var(--vscode-gitDecoration-addedResourceForeground, var(--m-teal)); background: rgba(78, 201, 176, 0.1); display: block; }
   .diff-del { color: var(--vscode-gitDecoration-deletedResourceForeground, #f48771); background: rgba(244, 135, 113, 0.1); display: block; }
   .diff-hunk { color: var(--vscode-textLink-foreground, #569cd6); opacity: 0.85; display: block; }
+  .diff-ctx { display: block; }
+  /* Icon-only card actions (Accept / Reject / Open diff): one fixed square each, the icon centred. */
+  .card-actions button.ic { width: 28px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .card-actions button.ic svg { display: block; }
   .card {
     border: 1px solid var(--vscode-panel-border); border-radius: 8px; padding: 8px 10px;
     background: var(--vscode-editor-background); display: flex; flex-direction: column; gap: 7px;
@@ -325,8 +329,8 @@
   .live-status .work-icon { flex-shrink: 0; }
   .live-status .live-lines { display: flex; align-items: baseline; gap: 7px; min-width: 0; flex: 1; }
   .live-status .live-act { font-weight: 500; color: var(--vscode-foreground); opacity: 0.88; white-space: nowrap; flex-shrink: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
-  .live-status .live-quote { font-size: 10.5px; opacity: 1; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
-  .live-status .live-time { flex-shrink: 0; width: 6ch; text-align: right; font-size: 10.5px; opacity: 1; font-variant-numeric: tabular-nums; }  /* AA 4.5:1 at 10.5px */
+  .live-status .live-quote { font-size: 10.5px; opacity: 0.85; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+  .live-status .live-time { flex-shrink: 0; width: 6ch; text-align: right; font-size: 10.5px; opacity: 0.85; font-variant-numeric: tabular-nums; }
   .composer-wrap {
     padding: 8px 10px 10px; flex-shrink: 0; position: relative;
     background: var(--vscode-sideBar-background);
@@ -808,7 +812,7 @@
   /* Live step: 1-line status bar. The steps themselves are in the chat's run card; no popup over the chat. */
   .live-status { position: relative; }
   .live-status .live-caret { display: none; }
-  .live-status .live-quote.detail { font-style: normal; font-variant-numeric: tabular-nums; opacity: 1; }
+  .live-status .live-quote.detail { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.85; }
   /* Worker line: one fixed 22px row per worker job (hook, title, status mark). Nothing here grows while it runs;
      the steps are an overlay (.wpop) and the transcript opens beside the chat (worker.html). */
   .ack { margin-bottom: 2px; }

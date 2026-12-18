@@ -208,6 +208,14 @@ def score_state(mock: dict, app: dict, mock_png: Path | None, app_png: Path | No
             "defects": defects, "worst": worst[:8], "pairs": len(pairs)}
 
 
+def worst_text(r: dict) -> str:
+    """The region that moved or changed colour most, e.g. `.card-actions button` 6px dE 12."""
+    if not r.get("worst"):
+        return ""
+    w = r["worst"][0]
+    return f"`{w['name']}` {w['off_px']:g}px dE {w['dE']:g}"
+
+
 def shown(score: float) -> str:
     """Never rounded up across the gate: 89.96 shows as 89.9."""
     return f"{math.floor(score * 10) / 10:g}"
@@ -236,15 +244,15 @@ def main() -> int:
         r = score_state(json.loads(mj.read_text()), json.loads(aj.read_text()), mock_dir / f"{st}.png", real_dir / f"{st}.panel.png")
         rows.append({"state": st, **r})
     bad = [r for r in rows if r["score"] < args.gate]
-    lines = ["| State | Score | Structure | Layout | Style | SSIM | Defects |", "|---|---|---|---|---|---|---|"]
+    lines = ["| State | Score | Structure | Layout | Style | SSIM | Defects | Worst region |", "|---|---|---|---|---|---|---|---|"]
     for r in sorted(rows, key=lambda r: (r["score"], r["state"])):
         if "error" in r:
-            lines.append(f"| {r['state']} | **0** | | | | | {r['error']} |")
+            lines.append(f"| {r['state']} | **0** | | | | | {r['error']} | |")
             continue
         ds = sorted({f"{d['kind']} {d['name']}" for d in r["defects"]})
         mark = f"**{shown(r['score'])}**" if r["score"] < args.gate else shown(r["score"])
         lines.append(f"| {r['state']} | {mark} | {r['structure']} | {r['layout']} | {r['style']} | {r['ssim'] if r['ssim'] is not None else ''} | "
-                     f"{', '.join(ds[:4]) + (f' +{len(ds) - 4}' if len(ds) > 4 else '')} |")
+                     f"{', '.join(ds[:4]) + (f' +{len(ds) - 4}' if len(ds) > 4 else '')} | {worst_text(r)} |")
     head = (f"UI fidelity vs approved mockups: {len(rows) - len(bad)}/{len(rows)} states at {args.gate}+"
             + (f", lowest {shown(min(r['score'] for r in rows))}" if rows else ""))
     md = head + "\n\n" + "\n".join(lines) + "\n"

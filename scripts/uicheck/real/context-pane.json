@@ -1,6 +1,6 @@
 {
   "name": "context-pane",
-  "about": "Context page: the stack icon in the status cluster opens what mentat gets with every message (Instructions, Pinned files and folders, Notes, with a token meter against the window) and Saved items (plans, reports, diffs, screenshots) that it sees by name only. mentat saves a plan and a note here with its save_item and note tools; + pins a file (the host's quick pick) or adds a note in place. Real VS Code: the page covers the panel, a pin opens its file, + shows the quick pick.",
+  "about": "Context page: the stack icon in the status cluster opens what mentat gets with every message (Instructions, Pinned files and folders, Notes, with a token meter against the window) and Saved items (plans, reports, diffs, screenshots) that it sees by name only. mentat saves a plan and a note here with its save_item and note tools; + pins a file (the host's quick pick) or adds a note in place. In real VS Code it also checks: the page covers the panel, a pin opens its file, + shows the quick pick.",
   "files": {
     ".mentat/rules.md": "# Rules\n- Use uv, never pip.\n- Run webcheck before saying done.\n- Keep the composer still.\n",
     "src/app.py": "def main():\n    print('hi')\n",
@@ -147,7 +147,7 @@
       "shot": "add-note"
     },
     {
-      "key": "Enter"
+      "js": "document.getElementById('cxNoteIn').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))"
     },
     {
       "wait": "document.querySelectorAll('#cxNotes .cx-row:not(.cx-new)').length === 2 && !document.getElementById('cxNoteIn')",

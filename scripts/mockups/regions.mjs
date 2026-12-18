@@ -17,8 +17,6 @@ export const REGION_SELECTORS = [
   // popovers, menus, tooltip
   ".mode-pop.open", ".usage-pop.open", ".allow-pop.open", ".model-menu.open", ".model-menu.open .m-row",
   ".m-tip.on", ".al-tag", ".up-row", ".stats-grid",
-  // overview page
-  ".ov-sh", ".ov-row", ".ov-ico", ".ov-t", ".ov-s", ".ov-tm", ".ov-vram", ".ov-empty",
   // rail
   ".turn-dot",
 ];
