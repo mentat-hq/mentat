@@ -125,6 +125,7 @@ h1 {
   background: color-mix(in srgb, var(--m-spice) 12%, transparent);
 }
 .chips-add button:hover { background: color-mix(in srgb, var(--m-spice) 22%, transparent); }
+body.vscode-light .chips-add button { color: color-mix(in srgb, var(--m-spice) 65%, #3d2810); }
 .chips {
   display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px;
   min-height: 44px; overflow: visible; padding: 8px; margin-top: 8px; border-radius: 8px;

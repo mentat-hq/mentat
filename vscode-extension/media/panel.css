@@ -56,6 +56,9 @@
     border-color: color-mix(in srgb, var(--m-spice) 55%, transparent); font-weight: 600;
   }
   button.primary:hover { background: color-mix(in srgb, var(--m-spice) 30%, transparent); }
+  /* light: spice text on its own tint is 3.9:1, so the label is spice darkened toward ink (5.5:1+) */
+  body.vscode-light button.primary, body.vscode-light .allow-pop .al-add button { color: color-mix(in srgb, var(--m-spice) 65%, #3d2810); }
+  body.vscode-light .stall-bar button, body.vscode-light .queue-head .q-ctl { color: color-mix(in srgb, var(--m-sand) 60%, #3d2810); opacity: 1; }
   button.outline { border-color: var(--vscode-panel-border); }
   button.plan-on { background: rgba(215, 160, 60, 0.22); color: #e8b85a; border-color: rgba(215, 160, 60, 0.45); opacity: 1; }
   #log, .chat-log {
