@@ -13,6 +13,7 @@
     stop: '<rect x="4.5" y="4.5" width="7" height="7" rx="1.2" fill="currentColor"/>',
     hold: '<circle cx="8" cy="8" r="3.6" fill="currentColor" stroke="none"/>',
     idle: '<circle cx="8" cy="8" r="3.3"/>',
+    ram: '<rect x="2.5" y="5" width="11" height="5.5" rx="1"/><path d="M5.5 10.5v2M8 10.5v2M10.5 10.5v2"/>',
     lock: '<circle cx="8" cy="8" r="3.3"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/>',
   };
   const strip = document.querySelector(".mode-strip");
@@ -30,11 +31,12 @@
   ov.id = "overview"; ov.className = "ov"; ov.setAttribute("role", "region"); ov.setAttribute("aria-label", "Overview");
   ov.innerHTML = `<div class="ov-head"><button id="ovBack" data-tip="Back to chat" aria-label="Back to chat">${sv(I.back, 1.8)}</button><span class="ov-title">Overview</span></div>`
     + '<div class="ov-body">'
-    + sec("ovWait", "Waiting on you", 1, row("wait", "wait", "src/mentat/agent.py", "Edit · Fix the dots rail colour", "2m"))
-    + sec("ovWork", "Working", 1, row("work", "work", "Fix the dots rail colour", "Read panel.css · 2/4", "6m"))
-    + sec("ovQueue", "Queued", 2, row("queue", "queue", "add a test for the rail colour", "After this run", "") + row("queue", "queue", "then tidy the docs", "After this run", ""))
-    + sec("ovDone", "Done", 2, row("done", "done", "Fix the command hang", "Done · 3 steps", "14m") + row("stop", "stop", "Rename the worker chips", "Stopped", "31m"))
-    + sec("ovGpu", "GPU", 3, row("hold", "hold", "bench git-fix-push", "", "35m") + row("idle", "idle", "run i10", "", "1h03") + row("lock", "lock", "react trial gemma4:12b", "", "10m"), "ov-gpu")
+    + sec("ovWait", "Waiting on you", 1, row("wait", "wait", "src/mentat/agent.py", "Edit · Fix the dots rail colour", "0s"))
+    + sec("ovWork", "Working", 1, row("wait", "wait", "Fix the dots rail colour", "Needs you · 1/3", "0s"))
+    + sec("ovQueue", "Queued", 2, row("queue", "queue", "add a test for the rail colour", "Steers this run", "") + row("queue", "queue", "then tidy the docs", "Steers this run", ""))
+    + sec("ovDone", "Done", 1, row("done", "done", "Fix the command hang", "Done · 1 step", "0s"))
+    + sec("ovGpu", "GPU", 5, row("hold", "hold", "bench git-fix-push +2", "", "35m") + row("idle", "idle", "run i10", "", "1h03") + row("idle", "idle", "vram qwen3.5:4b", "", "41m")
+      + row("lock", "lock", "react trial gemma4:12b", "", "10m") + row("ram", "ram", "selffix-i10", "", "2m"), "ov-gpu")
     + "</div>";
   document.body.appendChild(ov);
   ov.querySelectorAll(".ov-sh").forEach((h) => { h.onclick = () => { const s = h.parentElement; s.classList.toggle("shut"); h.setAttribute("aria-expanded", String(!s.classList.contains("shut"))); }; });
