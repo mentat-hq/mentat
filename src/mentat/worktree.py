@@ -207,3 +207,35 @@ def unpushed(wt: "Worktree") -> int:
         return int(out) if code == 0 else 0
     except ValueError:
         return 0
+
+
+# ---------- scratch files (#122) ----------
+_SCRATCH_RX = re.compile(r"^(?:test_\w*|\w+_test|debug\w*|scratch\w*|tmp\w*|temp\w*)\.(?:py|sh|js|mjs|txt|log)$")
+
+
+def scratch_files(root: Path, base: str = "", request: str = "") -> list[str]:
+    """Files a worker made only to try something: new files at the top of the project named like test_x.py,
+    debug_x.py or scratch.sh, when the project keeps its tests in a folder, and the request doesn't name them.
+    #122: the checks-bash run left test_bash.py, test_debug_detect.py and test_detect_manual*.py at the root."""
+    if not any((root / d).is_dir() for d in ("tests", "test", "spec", "__tests__")):
+        return []
+    new = set(git(root, "ls-files", "--others", "--exclude-standard")[1].splitlines())
+    if base:
+        new |= set(git(root, "diff", "--name-only", "--diff-filter=A", f"{base}..HEAD")[1].splitlines())
+    return sorted(f for f in new if "/" not in f and _SCRATCH_RX.match(f) and f not in (request or "")
+                  and (root / f).is_file())
+
+
+def remove_scratch(root: Path, base: str = "", request: str = "", keep: set[str] | frozenset = frozenset()) -> list[str]:
+    """Delete scratch_files() except `keep` (what was already there before the run); a checkpoint after this
+    records the removal. Returns what went."""
+    gone = []
+    for f in scratch_files(root, base, request):
+        if f in keep:
+            continue
+        try:
+            (root / f).unlink()
+            gone.append(f)
+        except OSError:
+            pass
+    return gone

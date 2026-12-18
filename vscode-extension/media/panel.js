@@ -246,6 +246,7 @@
   ctxUsage.onclick = (e) => {
     e.stopPropagation();
     if (usagePop.classList.contains("open")) { usagePop.classList.remove("open"); return; }
+    closeStatusPops();
     wantUsagePop = true;
     vscode.postMessage({ type: "stats" });
   };
@@ -253,6 +254,12 @@
     if (usagePop.classList.contains("open") && !usagePop.contains(e.target)) usagePop.classList.remove("open");
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") usagePop.classList.remove("open"); });
+  // One status popover at a time (usage, GPU queue, SSH hosts); its icon shows pressed while open.
+  const closeStatusPops = (keep) => { for (const id of ["usagePop", "gpuPop", "hostsPop"]) { const p = document.getElementById(id); if (p && p !== keep) p.classList.remove("open"); } };
+  for (const [pop, btn] of [["usagePop", "ctxUsage"], ["gpuPop", "gpuQ"], ["hostsPop", "hostsQ"]]) {
+    const p = document.getElementById(pop), q = document.getElementById(btn);
+    if (p && q) new MutationObserver(() => q.classList.toggle("open", p.classList.contains("open"))).observe(p, { attributes: true, attributeFilter: ["class"] });
+  }
   // ---- GPU queue (odin): chip icon with the waiting count; click lists the running and waiting jobs ----
   const gpuQ = document.getElementById("gpuQ");
   const gpuQn = document.getElementById("gpuQn");
@@ -298,7 +305,7 @@
   const toggleGpuPop = (e) => {
     e.stopPropagation();
     if (gpuPop.classList.contains("open")) { gpuPop.classList.remove("open"); return; }
-    usagePop.classList.remove("open");
+    closeStatusPops(gpuPop);
     renderGpuPop();
     gpuPop.classList.add("open");
     vscode.postMessage({ type: "gpu_queue" });
@@ -324,7 +331,7 @@
   function renderHostsPop() {
     const rows = hostsList.map((h) => '<li class="' + (h.connected ? "live" : "") + '" data-alias="' + escHtml(h.alias) + '">'
       + '<span class="hd" data-tip="' + (h.connected ? "Connected" : "Not connected") + '"></span>'
-      + '<span class="n">' + escHtml(h.alias) + '</span><span class="w">' + escHtml((h.user ? h.user + "@" : "") + h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + "</span>"
+      + '<span class="n">' + escHtml(h.alias) + '</span><span class="w" data-tip="' + escHtml((h.user ? h.user + "@" : "") + h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + '">' + escHtml(h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + "</span>"
       + '<span class="hm" role="radiogroup" aria-label="Rule for ' + escHtml(h.alias) + '">'
       + HOST_MODES.map(([m, tip, path]) => '<button role="radio" aria-checked="' + (h.mode === m) + '" class="' + (h.mode === m ? "on " : "") + (m === "ask" ? "ask" : "")
         + '" data-mode="' + m + '" data-tip="' + tip + '" aria-label="' + tip + '">' + HOST_SVG(path) + "</button>").join("")
@@ -356,7 +363,7 @@
   const toggleHostsPop = (e) => {
     e.stopPropagation();
     if (hostsPop.classList.contains("open")) { hostsPop.classList.remove("open"); return; }
-    usagePop.classList.remove("open"); gpuPop.classList.remove("open");
+    closeStatusPops(hostsPop);
     renderHostsPop();
     hostsPop.classList.add("open");
     vscode.postMessage({ type: "hosts" });
@@ -506,6 +513,7 @@
       }
     }
     usagePop.innerHTML = html;
+    closeStatusPops(usagePop);
     usagePop.classList.add("open");
     const cb = document.getElementById("upCompact");
     if (cb) cb.onclick = (e) => { e.stopPropagation(); usagePop.classList.remove("open"); vscode.postMessage({ type: "compact" }); };
@@ -601,7 +609,8 @@
     "Reason is a blade kept sharp by use.",
     "Begin with the facts; end with proof."
   ];
-  function pickQuote() { return MENTAT_QUOTES[Math.floor(Math.random() * MENTAT_QUOTES.length)]; }
+  let quotePin = -1;  // set by window.__mentat.pin() so mockups and their real renders show the same quote
+  function pickQuote() { return MENTAT_QUOTES[quotePin >= 0 ? quotePin : Math.floor(Math.random() * MENTAT_QUOTES.length)]; }
 
   function setBusy(on) {
     document.body.classList.toggle("busy", !!on);
@@ -744,11 +753,11 @@
   function renderDiffHtml(diffText) {
     return (diffText || "").split("\n").map((line) => {
       const safe = escHtml(line);
-      if (line.startsWith("+") && !line.startsWith("+++")) return '<span class="diff-add">' + safe + "</span>";
-      if (line.startsWith("-") && !line.startsWith("---")) return '<span class="diff-del">' + safe + "</span>";
-      if (line.startsWith("@@")) return '<span class="diff-hunk">' + safe + "</span>";
-      return safe;
-    }).join("\n");
+      // Every line is its own block, joined with nothing: a "\n" between block spans drew a blank line under each.
+      const cls = line.startsWith("+") && !line.startsWith("+++") ? "diff-add"
+        : line.startsWith("-") && !line.startsWith("---") ? "diff-del" : line.startsWith("@@") ? "diff-hunk" : "diff-ctx";
+      return '<span class="' + cls + '">' + (safe || " ") + "</span>";
+    }).join("");
   }
 
   function diffStats(diffText) {
@@ -1592,9 +1601,11 @@
       syncSendState();
     }
   });
+  let pickedMode = "";  // a mode clicked before the agent's "ready" event: that event must not undo it
   function setMode(m) {
     if (m === "shai-hulud") { toggleModePop("worm"); return; }  // pick folders first; the agent's "mode" event switches us
     curMode = m;
+    pickedMode = m;
     isPlan = (m === "ask");
     updatePlanBtn();
     vscode.postMessage({ type: "set_mode", mode: m });
@@ -1731,6 +1742,7 @@
     vscode.postMessage({ type: "stop" });
   };
 
+  let shownMode = null;  // last mode told to the host (the Settings tab takes its accent from it)
   function updatePlanBtn() {
     askModeBtn.className = curMode === "ask" ? "active plan" : "";
     editModeBtn.className = curMode === "edit" ? "active edit" : "";
@@ -1747,15 +1759,23 @@
     const mk = { ask: "m-ask", edit: "m-edit", auto: "m-auto", "shai-hulud": "m-worm" }[curMode] || "m-edit";
     document.body.classList.remove("m-ask", "m-edit", "m-auto", "m-worm");
     document.body.classList.add(mk);
+    if (curMode !== shownMode) { shownMode = curMode; vscode.postMessage({ type: "mode_shown", mode: curMode }); }
     renderAutoBtn();
     renderHw();
   }
 
   // Test hook for scripts/uicheck: read-only panel state plus a few actions. Nothing calls it in normal use.
   window.__mentat = {
+    // Tests: always show the first quote, so a screenshot is the same every run (scripts/mockups).
+    pin() {
+      quotePin = 0; welcomeQuote = MENTAT_QUOTES[0];
+      const sub = log.querySelector(".welcome .welcome-sub:not(.note)");
+      if (sub) sub.textContent = welcomeQuote;
+      return true;
+    },
     state() {
       const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
-      const btns = (c) => Array.from(c.querySelectorAll("button")).filter((b) => !b.disabled).map((b) => b.textContent.trim());
+      const btns = (c) => Array.from(c.querySelectorAll("button")).filter((b) => !b.disabled).map((b) => b.textContent.trim() || b.getAttribute("aria-label") || "");
       return {
         busy, mode: curMode, phase: curPhase, stopping, hardware: hw ? hw.name : "", hwSlow: hwPill.classList.contains("slow"),
         queue: queuedTasks.map((t) => ({ text: t.text, mode: t.mode, sent: !!t.sent })),
@@ -1797,7 +1817,7 @@
     clickReHead(i) { const h = log.querySelectorAll(".re-head")[i]; if (h) h.click(); return !!h; },
     hoverJob(i) { const j = Array.from(jobs.values())[i]; if (j) showPop(j, true); return !!j; },
     clickCard(label) {
-      const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && x.textContent.trim().startsWith(label));
+      const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && (x.textContent.trim() || x.getAttribute("aria-label") || "").startsWith(label));
       if (b) b.click();
       return !!b;
     },
@@ -1814,7 +1834,8 @@
       if (document.getElementById("recentChats")) vscode.postMessage({ type: "list_sessions" });
       modelBadge.textContent = ev.model;
       modelIconEl.innerHTML = modelIcon(ev.model);
-      curMode = ev.mode || (ev.plan ? "ask" : "edit");
+      // A ready without a mode means the host's saved mode was edit when it sent it; a click since then is newer.
+      curMode = ev.mode || (ev.plan ? "ask" : pickedMode || "edit");
       if ("hardware" in ev) setHardware(ev.hardware);
       isPlan = curMode === "ask";
       updatePlanBtn();  // the saved mode: its buttons, composer tint and accent, not just the variable
@@ -2138,6 +2159,7 @@
       usagePop.innerHTML = '<div class="up-head"><strong>Stats for Nerds</strong><span class="up-acts" style="margin-left:auto;">'
         + '<button id="closeStatsPop" data-tip="Close">✕</button></span></div>'
         + '<div class="stats-grid">' + html + '</div>';
+      closeStatusPops(usagePop);
       usagePop.classList.add("open");
       const cb = document.getElementById("closeStatsPop");
       if (cb) cb.onclick = () => usagePop.classList.remove("open");
@@ -2252,11 +2274,16 @@
       const actions = document.createElement("div");
       actions.className = "card-actions";
       const accept = document.createElement("button");
-      accept.className = "primary"; accept.textContent = "Accept";
+      // VS Code's own codicons (check, close, diff; CC BY 4.0), as its inline chat and diff editor use them.
+      const ic = (b, cls, label, path) => {
+        b.className = cls + " ic"; b.setAttribute("aria-label", label); b.dataset.tip = label;
+        b.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="' + path + '"/></svg>';
+      };
+      ic(accept, "primary", "Accept", "M13.6572 3.13573C13.8583 2.9465 14.175 2.95614 14.3643 3.15722C14.5535 3.35831 14.5438 3.675 14.3428 3.86425L5.84277 11.8642C5.64597 12.0494 5.33756 12.0446 5.14648 11.8535L1.64648 8.35351C1.45121 8.15824 1.45121 7.84174 1.64648 7.64647C1.84174 7.45121 2.15825 7.45121 2.35351 7.64647L5.50976 10.8027L13.6572 3.13573Z");
       const reject = document.createElement("button");
-      reject.className = "outline"; reject.textContent = "Reject";
+      ic(reject, "outline", "Reject", "M13.85 13.1502C14.05 13.3502 14.05 13.6602 13.85 13.8602C13.75 13.9602 13.62 14.0102 13.5 14.0102C13.38 14.0102 13.24 13.9602 13.15 13.8602L8 8.71023L2.85 13.8602C2.75 13.9602 2.62 14.0102 2.5 14.0102C2.38 14.0102 2.24 13.9602 2.15 13.8602C1.95 13.6602 1.95 13.3502 2.15 13.1502L7.3 8.00023L2.15 2.85023C1.95 2.65023 1.95 2.34023 2.15 2.14023C2.35 1.94023 2.66 1.94023 2.86 2.14023L8.01 7.29023L13.16 2.14023C13.36 1.94023 13.67 1.94023 13.87 2.14023C14.07 2.34023 14.07 2.65023 13.87 2.85023L8.72 8.00023L13.87 13.1502H13.85Z");
       const show = document.createElement("button");
-      show.className = "outline"; show.textContent = "Review";
+      ic(show, "outline", "Open diff", "M5.5 2H2.5C1.673 2 1 2.673 1 3.5V12.5C1 13.327 1.673 14 2.5 14H5.5C6.327 14 7 13.327 7 12.5V3.5C7 2.673 6.327 2 5.5 2ZM2.5 3H5.5C5.775 3 6 3.224 6 3.5V5H2V3.5C2 3.224 2.225 3 2.5 3ZM5.5 13H2.5C2.225 13 2 12.776 2 12.5V6H6V12.5C6 12.776 5.775 13 5.5 13ZM13.5 2H10.5C9.673 2 9 2.673 9 3.5V12.5C9 13.327 9.673 14 10.5 14H13.5C14.327 14 15 13.327 15 12.5V3.5C15 2.673 14.327 2 13.5 2ZM10.5 3H13.5C13.775 3 14 3.224 14 3.5V8H10V3.5C10 3.224 10.225 3 10.5 3ZM13.5 13H10.5C10.225 13 10 12.776 10 12.5V10H14V12.5C14 12.776 13.775 13 13.5 13Z");
       show.onclick = () => vscode.postMessage({ type: "show_diff", id: ev.id });
       const resolve = (approved) => {
         actions.innerHTML = approved

@@ -84,6 +84,22 @@ when it was the only box (never the account-wide drop with others running: PR 22
 destroys `mentat-bench` boxes older than 10 min that no live `reap` process (any copy of the script) or run
 watches. Code: `bench/remote/plan.py`; tests: `tests/test_vast_plan.py`.
 
+Money guards (Dec 18, after caps too tight to finish, 25-minute downloads and boxes lost before saving;
+`bench/remote/guards.py`, tests `tests/test_vast_guards.py`):
+- `plan --tasks N` reads every past run's `vast.json` + `summary.json` for the tier (setup time at the 75th
+  percentile, seconds per finished task) and refuses a cap or hours that can't finish N tasks with a 25%
+  margin, saying what would. `--partial-ok` allows it and the plan text says how many fit. With no past runs
+  it uses a prior (15 min setup, 10 min per task) and says so.
+- Offers are ranked by the whole run's expected cost: price x (run time / card speed + boot + model pull at
+  35% of the advertised `inet_down`) + bandwidth, over reliability.
+- Setup runs in the background and is watched every 15 s: a model pull under 20 MB/s over 90 s
+  (`--min-mbs`), or a box not ready 12 min after ssh came up (`--ready-within`), is destroyed at once.
+  `--image` takes a prebuilt image; setup skips apt and the pull when the image already has them.
+- Every run ends with the plan's report (spent vs the plan's estimate, tasks finished, dollars that bought no
+  result, boxes dropped early, lessons), also appended to `~/.cache/mentat-bench/plan-reports.jsonl`;
+  `vast.py report [PLAN_ID]` reprints it. The ledger lines now carry setup time, tasks done, waste and the
+  measured pull speed.
+
 First test (Dec 18): `reviewer-desc` on a 3060 12 GB in Poland at $0.055/h, PASS. 26 min rented (20 of them
 setup, mostly the model download), $0.056 of credit, about twice the price x time estimate (bandwidth and
 storage), so the runner adds the download to its estimate and the cap also watches the credit itself.
@@ -326,4 +342,45 @@ Every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Results are ad
   only 4 tasks can move. A better screen set needs more tasks of the env-local/checks-bash size.
 - POKA_YOKE, TRAILS and CHECKLISTS weren't measured: their boxes crashed before setup (a transient empty ssh
   URL in vast.py). Spend for the round: about $5.30 including the failed boxes.
+
+### Screening, round 2 (Dec 18 afternoon, same tasks, commit and settings)
+
+| task | TRAILS | POKA_YOKE | CHECKLISTS |
+| --- | --- | --- | --- |
+| reviewer-family | P | P | . |
+| env-local | P | . | . |
+| checks-bash | P | P | P |
+| always-allow | . | . | . |
+| pr150, pr146 | . | . | (not run) |
+| pr143, pr109, pr107, pr49 | . | (not run) | (not run) |
+| **passed** | 3/10 | 2/6 | 1/4 |
+| tool calls (sum) | 1225 | 793 | 673 |
+
+- TRAILS equals the baseline (3/10) with about 45% more tool calls than base1/base3. Not on.
+- POKA_YOKE and CHECKLISTS: both boxes (same host) vanished at 64 min, so they ran 6 and 4 tasks. The missing
+  tasks never pass in any configuration, so POKA_YOKE is about baseline; CHECKLISTS missed reviewer-family and
+  env-local, which baselines pass 2 of 3 times. Neither reaches net +2. Not on.
+- All 8 switches screened: none goes on, and there is nothing to confirm on the 15-task suite. Round 2 spend
+  about $1.80.
+
+### Auto-compaction point (Dec 18, rented RTX 5090s, mentat 01b6611, same 10 tasks, review off)
+
+`run.py --compact-at` (MENTAT_COMPACT_AT). 85% is the default.
+
+| task | 60% | 75% | 85% |
+| --- | --- | --- | --- |
+| reviewer-family | P | P | . |
+| env-local | P | . | P |
+| checks-bash | P | P | P |
+| always-allow, pr150, pr146, pr143, pr109 | . | . | . |
+| pr107 | . | (not run) | . |
+| pr49 | . | (not run) | P |
+| **passed** | 3/10 | 2/8 | 3/10 |
+| tool calls (sum) | 727 | 957 | 573 |
+| compactions (tasks with one) | 8 | 7 | 2 |
+
+- No difference beyond noise: every setting passes the same 2-3 small tasks, as the baselines do. 85% stays.
+- Compacting earlier did happen far more often (8 tasks vs 2) without helping or hurting passes.
+- The 75% box was stopped 2 tasks early by a wrong cap reading (Vast's late billing of other boxes; fixed in
+  PR 262). Spend about $1.45.
 

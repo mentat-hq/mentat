@@ -54,6 +54,7 @@ Any recipe in `scripts/uicheck/recipes/` also runs here. Options:
 | `--out DIR` | output folder (default `/tmp/mentat-real-check`) |
 | `--my-profile` | your own setup: a throwaway copy of your VS Code settings, keybindings, snippets and extensions, your theme (unless `--theme` is given) and your display scaling |
 | `--show` | show the window on the desktop so you can watch it (`--visible` is the same) |
+| `--regions` | at every full shot also save the panel alone (`*.panel.png`) and its named regions (`*.regions.json`), for the fidelity score (docs/mockups.md) |
 | `--scale N` | device scale factor (default 1; with `--my-profile`, your display's) |
 
 ## Sharing the machine
@@ -94,6 +95,11 @@ node scripts/vscode-real-check.mjs scripts/uicheck/real/rail-end-dot.json --my-p
 `--show` works with or without `--my-profile`. It opens a real window on the desktop for about 10 seconds,
 so use it when the person wants to watch, not for routine runs.
 
+## Fidelity against approved mockups
+
+`--regions` also saves the panel picture and its named regions at every shot. CI then scores each state 0-100
+against its approved mockup and fails under 90: see docs/mockups.md (also the gallery of every state).
+
 ## UI limits (every recipe)
 
 At every `shot` step and at the end of a recipe, the run also fails if:
@@ -120,7 +126,13 @@ On top of the uicheck steps (`send`, `wait`, `assert`, `click`, `press`, `js`, `
   tooltip (`.m-tip.on`) show;
   `{"hover": null}` moves it away. run.mjs has the same step.
 - `{"key": "Escape"}`: a key press.
+- `{"workbench": ".part.sidebar .action-label.codicon-gear"}`: a real click on a workbench element outside the
+  webviews (a view title action, a tab). `{"workbenchAssert": "JS", "msg": "..."}` checks the workbench DOM.
+- `{"frame": "settings"}`: later steps (`js`, `assert`, `wait`, `click`, `measure`, `shot` crops) run in the mentat
+  Settings tab; `{"frame": "panel"}` goes back to the chat. In the Settings frame `s` is `{}`.
 - Recipe `"vscodeSettings": {"mentat.railStyle": "dots"}`: settings for the test workspace.
+- Recipe `"sshHosts": "/tmp/mentat-ssh-hosts"`: mentat talks to the throwaway SSH hosts from
+  `scripts/ssh-test-hosts.sh up` (never `~/.ssh/config`), and the Hosts view lists them. See docs/ssh.md.
 
 Not supported here: `reload`, `attachImage`, recipe `"width"` and the layout-shift check. Use run.mjs for those.
 

@@ -216,3 +216,100 @@ def test_worker_log_has_a_timeline(tmp_path: Path):
     p = agent.save_worker_log(tmp_path, W(), "brief", "summary")
     import json
     assert json.loads(p.read_text())["timeline"][1]["at"] == 41.2
+
+
+def test_a_stopped_run_remembers_its_plan_and_changed_files(tmp_path: Path):
+    # Dec 18: each resumed self-fix run spent 15-20 minutes re-reading what the stopped one already knew.
+    import subprocess
+    from mentat import plan as plan_mod
+
+    def git(*a):
+        subprocess.run(["git", *a], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q", "-b", "main")
+    (tmp_path / "a.py").write_text("x = 1\n")
+    git("add", "a.py")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init")
+    git("checkout", "-q", "-b", "work")
+    (tmp_path / "a.py").write_text("x = 2\ny = 3\n")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "step 1")
+
+    orch = Orchestrator(tmp_path, "m", ui=_UI(), enable_mcp=False, chat_fn=_dispatch)
+    orch.was_cancelled = True
+    orch.actions = [{"kind": "edit", "what": "a.py", "status": "ok"}]
+    p = plan_mod.Plan(files=["a.py"], symbols=[], steps=["set x to 2", "add y", "test it"])
+    orch.last_plan = (p, 2)
+    note = orch._memory_note("(Stopped by the person before finishing.)")
+    assert "Where it stopped" in note and "[x] 2. add y" in note and "[ ] 3. test it" in note
+    assert "Changed so far: a.py (+2 −1)" in note
+    orch.messages += [{"role": "user", "content": "fix x"}, {"role": "assistant", "content": note + " pad" * 400},
+                      {"role": "user", "content": "continue"}]
+    assert "[ ] 3. test it" in orch.recent_history()  # the trim keeps the resume facts
+
+
+def test_stuck_on_one_file_counts_edits_since_the_last_passing_check():
+    edit = {"kind": "edit", "what": "src/a.py", "status": "ok"}
+    fail = {"kind": "command", "what": "uv run --group dev pytest -q", "status": "failed", "detail": "exit code 1"}
+    ok = dict(fail, status="ok", detail="exit code 0")
+    many = [edit] * (orchestrator.STUCK_EDITS - 1)
+    assert orchestrator.stuck_on_file(many) is None
+    assert orchestrator.stuck_on_file(many + [fail, edit]) == ("src/a.py", orchestrator.STUCK_EDITS,
+                                                                 "uv run --group dev pytest -q: exit code 1")
+    assert orchestrator.stuck_on_file(many + [ok, edit]) is None  # a passing check starts the count again
+    other = [dict(edit, what=f"f{i}.py") for i in range(orchestrator.STUCK_EDITS)]
+    assert orchestrator.stuck_on_file(other) is None  # many files, one edit each, is just work
+
+
+def test_worker_going_round_in_circles_on_one_file_is_restarted(tmp_path: Path, monkeypatch):
+    # Dec 18, PR 215 review: ~20 edits to agent.py, never a passing test, until the 45-minute limit.
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 600)  # it is busy, not stalled
+    out = io.StringIO()
+    ui = agent.JsonUI(out=out)
+    spawned = []
+
+    def factory(root, model, **kw):
+        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        first = not spawned
+        spawned.append(w)
+
+        def run(task, images=None):
+            w.brief = task
+            if not first:
+                return "done fine"
+            while not w.cancel.is_set():
+                w.actions.append({"kind": "edit", "what": "src/agent.py", "status": "ok", "detail": "updated"})
+                ui.last_activity = time.monotonic()
+                time.sleep(0.05)
+            w.was_cancelled = True
+            return "(Stopped by the person before finishing.)"
+
+        w.run = run  # type: ignore[method-assign]
+        return w
+
+    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory, chat_fn=_dispatch)
+    done: dict = {}
+    orch.submit("fix the dots", on_done=lambda s, c, a: done.update(summary=s, cancelled=c))
+    assert _until(lambda: "summary" in done, 15), out.getvalue()
+    assert done == {"summary": "done fine", "cancelled": False}
+    assert len(spawned) == 2
+    assert "edits to src/agent.py and no check passed" in spawned[1].brief
+    assert "git diff src/agent.py" in spawned[1].brief
+
+
+def test_merge_in_progress_is_not_going_round_in_circles(tmp_path: Path):
+    # Dec 18, #212: resolving merge conflicts made 10 edits to agent.py; the restart started the merge over.
+    import subprocess
+
+    def git(*a):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path,
+                              capture_output=True, text=True)
+
+    git("init", "-q", "-b", "main")
+    (tmp_path / "a.py").write_text("x = 0\n")
+    git("add", "a.py"); git("commit", "-qm", "base")
+    git("checkout", "-qb", "side"); (tmp_path / "a.py").write_text("x = 1\n"); git("commit", "-qam", "side")
+    git("checkout", "-q", "main"); (tmp_path / "a.py").write_text("x = 2\n"); git("commit", "-qam", "main")
+    assert not orchestrator.merging(tmp_path)
+    git("merge", "side")  # conflicts
+    assert orchestrator.merging(tmp_path)
+    assert not orchestrator.merging(tmp_path / "nope")

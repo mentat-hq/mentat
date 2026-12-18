@@ -125,7 +125,11 @@ def test_cost_ignores_account_wide_credit_drop_with_other_boxes(monkeypatch):
     monkeypatch.setattr(vast, "instances", lambda mine_only=True: [{"id": 1}, {"id": 2}])
     assert vast.spent({"dph_total": 0.4}, started=__import__("time").time() - 360, dph=0.4, credit0=6.0) < 0.1
     monkeypatch.setattr(vast, "instances", lambda mine_only=True: [{"id": 1}])
-    assert vast.spent({"dph_total": 0.4}, started=__import__("time").time() - 360, dph=0.4, credit0=6.0) == 2.0
+    # the other box is gone, but Vast bills it in arrears: this run's drop still isn't its own
+    assert vast.spent({"dph_total": 0.4}, started=__import__("time").time() - 360, dph=0.4, credit0=6.0) < 0.1
+    # a run that never saw another box counts the drop
+    monkeypatch.setattr(vast, "credit", lambda: 5.0)
+    assert vast.spent({"dph_total": 0.4}, started=__import__("time").time() - 360, dph=0.4, credit0=7.0) == 2.0
 
 
 def test_sweep_finds_only_unwatched_old_boxes(tmp_path):
@@ -163,3 +167,24 @@ def test_failed_rent_is_recorded_under_the_plan_at_no_cost(tmp_path, monkeypatch
     (launch,) = json.loads((tmp_path / "plans" / f"{p['id']}.state.json").read_text())["launches"]
     assert launch["ended"] and launch["cost"] == 0.0 and launch["run"] == "screen-x"
     assert json.loads((tmp_path / "results" / "screen-x-vast-high" / "vast.json").read_text())["plan"] == p["id"]
+
+
+def test_high_tier_ranks_by_cost_per_run(monkeypatch):
+    """A 5090 at $0.50/h beats a 4090 at $0.40/h: 1.5x faster, so cheaper per run (Dec 18)."""
+    rows = [{"id": 1, "gpu_name": "RTX 4090", "dph_total": 0.40, "geolocation": "MY"},
+            {"id": 2, "gpu_name": "RTX 5090", "dph_total": 0.50, "geolocation": "KR"},
+            {"id": 3, "gpu_name": "RTX 5090", "dph_total": 0.70, "geolocation": "US"}]
+    monkeypatch.setattr(vast, "vast", lambda *a, **k: [dict(r) for r in rows])
+    got = [o["id"] for o in vast.offers("high", False, 3.0)]
+    assert got == [2, 1, 3]
+    assert "RTX_5090" in vast.TIERS["high"]
+
+
+def test_run_winds_down_and_pulls_before_the_reaper_cap():
+    vast = _load("vast")
+    lim = vast.limits(cap=1.0, started=0.0, deadline=3 * 3600.0)
+    assert lim["soft_cost"] < lim["hard_cost"] < 1.0  # the reaper destroys at 1.0, after the final pull
+    assert lim["soft_time"] < lim["hard_time"] < 3 * 3600.0
+    assert 3 * 3600.0 - lim["hard_time"] == vast.HARD_SECS
+    short = vast.limits(cap=1.0, started=0.0, deadline=600.0)  # a short run keeps most of its time
+    assert short["hard_time"] >= 600.0 * vast.HARD

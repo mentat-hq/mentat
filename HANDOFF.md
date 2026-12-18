@@ -134,7 +134,10 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   prompt files. Menu slimmed (PR 82), dev channel "Try PR" (PR 97). Research issues #83-#87 (agy).
   Open bugs: #91 timer, #92 stall watchdog off during review, #93 stale summary, #94 Node 20 actions.
 - F5 runs the working tree: `git pull` first. A stale checkout looked like "F5 shows an old version".
-- Version: `git log --oneline -10`, `vscode-extension/package.json`. No SHAs here (they go stale).
+- Version: mentat has one version. `vscode-extension/package.json` is the source; `build_vsix.py --bump`
+  (or `--sync`) copies it to pyproject.toml, `__init__.py` and uv.lock, and tests/test_version.py checks it.
+  The model is told its version (src/mentat/version.py); the extension passes its own in MENTAT_EXT_VERSION.
+  On a merge conflict in any of them, take main's and re-run `--bump`. No SHAs here (they go stale).
 - Built: single-model orchestrator + disposable worker (on by default, setting `mentat.orchestrator`),
   SSH phase 1 (`remote_read`/`remote_write`/`remote_exec` when ~/.ssh/config has hosts, remembered users
   in ~/.config/mentat/ssh_users.json), rules + attribution, remembered approvals, steer/stop/queue,
@@ -215,6 +218,9 @@ and extension id, devchannel.py); prod untouched. Dev Update = back to main.
   --theme dark,light`. Pixel baselines: `scripts/uicheck/pngdiff.py`, approve with
   `node scripts/uicheck/approve.mjs`. Turn a saved session into a recipe:
   `python3 scripts/uicheck/replay.py SESSION.json -o recipe.json`.
+- Mockups and UI fidelity (docs/mockups.md): every recipe shot is a UI state. CI real-vscode scores each one
+  0-100 against its approved mockup (scripts/mockups/approved.json) and fails under 90. Gallery of every state,
+  dark/light, 300/420/640 px: `node scripts/mockups/build.mjs`, page https://claude.ai/artifact/BiizciY6yCt3ktBbS8KGKC.
 - Real VS Code (any UI change, and to reproduce a bug seen in VS Code):
   `node scripts/vscode-real-check.mjs RECIPE.json [--installed|--vsix F|--ext DIR] [--theme dark,light]`
   (final check of a UI PR: add `--my-profile` for the person's own settings/theme/extensions/scaling;

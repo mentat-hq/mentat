@@ -387,6 +387,8 @@ def main() -> int:
     ap.add_argument("--code-map", action="store_true", help="mentat: MENTAT_CODE_MAP=1 (find_symbol tool)")
     ap.add_argument("--edit-check", choices=["on", "off"], default="on",
                     help="mentat: edit transactions (src/mentat/edittx.py), on by default; off for an A/B")
+    ap.add_argument("--compact-at", type=float, help="mentat: auto-compact at this share of the context "
+                    "(MENTAT_COMPACT_AT, default 0.85)")
     ap.add_argument("--switch", default="", help="mentat: comma-separated harness switches to turn on, e.g. "
                     "READ_LEDGER,TEST_FIRST (src/mentat/switches.py); the rest are forced off")
     ap.add_argument("--prs", action="store_true", help="only the reviewed tasks made from merged PRs (pr_tasks.json)")
@@ -416,6 +418,8 @@ def main() -> int:
     if unknown:
         ap.error(f"unknown switch(es) {', '.join(sorted(unknown))}; known: {', '.join(switches_mod.NAMES)}")
     switches.update({f"MENTAT_{n}": "1" if n in want else "0" for n in switches_mod.NAMES})
+    if a.compact_at:
+        switches["MENTAT_COMPACT_AT"] = str(a.compact_at)
     if a.summary:
         by_id: dict[str, dict] = {}
         for d in a.summary:

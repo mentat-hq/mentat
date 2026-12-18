@@ -29,11 +29,14 @@
 // zoom), {"measure": "#sel", "as": "name"} (bounding rects in window pixels, saved to report.json),
 // {"mouse": "#sel"} (a real mouse click through VS Code, not element.click()), {"key": "Escape"}.
 // Recipe "vscodeSettings": {...} adds VS Code settings; "files" and "model" work as in uicheck.
+// Recipe "sshHosts": "/tmp/mentat-ssh-hosts" points mentat at throwaway SSH hosts (scripts/ssh-test-hosts.sh).
 // Not supported here: "reload", "attachImage", recipe "width" (use --sidebar), layout-shift checks.
 //
+// --regions: at every full shot also save the panel alone (OUT/<tag>-<shot>.panel.png) and its named regions
+// (OUT/<tag>-<shot>.regions.json, scripts/mockups/regions.mjs), for the fidelity score (scripts/mockups/fidelity.mjs).
 // Output: OUT/<recipe>-<theme>-<shot>.png, OUT/report.json. Exit code 1 if any recipe failed.
 // Local only: VS Code, the fake model and the CDP port all bind 127.0.0.1. Needs Node 22+ and VS Code.
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -55,6 +58,8 @@ let sidebar = sidebars[0];
 const extOpt = opt("--ext", ""), vsixOpt = opt("--vsix", ""), installed = flag("--installed");
 const visible = flag("--show") || flag("--visible");
 const myProfile = flag("--my-profile");
+const dumpRegions = flag("--regions");
+const { regionsJS } = await import(path.join(HERE, "mockups", "regions.mjs"));
 const scaleOpt = opt("--scale", "");
 const extraSettings = Object.fromEntries(opts("--setting").map((kv) => { const i = kv.indexOf("="); const v = kv.slice(i + 1); let j; try { j = JSON.parse(v); } catch { j = v; } return [kv.slice(0, i), j]; }));
 fs.mkdirSync(outDir, { recursive: true });
@@ -144,7 +149,10 @@ function resolveExtension(tmp) {
     return { dir: path.join(dest, "extension"), devRoot: ROOT, label: "vsix " + vsixOpt };
   }
   const dir = path.resolve(extOpt || path.join(ROOT, "vscode-extension"));
-  return { dir, devRoot: ROOT, label: "source " + dir };
+  // --ext CHECKOUT/vscode-extension of another mentat checkout (an approved mockup's commit): its agent too.
+  const other = path.dirname(dir);
+  const devRoot = extOpt && fs.existsSync(path.join(other, "src", "mentat")) ? other : ROOT;
+  return { dir, devRoot, label: "source " + dir };
 }
 
 // ---------- a small CDP client over the workbench page, with the webview frames auto-attached ----------
@@ -178,15 +186,19 @@ async function connect(port) {
     if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || "evaluate failed");
     return r.result?.result?.value;
   };
-  let panel = null; // { sid, id } of the frame that has window.__mentat
+  let panel = null; // { sid, id } of the frame that steps run in: the chat panel (window.__mentat), or another webview
+  // Recipe step {"frame": "settings"} moves steps into the mentat Settings tab; {"frame": "panel"} moves them back.
+  const FRAMES = { panel: "typeof window.__mentat === 'object'", settings: "!!document.querySelector('main.wrap #sections .row')" };
+  let frame = "panel";
   const findPanel = async (ms = 30000) => {
     const t = Date.now() + ms;
     while (Date.now() < t) {
-      for (const c of [...contexts]) { try { if (await ev("typeof window.__mentat === 'object'", c.sid, c.id)) return (panel = c); } catch {} }
+      for (const c of [...contexts]) { try { if (await ev(FRAMES[frame], c.sid, c.id)) return (panel = c); } catch {} }
       await sleep(300);
     }
-    throw new Error("mentat panel not found (no frame with window.__mentat)");
+    throw new Error(frame === "panel" ? "mentat panel not found (no frame with window.__mentat)" : `mentat ${frame} frame not found`);
   };
+  const useFrame = async (name, ms) => { if (!FRAMES[name]) throw new Error("unknown frame " + name); frame = name; panel = null; await findPanel(ms); };
   const inPanel = async (expr) => {
     for (let k = 0; k < 2; k++) {
       if (!panel || !contexts.includes(panel)) await findPanel();
@@ -196,10 +208,14 @@ async function connect(port) {
   const top = (expr) => ev(expr);
   // Offset of the panel's document inside the window: the visible webview iframe in the workbench, plus the
   // inner #active-frame inside it (normally 0,0).
-  const panelOffset = async () => top(`(() => { const f = [...document.querySelectorAll('iframe.webview')].map((e) => e.getBoundingClientRect()).find((r) => r.width > 0 && r.height > 0); return f ? [f.left, f.top, f.width, f.height] : null; })()`);
+  // With several webviews showing (panel and Settings tab), it is the visible one whose size matches the frame's.
+  const panelOffset = async () => {
+    const sz = await inPanel("[innerWidth, innerHeight]").catch(() => null);
+    return top(`(() => { const sz = ${JSON.stringify(sz)}; const fs = [...document.querySelectorAll('iframe.webview')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); if (!fs.length) return null; const d = (r) => sz ? Math.abs(r.width - sz[0]) + Math.abs(r.height - sz[1]) : 0; const f = fs.sort((a, b) => d(a) - d(b))[0]; return [f.left, f.top, f.width, f.height]; })()`);
+  };
   const mouse = async (x, y) => { for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
   const key = async (k) => { for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: { Escape: 27, Enter: 13, Tab: 9, F1: 112 }[k] || 0 }); };
-  return { cdp, ev, top, inPanel, findPanel, panelOffset, mouse, key, errors, close: () => { try { ws.close(); } catch {} } };
+  return { cdp, ev, top, inPanel, findPanel, useFrame, panelOffset, mouse, key, errors, close: () => { try { ws.close(); } catch {} } };
 }
 
 // ---------- start / stop one sandbox ----------
@@ -260,13 +276,17 @@ async function startSandbox(theme, recipe = {}) {
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
   env.MENTAT_GPU_QUEUE = "off";  // the host never answers gpu_queue itself, so a recipe's fake queue is not replaced by the real one
-  env.MENTAT_HOSTS = "off";  // likewise the SSH hosts list: recipes play it, the runner's ~/.ssh/config never shows
+  // Likewise the SSH hosts list: recipes play it, the runner's ~/.ssh/config never shows. A recipe with
+  // "sshHosts": DIR (scripts/ssh-test-hosts.sh) talks to those throwaway hosts instead, never the real ones.
+  if (recipe.sshHosts) env.MENTAT_SSH_DIR = path.resolve(recipe.sshHosts);
+  else env.MENTAT_HOSTS = "off";
   env.MENTAT_HW = env.MENTAT_HW || "full";  // same hardware tier on every machine
   Object.assign(env, recipe.env || {});  // recipe "env", e.g. MENTAT_HW=cpu
   const args = [work, `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
     `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"]
     .concat(SCALE ? [`--force-device-scale-factor=${SCALE}`] : []).concat(["--disable-gpu", "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust"])
-    .concat(visible ? [] : ["--ozone-platform=headless"]);
+    .concat(visible ? [] : ["--ozone-platform=headless"])
+    .concat(process.getuid && process.getuid() === 0 ? ["--no-sandbox"] : []);  // Electron refuses root without it (cloud containers)
   const codeProc = spawn(findCode(), args, { env, stdio: ["ignore", fs.openSync(path.join(tmp, "vscode.log"), "a"), fs.openSync(path.join(tmp, "vscode.log"), "a")], detached: true });
   const sb = { tmp, ud, work, port, ext: ext.label, extDir: ext.dir, profile, scale: SCALE || 0, pids: [codeProc.pid, modelProc && modelProc.pid].filter(Boolean), theme };
   try {
@@ -285,6 +305,7 @@ async function startSandbox(theme, recipe = {}) {
     const t = Date.now() + 20000;
     while (Date.now() < t && !(await c.inPanel("(() => { const s = window.__mentat.state(); return s.messages !== undefined && document.getElementById('modelBadge') && document.getElementById('modelBadge').textContent.length > 0; })()").catch(() => false))) await sleep(200);
     sb.info = await c.inPanel("({ dpr: devicePixelRatio, w: innerWidth, h: innerHeight, theme: document.body.dataset.vscodeThemeId || '' })");
+    await c.inPanel("window.__mentat.pin && window.__mentat.pin()");  // the same welcome quote every run (mockups)
     // The theme VS Code actually applied (with no workbench.colorTheme setting that is its default, e.g. "Dark 2026").
     if (sb.info.theme) sb.profile = sb.profile.replace(/theme [^,]*,/, `theme ${sb.info.theme},`);
     sb.info.vscode = await c.top("navigator.userAgent.match(/Code\\/([\\d.]+)/)?.[1] || ''");
@@ -378,7 +399,7 @@ async function runOne(recipe, theme) {
   try {
     ({ sb, c } = await startSandbox(theme, recipe));
     log(`   VS Code ${sb.info.vscode}, ${sb.ext}, ${sb.profile}, panel ${sb.info.w}x${sb.info.h} at devicePixelRatio ${sb.info.dpr}`);
-    const state = (expr) => `(() => { const s = window.__mentat.state(); return (${expr}); })()`;
+    const state = (expr) => `(() => { const s = window.__mentat ? window.__mentat.state() : {}; return (${expr}); })()`;
     const waitFor = async (expr, ms) => { const t = Date.now() + ms; while (Date.now() < t) { try { if (await c.inPanel(state(expr))) return true; } catch {} await sleep(100); } return false; };
     const QS = "((x) => document.querySelector(x))";
     for (const [i, step] of (recipe.steps || []).entries()) {
@@ -394,21 +415,50 @@ async function runOne(recipe, theme) {
       else if ("hover" in step) {
         // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.
         if (!step.hover) await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-        else { const [r] = await measure(c, step.hover); if (!r) failures.push(`${label}: nothing matches`); else await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 }); }
+        else { const [r] = await measure(c, step.hover); if (!r) failures.push(`${label}: nothing matches`); else {
+          // From outside first: after a --regions panel capture the page can miss a move that starts on the target.
+          await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+          await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 });
+        } }
       }
       else if ("key" in step) await c.key(step.key);
+      else if ("frame" in step) await c.useFrame(step.frame, ms);
+      else if ("workbench" in step) {
+        // A real click on a workbench element (outside the webviews), e.g. a view title action.
+        const r = await c.top(`(() => { const e = document.querySelector(${JSON.stringify(step.workbench)}); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
+        if (!r) failures.push(`${label}: nothing matches in the workbench`); else await c.mouse(r[0], r[1]);
+      }
+      else if ("workbenchAssert" in step) { if (!(await c.top(step.workbenchAssert))) failures.push(`${label}: ${step.msg || "assert failed"}`); }
       else if ("js" in step) { const v = await c.inPanel(step.js); if (v !== undefined && v !== null) log(`   js -> ${JSON.stringify(v).slice(0, 300)}`); }
       else if ("press" in step) {
         const js = `(() => { const b = Array.from(document.querySelectorAll("button")).find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(step.press)})); if (b) b.click(); return !!b; })()`;
         if (!(await waitFor(js, ms))) failures.push(`${label}: no visible button "${step.press}"`);
       }
-      else if ("wait" in step) { if (!(await waitFor(step.wait, ms))) failures.push(`${label}: timed out after ${ms} ms; state ${JSON.stringify(await c.inPanel("window.__mentat.state()")).slice(0, 400)}`); }
+      else if ("wait" in step) { if (!(await waitFor(step.wait, ms))) failures.push(`${label}: timed out after ${ms} ms; state ${JSON.stringify(await c.inPanel("window.__mentat ? window.__mentat.state() : null")).slice(0, 400)}`); }
       else if ("assert" in step) { if (!(await c.inPanel(state(step.assert)))) failures.push(`${label}: ${step.msg || "assert failed"}`); }
       else if ("sleep" in step) await sleep(step.sleep);
       else if ("measure" in step) { const name = step.as || step.measure; measures[name] = await measure(c, step.measure); log(`   measure ${name}: ${JSON.stringify(measures[name].map((r) => [r.left, r.top, r.right, r.bottom]))}`); }
       else if ("shot" in step) {
         const r = await shot(c, path.join(outDir, `${tag}-${step.shot}.png`), step.crop, step.pad ?? 8, step.zoom || 0);
         shots.push(...r.files); log(`   shot ${r.files.join(" ")}${r.clip ? ` (crop at ${r.clip.x},${r.clip.y} ${r.clip.width}x${r.clip.height})` : ""}`);
+        if (dumpRegions && !step.crop) {
+          const base = path.join(outDir, `${tag}-${step.shot}`);
+          const off = await c.panelOffset();
+          if (off) {
+            // A full capture cropped with Pillow: a clipped Page.captureScreenshot leaves Electron's hit testing off,
+            // so a later hover step stops reaching the panel (the reactions recipe's tooltip check failed).
+            const p = await c.cdp("Page.captureScreenshot", { format: "png" });
+            if (p.result) {
+              fs.writeFileSync(base + ".full.png", Buffer.from(p.result.data, "base64"));
+              const box = off.map((v) => Math.round(v));
+              const py = spawnSync("python3", ["-c", "import sys; from PIL import Image; x, y, w, h = map(int, sys.argv[3:]); Image.open(sys.argv[1]).crop((x, y, x + w, y + h)).save(sys.argv[2])",
+                base + ".full.png", base + ".panel.png", ...box.map(String)], { encoding: "utf8" });
+              if (py.status !== 0) failures.push(`${label}: panel crop failed (needs Pillow): ${(py.stderr || "").trim().split("\n").pop()}`);
+              fs.rmSync(base + ".full.png", { force: true });
+            }
+          }
+          fs.writeFileSync(base + ".regions.json", JSON.stringify(await c.inPanel(regionsJS())));
+        }
         if (recipe.uiLimits !== false) for (const b of await c.inPanel(UI_LIMITS)) failures.push(`${label}: ${b}`);
       }
       else skipped.push(label);
@@ -422,7 +472,7 @@ async function runOne(recipe, theme) {
     if (sb) stopSandbox(sb);
   }
   for (const s of skipped) log(`   skipped (not supported in real VS Code): ${s}`);
-  return { recipe: recipe.name, theme, ok: failures.length === 0, failures, shots, measures, skipped, vscode: sb && sb.info && sb.info.vscode, extension: sb && sb.ext, profile: sb && sb.profile, dpr: sb && sb.info && sb.info.dpr };
+  return { recipe: recipe.name, theme, ok: failures.length === 0, failures, shots, measures, skipped, panel: sb && sb.info ? [sb.info.w, sb.info.h] : null, vscode: sb && sb.info && sb.info.vscode, extension: sb && sb.ext, profile: sb && sb.profile, dpr: sb && sb.info && sb.info.dpr };
 }
 
 // ---------- machine guard ----------

@@ -20,8 +20,10 @@ from pathlib import Path
 from typing import Callable
 
 from . import switches
+from . import version as version_mod
 from . import agent as agent_mod, replytext
 from . import facts as facts_mod
+from . import prtext as pr_mod
 from . import worktree as worktree_mod, ollama as ollama_mod
 
 
@@ -46,6 +48,7 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
         return json.loads(resp.read().decode())
 
 ORCHESTRATOR_SYSTEM = """You are mentat, the fast orchestrator for a local coding agent working in {root}.
+{version_note}
 Your tools:
 - react(emoji): put 👀, 👍, ✅ or ✋ on the person's latest message instead of writing a reply.
 - dispatch_worker(notes): delegate coding, file edits, debugging, stats, or shell work to a disposable worker.
@@ -117,6 +120,36 @@ def ack_line(content: str) -> str:
 
 STALL_SECONDS = 180  # no sign of progress this long = the worker is stuck; the conductor steps in
 MAX_RESTARTS = 2     # fresh workers the conductor may start for one request before it gives up
+STUCK_EDITS = 10     # edits to one file with no passing check in between = going round in circles (#87, #122)
+
+
+def merging(root) -> bool:
+    """A merge is in progress there. Resolving one is many edits to one file before the tests can pass, and a
+    fresh worker would start the merge over (Dec 18, #212: it did, and lost the resolved hunks)."""
+    try:
+        return worktree_mod.git(Path(root), "rev-parse", "-q", "--verify", "MERGE_HEAD")[0] == 0
+    except Exception:  # noqa: BLE001 - no git there: not merging
+        return False
+
+
+def stuck_on_file(actions: list[dict]) -> tuple[str, int, str] | None:
+    """(file, edits, last failure) when the worker has edited one file STUCK_EDITS times since a check last
+    passed. Dec 18: the PR 215 review run made ~20 edits to agent.py chasing damage it had caused, and #122's
+    benchmark run 18 replace_in_file calls to checks.py, both until the time ran out."""
+    counts: dict[str, int] = {}
+    failure = ""
+    for a in actions:
+        if a.get("kind") == "command" and pr_mod.check_label(str(a.get("what", ""))):
+            if a.get("status") == "ok":
+                counts, failure = {}, ""
+            elif a.get("status") == "failed":
+                failure = f"{a.get('what')}: {a.get('detail') or 'failed'}"
+        elif a.get("kind") == "edit" and a.get("status") != "declined":
+            path = str(a.get("what", ""))
+            counts[path] = counts.get(path, 0) + 1
+            if counts[path] >= STUCK_EDITS:
+                return path, counts[path], failure
+    return None
 RETRY_WORDS = re.compile(r"^\s*(?:please\s+)?(?:retry|try again|redo|do (?:the |that )?(?:last )?step again|"
                          r"do (?:it|that) again|you(?:'re| are) (?:stuck|hung))\b", re.I)
 
@@ -347,7 +380,7 @@ class Orchestrator:
         self.reaction: str | None = None  # emoji the conductor put on the latest message (react tool)
         smap = agent_mod.repo_map(self.root)
         self.messages: list[dict] = [
-            {"role": "system", "content": ORCHESTRATOR_SYSTEM.format(root=self.root, repo_map=smap)},
+            {"role": "system", "content": ORCHESTRATOR_SYSTEM.format(root=self.root, repo_map=smap, version_note=version_mod.version_note())},
         ]
 
     def clear(self) -> None:
@@ -360,6 +393,7 @@ class Orchestrator:
         self.worker_runs = 0
         self.was_cancelled = False
         self.actions = []
+        self.last_plan = None
 
     def load_history(self, visible: list[dict]) -> None:
         """Seed orchestrator memory from restored session messages so reloads keep context."""
@@ -484,6 +518,17 @@ class Orchestrator:
                 continue  # waiting on the person is not a stall
             if self.restarts != seen_restarts:  # a fresh worker gets a fresh retry
                 seen_restarts, stalls = self.restarts, 0
+            stuck = stuck_on_file(list(getattr(self.active_worker, "actions", None) or []))
+            if stuck and self.restarts < MAX_RESTARTS and self._restart_note is None \
+                    and not merging(getattr(getattr(self.active_worker, "ws", None), "root", None) or self._work_root()):
+                path, n, failure = stuck
+                msg = self.restart_worker(
+                    f"it made {n} edits to {path} and no check passed in between" +
+                    (f" (last failure: {failure[:300]})" if failure else "") +
+                    f". Start from `git diff {path}`: keep what is right, undo what isn't, and make one "
+                    "targeted change at a time, running the tests after each")
+                self.ui.info(f"(conductor: {msg[0].lower() + msg[1:]})")
+                continue
             idle = time.monotonic() - act
             if idle < STALL_SECONDS:
                 continue
@@ -597,8 +642,9 @@ class Orchestrator:
         lines = []
         for m in prior[-turns:]:
             text = str(m["content"]).strip()
-            if len(text) > chars:
-                text = text[:chars] + " ..."
+            limit = chars * 3 if "Where it stopped" in text else chars  # the resume facts must survive the trim
+            if len(text) > limit:
+                text = text[:limit] + " ..."
             if m["role"] == "assistant" and text.removeprefix("fedaykin's report: ").startswith("(Stopped by"):
                 text = "STOPPED before finishing; the person moved on. " + text
             lines.append(f"{'Person' if m['role'] == 'user' else 'mentat'}: {text}")
@@ -609,6 +655,7 @@ class Orchestrator:
         self.cancel.clear()
         self.was_cancelled = False
         self.actions = []
+        self.last_plan = None
         self._undo_all = []
         self._edit_reverts = []
         with self.lock:
@@ -781,6 +828,7 @@ class Orchestrator:
             self.cancel.clear()
             self.was_cancelled = False
             self.actions = []
+            self.last_plan = None
             self._undo_all = []
             self._edit_reverts = []
             if hasattr(self.ui, "current_tool"):
@@ -931,7 +979,22 @@ class Orchestrator:
         if not self.was_cancelled or not self.actions:
             return summary
         done = "; ".join(f"{a.get('kind')} {a.get('what')} ({a.get('status')})" for a in self.actions[-12:])
-        return f"{summary}\nAlready done before the stop: {done}"
+        return f"{summary}\n{self._where_stopped()}Already done before the stop: {done}"
+
+    def _where_stopped(self) -> str:
+        """Plan progress and the files changed so far, so a 'continue' worker picks up from there instead of
+        reading everything again (Dec 18: every resumed self-fix run re-read for 15-20 minutes)."""
+        out = []
+        plan, done = getattr(self, "last_plan", None) or (None, 0)
+        if plan is not None:
+            out.append("Where it stopped (accepted plan, [x] done):\n" + plan.text(done))
+        try:
+            files = pr_mod.diff_facts(self._work_root()).get("files") or []
+        except Exception:  # noqa: BLE001 - no git, no base: just leave the line out
+            files = []
+        if files:
+            out.append("Changed so far: " + ", ".join(f"{p} (+{a} −{r})" for p, a, r in files[:12]))
+        return "".join(x + "\n" for x in out)
 
     def _announce_run(self, kind: str, title: str) -> None:
         """Tell the panel a new worker run starts, so each run gets its own labelled step list (#worker-steps)."""
@@ -944,6 +1007,8 @@ class Orchestrator:
                     kind: str = "new", title: str = ""):
         """One disposable worker run. Returns (summary, the plan it worked to).
         kind/title label the run in the panel: new, restart, retry, step N, review."""
+        root_before = self._work_root()
+        scratch_before = set(worktree_mod.scratch_files(root_before))  # the person's own files stay
         worker = self._spawn_worker()
         if hasattr(worker, "stepwise"):
             worker.stepwise = True
@@ -971,6 +1036,8 @@ class Orchestrator:
         finally:
             # Kept even when Stop raises mid-run, so the stopped run's actions reach the next worker's brief.
             self.actions = self.actions + list(getattr(worker, "actions", []))
+            if getattr(worker, "work_plan", None) is not None:
+                self.last_plan = (worker.work_plan, int(getattr(worker, "check_done", 0) or 0))
             self._undo_all.extend(list(getattr(getattr(worker, "ws", None), "undo", []) or []))
             self._edit_reverts.extend(list(getattr(getattr(worker, "ws", None), "edit_reverts", []) or []))
             ws = getattr(worker, "ws", None)
@@ -978,6 +1045,15 @@ class Orchestrator:
                 if self.worktree is not ws.worktree:
                     self.worktree = ws.worktree
                     self._save_worktree()
+            root = self._work_root()
+            gone = worktree_mod.remove_scratch(
+                root, self.worktree.base if self.worktree is not None else "", brief,
+                keep=scratch_before if root == root_before else frozenset())
+            if gone:
+                summary = f"{summary}\n\nRemoved scratch files the worker left: {', '.join(gone)}."
+                self.actions.append({"kind": "edit", "what": ", ".join(gone), "status": "ok",
+                                     "detail": "removed scratch files"})
+            if getattr(ws, "worktree", None) is not None:
                 first = next((ln.strip() for ln in str(title or brief).splitlines() if ln.strip()), "")
                 ws.checkpoint(f"{kind}: {first[:80]}")  # whatever the run left unsaved is one more undo point
             with self.lock:
