@@ -140,3 +140,68 @@ def untouched(plan: Plan, actions: list[dict]) -> list[str]:
     ok = {str(a.get("what")) for a in actions or [] if a.get("kind") == "edit" and a.get("status") == "ok"}
     norm = {Path(x).as_posix().removeprefix("./") for x in ok}
     return [f for f in plan.files if Path(f).as_posix().removeprefix("./") not in norm]
+
+
+# ---------- coverage: does the plan carry every point the person listed? ----------
+# Dec 18 self-fix runs: on the PR 215 review mentat planned 1 of 4 numbered points, and twice after
+# "yes, and also X" it re-planned without X. Most of the supervisor's nudges that day were this.
+
+_STOP = set("""about above after again also anything because been before being below both cannot could does doing
+done each even every from have having here into just keep left like made make more most much must need needs only
+other over please same should since some such than that their them then there these they this those through under
+until very want were what when where which while will with without would your yours it's don't isn't""".split())
+_ENDS = ("{", "}", ")", "(", ",", ".", ";", ":", "!", "?", "'", '"', "`", "*", "[", "]")
+
+
+def _words(text: str) -> list[str]:
+    out = []
+    for raw in re.findall(r"[\w./:=()-]+", text.lower()):
+        w = raw.strip("".join(_ENDS) + "-")
+        if len(w) >= 4 and w not in _STOP and not w.isdigit():
+            out.append(w)
+    return list(dict.fromkeys(out))
+
+
+def _ident(w: str) -> bool:
+    return any(c in w for c in "._/(=") and not w.endswith(".")
+
+
+def request_of(task: str) -> str:
+    """The person's own words in a worker brief (the 'Original request:' part), else the whole task."""
+    m = re.search(r"Original request:\n(.*?)(?:\n\n(?:Orchestrator notes:|The accepted plan|A previous worker)|\Z)",
+                  task or "", re.S)
+    return (m.group(1) if m else task or "").strip()
+
+
+def points(text: str) -> list[str]:
+    """Numbered points ('1) ...', '2. ...') in a request or answer, in order; [] when it has fewer than two."""
+    parts = re.split(r"(?:^|(?<=\s))(\d{1,2})[).]\s+", text or "")
+    found, want = [], 1
+    for i in range(1, len(parts) - 1, 2):
+        if int(parts[i]) == want:
+            found.append(parts[i + 1].strip())
+            want += 1
+        elif found:
+            found[-1] += f" {parts[i]}. {parts[i + 1].strip()}"
+    return found if len(found) >= 2 else []
+
+
+def clauses(text: str) -> list[str]:
+    """An addition like 'do X, and also Y; Z' as its separate asks."""
+    bits = re.split(r",?\s+and also\s+|;\s+|,\s+and\s+(?=[a-z]+\s)|(?<=[.!?])\s+", text or "", flags=re.I)
+    return [b.strip(" .") for b in bits if len(_words(b)) >= 2]
+
+
+def covered(point: str, plan_text: str) -> bool:
+    words = _words(point)
+    if not words:
+        return True
+    hay = plan_text.lower()
+    hit = [w for w in words if w in hay or (len(w) >= 6 and w[:6] in hay)]
+    ratio = len(hit) / len(words)
+    return ratio >= 0.4 or (ratio >= 0.25 and any(_ident(w) for w in hit))
+
+
+def uncovered(required: list[str], plan: "Plan") -> list[str]:
+    text = "\n".join(plan.files + plan.symbols + plan.steps)
+    return [p for p in required if not covered(p, text)]

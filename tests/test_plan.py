@@ -51,7 +51,10 @@ def test_person_can_reject_plan_in_edit_mode(tmp_path: Path):
     out = a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"})
     assert out.startswith("NOT ACCEPTED") and "also update the tests" in out
     a.ui._answer = "yes"
-    assert a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"}).startswith("plan accepted")
+    same = a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"})
+    assert same.startswith("NOT ACCEPTED: the plan leaves out") and "update the tests" in same
+    steps = "1. change f\n2. update the tests for f"
+    assert a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": steps}).startswith("plan accepted")
 
 
 def test_yes_with_an_addition_is_not_a_plain_yes(tmp_path: Path):
@@ -62,7 +65,8 @@ def test_yes_with_an_addition_is_not_a_plain_yes(tmp_path: Path):
     out = a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"})
     assert out.startswith("NOT ACCEPTED YET") and "add a test for both" in out
     a.ui._answer = "Yes, go."
-    assert a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"}).startswith("plan accepted")
+    steps = "1. change f\n2. add a test for both cases"
+    assert a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": steps}).startswith("plan accepted")
 
 
 def test_final_gate_nudges_once_for_untouched_planned_file(tmp_path: Path):
@@ -186,3 +190,51 @@ def test_commas_inside_a_step_do_not_split_it():
     assert plan.parse("x", "", "1. a, b\n2. c").steps == ["a, b", "c"]
     assert plan.parse("x", "", "do a, then b; then c").steps == ["do a, then b", "then c"]
     assert plan.parse("x", "", ["a, b", "c"]).steps == ["a, b", "c"]
+
+
+def test_plan_must_cover_every_numbered_point_of_the_request(tmp_path: Path):
+    # Dec 18, PR 215 review: four numbered points, and mentat's plan had only the first.
+    (tmp_path / "cli.py").write_text("def cmd_use():\n    pass\n")
+    a = _agent(tmp_path)
+    a.ws.task_hint = ("Original request:\nReview of PR 215, please fix these and push: 1) CI fails in "
+                      "tests/test_agent.py::test_cli_agent_parser_and_defaults. Mock the tier detection in that test. "
+                      "2) `mentat use` now only downloads. Make it set mentat.model in the VS Code user settings. "
+                      "3) The PR description lists files that are not in this PR. Rewrite it from the real diff. "
+                      "4) Remove the blank lines left where code was deleted.\n\nOrchestrator notes:\n1) x 2) y")
+    one = {"files": "cli.py", "symbols": "cmd_use", "steps": "1. Mock tier detection in test_cli_agent_parser_and_defaults."}
+    out = a.call("submit_plan", one)
+    assert out.startswith("NOT ACCEPTED: the plan leaves out")
+    assert "mentat.model" in out and "real diff" in out and "blank lines" in out and "Mock the tier" not in out
+    full = dict(one, steps="1. Mock tier detection in test_cli_agent_parser_and_defaults\n"
+                           "2. cmd_use sets mentat.model in the VS Code user settings\n"
+                           "3. Rewrite the PR description from the real diff\n"
+                           "4. Remove the blank lines left where code was deleted")
+    assert a.call("submit_plan", full).startswith("plan accepted")
+
+
+def test_an_addition_left_out_again_is_sent_back(tmp_path: Path):
+    # Dec 18, #122: after "yes, and also run git in the worktree and move the cleanup after the finally block",
+    # the next plan had neither; it went to the person again and was waved through.
+    (tmp_path / "orch.py").write_text("def run_worker():\n    pass\n")
+    a = _agent(tmp_path, auto=False)
+    first = {"files": "orch.py", "symbols": "run_worker", "steps": "1. Remove duplicated logic in run_worker\n2. Add a test"}
+    a.ui._answer = ("yes, and also: run both git ls-files calls with cwd=self._work_root() (the worker's worktree), "
+                    "and move the cleanup out of the finally block to after it, because summary is not set when Stop raises.")
+    assert a.call("submit_plan", first).startswith("NOT ACCEPTED YET")
+    a.ui._answer = "yes"
+    again = a.call("submit_plan", dict(first, steps="1. Remove duplicated logic in run_worker\n"
+                                                    "2. Check the cleanup in the finally block is indented\n3. Add a test"))
+    assert again.startswith("NOT ACCEPTED: the plan leaves out") and "_work_root" in again
+    good = dict(first, steps="1. Remove duplicated logic in run_worker\n2. Move the cleanup after the finally block\n"
+                             "3. Run git ls-files with cwd=self._work_root()\n4. Add a test")
+    assert a.call("submit_plan", good).startswith("plan accepted")
+
+
+def test_coverage_gives_up_after_two_sends(tmp_path: Path):
+    (tmp_path / "a.py").write_text("def f():\n    pass\n")
+    a = _agent(tmp_path)
+    a.ws.task_hint = "1) rename f to g everywhere 2) document the new name in README"
+    p = {"files": "a.py", "symbols": "f", "steps": "1. change things"}
+    assert a.call("submit_plan", p).startswith("NOT ACCEPTED")
+    assert a.call("submit_plan", p).startswith("NOT ACCEPTED")
+    assert a.call("submit_plan", p).startswith("plan accepted")
