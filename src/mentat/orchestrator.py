@@ -19,7 +19,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
-from . import agent as agent_mod, ollama as ollama_mod
+from . import agent as agent_mod, ollama as ollama_mod, replytext
 
 
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
@@ -75,13 +75,37 @@ def job_title_for(title, user_text: str) -> str:
     return t[:1].upper() + t[1:]
 
 
+_PATH_RX = re.compile(r"\b(?:[\w.-]+/)+([\w.-]+\.\w+)\b")
+
+
+def _short_step(step: str, limit: int = 72) -> str:
+    """A plan step as a short bullet: file paths cut to their names, the text cut at a word."""
+    t = _PATH_RX.sub(r"\1", " ".join(str(step).split())).rstrip(" .")
+    return t if len(t) <= limit else t[:limit].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+
+
+def _stopped(note: str) -> bool:
+    """A worker that ended on the step limit or a loop guard, not on finishing its step."""
+    return str(note or "").lstrip().startswith(("Stopped after ", "Stopped: "))
+
+
+def _stop_reason(note: str) -> str:
+    m = re.match(r"\s*Stopped after (\d+) steps", str(note or ""))
+    return f"it hit the {m.group(1)}-step limit" if m else "it got stuck repeating itself"
+
+
+ACK_MAX = 120
+
+
 def ack_line(content: str) -> str:
     """The conductor's one-line acknowledgement when it starts a worker. Long text is cut to its first sentence."""
-    text = " ".join(str(content or "").split())
+    text = " ".join(str(content or "").strip().split("\n", 1)[0].split())  # a list after line 1 isn't an ack
     if not text:
         return "On it."
     m = re.match(r"(.{8,200}?[.!?])(\s|$)", text)
-    return (m.group(1) if m else text[:200]).strip()
+    line = (m.group(1) if m else text[:200]).strip()
+    # A long first sentence is an answer, not an acknowledgement; the worker's report gives the answer.
+    return line if len(line) <= ACK_MAX and not line.endswith(":") else "On it."
 
 
 STALL_SECONDS = 180  # no sign of progress this long = the worker is stuck; the conductor steps in
@@ -574,6 +598,7 @@ class Orchestrator:
         unbacked = check_claims(str(summary), self.actions) if not self.was_cancelled else ""
         if unbacked:
             summary = f"{summary}\n\n(mentat check: {unbacked}.)"
+        summary = replytext.tidy(summary)
         self.messages.append({"role": "assistant", "content": self._memory_note(summary)})
         return summary
 
@@ -710,7 +735,7 @@ class Orchestrator:
                 if unbacked:
                     summary = f"{summary}\n\n(mentat check: {unbacked}.)"
                 if self.was_cancelled and self.stop_reason:
-                    summary = f"(Stopped by mentat's conductor: {self.stop_reason}.)\n{summary}"
+                    summary = f"(Stopped by mentat's conductor: {self.stop_reason}.)\n\n{summary}"
                 if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
                     summary = self._run_steps(user_text, plan, summary)
                 elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
@@ -727,6 +752,7 @@ class Orchestrator:
             except Exception as e:
                 summary = f"error: {e}"
             finally:
+                summary = replytext.tidy(summary)
                 self.cancel.clear()
                 with self.lock:
                     self.busy = False
@@ -834,7 +860,10 @@ class Orchestrator:
             if self.was_cancelled:
                 break
         done = len(notes) if not self.was_cancelled else len(notes) - 1
-        left = [f"{i}. {s}" for i, s in enumerate(plan.steps, 1) if i > done]
+        stopped = next((i for i, n in enumerate(notes[:done], 1) if _stopped(n)), 0)
+        if stopped:
+            done = stopped - 1  # a step that hit the step limit or a loop guard isn't done
+        left = [s for i, s in enumerate(plan.steps, 1) if i > done]
         failed = agent_mod.unfinished_edits(self.actions)
         if callable(emit):
             emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
@@ -842,14 +871,25 @@ class Orchestrator:
         if not left and not failed:
             head = f"Finished all {len(plan.steps)} plan steps."
         else:
-            head = "NOT finished. " + (f"Steps not done: {'; '.join(left)}. " if left else "") \
-                + (f"Failed edits: {', '.join(failed)}." if failed else "")
+            why = _stop_reason(notes[stopped - 1]) if stopped else ("you stopped it" if self.was_cancelled else "")
+            head = self.unfinished_head(len(plan.steps), done, left, failed, why)
         if not left and not failed and not self.was_cancelled:
             fix = self._review_all(original_request, plan)
             if fix:
                 notes.append(fix)
         body = "\n\n".join(f"Step {i}: {n.strip()}" for i, n in enumerate(notes, 1))
         return f"{head.strip()}\n\n{body}"
+
+    @staticmethod
+    def unfinished_head(total: int, done: int, left: list[str], failed: list[str], why: str = "") -> str:
+        """The first lines of an unfinished step-by-step run: one short sentence, then a few short bullets.
+        The panel shows this block and puts the step notes behind "Full report", so it must stay short."""
+        line = f"**Not finished:** {done} of {total} steps done" + (f" ({why})" if why else "") + "."
+        bullets = [f"Edit failed in `{os.path.basename(f)}`" for f in failed[:2]]
+        bullets += [_short_step(x) for x in left]
+        more = len(bullets) - 4
+        bullets = bullets[:4] + ([f"and {more} more"] if more > 0 else [])
+        return line + ("\nStill to do:\n" + "\n".join(f"- {b}" for b in bullets) if bullets else "")
 
     def _review_all(self, original_request: str, plan) -> str:
         """Step-by-step runs: one review of the whole diff across all steps, and one repair worker if needed."""

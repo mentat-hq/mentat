@@ -801,7 +801,7 @@ def test_still_repeating_after_the_nudge_stops_the_turn(tmp_path: Path):
     ls = _call("list_files", path=".")
     a = _loop_agent(tmp_path, [ls] * 10)
     out = a.run("x")
-    assert out.startswith("Stopped: mentat kept repeating `list_files`") and _nudges(a) == 1
+    assert out.startswith("Stopped: `list_files` kept giving the same result") and _nudges(a) == 1
     assert sum(1 for m in a.messages if m.get("role") == "tool") == 5  # 3, nudge, 2 more, stop
 
 

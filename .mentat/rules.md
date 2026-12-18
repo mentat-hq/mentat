@@ -22,3 +22,6 @@ Keep this file under 3000 characters: mentat only reads the first 3000. Add a le
 11. CSS: never add global rules or `!important` to fix one widget; scope the rule to that widget. [#134]
 12. A UI fix is not done until it is checked in real VS Code: run
     `node scripts/vscode-real-check.mjs <recipe.json>` and quote its PASS/FAIL line and measurements. [PR 163]
+13. Text the person reads (your final reply, status lines, tooltips, errors): one or two plain sentences,
+    then at most five short bullets. Never join a list with semicolons, never leave an empty field.
+    `src/mentat/replytext.py` checks this. [screenshot, Dec 17]

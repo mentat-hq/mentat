@@ -172,7 +172,9 @@ Use the tools to look at the code, change it and run commands (tests, linters, b
 Work in small steps: read the relevant files before changing them, change only what the task needs,
 then run the tests or the program to check your work. Prefer replace_in_file for edits; use
 write_file only for new files or complete rewrites. Paths are relative to the project folder.
-When the task is done, reply with a short summary and no tool call. Only claim actions that appear in
+When the task is done, reply with no tool call: start with the result (what changed, or the answer) in one or two plain
+sentences, then at most
+five short bullets if there are several things to list. No headings, no empty fields. Only claim actions that appear in
 your tool results in this chat: if a command failed, was declined or timed out, say so plainly. Do not paste full file contents
 or long scripts into chat — write or edit them with tools and name the file paths in your summary.
 If you need a decision from the person, use ask_user.
@@ -413,8 +415,9 @@ def unfinished_edits(actions: list[dict]) -> list[str]:
     last: dict[str, str] = {}
     for a in actions or []:
         if a.get("kind") == "edit":
-            last[str(a.get("what"))] = str(a.get("status"))
-    return [p for p, st in last.items() if st == "failed"]
+            last[str(a.get("what") or "")] = str(a.get("status"))
+    # A call with no path at all (a bad tool call) failed no file: it isn't an unfinished edit.
+    return [p for p, st in last.items() if st == "failed" and p.strip() and p != "None"]
 
 
 def announces_action(text: str) -> bool:
@@ -992,11 +995,13 @@ def worm_command_ok(ui, command: str, zones: list[Path] | None = None) -> bool:
 
 AUTO_PRESETS = {
     "default": {"name": "default", "label": "Default",
-                "about": "Applies edits in the project and runs the safe allowlist; asks before other commands."},
+                "about": "Applies edits in the project and runs the safe allowlist; asks before other commands.",
+                "short": "edits and safe commands run; asks for the rest"},
     "aggressive": {"name": "aggressive", "label": "Aggressive", "aggressive": True,
                    "about": "Also runs any command that stays inside the project, without asking. Still asks for: "
                             "deleting files (rm -r/-f), force-push, history rewrites, discarding changes, sudo, "
-                            "secrets, paths outside the project, $VARS, cd, xargs, ssh, and inline code (bash -c)."},
+                            "secrets, paths outside the project, $VARS, cd, xargs, ssh, and inline code (bash -c).",
+                   "short": "any command inside the project runs; asks for risky ones"},
 }
 
 
@@ -1012,7 +1017,8 @@ def auto_preset(spec) -> dict:
     out = dict(base)
     if str(spec.get("name", "")).lower() not in AUTO_PRESETS:
         out.update({"name": str(spec.get("name") or "custom")[:40], "label": str(spec.get("name") or "custom")[:40],
-                    "about": str(spec.get("about") or f"Your preset, based on {base['label']}.")})
+                    "about": str(spec.get("about") or f"Your preset, based on {base['label']}."),
+                    "short": str(spec.get("about") or f"your preset, based on {base['label']}")[:70]})
     out["allow"] = clean(spec.get("allow"))
     out["ask"] = clean(spec.get("ask"))
     return out
@@ -2972,8 +2978,8 @@ class Agent:
                 self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")
                 self.messages.append({"role": "user", "content": LOOP_NUDGE.format(what=loops.what)})
             elif stuck == "stop":
-                msg = (f"Stopped: mentat kept repeating {loops.what} with the same result and nothing changed. "
-                       "Tell it what to try next, or say 'continue'.")
+                msg = (f"Stopped: {loops.what} kept giving the same result. "
+                       "Say what to try next, or 'continue'.")
                 self.messages.append({"role": "assistant", "content": msg})
                 self.save_session()
                 return msg
@@ -3357,7 +3363,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             preset = auto_preset(msg.get("preset") or "default") if m == "auto" else None
             agent.ws.ui.auto_preset = preset
             ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": [str(z) for z in zones],
-                     "preset": {k: preset[k] for k in ("name", "label", "about")} if preset else None})
+                     "preset": {k: preset.get(k, "") for k in ("name", "label", "about", "short")} if preset else None})
             if refused:
                 ui.emit({"type": "error", "text": "Shai-Hulud won't take: " + "; ".join(refused)})
             # A mode line in the chat, not a reply: the model learns the folders from its system prompt.

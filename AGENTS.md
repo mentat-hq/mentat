@@ -23,6 +23,8 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
   worker run: brief, summary, cancelled, actions, timeline (seconds since start per tool), messages. The
   newest-modified `<id>.json` is the current chat. Times are local.
 - **Issues:** one problem per issue, quote the log line or command output that shows it, label `agy`.
+- **User-facing text** (replies, status, tooltips, errors): 1-2 plain sentences, then short bullets.
+  No `;`-joined lists, no empty fields. `tests/test_replytext.py` guards it.
 - **Local-only:** the agent and extension talk only to 127.0.0.1 / localhost / ::1 (Ollama).
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker` (the run card's `fedaykin` is the exception).
 - **Privacy:** no personal emails in external requests; repo-local git identity; no firewall changes.
