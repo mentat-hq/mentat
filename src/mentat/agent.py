@@ -2799,6 +2799,13 @@ class Agent:
         except OSError as e:
             return f"error: [retry] {e}"
 
+    def ssh_task_note(self, task: str) -> str:
+        """A task that names an SSH host gets a line saying so; without it gemma ran local commands (Dec 18)."""
+        try:
+            return ssh_mod.hosts_task_note(ssh_mod.hosts_named_in(task, [h.alias for h in self.ssh.list_hosts()]))
+        except Exception:
+            return ""
+
     def tools(self) -> list[dict]:
         extra = self.mcp.load() if (self.mcp and not self.plan) else []
         if self.mcp and not self.plan and not self._mcp_announced:
@@ -3447,6 +3454,9 @@ class Agent:
             trail = trails.for_task()
             if trail:
                 self.messages[-1]["content"] = str(self.messages[-1]["content"]) + trail
+        hosts_note = self.ssh_task_note(task)
+        if hosts_note:
+            self.messages[-1]["content"] = str(self.messages[-1]["content"]) + hosts_note
         steps_done = 0
         recent_tools: list[str] = []
         edit_checked = not sw["CHECKLISTS"]
@@ -3735,8 +3745,14 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
     task = first_task
     while True:
         if task is None:
-            if once or not sys.stdin.isatty():
+            if once:
                 return 0
+            if not sys.stdin.isatty():  # piped tasks, one per line: `echo "fix the test" | mentat agent`
+                line = sys.stdin.readline()
+                if not line:
+                    return 0
+                task = line.strip()
+                continue
             try:
                 task = input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
             except (EOFError, KeyboardInterrupt):

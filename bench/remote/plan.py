@@ -27,17 +27,21 @@ from pathlib import Path
 PLANS = Path.home() / ".cache" / "mentat-bench" / "plans"
 TTL_H = 24  # an unused approval goes stale: credit, prices and the reason change
 BOUND = ("why", "what", "tier", "prefix", "cap", "hours", "boxes", "ceiling", "model", "interruptible", "created")
+BOUND_IF_SET = ("tasks",)  # newer fields: bound when present, so plans made before them keep their ids
 
 
 def plan_id(p: dict) -> str:
-    blob = json.dumps({k: p.get(k) for k in BOUND}, sort_keys=True)
+    keys = BOUND + tuple(k for k in BOUND_IF_SET if p.get(k) is not None)
+    blob = json.dumps({k: p.get(k) for k in keys}, sort_keys=True)
     return hashlib.sha256(blob.encode()).hexdigest()[:10]
 
 
 def make_plan(*, why: str, what: str, tier: str, prefix: str, cap: float, hours: float, boxes: int,
               ceiling: float | None, model: str, interruptible: bool, commit: str, credit: float,
-              reserve: float, price: float | None, dl_cost: float, now: float) -> tuple[dict | None, str]:
-    """Returns (plan, "") or (None, reason it can't be proposed)."""
+              reserve: float, price: float | None, dl_cost: float, now: float, tasks: int | None = None,
+              fit: dict | None = None) -> tuple[dict | None, str]:
+    """Returns (plan, "") or (None, reason it can't be proposed). `fit` is guards.check_cap's numbers for
+    `tasks` tasks per box: what past runs say a box needs, so the likely cost is a measured one."""
     if not why.strip() or not what.strip():
         return None, "say why the run needs money (--why) and what runs (--what)"
     if cap <= 0 or hours <= 0 or boxes < 1:
@@ -52,6 +56,13 @@ def make_plan(*, why: str, what: str, tier: str, prefix: str, cap: float, hours:
          "boxes": boxes, "ceiling": ceiling, "model": model, "interruptible": interruptible,
          "created": round(now), "expires": round(now + TTL_H * 3600), "commit": commit, "credit": round(credit, 2),
          "price": price, "likely": None if price is None else round(min(ceiling, (price * hours + dl_cost) * boxes), 2)}
+    if tasks:
+        p["tasks"] = tasks
+    if fit:
+        p["fit"] = fit
+        if price is not None:  # measured setup + tasks, no margin: what a box most likely costs
+            secs = fit["m_setup_s"] + min(tasks or 0, fit["fit"]) * fit["m_task_s"]
+            p["likely"] = round(min(ceiling, (price * secs / 3600 + dl_cost) * boxes), 2)
     p["id"] = plan_id(p)
     return p, ""
 
@@ -59,8 +70,20 @@ def make_plan(*, why: str, what: str, tier: str, prefix: str, cap: float, hours:
 def render(p: dict) -> str:
     """The text an agent posts for the person, as is."""
     end = p["created"] + p["hours"] * 3600
-    likely = (f"~${p['likely']:.2f} (cheapest offer now ${p['price']:.3f}/h x {p['hours']} h x {p['boxes']} box(es), "
-              f"plus download)" if p.get("likely") is not None else "unknown (no matching offer right now)")
+    f = p.get("fit")
+    if p.get("likely") is None:
+        likely = "unknown (no matching offer right now)"
+    elif f:
+        likely = (f"~${p['likely']:.2f} (best offer now ${p['price']:.3f}/h; {f['m_source']} from {f['m_runs']} past "
+                  f"run(s): setup {f['m_setup_s'] // 60} min + {f['m_task_s'] // 60} min per task)")
+    else:
+        likely = (f"~${p['likely']:.2f} (cheapest offer now ${p['price']:.3f}/h x {p['hours']} h x {p['boxes']} box(es), "
+                  f"plus download)")
+    fits = []
+    if f:
+        fits = [f"- Per box it fits ~{f['fit']} of {f['tasks']} task(s)"
+                + (" (all of them)" if f["fit"] >= f["tasks"] else
+                   f": NOT all; a full run needs cap ${f['need_cap']:.2f} and {f['need_hours']} h")]
     return "\n".join([
         f"GPU rental plan {p['id']} (nothing is rented until you approve it)",
         f"- Why: {p['why']}",
@@ -70,6 +93,7 @@ def render(p: dict) -> str:
         f"- Per box: cap ${p['cap']:.2f}, at most {p['hours']} h, then destroyed",
         f"- Total ceiling: ${p['ceiling']:.2f}, relaunches included",
         f"- Likely cost: {likely}",
+        *fits,
         f"- Credit now: ${p['credit']:.2f}",
         f"- Results by: {time.strftime('%H:%M %Z', time.localtime(end))} "
         f"({time.strftime('%H:%M', time.gmtime(end))} UTC) at the latest if started now",

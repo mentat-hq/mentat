@@ -84,6 +84,22 @@ when it was the only box (never the account-wide drop with others running: PR 22
 destroys `mentat-bench` boxes older than 10 min that no live `reap` process (any copy of the script) or run
 watches. Code: `bench/remote/plan.py`; tests: `tests/test_vast_plan.py`.
 
+Money guards (Dec 18, after caps too tight to finish, 25-minute downloads and boxes lost before saving;
+`bench/remote/guards.py`, tests `tests/test_vast_guards.py`):
+- `plan --tasks N` reads every past run's `vast.json` + `summary.json` for the tier (setup time at the 75th
+  percentile, seconds per finished task) and refuses a cap or hours that can't finish N tasks with a 25%
+  margin, saying what would. `--partial-ok` allows it and the plan text says how many fit. With no past runs
+  it uses a prior (15 min setup, 10 min per task) and says so.
+- Offers are ranked by the whole run's expected cost: price x (run time / card speed + boot + model pull at
+  35% of the advertised `inet_down`) + bandwidth, over reliability.
+- Setup runs in the background and is watched every 15 s: a model pull under 20 MB/s over 90 s
+  (`--min-mbs`), or a box not ready 12 min after ssh came up (`--ready-within`), is destroyed at once.
+  `--image` takes a prebuilt image; setup skips apt and the pull when the image already has them.
+- Every run ends with the plan's report (spent vs the plan's estimate, tasks finished, dollars that bought no
+  result, boxes dropped early, lessons), also appended to `~/.cache/mentat-bench/plan-reports.jsonl`;
+  `vast.py report [PLAN_ID]` reprints it. The ledger lines now carry setup time, tasks done, waste and the
+  measured pull speed.
+
 First test (Dec 18): `reviewer-desc` on a 3060 12 GB in Poland at $0.055/h, PASS. 26 min rented (20 of them
 setup, mostly the model download), $0.056 of credit, about twice the price x time estimate (bandwidth and
 storage), so the runner adds the download to its estimate and the cap also watches the credit itself.

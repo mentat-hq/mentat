@@ -401,6 +401,26 @@ def _rule_covers(rule: dict, command: str) -> bool:
     return bool(pre) and bool(cmds) and len(cmds) == 1 and (cmd == pre or cmd.startswith(pre + " "))
 
 
+def hosts_named_in(text: str, aliases: list[str]) -> list[str]:
+    """Configured host aliases the text names as whole words ("on test-plain, ..." -> ["test-plain"])."""
+    out = []
+    for a in aliases:
+        if a and re.search(r"(?<![\w.-])" + re.escape(a) + r"(?![\w-]|\.\w)", text, re.IGNORECASE) and a not in out:
+            out.append(a)
+    return out
+
+
+def hosts_task_note(aliases: list[str]) -> str:
+    """A line added to a task that names SSH hosts, so a small model works there and not on this machine."""
+    if not aliases:
+        return ""
+    names = ", ".join(aliases)
+    one = aliases[0]
+    return (f"\n\n({names} {'is an SSH host' if len(aliases) == 1 else 'are SSH hosts'} from ~/.ssh/config. "
+            f"Work there with remote_exec, remote_read and remote_job_start (host=\"{one}\"). run_command, "
+            f"read_file and search run on this machine, not on {names}.)")
+
+
 DEFAULT_KNOWN_HOSTS_PATH = Path.home() / ".config" / "mentat" / "known_hosts"
 JOB_ID = re.compile(r"[0-9a-z]{6,16}")
 _ASKPASS = "#!/bin/sh\n# mentat: hands ssh the password typed on the card once, then deletes it.\n" \
@@ -428,6 +448,14 @@ class SSHManager:
     def __init__(self, *, config_path: Path | None = None, local_hosts: set[str] | None = None,
                  control_dir: Path | None = None, rules_path: Path | None = None,
                  known_hosts_path: Path | None = None):
+        # MENTAT_SSH_DIR: a folder of throwaway test hosts (scripts/ssh-test-hosts.sh) used instead of
+        # ~/.ssh/config and ~/.config/mentat, so an end-to-end run never sees the person's real hosts.
+        test_dir = os.environ.get("MENTAT_SSH_DIR")
+        if test_dir:
+            d = Path(test_dir)
+            config_path = config_path or d / "ssh_config"
+            rules_path = rules_path or d / "hosts.json"
+            known_hosts_path = known_hosts_path or d / "mentat_known_hosts"
         self.config_path = config_path
         self.known_hosts_path = known_hosts_path or DEFAULT_KNOWN_HOSTS_PATH
         # The panel's cards: prompt(kind, host, info) -> True/False (hostkey) or the typed secret / None.
