@@ -162,7 +162,9 @@ class MentatViewProvider {
   /* GPU queue (odin): ~/.cache/mentat/gpu_queue.py --json says who holds the GPU lock and who waits.
      Installed by scripts/gpu-wait.sh --install; where it is missing the panel hides its GPU icon. */
   _gpuQueue() {
-    const script = path.join(os.homedir(), ".cache", "mentat", "gpu_queue.py");
+    const override = String(process.env.MENTAT_GPU_QUEUE || "").trim();
+    if (override === "off") return;  // the real VS Code check: its recipes play the host's GPU queue answers
+    const script = override || path.join(os.homedir(), ".cache", "mentat", "gpu_queue.py");
     if (!fs.existsSync(script)) { this._post({ type: "gpu_queue", available: false }); return; }
     cp.execFile("python3", [script, "--json"], { timeout: 10000 }, (err, stdout) => {
       let snap = null;
