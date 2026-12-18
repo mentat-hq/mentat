@@ -1853,7 +1853,7 @@
       ].join("");
       usagePop.innerHTML = '<div class="up-head"><strong>Stats for Nerds</strong><span class="up-acts" style="margin-left:auto;">'
         + '<button id="closeStatsPop" data-tip="Close">✕</button></span></div>'
-        + '<div class="stats-grid" style="max-height:58vh;overflow-y:auto;">' + html + '</div>';
+        + '<div class="stats-grid">' + html + '</div>';
       usagePop.classList.add("open");
       const cb = document.getElementById("closeStatsPop");
       if (cb) cb.onclick = () => usagePop.classList.remove("open");
