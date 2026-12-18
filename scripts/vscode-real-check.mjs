@@ -292,6 +292,8 @@ async function startSandbox(theme, recipe = {}) {
     if (!icon) throw new Error("mentat icon not in the activity bar (extension did not load? see " + path.join(tmp, "vscode.log") + ")");
     await c.mouse(icon[0], icon[1]);
     await c.findPanel(40000);
+    // Park the mouse in the editor area: left on the icon, VS Code's "mentat" hover label sat over the chat in every shot.
+    await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: W - 40, y: Math.round(H / 2) });
     if (sidebar) await setSidebar(c, sidebar);
     const t = Date.now() + 20000;
     while (Date.now() < t && !(await c.inPanel("(() => { const s = window.__mentat.state(); return s.messages !== undefined && document.getElementById('modelBadge') && document.getElementById('modelBadge').textContent.length > 0; })()").catch(() => false))) await sleep(200);
