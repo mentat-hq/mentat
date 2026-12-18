@@ -602,6 +602,31 @@
   }
   showWelcome();
 
+  // A short mode notice on the new chat screen: it takes the tagline's place (same height, one line), then
+  // the quote comes back. Nothing moves and nothing is added to the chat.
+  let welcomeNoteTimer = 0;
+  function flashWelcomeNote(ev) {
+    const sub = log.querySelector(".welcome .welcome-sub");
+    if (!sub) return;
+    clearTimeout(welcomeNoteTimer);
+    if (!sub.classList.contains("note")) sub.style.minHeight = sub.offsetHeight + "px";
+    sub.className = "welcome-sub note" + (ev.mode === "shai-hulud" ? " worm" : "");
+    sub.setAttribute("role", "status");
+    sub.title = Array.isArray(ev.folders) ? ev.folders.join("\n") : "";
+    sub.textContent = "";
+    const ic = wormModeBtn && ev.mode === "shai-hulud" ? wormModeBtn.querySelector("svg") : null;
+    if (ic) sub.appendChild(ic.cloneNode(true));
+    const t = document.createElement("span");
+    t.textContent = String(ev.text || "");
+    sub.appendChild(t);
+    welcomeNoteTimer = setTimeout(() => {
+      if (!sub.isConnected) return;
+      sub.className = "welcome-sub";
+      sub.removeAttribute("role"); sub.title = ""; sub.style.minHeight = "";
+      sub.textContent = welcomeQuote;
+    }, 3500);
+  }
+
   function clearWelcome() {
     const w = log.querySelector(".welcome");
     if (w) w.remove();
@@ -1675,8 +1700,9 @@
     } else if (ev.type === "split_closed") {
       editorJob = 0;
     } else if (ev.type === "mode_note") {
-      // A mode change is a status line in the chat, not something the assistant said.
-      clearWelcome();
+      // A mode change is a status line in the chat, not something the assistant said. On the new chat screen it
+      // must not start a chat: it shows for a moment in place of the tagline, and the welcome stays.
+      if (log.querySelector(".welcome")) { flashWelcomeNote(ev); return; }
       const n = document.createElement("div");
       n.className = "mode-note" + (ev.mode === "shai-hulud" ? " worm" : "");
       n.setAttribute("role", "status");
