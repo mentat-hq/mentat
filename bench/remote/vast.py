@@ -41,6 +41,10 @@ COMMON = "num_gpus=1 reliability>0.99 disk_space>=40 inet_down>=200 rentable=tru
 TIERS = {  # gpu_ram is in GB; a 4090 reports 23.99, so 23.5 means "24 GB"
     "high": "gpu_name=RTX_4090 gpu_ram>=23.5",
     "low": "gpu_name=RTX_3060 gpu_ram>=7.5",  # the 8 GB and 12 GB 3060s; the cheapest wins
+    # Real cards for the hardware tiers (src/mentat/hardware.py): small GPU at 8 and 10 GB, full at 12 GB.
+    "8gb": "gpu_ram>=7.5 gpu_ram<=8.5 gpu_name in [RTX_3070,RTX_3060_Ti,RTX_4060,RTX_3070_Ti]",
+    "10gb": "gpu_ram>=9.5 gpu_ram<=10.5 gpu_name in [RTX_3080]",
+    "12gb": "gpu_name=RTX_3060 gpu_ram>=11.5",
 }
 OLLAMA_ENV = "OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 OLLAMA_CONTEXT_LENGTH=32768 OLLAMA_KEEP_ALIVE=24h"
 SSH_OPTS = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
