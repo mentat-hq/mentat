@@ -1448,6 +1448,8 @@
       modelBadge.textContent = ev.model;
       modelIconEl.innerHTML = modelIcon(ev.model);
       curMode = ev.mode || (ev.plan ? "ask" : "edit");
+      isPlan = curMode === "ask";
+      updatePlanBtn();  // the saved mode: its buttons, composer tint and accent, not just the variable
     } else if (ev.type === "orch_reply" && ev.text) {
       const el = addMsg("assistant", "");
       el.innerHTML = renderMarkdown(ev.text, false);
