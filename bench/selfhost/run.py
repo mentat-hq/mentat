@@ -346,6 +346,31 @@ def selftest(src: Path, tasks: list[dict]) -> int:
     return 1 if bad else 0
 
 
+def sweep(a: argparse.Namespace) -> int:
+    """Run the same tasks once per switch set (screening, docs/self-hosting-benchmark.md), resumable."""
+    out = Path(a.out or HERE / "results" / f"sweep-{time.strftime('%Y%m%d-%H%M')}")
+    out.mkdir(parents=True, exist_ok=True)
+    argv, skip = [], False
+    for x in sys.argv[1:]:  # everything but --sweep/--out/--switch and their values
+        if skip:
+            skip = False
+            continue
+        if x in ("--sweep", "--out", "--switch"):
+            skip = True
+            continue
+        if not x.startswith(("--sweep=", "--out=", "--switch=")):
+            argv.append(x)
+    for item in [i.strip() for i in a.sweep.split(";") if i.strip()]:
+        dest = out / item.replace(",", "+")
+        if (dest / "summary.json").is_file() and '"finished"' in (dest / "summary.json").read_text():
+            print(f"sweep: {item} already done", flush=True)
+            continue
+        sw = "" if item.lower().startswith("base") else item
+        print(f"[{time.strftime('%H:%M:%S')}] sweep: {item}", flush=True)
+        subprocess.run([sys.executable, str(Path(__file__).resolve()), *argv, "--switch", sw, "--out", str(dest)])
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--agent", default="mentat", choices=["mentat", "claude"])
@@ -363,6 +388,9 @@ def main() -> int:
     ap.add_argument("--switch", default="", help="mentat: comma-separated harness switches to turn on, e.g. "
                     "READ_LEDGER,TEST_FIRST (src/mentat/switches.py); the rest are forced off")
     ap.add_argument("--prs", action="store_true", help="only the reviewed tasks made from merged PRs (pr_tasks.json)")
+    ap.add_argument("--sweep", help="mentat: semicolon-separated switch sets run one after another on the same "
+                    "tasks, each into OUT/<set>; 'base' (or base1, base2...) is all off, e.g. "
+                    "'base1;READ_LEDGER;base2;TEST_FIRST,INTENT'. A set whose summary is finished is skipped (resume)")
     ap.add_argument("--smoke", action="store_true", help=f"only the smoke set: {', '.join(SMOKE)}")
     ap.add_argument("--out", help="results folder (default bench/selfhost/results/<agent>-<time>)")
     ap.add_argument("--keep", action="store_true", help="keep the task clones")
@@ -370,6 +398,8 @@ def main() -> int:
     ap.add_argument("--summary", metavar="DIR", nargs="+",
                     help="print the table of earlier run(s); with several, later folders win per task (for reruns)")
     a = ap.parse_args()
+    if a.sweep:
+        return sweep(a)
     pick = a.only.split(",") if a.only else (SMOKE if a.smoke else None)
     tasks = [t for t in ALL_TASKS if t["id"] in pick] if pick else list(PR_TASKS if a.prs else TASKS)
     switches = {"MENTAT_WORKING_MEMORY": "1" if a.working_memory else "0", "MENTAT_CODE_MAP": "1" if a.code_map else "0"}
