@@ -194,3 +194,34 @@ def test_worktree_is_remembered_before_the_run_ends(repo, tmp_path):
         o.run("remove the old code")
     o2 = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=logs)
     assert o2.worktree is not None and (o2.worktree.path / "half.txt").exists()
+
+
+def test_pushed_claim_is_checked_against_git(repo, tmp_path):
+    # #208: PR 207's summary said "The changes have been pushed" while the test fix was a local commit only
+    from mentat.orchestrator import check_claims
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", str(origin))
+    _git(repo, "remote", "add", "origin", str(origin))
+    wt, _ = worktree.create(repo, "fix the thing")
+    _git(wt.path, "push", "-q", "-u", "origin", wt.branch)
+    assert worktree.unpushed(wt) == 0
+    (wt.path / "a.py").write_text("x = 2\n")
+    worktree.checkpoint(wt, "fix the test")
+    assert worktree.unpushed(wt) == 1
+    acts = [{"kind": "command", "what": f"git push origin {wt.branch}", "status": "ok"}]
+    note = check_claims("The changes have been pushed.", acts, worktree.unpushed(wt))
+    assert "1 commit on this branch is not pushed yet" in note
+    assert check_claims("The changes have been pushed.", acts, 0) == ""
+
+
+def test_merge_waits_for_a_passing_test_run_after_the_last_edit(ws):
+    ws.use_worktree = False
+    ws.write_file("a.py", "x = 2\n")
+    out = ws.run_command("gh pr merge 207 --auto --squash")
+    assert out.startswith("error: [fix-arg] NOT RUN: run the project's tests first")
+    assert ws.run_command("false # pytest -q").startswith("FAILED")  # a failing test run doesn't count
+    assert ws.run_command("echo gh pr merge 207 --auto").startswith("error: [fix-arg] NOT RUN")
+    assert ws.run_command("true # pytest -q").startswith("exit code 0")
+    assert ws.run_command("echo gh pr merge 207 --auto").startswith("exit code 0")
+    ws.write_file("a.py", "x = 3\n")
+    assert ws.run_command("gh pr merge 207 --auto --squash").startswith("error: [fix-arg] NOT RUN")

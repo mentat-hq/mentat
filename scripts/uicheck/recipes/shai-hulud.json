@@ -1,6 +1,6 @@
 {
   "name": "shai-hulud",
-  "about": "Shai-Hulud mode: the sandworm button turns it on (its popover lists the workspace folder; Release the worm), a command inside it runs without a card, one reaching outside still asks, the notice is a blue mode line and the composer border shimmers, and Edit turns it off with another mode line.",
+  "about": "Shai-Hulud mode: the sandworm button turns it on (its popover lists the workspace folder; Release the worm). On the new chat screen the welcome stays, its sigil and wordmark turn Fremen blue and the notice shows in the tagline's place; turning it off there keeps the welcome too. In a chat, a command inside it runs without a card, one reaching outside still asks, and Edit turns it off with a blue-free mode line.",
   "model": {
     "model": "fake:1b",
     "turns": [
@@ -76,12 +76,56 @@
       "msg": "sandworm button should be active"
     },
     {
-      "wait": "document.querySelector('.mode-note.worm')",
+      "wait": "document.querySelector('.welcome .welcome-sub.note.worm')",
       "timeout": 5000
     },
     {
-      "assert": "![...document.querySelectorAll('.msg.assistant')].some((m) => m.textContent.includes('Shai-Hulud'))",
-      "msg": "the Shai-Hulud notice should be a mode line, not an assistant reply"
+      "assert": "document.querySelector('.welcome .starters') && !document.querySelector('.mode-note') && !document.querySelector('.msg')",
+      "msg": "toggling on the new chat screen must keep the welcome and add nothing to the chat"
+    },
+    {
+      "assert": "/^Shai-Hulud loose in \\d+ folders?$/.test(document.querySelector('.welcome-sub.note').textContent.trim()) && document.querySelector('.welcome-sub.note').dataset.tip.includes('/')",
+      "msg": "welcome notice should name the folder count, folders on hover"
+    },
+    {
+      "assert": "(() => { const c = (el) => getComputedStyle(el).color; const p = document.createElement('i'); p.style.color = 'var(--m-ibad)'; document.body.append(p); const ib = getComputedStyle(p).color; p.remove(); return c(document.querySelector('.w-sigil-slot svg')) === ib && getComputedStyle(document.querySelector('.welcome-title')).backgroundImage.includes('gradient') && c(document.querySelector('.welcome-title')) === ib; })()",
+      "msg": "sigil and wordmark should take the Fremen blue"
+    },
+    {
+      "shot": "welcome-worm"
+    },
+    {
+      "click": "#editModeBtn"
+    },
+    {
+      "wait": "s.mode === 'edit' && document.querySelector('.welcome-sub.note') && document.querySelector('.welcome-sub.note').textContent.includes('back under the sand')",
+      "timeout": 5000
+    },
+    {
+      "assert": "document.querySelector('.welcome .starters') && !document.querySelector('.mode-note') && getComputedStyle(document.querySelector('.w-sigil-slot svg')).color !== getComputedStyle(document.querySelector('#wormModeBtn')).color",
+      "msg": "turning it off on the new chat screen keeps the welcome, sigil back to sand"
+    },
+    {
+      "wait": "!document.querySelector('.welcome-sub.note')",
+      "timeout": 6000
+    },
+    {
+      "assert": "document.querySelector('.welcome-sub').textContent.trim().length > 0",
+      "msg": "the tagline comes back"
+    },
+    {
+      "click": "#wormModeBtn"
+    },
+    {
+      "wait": "document.querySelector('#modePop.open .mp-go:not(:disabled)')",
+      "timeout": 5000
+    },
+    {
+      "click": "#modePop .mp-go"
+    },
+    {
+      "wait": "s.mode === 'shai-hulud'",
+      "timeout": 8000
     },
     {
       "assert": "getComputedStyle(document.getElementById('composerCard'), '::after').animationName === 'worm-shimmer'",

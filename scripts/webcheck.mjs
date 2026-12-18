@@ -39,16 +39,23 @@ for (const f of fs.readdirSync(media).filter((n) => /\.(js|html|css)$/.test(n)))
     }
   });
 }
-// Tooltips are short (six words at most per line): title="..." in the HTML, and the string literals given to a
-// .title or a tooltip label in the scripts. Paths and words without letters don't count.
+// Tooltips are mentat's themed one (data-tip, shown by rail.js), never the native title attribute: that is the OS's
+// grey box, unthemed and invisible in screenshots. Any title= or .title = / setAttribute("title") on an element in a
+// webview page fails (the <title> tag and document.title are fine). Tooltips are short too: six words at most per
+// line, in data-tip="..." and the string literals given to a .dataset.tip or a tooltip label. Paths and words without
+// letters don't count.
 const tipWords = (t) => t.split(/\s+/).filter((w) => w && !/[\/~]/.test(w) && /[A-Za-z]/.test(w)).length;
 const longTip = (t, at) => { for (const line of t.split(/\\n|\n/)) if (tipWords(line) > 6) { ok = false; console.log(`FAILED: ${at} tooltip over 6 words: ${JSON.stringify(line.slice(0, 80))}`); return; } };
-for (const f of fs.readdirSync(media).filter((n) => /\.(js|html)$/.test(n))) {
-  const t = fs.readFileSync(path.join(media, f), "utf8");
-  const lineAt = (i) => `${f}:${t.slice(0, i).split("\n").length}`;
-  for (const m of t.matchAll(/\btitle="([^"{}$]*)"/g)) longTip(m[1].replace(/&amp;/g, "&"), lineAt(m.index));
-  // a .title = ...; statement (may span lines), a titles map entry, or mpIconBtn/mpHead labels
-  for (const m of t.matchAll(/\.title\s*=\s*([^;]*);|\btitles\s*=\s*\{([^}]*)\}|mp(?:IconBtn|Head)\(([^)]*)\)/g)) {
+const pages = [["media", media], ["settings", path.join(extDir, "settings")]];
+for (const [dir, abs] of pages) for (const f of fs.readdirSync(abs).filter((n) => /\.(js|html)$/.test(n) && !(dir === "settings" && n === "panel.js"))) {
+  const t = fs.readFileSync(path.join(abs, f), "utf8");
+  const lineAt = (i) => `${dir}/${f}:${t.slice(0, i).split("\n").length}`;
+  for (const m of t.matchAll(/(?<![\w-])title\s*=\s*["'{]|(?<!document)\.title\s*=(?!=)|setAttribute\(\s*["']title["']/g)) {
+    ok = false; console.log(`FAILED: ${lineAt(m.index)} native title tooltip; use data-tip (the themed tooltip in rail.js)`);
+  }
+  for (const m of t.matchAll(/\bdata-tip="([^"{}$]*)"/g)) longTip(m[1].replace(/&amp;/g, "&"), lineAt(m.index));
+  // a .dataset.tip = ...; statement (may span lines), a titles map entry, or mpIconBtn/mpHead labels
+  for (const m of t.matchAll(/\.dataset\.tip\s*=\s*([^;]*);|\btitles\s*=\s*\{([^}]*)\}|mp(?:IconBtn|Head)\(([^)]*)\)/g)) {
     for (const lit of (m[1] || m[2] || m[3]).matchAll(/"((?:[^"\\]|\\.)*)"/g)) longTip(lit[1], lineAt(m.index));
   }
 }

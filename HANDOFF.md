@@ -49,7 +49,9 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 4. When the PR is ready (not a draft): `gh pr merge <n> --auto --squash` (Claude without porcelain gh:
    `gh api -X PUT repos/reshdesu/mentat/pulls/<n>/ccr/auto_merge -f merge_method=squash`; agy/mentat
    without gh: ask the person to click "Enable auto-merge"). It merges itself once CI
-   (.github/workflows/ci.yml, job "checks") passes. No review approval is needed. A red check blocks
+   (.github/workflows/ci.yml, job "checks", and real-vscode.yml, job "real-vscode") passes. real-vscode
+   runs real VS Code on a GitHub runner only when a PR touches UI files (vscode-extension/, src/mentat/ext/,
+   scripts/uicheck/, the real-check scripts); other PRs pass it in seconds. No review approval is needed. A red check blocks
    it: fix and push. The branch is deleted on merge. Repo setting allow_auto_merge is on (Dec 17).
 5. After merge: `git switch main && git pull --ff-only`. Only then run Update / `mentat update`
    (it installs from GitHub main, so unmerged local work is overwritten by it).
@@ -219,6 +221,9 @@ and extension id, devchannel.py); prod untouched. Dev Update = back to main.
   measurements and screenshot paths, tears down. `open` / `eval JS` / `shot NAME --crop SEL --zoom 8` /
   `measure SEL` / `stop` explore step by step. Docs: docs/real-vscode-testing.md. Example:
   scripts/uicheck/real/rail-end-dot.json. It replaces the old serve-web + ~/.cache/mentat-qtest/cdp*.mjs loop.
+  CI (job real-vscode, required on main) runs `scripts/real-vscode-ci.sh`: every recipe in
+  scripts/uicheck/{recipes,real} except `"real": true` and `"realSkip": "why"`, dark and light;
+  screenshots are the run's `real-vscode-screenshots` artifact. Run the same script locally to reproduce.
   Ollama log: `journalctl -u ollama`.
 
 ## Machines

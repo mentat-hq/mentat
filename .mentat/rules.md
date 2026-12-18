@@ -28,8 +28,8 @@ Keep it under 3000 characters (mentat reads no more). Add a lesson only with an 
     (117 launches in an hour froze the PC). [Dec 17 freeze]
 15. Before a benchmark or long GPU job, call gpu_status. Start it only as
     `~/.cache/mentat/gpu-run.sh <name> <cmd>`, which waits its turn. Never stop another job. [GPU queue]
-16. PR text: give `gh pr create` a specific title, a 1-3 sentence summary and 2-6 short bullets only.
-    mentat adds tests, files and issue links, and sends walls of text back. [PR 126]
+16. Text the person reads (replies, status, PR text): 1-3 plain sentences, then 2-5 short bullets, no
+    `;` lists (replytext.py checks). mentat adds PR tests/files/issues. [PR 126, 173]
 17. After each .py edit run `python3 -m py_compile FILE`; fix errors first. Import only packages
     pyproject.toml lists. [bench pr143, pr109]
 18. Add code beside the old in small edits; don't rewrite or delete working code. If many tests break at

@@ -97,11 +97,11 @@
     },
     {
       "msg": "the reaction carries its meaning, and no stock title tooltip",
-      "assert": "(() => { const p = document.querySelector('.msg-react'); return p.dataset.hint === 'Done, nothing more needed' && !p.hasAttribute('title') && p.getAttribute('aria-label') === p.dataset.hint; })()"
+      "assert": "(() => { const p = document.querySelector('.msg-react'); return p.dataset.tip === 'Done, nothing more needed' && !p.hasAttribute('title') && p.getAttribute('aria-label') === p.dataset.tip; })()"
     },
     {
       "msg": "the hint is hidden until hover",
-      "assert": "getComputedStyle(document.querySelector('.msg-react'), '::after').opacity === '0'"
+      "assert": "!document.querySelector('.m-tip.on')"
     },
     {
       "hover": ".msg-react"
@@ -110,8 +110,8 @@
       "sleep": 600
     },
     {
-      "msg": "hovering shows the hint, inside the panel and left of the pill",
-      "assert": "(() => { const p = document.querySelector('.msg-react'), cs = getComputedStyle(p, '::after'), r = p.getBoundingClientRect(), w = parseFloat(cs.width); return cs.opacity === '1' && cs.content.includes('Done, nothing more needed') && r.left - 6 - w >= 0; })()"
+      "msg": "hovering shows the themed tooltip with its meaning, inside the panel",
+      "assert": "(() => { const t = document.querySelector('.m-tip.on'), r = t && t.getBoundingClientRect(); return !!t && t.textContent === 'Done, nothing more needed' && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()"
     },
     {
       "shot": "ack-reaction-hover"
