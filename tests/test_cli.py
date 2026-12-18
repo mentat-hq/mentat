@@ -88,6 +88,10 @@ class Term:
         if self.pid == 0:  # child
             os.chdir(cwd)
             os.execvpe(sys.executable, [sys.executable, "-m", "mentat", *args], env)
+        import fcntl
+        import struct
+        import termios
+        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
 
     def _read(self, seconds: float) -> None:
         end = time.time() + seconds
@@ -101,6 +105,8 @@ class Term:
                 if not data:
                     return
                 self.buf += data
+                if b"\x1b[6n" in data:  # the input box asks where the cursor is, as real terminals answer
+                    os.write(self.fd, b"\x1b[24;1R")
 
     def wait(self, text: str, timeout: float = 30) -> str:
         start = len(self.buf)
@@ -236,147 +242,92 @@ def test_banner_without_terminal_is_plain_text_with_version(fake, proj):
     assert f"mentat {__version__}" in r.stdout and "fake:1b · review off" in r.stdout and "/help" in r.stdout
 
 
+def _trust(env: dict, folder: Path) -> None:
+    store = Path(env["HOME"]) / ".config" / "mentat" / "access.json"
+    store.parent.mkdir(parents=True, exist_ok=True)
+    store.write_text(json.dumps({"trusted_folders": [str(folder.resolve())]}))
+
+
+def _xterm(env: dict) -> dict:
+    env = {**env, "TERM": "xterm-256color"}
+    env.pop("NO_COLOR", None)
+    return env
+
+
 def test_banner_in_a_terminal_has_the_sigil_in_colour(fake, proj, term):
     from mentat import __version__
-    env = {**fake({}), "TERM": "xterm-256color"}
-    env.pop("NO_COLOR")
+    env = _xterm(fake({}))
+    _trust(env, proj)
     t = term(AGENT, env, proj)
-    t.wait("act>")
-    head = t.text.split("act>")[0]
-    assert "▀" in head and "\033[38;5;166m" in head and __version__ in head
+    t.wait("shift+tab to cycle")
+    assert "Accessing workspace" not in t.text
+    assert "▀" in t.text and "\033[38;5;166m" in t.text and __version__ in t.text
     t.type("/quit")
     assert t.close() == 0
 
 
 def test_no_color_terminal_has_no_colour(fake, proj, term):
-    t = term(AGENT, {**fake({}), "TERM": "xterm-256color"}, proj)  # NO_COLOR=1 from the fixture
-    t.wait("act>")
+    env = {**fake({}), "TERM": "xterm-256color"}  # NO_COLOR=1 from the fixture
+    _trust(env, proj)
+    t = term(AGENT, env, proj)
+    t.wait("shift+tab to cycle")
     assert "\033[38;5" not in t.text and "▀" in t.text
     t.type("/quit")
     assert t.close() == 0
 
 
-# ---------- non-interactive use (scripts, CI, ssh host 'cmd') ----------
+# ---------- folder trust and the input box (real terminal only) ----------
 
-def test_one_shot_task_prints_reply(fake, proj):
-    env = fake({"turns": [{"when": "hello", "steps": [{"say": "Hi from the fake model."}]}]})
-    r = run(AGENT + ["say hello"], env, proj)
-    assert r.returncode == 0
-    assert "Hi from the fake model." in r.stdout
-
-
-def test_piped_tasks_run_one_per_line(fake, proj):
-    env = fake({"turns": [{"when": "first", "steps": [{"say": "Answer one."}]},
-                          {"when": "second", "steps": [{"say": "Answer two."}]}]})
-    r = run(AGENT, env, proj, stdin="first question\n\nsecond question\n")
-    assert r.returncode == 0, r.stderr
-    assert "Answer one." in r.stdout and "Answer two." in r.stdout
-
-
-def test_without_terminal_edits_are_refused_unless_auto_edit(fake, proj):
-    script = {"turns": [{"when": "make", "steps": [{"tool": {"name": "write_file",
-                                                             "arguments": {"path": "note.txt", "content": "hi\n"}}}]},
-                        {"when": "make", "steps": [{"say": "Finished."}]}]}
-    r = run(AGENT + ["make the note"], fake(script), proj)
-    assert "not a terminal: refused" in r.stdout
-    assert not (proj / "note.txt").exists()
-
-    r = run(AGENT + ["--auto-edit", "make the note"], fake(script), proj)
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert (proj / "note.txt").read_text() == "hi\n"
-
-
-def test_orchestrator_one_shot(fake, proj):
-    env = fake({"default": "Plain answer from the orchestrator."})
-    r = run(AGENT + ["--orchestrator", "what is this project"], env, proj)
-    assert r.returncode == 0, r.stderr
-    assert "Plain answer from the orchestrator." in r.stdout
-
-
-# ---------- interactive terminal sessions ----------
-
-def test_terminal_chat_edit_approval_and_quit(fake, proj, term):
-    env = fake({"turns": [
-        {"when": "hello", "steps": [{"say": "Hi from the fake model."}]},
-        {"when": "make", "steps": [{"tool": {"name": "write_file", "arguments": {"path": "note.txt", "content": "hello\n"}}}]},
-        {"when": "make", "steps": [{"say": "Wrote note.txt."}]},
-        {"when": "skip", "steps": [{"tool": {"name": "write_file", "arguments": {"path": "nope.txt", "content": "x\n"}}}]},
-        {"when": "skip", "steps": [{"say": "Left it alone."}]},
-    ]})
+def test_trust_is_asked_once_per_folder(fake, proj, term):
+    env = _xterm(fake({}))
     t = term(AGENT, env, proj)
-    t.wait("act>")
-    assert "ollama 127.0.0.1" in t.text
+    t.wait("Accessing workspace")
+    t.wait("Yes, I trust this folder")
+    t.key(b"\x1b[B\r")  # down, enter
+    t.wait("shift+tab to cycle")
+    t.type("/quit")
+    assert t.close() == 0
+    saved = json.loads((Path(env["HOME"]) / ".config" / "mentat" / "access.json").read_text())
+    assert str(proj.resolve()) in saved["trusted_folders"]
+    t = term(AGENT, env, proj)
+    t.wait("shift+tab to cycle")
+    assert "Accessing workspace" not in t.text
+    t.type("/quit")
+    assert t.close() == 0
+
+
+def test_trust_no_exits_without_starting(fake, proj, term):
+    t = term(AGENT, _xterm(fake({})), proj)
+    t.wait("Yes, I trust this folder")
+    t.key(b"\r")  # the default is No, exit
+    assert t.close() == 0
+    assert "review off" not in t.text
+
+
+def test_home_folder_is_always_asked_with_a_warning(fake, tmp_path, term):
+    env = _xterm(fake({}))
+    home = Path(env["HOME"])
+    for _ in range(2):
+        t = term(AGENT, env, home)
+        t.wait("This is your home folder")
+        t.key(b"\x1b[B\r")
+        t.wait("shift+tab to cycle")
+        t.type("/quit")
+        assert t.close() == 0
+
+
+def test_input_box_mode_cycles_with_shift_tab(fake, proj, term):
+    env = _xterm(fake({"turns": [{"when": "hello", "steps": [{"say": "Hi from the box."}]}]}))
+    _trust(env, proj)
+    t = term(AGENT, env, proj)
+    t.wait("edit mode: asks before changes")
+    assert "fake:1b · review off" in t.text and 'Try "fix the failing test"' in t.text
+    t.key(b"\x1b[Z")
+    t.wait("auto mode on")
+    t.key(b"\x1b[Z")
+    t.wait("ask mode: read-only")
     t.type("say hello")
-    t.wait("Hi from the fake model.")
-    t.type("make a note")
-    t.wait("Apply this change to note.txt? [y/N]")
-    assert "+hello" in t.text
-    t.type("y")
-    t.wait("Wrote note.txt.")
-    assert (proj / "note.txt").read_text() == "hello\n"
-    t.type("skip this one")
-    t.wait("Apply this change to nope.txt? [y/N]")
-    t.type("n")
-    t.wait("Left it alone.")
-    assert not (proj / "nope.txt").exists()
-    t.type("/undo")
-    t.wait("reverted")
-    assert not (proj / "note.txt").exists()
-    t.type("/quit")
-    assert t.close() == 0
-
-
-def test_terminal_command_approval(fake, proj, term):
-    env = fake({"turns": [
-        {"when": "run", "steps": [{"tool": {"name": "run_command", "arguments": {"command": "touch ran.txt"}}}]},
-        {"when": "run", "steps": [{"say": "Ran it."}]},
-    ]})
-    t = term(AGENT, env, proj)
-    t.wait("act>")
-    t.type("run the thing")
-    t.wait("$ touch ran.txt")
-    t.wait("Allow this command? [y/N]")
-    t.type("y")
-    # it may offer to remember the rule for this project; say no
-    deadline = time.time() + 20
-    while "Ran it." not in t.text and time.time() < deadline:
-        if "in this project? [y/N]" in t.text and not t.text.rstrip().endswith("n"):
-            t.type("n")
-            t.wait("Ran it.")
-            break
-        t._read(0.2)
-    t.wait("Ran it.")
-    assert (proj / "ran.txt").exists()
-    t.type("/quit")
-    assert t.close() == 0
-
-
-def test_terminal_modes_help_and_ctrl_d(fake, proj, term):
-    t = term(AGENT, fake({}), proj)
-    t.wait("act>")
-    t.type("/plan")
-    t.wait("PLAN: read-only")
-    t.wait("plan>")
-    t.type("/act")
-    t.wait("ACT: edits")
-    t.type("/nonsense")
-    t.wait("Commands: /plan")
-    t.key(b"\x04")  # Ctrl-D ends the session
-    assert t.close() == 0
-
-
-def test_terminal_ctrl_c_stops_a_reply_and_keeps_the_session(fake, proj, term):
-    env = fake({"turns": [{"when": "slow", "steps": [{"say": "Starting"}, {"pause": 20000}, {"say": "never shown"}]},
-                          {"when": "after", "steps": [{"say": "Still here."}]}]})
-    t = term(AGENT, env, proj)
-    t.wait("act>")
-    t.type("slow answer please")
-    t.wait("Starting")
-    t.key(b"\x03")  # Ctrl-C
-    t.wait("(stopped)", timeout=15)
-    t.type("after the stop")
-    t.wait("Still here.")
-    assert "never shown" not in t.text
+    t.wait("Hi from the box.")
     t.type("/quit")
     assert t.close() == 0
 

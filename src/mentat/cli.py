@@ -547,6 +547,11 @@ def cmd_agent(args: argparse.Namespace) -> int:
     plan = bool(args.plan or sysops)
     model = args.model or pick_tier(detect().vram_gb).model
     chat = not args.json
+    if chat and banner.is_tty() and sys.stdin.isatty():
+        from . import tui
+        if not tui.trust_check(root):
+            return 0
+        print("\033[2J\033[H", end="", flush=True)  # the chat starts on a clean screen, like `claude`
     with banner.spinner() as sp:  # shows at once on a terminal; the banner needs Ollama's model list
         if chat:
             sp.step("connecting to Ollama")
@@ -558,7 +563,9 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if chat:
         from . import reviewer as reviewer_mod
         rev = reviewer_mod.pick(model, installed, getattr(args, "reviewer", "auto"))
-        print(banner.banner(__version__, model, ollama.API, root, plan=plan, reviewer=rev), flush=True)
+        print(banner.banner(__version__, model, ollama.API, root, plan=plan, reviewer=rev, auto=args.auto_edit), flush=True)
+    else:
+        rev = None
     ctx = args.context or _dropin_context()
     allow = agent.split_allow(args.allow, sysops=sysops)
     for extra in agent.split_allow(getattr(args, "allow_add", None) or "", sysops=sysops):
@@ -614,6 +621,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                         attribution=getattr(args, "attribution", True),
                         auto_checks=getattr(args, "checks", True),
                         reviewer=getattr(args, "reviewer", "auto"))
+    a.reviewer_label = rev or "off"
     if getattr(args, "resume", False):
         n = a.load_session()
         if n:

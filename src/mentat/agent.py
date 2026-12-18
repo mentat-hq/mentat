@@ -3759,6 +3759,21 @@ HELP = """Commands: /plan (read-only planning)  /act (allow edits and commands) 
 def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int:
     ui = agent.ui  # the banner (cli.cmd_agent) is already on screen
     task = first_task
+    box = None
+    if sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb":
+        try:
+            from . import tui
+        except ImportError:  # prompt_toolkit missing: plain prompt
+            tui = None
+        if tui:
+            def on_mode(mode: str) -> None:
+                agent.set_plan(mode == "ask")
+                ui.auto_edit = mode == "auto"
+            rev = getattr(agent, "reviewer_label", None) or getattr(agent, "reviewer", "auto")
+            box = tui.InputBox(tui.mode_of(agent.plan, ui.auto_edit),
+                               f"{agent.model} · review {rev}", on_mode)
+            rows = shutil.get_terminal_size((80, 24)).lines
+            print("\n" * max(0, rows - 12), end="")  # 8-row banner + 4-row box: start with the box at the bottom
     while True:
         if task is None:
             if once:
@@ -3770,7 +3785,11 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                 task = line.strip()
                 continue
             try:
-                task = input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
+                if box:
+                    box.mode = tui.mode_of(agent.plan, ui.auto_edit)  # /plan and /act change it too
+                    task = box.read().strip()
+                else:
+                    task = input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0

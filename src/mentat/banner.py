@@ -49,12 +49,12 @@ def _short(path: Path) -> str:
 
 
 def banner(version: str, model: str, api: str, folder: Path, plan: bool = False, reviewer: str | None = None,
-           color: bool | None = None) -> str:
+           color: bool | None = None, auto: bool = False) -> str:
     color = use_color() if color is None else color
     host = api.split("://", 1)[-1].rstrip("/")
     lines = [
         _c(SAND, "mentat", color) + " " + _c(DIM, version, color),
-        f"{model} · review {reviewer or 'off'} · {'plan' if plan else 'act'}",
+        f"{model} · review {reviewer or 'off'}",
         f"{_short(folder)} · ollama {host}",
     ]
     lines.append(_c(DIM, "/help · Ctrl-C stops a run · /quit", color))
