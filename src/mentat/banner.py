@@ -57,7 +57,7 @@ def banner(version: str, model: str, api: str, folder: Path, plan: bool = False,
         f"{model} · review {reviewer or 'off'} · {'plan' if plan else 'act'}",
         f"{_short(folder)} · ollama {host}",
     ]
-    lines.append(_c(DIM, "/help for commands · Ctrl-C stops a run · /quit to leave", color))
+    lines.append(_c(DIM, "/help · Ctrl-C stops a run · /quit", color))
     top = (len(SIGIL) - len(lines)) // 2
     rows = []
     for i, art in enumerate(SIGIL):
