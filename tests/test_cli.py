@@ -2,7 +2,7 @@
 
 The agent runs as a real process (`python -m mentat ...`) against the scripted fake Ollama from
 scripts/uicheck/fake_ollama.py, so no GPU or model is needed. Interactive sessions run in a pseudo
-terminal (pty), the way a person (or someone over SSH) types into `mentat agent`.
+terminal (pty), the way a person (or someone over SSH) types into `mentat`.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from mentat import cli
 
 ROOT = Path(__file__).resolve().parents[1]
 FAKE = ROOT / "scripts" / "uicheck" / "fake_ollama.py"
-AGENT = ["agent", "--model", "fake:1b", "--incognito", "--reviewer", "off", "--no-checks"]
+AGENT = ["--model", "fake:1b", "--incognito", "--reviewer", "off", "--no-checks"]
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="pty and fake Ollama tests run on Linux/macOS")
 
@@ -165,7 +165,7 @@ SMOKE = {
     "doctor": (["doctor"], "Machine:"),
     "update": (["update", "--dry-run"], "uv tool install"),
     "try": (["try", "--status"], "dev:"),
-    "agent": (AGENT + ["say hello"], "Hi from the fake model."),
+    "agent": (["agent", *AGENT, "say hello"], "Hi from the fake model."),  # hidden old name of the chat
     "offline": (["offline", "status"], "offline mode is"),
     "uninstall": (["uninstall", "--dry-run", "--yes"], "Done."),
 }
@@ -185,7 +185,14 @@ def test_every_subcommand_has_a_smoke_test():
 def test_subcommand_help(name, fake, tmp_path):
     r = run([name, "--help"], fake({}), tmp_path)
     assert r.returncode == 0, r.stderr
-    assert f"usage: mentat {name}" in r.stdout
+    assert f"usage: mentat {'' if name == 'agent' else name}" in r.stdout
+
+
+def test_help_shows_chat_options_and_commands_but_not_agent(fake, tmp_path):
+    r = run(["--help"], fake({}), tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert "usage: mentat [options] [TASK]" in r.stdout and "--model" in r.stdout
+    assert "  doctor " in r.stdout and "\n  agent " not in r.stdout.split("commands:")[1]
 
 
 @pytest.mark.parametrize("name", sorted(k for k, v in SMOKE.items() if v))
@@ -215,7 +222,63 @@ def test_agent_without_ollama_says_so(tmp_path):
     env = {**os.environ, "HOME": str(tmp_path), "MENTAT_OLLAMA_API": f"http://127.0.0.1:{_free_port()}"}
     r = run(AGENT + ["hi"], env, tmp_path)
     assert r.returncode == 1
-    assert "Ollama isn't running" in r.stdout + r.stderr
+    assert "Ollama isn't answering" in r.stdout + r.stderr
+
+
+# ---------- banner ----------
+
+def test_banner_without_terminal_is_plain_text_with_version(fake, proj):
+    from mentat import __version__
+    r = run(AGENT + ["say hello"], {**fake({"turns": [{"when": "hello", "steps": [{"say": "Hi."}]}]}),
+                                   "NO_COLOR": "", "TERM": "xterm-256color"}, proj)
+    assert r.returncode == 0, r.stderr
+    assert "\033" not in r.stdout + r.stderr and "\r" not in r.stdout
+    assert f"mentat {__version__}" in r.stdout and "fake:1b · review off" in r.stdout and "/help" in r.stdout
+
+
+def test_banner_in_a_terminal_has_the_sigil_in_colour(fake, proj, term):
+    from mentat import __version__
+    env = {**fake({}), "TERM": "xterm-256color"}
+    env.pop("NO_COLOR")
+    t = term(AGENT, env, proj)
+    t.wait("act>")
+    head = t.text.split("act>")[0]
+    assert "▀" in head and "\033[38;5;166m" in head and __version__ in head
+    t.type("/quit")
+    assert t.close() == 0
+
+
+def test_banner_animates_on_a_roomy_colour_terminal_and_settles(fake, proj, term):
+    env = {**fake({}), "TERM": "xterm-256color", "COLUMNS": "100", "LINES": "30"}
+    env.pop("NO_COLOR")
+    t = term(AGENT, env, proj)
+    t.wait("act>")
+    head = t.text.split("act>")[0]
+    assert "\033[6A" in head, "the worms are redrawn in place"
+    assert head.count("\033[?25l\033[?7l") == 1 and head.rstrip().endswith("\033[?25h"), "cursor hidden, then given back"
+    assert head.count("\033[?7h") == 1, "line wrap comes back after the still banner"
+    last = head.rsplit("\033[6A", 1)[1]
+    assert "/help" in last and "fake:1b" in last and "..." not in last and "38;5;227" not in last, "still frame last"
+    t.type("/quit")
+    assert t.close() == 0
+
+
+def test_banner_does_not_animate_on_a_narrow_terminal(fake, proj, term):
+    env = {**fake({}), "TERM": "xterm-256color", "COLUMNS": "30", "LINES": "30"}
+    env.pop("NO_COLOR")
+    t = term(AGENT, env, proj)
+    t.wait("act>")
+    assert "\033[6A" not in t.text and "\033[?25l" not in t.text and "▀" in t.text
+    t.type("/quit")
+    assert t.close() == 0
+
+
+def test_no_color_terminal_has_no_colour(fake, proj, term):
+    t = term(AGENT, {**fake({}), "TERM": "xterm-256color"}, proj)  # NO_COLOR=1 from the fixture
+    t.wait("act>")
+    assert "\033[38;5" not in t.text and "▀" in t.text
+    t.type("/quit")
+    assert t.close() == 0
 
 
 # ---------- non-interactive use (scripts, CI, ssh host 'cmd') ----------
@@ -267,7 +330,7 @@ def test_terminal_chat_edit_approval_and_quit(fake, proj, term):
     ]})
     t = term(AGENT, env, proj)
     t.wait("act>")
-    assert "local only (127.0.0.1)" in t.text
+    assert "ollama 127.0.0.1" in t.text
     t.type("say hello")
     t.wait("Hi from the fake model.")
     t.type("make a note")
@@ -341,3 +404,16 @@ def test_terminal_ctrl_c_stops_a_reply_and_keeps_the_session(fake, proj, term):
     assert "never shown" not in t.text
     t.type("/quit")
     assert t.close() == 0
+
+
+def test_repo_map_stops_in_a_huge_folder(tmp_path):
+    """Started in a home folder, the first look at the project read every file under it (6 s on odin)."""
+    from mentat import agent
+    for i in range(30):
+        d = tmp_path / f"d{i:02}"
+        d.mkdir()
+        for j in range(20):
+            (d / f"m{j}.py").write_text(f"def f{j}():\n    pass\n")
+    full = agent.repo_map(tmp_path, max_files=1000, max_chars=100000)
+    capped = agent.repo_map(tmp_path, max_files=1000, max_chars=100000, max_scan=100)
+    assert "d00/" in capped and "d29/" not in capped and "d29/" in full

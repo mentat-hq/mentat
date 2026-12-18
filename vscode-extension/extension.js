@@ -1,7 +1,7 @@
 "use strict";
 
 // Mentat local-only VS Code extension.
-// Zero runtime dependencies, zero network code: spawns `mentat agent --json` over stdin/stdout.
+// Zero runtime dependencies, zero network code: spawns `mentat --json` over stdin/stdout.
 
 const vscode = require("vscode");
 const cp = require("child_process");
@@ -435,7 +435,7 @@ class MentatViewProvider {
     this._restartPending = false;
     const root = this._workspaceRoot();
 
-    const args = ["agent", "--json", "--dir", root];
+    const args = ["--json", "--dir", root];
     if (model) args.push("--model", model);
     if (autoEdit) args.push("--auto-edit");
     if (useOrchestrator) args.push("--orchestrator");

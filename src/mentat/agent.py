@@ -1339,7 +1339,7 @@ class TerminalUI:
         self.auto_edit = auto_edit
         self.worm: list[Path] = []  # Shai-Hulud mode: folders where nothing asks (empty = mode off)
         self.auto_preset: dict | None = None  # Auto mode's preset (AUTO_PRESETS or the person's own)
-        self.color = sys.stdout.isatty() if color is None else color
+        self.color = (sys.stdout.isatty() and not os.environ.get("NO_COLOR")) if color is None else color
 
     def _c(self, code: str, text: str) -> str:
         return f"\033[{code}m{text}\033[0m" if self.color else text
@@ -2109,12 +2109,17 @@ class Workspace:
 _MAP_LATER = {"tests", "test", "bench", "benchmarks", "scripts", "examples", "docs", "fixtures"}
 
 
-def repo_map(root: Path, max_files: int = 40, max_chars: int = 3000) -> str:
+def repo_map(root: Path, max_files: int = 40, max_chars: int = 3000, max_scan: int = 5000) -> str:
     """Code map with line numbers: per source file its length and its classes/functions (start line),
     methods of classes, and big template regions. Main source first, biggest files first, so the files
-    a small model is most likely to get lost in are always on the map. Tests, bench and scripts come last."""
+    a small model is most likely to get lost in are always on the map. Tests, bench and scripts come last.
+    The walk stops after `max_scan` files: started in a home folder it used to read all of it (6 s on odin)."""
     found: list[tuple[int, int, Path]] = []
+    scanned = 0
     for dirpath, dirs, files in os.walk(root):
+        scanned += len(files)
+        if scanned > max_scan:
+            break
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
         rel_dir = Path(dirpath).relative_to(root).parts
         later = 1 if any(part in _MAP_LATER for part in rel_dir) else 0
@@ -3794,16 +3799,13 @@ HELP = """Commands: /plan (read-only planning)  /act (allow edits and commands) 
 
 
 def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int:
-    ui = agent.ui
-    ui.info(f"mentat agent · {agent.model} · {agent.ws.root} · {'PLAN' if agent.plan else 'ACT'} mode · "
-            "local only (127.0.0.1)")
-    ui.info(HELP)
+    ui = agent.ui  # the banner (cli.cmd_agent) is already on screen
     task = first_task
     while True:
         if task is None:
             if once:
                 return 0
-            if not sys.stdin.isatty():  # piped tasks, one per line: `echo "fix the test" | mentat agent`
+            if not sys.stdin.isatty():  # piped tasks, one per line: `echo "fix the test" | mentat`
                 line = sys.stdin.readline()
                 if not line:
                     return 0
