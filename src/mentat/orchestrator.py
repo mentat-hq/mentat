@@ -100,7 +100,8 @@ DONE_CLAIM = re.compile(
     r"opened|deleted|removed|edited|fixed|written|wrote|added|renamed|released|cleaned up|finalized)\b", re.I)
 ACTION_ASK = re.compile(
     r"^\s*(?:(?:ok|yes|now|please|pls|go ahead and|can you|could you)[,\s]+)*(?:update|commit|push|merge|release|"
-    r"open|create|fix|delete|clean ?up|write|add|edit|rename|remove|run|finish|document|implement|continue)\b", re.I)
+    r"open|create|fix|delete|clean ?up|write|add|edit|rename|remove|run|finish|document|implement|continue|"
+    r"\(started a worker\))\b", re.I)
 _CLAIM_CHECKS = [
     # (claimed verb, command that must have succeeded, what to say when it didn't)
     (re.compile(r"\bpushed\b", re.I), re.compile(r"\bgit\s+push\b"), "no `git push` succeeded in this task"),
