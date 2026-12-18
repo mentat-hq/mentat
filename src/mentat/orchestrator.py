@@ -19,6 +19,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
+from . import switches
 from . import agent as agent_mod
 from . import worktree as worktree_mod, ollama as ollama_mod
 
@@ -538,6 +539,8 @@ class Orchestrator:
         """Always pass the user's original request verbatim so edge-case requirements are never lost.
         history: the last few turns, so "continue" or "fix that" means something to a fresh worker."""
         notes = (notes or "").strip()
+        if switches.on("INTENT"):  # commander's intent: goal, done-when and limits instead of the bare request
+            original_request = switches.intent_brief(original_request)
         parts = []
         if history:
             parts.append("Earlier in this chat (context only: do NOT redo or resume an earlier request, above all one "
