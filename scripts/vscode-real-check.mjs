@@ -440,6 +440,11 @@ async function runOne(recipe, theme) {
       else if ("sleep" in step) await sleep(step.sleep);
       else if ("measure" in step) { const name = step.as || step.measure; measures[name] = await measure(c, step.measure); log(`   measure ${name}: ${JSON.stringify(measures[name].map((r) => [r.left, r.top, r.right, r.bottom]))}`); }
       else if ("shot" in step) {
+        // The turn rail is placed by a queued sync; on a slow machine a picture taken right after a card or a
+        // popover appeared caught it a few pixels off (states scored 80 against their own mockup). Ask for one
+        // more sync and let it land, so the same state always draws the same way.
+        try { await c.inPanel("window.dispatchEvent(new Event('resize'))"); } catch {}
+        await sleep(400);
         const r = await shot(c, path.join(outDir, `${tag}-${step.shot}.png`), step.crop, step.pad ?? 8, step.zoom || 0);
         shots.push(...r.files); log(`   shot ${r.files.join(" ")}${r.clip ? ` (crop at ${r.clip.x},${r.clip.y} ${r.clip.width}x${r.clip.height})` : ""}`);
         if (dumpRegions && !step.crop) {
