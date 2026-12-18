@@ -12,7 +12,7 @@ CFG = {"files": ["ui/*.css", "ui/*.js"], "palette": ["ui/palette.css"], "pinned"
        "hint": "use a palette token"}
 # Old colours still in the panel when the rule arrived (Dec 18). This number only goes down: lower it when you
 # clean some up (`uv run python -m mentat.themecheck --shrink-baseline`), never raise it.
-BASELINE_MAX = 217
+BASELINE_MAX = 91
 
 
 def toks(text):

@@ -3,11 +3,8 @@
   "#000": 2,
   "#145c43": 1,
   "#3794ff": 1,
-  "#3d2810": 2,
   "#569cd6": 1,
   "#60a5fa": 1,
-  "#76571f": 2,
-  "#7a5820": 1,
   "#9a2f15": 1,
   "#d3ead9": 1,
   "#e8b85a": 5,
@@ -41,8 +38,7 @@
   "rgba(255,255,255,0.12)": 1,
   "rgba(255,255,255,0.28)": 1,
   "rgba(78,201,176,0.1)": 1,
-  "rgba(96,165,250,0.45)": 1,
-  "var(--m-spice)": 72
+  "rgba(96,165,250,0.45)": 1
  },
  "vscode-extension/media/panel.js": {
   "#60a5fa": 1,
@@ -54,30 +50,18 @@
  },
  "vscode-extension/media/rail.css": {
   "#000": 4,
-  "#d9b36c": 2,
-  "rgba(0,0,0,0.28)": 1,
-  "var(--m-spice)": 8
+  "rgba(0,0,0,0.28)": 1
  },
  "vscode-extension/media/worker.css": {
   "#e06c5a": 1,
   "rgba(0,0,0,0.28)": 1,
-  "rgba(127,127,127,0.14)": 1,
-  "var(--m-spice)": 8
+  "rgba(127,127,127,0.14)": 1
  },
  "vscode-extension/media/worker.js": {
   "#138": 1
  },
  "vscode-extension/settings/settings.css": {
-  "#1c6d5f": 1,
-  "#2250c8": 1,
-  "#3d2810": 1,
-  "#4a8cff": 2,
-  "#6bbfb0": 1,
-  "#8a3d8f": 1,
-  "#c39bd3": 1,
   "#d9773a": 1,
-  "#fff": 1,
-  "rgba(0,0,0,0.25)": 1,
-  "var(--m-spice)": 22
+  "rgba(0,0,0,0.25)": 1
  }
 }
