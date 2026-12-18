@@ -343,15 +343,15 @@ async function shot(c, file, crop, pad = 8, zoom = 0) {
 }
 
 // ---------- UI limits, checked at every shot and at the end of each recipe (recipe "uiLimits": false skips) ----------
-// The person's rule (.mentat/rules.md 13): minimal UI. Tooltips are VS Code's own hovers, so no screenshot shows
-// them; they are checked as text instead: each line six words at most (paths and a tooltip that only repeats the
+// The person's rule (.mentat/rules.md 13): minimal UI. Tooltips are VS Code's own hovers (or a data-hint drawn on
+// hover), so no screenshot shows them; they are checked as text instead: each line six words at most (paths and a tooltip that only repeats the
 // element's own, possibly cut-off, text are exempt, and so is a data-tip="list" list of items). Open popovers must sit inside the panel and stay within a
 // height budget.
 const UI_LIMITS = `(() => {
   const bad = [];
   const words = (line) => line.split(/\\s+/).filter((w) => w && !/[\\/~]/.test(w) && /[A-Za-z]/.test(w)).length;
-  for (const e of document.querySelectorAll("[title]")) {
-    const t = e.getAttribute("title") || "";
+  for (const e of document.querySelectorAll("[title], [data-hint]")) {
+    const t = e.getAttribute("title") || e.dataset.hint || "";
     if (!t || t.trim() === (e.textContent || "").trim() || e.dataset.tip === "list") continue;
     for (const line of t.split("\\n")) if (words(line) > 6) { bad.push("tooltip over 6 words: " + JSON.stringify(line.slice(0, 90))); break; }
   }
@@ -385,6 +385,11 @@ async function runOne(recipe, theme) {
       else if ("type" in step) await c.inPanel(`(() => { const e = ${QS}(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);
       else if ("click" in step) await c.inPanel(`${QS}(${JSON.stringify(step.click)}).click()`);
       else if ("mouse" in step) { const [r] = await measure(c, step.mouse); if (!r) failures.push(`${label}: nothing matches`); else await c.mouse(r.left + r.width / 2, r.top + r.height / 2); }
+      else if ("hover" in step) {
+        // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.
+        if (!step.hover) await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+        else { const [r] = await measure(c, step.hover); if (!r) failures.push(`${label}: nothing matches`); else await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 }); }
+      }
       else if ("key" in step) await c.key(step.key);
       else if ("js" in step) { const v = await c.inPanel(step.js); if (v !== undefined && v !== null) log(`   js -> ${JSON.stringify(v).slice(0, 300)}`); }
       else if ("press" in step) {

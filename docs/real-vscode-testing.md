@@ -89,7 +89,7 @@ so use it when the person wants to watch, not for routine runs.
 
 At every `shot` step and at the end of a recipe, the run also fails if:
 
-- a tooltip line has more than six words. VS Code draws tooltips itself, so screenshots never show them, and this
+- a tooltip line (`title`, or a `data-hint` the panel draws itself on hover) has more than six words. VS Code draws tooltips itself, so screenshots never show them, and this
   check reads them as text instead. Paths, and a tooltip that repeats the element's own text, don't count, and
   neither does `data-tip="list"`.
 - an open popover (`.mode-pop`, `.usage-pop`, `.allow-pop`, `.model-menu`) reaches outside the panel, or is
@@ -106,6 +106,8 @@ On top of the uicheck steps (`send`, `wait`, `assert`, `click`, `press`, `js`, `
 - `{"shot": "rail", "crop": "#turnDots", "pad": 12, "zoom": 8}`: a 1x crop around the matches, plus an
   8x nearest-neighbour copy (`-x8.png`) to see single pixels.
 - `{"mouse": ".wc-title"}`: a real mouse click through VS Code (hover and focus behave as for a person).
+- `{"hover": ".msg-react"}`: move the real mouse over an element (no click), so `:hover` styles show;
+  `{"hover": null}` moves it away. run.mjs has the same step.
 - `{"key": "Escape"}`: a key press.
 - Recipe `"vscodeSettings": {"mentat.railStyle": "dots"}`: settings for the test workspace.
 

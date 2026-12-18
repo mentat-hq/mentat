@@ -260,6 +260,12 @@ async function runOne(recipe, theme, browser) {
       else if ("host" in step) await evaluate(`window.postMessage(${JSON.stringify(step.host)}, "*")`);
       else if ("type" in step) await evaluate(`(() => { const e = ${QS}(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);
       else if ("click" in step) await evaluate(`${QS}(${JSON.stringify(step.click)}).click()`);
+      else if ("hover" in step) {
+        // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.
+        const r = step.hover ? await evaluate(`(() => { const e = ${QS}(${JSON.stringify(step.hover)}); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`) : [1, 1];
+        if (!r) failures.push(`${label}: nothing matches`);
+        else await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r[0], y: r[1] });
+      }
       else if ("js" in step) await evaluate(step.js);
       else if ("press" in step) {
         const js = `(() => { const b = Array.from(document.querySelectorAll("button")).find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(step.press)})); if (b) b.click(); return !!b; })()`;
