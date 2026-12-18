@@ -708,9 +708,10 @@ class SSHManager:
     # dropped connection) only detaches it: the next click on the terminal button is back in the same shell, with
     # its scrollback and whatever was running. `exit` in that shell ends it for good. Without tmux: a plain login shell.
     TERMINAL_SESSION = "mentat-term"
+    # tmux is not exec'd: if it can't start (the host doesn't know this terminal type), the plain shell still opens.
     # Only this session's options are set (never the person's global tmux config): no status bar, so it looks like a
     # plain terminal, and the mouse wheel scrolls its history.
-    TERMINAL_REMOTE = ("sh -c 'command -v tmux >/dev/null 2>&1 && exec tmux new-session -A -s " + TERMINAL_SESSION
+    TERMINAL_REMOTE = ("sh -c 'command -v tmux >/dev/null 2>&1 && tmux new-session -A -s " + TERMINAL_SESSION
                        + ' \\; set-option status off \\; set-option mouse on || exec "${SHELL:-/bin/sh}" -l\'')
 
     def terminal_argv(self, alias: str, resume: bool = True) -> list[str]:

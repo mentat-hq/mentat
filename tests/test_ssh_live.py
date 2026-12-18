@@ -186,12 +186,25 @@ def test_terminal_is_resumable_after_the_tab_closes(mgr):
         pytest.skip("test host has no tmux")
     mgr.remote_exec("test-plain", "tmux kill-session -t mentat-term 2>/dev/null; rm -f /tmp/resume-mark; true")
 
+    term = "xterm-256color"
+
     def open_tab():
         master, slave = pty.openpty()
-        p = subprocess.Popen(mgr.terminal_argv("test-plain"), stdin=slave, stdout=slave, stderr=slave, close_fds=True)
+        p = subprocess.Popen(mgr.terminal_argv("test-plain"), stdin=slave, stdout=slave, stderr=slave, close_fds=True,
+                             env={**os.environ, "TERM": term})  # VS Code terminals set xterm-256color; CI has no TERM
         os.close(slave)
         return p, master
 
+    # A terminal type the host can't drive: tmux refuses to start, and the person still gets a plain shell.
+    term = "dumb"
+    p, fd = open_tab()
+    time.sleep(2.5)
+    os.write(fd, b"echo plain-shell > /tmp/resume-mark\n")
+    time.sleep(1.5)
+    p.kill(); p.wait(); os.close(fd)
+    assert "plain-shell" in mgr.remote_exec("test-plain", "cat /tmp/resume-mark; rm -f /tmp/resume-mark")
+
+    term = "xterm-256color"
     p, fd = open_tab()
     time.sleep(2.5)
     os.write(fd, b"export RESUME_VAR=kept-$$; echo $RESUME_VAR > /tmp/resume-mark\n")
