@@ -57,9 +57,10 @@ button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 <div id="cta"></div>
 </main>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l11 7-11 7z"/></symbol>
-  <symbol id="i-wait" viewBox="0 0 24 24"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/></symbol>
-  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-wait" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/></symbol>
+  <symbol id="i-ram" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="8" rx="1.5"/><path d="M8 16v2.5M12 16v2.5M16 16v2.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
   <symbol id="i-model" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></symbol>
 </svg>
@@ -92,7 +93,7 @@ function draw() {
     const s = j.seconds + (now - snap.time);
     const tip = `pid ${j.pid}, ${run ? "holds the GPU lock" : j.on === "lock" ? "waits for the lock" : j.on === "ram" ? "waits for free RAM" : "waits for idle GPU"}`;
     return `<li class="${run ? "run" : ""}" title="${esc(tip)}">${run ? "" : `<span class="f" style="width:${Math.min(100, j.seconds / max * 100)}%"></span>`}
-      <span class="ic">${icon(run ? "play" : j.on === "lock" ? "lock" : "wait")}</span>
+      <span class="ic">${icon(run ? "play" : j.on === "lock" ? "lock" : j.on === "ram" ? "ram" : "wait")}</span>
       <span class="n">${esc(j.name)}</span><span class="w">${esc(j.where)}</span><span class="t">${dur(s)}</span></li>`;
   };
   const rows = snap.running.map(j => row(j, true)).concat(snap.waiting.map(j => row(j, false)));

@@ -258,8 +258,9 @@
   const gpuPop = document.getElementById("gpuPop");
   let gpuSnap = null, gpuTimer = null;
   const gpuDur = (s) => { s = Math.max(0, Math.floor(s)); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s % 3600 / 60)).padStart(2, "0"); };
-  const GPU_ICON = { run: '<path d="M5 3.5l7 4.5-7 4.5z"/>', idle: '<path d="M4.5 2h7M4.5 14h7M5 2c0 3.5 6 3.5 6 6s-6 2.5-6 6M11 2c0 3.5-6 3.5-6 6s6 2.5 6 6"/>',
-    lock: '<rect x="3.5" y="7" width="9" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/>' };
+  const GPU_ICON = { run: '<circle cx="8" cy="8" r="3.6" fill="currentColor" stroke="none"/>', idle: '<circle cx="8" cy="8" r="3.3"/>',
+    lock: '<circle cx="8" cy="8" r="3.3"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/>',
+    ram: '<rect x="2.5" y="5" width="11" height="5.5" rx="1"/><path d="M5.5 10.5v2M8 10.5v2M10.5 10.5v2"/>' };
   const gpuSvg = (k) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + GPU_ICON[k] + "</svg>";
   function renderGpuPop() {
     const s = gpuSnap; if (!s) return;
@@ -274,7 +275,7 @@
       const tip = "pid " + j.pid + (run ? ", holds the GPU" : j.on === "lock" ? ", waits for lock" : j.on === "ram" ? ", waits for free RAM" : ", waits for idle GPU");
       return '<li class="' + (run ? "run" : "") + '" title="' + escHtml(tip) + '">'
         + (run ? "" : '<span class="f" style="width:' + Math.min(100, j.seconds / max * 100) + '%"></span>')
-        + gpuSvg(run ? "run" : j.on === "lock" ? "lock" : "idle") + '<span class="n">' + escHtml(j.name) + '</span><span class="w">'
+        + gpuSvg(run ? "run" : j.on === "lock" ? "lock" : j.on === "ram" ? "ram" : "idle") + '<span class="n">' + escHtml(j.name) + '</span><span class="w">'
         + escHtml(j.where) + '</span><span class="t">' + gpuDur(j.seconds) + "</span></li>";
     };
     const rows = s.running.map((j) => row(j, true)).concat(s.waiting.map((j) => row(j, false)));
