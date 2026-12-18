@@ -111,7 +111,7 @@
   @container (max-width: 420px) {
     .wk-head .wk-who { display: none; }
     .wk-status { width: 64px; }
-    .wk-time { width: 50px; }
+    .wk-time { width: auto; min-width: 44px; }
     .wk-prog .wp-label { display: none; }
     .wk-steps .st { grid-template-columns: 14px 46px minmax(0, 1fr) 44px; padding: 0 8px; }
   }
