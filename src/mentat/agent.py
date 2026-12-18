@@ -35,6 +35,7 @@ from . import plan as plan_mod
 from . import checks as checks_mod
 from . import prtext as pr_mod
 from . import reviewer as reviewer_mod
+from . import switches
 from . import worktree as worktree_mod
 from . import memory as memory_mod
 from . import codemap as codemap_mod
@@ -1461,6 +1462,10 @@ class Workspace:
 
     def _write(self, p: Path, new: str) -> str:
         old = p.read_text() if p.exists() else None
+        if switches.on("POKA_YOKE"):
+            bad = switches.breaks_syntax(p, old, new, self._syntax_note)
+            if bad:
+                return bad
         diff = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
                                             f"a/{self.rel(p)}", f"b/{self.rel(p)}"))
         outside = not (p == self.root or self.root in p.parents)
@@ -2025,6 +2030,7 @@ class Agent:
         self.code_map = codemap_mod.enabled()
         self.codemap = codemap_mod.CodeMap(self.ws.root) if self.code_map else None
         self.wm: memory_mod.WorkingMemory | None = None
+        self.test_first: switches.TestFirst | None = None  # MENTAT_TEST_FIRST, set per task in _run
         self._task_idx = 0
         self.reset(clear_saved=False)
 
@@ -2415,7 +2421,8 @@ class Agent:
                 self.ui.info(note)
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
         return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
-            ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else [])
+            ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else []) + \
+            ([switches.SET_CHECK_TOOL] if (self.test_first is not None and not self.plan) else [])
 
     def trim(self) -> None:
         """Chunked masking of old tool output (#85): only mask when over 75% budget, and drop to 55%
@@ -2600,6 +2607,12 @@ class Agent:
                 return (f"error: [fix-arg] {name} is missing {', '.join(missing)}. Your content ({n} lines) was kept, so don't "
                         f"write it again: call {name} with path set and content left out, and the kept content is used.")
             return f"error: [fix-arg] {name} is missing required argument(s): {', '.join(missing)}."
+        if name == "set_check" and self.test_first is not None:
+            return self.test_first.set(args, lambda c: self.ws.run_command(c, timeout=300))
+        if name in plan_mod.EDIT_TOOLS and self.test_first is not None and not self.plan:
+            gate = self.test_first.gate(str(args.get("path") or ""))
+            if gate:
+                return gate
         if name == "submit_plan":
             return self.submit_plan(args)
         if name == "checklist":
@@ -2995,6 +3008,20 @@ class Agent:
         failed_nudged = False
         reads = ReadBudget()
         last_read_key = None
+        sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
+        ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
+        self.test_first = switches.TestFirst() if sw["TEST_FIRST"] else None
+        swap = switches.StrategySwap() if sw["STRATEGY_SWAP"] else None
+        swaps = 0
+        trails = switches.Trails(self.ws.root, task) if sw["TRAILS"] else None
+        if trails is not None:
+            trail = trails.for_task()
+            if trail:
+                self.messages[-1]["content"] = str(self.messages[-1]["content"]) + trail
+        steps_done = 0
+        recent_tools: list[str] = []
+        edit_checked = not sw["CHECKLISTS"]
+        done_checked = not sw["CHECKLISTS"]
         self.actions = []
         self.timeline, self._t0 = [], time.monotonic()
         steered_at: int | None = None  # message count right after a mid-run steer was delivered (#121)
@@ -3086,12 +3113,26 @@ class Agent:
                         self.ui.info(f"(checks failed: {', '.join(l for l, _ in fails)}; asking it to fix them, "
                                      f"try {check_tries} of {checks_mod.MAX_TRIES})")
                         self.messages.append({"role": "user", "content": checks_mod.failure_note(
-                            fails, checks_mod.MAX_TRIES - check_tries)})
+                            fails, checks_mod.MAX_TRIES - check_tries)
+                            + (("\n\nThis is the same failure again. Do this instead: " + swap.next("run_command"))
+                               if (swap is not None and check_tries >= 2) else "")})
+                        if trails is not None:
+                            trails.leave(f"checks failed after an edit: {', '.join(l for l, _ in fails)}")
                         continue
                     if fails:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
+                if not fails and self.test_first is not None and not self.plan:
+                    note = self.test_first.final(lambda c: self.ws.run_command(c, timeout=300))
+                    if note:
+                        self.ui.info("(test first: the check still fails; continuing)")
+                        self.messages.append({"role": "user", "content": note})
+                        continue
+                if not done_checked and changed and not self.plan:
+                    done_checked = True
+                    self.messages.append({"role": "user", "content": switches.BEFORE_DONE})
+                    continue
                 if not fails and not reviewed and self._review_due():
                     reviewed = True  # once per task: after a repair round there is no second review
                     problems = self._review(task)
@@ -3118,7 +3159,14 @@ class Agent:
                     fn(name, ssh_batch_mode(str(detail)) if name == "run_command" else str(detail))
                 rkey = (safe_args.get("path"), safe_args.get("start"), safe_args.get("end")) if name == "read_file" else None
                 paging = reads.check(safe_args) if name == "read_file" else ""
-                if rkey is not None and rkey == last_read_key:
+                pointer = ledger.check(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args) \
+                    if (ledger is not None and name == "read_file") else ""
+                if pointer:
+                    result = pointer
+                elif not edit_checked and name in plan_mod.EDIT_TOOLS and not self.plan:
+                    edit_checked = True
+                    result = switches.BEFORE_EDIT
+                elif rkey is not None and rkey == last_read_key and ledger is None:
                     result = f"Already read {safe_args.get('path')} above with no changes since — do not re-read it; make your edit or reply now."
                 elif paging:
                     result = paging
@@ -3126,6 +3174,12 @@ class Agent:
                     result = self.call(name, safe_args)
                     if name == "run_command" and self.codemap is not None:
                         result = self.codemap.grep_hint(str(safe_args.get("command") or "")) + result
+                    if name == "run_command" and sw["POKA_YOKE"] and not result.startswith("exit code 0"):
+                        result += switches.missing_path_hint(self.ws.root, result)
+                    if ledger is not None and name == "read_file":
+                        ledger.record(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args, result, steps_done + 1)
+                    if trails is not None:
+                        trails.observe(name, safe_args, result)
                     if rkey is not None:
                         last_read_key = rkey
                         reads.record(safe_args, result)
@@ -3142,6 +3196,8 @@ class Agent:
                     if fact:
                         self.wm.by_msg[id(self.messages[-1])] = fact
                 loops.record(name, safe_args, result, len(self.ws.undo))
+                steps_done += 1
+                recent_tools = (recent_tools + [name])[-switches.POSITION_EVERY:]
                 entry = action_entry(name, safe_args, result)
                 if entry:
                     self.actions.append(entry)
@@ -3153,15 +3209,28 @@ class Agent:
                 if self.cancel.is_set():
                     raise Cancelled()
             stuck = loops.check()
+            if stuck == "stop" and swap is not None and swaps < 2:
+                stuck, loops.nudged = "nudge", False  # a strategy swap gets two more chances before the stop
             if stuck == "nudge":
                 self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")
-                self.messages.append({"role": "user", "content": LOOP_NUDGE.format(what=loops.what)})
+                if swap is not None:
+                    swaps += 1
+                    self.messages.append({"role": "user", "content": swap.note(loops.what)})
+                else:
+                    self.messages.append({"role": "user", "content": LOOP_NUDGE.format(what=loops.what)})
+                if trails is not None:
+                    trails.leave(f"repeated {loops.what} with no change: that path is a dead end")
             elif stuck == "stop":
                 msg = (f"Stopped: mentat kept repeating {loops.what} with the same result and nothing changed. "
                        "Tell it what to try next, or say 'continue'.")
                 self.messages.append({"role": "assistant", "content": msg})
                 self.save_session()
                 return msg
+            if sw["POSITION_FIX"] and (steps_done - len(reply["tool_calls"])) // switches.POSITION_EVERY \
+                    < steps_done // switches.POSITION_EVERY:
+                self.messages.append({"role": "user", "content": switches.position_fix(
+                    steps_done, task, self.work_plan.text() if self.work_plan is not None else "", self.actions,
+                    recent_tools)})
             if self._take_steer():
                 steered_at = len(self.messages)  # #121: the next text-only reply may just be answering it
         return f"Stopped after {MAX_TURNS} steps. Say 'continue' to keep going."

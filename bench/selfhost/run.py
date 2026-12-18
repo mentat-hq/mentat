@@ -360,6 +360,8 @@ def main() -> int:
     ap.add_argument("--no-orchestrator", action="store_true", help="mentat: single agent instead of orchestrator")
     ap.add_argument("--working-memory", action="store_true", help="mentat: MENTAT_WORKING_MEMORY=1 (facts + rebuild)")
     ap.add_argument("--code-map", action="store_true", help="mentat: MENTAT_CODE_MAP=1 (find_symbol tool)")
+    ap.add_argument("--switch", default="", help="mentat: comma-separated harness switches to turn on, e.g. "
+                    "READ_LEDGER,TEST_FIRST (src/mentat/switches.py); the rest are forced off")
     ap.add_argument("--prs", action="store_true", help="only the reviewed tasks made from merged PRs (pr_tasks.json)")
     ap.add_argument("--smoke", action="store_true", help=f"only the smoke set: {', '.join(SMOKE)}")
     ap.add_argument("--out", help="results folder (default bench/selfhost/results/<agent>-<time>)")
@@ -371,6 +373,13 @@ def main() -> int:
     pick = a.only.split(",") if a.only else (SMOKE if a.smoke else None)
     tasks = [t for t in ALL_TASKS if t["id"] in pick] if pick else list(PR_TASKS if a.prs else TASKS)
     switches = {"MENTAT_WORKING_MEMORY": "1" if a.working_memory else "0", "MENTAT_CODE_MAP": "1" if a.code_map else "0"}
+    sys.path.insert(0, str(Path(a.harness) / "src"))
+    from mentat import switches as switches_mod  # the harness's own list, so an older harness just has fewer
+    want = {x.strip().upper() for x in a.switch.split(",") if x.strip()}
+    unknown = want - set(switches_mod.NAMES)
+    if unknown:
+        ap.error(f"unknown switch(es) {', '.join(sorted(unknown))}; known: {', '.join(switches_mod.NAMES)}")
+    switches.update({f"MENTAT_{n}": "1" if n in want else "0" for n in switches_mod.NAMES})
     if a.summary:
         by_id: dict[str, dict] = {}
         for d in a.summary:

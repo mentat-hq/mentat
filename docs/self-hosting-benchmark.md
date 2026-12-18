@@ -214,3 +214,34 @@ Old vs new on the same harness, review off so the switches are what's measured:
 
     python3 bench/selfhost/run.py --harness H --smoke --reviewer off --working-memory --code-map --out .../smoke-new
     python3 bench/selfhost/run.py --harness H --smoke --reviewer off --out .../smoke-old
+
+## Harness switches (Dec 18)
+
+Eight experiments in `src/mentat/switches.py`, each off by default, each one env var (`MENTAT_<NAME>=1`, inherited by
+workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depends on the model.
+
+| switch | what it does | aimed at |
+| --- | --- | --- |
+| `READ_LEDGER` | a re-read of an unchanged range returns "UNCHANGED since step N" plus a 3-line summary; asking again right away returns the text | re-reading loops (#160) |
+| `TEST_FIRST` | code edits are refused until `set_check(command)` names a check that fails now (test files may be written first; `set_check(none=reason)` waives it); the final answer is sent back while the check fails (twice at most) | "done" without proof |
+| `STRATEGY_SWAP` | a loop nudge carries one concrete different approach for what is looping (search, read, edit, command), never the same twice, and replaces the stop twice; repeated check failures get one too | flailing (#122, #159) |
+| `POKA_YOKE` | an edit that would break a .py/.json/.yml/.js file's syntax is refused unsaved (repairs of already-broken files are allowed); a command failing on a missing path gets the closest real path | broken edits, wrong paths |
+| `TRAILS` | failed searches, failed edits, loops and failing checks are noted in `.git/mentat-trails.jsonl` for a day; the next attempt at a similar task (retry, fresh worker) starts with them | retries starting from zero |
+| `POSITION_FIX` | every 8 tool calls the harness adds a 2-line note: goal, plan, files edited, last command result, look-ups vs edits | drift |
+| `INTENT` | worker briefs become goal (the person's words), done-when and limits, plus "act on the goal when a plan step doesn't fit" | brittle plans |
+| `CHECKLISTS` | the first edit is refused once with a 3-item pre-edit checklist; the first final answer is sent back once with a 3-item pre-done checklist | spec misses, scratch files |
+
+### How a switch earns "on"
+
+1. **Noise:** run the baseline (all off) 3 times on the screen set; a task that flips between runs is noisy.
+2. **Paired runs:** same tasks, same harness commit, only the switch differs. Count fail→pass and pass→fail per task.
+3. **Screen, then confirm:** screen each switch once on the tasks that fail today (`--smoke` plus the failing `--prs`
+   tasks). Survivors run on the 15-task suite 3 times.
+4. **Keep it** only if net flips (fail→pass minus pass→fail) are **+2 or better** across the repeats, the median wall
+   time of passing tasks rises **20% at most**, and tool calls don't rise.
+5. **Held out:** re-test winners on PR tasks that weren't used to pick them.
+6. **Another model:** run the winners once on qwen3.5:9b.
+7. **Stacked:** run all winners together; keep the stack only if it beats the best single switch.
+
+Every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Results are added below as runs finish.
+
