@@ -391,6 +391,9 @@ def main() -> int:
     ap.add_argument("--sweep", help="mentat: semicolon-separated switch sets run one after another on the same "
                     "tasks, each into OUT/<set>; 'base' (or base1, base2...) is all off, e.g. "
                     "'base1;READ_LEDGER;base2;TEST_FIRST,INTENT'. A set whose summary is finished is skipped (resume)")
+    ap.add_argument("--hardware", choices=["full", "small", "cpu"],
+                    help="mentat: simulate a hardware tier (src/mentat/hardware.py); the model defaults to the tier's")
+    ap.add_argument("--vram-gb", type=float, help="mentat: pretend the GPU has this many GB (with --hardware)")
     ap.add_argument("--smoke", action="store_true", help=f"only the smoke set: {', '.join(SMOKE)}")
     ap.add_argument("--out", help="results folder (default bench/selfhost/results/<agent>-<time>)")
     ap.add_argument("--keep", action="store_true", help="keep the task clones")
@@ -421,6 +424,14 @@ def main() -> int:
         return 0
     if a.selftest:
         return selftest(Path(a.repo), tasks)
+    if a.hardware:
+        switches["MENTAT_HW"] = a.hardware
+        if a.vram_gb is not None:
+            switches["MENTAT_VRAM_GB"] = str(a.vram_gb)
+        sys.path.insert(0, str(Path(a.harness) / "src"))
+        from mentat import hardware
+        tier = hardware.pick(a.vram_gb, a.hardware)
+        a.model = a.model or tier.model
     model = a.model or ("gemma4:12b" if a.agent == "mentat" else None)
     out = Path(a.out or HERE / "results" / f"{a.agent}-{(model or 'default').replace(':', '_')}-{time.strftime('%Y%m%d-%H%M')}")
     out.mkdir(parents=True, exist_ok=True)

@@ -565,8 +565,15 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if not ollama.running():
         bad("Ollama isn't running (try: sudo systemctl restart ollama)")
         return 1
-    model = args.model or vscode.cline_model() or pick_tier(detect().vram_gb).model
-    ctx = args.context or _dropin_context()
+    from . import hardware
+    if getattr(args, "hardware", "auto") != "auto":
+        os.environ["MENTAT_HW"] = args.hardware
+    hw = hardware.detect()
+    hardware.apply_env(hw, simulated=bool(os.environ.get("MENTAT_HW") or os.environ.get("MENTAT_VRAM_GB")))
+    model = args.model or vscode.cline_model() or hw.model
+    ctx = hardware.max_ctx(args.context or _dropin_context())
+    if hw.reviewer == "off" and getattr(args, "reviewer", "auto") == "auto":
+        args.reviewer = "off"
     root = Path(args.dir).expanduser().resolve()
     if not root.is_dir():
         bad(f"not a folder: {root}")
@@ -586,6 +593,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                         attribution=getattr(args, "attribution", True),
                         auto_checks=getattr(args, "checks", True),
                         reviewer=getattr(args, "reviewer", "auto"))
+        a.hardware = {**hw.to_dict(), "model": model}
         a.history_days = max(0, int(getattr(args, "history_days", 0) or 0))
         a.prune_history()
         orch = None
@@ -768,6 +776,9 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--resume", action="store_true", help="resume the last saved conversation for this folder")
     ag.add_argument("--orchestrator", action="store_true",
                     help="run in orchestrator + disposable worker mode (same model, two contexts)")
+    ag.add_argument("--hardware", default="auto", choices=["auto", "full", "small", "cpu"],
+                    help="hardware tier: model, reviewer and limits for this machine (default: auto, from VRAM; "
+                         "MENTAT_VRAM_GB=N simulates a smaller GPU)")
     ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for the VS Code panel)")
     ag.set_defaults(func=cmd_agent)
 
