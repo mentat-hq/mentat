@@ -57,6 +57,10 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
 ## Where things stand (Dec 18, night, for agy)
+- FIRST next session: restart mentat's self-fix queue on the new main once 275, 236 and 294 have landed.
+  Before that, commit `bench/selfhost/drive.py` (still untracked in the odin worktree
+  `.worktrees/self-fix`) through a PR, make sure nemotron review is on, score each run against the issue's own
+  checks, and write the results into `docs/self-hosting-benchmark.md`. Tonight's queue keeps running as is.
 - Merged today: release 277 (0.1.251; carried 237, 241, 246, 249, 253, 254, 256, 260, 265, 267), 274
   (real-vscode in 6 shards, about 10 min), 268 (context overflow guard), 279 (status icons follow the mode),
   281 (SSH terminal resumes), 285 (GPU job memory watch), 286 (PR template + issue-link check).
