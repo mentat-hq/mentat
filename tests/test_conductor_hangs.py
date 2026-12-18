@@ -216,3 +216,32 @@ def test_worker_log_has_a_timeline(tmp_path: Path):
     p = agent.save_worker_log(tmp_path, W(), "brief", "summary")
     import json
     assert json.loads(p.read_text())["timeline"][1]["at"] == 41.2
+
+
+def test_a_stopped_run_remembers_its_plan_and_changed_files(tmp_path: Path):
+    # Dec 18: each resumed self-fix run spent 15-20 minutes re-reading what the stopped one already knew.
+    import subprocess
+    from mentat import plan as plan_mod
+
+    def git(*a):
+        subprocess.run(["git", *a], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q", "-b", "main")
+    (tmp_path / "a.py").write_text("x = 1\n")
+    git("add", "a.py")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init")
+    git("checkout", "-q", "-b", "work")
+    (tmp_path / "a.py").write_text("x = 2\ny = 3\n")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "step 1")
+
+    orch = Orchestrator(tmp_path, "m", ui=_UI(), enable_mcp=False, chat_fn=_dispatch)
+    orch.was_cancelled = True
+    orch.actions = [{"kind": "edit", "what": "a.py", "status": "ok"}]
+    p = plan_mod.Plan(files=["a.py"], symbols=[], steps=["set x to 2", "add y", "test it"])
+    orch.last_plan = (p, 2)
+    note = orch._memory_note("(Stopped by the person before finishing.)")
+    assert "Where it stopped" in note and "[x] 2. add y" in note and "[ ] 3. test it" in note
+    assert "Changed so far: a.py (+2 −1)" in note
+    orch.messages += [{"role": "user", "content": "fix x"}, {"role": "assistant", "content": note + " pad" * 400},
+                      {"role": "user", "content": "continue"}]
+    assert "[ ] 3. test it" in orch.recent_history()  # the trim keeps the resume facts
