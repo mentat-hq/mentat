@@ -24,7 +24,9 @@ import urllib.parse
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+# MENTAT_UICHECK_ROOT: serve the panel and run the agent from another checkout (an approved mockup's commit,
+# scripts/mockups/fidelity.mjs), while this checkout's test tooling drives it.
+ROOT = Path(os.environ.get("MENTAT_UICHECK_ROOT") or HERE.parents[1]).resolve()
 WEBVIEW_JS = ROOT / "vscode-extension" / "webview.js"  # builds the panel from media/panel.*
 
 SHIM = """<script>
@@ -46,7 +48,10 @@ es.onmessage = (e) => window.postMessage(JSON.parse(e.data), "*");
 
 
 def theme_css(name: str) -> tuple[str, str]:
-    data = json.loads((HERE / "themes" / f"{name}.json").read_text())
+    # MENTAT_UICHECK_THEMES: a folder of themes captured from a real VS Code run (scripts/mockups/fidelity.mjs),
+    # so the mockup is drawn in the same theme the real panel had.
+    alt = Path(os.environ.get("MENTAT_UICHECK_THEMES") or "/nonexistent") / f"{name}.json"
+    data = json.loads((alt if alt.is_file() else HERE / "themes" / f"{name}.json").read_text())
     body = "".join(f"  {k}: {v};\n" for k, v in data["vars"].items())
     css = (f"<style>\n:root {{\n{body}}}\nbody {{ background: var(--vscode-sideBar-background); "
            "width: 300px; height: 100vh; margin: 0; }\n</style>\n")

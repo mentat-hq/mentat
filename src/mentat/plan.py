@@ -7,6 +7,7 @@ step per worker by the orchestrator, with a Done/Next note carried from step to 
 
 from __future__ import annotations
 
+import difflib
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -73,6 +74,23 @@ def parse(files, symbols, steps) -> Plan:
     return Plan(_split(files), _split(symbols), _split_steps(steps)[:MAX_STEPS])
 
 
+def _typo_dir(rel: str, p: Path) -> str:
+    """A planned new file whose folder doesn't exist but nearly matches one that does: the path corrected.
+    Dec 18: 'src/mentant/cli.py' stopped a plan (#204) and came back in the #212 plan three times."""
+    missing, d = [], p.parent
+    while not d.exists() and d != d.parent:
+        missing.append(d.name)
+        d = d.parent
+    if not missing or not d.is_dir():
+        return ""
+    near = difflib.get_close_matches(missing[-1], [c.name for c in d.iterdir() if c.is_dir()], n=1, cutoff=0.8)
+    if not near:
+        return ""
+    wrong = "/".join(reversed(missing))
+    right = "/".join([near[0]] + list(reversed(missing))[1:])
+    return rel.replace(wrong, right, 1) if wrong in rel else ""
+
+
 def check(plan: Plan, resolve) -> tuple[bool, str]:
     """Validate a plan. resolve(rel) -> Path inside the project (may raise). Returns (ok, message)."""
     if not plan.files:
@@ -91,6 +109,8 @@ def check(plan: Plan, resolve) -> tuple[bool, str]:
             t = p.read_text(errors="replace")
             texts[f] = t
             plan.sizes[f] = t.count("\n") + 1
+        elif (typo := _typo_dir(f, p)):
+            problems.append(f"{f} is in a folder that doesn't exist; did you mean {typo}?")
     missing: list[str] = []
     for sym in plan.symbols:
         fname, _, name = sym.rpartition(":") if ":" in sym else ("", "", sym)

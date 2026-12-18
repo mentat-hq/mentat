@@ -21,6 +21,11 @@
 // Recipe "width": 900 makes the panel that wide (a maximized sidebar); the default is a 300 px sidebar.
 // Recipe "orchestrator": true runs the agent in conductor + worker mode (both roles use the fake model).
 // Recipe "files": {"path": "text"} are written into the test workspace first (e.g. .mentat/starters/x.md).
+// Recipe "inject": ["x.css", "x.js"] (paths next to the recipe) are added to the panel once it loads: a
+// proposal mockup drawn on top of the real panel (scripts/mockups/proposals/, docs/mockups.md).
+// Mockup options: --width 300,420,640 runs each recipe at each panel width (a recipe "width" wins), tagged
+// -wNNN when there are several; --height N; --regions saves the named regions at every shot (OUT/<tag>-<shot>.regions.json, for
+// scripts/mockups/fidelity.py); --root DIR serves the panel and agent from another checkout.
 // Built-in checks after every step: page errors, and "fixed" elements (default: the composer) must not
 // move or resize (layout shift). Exit code 1 if anything failed. Report: OUT/report.json.
 import { spawn, execFileSync } from "node:child_process";
@@ -39,6 +44,13 @@ const baselineDir = opt("--baseline", "");
 const updateBaselines = flag("--update-baselines");
 const diffThreshold = Number(opt("--threshold", "1.5"));
 const keep = flag("--keep");
+const widthOpt = opt("--width", "");
+const widths = widthOpt ? widthOpt.split(",").map(Number) : [0];
+const pageHeight = Number(opt("--height", "720"));
+const dumpRegions = flag("--regions");
+const rootOpt = opt("--root", "");
+if (rootOpt) process.env.MENTAT_UICHECK_ROOT = path.resolve(rootOpt);
+const { regionsJS } = await import(path.join(HERE, "..", "mockups", "regions.mjs"));
 const recipes = argv;
 if (!recipes.length) { console.error("usage: run.mjs RECIPE.json... [--theme dark,light] [--out DIR]"); process.exit(2); }
 fs.mkdirSync(outDir, { recursive: true });
@@ -199,8 +211,9 @@ function checkBaseline(shotFile, tag, shotName, failures) {
 }
 
 // ---------- one recipe in one theme ----------
-async function runOne(recipe, theme, browser) {
-  const tag = `${recipe.name}-${theme}`;
+async function runOne(recipe, theme, browser, width = 0) {
+  const panelW = recipe.width || width || 300;
+  const tag = `${recipe.name}-${theme}` + (widths.length > 1 ? `-w${panelW}` : "");
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "mentat-uicheck-ws-"));
   fs.writeFileSync(path.join(work, "README.md"), "# uicheck workspace\n");
   fs.writeFileSync(path.join(work, ".fake-model.json"), JSON.stringify(recipe.model || { turns: [] }));
@@ -231,11 +244,11 @@ async function runOne(recipe, theme, browser) {
   const panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work,
     "--model", (recipe.model && recipe.model.model) || "fake:1b", "--ollama", ollamaUrl]
     .concat(recipe.orchestrator ? ["--orchestrator"] : []).concat(recipe.worktrees ? ["--worktrees"] : []));
-  const pageUrl = `http://127.0.0.1:${wport}/?theme=${theme}` + (recipe.width ? "&wide=1" : "");
+  const pageUrl = `http://127.0.0.1:${wport}/?theme=${theme}` + (panelW !== 300 ? "&wide=1" : "");
   await waitHttp(pageUrl);
   const { cdp, evaluate, events } = browser;
   events.splice(0);
-  await cdp("Emulation.setDeviceMetricsOverride", { width: recipe.width || 300, height: 720, deviceScaleFactor: 1, mobile: false });
+  await cdp("Emulation.setDeviceMetricsOverride", { width: panelW, height: pageHeight, deviceScaleFactor: 1, mobile: false });
   await cdp("Page.navigate", { url: pageUrl });
   const failures = [], shots = [];
   const fixed = recipe.fixed || ["#composerCard"];
@@ -250,6 +263,12 @@ async function runOne(recipe, theme, browser) {
   try {
     if (!(await waitFor("s.messages !== undefined", 15000))) throw new Error("panel did not load (no window.__mentat)");
     await waitFor(`${QS}('#modelBadge').textContent.length > 0`, 8000);
+    await evaluate("window.__mentat.pin && window.__mentat.pin()");
+    for (const f of recipe.inject || []) {
+      const src = fs.readFileSync(path.resolve(recipe.__dir || ".", f), "utf8");
+      const tagName = f.endsWith(".css") ? "style" : "script";
+      await evaluate(`(() => { const e = document.createElement(${JSON.stringify(tagName)}); e.textContent = ${JSON.stringify(src)}; document.head.appendChild(e); })()`);
+    }
     let base = await rects();
     for (const [i, step] of (recipe.steps || []).entries()) {
       const label = `step ${i + 1} ${JSON.stringify(step).slice(0, 80)}`;
@@ -282,12 +301,14 @@ async function runOne(recipe, theme, browser) {
         await fetch(`http://127.0.0.1:${wport}/restart`, { method: "POST" });
         await cdp("Page.reload");
         if (!(await waitFor("s.messages !== undefined", ms))) failures.push(`${label}: panel did not reload`);
+        await evaluate("window.__mentat.pin && window.__mentat.pin()");
         await waitFor(`${QS}('#modelBadge').textContent.length > 0`, 8000);
       }
       else if ("shot" in step) {
         const r = await cdp("Page.captureScreenshot", { format: "png" });
         const f = path.join(outDir, `${tag}-${step.shot}.png`);
         fs.writeFileSync(f, Buffer.from(r.result.data, "base64")); shots.push(f);
+        if (dumpRegions) fs.writeFileSync(f.replace(/\.png$/, ".regions.json"), JSON.stringify(await evaluate(regionsJS())));
         checkBaseline(f, tag, step.shot, failures);
       }
       for (const err of pageErrors(events)) failures.push(`${label}: ${err}`);
@@ -305,7 +326,7 @@ async function runOne(recipe, theme, browser) {
     model.kill(); panel.kill();
     if (!keep) fs.rmSync(work, { recursive: true, force: true });
   }
-  return { recipe: recipe.name, theme, ok: failures.length === 0, failures, shots, workspace: keep ? work : undefined };
+  return { recipe: recipe.name, theme, width: panelW, height: pageHeight, ok: failures.length === 0, failures, shots, workspace: keep ? work : undefined };
 }
 
 // ---------- main ----------
@@ -315,10 +336,11 @@ try {
   for (const file of recipes) {
     const recipe = JSON.parse(fs.readFileSync(file, "utf8"));
     recipe.name = recipe.name || path.basename(file, ".json");
-    for (const theme of recipe.themes || themes) {
-      const r = await runOne(recipe, theme, browser);
+    recipe.__dir = path.dirname(path.resolve(file));
+    for (const theme of recipe.themes || themes) for (const w of recipe.width ? [recipe.width] : widths) {
+      const r = await runOne(recipe, theme, browser, w);
       results.push(r);
-      console.log(`${r.ok ? "PASS" : "FAIL"} ${r.recipe} (${theme})`);
+      console.log(`${r.ok ? "PASS" : "FAIL"} ${r.recipe} (${theme}${widthOpt ? `, ${r.width} px` : ""})`);
       for (const f of r.failures) console.log("   - " + f);
     }
   }

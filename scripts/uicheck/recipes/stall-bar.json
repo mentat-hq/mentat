@@ -1,0 +1,45 @@
+{
+  "name": "stall-bar",
+  "about": "The stall bar above the composer: the model started drafting, then sent no output for 150 s (no GPU reading, as on CI), so the panel offers Retry step and Stop. Slow on purpose: it waits for the real watchdog.",
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "when": "hang",
+        "steps": [
+          {
+            "think": "Looking at the files first",
+            "ms": 30
+          },
+          {
+            "pause": 200000
+          },
+          {
+            "say": "Done.",
+            "ms": 20
+          }
+        ]
+      }
+    ],
+    "default": "Done."
+  },
+  "steps": [
+    {
+      "send": "hang"
+    },
+    {
+      "wait": "document.getElementById('stallBar').classList.contains('on')",
+      "timeout": 180000
+    },
+    {
+      "shot": "stalled"
+    },
+    {
+      "click": "#stallStop"
+    },
+    {
+      "wait": "!s.busy",
+      "timeout": 20000
+    }
+  ]
+}
