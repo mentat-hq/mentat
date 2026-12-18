@@ -14,21 +14,18 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-# The extension's sigil (media/icon.svg: a diamond with two tails) as 12x8 pixels,
-# a = spice hook, b = sand hook. Two pixel rows make one line of half blocks.
+# The extension icon (media/icon.svg) converted with chafa (quadrant blocks, 8 rows).
 SIGIL = (
-    ".......aa...",
-    "......aa....",
-    ".....aa.bb..",
-    "...aa.....bb",
-    "...aa.....bb",
-    ".....aa.bb..",
-    "......bb....",
-    ".....bb.....",
+    "        ▃▅▖   ",
+    "     ▂▅█▛▔    ",
+    "  ▁▄▇▀▘▝▀▇▄▁  ",
+    "▗▟▛▘      ▝▜▙▖",
+    "▝▜▙▃      ▃▟▛▘",
+    "  ▔▀▜▅▂▂▅█▀▔  ",
+    "    ▂▟█▀▘     ",
+    "   ▝▀▘        ",
 )
 SPICE, SAND, DIM = "38;5;166", "38;5;136", "2"
-_FG = {"a": SPICE, "b": SAND}
-_BG = {"a": "48;5;166", "b": "48;5;136"}
 FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
 
@@ -61,24 +58,19 @@ def banner(version: str, model: str, api: str, folder: Path, plan: bool = False,
         f"{_short(folder)} · ollama {host}",
     ]
     lines.append(_c(DIM, "/help for commands · Ctrl-C stops a run · /quit to leave", color))
-    return "\n".join(s + "  " + t for s, t in zip(sigil(color), lines))
+    top = (len(SIGIL) - len(lines)) // 2
+    rows = []
+    for i, art in enumerate(SIGIL):
+        text = lines[i - top] if 0 <= i - top < len(lines) else ""
+        rows.append((_c(_icon_color(), art, color) + "  " + text).rstrip())
+    return "\n".join(rows)
 
 
-def sigil(color: bool) -> list[str]:
-    """The sigil as 4 lines of half blocks (top pixel ▀, bottom ▄, both █)."""
-    out = []
-    for top, bot in zip(SIGIL[::2], SIGIL[1::2]):
-        row = ""
-        for t, b in zip(top, bot):
-            t, b = (t if t != "." else None), (b if b != "." else None)
-            if t and b:
-                row += _c(_FG[t], "█", color) if t == b or not color else f"\033[{_FG[t]};{_BG[b]}m▀\033[0m"
-            elif t or b:
-                row += _c(_FG[t or b], "▀" if t else "▄", color)
-            else:
-                row += " "
-        out.append(row)
-    return out
+def _icon_color() -> str:
+    """The icon's spice: truecolor where the terminal says it has it, else the nearest of 256."""
+    if os.environ.get("COLORTERM", "").lower() in ("truecolor", "24bit"):
+        return "38;2;215;110;40"
+    return SPICE
 
 
 class Spinner:
