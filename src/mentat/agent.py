@@ -1052,15 +1052,24 @@ def auto_preset(spec) -> dict:
     return out
 
 
+def preset_asks(ui, command: str) -> bool:
+    """Auto mode's preset says this command always asks (its `ask` list), even if the safe allowlist would run it."""
+    p = getattr(ui, "auto_preset", None)
+    if not p or not getattr(ui, "auto_edit", False) or not p.get("ask"):
+        return False
+    cmd = command.strip()
+    parts = [x.strip() for x in (split_chain(cmd) or [cmd])] + [cmd]
+    return any(x == a or x.startswith(a + " ") for a in p["ask"] for x in parts)
+
+
 def preset_runs(ui, command: str) -> bool:
     """Auto mode's preset lets this command run without a card."""
     p = getattr(ui, "auto_preset", None)
     if not p or not getattr(ui, "auto_edit", False):
         return False
     cmd = command.strip()
-    starts = lambda pre: cmd == pre or cmd.startswith(pre + " ")  # noqa: E731
     parts = split_chain(cmd) or [cmd]
-    if any(starts(a) or any(x.strip() == a or x.strip().startswith(a + " ") for x in parts) for a in p.get("ask") or []):
+    if preset_asks(ui, cmd):
         return False
     acc = getattr(ui, "access", None)
     if always_ask_reason(cmd, acc):
@@ -3424,7 +3433,8 @@ class JsonUI(TerminalUI):
         return bool(self._wait(req_id, "approval", f"approve the edit to {path}").get("approved"))
 
     def approve_command(self, command: str) -> bool:
-        if _auto_allowed(self, command) or remembered(self, command):
+        # A preset's `ask` list wins over the safe allowlist and remembered approvals: "always asks" means a card.
+        if not preset_asks(self, command) and (_auto_allowed(self, command) or remembered(self, command)):
             self.emit({"type": "info", "text": f"$ {command}"})
             return True
         if worm_command_ok(self, command):
