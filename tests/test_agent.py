@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 import json
 import re
 import subprocess
@@ -1174,3 +1175,18 @@ def test_lessons_file_fits_and_is_loaded():
     assert len(text) <= 3000, f".mentat/rules.md is {len(text)} characters; mentat only reads 3000"
     ctx = project_context(root)
     assert text.strip().splitlines()[-1] in ctx
+
+
+def test_command_env_drops_mentats_own_src_from_pythonpath(tmp_path, monkeypatch):
+    # Seen when mentat fixed #10 under the benchmark driver: PYTHONPATH=<harness>/src leaked into the worker's
+    # pytest, which then tested the harness's code instead of the worktree's.
+    own = str(agent._OWN_SRC)
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join([own, "/other/lib"]))
+    assert agent.command_env()["PYTHONPATH"] == "/other/lib"
+    monkeypatch.setenv("PYTHONPATH", own)
+    assert "PYTHONPATH" not in agent.command_env()
+    assert agent.command_env({"PYTHONPATH": "/x", "A": "1"}) == {"PYTHONPATH": "/x", "A": "1"}
+    ws_agent = agent.Agent(tmp_path, "fake:x", ui=agent.JsonUI(out=io.StringIO(), allow=["python3"]), enable_mcp=False)
+    monkeypatch.setenv("PYTHONPATH", own)
+    r = ws_agent.ws.run_command('python3 -c "import os; print(os.environ.get(\'PYTHONPATH\', \'none\'))"')
+    assert r.rstrip().endswith("none"), r
