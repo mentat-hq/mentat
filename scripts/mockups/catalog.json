@@ -68,7 +68,9 @@
         "status-chips",
         "status-cluster",
         "hosts-view",
-        "ssh-prompts"
+        "ssh-prompts",
+        "ssh-activity",
+        "ssh-terminal"
       ]
     },
     {
@@ -101,7 +103,11 @@
     "worker-chips/popover": "Worker steps popover",
     "reply-to/late-report": "Late report, replying-to header",
     "edit-message/editing": "Editing a sent message",
-    "hosts-view/popover": "Hosts popover"
+    "hosts-view/popover": "Hosts popover",
+    "hosts-view/running": "Hosts popover, a command running",
+    "ssh-activity/running": "SSH icon and row while a command runs",
+    "ssh-terminal/terminal": "Host terminal beside the open file",
+    "ssh-terminal/connected": "Hosts popover after the terminal connected"
   },
   "exempt": {
     "imgBar": "Pending-image chips need run.mjs's attachImage step, which real VS Code can't drive; the headless gallery state pasted-image/chip shows them.",

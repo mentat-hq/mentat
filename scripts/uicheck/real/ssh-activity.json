@@ -58,9 +58,7 @@
       "msg": "row shows the command"
     },
     {
-      "shot": "running",
-      "crop": ".composer-wrap",
-      "pad": 8
+      "shot": "running"
     },
     {
       "js": "window.__t0 = Date.now(); 1"
