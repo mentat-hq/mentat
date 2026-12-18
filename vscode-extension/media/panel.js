@@ -878,7 +878,8 @@
     ind.innerHTML = '<span class="wc-dots"><i></i><i></i><i></i></span><span class="wc-mark"></span>';
     chip.append(t, ind);
     chips.appendChild(chip);
-    const job = { id, title, status: "working", steps: [], done: 0, flags: { edit: false, check: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
+    const asks = log.querySelectorAll(".msg.user");
+    const job = { id, title, ask: asks[asks.length - 1] || null, status: "working", steps: [], done: 0, flags: { edit: false, check: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
       events: [], chip, ind, now: "" };
     jobs.set(id, job);
     curJob = job;
@@ -1047,6 +1048,45 @@
     if (on && curJob.status === "working") setJobStatus(curJob, "needs");
     else if (!on && curJob.status === "needs") setJobStatus(curJob, "working");
   }
+  // "Replying to" header (like the Claude app): a reply that lands after the person wrote again (a worker's report
+  // finishing behind a direct answer) goes to the bottom of the chat with one small line above it: a curved connector
+  // and what it answers. Clicking the line scrolls back to the ask and marks it for a moment. A reply right under
+  // its question gets no header.
+  const RE_SVG = '<svg class="re-curve" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 13V9.5a5 5 0 0 1 5-5H12"/></svg>';
+  function userAfter(node) {
+    return !!node && Array.from(log.querySelectorAll(".msg.user")).some((u) => node.compareDocumentPosition(u) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+  function jumpToAsk(ask) {
+    if (!ask || !ask.isConnected) return;
+    chat.unpin();
+    ask.scrollIntoView({ behavior: "smooth", block: "center" });
+    ask.classList.remove("re-flash");
+    void ask.offsetWidth;  // restart the mark's fade when clicked twice
+    ask.classList.add("re-flash");
+    clearTimeout(ask._reFlash);
+    ask._reFlash = setTimeout(() => ask.classList.remove("re-flash"), 1800);
+  }
+  function addReHead(title, ask) {
+    const h = el("button", "re-head");
+    h.innerHTML = RE_SVG;
+    h.appendChild(el("span", "re-title", title || "Earlier request"));
+    h.title = "Jump to the question";
+    h.setAttribute("aria-label", "Replying to: " + (title || "earlier request") + ". Jump to the question");
+    h.onclick = () => jumpToAsk(typeof ask === "function" ? ask() : ask);
+    log.appendChild(h);
+    return h;
+  }
+  // The person's bubble a restored reply answers: the last one before it whose text starts like the saved ask.
+  function findAsk(before, askText) {
+    const norm = (x) => String(x || "").replace(/[^\w]+/g, " ").trim().toLowerCase().slice(0, 40);  // markdown-proof
+    const want = norm(askText);
+    const us = Array.from(log.querySelectorAll(".msg.user")).filter((u) => u.compareDocumentPosition(before) & Node.DOCUMENT_POSITION_FOLLOWING);
+    for (let i = us.length - 1; i >= 0; i--) {
+      if (want && norm(us[i].textContent) === want) return us[i];
+    }
+    return null;
+  }
+
   // A long report shows its first block in the chat; the rest is in the transcript ("Full report").
   function reportHtml(text, job) {
     const t = String(text || "").trim();
@@ -1500,6 +1540,9 @@
           reaction: (m.querySelector(":scope > .msg-react") || {}).textContent || "" })),
         input: input.value, images: pendingImages.length, incognito,
         recent: Array.from(log.querySelectorAll(".recent-row .r-title")).map((t) => t.textContent),
+        reHeads: Array.from(log.querySelectorAll(".re-head")).map((h) => ({ text: h.textContent.trim(), h: Math.round(h.getBoundingClientRect().height),
+          below: (h.nextElementSibling || {}).textContent || "" })),
+        flash: Array.from(log.querySelectorAll(".msg.user.re-flash")).map((u) => u.textContent.trim()).join("|"),
         scroll: { away: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), auto: chat.auto },
       };
     },
@@ -1512,6 +1555,7 @@
       if (b && !b.disabled) b.click();
       return !!(b && !b.disabled);
     },
+    clickReHead(i) { const h = log.querySelectorAll(".re-head")[i]; if (h) h.click(); return !!h; },
     hoverJob(i) { const j = Array.from(jobs.values())[i]; if (j) showPop(j, true); return !!j; },
     clickCard(label) {
       const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && x.textContent.trim().startsWith(label));
@@ -1686,8 +1730,12 @@
         } else if (m.role === "user") {
           addReaction(addUserMsg(m.content, m.images), m.reaction);
         } else if (m.role === "assistant") {
+          // A saved report that answers an earlier ask (the person wrote in between) keeps its header.
+          const prev = log.lastElementChild;
+          const head = m.re && !(prev && prev.matches(".msg.user")) ? addReHead(String(m.re), null) : null;
           const el = addMsg("assistant", "");
           el.innerHTML = renderMarkdown(m.content, false);
+          if (head) { const ask = findAsk(head, m.re_ask); head.onclick = () => jumpToAsk(ask); }
         }
       }
       // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
@@ -1923,7 +1971,14 @@
     } else if (ev.type === "done") {
       const finalTxt = String(ev.text || "").trim();
       const job = curJob;
-      if (curBody) {
+      if (job && finalTxt && curAssistant && userAfter(curAssistant)) {
+        // The person wrote again while the worker ran: the report goes to the bottom, tied to its ask by a header.
+        if (curBody) { const out = curRaw.trim(); curBody.innerHTML = out ? renderMarkdown(out, false) : ""; curBody.dataset.shown = ""; }
+        addReHead(job.title, job.ask);
+        const el = addMsg("assistant", "");
+        el.innerHTML = reportHtml(finalTxt, job);
+        scroll();
+      } else if (curBody) {
         let out = curRaw.trim();
         if (finalTxt && !out.endsWith(finalTxt)) out = (out ? out + "\n\n" : "") + finalTxt;
         curBody.innerHTML = reportHtml(out, job);

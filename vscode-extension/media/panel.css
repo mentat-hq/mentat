@@ -772,6 +772,20 @@
     .worker-view .wk-back { display: none; }
     body.wv-open .worker-view { animation: none; }
   }
+  /* "Replying to" line above a reply that lands after the person wrote again: curved connector + what it answers.
+     One fixed 16px line, tucked against the reply under it; click jumps back to the ask (.re-flash marks it). */
+  .re-head { align-self: flex-start; display: flex; align-items: flex-end; gap: 4px; height: 16px; max-width: 100%; min-width: 0;
+    margin: 2px 0 -7px 4px; padding: 0; background: none; border: 0; font: inherit; font-size: 11.5px; line-height: 14px;
+    color: var(--vscode-descriptionForeground); cursor: pointer; }
+  .re-head .re-curve { width: 14px; height: 14px; flex-shrink: 0; color: color-mix(in srgb, var(--m-sand) 75%, transparent); }
+  .re-head .re-title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .re-head:hover .re-title, .re-head:focus-visible .re-title { color: var(--vscode-foreground); text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--m-sand) 60%, transparent); text-underline-offset: 2px; }
+  .re-head:hover .re-curve, .re-head:focus-visible .re-curve { color: var(--m-sand); }
+  .re-head:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; border-radius: 3px; }
+  .msg.user.re-flash { animation: re-flash 1.8s ease-out; }
+  @keyframes re-flash { 0%, 35% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--m-sand) 70%, transparent); } 100% { box-shadow: 0 0 0 2px transparent; } }
+  @media (prefers-reduced-motion: reduce) { .msg.user.re-flash { animation: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--m-sand) 70%, transparent); } }
   .full-report { display: inline-block; margin-top: 4px; background: none; border: 0; padding: 0; font: inherit; font-size: 11.5px; cursor: pointer;
     color: var(--m-sand); text-decoration: underline; text-underline-offset: 2px; }
   .wpop { position: fixed; z-index: 50; display: none; padding: 6px 0 4px; border-radius: 8px; font-size: 11.5px;

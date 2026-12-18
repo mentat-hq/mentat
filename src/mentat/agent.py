@@ -199,7 +199,9 @@ Use the tools to look at the code, change it and run commands (tests, linters, b
 Work in small steps: read the relevant files before changing them, change only what the task needs,
 then run the tests or the program to check your work. Prefer replace_in_file for edits; use
 write_file only for new files or complete rewrites. Paths are relative to the project folder.
-When the task is done, reply with a short summary and no tool call. Only claim actions that appear in
+When the task is done, reply with a short summary and no tool call, written to the person like a reply in a
+conversation: the first sentence is the answer or the outcome ("Fixed: ...", "No, ...", "It is in ..."), then
+what it rests on, in plain sentences. Only claim actions that appear in
 your tool results in this chat: if a command failed, was declined or timed out, say so plainly. Do not paste full file contents
 or long scripts into chat — write or edit them with tools and name the file paths in your summary.
 If you need a decision from the person, use ask_user.
@@ -2343,6 +2345,9 @@ class Agent:
                     entry["images"] = m["images"]
                 if m.get("reaction"):
                     entry["reaction"] = m["reaction"]
+                for k in ("re", "re_ask"):
+                    if m.get(k):
+                        entry[k] = m[k]
                 visible.append(entry)
         return visible
 
@@ -3849,8 +3854,15 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                         agent.save_session()  # the request survives a crash or window reload mid-task
                         agent.mark_inflight(req_text)
 
-                    def _on_worker_done(summary: str, was_cancelled: bool, worker_actions: list[dict]) -> None:
-                        agent.messages.append({"role": "assistant", "content": summary})
+                    def _on_worker_done(summary: str, was_cancelled: bool, worker_actions: list[dict],
+                                        ask: str = req_text) -> None:
+                        # re/re_ask: what this report answers, so a reload still shows its "replying to" header
+                        # when the person wrote again before it landed (panel.js addReHead).
+                        entry = {"role": "assistant", "content": summary, "re_ask": ask[:200]}
+                        title = getattr(orchestrator, "job_title", "")
+                        if isinstance(title, str) and title:
+                            entry["re"] = title
+                        agent.messages.append(entry)
                         agent.save_session()
                         agent.clear_inflight()
                         if was_cancelled:
