@@ -122,17 +122,21 @@
   .w-sigil-slot svg { width: 28px; height: 28px; opacity: 0.9; color: var(--m-spice); }
   .welcome.ghost .w-sigil-slot svg { color: var(--m-sand); }
   .welcome.ghost .recent { visibility: hidden; }
-  /* Shai-Hulud: the sigil and wordmark take the Fremen blue, like the composer. */
-  body.m-worm .w-sigil-slot svg { color: var(--m-ibad); }
-  body.m-worm .welcome-title {
-    color: var(--m-ibad);
-    background-image: linear-gradient(100deg, color-mix(in srgb, var(--m-ibad) 55%, white) 0%, var(--m-ibad) 55%,
-      color-mix(in srgb, var(--m-ibad) 70%, black) 100%);
+  /* The sigil and wordmark take the mode's accent, like the composer and the Settings tab: Ask bene, Edit oasis,
+     Shai-Hulud ibad. Auto keeps the spice-sand-ember gradient, which is its own colour. */
+  body.m-ask .w-sigil-slot svg, body.m-edit .w-sigil-slot svg, body.m-worm .w-sigil-slot svg { color: var(--mode-accent); }
+  body.m-ask .welcome-title, body.m-edit .welcome-title, body.m-worm .welcome-title {
+    color: var(--mode-accent);
+    background-image: linear-gradient(100deg, color-mix(in srgb, var(--mode-accent) 55%, white) 0%, var(--mode-accent) 55%,
+      color-mix(in srgb, var(--mode-accent) 70%, black) 100%);
   }
-  body.vscode-light.m-worm .welcome-title {
-    background-image: linear-gradient(100deg, color-mix(in srgb, var(--m-ibad) 75%, white) 0%, var(--m-ibad) 55%,
-      color-mix(in srgb, var(--m-ibad) 70%, black) 100%);
+  body.vscode-light.m-ask .welcome-title, body.vscode-light.m-edit .welcome-title, body.vscode-light.m-worm .welcome-title {
+    background-image: linear-gradient(100deg, color-mix(in srgb, var(--mode-accent) 75%, white) 0%, var(--mode-accent) 55%,
+      color-mix(in srgb, var(--mode-accent) 70%, black) 100%);
   }
+  body:not(.m-auto) .chip.starter:hover { border-color: color-mix(in srgb, var(--mode-accent) 60%, transparent); background: color-mix(in srgb, var(--mode-accent) 8%, var(--vscode-editor-background)); }
+  body:not(.m-auto) .chip.starter:hover svg { color: var(--mode-accent); }
+  body:not(.m-auto) .chip.starter:focus-visible { outline-color: var(--mode-accent); }
   /* A mode notice briefly in the tagline's place on the new chat screen. */
   .welcome-sub.note { display: inline-flex; align-items: center; justify-content: center; gap: 5px; max-width: 100%;
     opacity: 1; white-space: nowrap; color: var(--mode-accent); }
