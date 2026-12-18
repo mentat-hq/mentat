@@ -1,0 +1,429 @@
+#!/usr/bin/env python3
+"""Run the self-hosting bench on a rented Vast.ai GPU, and always destroy the machine afterwards.
+
+    python3 bench/remote/vast.py search --tier low                  # cheapest matching offers, rents nothing
+    python3 bench/remote/vast.py run --tier low --run tiny --only reviewer-desc --cap 0.5 --hours 1
+    python3 bench/remote/vast.py run --tier high --run idea1 --cap 4 --hours 9 -- --reviewer off --working-memory
+    python3 bench/remote/vast.py list                               # instances still on the account
+    python3 bench/remote/vast.py kill                               # destroy every mentat-bench instance (--all: every one)
+
+Needs `vastai set api-key` on this machine. The key never leaves it: the GPU box gets only the public mentat repo.
+Results land in ~/.cache/mentat-bench/results/<run>-vast-<tier> (synced every few minutes, so a lost box
+still leaves partial results). Remote GPUs need their own baseline: compare pass/fail with odin, not timings.
+
+Three things destroy the machine, whatever happens: a finally/signal handler in this process, a detached
+reaper process that outlives it (wall-clock deadline and dollar cap, checked through `vastai show instances`),
+and the same two checks in the main loop.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shlex
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+REPO_URL = "https://github.com/reshdesu/mentat.git"
+LABEL = "mentat-bench"
+IMAGE = "ubuntu:24.04"  # python 3.12, which mentat needs; Ollama brings its own CUDA runtime
+DISK_GB = 40
+DOWNLOAD_GB = 11  # gemma4:12b (8 GB) + packages, for the bandwidth part of the price
+KEY = Path.home() / ".ssh" / "vast_bench"
+RESULTS = Path.home() / ".cache" / "mentat-bench" / "results"
+LEDGER = Path.home() / ".cache" / "mentat-bench" / "vast-spend.jsonl"  # one line per run: what it cost
+RESERVE = 1.0  # dollars of credit no run may eat into (person's rule, Dec 18)
+COMMON = "num_gpus=1 reliability>0.99 disk_space>=40 inet_down>=200 rentable=true"
+TIERS = {  # gpu_ram is in GB; a 4090 reports 23.99, so 23.5 means "24 GB"
+    "high": "gpu_name=RTX_4090 gpu_ram>=23.5",
+    "low": "gpu_name=RTX_3060 gpu_ram>=7.5",  # the 8 GB and 12 GB 3060s; the cheapest wins
+}
+OLLAMA_ENV = "OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 OLLAMA_CONTEXT_LENGTH=32768 OLLAMA_KEEP_ALIVE=24h"
+SSH_OPTS = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
+            "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4", "-o", "BatchMode=yes"]
+
+
+def log(msg: str) -> None:
+    print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def vast(*args: str, check: bool = True) -> object:
+    r = subprocess.run(["vastai", *args, "--raw"], capture_output=True, text=True, timeout=120)
+    if r.returncode and check:
+        raise RuntimeError(f"vastai {' '.join(args[:2])} failed: {(r.stderr or r.stdout).strip()[-400:]}")
+    try:
+        return json.loads(r.stdout)
+    except json.JSONDecodeError:
+        return r.stdout
+
+
+def credit() -> float:
+    u = vast("show", "user")
+    return float(u.get("credit", 0))
+
+
+def instances(mine_only: bool = True) -> list[dict]:
+    got = vast("show", "instances")
+    got = got if isinstance(got, list) else []
+    return [i for i in got if not mine_only or str(i.get("label") or "").startswith(LABEL)]
+
+
+def instance(iid: int) -> dict | None:
+    for i in instances(mine_only=False):
+        if int(i["id"]) == iid:
+            return i
+    return None
+
+
+def destroy(iid: int) -> bool:
+    """Destroy and confirm it is gone; retried, because this is the step that must not fail."""
+    for attempt in range(6):
+        subprocess.run(["vastai", "destroy", "instance", str(iid), "-y"], capture_output=True, text=True, timeout=120)
+        time.sleep(5)
+        try:
+            if instance(iid) is None:
+                return True
+        except Exception:  # noqa: BLE001 - API hiccup: try again
+            pass
+        time.sleep(10 * (attempt + 1))
+    return False
+
+
+def spent(inst: dict | None, started: float, dph: float, credit0: float, dl_cost: float = 0.0) -> float:
+    """Dollars this run has cost: the larger of the hourly price times the time it has existed (plus the
+    bandwidth estimate) and the drop in account credit. Vast bills in arrears, so the estimate leads."""
+    if inst is not None:
+        dph = float(inst.get("dph_total") or dph)
+    est = dph * (time.time() - started) / 3600 + dl_cost
+    try:
+        drop = credit0 - credit()
+    except Exception:  # noqa: BLE001
+        drop = 0.0
+    return round(max(est, drop), 4)
+
+
+# ---------------------------------------------------------------- offers
+
+def offers(tier: str, interruptible: bool, hours: float, allow_cn: bool = False, limit: int = 8) -> list[dict]:
+    got = vast("search", "offers", f"{TIERS[tier]} {COMMON}", "-t", "bid" if interruptible else "on-demand",
+               "-o", "dph_total", "--limit", "40")
+    got = [o for o in (got if isinstance(got, list) else [])
+           if allow_cn or not str(o.get("geolocation") or "").endswith(", CN")]  # GitHub/ollama.com pulls crawl there
+    for o in got:
+        o["_price"] = (o["min_bid"] * 1.2 + o.get("storage_cost", 0) * DISK_GB / 730) if interruptible else o["dph_total"]
+        o["_est"] = round(o["_price"] * hours + float(o.get("inet_down_cost") or 0) * DOWNLOAD_GB, 3)
+    return sorted(got, key=lambda o: o["_est"])[:limit]
+
+
+def show_offers(rows: list[dict], hours: float) -> None:
+    print(f"{'id':>9}  {'gpu':<9} {'GB':>3} {'$/h':>6} {'$/GB dl':>7} {'est ' + str(hours) + 'h':>8}  {'rel':>6}  where")
+    for o in rows:
+        print(f"{o['id']:>9}  {o['gpu_name']:<9} {round(o['gpu_ram'] / 1024):>3} {o['_price']:>6.3f} "
+              f"{float(o.get('inet_down_cost') or 0):>7.4f} {o['_est']:>8.3f}  {o.get('reliability2', o.get('reliability', 0)):>6.4f}"
+              f"  {o.get('geolocation')}")
+
+
+# ---------------------------------------------------------------- ssh
+
+def ensure_key() -> None:
+    if not KEY.exists():
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "mentat-bench", "-f", str(KEY)], check=True)
+    pub = KEY.with_suffix(".pub").read_text().strip()
+    have = vast("show", "ssh-keys")
+    if not any(pub.split()[1] in str(k.get("public_key", k)) for k in (have if isinstance(have, list) else [])):
+        vast("create", "ssh-key", pub, "-y")
+        log("added ~/.ssh/vast_bench.pub to the Vast account (new instances get it)")
+
+
+def ssh_target(iid: int) -> tuple[str, int]:
+    url = str(vast("ssh-url", str(iid), check=False)).strip().strip('"')  # ssh://root@host:port
+    host, port = url.removeprefix("ssh://").rsplit(":", 1)
+    return host, int(port)
+
+
+def ssh(target: tuple[str, int], cmd: str, timeout: int = 600, quiet: bool = False) -> tuple[int, str]:
+    host, port = target
+    try:
+        r = subprocess.run(["ssh", "-i", str(KEY), "-p", str(port), *SSH_OPTS, host, cmd],
+                           capture_output=True, text=True, timeout=timeout)
+        out = r.stdout + r.stderr
+        code = r.returncode
+    except subprocess.TimeoutExpired:
+        code, out = 124, f"ssh timeout after {timeout}s"
+    if not quiet and code:
+        log(f"ssh exit {code}: {out.strip()[-600:]}")
+    return code, out
+
+
+def pull(target: tuple[str, int], remote: str, dest: Path) -> None:
+    host, port = target
+    dest.mkdir(parents=True, exist_ok=True)
+    e = " ".join(["ssh", "-i", shlex.quote(str(KEY)), "-p", str(port), *SSH_OPTS])
+    subprocess.run(["rsync", "-az", "--timeout=120", "-e", e, f"{host}:{remote}", str(dest) + "/"],
+                   capture_output=True, text=True, timeout=600)
+
+
+SETUP = r"""
+PS4='+ $(date +%T) '
+set -eux
+touch ~/.no_auto_tmux
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq && apt-get install -y -qq git python3 nodejs rsync curl zstd ca-certificates procps >/dev/null
+command -v uv >/dev/null || (curl -LsSf https://astral.sh/uv/install.sh | sh)
+command -v ollama >/dev/null || (curl -fsSL https://ollama.com/install.sh | sh 2>&1 | grep -v '^#' | tail -20)
+pgrep -x ollama >/dev/null || (env {ollama_env} nohup ollama serve >/root/ollama.log 2>&1 &)
+for i in $(seq 60); do curl -s 127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done
+ollama pull {model} >/root/pull.log 2>&1
+[ -d /root/mentat ] || git clone -q {repo} /root/mentat
+cd /root/mentat && git fetch -q origin && git checkout -q {commit}
+export PATH=$HOME/.local/bin:$PATH
+uv sync -q --group dev
+echo "ready: $(git rev-parse --short HEAD), python $(python3 -V | cut -d' ' -f2), node $(node -v), $(ollama -v | tail -1)"
+ollama run {model} "Say ok." >/dev/null 2>&1 && ollama ps | tail -n +2  # loads it; shows GPU vs CPU split
+nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
+"""
+
+
+# ---------------------------------------------------------------- run
+
+class Stop(Exception):
+    pass
+
+
+def run(a: argparse.Namespace) -> int:
+    left = credit()
+    if left - a.cap < RESERVE:
+        log(f"cap ${a.cap} would leave less than the ${RESERVE} reserve of the ${left:.2f} credit; refusing")
+        return 2
+    commit = a.commit or subprocess.run(["git", "rev-parse", "origin/main"], capture_output=True, text=True,
+                                        check=True).stdout.strip()
+    dest = RESULTS / f"{a.run}-vast-{a.tier}"
+    dest.mkdir(parents=True, exist_ok=True)
+    ensure_key()
+    credit0 = credit()
+    deadline = time.time() + a.hours * 3600
+    rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn)
+    if not rows:
+        log("no matching offer right now")
+        return 3
+    show_offers(rows[:5], a.hours)
+    iid = None
+    meta: dict = {"run": a.run, "tier": a.tier, "commit": commit, "cap": a.cap, "hours": a.hours,
+                  "interruptible": a.interruptible, "credit_before": credit0, "bench_args": a.bench}
+    reaper = None
+
+    def on_signal(sig, _frame):
+        raise Stop(f"signal {sig}")
+
+    for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(s, on_signal)
+    started = time.time()
+    try:
+        for o in rows[:3]:  # an offer can vanish between search and rent
+            if o["_price"] * a.hours > a.cap:
+                log(f"offer {o['id']} at ${o['_price']:.3f}/h could exceed the ${a.cap} cap in {a.hours} h; skipped")
+                continue
+            args = ["create", "instance", str(o["id"]), "--image", IMAGE, "--disk", str(DISK_GB), "--ssh", "--direct",
+                    "--label", f"{LABEL}-{a.run}", "--cancel-unavail"]
+            if a.interruptible:
+                args += ["--bid_price", f"{o['min_bid'] * 1.2:.4f}"]
+            r = vast(*args, check=False)
+            if isinstance(r, dict) and r.get("new_contract"):
+                iid, started = int(r["new_contract"]), time.time()
+                meta["offer"] = {k: o.get(k) for k in ("id", "gpu_name", "gpu_ram", "_price", "inet_down_cost", "geolocation",
+                                                       "reliability2", "cpu_name", "cuda_max_good")}
+                break
+            log(f"offer {o['id']} not rented: {str(r)[:200]}")
+        if iid is None:
+            log("could not rent any offer")
+            return 3
+        meta["instance"] = iid
+        meta["dl_cost"] = round(float(meta["offer"]["inet_down_cost"] or 0) * DOWNLOAD_GB, 4)
+        log(f"rented instance {iid} ({meta['offer']['gpu_name']}, {meta['offer']['geolocation']}, "
+            f"${meta['offer']['_price']:.3f}/h); cap ${a.cap}, deadline in {a.hours} h")
+        reaper = subprocess.Popen([sys.executable, __file__, "reap", str(iid), str(deadline), str(a.cap), str(credit0),
+                                   str(started), str(meta["offer"]["_price"]), str(meta["dl_cost"])],
+                                  start_new_session=True, stdout=(dest / "reaper.log").open("a"), stderr=subprocess.STDOUT)
+
+        def guard(where: str) -> dict | None:
+            inst = instance(iid)
+            cost = spent(inst, started, meta["offer"]["_price"], credit0, meta["dl_cost"])
+            meta["cost_so_far"] = cost
+            if cost >= a.cap:
+                raise Stop(f"dollar cap: ${cost:.3f} >= ${a.cap} ({where})")
+            if time.time() > deadline:
+                raise Stop(f"wall-clock limit of {a.hours} h ({where})")
+            return inst
+
+        while True:  # boot
+            inst = guard("boot")
+            status = (inst or {}).get("actual_status")
+            if inst is None:
+                raise Stop("instance disappeared while booting")
+            if status == "running":
+                break
+            if time.time() - started > a.boot_timeout:
+                raise Stop(f"not running after {a.boot_timeout}s (status {status}, {inst.get('status_msg')})")
+            time.sleep(15)
+        target = ssh_target(iid)
+        for _ in range(40):
+            if ssh(target, "true", timeout=40, quiet=True)[0] == 0:
+                break
+            guard("ssh")
+            time.sleep(10)
+        log(f"ssh up after {time.time() - started:.0f}s; setting up (Ollama, {a.model}, mentat {commit[:7]})")
+        code, out = ssh(target, SETUP.format(ollama_env=OLLAMA_ENV, model=shlex.quote(a.model), repo=REPO_URL,
+                                             commit=commit), timeout=int(min(3600, deadline - time.time())))
+        (dest / "setup.log").write_text(out)
+        if code:
+            raise Stop("setup failed; see setup.log")
+        meta["setup_s"] = round(time.time() - started)
+        log(f"setup done after {meta['setup_s']}s: " + " | ".join(out.strip().splitlines()[-3:]))
+        guard("setup")
+        bench = ["python3", "bench/selfhost/run.py", "--model", a.model, "--out", f"/root/results/{a.run}", *a.bench]
+        if a.only:
+            bench += ["--only", a.only]
+        cmd = (f"cd /root/mentat && export PATH=$HOME/.local/bin:$PATH && "
+               f"setsid nohup {' '.join(map(shlex.quote, bench))} >/root/results-{a.run}.log 2>&1 </dev/null & echo $!")
+        code, out = ssh(target, f"mkdir -p /root/results && {cmd}")
+        pid = out.strip().splitlines()[-1] if code == 0 else ""
+        if not pid.isdigit():
+            raise Stop(f"bench did not start: {out[-300:]}")
+        log(f"bench running (pid {pid}): {' '.join(bench[2:])}")
+        last_sync = time.time()
+        while True:
+            time.sleep(30)
+            inst = guard("bench")
+            if inst is None or inst.get("actual_status") not in ("running", None):
+                raise Stop(f"instance is {(inst or {}).get('actual_status', 'gone')} (interrupted?)")
+            code, _ = ssh(target, f"kill -0 {pid}", timeout=60, quiet=True)
+            if code == 255:
+                continue  # ssh hiccup; the guard above still bounds time and money
+            if time.time() - last_sync > a.sync_every or code:
+                pull(target, f"/root/results/{a.run}/", dest)
+                pull(target, f"/root/results-{a.run}.log", dest)
+                last_sync = time.time()
+            if code:
+                break
+        meta["end"] = "done"
+        log("bench finished; results synced")
+        return 0
+    except Stop as e:
+        meta["end"] = f"stopped: {e}"
+        log(f"stopping: {e}")
+        if iid is not None and "target" in locals():
+            try:
+                pull(target, f"/root/results/{a.run}/", dest)
+                pull(target, f"/root/results-{a.run}.log", dest)
+            except Exception:  # noqa: BLE001
+                pass
+        return 1
+    finally:
+        for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(s, signal.SIG_IGN)  # nothing interrupts the destroy
+        if iid is not None:
+            gone = destroy(iid)
+            meta["destroyed"] = gone
+            meta["rented_s"] = round(time.time() - started)
+            log(f"instance {iid} {'destroyed' if gone else 'NOT confirmed destroyed: run `vast.py kill`'} "
+                f"after {meta['rented_s']}s")
+            if reaper and gone:
+                reaper.terminate()
+            time.sleep(20)  # let billing catch up before reading the credit
+            try:
+                meta["credit_after"] = credit()
+                meta["cost_credit_drop"] = round(credit0 - meta["credit_after"], 4)
+            except Exception:  # noqa: BLE001
+                pass
+            meta["cost_estimate"] = round(meta["offer"]["_price"] * meta["rented_s"] / 3600 + meta["dl_cost"], 4)
+            log(f"cost: ~${meta['cost_estimate']:.3f} by price x time + download; credit ${credit0:.3f} -> "
+                f"${meta.get('credit_after', float('nan')):.3f} so far (Vast may bill the last minutes later)")
+        (dest / "vast.json").write_text(json.dumps(meta, indent=1))
+        if iid is not None:
+            with LEDGER.open("a") as f:
+                f.write(json.dumps({"when": time.strftime("%Y-%m-%d %H:%M"), "run": a.run, "tier": a.tier,
+                                    "gpu": meta["offer"]["gpu_name"], "end": meta.get("end"),
+                                    "rented_s": meta.get("rented_s"), "cost": meta.get("cost_credit_drop"),
+                                    "estimate": meta.get("cost_estimate"), "credit_after": meta.get("credit_after")}) + "\n")
+        if (dest / "summary.md").exists():
+            print((dest / "summary.md").read_text())
+        log(f"results: {dest}")
+
+
+def reap(iid: int, deadline: float, cap: float, credit0: float, started: float, dph: float, dl: float) -> int:
+    """Detached watchdog: outlives the main process (even a kill -9) and destroys at the deadline or cap."""
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    log(f"reaper for {iid}: deadline {time.strftime('%H:%M', time.localtime(deadline))}, cap ${cap}")
+    while True:
+        try:
+            inst = instance(iid)
+            if inst is None:
+                log("instance gone; reaper done")
+                return 0
+            cost = spent(inst, started, dph, credit0, dl)
+            if time.time() > deadline or cost >= cap:
+                log(f"reaper destroying {iid}: cost ${cost:.3f}, {'past deadline' if time.time() > deadline else 'cap'}")
+                destroy(iid)
+        except Exception as e:  # noqa: BLE001 - keep watching
+            log(f"reaper check failed: {e}")
+            if time.time() > deadline + 600:
+                destroy(iid)
+        time.sleep(60)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("search")
+    s.add_argument("--tier", choices=TIERS, default="low")
+    s.add_argument("--interruptible", action="store_true")
+    s.add_argument("--hours", type=float, default=1)
+    s.add_argument("--allow-cn", action="store_true", help="include hosts in China (downloads are often slow)")
+    r = sub.add_parser("run")
+    r.add_argument("--tier", choices=TIERS, required=True)
+    r.add_argument("--run", required=True, help="run name; results go to ~/.cache/mentat-bench/results/<run>-vast-<tier>")
+    r.add_argument("--only", help="comma-separated task ids (default: run.py's full set)")
+    r.add_argument("--cap", type=float, required=True, help="dollar cap for this run; the box is destroyed at it")
+    r.add_argument("--hours", type=float, required=True, help="hard wall-clock limit, boot to destroy")
+    r.add_argument("--commit", help="mentat commit to bench (default: origin/main)")
+    r.add_argument("--model", default="gemma4:12b")
+    r.add_argument("--interruptible", action="store_true", help="bid pricing: cheaper, can be stopped by the host")
+    r.add_argument("--allow-cn", action="store_true", help="include hosts in China (downloads are often slow)")
+    r.add_argument("--boot-timeout", type=int, default=900)
+    r.add_argument("--sync-every", type=int, default=300, help="seconds between partial result syncs")
+    r.add_argument("bench", nargs="*", help="after --: extra run.py arguments")
+    sub.add_parser("list")
+    k = sub.add_parser("kill")
+    k.add_argument("--all", action="store_true", help="every instance on the account, not only mentat-bench ones")
+    p = sub.add_parser("reap")
+    for n in ("iid", "deadline", "cap", "credit0", "started", "dph", "dl"):
+        p.add_argument(n, type=float)
+    a = ap.parse_args()
+    if a.cmd == "search":
+        show_offers(offers(a.tier, a.interruptible, a.hours, a.allow_cn), a.hours)
+        return 0
+    if a.cmd == "run":
+        return run(a)
+    if a.cmd == "reap":
+        return reap(int(a.iid), a.deadline, a.cap, a.credit0, a.started, a.dph, a.dl)
+    rows = instances(mine_only=a.cmd == "kill" and not a.all)
+    for i in rows:
+        print(i["id"], i.get("label"), i.get("actual_status"), i.get("gpu_name"), f"${i.get('dph_total', 0):.3f}/h")
+    if a.cmd == "kill":
+        for i in rows:
+            print(i["id"], "destroyed" if destroy(int(i["id"])) else "NOT destroyed")
+    print(f"{len(rows)} instance(s); credit ${credit():.2f}")
+    if a.cmd == "list" and LEDGER.exists():
+        runs = [json.loads(x) for x in LEDGER.read_text().splitlines() if x.strip()]
+        for x in runs:
+            print(f"  {x['when']}  {x['run']:<24} {x['gpu']:<9} {x['end'] or '':<12.12} ${x['cost'] or 0:.3f}")
+        print(f"spent on {len(runs)} run(s): ${sum(x['cost'] or 0 for x in runs):.3f}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
