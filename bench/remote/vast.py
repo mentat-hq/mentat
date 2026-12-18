@@ -14,7 +14,7 @@ Nothing rents without a plan the person approved (their rule, Dec 18): post the 
 their yes, then pass its id to every `run` under it (or export MENTAT_VAST_PLAN=<id>). See bench/remote/plan.py.
 
 Needs `vastai set api-key` on this machine. The key never leaves it: the GPU box gets only the public mentat repo.
-Results land in ~/.cache/mentat-bench/results/<run>-vast-<tier> (synced every few minutes, so a lost box
+Results land in ~/.cache/mentat-bench/results/<run>-vast-<tier> (synced after every task and every few minutes, so a lost box
 still leaves partial results). Remote GPUs need their own baseline: compare pass/fail with odin, not timings.
 
 Three things destroy the machine, whatever happens: a finally/signal handler in this process, a detached
@@ -46,6 +46,19 @@ KEY = Path.home() / ".ssh" / "vast_bench"
 RESULTS = Path.home() / ".cache" / "mentat-bench" / "results"
 LEDGER = Path.home() / ".cache" / "mentat-bench" / "vast-spend.jsonl"  # one line per run: what it cost
 RESERVE = 1.0  # dollars of credit no run may eat into (person's rule, Dec 18)
+# Limits, so a cap never loses finished work: at WIND_DOWN of the cap (or of the hours) no new task starts and the
+# one running may finish; at HARD this process pulls the results and destroys the box; the detached reaper only
+# acts at the full cap or deadline, so it is a backstop that never races the final pull.
+WIND_DOWN = 0.90
+HARD = 0.97
+HARD_SECS = 180  # this process stops this long before the deadline the reaper enforces
+
+
+def limits(cap: float, started: float, deadline: float) -> dict:
+    """Dollar and clock points for winding down and for the final pull, all inside the reaper's cap and deadline."""
+    span = deadline - started
+    return {"soft_cost": cap * WIND_DOWN, "hard_cost": cap * HARD,
+            "soft_time": started + span * WIND_DOWN, "hard_time": deadline - min(HARD_SECS, span * (1 - HARD))}
 COMMON = "num_gpus=1 reliability>0.99 disk_space>=40 inet_down>=200 rentable=true"
 TIERS = {  # gpu_ram is in GB; a 4090 reports 23.99, so 23.5 means "24 GB"
     "high": "gpu_name in [RTX_4090,RTX_5090] gpu_ram>=23.5",  # a 5090 wins when its cost per run is lower
@@ -297,6 +310,7 @@ def run(a: argparse.Namespace) -> int:
                                   start_new_session=True, stdout=(dest / "reaper.log").open("a"), stderr=subprocess.STDOUT)
 
         seen: dict = {}
+        lim = limits(a.cap, started, deadline)
 
         def guard(where: str) -> dict | None:
             try:
@@ -310,10 +324,11 @@ def run(a: argparse.Namespace) -> int:
                 inst = seen.get("inst", {})
             cost = spent(inst, started, meta["offer"]["_price"], credit0, meta["dl_cost"])
             meta["cost_so_far"] = cost
-            if cost >= a.cap:
-                raise Stop(f"dollar cap: ${cost:.3f} >= ${a.cap} ({where})")
-            if time.time() > deadline:
+            if cost >= lim["hard_cost"]:
+                raise Stop(f"dollar cap: ${cost:.3f} >= {HARD:.0%} of ${a.cap} ({where})")
+            if time.time() > lim["hard_time"]:
                 raise Stop(f"wall-clock limit of {a.hours} h ({where})")
+            seen["soft"] = cost >= lim["soft_cost"] or time.time() > lim["soft_time"]
             return inst
 
         while True:  # boot
@@ -357,24 +372,40 @@ def run(a: argparse.Namespace) -> int:
         if not pid.isdigit():
             raise Stop(f"bench did not start: {out[-300:]}")
         log(f"bench running (pid {pid}): {' '.join(bench[2:])}")
-        last_sync = time.time()
+        last_sync, last_mark, winding = time.time(), "", False
+        summary = f"/root/results/{a.run}/summary.json"
         while True:
             time.sleep(30)
             inst = guard("bench")
             if inst is None or inst.get("actual_status") not in ("running", None):
                 raise Stop(f"instance is {(inst or {}).get('actual_status', 'gone')} (interrupted?)")
-            # 0 = still running, 1 = finished (gone or a zombie nobody reaped: PID 1 in a container may not
-            # reap); anything else (255 ssh error, 124 timeout) is a hiccup, never "finished"
-            code, _ = ssh(target, f's=$(ps -o stat= -p {pid}); [ -n "$s" ] && [ "${{s#Z}}" = "$s" ] || exit 1',
-                          timeout=60, quiet=True)
+            # run.py rewrites summary.json after every task, so its mtime marks "a task finished". Exit 0 = still
+            # running, 1 = finished (gone or a zombie nobody reaped: PID 1 in a container may not reap); anything
+            # else (255 ssh error, 124 timeout) is a hiccup, never "finished"
+            code, out = ssh(target, f'stat -c %Y {summary} 2>/dev/null || echo 0; '
+                                    f's=$(ps -o stat= -p {pid}); [ -n "$s" ] && [ "${{s#Z}}" = "$s" ] || exit 1',
+                            timeout=60, quiet=True)
             if code not in (0, 1):
                 continue  # the guard above still bounds time and money
-            if time.time() - last_sync > a.sync_every or code:
+            mark = (out.strip().splitlines() or [""])[0]
+            task_done = mark != last_mark and mark != "0"
+            if task_done or time.time() - last_sync > a.sync_every or code:
                 pull(target, f"/root/results/{a.run}/", dest)
                 pull(target, f"/root/results-{a.run}.log", dest)
-                last_sync = time.time()
+                last_sync, last_mark = time.time(), mark
             if code:
                 break
+            if seen.get("soft") and not winding:
+                winding = True
+                log(f"near the cap or time limit (${meta['cost_so_far']:.3f} of ${a.cap}): no new task; "
+                    "the one running may finish")
+            elif winding and task_done:
+                ssh(target, f"kill {pid}; sleep 2; pkill -f bench/selfhost/run.py; true", timeout=60, quiet=True)
+                pull(target, f"/root/results/{a.run}/", dest)
+                pull(target, f"/root/results-{a.run}.log", dest)
+                meta["end"] = "wound down near the cap; finished tasks synced"
+                log(meta["end"])
+                return 0
         meta["end"] = "done"
         log("bench finished; results synced")
         return 0
