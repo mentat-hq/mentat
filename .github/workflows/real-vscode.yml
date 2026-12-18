@@ -3,6 +3,10 @@ name: real-vscode
 # The real VS Code check (scripts/vscode-real-check.mjs, docs/real-vscode-testing.md) on a GitHub runner:
 # real VS Code, headless, with the fake model (scripts/uicheck/fake_ollama.py). Required on main.
 # A PR that changes no UI file passes in a few seconds, so only UI PRs wait for it.
+# A UI run draws ALL recipes and scores ALL states, split across 6 parallel "draw i/6" jobs (each runs every
+# 6th recipe in real VS Code, then draws those states' approved mockups). The job named "real-vscode" (the
+# required check) merges their folders, scores every state against its mockup (gate 90) and checks coverage,
+# exactly as one job would, and fails if any shard failed or did not finish.
 
 on:
   pull_request:
@@ -19,9 +23,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  real-vscode:
+  changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    outputs:
+      ui: ${{ steps.ui.outputs.ui }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -34,12 +39,25 @@ jobs:
           changed=$(git diff --name-only HEAD^1 HEAD | grep -E '^(vscode-extension/|src/mentat/ext/|scripts/uicheck/|scripts/mockups/|scripts/vscode-real-check\.mjs|scripts/real-vscode-ci\.sh|\.github/workflows/real-vscode\.yml)' || true)
           if [ -z "$changed" ]; then echo "No UI files changed: nothing to check."; echo "ui=false" >> "$GITHUB_OUTPUT"
           else echo "UI files changed:"; echo "$changed"; echo "ui=true" >> "$GITHUB_OUTPUT"; fi
+
+  draw:
+    name: draw ${{ matrix.shard }}/6
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v6
-        if: steps.ui.outputs.ui == 'true'
         with:
           node-version: "22"
       - name: Latest VS Code version
-        if: steps.ui.outputs.ui == 'true'
         id: vsc
         run: |
           v=$(curl -fsSL --retry 5 --retry-all-errors --max-time 30 https://update.code.visualstudio.com/api/releases/stable | python3 -c 'import json,sys; print(json.load(sys.stdin)[0])' || true)
@@ -47,13 +65,11 @@ jobs:
       # The .deb is ~110 MB from Microsoft's CDN, and a cut-off download must not fail a required check:
       # cache it per version, and fall back to the last cached one if the download keeps failing.
       - uses: actions/cache@v4
-        if: steps.ui.outputs.ui == 'true'
         with:
           path: ~/vscode-deb
           key: vscode-deb-${{ steps.vsc.outputs.version }}
           restore-keys: vscode-deb-
       - name: Install VS Code and Pillow
-        if: steps.ui.outputs.ui == 'true'
         run: |
           mkdir -p ~/vscode-deb; deb=~/vscode-deb/code.deb; v="${{ steps.vsc.outputs.version }}"
           if [ "$v" != unknown ] && [ "$(cat ~/vscode-deb/version 2>/dev/null)" != "$v" ]; then
@@ -68,25 +84,75 @@ jobs:
           sudo apt-get update -q || true
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$deb" python3-pil  # Pillow: the -x8.png zoom copies
           /usr/share/code/code --version || true
-      - name: Real VS Code check (dark and light)
-        if: steps.ui.outputs.ui == 'true'
+      - name: Real VS Code check (dark and light), this shard's recipes
+        id: real
+        continue-on-error: true
         env:
           MENTAT_VSCODE: /usr/share/code/code
           MENTAT_REAL_NO_GUARD: "1"
-        run: scripts/real-vscode-ci.sh --regions --out "$RUNNER_TEMP/real-vscode"
+        run: scripts/real-vscode-ci.sh --shard ${{ matrix.shard }}/6 --regions --out "$RUNNER_TEMP/real-vscode"
+      # The approved mockup of every state this shard drew (docs/mockups.md); real-vscode scores them all.
+      - name: Draw this shard's approved mockups
+        id: mock
+        continue-on-error: true
+        env:
+          MENTAT_VSCODE: /usr/share/code/code
+          MENTAT_REAL_NO_GUARD: "1"
+        run: |
+          [ -f "$RUNNER_TEMP/real-vscode/report.json" ] || { echo "no recipes in this shard"; exit 0; }
+          node scripts/mockups/fidelity.mjs --real "$RUNNER_TEMP/real-vscode" --out "$RUNNER_TEMP/fid" --draw-only
+          mv "$RUNNER_TEMP/fid/mockups" "$RUNNER_TEMP/real-vscode/mockups-drawn"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/real-vscode
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Shard result
+        run: |
+          echo "real check: ${{ steps.real.outcome }}, mockups: ${{ steps.mock.outcome }}"
+          [ "${{ steps.real.outcome }}" = success ] && [ "${{ steps.mock.outcome }}" = success ]
+
+  real-vscode:
+    needs: [changes, draw]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: UI files changed?
+        run: |
+          [ "${{ needs.changes.result }}" = success ] || { echo "UI file check: ${{ needs.changes.result }}"; exit 1; }
+          echo "UI files changed: ${{ needs.changes.outputs.ui }}"
+      - uses: actions/checkout@v6
+        if: needs.changes.outputs.ui == 'true'
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v6
+        if: needs.changes.outputs.ui == 'true'
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        if: needs.changes.outputs.ui == 'true'
+        with:
+          pattern: shard-*
+          path: ${{ runner.temp }}/shards
+      - name: Merge the shards
+        if: needs.changes.outputs.ui == 'true'
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-pil > /dev/null  # Pillow: side-by-side pictures
+          node scripts/mockups/merge-shards.mjs "$RUNNER_TEMP/real-vscode" "$RUNNER_TEMP"/shards/shard-*
       # Every state the real check drew is scored 0-100 against its approved mockup (docs/mockups.md); under 90
       # fails. The per-state table goes to the job summary on the PR.
       - name: UI fidelity vs approved mockups (gate 90)
         id: fidelity
-        if: always() && steps.ui.outputs.ui == 'true'
-        env:
-          MENTAT_VSCODE: /usr/share/code/code
-          MENTAT_REAL_NO_GUARD: "1"
-        run: node scripts/mockups/fidelity.mjs --real "$RUNNER_TEMP/real-vscode" --out "$RUNNER_TEMP/real-vscode/fidelity" --gate 90
+        if: always() && needs.changes.outputs.ui == 'true'
+        run: >-
+          node scripts/mockups/fidelity.mjs --real "$RUNNER_TEMP/real-vscode"
+          --mockups "$RUNNER_TEMP/real-vscode/mockups-drawn" --out "$RUNNER_TEMP/real-vscode/fidelity" --gate 90
       # One comment per PR, edited in place on every run: pass/fail, the states under the gate (or the lowest),
       # each one's worst region, and coverage. Fork PRs get a read-only token, so this may be skipped there.
       - name: Sticky UI fidelity comment
-        if: always() && github.event_name == 'pull_request' && steps.ui.outputs.ui == 'true'
+        if: always() && github.event_name == 'pull_request' && needs.changes.outputs.ui == 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -100,7 +166,7 @@ jobs:
       # Score history: one JSON line per UI merge to main, on the unprotected fidelity-history branch
       # (main is PR-only). Read it with: git show origin/fidelity-history:scores.jsonl
       - name: Add scores to fidelity-history
-        if: always() && github.event_name == 'push' && steps.ui.outputs.ui == 'true'
+        if: always() && github.event_name == 'push' && needs.changes.outputs.ui == 'true'
         run: |
           f="$RUNNER_TEMP/real-vscode/fidelity/history.json"
           [ -f "$f" ] || { echo "no history.json (fidelity did not run)"; exit 0; }
@@ -118,10 +184,15 @@ jobs:
           done
           exit 1
       - name: Upload screenshots and report
-        if: always() && steps.ui.outputs.ui == 'true'
+        if: always() && needs.changes.outputs.ui == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: real-vscode-screenshots
           path: ${{ runner.temp }}/real-vscode
           if-no-files-found: ignore
           retention-days: 14
+      - name: Every shard passed
+        if: always() && needs.changes.outputs.ui == 'true'
+        run: |
+          echo "draw jobs: ${{ needs.draw.result }}"
+          [ "${{ needs.draw.result }}" = success ]
