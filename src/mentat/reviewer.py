@@ -202,5 +202,7 @@ def note(model: str, problems: list[str]) -> str:
     lines = "\n".join(f"- {p}" for p in problems)
     return ("(Automatic note from mentat, not the person.) A reviewer model from another family "
             f"({model}) read your diff and raised these points:\n{lines}\n"
-            "Fix the ones that are real problems. If a point is wrong, say why in one line. Then reply with "
-            "your summary. There is no second review.")
+            "The reviewer is a small model and is often wrong, so these are leads, not orders. Check each point "
+            "against the code or the tests before you touch anything: read the lines it names, or run the test. "
+            "Fix only what you confirmed. If a point is wrong, change nothing for it and say why in one line. "
+            "Then reply with your summary. There is no second review.")

@@ -3,6 +3,7 @@
     python3 bench/selfhost/review_eval.py --build DIR             # make the cases (no model needed)
     python3 bench/selfhost/review_eval.py --run DIR qwen3:4b ...  # review every case with each model
     python3 bench/selfhost/review_eval.py --run DIR --repeat 3 qwen3:4b ...  # ... three times each
+    python3 bench/selfhost/review_eval.py --fixup DIR qwen3:4b ...  # stage two: the worker acts on the notes
 On a rented box (odin's GPU stays free): bench/remote/vast.py run ... --review-eval qwen3:4b,qwen3:1.7b
 
 Cases come from the benchmark tasks: the reference fix is a good diff; mutations of it (two characters swapped,
@@ -27,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / "src"))
-from run import check, prepare, replace  # noqa: E402
+from run import check, prepare, replace, run_mentat  # noqa: E402
 from tasks import TASKS  # noqa: E402
 
 from mentat import reviewer  # noqa: E402
@@ -73,6 +74,7 @@ def _case(task: dict, clone: Path, rev: str, edits, label: str, kind: str) -> di
         return None
     undo = [(clone / p, t) for p, t in before.items()]
     return {"id": f"{task['id']}:{kind}", "task": task["id"], "label": label, "request": task["prompt"],
+            "edits": [list(e) for e in edits],
             "diff": reviewer.diff_from_undo(clone, undo), "code": reviewer.touched_code(clone, undo)}
 
 
@@ -154,15 +156,62 @@ def run(out: Path, models: list[str], repeat: int = 1) -> int:
     return 0
 
 
+def fixup(out: Path, models: list[str], limit: int = 600) -> int:
+    """Stage two: what the worker does with each reviewer's notes. The reviewer only advises: mentat hands its
+    points to the worker (reviewer.note) for one fix-up run. So for every case a reviewer flagged in --run, apply
+    that diff, give the worker the real note, then run the task's own check. A false alarm on a good diff is
+    harmless if the check still passes; a caught bad diff only counts if the worker repairs it."""
+    by_id = {c["id"]: c for c in json.loads((out / "cases.json").read_text())}
+    tasks = {t["id"]: t for t in TASKS}
+    rows = []
+    for m in models:
+        stem = m.replace(":", "_").replace("/", "_")
+        src = next((f for f in (out / f"{stem}.json", out / f"{stem}.r1.json") if f.exists()), None)
+        if src is None:
+            print(f"{m}: no --run results in {out}", flush=True)
+            continue
+        flagged = [r for r in json.loads(src.read_text()) if not r["passed"] and r["problems"] and "edits" in by_id[r["id"]]]
+        res = []
+        for r in flagged:
+            c, t = by_id[r["id"]], tasks[by_id[r["id"]]["task"]]
+            with tempfile.TemporaryDirectory(prefix="mentat-revfix-") as tmp:
+                clone, rev = prepare(t, REPO, Path(tmp))
+                replace(clone, [tuple(e) for e in c["edits"]])
+                brief = f"Original request:\n{c['request']}\n\n{reviewer.note(m, r['problems'])}"
+                run_m = run_mentat({**t, "prompt": brief}, clone, WORKER, limit, Path(tmp) / "events.jsonl",
+                                   orchestrator=False, steer=False, reviewer="off")
+                ok, _reg, _ = check(t, clone, rev)
+            res.append({"id": r["id"], "label": c["label"], "problems": r["problems"], "ok_after": ok,
+                        "s": run_m["wall_s"], "end": run_m["end"], "tools": run_m["tool_calls"],
+                        "final": run_m["final"][:600]})
+            print(f"{m} {r['id']} ({c['label']}): check {'passes' if ok else 'FAILS'} after the fix-up, "
+                  f"{run_m['wall_s']} s", flush=True)
+            (out / f"{stem}.fixup.json").write_text(json.dumps(res, indent=1))
+        good = [x for x in res if x["label"] == "good"]
+        bad = [x for x in res if x["label"] == "bad"]
+        rows.append((m, sum(not x["ok_after"] for x in good), len(good), sum(x["ok_after"] for x in bad), len(bad),
+                     round(sum(x["s"] for x in res) / 60, 1)))
+    lines = ["| reviewer | good diffs broken by the fix-up | bad diffs repaired | net tasks | minutes added |",
+             "| --- | --- | --- | --- | --- |"]
+    lines += [f"| {m} | {hb}/{ng} flagged | {rp}/{nb} caught | {rp - hb:+d} | {mins} |" for m, hb, ng, rp, nb, mins in rows]
+    (out / "fixup.md").write_text("\n".join(lines) + "\n")
+    print("\n" + "\n".join(lines))
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--build", metavar="DIR")
     ap.add_argument("--run", metavar="DIR")
+    ap.add_argument("--fixup", metavar="DIR", help="stage two, after --run: the worker's fix-up run on each "
+                    "reviewer's notes, then the task's check")
     ap.add_argument("--repeat", type=int, default=1, help="review every case this many times per model")
     ap.add_argument("models", nargs="*")
     a = ap.parse_args()
     if a.build:
         return build(Path(a.build))
+    if a.fixup:
+        return fixup(Path(a.fixup), a.models)
     if a.run:
         return run(Path(a.run), a.models, a.repeat)
     ap.print_help()

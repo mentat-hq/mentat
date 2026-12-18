@@ -437,7 +437,9 @@ def run(a: argparse.Namespace) -> int:
             ev, d = "uv run python bench/selfhost/review_eval.py", shlex.quote(f"/root/results/{a.run}")
             bench = ["sh", "-c", " && ".join([f"ollama pull {shlex.quote(m)} >/dev/null 2>&1" for m in models]
                                              + [f"{ev} --build {d}", f"{ev} --run {d} --repeat {int(a.repeat)} "
-                                                + " ".join(map(shlex.quote, models))])]
+                                                + " ".join(map(shlex.quote, models))]
+                                             + ([f"{ev} --fixup {d} " + " ".join(map(shlex.quote, models))]
+                                                if a.fixup else []))]
         cmd = (f"cd /root/mentat && export PATH=$HOME/.local/bin:$PATH && "
                f"(setsid nohup {' '.join(map(shlex.quote, bench))} >/root/results-{a.run}.log 2>&1 </dev/null & echo $!)")
         # The parentheses matter: without them `&` backgrounds the whole `cd && export && nohup` list, and that
@@ -669,6 +671,8 @@ def main() -> int:
     r.add_argument("--review-eval", metavar="MODELS", help="run bench/selfhost/review_eval.py with these "
                    "comma-separated reviewer models instead of the task suite (--model is loaded beside them)")
     r.add_argument("--repeat", type=int, default=1, help="with --review-eval: review every case this many times")
+    r.add_argument("--fixup", action="store_true", help="with --review-eval: also stage two, the worker's "
+                   "fix-up run on each reviewer's notes and the task's check")
     r.add_argument("bench", nargs="*", help="after --: extra run.py arguments")
     sub.add_parser("list")
     rp = sub.add_parser("report", help="spent vs estimate, tasks done and money that bought nothing, per plan")
