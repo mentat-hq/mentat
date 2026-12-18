@@ -1,0 +1,17 @@
+{
+  "name": "overview",
+  "proposal": {
+    "title": "Overview",
+    "about": "Proposal: an inbox icon in the mode strip (spice with a count when something waits on you) opens an Overview page over the panel, like Claude's Overview: Waiting on you, Working, Queued and Done for this chat's workers, then the GPU queue (holder and waiters) that replaces the separate GPU page. Each row opens what it is: the card, the worker transcript. Drawn over the real panel by overview.js."
+  },
+  "inject": ["overview.css", "overview.js"],
+  "model": { "model": "fake:1b", "turns": [], "default": "Done." },
+  "steps": [
+    { "wait": "!!document.getElementById('ovBtn')", "timeout": 3000 },
+    { "shot": "closed" },
+    { "click": "#ovBtn" },
+    { "wait": "document.body.classList.contains('ov-open')", "timeout": 3000 },
+    { "sleep": 200 },
+    { "shot": "open" }
+  ]
+}
