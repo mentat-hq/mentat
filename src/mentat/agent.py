@@ -59,7 +59,7 @@ MAX_OLLAMA_OUTAGES = 3     # outages one run will ride out
 
 MAX_BAD_CALLS = 3  # tool calls Ollama couldn't parse that one run re-asks for
 _BAD_CALL_RX = re.compile(r"invalid arguments in call to tool|repair failed to produce valid JSON|"
-                          r"error parsing tool call", re.I)
+                          r"error parsing tool call|expected '\{' in tool call", re.I)
 BAD_CALL_NOTE = ("Your last tool call could not be read: its arguments were not valid JSON ({err}). Nothing ran. "
                  "Make the call again with valid JSON arguments; for a big change, use smaller edits.")
 
