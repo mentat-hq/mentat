@@ -1,8 +1,11 @@
 """Cross-family reviewer (#76): once per task, a model from another family reviews the worker's diff.
 
-gemma and qwen make different mistakes, so qwen3.5:9b reviewing gemma4:12b's diff (or the other way
-round) catches things self-review misses. Runs once, after the checks pass, only when files changed.
-VRAM: the reviewer runs with a small context and keep_alive 0, so it is unloaded right after.
+gemma and qwen make different mistakes, so a qwen model reviewing gemma4:12b's diff (or the other way
+round) catches things self-review misses. A model never reviews its own family's work: self-review shares
+the worker's blind spots, so that is refused even when asked for by name. Runs once, after the checks pass,
+only when files changed.
+VRAM (#123): the reviewer runs with a small context and stays loaded (REVIEW_KEEP_ALIVE) beside the worker,
+so a small reviewer costs no model swap. One that doesn't fit is evicted by Ollama when the worker reloads.
 """
 
 from __future__ import annotations
@@ -13,28 +16,33 @@ import re
 import urllib.request
 from pathlib import Path
 
-REVIEW_CTX = 8192
+REVIEW_CTX = 16384     # small reviewers stay loaded beside the worker, so keep their cache small
+REVIEW_KEEP_ALIVE = "30m"
 MAX_DIFF = 12000   # characters of diff sent to the reviewer
+MAX_CODE = 16000   # characters of touched functions sent with it (diff + code + prompt stay under REVIEW_CTX)
+MAX_SYMBOL_LINES = 150  # a touched function longer than this is left out (the diff still shows the change)
 # Preferred reviewers, best first. The first installed one from another family is used.
 PREFERRED = ["qwen3.5:9b", "gemma4:12b", "qwen3:14b", "qwen3:8b", "gpt-oss:20b", "qwen3.5:4b", "gemma3:12b"]
 _SKIP = ("embed", "bge", "nomic", "minilm", "rerank", "whisper", "llava", "moondream")
 
-PROMPT = """You review a code change made by another AI model for this request:
+PROMPT = """You check a code change that another AI model made for this request.
 
 REQUEST:
 {request}
 {plan}
 DIFF:
 {diff}
-
-Look only for real problems: bugs, a requirement of the request that is not done, names that don't exist,
-broken syntax or escaping, obvious regressions. Ignore style and naming taste.
-Answer in one of two forms, nothing else:
-PASS
-or
-PROBLEMS:
-- <file>: <the problem, in one line>
-(at most 5 lines)"""
+{code}
+Go through this checklist, using only what the diff and the code shown prove:
+1. done: every requirement of the request is done. If the request gives exact strings, names or values, they
+   appear in the diff exactly.
+2. syntax: no syntax, quoting or escaping error in the changed lines.
+3. names: nothing is used that doesn't exist (functions, variables, imports, CSS classes, settings).
+4. regression: nothing the request didn't ask about was removed or broken.
+5. leftovers: no debug prints, scratch files or commented-out code were added.
+Ignore style and naming taste. Only report a problem you can point to.
+Reply with JSON only, in this shape (at most 5 problems; an empty list when everything passes):
+{{"verdict": "pass" or "problems", "problems": [{{"file": "path", "check": "done|syntax|names|regression|leftovers", "problem": "one line"}}]}}"""
 
 
 def family(model: str) -> str:
@@ -48,9 +56,9 @@ def pick(worker_model: str, installed: list[str], setting: str = "auto") -> str 
     setting = (setting or "auto").strip()
     if setting.lower() in ("off", "none", "false", "no", ""):
         return None
-    if setting.lower() != "auto":
-        return setting
     mine = family(worker_model)
+    if setting.lower() != "auto":
+        return None if family(setting) == mine else setting
     usable = [m for m in installed if family(m) != mine and not any(s in m.lower() for s in _SKIP)]
     for want in PREFERRED:
         if want in usable:
@@ -83,10 +91,62 @@ def diff_from_undo(root: Path, undo: list[tuple[Path, str | None]], max_chars: i
     return out
 
 
+def touched_code(root: Path, undo: list[tuple[Path, str | None]], max_chars: int = MAX_CODE) -> str:
+    """The whole current text of each function or class the run changed (innermost one, numbered lines), so a
+    small reviewer sees what surrounds a hunk without being handed whole files."""
+    from . import outline
+    first: dict[Path, str | None] = {}
+    for p, old in undo:
+        first.setdefault(p, old)
+    parts, used = [], 0
+    for p, old in first.items():
+        try:
+            new = p.read_text(errors="replace") if p.exists() else ""
+            rel = p.relative_to(root).as_posix()
+        except (OSError, ValueError):
+            continue
+        new_lines = new.splitlines()
+        changed: set[int] = set()
+        sm = difflib.SequenceMatcher(None, (old or "").splitlines(), new_lines, autojunk=False)
+        for tag, _i1, _i2, j1, j2 in sm.get_opcodes():
+            if tag != "equal":
+                changed.update(range(j1 + 1, max(j2, j1 + 1) + 1))
+        if not changed:
+            continue
+        try:
+            syms, _ = outline.symbols(rel, new)
+        except Exception:  # noqa: BLE001 - outline is best effort
+            continue
+        flat: list = []
+
+        def walk(xs):
+            for x in xs:
+                flat.append(x)
+                walk(x.children)
+        walk(syms)
+        spans: set[tuple[int, int, str]] = set()
+        for ln in changed:
+            inner = [x for x in flat if x.end and x.start <= ln <= x.end and x.end - x.start < MAX_SYMBOL_LINES]
+            if inner:
+                x = min(inner, key=lambda x: x.end - x.start)
+                spans.add((x.start, x.end, x.name))
+        for a, b, name in sorted(spans):
+            block = "\n".join(f"{i:>5} {new_lines[i - 1]}" for i in range(a, min(b, len(new_lines)) + 1))
+            piece = f"--- {rel}: {name} (lines {a}-{b}, after the change)\n{block}\n"
+            if used + len(piece) > max_chars:
+                return "\n".join(parts) + "\n...(more code cut)"
+            parts.append(piece)
+            used += len(piece)
+    return "\n".join(parts)
+
+
 def parse(text: str) -> tuple[bool, list[str]]:
     """(passed, problems). Anything that isn't clearly PASS with no problem lines counts as problems."""
     t = (text or "").strip()
     t = re.sub(r"<think>.*?</think>", "", t, flags=re.S).strip()
+    j = _json_verdict(t)
+    if j is not None:
+        return j
     problems = [ln.strip()[1:].strip() for ln in t.splitlines() if ln.strip().startswith(("-", "*"))]
     if re.match(r"^\**PASS\b", t) and not problems:
         return True, []
@@ -95,17 +155,39 @@ def parse(text: str) -> tuple[bool, list[str]]:
     return False, problems[:5]
 
 
-def ask(api: str, model: str, request: str, plan_text: str, diff: str, timeout: int = 300,
-        num_ctx: int | None = None) -> str:
-    """num_ctx: pass the worker's context when the reviewer IS the worker model (#123). Ollama then reuses the
-    loaded model instead of reloading it at REVIEW_CTX and unloading it afterwards (keep_alive 0)."""
+def _json_verdict(t: str) -> tuple[bool, list[str]] | None:
+    m = re.search(r"\{.*\}", t, flags=re.S)
+    if not m:
+        return None
+    try:
+        d = json.loads(m.group(0))
+    except ValueError:
+        return None
+    if not isinstance(d, dict) or "verdict" not in d:
+        return None
+    probs = []
+    for x in d.get("problems") or []:
+        if isinstance(x, dict) and str(x.get("problem") or "").strip():
+            f = str(x.get("file") or "").strip()
+            c = str(x.get("check") or "").strip()
+            probs.append((f"{f}: " if f else "") + (f"[{c}] " if c else "") + str(x["problem"]).strip())
+        elif isinstance(x, str) and x.strip():
+            probs.append(x.strip())
+    if str(d.get("verdict")).lower().startswith("pass") and not probs:
+        return True, []
+    if not probs:
+        return True, []  # "problems" with none named: don't make work out of nothing
+    return False, probs[:5]
+
+
+def ask(api: str, model: str, request: str, plan_text: str, diff: str, timeout: int = 300, code: str = "") -> str:
     from . import ollama as ollama_mod
-    same = {"options": ollama_mod.chat_options(num_ctx, temperature=0)} if num_ctx else \
-        {"keep_alive": 0, "options": ollama_mod.chat_options(REVIEW_CTX, temperature=0)}
     body = json.dumps({
-        "model": model, "stream": False, **same,
+        "model": model, "stream": False, "keep_alive": REVIEW_KEEP_ALIVE, "format": "json", "think": False,
+        "options": ollama_mod.chat_options(REVIEW_CTX, temperature=0),
         "messages": [{"role": "user", "content": PROMPT.format(
-            request=request[:3000], plan=f"\nPLAN:\n{plan_text}\n" if plan_text else "", diff=diff)}],
+            request=request[:3000], plan=f"\nPLAN:\n{plan_text}\n" if plan_text else "", diff=diff,
+            code=f"\nCODE AROUND THE CHANGES (whole functions, after the change):\n{code}\n" if code else "")}],
     }).encode()
     req = urllib.request.Request(api.rstrip("/") + "/api/chat", data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:

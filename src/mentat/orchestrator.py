@@ -1006,6 +1006,7 @@ class Orchestrator:
             return ""
         model = reviewer.pick(self.worker_model, ollama.local_models(), self.reviewer)
         diff = reviewer.diff_from_undo(self.root, self._undo_all)
+        code = reviewer.touched_code(self.root, self._undo_all)
         if not model or not diff.strip():
             return ""
         self.ui.info(f"→ review: {model}")
@@ -1014,7 +1015,7 @@ class Orchestrator:
         def call() -> None:
             try:
                 box["text"] = reviewer.ask(agent_mod.local_only(ollama.API), model, original_request, plan.text(), diff,
-                                           num_ctx=ollama.DEFAULT_NUM_CTX if model == self.worker_model else None)
+                                           code=code)
             except Exception as e:  # noqa: BLE001 - a failed review never breaks the run
                 box["err"] = e
 
