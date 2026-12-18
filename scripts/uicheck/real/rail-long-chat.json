@@ -1,0 +1,1008 @@
+{
+ "name": "rail-long-chat",
+ "about": "60-turn chat (short, medium and long replies with code and lists): at the top, middle and bottom the turn rail stays inside the chat, its active dot is not clipped or hidden in the top fade and no message text runs under it. Run at phone and normal width: node scripts/vscode-real-check.mjs scripts/uicheck/real/rail-long-chat.json --sidebar 170 (and --sidebar 0)",
+ "model": {
+  "model": "fake:1b",
+  "turns": [
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Done.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "Updated the rail gutter in panel.css and re-ran the real check.",
+      "ms": 1
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection. 3. Update src/mentat/agent.py so only the base command is stored.\n\n```python\ndef keep(cmd):\n    return cmd.split()[0]\n```\n\n- one\n- two\n- three",
+      "ms": 1
+     }
+    ]
+   }
+  ],
+  "default": "OK."
+ },
+ "steps": [
+  {
+   "send": "turn 0"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 2",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 1"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 4",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 2"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 6",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 3"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 8",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 4"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 10",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 5"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 12",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 6"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 14",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 7"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 16",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 8"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 18",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 9"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 20",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 10"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 22",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 11"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 24",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 12"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 26",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 13"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 28",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 14"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 30",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 15"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 32",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 16"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 34",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 17"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 36",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 18"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 38",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 19"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 40",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 20"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 42",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 21"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 44",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 22"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 46",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 23"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 48",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 24"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 50",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 25"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 52",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 26"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 54",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 27"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 56",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 28"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 58",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 29"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 60",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 30"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 62",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 31"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 64",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 32"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 66",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 33"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 68",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 34"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 70",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 35"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 72",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 36"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 74",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 37"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 76",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 38"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 78",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 39"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 80",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 40"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 82",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 41"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 84",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 42"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 86",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 43"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 88",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 44"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 90",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 45"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 92",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 46"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 94",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 47"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 96",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 48"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 98",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 49"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 100",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 50"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 102",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 51"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 104",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 52"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 106",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 53"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 108",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 54"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 110",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 55"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 112",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 56"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 114",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 57"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 116",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 58"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 118",
+   "timeout": 30000
+  },
+  {
+   "send": "turn 59"
+  },
+  {
+   "wait": "!s.busy && s.messages.length >= 120",
+   "timeout": 30000
+  },
+  {
+   "sleep": 1500
+  },
+  {
+   "js": "(() => { const l = document.getElementById('log'); l.scrollTop = (l.scrollHeight - l.clientHeight) * 0; l.dispatchEvent(new Event('scroll')); })()"
+  },
+  {
+   "sleep": 800
+  },
+  {
+   "measure": "#turnRail",
+   "as": "rail-top"
+  },
+  {
+   "js": "(() => { const d = [...document.querySelectorAll('#turnDots .turn-dot')]; return {dots: d.length, range: d.length && d[0].classList.contains('range'), active: d.findIndex(x => x.classList.contains('active'))}; })()"
+  },
+  {
+   "assert": "(() => { const l = document.getElementById('log').getBoundingClientRect(); const r = document.getElementById('turnRail').getBoundingClientRect(); return r.top >= l.top && r.bottom <= l.bottom; })()",
+   "msg": "top: rail runs outside the chat area"
+  },
+  {
+   "assert": "(() => { const b = document.getElementById('turnDots'); const br = b.getBoundingClientRect(); const a = document.querySelector('#turnDots .turn-dot.active'); if (!a) return false; const ar = a.getBoundingClientRect(); const glow = document.body.classList.contains('rail-line') ? 0 : 3; const faded = getComputedStyle(b).maskImage !== 'none' && ar.top < br.top + br.height * 0.14; return !faded && ar.top - glow >= br.top && ar.bottom + glow <= br.bottom; })()",
+   "msg": "top: active dot is clipped or hidden in the top fade"
+  },
+  {
+   "assert": "(() => { const r = document.getElementById('turnRail').getBoundingClientRect(); return [...document.querySelectorAll('#log .msg')].every(m => m.getBoundingClientRect().left >= r.right + 4); })()",
+   "msg": "top: message text runs under the rail"
+  },
+  {
+   "shot": "top",
+   "crop": "#log",
+   "pad": 0,
+   "zoom": 2
+  },
+  {
+   "js": "(() => { const l = document.getElementById('log'); l.scrollTop = (l.scrollHeight - l.clientHeight) * 0.5; l.dispatchEvent(new Event('scroll')); })()"
+  },
+  {
+   "sleep": 800
+  },
+  {
+   "measure": "#turnRail",
+   "as": "rail-middle"
+  },
+  {
+   "js": "(() => { const d = [...document.querySelectorAll('#turnDots .turn-dot')]; return {dots: d.length, range: d.length && d[0].classList.contains('range'), active: d.findIndex(x => x.classList.contains('active'))}; })()"
+  },
+  {
+   "assert": "(() => { const l = document.getElementById('log').getBoundingClientRect(); const r = document.getElementById('turnRail').getBoundingClientRect(); return r.top >= l.top && r.bottom <= l.bottom; })()",
+   "msg": "middle: rail runs outside the chat area"
+  },
+  {
+   "assert": "(() => { const b = document.getElementById('turnDots'); const br = b.getBoundingClientRect(); const a = document.querySelector('#turnDots .turn-dot.active'); if (!a) return false; const ar = a.getBoundingClientRect(); const glow = document.body.classList.contains('rail-line') ? 0 : 3; const faded = getComputedStyle(b).maskImage !== 'none' && ar.top < br.top + br.height * 0.14; return !faded && ar.top - glow >= br.top && ar.bottom + glow <= br.bottom; })()",
+   "msg": "middle: active dot is clipped or hidden in the top fade"
+  },
+  {
+   "assert": "(() => { const r = document.getElementById('turnRail').getBoundingClientRect(); return [...document.querySelectorAll('#log .msg')].every(m => m.getBoundingClientRect().left >= r.right + 4); })()",
+   "msg": "middle: message text runs under the rail"
+  },
+  {
+   "shot": "middle",
+   "crop": "#log",
+   "pad": 0,
+   "zoom": 2
+  },
+  {
+   "js": "(() => { const l = document.getElementById('log'); l.scrollTop = (l.scrollHeight - l.clientHeight) * 1; l.dispatchEvent(new Event('scroll')); })()"
+  },
+  {
+   "sleep": 800
+  },
+  {
+   "measure": "#turnRail",
+   "as": "rail-bottom"
+  },
+  {
+   "js": "(() => { const d = [...document.querySelectorAll('#turnDots .turn-dot')]; return {dots: d.length, range: d.length && d[0].classList.contains('range'), active: d.findIndex(x => x.classList.contains('active'))}; })()"
+  },
+  {
+   "assert": "(() => { const l = document.getElementById('log').getBoundingClientRect(); const r = document.getElementById('turnRail').getBoundingClientRect(); return r.top >= l.top && r.bottom <= l.bottom; })()",
+   "msg": "bottom: rail runs outside the chat area"
+  },
+  {
+   "assert": "(() => { const b = document.getElementById('turnDots'); const br = b.getBoundingClientRect(); const a = document.querySelector('#turnDots .turn-dot.active'); if (!a) return false; const ar = a.getBoundingClientRect(); const glow = document.body.classList.contains('rail-line') ? 0 : 3; const faded = getComputedStyle(b).maskImage !== 'none' && ar.top < br.top + br.height * 0.14; return !faded && ar.top - glow >= br.top && ar.bottom + glow <= br.bottom; })()",
+   "msg": "bottom: active dot is clipped or hidden in the top fade"
+  },
+  {
+   "assert": "(() => { const r = document.getElementById('turnRail').getBoundingClientRect(); return [...document.querySelectorAll('#log .msg')].every(m => m.getBoundingClientRect().left >= r.right + 4); })()",
+   "msg": "bottom: message text runs under the rail"
+  },
+  {
+   "shot": "bottom",
+   "crop": "#log",
+   "pad": 0,
+   "zoom": 2
+  }
+ ]
+}

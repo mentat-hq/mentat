@@ -1,0 +1,65 @@
+{
+  "name": "settings-unified-menu",
+  "about": "Real VS Code check: the view title is new chat, history, undo, settings (no logo menu, no update) from the view title; the gear opens Settings, which holds everything the menu had (Chat: starters, ghost chat, rollback, stats, worker log; Ollama; Advanced: update with version, try PR), and a Chat action reaches the chat panel. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-unified-menu.json --theme dark,light Gallery and fidelity: real VS Code only (engine real; run.mjs has no Settings tab or view title).",
+  "model": {
+    "model": "fake:1b",
+    "turns": [],
+    "default": "OK."
+  },
+  "steps": [
+    {
+      "workbenchAssert": "(() => { const p = document.querySelector('.part.sidebar'); const vis = (e) => e.getClientRects().length > 0; const labels = [...p.querySelectorAll('.title-actions .action-label, .actions-container .action-label')].filter(vis).map((e) => e.getAttribute('aria-label') || '').filter((l) => /New Chat|Chat History|Undo Last Edit|Update mentat|mentat Menu|Settings|More Actions/.test(l)).map((l) => l.split(' (')[0]); window.__labels = labels; return JSON.stringify(labels) === JSON.stringify(['New Chat', 'Chat History', 'Undo Last Edit', 'Settings']); })()",
+      "msg": "view title should be exactly: new chat, history, undo, settings"
+    },
+    {
+      "workbench": ".part.sidebar .action-label.codicon-gear"
+    },
+    {
+      "frame": "settings",
+      "timeout": 15000
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "(() => { const t = [...document.querySelectorAll('.section h2')].map((e) => e.textContent.trim().toLowerCase()); const rows = [...document.querySelectorAll('.row')].map((r) => r.textContent); const need = ['Starters', 'Ghost chat', 'Rollback', 'Stats for nerds', 'Worker log', 'Update mentat', 'Try PR', 'Model', 'Unload GPU', 'Ollama service']; window.__missing = need.filter((n) => !rows.some((r) => r.includes(n))); return t.includes('chat') && !window.__missing.length; })()",
+      "msg": "Settings should hold everything the old mentat menu had"
+    },
+    {
+      "assert": "[...document.querySelectorAll('.row')].some((r) => r.textContent.includes('Version') && /\\d+\\.\\d+\\.\\d+/.test(r.textContent))",
+      "msg": "Advanced shows the version"
+    },
+    {
+      "js": "(() => { const s = [...document.querySelectorAll('.section')].find((s) => s.querySelector('h2').textContent.trim().toLowerCase() === 'chat'); s.id = 'secChat'; s.scrollIntoView({ block: 'start' }); return 'chat section ' + s.querySelectorAll('.row').length + ' rows'; })()"
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "shot": "settings-chat"
+    },
+    {
+      "js": "(() => { const s = [...document.querySelectorAll('.section')].find((s) => s.querySelector('h2').textContent.trim().toLowerCase() === 'advanced'); s.id = 'secAdv'; s.scrollIntoView({ block: 'end' }); return 'advanced section ' + s.querySelectorAll('.row').length + ' rows'; })()"
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "shot": "settings-advanced"
+    },
+    {
+      "js": "(() => { const r = [...document.querySelectorAll('.row')].find((x) => x.textContent.includes('Ghost chat')); r.querySelector('button.act').click(); return 'clicked ghost'; })()"
+    },
+    {
+      "frame": "panel"
+    },
+    {
+      "wait": "!!document.querySelector('.welcome.ghost')",
+      "timeout": 8000
+    },
+    {
+      "shot": "window"
+    }
+  ],
+  "engine": "real"
+}

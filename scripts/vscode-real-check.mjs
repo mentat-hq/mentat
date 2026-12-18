@@ -30,7 +30,7 @@
 // {"mouse": "#sel"} (a real mouse click through VS Code, not element.click()), {"key": "Escape"}.
 // Recipe "vscodeSettings": {...} adds VS Code settings; "files" and "model" work as in uicheck.
 // Recipe "sshHosts": "/tmp/mentat-ssh-hosts" points mentat at throwaway SSH hosts (scripts/ssh-test-hosts.sh).
-// Not supported here: "reload", "attachImage", recipe "width" (use --sidebar), layout-shift checks.
+// Not supported here: "reload", "attachImage", recipe "width" (use --sidebar, or recipe "sidebar"), layout-shift checks.
 //
 // --regions: at every full shot also save the panel alone (OUT/<tag>-<shot>.panel.png) and its named regions
 // (OUT/<tag>-<shot>.regions.json, scripts/mockups/regions.mjs), for the fidelity score (scripts/mockups/fidelity.mjs).
@@ -275,6 +275,7 @@ async function startSandbox(theme, recipe = {}) {
   const env = { ...process.env, MENTAT_OLLAMA_API: ollama };
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
+  env.XDG_DATA_HOME = path.join(tmp, "data");  // the Context page's store stays in the sandbox (src/mentat/context.py)
   env.MENTAT_GPU_QUEUE = "off";  // the host never answers gpu_queue itself, so a recipe's fake queue is not replaced by the real one
   // Likewise the SSH hosts list: recipes play it, the runner's ~/.ssh/config never shows. A recipe with
   // "sshHosts": DIR (scripts/ssh-test-hosts.sh) talks to those throwaway hosts instead, never the real ones.
@@ -299,6 +300,8 @@ async function startSandbox(theme, recipe = {}) {
     if (!icon) throw new Error("mentat icon not in the activity bar (extension did not load? see " + path.join(tmp, "vscode.log") + ")");
     await c.mouse(icon[0], icon[1]);
     await c.findPanel(40000);
+    // Park the mouse in the editor area: left on the icon, VS Code's "mentat" hover label sat over the chat in every shot.
+    await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: W - 40, y: Math.round(H / 2) });
     if (sidebar) await setSidebar(c, sidebar);
     const t = Date.now() + 20000;
     while (Date.now() < t && !(await c.inPanel("(() => { const s = window.__mentat.state(); return s.messages !== undefined && document.getElementById('modelBadge') && document.getElementById('modelBadge').textContent.length > 0; })()").catch(() => false))) await sleep(200);
@@ -569,9 +572,11 @@ if (cmd === "open") {
   for (const file of argv) {
     const recipe = JSON.parse(fs.readFileSync(file, "utf8"));
     recipe.name = recipe.name || path.basename(file, ".json");
-    for (const theme of themes) for (const w of sidebars) {
+    // A recipe "sidebar": 170 always runs at that width (e.g. the phone layout), whatever --sidebar says.
+    const ws = recipe.sidebar ? [recipe.sidebar] : sidebars;
+    for (const theme of themes) for (const w of ws) {
       sidebar = w;
-      const label = sidebars.length > 1 ? `${theme}, sidebar ${w || "default"}` : theme;
+      const label = ws.length > 1 ? `${theme}, sidebar ${w || "default"}` : theme;
       log(`RUN ${recipe.name} (${label})`);
       const r = await runOne(recipe, theme);
       r.sidebar = w;

@@ -141,7 +141,7 @@ def test_sudo_password_goes_on_stdin_only(mgr):
     retry = fake.remote_calls()[1]
     assert retry["input"] == "rootpw\n"
     assert "rootpw" not in " ".join(retry["cmd"])
-    assert retry["cmd"][-1].startswith("IFS= read -r") and retry["cmd"][-1].endswith("sudo id -u")
+    assert "pid; IFS= read -r MENTAT_SUDO_PW" in retry["cmd"][-1] and retry["cmd"][-1].endswith("sudo id -u")
 
 
 def test_declined_sudo_password(mgr):
