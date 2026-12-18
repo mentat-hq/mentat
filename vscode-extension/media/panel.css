@@ -92,6 +92,7 @@
   .chip.starter:hover { border-color: color-mix(in srgb, var(--m-spice) 60%, transparent); background: color-mix(in srgb, var(--m-spice) 8%, var(--vscode-editor-background)); }
   .chip.starter:focus-visible { outline: 1px solid var(--m-spice); outline-offset: 1px; }
   .chip.starter svg { width: 13px; height: 13px; opacity: 1; color: var(--m-sand); }
+  body:not(.m-auto) .chip.starter svg { color: color-mix(in srgb, var(--mode-accent) 80%, var(--vscode-foreground)); }
   .chip.starter:hover svg { color: var(--m-spice); }
   .recent { width: min(330px, 100%); margin-top: 6px; display: none; text-align: left; }
   .recent.has { display: block; }
@@ -341,7 +342,7 @@
   .live-status .live-lines { display: flex; align-items: baseline; gap: 7px; min-width: 0; flex: 1; }
   .live-status .live-act { font-weight: 500; color: var(--vscode-foreground); opacity: 0.88; white-space: nowrap; flex-shrink: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
   .live-status .live-quote { font-size: 10.5px; opacity: 1; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
-  .live-status .live-time { flex-shrink: 0; width: 6ch; text-align: right; font-size: 10.5px; opacity: 1; font-variant-numeric: tabular-nums; }  /* AA 4.5:1 at 10.5px */
+  .live-status .live-time { flex-shrink: 0; min-width: 6ch; white-space: nowrap; text-align: right; font-size: 10.5px; opacity: 1; font-variant-numeric: tabular-nums; }  /* AA 4.5:1 at 10.5px */
   .composer-wrap {
     padding: 8px 10px 10px; flex-shrink: 0; position: relative;
     background: var(--vscode-sideBar-background);
@@ -444,23 +445,30 @@
      2px apart; each icon is a 22x22 button; a count is a badge on the icon's corner, so 2 or 12 never move the row. */
   .status-cluster { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
   .st-btn { display: none; position: relative; align-items: center; justify-content: center; width: 22px; height: 22px;
-    border-radius: 11px; cursor: pointer; flex-shrink: 0; color: var(--m-sand); opacity: 0.72; outline: none; }
+    border-radius: 11px; cursor: pointer; flex-shrink: 0; outline: none;
+    /* Idle: a quiet tint of the mode's accent, so the whole row changes with the mode. Lit: the accent itself. */
+    --st-idle: color-mix(in srgb, var(--mode-accent, var(--m-sand)) 50%, var(--vscode-descriptionForeground)); color: var(--st-idle); opacity: 0.85; }
   .st-btn.on { display: inline-flex; }
-  /* Overview icon: spice while something waits on you. */
-  .st-btn.busy, .st-btn.live, .st-btn.needs { color: var(--m-spice); opacity: 1; }
+  /* Lit (something waits on you, or runs over ssh): the mode's accent, like the mode button and the composer. */
+  .st-btn.busy, .st-btn.needs { color: var(--mode-accent, var(--m-spice)); opacity: 1; }
   .st-btn:hover, .st-btn.open { opacity: 1; background: rgba(127,127,127,0.14); }
-  .st-btn:focus-visible, .ctx-usage:focus-visible { opacity: 1; box-shadow: 0 0 0 1px var(--m-spice) inset; }
+  .st-btn:focus-visible, .ctx-usage:focus-visible { opacity: 1; box-shadow: 0 0 0 1px var(--mode-accent, var(--m-spice)) inset; }
   .st-btn svg { width: 14px; height: 14px; display: block; }
-  .st-n { position: absolute; right: 0; bottom: 1px; min-width: 10px; height: 10px; padding: 0 2px; box-sizing: border-box;
+  /* The count rides the icon's top right corner, mostly outside the drawing, so the icon stays readable. One
+     glyph wide: the script shows 1 to 9, then "9+" (the tooltip has the exact number). */
+  .st-n { position: absolute; left: 13px; top: -1px; min-width: 10px; height: 10px; padding: 0 2.5px; box-sizing: border-box;
     border-radius: 5px; font: 700 8px/10px var(--vscode-font-family); text-align: center; font-variant-numeric: tabular-nums;
-    color: var(--vscode-editor-background); background: var(--m-sand);
-    box-shadow: 0 0 0 1.5px var(--vscode-editor-background); pointer-events: none; }
+    white-space: nowrap; color: var(--vscode-sideBar-background); background: var(--st-idle);
+    box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background); pointer-events: none; }
   .st-n:empty { display: none; }
-  .st-btn.busy .st-n, .st-btn.live .st-n, .st-btn.needs .st-n { background: var(--m-spice); }
+  .st-btn.busy .st-n, .st-btn.needs .st-n, .st-btn.running .st-n { background: var(--mode-accent, var(--m-spice)); }
+  /* SSH: a kept-open connection with nothing running is only a quiet dot, never a number (a number means work). */
+  .st-btn.hosts-q.live:not(.running)::before { content: ""; position: absolute; left: 15px; top: 2px; width: 5px; height: 5px; border-radius: 50%;
+    background: var(--st-idle); box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background); pointer-events: none; }
   /* Something runs over ssh right now: a spice ring breathes around the SSH icon (still under reduced motion). */
-  .st-btn.hosts-q.running { color: var(--m-spice); opacity: 1; }
+  .st-btn.hosts-q.running { color: var(--mode-accent, var(--m-spice)); opacity: 1; }
   .st-btn.hosts-q.running::after { content: ""; position: absolute; inset: 1px; border-radius: 50%; pointer-events: none;
-    border: 1.5px solid var(--m-spice); animation: hostsRun 1.6s ease-in-out infinite; }
+    border: 1.5px solid var(--mode-accent, var(--m-spice)); animation: hostsRun 1.6s ease-in-out infinite; }
   @keyframes hostsRun { 0%, 100% { opacity: 0.15; transform: scale(0.86); } 50% { opacity: 0.85; transform: scale(1); } }
   @media (prefers-reduced-motion: reduce) { .st-btn.hosts-q.running::after { animation: none; opacity: 0.6; } }
   .hosts-pop { padding: 8px; }

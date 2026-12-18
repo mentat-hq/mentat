@@ -49,6 +49,17 @@ const opt = (name, dflt) => { const i = argv.indexOf(name); if (i < 0) return df
 const opts = (name) => { const out = []; for (let v; (v = opt(name, null)) !== null;) out.push(v); return out; };
 const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return false; argv.splice(i, 1); return true; };
 const outDir = path.resolve(opt("--out", path.join(os.tmpdir(), "mentat-real-check")));
+// Scratch folders go on disk when /tmp is RAM (tmpfs): on Dec 18 /tmp held 9 GB of RAM when the PC froze.
+function scratchBase() {
+  const t = os.tmpdir();
+  if (process.platform !== "linux" || process.env.TMPDIR) return t;
+  let ram = false;
+  try { ram = fs.readFileSync("/proc/mounts", "utf8").split("\n").some((l) => { const f = l.split(" "); return f[1] === t && f[2] === "tmpfs"; }); } catch {}
+  if (!ram) return t;
+  const d = path.join(os.homedir(), ".cache", "mentat", "tmp");
+  fs.mkdirSync(d, { recursive: true });
+  return d;
+}
 const SESSION = path.join(outDir, "session.json");
 const themeOpt = opt("--theme", "");
 const themes = (themeOpt || (argv.includes("--my-profile") ? "mine" : "dark")).split(",");  // "mine": your own theme
@@ -220,7 +231,7 @@ async function connect(port) {
 
 // ---------- start / stop one sandbox ----------
 async function startSandbox(theme, recipe = {}) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mentat-real-"));
+  const tmp = fs.mkdtempSync(path.join(scratchBase(), "mentat-real-"));
   const ext = resolveExtension(tmp);
   const work = path.join(tmp, "ws"), ud = path.join(tmp, "user-data"), exts = path.join(tmp, "extensions");
   for (const d of [work, path.join(work, ".vscode"), path.join(ud, "User"), exts]) fs.mkdirSync(d, { recursive: true });
@@ -484,16 +495,18 @@ async function runOne(recipe, theme) {
 // ---------- machine guard ----------
 // Every real VS Code costs ~0.5 GB, and many threads run checks at once: on Dec 17 ~117 launches in an hour
 // filled RAM and swap and froze the PC. So a sandbox needs one of MENTAT_REAL_MAX (default 2) slots shared by
-// every checkout, and MemAvailable >= MENTAT_REAL_MIN_FREE_GB (4). Not swap use: swap stays full long after the
-// pressure is gone.
+// every checkout, and MemAvailable >= MENTAT_REAL_MIN_FREE_GB (4). Swap use alone does not block (swap stays
+// full long after the pressure is gone), but with swap over 90% full there is no cushion left (the Dec 18
+// freeze), so then it wants twice that much free RAM.
 // It waits up to MENTAT_REAL_WAIT seconds (900), then gives up. Waiting notes go to stderr, so stdout keeps its lines.
 const SLOTS = path.join(os.homedir(), ".cache", "mentat", "real-vscode-slots");
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
 function memoryShort() {
   if (process.platform !== "linux") return "";
   let m; try { m = Object.fromEntries(fs.readFileSync("/proc/meminfo", "utf8").split("\n").map((l) => l.split(/:\s+/)).filter((p) => p.length > 1).map(([k, v]) => [k, parseInt(v, 10) * 1024])); } catch { return ""; }
-  const minFree = Number(process.env.MENTAT_REAL_MIN_FREE_GB || 4) * 2 ** 30;
-  if (m.MemAvailable < minFree) return `only ${(m.MemAvailable / 2 ** 30).toFixed(1)} GB RAM free`;
+  const swapFull = m.SwapTotal > 0 && m.SwapFree < 0.1 * m.SwapTotal;
+  const minFree = Number(process.env.MENTAT_REAL_MIN_FREE_GB || 4) * 2 ** 30 * (swapFull ? 2 : 1);
+  if (m.MemAvailable < minFree) return `only ${(m.MemAvailable / 2 ** 30).toFixed(1)} GB RAM free${swapFull ? " and swap is full" : ""}`;
   return "";
 }
 async function takeSlot() {

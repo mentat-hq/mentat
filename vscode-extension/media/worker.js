@@ -62,7 +62,12 @@
     review: "Review", submit_plan: "Plan", remote_read: "Read", remote_write: "Write", remote_exec: "Run" };
   const STATUS = { working: "working", needs: "needs you", done: "done", stopped: "stopped", failed: "error", unfinished: "not finished" };
   const MARK = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
-  function fmtElapsed(sec) { return sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s"; }
+  // At most 7 characters ("59m 59s", "12h 05m"), so the fixed time slots never wrap.
+  function fmtElapsed(sec) {
+    if (sec < 60) return sec + "s";
+    if (sec < 3600) return Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
+    return Math.floor(sec / 3600) + "h " + String(Math.floor(sec / 60) % 60).padStart(2, "0") + "m";
+  }
   function fmtDur(ms) { const s = ms / 1000; return s < 10 ? s.toFixed(1) + "s" : fmtElapsed(Math.round(s)); }
   function kTok(n) { return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
   function runLabel(kind) {

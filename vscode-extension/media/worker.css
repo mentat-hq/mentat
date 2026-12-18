@@ -21,7 +21,7 @@
   .wk-status.needs { color: var(--m-spice); border-color: color-mix(in srgb, var(--m-spice) 60%, transparent); }
   .wk-status.done { color: var(--m-teal); border-color: color-mix(in srgb, var(--m-teal) 35%, transparent); opacity: 0.85; }
   .wk-status.stopped, .wk-status.failed, .wk-status.unfinished { color: var(--m-ember); border-color: color-mix(in srgb, var(--m-ember) 50%, transparent); }
-  .wk-time { flex-shrink: 0; width: 56px; text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--vscode-descriptionForeground); }
+  .wk-time { flex-shrink: 0; width: 56px; white-space: nowrap; text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--vscode-descriptionForeground); }
   .wk-body { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   /* Progress: one fixed 28px line under the header, always visible however long the transcript gets.
      Ring · label · current step · segment bar · count · chevron. Click opens the full list over the transcript. */
@@ -111,7 +111,7 @@
   @container (max-width: 420px) {
     .wk-head .wk-who { display: none; }
     .wk-status { width: 64px; }
-    .wk-time { width: 44px; }
+    .wk-time { width: auto; min-width: 44px; }
     .wk-prog .wp-label { display: none; }
     .wk-steps .st { grid-template-columns: 14px 46px minmax(0, 1fr) 44px; padding: 0 8px; }
   }

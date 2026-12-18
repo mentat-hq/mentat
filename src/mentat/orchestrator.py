@@ -10,6 +10,7 @@ Architecture (see ARCHITECTURE.md):
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -25,17 +26,25 @@ from . import agent as agent_mod, replytext
 from . import facts as facts_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, ollama as ollama_mod
+from . import ctxguard
+
+_CAL = ctxguard.Calibration()
 
 
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
                   num_ctx: int = ollama_mod.DEFAULT_NUM_CTX) -> dict:
     ollama_mod.check_gate()
     base = (os.environ.get("MENTAT_OLLAMA_API") or ollama_mod.API).rstrip("/")
+    # The orchestrator's chat only grows: fit a copy into the window (its stored history stays whole), and ask
+    # Ollama to refuse rather than silently drop old messages if the estimate is ever wrong.
+    messages = copy.deepcopy(messages)
+    ctxguard.fit(messages, num_ctx, tools, cal=_CAL)
     payload: dict = {
         "model": model,
         "messages": messages,
         "stream": False,
         "options": ollama_mod.chat_options(num_ctx),
+        **ctxguard.NO_SILENT_LOSS,
     }
     if tools:
         payload["tools"] = tools
@@ -45,7 +54,14 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
         headers={"Content-Type": "application/json"},
     )
     with urllib.request.urlopen(req, timeout=180) as resp:
-        return json.loads(resp.read().decode())
+        data = json.loads(resp.read().decode())
+    pec = int(data.get("prompt_eval_count") or 0)
+    _CAL.observe(ctxguard.prompt_chars(messages, tools), pec)
+    warn = ctxguard.check_counts(ctxguard.estimate(messages, tools, _CAL), pec, int(data.get("eval_count") or 0),
+                                 num_ctx, str(data.get("done_reason") or ""))
+    if warn:
+        agent_mod._log_overflow("orchestrator: " + warn)
+    return data
 
 ORCHESTRATOR_SYSTEM = """You are mentat, the fast orchestrator for a local coding agent working in {root}.
 {version_note}

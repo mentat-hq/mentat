@@ -137,6 +137,9 @@ def jobs(now=None):
             waiting.append({"name": named or _label(cmd), "where": _where(p["cwd"]), "pid": pid, "on": "lock",
                             "since": p["start"], "seconds": int(now - p["start"]), "cmd": cmd})
         elif any(os.path.basename(a) == "gpu-run.sh" for a in p["argv"][:2]):
+            parent0 = (procs.get(p["ppid"], {}).get("argv") or [""])[0]
+            if parent0.startswith("gpu-job:"):
+                continue  # the memory watch gpu-run.sh leaves beside its running job, not a waiting job
             # gpu-run.sh between gpu-wait.sh and flock: its memory guard waits for free RAM.
             if any(os.path.basename(c["argv"][1] if len(c["argv"]) > 1 else "") == "gpu-wait.sh"
                    for c in procs.values() if c["ppid"] == pid):
