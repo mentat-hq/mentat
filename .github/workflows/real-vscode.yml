@@ -35,12 +35,35 @@ jobs:
         if: steps.ui.outputs.ui == 'true'
         with:
           node-version: "22"
+      - name: Latest VS Code version
+        if: steps.ui.outputs.ui == 'true'
+        id: vsc
+        run: |
+          v=$(curl -fsSL --retry 5 --retry-all-errors --max-time 30 https://update.code.visualstudio.com/api/releases/stable | python3 -c 'import json,sys; print(json.load(sys.stdin)[0])' || true)
+          echo "version=${v:-unknown}" >> "$GITHUB_OUTPUT"; echo "VS Code ${v:-unknown}"
+      # The .deb is ~110 MB from Microsoft's CDN, and a cut-off download must not fail a required check:
+      # cache it per version, and fall back to the last cached one if the download keeps failing.
+      - uses: actions/cache@v4
+        if: steps.ui.outputs.ui == 'true'
+        with:
+          path: ~/vscode-deb
+          key: vscode-deb-${{ steps.vsc.outputs.version }}
+          restore-keys: vscode-deb-
       - name: Install VS Code and Pillow
         if: steps.ui.outputs.ui == 'true'
         run: |
-          curl -fsSL -o /tmp/code.deb "https://update.code.visualstudio.com/latest/linux-deb-x64/stable"
-          sudo apt-get update -q
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q /tmp/code.deb python3-pil  # Pillow: the -x8.png zoom copies
+          mkdir -p ~/vscode-deb; deb=~/vscode-deb/code.deb; v="${{ steps.vsc.outputs.version }}"
+          if [ "$v" != unknown ] && [ "$(cat ~/vscode-deb/version 2>/dev/null)" != "$v" ]; then
+            for i in 1 2 3 4 5; do
+              curl -fL --retry 3 --retry-all-errors --max-time 300 -C - -o /tmp/code.deb \
+                "https://update.code.visualstudio.com/$v/linux-deb-x64/stable" && dpkg-deb -I /tmp/code.deb >/dev/null && { mv /tmp/code.deb "$deb"; echo "$v" > ~/vscode-deb/version; break; }
+              echo "download $i failed, retrying"; sleep $((i * 10))
+            done
+          fi
+          [ -f "$deb" ] || { echo "No VS Code .deb (download failed and nothing cached)"; exit 1; }
+          echo "Installing VS Code $(cat ~/vscode-deb/version)"
+          sudo apt-get update -q || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$deb" python3-pil  # Pillow: the -x8.png zoom copies
           /usr/share/code/code --version || true
       - name: Real VS Code check (dark and light)
         if: steps.ui.outputs.ui == 'true'
