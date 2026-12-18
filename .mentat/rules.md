@@ -24,4 +24,4 @@ Keep this file under 3000 characters: mentat only reads the first 3000. Add a le
     `node scripts/vscode-real-check.mjs <recipe.json>`, then once more with `--my-profile` (the person's
     own setup). Quote both PASS/FAIL lines and the measurements. [PR 163]
 13. UI is simple, minimal and themed: an icon (tooltip of six words at most) over a text label, details in
-    short tooltips not sub-labels, popovers sized to fit inside the panel, mentat's sand/spice colours, never native checkboxes or stock buttons. [PR 171]
+    short tooltips not sub-labels, popovers sized to fit inside the panel, mentat's sand/spice colours, never native checkboxes, stock buttons or title= tooltips (data-tip is the themed one). [PR 171]

@@ -197,7 +197,7 @@
       "timeout": 5000
     },
     {
-      "assert": "(() => { const n = document.querySelector('.mode-note.worm'); return n.getBoundingClientRect().height < 24 && /^Shai-Hulud loose in \\d+ folders?$/.test(n.textContent.trim()) && n.title.includes('/'); })()",
+      "assert": "(() => { const n = document.querySelector('.mode-note.worm'); return n.getBoundingClientRect().height < 24 && /^Shai-Hulud loose in \\d+ folders?$/.test(n.textContent.trim()) && n.dataset.tip.includes('/'); })()",
       "msg": "Shai-Hulud notice should be one line with the folders on hover"
     },
     {

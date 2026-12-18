@@ -12,8 +12,8 @@
   const editModeBtn = document.getElementById("editModeBtn");
   const autoModeBtn = document.getElementById("autoModeBtn");
   const wormModeBtn = document.getElementById("wormModeBtn");
-  const WORM_TITLE = wormModeBtn.title;
-  const AUTO_TITLE = autoModeBtn.title;
+  const WORM_TITLE = wormModeBtn.dataset.tip;
+  const AUTO_TITLE = autoModeBtn.dataset.tip;
   let autoPreset = null;  // {name, label, about} from the agent's "mode" event
   function renderAutoBtn() {
     const own = autoPreset && autoPreset.name !== "default";
@@ -24,7 +24,7 @@
       tag.textContent = autoPreset.label.length > 12 ? autoPreset.label.slice(0, 11) + "…" : autoPreset.label;
       autoModeBtn.append(" ", tag);
     }
-    autoModeBtn.title = autoPreset && autoPreset.name !== "default" ? "Auto: " + autoPreset.label + " preset"
+    autoModeBtn.dataset.tip = autoPreset && autoPreset.name !== "default" ? "Auto: " + autoPreset.label + " preset"
       : curMode === "auto" ? "Click to pick a preset" : AUTO_TITLE;
   }
   let curMode = "edit";
@@ -66,10 +66,10 @@
     if (queuePaused && !busy) {
       const sp = document.createElement("span"); sp.className = "q-spacer"; head.appendChild(sp);
       const one = document.createElement("button"); one.className = "q-ctl"; one.textContent = "Send next";
-      one.title = "Send the next queued message";
+      one.dataset.tip = "Send the next queued message";
       one.onclick = () => sendNextQueued();
       const all = document.createElement("button"); all.className = "q-ctl"; all.textContent = "Resume";
-      all.title = "Resume the queue";
+      all.dataset.tip = "Resume the queue";
       all.onclick = () => { queuePaused = false; sendNextQueued(); };
       head.append(one, all);
     }
@@ -80,7 +80,7 @@
       const mode = document.createElement("button");
       mode.className = "q-mode" + (t.mode === "steer" ? " steer" : "");
       mode.textContent = t.mode === "steer" ? "Steer" : "After";
-      mode.title = t.mode === "steer"
+      mode.dataset.tip = t.mode === "steer"
         ? "Steers now; click to send after"
         : "Sends after; click to steer now";
       mode.onclick = () => {
@@ -92,7 +92,7 @@
       const txt = document.createElement("div");
       txt.className = "q-text";
       txt.textContent = t.text || "Image";
-      txt.title = t.text || "";
+      txt.dataset.tip = t.text || "";
       row.appendChild(txt);
       if (t.images && t.images.length) {
         const im = document.createElement("span");
@@ -103,7 +103,7 @@
       const acts = document.createElement("span");
       acts.className = "q-acts";
       const edit = document.createElement("button");
-      edit.title = "Edit in the input";
+      edit.dataset.tip = "Edit in the input";
       edit.innerHTML = Q_EDIT_SVG;
       edit.onclick = () => {
         unsteer(t);
@@ -116,7 +116,7 @@
         input.focus();
       };
       const del = document.createElement("button");
-      del.title = "Remove from queue";
+      del.dataset.tip = "Remove from queue";
       del.innerHTML = Q_DEL_SVG;
       del.onclick = () => { unsteer(t); queuedTasks.splice(i, 1); renderQueue(); };
       acts.appendChild(edit);
@@ -134,7 +134,7 @@
   const liveStatus = live.el, liveAction = live.act, liveLabel = live.quote, liveTime = live.time;
   liveAction.id = "liveAction"; liveLabel.id = "liveLabel"; liveTime.id = "liveTime";
   function fmtElapsed(sec) { return sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s"; }
-  function setQuote(q) { liveLabel.textContent = q; liveLabel.title = q; }
+  function setQuote(q) { liveLabel.textContent = q; liveLabel.dataset.tip = q; }
   let curAction = "Thinking";
   // ---- live step: phase + detail from the agent's progress events, peek panel, stall watchdog ----
   const stallBar = document.getElementById("stallBar");
@@ -145,7 +145,7 @@
   const PHASES = { reading: "Reading context", loading: "Loading model", thinking: "Thinking", writing: "Writing",
     drafting: "Drafting tool call", compacting: "Compacting" };
   function kTok(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
-  function setDetail(t) { liveLabel.classList.add("detail"); liveLabel.textContent = t; liveLabel.title = t; }
+  function setDetail(t) { liveLabel.classList.add("detail"); liveLabel.textContent = t; liveLabel.dataset.tip = t; }
   function detailFor(p) {
     if (p.phase === "reading" || p.phase === "loading") return "~" + kTok(p.prompt_est) + " tokens of context";
     if (p.phase === "thinking") return kTok(p.tokens) + " tok";
@@ -226,8 +226,8 @@
     foot.appendChild(document.createTextNode(prefix + " · " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })));
     const sum = actionsSummary(acts);
     if (sum) {
-      foot.title = "Actions taken:\n" + sum.title;
-      foot.dataset.tip = "list";  // a list of what ran, one line each: data, so exempt from the six-word tooltip cap
+      foot.dataset.tip = "Actions taken:\n" + sum.title;
+      foot.dataset.tipKind = "list";  // a list of what ran, one line each: data, so exempt from the six-word tooltip cap
       sum.parts.forEach((p) => {
         foot.appendChild(document.createTextNode(" · "));
         const s = document.createElement("span");
@@ -272,12 +272,12 @@
     allowItems.forEach((cmd, i) => {
       const tag = document.createElement("span");
       tag.className = "al-tag";
-      tag.title = cmd;
+      tag.dataset.tip = cmd;
       const label = document.createElement("span");
       label.textContent = cmd;
       const rm = document.createElement("button");
       rm.innerHTML = X_ICON;
-      rm.title = "Remove " + cmd;
+      rm.dataset.tip = "Remove " + cmd;
       rm.setAttribute("aria-label", "Remove " + cmd);
       rm.onclick = (e) => {
         e.stopPropagation();
@@ -339,7 +339,7 @@
     const circ = 2 * Math.PI * 5.2;
     const dash = (circ * (1 - pct)).toFixed(2);
     const usedStr = used >= 1000 ? (used / 1000).toFixed(1) + "k" : String(used);
-    ctxUsage.title = (estimated ? "Context (estimated): ~" : "Context: ") + usedStr + " / " + Math.round(total / 1024) + "k (" + pctInt + "%) — click for usage";
+    ctxUsage.dataset.tip = (estimated ? "Context (estimated): ~" : "Context: ") + usedStr + " / " + Math.round(total / 1024) + "k (" + pctInt + "%) — click for usage";
     ctxUsage.innerHTML = '<svg class="ctx-ring" viewBox="0 0 14 14"><circle class="bg" cx="7" cy="7" r="5.2"/>'
       + (used > 0 ? '<circle class="fg" cx="7" cy="7" r="5.2" stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + dash + '"/>' : "")
       + "</svg><span>" + (estimated ? "~" : "") + pctInt + "%</span>";
@@ -358,11 +358,11 @@
     const icoCompact = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5 8 5.5 11 2.5M5 13.5 8 10.5 11 13.5M2.5 8h11"/></svg>';
     const icoStats = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8.5h3l2-5 3 9 2-4h3"/></svg>';
     let html = '<div class="up-head"><strong>Usage</strong><span class="up-model">' + escHtml(s.model || "") + "</span>"
-      + '<span class="up-acts"><button id="upCompact" title="Summarize older messages" aria-label="Compact now">' + icoCompact + "</button>"
-      + '<button id="upDetails" title="Stats for Nerds" aria-label="Stats for Nerds">' + icoStats + "</button></span></div>";
+      + '<span class="up-acts"><button id="upCompact" data-tip="Summarize older messages" aria-label="Compact now">' + icoCompact + "</button>"
+      + '<button id="upDetails" data-tip="Stats for Nerds" aria-label="Stats for Nerds">' + icoStats + "</button></span></div>";
     if (total) {
       html += row("Context window" + (estimated ? " (est.)" : ""), (estimated ? "~" : "") + fmtTok(used) + " / " + fmtTok(total) + " · " + pct + "%")
-        + '<div class="up-bar"><div class="' + fillCls + '" style="width:' + pct + '%"></div><div class="tick" style="left:calc(' + cAt + '% - 1px)" title="Auto-compact"></div></div>'
+        + '<div class="up-bar"><div class="' + fillCls + '" style="width:' + pct + '%"></div><div class="tick" style="left:calc(' + cAt + '% - 1px)" data-tip="Auto-compact"></div></div>'
         + '<div class="up-note">Auto-compacts at ' + cAt + "% (" + fmtTok(total * cAt / 100) + " tokens)</div>";
     }
     html += '<div class="up-sec">This chat</div>'
@@ -560,7 +560,7 @@
     const hint = typeof c.hint === "function" ? c.hint() : (c.hint || "");
     const on = c.kind === "toggle" && c.on();
     return '<button class="chip starter' + (c.kind === "toggle" ? " toggle" : "") + (on ? " on" : "") + '" data-starter="' + escHtml(c.id) + '"'
-      + ' title="' + escHtml(hint + (hint ? " · " : "") + "/" + c.id) + '"' + (c.kind === "toggle" ? ' aria-pressed="' + on + '"' : "") + '>'
+      + ' data-tip="' + escHtml(hint + (hint ? " · " : "") + "/" + c.id) + '"' + (c.kind === "toggle" ? ' aria-pressed="' + on + '"' : "") + '>'
       + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + (ICON[c.icon] || ICON.spark) + '</svg>'
       + '<span class="s-label">' + escHtml(c.label) + '</span></button>';
   }
@@ -570,7 +570,7 @@
   // Ghost chat switch on the new-chat screen, under the tagline. Toggling updates in place (no re-render),
   // so nothing moves; once the first message is sent the welcome goes away and the choice is locked.
   function ghostSwitchHtml() {
-    return '<button class="ghost-switch' + (incognito ? ' on' : '') + '" id="ghostSwitch" role="switch" aria-checked="' + incognito + '" title="Ghost chat — saves nothing" aria-label="Ghost chat">'
+    return '<button class="ghost-switch' + (incognito ? ' on' : '') + '" id="ghostSwitch" role="switch" aria-checked="' + incognito + '" data-tip="Ghost chat — saves nothing" aria-label="Ghost chat">'
       + GHOST_SVG.replace(' class="w-sigil"', ' class="gs-ico"') + '</button>';
   }
   let welcomeQuote = "";
@@ -790,7 +790,7 @@
     chip.dataset.job = String(id);
     chip.innerHTML = HOOK_SVG;
     const t = el("button", "wc-title", title);
-    t.title = "Open the worker's transcript";
+    t.dataset.tip = "Open the worker's transcript";
     const ind = el("button", "wc-ind");
     ind.setAttribute("aria-label", "Worker steps");
     ind.innerHTML = '<span class="wc-dots"><i></i><i></i><i></i></span><span class="wc-mark"></span>';
@@ -926,7 +926,7 @@
     for (const s of steps) {
       const row = el("div", "wp-step " + s.state);
       row.append(el("span", "wp-ic"), el("span", "wp-tx", s.text));
-      row.title = s.text;
+      row.dataset.tip = s.text;
       pop.appendChild(row);
     }
     // Checkpoints: one commit per finished step in the worker's worktree. "Undo to here" puts the files back as
@@ -940,11 +940,11 @@
       rows.forEach((c, i) => {
         const row = el("div", "wp-cp");
         row.append(el("span", "wp-cpn", c.start ? "0" : String(c.n)), el("span", "wp-tx", c.label));
-        row.title = c.label;
+        row.dataset.tip = c.label;
         if (i < rows.length - 1) {
           const b = el("button", "wp-undo", "Undo to here");
           b.disabled = busy && curJob === job;
-          b.title = b.disabled ? "Stop the worker first" : "Restore the files here";
+          b.dataset.tip = b.disabled ? "Stop the worker first" : "Restore the files here";
           b.onclick = (e) => { e.stopPropagation(); vscode.postMessage({ type: "restore_checkpoint", sha: c.sha }); hidePop(); };
           row.appendChild(b);
         }
@@ -1078,7 +1078,7 @@
     }
     pill.textContent = emoji;
     const meaning = REACTION_MEANINGS[emoji.replace(/\uFE0F/g, "")] || "";
-    if (meaning) { pill.dataset.hint = meaning; pill.tabIndex = 0; } else { delete pill.dataset.hint; pill.removeAttribute("tabindex"); }
+    if (meaning) { pill.dataset.tip = meaning; pill.tabIndex = 0; } else { delete pill.dataset.tip; pill.removeAttribute("tabindex"); }
     pill.setAttribute("aria-label", meaning || "Reaction " + emoji);
   }
   function renderImgBar() {
@@ -1093,7 +1093,7 @@
       thumb.onclick = () => openLightbox(thumb.src);
       const rm = document.createElement("button");
       rm.textContent = "×";
-      rm.title = "Remove image";
+      rm.dataset.tip = "Remove image";
       rm.onclick = () => { pendingImages.splice(idx, 1); renderImgBar(); syncSendState(); };
       chip.append(thumb, rm);
       imgBar.appendChild(chip);
@@ -1293,12 +1293,12 @@
     return s;
   }
   function mpIconBtn(cls, icon, label, onclick) {
-    const b = el("button", cls); b.append(mpIco(icon, "mp-bico")); b.title = label; b.setAttribute("aria-label", label); b.onclick = onclick;
+    const b = el("button", cls); b.append(mpIco(icon, "mp-bico")); b.dataset.tip = label; b.setAttribute("aria-label", label); b.onclick = onclick;
     return b;
   }
   function mpHead(icon, text, tip) {
     const h = el("div", "mp-title"); h.append(mpIco(icon), el("span", "mp-title-t", text));
-    if (tip) { const i = mpIco("info", "mp-ico mp-info"); i.title = tip; i.setAttribute("aria-label", tip); i.setAttribute("role", "img"); h.append(i); }
+    if (tip) { const i = mpIco("info", "mp-ico mp-info"); i.dataset.tip = tip; i.setAttribute("aria-label", tip); i.setAttribute("role", "img"); h.append(i); }
     return h;
   }
   function setRowOn(row, on) { row.setAttribute("aria-checked", on ? "true" : "false"); }
@@ -1306,7 +1306,7 @@
     const row = el("div", "mp-row");
     row.setAttribute("role", "checkbox"); row.tabIndex = 0; row.dataset.path = it.path;
     setRowOn(row, !!it.on);
-    row.title = it.path + (it.why ? "\n" + it.why : "");
+    row.dataset.tip = it.path + (it.why ? "\n" + it.why : "");
     const toggle = () => { setRowOn(row, row.getAttribute("aria-checked") !== "true"); syncWormGo(); };
     row.onclick = toggle;
     row.onkeydown = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggle(); } };
@@ -1327,7 +1327,7 @@
     const foot = el("div", "mp-foot");
     const addB = mpIconBtn("mp-add", "add", "Add folder", () => vscode.postMessage({ type: "worm_add_folder" }));
     const go = el("button", "mp-go"); go.append(mpIco("worm", "mp-bico"), el("span", null, "Release"));
-    go.title = "Release the worm"; go.setAttribute("aria-label", "Release the worm");
+    go.dataset.tip = "Release the worm"; go.setAttribute("aria-label", "Release the worm");
     go.onclick = () => {
       const folders = wormChecked();
       if (!folders.length) return;
@@ -1347,7 +1347,7 @@
     items.forEach((it) => {
       const cur = it.id === current;
       const b = el("button", "mp-row" + (cur ? " cur" : "") + (it.hot ? " hot" : ""));
-      b.title = it.detail || it.label;
+      b.dataset.tip = it.detail || it.label;
       if (cur) b.setAttribute("aria-current", "true");
       const icon = it.id === "default" ? "shield" : it.hot ? "flame" : "person";
       b.append(mpIco(icon), el("span", "mp-name", it.label), cur ? mpIco("check", "mp-cur") : el("span", "mp-cur"));
@@ -1497,10 +1497,10 @@
           const b = document.createElement("button");
           const active = name === ev.current;
           const isVis = !allVis && visRe.test(name);
-          b.title = name + (visRe.test(name) ? " · can read images" : "");
+          b.dataset.tip = name + (visRe.test(name) ? " · can read images" : "");
           const right = '<span class="m-slot">' + (active
             ? '<span class="chk">&#10003;</span>'
-            : '<span class="m-rm" title="Remove ' + escHtml(name) + '">' + trashSvg + '</span>') + "</span>";
+            : '<span class="m-rm" data-tip="Remove ' + escHtml(name) + '">' + trashSvg + '</span>') + "</span>";
           b.innerHTML = '<span class="m-row">' + modelIcon(name) + '<span class="m-name">' + escHtml(name) + '</span>'
             + (isVis ? '<span class="m-tag">Vision</span>' : '') + '</span>' + right;
           const rmBtn = b.querySelector(".m-rm");
@@ -1529,7 +1529,7 @@
         modelList.appendChild(hdr);
         for (const r of recs) {
           const b = document.createElement("button");
-          b.title = "Download " + r.name + " (" + r.note + ")";
+          b.dataset.tip = "Download " + r.name + " (" + r.note + ")";
           const tagCls = r.tag === "New" ? "m-tag new" : "m-tag";
           b.innerHTML = '<span class="m-row">' + modelIcon(r.name) + '<span class="m-name">' + escHtml(r.name) + '</span>'
             + '<span class="' + tagCls + '">' + escHtml(r.tag) + '</span></span>'
@@ -1554,11 +1554,11 @@
         };
         const DEL_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
         box.innerHTML = '<div class="recent-head"><span>Recent chats</span><span class="rh-acts">'
-          + '<button id="recentClear" title="Delete all past chats">Clear all</button>'
-          + '<button id="recentAll" title="All chats for this workspace">View all</button></span></div>'
-          + list.map((x) => '<div class="recent-row" role="button" tabindex="0" data-sid="' + escHtml(x.id) + '" title="' + escHtml(x.title || "Untitled chat") + " · " + (x.turns || 0) + ' turns">'
+          + '<button id="recentClear" data-tip="Delete all past chats">Clear all</button>'
+          + '<button id="recentAll" data-tip="All chats for this workspace">View all</button></span></div>'
+          + list.map((x) => '<div class="recent-row" role="button" tabindex="0" data-sid="' + escHtml(x.id) + '" data-tip="' + escHtml(x.title || "Untitled chat") + " · " + (x.turns || 0) + ' turns">'
             + '<span class="r-title">' + escHtml(x.title || "Untitled chat") + '</span><span class="r-when">' + (x.ts ? ago(x.ts) : "") + "</span>"
-            + '<button class="r-del" title="Delete chat" aria-label="Delete chat">' + DEL_SVG + "</button></div>").join("");
+            + '<button class="r-del" data-tip="Delete chat" aria-label="Delete chat">' + DEL_SVG + "</button></div>").join("");
         box.classList.add("has");
         box.querySelectorAll(".recent-row").forEach((b) => {
           const sid = b.getAttribute("data-sid");
@@ -1626,7 +1626,7 @@
       if (ev.mode) curMode = ev.mode;
       if (ev.preset) autoPreset = ev.preset;
       isPlan = Boolean(ev.plan);
-      wormModeBtn.title = curMode === "shai-hulud" && ev.folders
+      wormModeBtn.dataset.tip = curMode === "shai-hulud" && ev.folders
         ? "Shai-Hulud loose in:\n" + ev.folders.join("\n") : WORM_TITLE;
       updatePlanBtn();
     } else if (ev.type === "attach_image" && ev.b64) {
@@ -1684,7 +1684,7 @@
       if (ic) n.appendChild(ic.cloneNode(true));
       const t = document.createElement("span");
       t.textContent = String(ev.text || "");
-      if (Array.isArray(ev.folders) && ev.folders.length) n.title = ev.folders.join("\n");
+      if (Array.isArray(ev.folders) && ev.folders.length) n.dataset.tip = ev.folders.join("\n");
       n.appendChild(t);
       log.appendChild(n);
       scroll();
@@ -1766,7 +1766,7 @@
         modelsHtml,
       ].join("");
       usagePop.innerHTML = '<div class="up-head"><strong>Stats for Nerds</strong><span class="up-acts" style="margin-left:auto;">'
-        + '<button id="closeStatsPop" title="Close">✕</button></span></div>'
+        + '<button id="closeStatsPop" data-tip="Close">✕</button></span></div>'
         + '<div class="stats-grid" style="max-height:58vh;overflow-y:auto;">' + html + '</div>';
       usagePop.classList.add("open");
       const cb = document.getElementById("closeStatsPop");
@@ -1933,7 +1933,7 @@
       if (rem.chat) {
         const chat = document.createElement("button");
         chat.className = "outline"; chat.textContent = "Session";
-        chat.title = rem.project && rem.project.kind === "prefix"
+        chat.dataset.tip = rem.project && rem.project.kind === "prefix"
           ? "Allow in this chat:\n" + rem.project.rule
           : "Allow this command in this chat";
         chat.onclick = () => resolve(true, "chat");
@@ -1943,7 +1943,7 @@
         const always = document.createElement("button");
         always.className = "outline";
         always.textContent = "Always";
-        always.title = rem.project.kind === "prefix"
+        always.dataset.tip = rem.project.kind === "prefix"
           ? "Always allow in this project:\n" + rem.project.rule
           : "Always allow this command here";
         always.onclick = () => resolve(true, "project");
@@ -1989,7 +1989,7 @@
         const b = document.createElement("button");
         b.className = i === 0 ? "primary" : "outline";
         b.textContent = labels[c] || c;
-        if (titles[c]) b.title = titles[c];
+        if (titles[c]) b.dataset.tip = titles[c];
         b.onclick = () => resolve(c);
         actions.appendChild(b);
       });
