@@ -2463,6 +2463,9 @@ class Agent:
         """One streamed reply from the model: text shown as it arrives, tool calls collected.
         While self.quiet is set the text isn't shown (compaction summaries are bookkeeping, not an answer)."""
         quiet = self.quiet
+        note = ollama.check_gate()
+        if note:
+            self.ui.info(note)
         body = json.dumps({"model": self.model, "messages": self.messages, "tools": self.tools(),
                            "stream": True, "options": ollama.chat_options(self.context)}).encode()
         url = urllib.parse.urlparse(local_only(ollama.API + "/api/chat"))
