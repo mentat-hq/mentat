@@ -44,16 +44,28 @@ console.log(`${recipes.length} recipes, widths ${widths.join(", ")}, dark and li
 fs.rmSync(outDir, { recursive: true, force: true });
 const raw = path.join(outDir, "raw");
 fs.mkdirSync(path.join(outDir, "img"), { recursive: true });
-const chunks = Array.from({ length: Math.min(jobs, recipes.length) }, () => []);
-recipes.forEach((r, i) => chunks[i % chunks.length].push(r.file));
+// Recipes with "engine": "real" (the Settings tab, the view title: things run.mjs's fake host has no copy of)
+// are drawn in real VS Code by vscode-real-check.mjs, at VS Code's default sidebar width, one window each.
+const realOnes = recipes.filter((r) => r.recipe.engine === "real").map((r) => r.file);
+const fakeOnes = recipes.filter((r) => r.recipe.engine !== "real").map((r) => r.file);
+const chunks = Array.from({ length: Math.min(jobs, fakeOnes.length) }, () => []);
+fakeOnes.forEach((f, i) => chunks[i % chunks.length].push(f));
 const runChunk = (files, i) => new Promise((resolve) => {
   const p = spawn("node", [path.join(ROOT, "scripts/uicheck/run.mjs"), ...files, "--theme", "dark,light",
     "--width", widths.join(","), "--out", path.join(raw, String(i))], { stdio: ["ignore", "pipe", "inherit"] });
   p.stdout.on("data", (d) => process.stdout.write(d.toString().split("\n").filter((l) => /^(PASS|FAIL)/.test(l)).map((l) => l + "\n").join("")));
   p.on("close", () => resolve());
 });
-await Promise.all(chunks.map(runChunk));
-const results = chunks.flatMap((_, i) => { try { return JSON.parse(fs.readFileSync(path.join(raw, String(i), "report.json"), "utf8")); } catch { return []; } });
+const runReal = (files) => new Promise((resolve) => {
+  if (!files.length) return resolve();
+  const p = spawn("node", [path.join(ROOT, "scripts/vscode-real-check.mjs"), ...files, "--theme", "dark,light",
+    "--out", path.join(raw, "real")], { stdio: ["ignore", "pipe", "inherit"] });
+  p.stdout.on("data", (d) => process.stdout.write(d.toString().split("\n").filter((l) => /^(PASS|FAIL)/.test(l)).map((l) => l + "\n").join("")));
+  p.on("close", () => resolve());
+});
+await Promise.all([...chunks.map(runChunk), runReal(realOnes)]);
+const results = chunks.flatMap((_, i) => { try { return JSON.parse(fs.readFileSync(path.join(raw, String(i), "report.json"), "utf8")); } catch { return []; } })
+  .concat((() => { try { return JSON.parse(fs.readFileSync(path.join(raw, "real", "report.json"), "utf8")).map((x) => ({ ...x, width: "real" })); } catch { return []; } })());
 
 // ---------- states ----------
 const catalog = JSON.parse(fs.readFileSync(path.join(HERE, "catalog.json"), "utf8"));
@@ -71,7 +83,7 @@ for (const { recipe: r, kind } of recipes) {
       about: si === 0 ? (typeof r.proposal === "object" ? r.proposal.about : r.about) || "" : "",
       group: kind === "proposal" ? "Proposals" : (groupOf[r.name] ? catalog.groups[groupOf[r.name][0]].name : "More"),
       order: kind === "proposal" ? [998, 0, si] : groupOf[r.name] ? [...groupOf[r.name], si] : [997, 0, si],
-      widths: r.width ? [r.width] : widths, img: {}, failed: {}, fidelity: {} };
+      widths: r.engine === "real" ? ["real"] : r.width ? [r.width] : widths, img: {}, failed: {}, fidelity: {} };
     for (const theme of ["dark", "light"]) {
       const files = st.widths.map((w) => results.find((x) => x.recipe === r.name && x.theme === theme && x.width === w))
         .map((res) => res && res.shots.find((f) => f.endsWith(`-${shot}.png`)));

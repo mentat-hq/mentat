@@ -123,6 +123,15 @@ MAX_RESTARTS = 2     # fresh workers the conductor may start for one request bef
 STUCK_EDITS = 10     # edits to one file with no passing check in between = going round in circles (#87, #122)
 
 
+def merging(root) -> bool:
+    """A merge is in progress there. Resolving one is many edits to one file before the tests can pass, and a
+    fresh worker would start the merge over (Dec 18, #212: it did, and lost the resolved hunks)."""
+    try:
+        return worktree_mod.git(Path(root), "rev-parse", "-q", "--verify", "MERGE_HEAD")[0] == 0
+    except Exception:  # noqa: BLE001 - no git there: not merging
+        return False
+
+
 def stuck_on_file(actions: list[dict]) -> tuple[str, int, str] | None:
     """(file, edits, last failure) when the worker has edited one file STUCK_EDITS times since a check last
     passed. Dec 18: the PR 215 review run made ~20 edits to agent.py chasing damage it had caused, and #122's
@@ -510,7 +519,8 @@ class Orchestrator:
             if self.restarts != seen_restarts:  # a fresh worker gets a fresh retry
                 seen_restarts, stalls = self.restarts, 0
             stuck = stuck_on_file(list(getattr(self.active_worker, "actions", None) or []))
-            if stuck and self.restarts < MAX_RESTARTS and self._restart_note is None:
+            if stuck and self.restarts < MAX_RESTARTS and self._restart_note is None \
+                    and not merging(getattr(getattr(self.active_worker, "ws", None), "root", None) or self._work_root()):
                 path, n, failure = stuck
                 msg = self.restart_worker(
                     f"it made {n} edits to {path} and no check passed in between" +

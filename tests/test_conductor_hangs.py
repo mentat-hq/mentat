@@ -294,3 +294,22 @@ def test_worker_going_round_in_circles_on_one_file_is_restarted(tmp_path: Path, 
     assert len(spawned) == 2
     assert "edits to src/agent.py and no check passed" in spawned[1].brief
     assert "git diff src/agent.py" in spawned[1].brief
+
+
+def test_merge_in_progress_is_not_going_round_in_circles(tmp_path: Path):
+    # Dec 18, #212: resolving merge conflicts made 10 edits to agent.py; the restart started the merge over.
+    import subprocess
+
+    def git(*a):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path,
+                              capture_output=True, text=True)
+
+    git("init", "-q", "-b", "main")
+    (tmp_path / "a.py").write_text("x = 0\n")
+    git("add", "a.py"); git("commit", "-qm", "base")
+    git("checkout", "-qb", "side"); (tmp_path / "a.py").write_text("x = 1\n"); git("commit", "-qam", "side")
+    git("checkout", "-q", "main"); (tmp_path / "a.py").write_text("x = 2\n"); git("commit", "-qam", "main")
+    assert not orchestrator.merging(tmp_path)
+    git("merge", "side")  # conflicts
+    assert orchestrator.merging(tmp_path)
+    assert not orchestrator.merging(tmp_path / "nope")

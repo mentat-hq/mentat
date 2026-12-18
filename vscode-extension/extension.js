@@ -1032,6 +1032,7 @@ class MentatViewProvider {
     }
     if (ev.type === "ready" && ev.model) {
       this._model = ev.model;
+      SettingsPanel.setAgentVersion(ev.version);
       const savedMode = this._context.workspaceState.get("mentat.mode", "edit");
       if (savedMode && savedMode !== "edit") {
         this._send(savedMode === "auto" ? { type: "set_mode", mode: savedMode, preset: this._autoPreset() } : { type: "set_mode", mode: savedMode });

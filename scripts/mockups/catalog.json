@@ -59,7 +59,8 @@
         "usage-popover",
         "gpu-queue",
         "themed-tips",
-        "attach-menu"
+        "attach-menu",
+        "overview"
       ]
     },
     {
@@ -77,6 +78,14 @@
         "rail-styles",
         "rail-edges",
         "rail-end-dot"
+      ]
+    },
+    {
+      "name": "Settings and header",
+      "recipes": [
+        "settings-unified-menu",
+        "settings-mode-accent",
+        "settings-version"
       ]
     },
     {
@@ -107,7 +116,19 @@
     "worker-chips/popover": "Worker steps popover",
     "reply-to/late-report": "Late report, replying-to header",
     "edit-message/editing": "Editing a sent message",
-    "hosts-view/popover": "Hosts popover"
+    "hosts-view/popover": "Hosts popover",
+    "gpu-queue/overview": "GPU queue in the Overview",
+    "overview/empty": "Overview, nothing running",
+    "overview/badge": "Inbox icon: 1 waiting on you",
+    "overview/open": "Overview: waiting, working, queued, done, GPU",
+    "settings-unified-menu/settings-chat": "Settings: Chat section (old menu items)",
+    "settings-unified-menu/settings-advanced": "Settings: Advanced, version, Update and Try PR",
+    "settings-unified-menu/window": "Header icons: new chat, history, undo, settings",
+    "settings-mode-accent/settings-edit": "Settings in Edit mode (oasis)",
+    "settings-mode-accent/settings-auto": "Settings in Auto mode (spice)",
+    "settings-mode-accent/settings-ask": "Settings in Ask mode (bene)",
+    "settings-mode-accent/settings-shai-hulud": "Settings in Shai-Hulud mode (ibad)",
+    "settings-mode-accent/window": "Settings beside the chat"
   },
   "exempt": {
     "imgBar": "Pending-image chips need run.mjs's attachImage step, which real VS Code can't drive; the headless gallery state pasted-image/chip shows them.",
