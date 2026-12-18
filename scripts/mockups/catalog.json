@@ -1,5 +1,5 @@
 {
-  "about": "Order and names of the UI mockup gallery (scripts/mockups/build.mjs, docs/mockups.md). Each group lists recipes; every shot of a recipe is one state. A recipe not listed here lands in 'More'. titles: optional names for single shots, key <recipe>/<shot>.",
+  "about": "Order and names of the UI mockup gallery (scripts/mockups/build.mjs, docs/mockups.md). Each group lists recipes; every shot of a recipe is one state. A recipe not listed here lands in 'More'. titles: optional names for single shots, key <recipe>/<shot>. exempt: panel element ids allowed to show in no real state (fidelity.mjs coverage check), each with the reason.",
   "groups": [
     {
       "name": "Welcome",
@@ -38,7 +38,8 @@
       "recipes": [
         "cards-and-errors",
         "approval-remembered",
-        "allowed-commands"
+        "allowed-commands",
+        "stall-bar"
       ]
     },
     {
@@ -57,12 +58,14 @@
         "model-menu",
         "usage-popover",
         "gpu-queue",
-        "themed-tips"
+        "themed-tips",
+        "attach-menu"
       ]
     },
     {
-      "name": "SSH hosts",
+      "name": "Status chips and SSH",
       "recipes": [
+        "status-chips",
         "hosts-view",
         "ssh-prompts"
       ]
@@ -98,5 +101,9 @@
     "reply-to/late-report": "Late report, replying-to header",
     "edit-message/editing": "Editing a sent message",
     "hosts-view/popover": "Hosts popover"
+  },
+  "exempt": {
+    "imgBar": "Pending-image chips need run.mjs's attachImage step, which real VS Code can't drive; the headless gallery state pasted-image/chip shows them.",
+    "lightbox": "Opens from an image in a user message, which needs attachImage (run.mjs only); headless gallery state pasted-image/lightbox shows it."
   }
 }

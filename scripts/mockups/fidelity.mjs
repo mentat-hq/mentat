@@ -7,7 +7,8 @@
 // For each state there (<recipe>-<theme>-<shot>), the approved mockup is the same recipe drawn from the
 // commit that scripts/mockups/approved.json names for it, in real VS Code (or headless at the real panel's
 // size and theme with --engine headless). scripts/mockups/fidelity.py then scores each pair 0-100.
-// Exit code 1 if any state scores under the gate or has no mockup. Writes OUT/scores.json and OUT/summary.md,
+// Exit code 1 if any state scores under the gate or has no mockup, or if an element of the panel (an id in
+// its code) shows in no state at all (coverage; exceptions in catalog.json "exempt"). Writes OUT/scores.json and OUT/summary.md,
 // and appends the table to $GITHUB_STEP_SUMMARY when set.
 import { spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -49,6 +50,24 @@ for (const r of report) {
   }
 }
 if (!states.length) { console.error(`no states with regions in ${realDir}`); process.exit(1); }
+
+// Coverage: every element the panel's code gives an id must be visible in at least one real state, so
+// nothing new ships without a mockup. Exceptions live in catalog.json "exempt" ({ id: why }).
+const catalog = JSON.parse(fs.readFileSync(path.join(HERE, "catalog.json"), "utf8"));
+const exempt = catalog.exempt || {};
+const codeIds = new Set();
+for (const f of ["panel.html", "panel.js", "chatview.js", "rail.js"]) {
+  const p = path.join(ROOT, "vscode-extension", "media", f);
+  if (!fs.existsSync(p)) continue;
+  const src = fs.readFileSync(p, "utf8");
+  for (const m of src.matchAll(/\bid="([A-Za-z][\w-]*)"|\.id\s*=\s*"([A-Za-z][\w-]*)"/g)) codeIds.add(m[1] || m[2]);
+}
+const shown = new Set();
+for (const s of states)
+  for (const r of JSON.parse(fs.readFileSync(path.join(realDir, s.state + ".regions.json"), "utf8")).regions)
+    if (r.name.startsWith("#")) shown.add(r.name.slice(1));
+const uncovered = [...codeIds].filter((id) => !shown.has(id) && !exempt[id] && !/^m-?tip/.test(id)).sort();
+const staleExempt = Object.keys(exempt).filter((id) => !codeIds.has(id));
 const themeDir = path.join(outDir, "themes");
 fs.mkdirSync(themeDir, { recursive: true });
 for (const [t, th] of Object.entries(themes)) if (th && th.vars && Object.keys(th.vars).length) fs.writeFileSync(path.join(themeDir, `${t}.json`), JSON.stringify(th, null, 1));
@@ -119,10 +138,15 @@ for (const s of states) {
 }
 const sc = spawnSync("python3", [path.join(HERE, "fidelity.py"), mockAll, realDir, "--out", path.join(outDir, "scores.json"),
   "--md", path.join(outDir, "summary.md"), "--gate", gate], { stdio: "inherit" });
+let coverage = `\n### Coverage\n\n${codeIds.size} panel elements with an id; ${shown.size} shown in some state; ${Object.keys(exempt).length} exempt.\n`;
+if (uncovered.length) coverage += `\nFAIL: shown in no state (add a recipe shot to scripts/uicheck/recipes, or an "exempt" reason in scripts/mockups/catalog.json): ${uncovered.map((i) => "`#" + i + "`").join(", ")}\n`;
+if (staleExempt.length) coverage += `\nNote: exempt ids no longer in the code: ${staleExempt.join(", ")}\n`;
+console.log(coverage);
+fs.appendFileSync(path.join(outDir, "summary.md"), coverage);
 if (process.env.GITHUB_STEP_SUMMARY && fs.existsSync(path.join(outDir, "summary.md"))) {
   const shas = [...new Set([...groups.values()].map((g) => g.sha.slice(0, 7)))].join(", ");
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## UI fidelity\n\nMockups from ${shas} (scripts/mockups/approved.json)` +
     (sameCode.size ? `; ${sameCode.size} states have the approved commit's UI code, so only quality defects count there` : "") + ". " +
     "Gate " + gate + ". How it is scored: docs/mockups.md.\n\n" + fs.readFileSync(path.join(outDir, "summary.md"), "utf8"));
 }
-process.exit(sc.status ?? 1);
+process.exit(uncovered.length ? 1 : (sc.status ?? 1));

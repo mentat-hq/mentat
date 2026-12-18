@@ -83,6 +83,15 @@ screen missing a quarter of its regions, averaging hides one badly broken region
 a region's size, and rounding passed 89.5. Defects in the cap fix the first two, size-relative tolerances the
 third. Regions must be tagged (an id or a selector in `regions.mjs`) to be compared.
 
+### Coverage: nothing ships without a mockup
+
+The gate also fails when the panel has an element that no state shows. fidelity.mjs collects every id the
+panel's code gives an element (`id="..."` in media/panel.html, `.id = "..."` in panel.js, chatview.js and
+rail.js) and checks that each one is visible in at least one real state. A new button, chip, popover or view
+therefore needs a recipe shot in scripts/uicheck/recipes/ (and so a gallery state and an approved mockup)
+before it can merge. The few that real VS Code cannot drive are listed under `"exempt"` in catalog.json, each
+with the reason; the summary notes exempt ids that left the code.
+
 ### When a state drops under 90
 
 - The change was not meant to change that state: fix the code.
