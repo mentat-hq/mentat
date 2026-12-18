@@ -53,6 +53,20 @@ OLLAMA_WAIT_SECONDS = 180  # how long a run waits for Ollama to come back after 
 MAX_OLLAMA_OUTAGES = 3     # outages one run will ride out
 
 
+MAX_BAD_CALLS = 3  # tool calls Ollama couldn't parse that one run re-asks for
+_BAD_CALL_RX = re.compile(r"invalid arguments in call to tool|repair failed to produce valid JSON|"
+                          r"error parsing tool call", re.I)
+BAD_CALL_NOTE = ("Your last tool call could not be read: its arguments were not valid JSON ({err}). Nothing ran. "
+                 "Make the call again with valid JSON arguments; for a big change, use smaller edits.")
+
+
+def _bad_tool_call(e: BaseException) -> bool:
+    """Ollama couldn't parse the model's tool-call arguments. A fresh sample usually fixes it, so the turn is
+    asked again instead of ending the run (Dec 18, mentat on #10: one malformed replace_in_file ended the worker
+    with 'error: invalid arguments in call to tool ...')."""
+    return bool(_BAD_CALL_RX.search(str(e)))
+
+
 def _ollama_transient(e: BaseException) -> bool:
     """Ollama went away (crash, restart, model evicted mid-stream), as opposed to a request it rejected."""
     if isinstance(e, OSError):  # refused, reset, timed out, RemoteDisconnected
@@ -3072,6 +3086,7 @@ class Agent:
         ws_nudged = False
         checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
+        bad_calls = 0
         for _ in range(MAX_TURNS):
             if self.cancel.is_set():
                 raise Cancelled()
@@ -3089,6 +3104,11 @@ class Agent:
                 self.ui.info("(retrying this step)")
                 continue
             except (OSError, RuntimeError) as e:
+                if _bad_tool_call(e) and bad_calls < MAX_BAD_CALLS:
+                    bad_calls += 1
+                    self.ui.info("(the model's tool call had broken arguments; asking it again)")
+                    self.messages.append({"role": "user", "content": BAD_CALL_NOTE.format(err=str(e)[:200])})
+                    continue
                 if not _ollama_transient(e) or outages >= MAX_OLLAMA_OUTAGES:
                     raise
                 outages += 1
