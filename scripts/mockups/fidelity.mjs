@@ -100,7 +100,10 @@ const sameCode = new Set();
 for (const [key, g] of groups) {
   let sha = g.sha;
   try { sha = git("rev-parse", "--verify", `${g.sha}^{commit}`); } catch {
-    try { git("fetch", "--quiet", "--depth=1", "origin", g.sha); sha = git("rev-parse", "--verify", `${g.sha}^{commit}`); }
+    // Retried: one failed connection to github.com once left every state of a run with no mockup (score 0).
+    const fetch = () => { for (let i = 1; ; i++) { try { return git("fetch", "--quiet", "--depth=1", "origin", g.sha); }
+      catch (e) { if (i >= 4) throw e; console.error(`git fetch failed (try ${i}), retrying`); execFileSync("sleep", [String(i * 10)]); } } };
+    try { fetch(); sha = git("rev-parse", "--verify", `${g.sha}^{commit}`); }
     catch { console.error(`approved commit ${g.sha} not found (git fetch failed): its states get no mockup`); continue; }
   }
   const mine = (s) => groupKey(s) === key;
