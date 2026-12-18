@@ -1,0 +1,71 @@
+{
+  "name": "settings-version",
+  "about": "Real VS Code check: Settings > Advanced shows mentat's one version (package.json) in a mono chip, the running agent reports the same version, and when the agent lags the chip shows both in ember with an Update button, without moving the rows above. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-version.json --theme dark,light",
+  "model": {
+    "model": "fake:1b",
+    "turns": [],
+    "default": "OK."
+  },
+  "steps": [
+    {
+      "workbenchAssert": "(() => { const p = document.querySelector('.part.sidebar'); const vis = (e) => e.getClientRects().length > 0; const gear = [...p.querySelectorAll('.title-actions .action-label, .actions-container .action-label')].filter(vis).find((e) => /^Settings/.test(e.getAttribute('aria-label') || '')); const more = [...p.querySelectorAll('.action-label')].filter(vis).find((e) => /^More Actions/.test(e.getAttribute('aria-label') || '')); window.__gear = !!gear; return !!gear && !more && gear.classList.contains('codicon-gear'); })()",
+      "msg": "mentat's view title should show a settings gear and no ... menu"
+    },
+    {
+      "workbench": ".part.sidebar .action-label.codicon-gear"
+    },
+    {
+      "frame": "settings",
+      "timeout": 15000
+    },
+    {
+      "wait": "!!document.querySelector('#set-info\\\\:version .ver') && document.querySelector('#set-info\\\\:version .ver').textContent.length > 0",
+      "timeout": 8000
+    },
+    {
+      "js": "(() => { const r = document.getElementById('set-info:version'); r.scrollIntoView({block: 'center'}); return 'version chip ' + r.querySelector('.ver').textContent + ' / ' + r.querySelector('.desc').textContent; })()"
+    },
+    {
+      "assert": "(() => { const r = document.getElementById('set-info:version'); const v = r.querySelector('.ver').textContent; return /^\\d+\\.\\d+\\.\\d+$/.test(v) && v !== '0.1.0' && r.querySelector('.act').hidden && r.querySelector('.desc').textContent === 'Agent and extension.'; })()",
+      "msg": "Advanced should show one x.y.z version, agent in step, no Update button"
+    },
+    {
+      "wait": "document.querySelector('#set-info\\\\:version .desc').textContent === 'Agent and extension.'",
+      "timeout": 20000
+    },
+    {
+      "assert": "(() => { const r = document.getElementById('set-info:version'), c = r.querySelector('.ver'), lab = r.querySelector('.label'); const b = c.getBoundingClientRect(), rb = r.getBoundingClientRect(); window.__vb = JSON.stringify([...document.querySelectorAll('.row')].filter((e) => e !== r).map((e) => { const x = e.getBoundingClientRect(); return [x.top, x.height].map(Math.round); })); return b.height === 28 && b.right <= rb.right - 15 && getComputedStyle(c).fontFamily !== getComputedStyle(lab).fontFamily; })()",
+      "msg": "version chip: 28 px, mono, inside the row"
+    },
+    {
+      "shot": "version-same",
+      "crop": "#set-info\\:version",
+      "pad": 8
+    },
+    {
+      "js": "(() => { const v = document.querySelector('#set-info\\\\:version .ver').textContent; window.dispatchEvent(new MessageEvent('message', { data: { type: 'state', sections: [{ title: 'Advanced', rows: [{ key: 'info:version', control: 'version', value: v, agentVersion: '0.1.200', description: 'Agent differs.' }] }] } })); return 'simulated agent 0.1.200'; })()"
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "assert": "(() => { const r = document.getElementById('set-info:version'), c = r.querySelector('.ver'), u = r.querySelector('.act'); const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [a, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * a + 0.7152 * g + 0.0722 * b; }; const x = L(getComputedStyle(c).color), y = L(getComputedStyle(document.body).backgroundColor); window.__vcr = (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); return /^ext .* · agent 0\\.1\\.200$/.test(c.textContent) && c.classList.contains('off') && !u.hidden && r.querySelector('.desc').textContent === 'Agent differs.' && window.__vcr >= 4.5; })()",
+      "msg": "lagging agent: both versions in ember (4.5:1), Update shown"
+    },
+    {
+      "js": "'ember contrast ' + window.__vcr.toFixed(2)"
+    },
+    {
+      "assert": "(() => { const r = document.getElementById('set-info:version'); return window.__vb === JSON.stringify([...document.querySelectorAll('.row')].filter((e) => e !== r).map((e) => { const x = e.getBoundingClientRect(); return [x.top, x.height].map(Math.round); })); })()",
+      "msg": "other rows must not move"
+    },
+    {
+      "shot": "version-differs",
+      "crop": "#set-info\\:version",
+      "pad": 8
+    },
+    {
+      "shot": "window"
+    }
+  ]
+}

@@ -191,6 +191,15 @@ h1 {
 .combo-opt.on { color: var(--m-spice); font-weight: 600; }
 .combo-empty { padding: 4px 8px; opacity: 0.6; font-size: 12px; }
 
+/* version row: read-only mono chip, ember when the running agent lags the extension */
+.ver {
+  display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 6px;
+  font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--m-sand);
+  border: 1px solid color-mix(in srgb, var(--m-sand) 30%, transparent); white-space: nowrap; user-select: text;
+}
+.ver.off { color: var(--m-ember); border-color: color-mix(in srgb, var(--m-ember) 50%, transparent); }
+body:not(.vscode-light) .ver.off { color: #d9773a; } /* ember lifted to 4.5:1 on dark */
+
 /* action rows */
 .acts { display: inline-flex; gap: 6px; }
 .act {

@@ -44,6 +44,7 @@ const SECTIONS = [
   ] },
   { title: "Advanced", rows: [
     { key: "command", label: "mentat CLI", control: "text", placeholder: "mentat", mono: true },
+    { info: "version", label: "Version" },
   ] },
 ];
 
@@ -55,6 +56,10 @@ function schema() {
     if (full.startsWith("mentat.")) out[full.slice("mentat.".length)] = s;
   }
   return out;
+}
+
+function pkgVersion() {
+  return JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version;
 }
 
 function controlFor(s) {
@@ -102,6 +107,12 @@ class SettingsPanel {
     if (SettingsPanel.current) SettingsPanel.current.post({ type: "mode", mode: SettingsPanel.mode });
   }
 
+  /** The running agent's version (from its "ready" event), shown next to the extension's in Advanced. */
+  static setAgentVersion(v) {
+    SettingsPanel.agentVersion = String(v || "");
+    if (SettingsPanel.current) SettingsPanel.current.postState();
+  }
+
   dispose() {
     for (const s of this.subs) s.dispose();
     if (SettingsPanel.current === this) SettingsPanel.current = undefined;
@@ -128,6 +139,13 @@ class SettingsPanel {
     const seen = new Set();
     const row = (spec) => {
       if (spec.action) return { ...spec, control: "action", key: "action:" + spec.action };
+      if (spec.info === "version") {
+        // One version for the extension and the agent; the running agent can lag until Update.
+        const ext = pkgVersion();
+        const agent = SettingsPanel.agentVersion || "";
+        return { ...spec, control: "version", key: "info:version", value: ext, agentVersion: agent,
+          description: agent && agent !== ext ? "Agent differs." : "Agent and extension." };
+      }
       const s = sch[spec.key];
       if (!s) return null;
       seen.add(spec.key);
@@ -199,5 +217,6 @@ class SettingsPanel {
 }
 
 SettingsPanel.mode = "edit";
+SettingsPanel.agentVersion = "";
 
 module.exports = { SettingsPanel, SECTIONS };
