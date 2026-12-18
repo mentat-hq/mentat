@@ -1259,6 +1259,7 @@ class Workspace:
     on_worktree: object = None  # called with the new Worktree as soon as it exists (the chat remembers it at once)
     # Checks run in this task ({command: (passed, result line)}), for the PR's "How it was tested" (prtext).
     checks_seen: dict = field(default_factory=dict)
+    tests_ok_at: int | None = None  # len(undo) when a test run last passed: auto-merge waits for one after the last edit
     pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
 
     def adopt_worktree(self, wt: "worktree_mod.Worktree") -> None:
@@ -1661,6 +1662,11 @@ class Workspace:
             if err:
                 self.pr_rejects += 1
                 return "error: [fix-arg] " + err
+        if re.search(r"\bgh\s+pr\s+merge\b", command) and self.undo and self.tests_ok_at != len(self.undo):
+            # #208: on PR 207 mentat armed auto-merge, then ran the tests for the first time; they failed and its
+            # fix never got pushed. Merging (or arming it) waits for a passing test run after the last edit.
+            return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
+                    "pytest -q`): no test run has passed since your last edit. Push any fix, then merge.")
         check = pr_mod.check_label(command)
         worktree_note = ""
         if self.use_worktree and self.worktree is None and not _auto_allowed(self.ui, command):
@@ -1758,6 +1764,8 @@ class Workspace:
             return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
         if check:
             self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
+            if re.search(r"test", check, re.I):
+                self.tests_ok_at = len(self.undo) if rc == 0 else None
         out += warning_note(out)
         out += worktree_note
         if rc != 0:
