@@ -105,11 +105,13 @@ def spent(inst: dict | None, started: float, dph: float, credit0: float, dl_cost
         dph = float(inst.get("dph_total") or dph)
     est = dph * (time.time() - started) / 3600 + dl_cost
     try:
-        others = [i for i in (vast("show", "instances", check=False) or []) if isinstance(i, dict)
-                  and (inst is None or i.get("id") != inst.get("id"))]
         # The credit drop is the whole account's: with other boxes running (another bench), it isn't this run's
-        # cost. Then use twice the estimate instead (real cost ≈ 2x price x time with bandwidth and storage).
-        drop = credit0 - credit() if not others else 2 * est
+        # cost. Then, or when the instance list can't be read, use twice the estimate instead (real cost is about
+        # 2x price x time with bandwidth and storage). The drop counts only when this is provably the only box.
+        got = vast("show", "instances", check=False)
+        alone = isinstance(got, list) and inst is not None and \
+            all(isinstance(i, dict) and i.get("id") == inst.get("id") for i in got)
+        drop = credit0 - credit() if alone else 2 * est
     except Exception:  # noqa: BLE001
         drop = 0.0
     return round(max(est, drop), 4)
