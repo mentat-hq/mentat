@@ -303,7 +303,8 @@
   .card-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   @media (max-width: 220px) {
     .topbar { padding: 4px 6px; gap: 2px; }
-    #log { padding: 8px 6px; gap: 8px; }
+    /* Left padding keeps the turn rail's gutter (rail.css: left 5px, 12px wide), same 22px as wide panels; 6px put text under it on phones. */
+    #log { padding: 8px 6px 8px 22px; gap: 8px; }
     .composer-wrap { padding: 6px 6px 8px; }
     .composer-bar { padding: 3px 4px 5px; gap: 2px; }
     button { padding: 2px 4px; font-size: 10.5px; }

@@ -1,0 +1,19 @@
+{
+  "name": "rail-narrow",
+  "about": "Phone-width chat (VS Code serve-web on a phone gives the panel about 170 px): the turn rail must keep its own gutter, so no message text starts left of the rail's right edge plus 4px. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/rail-narrow.json --sidebar 170",
+  "model": { "model": "fake:1b", "turns": [], "default": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle the mode selection and update the UI. 3. Update src/mentat/agent.py so only the base command is stored." },
+  "vscodeSettings": { "mentat.railStyle": "line" },
+  "steps": [
+    { "send": "turn 0" }, { "wait": "!s.busy && s.messages.length >= 2", "timeout": 30000 },
+    { "send": "turn 1" }, { "wait": "!s.busy && s.messages.length >= 4", "timeout": 30000 },
+    { "send": "turn 2" }, { "wait": "!s.busy && s.messages.length >= 6", "timeout": 30000 },
+    { "send": "turn 3" }, { "wait": "!s.busy && s.messages.length >= 8", "timeout": 30000 },
+    { "sleep": 1500 },
+    { "measure": "#turnRail", "as": "rail" },
+    { "measure": "#log .msg", "as": "first-msg" },
+    { "assert": "document.getElementById('turnRail').classList.contains('on')", "msg": "rail is not showing after 4 turns" },
+    { "assert": "(() => { const r = document.getElementById('turnRail').getBoundingClientRect(); return [...document.querySelectorAll('#log .msg')].every(m => m.getBoundingClientRect().left >= r.right + 4); })()", "msg": "message text runs under the turn rail (no gutter)" },
+    { "shot": "window" },
+    { "shot": "panel", "crop": "#log", "pad": 0, "zoom": 2 }
+  ]
+}
