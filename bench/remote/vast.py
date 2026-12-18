@@ -151,10 +151,11 @@ def ensure_key() -> None:
         log("added ~/.ssh/vast_bench.pub to the Vast account (new instances get it)")
 
 
-def ssh_target(iid: int) -> tuple[str, int]:
+def ssh_target(iid: int) -> tuple[str, int] | None:
+    """root@host and port, or None while Vast has not published them yet (a fresh box can show running first)."""
     url = str(vast("ssh-url", str(iid), check=False)).strip().strip('"')  # ssh://root@host:port
-    host, port = url.removeprefix("ssh://").rsplit(":", 1)
-    return host, int(port)
+    host, _, port = url.removeprefix("ssh://").rpartition(":")
+    return (host, int(port)) if host and port.isdigit() else None
 
 
 def ssh(target: tuple[str, int], cmd: str, timeout: int = 600, quiet: bool = False) -> tuple[int, str]:
@@ -318,7 +319,11 @@ def run(a: argparse.Namespace) -> int:
             if time.time() - started > a.boot_timeout:
                 raise Stop(f"not running after {a.boot_timeout}s (status {status}, {inst.get('status_msg')})")
             time.sleep(15)
-        target = ssh_target(iid)
+        while (target := ssh_target(iid)) is None:  # running, but the ssh address can lag behind
+            guard("ssh address")
+            if time.time() - started > a.boot_timeout:
+                raise Stop(f"no ssh address after {a.boot_timeout}s")
+            time.sleep(10)
         for _ in range(40):
             if ssh(target, "true", timeout=40, quiet=True)[0] == 0:
                 break
