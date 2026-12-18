@@ -1739,7 +1739,7 @@
         always.className = "outline";
         always.textContent = "Always";
         always.title = rem.project.kind === "prefix"
-          ? "Run, and never ask again in this project for commands starting with: " + rem.project.rule + " (simple commands only; remove it under Approved commands)"
+          ? "Run, and never ask again in this project for commands starting with: " + rem.project.rule + " (also inside pipes and && chains; remove it under Approved commands)"
           : "Run, and never ask again in this project for this exact command (remove it under Approved commands)";
         always.onclick = () => resolve(true, "project");
         actions.append(always);

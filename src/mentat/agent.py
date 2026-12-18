@@ -836,6 +836,80 @@ def command_prefix(command: str) -> str:
     return w[0]
 
 
+_HARMLESS_REDIRECT = re.compile(r"[12]?>\s*/dev/null\b|[12]?>&[12]\b")
+
+
+def split_chain(command: str) -> list[str] | None:
+    """The simple commands of a pipe or &&/||/; chain, or None when the shell text does more than chain
+    simple commands (writes to a file, command substitution, background jobs, a newline). Redirects to
+    /dev/null and 2>&1 are dropped as harmless."""
+    if "\n" in command:
+        return None
+    parts: list[str] = []
+    cur: list[str] = []
+    in_sq = in_dq = esc = False
+    i, n = 0, len(command)
+    while i < n:
+        ch = command[i]
+        if esc:
+            cur.append(ch)
+            esc = False
+        elif ch == "\\" and not in_sq:
+            cur.append(ch)
+            esc = True
+        elif ch == "'" and not in_dq:
+            cur.append(ch)
+            in_sq = not in_sq
+        elif ch == '"' and not in_sq:
+            cur.append(ch)
+            in_dq = not in_dq
+        elif in_sq or (in_dq and ch != "`" and command[i:i + 2] != "$("):
+            cur.append(ch)
+        elif in_dq or ch == "`" or command[i:i + 2] == "$(" or ch == "<":
+            return None
+        elif ch in "12>" and (m := _HARMLESS_REDIRECT.match(command, i)) and (ch == ">" or not cur or cur[-1] in " \t"):
+            i = m.end()
+            continue
+        elif ch == ">":
+            return None
+        elif command[i:i + 2] in ("&&", "||"):
+            parts.append("".join(cur))
+            cur = []
+            i += 2
+            continue
+        elif ch in "|;":
+            parts.append("".join(cur))
+            cur = []
+        elif ch == "&":
+            return None  # background job
+        else:
+            cur.append(ch)
+        i += 1
+    if in_sq or in_dq:
+        return None
+    parts.append("".join(cur))
+    parts = [p.strip() for p in parts]
+    return parts if all(parts) else None
+
+
+def _chain_prefixes(ui, command: str) -> list[str] | None:
+    """For a pipe/&& chain: the prefix rules that would cover each part the allowlist doesn't already cover,
+    or None when some part can't be covered by a prefix (then only the exact text can be remembered)."""
+    parts = split_chain(command)
+    if not parts or len(parts) < 2:
+        return None
+    need: list[str] = []
+    for p in parts:
+        if _auto_allowed(ui, p):
+            continue
+        prefix = command_prefix(p)
+        if not prefix or not _auto_allowed(ui, p, [prefix]):
+            return None
+        if prefix not in need:
+            need.append(prefix)
+    return need
+
+
 def remember_options(ui, command: str) -> dict:
     """What the approval card may offer for this command, so it never offers a rule it won't honor."""
     cmd = command.strip()
@@ -846,6 +920,9 @@ def remember_options(ui, command: str) -> dict:
     prefix = command_prefix(cmd)
     if prefix and _auto_allowed(ui, cmd, [prefix]):
         return {"chat": True, "project": {"kind": "prefix", "rule": prefix}}
+    need = _chain_prefixes(ui, cmd)
+    if need:  # `ps aux | grep x`: remember `ps`, so the next ps pipe doesn't ask again (grep is already allowed)
+        return {"chat": True, "project": {"kind": "prefix", "rule": ", ".join(need), "parts": need}}
     return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
 
 
@@ -861,6 +938,10 @@ def remembered(ui, command: str) -> bool:
             return True
         if r["kind"] == "prefix" and _auto_allowed(ui, cmd, [r["rule"]]):
             return True
+    parts = split_chain(cmd)
+    if parts and len(parts) > 1:  # a chain: every part is allowlisted or covered by a remembered prefix
+        prefixes = [r["rule"] for r in rules if r["kind"] == "prefix"]
+        return all(_auto_allowed(ui, p) or (prefixes and _auto_allowed(ui, p, prefixes)) for p in parts)
     return False
 
 
@@ -868,14 +949,18 @@ def remember(ui, choice: str, rule: dict | None) -> str:
     """Store an approval the person chose on the card; returns a short confirmation."""
     if not rule or choice not in ("chat", "project"):
         return ""
-    rule = {"kind": rule["kind"], "rule": rule["rule"]}
+    parts = rule.get("parts") if rule["kind"] == "prefix" else None
+    rules = [{"kind": "prefix", "rule": str(p)} for p in parts] if parts else [{"kind": rule["kind"], "rule": rule["rule"]}]
+    shown = ", ".join(r["rule"] + (" ..." if r["kind"] == "prefix" else "") for r in rules)
     if choice == "chat":
-        if rule not in ui.chat_rules:
-            ui.chat_rules.append(rule)
-        return f"Allowed for this chat: {rule['rule']}"
+        for r in rules:
+            if r not in ui.chat_rules:
+                ui.chat_rules.append(r)
+        return f"Allowed for this chat: {shown}"
     if ui.access is not None:
-        ui.access.add_command_rule(rule["kind"], rule["rule"])
-    return f"Always allowed in this project: {rule['rule']}" + (" ..." if rule["kind"] == "prefix" else "")
+        for r in rules:
+            ui.access.add_command_rule(r["kind"], r["rule"])
+    return f"Always allowed in this project: {shown}"
 
 
 ACCESS_QUESTIONS = {
