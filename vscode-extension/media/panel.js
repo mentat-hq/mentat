@@ -351,55 +351,47 @@
     const used = estimated ? ctxEstimate : (Number(s.prompt_tokens) || 0), total = Number(s.context) || ctxTotal;
     const pct = total ? Math.min(100, Math.round(100 * used / total)) : 0;
     const cAt = Number(s.compact_at_pct) || AUTO_COMPACT_PCT;
-    const fillCls = pct >= cAt ? "fill crit" : pct >= 70 ? "fill warn" : "fill";
-    const row = (k, v) => '<div class="up-row"><span class="k">' + escHtml(k) + '</span><span class="v">' + escHtml(String(v)) + "</span></div>";
-    const h = s.historic || {};
+    const lvl = (p, w, c) => (p >= c ? "fill crit" : p >= w ? "fill warn" : "fill");
+    const row = (k, v, cls) => '<div class="up-row' + (cls ? " " + cls : "") + '"><span class="k">' + k + '</span><span class="v">' + escHtml(String(v)) + "</span></div>";
+    const bar = (p, cls, extra) => '<div class="up-bar"><div class="' + cls + '" style="width:' + p + '%"></div>' + (extra || "") + "</div>";
     const icoCompact = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5 8 5.5 11 2.5M5 13.5 8 10.5 11 13.5M2.5 8h11"/></svg>';
-    const icoStats = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8.5h3l2-5 3 9 2-4h3"/></svg>';
-    let html = '<div class="up-head"><strong>Usage</strong><span class="up-model">' + escHtml(s.model || "") + "</span>"
-      + '<span class="up-acts"><button id="upCompact" title="Compact now: summarize older messages to free context" aria-label="Compact now">' + icoCompact + "</button>"
-      + '<button id="upDetails" title="Stats for Nerds: full details in the chat" aria-label="Stats for Nerds">' + icoStats + "</button></span></div>";
+    let html = '<div class="up-head"><strong>Usage</strong><button class="up-link" id="upDetails" title="Stats for Nerds: totals, speed, models">See all <span aria-hidden="true">→</span></button></div>';
     if (total) {
-      html += row("Context window" + (estimated ? " (est.)" : ""), (estimated ? "~" : "") + fmtTok(used) + " / " + fmtTok(total) + " · " + pct + "%")
-        + '<div class="up-bar"><div class="' + fillCls + '" style="width:' + pct + '%"></div><div class="tick" style="left:calc(' + cAt + '% - 1px)" title="Auto-compact"></div></div>'
-        + '<div class="up-note">Auto-compacts at ' + cAt + "% (" + fmtTok(total * cAt / 100) + " tokens)</div>";
+      html += row('Context<button class="up-ico" id="upCompact" title="Compact now: summarize older messages to free context" aria-label="Compact now">' + icoCompact + "</button>",
+        (estimated ? "~" : "") + fmtTok(used) + " / " + fmtTok(total) + " · " + pct + "%")
+        + bar(pct, lvl(pct, 70, cAt), '<div class="tick" style="left:calc(' + cAt + '% - 1px)" title="Auto-compacts at ' + cAt + "% (" + fmtTok(total * cAt / 100) + ' tokens)"></div>');
     }
-    html += '<div class="up-sec">This chat</div>'
-      + row("Output tokens", fmtTok(s.total_eval_tokens))
-      + row("Turns · tools · edits", (s.turns || 0) + " · " + (s.tool_calls || 0) + " · " + (s.files_edited || 0));
-    if (s.last_tok_s) html += (row("Speed", s.last_tok_s + " tok/s" + (s.last_prefill_s ? " · prefill " + s.last_prefill_s + "s" : "")));
     const v = s.vram;
-    const loaded = Array.isArray(s.loaded) ? s.loaded : null;
-    if (v || loaded) {
-      html += '<div class="up-sep"></div><div class="up-sec">GPU</div>';
-      if (v) {
-        const vp = Math.min(100, Math.round(100 * v.used_mb / v.total_mb));
-        html += row("VRAM in use (all apps)", (v.used_mb / 1024).toFixed(1) + " / " + (v.total_mb / 1024).toFixed(1) + " GB · " + vp + "%")
-          + '<div class="up-bar"><div class="' + (vp >= 90 ? "fill crit" : vp >= 75 ? "fill warn" : "fill") + '" style="width:' + vp + '%"></div></div>'
-          + (v.name ? '<div class="up-note">' + escHtml(String(v.name).replace(/^NVIDIA (GeForce )?/, "")) + "</div>" : "");
-      }
-      if (loaded) {
-        const left = (u) => {
-          const m = String(u || "").replace(/ from now$/, "");
-          return m && !/forever|stopping/i.test(m) ? " · unloads in " + m : (/forever/i.test(m) ? " · kept loaded" : "");
-        };
-        const mine = loaded.find((m) => m.name === s.model);
-        html += row(s.model, mine ? "loaded · " + mine.size + left(mine.until) : "unloaded (idle)");
-        if (!mine) html += '<div class="up-note">Loads into the GPU on your next message.</div>';
-        for (const m of loaded.filter((x) => x.name !== s.model)) {
-          html += row(m.name + " (other)", m.size + left(m.until));
-        }
-      }
+    if (v && v.total_mb) {
+      const vp = Math.min(100, Math.round(100 * v.used_mb / v.total_mb));
+      const gpu = v.name ? String(v.name).replace(/^NVIDIA (GeForce )?/, "") : "";
+      html += row("VRAM" + (gpu ? ' <span class="sub">· ' + escHtml(gpu) + "</span>" : ""), (v.used_mb / 1024).toFixed(1) + " / " + (v.total_mb / 1024).toFixed(1) + " GB · " + vp + "%")
+        + bar(vp, lvl(vp, 75, 90));
     }
-    if (h.turns) {
-      html += '<div class="up-sep"></div><div class="up-sec">All time</div>'
-        + row("Output tokens", fmtTok(h.total_eval_tokens)) + row("Turns", h.turns)
-        + (h.peak_tok_s ? row("Peak speed", h.peak_tok_s + " tok/s") : "");
+    const loaded = Array.isArray(s.loaded) ? s.loaded : null;
+    if (loaded && s.model) {
+      const left = (u) => {
+        const m = String(u || "").replace(/ from now$/, "").replace(/^about an? /i, "1 ").replace(/ (second|minute|hour)s?$/, (_, x) => x[0]);
+        return /forever/i.test(m) ? " · kept" : m && !/stopping/i.test(m) ? " · " + m : "";
+      };
+      const mine = loaded.find((m) => m.name === s.model);
+      html += row(escHtml(s.model), mine ? mine.size + left(mine.until) : "loads on next message", "up-model");
+      for (const m of loaded.filter((x) => x.name !== s.model)) html += row(escHtml(m.name), m.size + left(m.until), "up-model other");
+    }
+    const tc = s.top_chats || {};
+    if (Array.isArray(tc.chats) && tc.chats.length && tc.total) {
+      html += '<div class="up-sep"></div><div class="up-row up-sec"><span>Chats using the most</span><span>share of ~' + fmtTok(tc.total) + " tokens</span></div>";
+      for (const c of tc.chats) {
+        const share = Math.round(100 * c.tokens / tc.total);
+        html += '<div class="up-chat' + (c.current ? " cur" : "") + '" title="' + escHtml(c.title) + (c.current ? " (open now)" : "") + '"><span class="dot"></span><span class="t">'
+          + escHtml(c.title) + '</span><span class="v">' + fmtTok(c.tokens) + " · " + share + "%</span></div>";
+      }
     }
     usagePop.innerHTML = html;
     usagePop.classList.add("open");
-    document.getElementById("upCompact").onclick = () => { usagePop.classList.remove("open"); vscode.postMessage({ type: "compact" }); };
-    document.getElementById("upDetails").onclick = () => { usagePop.classList.remove("open"); vscode.postMessage({ type: "stats" }); };
+    const cb = document.getElementById("upCompact");
+    if (cb) cb.onclick = (e) => { e.stopPropagation(); usagePop.classList.remove("open"); vscode.postMessage({ type: "compact" }); };
+    document.getElementById("upDetails").onclick = (e) => { e.stopPropagation(); vscode.postMessage({ type: "stats" }); };
   }
   const imgBar = document.getElementById("imgBar");
   const modelBadge = document.getElementById("modelBadge");

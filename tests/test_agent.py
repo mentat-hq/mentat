@@ -645,6 +645,21 @@ def test_session_history_archive_list_and_load(tmp_path):
     assert a.load_history_session("../sess") is None
 
 
+def test_top_chats_ranks_open_chat_and_history(tmp_path):
+    sfile = tmp_path / "sess.json"
+    a = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=sfile, enable_mcp=False)
+    assert a.top_chats() == {"chats": [], "total": 0, "count": 0}
+    a.messages += [{"role": "user", "content": "Big old chat"}, {"role": "assistant", "content": "x" * 4000}]
+    a.save_session()
+    a.reset(clear_saved=True)
+    a.messages += [{"role": "user", "content": "Small new chat"}, {"role": "assistant", "content": "y" * 400}]
+    top = a.top_chats()
+    assert [c["title"] for c in top["chats"]] == ["Big old chat", "Small new chat"]
+    assert [c["current"] for c in top["chats"]] == [False, True]
+    assert top["count"] == 2 and top["total"] == sum(c["tokens"] for c in top["chats"])
+    assert 1000 <= top["chats"][0]["tokens"] < 1100
+
+
 def test_stats_for_nerds_json_repl(tmp_path):
     buf = io.StringIO()
     ui = agent.JsonUI(out=buf)
@@ -658,6 +673,7 @@ def test_stats_for_nerds_json_repl(tmp_path):
     assert st["files_edited"] == 0
     assert isinstance(st["tok_s_history"], list)
     assert "historic" in st
+    assert st["top_chats"]["count"] == 0
 
 
 def test_set_mode_ask_edit_auto(tmp_path):
