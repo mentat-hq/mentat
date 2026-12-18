@@ -1512,6 +1512,33 @@
   const modelMenu = document.getElementById("modelMenu");
   const modelList = document.getElementById("modelList");
   const ghostPill = document.getElementById("ghostPill");
+  // Hardware tier from the agent's ready event: nothing on a full GPU; a chip (small GPU) or CPU icon otherwise.
+  const hwPill = document.getElementById("hwPill");
+  const HW_CHIP = '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="4.5" width="13" height="7" rx="1.2"/><rect x="4" y="6.5" width="3" height="3" rx=".5"/><path d="M9.5 7h2.5M9.5 9h2.5M3 11.5v2M6 11.5v2M10 11.5v2M13 11.5v2"/></svg>';
+  const HW_CPU = '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="8" height="8" rx="1.2"/><rect x="6.5" y="6.5" width="3" height="3" rx=".4"/><path d="M6 1.5V4M10 1.5V4M6 12v2.5M10 12v2.5M1.5 6H4M1.5 10H4M12 6h2.5M12 10h2.5"/></svg>';
+  let hw = null, hwWarned = false;
+  function setHardware(h) {
+    hw = h && h.name ? h : null;
+    const on = !!hw && hw.name !== "full";
+    hwPill.classList.toggle("on", on);
+    hwPill.classList.toggle("cpu", on && hw.name === "cpu");
+    hwPill.innerHTML = on ? (hw.name === "cpu" ? HW_CPU : HW_CHIP) : "";
+    hwPill.title = on ? [hw.label + (hw.vram_gb ? " · " + hw.vram_gb + " GB" : "") + " · " + hw.model, hw.warning].filter(Boolean).join("\n") : "";
+    renderHw();
+  }
+  function renderHw() {
+    const slow = !!hw && hw.name === "cpu" && (curMode === "auto" || curMode === "shai-hulud");
+    hwPill.classList.toggle("slow", slow);
+    if (slow && !hwWarned) {
+      hwWarned = true;
+      const n = document.createElement("div");
+      n.className = "mode-note hw";
+      n.setAttribute("role", "status");
+      n.innerHTML = HW_CPU + "<span>On the CPU, Auto is slow. Keep tasks short.</span>";
+      log.appendChild(n);
+      scroll();
+    }
+  }
   const composerCardEl = document.getElementById("composerCard");
   const BASE_PLACEHOLDER = input.placeholder;
   // Ghost or not is picked with the switch on the new-chat screen; the pill above the composer shows it.
@@ -1720,6 +1747,7 @@
     document.body.classList.remove("m-ask", "m-edit", "m-auto", "m-worm");
     document.body.classList.add(mk);
     renderAutoBtn();
+    renderHw();
   }
 
   // Test hook for scripts/uicheck: read-only panel state plus a few actions. Nothing calls it in normal use.
@@ -1728,7 +1756,7 @@
       const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
       const btns = (c) => Array.from(c.querySelectorAll("button")).filter((b) => !b.disabled).map((b) => b.textContent.trim());
       return {
-        busy, mode: curMode, phase: curPhase, stopping,
+        busy, mode: curMode, phase: curPhase, stopping, hardware: hw ? hw.name : "", hwSlow: hwPill.classList.contains("slow"),
         queue: queuedTasks.map((t) => ({ text: t.text, mode: t.mode, sent: !!t.sent })),
         paused: queuePaused,
         live: shown(liveStatus) ? liveStatus.textContent.replace(/\s+/g, " ").trim().slice(0, 200) : "",
@@ -1786,6 +1814,7 @@
       modelBadge.textContent = ev.model;
       modelIconEl.innerHTML = modelIcon(ev.model);
       curMode = ev.mode || (ev.plan ? "ask" : "edit");
+      if ("hardware" in ev) setHardware(ev.hardware);
       isPlan = curMode === "ask";
       updatePlanBtn();  // the saved mode: its buttons, composer tint and accent, not just the variable
     } else if (ev.type === "orch_reply" && ev.text) {

@@ -111,6 +111,13 @@
     border: 1px solid color-mix(in srgb, var(--m-spice) 45%, transparent); }
   .ghost-pill svg { width: 13px; height: 13px; }
   .ghost-pill.on { visibility: visible; }
+  /* Hardware tier (src/mentat/hardware.py): an icon only on a small GPU or CPU, slot always reserved. */
+  .hw-pill { visibility: hidden; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    width: 20px; height: 20px; border-radius: 999px; color: var(--m-sand); opacity: 0.8; cursor: default; }
+  .hw-pill svg { width: 14px; height: 14px; display: block; }
+  .hw-pill.on { visibility: visible; }
+  .hw-pill.cpu { color: var(--m-spice); opacity: 0.95; }
+  .hw-pill.slow { background: color-mix(in srgb, var(--m-spice) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--m-spice) 45%, transparent); }
   .w-sigil-slot { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; }
   .w-sigil-slot svg { width: 28px; height: 28px; opacity: 0.9; color: var(--m-spice); }
   .welcome.ghost .w-sigil-slot svg { color: var(--m-sand); }
@@ -746,6 +753,7 @@
   }
   .mode-note svg { width: 13px; height: 13px; flex-shrink: 0; }
   .mode-note span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .mode-note.hw { color: var(--m-spice); background: color-mix(in srgb, var(--m-spice) 9%, transparent); opacity: 1; }
   .mode-note.worm { color: var(--m-ibad); background: color-mix(in srgb, var(--m-ibad) 9%, transparent); opacity: 1; }
   .mode-seg button.worm { padding: 1px 7px; display: inline-flex; align-items: center; color: var(--m-ibad); }
   .mode-seg button.worm svg { width: 14px; height: 14px; display: block; }

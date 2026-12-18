@@ -230,7 +230,8 @@ async function runOne(recipe, theme, browser) {
   await waitHttp(`${ollamaUrl}/api/version`);
   const panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work,
     "--model", (recipe.model && recipe.model.model) || "fake:1b", "--ollama", ollamaUrl]
-    .concat(recipe.orchestrator ? ["--orchestrator"] : []).concat(recipe.worktrees ? ["--worktrees"] : []));
+    .concat(recipe.orchestrator ? ["--orchestrator"] : []).concat(recipe.worktrees ? ["--worktrees"] : []),
+    { env: { ...process.env, ...(recipe.env || {}) } });  // recipe "env": e.g. MENTAT_HW=cpu to show a hardware tier
   const pageUrl = `http://127.0.0.1:${wport}/?theme=${theme}` + (recipe.width ? "&wide=1" : "");
   await waitHttp(pageUrl);
   const { cdp, evaluate, events } = browser;

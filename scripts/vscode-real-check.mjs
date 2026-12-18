@@ -261,6 +261,8 @@ async function startSandbox(theme, recipe = {}) {
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
   env.MENTAT_GPU_QUEUE = "off";  // the host never answers gpu_queue itself, so a recipe's fake queue is not replaced by the real one
   env.MENTAT_HOSTS = "off";  // likewise the SSH hosts list: recipes play it, the runner's ~/.ssh/config never shows
+  env.MENTAT_HW = env.MENTAT_HW || "full";  // same hardware tier on every machine
+  Object.assign(env, recipe.env || {});  // recipe "env", e.g. MENTAT_HW=cpu
   const args = [work, `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
     `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"]
     .concat(SCALE ? [`--force-device-scale-factor=${SCALE}`] : []).concat(["--disable-gpu", "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust"])
