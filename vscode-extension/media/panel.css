@@ -293,7 +293,7 @@
   body.vscode-light .card pre, body.vscode-light .code-block { background: var(--m-inset, var(--vscode-sideBar-background)); }
   body.vscode-light .diff-add { color: #145c43; background: #d3ead9; }
   body.vscode-light .diff-del { color: #9a2f15; background: #f6d5c6; }
-  body.vscode-light .diff-hunk { color: var(--m-sand); opacity: 1; }
+  body.vscode-light .diff-hunk { color: #7a5820; opacity: 1; }  /* sand, 5:1 on the well */
   .diff-ctx { display: block; }
   /* Icon-only card actions (Accept / Reject / Open diff): one fixed square each, the icon centred. */
   .card-actions button.ic { width: 28px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
