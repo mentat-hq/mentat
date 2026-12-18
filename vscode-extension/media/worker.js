@@ -5,32 +5,54 @@
 // editor"). load(job) draws { meta, events }; event(id, meta, ev) adds one live event. Replies go to opts.post.
 (function () {
   const { escHtml, renderMarkdown } = window.mentatMd;
+  const mentatChat = window.mentatChat;
   const SIGIL = '<svg class="wk-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>';
   const SHELL = '<header class="wk-head">'
     + '<button class="wk-back" title="Back to the chat (Esc)" aria-label="Back to the chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>'
     + SIGIL + '<span class="wk-who">fedaykin</span><span class="wk-title"></span><span class="wk-status"></span><span class="wk-time"></span>'
     + '<button class="wk-pop" title="Open in an editor tab" aria-label="Open in an editor tab"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h4.5V7M13.5 2.5 8 8M6.5 3.5H3a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V9.5"/></svg></button>'
     + '<button class="wk-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>'
-    + '</header><main class="wk-scroll"><section class="wk-check" aria-label="Steps"></section><div class="wk-log"></div></main>'
-    + '<footer class="wk-compose"><div class="composer-card wk-card"><textarea class="wk-input" rows="1" placeholder="Reply to the worker..."></textarea>'
-    + '<div class="composer-bar"><span class="wk-hint"></span><button class="icon-btn wk-send" title="Send (Enter)" aria-label="Send">'
-    + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h9.5M8.5 4l4 4-4 4"/></svg>'
-    + '</button></div></div></footer>';
+    + '</header>'
+    // Progress: one fixed line under the header that never scrolls away; click it for the full list (an overlay).
+    + '<button class="wk-prog" aria-expanded="false" title="Show all steps"><span class="wp-ring"></span><span class="wp-label"></span>'
+    + '<span class="wp-cur"></span><span class="wp-bar"></span><span class="wp-count"></span>'
+    + '<svg class="wp-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg></button>'
+    + '<div class="wk-body"><section class="wk-check" aria-label="Steps"></section><div class="wk-log"></div></div>';
+
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 
   function mount(root, opts) {
   opts = opts || {};
   root.classList.add("wk");
   root.innerHTML = SHELL;
   const q = (c) => root.querySelector(c);
-  const scrollBox = q(".wk-scroll"), logEl = q(".wk-log"), checkEl = q(".wk-check");
+  const logEl = q(".wk-log"), checkEl = q(".wk-check"), progEl = q(".wk-prog");
   const titleEl = q(".wk-title"), statusEl = q(".wk-status"), timeEl = q(".wk-time");
-  const input = q(".wk-input"), sendBtn = q(".wk-send"), hint = q(".wk-hint");
+  // The same chat parts as the main chat (chatview.js): scroll area with the turn rail and no scrollbar, the live
+  // status line and the composer. Turns here are runs and the person's replies.
+  const chat = window.mentatChat.scroller(logEl, { turns: ".wk-run, .msg.user" });
+  const liveLine = window.mentatChat.live();
+  const hint = el("span", "wk-hint");
+  const comp = window.mentatChat.composer({ placeholder: "Reply to the worker...", barStart: [hint],
+    onSend: (text) => { if (opts.post) opts.post({ type: "worker_reply", job: jobId, text }); } });
+  comp.card.classList.add("wk-card");
+  comp.input.classList.add("wk-input");
+  comp.send.classList.add("wk-send");
+  root.append(liveLine.el, comp.el);
+  const input = comp.input;
+  let progOpen = false;
+  function setProgOpen(v) { progOpen = !!v; root.classList.toggle("prog-open", progOpen); progEl.setAttribute("aria-expanded", String(progOpen)); }
+  progEl.onclick = () => setProgOpen(!progOpen);
   q(".wk-back").onclick = () => opts.onBack && opts.onBack();
   q(".wk-close").onclick = () => opts.onBack && opts.onBack();
   q(".wk-pop").onclick = () => opts.onPopOut && opts.onPopOut(jobId);
   if (!opts.onPopOut) q(".wk-pop").remove();
   if (!opts.onBack) { q(".wk-back").remove(); q(".wk-close").remove(); }
-  root.addEventListener("keydown", (e) => { if (e.key === "Escape" && opts.onBack) { e.stopPropagation(); opts.onBack(); } });
+  root.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (progOpen) { e.stopPropagation(); setProgOpen(false); return; }
+    if (opts.onBack) { e.stopPropagation(); opts.onBack(); }
+  });
   let meta = null, jobId = 0;
   let last = null;          // the last timeline item: { kind: "say" | "steps" | "think", el, ... }
   let cur = null;           // the open step row
@@ -40,7 +62,6 @@
     review: "Review", submit_plan: "Plan", remote_read: "Read", remote_write: "Write", remote_exec: "Run" };
   const STATUS = { working: "working", needs: "needs you", done: "done", stopped: "stopped", failed: "error", unfinished: "not finished" };
   const MARK = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
-  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function fmtElapsed(sec) { return sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s"; }
   function fmtDur(ms) { const s = ms / 1000; return s < 10 ? s.toFixed(1) + "s" : fmtElapsed(Math.round(s)); }
   function kTok(n) { return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
@@ -51,9 +72,7 @@
     if (kind === "review") return "Final review";
     return String(kind).replace(/^step /, "Step ");
   }
-  let stick = true;
-  scrollBox.addEventListener("scroll", () => { stick = scrollBox.scrollHeight - scrollBox.scrollTop - scrollBox.clientHeight < 40; });
-  function scroll() { if (stick) scrollBox.scrollTop = scrollBox.scrollHeight; }
+  function scroll() { chat.scroll(); chat.syncSoon(); }
 
   function renderMeta() {
     if (!meta) return;
@@ -67,8 +86,19 @@
     root.classList.toggle("closed", !(meta.status === "working" || meta.status === "needs"));
     const steps = Array.isArray(meta.steps) ? meta.steps : [];
     checkEl.innerHTML = "";
+    root.classList.toggle("has-prog", steps.length > 0);
     if (steps.length) {
-      const done = steps.filter((s) => s.state === "done").length;
+      // Skipped phases count as settled, so a read-only task reads 3/4 while it reports, not 1/4.
+      const done = steps.filter((s) => s.state === "done" || s.state === "skip").length;
+      const now = steps.find((s) => s.state === "cur" || s.state === "stopped") || (done === steps.length ? null : steps.find((s) => s.state === "todo"));
+      const fin = !(meta.status === "working" || meta.status === "needs");
+      progEl.className = "wk-prog" + (fin ? " fin" : "") + (meta.status === "needs" ? " needs" : "");
+      progEl.querySelector(".wp-label").textContent = meta.auto ? "Progress" : "Steps";
+      progEl.querySelector(".wp-cur").textContent = now ? now.text : (meta.status === "done" ? "All done" : (STATUS[meta.status] || ""));
+      progEl.querySelector(".wp-count").textContent = done + "/" + steps.length;
+      const bar = progEl.querySelector(".wp-bar");
+      bar.innerHTML = "";
+      for (const s of steps) bar.appendChild(el("i", s.state));
       const head = el("div", "ck-head");
       head.append(el("span", "", meta.auto ? "Progress" : "Steps"), el("span", "", done + "/" + steps.length));
       checkEl.appendChild(head);
@@ -83,7 +113,8 @@
     input.disabled = !open;
     input.placeholder = open ? "Reply to the worker..." : "This worker has finished. Continue in the chat.";
     hint.textContent = open ? (meta.status === "needs" ? "It is waiting on a card in the chat" : "Goes to this worker at its next step") : "";
-    syncSend();
+    if (!open) liveLine.on(false);
+    comp.sync();
     tick();
   }
   function tick() {
@@ -131,7 +162,7 @@
       last = null;
     } else if (t === "say") {
       if (!last || last.kind !== "say") {
-        const m = el("div", "msg assistant");
+        const m = mentatChat.msg("assistant");
         logEl.appendChild(m);
         last = { kind: "say", el: m, raw: "" };
       }
@@ -185,8 +216,9 @@
       box.el.appendChild(row);
     } else if (t === "reply") {
       closeStep("ok", "", 0);
-      const m = el("div", "msg user");
+      const m = mentatChat.msg("user");
       m.append(el("span", "via", "you → worker"), document.createTextNode(String(ev.text || "")));
+      m.dataset.turn = String(ev.text || "");
       logEl.appendChild(m);
       last = null;
     } else if (t === "end") {
@@ -195,7 +227,7 @@
       // The report is usually the worker's last reply, already shown above; don't print it twice.
       const shown = Array.from(logEl.querySelectorAll(".msg.assistant")).some((m) => m._raw && m._raw.trim().endsWith(text));
       if (text && !shown) {
-        const m = el("div", "msg assistant");
+        const m = mentatChat.msg("assistant");
         m.innerHTML = renderMarkdown(text, false);
         logEl.appendChild(m);
       } else if (last && last.kind === "say") {
@@ -209,13 +241,15 @@
   }
   function load(job) {
     logEl.innerHTML = "";
-    last = null; cur = null; lastEnd = 0; stick = true;
+    last = null; cur = null; lastEnd = 0; chat.auto = true;
+    liveLine.on(false);
     meta = job.meta || null;
     jobId = meta ? meta.id : 0;
     for (const ev of job.events || []) apply(ev, false);
     if (!logEl.children.length) logEl.appendChild(el("div", "wk-empty", "The worker is starting..."));
     renderMeta();
-    scrollBox.scrollTop = scrollBox.scrollHeight;
+    chat.toLatestSoon();
+    chat.syncSoon();
   }
   function event(id, m, ev) {
     if (id !== jobId) return;
@@ -227,25 +261,25 @@
     if (m) { meta = m; renderMeta(); }
     scroll();
   }
-  function syncSend() { sendBtn.classList.toggle("ready", !input.disabled && !!input.value.trim()); }
-  function send() {
-    const text = input.value.trim();
-    if (!text || input.disabled) return;
-    if (opts.post) opts.post({ type: "worker_reply", job: jobId, text });
-    input.value = "";
-    syncSend();
+  // The live line, fed by the chat panel from the worker's progress events (the same text as the chat's own line),
+  // so the view shows what the model is doing between steps instead of sitting still. null hides it.
+  function setLive(l) {
+    const open = meta && (meta.status === "working" || meta.status === "needs");
+    if (!l || !open) { liveLine.on(false); return; }
+    liveLine.set(l.act, l.detail, l.time);
+    liveLine.on(true);
   }
-  input.addEventListener("input", syncSend);
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
-  sendBtn.onclick = send;
   function state() {
     return { job: jobId, title: titleEl.textContent, status: statusEl.textContent, check: Array.from(checkEl.querySelectorAll(".ck")).map((r) => r.className.replace("ck ", "") + ":" + r.textContent),
+      prog: root.classList.contains("has-prog") ? progEl.textContent.replace(/\s+/g, " ").trim() : "", progOpen,
+      live: liveLine.el.classList.contains("on") ? liveLine.el.textContent.replace(/\s+/g, " ").trim() : "",
       steps: Array.from(logEl.querySelectorAll(".st")).map((r) => r.textContent.replace(/\s+/g, " ").trim()),
       says: Array.from(logEl.querySelectorAll(".msg")).map((r) => r.textContent.replace(/\s+/g, " ").trim().slice(0, 200)),
       runs: Array.from(logEl.querySelectorAll(".wk-run")).map((r) => r.textContent), canReply: !input.disabled };
   }
-  function reply(text) { input.value = text; syncSend(); send(); }
-  return { load, event, state, reply, focus: () => input.focus(), get job() { return jobId; }, stop: () => clearInterval(timer) };
+  function reply(text) { input.value = text; comp.sync(); comp.submit(); }
+  return { load, event, state, reply, live: setLive, sync: () => chat.sync(), focus: () => input.focus(), get job() { return jobId; },
+    stop: () => clearInterval(timer) };
   }
 
   window.mentatWorker = { mount };

@@ -1024,7 +1024,7 @@ class MentatViewProvider {
       // A reply typed in the worker transcript inside the panel: goes to the running worker at its next step.
       const text = String(msg.text || "").trim();
       if (!text || !this._taskRunning) return;
-      this._send({ type: "steer", id: "w" + Date.now(), text });
+      this._send({ type: "steer", id: "w" + Date.now(), text, via: "worker" });
       this._post({ type: "worker_reply", job: msg.job, text });
       return;
     }
@@ -1306,6 +1306,7 @@ class MentatViewProvider {
       mdJsUri: media("markdown.js"),
       workerCssUri: media("worker.css"),
       workerJsUri: media("worker.js"),
+      chatJsUri: media("chatview.js"),
       jsUri: media("panel.js"),
     });
   }
@@ -1326,9 +1327,13 @@ class MentatViewProvider {
       panel.webview.html = buildWorkerHtml({
         nonce,
         csp: `default-src 'none'; img-src data:; style-src ${panel.webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';`,
+        railCls: normalizeRailStyle(vscode.workspace.getConfiguration("mentat").get("railStyle")) === "dots" ? "rail-dots" : "rail-line",
+        railCssUri: media("rail.css"),
+        railJsUri: media("rail.js"),
         cssUri: media("panel.css"),
         workerCssUri: media("worker.css"),
         mdJsUri: media("markdown.js"),
+        chatJsUri: media("chatview.js"),
         workerJsUri: media("worker.js"),
       });
       panel.webview.onDidReceiveMessage((m) => this._onWorkerMessage(m));
@@ -1353,7 +1358,7 @@ class MentatViewProvider {
       const job = this._workerJob;
       if (!job || job.meta.id !== m.job || !this._taskRunning) return;
       // Delivered to the running worker at its next step, like a steer message typed in the chat.
-      this._send({ type: "steer", id: "w" + Date.now(), text: m.text.trim() });
+      this._send({ type: "steer", id: "w" + Date.now(), text: m.text.trim(), via: "worker" });
       this._post({ type: "worker_reply", job: m.job, text: m.text.trim() });
     }
   }

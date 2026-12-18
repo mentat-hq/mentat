@@ -49,6 +49,9 @@ Your tools:
 - retry_step(): the running worker's current step (a model request or a command) is stuck; kill it and let it try again.
 - restart_worker(note): stop the running worker and start a fresh one on the same request; note says what went wrong.
 - stop_worker(): stop the running worker for good.
+Your workers are called fedaykin. A worker's final report reaches you as "fedaykin's report: ...". The person can
+also type straight into a running worker's chat; you get a copy of those as "(The person wrote to fedaykin ...)",
+so you know when they changed the plan.
 
 Rules:
 - When no words are needed (thanks, ok, got it, a note for the running worker), call react with no reply text: 👍 ok, ❤️ thanks, ✅ done, 👀 looking. Never react instead of answering a question or doing a task.
@@ -320,6 +323,9 @@ class Orchestrator:
         if getattr(worker, "ws", None) is not None:
             worker.ws.cancel = self.cancel
         worker.owns_cancel = False
+        if hasattr(worker, "_system") and hasattr(worker, "messages"):
+            worker.role_note = agent_mod.WORKER_ROLE
+            worker._system()
         if hasattr(worker, "auto_checks"):
             worker.auto_checks = self.auto_checks
         if hasattr(worker, "reviewer"):
@@ -332,6 +338,11 @@ class Orchestrator:
         with self.lock:
             if not self.busy:
                 return False
+            if item.get("via") == "worker":
+                # Typed in the worker's own chat: the conductor gets a copy, so it stays in the loop (it would
+                # otherwise report or redo the old plan).
+                self.messages.append({"role": "user", "content": "(The person wrote to fedaykin, the running worker:) "
+                                      + str(item.get("text") or "")})
             worker = self.active_worker
             if worker is None:
                 self.pending_steer.append(item)
@@ -488,7 +499,7 @@ class Orchestrator:
             text = str(m["content"]).strip()
             if len(text) > chars:
                 text = text[:chars] + " ..."
-            if m["role"] == "assistant" and text.startswith("(Stopped by"):
+            if m["role"] == "assistant" and text.removeprefix("fedaykin's report: ").startswith("(Stopped by"):
                 text = "STOPPED before finishing; the person moved on. " + text
             lines.append(f"{'Person' if m['role'] == 'user' else 'mentat'}: {text}")
         return "\n".join(lines)
@@ -548,7 +559,7 @@ class Orchestrator:
         if name == "steer_worker" and self.active_worker is not None:
             instruction = str(args.get("instruction") or user_text).strip()
             if hasattr(self.active_worker, "add_steer"):
-                self.active_worker.add_steer({"id": None, "text": instruction, "images": None})
+                self.active_worker.add_steer({"id": None, "text": instruction, "images": None, "from": "conductor"})
             else:
                 self.active_worker.steer(instruction)
             reply = f"Steered active worker: {instruction}"
@@ -645,7 +656,7 @@ class Orchestrator:
         if name == "steer_worker" and self.active_worker is not None:
             instruction = str(args.get("instruction") or user_text).strip()
             if hasattr(self.active_worker, "add_steer"):
-                self.active_worker.add_steer({"id": None, "text": instruction, "images": None})
+                self.active_worker.add_steer({"id": None, "text": instruction, "images": None, "from": "conductor"})
             else:
                 self.active_worker.steer(instruction)
             # A note passed to the running worker needs no reply: a 👍 on the message says it got there.
@@ -754,7 +765,7 @@ class Orchestrator:
     def _memory_note(self, summary: str) -> str:
         """What the conductor remembers of a run. A stopped run also lists what it already did, so the next
         worker can see it as fact instead of redoing it from scratch."""
-        summary = str(summary or "")
+        summary = "fedaykin's report: " + str(summary or "")
         if not self.was_cancelled or not self.actions:
             return summary
         done = "; ".join(f"{a.get('kind')} {a.get('what')} ({a.get('status')})" for a in self.actions[-12:])
