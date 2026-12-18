@@ -942,7 +942,7 @@
   /* Overview page (inbox icon in the mode strip): Waiting on you, Working, Queued, Done, GPU. Fixed over the panel. */
   .ov { display: none; position: fixed; inset: 0; z-index: 45; flex-direction: column; min-width: 0;
     background: var(--vscode-sideBar-background); color: var(--vscode-foreground); font-size: 12px; }
-  body.ov-open .ov { display: flex; }
+  body.ov-open #overview, body.cx-open #cxPage { display: flex; }
   .ov-head { display: flex; align-items: center; gap: 8px; height: 36px; flex-shrink: 0; padding: 0 10px 0 8px; min-width: 0;
     border-bottom: 1px solid color-mix(in srgb, var(--m-sand) 18%, var(--vscode-panel-border)); }
   .ov-head button { flex-shrink: 0; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer;
@@ -993,3 +993,35 @@
      so the Overview icon stays visible at the right. */
   @media (max-width: 239px) { .mode-strip { gap: 3px; } .mode-seg button { padding: 2px 5px; } .ctx-usage span { display: none; } }
   @media (max-width: 199px) { .mode-seg { gap: 1px; } .mode-seg button { padding: 2px 4px; } .ctx-usage { display: none; } }
+  /* Context page (stack icon): what the model gets with every message, and saved items. Overview's frame (.ov-*). */
+  .cx-meter { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; font-size: 10.5px;
+    font-variant-numeric: tabular-nums; color: var(--vscode-descriptionForeground); }
+  .cx-bar { display: inline-block; width: 36px; height: 4px; border-radius: 2px; overflow: hidden;
+    background: color-mix(in srgb, var(--m-sand) 22%, transparent); }
+  .cx-bar i { display: block; height: 100%; min-width: 2px; background: var(--m-sand); }
+  .cx-meter.over .cx-bar i { background: var(--m-ember); }
+  .cx-sh { display: flex; align-items: center; padding: 0 6px 0 0; }
+  .cx-shb { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; height: 24px; padding: 0 0 0 10px; margin: 0;
+    border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+  .cx-shb:hover, .cx-shb:focus-visible { color: var(--vscode-foreground); outline: none; }
+  .cx-shb svg { width: 12px; height: 12px; flex-shrink: 0; transition: transform 0.12s; }
+  .ov-sec.shut .cx-shb svg { transform: rotate(-90deg); }
+  .cx-add, .cx-rm { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 20px; height: 20px;
+    padding: 0; border: 0; border-radius: 4px; background: none; color: var(--vscode-descriptionForeground); cursor: pointer; }
+  .cx-add svg, .cx-rm svg { width: 12px; height: 12px; }
+  .cx-add:hover, .cx-rm:hover, .cx-add:focus-visible, .cx-rm:focus-visible { background: rgba(127,127,127,0.14); color: var(--vscode-foreground); outline: none; }
+  .cx-row { position: relative; }
+  .cx-row .cx-rm { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); visibility: hidden;
+    background: var(--vscode-sideBar-background); }
+  .cx-row:hover .cx-rm, .cx-row:focus-within .cx-rm { visibility: visible; }
+  .cx-row.by-mentat .ov-ico { color: var(--m-teal); }
+  .cx-row.missing .ov-t { text-decoration: line-through; }
+  #cxSaved .ov-ico { color: var(--m-spice); }
+  .cx-new { align-items: center; min-height: 32px; cursor: default; }
+  .cx-new:hover { background: none; }
+  .cx-in { min-width: 0; height: 22px; padding: 0 6px; border-radius: 4px; font: inherit; color: var(--vscode-input-foreground);
+    background: var(--vscode-input-background); border: 1px solid color-mix(in srgb, var(--m-sand) 55%, transparent); outline: none; }
+  .cx-in:focus { border-color: var(--m-spice); }
+  .cx-enter { color: var(--m-sand); }
+  .cx-empty { padding: 4px 10px 8px 34px; font-size: 11px; color: var(--vscode-descriptionForeground); }
+  @media (max-width: 220px) { .cx-shb { padding-left: 6px; } .cx-empty { padding-left: 28px; } }

@@ -47,6 +47,26 @@
       "date": "2026-12-18",
       "note": "Person asked for the one-click SSH terminal and live SSH indicator (Dec 18 thread Build mentat's SSH module), PR 256"
     },
+    "context-pane/add-note": {
+      "sha": "b10ba001f981e64d7befb964c9cae354868af9b6",
+      "date": "2026-12-18",
+      "note": "Context page, approved proposal (thread, Dec 18 18:35 UTC)"
+    },
+    "context-pane/closed": {
+      "sha": "b10ba001f981e64d7befb964c9cae354868af9b6",
+      "date": "2026-12-18",
+      "note": "Context page, approved proposal (thread, Dec 18 18:35 UTC)"
+    },
+    "context-pane/hover-unpin": {
+      "sha": "b10ba001f981e64d7befb964c9cae354868af9b6",
+      "date": "2026-12-18",
+      "note": "Context page, approved proposal (thread, Dec 18 18:35 UTC)"
+    },
+    "context-pane/open": {
+      "sha": "b10ba001f981e64d7befb964c9cae354868af9b6",
+      "date": "2026-12-18",
+      "note": "Context page, approved proposal (thread, Dec 18 18:35 UTC)"
+    },
     "pasted-image/chip": {
       "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
       "date": "2026-12-18",

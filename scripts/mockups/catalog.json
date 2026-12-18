@@ -91,6 +91,12 @@
         "settings-mode-accent",
         "settings-version"
       ]
+    },
+    {
+      "name": "Pages",
+      "recipes": [
+        "context-pane"
+      ]
     }
   ],
   "titles": {
