@@ -469,13 +469,13 @@
   .hosts-pop .hm button.on.ask { background: var(--m-spice); }
   .hosts-pop svg { width: 12px; height: 12px; display: block; }
   .hosts-pop .hx { border-radius: 4px; }
-  .hosts-pop .ht { border-radius: 4px; color: var(--m-spice); opacity: 0.85; flex-shrink: 0; }
+  .hosts-pop .ht { border-radius: 4px; color: var(--m-spice); opacity: 1; flex-shrink: 0; }
   .hosts-pop .hx { flex-shrink: 0; }
   .hosts-pop li:not(.live) .hx { visibility: hidden; }
   .hosts-pop li.busy .hd { background: var(--m-spice); border-color: var(--m-spice); animation: hostsRun 1.6s ease-in-out infinite; }
-  .hosts-pop .w.run { opacity: 0.95; color: var(--m-spice); font-family: var(--vscode-editor-font-family, monospace); display: flex; align-items: center; gap: 4px; }
+  .hosts-pop .w.run { opacity: 1; color: var(--m-spice); font-family: var(--vscode-editor-font-family, monospace); display: flex; align-items: center; gap: 4px; }
   .hosts-pop .w.run svg { width: 10px; height: 10px; flex-shrink: 0; }
-  .hosts-pop li.busy .hx { visibility: visible; color: var(--m-spice); opacity: 0.9; }
+  .hosts-pop li.busy .hx { visibility: visible; color: var(--m-spice); opacity: 1; }
   .hosts-pop .err { margin: 6px 2px 0; font-size: 10.5px; color: #f48771; }
   .ssh-card .ssh-q { margin: 0 0 6px; }
   .ssh-card .ssh-fp { font-size: 11px; opacity: 0.9; word-break: break-all; }
