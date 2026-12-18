@@ -1,10 +1,10 @@
   * { box-sizing: border-box; }
   /* Dune palette: spice (melange orange) and sand. Darker variants keep contrast on light themes. */
-  body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #c8642a; --m-teal: #4ec9b0; --m-ibad: #4a8cff; --m-oasis: #6bbfb0; }
-  body.vscode-light { --m-spice: #b4561c; --m-sand: #8c6a2e; --m-ember: #9a4316; --m-teal: #0f7b6c; --m-ibad: #1d4ed8; --m-oasis: #2f7d70; }
-  /* One accent per mode (Ask sand, Edit oasis teal, Auto spice, Shai-Hulud Fremen blue): its button, the composer
+  body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #c8642a; --m-teal: #4ec9b0; --m-ibad: #4a8cff; --m-oasis: #6bbfb0; --m-bene: #c39bd3; }
+  body.vscode-light { --m-spice: #a94f18; --m-sand: #8c6a2e; --m-ember: #9a4316; --m-teal: #0f7b6c; --m-ibad: #1d4ed8; --m-oasis: #276d61; --m-bene: #7d4a96; }
+  /* One accent per mode (Ask Bene Gesserit violet, Edit oasis teal, Auto spice, Shai-Hulud Fremen blue): its button, the composer
      border and the active rail dot. Each keeps at least 3:1 on the chat background in dark and light. */
-  body.m-ask { --mode-accent: var(--m-sand); }
+  body.m-ask { --mode-accent: var(--m-bene); }  /* not sand: next to spice it read as the same colour */
   body.m-edit { --mode-accent: var(--m-oasis); }
   body.m-auto { --mode-accent: var(--m-spice); }
   body.m-worm { --mode-accent: var(--m-ibad); }
