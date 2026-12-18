@@ -49,3 +49,9 @@ body.ov-open .ov { display: flex; animation: wv-in 0.14s ease-out; }
 .ov-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 36px 16px; color: var(--vscode-descriptionForeground); }
 .ov-empty svg { width: 22px; height: 22px; color: var(--m-sand); }
 @media (max-width: 220px) { .ov-row { column-gap: 6px; padding: 5px 6px; } .ov-sh { padding: 0 6px; } }
+/* The GPU chip folds into the Overview (its GPU section); narrow panels (phone) keep the inbox icon visible. */
+#gpuQ { display: none !important; }
+@media (max-width: 359px) { .mode-seg { margin-right: auto; } .ghost-pill:not(.on) { display: none; } }
+@media (max-width: 239px) { .mode-strip { gap: 3px; } .mode-seg button { padding: 2px 5px; } .ghost-pill > span { display: none; }
+  .ghost-pill { padding: 0 4px; } .ctx-usage span { display: none; } }
+@media (max-width: 199px) { .mode-seg { gap: 1px; } .mode-seg button { padding: 2px 4px; } .ctx-usage { display: none; } .ov-q { padding: 1px 2px; } }
