@@ -978,6 +978,8 @@ class Orchestrator:
                     kind: str = "new", title: str = ""):
         """One disposable worker run. Returns (summary, the plan it worked to).
         kind/title label the run in the panel: new, restart, retry, step N, review."""
+        root_before = self._work_root()
+        scratch_before = set(worktree_mod.scratch_files(root_before))  # the person's own files stay
         worker = self._spawn_worker()
         if hasattr(worker, "stepwise"):
             worker.stepwise = True
@@ -1012,6 +1014,15 @@ class Orchestrator:
                 if self.worktree is not ws.worktree:
                     self.worktree = ws.worktree
                     self._save_worktree()
+            root = self._work_root()
+            gone = worktree_mod.remove_scratch(
+                root, self.worktree.base if self.worktree is not None else "", brief,
+                keep=scratch_before if root == root_before else frozenset())
+            if gone:
+                summary = f"{summary}\n\nRemoved scratch files the worker left: {', '.join(gone)}."
+                self.actions.append({"kind": "edit", "what": ", ".join(gone), "status": "ok",
+                                     "detail": "removed scratch files"})
+            if getattr(ws, "worktree", None) is not None:
                 first = next((ln.strip() for ln in str(title or brief).splitlines() if ln.strip()), "")
                 ws.checkpoint(f"{kind}: {first[:80]}")  # whatever the run left unsaved is one more undo point
             with self.lock:
