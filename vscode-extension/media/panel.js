@@ -682,9 +682,11 @@
   const GHOST_SVG = '<svg class="w-sigil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg>';
   let incognito = false;
   const SIGIL_SVG = '<svg class="w-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>';
-  // Ghost chat switch: the ghost in the composer, beside Send. It shows on the new-chat screen (a dim ghost,
-  // click to turn on) and stays lit through a ghost chat as its sign; once the first message is sent the choice
-  // is locked. In a saved chat it is hidden but keeps its slot, so nothing moves.
+  // A ghost chat is still mentat: the logo and wordmark stay. A small ghost drifts onto the logo's corner and stays
+  // as a badge (.w-ghost, shown by .welcome.ghost), and the line under the wordmark says what it means.
+  // Ghost chat switch: the ghost in the panel's top right corner (.ghost-bar). It shows on the new-chat screen
+  // (a dim ghost, click to turn on) and stays lit through a ghost chat as its sign; once the first message is
+  // sent the choice is locked. A saved chat has no bar.
   const ghostSwitch = document.getElementById("ghostSwitch");
   const GHOST_SUB = "Nothing in this chat is saved.";
   const welcomeSubText = () => (incognito ? GHOST_SUB : welcomeQuote);
@@ -698,8 +700,8 @@
     const oldSub = log.querySelector(".welcome .welcome-sub");
     welcomeQuote = oldSub && welcomeQuote ? welcomeQuote : pickQuote();
     log.innerHTML = '<div class="welcome' + (incognito ? ' ghost' : '') + '">'
-      + '<span class="w-sigil-slot">' + (incognito ? GHOST_SVG : SIGIL_SVG) + '</span>'
-      + '<div class="welcome-title">' + (incognito ? 'ghost' : 'mentat') + '</div>'
+      + '<span class="w-sigil-slot">' + SIGIL_SVG + GHOST_SVG.replace(' class="w-sigil"', ' class="w-ghost" aria-hidden="true"') + '</span>'
+      + '<div class="welcome-title">mentat</div>'
       + '<div class="welcome-sub">' + escHtml(welcomeSubText()) + '</div>'
       + '<div class="chips starters">'
       + getStarters().map(starterHtml).join("")
@@ -712,8 +714,6 @@
     const w = log.querySelector(".welcome");
     if (!w) return;
     w.classList.toggle("ghost", incognito);
-    w.querySelector(".w-sigil-slot").innerHTML = incognito ? GHOST_SVG : SIGIL_SVG;
-    w.querySelector(".welcome-title").textContent = incognito ? "ghost" : "mentat";
     const sub = w.querySelector(".welcome-sub:not(.note)");
     if (sub) sub.textContent = welcomeSubText();
   }
@@ -1517,7 +1517,7 @@
   const modelList = document.getElementById("modelList");
   const composerCardEl = document.getElementById("composerCard");
   const BASE_PLACEHOLDER = input.placeholder;
-  // Ghost or not is picked with the ghost in the composer on the new-chat screen; lit, it is the sign of a ghost chat.
+  // Ghost or not is picked with the ghost in the top right corner on the new-chat screen; lit, it is the sign of a ghost chat.
   function setIncognito(on) {
     incognito = on;
     ghostSwitch.classList.toggle("on", on);

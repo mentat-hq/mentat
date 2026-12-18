@@ -58,8 +58,8 @@
       "msg": "composer marks incognito"
     },
     {
-      "assert": "document.getElementById('ghostSwitch').classList.contains('on') && document.querySelector('.welcome-title').textContent === 'ghost' && document.querySelector('.welcome-sub').textContent === 'Nothing in this chat is saved.'",
-      "msg": "the ghost in the composer lights up and the welcome says what ghost means"
+      "assert": "document.getElementById('ghostSwitch').classList.contains('on') && document.querySelector('.welcome-title').textContent === 'mentat' && getComputedStyle(document.querySelector('.w-sigil-slot .w-ghost')).display === 'block' && !!document.querySelector('.w-sigil-slot .w-sigil') && document.querySelector('.welcome-sub').textContent === 'Nothing in this chat is saved.'",
+      "msg": "the corner ghost lights up; the logo and wordmark stay, with a ghost badge and the line that says what ghost means"
     },
     {
       "shot": "ghost-welcome"
@@ -72,8 +72,8 @@
       "timeout": 15000
     },
     {
-      "assert": "(() => { const g = document.getElementById('ghostSwitch'); const r = g.getBoundingClientRect(), c = document.getElementById('composerCard').getBoundingClientRect(); g.click(); return getComputedStyle(document.getElementById('ghostSwitch')).visibility === 'visible' && g.classList.contains('on') && r.left >= c.left && r.right <= c.right && r.width === 26 && s.incognito; })()",
-      "msg": "the lit ghost stays whole inside the composer through a ghost chat, and clicking it no longer switches (locked)"
+      "assert": "(() => { const g = document.getElementById('ghostSwitch'); const r = g.getBoundingClientRect(), l = document.getElementById('log').getBoundingClientRect(); g.click(); return g.classList.contains('on') && r.width === 26 && r.bottom <= l.top && r.right <= window.innerWidth && s.incognito; })()",
+      "msg": "the lit ghost sits in its own bar above the messages (nothing can slide under it), and clicking it no longer switches (locked)"
     },
     {
       "shot": "ghost-chat"

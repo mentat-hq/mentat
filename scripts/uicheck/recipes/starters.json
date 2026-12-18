@@ -31,7 +31,7 @@
     },
     {
       "assert": "getComputedStyle(document.getElementById('ghostSwitch')).visibility === 'visible' && !document.getElementById('ghostSwitch').classList.contains('on')",
-      "msg": "ghost switch offered in the composer on the new-chat screen, unlit while off"
+      "msg": "ghost switch offered in the top right corner on the new-chat screen, unlit while off"
     },
     {
       "shot": "welcome"
@@ -108,8 +108,8 @@
       "msg": "/id expands to the starter prompt plus extra text"
     },
     {
-      "assert": "getComputedStyle(document.getElementById('ghostSwitch')).visibility === 'hidden'",
-      "msg": "ghost switch hidden (slot kept) once a normal chat starts"
+      "assert": "getComputedStyle(document.querySelector('.ghost-bar')).display === 'none'",
+      "msg": "no ghost bar once a normal chat starts"
     },
     {
       "shot": "slash-ran"
@@ -117,7 +117,6 @@
   ],
   "fixed": [
     "#composerCard",
-    "#ghostSwitch",
     ".chips.starters"
   ]
 }
