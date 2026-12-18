@@ -1,5 +1,46 @@
 {
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved.",
   "default": "2687612a689060b8c7d5beef62da7aa6614e0af5",
-  "states": {}
+  "states": {
+    "settings-mode-accent/settings-ask": {
+      "sha": "8e01f1d33f95792ab803c4832296d2d3cfe5bac4",
+      "date": "2026-12-18",
+      "note": "Settings follows the mode (PR 234, person asked) and gear replaces the mentat menu (PR 241, person asked)"
+    },
+    "settings-mode-accent/settings-auto": {
+      "sha": "8e01f1d33f95792ab803c4832296d2d3cfe5bac4",
+      "date": "2026-12-18",
+      "note": "Settings follows the mode (PR 234, person asked) and gear replaces the mentat menu (PR 241, person asked)"
+    },
+    "settings-mode-accent/settings-edit": {
+      "sha": "8e01f1d33f95792ab803c4832296d2d3cfe5bac4",
+      "date": "2026-12-18",
+      "note": "Settings follows the mode (PR 234, person asked) and gear replaces the mentat menu (PR 241, person asked)"
+    },
+    "settings-mode-accent/settings-shai-hulud": {
+      "sha": "8e01f1d33f95792ab803c4832296d2d3cfe5bac4",
+      "date": "2026-12-18",
+      "note": "Settings follows the mode (PR 234, person asked) and gear replaces the mentat menu (PR 241, person asked)"
+    },
+    "settings-mode-accent/window": {
+      "sha": "8e01f1d33f95792ab803c4832296d2d3cfe5bac4",
+      "date": "2026-12-18",
+      "note": "Settings follows the mode (PR 234, person asked) and gear replaces the mentat menu (PR 241, person asked)"
+    },
+    "settings-unified-menu/settings-advanced": {
+      "sha": "8e01f1d33f95792ab803c4832296d2d3cfe5bac4",
+      "date": "2026-12-18",
+      "note": "Settings follows the mode (PR 234, person asked) and gear replaces the mentat menu (PR 241, person asked)"
+    },
+    "settings-unified-menu/settings-chat": {
+      "sha": "8e01f1d33f95792ab803c4832296d2d3cfe5bac4",
+      "date": "2026-12-18",
+      "note": "Settings follows the mode (PR 234, person asked) and gear replaces the mentat menu (PR 241, person asked)"
+    },
+    "settings-unified-menu/window": {
+      "sha": "8e01f1d33f95792ab803c4832296d2d3cfe5bac4",
+      "date": "2026-12-18",
+      "note": "Settings follows the mode (PR 234, person asked) and gear replaces the mentat menu (PR 241, person asked)"
+    }
+  }
 }
