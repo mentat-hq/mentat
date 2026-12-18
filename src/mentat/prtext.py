@@ -227,6 +227,23 @@ def is_pr_create(command: str) -> bool:
     return bool(_GH_CREATE.search(command))
 
 
+_PATH_RX = re.compile(r"[\w./-]*\w\.(?:py|js|mjs|ts|tsx|json|css|html|md|toml|ya?ml|sh|txt)\b")
+
+
+def foreign_files(bullets: list[str], files: list) -> list[str]:
+    """File names the bullets mention that this PR doesn't change. PR 215 (#10) listed four vscode-extension
+    files from a diff against a stale local main; its real diff was eight Python files (Dec 18)."""
+    changed = {str(f[0]) for f in files}
+    names = {Path(c).name for c in changed}
+    out = []
+    for b in bullets:
+        for tok in _PATH_RX.findall(b):
+            tok = tok.strip("./") if tok.startswith("./") else tok
+            if tok not in changed and Path(tok).name not in names and tok not in out:
+                out.append(tok)
+    return out
+
+
 def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "", attribution: str = "",
                       lenient: bool = False) -> tuple[str, str, str]:
     """(new command, body, error). error is a fix-it message for the model when the text is a wall or too thin
@@ -285,6 +302,13 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
         if not parts["summary"]:
             parts["summary"] = title + "."
     facts = diff_facts(root)
+    stray = foreign_files(parts["bullets"], facts["files"]) if facts["files"] else []
+    if stray and not lenient:
+        real = ", ".join(f[0] for f in facts["files"][:12])
+        return command, "", (f"PR NOT OPENED: the bullets name {', '.join(stray)}, which this PR doesn't change. "
+                             f"The files it changes: {real}. Describe those.\n" + EXAMPLE)
+    if stray:
+        parts["bullets"] = [b for b in parts["bullets"] if not any(t in b for t in stray)]
     issues = sorted(set(parts["closes"]) | set(issue_refs(task_hint, facts["branch"].replace("-", " "),
                                                           *facts["commits"])))
     text = compose(title, parts, facts, checks, issues, attribution)

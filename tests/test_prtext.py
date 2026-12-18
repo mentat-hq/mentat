@@ -76,6 +76,9 @@ def _repo(tmp_path: Path) -> Path:
 
 def test_rewrite_fills_template_from_facts(tmp_path):
     root = _repo(tmp_path)
+    (root / "panel.js").write_text("x\n")  # PR 127 changed panel.js too; its bullets name both files
+    subprocess.run(["git", "add", "panel.js"], cwd=root, check=True)
+    subprocess.run(["git", "commit", "-qm", "mIco strokes"], cwd=root, check=True)
     cmd = f'git push -u origin mentat/dots && gh pr create --base main --title "Dots rail: round dots" --body {PR127!r}'
     checks = {"uv run --group dev pytest -q": (True, "350 passed in 30s")}
     new, body, err = prtext.rewrite_gh_create(cmd, root, checks, "fix #122 please", "Generated with mentat · g · offline")
@@ -85,7 +88,7 @@ def test_rewrite_fills_template_from_facts(tmp_path):
     assert Path(new.split("--body-file ")[1].split()[0]).read_text() == body
     assert body.startswith("Standardized the UI elements")
     assert "## What changed\n- Updated .local-dot" in body
-    assert "- Files: 1 changed (+2 −0): `panel.css`" in body
+    assert "- Files: 2 changed (+3 −0): `panel.css`, `panel.js`" in body
     assert "## How it was tested\n- `uv run --group dev pytest -q`: 350 passed in 30s" in body
     assert "Closes #122. Closes #134." in body  # from the request and the commit
     assert body.rstrip().endswith("Generated with mentat · g · offline") and body.count("Generated") == 1
@@ -126,3 +129,17 @@ def test_run_command_records_check_results(tmp_path):
     assert list(a.ws.checks_seen.values()) == [(True, "2 passed in 0.1s")]
     a.ws.run_command("echo '1 failed, 1 passed' && false # pytest")
     assert (False, "1 failed, 1 passed") in a.ws.checks_seen.values()
+
+
+def test_bullets_that_name_files_outside_the_diff_are_sent_back(tmp_path):
+    # PR 215 (#10): "What changed" listed vscode-extension files from a diff against a stale local main
+    root = _repo(tmp_path)
+    body = ("Removed dead Cline code and tidied the panel.\n\n"
+            "- vscode-extension/media/panel.js: updated layout and state management\n"
+            "- panel.css: rounder dots")
+    cmd = f"gh pr create --title 'Remove dead Cline code' --body {body!r}"
+    _, _, err = prtext.rewrite_gh_create(cmd, root, {})
+    assert err.startswith("PR NOT OPENED") and "vscode-extension/media/panel.js" in err and "panel.css" in err
+    _, text, err = prtext.rewrite_gh_create(cmd, root, {}, lenient=True)
+    assert not err and "panel.js" not in text and "- panel.css: rounder dots" in text
+    assert prtext.foreign_files(["`src/mentat/cli.py`: mentat use sets mentat.model"], [("src/mentat/cli.py", 1, 1)]) == []
