@@ -1228,6 +1228,7 @@ class Workspace:
     worktree: "worktree_mod.Worktree | None" = None
     home: Path | None = None
     on_reroot: object = None  # called with no args after the root moves into the worktree
+    on_worktree: object = None  # called with the new Worktree as soon as it exists (the chat remembers it at once)
     # Checks run in this task ({command: (passed, result line)}), for the PR's "How it was tested" (prtext).
     checks_seen: dict = field(default_factory=dict)
     pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
@@ -1252,6 +1253,8 @@ class Workspace:
                 self.ui.info(f"(no worktree: {why}; working in the checkout)")
             return self.ensure_branch()
         self.adopt_worktree(wt)
+        if callable(self.on_worktree):
+            self.on_worktree(wt)
         note = (f"Working in a separate git worktree, {wt.path}, on branch {wt.branch}, so the person's checkout "
                 "stays as it was. Paths relative to the project work the same; mentat commits a checkpoint after "
                 "each finished step.")

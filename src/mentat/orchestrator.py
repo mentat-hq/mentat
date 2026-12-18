@@ -359,6 +359,7 @@ class Orchestrator:
             ws.branch_hint = self.job_title
             if self.worktree is not None and worktree_mod.adopt(self.worktree.to_dict()) is not None:
                 ws.adopt_worktree(self.worktree)
+            ws.on_worktree = self._remember_worktree
         if hasattr(worker, "_system") and hasattr(worker, "messages"):
             worker.role_note = agent_mod.WORKER_ROLE
             worker._system()
@@ -832,6 +833,13 @@ class Orchestrator:
             self.worktree = worktree_mod.adopt(json.loads(f.read_text()))
         except (OSError, ValueError):
             self.worktree = None
+
+    def _remember_worktree(self, wt) -> None:
+        """Saved the moment a worker creates it, not when the run ends: a run killed mid-way (window reload,
+        crash) left worktree.json unwritten, so "continue" started a fresh worktree from main and the stopped
+        run's edits sat orphaned in the old one (Dec 18, mentat on issue #10)."""
+        self.worktree = wt
+        self._save_worktree()
 
     def _save_worktree(self) -> None:
         f = self._worktree_file()
