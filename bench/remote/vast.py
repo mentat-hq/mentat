@@ -159,7 +159,10 @@ def ssh_target(iid: int, tries: int = 12) -> tuple[str, int]:
     """ssh://root@host:port. Right after boot Vast can answer without the port yet (or with an API hiccup): retry."""
     url = ""
     for _ in range(tries):
-        url = str(vast("ssh-url", str(iid), check=False)).strip().strip('"')
+        try:
+            url = str(vast("ssh-url", str(iid), check=False)).strip().strip('"')
+        except subprocess.TimeoutExpired:
+            url = ""
         host, _, port = url.removeprefix("ssh://").rpartition(":")
         if host and port.isdigit():
             return host, int(port)
