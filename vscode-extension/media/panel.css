@@ -115,6 +115,23 @@
   .w-sigil-slot svg { width: 28px; height: 28px; opacity: 0.9; color: var(--m-spice); }
   .welcome.ghost .w-sigil-slot svg { color: var(--m-sand); }
   .welcome.ghost .recent { visibility: hidden; }
+  /* Shai-Hulud: the sigil and wordmark take the Fremen blue, like the composer. */
+  body.m-worm .w-sigil-slot svg { color: var(--m-ibad); }
+  body.m-worm .welcome-title {
+    color: var(--m-ibad);
+    background-image: linear-gradient(100deg, color-mix(in srgb, var(--m-ibad) 55%, white) 0%, var(--m-ibad) 55%,
+      color-mix(in srgb, var(--m-ibad) 70%, black) 100%);
+  }
+  body.vscode-light.m-worm .welcome-title {
+    background-image: linear-gradient(100deg, color-mix(in srgb, var(--m-ibad) 75%, white) 0%, var(--m-ibad) 55%,
+      color-mix(in srgb, var(--m-ibad) 70%, black) 100%);
+  }
+  /* A mode notice briefly in the tagline's place on the new chat screen. */
+  .welcome-sub.note { display: inline-flex; align-items: center; justify-content: center; gap: 5px; max-width: 100%;
+    opacity: 1; white-space: nowrap; color: var(--mode-accent); }
+  .welcome-sub.note.worm { color: var(--m-ibad); }
+  .welcome-sub.note svg { width: 12px; height: 12px; flex-shrink: 0; }
+  .welcome-sub.note span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* Ghost chat icon toggle: fixed size, icon-only with hover tooltip; only colour changes. */
   .ghost-switch { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; opacity: 0.65;
     color: var(--m-sand); background: transparent; border: 1px solid transparent; transition: background 0.15s, border-color 0.15s, opacity 0.15s, color 0.15s; }
