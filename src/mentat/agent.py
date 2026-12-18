@@ -3024,7 +3024,13 @@ class Agent:
                 # Our estimate was too low for this text: count more tokens per character and fit again.
                 if attempt == 2:
                     raise ctxguard.ContextOverflow(str(e)) from None
-                self.ctx_cal.cpt = max(ctxguard.MIN_CHARS_PER_TOKEN, self.ctx_cal.cpt * 0.8)
+                # llama-server says how many tokens it was: "request (87977 tokens) exceeds the available context
+                # size". Calibrate on that exact count (measured on odin: number-dense text is ~1.9 chars/token).
+                m = re.search(r"\((\d+) tokens\)", str(e))
+                if m and getattr(self, "_sent_chars", 0):
+                    self.ctx_cal.observe(self._sent_chars, int(m.group(1)))
+                else:
+                    self.ctx_cal.cpt = max(ctxguard.MIN_CHARS_PER_TOKEN, self.ctx_cal.cpt * 0.8)
                 self.ui.info("(the request was too long for the context window; shortening it and asking again)")
         raise AssertionError("unreachable")
 
@@ -3045,7 +3051,7 @@ class Agent:
             self.ui.info(note)
         tools = self.tools()
         self.fit_context(tools)
-        sent_chars = ctxguard.prompt_chars(self.messages, tools)
+        sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
         body = json.dumps({"model": self.model, "messages": self.messages, "tools": tools,
                            "stream": True, "options": ollama.chat_options(self.context),

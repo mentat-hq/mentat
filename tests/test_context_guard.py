@@ -35,7 +35,8 @@ class _FakeOllama(http.server.BaseHTTPRequestHandler):
                 self.send_response(400)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(json.dumps({"error": "the input length exceeds the context length"}).encode())
+                self.wfile.write(json.dumps({"error": f"request ({toks(msgs)} tokens) exceeds the available "
+                                                       f"context size ({num_ctx} tokens), try increasing it"}).encode())
                 _FakeOllama.seen.append({"refused": True, "tokens": toks(msgs)})
                 return
             system = [m for m in msgs if m["role"] == "system"]
@@ -116,10 +117,11 @@ def test_every_request_asks_ollama_to_refuse_not_truncate(tmp_path, fake):
 def test_estimate_too_low_is_refused_then_fixed_not_lost(tmp_path, fake):
     """Text that packs more tokens per character than the estimate: Ollama refuses (truncate=false), mentat counts
     more conservatively, shortens and asks again. Nothing is ever dropped silently."""
-    fake.ratio = 2.2
-    a = _agent(tmp_path, ctx=8192)
-    _big_turn(a, n=3, size=6500)
+    fake.ratio = 1.9  # measured on odin for number-dense text
+    a = _agent(tmp_path, ctx=16384)
+    _big_turn(a, n=4, size=8000)
     a.chat()
+    assert sum(s["refused"] for s in fake.seen) == 1  # one refusal, then calibrated on its exact token count
     assert fake.seen[-1]["refused"] is False and fake.seen[-1]["task"]
     assert any(s["refused"] for s in fake.seen) or a.ctx_cal.cpt < ctxguard.CHARS_PER_TOKEN
     assert all(s.get("dropped", 0) == 0 for s in fake.seen)
