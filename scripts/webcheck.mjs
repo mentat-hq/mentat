@@ -34,7 +34,7 @@ for (const f of fs.readdirSync(media).filter((n) => /\.(js|html|css)$/.test(n)))
       ok = false; console.log(`FAILED: ${at} native form control; use a themed one (see .mode-pop .mp-check)`);
     }
     if (f.endsWith(".css") && /accent-color\s*:/.test(line)) { ok = false; console.log(`FAILED: ${at} accent-color styles a native control; use a themed one`); }
-    if (f.endsWith(".css") && /--vscode-button-(background|hoverBackground)/.test(line) && !/^\s*(button\.primary|background: var\(--vscode-button-background\); color: var\(--vscode-button-foreground\); opacity: 1;)/.test(line)) {
+    if (f.endsWith(".css") && /--vscode-button-(background|foreground|hoverBackground|secondary)/.test(line)) {
       ok = false; console.log(`FAILED: ${at} stock VS Code button colour; use mentat's sand, spice or the mode colour`);
     }
   });

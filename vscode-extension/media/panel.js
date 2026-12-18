@@ -28,6 +28,7 @@
       (curMode === "auto" ? "\nClick again to choose a preset." : "");
   }
   let curMode = "edit";
+  document.body.classList.add("m-edit");  // the mode accent before the agent reports its mode
   const queueBar = document.getElementById("queueBar");
   let queuedTasks = [];
   const Q_EDIT_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>';
@@ -1361,15 +1362,20 @@
 
   function updatePlanBtn() {
     askModeBtn.className = curMode === "ask" ? "active plan" : "";
-    editModeBtn.className = curMode === "edit" ? "active" : "";
+    editModeBtn.className = curMode === "edit" ? "active edit" : "";
     autoModeBtn.className = curMode === "auto" ? "active auto" : "";
     wormModeBtn.className = curMode === "shai-hulud" ? "worm active" : "worm";
     // Every composer card (the chat's and the worker view's) shows the mode, like the one composer it is.
     for (const c of document.querySelectorAll(".composer-card")) {
       c.classList.toggle("worm-mode", curMode === "shai-hulud");
       c.classList.toggle("plan-mode", curMode === "ask");
+      c.classList.toggle("edit-mode", curMode === "edit");
       c.classList.toggle("auto-mode", curMode === "auto");
     }
+    // The mode's accent (--mode-accent in panel.css) for its button, the composer and the active rail dot.
+    const mk = { ask: "m-ask", edit: "m-edit", auto: "m-auto", "shai-hulud": "m-worm" }[curMode] || "m-edit";
+    document.body.classList.remove("m-ask", "m-edit", "m-auto", "m-worm");
+    document.body.classList.add(mk);
     renderAutoBtn();
   }
 
@@ -1665,6 +1671,7 @@
       if (ic) n.appendChild(ic.cloneNode(true));
       const t = document.createElement("span");
       t.textContent = String(ev.text || "");
+      if (Array.isArray(ev.folders) && ev.folders.length) n.title = ev.folders.join("\n") + "\nInside these, nothing asks; anything else still does.";
       n.appendChild(t);
       log.appendChild(n);
       scroll();

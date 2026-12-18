@@ -16,7 +16,7 @@
 .rail-worm .turn-dots::before { display: none; }
 .rail-worm .turn-dots { gap: 2px; }
 .rail-worm .turn-dot { height: 7px; border-radius: 3px; opacity: var(--o, 0.45); padding: 1px calc((10px - var(--w, 4px)) / 2); background-color: var(--m-sand); transform: translateX(var(--dx, 0px)); }
-.rail-worm .turn-dot.active { padding: 0 calc((10px - var(--w, 4px) - 2px) / 2); background-color: var(--m-spice); opacity: 1; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--m-spice) 65%, transparent)); }
+.rail-worm .turn-dot.active { padding: 0 calc((10px - var(--w, 4px) - 2px) / 2); background-color: var(--mode-accent, var(--m-spice)); opacity: 1; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--mode-accent, var(--m-spice)) 65%, transparent)); }
 .rail-head .jump-latest { opacity: 0; pointer-events: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 50%;
   background: var(--vscode-sideBar-background); border: 1.8px solid var(--m-sand); box-shadow: none; }
 .rail-head .jump-latest.on { opacity: 0.92; pointer-events: auto; border-color: var(--m-spice); color: var(--m-spice); }
@@ -49,7 +49,8 @@
 }
 .turn-dot:hover { opacity: 0.95; background-color: var(--m-sand); background-clip: content-box; }
 .turn-dot.range { padding: 0.5px 4px; }
-.turn-dot.active, .turn-dot.active:hover { opacity: 1; padding: 0 3.5px; background-color: var(--m-spice); }
+/* The active turn takes the mode's accent (panel.css --mode-accent); spice where there is no mode (Settings preview). */
+.turn-dot.active, .turn-dot.active:hover { opacity: 1; padding: 0 3.5px; background-color: var(--mode-accent, var(--m-spice)); }
 /* Antigravity-style minimal vertical dots rail: older turns fade and stretch into dashes, newer ones are round
    dots (shapeDots in rail.js sets --dw/--dh/--o). Selectors carry .turn-dots so they outrank .turn-dot.range,
    .active and :hover from the line style above. */
@@ -68,6 +69,6 @@
    centre stays on whole pixels). No box-shadow: at 1x a 6px box plus a ring and glow reads as a square. */
 .rail-dots .turn-dots .turn-dot.active, .rail-dots .turn-dots .turn-dot.active:hover {
   width: 8px; height: 8px; margin: -1px 0; padding: 0; border-radius: 50%;
-  background-color: var(--m-spice); opacity: 1; box-shadow: none;
-  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--m-spice) 60%, transparent));
+  background-color: var(--mode-accent, var(--m-spice)); opacity: 1; box-shadow: none;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--mode-accent, var(--m-spice)) 60%, transparent));
 }
