@@ -11,3 +11,18 @@ def _no_real_ollama_models(monkeypatch):
     from mentat import ollama
 
     monkeypatch.setattr(ollama, "local_models", lambda: [])
+
+
+@pytest.fixture(autouse=True)
+def _same_hardware_tier_everywhere(monkeypatch):
+    """Tests must not depend on the machine's GPU (CI has none): the full tier unless a test picks another.
+    hardware.apply_env writes the tier's limits into os.environ, so they are cleared around every test."""
+    import os
+
+    limits = ("MENTAT_MAX_CTX", "MENTAT_MAX_TURNS", "MENTAT_SLOW", "MENTAT_NUM_GPU", "MENTAT_VRAM_GB")
+    for k in limits:
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("MENTAT_HW", "full")
+    yield
+    for k in limits:
+        os.environ.pop(k, None)
