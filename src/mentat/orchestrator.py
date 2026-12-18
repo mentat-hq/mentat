@@ -340,6 +340,7 @@ class Orchestrator:
         self._restart_note: str | None = None
         self.restarts = 0
         self.stop_reason = ""
+        self.bg_thread: threading.Thread | None = None
         self.reaction: str | None = None  # emoji the conductor put on the latest message (react tool)
         smap = agent_mod.repo_map(self.root)
         self.messages: list[dict] = [
@@ -842,6 +843,7 @@ class Orchestrator:
                     on_done(summary, self.was_cancelled, list(self.actions))
 
         t = threading.Thread(target=_bg, daemon=True)
+        self.bg_thread = t  # editing a sent message waits for a stopped run to wind down (rewind.stop)
         t.start()
         return None, True
 

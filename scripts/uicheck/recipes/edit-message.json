@@ -1,0 +1,339 @@
+{
+  "name": "edit-message",
+  "about": "Edit a sent message: a pencil left of the bubble on hover, the bubble becomes the editor, and sending it rewinds the chat (and the worker's files) to before that message and reruns. Edit while running stops the work first. The confirm card when files changed outside mentat.",
+  "orchestrator": true,
+  "worktrees": true,
+  "git": true,
+  "files": {
+    "README.md": "line one\n"
+  },
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "when": "^write one$",
+        "steps": [
+          {
+            "say": "On it."
+          },
+          {
+            "tool": {
+              "name": "dispatch_worker",
+              "arguments": {
+                "notes": "one-notes",
+                "title": "Write one"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "one-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "write_file",
+              "arguments": {
+                "path": "one.txt",
+                "content": "one\n"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "^write two$",
+        "steps": [
+          {
+            "say": "On it."
+          },
+          {
+            "tool": {
+              "name": "dispatch_worker",
+              "arguments": {
+                "notes": "two-notes",
+                "title": "Write two"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "two-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "write_file",
+              "arguments": {
+                "path": "two.txt",
+                "content": "two\n"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "^write three$",
+        "steps": [
+          {
+            "say": "On it."
+          },
+          {
+            "tool": {
+              "name": "dispatch_worker",
+              "arguments": {
+                "notes": "three-notes",
+                "title": "Write three"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "three-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "write_file",
+              "arguments": {
+                "path": "three.txt",
+                "content": "three\n"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "^write slow$",
+        "steps": [
+          {
+            "say": "On it."
+          },
+          {
+            "tool": {
+              "name": "dispatch_worker",
+              "arguments": {
+                "notes": "slow-notes",
+                "title": "Write slow"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "slow-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "write_file",
+              "arguments": {
+                "path": "slow.txt",
+                "content": "slow\n"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "slow-notes",
+        "steps": [
+          {
+            "think": "Thinking it over.",
+            "ms": 20
+          },
+          {
+            "pause": 30000
+          },
+          {
+            "say": "never"
+          }
+        ]
+      },
+      {
+        "when": "^write four$",
+        "steps": [
+          {
+            "say": "On it."
+          },
+          {
+            "tool": {
+              "name": "dispatch_worker",
+              "arguments": {
+                "notes": "four-notes",
+                "title": "Write four"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "four-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "write_file",
+              "arguments": {
+                "path": "four.txt",
+                "content": "four\n"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "default": "Done."
+  },
+  "steps": [
+    {
+      "click": "#autoModeBtn"
+    },
+    {
+      "wait": "s.mode === 'auto'",
+      "timeout": 5000
+    },
+    {
+      "send": "write one"
+    },
+    {
+      "wait": "!s.busy && s.jobs.length === 1",
+      "timeout": 20000
+    },
+    {
+      "send": "write two"
+    },
+    {
+      "wait": "!s.busy && s.jobs.length === 2",
+      "timeout": 20000
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "msg": "the pencil is hidden until hover",
+      "assert": "getComputedStyle(document.querySelector('.msg.user ~ .msg.user .msg-edit')).opacity === '0'"
+    },
+    {
+      "hover": ".msg.user ~ .msg.user"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "msg": "hovering a sent message shows a pencil just left of the bubble, inside the chat",
+      "assert": "(() => { const b = document.querySelector('.msg.user ~ .msg.user'), p = b.querySelector('.msg-edit'), r = p.getBoundingClientRect(), br = b.getBoundingClientRect(), lr = document.getElementById('log').getBoundingClientRect(); return getComputedStyle(p).opacity > 0.5 && r.right <= br.left + 1 && r.left >= lr.left && r.top >= br.top && !p.hasAttribute('title') && p.dataset.tip.split(' ').length <= 6; })()"
+    },
+    {
+      "shot": "pencil-hover"
+    },
+    {
+      "click": ".msg.user ~ .msg.user .msg-edit"
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "msg": "the bubble is now an editor holding the sent text",
+      "assert": "s.editing === 'write two' && document.activeElement && document.activeElement.classList.contains('msg-edit-input')"
+    },
+    {
+      "shot": "editing"
+    },
+    {
+      "type": [
+        ".msg-edit-input",
+        "write three"
+      ]
+    },
+    {
+      "click": ".msg-edit-btn.go"
+    },
+    {
+      "wait": "!s.busy && s.messages.filter((m) => m.role === 'user').map((m) => m.text).join('|') === 'write one|write three' && s.jobs.length === 1",
+      "timeout": 20000
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "msg": "the edited turn replaced the old one, with a note that the files went back",
+      "assert": "s.editing === null && s.notes.join() === 'Files rolled back' && !s.messages.some((m) => /two/.test(m.text))"
+    },
+    {
+      "shot": "after-edit"
+    },
+    {
+      "send": "write slow"
+    },
+    {
+      "wait": "s.busy && s.jobs.length === 2",
+      "timeout": 20000
+    },
+    {
+      "sleep": 500
+    },
+    {
+      "hover": ".msg.user ~ .msg.user ~ .msg.user"
+    },
+    {
+      "click": ".msg.user ~ .msg.user ~ .msg.user .msg-edit"
+    },
+    {
+      "type": [
+        ".msg-edit-input",
+        "write four"
+      ]
+    },
+    {
+      "click": ".msg-edit-btn.go"
+    },
+    {
+      "wait": "!s.busy && s.messages.filter((m) => m.role === 'user').map((m) => m.text).join('|') === 'write one|write three|write four'",
+      "timeout": 25000
+    },
+    {
+      "msg": "editing while it ran stopped the slow worker and reran with the edit",
+      "assert": "!s.messages.some((m) => /slow/.test(m.text))"
+    },
+    {
+      "shot": "edit-while-running"
+    },
+    {
+      "hover": ".msg.user"
+    },
+    {
+      "click": ".msg.user .msg-edit"
+    },
+    {
+      "host": {
+        "type": "edit_confirm",
+        "mid": null,
+        "index": 0,
+        "text": "write one",
+        "risks": [
+          "2 files changed outside mentat since its last step."
+        ],
+        "keep_only": false
+      }
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "msg": "rolling back over changes mentat didn't make asks first",
+      "assert": "s.cards.some((c) => /Roll back files too\\?/.test(c.text) && c.buttons.join() === 'Roll back,Keep files,Cancel')"
+    },
+    {
+      "shot": "confirm-card"
+    },
+    {
+      "press": "Cancel"
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "msg": "Cancel puts the message back as it was",
+      "assert": "s.editing === null && s.cards.length === 0 && s.messages.filter((m) => m.role === 'user').map((m) => m.text).join('|') === 'write one|write three|write four'"
+    }
+  ]
+}

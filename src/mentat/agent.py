@@ -33,11 +33,13 @@ from pathlib import Path
 from . import outline as outline_mod
 from . import plan as plan_mod
 from . import checks as checks_mod
+from . import churn
 from . import prtext as pr_mod
 from . import reviewer as reviewer_mod
 from . import switches
 from . import worktree as worktree_mod
 from . import memory as memory_mod
+from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from . import gpuqueue
 from . import access as access_mod, mcp, ollama, ssh as ssh_mod
@@ -2080,6 +2082,7 @@ class Agent:
         self.steer: list[dict] = []      # messages typed while a run is going, delivered at the next step
         self.steer_lock = threading.Lock()
         self.steer_spill = None          # callable(item): where steer messages go when no run is going
+        self.next_mid: str | None = None  # the panel's id for the next task's message (edit a sent message)
         self.incognito = incognito
         self.work_plan: plan_mod.Plan | None = None   # accepted plan for the current run (#68)
         self.check_steps: list[str] = []  # the worker's own step list (checklist tool), shown in the panel
@@ -2349,6 +2352,8 @@ class Agent:
                     entry["images"] = m["images"]
                 if m.get("reaction"):
                     entry["reaction"] = m["reaction"]
+                if m.get("mid"):
+                    entry["mid"] = m["mid"]  # the panel's id for the bubble, so it can be edited later
                 for k in ("re", "re_ask"):
                     if m.get(k):
                         entry[k] = m[k]
@@ -2522,6 +2527,8 @@ class Agent:
             if m.get("role") == "tool" and len(m["content"]) > 200:
                 first_line = m["content"].splitlines()[0][:80]
                 fact = self.wm.by_msg.get(id(m), "") if self.wm is not None else ""
+                if not fact and m.get("tool_name") == "read_file":
+                    fact = churn.skeleton(m["content"])  # #160: remember which lines it was and what they held
                 replacement = (f"{first_line}\n(old output removed to save space; it showed: {fact})" if fact
                                else f"{first_line}\n(old output removed to save space)")
                 size -= len(m["content"]) - len(replacement)
@@ -2660,6 +2667,12 @@ class Agent:
             data = json.loads(resp.read())
         return (data.get("message") or {}).get("content", "").strip() or "(empty specialist response)"
 
+    def _guard_path(self, args: dict) -> Path | None:
+        try:
+            return self.ws.raw_path(str(args.get("path") or ""))
+        except (OSError, ValueError, RuntimeError):
+            return None
+
     def call(self, name: str, args: dict) -> str:
         self.stats["tool_calls"] += 1
         _record_historic(self.model, tool_calls=1)
@@ -2677,6 +2690,9 @@ class Agent:
                 n = len(args["content"].splitlines())
                 return (f"error: [fix-arg] {name} is missing {', '.join(missing)}. Your content ({n} lines) was kept, so don't "
                         f"write it again: call {name} with path set and content left out, and the kept content is used.")
+            if name == "search" and "pattern" in missing:
+                return ("error: [fix-arg] search needs a pattern (the text to find). To see what a file holds, "
+                        "use outline(path) or read_file(path, start, end).")
             return f"error: [fix-arg] {name} is missing required argument(s): {', '.join(missing)}."
         if name == "set_check" and self.test_first is not None:
             return self.test_first.set(args, lambda c: self.ws.run_command(c, timeout=300))
@@ -3113,6 +3129,8 @@ class Agent:
         user_msg: dict = {"role": "user", "content": task}
         if images:
             user_msg["images"] = images
+        if self.next_mid:
+            user_msg["mid"], self.next_mid = self.next_mid, None
         self.messages.append(user_msg)
         self._task_idx = len(self.messages) - 1
         self.wm = memory_mod.WorkingMemory(self.ws.root) if self.working_memory else None
@@ -3120,6 +3138,8 @@ class Agent:
         nudges = 0
         failed_nudged = False
         reads = ReadBudget()
+        searches = churn.SearchGuard()   # #159: the same search again and again, by grep or by search
+        rereads = churn.RereadGuard()    # #160: re-reading lines that were masked, until the step cap
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
         ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
@@ -3278,6 +3298,9 @@ class Agent:
                     fn(name, ssh_batch_mode(str(detail)) if name == "run_command" else str(detail))
                 rkey = (safe_args.get("path"), safe_args.get("start"), safe_args.get("end")) if name == "read_file" else None
                 paging = reads.check(safe_args) if name == "read_file" else ""
+                rpath = self._guard_path(safe_args) if name == "read_file" else None
+                again = rereads.check(safe_args, rpath) if (name == "read_file" and ledger is None) else ""
+                canned = searches.check(name, safe_args, len(self.ws.undo))
                 pointer = ledger.check(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args) \
                     if (ledger is not None and name == "read_file") else ""
                 if pointer:
@@ -3287,10 +3310,17 @@ class Agent:
                     result = switches.BEFORE_EDIT
                 elif rkey is not None and rkey == last_read_key and ledger is None:
                     result = f"Already read {safe_args.get('path')} above with no changes since — do not re-read it; make your edit or reply now."
+                elif again:
+                    result = again
                 elif paging:
                     result = paging
+                elif canned:
+                    result = canned
                 else:
                     result = self.call(name, safe_args)
+                    result = searches.record(name, safe_args, result, len(self.ws.undo), steps_done + 1) + result
+                    if name == "read_file":
+                        rereads.record(safe_args, rpath, result)
                     if name == "run_command" and self.codemap is not None:
                         result = self.codemap.grep_hint(str(safe_args.get("command") or "")) + result
                     if name == "run_command" and sw["POKA_YOKE"] and not result.startswith("exit code 0"):
@@ -3328,6 +3358,17 @@ class Agent:
                 if self.cancel.is_set():
                     raise Cancelled()
             stuck = loops.check()
+            if not stuck:
+                churned = searches.verdict()
+                if churned == "nudge":
+                    self.ui.info(f"({searches.count} searches since the last edit; asking it to act on what it found)")
+                    self.messages.append({"role": "user", "content": searches.note()})
+                elif churned == "stop":
+                    msg = (f"Stopped: mentat ran {searches.count} searches since its last edit without changing "
+                           "anything. Tell it where to look or what to try next, or say 'continue'.")
+                    self.messages.append({"role": "assistant", "content": msg})
+                    self.save_session()
+                    return msg
             if stuck == "stop" and swap is not None and swaps < 2:
                 stuck, loops.nudged = "nudge", False  # a strategy swap gets two more chances before the stop
             if stuck == "nudge":
@@ -3530,6 +3571,11 @@ class JsonUI(TerminalUI):
                     agent.remove_steer(msg.get("id"))
                     if orchestrator is not None:
                         orchestrator.remove_steer(msg.get("id"))
+                elif kind == "edit_message":
+                    if busy():
+                        agent.cancel.set()  # editing a sent message stops the work at once
+                        q.put({"type": "_wake"})
+                    q.put(msg)
                 elif kind in REPLY_TYPES:
                     with self._reply_cv:
                         self._replies[msg.get("id")] = msg
@@ -3688,6 +3734,39 @@ class JsonUI(TerminalUI):
         return [str(e) for e in errs] if isinstance(errs, list) else []
 
 
+def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
+    """Edit a sent message (panel pencil): stop the work, rewind the chat and the code to before that message,
+    then the panel sends the edited text. Asks first (edit_confirm) when rolling the files back isn't clean."""
+    ui = agent.ui
+    text = str(msg.get("text") or "").strip()
+    mid = msg.get("mid") if isinstance(msg.get("mid"), str) else None
+    index = msg.get("index") if isinstance(msg.get("index"), int) else None
+    code = str(msg.get("code") or "ask")
+    if not text:
+        return
+    if not rewind_mod.stop(orchestrator, agent):
+        ui.emit({"type": "error", "text": "Couldn't stop the running work to edit that message. Try again."})
+        return
+    agent.cancel.clear()
+    i = rewind_mod.find(agent.messages, mid, index)
+    if i is None:
+        ui.emit({"type": "error", "text": "That message can't be edited any more (the chat was compacted since)."})
+        return
+    entry = agent.messages[i]
+    if code == "ask":
+        p = rewind_mod.plan(orchestrator, entry)
+        if p["risks"]:
+            ui.emit({"type": "edit_confirm", "mid": mid, "index": index, "text": text, "risks": p["risks"],
+                     "keep_only": bool(p.get("keep_only"))})
+            return
+    ok, note = rewind_mod.rewind(agent, orchestrator, i, "keep" if code == "keep" else "rollback")
+    if not ok:
+        ui.emit({"type": "error", "text": f"Couldn't roll the files back, nothing changed: {note}"})
+        return
+    ui.emit({"type": "rewound", "messages": agent._visible_messages(), "text": text,
+             "images": entry.get("images") or [], "note": note})
+
+
 def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     ui = agent.ui
     assert isinstance(ui, JsonUI)
@@ -3767,6 +3846,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             ui.emit({"type": "info", "text": f"reverted {undone}" if undone else "nothing to undo"})
         elif kind == "rollback":
             ui.emit({"type": "info", "text": agent.rollback_turn()})
+        elif kind == "edit_message":
+            edit_message(agent, orchestrator, msg)
         elif kind == "restore_checkpoint":
             if orchestrator is None or not hasattr(orchestrator, "restore_checkpoint"):
                 ui.emit({"type": "error", "text": "Undo to a step needs the worker mode (mentat.orchestrator)."})
@@ -3889,6 +3970,11 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     user_entry: dict = {"role": "user", "content": req_text}
                     if images:
                         user_entry["images"] = images
+                    if isinstance(msg.get("mid"), str) and msg["mid"]:
+                        user_entry["mid"] = msg["mid"][:64]
+                    cp = rewind_mod.code_mark(orchestrator)
+                    if cp is not None:
+                        user_entry["cp"] = cp  # the code as it was: editing this message rolls back to here
                     agent.messages.append(user_entry)
                     if not orchestrator.busy:
                         agent.save_session()  # the request survives a crash or window reload mid-task
@@ -3930,6 +4016,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                             ui.emit({"type": "done", "text": reply, "actions": []})
                     continue
                 else:
+                    if isinstance(msg.get("mid"), str) and msg["mid"]:
+                        agent.next_mid = msg["mid"][:64]
                     agent.mark_inflight(text or "Inspect this image.")
                     try:
                         out = agent.run(text or "Inspect this image.", images=images)
