@@ -1,0 +1,91 @@
+{
+  "name": "usage-popover",
+  "about": "Usage popover (ring at the bottom right): Context, VRAM and model rows with thin bars, the chats using the most with token shares, and the stats icon opening Stats for Nerds. Two chats: an older long one in history and the open short one.",
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "when": "explain the rail",
+        "steps": [
+          {
+            "say": "The rail on the left marks each turn of the chat with a dot. The newest dot is the active one and it sits at the bottom. Clicking a dot scrolls the chat to that turn, and hovering shows the first line of the message it belongs to. In the bars style the dots become short lines whose length follows how long the reply was, so a long answer stands out at a glance. The rail hides itself when a chat has fewer than two turns, because there is nothing to jump between yet.",
+            "ms": 20
+          }
+        ]
+      },
+      {
+        "when": "say hi",
+        "steps": [
+          {
+            "say": "Hi.",
+            "ms": 20
+          }
+        ]
+      }
+    ],
+    "default": "Done."
+  },
+  "steps": [
+    {
+      "send": "explain the rail"
+    },
+    {
+      "wait": "!s.busy && s.messages.some((m) => m.text.startsWith('The rail on the left'))",
+      "timeout": 15000
+    },
+    {
+      "send": "/clear"
+    },
+    {
+      "wait": "s.messages.length === 0",
+      "timeout": 8000
+    },
+    {
+      "send": "say hi"
+    },
+    {
+      "wait": "!s.busy && s.messages.some((m) => m.text === 'Hi.')",
+      "timeout": 15000
+    },
+    {
+      "click": "#ctxUsage"
+    },
+    {
+      "wait": "document.querySelectorAll('#usagePop.open .up-chat').length === 2",
+      "timeout": 8000
+    },
+    {
+      "assert": "document.querySelector('#usagePop .up-chat .t').textContent === 'explain the rail' && document.querySelectorAll('#usagePop .up-chat.cur').length === 1",
+      "msg": "the long old chat should rank first and the open chat be marked"
+    },
+    {
+      "assert": "document.querySelector('#usagePop .up-bar .tick') && !document.querySelector('#usagePop .up-sec + .up-row .v')?.textContent.startsWith('0 \u00b7')",
+      "msg": "context bar with the auto-compact mark"
+    },
+    {
+      "assert": "document.getElementById('usagePop').getBoundingClientRect().height < 260",
+      "msg": "popover should be compact"
+    },
+    {
+      "assert": "(() => { const p = document.getElementById('usagePop').getBoundingClientRect(); return [...document.querySelectorAll('#usagePop *')].every((e) => { const r = e.getBoundingClientRect(); return !r.width || (r.left >= p.left - 0.5 && r.right <= p.right + 0.5); }); })()",
+      "msg": "nothing sticks out of the popover"
+    },
+    {
+      "shot": "popover",
+      "crop": "#usagePop",
+      "pad": 8
+    },
+    {
+      "click": "#upDetails"
+    },
+    {
+      "wait": "document.querySelector('#usagePop.open .stats-grid')",
+      "timeout": 8000
+    },
+    {
+      "shot": "see-all",
+      "crop": "#usagePop",
+      "pad": 8
+    }
+  ]
+}

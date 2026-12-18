@@ -159,6 +159,20 @@ class MentatViewProvider {
     this._ensureProcess();
   }
 
+  /* GPU queue (odin): ~/.cache/mentat/gpu_queue.py --json says who holds the GPU lock and who waits.
+     Installed by scripts/gpu-wait.sh --install; where it is missing the panel hides its GPU icon. */
+  _gpuQueue() {
+    const override = String(process.env.MENTAT_GPU_QUEUE || "").trim();
+    if (override === "off") return;  // the real VS Code check: its recipes play the host's GPU queue answers
+    const script = override || path.join(os.homedir(), ".cache", "mentat", "gpu_queue.py");
+    if (!fs.existsSync(script)) { this._post({ type: "gpu_queue", available: false }); return; }
+    cp.execFile("python3", [script, "--json"], { timeout: 10000 }, (err, stdout) => {
+      let snap = null;
+      try { snap = err ? null : JSON.parse(String(stdout || "")); } catch (_) { snap = null; }
+      this._post({ type: "gpu_queue", available: true, snap });
+    });
+  }
+
   newChat() {
     this._send({ type: "clear" });
     this._post({ type: "cleared" });
@@ -968,6 +982,10 @@ class MentatViewProvider {
     if (ev.type === "cleared") {
       this._lastRestored = null;
     }
+    if (ev.type === "rewound") {
+      // A reloaded panel shows the chat as rewound, not the turns that were dropped.
+      this._lastRestored = Array.isArray(ev.messages) && ev.messages.length ? { type: "restored", messages: ev.messages } : null;
+    }
     if (ev.type === "incognito") {
       this._incognito = Boolean(ev.on);
       if (this._lastReady) this._lastReady = { ...this._lastReady, incognito: this._incognito };
@@ -1058,6 +1076,7 @@ class MentatViewProvider {
       if (this._restartPending && !this._incognito) this._stopProcess();
       const payload = { type: "task", text: starterContext(msg.ctx, msg.text) };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
+      if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) payload.mid = msg.mid;
       this._taskRunning = true;
       this._send(payload);
     } else if (msg.type === "approval") {
@@ -1212,8 +1231,16 @@ class MentatViewProvider {
       this._wormMenu();
     } else if (msg.type === "worm_add_folder") {
       this._wormAddFolder();
+    } else if (msg.type === "gpu_queue") {
+      this._gpuQueue();
     } else if (msg.type === "undo") {
       this._send({ type: "undo" });
+    } else if (msg.type === "edit_message" && String(msg.text || "").trim()) {
+      // Edit a sent message: the agent stops the work, rewinds the chat and the files, then the panel resends.
+      const m = { type: "edit_message", text: String(msg.text), code: ["ask", "rollback", "keep"].includes(msg.code) ? msg.code : "ask" };
+      if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) m.mid = msg.mid;
+      if (Number.isInteger(msg.index) && msg.index >= 0) m.index = msg.index;
+      this._send(m);
     } else if (msg.type === "restore_checkpoint" && /^[0-9a-f]{7,64}$/.test(String(msg.sha || ""))) {
       this._send({ type: "restore_checkpoint", sha: String(msg.sha) });
     } else if (msg.type === "update") {

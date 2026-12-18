@@ -12,8 +12,8 @@
   const editModeBtn = document.getElementById("editModeBtn");
   const autoModeBtn = document.getElementById("autoModeBtn");
   const wormModeBtn = document.getElementById("wormModeBtn");
-  const WORM_TITLE = wormModeBtn.title;
-  const AUTO_TITLE = autoModeBtn.title;
+  const WORM_TITLE = wormModeBtn.dataset.tip;
+  const AUTO_TITLE = autoModeBtn.dataset.tip;
   let autoPreset = null;  // {name, label, about} from the agent's "mode" event
   function renderAutoBtn() {
     const own = autoPreset && autoPreset.name !== "default";
@@ -24,7 +24,7 @@
       tag.textContent = autoPreset.label.length > 12 ? autoPreset.label.slice(0, 11) + "…" : autoPreset.label;
       autoModeBtn.append(" ", tag);
     }
-    autoModeBtn.title = autoPreset && autoPreset.name !== "default" ? "Auto: " + autoPreset.label + " preset"
+    autoModeBtn.dataset.tip = autoPreset && autoPreset.name !== "default" ? "Auto: " + autoPreset.label + " preset"
       : curMode === "auto" ? "Click to pick a preset" : AUTO_TITLE;
   }
   let curMode = "edit";
@@ -46,10 +46,11 @@
     renderQueue();
     resetAssistant();
     chat.auto = true;
-    addUserMsg(next.text, next.images);
+    const mid = newMid();
+    addUserMsg(next.text, next.images, mid);
     setBusy(true);
     ensureWork();
-    vscode.postMessage({ type: "task", text: next.text, images: next.images });
+    vscode.postMessage({ type: "task", text: next.text, images: next.images, mid });
   }
   function renderQueue() {
     queueBar.classList.toggle("has", queuedTasks.length > 0);
@@ -66,10 +67,10 @@
     if (queuePaused && !busy) {
       const sp = document.createElement("span"); sp.className = "q-spacer"; head.appendChild(sp);
       const one = document.createElement("button"); one.className = "q-ctl"; one.textContent = "Send next";
-      one.title = "Send the next queued message";
+      one.dataset.tip = "Send the next queued message";
       one.onclick = () => sendNextQueued();
       const all = document.createElement("button"); all.className = "q-ctl"; all.textContent = "Resume";
-      all.title = "Resume the queue";
+      all.dataset.tip = "Resume the queue";
       all.onclick = () => { queuePaused = false; sendNextQueued(); };
       head.append(one, all);
     }
@@ -80,7 +81,7 @@
       const mode = document.createElement("button");
       mode.className = "q-mode" + (t.mode === "steer" ? " steer" : "");
       mode.textContent = t.mode === "steer" ? "Steer" : "After";
-      mode.title = t.mode === "steer"
+      mode.dataset.tip = t.mode === "steer"
         ? "Steers now; click to send after"
         : "Sends after; click to steer now";
       mode.onclick = () => {
@@ -92,7 +93,7 @@
       const txt = document.createElement("div");
       txt.className = "q-text";
       txt.textContent = t.text || "Image";
-      txt.title = t.text || "";
+      txt.dataset.tip = t.text || "";
       row.appendChild(txt);
       if (t.images && t.images.length) {
         const im = document.createElement("span");
@@ -103,7 +104,7 @@
       const acts = document.createElement("span");
       acts.className = "q-acts";
       const edit = document.createElement("button");
-      edit.title = "Edit in the input";
+      edit.dataset.tip = "Edit in the input";
       edit.innerHTML = Q_EDIT_SVG;
       edit.onclick = () => {
         unsteer(t);
@@ -116,7 +117,7 @@
         input.focus();
       };
       const del = document.createElement("button");
-      del.title = "Remove from queue";
+      del.dataset.tip = "Remove from queue";
       del.innerHTML = Q_DEL_SVG;
       del.onclick = () => { unsteer(t); queuedTasks.splice(i, 1); renderQueue(); };
       acts.appendChild(edit);
@@ -134,7 +135,7 @@
   const liveStatus = live.el, liveAction = live.act, liveLabel = live.quote, liveTime = live.time;
   liveAction.id = "liveAction"; liveLabel.id = "liveLabel"; liveTime.id = "liveTime";
   function fmtElapsed(sec) { return sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s"; }
-  function setQuote(q) { liveLabel.textContent = q; liveLabel.title = q; }
+  function setQuote(q) { liveLabel.textContent = q; liveLabel.dataset.tip = q; }
   let curAction = "Thinking";
   // ---- live step: phase + detail from the agent's progress events, peek panel, stall watchdog ----
   const stallBar = document.getElementById("stallBar");
@@ -145,7 +146,7 @@
   const PHASES = { reading: "Reading context", loading: "Loading model", thinking: "Thinking", writing: "Writing",
     drafting: "Drafting tool call", compacting: "Compacting" };
   function kTok(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
-  function setDetail(t) { liveLabel.classList.add("detail"); liveLabel.textContent = t; liveLabel.title = t; }
+  function setDetail(t) { liveLabel.classList.add("detail"); liveLabel.textContent = t; liveLabel.dataset.tip = t; }
   function detailFor(p) {
     if (p.phase === "reading" || p.phase === "loading") return "~" + kTok(p.prompt_est) + " tokens of context";
     if (p.phase === "thinking") return kTok(p.tokens) + " tok";
@@ -226,8 +227,8 @@
     foot.appendChild(document.createTextNode(prefix + " · " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })));
     const sum = actionsSummary(acts);
     if (sum) {
-      foot.title = "Actions taken:\n" + sum.title;
-      foot.dataset.tip = "list";  // a list of what ran, one line each: data, so exempt from the six-word tooltip cap
+      foot.dataset.tip = "Actions taken:\n" + sum.title;
+      foot.dataset.tipKind = "list";  // a list of what ran, one line each: data, so exempt from the six-word tooltip cap
       sum.parts.forEach((p) => {
         foot.appendChild(document.createTextNode(" · "));
         const s = document.createElement("span");
@@ -252,6 +253,63 @@
     if (usagePop.classList.contains("open") && !usagePop.contains(e.target)) usagePop.classList.remove("open");
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") usagePop.classList.remove("open"); });
+  // ---- GPU queue (odin): chip icon with the waiting count; click lists the running and waiting jobs ----
+  const gpuQ = document.getElementById("gpuQ");
+  const gpuQn = document.getElementById("gpuQn");
+  const gpuPop = document.getElementById("gpuPop");
+  let gpuSnap = null, gpuTimer = null;
+  const gpuDur = (s) => { s = Math.max(0, Math.floor(s)); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s % 3600 / 60)).padStart(2, "0"); };
+  const GPU_ICON = { run: '<circle cx="8" cy="8" r="3.6" fill="currentColor" stroke="none"/>', idle: '<circle cx="8" cy="8" r="3.3"/>',
+    lock: '<circle cx="8" cy="8" r="3.3"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/>',
+    ram: '<rect x="2.5" y="5" width="11" height="5.5" rx="1"/><path d="M5.5 10.5v2M8 10.5v2M10.5 10.5v2"/>' };
+  const gpuSvg = (k) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + GPU_ICON[k] + "</svg>";
+  function renderGpuPop() {
+    const s = gpuSnap; if (!s) return;
+    const g = s.gpu, models = (s.ollama && s.ollama.models) || [];
+    const mod = models.reduce((a, m) => a + (m.vram_mb || 0), 0);
+    let html = '<div class="gq-top" data-tip="VRAM used">' + (g ? escHtml((g.used_mb / 1024).toFixed(1) + "/" + Math.round(g.total_mb / 1024) + " GB")
+      + '<span class="gq-bar"><i class="m" style="width:' + Math.min(100, mod / g.total_mb * 100) + '%"></i><i class="o" style="width:'
+      + Math.max(0, (g.used_mb - mod) / g.total_mb * 100) + '%"></i></span>' + escHtml(g.util + "%") : "")
+      + "<span>" + escHtml(models.map((m) => m.name).join(", ") || "no model") + "</span></div><ul>";
+    const max = Math.max(1, ...s.waiting.map((j) => j.seconds));
+    const row = (j, run) => {
+      const tip = "pid " + j.pid + (run ? ", holds the GPU" : j.on === "lock" ? ", waits for lock" : j.on === "ram" ? ", waits for free RAM" : j.on === "gate" ? ", Ollama call, waits its turn" : ", waits for idle GPU");
+      return '<li class="' + (run ? "run" : "") + '" data-tip="' + escHtml(tip) + '">'
+        + (run ? "" : '<span class="f" style="width:' + Math.min(100, j.seconds / max * 100) + '%"></span>')
+        + gpuSvg(run ? "run" : j.on === "lock" ? "lock" : j.on === "ram" ? "ram" : "idle") + '<span class="n">' + escHtml(j.name) + '</span><span class="w">'
+        + escHtml(j.where) + '</span><span class="t">' + gpuDur(j.seconds) + "</span></li>";
+    };
+    const rows = s.running.map((j) => row(j, true)).concat(s.waiting.map((j) => row(j, false)));
+    gpuPop.innerHTML = html + (rows.length ? rows.join("") : '<li class="none">GPU free, nobody waiting</li>') + "</ul>";
+  }
+  function onGpuQueue(ev) {
+    if (!ev.available) { gpuQ.classList.remove("on"); gpuPop.classList.remove("open"); return; }
+    gpuSnap = ev.snap || gpuSnap;
+    gpuQ.classList.add("on");
+    if (gpuSnap) {
+      const n = gpuSnap.waiting.length, run = gpuSnap.running[0];
+      gpuQ.classList.toggle("busy", !!run);
+      gpuQn.textContent = n ? String(n) : "";
+      gpuQ.dataset.tip = run ? "GPU: " + run.name + (n ? ", " + n + " waiting" : "") : "GPU free";
+      if (gpuPop.classList.contains("open")) renderGpuPop();
+    }
+    if (!gpuTimer) gpuTimer = setInterval(() => { if (!document.hidden) vscode.postMessage({ type: "gpu_queue" }); }, 20000);
+  }
+  const toggleGpuPop = (e) => {
+    e.stopPropagation();
+    if (gpuPop.classList.contains("open")) { gpuPop.classList.remove("open"); return; }
+    usagePop.classList.remove("open");
+    renderGpuPop();
+    gpuPop.classList.add("open");
+    vscode.postMessage({ type: "gpu_queue" });
+  };
+  gpuQ.onclick = toggleGpuPop;
+  gpuQ.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleGpuPop(e); } };
+  document.addEventListener("click", (e) => {
+    if (gpuPop.classList.contains("open") && !gpuPop.contains(e.target)) gpuPop.classList.remove("open");
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") gpuPop.classList.remove("open"); });
+  vscode.postMessage({ type: "gpu_queue" });
   // ---- Allowed commands manager (mentat.allowCommands) ----
   const allowPop = document.getElementById("allowPop");
   const allowTags = document.getElementById("allowTags");
@@ -272,12 +330,12 @@
     allowItems.forEach((cmd, i) => {
       const tag = document.createElement("span");
       tag.className = "al-tag";
-      tag.title = cmd;
+      tag.dataset.tip = cmd;
       const label = document.createElement("span");
       label.textContent = cmd;
       const rm = document.createElement("button");
       rm.innerHTML = X_ICON;
-      rm.title = "Remove " + cmd;
+      rm.dataset.tip = "Remove " + cmd;
       rm.setAttribute("aria-label", "Remove " + cmd);
       rm.onclick = (e) => {
         e.stopPropagation();
@@ -339,7 +397,7 @@
     const circ = 2 * Math.PI * 5.2;
     const dash = (circ * (1 - pct)).toFixed(2);
     const usedStr = used >= 1000 ? (used / 1000).toFixed(1) + "k" : String(used);
-    ctxUsage.title = (estimated ? "Context (estimated): ~" : "Context: ") + usedStr + " / " + Math.round(total / 1024) + "k (" + pctInt + "%) — click for usage";
+    ctxUsage.dataset.tip = (estimated ? "Context (estimated): ~" : "Context: ") + usedStr + " / " + Math.round(total / 1024) + "k (" + pctInt + "%) — click for usage";
     ctxUsage.innerHTML = '<svg class="ctx-ring" viewBox="0 0 14 14"><circle class="bg" cx="7" cy="7" r="5.2"/>'
       + (used > 0 ? '<circle class="fg" cx="7" cy="7" r="5.2" stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + dash + '"/>' : "")
       + "</svg><span>" + (estimated ? "~" : "") + pctInt + "%</span>";
@@ -352,55 +410,48 @@
     const used = estimated ? ctxEstimate : (Number(s.prompt_tokens) || 0), total = Number(s.context) || ctxTotal;
     const pct = total ? Math.min(100, Math.round(100 * used / total)) : 0;
     const cAt = Number(s.compact_at_pct) || AUTO_COMPACT_PCT;
-    const fillCls = pct >= cAt ? "fill crit" : pct >= 70 ? "fill warn" : "fill";
-    const row = (k, v) => '<div class="up-row"><span class="k">' + escHtml(k) + '</span><span class="v">' + escHtml(String(v)) + "</span></div>";
-    const h = s.historic || {};
+    const lvl = (p, w, c) => (p >= c ? "fill crit" : p >= w ? "fill warn" : "fill");
+    const row = (k, v, cls) => '<div class="up-row' + (cls ? " " + cls : "") + '"><span class="k">' + k + '</span><span class="v">' + escHtml(String(v)) + "</span></div>";
+    const bar = (p, cls, extra) => '<div class="up-bar"><div class="' + cls + '" style="width:' + p + '%"></div>' + (extra || "") + "</div>";
     const icoCompact = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5 8 5.5 11 2.5M5 13.5 8 10.5 11 13.5M2.5 8h11"/></svg>';
     const icoStats = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8.5h3l2-5 3 9 2-4h3"/></svg>';
-    let html = '<div class="up-head"><strong>Usage</strong><span class="up-model">' + escHtml(s.model || "") + "</span>"
-      + '<span class="up-acts"><button id="upCompact" title="Summarize older messages" aria-label="Compact now">' + icoCompact + "</button>"
-      + '<button id="upDetails" title="Stats for Nerds" aria-label="Stats for Nerds">' + icoStats + "</button></span></div>";
+    let html = '<div class="up-head"><strong>Usage</strong><span class="up-acts"><button id="upDetails" data-tip="Stats for Nerds" aria-label="Stats for Nerds">' + icoStats + "</button></span></div>";
     if (total) {
-      html += row("Context window" + (estimated ? " (est.)" : ""), (estimated ? "~" : "") + fmtTok(used) + " / " + fmtTok(total) + " · " + pct + "%")
-        + '<div class="up-bar"><div class="' + fillCls + '" style="width:' + pct + '%"></div><div class="tick" style="left:calc(' + cAt + '% - 1px)" title="Auto-compact"></div></div>'
-        + '<div class="up-note">Auto-compacts at ' + cAt + "% (" + fmtTok(total * cAt / 100) + " tokens)</div>";
+      html += row('Context<button class="up-ico" id="upCompact" data-tip="Summarize older messages" aria-label="Compact now">' + icoCompact + "</button>",
+        (estimated ? "~" : "") + fmtTok(used) + " / " + fmtTok(total) + " · " + pct + "%")
+        + bar(pct, lvl(pct, 70, cAt), '<div class="tick" style="left:calc(' + cAt + '% - 1px)" data-tip="Auto-compacts at ' + cAt + "% (" + fmtTok(total * cAt / 100) + ' tokens)"></div>');
     }
-    html += '<div class="up-sec">This chat</div>'
-      + row("Output tokens", fmtTok(s.total_eval_tokens))
-      + row("Turns · tools · edits", (s.turns || 0) + " · " + (s.tool_calls || 0) + " · " + (s.files_edited || 0));
-    if (s.last_tok_s) html += (row("Speed", s.last_tok_s + " tok/s" + (s.last_prefill_s ? " · prefill " + s.last_prefill_s + "s" : "")));
     const v = s.vram;
-    const loaded = Array.isArray(s.loaded) ? s.loaded : null;
-    if (v || loaded) {
-      html += '<div class="up-sep"></div><div class="up-sec">GPU</div>';
-      if (v) {
-        const vp = Math.min(100, Math.round(100 * v.used_mb / v.total_mb));
-        html += row("VRAM in use (all apps)", (v.used_mb / 1024).toFixed(1) + " / " + (v.total_mb / 1024).toFixed(1) + " GB · " + vp + "%")
-          + '<div class="up-bar"><div class="' + (vp >= 90 ? "fill crit" : vp >= 75 ? "fill warn" : "fill") + '" style="width:' + vp + '%"></div></div>'
-          + (v.name ? '<div class="up-note">' + escHtml(String(v.name).replace(/^NVIDIA (GeForce )?/, "")) + "</div>" : "");
-      }
-      if (loaded) {
-        const left = (u) => {
-          const m = String(u || "").replace(/ from now$/, "");
-          return m && !/forever|stopping/i.test(m) ? " · unloads in " + m : (/forever/i.test(m) ? " · kept loaded" : "");
-        };
-        const mine = loaded.find((m) => m.name === s.model);
-        html += row(s.model, mine ? "loaded · " + mine.size + left(mine.until) : "unloaded (idle)");
-        if (!mine) html += '<div class="up-note">Loads into the GPU on your next message.</div>';
-        for (const m of loaded.filter((x) => x.name !== s.model)) {
-          html += row(m.name + " (other)", m.size + left(m.until));
-        }
-      }
+    if (v && v.total_mb) {
+      const vp = Math.min(100, Math.round(100 * v.used_mb / v.total_mb));
+      const gpu = v.name ? String(v.name).replace(/^NVIDIA (GeForce )?/, "") : "";
+      html += row("VRAM" + (gpu ? ' <span class="sub">· ' + escHtml(gpu) + "</span>" : ""), (v.used_mb / 1024).toFixed(1) + " / " + (v.total_mb / 1024).toFixed(1) + " GB · " + vp + "%")
+        + bar(vp, lvl(vp, 75, 90));
     }
-    if (h.turns) {
-      html += '<div class="up-sep"></div><div class="up-sec">All time</div>'
-        + row("Output tokens", fmtTok(h.total_eval_tokens)) + row("Turns", h.turns)
-        + (h.peak_tok_s ? row("Peak speed", h.peak_tok_s + " tok/s") : "");
+    const loaded = Array.isArray(s.loaded) ? s.loaded : null;
+    if (loaded && s.model) {
+      const left = (u) => {
+        const m = String(u || "").replace(/ from now$/, "").replace(/^about an? /i, "1 ").replace(/ (second|minute|hour)s?$/, (_, x) => x[0]);
+        return /forever/i.test(m) ? " · kept" : m && !/stopping/i.test(m) ? " · " + m : "";
+      };
+      const mine = loaded.find((m) => m.name === s.model);
+      html += row(escHtml(s.model), mine ? mine.size + left(mine.until) : "loads on next message", "up-model");
+      for (const m of loaded.filter((x) => x.name !== s.model)) html += row(escHtml(m.name), m.size + left(m.until), "up-model other");
+    }
+    const tc = s.top_chats || {};
+    if (Array.isArray(tc.chats) && tc.chats.length && tc.total) {
+      html += '<div class="up-sep"></div><div class="up-row up-sec"><span>Chats using the most</span><span>share of ~' + fmtTok(tc.total) + " tokens</span></div>";
+      for (const c of tc.chats) {
+        const share = Math.round(100 * c.tokens / tc.total);
+        html += '<div class="up-chat' + (c.current ? " cur" : "") + '" data-tip="' + escHtml(c.title) + (c.current ? " (open now)" : "") + '"><span class="dot"></span><span class="t">'
+          + escHtml(c.title) + '</span><span class="v">' + fmtTok(c.tokens) + " · " + share + "%</span></div>";
+      }
     }
     usagePop.innerHTML = html;
     usagePop.classList.add("open");
-    document.getElementById("upCompact").onclick = () => { usagePop.classList.remove("open"); vscode.postMessage({ type: "compact" }); };
-    document.getElementById("upDetails").onclick = () => { usagePop.classList.remove("open"); vscode.postMessage({ type: "stats" }); };
+    const cb = document.getElementById("upCompact");
+    if (cb) cb.onclick = (e) => { e.stopPropagation(); usagePop.classList.remove("open"); vscode.postMessage({ type: "compact" }); };
+    document.getElementById("upDetails").onclick = (e) => { e.stopPropagation(); vscode.postMessage({ type: "stats" }); };
   }
   const imgBar = document.getElementById("imgBar");
   const modelBadge = document.getElementById("modelBadge");
@@ -560,7 +611,7 @@
     const hint = typeof c.hint === "function" ? c.hint() : (c.hint || "");
     const on = c.kind === "toggle" && c.on();
     return '<button class="chip starter' + (c.kind === "toggle" ? " toggle" : "") + (on ? " on" : "") + '" data-starter="' + escHtml(c.id) + '"'
-      + ' title="' + escHtml(hint + (hint ? " · " : "") + "/" + c.id) + '"' + (c.kind === "toggle" ? ' aria-pressed="' + on + '"' : "") + '>'
+      + ' data-tip="' + escHtml(hint + (hint ? " · " : "") + "/" + c.id) + '"' + (c.kind === "toggle" ? ' aria-pressed="' + on + '"' : "") + '>'
       + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + (ICON[c.icon] || ICON.spark) + '</svg>'
       + '<span class="s-label">' + escHtml(c.label) + '</span></button>';
   }
@@ -570,7 +621,7 @@
   // Ghost chat switch on the new-chat screen, under the tagline. Toggling updates in place (no re-render),
   // so nothing moves; once the first message is sent the welcome goes away and the choice is locked.
   function ghostSwitchHtml() {
-    return '<button class="ghost-switch' + (incognito ? ' on' : '') + '" id="ghostSwitch" role="switch" aria-checked="' + incognito + '" title="Ghost chat — saves nothing" aria-label="Ghost chat">'
+    return '<button class="ghost-switch' + (incognito ? ' on' : '') + '" id="ghostSwitch" role="switch" aria-checked="' + incognito + '" data-tip="Ghost chat — saves nothing" aria-label="Ghost chat">'
       + GHOST_SVG.replace(' class="w-sigil"', ' class="gs-ico"') + '</button>';
   }
   let welcomeQuote = "";
@@ -601,6 +652,31 @@
     sw.setAttribute("aria-checked", String(incognito));
   }
   showWelcome();
+
+  // A short mode notice on the new chat screen: it takes the tagline's place (same height, one line), then
+  // the quote comes back. Nothing moves and nothing is added to the chat.
+  let welcomeNoteTimer = 0;
+  function flashWelcomeNote(ev) {
+    const sub = log.querySelector(".welcome .welcome-sub");
+    if (!sub) return;
+    clearTimeout(welcomeNoteTimer);
+    if (!sub.classList.contains("note")) sub.style.minHeight = sub.offsetHeight + "px";
+    sub.className = "welcome-sub note" + (ev.mode === "shai-hulud" ? " worm" : "");
+    sub.setAttribute("role", "status");
+    sub.dataset.tip = Array.isArray(ev.folders) ? ev.folders.join("\n") : "";
+    sub.textContent = "";
+    const ic = wormModeBtn && ev.mode === "shai-hulud" ? wormModeBtn.querySelector("svg") : null;
+    if (ic) sub.appendChild(ic.cloneNode(true));
+    const t = document.createElement("span");
+    t.textContent = String(ev.text || "");
+    sub.appendChild(t);
+    welcomeNoteTimer = setTimeout(() => {
+      if (!sub.isConnected) return;
+      sub.className = "welcome-sub";
+      sub.removeAttribute("role"); delete sub.dataset.tip; sub.style.minHeight = "";
+      sub.textContent = welcomeQuote;
+    }, 3500);
+  }
 
   function clearWelcome() {
     const w = log.querySelector(".welcome");
@@ -790,13 +866,14 @@
     chip.dataset.job = String(id);
     chip.innerHTML = HOOK_SVG;
     const t = el("button", "wc-title", title);
-    t.title = "Open the worker's transcript";
+    t.dataset.tip = "Open the worker's transcript";
     const ind = el("button", "wc-ind");
     ind.setAttribute("aria-label", "Worker steps");
     ind.innerHTML = '<span class="wc-dots"><i></i><i></i><i></i></span><span class="wc-mark"></span>';
     chip.append(t, ind);
     chips.appendChild(chip);
-    const job = { id, title, status: "working", steps: [], done: 0, flags: { edit: false, check: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
+    const asks = log.querySelectorAll(".msg.user");
+    const job = { id, title, ask: asks[asks.length - 1] || null, status: "working", steps: [], done: 0, flags: { edit: false, check: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
       events: [], chip, ind, now: "" };
     jobs.set(id, job);
     curJob = job;
@@ -926,7 +1003,7 @@
     for (const s of steps) {
       const row = el("div", "wp-step " + s.state);
       row.append(el("span", "wp-ic"), el("span", "wp-tx", s.text));
-      row.title = s.text;
+      row.dataset.tip = s.text;
       pop.appendChild(row);
     }
     // Checkpoints: one commit per finished step in the worker's worktree. "Undo to here" puts the files back as
@@ -940,11 +1017,11 @@
       rows.forEach((c, i) => {
         const row = el("div", "wp-cp");
         row.append(el("span", "wp-cpn", c.start ? "0" : String(c.n)), el("span", "wp-tx", c.label));
-        row.title = c.label;
+        row.dataset.tip = c.label;
         if (i < rows.length - 1) {
           const b = el("button", "wp-undo", "Undo to here");
           b.disabled = busy && curJob === job;
-          b.title = b.disabled ? "Stop the worker first" : "Restore the files here";
+          b.dataset.tip = b.disabled ? "Stop the worker first" : "Restore the files here";
           b.onclick = (e) => { e.stopPropagation(); vscode.postMessage({ type: "restore_checkpoint", sha: c.sha }); hidePop(); };
           row.appendChild(b);
         }
@@ -965,12 +1042,58 @@
     if (on && curJob.status === "working") setJobStatus(curJob, "needs");
     else if (!on && curJob.status === "needs") setJobStatus(curJob, "working");
   }
+  // "Replying to" header (like the Claude app): a reply that lands after the person wrote again (a worker's report
+  // finishing behind a direct answer) goes to the bottom of the chat with one small line above it: a curved connector
+  // and what it answers. Clicking the line scrolls back to the ask and marks it for a moment. A reply right under
+  // its question gets no header.
+  const RE_SVG = '<svg class="re-curve" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 13V9.5a5 5 0 0 1 5-5H12"/></svg>';
+  function userAfter(node) {
+    return !!node && Array.from(log.querySelectorAll(".msg.user")).some((u) => node.compareDocumentPosition(u) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+  function jumpToAsk(ask) {
+    if (!ask || !ask.isConnected) return;
+    chat.unpin();
+    ask.scrollIntoView({ behavior: "smooth", block: "center" });
+    ask.classList.remove("re-flash");
+    void ask.offsetWidth;  // restart the mark's fade when clicked twice
+    ask.classList.add("re-flash");
+    clearTimeout(ask._reFlash);
+    ask._reFlash = setTimeout(() => ask.classList.remove("re-flash"), 1800);
+  }
+  function addReHead(title, ask) {
+    const h = el("button", "re-head");
+    h.innerHTML = RE_SVG;
+    h.appendChild(el("span", "re-title", title || "Earlier request"));
+    h.dataset.tip = "Jump to the question";
+    h.setAttribute("aria-label", "Replying to: " + (title || "earlier request") + ". Jump to the question");
+    h.onclick = () => jumpToAsk(typeof ask === "function" ? ask() : ask);
+    log.appendChild(h);
+    return h;
+  }
+  // The person's bubble a restored reply answers: the last one before it whose text starts like the saved ask.
+  function findAsk(before, askText) {
+    const norm = (x) => String(x || "").replace(/[^\w]+/g, " ").trim().toLowerCase().slice(0, 40);  // markdown-proof
+    const want = norm(askText);
+    const us = Array.from(log.querySelectorAll(".msg.user")).filter((u) => u.compareDocumentPosition(before) & Node.DOCUMENT_POSITION_FOLLOWING);
+    for (let i = us.length - 1; i >= 0; i--) {
+      if (want && norm(us[i].textContent) === want) return us[i];
+    }
+    return null;
+  }
+
   // A long report shows its first block in the chat; the rest is in the transcript ("Full report").
+  // A finished run's report shows its first paragraphs, up to about 450 characters (a dozen lines in a
+  // narrow sidebar); the rest is one click away under "Full report", in the worker's transcript.
+  const REPORT_SHOW = 450;
   function reportHtml(text, job) {
     const t = String(text || "").trim();
-    if (!job || t.length <= 700) return renderMarkdown(t, false);
+    if (!job || t.length <= REPORT_SHOW) return renderMarkdown(t, false);
     const blocks = t.split(/\n\s*\n/);
-    let head = blocks[0];
+    let head = blocks[0], i = 1;
+    // "... as follows:" says nothing on its own: show the list it introduces too (cut below if long).
+    if (/:\s*$/.test(head) && blocks[1]) head += "\n" + blocks[i++];
+    while (i < blocks.length && !/^```/.test(blocks[i]) && head.length + blocks[i].length <= REPORT_SHOW) head += "\n\n" + blocks[i++];
+    if (i >= blocks.length) return renderMarkdown(t, false);
     if (head.length > 500 || /^```/.test(head)) head = head.slice(0, 400).replace(/\s+\S*$/, "") + "…";
     return renderMarkdown(head, false) + '<button class="full-report" data-job="' + job.id + '">Full report</button>';
   }
@@ -1039,8 +1162,19 @@
     renderImgBar();
     syncSendState();
   }
-  function addUserMsg(text, images) {
+  function addUserMsg(text, images, mid) {
     const el = addMsg("user", text || "");
+    msgText.set(el, text || "");
+    if (mid) el.dataset.mid = mid;
+    if (text) {
+      const pen = document.createElement("button");
+      pen.className = "msg-edit";
+      pen.dataset.tip = "Edit and rerun";
+      pen.setAttribute("aria-label", "Edit and rerun");
+      pen.innerHTML = Q_EDIT_SVG;
+      pen.onclick = (e) => { e.stopPropagation(); startEdit(el); };
+      el.appendChild(pen);
+    }
     if (images && images.length) {
       const box = document.createElement("div");
       box.className = "msg-imgs";
@@ -1078,8 +1212,141 @@
     }
     pill.textContent = emoji;
     const meaning = REACTION_MEANINGS[emoji.replace(/\uFE0F/g, "")] || "";
-    if (meaning) { pill.dataset.hint = meaning; pill.tabIndex = 0; } else { delete pill.dataset.hint; pill.removeAttribute("tabindex"); }
+    if (meaning) { pill.dataset.tip = meaning; pill.tabIndex = 0; } else { delete pill.dataset.tip; pill.removeAttribute("tabindex"); }
     pill.setAttribute("aria-label", meaning || "Reaction " + emoji);
+  }
+  // ---- Edit a sent message (Claude-app style, without version branches). The pencil turns the bubble into a
+  // small editor; sending it stops any running work, and the agent rewinds the chat (and its own memory) to before
+  // this message and rolls the worker's files back to how they were then (rewind.py). Then the edited text goes
+  // out as a new message. If files changed outside mentat since, the agent asks first (edit_confirm card).
+  const msgText = new WeakMap();  // bubble -> the text as sent (the bubble itself holds rendered markdown)
+  let editing = null;  // {el, html, ta} while a bubble is open for editing
+  function newMid() { return "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function userIndex(el) { return [...log.querySelectorAll(".msg.user")].indexOf(el); }
+  function startEdit(el) {
+    if (editing) cancelEdit();
+    const html = el.innerHTML;
+    const text = msgText.get(el) || el.textContent || "";
+    const imgs = el.querySelector(":scope > .msg-imgs");
+    el.classList.add("editing");
+    el.innerHTML = "";
+    if (imgs) el.appendChild(imgs);  // the images go with the edited text
+    const ta = document.createElement("textarea");
+    ta.className = "msg-edit-input";
+    ta.rows = 1;
+    ta.value = text;
+    ta.setAttribute("aria-label", "Edit message");
+    const bar = document.createElement("div");
+    bar.className = "msg-edit-bar";
+    const no = document.createElement("button");
+    no.className = "msg-edit-btn"; no.dataset.tip = "Cancel"; no.setAttribute("aria-label", "Cancel");
+    no.innerHTML = Q_DEL_SVG;
+    const go = document.createElement("button");
+    go.className = "msg-edit-btn go"; go.dataset.tip = "Rerun from here"; go.setAttribute("aria-label", "Rerun from here");
+    go.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.2 11.5 13 4.5"/></svg>';
+    bar.append(no, go);
+    el.append(ta, bar);
+    editing = { el, html, ta, text };
+    const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 220) + "px"; go.disabled = !ta.value.trim(); };
+    ta.addEventListener("input", fit);
+    ta.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); cancelEdit(); }
+      else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitEdit("ask"); }
+    });
+    no.onclick = (e) => { e.stopPropagation(); cancelEdit(); };
+    go.onclick = (e) => { e.stopPropagation(); submitEdit("ask"); };
+    fit();
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+  function cancelEdit() {
+    if (!editing) return;
+    const { el, html } = editing;
+    editing = null;
+    el.classList.remove("editing", "edit-wait");
+    el.innerHTML = html;
+    const pen = el.querySelector(":scope > .msg-edit");
+    if (pen) pen.onclick = (e) => { e.stopPropagation(); startEdit(el); };
+    el.querySelectorAll(".msg-img").forEach((im) => { im.onclick = () => openLightbox(im.src); });
+    log.querySelectorAll(".edit-card").forEach((c) => c.remove());
+  }
+  function submitEdit(code) {
+    if (!editing) return;
+    const text = editing.ta.value.trim();
+    if (!text) return;
+    editing.el.classList.add("edit-wait");
+    editing.ta.readOnly = true;
+    editing.sent = text;
+    vscode.postMessage({ type: "edit_message", mid: editing.el.dataset.mid || null, index: userIndex(editing.el), text, code });
+  }
+  function editConfirm(ev) {
+    log.querySelectorAll(".edit-card").forEach((c) => c.remove());
+    if (!editing) return;
+    const card = document.createElement("div");
+    card.className = "card edit-card";
+    const head = document.createElement("div");
+    head.className = "card-head";
+    head.textContent = ev.keep_only ? "Files can't be rolled back" : "Roll back files too?";
+    card.appendChild(head);
+    const list = document.createElement("ul");
+    list.className = "edit-risks";
+    (ev.risks || []).forEach((r) => { const li = document.createElement("li"); li.textContent = String(r); list.appendChild(li); });
+    card.appendChild(list);
+    const actions = document.createElement("div");
+    actions.className = "card-actions";
+    const pick = (code) => { card.remove(); submitEdit(code); };
+    if (!ev.keep_only) {
+      const roll = document.createElement("button");
+      roll.className = "primary"; roll.textContent = "Roll back";
+      roll.dataset.tip = "Saved first, can be undone";
+      roll.onclick = () => pick("rollback");
+      actions.append(roll);
+    }
+    const keep = document.createElement("button");
+    keep.className = "outline"; keep.textContent = "Keep files";
+    keep.dataset.tip = "Rewind the chat only";
+    keep.onclick = () => pick("keep");
+    const no = document.createElement("button");
+    no.className = "outline"; no.textContent = "Cancel";
+    no.onclick = () => cancelEdit();
+    actions.append(keep, no);
+    card.appendChild(actions);
+    editing.el.classList.remove("edit-wait");
+    editing.ta.readOnly = false;
+    editing.el.after(card);
+    card.scrollIntoView({ block: "nearest" });
+  }
+  function renderHistory(messages) {
+    log.innerHTML = "";
+    clearWelcome();
+    for (const m of messages) {
+      if (m.role === "user" && /^Summary of earlier work\b/i.test(String(m.content || ""))) {
+        const det = document.createElement("details");
+        det.className = "work";
+        const sum = document.createElement("summary");
+        sum.textContent = "Earlier conversation compacted";
+        const body = document.createElement("div");
+        body.className = "work-body";
+        body.innerHTML = renderMarkdown(String(m.content).replace(/^Summary of earlier work[^:\n]*:\s*/i, ""), false);
+        det.append(sum, body);
+        log.appendChild(det);
+      } else if (m.role === "assistant" && String(m.content || "").trim() === "Understood. Ready to continue.") {
+        continue;
+      } else if (m.role === "user") {
+        addReaction(addUserMsg(m.content, m.images, m.mid), m.reaction);
+      } else if (m.role === "assistant") {
+        // A saved report that answers an earlier ask (the person wrote in between) keeps its header.
+        const prev = log.lastElementChild;
+        const head = m.re && !(prev && prev.matches(".msg.user")) ? addReHead(String(m.re), null) : null;
+        const el = addMsg("assistant", "");
+        el.innerHTML = renderMarkdown(m.content, false);
+        if (head) { const ask = findAsk(head, m.re_ask); head.onclick = () => jumpToAsk(ask); }
+      }
+    }
+    // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
+    ctxEstimate = Math.round(messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
+    setRing(ctxEstimate, true);
+    scrollToLatestSoon();
   }
   function renderImgBar() {
     imgBar.innerHTML = "";
@@ -1093,7 +1360,7 @@
       thumb.onclick = () => openLightbox(thumb.src);
       const rm = document.createElement("button");
       rm.textContent = "×";
-      rm.title = "Remove image";
+      rm.dataset.tip = "Remove image";
       rm.onclick = () => { pendingImages.splice(idx, 1); renderImgBar(); syncSendState(); };
       chip.append(thumb, rm);
       imgBar.appendChild(chip);
@@ -1163,18 +1430,23 @@
       renderQueue();
       return;
     }
+    submitTask(text, imgs, ctx);
+  }
+  function submitTask(text, imgs, ctx) {
+    const mid = newMid();
+    const msg = ctx ? { type: "task", text, images: imgs, ctx, mid } : { type: "task", text, images: imgs, mid };
     if (busy && hasOrchestrator) {
       chat.auto = true;
-      addUserMsg(text, imgs);
-      vscode.postMessage(ctx ? { type: "task", text, images: imgs, ctx } : { type: "task", text, images: imgs });
+      addUserMsg(text, imgs, mid);
+      vscode.postMessage(msg);
       return;
     }
     resetAssistant();
     chat.auto = true;
-    addUserMsg(text, imgs);
+    addUserMsg(text, imgs, mid);
     setBusy(true);
     ensureWork();
-    vscode.postMessage(ctx ? { type: "task", text, images: imgs, ctx } : { type: "task", text, images: imgs });
+    vscode.postMessage(msg);
   }
 
   sendBtn.onclick = sendTask;
@@ -1293,12 +1565,12 @@
     return s;
   }
   function mpIconBtn(cls, icon, label, onclick) {
-    const b = el("button", cls); b.append(mpIco(icon, "mp-bico")); b.title = label; b.setAttribute("aria-label", label); b.onclick = onclick;
+    const b = el("button", cls); b.append(mpIco(icon, "mp-bico")); b.dataset.tip = label; b.setAttribute("aria-label", label); b.onclick = onclick;
     return b;
   }
   function mpHead(icon, text, tip) {
     const h = el("div", "mp-title"); h.append(mpIco(icon), el("span", "mp-title-t", text));
-    if (tip) { const i = mpIco("info", "mp-ico mp-info"); i.title = tip; i.setAttribute("aria-label", tip); i.setAttribute("role", "img"); h.append(i); }
+    if (tip) { const i = mpIco("info", "mp-ico mp-info"); i.dataset.tip = tip; i.setAttribute("aria-label", tip); i.setAttribute("role", "img"); h.append(i); }
     return h;
   }
   function setRowOn(row, on) { row.setAttribute("aria-checked", on ? "true" : "false"); }
@@ -1306,7 +1578,7 @@
     const row = el("div", "mp-row");
     row.setAttribute("role", "checkbox"); row.tabIndex = 0; row.dataset.path = it.path;
     setRowOn(row, !!it.on);
-    row.title = it.path + (it.why ? "\n" + it.why : "");
+    row.dataset.tip = it.path + (it.why ? "\n" + it.why : "");
     const toggle = () => { setRowOn(row, row.getAttribute("aria-checked") !== "true"); syncWormGo(); };
     row.onclick = toggle;
     row.onkeydown = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggle(); } };
@@ -1327,7 +1599,7 @@
     const foot = el("div", "mp-foot");
     const addB = mpIconBtn("mp-add", "add", "Add folder", () => vscode.postMessage({ type: "worm_add_folder" }));
     const go = el("button", "mp-go"); go.append(mpIco("worm", "mp-bico"), el("span", null, "Release"));
-    go.title = "Release the worm"; go.setAttribute("aria-label", "Release the worm");
+    go.dataset.tip = "Release the worm"; go.setAttribute("aria-label", "Release the worm");
     go.onclick = () => {
       const folders = wormChecked();
       if (!folders.length) return;
@@ -1347,7 +1619,7 @@
     items.forEach((it) => {
       const cur = it.id === current;
       const b = el("button", "mp-row" + (cur ? " cur" : "") + (it.hot ? " hot" : ""));
-      b.title = it.detail || it.label;
+      b.dataset.tip = it.detail || it.label;
       if (cur) b.setAttribute("aria-current", "true");
       const icon = it.id === "default" ? "shield" : it.hot ? "flame" : "person";
       b.append(mpIco(icon), el("span", "mp-name", it.label), cur ? mpIco("check", "mp-cur") : el("span", "mp-cur"));
@@ -1416,8 +1688,13 @@
         logRect: (() => { const r = log.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; })(),
         messages: Array.from(log.querySelectorAll(".msg")).map((m) => ({ role: m.classList.contains("user") ? "user" : "assistant", text: m.textContent.replace(/\s+/g, " ").trim().slice(0, 300),
           reaction: (m.querySelector(":scope > .msg-react") || {}).textContent || "" })),
+        editing: editing ? editing.ta.value : null,
+        notes: Array.from(log.querySelectorAll(".rewind-note")).map((n) => n.textContent.trim()),
         input: input.value, images: pendingImages.length, incognito,
         recent: Array.from(log.querySelectorAll(".recent-row .r-title")).map((t) => t.textContent),
+        reHeads: Array.from(log.querySelectorAll(".re-head")).map((h) => ({ text: h.textContent.trim(), h: Math.round(h.getBoundingClientRect().height),
+          below: (h.nextElementSibling || {}).textContent || "" })),
+        flash: Array.from(log.querySelectorAll(".msg.user.re-flash")).map((u) => u.textContent.trim()).join("|"),
         scroll: { away: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), auto: chat.auto },
       };
     },
@@ -1430,6 +1707,7 @@
       if (b && !b.disabled) b.click();
       return !!(b && !b.disabled);
     },
+    clickReHead(i) { const h = log.querySelectorAll(".re-head")[i]; if (h) h.click(); return !!h; },
     hoverJob(i) { const j = Array.from(jobs.values())[i]; if (j) showPop(j, true); return !!j; },
     clickCard(label) {
       const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && x.textContent.trim().startsWith(label));
@@ -1440,6 +1718,7 @@
 
   let hasOrchestrator = false;
   window.addEventListener("message", ({ data: ev }) => {
+    if (ev.type === "gpu_queue") { onGpuQueue(ev); return; }
     lastEventAt = Date.now();
     if (ev.type === "ready") {
       if (typeof ev.orchestrator === "boolean") hasOrchestrator = ev.orchestrator;
@@ -1499,10 +1778,10 @@
           const b = document.createElement("button");
           const active = name === ev.current;
           const isVis = !allVis && visRe.test(name);
-          b.title = name + (visRe.test(name) ? " · can read images" : "");
+          b.dataset.tip = name + (visRe.test(name) ? " · can read images" : "");
           const right = '<span class="m-slot">' + (active
             ? '<span class="chk">&#10003;</span>'
-            : '<span class="m-rm" title="Remove ' + escHtml(name) + '">' + trashSvg + '</span>') + "</span>";
+            : '<span class="m-rm" data-tip="Remove ' + escHtml(name) + '">' + trashSvg + '</span>') + "</span>";
           b.innerHTML = '<span class="m-row">' + modelIcon(name) + '<span class="m-name">' + escHtml(name) + '</span>'
             + (isVis ? '<span class="m-tag">Vision</span>' : '') + '</span>' + right;
           const rmBtn = b.querySelector(".m-rm");
@@ -1531,7 +1810,7 @@
         modelList.appendChild(hdr);
         for (const r of recs) {
           const b = document.createElement("button");
-          b.title = "Download " + r.name + " (" + r.note + ")";
+          b.dataset.tip = "Download " + r.name + " (" + r.note + ")";
           const tagCls = r.tag === "New" ? "m-tag new" : "m-tag";
           b.innerHTML = '<span class="m-row">' + modelIcon(r.name) + '<span class="m-name">' + escHtml(r.name) + '</span>'
             + '<span class="' + tagCls + '">' + escHtml(r.tag) + '</span></span>'
@@ -1556,11 +1835,11 @@
         };
         const DEL_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
         box.innerHTML = '<div class="recent-head"><span>Recent chats</span><span class="rh-acts">'
-          + '<button id="recentClear" title="Delete all past chats">Clear all</button>'
-          + '<button id="recentAll" title="All chats for this workspace">View all</button></span></div>'
-          + list.map((x) => '<div class="recent-row" role="button" tabindex="0" data-sid="' + escHtml(x.id) + '" title="' + escHtml(x.title || "Untitled chat") + " · " + (x.turns || 0) + ' turns">'
+          + '<button id="recentClear" data-tip="Delete all past chats">Clear all</button>'
+          + '<button id="recentAll" data-tip="All chats for this workspace">View all</button></span></div>'
+          + list.map((x) => '<div class="recent-row" role="button" tabindex="0" data-sid="' + escHtml(x.id) + '" data-tip="' + escHtml(x.title || "Untitled chat") + " · " + (x.turns || 0) + ' turns">'
             + '<span class="r-title">' + escHtml(x.title || "Untitled chat") + '</span><span class="r-when">' + (x.ts ? ago(x.ts) : "") + "</span>"
-            + '<button class="r-del" title="Delete chat" aria-label="Delete chat">' + DEL_SVG + "</button></div>").join("");
+            + '<button class="r-del" data-tip="Delete chat" aria-label="Delete chat">' + DEL_SVG + "</button></div>").join("");
         box.classList.add("has");
         box.querySelectorAll(".recent-row").forEach((b) => {
           const sid = b.getAttribute("data-sid");
@@ -1585,32 +1864,31 @@
         };
       }
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
-      log.innerHTML = "";
-      clearWelcome();
-      for (const m of ev.messages) {
-        if (m.role === "user" && /^Summary of earlier work:/i.test(String(m.content || ""))) {
-          const det = document.createElement("details");
-          det.className = "work";
-          const sum = document.createElement("summary");
-          sum.textContent = "Earlier conversation compacted";
-          const body = document.createElement("div");
-          body.className = "work-body";
-          body.innerHTML = renderMarkdown(String(m.content).replace(/^Summary of earlier work:\s*/i, ""), false);
-          det.append(sum, body);
-          log.appendChild(det);
-        } else if (m.role === "assistant" && String(m.content || "").trim() === "Understood. Ready to continue.") {
-          continue;
-        } else if (m.role === "user") {
-          addReaction(addUserMsg(m.content, m.images), m.reaction);
-        } else if (m.role === "assistant") {
-          const el = addMsg("assistant", "");
-          el.innerHTML = renderMarkdown(m.content, false);
-        }
+      renderHistory(ev.messages);
+    } else if (ev.type === "edit_confirm") {
+      editConfirm(ev);
+    } else if (ev.type === "rewound") {
+      // The agent dropped the edited message and everything after it, and put the files back: redraw the chat as
+      // it now is, then send the edited text as a new message.
+      editing = null;
+      closeSplit(); hidePop();
+      curJob = null; cpJob = null; jobs.clear();
+      resetAssistant();
+      setBusy(false);
+      queuedTasks = []; queuePaused = false; renderQueue();
+      if (Array.isArray(ev.messages) && ev.messages.length) renderHistory(ev.messages);
+      else { log.innerHTML = ""; clearWelcome(); }
+      if (ev.note) {
+        const n = document.createElement("div");
+        n.className = "mode-note rewind-note";
+        n.setAttribute("role", "status");
+        n.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v4h4"/><path d="M3.5 7A5 5 0 1 1 5 11.5"/></svg>';
+        const t = document.createElement("span");
+        t.textContent = ev.note.charAt(0).toUpperCase() + ev.note.slice(1);
+        n.appendChild(t);
+        log.appendChild(n);
       }
-      // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
-      ctxEstimate = Math.round(ev.messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
-      setRing(ctxEstimate, true);
-      scrollToLatestSoon();
+      submitTask(String(ev.text || ""), Array.isArray(ev.images) ? ev.images : [], "");
     } else if (ev.type === "worm_menu") {
       if (ev.home) window.__mentatHome = ev.home;
       openWormPop(ev.items || []);
@@ -1628,7 +1906,7 @@
       if (ev.mode) curMode = ev.mode;
       if (ev.preset) autoPreset = ev.preset;
       isPlan = Boolean(ev.plan);
-      wormModeBtn.title = curMode === "shai-hulud" && ev.folders
+      wormModeBtn.dataset.tip = curMode === "shai-hulud" && ev.folders
         ? "Shai-Hulud loose in:\n" + ev.folders.join("\n") : WORM_TITLE;
       updatePlanBtn();
     } else if (ev.type === "attach_image" && ev.b64) {
@@ -1677,8 +1955,9 @@
     } else if (ev.type === "split_closed") {
       editorJob = 0;
     } else if (ev.type === "mode_note") {
-      // A mode change is a status line in the chat, not something the assistant said.
-      clearWelcome();
+      // A mode change is a status line in the chat, not something the assistant said. On the new chat screen it
+      // must not start a chat: it shows for a moment in place of the tagline, and the welcome stays.
+      if (log.querySelector(".welcome")) { flashWelcomeNote(ev); return; }
       const n = document.createElement("div");
       n.className = "mode-note" + (ev.mode === "shai-hulud" ? " worm" : "");
       n.setAttribute("role", "status");
@@ -1686,7 +1965,7 @@
       if (ic) n.appendChild(ic.cloneNode(true));
       const t = document.createElement("span");
       t.textContent = String(ev.text || "");
-      if (Array.isArray(ev.folders) && ev.folders.length) n.title = ev.folders.join("\n");
+      if (Array.isArray(ev.folders) && ev.folders.length) n.dataset.tip = ev.folders.join("\n");
       n.appendChild(t);
       log.appendChild(n);
       scroll();
@@ -1768,8 +2047,8 @@
         modelsHtml,
       ].join("");
       usagePop.innerHTML = '<div class="up-head"><strong>Stats for Nerds</strong><span class="up-acts" style="margin-left:auto;">'
-        + '<button id="closeStatsPop" title="Close">✕</button></span></div>'
-        + '<div class="stats-grid" style="max-height:58vh;overflow-y:auto;">' + html + '</div>';
+        + '<button id="closeStatsPop" data-tip="Close">✕</button></span></div>'
+        + '<div class="stats-grid">' + html + '</div>';
       usagePop.classList.add("open");
       const cb = document.getElementById("closeStatsPop");
       if (cb) cb.onclick = () => usagePop.classList.remove("open");
@@ -1822,6 +2101,7 @@
       queuePaused = queuedTasks.length > 0;
       renderQueue();
     } else if (ev.type === "error") {
+      if (editing) cancelEdit();
       if (curJob) { const j = curJob; finishJob(j, "failed"); jobEvent(j, { type: "end", how: "Error", text: String(ev.text || "") }); }
       setBusy(false);
       resetAssistant();
@@ -1839,7 +2119,14 @@
     } else if (ev.type === "done") {
       const finalTxt = String(ev.text || "").trim();
       const job = curJob;
-      if (curBody) {
+      if (job && finalTxt && curAssistant && userAfter(curAssistant)) {
+        // The person wrote again while the worker ran: the report goes to the bottom, tied to its ask by a header.
+        if (curBody) { const out = curRaw.trim(); curBody.innerHTML = out ? renderMarkdown(out, false) : ""; curBody.dataset.shown = ""; }
+        addReHead(job.title, job.ask);
+        const el = addMsg("assistant", "");
+        el.innerHTML = reportHtml(finalTxt, job);
+        scroll();
+      } else if (curBody) {
         let out = curRaw.trim();
         if (finalTxt && !out.endsWith(finalTxt)) out = (out ? out + "\n\n" : "") + finalTxt;
         curBody.innerHTML = reportHtml(out, job);
@@ -1848,13 +2135,13 @@
         const el = addMsg("assistant", "");
         el.innerHTML = reportHtml(finalTxt, job);
       }
-      const unfinished0 = (Array.isArray(ev.unfinished) && ev.unfinished.length) || /^NOT finished/.test(finalTxt);
+      const unfinished0 = (Array.isArray(ev.unfinished) && ev.unfinished.length) || /^(\*\*)?not finished/i.test(finalTxt);
       if (job) { finishJob(job, unfinished0 ? "unfinished" : "done"); jobEvent(job, { type: "end", how: unfinished0 ? "Not finished" : "Done", text: finalTxt }); }
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();
       const unfinished = Array.isArray(ev.unfinished) ? ev.unfinished : [];
-      if (hadWork || (ev.actions && ev.actions.length) || unfinished.length) addFoot(unfinished.length ? "Not finished" : "Done", ev.actions);
+      if (hadWork || (ev.actions && ev.actions.length) || unfinished.length) addFoot(unfinished.length || unfinished0 ? "Not finished" : "Done", ev.actions);
       // Steer messages already handed to the agent run next on their own; "After" items go when nothing is pending.
       if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
       else renderQueue();
@@ -1935,7 +2222,7 @@
       if (rem.chat) {
         const chat = document.createElement("button");
         chat.className = "outline"; chat.textContent = "Session";
-        chat.title = rem.project && rem.project.kind === "prefix"
+        chat.dataset.tip = rem.project && rem.project.kind === "prefix"
           ? "Allow in this chat:\n" + rem.project.rule
           : "Allow this command in this chat";
         chat.onclick = () => resolve(true, "chat");
@@ -1945,7 +2232,7 @@
         const always = document.createElement("button");
         always.className = "outline";
         always.textContent = "Always";
-        always.title = rem.project.kind === "prefix"
+        always.dataset.tip = rem.project.kind === "prefix"
           ? "Always allow in this project:\n" + rem.project.rule
           : "Always allow this command here";
         always.onclick = () => resolve(true, "project");
@@ -1991,7 +2278,7 @@
         const b = document.createElement("button");
         b.className = i === 0 ? "primary" : "outline";
         b.textContent = labels[c] || c;
-        if (titles[c]) b.title = titles[c];
+        if (titles[c]) b.dataset.tip = titles[c];
         b.onclick = () => resolve(c);
         actions.appendChild(b);
       });

@@ -33,10 +33,15 @@ from pathlib import Path
 from . import outline as outline_mod
 from . import plan as plan_mod
 from . import checks as checks_mod
+from . import churn
+from . import prtext as pr_mod
 from . import reviewer as reviewer_mod
+from . import switches
 from . import worktree as worktree_mod
 from . import memory as memory_mod
+from . import rewind as rewind_mod
 from . import codemap as codemap_mod
+from . import gpuqueue
 from . import access as access_mod, mcp, ollama, ssh as ssh_mod
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -48,6 +53,20 @@ HEARTBEAT_SECONDS = 5  # how often a long tool run or a wait on the person tells
 REPLY_TYPES = ("approval", "answer", "diagnostics")
 OLLAMA_WAIT_SECONDS = 180  # how long a run waits for Ollama to come back after it drops, before giving up
 MAX_OLLAMA_OUTAGES = 3     # outages one run will ride out
+
+
+MAX_BAD_CALLS = 3  # tool calls Ollama couldn't parse that one run re-asks for
+_BAD_CALL_RX = re.compile(r"invalid arguments in call to tool|repair failed to produce valid JSON|"
+                          r"error parsing tool call", re.I)
+BAD_CALL_NOTE = ("Your last tool call could not be read: its arguments were not valid JSON ({err}). Nothing ran. "
+                 "Make the call again with valid JSON arguments; for a big change, use smaller edits.")
+
+
+def _bad_tool_call(e: BaseException) -> bool:
+    """Ollama couldn't parse the model's tool-call arguments. A fresh sample usually fixes it, so the turn is
+    asked again instead of ending the run (Dec 18, mentat on #10: one malformed replace_in_file ended the worker
+    with 'error: invalid arguments in call to tool ...')."""
+    return bool(_BAD_CALL_RX.search(str(e)))
 
 
 def _ollama_transient(e: BaseException) -> bool:
@@ -182,7 +201,9 @@ Use the tools to look at the code, change it and run commands (tests, linters, b
 Work in small steps: read the relevant files before changing them, change only what the task needs,
 then run the tests or the program to check your work. Prefer replace_in_file for edits; use
 write_file only for new files or complete rewrites. Paths are relative to the project folder.
-When the task is done, reply with a short summary and no tool call. Only claim actions that appear in
+When the task is done, reply with no tool call, written to the person like a reply in a conversation:
+the first sentence is the answer or the outcome ("Fixed: ...", "No, ...", "It is in ..."), then at most
+five short bullets if there are several things to list. No headings, no empty fields. Only claim actions that appear in
 your tool results in this chat: if a command failed, was declined or timed out, say so plainly. Do not paste full file contents
 or long scripts into chat — write or edit them with tools and name the file paths in your summary.
 If you need a decision from the person, use ask_user.
@@ -309,6 +330,11 @@ CODEMAP_TOOL = _tool(
 )
 CODEMAP_HINT = ("\nCode names: call find_symbol(name) to learn where a function/class is defined and used, "
                 "then read_file just that range. Don't grep or page through files to find code.")
+GPU_TOOL = _tool(
+    "gpu_status",
+    "Show the GPU queue: the job holding the GPU lock, jobs waiting for it, the model Ollama has loaded, "
+    "VRAM use. Check it before starting a benchmark or any long GPU job.",
+)
 ASK_TOOL = _tool("ask_user", "Ask the person a question and wait for the answer.", question="the question")
 SPECIALIST_TOOL = _tool(
     "ask_specialist",
@@ -426,13 +452,28 @@ def _interim_answer(reply: dict) -> bool:
     return bool(text) and len(text) <= 400 and text.count("\n") <= 3
 
 
-def unfinished_edits(actions: list[dict]) -> list[str]:
-    """Files whose last edit attempt failed (a later successful edit to the same file clears it)."""
+def unfinished_edits(actions: list[dict], root: Path | None = None) -> list[str]:
+    """Files whose last edit attempt failed (a later successful edit to the same file clears it).
+
+    With root: a failed edit to a file that doesn't exist (a mistyped path like src/mentant/cli.py) changed
+    nothing, so it isn't half-done work. Counting it stopped a 7-step plan after step 3 (Dec 18, issue #10)."""
     last: dict[str, str] = {}
     for a in actions or []:
         if a.get("kind") == "edit":
-            last[str(a.get("what"))] = str(a.get("status"))
-    return [p for p, st in last.items() if st == "failed"]
+            last[str(a.get("what") or "")] = str(a.get("status"))
+    # A call with no path at all (a bad tool call) failed no file: it isn't an unfinished edit.
+    out = [p for p, st in last.items() if st == "failed" and p.strip() and p != "None"]
+    if root is not None:
+        out = [p for p in out if (Path(root) / p).exists()]
+    return out
+
+
+def _edit_root(agent) -> Path | None:
+    """Where an agent's or orchestrator's edits land (the worker worktree in orchestrator mode)."""
+    work = getattr(agent, "_work_root", None)
+    if callable(work):
+        return work()
+    return getattr(getattr(agent, "ws", None), "root", None)
 
 
 def announces_action(text: str) -> bool:
@@ -1026,11 +1067,13 @@ def worm_command_ok(ui, command: str, zones: list[Path] | None = None) -> bool:
 
 AUTO_PRESETS = {
     "default": {"name": "default", "label": "Default",
-                "about": "Applies edits in the project and runs the safe allowlist; asks before other commands."},
+                "about": "Applies edits in the project and runs the safe allowlist; asks before other commands.",
+                "short": "edits and safe commands run; asks for the rest"},
     "aggressive": {"name": "aggressive", "label": "Aggressive", "aggressive": True,
                    "about": "Also runs any command that stays inside the project, without asking. Still asks for: "
                             "deleting files (rm -r/-f), force-push, history rewrites, discarding changes, sudo, "
-                            "secrets, paths outside the project, $VARS, cd, xargs, ssh, and inline code (bash -c)."},
+                            "secrets, paths outside the project, $VARS, cd, xargs, ssh, and inline code (bash -c).",
+                   "short": "any command inside the project runs; asks for risky ones"},
 }
 
 
@@ -1046,7 +1089,8 @@ def auto_preset(spec) -> dict:
     out = dict(base)
     if str(spec.get("name", "")).lower() not in AUTO_PRESETS:
         out.update({"name": str(spec.get("name") or "custom")[:40], "label": str(spec.get("name") or "custom")[:40],
-                    "about": str(spec.get("about") or f"Your preset, based on {base['label']}.")})
+                    "about": str(spec.get("about") or f"Your preset, based on {base['label']}."),
+                    "short": str(spec.get("about") or f"your preset, based on {base['label']}")[:70]})
     out["allow"] = clean(spec.get("allow"))
     out["ask"] = clean(spec.get("ask"))
     return out
@@ -1220,6 +1264,11 @@ class Workspace:
     worktree: "worktree_mod.Worktree | None" = None
     home: Path | None = None
     on_reroot: object = None  # called with no args after the root moves into the worktree
+    on_worktree: object = None  # called with the new Worktree as soon as it exists (the chat remembers it at once)
+    # Checks run in this task ({command: (passed, result line)}), for the PR's "How it was tested" (prtext).
+    checks_seen: dict = field(default_factory=dict)
+    tests_ok_at: int | None = None  # len(undo) when a test run last passed: auto-merge waits for one after the last edit
+    pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
 
     def adopt_worktree(self, wt: "worktree_mod.Worktree") -> None:
         """Work in an existing worktree (an earlier worker's) from the start."""
@@ -1241,6 +1290,8 @@ class Workspace:
                 self.ui.info(f"(no worktree: {why}; working in the checkout)")
             return self.ensure_branch()
         self.adopt_worktree(wt)
+        if callable(self.on_worktree):
+            self.on_worktree(wt)
         note = (f"Working in a separate git worktree, {wt.path}, on branch {wt.branch}, so the person's checkout "
                 "stays as it was. Paths relative to the project work the same; mentat commits a checkpoint after "
                 "each finished step.")
@@ -1451,6 +1502,10 @@ class Workspace:
 
     def _write(self, p: Path, new: str) -> str:
         old = p.read_text() if p.exists() else None
+        if switches.on("POKA_YOKE"):
+            bad = switches.breaks_syntax(p, old, new, self._syntax_note)
+            if bad:
+                return bad
         diff = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
                                             f"a/{self.rel(p)}", f"b/{self.rel(p)}"))
         outside = not (p == self.root or self.root in p.parents)
@@ -1605,6 +1660,22 @@ class Workspace:
         blocked = self.main_git_guard(command)
         if blocked:
             return "error: [fix-arg] " + blocked
+        if pr_mod.is_pr_create(command):
+            # The harness writes the PR text: the model's summary and bullets in a fixed template, plus the
+            # diff stat, the checks seen in this task and the issues it closes. Walls of text go back once.
+            m = re.match(r"mentat \((.+)\) <", self.attribution or "")
+            command, _, err = pr_mod.rewrite_gh_create(
+                command, self.root, self.checks_seen, self.task_hint,
+                f"Generated with mentat · {m.group(1)} · offline" if m else "", lenient=self.pr_rejects > 0)
+            if err:
+                self.pr_rejects += 1
+                return "error: [fix-arg] " + err
+        if re.search(r"\bgh\s+pr\s+merge\b", command) and self.undo and self.tests_ok_at != len(self.undo):
+            # #208: on PR 207 mentat armed auto-merge, then ran the tests for the first time; they failed and its
+            # fix never got pushed. Merging (or arming it) waits for a passing test run after the last edit.
+            return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
+                    "pytest -q`): no test run has passed since your last edit. Push any fix, then merge.")
+        check = pr_mod.check_label(command)
         worktree_note = ""
         if self.use_worktree and self.worktree is None and not _auto_allowed(self.ui, command):
             _, worktree_note = self.ensure_worktree()  # a command may change files: move off the checkout first
@@ -1625,7 +1696,7 @@ class Workspace:
             limit = 120
         chunks: list[str] = []
         try:
-            env = self.access.direnv_env() if self.access else None
+            env = command_env(self.access.direnv_env() if self.access else None)
             proc = subprocess.Popen(
                 command, shell=True, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
@@ -1699,6 +1770,10 @@ class Workspace:
             out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
         if self.cancel is not None and self.cancel.is_set():
             return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
+        if check:
+            self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
+            if re.search(r"test", check, re.I):
+                self.tests_ok_at = len(self.undo) if rc == 0 else None
         out += warning_note(out)
         out += worktree_note
         if rc != 0:
@@ -1801,6 +1876,26 @@ def repo_map(root: Path, max_files: int = 40, max_chars: int = 3000) -> str:
     return ("\nCode map (name:start line). For a BIG file, call outline(path) before reading it, then "
             "read only the range you need. Only edit functions that are on the map or in outline output:\n"
             + "\n".join(entries))
+
+
+_OWN_SRC = Path(__file__).resolve().parent.parent  # the src/ folder this mentat runs from
+
+
+def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
+    """The environment for a command mentat runs, minus mentat's own src/ in PYTHONPATH.
+
+    The dev window (F5) and the benchmark start mentat with PYTHONPATH=<checkout>/src. Commands inherit that,
+    so `pytest` in a worker's worktree or a benchmark clone imported the harness's mentat instead of the code
+    being edited, and mentat chased failures that weren't in its change (Dec 18, issue #10 run)."""
+    env = dict(os.environ if base is None else base)
+    parts = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]
+    keep = [x for x in parts if Path(x).resolve() != _OWN_SRC]
+    if len(keep) != len(parts):
+        if keep:
+            env["PYTHONPATH"] = os.pathsep.join(keep)
+        else:
+            env.pop("PYTHONPATH", None)
+    return env
 
 
 def project_context(root: Path) -> str:
@@ -1987,6 +2082,7 @@ class Agent:
         self.steer: list[dict] = []      # messages typed while a run is going, delivered at the next step
         self.steer_lock = threading.Lock()
         self.steer_spill = None          # callable(item): where steer messages go when no run is going
+        self.next_mid: str | None = None  # the panel's id for the next task's message (edit a sent message)
         self.incognito = incognito
         self.work_plan: plan_mod.Plan | None = None   # accepted plan for the current run (#68)
         self.check_steps: list[str] = []  # the worker's own step list (checklist tool), shown in the panel
@@ -2002,6 +2098,7 @@ class Agent:
         self.code_map = codemap_mod.enabled()
         self.codemap = codemap_mod.CodeMap(self.ws.root) if self.code_map else None
         self.wm: memory_mod.WorkingMemory | None = None
+        self.test_first: switches.TestFirst | None = None  # MENTAT_TEST_FIRST, set per task in _run
         self._task_idx = 0
         self.reset(clear_saved=False)
 
@@ -2255,6 +2352,11 @@ class Agent:
                     entry["images"] = m["images"]
                 if m.get("reaction"):
                     entry["reaction"] = m["reaction"]
+                if m.get("mid"):
+                    entry["mid"] = m["mid"]  # the panel's id for the bubble, so it can be edited later
+                for k in ("re", "re_ask"):
+                    if m.get(k):
+                        entry[k] = m[k]
                 visible.append(entry)
         return visible
 
@@ -2361,10 +2463,10 @@ class Agent:
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe() + ssh_mod.format_ssh_users(),
                                                     rules=engineering_rules(),
-                                                    attribution=(f"\nWhen you write a pull request description, end it with this line: "
-                                                                 f"Generated with mentat · {self.model} · offline. Your git commits "
-                                                                 f"get a Co-Authored-By trailer added automatically."
-                                                                 if self.attribution else ""), context=project_context(self.ws.root))
+                                                    attribution=pr_mod.PR_HINT + (" Your git commits get a Co-Authored-By "
+                                                                                  "trailer added automatically."
+                                                                                  if self.attribution else ""),
+                                                    context=project_context(self.ws.root))
         if self.role_note:
             self.messages[0]["content"] = self.role_note + "\n" + self.messages[0]["content"]
 
@@ -2392,7 +2494,8 @@ class Agent:
                 self.ui.info(note)
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
         return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
-            ([CODEMAP_TOOL] if self.code_map else [])
+            ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else []) + \
+            ([switches.SET_CHECK_TOOL] if (self.test_first is not None and not self.plan) else [])
 
     def trim(self) -> None:
         """Chunked masking of old tool output (#85): only mask when over 75% budget, and drop to 55%
@@ -2424,6 +2527,8 @@ class Agent:
             if m.get("role") == "tool" and len(m["content"]) > 200:
                 first_line = m["content"].splitlines()[0][:80]
                 fact = self.wm.by_msg.get(id(m), "") if self.wm is not None else ""
+                if not fact and m.get("tool_name") == "read_file":
+                    fact = churn.skeleton(m["content"])  # #160: remember which lines it was and what they held
                 replacement = (f"{first_line}\n(old output removed to save space; it showed: {fact})" if fact
                                else f"{first_line}\n(old output removed to save space)")
                 size -= len(m["content"]) - len(replacement)
@@ -2433,6 +2538,9 @@ class Agent:
         """One streamed reply from the model: text shown as it arrives, tool calls collected.
         While self.quiet is set the text isn't shown (compaction summaries are bookkeeping, not an answer)."""
         quiet = self.quiet
+        note = ollama.check_gate()
+        if note:
+            self.ui.info(note)
         body = json.dumps({"model": self.model, "messages": self.messages, "tools": self.tools(),
                            "stream": True, "options": ollama.chat_options(self.context)}).encode()
         url = urllib.parse.urlparse(local_only(ollama.API + "/api/chat"))
@@ -2559,6 +2667,12 @@ class Agent:
             data = json.loads(resp.read())
         return (data.get("message") or {}).get("content", "").strip() or "(empty specialist response)"
 
+    def _guard_path(self, args: dict) -> Path | None:
+        try:
+            return self.ws.raw_path(str(args.get("path") or ""))
+        except (OSError, ValueError, RuntimeError):
+            return None
+
     def call(self, name: str, args: dict) -> str:
         self.stats["tool_calls"] += 1
         _record_historic(self.model, tool_calls=1)
@@ -2576,7 +2690,16 @@ class Agent:
                 n = len(args["content"].splitlines())
                 return (f"error: [fix-arg] {name} is missing {', '.join(missing)}. Your content ({n} lines) was kept, so don't "
                         f"write it again: call {name} with path set and content left out, and the kept content is used.")
+            if name == "search" and "pattern" in missing:
+                return ("error: [fix-arg] search needs a pattern (the text to find). To see what a file holds, "
+                        "use outline(path) or read_file(path, start, end).")
             return f"error: [fix-arg] {name} is missing required argument(s): {', '.join(missing)}."
+        if name == "set_check" and self.test_first is not None:
+            return self.test_first.set(args, lambda c: self.ws.run_command(c, timeout=300))
+        if name in plan_mod.EDIT_TOOLS and self.test_first is not None and not self.plan:
+            gate = self.test_first.gate(str(args.get("path") or ""))
+            if gate:
+                return gate
         if name == "submit_plan":
             return self.submit_plan(args)
         if name == "checklist":
@@ -2586,6 +2709,8 @@ class Agent:
             if plan_mod.needs_plan(target):
                 return (f"NOT WRITTEN: {args.get('path')} is a big file. First call outline(path) to see its real "
                         "functions, then submit_plan(files, symbols, steps). Edits are allowed once the plan is accepted.")
+        if name == "gpu_status":
+            return gpuqueue.text(gpuqueue.snapshot())
         if name == "find_symbol" and self.codemap is not None:
             return self.codemap.find(str(args.get("symbol") or args.get("name") or ""))
         if name == "ask_specialist":
@@ -2780,8 +2905,14 @@ class Agent:
         self.ui.info("Plan:\n" + shown)
         if not getattr(self.ui, "auto_edit", False):
             answer = self.ui.ask(f"Plan:\n{shown}\n\nGo ahead? (yes, or say what to change)").strip()
-            if answer and not re.match(r"^(y|yes|ok|okay|go|sure|fine|lgtm|approve|do it)\b", answer, re.I):
+            yes = re.match(r"^(y|yes|ok|okay|go|sure|fine|lgtm|approve|do it)\b[\s,.!:;-]*", answer, re.I)
+            if answer and not yes:
                 return f"NOT ACCEPTED: the person wants changes to the plan: {answer}\nRevise it and call submit_plan again."
+            extra = answer[yes.end():].strip() if yes else ""
+            if len(extra.split()) >= 3:
+                # "Yes, and also add a test" was taken as a plain yes and the addition was dropped (Dec 18, #161).
+                return (f"NOT ACCEPTED YET: the person agrees and wants this added to the plan: {extra}\n"
+                        "Add it as steps and call submit_plan again.")
         self.work_plan = plan
         if plan.big and self.stepwise and len(plan.steps) > 1:
             self.step = 1
@@ -2836,6 +2967,41 @@ class Agent:
             return f"rolled back turn (reverted {', '.join(dict.fromkeys(reverted))})"
         return "rolled back last turn (no file edits to revert)"
 
+    @staticmethod
+    def _chat_tokens(msgs) -> int:
+        """Rough size of a chat in tokens (~4 characters each), for ranking chats by use."""
+        n = 0
+        for m in msgs if isinstance(msgs, list) else []:
+            if not isinstance(m, dict):
+                continue
+            c = m.get("content")
+            n += len(c) if isinstance(c, str) else len(json.dumps(c)) if c else 0
+            if m.get("tool_calls"):
+                n += len(json.dumps(m["tool_calls"]))
+        return n // 4
+
+    def top_chats(self, limit: int = 5) -> dict:
+        """This workspace's chats (the open one and its history) by estimated tokens, biggest first."""
+        msgs = self.messages[1:]
+        users = [m.get("content", "") for m in msgs if m.get("role") == "user" and isinstance(m.get("content"), str)]
+        chats: list[dict] = []
+        if users:
+            chats.append({"title": " ".join(users[0].split())[:80] or "This chat", "tokens": self._chat_tokens(msgs), "current": True})
+        hdir = self._history_dir()
+        if hdir and hdir.is_dir():
+            for f in sorted(hdir.glob("*.json"), reverse=True)[:20]:
+                try:
+                    data = json.loads(f.read_text())
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if isinstance(data, dict):
+                    t = self._chat_tokens(data.get("messages"))
+                    if t:
+                        chats.append({"title": str(data.get("title") or "Untitled chat"), "tokens": t, "current": False})
+        total = sum(c["tokens"] for c in chats)
+        chats.sort(key=lambda c: c["tokens"], reverse=True)
+        return {"chats": chats[:limit], "total": total, "count": len(chats)}
+
     def get_stats(self) -> dict:
         gpu_info = "idle"
         try:
@@ -2876,6 +3042,7 @@ class Agent:
             "files_edited": len(self.ws.undo),
             "gpu": gpu_info,
             "mcp_servers": mcp_names,
+            "top_chats": self.top_chats(),
             "historic": {
                 "turns": int(hist.get("turns", 0)),
                 "tool_calls": int(hist.get("tool_calls", 0)),
@@ -2962,6 +3129,8 @@ class Agent:
         user_msg: dict = {"role": "user", "content": task}
         if images:
             user_msg["images"] = images
+        if self.next_mid:
+            user_msg["mid"], self.next_mid = self.next_mid, None
         self.messages.append(user_msg)
         self._task_idx = len(self.messages) - 1
         self.wm = memory_mod.WorkingMemory(self.ws.root) if self.working_memory else None
@@ -2969,7 +3138,23 @@ class Agent:
         nudges = 0
         failed_nudged = False
         reads = ReadBudget()
+        searches = churn.SearchGuard()   # #159: the same search again and again, by grep or by search
+        rereads = churn.RereadGuard()    # #160: re-reading lines that were masked, until the step cap
         last_read_key = None
+        sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
+        ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
+        self.test_first = switches.TestFirst() if sw["TEST_FIRST"] else None
+        swap = switches.StrategySwap() if sw["STRATEGY_SWAP"] else None
+        swaps = 0
+        trails = switches.Trails(self.ws.root, task) if sw["TRAILS"] else None
+        if trails is not None:
+            trail = trails.for_task()
+            if trail:
+                self.messages[-1]["content"] = str(self.messages[-1]["content"]) + trail
+        steps_done = 0
+        recent_tools: list[str] = []
+        edit_checked = not sw["CHECKLISTS"]
+        done_checked = not sw["CHECKLISTS"]
         self.actions = []
         self.timeline, self._t0 = [], time.monotonic()
         steered_at: int | None = None  # message count right after a mid-run steer was delivered (#121)
@@ -2980,6 +3165,7 @@ class Agent:
         ws_nudged = False
         checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
+        bad_calls = 0
         for _ in range(MAX_TURNS):
             if self.cancel.is_set():
                 raise Cancelled()
@@ -2997,6 +3183,11 @@ class Agent:
                 self.ui.info("(retrying this step)")
                 continue
             except (OSError, RuntimeError) as e:
+                if _bad_tool_call(e) and bad_calls < MAX_BAD_CALLS:
+                    bad_calls += 1
+                    self.ui.info("(the model's tool call had broken arguments; asking it again)")
+                    self.messages.append({"role": "user", "content": BAD_CALL_NOTE.format(err=str(e)[:200])})
+                    continue
                 if not _ollama_transient(e) or outages >= MAX_OLLAMA_OUTAGES:
                     raise
                 outages += 1
@@ -3027,7 +3218,7 @@ class Agent:
                     self.ui.info("(reply was cut off; continuing)" if cut_off else "(continuing: it said what it would do but didn't do it)")
                     self.messages.append({"role": "user", "content": CONTINUE_CUT if cut_off else NUDGE})
                     continue
-                failed = unfinished_edits(self.actions)
+                failed = unfinished_edits(self.actions, self.ws.root)
                 if failed and not failed_nudged and not self.plan:
                     failed_nudged = True
                     self.ui.info(f"(continuing: the edit to {', '.join(failed)} failed and wasn't redone)")
@@ -3061,12 +3252,26 @@ class Agent:
                         self.ui.info(f"(checks failed: {', '.join(l for l, _ in fails)}; asking it to fix them, "
                                      f"try {check_tries} of {checks_mod.MAX_TRIES})")
                         self.messages.append({"role": "user", "content": checks_mod.failure_note(
-                            fails, checks_mod.MAX_TRIES - check_tries)})
+                            fails, checks_mod.MAX_TRIES - check_tries)
+                            + (("\n\nThis is the same failure again. Do this instead: " + swap.next("run_command"))
+                               if (swap is not None and check_tries >= 2) else "")})
+                        if trails is not None:
+                            trails.leave(f"checks failed after an edit: {', '.join(l for l, _ in fails)}")
                         continue
                     if fails:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
+                if not fails and self.test_first is not None and not self.plan:
+                    note = self.test_first.final(lambda c: self.ws.run_command(c, timeout=300))
+                    if note:
+                        self.ui.info("(test first: the check still fails; continuing)")
+                        self.messages.append({"role": "user", "content": note})
+                        continue
+                if not done_checked and changed and not self.plan:
+                    done_checked = True
+                    self.messages.append({"role": "user", "content": switches.BEFORE_DONE})
+                    continue
                 if not fails and not reviewed and self._review_due():
                     reviewed = True  # once per task: after a repair round there is no second review
                     problems = self._review(task)
@@ -3093,14 +3298,37 @@ class Agent:
                     fn(name, ssh_batch_mode(str(detail)) if name == "run_command" else str(detail))
                 rkey = (safe_args.get("path"), safe_args.get("start"), safe_args.get("end")) if name == "read_file" else None
                 paging = reads.check(safe_args) if name == "read_file" else ""
-                if rkey is not None and rkey == last_read_key:
+                rpath = self._guard_path(safe_args) if name == "read_file" else None
+                again = rereads.check(safe_args, rpath) if (name == "read_file" and ledger is None) else ""
+                canned = searches.check(name, safe_args, len(self.ws.undo))
+                pointer = ledger.check(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args) \
+                    if (ledger is not None and name == "read_file") else ""
+                if pointer:
+                    result = pointer
+                elif not edit_checked and name in plan_mod.EDIT_TOOLS and not self.plan:
+                    edit_checked = True
+                    result = switches.BEFORE_EDIT
+                elif rkey is not None and rkey == last_read_key and ledger is None:
                     result = f"Already read {safe_args.get('path')} above with no changes since — do not re-read it; make your edit or reply now."
+                elif again:
+                    result = again
                 elif paging:
                     result = paging
+                elif canned:
+                    result = canned
                 else:
                     result = self.call(name, safe_args)
+                    result = searches.record(name, safe_args, result, len(self.ws.undo), steps_done + 1) + result
+                    if name == "read_file":
+                        rereads.record(safe_args, rpath, result)
                     if name == "run_command" and self.codemap is not None:
                         result = self.codemap.grep_hint(str(safe_args.get("command") or "")) + result
+                    if name == "run_command" and sw["POKA_YOKE"] and not result.startswith("exit code 0"):
+                        result += switches.missing_path_hint(self.ws.root, result)
+                    if ledger is not None and name == "read_file":
+                        ledger.record(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args, result, steps_done + 1)
+                    if trails is not None:
+                        trails.observe(name, safe_args, result)
                     if rkey is not None:
                         last_read_key = rkey
                         reads.record(safe_args, result)
@@ -3117,6 +3345,8 @@ class Agent:
                     if fact:
                         self.wm.by_msg[id(self.messages[-1])] = fact
                 loops.record(name, safe_args, result, len(self.ws.undo))
+                steps_done += 1
+                recent_tools = (recent_tools + [name])[-switches.POSITION_EVERY:]
                 entry = action_entry(name, safe_args, result)
                 if entry:
                     self.actions.append(entry)
@@ -3128,15 +3358,39 @@ class Agent:
                 if self.cancel.is_set():
                     raise Cancelled()
             stuck = loops.check()
+            if not stuck:
+                churned = searches.verdict()
+                if churned == "nudge":
+                    self.ui.info(f"({searches.count} searches since the last edit; asking it to act on what it found)")
+                    self.messages.append({"role": "user", "content": searches.note()})
+                elif churned == "stop":
+                    msg = (f"Stopped: mentat ran {searches.count} searches since its last edit without changing "
+                           "anything. Tell it where to look or what to try next, or say 'continue'.")
+                    self.messages.append({"role": "assistant", "content": msg})
+                    self.save_session()
+                    return msg
+            if stuck == "stop" and swap is not None and swaps < 2:
+                stuck, loops.nudged = "nudge", False  # a strategy swap gets two more chances before the stop
             if stuck == "nudge":
                 self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")
-                self.messages.append({"role": "user", "content": LOOP_NUDGE.format(what=loops.what)})
+                if swap is not None:
+                    swaps += 1
+                    self.messages.append({"role": "user", "content": swap.note(loops.what)})
+                else:
+                    self.messages.append({"role": "user", "content": LOOP_NUDGE.format(what=loops.what)})
+                if trails is not None:
+                    trails.leave(f"repeated {loops.what} with no change: that path is a dead end")
             elif stuck == "stop":
-                msg = (f"Stopped: mentat kept repeating {loops.what} with the same result and nothing changed. "
-                       "Tell it what to try next, or say 'continue'.")
+                msg = (f"Stopped: {loops.what} kept giving the same result. "
+                       "Say what to try next, or 'continue'.")
                 self.messages.append({"role": "assistant", "content": msg})
                 self.save_session()
                 return msg
+            if sw["POSITION_FIX"] and (steps_done - len(reply["tool_calls"])) // switches.POSITION_EVERY \
+                    < steps_done // switches.POSITION_EVERY:
+                self.messages.append({"role": "user", "content": switches.position_fix(
+                    steps_done, task, self.work_plan.text() if self.work_plan is not None else "", self.actions,
+                    recent_tools)})
             if self._take_steer():
                 steered_at = len(self.messages)  # #121: the next text-only reply may just be answering it
         return f"Stopped after {MAX_TURNS} steps. Say 'continue' to keep going."
@@ -3317,6 +3571,11 @@ class JsonUI(TerminalUI):
                     agent.remove_steer(msg.get("id"))
                     if orchestrator is not None:
                         orchestrator.remove_steer(msg.get("id"))
+                elif kind == "edit_message":
+                    if busy():
+                        agent.cancel.set()  # editing a sent message stops the work at once
+                        q.put({"type": "_wake"})
+                    q.put(msg)
                 elif kind in REPLY_TYPES:
                     with self._reply_cv:
                         self._replies[msg.get("id")] = msg
@@ -3475,6 +3734,39 @@ class JsonUI(TerminalUI):
         return [str(e) for e in errs] if isinstance(errs, list) else []
 
 
+def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
+    """Edit a sent message (panel pencil): stop the work, rewind the chat and the code to before that message,
+    then the panel sends the edited text. Asks first (edit_confirm) when rolling the files back isn't clean."""
+    ui = agent.ui
+    text = str(msg.get("text") or "").strip()
+    mid = msg.get("mid") if isinstance(msg.get("mid"), str) else None
+    index = msg.get("index") if isinstance(msg.get("index"), int) else None
+    code = str(msg.get("code") or "ask")
+    if not text:
+        return
+    if not rewind_mod.stop(orchestrator, agent):
+        ui.emit({"type": "error", "text": "Couldn't stop the running work to edit that message. Try again."})
+        return
+    agent.cancel.clear()
+    i = rewind_mod.find(agent.messages, mid, index)
+    if i is None:
+        ui.emit({"type": "error", "text": "That message can't be edited any more (the chat was compacted since)."})
+        return
+    entry = agent.messages[i]
+    if code == "ask":
+        p = rewind_mod.plan(orchestrator, entry)
+        if p["risks"]:
+            ui.emit({"type": "edit_confirm", "mid": mid, "index": index, "text": text, "risks": p["risks"],
+                     "keep_only": bool(p.get("keep_only"))})
+            return
+    ok, note = rewind_mod.rewind(agent, orchestrator, i, "keep" if code == "keep" else "rollback")
+    if not ok:
+        ui.emit({"type": "error", "text": f"Couldn't roll the files back, nothing changed: {note}"})
+        return
+    ui.emit({"type": "rewound", "messages": agent._visible_messages(), "text": text,
+             "images": entry.get("images") or [], "note": note})
+
+
 def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     ui = agent.ui
     assert isinstance(ui, JsonUI)
@@ -3519,7 +3811,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             preset = auto_preset(msg.get("preset") or "default") if m == "auto" else None
             agent.ws.ui.auto_preset = preset
             ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": [str(z) for z in zones],
-                     "preset": {k: preset[k] for k in ("name", "label", "about")} if preset else None})
+                     "preset": {k: preset.get(k, "") for k in ("name", "label", "about", "short")} if preset else None})
             if refused:
                 ui.emit({"type": "error", "text": "Shai-Hulud won't take: " + "; ".join(refused)})
             # A mode line in the chat, not a reply: the model learns the folders from its system prompt.
@@ -3554,6 +3846,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             ui.emit({"type": "info", "text": f"reverted {undone}" if undone else "nothing to undo"})
         elif kind == "rollback":
             ui.emit({"type": "info", "text": agent.rollback_turn()})
+        elif kind == "edit_message":
+            edit_message(agent, orchestrator, msg)
         elif kind == "restore_checkpoint":
             if orchestrator is None or not hasattr(orchestrator, "restore_checkpoint"):
                 ui.emit({"type": "error", "text": "Undo to a step needs the worker mode (mentat.orchestrator)."})
@@ -3676,13 +3970,25 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     user_entry: dict = {"role": "user", "content": req_text}
                     if images:
                         user_entry["images"] = images
+                    if isinstance(msg.get("mid"), str) and msg["mid"]:
+                        user_entry["mid"] = msg["mid"][:64]
+                    cp = rewind_mod.code_mark(orchestrator)
+                    if cp is not None:
+                        user_entry["cp"] = cp  # the code as it was: editing this message rolls back to here
                     agent.messages.append(user_entry)
                     if not orchestrator.busy:
                         agent.save_session()  # the request survives a crash or window reload mid-task
                         agent.mark_inflight(req_text)
 
-                    def _on_worker_done(summary: str, was_cancelled: bool, worker_actions: list[dict]) -> None:
-                        agent.messages.append({"role": "assistant", "content": summary})
+                    def _on_worker_done(summary: str, was_cancelled: bool, worker_actions: list[dict],
+                                        ask: str = req_text) -> None:
+                        # re/re_ask: what this report answers, so a reload still shows its "replying to" header
+                        # when the person wrote again before it landed (panel.js addReHead).
+                        entry = {"role": "assistant", "content": summary, "re_ask": ask[:200]}
+                        title = getattr(orchestrator, "job_title", "")
+                        if isinstance(title, str) and title:
+                            entry["re"] = title
+                        agent.messages.append(entry)
                         agent.save_session()
                         agent.clear_inflight()
                         if was_cancelled:
@@ -3710,6 +4016,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                             ui.emit({"type": "done", "text": reply, "actions": []})
                     continue
                 else:
+                    if isinstance(msg.get("mid"), str) and msg["mid"]:
+                        agent.next_mid = msg["mid"][:64]
                     agent.mark_inflight(text or "Inspect this image.")
                     try:
                         out = agent.run(text or "Inspect this image.", images=images)
@@ -3721,7 +4029,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     ui.emit({"type": "cancelled", "text": out, "actions": actions})
                 else:
                     ui.emit({"type": "done", "text": out, "actions": actions,
-                             "unfinished": unfinished_edits(actions)})
+                             "unfinished": unfinished_edits(actions, _edit_root(agent))})
             except (OSError, RuntimeError) as e:
                 ui.emit({"type": "error", "text": f"error talking to Ollama: {e}"})
     return 0

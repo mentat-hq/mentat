@@ -144,6 +144,9 @@ class Bridge:
                 self.last_restored = line
             elif kind == "cleared":
                 self.last_restored = None
+            elif kind == "rewound":  # like extension.js: a reload shows the chat as rewound
+                msgs = json.loads(line).get("messages") or []
+                self.last_restored = json.dumps({"type": "restored", "messages": msgs}) if msgs else None
             elif kind == "check_diagnostics":
                 # Like extension.js _replyDiagnostics, minus a language server: no errors (the agent waits 30 s).
                 self._to_agent({"type": "diagnostics", "id": json.loads(line).get("id"), "errors": []})
@@ -180,7 +183,7 @@ class Bridge:
     # downloads, menus) are dropped: they need VS Code.
     PASS = {"task", "answer", "set_plan", "set_mode", "undo", "clear", "compact", "rollback", "stats",
             "list_sessions", "load_session", "retry", "steer", "unsteer",
-            "set_incognito", "delete_sessions", "clear_history", "restore_checkpoint"}
+            "set_incognito", "delete_sessions", "clear_history", "restore_checkpoint", "edit_message"}
 
     def send(self, raw: str) -> None:
         msg = json.loads(raw)

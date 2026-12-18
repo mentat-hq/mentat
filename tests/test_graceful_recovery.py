@@ -177,3 +177,33 @@ def test_stream_cut_mid_reply_is_an_outage_not_an_empty_answer(tmp_path: Path, m
     assert _FlakyOllama.calls == 2
     assert any("lost the connection to Ollama" in t for t in a.ui.infos)
     srv.shutdown()
+
+
+def test_tool_call_ollama_cannot_parse_is_asked_again(tmp_path: Path):
+    # Dec 18, mentat on #10: one malformed replace_in_file ended the whole worker run with this error.
+    err = ('invalid arguments in call to tool "replace_in_file": invalid character \'b\' after object key:value '
+           'pair | repair failed to produce valid JSON arguments')
+    calls = []
+
+    def chat():
+        calls.append(1)
+        if len(calls) <= 2:
+            raise RuntimeError(err)
+        return {"role": "assistant", "content": "All done."}
+
+    a = _agent(tmp_path)
+    a.chat = chat  # type: ignore[method-assign]
+    assert a.run("do it") == "All done."
+    assert len(calls) == 3
+    notes = [m["content"] for m in a.messages if m["role"] == "user" and "could not be read" in str(m["content"])]
+    assert len(notes) == 2 and "Nothing ran" in notes[0]
+
+
+def test_tool_call_that_keeps_failing_to_parse_still_ends(tmp_path: Path):
+    def chat():
+        raise RuntimeError("error parsing tool call: raw='{\"path\": \"a'")
+
+    a = _agent(tmp_path)
+    a.chat = chat  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError, match="error parsing tool call"):
+        a.run("do it")

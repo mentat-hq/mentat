@@ -34,7 +34,7 @@
       if (spec.workspaceSet) {
         meta.appendChild(h("span", "badge ws", "This workspace"));
         const b = h("button", "mini", "Use user value");
-        b.title = "Remove the override in this workspace's settings.json";
+        b.dataset.tip = "Remove this workspace override";
         b.onclick = () => send({ type: "reset", key: spec.key, scope: "workspace" });
         meta.appendChild(b);
       } else if (spec.userSet && !same(spec.value, spec.defaultValue)) {
@@ -173,10 +173,10 @@
       if (!items.length) { box.appendChild(h("span", "empty", "None yet.")); return; }
       items.forEach((cmd, i) => {
         const c = h("span", "chip");
-        c.title = cmd;
+        c.dataset.tip = cmd;
         const rm = h("button");
         rm.innerHTML = X_ICON;
-        rm.title = "Remove " + cmd;
+        rm.dataset.tip = "Remove " + cmd;
         rm.setAttribute("aria-label", "Remove " + cmd);
         rm.onclick = () => { items.splice(i, 1); render(); setValue(row.spec, items.slice()); };
         c.append(h("span", "", cmd), rm);

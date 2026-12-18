@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 import json
 import re
 import subprocess
@@ -642,6 +643,21 @@ def test_session_history_archive_list_and_load(tmp_path):
     assert a.load_history_session("../sess") is None
 
 
+def test_top_chats_ranks_open_chat_and_history(tmp_path):
+    sfile = tmp_path / "sess.json"
+    a = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=sfile, enable_mcp=False)
+    assert a.top_chats() == {"chats": [], "total": 0, "count": 0}
+    a.messages += [{"role": "user", "content": "Big old chat"}, {"role": "assistant", "content": "x" * 4000}]
+    a.save_session()
+    a.reset(clear_saved=True)
+    a.messages += [{"role": "user", "content": "Small new chat"}, {"role": "assistant", "content": "y" * 400}]
+    top = a.top_chats()
+    assert [c["title"] for c in top["chats"]] == ["Big old chat", "Small new chat"]
+    assert [c["current"] for c in top["chats"]] == [False, True]
+    assert top["count"] == 2 and top["total"] == sum(c["tokens"] for c in top["chats"])
+    assert 1000 <= top["chats"][0]["tokens"] < 1100
+
+
 def test_stats_for_nerds_json_repl(tmp_path):
     buf = io.StringIO()
     ui = agent.JsonUI(out=buf)
@@ -655,6 +671,7 @@ def test_stats_for_nerds_json_repl(tmp_path):
     assert st["files_edited"] == 0
     assert isinstance(st["tok_s_history"], list)
     assert "historic" in st
+    assert st["top_chats"]["count"] == 0
 
 
 def test_set_mode_ask_edit_auto(tmp_path):
@@ -798,7 +815,7 @@ def test_still_repeating_after_the_nudge_stops_the_turn(tmp_path: Path):
     ls = _call("list_files", path=".")
     a = _loop_agent(tmp_path, [ls] * 10)
     out = a.run("x")
-    assert out.startswith("Stopped: mentat kept repeating `list_files`") and _nudges(a) == 1
+    assert out.startswith("Stopped: `list_files` kept giving the same result") and _nudges(a) == 1
     assert sum(1 for m in a.messages if m.get("role") == "tool") == 5  # 3, nudge, 2 more, stop
 
 
@@ -882,7 +899,7 @@ def test_commit_trailer_in_real_commit(tmp_path):
     assert "--trailer" in seen[0]  # the person approves the command with the trailer in it
     msg = subprocess.run(["git", "log", "-1", "--format=%B"], cwd=tmp_path, capture_output=True, text=True).stdout
     assert "Co-Authored-By: mentat (gemma4:12b) <mentat@local>" in msg
-    assert "Generated with mentat · gemma4:12b · offline" in a.messages[0]["content"]
+    assert "mentat adds the test results" in a.messages[0]["content"]  # PR text: the harness adds attribution
 
 
 def test_no_attribution(tmp_path):
@@ -1171,3 +1188,18 @@ def test_lessons_file_fits_and_is_loaded():
     assert len(text) <= 3000, f".mentat/rules.md is {len(text)} characters; mentat only reads 3000"
     ctx = project_context(root)
     assert text.strip().splitlines()[-1] in ctx
+
+
+def test_command_env_drops_mentats_own_src_from_pythonpath(tmp_path, monkeypatch):
+    # Seen when mentat fixed #10 under the benchmark driver: PYTHONPATH=<harness>/src leaked into the worker's
+    # pytest, which then tested the harness's code instead of the worktree's.
+    own = str(agent._OWN_SRC)
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join([own, "/other/lib"]))
+    assert agent.command_env()["PYTHONPATH"] == "/other/lib"
+    monkeypatch.setenv("PYTHONPATH", own)
+    assert "PYTHONPATH" not in agent.command_env()
+    assert agent.command_env({"PYTHONPATH": "/x", "A": "1"}) == {"PYTHONPATH": "/x", "A": "1"}
+    ws_agent = agent.Agent(tmp_path, "fake:x", ui=agent.JsonUI(out=io.StringIO(), allow=["python3"]), enable_mcp=False)
+    monkeypatch.setenv("PYTHONPATH", own)
+    r = ws_agent.ws.run_command('python3 -c "import os; print(os.environ.get(\'PYTHONPATH\', \'none\'))"')
+    assert r.rstrip().endswith("none"), r

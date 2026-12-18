@@ -1,0 +1,81 @@
+name: real-vscode
+
+# The real VS Code check (scripts/vscode-real-check.mjs, docs/real-vscode-testing.md) on a GitHub runner:
+# real VS Code, headless, with the fake model (scripts/uicheck/fake_ollama.py). Required on main.
+# A PR that changes no UI file passes in a few seconds, so only UI PRs wait for it.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-vscode-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  real-vscode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+      - name: UI files changed?
+        id: ui
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "ui=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # HEAD is the PR merged into main; HEAD^1 is that main.
+          changed=$(git diff --name-only HEAD^1 HEAD | grep -E '^(vscode-extension/|src/mentat/ext/|scripts/uicheck/|scripts/vscode-real-check\.mjs|scripts/real-vscode-ci\.sh|\.github/workflows/real-vscode\.yml)' || true)
+          if [ -z "$changed" ]; then echo "No UI files changed: nothing to check."; echo "ui=false" >> "$GITHUB_OUTPUT"
+          else echo "UI files changed:"; echo "$changed"; echo "ui=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v6
+        if: steps.ui.outputs.ui == 'true'
+        with:
+          node-version: "22"
+      - name: Latest VS Code version
+        if: steps.ui.outputs.ui == 'true'
+        id: vsc
+        run: |
+          v=$(curl -fsSL --retry 5 --retry-all-errors --max-time 30 https://update.code.visualstudio.com/api/releases/stable | python3 -c 'import json,sys; print(json.load(sys.stdin)[0])' || true)
+          echo "version=${v:-unknown}" >> "$GITHUB_OUTPUT"; echo "VS Code ${v:-unknown}"
+      # The .deb is ~110 MB from Microsoft's CDN, and a cut-off download must not fail a required check:
+      # cache it per version, and fall back to the last cached one if the download keeps failing.
+      - uses: actions/cache@v4
+        if: steps.ui.outputs.ui == 'true'
+        with:
+          path: ~/vscode-deb
+          key: vscode-deb-${{ steps.vsc.outputs.version }}
+          restore-keys: vscode-deb-
+      - name: Install VS Code and Pillow
+        if: steps.ui.outputs.ui == 'true'
+        run: |
+          mkdir -p ~/vscode-deb; deb=~/vscode-deb/code.deb; v="${{ steps.vsc.outputs.version }}"
+          if [ "$v" != unknown ] && [ "$(cat ~/vscode-deb/version 2>/dev/null)" != "$v" ]; then
+            for i in 1 2 3 4 5; do
+              curl -fL --retry 3 --retry-all-errors --max-time 300 -C - -o /tmp/code.deb \
+                "https://update.code.visualstudio.com/$v/linux-deb-x64/stable" && dpkg-deb -I /tmp/code.deb >/dev/null && { mv /tmp/code.deb "$deb"; echo "$v" > ~/vscode-deb/version; break; }
+              echo "download $i failed, retrying"; sleep $((i * 10))
+            done
+          fi
+          [ -f "$deb" ] || { echo "No VS Code .deb (download failed and nothing cached)"; exit 1; }
+          echo "Installing VS Code $(cat ~/vscode-deb/version)"
+          sudo apt-get update -q || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$deb" python3-pil  # Pillow: the -x8.png zoom copies
+          /usr/share/code/code --version || true
+      - name: Real VS Code check (dark and light)
+        if: steps.ui.outputs.ui == 'true'
+        env:
+          MENTAT_VSCODE: /usr/share/code/code
+          MENTAT_REAL_NO_GUARD: "1"
+        run: scripts/real-vscode-ci.sh --out "$RUNNER_TEMP/real-vscode"
+      - name: Upload screenshots and report
+        if: always() && steps.ui.outputs.ui == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-vscode-screenshots
+          path: ${{ runner.temp }}/real-vscode
+          if-no-files-found: ignore
+          retention-days: 14

@@ -29,10 +29,10 @@
         const lang = nl >= 0 ? inner.slice(0, nl).trim() : "";
         const code = nl >= 0 ? inner.slice(nl + 1) : inner;
         const isSh = /^(bash|sh|shell|zsh)$/i.test(lang);
-        const runBtn = isSh ? '<button class="copy-btn run-code-btn" title="Run in terminal" data-code="' + encodeURIComponent(code.trim()) + '">▶</button>' : "";
+        const runBtn = isSh ? '<button class="copy-btn run-code-btn" data-tip="Run in terminal" data-code="' + encodeURIComponent(code.trim()) + '">▶</button>' : "";
         return '<div class="code-block"><div class="code-header"><span>' + escHtml(lang || "code")
           + '</span><span style="display:inline-flex;gap:4px;">' + runBtn
-          + '<button class="copy-btn" title="Copy code" data-code="' + encodeURIComponent(code) + '">' + COPY_SVG + '</button></span></div><pre>'
+          + '<button class="copy-btn" data-tip="Copy code" data-code="' + encodeURIComponent(code) + '">' + COPY_SVG + '</button></span></div><pre>'
           + escHtml(code) + "</pre></div>";
       }
       const codes = [];

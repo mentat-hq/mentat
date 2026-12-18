@@ -60,6 +60,34 @@ For each task:
 5. Stop at `done`/`error`, or cancel at the time limit (default 15 min), then copy `hidden` tests in and
    run `check` + regression check.
 
+### On a rented GPU (Vast.ai)
+
+`bench/remote/vast.py` runs the same runner on a rented card and always destroys it: `search --tier high|low`
+(a single 4090 with 24 GB, or a single 3060 with 8 GB or more; reliability > 0.99, cheapest by price plus
+download cost, hosts in China skipped unless `--allow-cn`), `run --tier T --run NAME --cap DOLLARS --hours H
+[--only ids] [--interruptible] [-- run.py args]`, `list`, and `kill` (every mentat-bench instance). It rents
+an `ubuntu:24.04` box over ssh, installs Ollama (same flash attention, q8_0 KV cache and 32k context as
+odin), pulls the model, clones mentat at `--commit` (default origin/main), runs `bench/selfhost/run.py` and
+rsyncs `results/<run>` into `~/.cache/mentat-bench/results/<run>-vast-<tier>` every 5 min and at the end,
+with `vast.json` (offer, instance, cost). A finally/signal handler, a detached reaper process and the main
+loop each destroy the box at the dollar cap or the wall-clock limit. Remote cards need their own baseline:
+compare pass/fail with odin, never timings.
+
+Spending needs the person's approval (rule, Dec 18). `plan` (same tier/cap/hours flags plus `--why`, `--what`,
+`--boxes`, optional `--ceiling`, default boxes x cap) checks the credit keeps the $1 reserve, prices the cheapest
+offer, saves `~/.cache/mentat-bench/plans/<id>.json` and prints the plan for the person. The id is a hash of
+what they saw, so editing the file voids it. `run` refuses without `--approve <id>` (or `MENTAT_VAST_PLAN`) and
+checks tier, model, bid mode, run-name prefix, cap and hours against the plan, and that the plan has a free box
+and room under its ceiling: finished runs count their own cost, running ones their full cap, runs whose
+process died without a record their full cap. A run's cost is price x time + download, or the credit drop
+when it was the only box (never the account-wide drop with others running: PR 222). `sweep [--dry-run]`
+destroys `mentat-bench` boxes older than 10 min that no live `reap` process (any copy of the script) or run
+watches. Code: `bench/remote/plan.py`; tests: `tests/test_vast_plan.py`.
+
+First test (Dec 18): `reviewer-desc` on a 3060 12 GB in Poland at $0.055/h, PASS. 26 min rented (20 of them
+setup, mostly the model download), $0.056 of credit, about twice the price x time estimate (bandwidth and
+storage), so the runner adds the download to its estimate and the cap also watches the credit itself.
+
 ## Metrics (per task, summed per run)
 
 - `pass`, `wall_s`, `tool_calls`
@@ -162,6 +190,55 @@ The person approved this on Dec 17. Run everything on odin in the benchmark clon
    (`--reviewer` default and `mentat.reviewer` setting to `off`; checks still run), in a PR with
    auto-merge, and close #123 with the numbers. If review helps, keep it and use the faster of qwen/gemma.
 
+## Tasks from merged PRs (Dec 18)
+
+`bench/selfhost/from_prs.py` turns merged Claude (`claude/*`) and agy (`agy/*`) PRs into tasks, so the suite grows
+with real mentat work and every task has a known solver to compare against.
+
+    python3 bench/selfhost/from_prs.py --limit 100      # scan; writes bench/selfhost/pr_tasks.json
+    python3 bench/selfhost/run.py --selftest --prs      # prove each reviewed task
+    ~/.cache/mentat/gpu-run.sh bench-prs python3 bench/selfhost/run.py --prs --out ~/.cache/mentat-bench/results/<name>
+
+For each merged PR that changed `tests/test_*.py` and some code (at most 12 code files):
+
+- `base` = the merge commit's parent; `reference_commit` = the merge commit (the author's real fix).
+- `hidden` = the PR's test files as merged. `check` = pytest on the **fail-to-pass** tests only: those that
+  fail on base (with the new test files copied in) and pass on the merge commit. A PR with none is skipped.
+- `prompt` is drafted from the linked issue (the problem, written before the fix), with code blocks, file
+  pointers and "how to fix" sentences dropped, else from the PR title. `new_names` lists names the tests call
+  that don't exist on base (the interface): the prompt must state them, or the task tests guessing, not skill.
+- Drafts have `"reviewed": false` and don't run. A reviewer rewrites the prompt in the person's words (the
+  problem and the interface, never the fix) and sets `"reviewed": true`; later scans keep reviewed entries.
+
+`run.py --prs` runs the reviewed PR tasks; they stay out of the 15-task suite so its numbers compare across runs.
+
+## Rules from the gap (Dec 18)
+
+`bench/selfhost/gap_rules.py RESULTS [--claude CLAUDE_RESULTS] [--writer claude|ollama:MODEL] [--apply]` takes
+each task mentat failed that Claude or agy solved (the Claude run's passing diff, or the merged PR of a PR task)
+and puts the two attempts side by side: category, tool steps, files read more than once, files touched, final
+words, the failing check. A writer model proposes one general rule per gap, or NONE with the existing rule that
+already covers it. Output: `RESULTS/proposed-rules.md`. `--apply` appends the rules to `.mentat/rules.md` only
+while it stays under 3000 characters and lists the rest as over budget. Rules are reviewed in the PR before merge.
+
+
+### First run on the PR tasks (Dec 18, odin, gemma4:12b, harness 6c9cfec, review on)
+
+**0/6 passed.** Claude or agy solved each one in the merged PR. `~/.cache/mentat-bench/results/20261218-0041-prs-baseline`.
+
+| task | category | s | tools | gap (gap_rules.py, Claude as writer) |
+| --- | --- | --- | --- | --- |
+| pr150 | wrong_fix | 316 | 25 | an edit indented line 1 of agent.py; never imported it, so every test module failed to load |
+| pr146 | no_change | 512 | 36 | read orchestrator.py 23 times, tried a whole-file write, reverted, no diff |
+| pr143 | timeout | 900 | 47 | left an IndentationError in agent.py, spent the time on a scratch script |
+| pr109 | wrong_fix | 486 | 58 | top-level `import yaml` (not a dependency) broke every test import |
+| pr107 | timeout | 900 | 80 | broad new try/except broke 23 tests, then 38 re-reads instead of undoing |
+| pr49 | timeout | 900 | 105 | deleted a working function, added `import ssh_mod`, 48 re-reads, tests only at the end |
+
+Four of six left agent.py unimportable. Rules 17 and 18 in `.mentat/rules.md` come from these gaps; the
+`POKA_YOKE` switch covers the syntax half in the harness. Feature-sized PR tasks are much harder than the 15-task
+suite (73%): use them to see where the harness breaks, not as the release gate.
+
 ## Small-context switches and the smoke set (Dec 18)
 
 Two experimental harness switches, both off by default, aimed at the Dec 17 failures (#159 grep flailing,
@@ -183,3 +260,34 @@ Old vs new on the same harness, review off so the switches are what's measured:
 
     python3 bench/selfhost/run.py --harness H --smoke --reviewer off --working-memory --code-map --out .../smoke-new
     python3 bench/selfhost/run.py --harness H --smoke --reviewer off --out .../smoke-old
+
+## Harness switches (Dec 18)
+
+Eight experiments in `src/mentat/switches.py`, each off by default, each one env var (`MENTAT_<NAME>=1`, inherited by
+workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depends on the model.
+
+| switch | what it does | aimed at |
+| --- | --- | --- |
+| `READ_LEDGER` | a re-read of an unchanged range returns "UNCHANGED since step N" plus a 3-line summary; asking again right away returns the text | re-reading loops (#160) |
+| `TEST_FIRST` | code edits are refused until `set_check(command)` names a check that fails now (test files may be written first; `set_check(none=reason)` waives it); the final answer is sent back while the check fails (twice at most) | "done" without proof |
+| `STRATEGY_SWAP` | a loop nudge carries one concrete different approach for what is looping (search, read, edit, command), never the same twice, and replaces the stop twice; repeated check failures get one too | flailing (#122, #159) |
+| `POKA_YOKE` | an edit that would break a .py/.json/.yml/.js file's syntax is refused unsaved (repairs of already-broken files are allowed); a command failing on a missing path gets the closest real path | broken edits, wrong paths |
+| `TRAILS` | failed searches, failed edits, loops and failing checks are noted in `.git/mentat-trails.jsonl` for a day; the next attempt at a similar task (retry, fresh worker) starts with them | retries starting from zero |
+| `POSITION_FIX` | every 8 tool calls the harness adds a 2-line note: goal, plan, files edited, last command result, look-ups vs edits | drift |
+| `INTENT` | worker briefs become goal (the person's words), done-when and limits, plus "act on the goal when a plan step doesn't fit" | brittle plans |
+| `CHECKLISTS` | the first edit is refused once with a 3-item pre-edit checklist; the first final answer is sent back once with a 3-item pre-done checklist | spec misses, scratch files |
+
+### How a switch earns "on"
+
+1. **Noise:** run the baseline (all off) 3 times on the screen set; a task that flips between runs is noisy.
+2. **Paired runs:** same tasks, same harness commit, only the switch differs. Count fail→pass and pass→fail per task.
+3. **Screen, then confirm:** screen each switch once on the tasks that fail today (`--smoke` plus the failing `--prs`
+   tasks). Survivors run on the 15-task suite 3 times.
+4. **Keep it** only if net flips (fail→pass minus pass→fail) are **+2 or better** across the repeats, the median wall
+   time of passing tasks rises **20% at most**, and tool calls don't rise.
+5. **Held out:** re-test winners on PR tasks that weren't used to pick them.
+6. **Another model:** run the winners once on qwen3.5:9b.
+7. **Stacked:** run all winners together; keep the stack only if it beats the best single switch.
+
+Every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Results are added below as runs finish.
+

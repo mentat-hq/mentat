@@ -165,3 +165,63 @@ def test_orchestrator_keeps_one_worktree_per_chat(repo, tmp_path):
     assert not (wt.path / "f1.txt").exists()
     o2.clear()
     assert o2.worktree is None and (wt.path / "f0.txt").exists()  # the work stays on its branch
+
+
+def test_worktree_is_remembered_before_the_run_ends(repo, tmp_path):
+    # Dec 18, mentat on #10: the run was killed mid-way (like a window reload), worktree.json was never written,
+    # and "continue" started a new worktree from main while the edits sat in the old one.
+    from mentat.orchestrator import Orchestrator
+
+    class Killed(BaseException):
+        pass
+
+    class W:
+        def __init__(self, root, model, ui=None, **kw):
+            self.ws = agent.Workspace(Path(root), ui)
+            self.ws.task_hint = "remove the old code"
+            self.actions = []
+
+        def run(self, brief, images=None):
+            self.ws.write_file("half.txt", "half done\n")
+            assert (logs / "worktree.json").is_file()  # saved already, while the run is still going
+            raise Killed()
+
+    logs = tmp_path / "logs"
+    o = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=logs,
+                     chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [
+                         {"function": {"name": "dispatch_worker", "arguments": {}}}]}})
+    with pytest.raises(Killed):
+        o.run("remove the old code")
+    o2 = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=logs)
+    assert o2.worktree is not None and (o2.worktree.path / "half.txt").exists()
+
+
+def test_pushed_claim_is_checked_against_git(repo, tmp_path):
+    # #208: PR 207's summary said "The changes have been pushed" while the test fix was a local commit only
+    from mentat.orchestrator import check_claims
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", str(origin))
+    _git(repo, "remote", "add", "origin", str(origin))
+    wt, _ = worktree.create(repo, "fix the thing")
+    _git(wt.path, "push", "-q", "-u", "origin", wt.branch)
+    assert worktree.unpushed(wt) == 0
+    (wt.path / "a.py").write_text("x = 2\n")
+    worktree.checkpoint(wt, "fix the test")
+    assert worktree.unpushed(wt) == 1
+    acts = [{"kind": "command", "what": f"git push origin {wt.branch}", "status": "ok"}]
+    note = check_claims("The changes have been pushed.", acts, worktree.unpushed(wt))
+    assert "1 commit on this branch is not pushed yet" in note
+    assert check_claims("The changes have been pushed.", acts, 0) == ""
+
+
+def test_merge_waits_for_a_passing_test_run_after_the_last_edit(ws):
+    ws.use_worktree = False
+    ws.write_file("a.py", "x = 2\n")
+    out = ws.run_command("gh pr merge 207 --auto --squash")
+    assert out.startswith("error: [fix-arg] NOT RUN: run the project's tests first")
+    assert ws.run_command("false # pytest -q").startswith("FAILED")  # a failing test run doesn't count
+    assert ws.run_command("echo gh pr merge 207 --auto").startswith("error: [fix-arg] NOT RUN")
+    assert ws.run_command("true # pytest -q").startswith("exit code 0")
+    assert ws.run_command("echo gh pr merge 207 --auto").startswith("exit code 0")
+    ws.write_file("a.py", "x = 3\n")
+    assert ws.run_command("gh pr merge 207 --auto --squash").startswith("error: [fix-arg] NOT RUN")

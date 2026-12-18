@@ -1,0 +1,98 @@
+{
+  "name": "short-reply",
+  "about": "A worker ends with a wall of text (a semicolon-joined step list, file paths, an empty 'Failed edits: .'). The chat shows it as a short lead line and bullets: no semicolons, no empty field, and at most 12 visible lines.",
+  "orchestrator": true,
+  "fixed": [
+    "#composerCard"
+  ],
+  "files": {
+    "README.md": "line one\n"
+  },
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "when": "^add the sandworm mode$",
+        "steps": [
+          {
+            "say": "Starting on the sandworm mode."
+          },
+          {
+            "tool": {
+              "name": "dispatch_worker",
+              "arguments": {
+                "notes": "worm-notes",
+                "title": "Add the sandworm mode"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "worm-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "read_file",
+              "arguments": {
+                "path": "README.md"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "worm-notes",
+        "steps": [
+          {
+            "say": "NOT finished. Steps not done: 2. Update vscode-extension/media/panel.js to handle Shai-Hulud mode selection and update UI.; 3. Update vscode-extension/extension.js to handle Shai-Hulud mode and store it in workspaceState.; 4. Update src/mentat/agent.py to ensure only the base command is stored in remember_options to prevent re-prompts.; 5. Update src/mentat/access.py to bypass all safety checks if Shai-Hulud mode is active.. Failed edits: .",
+            "ms": 5
+          }
+        ]
+      }
+    ],
+    "default": "OK."
+  },
+  "steps": [
+    {
+      "send": "add the sandworm mode"
+    },
+    {
+      "wait": "!s.busy && s.messages.some((m) => /not finished/i.test(m.text))",
+      "timeout": 25000
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "js": "window.__reply = () => [...document.querySelectorAll('.msg.assistant')].filter((m) => /not finished/i.test(m.textContent)).pop(); window.__body = () => { const r = window.__reply(); return (r.querySelector('.li') || r).parentElement; }; window.__body().id = 'shortReply'; 1"
+    },
+    {
+      "measure": "#shortReply",
+      "as": "reply"
+    },
+    {
+      "assert": "!/;|Failed edits|\\.\\./.test(window.__reply().textContent)",
+      "msg": "no semicolon list, empty field or doubled period in the reply"
+    },
+    {
+      "assert": "window.__reply().querySelectorAll('.li').length === 4",
+      "msg": "the steps show as 4 real bullets"
+    },
+    {
+      "assert": "window.__reply().textContent.includes('access.py') && !window.__reply().textContent.includes('src/mentat/')",
+      "msg": "bullets name files by their short names"
+    },
+    {
+      "assert": "(() => { const el = window.__body(); const lh = parseFloat(getComputedStyle(el).lineHeight) || 18; return Math.round(el.getBoundingClientRect().height / lh) <= 12; })()",
+      "msg": "the report is at most 12 visible lines in a 300 px sidebar"
+    },
+    {
+      "assert": "[...document.querySelectorAll('.done-foot')].pop().textContent.includes('Not finished')",
+      "msg": "the footer says Not finished, not Done"
+    },
+    {
+      "shot": "reply"
+    }
+  ]
+}
