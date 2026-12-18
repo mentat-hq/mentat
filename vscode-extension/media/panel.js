@@ -1266,16 +1266,17 @@
   const ghostPill = document.getElementById("ghostPill");
   // Hardware tier from the agent's ready event: nothing on a full GPU; a chip (small GPU) or CPU icon otherwise.
   const hwPill = document.getElementById("hwPill");
-  const HW_CHIP = '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="4.5" width="13" height="7" rx="1.2"/><rect x="4" y="6.5" width="3" height="3" rx=".5"/><path d="M9.5 7h2.5M9.5 9h2.5M3 11.5v2M6 11.5v2M10 11.5v2M13 11.5v2"/></svg>';
-  const HW_CPU = '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="8" height="8" rx="1.2"/><rect x="6.5" y="6.5" width="3" height="3" rx=".4"/><path d="M6 1.5V4M10 1.5V4M6 12v2.5M10 12v2.5M1.5 6H4M1.5 10H4M12 6h2.5M12 10h2.5"/></svg>';
+  // A gauge: needle at mid for a small GPU, low for the CPU (the chip icon is the GPU queue's).
+  const hwGauge = (x, y) => '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12.5a6 6 0 1 1 12 0"/><path d="M8 12.5L' + x + " " + y + '"/><circle cx="8" cy="12.5" r=".9" fill="currentColor"/></svg>';
+  const HW_SMALL = hwGauge(8, 7.5), HW_CPU = hwGauge(4.2, 10.6);
   let hw = null, hwWarned = false;
   function setHardware(h) {
     hw = h && h.name ? h : null;
     const on = !!hw && hw.name !== "full";
     hwPill.classList.toggle("on", on);
     hwPill.classList.toggle("cpu", on && hw.name === "cpu");
-    hwPill.innerHTML = on ? (hw.name === "cpu" ? HW_CPU : HW_CHIP) : "";
-    hwPill.title = on ? [hw.label + (hw.vram_gb ? " · " + hw.vram_gb + " GB" : "") + " · " + hw.model, hw.warning].filter(Boolean).join("\n") : "";
+    hwPill.innerHTML = on ? (hw.name === "cpu" ? HW_CPU : HW_SMALL) : "";
+    hwPill.title = on ? (hw.name === "cpu" ? "CPU only: slow, keep tasks short" : "Small GPU: no second reviewer") : "";
     renderHw();
   }
   function renderHw() {
