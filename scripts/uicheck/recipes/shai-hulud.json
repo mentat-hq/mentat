@@ -1,6 +1,6 @@
 {
   "name": "shai-hulud",
-  "about": "Shai-Hulud mode: the sandworm button turns it on (host picks the workspace folder), a command inside it runs without a card, one reaching outside still asks, and Edit turns it off.",
+  "about": "Shai-Hulud mode: the sandworm button turns it on (its popover lists the workspace folder; Release the worm), a command inside it runs without a card, one reaching outside still asks, and Edit turns it off.",
   "model": {
     "model": "fake:1b",
     "turns": [
@@ -52,6 +52,16 @@
   "steps": [
     {
       "click": "#wormModeBtn"
+    },
+    {
+      "wait": "document.querySelector('#modePop.open .mp-go')",
+      "timeout": 5000
+    },
+    {
+      "shot": "popover"
+    },
+    {
+      "click": "#modePop .mp-go"
     },
     {
       "wait": "s.mode === 'shai-hulud'",

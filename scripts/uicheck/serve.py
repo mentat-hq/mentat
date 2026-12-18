@@ -221,9 +221,17 @@ class Bridge:
                 if k in msg:
                     reply[k] = msg[k]
             self._to_agent(reply)
-        elif kind == "set_mode" and msg.get("mode") == "shai-hulud" and not msg.get("folders"):
-            # Stands in for the host's folder picker: the test workspace is the one Shai-Hulud folder.
-            self._to_agent({"type": "set_mode", "mode": "shai-hulud", "folders": [str(Path(self.args.dir).resolve())]})
+        elif kind == "worm_menu":
+            # Stands in for the host's folder suggestions: the test workspace is the one Shai-Hulud folder.
+            self.post(json.dumps({"type": "worm_menu", "items": [
+                {"path": str(Path(self.args.dir).resolve()), "why": "this project", "on": True}]}))
+        elif kind == "auto_menu":
+            self.post(json.dumps({"type": "auto_menu", "current": getattr(self, "auto_preset_id", "default"), "items": [
+                {"id": "default", "label": "Default", "detail": "Today's Auto."},
+                {"id": "aggressive", "label": "Aggressive", "hot": True, "detail": "Runs commands that stay in the project."}]}))
+        elif kind == "set_auto_preset":
+            self.auto_preset_id = str(msg.get("id") or "default")
+            self._to_agent({"type": "set_mode", "mode": "auto", "preset": self.auto_preset_id})
         elif kind in self.PASS:
             if kind == "task" and self.allow_pending:
                 self.restart()  # like extension.js: pick up new allowed commands between turns
