@@ -31,6 +31,13 @@ const SECTIONS = [
     { action: "agent_rules", label: "Agent rules", description: "Always followed.", button: "Edit" },
     { action: "init", label: "Project rules", description: "Generate rules.md.", button: "Generate" },
   ] },
+  { title: "Chat", rows: [
+    { action: "starters", label: "Starters", description: "Add, pin, hide.", button: "Edit" },
+    { action: "incognito", label: "Ghost chat", description: "Nothing saved.", button: "New" },
+    { action: "rollback", label: "Rollback", description: "Undo the last turn.", button: "Undo" },
+    { action: "stats", label: "Stats for nerds", description: "Speed, VRAM.", button: "Show" },
+    { action: "worker_log", label: "Worker log", description: "Last run.", button: "Open" },
+  ] },
   { title: "Ollama", rows: [
     { action: "unload", label: "Unload GPU", description: "Free VRAM.", button: "Unload" },
     { action: "remove_model", label: "Remove model", description: "Free disk.", button: "Remove" },
@@ -44,6 +51,8 @@ const SECTIONS = [
   ] },
   { title: "Advanced", rows: [
     { key: "command", label: "mentat CLI", control: "text", placeholder: "mentat", mono: true },
+    { action: "update", label: "Update mentat", description: "", button: "Update" },
+    { action: "try_pr", label: "Try PR", description: "Test a PR build.", button: "Pick" },
   ] },
 ];
 
@@ -56,6 +65,13 @@ function schema() {
   }
   return out;
 }
+
+function version() {
+  try { return JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version; } catch { return "?"; }
+}
+
+// Actions whose result shows in the chat: bring the chat into view first.
+const CHAT_ACTIONS = new Set(["starters", "incognito", "rollback", "stats", "worker_log"]);
 
 function controlFor(s) {
   if (s.type === "boolean") return "toggle";
@@ -127,6 +143,7 @@ class SettingsPanel {
     const sch = schema();
     const seen = new Set();
     const row = (spec) => {
+      if (spec.action === "update") return { ...spec, control: "action", key: "action:update", description: "v" + version() };
       if (spec.action) return { ...spec, control: "action", key: "action:" + spec.action };
       const s = sch[spec.key];
       if (!s) return null;
@@ -180,6 +197,7 @@ class SettingsPanel {
       await this.update(cfg, m.key, undefined, target);
       this.post({ type: "saved", key: m.key });
     } else if (m.type === "action" && typeof m.action === "string") {
+      if (CHAT_ACTIONS.has(m.action)) await vscode.commands.executeCommand("mentat.chatView.focus").then(undefined, () => {});
       vscode.commands.executeCommand("mentat.menuAction", m.action);
     } else if (m.type === "reload_window") {
       vscode.commands.executeCommand("workbench.action.reloadWindow");
