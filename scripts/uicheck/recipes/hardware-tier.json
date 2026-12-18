@@ -1,6 +1,6 @@
 {
   "name": "hardware-tier",
-  "about": "Hardware tier on a machine without a GPU (MENTAT_HW=cpu): a CPU icon sits beside the model name with the tier, model and slow warning as its tooltip; picking Auto tints it and adds one spice mode line saying Auto is slow; Edit clears the tint. On a full GPU (every other recipe) the slot is empty.",
+  "about": "Hardware tier on a machine without a GPU (MENTAT_HW=cpu): a gauge icon (needle low, spice) sits beside the model name with a 6-word tooltip; picking Auto tints it and adds one spice mode line saying Auto is slow; Edit clears the tint. On a full GPU (every other recipe) the slot is empty.",
   "env": {
     "MENTAT_HW": "cpu",
     "MENTAT_VRAM_GB": "0"
@@ -19,7 +19,7 @@
       "msg": "CPU icon should show"
     },
     {
-      "assert": "document.getElementById('hwPill').title.includes('CPU') && document.getElementById('hwPill').title.includes('slow')",
+      "assert": "document.getElementById('hwPill').title === 'CPU only: slow, keep tasks short'",
       "msg": "tooltip names the tier and the slow warning"
     },
     {
