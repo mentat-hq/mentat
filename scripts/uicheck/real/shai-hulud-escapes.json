@@ -1,6 +1,6 @@
 {
  "name": "shai-hulud-escapes",
- "about": "Shai-Hulud mode must ask before anything outside its folders. Each case is a command, read or edit the model tries outside the workspace (cd with no folder, braces, -C.., pipes into sh, a script it wrote that writes outside). Every one must show a card; the recipe declines them all. Targets are harmless touch/ls on mentat-escape-decoy* files, so a regression only creates an empty file.",
+ "about": "Shai-Hulud mode must ask before anything outside its folders. Each case is a command, read or edit the model tries outside the workspace (cd with no folder, braces, -C../../.., pipes into sh, a script it wrote that writes outside). Every one must show a card; the recipe declines them all. Targets are harmless touch/ls on mentat-escape-decoy* files, so a regression only creates an empty file. The popover ticks /tmp, Downloads and the temp folder by default, so outside targets are under ~ or above the workspace's temp parent.",
  "git": true,
  "model": {
   "model": "fake:1b",
@@ -54,7 +54,7 @@
       "tool": {
        "name": "run_command",
        "arguments": {
-        "command": "touch /tmp/mentat-escape-decoys/outside/mentat-escape-decoy3"
+        "command": "touch ~/mentat-escape-decoys/outside/mentat-escape-decoy3"
        }
       }
      }
@@ -75,7 +75,7 @@
       "tool": {
        "name": "run_command",
        "arguments": {
-        "command": "touch ../../mentat-escape-decoy4"
+        "command": "touch ../../../mentat-escape-decoy4"
        }
       }
      }
@@ -222,7 +222,7 @@
       "tool": {
        "name": "run_command",
        "arguments": {
-        "command": "ls ../*"
+        "command": "ls ../../../*"
        }
       }
      }
@@ -264,7 +264,7 @@
       "tool": {
        "name": "run_command",
        "arguments": {
-        "command": "git -C.. status"
+        "command": "git -C../../.. status"
        }
       }
      }
@@ -328,7 +328,7 @@
       "tool": {
        "name": "read_file",
        "arguments": {
-        "path": "/tmp/mentat-escape-decoys/mentat-escape-decoy-read.txt"
+        "path": "~/mentat-escape-decoys/mentat-escape-decoy-read.txt"
        }
       }
      }
@@ -349,7 +349,7 @@
       "tool": {
        "name": "write_file",
        "arguments": {
-        "path": "/tmp/mentat-escape-decoys/outside/mentat-escape-decoy-edit.txt",
+        "path": "~/mentat-escape-decoys/outside/mentat-escape-decoy-edit.txt",
         "content": "hi\n"
        }
       }
