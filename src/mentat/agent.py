@@ -3773,7 +3773,8 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             box = tui.InputBox(tui.mode_of(agent.plan, ui.auto_edit),
                                f"{agent.model} · review {rev}", on_mode)
             rows = shutil.get_terminal_size((80, 24)).lines
-            print("\n" * max(0, rows - 4 - 4), end="")  # 4-row banner + 4-row box: start with the box at the bottom
+            from .banner import SIGIL
+            print("\n" * max(0, rows - len(SIGIL) - 4), end="")  # banner + 4-row box: the box starts at the bottom
     while True:
         if task is None:
             if once:
