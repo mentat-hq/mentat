@@ -169,11 +169,44 @@ def test_tmux_job_survives_a_dropped_connection(mgr):
 def test_terminal_argv_reuses_mentats_live_session(mgr):
     import subprocess
     mgr.remote_exec("test-plain", "true")  # mentat opens the connection
-    argv = mgr.terminal_argv("test-plain")
+    argv = mgr.terminal_argv("test-plain", resume=False)
     res = subprocess.run(argv + ["echo from-terminal; pgrep -c sshd"], capture_output=True, text=True, timeout=20,
                          stdin=subprocess.DEVNULL)
     assert res.stdout.startswith("from-terminal")
     assert mgr.connected("test-plain")
+
+
+def test_terminal_is_resumable_after_the_tab_closes(mgr):
+    """Closing the terminal tab kills the local ssh; the shell on the host must still be there for the next open."""
+    import os
+    import pty
+    import subprocess
+    import time
+    if "yes" not in mgr.remote_exec("test-plain", "command -v tmux >/dev/null && echo yes || echo no"):
+        pytest.skip("test host has no tmux")
+    mgr.remote_exec("test-plain", "tmux kill-session -t mentat-term 2>/dev/null; rm -f /tmp/resume-mark; true")
+
+    def open_tab():
+        master, slave = pty.openpty()
+        p = subprocess.Popen(mgr.terminal_argv("test-plain"), stdin=slave, stdout=slave, stderr=slave, close_fds=True)
+        os.close(slave)
+        return p, master
+
+    p, fd = open_tab()
+    time.sleep(2.5)
+    os.write(fd, b"export RESUME_VAR=kept-$$; echo $RESUME_VAR > /tmp/resume-mark\n")
+    time.sleep(1.5)
+    p.kill(); p.wait(); os.close(fd)  # the tab is closed
+    first = mgr.remote_exec("test-plain", "cat /tmp/resume-mark; tmux has-session -t mentat-term && echo alive")
+    assert "kept-" in first and "alive" in first
+    p, fd = open_tab()  # the same button again: same shell, its variable still set
+    time.sleep(2.5)
+    os.write(fd, b"echo again-$RESUME_VAR > /tmp/resume-mark\n")
+    time.sleep(1.5)
+    p.kill(); p.wait(); os.close(fd)
+    second = mgr.remote_exec("test-plain", "cat /tmp/resume-mark")
+    mgr.remote_exec("test-plain", "tmux kill-session -t mentat-term 2>/dev/null; true")
+    assert "again-kept-" in second
 
 
 def test_stop_ends_a_running_command_and_a_job(mgr):

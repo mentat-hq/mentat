@@ -64,7 +64,9 @@ password.
 - The terminal button on a host row opens `ssh <alias>` in a VS Code terminal in the editor area: beside the
   open file if there is one, else filling the editor area (like the worker pop-out). It reuses mentat's
   ControlMaster connection and trusted keys (`SSHManager.terminal_argv`), and a second click focuses the
-  same terminal. VS Code doesn't tell an extension the window size, so there is no separate full-screen
+  same terminal. Where the host has tmux the shell runs in its tmux session `mentat-term`, so closing the tab or
+  losing the connection only detaches it: the button brings the same shell back, scrollback and running
+  commands included (`exit` ends it; no tmux means a plain login shell). VS Code doesn't tell an extension the window size, so there is no separate full-screen
   mode: double-click the tab to maximise it, or drag it out.
 - While mentat runs a command or a tmux job on a host, the SSH icon breathes in spice and its tip says where.
   The host row shows `$ <command>` and a Stop button instead of Disconnect. `ssh.ACTIVITY` holds the list;

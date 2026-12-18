@@ -300,6 +300,11 @@ def test_terminal_argv_reuses_mentats_connection_and_keys(mgr):
     assert "ControlMaster=auto" in argv and "ControlPersist=10m" in argv
     assert any(a.startswith("UserKnownHostsFile=") and str(mgr.known_hosts_path) in a for a in argv)
     assert "BatchMode=yes" not in argv  # a person types here: passwords and host keys are asked in the terminal
+    # Resumable: the shell lives in a tmux session on the host (plain login shell where there is no tmux).
+    remote = next(a for a in argv if a.startswith("RemoteCommand="))
+    assert "tmux new-session -A -s mentat-term" in remote and "|| exec" in remote and "RequestTTY=yes" in argv
+    plain = mgr.terminal_argv("loki", resume=False)
+    assert plain[-1] == "loki" and not any(a.startswith("RemoteCommand=") for a in plain)
     with pytest.raises(ValueError):
         mgr.terminal_argv("mystery")
     mgr.local_hosts.add("192.168.50.243")
