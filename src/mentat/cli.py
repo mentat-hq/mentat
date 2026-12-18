@@ -547,7 +547,13 @@ def cmd_agent(args: argparse.Namespace) -> int:
     plan = bool(args.plan or sysops)
     model = args.model or pick_tier(detect().vram_gb).model
     chat = not args.json
+    if chat and banner.is_tty() and sys.stdin.isatty():
+        from . import tui
+        if not tui.trust_check(root):
+            return 0
+        print("\033[2J\033[H", end="", flush=True)  # the chat starts on a clean screen, like `claude`
     intro = banner.Intro(__version__) if chat else None  # shows at once on a terminal
+    rev = None
     try:
         if chat:
             intro.step("connecting to Ollama")
@@ -624,6 +630,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                         reviewer=getattr(args, "reviewer", "auto"))
     finally:
         intro.done()
+    a.reviewer_label = rev or "off"
     if getattr(args, "resume", False):
         n = a.load_session()
         if n:

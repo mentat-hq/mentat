@@ -3794,13 +3794,61 @@ def clipboard_image_b64() -> str | None:
     return None
 
 
-HELP = """Commands: /plan (read-only planning)  /act (allow edits and commands)  /undo (revert last edit)
-          /rollback (revert last turn)  /compact  /paste [prompt] (attach clipboard screenshot)  /clear  /quit"""
+# The terminal chat's slash commands, one name each (shown by /help, completed with Tab).
+COMMANDS = [
+    ("/help", "", "show commands and keys"),
+    ("/status", "", "model, reviewer, mode, folder, context used"),
+    ("/model", "[name]", "show or switch the model"),
+    ("/plan", "", "ask mode: read-only"),
+    ("/act", "", "edit mode: edits and commands ask first"),
+    ("/compact", "", "summarise the chat to free context"),
+    ("/clear", "", "start a new chat"),
+    ("/resume", "", "load the last saved chat for this folder"),
+    ("/undo", "", "revert the last edit"),
+    ("/rollback", "", "revert the last turn"),
+    ("/paste", "[prompt]", "attach the clipboard screenshot"),
+    ("/add-folder", "path", "let mentat read another folder"),
+    ("/trust-env", "on|off", "let mentat read .env values"),
+    ("/profile", "name", "coder, sysops, ux or stats"),
+    ("/exit", "", "leave (also /quit, Ctrl-D)"),
+]
+KEYS = ("Keys:\n  Enter sends · Alt+Enter new line · Tab completes · Up/Down history\n"
+        "  Shift+Tab ask/edit/auto · Ctrl-L clears · Ctrl-C stops or clears, twice leaves")
+HELP = "Commands:\n" + "\n".join(f"  {n + (' ' + a if a else ''):<20} {d}" for n, a, d in COMMANDS) + "\n" + KEYS
+
+
+def _status(agent: "Agent") -> str:
+    ui = agent.ui
+    mode = "ask" if agent.plan else ("auto" if getattr(ui, "auto_edit", False) else "edit")
+    used = agent.last_prompt_tokens
+    pct = f" ({used * 100 // agent.context}%)" if used and agent.context else ""
+    rate = agent.stats.get("last_tok_s") or 0
+    return (f"model {agent.model} · review {getattr(agent, 'reviewer_label', None) or agent.reviewer} · {mode} mode\n"
+            f"folder {agent.ws.root}\n"
+            f"context {used:,} of {agent.context:,} tokens{pct}" + (f" · last reply {rate:.0f} tok/s" if rate else ""))
 
 
 def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int:
     ui = agent.ui  # the banner (cli.cmd_agent) is already on screen
     task = first_task
+    box = None
+    if sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb":
+        try:
+            from . import tui
+        except ImportError:  # prompt_toolkit missing: plain prompt
+            tui = None
+        if tui:
+            def on_mode(mode: str) -> None:
+                agent.set_plan(mode == "ask")
+                ui.auto_edit = mode == "auto"
+            rev = getattr(agent, "reviewer_label", None) or getattr(agent, "reviewer", "auto")
+            box = tui.InputBox(tui.mode_of(agent.plan, ui.auto_edit),
+                               f"{agent.model} · review {rev}", on_mode,
+                               commands=[n for n, _, _ in COMMANDS] + ["/quit"],
+                               history=None if agent.incognito else tui.history_file())
+            rows = shutil.get_terminal_size((80, 24)).lines
+            from .banner import SIGIL
+            print("\n" * max(0, rows - len(SIGIL) - 4), end="")  # banner + 4-row box: the box starts at the bottom
     while True:
         if task is None:
             if once:
@@ -3812,7 +3860,11 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                 task = line.strip()
                 continue
             try:
-                task = input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
+                if box:
+                    box.mode = tui.mode_of(agent.plan, ui.auto_edit)  # /plan and /act change it too
+                    task = box.read().strip()
+                else:
+                    task = input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
@@ -3820,7 +3872,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             task = None
             continue
         cmd = task.lower()
-        if cmd in ("/quit", "/exit", "/q"):
+        if cmd in ("/quit", "/exit"):
             return 0
         if cmd in ("/plan", "/act"):
             agent.set_plan(cmd == "/plan")
@@ -3842,7 +3894,28 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                 ui.info(f"unknown profile {prof!r}; choose: {', '.join(PROFILES)}")
         elif cmd == "/clear":
             agent.reset()
+            if box:
+                print("\033[2J\033[H", end="", flush=True)
             ui.info("new conversation")
+        elif cmd == "/help":
+            ui.info(HELP)
+        elif cmd == "/status":
+            ui.info(_status(agent))
+        elif cmd == "/model" or cmd.startswith("/model "):
+            name = task.split(None, 1)[1].strip() if " " in task.strip() else ""
+            if not name:
+                ui.info(f"model {agent.model} · installed: {', '.join(ollama.local_models()) or 'none found'}")
+            elif name not in ollama.local_models():
+                ui.info(f"{name} isn't installed (mentat use {name} downloads it)")
+            else:
+                agent.model = name
+                if box:
+                    rev = getattr(agent, "reviewer_label", None) or agent.reviewer
+                    box.right = f"{name} · review {rev}"
+                ui.info(f"model: {name}")
+        elif cmd == "/resume":
+            n = agent.load_session()
+            ui.info(f"resumed the saved chat ({n} messages)" if n else "no saved chat for this folder")
         elif cmd == "/compact":
             agent.compact()
             ui.info("conversation compacted")

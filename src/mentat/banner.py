@@ -111,7 +111,7 @@ def _lines(version: str, model: str, api: str, folder: Path, plan: bool, reviewe
     host = api.split("://", 1)[-1].rstrip("/")
     return [
         _c(SAND, "mentat", color) + " " + _c(DIM, version, color),
-        f"{model} · review {reviewer or 'off'} · {'plan' if plan else 'act'}",
+        f"{model} · review {reviewer or 'off'}",   # the mode is on the input box's status line
         f"{_short(folder)} · ollama {host}",
         _c(DIM, HINT, color),
     ]
@@ -123,7 +123,7 @@ def _join(art: list[str], lines: list[str]) -> list[str]:
 
 
 def banner(version: str, model: str, api: str, folder: Path, plan: bool = False, reviewer: str | None = None,
-           color: bool | None = None) -> str:
+           color: bool | None = None, auto: bool = False) -> str:
     color = use_color() if color is None else color
     return "\n".join(_join(sigil(color=color), _lines(version, model, api, folder, plan, reviewer, color)))
 
