@@ -7,19 +7,58 @@
     "turns": [
       {
         "steps": [
-          {"say": "I see a red pixel.", "ms": 25}
+          {
+            "say": "I see a red pixel.",
+            "ms": 25
+          }
         ]
       }
     ]
   },
   "steps": [
-    {"attachImage": {"name": "pixel.png", "b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="}, "allowShift": true},
-    {"wait": "s.images === 1", "timeout": 5000, "allowShift": true},
-    {"shot": "chip"},
-    {"send": "What is in this image?", "allowShift": true},
-    {"wait": "!s.busy && s.messages.some((m) => m.text.includes('I see a red pixel'))", "timeout": 15000},
-    {"assert": "s.images === 0", "msg": "pending images should clear after send"},
-    {"assert": "document.querySelectorAll('.msg.user img').length === 1", "msg": "user bubble should show the attached image thumbnail"},
-    {"shot": "sent"}
+    {
+      "attachImage": {
+        "name": "pixel.png",
+        "b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+      },
+      "allowShift": true
+    },
+    {
+      "wait": "s.images === 1",
+      "timeout": 5000,
+      "allowShift": true
+    },
+    {
+      "shot": "chip"
+    },
+    {
+      "send": "What is in this image?",
+      "allowShift": true
+    },
+    {
+      "wait": "!s.busy && s.messages.some((m) => m.text.includes('I see a red pixel'))",
+      "timeout": 15000
+    },
+    {
+      "assert": "s.images === 0",
+      "msg": "pending images should clear after send"
+    },
+    {
+      "assert": "document.querySelectorAll('.msg.user img').length === 1",
+      "msg": "user bubble should show the attached image thumbnail"
+    },
+    {
+      "shot": "sent"
+    },
+    {
+      "click": ".msg.user img"
+    },
+    {
+      "wait": "document.getElementById('lightbox').classList.contains('open')",
+      "timeout": 5000
+    },
+    {
+      "shot": "lightbox"
+    }
   ]
 }

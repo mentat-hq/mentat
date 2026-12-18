@@ -59,7 +59,7 @@ MAX_OLLAMA_OUTAGES = 3     # outages one run will ride out
 
 MAX_BAD_CALLS = 3  # tool calls Ollama couldn't parse that one run re-asks for
 _BAD_CALL_RX = re.compile(r"invalid arguments in call to tool|repair failed to produce valid JSON|"
-                          r"error parsing tool call", re.I)
+                          r"error parsing tool call|expected '\{' in tool call", re.I)
 BAD_CALL_NOTE = ("Your last tool call could not be read: its arguments were not valid JSON ({err}). Nothing ran. "
                  "Make the call again with valid JSON arguments; for a big change, use smaller edits.")
 
@@ -1879,6 +1879,12 @@ class Workspace:
             # with no diff shown and nothing to undo; the run spent its last 25 minutes on the damage.
             return (f"error: [fix-arg] NOT RUN: this rewrites {', '.join(rewritten)} in place, with no diff shown "
                     "and nothing to undo. Use replace_lines or replace_in_file to change project files.")
+        marked = self._conflict_marked(command)
+        if marked:
+            # Dec 18, #212: mentat committed a merge with <<<<<<< / >>>>>>> still in src/mentat/agent.py.
+            return (f"error: [fix-arg] NOT RUN: {', '.join(marked)} still has merge conflict markers (lines starting "
+                    "<<<<<<< or >>>>>>>). Resolve each conflict, keep both sides' code where both are needed, "
+                    "then commit.")
         if pr_mod.is_pr_create(command):
             # The harness writes the PR text: the model's summary and bullets in a fixed template, plus the
             # diff stat, the checks seen in this task and the issues it closes. Walls of text go back once.
@@ -2015,6 +2021,26 @@ class Workspace:
         if uh:
             ssh_mod.remember_ssh_user(uh[1], uh[0])
         return f"exit code 0\n{out}"
+
+    _COMMIT_RX = re.compile(r"(?:^|&&|\|\||;)\s*git\s+(?:-\S+\s+)*commit\b")
+    _MARKER_RX = re.compile(r"^(?:<{7}|>{7})(?: |$)", re.M)
+
+    def _conflict_marked(self, command: str) -> list[str]:
+        """Files changed since HEAD that still hold conflict markers, when `command` makes a git commit."""
+        if not self._COMMIT_RX.search(command):
+            return []
+        code, out = self._git("diff", "HEAD", "--name-only", "--diff-filter=ACMRU")
+        if code != 0:
+            return []
+        found = []
+        for rel in out.splitlines():
+            p = self.root / rel
+            try:
+                if p.is_file() and p.stat().st_size < 2_000_000 and self._MARKER_RX.search(p.read_text(errors="replace")):
+                    found.append(rel)
+            except OSError:
+                continue
+        return found
 
     def _inplace_files(self, command: str) -> list[str]:
         """Project files that `sed -i` or `perl -i` in `command` would rewrite in place."""

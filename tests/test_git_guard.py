@@ -81,3 +81,19 @@ def test_sed_without_in_place_is_not_refused(ws):
     (ws.root / "app.py").write_text("a = 1\n")
     assert ws._inplace_files("sed -n '1,5p' app.py") == []
     assert ws._inplace_files("sed -i 's/a/b/' /tmp/not-in-project-xyz") == []
+
+
+def test_commit_with_conflict_markers_is_refused(ws, tmp_path):
+    # Dec 18, #212: mentat committed a merge with <<<<<<< / >>>>>>> still in src/mentat/agent.py.
+    _git(tmp_path, "checkout", "-q", "-b", "feature")
+    (tmp_path / "a.py").write_text("x = 1\n")
+    _git(tmp_path, "add", "a.py")
+    _git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a")
+    (tmp_path / "a.py").write_text("<<<<<<< HEAD\nx = 1\n=======\nx = 2\n>>>>>>> other\n")
+    _git(tmp_path, "add", "a.py")
+    out = ws.run_command("git commit -m merge")
+    assert "NOT RUN" in out and "a.py still has merge conflict markers" in out
+    assert "a.py still has" in ws.run_command("git status && git commit -am merge")
+    assert ws._conflict_marked("git status") == []  # not a commit: no check
+    (tmp_path / "a.py").write_text("x = 2\n# ======= is fine on its own\n")
+    assert ws._conflict_marked("git commit -am merge") == []
