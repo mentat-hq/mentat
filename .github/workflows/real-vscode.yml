@@ -35,12 +35,12 @@ jobs:
         if: steps.ui.outputs.ui == 'true'
         with:
           node-version: "22"
-      - name: Install VS Code
+      - name: Install VS Code and Pillow
         if: steps.ui.outputs.ui == 'true'
         run: |
           curl -fsSL -o /tmp/code.deb "https://update.code.visualstudio.com/latest/linux-deb-x64/stable"
           sudo apt-get update -q
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q /tmp/code.deb
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q /tmp/code.deb python3-pil  # Pillow: the -x8.png zoom copies
           /usr/share/code/code --version || true
       - name: Real VS Code check (dark and light)
         if: steps.ui.outputs.ui == 'true'
