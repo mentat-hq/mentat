@@ -68,7 +68,8 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   review default: steps in docs/self-hosting-benchmark.md "Next".
 - Dec 18 00:10 UTC: main 0.1.210. #152 lessons file, #153 bench `--reviewer` + same-model review without
   reload, #154 round active dot + uicheck waits 60 s for a cold Chrome, rail fits inside the chat (no dot
-  under the arrow or the composer; recipe rail-edges). Open rail edge cases: #156.
+  under the arrow or the composer; #157, recipe rail-edges), #158 a restored panel no longer opens into an
+  empty worker view and Back always returns to the chat. Open rail edge cases: #156.
 - Worker line (0.1.206, #145) + transcript inside the panel (0.1.208): the conductor posts a one-line ack
   (`job_start` event: job, title, ack), then ONE fixed 22px line per worker job (title + mark: dots working,
   "needs you", ✓, ■). Hover/click the mark = step checklist overlay. Click the title = the worker transcript
