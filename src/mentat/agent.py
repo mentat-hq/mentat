@@ -35,6 +35,8 @@ from . import plan as plan_mod
 from . import checks as checks_mod
 from . import reviewer as reviewer_mod
 from . import worktree as worktree_mod
+from . import memory as memory_mod
+from . import codemap as codemap_mod
 from . import access as access_mod, mcp, ollama, ssh as ssh_mod
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -299,6 +301,14 @@ CHECKLIST_TOOL = _tool(
     steps_="short steps, one per line (leave out to only update done)",
     done_="int:how many steps are finished so far",
 )
+CODEMAP_TOOL = _tool(
+    "find_symbol",
+    "Where is a function, class or method defined, and where is it used? One call returns its file:line range "
+    "and up to a dozen call sites. Use it for any code name before search, grep or paging through files.",
+    symbol="one code name, e.g. remember_options or Agent.trim",
+)
+CODEMAP_HINT = ("\nCode names: call find_symbol(name) to learn where a function/class is defined and used, "
+                "then read_file just that range. Don't grep or page through files to find code.")
 ASK_TOOL = _tool("ask_user", "Ask the person a question and wait for the answer.", question="the question")
 SPECIALIST_TOOL = _tool(
     "ask_specialist",
@@ -1977,6 +1987,13 @@ class Agent:
         self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
         self.reviewer = reviewer                      # cross-family review of the diff, once per task (#76)
         self.history_days = 0                         # auto-delete history older than this many days (0 = keep)
+        # Small-context switches, default off (MENTAT_WORKING_MEMORY=1 / MENTAT_CODE_MAP=1, or --working-memory /
+        # --code-map): distil tool output into facts and rebuild instead of trimming; a find_symbol index.
+        self.working_memory = memory_mod.enabled()
+        self.code_map = codemap_mod.enabled()
+        self.codemap = codemap_mod.CodeMap(self.ws.root) if self.code_map else None
+        self.wm: memory_mod.WorkingMemory | None = None
+        self._task_idx = 0
         self.reset(clear_saved=False)
 
     def _history_dir(self) -> Path | None:
@@ -2326,7 +2343,8 @@ class Agent:
     def _system(self) -> None:
         if not hasattr(self, "role_note"):
             self.role_note = ""  # WORKER_ROLE for an orchestrator's worker
-        mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "")
+        mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "") + \
+            (CODEMAP_HINT if getattr(self, "code_map", False) else "")
         worm = getattr(getattr(getattr(self, "ws", None), "ui", None), "worm", None)
         if worm:
             mode += WORM_MODE.format(folders=", ".join(str(z) for z in worm))
@@ -2364,7 +2382,8 @@ class Agent:
             if note:
                 self.ui.info(note)
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
-        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL]
+        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
+            ([CODEMAP_TOOL] if self.code_map else [])
 
     def trim(self) -> None:
         """Chunked masking of old tool output (#85): only mask when over 75% budget, and drop to 55%
@@ -2373,13 +2392,31 @@ class Agent:
         size = sum(len(json.dumps(m)) for m in self.messages)
         if size <= high:
             return
+        if self.working_memory and self.wm is not None and 0 < self._task_idx < len(self.messages) - 1:
+            # Rebuild instead of trimming: prefix (system, history, task) untouched, then one working-memory note
+            # with every fact learned so far, then the last few steps verbatim.
+            steps = getattr(self, "check_steps", []) or []
+            plan = self.work_plan.text() if self.work_plan is not None else ""
+            if plan and self.step is not None:
+                plan = f"you are doing step {self.step} of this plan\n{plan}"
+            prog = ("your checklist: " + "; ".join(steps)) if steps else ""
+            note = self.wm.note(str(self.messages[self._task_idx].get("content") or ""), plan, prog)
+            before = len(self.messages)
+            self.messages = memory_mod.rebuild(self.messages, self._task_idx, note)
+            self.ui.info(f"(working memory: folded {before - len(self.messages) + 1} old messages into "
+                         f"{len(self.wm.facts)} facts)")
+            size = sum(len(json.dumps(m)) for m in self.messages)
+            if size <= high:
+                return
         target = int(self.context * 0.55) * 3
         for m in self.messages[1:-6]:
             if size <= target:
                 break
             if m.get("role") == "tool" and len(m["content"]) > 200:
                 first_line = m["content"].splitlines()[0][:80]
-                replacement = f"{first_line}\n(old output removed to save space)"
+                fact = self.wm.by_msg.get(id(m), "") if self.wm is not None else ""
+                replacement = (f"{first_line}\n(old output removed to save space; it showed: {fact})" if fact
+                               else f"{first_line}\n(old output removed to save space)")
                 size -= len(m["content"]) - len(replacement)
                 m["content"] = replacement
 
@@ -2540,6 +2577,8 @@ class Agent:
             if plan_mod.needs_plan(target):
                 return (f"NOT WRITTEN: {args.get('path')} is a big file. First call outline(path) to see its real "
                         "functions, then submit_plan(files, symbols, steps). Edits are allowed once the plan is accepted.")
+        if name == "find_symbol" and self.codemap is not None:
+            return self.codemap.find(str(args.get("symbol") or args.get("name") or ""))
         if name == "ask_specialist":
             return self.consult_specialist(str(args.get("profile", "")), str(args.get("prompt", "")))
         if name == "open_preview":
@@ -2915,6 +2954,8 @@ class Agent:
         if images:
             user_msg["images"] = images
         self.messages.append(user_msg)
+        self._task_idx = len(self.messages) - 1
+        self.wm = memory_mod.WorkingMemory(self.ws.root) if self.working_memory else None
         loops = LoopGuard()
         nudges = 0
         failed_nudged = False
@@ -3049,6 +3090,8 @@ class Agent:
                     result = paging
                 else:
                     result = self.call(name, safe_args)
+                    if name == "run_command" and self.codemap is not None:
+                        result = self.codemap.grep_hint(str(safe_args.get("command") or "")) + result
                     if rkey is not None:
                         last_read_key = rkey
                         reads.record(safe_args, result)
@@ -3060,6 +3103,10 @@ class Agent:
                 if len(result) > MAX_TOOL_OUTPUT:
                     result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
                 self.messages.append({"role": "tool", "tool_name": name, "content": result})
+                if self.wm is not None:
+                    fact = self.wm.add(name, safe_args, result)
+                    if fact:
+                        self.wm.by_msg[id(self.messages[-1])] = fact
                 loops.record(name, safe_args, result, len(self.ws.undo))
                 entry = action_entry(name, safe_args, result)
                 if entry:
