@@ -31,6 +31,8 @@ jobs:
         run: node --check vscode-extension/extension.js
       - name: Webview script syntax
         run: node scripts/webcheck.mjs vscode-extension/extension.js
+      - name: Real VS Code check script syntax
+        run: node --check scripts/vscode-real-check.mjs
       - name: UI self-test (uicheck)
         run: |
           if command -v google-chrome >/dev/null 2>&1 || command -v chromium >/dev/null 2>&1 || command -v chromium-browser >/dev/null 2>&1; then

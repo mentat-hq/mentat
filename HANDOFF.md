@@ -191,10 +191,13 @@ and extension id, devchannel.py); prod untouched. Dev Update = back to main.
   --theme dark,light`. Pixel baselines: `scripts/uicheck/pngdiff.py`, approve with
   `node scripts/uicheck/approve.mjs`. Turn a saved session into a recipe:
   `python3 scripts/uicheck/replay.py SESSION.json -o recipe.json`.
-- Optional real loop on odin (~/.cache/mentat-qtest): `code serve-web --host 127.0.0.1 --port 8000
-  --connection-token $(cat tok)` + headless snap Chromium with `--remote-debugging-port=9334
-  --user-data-dir=/tmp/mentat-qtest-prof`; `node cdp.mjs shot|click X Y|weval JS`. Host changes need a
-  serve-web restart. Stop both when done. Ollama log: `journalctl -u ollama`.
+- Real VS Code (any UI change, and to reproduce a bug seen in VS Code):
+  `node scripts/vscode-real-check.mjs RECIPE.json [--installed|--vsix F|--ext DIR] [--theme dark,light]`
+  runs a uicheck recipe in a sandboxed, headless VS Code at 1x (own profile, fake Ollama), prints
+  measurements and screenshot paths, tears down. `open` / `eval JS` / `shot NAME --crop SEL --zoom 8` /
+  `measure SEL` / `stop` explore step by step. Docs: docs/real-vscode-testing.md. Example:
+  scripts/uicheck/real/rail-end-dot.json. It replaces the old serve-web + ~/.cache/mentat-qtest/cdp*.mjs loop.
+  Ollama log: `journalctl -u ollama`.
 
 ## Machines
 - odin: Linux, RTX 4060 Ti 16 GB, 30 GB RAM. /tmp is RAM. Models: gemma4:12b (default), qwen3.5:9b,
