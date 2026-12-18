@@ -30,7 +30,7 @@ node scripts/mockups/build.mjs --fidelity /tmp/fid/scores.json   # show fidelity
 ```
 
 Output: `index.html` and `img/*.webp` (one picture per state and theme, widths side by side). It is published
-as a private claude.ai artifact (link in HANDOFF.md) and republished after UI changes: publish
+as a private claude.ai artifact, https://claude.ai/artifact/BiizciY6yCt3ktBbS8KGKC (slug 56cec2b0-99f0-4fb3-b7c1-75e46d62569b), and republished after UI changes: publish
 `index.html` and every `img/*.webp` with the same `img/` paths. Needs Chrome or Chromium, python3 and Pillow.
 
 ## Proposals

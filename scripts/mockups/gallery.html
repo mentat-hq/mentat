@@ -95,7 +95,7 @@ function render() {
       const tags = [
         s.kind === "proposal" ? '<span class="tag prop">proposal</span>' : "",
         ...Object.entries(s.fidelity).map(([t, v]) => `<span class="tag score${v < 90 ? " low" : ""}">${t} ${v}</span>`),
-        ...Object.entries(s.failed).map(([t, w]) => `<span class="tag fail">check failed, ${t} ${w.join("/")} px</span>`),
+        ...Object.entries(s.failed).map(([t, w]) => `<span class="tag fail">headless check failed, ${t} ${w.join("/")} px</span>`),
       ].join("");
       const shots = themes.filter((t) => s.img[t]).map((t) => {
         const w = s.widths;
