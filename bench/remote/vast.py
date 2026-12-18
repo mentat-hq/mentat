@@ -288,7 +288,9 @@ def run(a: argparse.Namespace) -> int:
         if a.only:
             bench += ["--only", a.only]
         cmd = (f"cd /root/mentat && export PATH=$HOME/.local/bin:$PATH && "
-               f"setsid nohup {' '.join(map(shlex.quote, bench))} >/root/results-{a.run}.log 2>&1 </dev/null & echo $!")
+               f"(setsid nohup {' '.join(map(shlex.quote, bench))} >/root/results-{a.run}.log 2>&1 </dev/null & echo $!)")
+        # The parentheses matter: without them `&` backgrounds the whole `cd && export && nohup` list, and that
+        # subshell keeps ssh's stdout open until the bench ends, so any run over 10 min hit the ssh timeout.
         code, out = ssh(target, f"mkdir -p /root/results && {cmd}")
         pid = out.strip().splitlines()[-1] if code == 0 else ""
         if not pid.isdigit():
