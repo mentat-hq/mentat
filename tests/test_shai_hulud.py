@@ -1,5 +1,7 @@
 """Shai-Hulud mode: no approvals, but only inside the folders the person picked."""
 import io
+
+import pytest
 import json
 from pathlib import Path
 
@@ -96,3 +98,73 @@ def test_mode_note_and_system_prompt(tmp_path: Path):
     evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
     assert any(e.get("type") == "mode_note" and "back under the sand" in e["text"] for e in evs)
     assert "SHAI-HULUD MODE" not in a.messages[0]["content"]
+
+
+# Escapes found in the Dec 2026 live test: each one used to run without a card.
+ESCAPES = [
+    "command cd && touch decoy", "builtin cd; touch decoy", "if true; then cd; fi; touch decoy",
+    "{ cd; touch decoy; }", "cat <(cd && touch decoy)", "(cd .. && touch decoy)", "time cd", "! cd; touch decoy",
+    "for d in x; do cd; done; touch decoy", "coproc cd", "X=.. cd", "f() { cd; }; f",
+    "echo 'touch ~/decoy' | bash", "echo 'touch ~/decoy' | sh -s", "python3 - <<< 'import os'",
+    "python3 <<< 'import os'", "touch {..,x}/decoy", "touch {/tmp,.}/decoy", "git -C.. status", "cp -t/tmp x",
+    "tar -C/tmp -xf a.tar", "make -C/tmp", "find . -exec sh -c 'touch ~/decoy' \\;", "trap 'touch ~/decoy' EXIT",
+    "git -c alias.x='!touch ~/decoy' x", "awk 'BEGIN{system(\"touch ~/decoy\")}'", "vim -c '!touch ~/decoy' x",
+    "sed -i '1e touch ~/decoy' f", "setsid sh -c x", "stdbuf -o0 sh -c 'x'", "~/bin/x", "rm -rf out/",
+    "touch out/decoy", "ln -s ~ link", "ln -s .. up && touch up/decoy",
+]
+
+
+def test_escapes_ask(tmp_path: Path):
+    ui = _ui(tmp_path)
+    (tmp_path / "proj" / "out").symlink_to(tmp_path / "other")
+    for cmd in ESCAPES:
+        assert not agent.worm_command_ok(ui, cmd), cmd
+
+
+def test_ordinary_commands_still_run(tmp_path: Path):
+    ui = _ui(tmp_path)
+    for cmd in ["X=1 touch decoy", "cat <(ls)", "git commit -m \"Don't crash on empty input\"",
+                "git commit -m 'fix login bug'", "ls > out.txt", "./run.sh", "python3 x.py < in.txt"]:
+        assert agent.worm_command_ok(ui, cmd), cmd
+
+
+def test_symlink_out_of_the_folder_is_not_editable(tmp_path: Path):
+    ui = _ui(tmp_path)
+    (tmp_path / "proj" / "out").symlink_to(tmp_path / "other")
+    (tmp_path / "proj" / "dang").symlink_to(tmp_path / "other" / "new.txt")
+    assert not agent.in_worm(ui, "out/x") and not agent.in_worm(ui, "dang")
+
+
+@pytest.mark.skipif(agent.sandbox_argv("true", [Path("/tmp")], Path("/tmp")) is None, reason="no usable bwrap")
+def test_write_outside_from_a_script_asks(tmp_path: Path, monkeypatch):
+    """A script the model wrote in the folder passes the word check. The sandbox stops its write outside, and
+    then the person gets the card: outside the folders always asks, it is never run or refused silently."""
+    proj, other = tmp_path / "proj", tmp_path / "other"
+    proj.mkdir(), other.mkdir()
+    (proj / "run.sh").write_text(f"touch inside\ntouch {other}/decoy\n")
+    ui = agent.TerminalUI(allow=[], color=False)
+    a = agent.Agent(proj, "m", ui, enable_mcp=False)
+    ui.worm = [proj.resolve()]
+    asked = []
+    monkeypatch.setattr(ui, "_yes", lambda q: asked.append(q) or False)
+    out = a.ws.run_command("sh run.sh")
+    assert asked == ["Allow this command?"], out
+    assert not (other / "decoy").exists(), out
+    assert (proj / "inside").exists() and "declined" in out, out
+    asked.clear()
+    monkeypatch.setattr(ui, "_yes", lambda q: asked.append(q) or q == "Allow this command?")
+    a.ws.run_command("sh run.sh")
+    assert (other / "decoy").exists()  # the person said yes: it runs outside the sandbox
+
+
+@pytest.mark.skipif(agent.sandbox_argv("true", [Path("/tmp")], Path("/tmp")) is None, reason="no usable bwrap")
+def test_sandbox_lets_a_worktree_commit(tmp_path: Path):
+    import subprocess
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    g = lambda *a, cwd=repo: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=cwd,  # noqa: E731
+                                            check=True, capture_output=True)
+    g("init", "-q"), g("commit", "-q", "--allow-empty", "-m", "base"), g("worktree", "add", "-q", str(tmp_path / "wt"))
+    wt = tmp_path / "wt"
+    argv = agent.sandbox_argv("git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x", [wt], wt)
+    assert subprocess.run(argv, cwd=wt, capture_output=True).returncode == 0

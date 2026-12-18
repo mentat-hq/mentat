@@ -1573,9 +1573,11 @@
       syncSendState();
     }
   });
+  let pickedMode = "";  // a mode clicked before the agent's "ready" event: that event must not undo it
   function setMode(m) {
     if (m === "shai-hulud") { toggleModePop("worm"); return; }  // pick folders first; the agent's "mode" event switches us
     curMode = m;
+    pickedMode = m;
     isPlan = (m === "ask");
     updatePlanBtn();
     vscode.postMessage({ type: "set_mode", mode: m });
@@ -1803,7 +1805,8 @@
       if (document.getElementById("recentChats")) vscode.postMessage({ type: "list_sessions" });
       modelBadge.textContent = ev.model;
       modelIconEl.innerHTML = modelIcon(ev.model);
-      curMode = ev.mode || (ev.plan ? "ask" : "edit");
+      // A ready without a mode means the host's saved mode was edit when it sent it; a click since then is newer.
+      curMode = ev.mode || (ev.plan ? "ask" : pickedMode || "edit");
       isPlan = curMode === "ask";
       updatePlanBtn();  // the saved mode: its buttons, composer tint and accent, not just the variable
     } else if (ev.type === "orch_reply" && ev.text) {
