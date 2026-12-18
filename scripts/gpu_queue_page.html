@@ -90,7 +90,7 @@ function draw() {
   const max = Math.max(1, ...snap.waiting.map(j => j.seconds));
   const row = (j, run) => {
     const s = j.seconds + (now - snap.time);
-    const tip = `pid ${j.pid}, ${run ? "holds the GPU lock" : j.on === "lock" ? "waits for the lock" : "waits for idle GPU"}`;
+    const tip = `pid ${j.pid}, ${run ? "holds the GPU lock" : j.on === "lock" ? "waits for the lock" : j.on === "ram" ? "waits for free RAM" : "waits for idle GPU"}`;
     return `<li class="${run ? "run" : ""}" title="${esc(tip)}">${run ? "" : `<span class="f" style="width:${Math.min(100, j.seconds / max * 100)}%"></span>`}
       <span class="ic">${icon(run ? "play" : j.on === "lock" ? "lock" : "wait")}</span>
       <span class="n">${esc(j.name)}</span><span class="w">${esc(j.where)}</span><span class="t">${dur(s)}</span></li>`;

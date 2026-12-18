@@ -136,6 +136,16 @@ def jobs(now=None):
             cmd = " ".join(p["argv"][2:])
             waiting.append({"name": named or _label(cmd), "where": _where(p["cwd"]), "pid": pid, "on": "lock",
                             "since": p["start"], "seconds": int(now - p["start"]), "cmd": cmd})
+        elif any(os.path.basename(a) == "gpu-run.sh" for a in p["argv"][:2]):
+            # gpu-run.sh between gpu-wait.sh and flock: its memory guard waits for free RAM.
+            if any(os.path.basename(c["argv"][1] if len(c["argv"]) > 1 else "") == "gpu-wait.sh"
+                   for c in procs.values() if c["ppid"] == pid):
+                continue  # still in gpu-wait.sh, listed there under its name
+            args = p["argv"][2:] if os.path.basename(p["argv"][0]) != "gpu-run.sh" else p["argv"][1:]
+            seen.add(pid)
+            waiting.append({"name": args[0] if args else "gpu-run", "where": _where(p["cwd"]), "pid": pid,
+                            "on": "ram", "since": p["start"], "seconds": int(now - p["start"]),
+                            "cmd": " ".join(args[1:])})
         elif any(os.path.basename(a) == "gpu-wait.sh" for a in p["argv"][:2]):
             if p["ppid"] in seen or "--install" in p["argv"]:
                 continue
