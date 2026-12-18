@@ -101,7 +101,9 @@ def spent(inst: dict | None, started: float, dph: float, credit0: float, dl_cost
         dph = float(inst.get("dph_total") or dph)
     est = dph * (time.time() - started) / 3600 + dl_cost
     try:
-        drop = credit0 - credit()
+        # The credit drop is account-wide: with other boxes running it isn't this run's cost (Dec 18: six
+        # parallel boxes each counted all six and stopped at their $1.2 cap after 20 minutes).
+        drop = credit0 - credit() if len(instances(mine_only=False)) <= 1 else 0.0
     except Exception:  # noqa: BLE001
         drop = 0.0
     return round(max(est, drop), 4)
