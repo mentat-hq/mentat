@@ -255,6 +255,7 @@ class Orchestrator:
         auto_checks: bool = True,
         reviewer: str = "auto",
         worktrees: bool = False,
+        git_flow: bool = False,
     ):
         self.root = Path(root).resolve()
         self.worker_model = model
@@ -271,6 +272,7 @@ class Orchestrator:
         # Per-worker worktree (#worktrees): workers change files in their own worktree and branch; the chat keeps
         # using it for follow-ups until the person starts a new chat.
         self.worktrees = worktrees
+        self.git_flow = git_flow  # #gitflow: workers get git_state/git_step; raw commit/push/PR commands are refused
         self.worktree: worktree_mod.Worktree | None = None
         self.job_title = ""  # names a new worktree's branch
         self.transcript_dir = transcript_dir  # worker logs (#69); None = don't save (incognito)
@@ -337,6 +339,8 @@ class Orchestrator:
             worker.ws.cancel = self.cancel
         worker.owns_cancel = False
         ws = getattr(worker, "ws", None)
+        if self.git_flow and ws is not None and hasattr(ws, "git_flow"):
+            ws.git_flow = True
         if self.worktrees and ws is not None and hasattr(ws, "use_worktree"):
             ws.use_worktree = True
             ws.branch_hint = self.job_title

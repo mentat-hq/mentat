@@ -86,6 +86,12 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   analyse a session.
 
 ## Current state
+- Dec 18 (git flow, `mentat.gitFlow`, on by default; CLI `--git-flow`): workers get `git_state` (short JSON: branch,
+  dirty, ahead/behind, PR + CI, phase, legal moves; src/mentat/gitflow.py) and `git_step(move)`: start_branch,
+  commit, update_from_main, push, open_pr, auto_merge, check_ci. The harness runs the git/gh commands; an
+  illegal move is refused; raw `git commit/push` and `gh pr create/merge` in run_command are sent to git_step.
+  `push` first runs the CI job locally (src/mentat/localci.py: `.mentat/ci`, else the `checks` job's `run:`
+  steps) and refuses the push while one fails. The step popover shows the status, e.g. "PR 173 · CI running".
 - Dec 18 (worker worktrees, `mentat.workerWorktrees`, on by default with the orchestrator): a worker's first change
   (a write, or a command not on the allow list) moves the work into `<repo>/.mentat/worktrees/<slug>` on branch
   `mentat/<slug>` (src/mentat/worktree.py; excluded via .git/info/exclude). The person's checkout is never switched.

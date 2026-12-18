@@ -89,6 +89,8 @@ class Bridge:
             self.cmd += ["--orchestrator"]
         if getattr(args, "worktrees", False):
             self.cmd += ["--worktrees"]
+        if getattr(args, "git_flow", False):
+            self.cmd += ["--git-flow"]
         self.listeners: list[queue.Queue[str]] = []
         self.wlisteners: list[queue.Queue[str]] = []  # the worker transcript page (editor tab)
         self.worker_job: dict | None = None
@@ -336,6 +338,7 @@ def main() -> None:
     ap.add_argument("--ollama", default="")
     ap.add_argument("--orchestrator", action="store_true")
     ap.add_argument("--worktrees", action="store_true")
+    ap.add_argument("--git-flow", action="store_true")
     a = ap.parse_args()
     bridge = Bridge(a)
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(bridge))

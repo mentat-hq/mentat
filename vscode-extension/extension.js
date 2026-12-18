@@ -400,6 +400,7 @@ class MentatViewProvider {
     if (!cfg.get("attribution", true)) args.push("--no-attribution");
     if (!cfg.get("autoChecks", true)) args.push("--no-checks");
     if (useOrchestrator && cfg.get("workerWorktrees", true)) args.push("--worktrees");
+    if (cfg.get("gitFlow", true)) args.push("--git-flow");
     if (this._incognito) args.push("--incognito");
     const keepDays = historyKeepDays(cfg.get("historyKeep", "forever"));
     if (keepDays > 0) args.push("--history-days", String(keepDays));

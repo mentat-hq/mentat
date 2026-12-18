@@ -35,6 +35,7 @@ from . import plan as plan_mod
 from . import checks as checks_mod
 from . import reviewer as reviewer_mod
 from . import worktree as worktree_mod
+from . import gitflow as gitflow_mod, localci as localci_mod
 from . import access as access_mod, mcp, ollama, ssh as ssh_mod
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -291,6 +292,16 @@ PLAN_TOOL = _tool(
     symbols_="existing functions/methods you will change, e.g. extension.js:_onWebviewMessage (not new ones)",
     steps="short numbered steps, one change each, one per line",
 )
+GIT_TOOLS = [
+    _tool("git_state", "The git and pull-request state of this work as short JSON: branch, uncommitted files, "
+          "commits ahead/behind main, the PR with its CI result, the phase, and the legal next moves. Use it "
+          "instead of reading git status / gh output, and before saying anything was committed, pushed or merged."),
+    _tool("git_step", "Make one move in the git flow; mentat runs the git/gh commands itself and refuses a move "
+          "that isn't legal now (git_state lists them). Moves: start_branch, commit, update_from_main, push (runs "
+          "the CI checks locally first), open_pr, auto_merge, check_ci.",
+          move="one of the legal moves", message_="commit message (commit)", title_="PR title (open_pr)",
+          body_="PR description (open_pr)", name_="branch name (start_branch)"),
+]
 CHECKLIST_TOOL = _tool(
     "checklist",
     "Show the person your step list for this task (3-6 short steps, verb first, one per line), and later "
@@ -1198,6 +1209,7 @@ class Workspace:
     # person's checkout is never switched or half-edited. home = the person's project folder once moved.
     use_worktree: bool = False
     branch_hint: str = ""  # names the worktree's branch (the job title); else task_hint
+    git_flow: bool = False  # #gitflow: commits, pushes and PRs go through git_step, not run_command
     worktree: "worktree_mod.Worktree | None" = None
     home: Path | None = None
     on_reroot: object = None  # called with no args after the root moves into the worktree
@@ -1570,7 +1582,21 @@ class Workspace:
         sep = "" if not old or old.endswith("\n") else "\n"
         return self._write(p, old + sep + content) + note
 
-    def run_command(self, command: str, timeout: int | None = None) -> str:
+    _FLOW_GIT = re.compile(r"(?:^|&&|\|\||;|\||\n)\s*(?:git\s+(?:-\S+\s+)*(commit|push)\b|gh\s+pr\s+(create|merge)\b)")
+
+    def flow_guard(self, command: str) -> str:
+        """#gitflow: '' or a NOT RUN message sending commits, pushes and PR moves to git_step."""
+        if not self.git_flow:
+            return ""
+        m = self._FLOW_GIT.search(command)
+        if not m:
+            return ""
+        what = m.group(1) or m.group(2)
+        move = {"commit": "commit", "push": "push", "create": "open_pr", "merge": "auto_merge"}[what]
+        return (f"NOT RUN: mentat runs the git flow itself. Call git_step with move=\"{move}\" instead (git_state "
+                "shows which moves are legal now). Nothing happened.")
+
+    def run_command(self, command: str, timeout: int | None = None, internal: bool = False) -> str:
         tgt = ssh_target(command.strip())
         if tgt and local_identity().is_self(tgt[0]):
             me = local_identity()
@@ -1583,7 +1609,7 @@ class Workspace:
             # an approval nobody expects), so read it instead and say why.
             return (f"error: [fix-arg] NOT RUN: {bare} is a file, not a command. Use read_file to read a file and "
                     f"the edit tools to change it. Here it is via read_file:\n" + self.read_file(bare))
-        blocked = self.main_git_guard(command)
+        blocked = ("" if internal else self.flow_guard(command)) or self.main_git_guard(command)
         if blocked:
             return "error: [fix-arg] " + blocked
         worktree_note = ""
@@ -2364,7 +2390,8 @@ class Agent:
             if note:
                 self.ui.info(note)
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
-        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL]
+        git_tools = (GIT_TOOLS if not self.plan else GIT_TOOLS[:1]) if self.ws.git_flow else []
+        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + git_tools + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL]
 
     def trim(self) -> None:
         """Chunked masking of old tool output (#85): only mask when over 75% budget, and drop to 55%
@@ -2535,6 +2562,10 @@ class Agent:
             return self.submit_plan(args)
         if name == "checklist":
             return self.checklist(args)
+        if name == "git_state":
+            return self.git_state(args)
+        if name == "git_step":
+            return self.git_step(args)
         if name in plan_mod.EDIT_TOOLS and self.work_plan is None and not self.plan:
             target = self.ws.raw_path(str(args.get("path") or ""))
             if plan_mod.needs_plan(target):
@@ -2716,6 +2747,97 @@ class Agent:
             emit({"type": "checklist", "steps": have, "done": done})
         nxt = f" Next: {have[done]}." if done < len(have) else " All steps done: check your work and reply."
         return f"ok ({done}/{len(have)} done).{nxt}"
+
+    def _git_root(self) -> Path:
+        return self.ws.root
+
+    def git_state(self, args: dict | None = None) -> str:
+        st = gitflow_mod.state(self._git_root())
+        emit = getattr(self.ui, "emit", None)
+        if callable(emit) and st.get("git"):
+            emit({"type": "git_state", "chip": gitflow_mod.chip(st), "phase": st.get("phase"),
+                  "branch": st.get("branch"), "pr": st.get("pr")})
+        return gitflow_mod.brief(st)
+
+    def _flow_cmd(self, command: str, timeout: int | None = None) -> str:
+        """A git/gh command the flow runs (asks the person like any command), logged as an action so the
+        conductor's claim check sees it."""
+        out = self.ws.run_command(command, timeout=timeout, internal=True)
+        entry = action_entry("run_command", {"command": command.split("\n")[-1]}, out)
+        if entry:
+            self.actions.append(entry)
+        return out
+
+    def git_step(self, args: dict) -> str:
+        """#gitflow: one legal move, run by the harness. The model picks; the code does the git."""
+        move = str(args.get("move") or "").strip().lower().replace("-", "_").replace(" ", "_")
+        if self.plan:
+            return "NOT RUN: plan mode changes nothing. Nothing happened."
+        root = self._git_root()
+        st = gitflow_mod.state(root)
+        if not st.get("git"):
+            return "NOT RUN: this folder is not a git repository."
+        if move not in st["moves"]:
+            return (f"NOT RUN: `{move or '(none)'}` is not a legal move now (phase {st['phase']}). Nothing happened.\n"
+                    + gitflow_mod.brief(st))
+        q = shlex.quote
+        branch, main = st["branch"], st["main"]
+        if move == "start_branch":
+            name = str(args.get("name") or "").strip() or gitflow_mod.slug_branch(self.ws.task_hint)
+            out = self._flow_cmd(f"git switch -c {q(name)}")
+        elif move == "commit":
+            msg = str(args.get("message") or "").strip()
+            if not msg:
+                return "error: [fix-arg] commit needs message: one line saying what changed."
+            out = self._flow_cmd(f"git add -A && git commit -q -m {q(msg)}")
+        elif move == "update_from_main":
+            out = self._flow_cmd(f"git fetch -q origin {q(main)} && git merge --no-edit origin/{q(main)}")
+            if not out.startswith("exit code 0"):
+                _, conflicts = gitflow_mod.git(root, "diff", "--name-only", "--diff-filter=U")
+                gitflow_mod.git(root, "merge", "--abort")
+                out += ("\nThe merge was undone (git merge --abort)." +
+                        (f" Files that conflict with main: {', '.join(conflicts.split())}. Tell the person." if conflicts else ""))
+        elif move == "push":
+            cmds, limit, src = localci_mod.commands(root)
+            parts = ["set -e"] + [f"echo {q('== local CI: ' + name)}\n{run}" for name, run in cmds]
+            parts.append(f"git push -u origin {q(branch)}")
+            out = self._flow_cmd("\n".join(parts) if cmds else f"git push -u origin {q(branch)}",
+                                 timeout=limit + 120 if cmds else 120)
+            if cmds:
+                failed = re.findall(r"== local CI: (.+)", out)
+                if not out.startswith("exit code 0"):
+                    out = (f"NOT PUSHED: the CI checks from {src} failed locally at `{failed[-1] if failed else '?'}`, "
+                           f"so nothing was pushed. Fix it, commit, and push again.\n" + out)
+                else:
+                    out = f"local CI passed ({len(cmds)} steps from {src}), then pushed.\n" + out
+        elif move == "open_pr":
+            title = str(args.get("title") or "").strip()
+            if not title:
+                return "error: [fix-arg] open_pr needs title (and body: what changed and how it was checked)."
+            body = str(args.get("body") or "").strip()
+            if self.attribution and "Generated with mentat" not in body:
+                body += f"\n\nGenerated with mentat · {self.model} · offline."
+            out = self._flow_cmd(f"gh pr create --base {q(main)} --head {q(branch)} --title {q(title)} --body {q(body)}")
+        elif move == "auto_merge":
+            pr = st.get("pr") or {}
+            out = self._flow_cmd(f"gh pr merge {int(pr.get('number') or 0)} --auto --squash")
+            if out.startswith("exit code 0"):
+                out += "\nAuto-merge is on: GitHub merges once CI passes. It is not merged yet."
+        else:  # check_ci
+            out = "checked CI"
+            pr = st.get("pr") or {}
+            if pr.get("checks") == "failed":
+                code, runs = gitflow_mod._run(root, "gh", "run", "list", "--branch", branch, "--limit", "1",
+                                              "--json", "databaseId,conclusion")
+                try:
+                    run_id = json.loads(runs)[0]["databaseId"] if code == 0 else None
+                except (ValueError, IndexError, KeyError, TypeError):
+                    run_id = None
+                if run_id:
+                    _, log = gitflow_mod._run(root, "gh", "run", "view", str(run_id), "--log-failed", timeout=40)
+                    tail = "\n".join(log.splitlines()[-60:])
+                    out = f"CI failed ({', '.join(pr.get('failed_checks') or [])}). End of the failing log:\n{tail}"
+        return f"{out}\n\nNow: " + self.git_state()
 
     def submit_plan(self, args: dict) -> str:
         if self.preset_plan is not None:

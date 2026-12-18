@@ -1,0 +1,141 @@
+{
+  "name": "git-flow",
+  "about": "Git flow: the worker reads git_state (the popover shows a short status like '1 to push'), and a raw git push is sent to git_step instead of running.",
+  "orchestrator": true,
+  "worktrees": true,
+  "gitFlow": true,
+  "git": true,
+  "fixed": [
+    "#composerCard",
+    ".wchip"
+  ],
+  "files": {
+    "app.py": "x = 1\n"
+  },
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "when": "^bump x$",
+        "steps": [
+          {
+            "tool": {
+              "name": "dispatch_worker",
+              "arguments": {
+                "notes": "bump-notes",
+                "title": "Bump x"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "bump-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "steps": "Bump x\nShip it"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "bump-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "write_file",
+              "arguments": {
+                "path": "app.py",
+                "content": "x = 2\n"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "bump-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "done": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "bump-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "run_command",
+              "arguments": {
+                "command": "git push -u origin HEAD"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "bump-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "git_state",
+              "arguments": {}
+            }
+          }
+        ]
+      },
+      {
+        "when": "bump-notes",
+        "steps": [
+          {
+            "say": "Done: x is 2. Nothing was pushed: this repo has no remote.",
+            "ms": 10
+          }
+        ]
+      }
+    ],
+    "default": "OK."
+  },
+  "steps": [
+    {
+      "click": "#autoModeBtn"
+    },
+    {
+      "wait": "s.mode === 'auto'",
+      "timeout": 5000
+    },
+    {
+      "send": "bump x"
+    },
+    {
+      "wait": "!s.busy && s.jobs.length === 1 && s.jobs[0].status === 'done'",
+      "timeout": 30000
+    },
+    {
+      "assert": "s.jobs[0].git === '1 to push'",
+      "msg": "git_state reached the panel as a short status"
+    },
+    {
+      "js": "window.__mentat.hoverJob(0)"
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "assert": "s.pop.includes('1 to push') && s.pop.includes('step 1: Bump x')",
+      "msg": "the popover shows the git status beside the checkpoints"
+    },
+    {
+      "shot": "git-chip"
+    }
+  ]
+}

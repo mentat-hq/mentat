@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat",
   "description": "Private AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.221",
+  "version": "0.1.222",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
@@ -167,6 +167,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Workers edit in their own git worktree and branch, with an undoable checkpoint per step."
+        },
+        "mentat.gitFlow": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Commits, pushes and PRs go through mentat's git flow: legal moves only, CI run locally before a push."
         },
         "mentat.reviewer": {
           "type": "string",
