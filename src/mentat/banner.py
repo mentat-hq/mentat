@@ -14,13 +14,16 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-# The extension icon (media/icon.svg, stroke widened to 4 so it survives the size) converted with chafa:
-# quadrant blocks, 4 rows, the height of the text beside it.
+# The extension icon (media/icon.svg) converted with chafa (quadrant blocks, 8 rows).
 SIGIL = (
-    "  ▁▄▇  ",
-    "▗▆▀▔▀▆▖",
-    "▝▜▄▂▄▛▘",
-    "  ▜▀▔  ",
+    "        ▃▅▖   ",
+    "     ▂▅█▛▔    ",
+    "  ▁▄▇▀▘▝▀▇▄▁  ",
+    "▗▟▛▘      ▝▜▙▖",
+    "▝▜▙▃      ▃▟▛▘",
+    "  ▔▀▜▅▂▂▅█▀▔  ",
+    "    ▂▟█▀▘     ",
+    "   ▝▀▘        ",
 )
 SPICE, SAND, DIM = "38;5;166", "38;5;136", "2"
 FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
