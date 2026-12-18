@@ -25,6 +25,17 @@ const argv = process.argv.slice(2);
 const opt = (name, dflt) => { const i = argv.indexOf(name); if (i < 0) return dflt; const v = argv[i + 1]; argv.splice(i, 2); return v; };
 const realDir = path.resolve(opt("--real", ""));
 const outDir = path.resolve(opt("--out", path.join(os.tmpdir(), "mentat-fidelity")));
+// Scratch folders go on disk when /tmp is RAM (tmpfs): on Dec 18 /tmp held 9 GB of RAM when the PC froze.
+function scratchBase() {
+  const t = os.tmpdir();
+  if (process.platform !== "linux" || process.env.TMPDIR) return t;
+  let ram = false;
+  try { ram = fs.readFileSync("/proc/mounts", "utf8").split("\n").some((l) => { const f = l.split(" "); return f[1] === t && f[2] === "tmpfs"; }); } catch {}
+  if (!ram) return t;
+  const d = path.join(os.homedir(), ".cache", "mentat", "tmp");
+  fs.mkdirSync(d, { recursive: true });
+  return d;
+}
 const gate = opt("--gate", "90");
 const engine = opt("--engine", "real");
 const mockIn = opt("--mockups", "");
@@ -126,7 +137,7 @@ for (const [key, g] of groups) {
     for (const s of states) if (mine(s)) { mockOf[s.state] = { dir: realDir, png: ".panel.png" }; sameCode.add(s.state); }
     continue;
   }
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "mentat-mockup-"));
+  const root = fs.mkdtempSync(path.join(scratchBase(), "mentat-mockup-"));
   fs.rmSync(root, { recursive: true });
   git("worktree", "add", "--quiet", "--detach", root, sha);
   worktrees.push(root);
