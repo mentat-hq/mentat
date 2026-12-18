@@ -2371,6 +2371,80 @@
       card.appendChild(actions);
       log.appendChild(card);
       scroll();
+    } else if (ev.type === "ssh_prompt") {
+      // ssh asks: trust a new host key, or a login / sudo password. The password goes to the agent once and is
+      // never kept: not in the chat, the session file or any log.
+      waitingOnPerson();
+      finishWork();
+      clearWelcome();
+      const card = document.createElement("div");
+      card.className = "card ssh-card";
+      const lab = document.createElement("div");
+      lab.className = "cmd-label host-label";
+      lab.innerHTML = '<svg class="host-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="4.5" rx="1.2"/><rect x="2" y="9" width="12" height="4.5" rx="1.2"/></svg>';
+      lab.appendChild(document.createTextNode(String(ev.host || "")));
+      card.appendChild(lab);
+      const q = document.createElement("div");
+      q.className = "ssh-q";
+      const who = (ev.user ? ev.user + "@" : "") + (ev.host || "");
+      q.textContent = ev.kind === "hostkey" ? "New host" + (ev.address && ev.address !== ev.host ? " " + ev.address : "") + ". Trust it only if this key is right."
+        : ev.kind === "sudo" ? "sudo password for " + who : "Password for " + who;
+      card.appendChild(q);
+      if (ev.kind === "hostkey" || (ev.kind === "sudo" && ev.command)) {
+        // A host key: the strongest fingerprint ("256 SHA256:x addr (ED25519)" -> type + hash); the rest on hover.
+        const fps = (Array.isArray(ev.fingerprints) ? ev.fingerprints : []).map((f) => {
+          const m = /(SHA256:\S+).*\((\w+)\)\s*$/.exec(String(f)); return m ? [m[2], m[1]] : ["", String(f)];
+        });
+        const pre = document.createElement("pre");
+        pre.className = "wrap ssh-fp";
+        if (ev.kind === "hostkey" && fps.length) {
+          const t = document.createElement("span"); t.className = "ssh-kt"; t.textContent = fps[0][0];
+          pre.append(t, document.createTextNode(fps[0][1]));
+          if (fps.length > 1) pre.dataset.tip = fps.slice(1).map((x) => x[0] + " " + x[1]).join("\n");
+        } else pre.textContent = ev.kind === "hostkey" ? "(no key)" : "$ " + ev.command;
+        card.appendChild(pre);
+      }
+      const actions = document.createElement("div");
+      actions.className = "card-actions";
+      let input = null;
+      const resolve = (approved) => {
+        const m = { type: "approval", id: ev.id, approved };
+        if (approved && input) m.secret = input.value;
+        if (input) input.value = "";
+        card.remove();
+        personAnswered();
+        vscode.postMessage(m);
+      };
+      if (ev.kind === "hostkey") {
+        const trust = document.createElement("button");
+        trust.className = "primary"; trust.textContent = "Trust";
+        trust.dataset.tip = "Save this key for " + (ev.host || "host");
+        trust.onclick = () => resolve(true);
+        actions.append(trust);
+      } else {
+        const row = document.createElement("div");
+        row.className = "ssh-pw";
+        input = document.createElement("input");
+        input.type = "password"; input.autocomplete = "off"; input.spellcheck = false;
+        input.setAttribute("aria-label", q.textContent);
+        const go = document.createElement("button");
+        go.className = "icon-btn ssh-go";
+        go.dataset.tip = "Send once, never saved";
+        go.setAttribute("aria-label", "Send password");
+        go.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h9.5M8.5 4l4 4-4 4"/></svg>';
+        go.onclick = () => { if (input.value) resolve(true); };
+        input.onkeydown = (e) => { if (e.key === "Enter" && input.value) { e.preventDefault(); resolve(true); } };
+        row.append(input, go);
+        card.appendChild(row);
+      }
+      const no = document.createElement("button");
+      no.className = "outline"; no.textContent = "Decline";
+      no.onclick = () => resolve(false);
+      actions.append(no);
+      card.appendChild(actions);
+      log.appendChild(card);
+      scroll();
+      if (input) setTimeout(() => input.focus(), 0);
     } else if (ev.type === "approve_access") {
       waitingOnPerson();
       finishWork();

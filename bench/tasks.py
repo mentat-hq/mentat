@@ -1,5 +1,5 @@
 """Coding tasks for the agent benchmark. Each task is a tiny project: source files, unittest tests
-that fail at the start, and the instruction a person would give an agent like Cline."""
+that fail at the start, and the instruction a person would give an agent."""
 
 TASKS = [
     {
