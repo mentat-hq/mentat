@@ -96,6 +96,12 @@ class SettingsPanel {
     this.loadModels();
   }
 
+  /** The chat's mode (ask/edit/auto/shai-hulud): the page takes its accent from it, live. */
+  static setMode(mode) {
+    SettingsPanel.mode = String(mode || "edit");
+    if (SettingsPanel.current) SettingsPanel.current.post({ type: "mode", mode: SettingsPanel.mode });
+  }
+
   dispose() {
     for (const s of this.subs) s.dispose();
     if (SettingsPanel.current === this) SettingsPanel.current = undefined;
@@ -157,6 +163,7 @@ class SettingsPanel {
     const cfg = vscode.workspace.getConfiguration("mentat");
     if (m.type === "ready") {
       this.postState();
+      this.post({ type: "mode", mode: SettingsPanel.mode });
       if (this.focusKey) this.post({ type: "focus", key: this.focusKey });
     } else if (m.type === "set" && typeof m.key === "string") {
       // Edit where the value currently comes from: the workspace when it overrides, else the user.
@@ -190,5 +197,7 @@ class SettingsPanel {
     this.postState();
   }
 }
+
+SettingsPanel.mode = "edit";
 
 module.exports = { SettingsPanel, SECTIONS };
