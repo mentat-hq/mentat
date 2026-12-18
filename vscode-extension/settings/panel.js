@@ -51,7 +51,8 @@ const SECTIONS = [
   ] },
   { title: "Advanced", rows: [
     { key: "command", label: "mentat CLI", control: "text", placeholder: "mentat", mono: true },
-    { action: "update", label: "Update mentat", description: "", button: "Update" },
+    { info: "version", label: "Version" },
+    { action: "update", label: "Update mentat", description: "Get the latest.", button: "Update" },
     { action: "try_pr", label: "Try PR", description: "Test a PR build.", button: "Pick" },
   ] },
 ];
@@ -66,8 +67,8 @@ function schema() {
   return out;
 }
 
-function version() {
-  try { return JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version; } catch { return "?"; }
+function pkgVersion() {
+  return JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version;
 }
 
 // Actions whose result shows in the chat: bring the chat into view first.
@@ -118,6 +119,12 @@ class SettingsPanel {
     if (SettingsPanel.current) SettingsPanel.current.post({ type: "mode", mode: SettingsPanel.mode });
   }
 
+  /** The running agent's version (from its "ready" event), shown next to the extension's in Advanced. */
+  static setAgentVersion(v) {
+    SettingsPanel.agentVersion = String(v || "");
+    if (SettingsPanel.current) SettingsPanel.current.postState();
+  }
+
   dispose() {
     for (const s of this.subs) s.dispose();
     if (SettingsPanel.current === this) SettingsPanel.current = undefined;
@@ -143,8 +150,14 @@ class SettingsPanel {
     const sch = schema();
     const seen = new Set();
     const row = (spec) => {
-      if (spec.action === "update") return { ...spec, control: "action", key: "action:update", description: "v" + version() };
       if (spec.action) return { ...spec, control: "action", key: "action:" + spec.action };
+      if (spec.info === "version") {
+        // One version for the extension and the agent; the running agent can lag until Update.
+        const ext = pkgVersion();
+        const agent = SettingsPanel.agentVersion || "";
+        return { ...spec, control: "version", key: "info:version", value: ext, agentVersion: agent,
+          description: agent && agent !== ext ? "Agent differs." : "Agent and extension." };
+      }
       const s = sch[spec.key];
       if (!s) return null;
       seen.add(spec.key);
@@ -217,5 +230,6 @@ class SettingsPanel {
 }
 
 SettingsPanel.mode = "edit";
+SettingsPanel.agentVersion = "";
 
 module.exports = { SettingsPanel, SECTIONS };

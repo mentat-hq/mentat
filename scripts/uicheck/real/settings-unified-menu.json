@@ -26,8 +26,8 @@
       "msg": "Settings should hold everything the old mentat menu had"
     },
     {
-      "assert": "[...document.querySelectorAll('.row')].some((r) => r.textContent.includes('Update mentat') && /v\\d+\\.\\d+\\.\\d+/.test(r.textContent))",
-      "msg": "Update row shows the version"
+      "assert": "[...document.querySelectorAll('.row')].some((r) => r.textContent.includes('Version') && /\\d+\\.\\d+\\.\\d+/.test(r.textContent))",
+      "msg": "Advanced shows the version"
     },
     {
       "js": "(() => { const s = [...document.querySelectorAll('.section')].find((s) => s.querySelector('h2').textContent.trim().toLowerCase() === 'chat'); s.id = 'secChat'; s.scrollIntoView({ block: 'start' }); return 'chat section ' + s.querySelectorAll('.row').length + ' rows'; })()"
