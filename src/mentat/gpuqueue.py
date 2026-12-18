@@ -194,7 +194,8 @@ def _merge_gate(running, waiting, procs, now):
 
 def ollama():
     try:
-        with urllib.request.urlopen("http://127.0.0.1:11434/api/ps", timeout=3) as r:
+        api = os.environ.get("MENTAT_OLLAMA_API", "").rstrip("/") or "http://127.0.0.1:11434"
+        with urllib.request.urlopen(api + "/api/ps", timeout=3) as r:
             data = json.load(r)
     except Exception as e:  # noqa: BLE001 - Ollama down is a state, not an error
         return {"up": False, "error": str(e), "models": []}
