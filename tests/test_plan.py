@@ -54,6 +54,17 @@ def test_person_can_reject_plan_in_edit_mode(tmp_path: Path):
     assert a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"}).startswith("plan accepted")
 
 
+def test_yes_with_an_addition_is_not_a_plain_yes(tmp_path: Path):
+    # Dec 18, mentat on #161: "Yes, and also ... Add a test for both." was accepted as "yes" and the rest lost
+    (tmp_path / "a.py").write_text("def f():\n    pass\n")
+    a = _agent(tmp_path, auto=False)
+    a.ui._answer = "Yes, and also add a test for both."
+    out = a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"})
+    assert out.startswith("NOT ACCEPTED YET") and "add a test for both" in out
+    a.ui._answer = "Yes, go."
+    assert a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"}).startswith("plan accepted")
+
+
 def test_final_gate_nudges_once_for_untouched_planned_file(tmp_path: Path):
     (tmp_path / "a.py").write_text("def f():\n    pass\n")
     (tmp_path / "b.py").write_text("def g():\n    pass\n")
