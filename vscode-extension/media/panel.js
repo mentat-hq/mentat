@@ -892,7 +892,10 @@
   // The worker's transcript opens inside this view (#worker-drilldown): over the chat with a back button when the
   // view is narrow, as a second column beside the chat when it is 600px or wider (panel.css). The chat stays the
   // main page; "Open in editor" in the transcript's header still offers an editor tab.
-  const workerView = window.mentatWorker.mount(document.getElementById("workerView"), {
+  // Mounted in a child: .wk (worker.css, display:flex) on #workerView itself overrode its display:none, so the
+  // empty transcript covered the chat on every load and Back did nothing (no worker was open).
+  const workerViewEl = document.getElementById("workerView");
+  const workerView = window.mentatWorker.mount(workerViewEl.appendChild(document.createElement("div")), {
     post: (m) => vscode.postMessage({ type: "worker_steer", job: m.job, text: m.text }),
     onBack: () => closeSplit(),
     onPopOut: (id) => { const j = jobs.get(id); if (!j) return; closeSplit(); editorJob = id; vscode.postMessage({ type: "open_worker", job: { meta: jobMeta(j), events: j.events } }); },
@@ -906,11 +909,10 @@
     job.chip.classList.add("viewing");
   }
   function closeSplit() {
-    if (!splitJob) return;
+    document.body.classList.remove("wv-open");  // Back always returns to the chat, even with no worker open
     const j = jobs.get(splitJob);
     if (j) j.chip.classList.remove("viewing");
     splitJob = 0;
-    document.body.classList.remove("wv-open");
     input.focus();
   }
   // The step popover: one element, positioned over the chat under the mark. Hover shows it, click pins it.
@@ -1251,7 +1253,8 @@
         pop: pop.classList.contains("open") ? pop.textContent.replace(/\s+/g, " ").trim() : "",
         split: splitJob, editorJob,
         worker: splitJob ? workerView.state() : null,
-        workerRect: (() => { const r = document.getElementById("workerView").getBoundingClientRect(); return splitJob ? [Math.round(r.left), Math.round(r.width)] : null; })(),
+        workerShown: workerViewEl.getClientRects().length > 0,
+        workerRect: (() => { const r = workerViewEl.getBoundingClientRect(); return splitJob ? [Math.round(r.left), Math.round(r.width)] : null; })(),
         logRect: (() => { const r = log.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; })(),
         messages: Array.from(log.querySelectorAll(".msg")).map((m) => ({ role: m.classList.contains("user") ? "user" : "assistant", text: m.textContent.replace(/\s+/g, " ").trim().slice(0, 300) })),
         input: input.value, images: pendingImages.length, incognito,

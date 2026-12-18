@@ -138,6 +138,10 @@
   },
   "steps": [
     {
+      "assert": "getComputedStyle(document.getElementById('workerView')).display === 'none' && s.split === 0",
+      "msg": "a fresh panel shows the chat, not an empty worker view"
+    },
+    {
       "send": "make the rail dots amber"
     },
     {
@@ -182,7 +186,7 @@
       "allowShift": true
     },
     {
-      "assert": "s.split === 0 && s.jobs[0].h === 22",
+      "assert": "s.split === 0 && getComputedStyle(document.getElementById('workerView')).display === 'none' && s.jobs[0].h === 22",
       "msg": "back returns to the chat, the worker line unchanged"
     },
     {
@@ -217,11 +221,19 @@
       "allowShift": true
     },
     {
-      "assert": "s.split === 0 && !s.busy",
+      "assert": "s.split === 0 && getComputedStyle(document.getElementById('workerView')).display === 'none' && !s.busy",
       "msg": "Esc goes back to the chat"
     },
     {
       "shot": "back-in-chat"
+    },
+    {
+      "reload": true,
+      "allowShift": true
+    },
+    {
+      "assert": "getComputedStyle(document.getElementById('workerView')).display === 'none' && s.split === 0",
+      "msg": "a reopened panel restores to the chat, not the worker view"
     }
   ]
 }
