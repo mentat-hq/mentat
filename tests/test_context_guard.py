@@ -181,3 +181,10 @@ def test_orchestrator_chat_is_fitted_and_never_truncated(fake):
     last = fake.seen[-1]
     assert last["truncate"] is False and not last["refused"] and last["dropped"] == 0
     assert json.dumps(msgs) == before  # the stored history is untouched; only the copy sent was fitted
+
+
+def test_real_ollama_refusal_is_recognised():
+    """The exact error odin's Ollama 0.40.22 returned with "truncate": false (probe, Dec 18 2026)."""
+    err = '{"error":"request (87977 tokens) exceeds the available context size (32768 tokens), try increasing it"}'
+    assert agent._context_exceeded(err)
+    assert not agent._context_exceeded('{"error":"model not found"}')
