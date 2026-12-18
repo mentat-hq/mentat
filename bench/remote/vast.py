@@ -144,10 +144,16 @@ def ensure_key() -> None:
         log("added ~/.ssh/vast_bench.pub to the Vast account (new instances get it)")
 
 
-def ssh_target(iid: int) -> tuple[str, int]:
-    url = str(vast("ssh-url", str(iid), check=False)).strip().strip('"')  # ssh://root@host:port
-    host, port = url.removeprefix("ssh://").rsplit(":", 1)
-    return host, int(port)
+def ssh_target(iid: int, tries: int = 12) -> tuple[str, int]:
+    """ssh://root@host:port. Right after boot Vast can answer without the port yet (or with an API hiccup): retry."""
+    url = ""
+    for _ in range(tries):
+        url = str(vast("ssh-url", str(iid), check=False)).strip().strip('"')
+        host, _, port = url.removeprefix("ssh://").rpartition(":")
+        if host and port.isdigit():
+            return host, int(port)
+        time.sleep(10)
+    raise Stop(f"no ssh address for instance {iid} (last answer {url[:80]!r})")
 
 
 def ssh(target: tuple[str, int], cmd: str, timeout: int = 600, quiet: bool = False) -> tuple[int, str]:
