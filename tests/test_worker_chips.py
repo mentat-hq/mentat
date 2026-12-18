@@ -65,7 +65,8 @@ def test_checklist_tool_emits_steps_and_progress(tmp_path: Path):
 
 
 def test_extension_opens_worker_split_and_relays_replies():
-    """extension.js: open_worker makes one editor-area webview beside the chat, events are relayed to it, a reply
+    """extension.js: a reply typed in the panel's own worker view (worker_steer) becomes a steer message; the optional
+    "Open in editor" (open_worker) makes one editor-area webview beside the chat, events are relayed to it, a reply
     typed there becomes a steer message (only while a task runs), and closing it tells the chat."""
     import json
     import shutil
@@ -133,6 +134,10 @@ def test_extension_opens_worker_split_and_relays_replies():
     assert.strictEqual(sent[0].type, "steer");
     assert.strictEqual(sent[0].text, "also the light theme");
     assert.deepStrictEqual(chat[0], {{ type: "worker_reply", job: 1, text: "also the light theme" }});
+    provider._onWebviewMessage({{ type: "worker_steer", job: 1, text: " from the panel " }});
+    assert.strictEqual(sent[1].type, "steer");
+    assert.strictEqual(sent[1].text, "from the panel");
+    assert.deepStrictEqual(chat[1], {{ type: "worker_reply", job: 1, text: "from the panel" }});
     provider._onWebviewMessage({{ type: "open_worker", job: {{ meta: {{ id: 2, title: "Other" }}, events: [] }} }});
     assert.strictEqual(panels.length, 1, "one split pane, reused");
     assert.strictEqual(p.revealed, 1);

@@ -939,6 +939,14 @@ class MentatViewProvider {
       this._openWorker(msg.job);
       return;
     }
+    if (msg.type === "worker_steer") {
+      // A reply typed in the worker transcript inside the panel: goes to the running worker at its next step.
+      const text = String(msg.text || "").trim();
+      if (!text || !this._taskRunning) return;
+      this._send({ type: "steer", id: "w" + Date.now(), text });
+      this._post({ type: "worker_reply", job: msg.job, text });
+      return;
+    }
     if (msg.type === "worker_event") {
       this._relayWorker(msg);
       return;
@@ -1197,6 +1205,8 @@ class MentatViewProvider {
       cssUri: media("panel.css"),
       railJsUri: media("rail.js"),
       mdJsUri: media("markdown.js"),
+      workerCssUri: media("worker.css"),
+      workerJsUri: media("worker.js"),
       jsUri: media("panel.js"),
     });
   }

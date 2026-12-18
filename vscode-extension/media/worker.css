@@ -1,10 +1,17 @@
   /* Worker transcript beside the chat (split view). Loads after panel.css and reuses its markdown, message and
      composer styles. Every row has a fixed height; command output is a fixed 3-line tail; thoughts are folded. */
   body.worker-page { background: var(--vscode-editor-background); font-size: 12.5px; }
-  .wk-head { display: flex; align-items: center; gap: 8px; height: 36px; flex-shrink: 0; padding: 0 14px;
+  body.worker-page #wkRoot { flex: 1 1 auto; min-height: 0; }
+  .wk { display: flex; flex-direction: column; min-height: 0; min-width: 0; container-type: inline-size;
+    background: var(--vscode-editor-background, var(--vscode-sideBar-background)); }
+  .wk-head button { flex-shrink: 0; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none;
+    color: var(--vscode-descriptionForeground); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+  .wk-head button:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.14)); color: var(--vscode-foreground); }
+  .wk-head button svg { width: 14px; height: 14px; }
+  .wk-head { display: flex; align-items: center; gap: 8px; height: 36px; flex-shrink: 0; padding: 0 10px 0 8px;
     border-bottom: 1px solid var(--vscode-panel-border); min-width: 0; }
   .wk-sigil { width: 13px; height: 13px; flex-shrink: 0; color: var(--m-sand); }
-  body.st-working .wk-sigil { color: var(--m-teal); animation: mentat-pulse 1.4s ease-in-out infinite; }
+  .wk.st-working .wk-sigil { color: var(--m-teal); animation: mentat-pulse 1.4s ease-in-out infinite; }
   .wk-who { font-size: 11px; font-weight: 600; color: var(--m-sand); letter-spacing: 0.02em; }
   .wk-title { min-width: 0; flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
   .wk-status { flex-shrink: 0; width: 74px; text-align: center; font-size: 10.5px; line-height: 16px; border-radius: 999px; border: 1px solid; }
@@ -75,6 +82,15 @@
   .wk-compose .wk-card { max-width: 760px; margin: 0 auto; }
   .wk-compose textarea { min-height: 40px; }
   .wk-hint { flex: 1 1 auto; font-size: 10.5px; color: var(--vscode-descriptionForeground); padding-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #wkSend { background: rgba(127, 127, 127, 0.18); color: var(--vscode-foreground); opacity: 0.45; }
-  #wkSend.ready { background: var(--vscode-foreground); color: var(--vscode-editor-background); opacity: 0.95; }
-  body.closed .wk-compose textarea { opacity: 0.6; }
+  .wk-send { background: rgba(127, 127, 127, 0.18); color: var(--vscode-foreground); opacity: 0.45; }
+  .wk-send.ready { background: var(--vscode-foreground); color: var(--vscode-editor-background); opacity: 0.95; }
+  .wk.closed .wk-compose textarea { opacity: 0.6; }
+  /* Narrow (a 300px sidebar): drop the label, tighten columns so the title keeps room. */
+  @container (max-width: 420px) {
+    .wk-head .wk-who { display: none; }
+    .wk-status { width: 64px; }
+    .wk-time { width: 44px; }
+    .wk-scroll { padding: 10px 10px 14px; }
+    .wk-compose { padding: 6px 8px 8px; }
+    .wk-steps .st { grid-template-columns: 14px 46px minmax(0, 1fr) 44px; padding: 0 8px; }
+  }

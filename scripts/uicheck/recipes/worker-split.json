@@ -1,12 +1,10 @@
 {
   "name": "worker-split",
-  "about": "Clicking a worker line's title opens its full transcript beside the chat: checklist, narration, one fixed row per tool call. A reply typed there reaches the running worker. The chat gets a short report at the end.",
+  "about": "Narrow sidebar: clicking a worker line's title opens its transcript as a drill-down page over the chat (back button, Esc). It has the checklist, narration, one fixed row per tool call and a reply box that reaches the running worker. Back returns to the chat; the chat gets a short report at the end.",
   "orchestrator": true,
-  "split": true,
   "fixed": [
     "#composerCard",
-    ".wchip",
-    ".wk-head"
+    ".wchip"
   ],
   "files": {
     "README.md": "line one\nline two\n",
@@ -140,6 +138,10 @@
   },
   "steps": [
     {
+      "assert": "getComputedStyle(document.getElementById('workerView')).display === 'none' && s.split === 0",
+      "msg": "a fresh panel shows the chat, not an empty worker view"
+    },
+    {
       "send": "make the rail dots amber"
     },
     {
@@ -147,54 +149,91 @@
       "timeout": 15000
     },
     {
-      "click": ".wc-title"
+      "click": ".wc-title",
+      "allowShift": true
     },
     {
       "wait": "s.split === 1 && s.worker && s.worker.title === 'Make the rail dots amber' && s.worker.steps.length >= 3",
       "timeout": 10000
     },
     {
-      "sleep": 500
+      "sleep": 400
+    },
+    {
+      "assert": "s.workerRect[0] === 0 && s.workerRect[1] === 300",
+      "msg": "narrow: the transcript covers the sidebar as a drill-down page"
     },
     {
       "assert": "s.worker.check.length === 3 && s.worker.says.some((x) => x.includes('Looking for the dot styles'))",
       "msg": "transcript has the checklist and the worker's narration"
     },
     {
-      "assert": "s.worker.canReply",
-      "msg": "a running worker can be replied to"
+      "assert": "s.worker.canReply && s.editorJob === 0",
+      "msg": "a running worker can be replied to, and no editor tab was opened"
     },
     {
-      "shot": "split-live"
+      "shot": "drilldown-live"
     },
     {
-      "js": "window.__mentat.reply('also check the light theme')"
+      "js": "window.__mentat.replyWorker('also check the light theme')"
     },
     {
       "wait": "s.worker.says.some((x) => x.includes('also check the light theme'))",
       "timeout": 5000
     },
     {
+      "click": ".wk-back",
+      "allowShift": true
+    },
+    {
+      "assert": "s.split === 0 && getComputedStyle(document.getElementById('workerView')).display === 'none' && s.jobs[0].h === 22",
+      "msg": "back returns to the chat, the worker line unchanged"
+    },
+    {
       "wait": "!s.busy && s.messages.some((m) => m.text.includes('rail dots are amber'))",
       "timeout": 25000
     },
     {
-      "sleep": 300
+      "click": ".wc-title",
+      "allowShift": true
     },
     {
-      "assert": "s.worker.status === 'done' && !s.worker.canReply && s.worker.check.every((x) => x.startsWith('done'))",
+      "wait": "s.split === 1 && s.worker.status === 'done'",
+      "timeout": 5000
+    },
+    {
+      "assert": "!s.worker.canReply && s.worker.check.every((x) => x.startsWith('done'))",
       "msg": "transcript shows the finished worker"
-    },
-    {
-      "assert": "s.jobs[0].status === 'done'",
-      "msg": "the chat line is marked done"
     },
     {
       "assert": "s.worker.says.filter((x) => x.includes('rail dots are amber')).length === 1",
       "msg": "the report shows once in the transcript"
     },
     {
-      "shot": "split-done"
+      "assert": "s.worker.says.some((x) => x.includes('also check the light theme'))",
+      "msg": "the reply is kept in the transcript"
+    },
+    {
+      "shot": "drilldown-done"
+    },
+    {
+      "js": "document.querySelector('.wk-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
+      "allowShift": true
+    },
+    {
+      "assert": "s.split === 0 && getComputedStyle(document.getElementById('workerView')).display === 'none' && !s.busy",
+      "msg": "Esc goes back to the chat"
+    },
+    {
+      "shot": "back-in-chat"
+    },
+    {
+      "reload": true,
+      "allowShift": true
+    },
+    {
+      "assert": "getComputedStyle(document.getElementById('workerView')).display === 'none' && s.split === 0",
+      "msg": "a reopened panel restores to the chat, not the worker view"
     }
   ]
 }

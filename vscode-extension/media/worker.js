@@ -1,14 +1,36 @@
 "use strict";
-// Worker transcript beside the chat (split view). The chat panel keeps every worker event on its job and sends
-// { type: "load", job: { meta, events } } when the person clicks a worker line, then { type: "event", job, meta, ev }
-// as the worker goes on. Replies typed here go to the running worker as a steer message.
+// Worker transcript (window.mentatWorker.mount). The chat panel keeps every worker event on its job and shows
+// this view inside itself: a drill-down page with a back button in a narrow sidebar, a second column beside the
+// chat when the view is wide (panel.css @media). worker.html mounts the same view in an editor tab ("Open in
+// editor"). load(job) draws { meta, events }; event(id, meta, ev) adds one live event. Replies go to opts.post.
 (function () {
-  const vscode = acquireVsCodeApi();
   const { escHtml, renderMarkdown } = window.mentatMd;
-  const $ = (id) => document.getElementById(id);
-  const scrollBox = $("wkScroll"), logEl = $("wkLog"), checkEl = $("wkCheck");
-  const titleEl = $("wkTitle"), statusEl = $("wkStatus"), timeEl = $("wkTime");
-  const input = $("wkInput"), sendBtn = $("wkSend"), hint = $("wkHint");
+  const SIGIL = '<svg class="wk-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>';
+  const SHELL = '<header class="wk-head">'
+    + '<button class="wk-back" title="Back to the chat (Esc)" aria-label="Back to the chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>'
+    + SIGIL + '<span class="wk-who">fedaykin</span><span class="wk-title"></span><span class="wk-status"></span><span class="wk-time"></span>'
+    + '<button class="wk-pop" title="Open in an editor tab" aria-label="Open in an editor tab"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h4.5V7M13.5 2.5 8 8M6.5 3.5H3a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V9.5"/></svg></button>'
+    + '<button class="wk-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>'
+    + '</header><main class="wk-scroll"><section class="wk-check" aria-label="Steps"></section><div class="wk-log"></div></main>'
+    + '<footer class="wk-compose"><div class="composer-card wk-card"><textarea class="wk-input" rows="1" placeholder="Reply to the worker..."></textarea>'
+    + '<div class="composer-bar"><span class="wk-hint"></span><button class="icon-btn wk-send" title="Send (Enter)" aria-label="Send">'
+    + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h9.5M8.5 4l4 4-4 4"/></svg>'
+    + '</button></div></div></footer>';
+
+  function mount(root, opts) {
+  opts = opts || {};
+  root.classList.add("wk");
+  root.innerHTML = SHELL;
+  const q = (c) => root.querySelector(c);
+  const scrollBox = q(".wk-scroll"), logEl = q(".wk-log"), checkEl = q(".wk-check");
+  const titleEl = q(".wk-title"), statusEl = q(".wk-status"), timeEl = q(".wk-time");
+  const input = q(".wk-input"), sendBtn = q(".wk-send"), hint = q(".wk-hint");
+  q(".wk-back").onclick = () => opts.onBack && opts.onBack();
+  q(".wk-close").onclick = () => opts.onBack && opts.onBack();
+  q(".wk-pop").onclick = () => opts.onPopOut && opts.onPopOut(jobId);
+  if (!opts.onPopOut) q(".wk-pop").remove();
+  if (!opts.onBack) { q(".wk-back").remove(); q(".wk-close").remove(); }
+  root.addEventListener("keydown", (e) => { if (e.key === "Escape" && opts.onBack) { e.stopPropagation(); opts.onBack(); } });
   let meta = null, jobId = 0;
   let last = null;          // the last timeline item: { kind: "say" | "steps" | "think", el, ... }
   let cur = null;           // the open step row
@@ -37,12 +59,12 @@
     if (!meta) return;
     titleEl.textContent = meta.title || "Worker";
     titleEl.title = meta.title || "";
-    document.title = meta.title || "Worker";
+    if (opts.standalone) document.title = meta.title || "Worker";
     statusEl.textContent = STATUS[meta.status] || meta.status || "";
     statusEl.className = "wk-status " + (meta.status || "");
-    for (const c of Array.from(document.body.classList)) if (/^st-/.test(c)) document.body.classList.remove(c);
-    document.body.classList.add("st-" + (meta.status || "none"));
-    document.body.classList.toggle("closed", !(meta.status === "working" || meta.status === "needs"));
+    for (const c of Array.from(root.classList)) if (/^st-/.test(c)) root.classList.remove(c);
+    root.classList.add("st-" + (meta.status || "none"));
+    root.classList.toggle("closed", !(meta.status === "working" || meta.status === "needs"));
     const steps = Array.isArray(meta.steps) ? meta.steps : [];
     checkEl.innerHTML = "";
     if (steps.length) {
@@ -70,7 +92,7 @@
     timeEl.textContent = meta.start ? fmtElapsed(Math.max(1, Math.round((end - meta.start) / 1000))) : "";
     if (cur && !meta.end) cur.d.textContent = fmtElapsed(Math.max(0, Math.round((Date.now() - cur.start) / 1000)));
   }
-  setInterval(tick, 1000);
+  const timer = setInterval(() => { if (root.isConnected && root.offsetParent !== null) tick(); }, 1000);
 
   function stepsBox() {
     if (last && last.kind === "steps") return last;
@@ -195,40 +217,49 @@
     renderMeta();
     scrollBox.scrollTop = scrollBox.scrollHeight;
   }
-  window.addEventListener("message", ({ data: m }) => {
-    if (!m) return;
-    if (m.type === "load" && m.job) load(m.job);
-    else if (m.type === "event" && m.job === jobId) {
-      if (m.ev) {
-        const empty = logEl.querySelector(".wk-empty");
-        if (empty) empty.remove();
-        apply(m.ev, true);
-      }
-      if (m.meta) { meta = m.meta; renderMeta(); }
-      scroll();
+  function event(id, m, ev) {
+    if (id !== jobId) return;
+    if (ev) {
+      const empty = logEl.querySelector(".wk-empty");
+      if (empty) empty.remove();
+      apply(ev, true);
     }
-  });
-
+    if (m) { meta = m; renderMeta(); }
+    scroll();
+  }
   function syncSend() { sendBtn.classList.toggle("ready", !input.disabled && !!input.value.trim()); }
   function send() {
     const text = input.value.trim();
     if (!text || input.disabled) return;
-    vscode.postMessage({ type: "worker_reply", job: jobId, text });
+    if (opts.post) opts.post({ type: "worker_reply", job: jobId, text });
     input.value = "";
     syncSend();
   }
   input.addEventListener("input", syncSend);
   input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
   sendBtn.onclick = send;
-  // Test hook for scripts/uicheck (headless only).
-  window.__worker = {
-    state() {
-      return { job: jobId, title: titleEl.textContent, status: statusEl.textContent, check: Array.from(checkEl.querySelectorAll(".ck")).map((r) => r.className.replace("ck ", "") + ":" + r.textContent),
-        steps: Array.from(logEl.querySelectorAll(".st")).map((r) => r.textContent.replace(/\s+/g, " ").trim()),
-        says: Array.from(logEl.querySelectorAll(".msg")).map((r) => r.textContent.replace(/\s+/g, " ").trim().slice(0, 200)),
-        runs: Array.from(logEl.querySelectorAll(".wk-run")).map((r) => r.textContent), canReply: !input.disabled };
-    },
-    reply(text) { input.value = text; syncSend(); send(); },
-  };
-  vscode.postMessage({ type: "worker_ready" });
+  function state() {
+    return { job: jobId, title: titleEl.textContent, status: statusEl.textContent, check: Array.from(checkEl.querySelectorAll(".ck")).map((r) => r.className.replace("ck ", "") + ":" + r.textContent),
+      steps: Array.from(logEl.querySelectorAll(".st")).map((r) => r.textContent.replace(/\s+/g, " ").trim()),
+      says: Array.from(logEl.querySelectorAll(".msg")).map((r) => r.textContent.replace(/\s+/g, " ").trim().slice(0, 200)),
+      runs: Array.from(logEl.querySelectorAll(".wk-run")).map((r) => r.textContent), canReply: !input.disabled };
+  }
+  function reply(text) { input.value = text; syncSend(); send(); }
+  return { load, event, state, reply, focus: () => input.focus(), get job() { return jobId; }, stop: () => clearInterval(timer) };
+  }
+
+  window.mentatWorker = { mount };
+
+  // Standalone page (worker.html, an editor tab): messages from the extension host.
+  if (document.body && document.body.classList.contains("worker-page") && typeof acquireVsCodeApi === "function") {
+    const vscode = acquireVsCodeApi();
+    const view = mount(document.getElementById("wkRoot"), { standalone: true, post: (m) => vscode.postMessage(m) });
+    window.addEventListener("message", ({ data: m }) => {
+      if (!m) return;
+      if (m.type === "load" && m.job) view.load(m.job);
+      else if (m.type === "event") view.event(m.job, m.meta, m.ev);
+    });
+    window.__worker = view;
+    vscode.postMessage({ type: "worker_ready" });
+  }
 })();

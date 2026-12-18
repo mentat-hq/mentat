@@ -66,16 +66,18 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   (fixed by #150). Still open: #122 (checks-bash flails), #123 (review ~190 s). **agy next:** read the
   after-fixes re-run and run the approved review A/B (off vs gemma4:12b, `--reviewer`, PR 153), then decide the
   review default: steps in docs/self-hosting-benchmark.md "Next".
-- Dec 18 00:00 UTC: main 0.1.208. #152 lessons file, #153 bench `--reviewer` + same-model review without
+- Dec 18 00:10 UTC: main 0.1.210. #152 lessons file, #153 bench `--reviewer` + same-model review without
   reload, #154 round active dot + uicheck waits 60 s for a cold Chrome, rail fits inside the chat (no dot
   under the arrow or the composer; recipe rail-edges). Open rail edge cases: #156.
-- Worker line + split view (branch claude/worker-chips-split, 0.1.206; replaces the #125 run cards in the
-  chat): the conductor posts a one-line ack (`job_start` event: job, title, ack), then ONE fixed 22px line
-  per worker job (title + mark: dots working, "needs you", ✓, ■). Hover/click the mark = step checklist
-  overlay; click the title = transcript in an editor-area webview beside the chat (media/worker.*), where
-  a reply goes to the running worker as a steer. Steps come from the worker's `checklist(steps, done)` tool,
-  else an accepted plan, else four phases ticked from real activity. panel.js keeps each job's events;
-  markdown.js is shared. Checks: recipes worker-chips, worker-split (`"split": true`), tests/test_worker_chips.py.
+- Worker line (0.1.206, #145) + transcript inside the panel (0.1.208): the conductor posts a one-line ack
+  (`job_start` event: job, title, ack), then ONE fixed 22px line per worker job (title + mark: dots working,
+  "needs you", ✓, ■). Hover/click the mark = step checklist overlay. Click the title = the worker transcript
+  inside the mentat view (media/worker.js `mentatWorker.mount`): a drill-down page with a back button (Esc)
+  when narrow, a second column beside the chat at 600px+ (panel.css `body.wv-open`). Its reply box steers the
+  running worker (`worker_steer`). "Open in editor" in its header is the only path to the editor tab
+  (worker.html). Steps come from the worker's `checklist(steps, done)` tool, else an accepted plan, else four
+  phases ticked from real activity. Checks: recipes worker-chips, worker-split (narrow), worker-wide
+  (`"width": 900`), tests/test_worker_chips.py; real gemma run: scripts/uicheck/real/.
 - Lessons: `.mentat/rules.md` lists rules from mentat's own logged mistakes (issue per rule, under
   3000 chars, loaded into every run). The gemma-written docs/evolution roadmap was removed (#149).
 - Session logs: `~/.local/share/mentat/sessions/<id>.json` (chat) and `<id>.workers/<time>.json` (one per
