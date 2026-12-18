@@ -60,3 +60,24 @@ def test_run_command_does_not_run_it(ws):
 def test_off_switch(ws, monkeypatch):
     ws.branch_guard = False
     assert ws.main_git_guard("git push origin main") == ""
+
+
+@pytest.mark.parametrize("cmd", [
+    "sed -i '1,200d' src/app.py",
+    "cd . && sed -i.bak 's/a/b/' src/app.py",
+    "perl -pi -e 's/a/b/' src/app.py",
+    "sed --in-place 's/x/y/' src/app.py",
+])
+def test_inplace_rewrite_of_a_project_file_is_refused(ws, cmd):
+    """Dec 18 (PR 215 review): `sed -i '1,200d' src/mentat/agent.py` wiped the file's top, unseen."""
+    (ws.root / "src").mkdir()
+    (ws.root / "src" / "app.py").write_text("a = 1\n")
+    out = ws.run_command(cmd)
+    assert out.startswith("error: [fix-arg] NOT RUN: this rewrites src/app.py in place"), out
+    assert (ws.root / "src" / "app.py").read_text() == "a = 1\n"
+
+
+def test_sed_without_in_place_is_not_refused(ws):
+    (ws.root / "app.py").write_text("a = 1\n")
+    assert ws._inplace_files("sed -n '1,5p' app.py") == []
+    assert ws._inplace_files("sed -i 's/a/b/' /tmp/not-in-project-xyz") == []

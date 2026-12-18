@@ -459,6 +459,18 @@
   .hosts-pop .hx { border-radius: 4px; }
   .hosts-pop li:not(.live) .hx { visibility: hidden; }
   .hosts-pop .err { margin: 6px 2px 0; font-size: 10.5px; color: #f48771; }
+  .ssh-card .ssh-q { margin: 0 0 6px; }
+  .ssh-card .ssh-fp { font-size: 11px; opacity: 0.9; word-break: break-all; }
+  .ssh-card .ssh-kt { display: block; font-size: 9.5px; letter-spacing: 0.06em; color: var(--m-sand); margin-bottom: 2px; }
+  .ssh-card .ssh-pw { display: flex; gap: 6px; align-items: center; margin: 0 0 6px; }
+  .ssh-card .ssh-pw input {
+    flex: 1; min-width: 0; height: 26px; padding: 0 8px; border-radius: 6px; box-sizing: border-box;
+    font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; letter-spacing: 0.1em;
+    color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); outline: none;
+  }
+  .ssh-card .ssh-pw input:focus { border-color: var(--m-spice); }
+  .ssh-card .ssh-go { width: 26px; height: 26px; flex-shrink: 0; color: var(--m-spice); }
   .cmd-label.host-label { text-transform: none; letter-spacing: 0.02em; font-size: 10.5px; }
   .cmd-label .host-ico { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; margin-right: 4px; }
   .gpu-pop .gq-top { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; opacity: 0.75; font-variant-numeric: tabular-nums; }

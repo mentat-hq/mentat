@@ -80,18 +80,16 @@ def cmd_models(args: argparse.Namespace) -> int:
     print("\nPick one with: mentat setup --tier small|medium|large [--vision]  (default: auto)")
     have = ollama.local_models()
     if have:
-        current = vscode.cline_model()
         print("\nDownloaded:")
         for name in have:
-            print(f"  {name}" + ("   <- Cline uses this" if name == current else ""))
-    print("Switch Cline to any Ollama model with: mentat use <model>   (e.g. mentat use qwen3:4b)")
+            print(f"  {name}")
     return 0
 
 
 # ---------- use ----------
 
 def cmd_use(args: argparse.Namespace) -> int:
-    """Download a model if needed and point Cline at it, keeping everything else."""
+    """Download a model if needed and make it the mentat extension's model, keeping everything else."""
     r = Runner(dry_run=args.dry_run)
     if not r.dry_run and not ollama.running():
         bad("Ollama isn't running (try: sudo systemctl restart ollama)")
@@ -107,10 +105,10 @@ def cmd_use(args: argparse.Namespace) -> int:
         if model is None:
             return 1
     args.model = model
-    dropin = ollama.read_dropin() or ""
-    ctx = int(dropin.split("OLLAMA_CONTEXT_LENGTH=")[1].split('"')[0]) if "OLLAMA_CONTEXT_LENGTH=" in dropin else None
-    vscode.configure_cline(r, args.model, ctx, safe_approvals=False)  # keep the person's approval choices
-    ok(f"Cline now uses {args.model}. If VS Code is open: Ctrl+Shift+P > Developer: Reload Window.")
+    settings = vscode.user_settings_path(detect().os)
+    if settings:
+        vscode.merge_json_file(settings, {"mentat.model": args.model}, r)
+        ok(f"mentat now uses {args.model}. If VS Code is open: Ctrl+Shift+P > Developer: Reload Window.")
     return 0
 
 
@@ -199,11 +197,6 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
             if vsix.is_file():
                 vscode.install_extension(r, code, str(vsix))
                 ok("Mentat local-only VS Code extension installed from disk")
-            if getattr(args, "with_cline", False):
-                if not r.dry_run and vscode.CLINE in vscode.extensions(code):
-                    ok("Cline already installed")
-                else:
-                    vscode.install_extension(r, code, vscode.CLINE)
             settings = vscode.user_settings_path(m.os)
             if settings and not args.from_windows:  # the Windows side already wrote them
                 merged = dict(vscode.PRIVACY_SETTINGS)
@@ -213,11 +206,6 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
         else:
             warn("VS Code not found. On WSL, install VS Code on Windows (or run setup from Windows), then "
                  "run setup again.")
-        if getattr(args, "with_cline", False):
-            wait_for_vscode_closed(r, m.os, args)
-            vscode.configure_cline(r, tier.model, tier.context, safe_approvals=not args.keep_approvals)
-            if not args.keep_approvals:
-                ok("Cline asks before edits, commands, browser and MCP (reading project files is allowed)")
 
     print(f"\n[{steps}/{steps}] Check")
     if r.dry_run:
@@ -282,7 +270,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     if args.model:  # any Ollama model, keeping the tier's context size
         tier = Tier(tier.name, args.model, 0, 0, tier.context, "custom model")
     if m.os == "macos":
-        bad("macOS isn't supported yet. Install Ollama from ollama.com and Cline in VS Code by hand.")
+        bad("macOS isn't supported yet. Install Ollama from ollama.com")
         return 1
 
     print(f"mentat {__version__}")
@@ -295,9 +283,9 @@ def cmd_setup(args: argparse.Namespace) -> int:
         warn(f"{tier.name} wants {tier.min_vram_gb:g} GB of GPU memory; you have {m.vram_gb:g} GB. "
              "It will run partly on the CPU (slower).")
     if m.os == "windows":
-        print("Plan:    WSL + Ubuntu, VS Code + WSL extension, then Ollama, the model and Cline inside WSL")
+        print("Plan:    WSL + Ubuntu, VS Code + WSL extension, then Ollama, the model inside WSL")
     else:
-        print("Plan:    Ollama (needs sudo), the model, VS Code + Cline, privacy settings")
+        print("Plan:    Ollama (needs sudo), the model, VS Code, privacy settings")
     if not args.from_windows and not confirm("\nContinue?", args.yes or args.dry_run):
         return 1
 
@@ -305,7 +293,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
         if m.os == "windows":
             forward = ["--tier", tier.name, "--yes"] + (["--model", args.model] if args.model else [])
             forward += (["--skip-vscode"] if args.skip_vscode else []) + (["--vision"] if args.vision else [])
-            forward += (["--keep-approvals"] if args.keep_approvals else []) + (["--models-from", args.source_models] if args.source_models != "auto" else [])
+            forward += (["--models-from", args.source_models] if args.source_models != "auto" else [])
             forward += (["--from-hf"] if args.from_hf else [])
             return windows.setup(r, args.source, forward, make_ask(args))
         return setup_linux(r, tier, m, args)
@@ -315,15 +303,15 @@ def cmd_setup(args: argparse.Namespace) -> int:
 
 
 def wait_for_vscode_closed(r: Runner, os_name: str, args: argparse.Namespace) -> bool:
-    """Cline overwrites its settings file from memory, so write it only with VS Code closed."""
+    """Wait until VS Code is closed, so settings written now are not overwritten by an open window."""
     if r.dry_run or not vscode.vscode_running(os_name):
         return True
     interactive = sys.stdin.isatty() and not getattr(args, "yes", False)
     for _ in range(5 if interactive else 0):
-        input("  VS Code is open. Close every VS Code window (so Cline's settings stick), then press Enter: ")
+        input("  VS Code is open. Close every VS Code window, then press Enter: ")
         if not vscode.vscode_running(os_name):
             return True
-    warn("VS Code is still open: Cline may overwrite these settings. Close it, then run: mentat doctor --fix")
+    warn("VS Code is still open: it may overwrite these settings. Close it, then run the command again.")
     return False
 
 
@@ -385,7 +373,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         warn("mentat's Ollama settings not found (context may be too small)")
 
     models = ollama.local_models()
-    model = vscode.cline_model() or (models[0] if models else None)
+    model = models[0] if models else None
     if model and model in models:
         ok(f"Ollama model {model} ready ({len(models)} installed)")
         if args.speed:
@@ -413,18 +401,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             "mentat VS Code extension " + ("installed" if has_mentat else "missing (run: mentat update --ext-only)")
         )
         problems += 0 if has_mentat else 1
-        if vscode.CLINE in exts:
-            issues = vscode.cline_problems()
-            if issues and args.fix and model:
-                if wait_for_vscode_closed(Runner(), m.os, args):
-                    dropin_ctx = int(ctx) if dropin and "OLLAMA_CONTEXT_LENGTH" in dropin else None
-                    vscode.configure_cline(Runner(), model, dropin_ctx, safe_approvals=True)
-                    issues = vscode.cline_problems()
-                    if not issues:
-                        ok("Cline privacy and approval settings restored")
-            for issue in issues:
-                bad(f"{issue} (close VS Code, then run: mentat doctor --fix)")
-                problems += 1
     else:
         warn("VS Code command 'code' not found")
 
@@ -565,7 +541,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if not ollama.running():
         bad("Ollama isn't running (try: sudo systemctl restart ollama)")
         return 1
-    model = args.model or vscode.cline_model() or pick_tier(detect().vram_gb).model
+    model = args.model or pick_tier(detect().vram_gb).model
     ctx = args.context or _dropin_context()
     root = Path(args.dir).expanduser().resolve()
     if not root.is_dir():
@@ -665,7 +641,7 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
             for name in (t.model, t.hf):
                 if name and name in have:
                     r.run(["ollama", "rm", name], check=False)
-    print("Done. Ollama, VS Code and Cline stay installed; remove them with your package manager if wanted.")
+    print("Done. Ollama and VS Code stay installed; remove them with your package manager if wanted.")
     return 0
 
 
@@ -685,10 +661,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--from-hf", action="store_true", help=argparse.SUPPRESS)
     s.add_argument("--models-from", dest="source_models", default="auto", choices=["auto", "ollama", "docker", "hf"],
                    help="where to download the model (default auto: ollama.com, then Docker Hub, then Hugging Face)")
-    s.add_argument("--keep-approvals", action="store_true",
-                   help="leave Cline's auto-approve settings as they are")
     s.add_argument("--skip-vscode", action="store_true", help="only Ollama and the model")
-    s.add_argument("--with-cline", action="store_true", help="also install and configure the Cline extension")
     s.add_argument("--keep-copilot", action="store_true", help="leave VS Code Copilot / built-in AI features enabled")
     s.add_argument("--update-vscode", action="store_true",
                    help="update VS Code without asking if it's too old for the extensions")
@@ -701,7 +674,7 @@ def build_parser() -> argparse.ArgumentParser:
     gq.add_argument("--json", action="store_true", help="print JSON instead of text")
     gq.set_defaults(func=lambda a: gpuqueue.main(["--json"] if a.json else []))
 
-    us = sub.add_parser("use", help="download an Ollama model if needed and switch Cline to it")
+    us = sub.add_parser("use", help="download an Ollama model if needed")
     us.add_argument("model", help="Ollama model name, e.g. qwen3:4b (see ollama.com/library)")
     us.add_argument("--from-hf", action="store_true", help=argparse.SUPPRESS)
     us.add_argument("--models-from", dest="source_models", default="auto", choices=["auto", "ollama", "docker", "hf"],
@@ -716,7 +689,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     d = sub.add_parser("doctor", help="check that everything works")
     d.add_argument("--speed", action="store_true", help="also load the model and measure speed")
-    d.add_argument("--fix", action="store_true", help="turn Cline's telemetry and risky auto-approvals back off")
+    d.add_argument("--fix", action="store_true", help="reinstall the mentat extension if it is missing")
     d.set_defaults(func=cmd_doctor)
 
     up = sub.add_parser("update", help="update mentat CLI and reinstall the bundled VS Code extension")
@@ -736,7 +709,7 @@ def build_parser() -> argparse.ArgumentParser:
     ag = sub.add_parser("agent", help="local-only coding agent (talks only to Ollama on 127.0.0.1)")
     ag.add_argument("task", nargs="?", help="optional first task to run")
     ag.add_argument("--dir", "-C", default=".", help="project folder (default: current directory)")
-    ag.add_argument("--model", "-m", help="Ollama model name (default: Cline's model or tier default)")
+    ag.add_argument("--model", "-m", help="Ollama model name (default: tier default)")
     ag.add_argument("--context", type=int, help="context window in tokens (default: Ollama drop-in or 32768)")
     ag.add_argument("--plan", action="store_true", help="start in PLAN mode (read-only)")
     ag.add_argument("--profile", default="coder", choices=list(agent.PROFILES),

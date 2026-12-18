@@ -63,6 +63,11 @@ BAD_CALL_NOTE = ("Your last tool call could not be read: its arguments were not 
                  "Make the call again with valid JSON arguments; for a big change, use smaller edits.")
 
 
+_REPEAT_RX = re.compile(r"token repeat limit", re.I)
+REPEAT_NOTE = ("Your last reply got stuck repeating the same text, so Ollama stopped it ({err}). Nothing ran. "
+               "Go on with your next tool call, and keep replies short.")
+
+
 def _bad_tool_call(e: BaseException) -> bool:
     """Ollama couldn't parse the model's tool-call arguments. A fresh sample usually fixes it, so the turn is
     asked again instead of ending the run (Dec 18, mentat on #10: one malformed replace_in_file ended the worker
@@ -358,9 +363,17 @@ SSH_READ_TOOLS = [
           host="SSH host alias from ~/.ssh/config", command="shell command to run remotely",
           timeout_="int:timeout seconds, default 60"),
 ]
+SSH_READ_TOOLS.append(
+    _tool("remote_job_status", "State (running / done + exit code / gone) and the last output lines of a job "
+          "started with remote_job_start.", host="SSH host alias", job="job id from remote_job_start",
+          lines_="int:how many output lines, default 40"))
 SSH_WRITE_TOOLS = [
     _tool("remote_write", "Write a file on a remote SSH host (asks for approval).",
           host="SSH host alias from ~/.ssh/config", path="remote file path", content="full file content"),
+    _tool("remote_job_start", "Start a long command (builds, upgrades, backups: more than a minute) on a remote "
+          "host in tmux, so it keeps running if the connection drops. Returns a job id; check it with "
+          "remote_job_status. sudo inside a job must not need a password.",
+          host="SSH host alias from ~/.ssh/config", command="shell command to run remotely"),
 ]
 
 
@@ -513,6 +526,20 @@ def strip_line_numbers(text: str) -> tuple[str, bool]:
             continue
         out.append(re.sub(r"^ *\d+ ?", "", ln, count=1) if _LINE_NO_RX.match(ln) else ln)
     return "\n".join(out), True
+
+
+def _strip_short_numbers(text: str, start: int) -> str:
+    """strip_line_numbers needs 3+ lines. For replace_lines we know where the text goes: when every line
+    starts with read_file's number and they count up from about `start`, they are numbers, not content.
+    Dec 18: '   55 \\n   56 READ_TOOLS = [' was written as-is into agent.py."""
+    lines = text.split("\n")
+    body = [ln for ln in lines if ln.strip()]
+    if not body or len(body) > 2:
+        return text
+    nums = [int(m.group(1)) for ln in body if (m := re.match(r"^ *(\d+)(?: |$)", ln))]
+    if len(nums) != len(body) or abs(nums[0] - start) > 1 or any(b != a + 1 for a, b in zip(nums, nums[1:])):
+        return text
+    return "\n".join(re.sub(r"^ *\d+ ?", "", ln, count=1) if ln.strip() else ln for ln in lines)
 
 
 BIG_WRITE = 12000  # characters (~4k tokens, over a minute to generate here)
@@ -1233,6 +1260,19 @@ class TerminalUI:
             self.info(remember(self, "project", rule))
         return True
 
+    def ssh_prompt(self, kind: str, host: str, info: dict):
+        """ssh asks something: trust a host key (True/False) or a password / sudo password (text or None)."""
+        if kind == "hostkey":
+            print(self._c("33", f"{host} ({info.get('address', '')}) is not known yet. Its keys:"))
+            for f in info.get("fingerprints") or []:
+                print("  " + f)
+            return self._yes(f"Trust {host}?")
+        if not sys.stdin.isatty():
+            self.info("  (not a terminal: no password)")
+            return None
+        label = "sudo password" if kind == "sudo" else "password"
+        return getpass.getpass(f"{label} for {info.get('user') or ''}@{host}: ") or None
+
     def approve_remote(self, host: str, text: str, remember: dict) -> tuple[bool, str | None]:
         """A card for a command or file on another host: (approved, None | "chat" | "project")."""
         print(self._c("33", f"{host}$ {text}"))
@@ -1629,6 +1669,8 @@ class Workspace:
         have = lines[start - 1].strip()
         if want != have and re.sub(r"^\d+ ", "", want).strip() == have:
             want = have  # copied with its read_file line number
+        if want != have and re.fullmatch(r"\d+", want) and int(want) == start and not have:
+            want = have  # a blank line copied as its bare read_file line number
         if want != have:
             where = [i + 1 for i, ln in enumerate(lines) if ln.strip() == want][:5] if want else []
             moved = (f" That text is now at line(s) {where}; re-read around there and retry." if where else
@@ -1636,6 +1678,7 @@ class Workspace:
             return (f"error: nothing written. Line {start} of {path} is {have[:120]!r}, not {want[:120]!r}, so your "
                     f"line numbers are stale.{moved}")
         new, _ = strip_line_numbers(str(new))
+        new = _strip_short_numbers(new, start)
         repl = new
         if repl and not repl.endswith("\n") and (end < len(lines) or text.endswith("\n")):
             repl += "\n"
@@ -1698,6 +1741,12 @@ class Workspace:
         blocked = self.main_git_guard(command)
         if blocked:
             return "error: [fix-arg] " + blocked
+        rewritten = self._inplace_files(command)
+        if rewritten:
+            # Dec 18, PR 215 review: `sed -i '1,200d' src/mentat/agent.py` deleted the file's first 200 lines
+            # with no diff shown and nothing to undo; the run spent its last 25 minutes on the damage.
+            return (f"error: [fix-arg] NOT RUN: this rewrites {', '.join(rewritten)} in place, with no diff shown "
+                    "and nothing to undo. Use replace_lines or replace_in_file to change project files.")
         if pr_mod.is_pr_create(command):
             # The harness writes the PR text: the model's summary and bullets in a fixed template, plus the
             # diff stat, the checks seen in this task and the issues it closes. Walls of text go back once.
@@ -1820,6 +1869,29 @@ class Workspace:
         if uh:
             ssh_mod.remember_ssh_user(uh[1], uh[0])
         return f"exit code 0\n{out}"
+
+    def _inplace_files(self, command: str) -> list[str]:
+        """Project files that `sed -i` or `perl -i` in `command` would rewrite in place."""
+        found = []
+        for part in re.split(r"&&|\|\||;|\|", command):
+            try:
+                args = shlex.split(part)
+            except ValueError:
+                continue
+            if not args or os.path.basename(args[0]) not in ("sed", "perl"):
+                continue
+            if not any(re.fullmatch(r"-[a-zA-Z]*i\S*|--in-place\S*", a) for a in args[1:]):
+                continue
+            for a in args[1:]:
+                if a.startswith("-"):
+                    continue
+                try:
+                    p = self.path(a)
+                except (ValueError, PermissionError, OSError):
+                    continue
+                if p.is_file() and a not in found:
+                    found.append(a)
+        return found
 
     def _bare_file(self, command: str) -> str | None:
         """The path when `command` is only a project file that isn't executable, bare or as `bash -c "file"`."""
@@ -1950,7 +2022,7 @@ def project_context(root: Path) -> str:
     mrules = root / ".mentat" / "rules.md"
     if mrules.is_file():
         parts.append(f"\n.mentat/rules.md:\n{mrules.read_text(errors='replace')[:3000]}")
-    for name in ("AGENTS.md", "CLAUDE.md", ".clinerules", "README.md"):
+    for name in ("AGENTS.md", "CLAUDE.md", "README.md"):
         f = root / name
         if f.is_file():
             parts.append(f"\n{name}:\n{f.read_text(errors='replace')[:3000]}")
@@ -2535,7 +2607,20 @@ class Agent:
         """remote_read / remote_write / remote_exec through the host's rules (Hosts view) and the person's cards:
         credentials and dangerous commands ask every time, read-only hosts refuse writes."""
         host = str(args.get("host") or "").strip()
-        action = {"remote_read": "read", "remote_write": "write", "remote_exec": "exec"}[name]
+        self.ssh.prompt = self.ui.ssh_prompt  # host-key, password and sudo prompts become cards
+        if name == "remote_job_status":
+            if self.ssh.host(host) is None:
+                return f"NOT RUN: {host!r} isn't a host in ~/.ssh/config."
+            try:
+                st = self.ssh.job_status(host, str(args.get("job") or "").strip(), int(args.get("lines") or 40))
+            except ValueError as e:
+                return f"error: [fix-arg] {e}"
+            except OSError as e:
+                return f"error: [retry] {e}"
+            head = {"running": "running", "gone": "gone (not running and no exit code: the host may have rebooted)",
+                    "done": f"done, exit code {st['exit']}"}[st["state"]]
+            return f"job {args.get('job')} on {host}: {head}\n{st['output'] or '(no output yet)'}"
+        action = {"remote_read": "read", "remote_write": "write", "remote_exec": "exec", "remote_job_start": "exec"}[name]
         text = str(args.get("command") if action == "exec" else args.get("path") or "")
         if not host or not text.strip():
             return f"error: [fix-arg] {name} needs host and {'command' if action == 'exec' else 'path'}"
@@ -2561,6 +2646,9 @@ class Agent:
             if action == "write":
                 return self.ssh.remote_write(host, text, str(args.get("content") or ""))
             self.ui.info(f"{host}$ {text}") if d["action"] == "run" else None
+            if name == "remote_job_start":
+                job = self.ssh.job_start(host, text)
+                return f"started job {job} on {host} in tmux. Check it with remote_job_status(host, job=\"{job}\")."
             return self.ssh.remote_exec(host, text, int(args.get("timeout") or 60))
         except ValueError as e:
             return f"error: [fix-arg] {e}"
@@ -2807,7 +2895,7 @@ class Agent:
             else:
                 self.ui.info(f"preview: {url}")
             return f"opened preview at {url}"
-        if name in ("remote_read", "remote_write", "remote_exec"):
+        if name in ("remote_read", "remote_write", "remote_exec", "remote_job_start", "remote_job_status"):
             return self._remote(name, args)
         if self.mcp and self.mcp.has_tool(name):
             if not self.ui.approve_command(f"mcp:{name} {json.dumps(args)[:120]}"):
@@ -3252,6 +3340,13 @@ class Agent:
                     bad_calls += 1
                     self.ui.info("(the model's tool call had broken arguments; asking it again)")
                     self.messages.append({"role": "user", "content": BAD_CALL_NOTE.format(err=str(e)[:200])})
+                    continue
+                if _REPEAT_RX.search(str(e)) and bad_calls < MAX_BAD_CALLS:
+                    # Dec 18, mentat on #122: 'prediction aborted, token repeat limit reached' ended the worker
+                    # mid-plan. Like a broken tool call, a fresh sample usually gets past it.
+                    bad_calls += 1
+                    self.ui.info("(the model got stuck repeating itself; asking it again)")
+                    self.messages.append({"role": "user", "content": REPEAT_NOTE.format(err=str(e)[:200])})
                     continue
                 if not _ollama_transient(e) or outages >= MAX_OLLAMA_OUTAGES:
                     raise
@@ -3779,6 +3874,22 @@ class JsonUI(TerminalUI):
             if note:
                 self.emit({"type": "info", "text": note})
         return approved
+
+    def ssh_prompt(self, kind: str, host: str, info: dict):
+        req_id = self._next_id()
+        ev = {"type": "ssh_prompt", "id": req_id, "kind": kind, "host": host,
+              "user": str(info.get("user") or ""), "address": str(info.get("address") or "")}
+        if kind == "hostkey":
+            ev["fingerprints"] = [str(f) for f in info.get("fingerprints") or []][:6]
+        if kind == "sudo":
+            ev["command"] = str(info.get("command") or "")[:300]
+        self.emit(ev)
+        what = f"trust the host key of {host}" if kind == "hostkey" else f"type the {kind} password for {host}"
+        msg = self._wait(req_id, "approval", what)
+        if kind == "hostkey":
+            return bool(msg.get("approved"))
+        secret = msg.get("secret") if msg.get("approved") else None
+        return secret if isinstance(secret, str) and secret else None
 
     def approve_remote(self, host: str, text: str, remember: dict) -> tuple[bool, str | None]:
         req_id = self._next_id()

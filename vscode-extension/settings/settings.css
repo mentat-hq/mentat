@@ -3,6 +3,16 @@
 * { box-sizing: border-box; }
 body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #d46b2e; --m-teal: #4ec9b0; }
 body.vscode-light { --m-spice: #984516; --m-sand: #8c6a2e; --m-ember: #9a4316; --m-teal: #0f7b6c; }
+/* The accent follows the chat's mode with the rail's colours (panel.css --mode-accent): Ask bene, Edit oasis,
+   Auto spice, Shai-Hulud ibad. Colour only, so a mode change never moves anything. */
+body.m-ask { --m-spice: #c39bd3; }
+body.m-edit { --m-spice: #6bbfb0; }
+body.m-worm { --m-spice: #4a8cff; }
+body.vscode-light.m-ask { --m-spice: #7d4a96; }
+body.vscode-light.m-edit { --m-spice: #22665a; }
+body.vscode-light.m-worm { --m-spice: #1d4ed8; }
+/* Sand (section headers, links, card borders) leans to the mode too, except in Auto, where spice and sand are home. */
+body.m-ask, body.m-edit, body.m-worm { --m-sand: color-mix(in srgb, var(--m-spice) 70%, var(--vscode-foreground)); }
 body {
   margin: 0; padding: 0;
   font-family: var(--vscode-font-family); font-size: 13px;

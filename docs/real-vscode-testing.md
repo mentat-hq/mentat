@@ -126,6 +126,10 @@ On top of the uicheck steps (`send`, `wait`, `assert`, `click`, `press`, `js`, `
   tooltip (`.m-tip.on`) show;
   `{"hover": null}` moves it away. run.mjs has the same step.
 - `{"key": "Escape"}`: a key press.
+- `{"workbench": ".part.sidebar .action-label.codicon-gear"}`: a real click on a workbench element outside the
+  webviews (a view title action, a tab). `{"workbenchAssert": "JS", "msg": "..."}` checks the workbench DOM.
+- `{"frame": "settings"}`: later steps (`js`, `assert`, `wait`, `click`, `measure`, `shot` crops) run in the mentat
+  Settings tab; `{"frame": "panel"}` goes back to the chat. In the Settings frame `s` is `{}`.
 - Recipe `"vscodeSettings": {"mentat.railStyle": "dots"}`: settings for the test workspace.
 
 Not supported here: `reload`, `attachImage`, recipe `"width"` and the layout-shift check. Use run.mjs for those.

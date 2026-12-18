@@ -1088,6 +1088,7 @@ class MentatViewProvider {
       }
       const reply = { type: "approval", id: msg.id, approved: Boolean(msg.approved) };
       if (typeof msg.choice === "string") reply.choice = msg.choice;
+      if (typeof msg.secret === "string" && msg.secret.length <= 1024) reply.secret = msg.secret;  // ssh/sudo password card: straight to the agent, never logged
       if (msg.remember === "chat" || msg.remember === "project") reply.remember = msg.remember;
       this._send(reply);
     } else if (msg.type === "attach_context") {
@@ -1223,6 +1224,8 @@ class MentatViewProvider {
       }
       this._context.workspaceState.update("mentat.mode", m);
       this._send(m === "auto" ? { type: "set_mode", mode: m, preset: this._autoPreset() } : { type: "set_mode", mode: m });
+    } else if (msg.type === "mode_shown") {
+      SettingsPanel.setMode(msg.mode);
     } else if (msg.type === "auto_menu") {
       this._autoMenu();
     } else if (msg.type === "set_auto_preset") {
@@ -1530,6 +1533,7 @@ function activate(context) {
   migrateAllowCommands();
   const diffProvider = new DiffContentProvider();
   const viewProvider = new MentatViewProvider(context, diffProvider);
+  SettingsPanel.setMode((context.workspaceState && context.workspaceState.get("mentat.mode", "edit")) || "edit");  // until the chat reports its mode
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffProvider),
     vscode.window.registerWebviewViewProvider("mentat.chatView", viewProvider, {
