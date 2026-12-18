@@ -103,7 +103,7 @@ def ask(api: str, model: str, request: str, plan_text: str, diff: str, timeout: 
     same = {"options": ollama_mod.chat_options(num_ctx, temperature=0)} if num_ctx else \
         {"keep_alive": 0, "options": ollama_mod.chat_options(REVIEW_CTX, temperature=0)}
     body = json.dumps({
-        "model": model, "stream": False, **same,
+        "model": model, "stream": False, **same, "truncate": False, "shift": False,  # never drop silently
         "messages": [{"role": "user", "content": PROMPT.format(
             request=request[:3000], plan=f"\nPLAN:\n{plan_text}\n" if plan_text else "", diff=diff)}],
     }).encode()
