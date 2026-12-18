@@ -515,6 +515,20 @@ def strip_line_numbers(text: str) -> tuple[str, bool]:
     return "\n".join(out), True
 
 
+def _strip_short_numbers(text: str, start: int) -> str:
+    """strip_line_numbers needs 3+ lines. For replace_lines we know where the text goes: when every line
+    starts with read_file's number and they count up from about `start`, they are numbers, not content.
+    Dec 18: '   55 \\n   56 READ_TOOLS = [' was written as-is into agent.py."""
+    lines = text.split("\n")
+    body = [ln for ln in lines if ln.strip()]
+    if not body or len(body) > 2:
+        return text
+    nums = [int(m.group(1)) for ln in body if (m := re.match(r"^ *(\d+)(?: |$)", ln))]
+    if len(nums) != len(body) or abs(nums[0] - start) > 1 or any(b != a + 1 for a, b in zip(nums, nums[1:])):
+        return text
+    return "\n".join(re.sub(r"^ *\d+ ?", "", ln, count=1) if ln.strip() else ln for ln in lines)
+
+
 BIG_WRITE = 12000  # characters (~4k tokens, over a minute to generate here)
 
 
@@ -1629,6 +1643,8 @@ class Workspace:
         have = lines[start - 1].strip()
         if want != have and re.sub(r"^\d+ ", "", want).strip() == have:
             want = have  # copied with its read_file line number
+        if want != have and re.fullmatch(r"\d+", want) and int(want) == start and not have:
+            want = have  # a blank line copied as its bare read_file line number
         if want != have:
             where = [i + 1 for i, ln in enumerate(lines) if ln.strip() == want][:5] if want else []
             moved = (f" That text is now at line(s) {where}; re-read around there and retry." if where else
@@ -1636,6 +1652,7 @@ class Workspace:
             return (f"error: nothing written. Line {start} of {path} is {have[:120]!r}, not {want[:120]!r}, so your "
                     f"line numbers are stale.{moved}")
         new, _ = strip_line_numbers(str(new))
+        new = _strip_short_numbers(new, start)
         repl = new
         if repl and not repl.endswith("\n") and (end < len(lines) or text.endswith("\n")):
             repl += "\n"
@@ -1698,6 +1715,12 @@ class Workspace:
         blocked = self.main_git_guard(command)
         if blocked:
             return "error: [fix-arg] " + blocked
+        rewritten = self._inplace_files(command)
+        if rewritten:
+            # Dec 18, PR 215 review: `sed -i '1,200d' src/mentat/agent.py` deleted the file's first 200 lines
+            # with no diff shown and nothing to undo; the run spent its last 25 minutes on the damage.
+            return (f"error: [fix-arg] NOT RUN: this rewrites {', '.join(rewritten)} in place, with no diff shown "
+                    "and nothing to undo. Use replace_lines or replace_in_file to change project files.")
         if pr_mod.is_pr_create(command):
             # The harness writes the PR text: the model's summary and bullets in a fixed template, plus the
             # diff stat, the checks seen in this task and the issues it closes. Walls of text go back once.
@@ -1820,6 +1843,29 @@ class Workspace:
         if uh:
             ssh_mod.remember_ssh_user(uh[1], uh[0])
         return f"exit code 0\n{out}"
+
+    def _inplace_files(self, command: str) -> list[str]:
+        """Project files that `sed -i` or `perl -i` in `command` would rewrite in place."""
+        found = []
+        for part in re.split(r"&&|\|\||;|\|", command):
+            try:
+                args = shlex.split(part)
+            except ValueError:
+                continue
+            if not args or os.path.basename(args[0]) not in ("sed", "perl"):
+                continue
+            if not any(re.fullmatch(r"-[a-zA-Z]*i\S*|--in-place\S*", a) for a in args[1:]):
+                continue
+            for a in args[1:]:
+                if a.startswith("-"):
+                    continue
+                try:
+                    p = self.path(a)
+                except (ValueError, PermissionError, OSError):
+                    continue
+                if p.is_file() and a not in found:
+                    found.append(a)
+        return found
 
     def _bare_file(self, command: str) -> str | None:
         """The path when `command` is only a project file that isn't executable, bare or as `bash -c "file"`."""
