@@ -3247,6 +3247,10 @@ class Agent:
             return ("NOT ACCEPTED: the plan leaves out what the person asked for:\n"
                     + "\n".join(f"  - {p[:200]}" for p in left)
                     + "\nAdd a step for each and call submit_plan again.")
+        if left:
+            # Sent back twice and still missing (Dec 18, #212: gemma resubmitted the same plan both times): the
+            # harness adds the missing asks as the last steps itself, so they are planned and shown to the person.
+            plan.steps += [f"(asked by the person) {p[:200]}" for p in left]
         shown = plan.text()
         if isinstance(self.ui, JsonUI):
             self.ui.emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
