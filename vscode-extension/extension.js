@@ -159,6 +159,18 @@ class MentatViewProvider {
     this._ensureProcess();
   }
 
+  /* GPU queue (odin): ~/.cache/mentat/gpu_queue.py --json says who holds the GPU lock and who waits.
+     Installed by scripts/gpu-wait.sh --install; where it is missing the panel hides its GPU icon. */
+  _gpuQueue() {
+    const script = path.join(os.homedir(), ".cache", "mentat", "gpu_queue.py");
+    if (!fs.existsSync(script)) { this._post({ type: "gpu_queue", available: false }); return; }
+    cp.execFile("python3", [script, "--json"], { timeout: 10000 }, (err, stdout) => {
+      let snap = null;
+      try { snap = err ? null : JSON.parse(String(stdout || "")); } catch (_) { snap = null; }
+      this._post({ type: "gpu_queue", available: true, snap });
+    });
+  }
+
   newChat() {
     this._send({ type: "clear" });
     this._post({ type: "cleared" });
@@ -1212,6 +1224,8 @@ class MentatViewProvider {
       this._wormMenu();
     } else if (msg.type === "worm_add_folder") {
       this._wormAddFolder();
+    } else if (msg.type === "gpu_queue") {
+      this._gpuQueue();
     } else if (msg.type === "undo") {
       this._send({ type: "undo" });
     } else if (msg.type === "restore_checkpoint" && /^[0-9a-f]{7,64}$/.test(String(msg.sha || ""))) {

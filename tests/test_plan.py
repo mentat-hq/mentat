@@ -54,6 +54,17 @@ def test_person_can_reject_plan_in_edit_mode(tmp_path: Path):
     assert a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"}).startswith("plan accepted")
 
 
+def test_yes_with_an_addition_is_not_a_plain_yes(tmp_path: Path):
+    # Dec 18, mentat on #161: "Yes, and also ... Add a test for both." was accepted as "yes" and the rest lost
+    (tmp_path / "a.py").write_text("def f():\n    pass\n")
+    a = _agent(tmp_path, auto=False)
+    a.ui._answer = "Yes, and also add a test for both."
+    out = a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"})
+    assert out.startswith("NOT ACCEPTED YET") and "add a test for both" in out
+    a.ui._answer = "Yes, go."
+    assert a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"}).startswith("plan accepted")
+
+
 def test_final_gate_nudges_once_for_untouched_planned_file(tmp_path: Path):
     (tmp_path / "a.py").write_text("def f():\n    pass\n")
     (tmp_path / "b.py").write_text("def g():\n    pass\n")
@@ -161,3 +172,17 @@ def test_step_run_gets_one_review_of_the_whole_diff(tmp_path: Path, monkeypatch)
     assert orch.worker_runs == 4  # 3 steps + 1 repair worker
     assert "step 2 comment is wrong" in _StepWorker.briefs[-1]
     assert "(review fixes)" in out
+
+
+def test_commas_inside_a_step_do_not_split_it():
+    # Seen when mentat fixed #10: "remove docstrings, constants, comments, and functions" became 4 steps
+    raw = ("1. Modify src/mentat/vscode.py: remove Cline-related docstrings, constants, comments, and functions. "
+           "2. Modify src/mentat/cli.py: remove Cline logic from cmd_models, cmd_use, and setup_linux. "
+           "3. Modify src/mentat/ollama.py: remove the Cline mention.")
+    p = plan.parse("src/mentat/vscode.py, src/mentat/cli.py", "a, b", raw)
+    assert len(p.steps) == 3
+    assert p.steps[0].endswith("comments, and functions.")
+    assert p.files == ["src/mentat/vscode.py", "src/mentat/cli.py"] and p.symbols == ["a", "b"]
+    assert plan.parse("x", "", "1. a, b\n2. c").steps == ["a, b", "c"]
+    assert plan.parse("x", "", "do a, then b; then c").steps == ["do a, then b", "then c"]
+    assert plan.parse("x", "", ["a, b", "c"]).steps == ["a, b", "c"]
