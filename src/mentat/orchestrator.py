@@ -102,7 +102,8 @@ DONE_CLAIM = re.compile(
     r"opened|deleted|removed|edited|fixed|written|wrote|added|renamed|released|cleaned up|finalized)\b", re.I)
 ACTION_ASK = re.compile(
     r"^\s*(?:(?:ok|yes|now|please|pls|go ahead and|can you|could you)[,\s]+)*(?:update|commit|push|merge|release|"
-    r"open|create|fix|delete|clean ?up|write|add|edit|rename|remove|run|finish|document|implement)\b", re.I)
+    r"open|create|fix|delete|clean ?up|write|add|edit|rename|remove|run|finish|document|implement|continue|"
+    r"\(started a worker\))\b", re.I)
 _CLAIM_CHECKS = [
     # (claimed verb, command that must have succeeded, what to say when it didn't)
     (re.compile(r"\bpushed\b", re.I), re.compile(r"\bgit\s+push\b"), "no `git push` succeeded in this task"),
@@ -603,8 +604,11 @@ class Orchestrator:
         resp = self._front_chat(self.messages)
         content, calls = self._read_front(resp, self.messages)
 
-        if not calls and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text)):
-            calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]  # #136
+        if not calls and not self.active_worker and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text) or "(started a worker" in content or re.search(r"Looking into|I'll start", content, re.I)):
+            # #136: "update handoff" got a summary that said it was done, with no worker run. Work is done by
+            # workers only, so a reply that claims work, or skips work the person asked for, becomes a dispatch.
+            calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]
+
         if not calls:
             if self.reaction:
                 return ""  # nothing goes in memory: gemma copies "(reacted 👍)" back as text
@@ -681,7 +685,7 @@ class Orchestrator:
             resp = {}
         content, calls = self._read_front(resp, snapshot)
 
-        if not calls and not worker_active and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text)):
+        if not calls and not worker_active and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text) or "(started a worker" in content or re.search(r"Looking into|I'll start", content, re.I)):
             # #136: "update handoff" got a summary that said it was done, with no worker run. Work is done by
             # workers only, so a reply that claims work, or skips work the person asked for, becomes a dispatch.
             calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]
