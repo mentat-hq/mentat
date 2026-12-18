@@ -677,7 +677,7 @@ class Orchestrator:
             resp = {}
         content, calls = self._read_front(resp, snapshot)
 
-        if not calls and not worker_active and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text)):
+        if not calls and not worker_active and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text) or "(started a worker" in content):
             # #136: "update handoff" got a summary that said it was done, with no worker run. Work is done by
             # workers only, so a reply that claims work, or skips work the person asked for, becomes a dispatch.
             calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]
