@@ -29,3 +29,5 @@ Keep this file under 3000 characters: mentat only reads the first 3000. Add a le
     never relaunch in a loop: on Dec 17 ~117 launches in an hour froze the PC. [Dec 17 freeze]
 15. Before a benchmark or long GPU job, call gpu_status. Start it only as
     `~/.cache/mentat/gpu-run.sh <name> <cmd>`, which waits its turn. Never stop another job. [GPU queue]
+16. PR text: give `gh pr create` a specific title, a 1-3 sentence summary and 2-6 short bullets only.
+    mentat adds tests, files and issue links, and sends walls of text back. [PR 126]

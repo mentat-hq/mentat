@@ -33,6 +33,7 @@ from pathlib import Path
 from . import outline as outline_mod
 from . import plan as plan_mod
 from . import checks as checks_mod
+from . import prtext as pr_mod
 from . import reviewer as reviewer_mod
 from . import worktree as worktree_mod
 from . import memory as memory_mod
@@ -1226,6 +1227,9 @@ class Workspace:
     worktree: "worktree_mod.Worktree | None" = None
     home: Path | None = None
     on_reroot: object = None  # called with no args after the root moves into the worktree
+    # Checks run in this task ({command: (passed, result line)}), for the PR's "How it was tested" (prtext).
+    checks_seen: dict = field(default_factory=dict)
+    pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
 
     def adopt_worktree(self, wt: "worktree_mod.Worktree") -> None:
         """Work in an existing worktree (an earlier worker's) from the start."""
@@ -1611,6 +1615,17 @@ class Workspace:
         blocked = self.main_git_guard(command)
         if blocked:
             return "error: [fix-arg] " + blocked
+        if pr_mod.is_pr_create(command):
+            # The harness writes the PR text: the model's summary and bullets in a fixed template, plus the
+            # diff stat, the checks seen in this task and the issues it closes. Walls of text go back once.
+            m = re.match(r"mentat \((.+)\) <", self.attribution or "")
+            command, _, err = pr_mod.rewrite_gh_create(
+                command, self.root, self.checks_seen, self.task_hint,
+                f"Generated with mentat · {m.group(1)} · offline" if m else "", lenient=self.pr_rejects > 0)
+            if err:
+                self.pr_rejects += 1
+                return "error: [fix-arg] " + err
+        check = pr_mod.check_label(command)
         worktree_note = ""
         if self.use_worktree and self.worktree is None and not _auto_allowed(self.ui, command):
             _, worktree_note = self.ensure_worktree()  # a command may change files: move off the checkout first
@@ -1705,6 +1720,8 @@ class Workspace:
             out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
         if self.cancel is not None and self.cancel.is_set():
             return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
+        if check:
+            self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
         out += warning_note(out)
         out += worktree_note
         if rc != 0:
@@ -2367,10 +2384,10 @@ class Agent:
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe() + ssh_mod.format_ssh_users(),
                                                     rules=engineering_rules(),
-                                                    attribution=(f"\nWhen you write a pull request description, end it with this line: "
-                                                                 f"Generated with mentat · {self.model} · offline. Your git commits "
-                                                                 f"get a Co-Authored-By trailer added automatically."
-                                                                 if self.attribution else ""), context=project_context(self.ws.root))
+                                                    attribution=pr_mod.PR_HINT + (" Your git commits get a Co-Authored-By "
+                                                                                  "trailer added automatically."
+                                                                                  if self.attribution else ""),
+                                                    context=project_context(self.ws.root))
         if self.role_note:
             self.messages[0]["content"] = self.role_note + "\n" + self.messages[0]["content"]
 

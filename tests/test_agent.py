@@ -885,7 +885,7 @@ def test_commit_trailer_in_real_commit(tmp_path):
     assert "--trailer" in seen[0]  # the person approves the command with the trailer in it
     msg = subprocess.run(["git", "log", "-1", "--format=%B"], cwd=tmp_path, capture_output=True, text=True).stdout
     assert "Co-Authored-By: mentat (gemma4:12b) <mentat@local>" in msg
-    assert "Generated with mentat · gemma4:12b · offline" in a.messages[0]["content"]
+    assert "mentat adds the test results" in a.messages[0]["content"]  # PR text: the harness adds attribution
 
 
 def test_no_attribution(tmp_path):
