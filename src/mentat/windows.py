@@ -118,5 +118,5 @@ def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False
     print("\n[4/4] Done. Try it: open Ubuntu from the Start menu and run")
     print(f"  uvx --from {DEFAULT_SOURCE} mentat demo")
     print("  It opens a small project with bugs in VS Code (connected to WSL).")
-    print("  Click Trust if asked, then the Cline icon, and follow TRY.md.")
+    print("  Then open the project and follow TRY.md.")
     return 0
