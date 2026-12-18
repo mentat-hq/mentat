@@ -13,6 +13,8 @@ body.vscode-light.m-worm { --m-spice: #2250c8; }
 /* Sand (section headers, links, card borders) leans to the mode too, except in Auto, where spice and sand are home. */
 /* Text in the accent on a tinted fill: dark Shai-Hulud's blue is lightened to keep 4.5:1 there. */
 body { --m-spice-ink: var(--m-spice); }
+/* light: accent text on its own tint is under 4.5:1, so ink is the accent darkened */
+body.vscode-light { --m-spice-ink: color-mix(in srgb, var(--m-spice) 65%, #3d2810); }
 body.m-worm:not(.vscode-light) { --m-spice-ink: color-mix(in srgb, #4a8cff 70%, #fff); }
 body.m-ask, body.m-edit, body.m-worm { --m-sand: color-mix(in srgb, var(--m-spice) 70%, var(--vscode-foreground)); }
 body {
@@ -125,7 +127,6 @@ h1 {
   background: color-mix(in srgb, var(--m-spice) 12%, transparent);
 }
 .chips-add button:hover { background: color-mix(in srgb, var(--m-spice) 22%, transparent); }
-body.vscode-light .chips-add button { color: color-mix(in srgb, var(--m-spice) 65%, #3d2810); }
 .chips {
   display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px;
   min-height: 44px; overflow: visible; padding: 8px; margin-top: 8px; border-radius: 8px;
