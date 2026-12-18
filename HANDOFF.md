@@ -56,36 +56,25 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 5. After merge: `git switch main && git pull --ff-only`. Only then run Update / `mentat update`
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
-## Where things stand (Dec 18, 00:00 UTC)
-- main = 0.1.206 with #145 (worker line + split view) and #150. Today: #116 hang fix, #119 conductor self-recovery, #120 graceful
-  recovery, #117/#124 benchmark, #125 worker step list, #126/#127/#133 by mentat itself, then fixes from
-  reviewing that session: #141/#144/#147 rail (line style back; dots fade into dashes, sand/spice,
-  centred, a click selects that turn), #142 vsix test covers every file, #143 harness refuses
-  commit/merge/push on main, #146 no "done" claims without a worker + `(mentat check: ...)` on unbacked
-  git claims, #148 step time includes thinking + no restart of a busy worker, #149 AGENTS.md under the
-  3000 chars mentat reads, #150 a message typed mid-run no longer ends the run (#121).
-- Benchmark baseline: mentat 11/15 vs Claude 15/15 (docs/self-hosting-benchmark.md). 3 fails were #121
-  (fixed by #150). Still open: #122 (checks-bash flails), #123 (review ~190 s). **agy next:** read the
-  after-fixes re-run and run the approved review A/B (off vs gemma4:12b, `--reviewer`, PR 153), then decide the
-  review default: steps in docs/self-hosting-benchmark.md "Next".
-- Dec 18 00:10 UTC: main 0.1.210. #152 lessons file, #153 bench `--reviewer` + same-model review without
-  reload, #154 round active dot + uicheck waits 60 s for a cold Chrome, rail fits inside the chat (no dot
-  under the arrow or the composer; #157, recipe rail-edges), #158 a restored panel no longer opens into an
-  empty worker view and Back always returns to the chat. Open rail edge cases: #156.
-- Worker line (0.1.206, #145) + transcript inside the panel (0.1.208): the conductor posts a one-line ack
-  (`job_start` event: job, title, ack), then ONE fixed 22px line per worker job (title + mark: dots working,
-  "needs you", ✓, ■). Hover/click the mark = step checklist overlay. Click the title = the worker transcript
-  inside the mentat view (media/worker.js `mentatWorker.mount`): a drill-down page with a back button (Esc)
-  when narrow, a second column beside the chat at 600px+ (panel.css `body.wv-open`). Its reply box steers the
-  running worker (`worker_steer`). "Open in editor" in its header is the only path to the editor tab
-  (worker.html). Steps come from the worker's `checklist(steps, done)` tool, else an accepted plan, else four
-  phases ticked from real activity. Checks: recipes worker-chips, worker-split (narrow), worker-wide
-  (`"width": 900`), tests/test_worker_chips.py; real gemma run: scripts/uicheck/real/.
-- Lessons: `.mentat/rules.md` lists rules from mentat's own logged mistakes (issue per rule, under
-  3000 chars, loaded into every run). The gemma-written docs/evolution roadmap was removed (#149).
-- Session logs: `~/.local/share/mentat/sessions/<id>.json` (chat) and `<id>.workers/<time>.json` (one per
-  worker run: brief, summary, cancelled, actions, timeline, messages). Read these, not the code, to
-  analyse a session.
+## Where things stand (Dec 18, evening, for agy)
+- Release 0.1.247 (one PR) merged today's finished UI and CLI work: 241 settings gear, header, Overview,
+  version row (carries 237, 246); 253 rail gutter; 256 SSH terminal and live indicator; 249 and 254 CLI
+  banner, folder trust prompt, input box; 260 Context pane; 265 light palette; 267 preset strip; 258 plan
+  coverage. Those PRs were closed as merged via the release.
+- Still open, in this order: the CI speed-up PR (real-vscode CI takes ~35 min; land it first), 268
+  overflow guard (waits on an Ollama check that context is never silently dropped), 236 reviewer tiers
+  (reviewer off by default, CPU timeout; CI red).
+- New issues: #276 UI copy: no trailing period on one-line strings, plus a webcheck rule (many places); #269 bench task plan-checkbox, #270 reviewer approves broken changes, #271 8 GB tier
+  (qwen3.5:4b) passes 3/6, #272 bench set does not discriminate.
+- Findings (Dec 18): no harness switch beat the baseline; compaction stays at 85%; gemma 31b does not beat
+  12b; a used 3090 is the value pick; the reviewer stays off by default.
+- Self-fix queue: runs unattended on odin (systemd scope mentat-selffix.scope; status in
+  `~/.cache/mentat/selffix/status.sh` and STATUS.md). Its PRs are NOT auto-merged: they carry the label
+  `needs-review` and must be reviewed before merging (`gh pr list -R reshdesu/mentat --label needs-review`),
+  starting with PR 273.
+- Rules: a UI change needs the fidelity gate (>= 90) in real VS Code, ending with `--my-profile`; rentals
+  only through `vast.py plan` ids the person approved; odin's GPU is for self-fix runs only; KISS; Dune
+  theme with icons, not text.
 
 ## Current state
 - Dec 18 (reactions mean one thing): the conductor's `react` tool takes only 👀 seen it, looking into it;
@@ -184,7 +173,8 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   agent emits `tool_start`/`tool_end`; the panel draws them as run cards (panel.js "Worker step list").
 - `src/mentat/ssh.py`: ~/.ssh/config hosts, per-host rules (~/.config/mentat/hosts.json: normal / read-only /
   ask), `decide()` for every remote read/write/exec, ControlMaster sessions, Hosts view snapshot, host-key /
-  password / sudo prompts as `ssh_prompt` cards, tmux jobs (`remote_job_start/status`). docs/ssh.md.
+  password / sudo prompts as `ssh_prompt` cards, tmux jobs (`remote_job_start/status`), live activity
+  (`ACTIVITY`: what runs now, Stop) and the one-click terminal (`terminal_argv`). docs/ssh.md.
 - `src/mentat/access.py`: outside-project reads, credentials, .env masking, command rules.
 - `src/mentat/mcp.py`: stdio MCP client, config discovery (Claude, Kiro, agy), ask once to start.
 - `vscode-extension/media/chatview.js` (`window.mentatChat`): the chat's shared parts (scroll area with no
@@ -194,7 +184,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   Worker prompt starts with WORKER_ROLE (it is fedaykin; steers are labelled "(From the person ...)" or "(From
   mentat ...)"); a message typed in the worker view is also copied to the conductor; reports reach the conductor
   as "fedaykin's report: ...". Real check: scripts/uicheck/real/worker-chat.json.
-- `vscode-extension/extension.js`: extension host (spawns `mentat agent --json`, `_onAgentEvent`,
+- `vscode-extension/extension.js`: extension host (spawns `mentat --json`, `_onAgentEvent`,
   `_onWebviewMessage`, menus) + the whole webview in `_getHtml` (one template literal: no backticks or
   `${` in webview code; double every backslash, e.g. "\\n" and /\\s+/).
 - `bench/selfhost/`: self-hosting benchmark (docs/self-hosting-benchmark.md).

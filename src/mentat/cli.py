@@ -9,7 +9,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, demo, devchannel, dockerhub, gpuqueue, offline, ollama, vscode, windows
+from . import __version__, agent, banner, demo, devchannel, dockerhub, gpuqueue, offline, ollama, vscode, windows
 from .models import DOCKER_MIRRORS, HF_MIRRORS, ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 
@@ -538,16 +538,11 @@ def cmd_agent(args: argparse.Namespace) -> int:
         os.environ["MENTAT_WORKING_MEMORY"] = "1"  # env, so workers the orchestrator spawns get it too
     if getattr(args, "code_map", False):
         os.environ["MENTAT_CODE_MAP"] = "1"
-    if not ollama.running():
-        bad("Ollama isn't running (try: sudo systemctl restart ollama)")
-        return 1
     from . import hardware
     if getattr(args, "hardware", "auto") != "auto":
         os.environ["MENTAT_HW"] = args.hardware
     hw = hardware.detect()
     hardware.apply_env(hw, simulated=bool(os.environ.get("MENTAT_HW") or os.environ.get("MENTAT_VRAM_GB")))
-    model = args.model or hw.model
-    ctx = hardware.max_ctx(args.context or _dropin_context())
     if hw.reviewer == "off" and getattr(args, "reviewer", "auto") == "auto":
         args.reviewer = "off"
     root = Path(args.dir).expanduser().resolve()
@@ -557,6 +552,34 @@ def cmd_agent(args: argparse.Namespace) -> int:
     profile = "sysops" if getattr(args, "sysops", False) else getattr(args, "profile", "coder")
     sysops = profile == "sysops"
     plan = bool(args.plan or sysops)
+    model = args.model or hw.model
+    chat = not args.json
+    if chat and banner.is_tty() and sys.stdin.isatty():
+        from . import tui
+        if not tui.trust_check(root):
+            return 0
+        print("\033[2J\033[H", end="", flush=True)  # the chat starts on a clean screen, like `claude`
+    intro = banner.Intro(__version__) if chat else None  # shows at once on a terminal
+    rev = None
+    try:
+        if chat:
+            intro.step("connecting to Ollama")
+        up = ollama.running()
+        installed = ollama.local_models() if up and chat else []
+        if up and chat:
+            from . import reviewer as reviewer_mod
+            rev = reviewer_mod.pick(model, installed, getattr(args, "reviewer", "auto"))
+            intro.show(model, ollama.API, root, plan=plan, reviewer=rev)
+    except BaseException:
+        if intro:
+            intro.done()
+        raise
+    if not up:
+        if intro:
+            intro.done()
+        bad(f"Ollama isn't answering on {ollama.API} (try: sudo systemctl restart ollama)")
+        return 1
+    ctx = hardware.max_ctx(args.context or _dropin_context())
     allow = agent.split_allow(args.allow, sysops=sysops)
     for extra in agent.split_allow(getattr(args, "allow_add", None) or "", sysops=sysops):
         if extra not in allow:
@@ -584,6 +607,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
         return agent.json_repl(a, orchestrator=orch)
     ui = agent.TerminalUI(allow=allow, auto_edit=args.auto_edit)
     if getattr(args, "orchestrator", False):
+        intro.done()
         from .orchestrator import Orchestrator
         orch = Orchestrator(root=root, model=model, ui=ui, plan_only=plan, profile=profile,
                             attribution=getattr(args, "attribution", True),
@@ -605,11 +629,16 @@ def cmd_agent(args: argparse.Namespace) -> int:
             if line in ("/quit", "/exit"):
                 return 0
             print(orch.run(line))
-    a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
-                    read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
+    try:
+        intro.step("reading project")
+        a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
+                        read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
                         attribution=getattr(args, "attribution", True),
                         auto_checks=getattr(args, "checks", True),
                         reviewer=getattr(args, "reviewer", "auto"))
+    finally:
+        intro.done()
+    a.reviewer_label = rev or "off"
     if getattr(args, "resume", False):
         n = a.load_session()
         if n:
@@ -655,10 +684,13 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
 
 # ---------- entry ----------
 
+CHAT = "agent"  # hidden subcommand name of the chat (see main)
+
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="mentat", description="Private local-only AI coding: Ollama + open model + VS Code extension.")
+    p = argparse.ArgumentParser(prog="mentat",
+                                description="Private local-only AI coding: Ollama + open model + VS Code extension.")
     p.add_argument("--version", action="version", version=__version__)
-    sub = p.add_subparsers(dest="command", required=True)
+    sub = p.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     s = sub.add_parser("setup", help="install and configure everything")
     s.add_argument("--tier", default="auto", choices=["auto", *ORDER], help="model size (default: auto)")
@@ -714,7 +746,11 @@ def build_parser() -> argparse.ArgumentParser:
     tr.add_argument("--json", action="store_true", help="one JSON line (for the VS Code panel)")
     tr.set_defaults(func=cmd_try)
 
-    ag = sub.add_parser("agent", help="local-only coding agent (talks only to Ollama on 127.0.0.1)")
+    # The chat: plain `mentat [options] [TASK]`. main() routes it here; "agent" is its old name, kept hidden
+    # so extensions and scripts from before Dec 18 2026 still start.
+    ag = sub.add_parser(CHAT, prog="mentat", usage="mentat [options] [TASK]", help=argparse.SUPPRESS,
+                        description="Chat with the local-only coding agent in this folder (talks only to Ollama on 127.0.0.1).")
+    p.chat = ag
     ag.add_argument("task", nargs="?", help="optional first task to run")
     ag.add_argument("--dir", "-C", default=".", help="project folder (default: current directory)")
     ag.add_argument("--model", "-m", help="Ollama model name (default: tier default)")
@@ -771,7 +807,20 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    p = build_parser()
+    sub = next(a for a in p._actions if isinstance(a, argparse._SubParsersAction))
+    if argv[:1] in (["-h"], ["--help"]):  # the chat's options, then the other commands
+        print(p.chat.format_help().replace("[TASK]\n", "[TASK]\n       mentat COMMAND ... (mentat COMMAND -h for its options)\n", 1))
+        print("commands:")
+        for c in sub._choices_actions:
+            if c.help != argparse.SUPPRESS:
+                print(f"  {c.dest:<10}  {c.help}")
+        return 0
+    commands = sub.choices
+    if not argv or (argv[0] not in commands and argv[0] != "--version"):
+        argv = [CHAT, *argv]  # bare `mentat`, `mentat "fix the test"`, `mentat --json ...` open the chat
+    args = p.parse_args(argv)
     try:
         return args.func(args)
     except KeyboardInterrupt:

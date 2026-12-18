@@ -5,7 +5,7 @@ odin has one GPU, shared by mentat, agy, Claude threads and benchmarks. Jobs tak
 
 | What | How |
 |---|---|
-| See the queue | `mentat gpu` (`--json` for tools), `python3 ~/.cache/mentat/gpu_queue.py`, mentat's `gpu_status` tool, the GPU icon beside the panel's usage ring, or the "GPU queue" live page installed as a desktop app |
+| See the queue | `mentat gpu` (`--json` for tools), `python3 ~/.cache/mentat/gpu_queue.py`, mentat's `gpu_status` tool, the GPU section of the panel's Overview (inbox icon in the mode strip, which also shows what is working, queued and waiting on you), or the "GPU queue" live page installed as a desktop app |
 | Run a GPU job | `~/.cache/mentat/gpu-run.sh <name> <cmd>`: waits for Ollama to go idle and for 6 GB free RAM, then holds the lock while `<cmd>` runs |
 | Install or update the scripts | `scripts/gpu-wait.sh --install` (copies by rename, so running copies are untouched) |
 | Queue every Ollama call | `~/.cache/mentat/gpu-gate.sh on` / `off` / `status` (below) |

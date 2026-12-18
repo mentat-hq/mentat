@@ -1,7 +1,7 @@
 """Local same-origin preview server for the Mentat VS Code webview (127.0.0.1:8001).
 
 Serves the exact HTML from vscode-extension/extension.js with VS Code dark theme CSS vars
-and bridges acquireVsCodeApi() to a live `mentat agent --json` process over SSE/POST.
+and bridges acquireVsCodeApi() to a live `mentat --json` process over SSE/POST.
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ def build_html() -> str:
 
 events_q: queue.Queue[str] = queue.Queue()
 proc = subprocess.Popen(
-    ["mentat", "agent", "--json", "--dir", str(DEMO_DIR), "--model", "qwen3.5:9b"],
+    ["mentat", "--json", "--dir", str(DEMO_DIR), "--model", "qwen3.5:9b"],
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
 )
 

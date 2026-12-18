@@ -41,6 +41,7 @@ from . import switches
 from . import version as version_mod
 from . import worktree as worktree_mod
 from . import memory as memory_mod
+from . import context as context_mod
 from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from . import gpuqueue
@@ -60,7 +61,7 @@ MAX_OLLAMA_OUTAGES = 3     # outages one run will ride out
 
 MAX_BAD_CALLS = 3  # tool calls Ollama couldn't parse that one run re-asks for
 _BAD_CALL_RX = re.compile(r"invalid arguments in call to tool|repair failed to produce valid JSON|"
-                          r"error parsing tool call", re.I)
+                          r"error parsing tool call|expected '\{' in tool call", re.I)
 BAD_CALL_NOTE = ("Your last tool call could not be read: its arguments were not valid JSON ({err}). Nothing ran. "
                  "Make the call again with valid JSON arguments; for a big change, use smaller edits.")
 
@@ -339,6 +340,20 @@ CODEMAP_TOOL = _tool(
 )
 CODEMAP_HINT = ("\nCode names: call find_symbol(name) to learn where a function/class is defined and used, "
                 "then read_file just that range. Don't grep or page through files to find code.")
+NOTE_TOOL = _tool(
+    "note",
+    "Save a one-line note for this folder that you will see in every later chat (Context pane), e.g. a "
+    "command that works or a rule the person gave. Only lasting facts, not progress.",
+    text="the note, one short sentence",
+)
+SAVE_TOOL = _tool(
+    "save_item",
+    "Save a report, plan or diff to the folder's Context pane so the person can reopen it later. Later chats "
+    "see it by name only.",
+    file="short file name, e.g. bench-dec17.md", content="the full text", kind_="report, plan or diff",
+)
+READ_SAVED_TOOL = _tool("read_saved", "Open a saved item listed under 'Saved items' in your context.",
+                        file="its name")
 GPU_TOOL = _tool(
     "gpu_status",
     "Show the GPU queue: the job holding the GPU lock, jobs waiting for it, the model Ollama has loaded, "
@@ -1340,7 +1355,7 @@ class TerminalUI:
         self.auto_edit = auto_edit
         self.worm: list[Path] = []  # Shai-Hulud mode: folders where nothing asks (empty = mode off)
         self.auto_preset: dict | None = None  # Auto mode's preset (AUTO_PRESETS or the person's own)
-        self.color = sys.stdout.isatty() if color is None else color
+        self.color = (sys.stdout.isatty() and not os.environ.get("NO_COLOR")) if color is None else color
 
     def _c(self, code: str, text: str) -> str:
         return f"\033[{code}m{text}\033[0m" if self.color else text
@@ -1880,6 +1895,12 @@ class Workspace:
             # with no diff shown and nothing to undo; the run spent its last 25 minutes on the damage.
             return (f"error: [fix-arg] NOT RUN: this rewrites {', '.join(rewritten)} in place, with no diff shown "
                     "and nothing to undo. Use replace_lines or replace_in_file to change project files.")
+        marked = self._conflict_marked(command)
+        if marked:
+            # Dec 18, #212: mentat committed a merge with <<<<<<< / >>>>>>> still in src/mentat/agent.py.
+            return (f"error: [fix-arg] NOT RUN: {', '.join(marked)} still has merge conflict markers (lines starting "
+                    "<<<<<<< or >>>>>>>). Resolve each conflict, keep both sides' code where both are needed, "
+                    "then commit.")
         if pr_mod.is_pr_create(command):
             # The harness writes the PR text: the model's summary and bullets in a fixed template, plus the
             # diff stat, the checks seen in this task and the issues it closes. Walls of text go back once.
@@ -2017,6 +2038,26 @@ class Workspace:
             ssh_mod.remember_ssh_user(uh[1], uh[0])
         return f"exit code 0\n{out}"
 
+    _COMMIT_RX = re.compile(r"(?:^|&&|\|\||;)\s*git\s+(?:-\S+\s+)*commit\b")
+    _MARKER_RX = re.compile(r"^(?:<{7}|>{7})(?: |$)", re.M)
+
+    def _conflict_marked(self, command: str) -> list[str]:
+        """Files changed since HEAD that still hold conflict markers, when `command` makes a git commit."""
+        if not self._COMMIT_RX.search(command):
+            return []
+        code, out = self._git("diff", "HEAD", "--name-only", "--diff-filter=ACMRU")
+        if code != 0:
+            return []
+        found = []
+        for rel in out.splitlines():
+            p = self.root / rel
+            try:
+                if p.is_file() and p.stat().st_size < 2_000_000 and self._MARKER_RX.search(p.read_text(errors="replace")):
+                    found.append(rel)
+            except OSError:
+                continue
+        return found
+
     def _inplace_files(self, command: str) -> list[str]:
         """Project files that `sed -i` or `perl -i` in `command` would rewrite in place."""
         found = []
@@ -2084,12 +2125,17 @@ class Workspace:
 _MAP_LATER = {"tests", "test", "bench", "benchmarks", "scripts", "examples", "docs", "fixtures"}
 
 
-def repo_map(root: Path, max_files: int = 40, max_chars: int = 3000) -> str:
+def repo_map(root: Path, max_files: int = 40, max_chars: int = 3000, max_scan: int = 5000) -> str:
     """Code map with line numbers: per source file its length and its classes/functions (start line),
     methods of classes, and big template regions. Main source first, biggest files first, so the files
-    a small model is most likely to get lost in are always on the map. Tests, bench and scripts come last."""
+    a small model is most likely to get lost in are always on the map. Tests, bench and scripts come last.
+    The walk stops after `max_scan` files: started in a home folder it used to read all of it (6 s on odin)."""
     found: list[tuple[int, int, Path]] = []
+    scanned = 0
     for dirpath, dirs, files in os.walk(root):
+        scanned += len(files)
+        if scanned > max_scan:
+            break
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
         rel_dir = Path(dirpath).relative_to(root).parts
         later = 1 if any(part in _MAP_LATER for part in rel_dir) else 0
@@ -2185,7 +2231,56 @@ def project_context(root: Path) -> str:
     smap = repo_map(root)
     if smap:
         parts.append(smap)
+    block = context_mod.model_block(root)
+    if block:
+        parts.append(block)
     return "\n".join(parts)
+
+
+def _rules_info(path: Path, label: str, sub: str) -> dict | None:
+    try:
+        text = path.read_text(errors="replace")
+    except OSError:
+        return None
+    if not text.strip():
+        return None
+    n = sum(1 for ln in text.splitlines() if re.match(r"\s*(?:[-*]|\d+[.)])\s+\S", ln))
+    return {"label": label, "sub": sub, "path": str(path), "rules": n, "tokens": context_mod.tokens(text[:3000])}
+
+
+def context_reply(agent: "Agent", msg: dict) -> dict:
+    """The panel's Context page: apply one change (op) and return the whole pane (src/mentat/context.py)."""
+    store = context_mod.Store(agent.ws.root)
+    op, err = str(msg.get("op") or "get"), ""
+    try:
+        if op == "pin":
+            store.pin(str(msg.get("path") or ""), msg.get("start"), msg.get("end"))
+        elif op == "unpin":
+            store.unpin(int(msg.get("index", -1)))
+        elif op == "note":
+            store.add_note(str(msg.get("text") or ""), by="you")
+        elif op == "unnote":
+            store.remove_note(int(msg.get("index", -1)))
+        elif op == "unsave":
+            store.remove_saved(str(msg.get("name") or ""))
+        elif op == "save":
+            src = Path(str(msg.get("path") or "")).expanduser()
+            store.save_item(str(msg.get("name") or src.name), src.read_bytes(), kind=str(msg.get("kind") or ""), by="you")
+    except (OSError, ValueError, TypeError) as e:
+        err = str(e)
+    if op != "get" and not err:
+        agent._system()
+    rules = [r for r in (_rules_info(agent.ws.root / ".mentat" / "rules.md", ".mentat/rules.md", "This folder"),
+                         _rules_info(user_rules_path(), "Your rules", "Every folder")) if r]
+    if not any(r["label"] == "Your rules" for r in rules):
+        n = sum(1 for ln in DEFAULT_RULES.splitlines() if ln.lstrip().startswith("- "))
+        rules.append({"label": "Your rules", "sub": "Built-in", "path": "", "rules": n,
+                      "tokens": context_mod.tokens(DEFAULT_RULES)})
+    data = store.summary()
+    data["rules"] = rules
+    data["tokens"] += sum(r["tokens"] for r in rules)
+    data["window"] = int(getattr(agent, "context", 0) or 32768)
+    return {"type": "context", "op": op, "error": err, "context": data}
 
 
 def git_status_note(root: Path) -> str:
@@ -2334,6 +2429,12 @@ class Agent:
         self.mcp = mcp.MCPHub(self.ws.root, approve=self._approve_mcp) if enable_mcp else None
         ident = local_identity()
         self.ssh = ssh_mod.SSHManager(local_hosts=ident.names | ident.addrs)
+        if callable(getattr(ui, "emit", None)) and not getattr(ui, "_ssh_activity_on", False):
+            # The Hosts view shows what runs over ssh right now, and a notice when a long job ends.
+            ui._ssh_activity_on = True
+            ssh_mod.ACTIVITY.listen(lambda active, seq, ui=ui: ui.emit({"type": "ssh_activity", "active": active, "seq": seq}))
+            ssh_mod.ACTIVITY.on_job_end = lambda job, st, ui=ui: ui.emit(
+                {"type": "ssh_job_end", "host": job["host"], "what": job["what"], "state": st["state"], "exit": st["exit"]})
         self._mcp_announced = False
         self.last_prompt_tokens = 0
         self.stats = {
@@ -2745,6 +2846,27 @@ class Agent:
         if self.role_note:
             self.messages[0]["content"] = self.role_note + "\n" + self.messages[0]["content"]
 
+    def context_tool(self, name: str, args: dict) -> str:
+        """The Context pane's model tools: note, save_item, read_saved (src/mentat/context.py)."""
+        store = context_mod.Store(self.ws.root)
+        if name == "read_saved":
+            return store.read_saved(str(args.get("file") or args.get("name") or ""))
+        if self.incognito:
+            return "not saved: this is a ghost chat, nothing is kept"
+        try:
+            if name == "note":
+                item = store.add_note(str(args.get("text") or ""), by="mentat")
+                msg = f"noted: {item['text']}"
+            else:
+                item = store.save_item(str(args.get("file") or args.get("name") or "item"), str(args.get("content") or ""),
+                                       kind=str(args.get("kind") or ""), by="mentat")
+                msg = f"saved {item['name']} ({item['kind']}) to the Context pane"
+        except (OSError, ValueError) as e:
+            return f"error: {e}"
+        if isinstance(self.ui, JsonUI):
+            self.ui.emit({"type": "context_changed"})
+        return msg
+
     def set_profile(self, profile: str) -> bool:
         if profile not in PROFILES:
             return False
@@ -2828,6 +2950,7 @@ class Agent:
                 self.ui.info(note)
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
         return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
+            ([] if (self.plan or self.incognito) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
             ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else []) + \
             ([switches.SET_CHECK_TOOL] if (self.test_first is not None and not self.plan) else [])
 
@@ -3045,6 +3168,8 @@ class Agent:
                         "functions, then submit_plan(files, symbols, steps). Edits are allowed once the plan is accepted.")
         if name == "gpu_status":
             return gpuqueue.text(gpuqueue.snapshot())
+        if name in ("note", "save_item", "read_saved"):
+            return self.context_tool(name, args)
         if name == "find_symbol" and self.codemap is not None:
             return self.codemap.find(str(args.get("symbol") or args.get("name") or ""))
         if name == "ask_specialist":
@@ -3222,6 +3347,10 @@ class Agent:
             return ("NOT ACCEPTED: the plan leaves out what the person asked for:\n"
                     + "\n".join(f"  - {p[:200]}" for p in left)
                     + "\nAdd a step for each and call submit_plan again.")
+        if left:
+            # Sent back twice and still missing (Dec 18, #212: gemma resubmitted the same plan both times): the
+            # harness adds the missing asks as the last steps itself, so they are planned and shown to the person.
+            plan.steps += [f"(asked by the person) {p[:200]}" for p in left]
         shown = plan.text()
         if isinstance(self.ui, JsonUI):
             self.ui.emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
@@ -3759,28 +3888,77 @@ def clipboard_image_b64() -> str | None:
     return None
 
 
-HELP = """Commands: /plan (read-only planning)  /act (allow edits and commands)  /undo (revert last edit)
-          /rollback (revert last turn)  /compact  /paste [prompt] (attach clipboard screenshot)  /clear  /quit"""
+# The terminal chat's slash commands, one name each (shown by /help, completed with Tab).
+COMMANDS = [
+    ("/help", "", "show commands and keys"),
+    ("/status", "", "model, reviewer, mode, folder, context used"),
+    ("/model", "[name]", "show or switch the model"),
+    ("/plan", "", "ask mode: read-only"),
+    ("/act", "", "edit mode: edits and commands ask first"),
+    ("/compact", "", "summarise the chat to free context"),
+    ("/clear", "", "start a new chat"),
+    ("/resume", "", "load the last saved chat for this folder"),
+    ("/undo", "", "revert the last edit"),
+    ("/rollback", "", "revert the last turn"),
+    ("/paste", "[prompt]", "attach the clipboard screenshot"),
+    ("/add-folder", "path", "let mentat read another folder"),
+    ("/trust-env", "on|off", "let mentat read .env values"),
+    ("/profile", "name", "coder, sysops, ux or stats"),
+    ("/exit", "", "leave (also /quit, Ctrl-D)"),
+]
+KEYS = ("Keys:\n  Enter sends · Alt+Enter new line · Tab completes · Up/Down history\n"
+        "  Shift+Tab ask/edit/auto · Ctrl-L clears · Ctrl-C stops or clears, twice leaves")
+HELP = "Commands:\n" + "\n".join(f"  {n + (' ' + a if a else ''):<20} {d}" for n, a, d in COMMANDS) + "\n" + KEYS
+
+
+def _status(agent: "Agent") -> str:
+    ui = agent.ui
+    mode = "ask" if agent.plan else ("auto" if getattr(ui, "auto_edit", False) else "edit")
+    used = agent.last_prompt_tokens
+    pct = f" ({used * 100 // agent.context}%)" if used and agent.context else ""
+    rate = agent.stats.get("last_tok_s") or 0
+    return (f"model {agent.model} · review {getattr(agent, 'reviewer_label', None) or agent.reviewer} · {mode} mode\n"
+            f"folder {agent.ws.root}\n"
+            f"context {used:,} of {agent.context:,} tokens{pct}" + (f" · last reply {rate:.0f} tok/s" if rate else ""))
 
 
 def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int:
-    ui = agent.ui
-    ui.info(f"mentat agent · {agent.model} · {agent.ws.root} · {'PLAN' if agent.plan else 'ACT'} mode · "
-            "local only (127.0.0.1)")
-    ui.info(HELP)
+    ui = agent.ui  # the banner (cli.cmd_agent) is already on screen
     task = first_task
+    box = None
+    if sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb":
+        try:
+            from . import tui
+        except ImportError:  # prompt_toolkit missing: plain prompt
+            tui = None
+        if tui:
+            def on_mode(mode: str) -> None:
+                agent.set_plan(mode == "ask")
+                ui.auto_edit = mode == "auto"
+            rev = getattr(agent, "reviewer_label", None) or getattr(agent, "reviewer", "auto")
+            box = tui.InputBox(tui.mode_of(agent.plan, ui.auto_edit),
+                               f"{agent.model} · review {rev}", on_mode,
+                               commands=[n for n, _, _ in COMMANDS] + ["/quit"],
+                               history=None if agent.incognito else tui.history_file())
+            rows = shutil.get_terminal_size((80, 24)).lines
+            from .banner import SIGIL
+            print("\n" * max(0, rows - len(SIGIL) - 4), end="")  # banner + 4-row box: the box starts at the bottom
     while True:
         if task is None:
             if once:
                 return 0
-            if not sys.stdin.isatty():  # piped tasks, one per line: `echo "fix the test" | mentat agent`
+            if not sys.stdin.isatty():  # piped tasks, one per line: `echo "fix the test" | mentat`
                 line = sys.stdin.readline()
                 if not line:
                     return 0
                 task = line.strip()
                 continue
             try:
-                task = input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
+                if box:
+                    box.mode = tui.mode_of(agent.plan, ui.auto_edit)  # /plan and /act change it too
+                    task = box.read().strip()
+                else:
+                    task = input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
@@ -3788,7 +3966,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             task = None
             continue
         cmd = task.lower()
-        if cmd in ("/quit", "/exit", "/q"):
+        if cmd in ("/quit", "/exit"):
             return 0
         if cmd in ("/plan", "/act"):
             agent.set_plan(cmd == "/plan")
@@ -3810,7 +3988,28 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                 ui.info(f"unknown profile {prof!r}; choose: {', '.join(PROFILES)}")
         elif cmd == "/clear":
             agent.reset()
+            if box:
+                print("\033[2J\033[H", end="", flush=True)
             ui.info("new conversation")
+        elif cmd == "/help":
+            ui.info(HELP)
+        elif cmd == "/status":
+            ui.info(_status(agent))
+        elif cmd == "/model" or cmd.startswith("/model "):
+            name = task.split(None, 1)[1].strip() if " " in task.strip() else ""
+            if not name:
+                ui.info(f"model {agent.model} · installed: {', '.join(ollama.local_models()) or 'none found'}")
+            elif name not in ollama.local_models():
+                ui.info(f"{name} isn't installed (mentat use {name} downloads it)")
+            else:
+                agent.model = name
+                if box:
+                    rev = getattr(agent, "reviewer_label", None) or agent.reviewer
+                    box.right = f"{name} · review {rev}"
+                ui.info(f"model: {name}")
+        elif cmd == "/resume":
+            n = agent.load_session()
+            ui.info(f"resumed the saved chat ({n} messages)" if n else "no saved chat for this folder")
         elif cmd == "/compact":
             agent.compact()
             ui.info("conversation compacted")
@@ -3913,7 +4112,7 @@ class JsonUI(TerminalUI):
                             "via": "worker" if msg.get("via") == "worker" else "chat"}
                     if orchestrator is None or not orchestrator.add_steer(item):
                         agent.add_steer(item)
-                elif kind in ("hosts", "host_rule", "host_disconnect"):
+                elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
                 elif kind == "unsteer":
                     agent.remove_steer(msg.get("id"))
@@ -4119,9 +4318,16 @@ def hosts_message(ui, agent: "Agent", msg: dict) -> None:
             ssh.set_mode(alias, str(msg.get("mode") or ""))
         elif kind == "host_disconnect" and alias and ssh.host(alias) is not None:
             ssh.disconnect(alias)
-        ui.emit({"type": "hosts", "hosts": ssh.hosts_snapshot()})
+        elif kind == "host_stop":
+            ssh_mod.ACTIVITY.stop(str(msg.get("id") or ""))
+        elif kind == "host_terminal":
+            ui.emit({"type": "host_terminal", "alias": alias, "argv": ssh.terminal_argv(alias)})  # the extension opens it
+            return
+        seq = ssh_mod.ACTIVITY.seq  # read before the snapshot: the list is at least this new
+        ui.emit({"type": "hosts", "hosts": ssh.hosts_snapshot(), "activitySeq": seq})
     except (OSError, ValueError) as e:
-        ui.emit({"type": "hosts", "hosts": ssh.hosts_snapshot(), "error": str(e)[:200]})
+        seq = ssh_mod.ACTIVITY.seq
+        ui.emit({"type": "hosts", "hosts": ssh.hosts_snapshot(), "activitySeq": seq, "error": str(e)[:200]})
 
 
 def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
@@ -4274,6 +4480,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                                                  "after a worker runs (not in incognito)."})
         elif kind == "reload_rules":
             agent._system()
+        elif kind == "context":
+            ui.emit(context_reply(agent, msg))
         elif kind == "list_rules":
             rules = [{"scope": "chat", **r} for r in getattr(ui, "chat_rules", [])]
             rules += [{"scope": "project", **r} for r in agent.access.command_rules()]
