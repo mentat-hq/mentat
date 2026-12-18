@@ -246,6 +246,7 @@
   ctxUsage.onclick = (e) => {
     e.stopPropagation();
     if (usagePop.classList.contains("open")) { usagePop.classList.remove("open"); return; }
+    closeStatusPops();
     wantUsagePop = true;
     vscode.postMessage({ type: "stats" });
   };
@@ -253,6 +254,12 @@
     if (usagePop.classList.contains("open") && !usagePop.contains(e.target)) usagePop.classList.remove("open");
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") usagePop.classList.remove("open"); });
+  // One status popover at a time (usage, GPU queue, SSH hosts); its icon shows pressed while open.
+  const closeStatusPops = (keep) => { for (const id of ["usagePop", "gpuPop", "hostsPop"]) { const p = document.getElementById(id); if (p && p !== keep) p.classList.remove("open"); } };
+  for (const [pop, btn] of [["usagePop", "ctxUsage"], ["gpuPop", "gpuQ"], ["hostsPop", "hostsQ"]]) {
+    const p = document.getElementById(pop), q = document.getElementById(btn);
+    if (p && q) new MutationObserver(() => q.classList.toggle("open", p.classList.contains("open"))).observe(p, { attributes: true, attributeFilter: ["class"] });
+  }
   // ---- GPU queue (odin): chip icon with the waiting count; click lists the running and waiting jobs ----
   const gpuQ = document.getElementById("gpuQ");
   const gpuQn = document.getElementById("gpuQn");
@@ -298,7 +305,7 @@
   const toggleGpuPop = (e) => {
     e.stopPropagation();
     if (gpuPop.classList.contains("open")) { gpuPop.classList.remove("open"); return; }
-    usagePop.classList.remove("open");
+    closeStatusPops(gpuPop);
     renderGpuPop();
     gpuPop.classList.add("open");
     vscode.postMessage({ type: "gpu_queue" });
@@ -324,7 +331,7 @@
   function renderHostsPop() {
     const rows = hostsList.map((h) => '<li class="' + (h.connected ? "live" : "") + '" data-alias="' + escHtml(h.alias) + '">'
       + '<span class="hd" data-tip="' + (h.connected ? "Connected" : "Not connected") + '"></span>'
-      + '<span class="n">' + escHtml(h.alias) + '</span><span class="w">' + escHtml((h.user ? h.user + "@" : "") + h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + "</span>"
+      + '<span class="n">' + escHtml(h.alias) + '</span><span class="w" data-tip="' + escHtml((h.user ? h.user + "@" : "") + h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + '">' + escHtml(h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + "</span>"
       + '<span class="hm" role="radiogroup" aria-label="Rule for ' + escHtml(h.alias) + '">'
       + HOST_MODES.map(([m, tip, path]) => '<button role="radio" aria-checked="' + (h.mode === m) + '" class="' + (h.mode === m ? "on " : "") + (m === "ask" ? "ask" : "")
         + '" data-mode="' + m + '" data-tip="' + tip + '" aria-label="' + tip + '">' + HOST_SVG(path) + "</button>").join("")
@@ -356,7 +363,7 @@
   const toggleHostsPop = (e) => {
     e.stopPropagation();
     if (hostsPop.classList.contains("open")) { hostsPop.classList.remove("open"); return; }
-    usagePop.classList.remove("open"); gpuPop.classList.remove("open");
+    closeStatusPops(hostsPop);
     renderHostsPop();
     hostsPop.classList.add("open");
     vscode.postMessage({ type: "hosts" });
@@ -506,6 +513,7 @@
       }
     }
     usagePop.innerHTML = html;
+    closeStatusPops(usagePop);
     usagePop.classList.add("open");
     const cb = document.getElementById("upCompact");
     if (cb) cb.onclick = (e) => { e.stopPropagation(); usagePop.classList.remove("open"); vscode.postMessage({ type: "compact" }); };
@@ -2108,6 +2116,7 @@
       usagePop.innerHTML = '<div class="up-head"><strong>Stats for Nerds</strong><span class="up-acts" style="margin-left:auto;">'
         + '<button id="closeStatsPop" data-tip="Close">✕</button></span></div>'
         + '<div class="stats-grid">' + html + '</div>';
+      closeStatusPops(usagePop);
       usagePop.classList.add("open");
       const cb = document.getElementById("closeStatsPop");
       if (cb) cb.onclick = () => usagePop.classList.remove("open");
