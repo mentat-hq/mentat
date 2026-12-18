@@ -669,7 +669,7 @@
     if (!sub.classList.contains("note")) sub.style.minHeight = sub.offsetHeight + "px";
     sub.className = "welcome-sub note" + (ev.mode === "shai-hulud" ? " worm" : "");
     sub.setAttribute("role", "status");
-    sub.title = Array.isArray(ev.folders) ? ev.folders.join("\n") : "";
+    sub.dataset.tip = Array.isArray(ev.folders) ? ev.folders.join("\n") : "";
     sub.textContent = "";
     const ic = wormModeBtn && ev.mode === "shai-hulud" ? wormModeBtn.querySelector("svg") : null;
     if (ic) sub.appendChild(ic.cloneNode(true));
@@ -679,7 +679,7 @@
     welcomeNoteTimer = setTimeout(() => {
       if (!sub.isConnected) return;
       sub.className = "welcome-sub";
-      sub.removeAttribute("role"); sub.title = ""; sub.style.minHeight = "";
+      sub.removeAttribute("role"); delete sub.dataset.tip; sub.style.minHeight = "";
       sub.textContent = welcomeQuote;
     }, 3500);
   }
