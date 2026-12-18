@@ -190,16 +190,50 @@ def check_result(output: str) -> tuple[bool, str]:
 
 # ---------- the template ----------
 
+_TEST_WORDS = re.compile(r"\b(?:tests?|checks?|test suite|pytest|CI)\b[^.]{0,40}\b(?:pass(?:es|ed)?|green|succeed\w*)\b|"
+                         r"\bverified\b|\bconfirmed\b|\btested\b", re.I)
+WHY_SENTENCES = 2
+
+
+def why_text(summary: str) -> str:
+    """The model's part of the PR: a short why, at most 2 sentences. Claims about tests go: "How it was tested"
+    holds the real results (Dec 18 review, item 3: a PR text claimed a case its code didn't handle)."""
+    sents = [x for x in re.split(r"(?<=[.!?])\s+", (summary or "").strip()) if x and not _TEST_WORDS.search(x)]
+    return " ".join(sents[:WHY_SENTENCES])
+
+
+def _mentions(bullet: str, path: str) -> bool:
+    p = Path(path)
+    low = bullet.lower()
+    return path.lower() in low or p.name.lower() in low or (len(p.stem) > 3 and re.search(
+        rf"(?<![\w-]){re.escape(p.stem.lower())}(?![\w-])", low) is not None)
+
+
+def changed_bullets(bullets: list[str], files: list) -> list[str]:
+    """"What changed" from the diff: one line per changed file (git's numbers), with the model's bullets that
+    name that file nested under it. With one file, every bullet is about it. Bullets that name no changed file
+    are dropped: the list is the diff, not the model's account of it."""
+    out = []
+    used: set[int] = set()
+    for path, a, r in files[:8]:
+        notes = [i for i, b in enumerate(bullets) if i not in used and (len(files) == 1 or _mentions(b, path))]
+        used.update(notes)
+        out.append(f"`{path}` (+{a} −{r})" + "".join(f"\n  - {bullets[i]}" for i in notes[:3]))
+    if len(files) > 8:
+        out.append(f"and {len(files) - 8} more files")
+    return out
+
+
 def compose(title: str, parts: dict, facts: dict, checks: dict, issues: list[int], attribution: str = "") -> str:
-    """The PR body. checks: {command label: (passed, result line)}."""
-    out = [parts["summary"].strip()]
-    bullets = parts["bullets"] or [f"`{p}` (+{a} −{r})" for p, a, r in facts.get("files", [])[:6]]
-    out += ["", "## What changed"] + [f"- {b}" for b in bullets]
+    """The PR body. checks: {command label: (passed, result line)}. The model's text is only the why and notes
+    on the changed files; what changed and how it was tested come from git and the checks that really ran."""
+    out = [why_text(parts["summary"]) or parts["summary"].strip()]
     files = facts.get("files") or []
+    bullets = changed_bullets(parts["bullets"], files) if files else parts["bullets"]
+    out += ["", "## What changed"] + [f"- {b}" for b in bullets]
     if files:
-        names = ", ".join(f"`{Path(p).name}`" for p, _, _ in files[:6]) + (f" and {len(files) - 6} more"
-                                                                             if len(files) > 6 else "")
-        out.append(f"- Files: {len(files)} changed (+{facts.get('added', 0)} −{facts.get('removed', 0)}): {names}")
+        out.append(f"- Total: {len(files)} file{'s' if len(files) != 1 else ''} "
+                   f"(+{facts.get('added', 0)} −{facts.get('removed', 0)})")
     out += ["", "## How it was tested"]
     if checks:
         out += [f"- `{cmd}`: {line if ok else 'FAILED: ' + line}" for cmd, (ok, line) in checks.items()]
