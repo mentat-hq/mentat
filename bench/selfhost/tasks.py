@@ -339,7 +339,16 @@ EXTRA_TASKS = [
     },
 ]
 
-ALL_TASKS = TASKS + EXTRA_TASKS
+# ------------------------------------------------------------------ tasks made from merged PRs (from_prs.py)
+# Only entries whose prompt a person or agent has reviewed ("reviewed": true) run. Use --prs or --only prNNN.
+_PR_FILE = __import__("pathlib").Path(__file__).with_name("pr_tasks.json")
+PR_TASKS = [t for t in __import__("json").loads(_PR_FILE.read_text()) if t.get("reviewed")] if _PR_FILE.is_file() else []
+for _t in PR_TASKS:  # the PR's test files as merged, read from git when needed
+    _t["hidden"] = {p: (lambda p=p, c=_t["reference_commit"]: __import__("subprocess").run(
+        ["git", "show", f"{c}:{p}"], cwd=_PR_FILE.parent, capture_output=True, text=True, check=True).stdout)
+        for p in _t["hidden_tests"]}
+
+ALL_TASKS = TASKS + EXTRA_TASKS + PR_TASKS
 
 # Quick old-vs-new set for harness changes: the tasks mentat failed in the Dec 17 runs plus the replay.
 SMOKE = ["reviewer-family", "env-local", "checks-bash", "always-allow"]
