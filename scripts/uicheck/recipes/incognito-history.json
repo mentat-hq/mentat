@@ -48,6 +48,9 @@
       "shot": "new-chat"
     },
     {
+      "js": "window.__logo = JSON.stringify(['.w-sigil','.welcome-title'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })); window.__logo"
+    },
+    {
       "click": "#ghostSwitch"
     },
     {
@@ -60,6 +63,10 @@
     {
       "assert": "document.getElementById('ghostSwitch').classList.contains('on') && document.querySelector('.welcome-title').textContent === 'mentat' && getComputedStyle(document.querySelector('.w-sigil-slot .w-ghost')).display === 'block' && !!document.querySelector('.w-sigil-slot .w-sigil') && document.querySelector('.welcome-sub').textContent === 'Nothing in this chat is saved.'",
       "msg": "the corner ghost lights up; the logo and wordmark stay, with a ghost badge and the line that says what ghost means"
+    },
+    {
+      "assert": "window.__logo === JSON.stringify(['.w-sigil','.welcome-title'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }))",
+      "msg": "the mentat logo and wordmark keep their exact size and place when ghost turns on"
     },
     {
       "shot": "ghost-welcome"
