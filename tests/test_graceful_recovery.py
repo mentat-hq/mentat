@@ -207,3 +207,20 @@ def test_tool_call_that_keeps_failing_to_parse_still_ends(tmp_path: Path):
     a.chat = chat  # type: ignore[method-assign]
     with pytest.raises(RuntimeError, match="error parsing tool call"):
         a.run("do it")
+
+
+def test_token_repeat_limit_is_asked_again(tmp_path: Path):
+    # Dec 18, mentat on #122: Ollama's repeat guard ended the worker mid-plan with this error.
+    calls = []
+
+    def chat():
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("Ollama: error: prediction aborted, token repeat limit reached")
+        return {"role": "assistant", "content": "All done."}
+
+    a = _agent(tmp_path)
+    a.chat = chat  # type: ignore[method-assign]
+    assert a.run("do it") == "All done."
+    notes = [m["content"] for m in a.messages if m["role"] == "user" and "stuck repeating" in str(m["content"])]
+    assert len(notes) == 1 and "Nothing ran" in notes[0]

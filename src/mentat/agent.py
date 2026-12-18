@@ -63,6 +63,11 @@ BAD_CALL_NOTE = ("Your last tool call could not be read: its arguments were not 
                  "Make the call again with valid JSON arguments; for a big change, use smaller edits.")
 
 
+_REPEAT_RX = re.compile(r"token repeat limit", re.I)
+REPEAT_NOTE = ("Your last reply got stuck repeating the same text, so Ollama stopped it ({err}). Nothing ran. "
+               "Go on with your next tool call, and keep replies short.")
+
+
 def _bad_tool_call(e: BaseException) -> bool:
     """Ollama couldn't parse the model's tool-call arguments. A fresh sample usually fixes it, so the turn is
     asked again instead of ending the run (Dec 18, mentat on #10: one malformed replace_in_file ended the worker
@@ -3335,6 +3340,13 @@ class Agent:
                     bad_calls += 1
                     self.ui.info("(the model's tool call had broken arguments; asking it again)")
                     self.messages.append({"role": "user", "content": BAD_CALL_NOTE.format(err=str(e)[:200])})
+                    continue
+                if _REPEAT_RX.search(str(e)) and bad_calls < MAX_BAD_CALLS:
+                    # Dec 18, mentat on #122: 'prediction aborted, token repeat limit reached' ended the worker
+                    # mid-plan. Like a broken tool call, a fresh sample usually gets past it.
+                    bad_calls += 1
+                    self.ui.info("(the model got stuck repeating itself; asking it again)")
+                    self.messages.append({"role": "user", "content": REPEAT_NOTE.format(err=str(e)[:200])})
                     continue
                 if not _ollama_transient(e) or outages >= MAX_OLLAMA_OUTAGES:
                     raise
