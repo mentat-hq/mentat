@@ -125,19 +125,13 @@ def test_trim_unchanged_without_working_memory(tmp_path, monkeypatch):
 
 
 def test_cli_flags_set_env(monkeypatch):
+    import os
     from mentat import cli
-    monkeypatch.delenv("MENTAT_WORKING_MEMORY", raising=False)
+    monkeypatch.delenv("MENTAT_WORKING_MEMORY", raising=False)  # restored after the test
     monkeypatch.delenv("MENTAT_CODE_MAP", raising=False)
-    seen = {}
-
-    def fake_agent(**kw):
-        import os
-        seen.update(wm=os.environ.get("MENTAT_WORKING_MEMORY"), cm=os.environ.get("MENTAT_CODE_MAP"))
-        raise SystemExit(0)
-
-    monkeypatch.setattr(agent, "Agent", lambda *a, **kw: fake_agent(**kw))
+    monkeypatch.setattr(agent, "Agent", lambda *a, **kw: (_ for _ in ()).throw(SystemExit(0)))
     try:
         cli.main(["agent", "--working-memory", "--code-map", "--once", "hi"])
     except SystemExit:
         pass
-    assert seen == {"wm": "1", "cm": "1"}
+    assert os.environ.get("MENTAT_WORKING_MEMORY") == "1" and os.environ.get("MENTAT_CODE_MAP") == "1"
