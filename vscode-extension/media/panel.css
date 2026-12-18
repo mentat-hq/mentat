@@ -796,7 +796,6 @@
   }
   .mode-note svg { width: 13px; height: 13px; flex-shrink: 0; }
   .mode-note span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .mode-note.hw { color: var(--mode-accent); background: color-mix(in srgb, var(--mode-accent) 9%, transparent); opacity: 1; }
   .mode-note.worm { color: var(--m-ibad); background: color-mix(in srgb, var(--m-ibad) 9%, transparent); opacity: 1; }
   .mode-seg button.worm { padding: 1px 7px; display: inline-flex; align-items: center; color: var(--m-ibad); }
   .mode-seg button.worm svg { width: 14px; height: 14px; display: block; }
