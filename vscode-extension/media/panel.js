@@ -1513,23 +1513,20 @@
   const modelMenu = document.getElementById("modelMenu");
   const modelList = document.getElementById("modelList");
   const ghostPill = document.getElementById("ghostPill");
-  // Hardware tier from the agent's ready event: nothing on a full GPU, a chip in the status cluster otherwise.
-  const hwPill = document.getElementById("hwPill");
+  // Hardware tier from the agent's ready event. It never changes in a session, so it has no icon of its own:
+  // on a small GPU or the CPU the Overview has a Hardware row and its icon's tooltip names the tier.
   // A chip with pins: outline only for the CPU, a filled core for a small GPU.
   const HW_CHIP = '<rect x="4" y="4" width="8" height="8" rx="1.5"/><path d="M6.5 1.8V4M9.5 1.8V4M6.5 12v2.2M9.5 12v2.2M1.8 6.5H4M1.8 9.5H4M12 6.5h2.2M12 9.5h2.2"/>';
-  const hwSvg = (core) => '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">' + HW_CHIP + (core ? '<rect x="6.6" y="6.6" width="2.8" height="2.8" rx=".5" fill="currentColor" stroke="none"/>' : "") + "</svg>";
-  const HW_SMALL = hwSvg(true), HW_CPU = hwSvg(false);
+  const HW_CORE = '<rect x="6.6" y="6.6" width="2.8" height="2.8" rx=".5" fill="currentColor" stroke="none"/>';
+  const HW_CPU = '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">' + HW_CHIP + "</svg>";
   const HW_TEXT = { cpu: ["CPU only", "Slow, keep tasks short"], small: ["Small GPU", "No second reviewer"] };
   let hw = null, hwWarned = false, hwSlow = false;
   const hwShown = () => !!hw && hw.name !== "full";
+  const hwText = () => HW_TEXT[hw.name === "cpu" ? "cpu" : "small"];
   function setHardware(h) {
     hw = h && h.name ? h : null;
-    const on = hwShown(), t = HW_TEXT[on && hw.name === "cpu" ? "cpu" : "small"];
-    hwPill.classList.toggle("on", on);
-    hwPill.innerHTML = on ? (hw.name === "cpu" ? HW_CPU : HW_SMALL) : "";
-    hwPill.dataset.tip = on ? t[0] + ": " + t[1].charAt(0).toLowerCase() + t[1].slice(1) : "";
     renderHw();
-    if (typeof ovIsOpen === "function" && ovIsOpen()) ovRender();
+    if (typeof ovBadge === "function") { ovBadge(); if (ovIsOpen()) ovRender(); }
   }
   function renderHw() {
     hwSlow = !!hw && hw.name === "cpu" && (curMode === "auto" || curMode === "shai-hulud");
@@ -1543,8 +1540,6 @@
       scroll();
     }
   }
-  hwPill.onclick = (e) => { e.stopPropagation(); if (ovIsOpen()) ovClose(); else ovOpen(); };
-  hwPill.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hwPill.onclick(e); } };
   const composerCardEl = document.getElementById("composerCard");
   const BASE_PLACEHOLDER = input.placeholder;
   // Ghost or not is picked with the switch on the new-chat screen; the pill above the composer shows it.
@@ -1776,7 +1771,7 @@
     done: '<circle cx="8" cy="8" r="5.6"/><path d="m5.6 8.2 1.7 1.7 3.2-3.4"/>',
     stop: '<rect x="4.5" y="4.5" width="7" height="7" rx="1.2" fill="currentColor"/>',
     hold: GPU_ICON.run, idle: GPU_ICON.idle, lock: GPU_ICON.lock, ram: GPU_ICON.ram,
-    hwcpu: HW_CHIP, hwsmall: HW_CHIP + '<rect x="6.6" y="6.6" width="2.8" height="2.8" rx=".5" fill="currentColor" stroke="none"/>',
+    hwcpu: HW_CHIP, hwsmall: HW_CHIP + HW_CORE,
     inbox: '<path d="M2.5 9.5 4.2 3.5h7.6l1.7 6"/><path d="M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z"/>',
   };
   const ovShut = new Set();
@@ -1824,7 +1819,7 @@
     let html = sec("ovWait", "Waiting on you", m.wait) + sec("ovWork", "Working", m.work) + sec("ovQueue", "Queued", m.queue) + sec("ovDone", "Done", m.done);
     if (!html) html = '<div class="ov-empty">' + OV_SVG(OV_ICON.inbox, 1.3) + "<span>Nothing running</span></div>";
     html += sec("ovGpu", "GPU", m.gpu, "ov-gpu", vram);
-    if (hwShown()) { const c = hw.name === "cpu", t = HW_TEXT[c ? "cpu" : "small"]; html += sec("ovHw", "Hardware", [{ k: "gw", ico: c ? "hwcpu" : "hwsmall", t: t[0], s: t[1], tm: "", act: "" }]); }
+    if (hwShown()) { const c = hw.name === "cpu", t = hwText(); html += sec("ovHw", "Hardware", [{ k: "gw", ico: c ? "hwcpu" : "hwsmall", t: t[0], s: t[1], tm: "", act: "" }]); }
     if (html !== ovHtml) { ovBody.innerHTML = html; ovHtml = html; }
   }
   function ovBadge() {
@@ -1832,7 +1827,7 @@
     ovBtn.classList.toggle("needs", n > 0);
     ovBtnN.textContent = n ? String(n) : "";
     const run = gpuOn && gpuSnap && gpuSnap.running[0], gw = gpuOn && gpuSnap ? gpuSnap.waiting.length : 0;
-    ovBtn.dataset.tip = n ? n + " waiting on you" : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : "Overview";
+    ovBtn.dataset.tip = n ? n + " waiting on you" : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : hwShown() ? "Overview · " + hwText()[0] : "Overview";
   }
   function ovOpen() {
     hidePop(); closeStatusPops(null); if (typeof cxClose === "function") cxClose();

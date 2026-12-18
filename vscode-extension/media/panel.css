@@ -446,10 +446,6 @@
   .st-btn { display: none; position: relative; align-items: center; justify-content: center; width: 22px; height: 22px;
     border-radius: 11px; cursor: pointer; flex-shrink: 0; color: var(--m-sand); opacity: 0.72; outline: none; }
   .st-btn.on { display: inline-flex; }
-  /* Hardware tier (src/mentat/hardware.py): shown only on a small GPU or CPU, a quiet tint of the mode's accent. */
-  .st-btn.hw-q { color: color-mix(in srgb, var(--mode-accent) 50%, var(--vscode-descriptionForeground)); }
-  /* A fourth thing in the cluster doesn't fit a 300px panel: the usage ring drops its number there (the ring and its popover stay). */
-  @media (max-width: 339px) { .status-cluster:has(.hw-q.on) .ctx-usage { width: 22px; } .status-cluster:has(.hw-q.on) .ctx-usage span { display: none; } }
   /* Overview icon: spice while something waits on you. */
   .st-btn.busy, .st-btn.live, .st-btn.needs { color: var(--m-spice); opacity: 1; }
   .st-btn:hover, .st-btn.open { opacity: 1; background: rgba(127,127,127,0.14); }
