@@ -19,6 +19,8 @@ import tempfile
 import threading
 from pathlib import Path
 
+from . import __version__
+
 START_TIMEOUT = 30.0   # seconds for initialize + tools/list
 CALL_TIMEOUT = 300.0   # seconds for one tool call
 # Launchers that typically download packages or images, or talk to the network directly.
@@ -175,7 +177,7 @@ class StdioMCPClient:
         self._rpc("initialize", {
             "protocolVersion": "2024-11-05",
             "capabilities": {},
-            "clientInfo": {"name": "mentat", "version": "0.1.0"},
+            "clientInfo": {"name": "mentat", "version": __version__},
         }, timeout=START_TIMEOUT)
         self._notify("notifications/initialized", {})
 
