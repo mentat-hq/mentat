@@ -1,0 +1,58 @@
+name: real-vscode
+
+# The real VS Code check (scripts/vscode-real-check.mjs, docs/real-vscode-testing.md) on a GitHub runner:
+# real VS Code, headless, with the fake model (scripts/uicheck/fake_ollama.py). Required on main.
+# A PR that changes no UI file passes in a few seconds, so only UI PRs wait for it.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-vscode-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  real-vscode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+      - name: UI files changed?
+        id: ui
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "ui=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # HEAD is the PR merged into main; HEAD^1 is that main.
+          changed=$(git diff --name-only HEAD^1 HEAD | grep -E '^(vscode-extension/|src/mentat/ext/|scripts/uicheck/|scripts/vscode-real-check\.mjs|scripts/real-vscode-ci\.sh|\.github/workflows/real-vscode\.yml)' || true)
+          if [ -z "$changed" ]; then echo "No UI files changed: nothing to check."; echo "ui=false" >> "$GITHUB_OUTPUT"
+          else echo "UI files changed:"; echo "$changed"; echo "ui=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v6
+        if: steps.ui.outputs.ui == 'true'
+        with:
+          node-version: "22"
+      - name: Install VS Code
+        if: steps.ui.outputs.ui == 'true'
+        run: |
+          curl -fsSL -o /tmp/code.deb "https://update.code.visualstudio.com/latest/linux-deb-x64/stable"
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q /tmp/code.deb
+          /usr/share/code/code --version || true
+      - name: Real VS Code check (dark and light)
+        if: steps.ui.outputs.ui == 'true'
+        env:
+          MENTAT_VSCODE: /usr/share/code/code
+          MENTAT_REAL_NO_GUARD: "1"
+        run: scripts/real-vscode-ci.sh --out "$RUNNER_TEMP/real-vscode"
+      - name: Upload screenshots and report
+        if: always() && steps.ui.outputs.ui == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-vscode-screenshots
+          path: ${{ runner.temp }}/real-vscode
+          if-no-files-found: ignore
+          retention-days: 14
