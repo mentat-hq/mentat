@@ -68,6 +68,10 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   (qwen3.5:4b) passes 3/6, #272 bench set does not discriminate.
 - Findings (Dec 18): no harness switch beat the baseline; compaction stays at 85%; gemma 31b does not beat
   12b; a used 3090 is the value pick; the reviewer stays off by default.
+- Self-fix queue: runs unattended on odin (systemd scope mentat-selffix.scope; status in
+  `~/.cache/mentat/selffix/status.sh` and STATUS.md). Its PRs are NOT auto-merged: they carry the label
+  `needs-review` and must be reviewed before merging (`gh pr list -R reshdesu/mentat --label needs-review`),
+  starting with PR 273.
 - Rules: a UI change needs the fidelity gate (>= 90) in real VS Code, ending with `--my-profile`; rentals
   only through `vast.py plan` ids the person approved; odin's GPU is for self-fix runs only; KISS; Dune
   theme with icons, not text.
