@@ -92,8 +92,11 @@ jobs:
           MENTAT_REAL_NO_GUARD: "1"
         run: scripts/real-vscode-ci.sh --shard ${{ matrix.shard }}/6 --regions --out "$RUNNER_TEMP/real-vscode"
       # The approved mockup of every state this shard drew (docs/mockups.md); real-vscode scores them all.
+      # Fail fast: if the real check failed, the run is red anyway, so don't spend minutes drawing mockups.
+      # The upload below still keeps that shard's screenshots and report.json.
       - name: Draw this shard's approved mockups
         id: mock
+        if: steps.real.outcome == 'success'
         continue-on-error: true
         env:
           MENTAT_VSCODE: /usr/share/code/code
@@ -123,6 +126,13 @@ jobs:
         run: |
           [ "${{ needs.changes.result }}" = success ] || { echo "UI file check: ${{ needs.changes.result }}"; exit 1; }
           echo "UI files changed: ${{ needs.changes.outputs.ui }}"
+      # Fail fast: a failed real check is already red, so nothing is scored. Its screenshots and report.json
+      # are in that shard's shard-N artifact.
+      - name: Every shard passed
+        if: needs.changes.outputs.ui == 'true'
+        run: |
+          echo "draw jobs: ${{ needs.draw.result }}"
+          [ "${{ needs.draw.result }}" = success ] || { echo "A real VS Code check failed: see the failing draw job and its shard-N artifact. Not scoring."; exit 1; }
       - uses: actions/checkout@v6
         if: needs.changes.outputs.ui == 'true'
         with:
@@ -145,14 +155,14 @@ jobs:
       # fails. The per-state table goes to the job summary on the PR.
       - name: UI fidelity vs approved mockups (gate 90)
         id: fidelity
-        if: always() && needs.changes.outputs.ui == 'true'
+        if: needs.changes.outputs.ui == 'true'
         run: >-
           node scripts/mockups/fidelity.mjs --real "$RUNNER_TEMP/real-vscode"
           --mockups "$RUNNER_TEMP/real-vscode/mockups-drawn" --out "$RUNNER_TEMP/real-vscode/fidelity" --gate 90
       # One comment per PR, edited in place on every run: pass/fail, the states under the gate (or the lowest),
       # each one's worst region, and coverage. Fork PRs get a read-only token, so this may be skipped there.
       - name: Sticky UI fidelity comment
-        if: always() && github.event_name == 'pull_request' && needs.changes.outputs.ui == 'true'
+        if: always() && steps.fidelity.outcome != 'skipped' && github.event_name == 'pull_request' && needs.changes.outputs.ui == 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -166,7 +176,7 @@ jobs:
       # Score history: one JSON line per UI merge to main, on the unprotected fidelity-history branch
       # (main is PR-only). Read it with: git show origin/fidelity-history:scores.jsonl
       - name: Add scores to fidelity-history
-        if: always() && github.event_name == 'push' && needs.changes.outputs.ui == 'true'
+        if: always() && steps.fidelity.outcome != 'skipped' && github.event_name == 'push' && needs.changes.outputs.ui == 'true'
         run: |
           f="$RUNNER_TEMP/real-vscode/fidelity/history.json"
           [ -f "$f" ] || { echo "no history.json (fidelity did not run)"; exit 0; }
@@ -184,15 +194,10 @@ jobs:
           done
           exit 1
       - name: Upload screenshots and report
-        if: always() && needs.changes.outputs.ui == 'true'
+        if: always() && steps.fidelity.outcome != 'skipped' && needs.changes.outputs.ui == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: real-vscode-screenshots
           path: ${{ runner.temp }}/real-vscode
           if-no-files-found: ignore
           retention-days: 14
-      - name: Every shard passed
-        if: always() && needs.changes.outputs.ui == 'true'
-        run: |
-          echo "draw jobs: ${{ needs.draw.result }}"
-          [ "${{ needs.draw.result }}" = success ]
