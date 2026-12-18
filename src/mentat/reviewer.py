@@ -21,8 +21,11 @@ REVIEW_KEEP_ALIVE = "30m"
 MAX_DIFF = 12000   # characters of diff sent to the reviewer
 MAX_CODE = 16000   # characters of touched functions sent with it (diff + code + prompt stay under REVIEW_CTX)
 MAX_SYMBOL_LINES = 150  # a touched function longer than this is left out (the diff still shows the change)
-# Preferred reviewers, best first. The first installed one from another family is used.
-PREFERRED = ["qwen3.5:9b", "gemma4:12b", "qwen3:14b", "qwen3:8b", "gpt-oss:20b", "qwen3.5:4b", "gemma3:12b"]
+# Preferred reviewers, best first. The first installed one from another family is used. Measured Dec 18
+# (bench/selfhost/review_eval.py, gemma4:12b at 32k loaded alongside on 16 GB): qwen3:4b caught 10/22 broken
+# diffs and flagged 1/15 good ones; nemotron-3-nano:4b 13/22 and 4/15; qwen3.5:4b 20/22 but 11/15 (a repair
+# round on almost every task). qwen3.5:9b, phi4-mini and qwen2.5-coder:7b don't fit beside gemma (swap).
+PREFERRED = ["qwen3:4b", "nemotron-3-nano:4b", "gemma4:12b", "qwen3:8b", "gpt-oss:20b", "gemma3:12b"]
 _SKIP = ("embed", "bge", "nomic", "minilm", "rerank", "whisper", "llava", "moondream")
 
 PROMPT = """You check a code change that another AI model made for this request.

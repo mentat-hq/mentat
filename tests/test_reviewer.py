@@ -9,8 +9,9 @@ from test_agent import FakeUI
 
 
 def test_pick_prefers_other_family():
-    inst = ["gemma4:12b", "qwen3.5:9b", "qwen3.5:4b", "nomic-embed-text:latest"]
-    assert reviewer.pick("gemma4:12b", inst) == "qwen3.5:9b"
+    inst = ["gemma4:12b", "qwen3.5:9b", "qwen3.5:4b", "qwen3:4b", "nomic-embed-text:latest"]
+    assert reviewer.pick("gemma4:12b", inst) == "qwen3:4b"  # fits beside gemma, fewest false alarms
+    assert reviewer.pick("gemma4:12b", ["gemma4:12b", "qwen3.5:9b"]) == "qwen3.5:9b"  # not preferred, still other family
     assert reviewer.pick("qwen3.5:9b", inst) == "gemma4:12b"
     assert reviewer.pick("gemma4:12b", ["gemma4:12b", "gemma3:4b"]) is None
     assert reviewer.pick("gemma4:12b", inst, "off") is None
