@@ -37,6 +37,7 @@ from . import reviewer as reviewer_mod
 from . import worktree as worktree_mod
 from . import memory as memory_mod
 from . import codemap as codemap_mod
+from . import gpuqueue
 from . import access as access_mod, mcp, ollama, ssh as ssh_mod
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -309,6 +310,11 @@ CODEMAP_TOOL = _tool(
 )
 CODEMAP_HINT = ("\nCode names: call find_symbol(name) to learn where a function/class is defined and used, "
                 "then read_file just that range. Don't grep or page through files to find code.")
+GPU_TOOL = _tool(
+    "gpu_status",
+    "Show the GPU queue: the job holding the GPU lock, jobs waiting for it, the model Ollama has loaded, "
+    "VRAM use. Check it before starting a benchmark or any long GPU job.",
+)
 ASK_TOOL = _tool("ask_user", "Ask the person a question and wait for the answer.", question="the question")
 SPECIALIST_TOOL = _tool(
     "ask_specialist",
@@ -2392,7 +2398,7 @@ class Agent:
                 self.ui.info(note)
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
         return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
-            ([CODEMAP_TOOL] if self.code_map else [])
+            ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else [])
 
     def trim(self) -> None:
         """Chunked masking of old tool output (#85): only mask when over 75% budget, and drop to 55%
@@ -2586,6 +2592,8 @@ class Agent:
             if plan_mod.needs_plan(target):
                 return (f"NOT WRITTEN: {args.get('path')} is a big file. First call outline(path) to see its real "
                         "functions, then submit_plan(files, symbols, steps). Edits are allowed once the plan is accepted.")
+        if name == "gpu_status":
+            return gpuqueue.text(gpuqueue.snapshot())
         if name == "find_symbol" and self.codemap is not None:
             return self.codemap.find(str(args.get("symbol") or args.get("name") or ""))
         if name == "ask_specialist":

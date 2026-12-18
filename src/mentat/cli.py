@@ -9,7 +9,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, demo, devchannel, dockerhub, offline, ollama, vscode, windows
+from . import __version__, agent, demo, devchannel, dockerhub, gpuqueue, offline, ollama, vscode, windows
 from .models import DOCKER_MIRRORS, HF_MIRRORS, ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 
@@ -697,6 +697,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_setup)
 
     sub.add_parser("models", help="show the model tiers, which fits, and downloaded models").set_defaults(func=cmd_models)
+    gq = sub.add_parser("gpu", help="show the GPU queue: running job, waiting jobs, loaded model, VRAM")
+    gq.add_argument("--json", action="store_true", help="print JSON instead of text")
+    gq.set_defaults(func=lambda a: gpuqueue.main(["--json"] if a.json else []))
 
     us = sub.add_parser("use", help="download an Ollama model if needed and switch Cline to it")
     us.add_argument("model", help="Ollama model name, e.g. qwen3:4b (see ollama.com/library)")

@@ -27,3 +27,5 @@ Keep this file under 3000 characters: mentat only reads the first 3000. Add a le
     short tooltips not sub-labels, popovers sized to fit inside the panel, mentat's sand/spice colours, never native checkboxes or stock buttons. [PR 171]
 14. Real VS Code checks are heavy (~0.5 GB each). Run one at a time, `stop` every `open` sandbox, and
     never relaunch in a loop: on Dec 17 ~117 launches in an hour froze the PC. [Dec 17 freeze]
+15. Before a benchmark or long GPU job, call gpu_status. Start it only as
+    `~/.cache/mentat/gpu-run.sh <name> <cmd>`, which waits its turn. Never stop another job. [GPU queue]

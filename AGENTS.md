@@ -29,6 +29,8 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
   worker run: brief, summary, cancelled, actions, timeline (seconds since start per tool), messages. The
   newest-modified `<id>.json` is the current chat. Times are local.
 - **Issues:** one problem per issue, quote the log line or command output that shows it, label `agy`.
-- **Local-only:** the agent and extension talk only to 127.0.0.1 / localhost / ::1 (Ollama).
+- **Local-only:** agent and extension talk only to 127.0.0.1 / localhost / ::1 (Ollama).
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker` (the run card's `fedaykin` is the exception).
 - **Privacy:** no personal emails in external requests; repo-local git identity; no firewall changes.
+- **GPU (odin):** `mentat gpu` shows the running job and the queue. Run GPU work only as
+  `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Never kill a job or the lock.

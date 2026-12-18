@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPU queue</title>
+<meta name="claude:search" content="A live board of one machine's GPU queue: the job holding the GPU now, the jobs waiting their turn and for how long, the model loaded in Ollama and video memory use. Desert-night colours, icons over text, one large memory bar. Also known as a job queue monitor or GPU status page.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f4ecdc,#14110c);--panel:light-dark(#ebdfc8,#1f1a12);--line:light-dark(#d8c7a6,#352c1e);
+--ink:light-dark(#2a2116,#efe3cc);--mute:light-dark(#76664c,#a8977a);
+--sand:light-dark(#8c6a2e,#d9b36c);--spice:light-dark(#b4561c,#e8913a);--oasis:light-dark(#2f7d70,#6bbfb0);--blue:light-dark(#2f6db0,#7fb2e8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+main{max-width:860px;margin:0 auto;padding:24px 18px 40px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font:800 clamp(32px,6vw,48px)/1.05 Archivo,sans-serif;font-stretch:115%;margin:0;flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);padding:6px 10px;border:1px solid var(--line);border-radius:99px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mute)}
+.live .dot{background:var(--oasis);animation:p 2s infinite}
+@keyframes p{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.live .dot{animation:none}}
+svg.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.vram{margin:26px 0 8px}
+.vram .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.big{font:800 clamp(40px,9vw,72px)/1 Archivo,sans-serif;font-variant-numeric:tabular-nums}
+.big small{font-size:.38em;font-weight:600;color:var(--mute)}
+.bar{height:22px;border-radius:6px;background:var(--panel);border:1px solid var(--line);overflow:hidden;display:flex;margin-top:12px}
+.bar i{display:block;height:100%}
+.bar .m{background:var(--sand)}.bar .o{background:var(--spice);opacity:.75}
+.meta{display:flex;gap:16px;flex-wrap:wrap;color:var(--mute);font-size:14px;margin-top:10px}
+.meta span{display:inline-flex;align-items:center;gap:6px}
+.meta b{color:var(--ink);font-weight:600}
+section{margin-top:28px}
+h2{display:flex;align-items:center;gap:8px;font:700 15px/1 Archivo,sans-serif;color:var(--mute);margin:0 0 10px}
+.job{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:14px 16px;border-radius:10px;background:var(--panel);border:1px solid var(--line);margin-bottom:8px}
+.job .ic{color:var(--sand)}
+.job.run{border-color:var(--spice)}.job.run .ic{color:var(--spice)}
+.job .n{font-weight:700;overflow-wrap:anywhere}
+.job .w{grid-column:2;font-size:13px;color:var(--mute);display:flex;gap:10px;flex-wrap:wrap}
+.job .w span{display:inline-flex;align-items:center;gap:4px}.job .w svg.i{width:14px;height:14px}
+.job .t{font:700 20px/1 Archivo,sans-serif;font-variant-numeric:tabular-nums;grid-row:1/3;grid-column:3;text-align:end}
+.job .t small{display:block;font-size:12px;font-weight:500;color:var(--mute);margin-top:4px}
+.job .ago{grid-column:1/-1;height:3px;border-radius:2px;background:var(--line);overflow:hidden;margin-top:6px}
+.job .ago i{display:block;height:100%;background:var(--sand)}
+.empty{color:var(--mute);padding:14px 16px;border:1px dashed var(--line);border-radius:10px}
+.note{color:var(--mute);font-size:13px;margin-top:24px}
+button{font:600 15px Archivo,sans-serif;color:var(--bg);background:var(--spice);border:0;border-radius:8px;padding:0 16px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#cta{margin-top:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#cta:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>GPU queue</h1>
+  <span class="pill" id="state" title="Data source"><span class="dot"></span><span id="stamp">loading</span></span>
+</header>
+<div id="cta"></div>
+<div class="vram">
+  <div class="row"><div class="big" id="vram">–</div><div class="pill" id="gpuname" title="GPU">–</div></div>
+  <div class="bar" title="VRAM: model, other"><i class="m" id="bm"></i><i class="o" id="bo"></i></div>
+  <div class="meta" id="meta"></div>
+</div>
+<section><h2 title="Holds the GPU lock"><svg class="i"><use href="#i-play"/></svg>Running</h2><div id="run"></div></section>
+<section><h2 title="Longest wait first"><svg class="i"><use href="#i-wait"/></svg>Waiting <span id="nw"></span></h2><div id="wait"></div></section>
+<p class="note" id="foot"></p>
+</main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l11 7-11 7z"/></symbol>
+  <symbol id="i-wait" viewBox="0 0 24 24"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/></symbol>
+  <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+  <symbol id="i-model" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></symbol>
+</svg>
+<script id="snapshot" type="application/json">null</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const icon = n => `<svg class="i"><use href="#i-${n}"/></svg>`;
+const dur = s => { s = Math.max(0, Math.floor(s)); if (s < 60) return s + "s"; if (s < 3600) return Math.floor(s/60) + "m"; return Math.floor(s/3600) + "h " + String(Math.floor(s%3600/60)).padStart(2,"0") + "m"; };
+const gb = mb => (mb/1024).toFixed(1);
+const CMD = "python3 ~/.cache/mentat/gpu_queue.py --json";
+let snap = null, live = false, desktop = null;
+
+function draw() {
+  if (!snap) return;
+  const now = live ? Date.now()/1000 : snap.time;
+  const g = snap.gpu, o = snap.ollama || {models: []};
+  const model = (o.models || []).reduce((a, m) => a + (m.vram_mb || 0), 0);
+  if (g) {
+    $("vram").innerHTML = `${gb(g.used_mb)}<small> / ${Math.round(g.total_mb/1024)} GB</small>`;
+    $("gpuname").textContent = g.name.replace(/^NVIDIA (GeForce )?/, "");
+    $("bm").style.width = Math.min(100, model / g.total_mb * 100) + "%";
+    $("bo").style.width = Math.max(0, (g.used_mb - model) / g.total_mb * 100) + "%";
+  }
+  const models = o.up === false ? `<span>${icon("model")}<b>Ollama down</b></span>`
+    : (o.models || []).length ? o.models.map(m => `<span title="Loaded in Ollama">${icon("model")}<b>${esc(m.name)}</b> ${gb(m.vram_mb)} GB</span>`).join("")
+    : `<span>${icon("model")}no model loaded</span>`;
+  $("meta").innerHTML = (g ? `<span title="GPU busy">${icon("chip")}<b>${g.util}%</b> busy</span>` : "") + models;
+  const row = (j, run, max) => {
+    const s = j.seconds + (now - snap.time);
+    return `<div class="job${run ? " run" : ""}">
+      <span class="ic">${icon(run ? "play" : j.on === "lock" ? "lock" : "wait")}</span>
+      <span class="n">${esc(j.name)}</span>
+      <span class="t">${dur(s)}<small>${run ? "running" : "waiting"}</small></span>
+      <span class="w"><span title="Folder">${icon("folder")} ${esc(j.where)}</span><span title="Process id">pid ${esc(j.pid)}</span>${run ? "" : `<span title="What it waits for">${j.on === "lock" ? "for the lock" : "for idle GPU"}</span>`}</span>
+      ${max ? `<span class="ago"><i style="width:${Math.min(100, s / max * 100)}%"></i></span>` : ""}
+    </div>`;
+  };
+  $("run").innerHTML = snap.running.length ? snap.running.map(j => row(j, true)).join("") : `<div class="empty">GPU lock is free</div>`;
+  const max = Math.max(1, ...snap.waiting.map(j => j.seconds + (now - snap.time)));
+  $("wait").innerHTML = snap.waiting.length ? snap.waiting.map(j => row(j, false, max)).join("") : `<div class="empty">Nobody waiting</div>`;
+  $("nw").textContent = snap.waiting.length ? `· ${snap.waiting.length}` : "";
+  const at = new Date(snap.time * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+  $("stamp").textContent = live ? "live" : `snapshot ${at}`;
+  $("state").classList.toggle("live", live);
+  $("foot").textContent = live ? `Refreshes every 10 s from ${snap.host}. Waiting jobs start in no fixed order once the GPU is idle.`
+    : `Snapshot from ${snap.host} at ${at}. Install as an app in the Claude desktop app on ${snap.host} to see it live.`;
+}
+
+async function poll() {
+  try {
+    const r = await desktop.childProcess.exec(CMD, {timeout: 15000});
+    if (r.code === 0) { snap = JSON.parse(r.stdout); live = true; draw(); }
+    else $("foot").textContent = "gpu_queue.py failed: " + (r.stderr || "").slice(0, 200);
+  } catch (e) { $("foot").textContent = "Can't read the queue: " + e.message; }
+}
+
+function startLive() { $("cta").innerHTML = ""; poll(); setInterval(poll, 10000); }
+
+function drawIcon() {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const x = c.getContext("2d");
+  x.fillStyle = "#14110c"; x.beginPath(); x.roundRect(0, 0, 256, 256, 56); x.fill();
+  x.fillStyle = "#d9b36c"; [70, 118, 166].forEach((y, i) => { x.beginPath(); x.roundRect(48, y, [160, 110, 64][i], 28, 8); x.fill(); });
+  x.fillStyle = "#e8913a"; x.beginPath(); x.arc(196, 84, 14, 0, 7); x.fill();
+  return c.toDataURL("image/png");
+}
+
+try { snap = JSON.parse($("snapshot").textContent); } catch (e) { snap = null; }
+draw();
+setInterval(() => live && draw(), 1000);
+
+(async () => {
+  desktop = await window.claude?.use?.("desktop").catch(() => null);
+  if (desktop?.childProcess) {
+    desktop.app.dock.setIcon(drawIcon()).catch(() => {});
+    const st = await desktop.permissions.state("full-access").catch(() => "unavailable");
+    if (st === "granted") return startLive();
+    const b = document.createElement("button");
+    b.innerHTML = icon("play") + "Read the queue";
+    b.title = "Runs gpu_queue.py every 10 s";
+    b.onclick = async () => {
+      const r = await desktop.permissions.request(["full-access"]).catch(() => ({}));
+      if (r["full-access"] === "granted") startLive();
+      else $("foot").textContent = "Without access to run gpu_queue.py the page can only show its snapshot.";
+    };
+    $("cta").replaceChildren(b);
+    return;
+  }
+  const state = await desktop?.install?.state().catch(() => "unavailable");
+  if (state === "available" || (state === "installed" && desktop.install.open)) {
+    const b = document.createElement("button");
+    const open = state === "installed";
+    b.innerHTML = icon("play") + (open ? "Open live app" : "Install live app");
+    b.title = open ? "Open the live desktop app" : "Live updates on this computer";
+    b.onclick = () => desktop.install[open ? "open" : "request"]().catch(() => {});
+    $("cta").replaceChildren(b);
+  }
+})();
+}
+</script>
+</body>
+</html>
