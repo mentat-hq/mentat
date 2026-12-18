@@ -22,7 +22,6 @@ wheels = [
 
 [[package]]
 name = "mentat"
-version = "0.1.244"
 source = { editable = "." }
 
 [package.dev-dependencies]

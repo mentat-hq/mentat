@@ -14,7 +14,7 @@
 // Options:
 //   --ext DIR        extension folder to load (default: this repo's vscode-extension, agent from this repo's src)
 //   --installed      load the installed mentat extension (~/.vscode/extensions), agent = installed `mentat` CLI
-//   --vsix FILE      load a built .vsix (e.g. src/mentat/ext/mentat-agent.vsix), agent from this repo's src
+//   --vsix FILE      load a built .vsix (e.g. dist/mentat-agent.vsix from scripts/build_vsix.py), agent from this repo's src
 //   --theme dark,light   (default dark)      --out DIR  (default /tmp/mentat-real-check)
 //   --size 1280x800  window size in CSS px  --sidebar 300,420  mentat sidebar width(s) in px, each runs (default: VS Code's own, ~298)
 //   --setting k=v    extra VS Code setting, repeatable (JSON values: --setting mentat.railStyle='"dots"')

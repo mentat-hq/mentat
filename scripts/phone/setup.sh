@@ -104,7 +104,8 @@ EOF
   systemctl --user restart mentat-web.service mentat-web-auth.service
 
   # First request makes serve-web download its server; then install mentat into it.
-  local vsix="$REPO/src/mentat/ext/mentat-agent.vsix" server=""
+  python3 "$REPO/scripts/build_vsix.py" >/dev/null  # built, never committed
+  local vsix="$REPO/dist/mentat-agent.vsix" server=""
   for _ in $(seq 1 60); do
     curl -s -o /dev/null -H "Tailscale-User-Login: $login" "http://127.0.0.1:$LOCAL_PORT/" || true
     server="$(ls -td "$HOME"/.vscode/cli/serve-web/*/bin/code-server 2>/dev/null | head -1 || true)"

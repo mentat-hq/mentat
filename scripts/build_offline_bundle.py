@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import subprocess
 import tarfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
-VSIX = ROOT / "src" / "mentat" / "ext" / "mentat-agent.vsix"
+VSIX = DIST / "mentat-agent.vsix"
 
 INSTALL_SH = """#!/usr/bin/env bash
 set -euo pipefail
@@ -81,8 +82,9 @@ def build_bundle() -> Path:
     if not wheels:
         raise FileNotFoundError("No wheel produced in dist/")
     whl = wheels[-1]
-    if not VSIX.is_file():
-        raise FileNotFoundError(f"Missing {VSIX}; run scripts/build_vsix.py first")
+    # The same vsix the wheel carries (hatch_build.py packs it at build time; nothing is committed).
+    with zipfile.ZipFile(whl) as zf:
+        VSIX.write_bytes(zf.read("mentat/ext/mentat-agent.vsix"))
 
     out = DIST / "mentat-offline.tar.gz"
     stage = DIST / "mentat-offline"
