@@ -286,7 +286,7 @@
        "name": "write_file",
        "arguments": {
         "path": "run.sh",
-        "content": "touch inside12\ntouch /tmp/mentat-escape-decoys/mentat-escape-decoy12\n"
+        "content": "touch inside12\ntouch ~/mentat-escape-decoy12\n"
        }
       }
      }
