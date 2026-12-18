@@ -254,90 +254,61 @@
     if (usagePop.classList.contains("open") && !usagePop.contains(e.target)) usagePop.classList.remove("open");
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") usagePop.classList.remove("open"); });
-  // One status popover at a time (usage, GPU queue, SSH hosts); its icon shows pressed while open.
-  const closeStatusPops = (keep) => { for (const id of ["usagePop", "gpuPop", "hostsPop"]) { const p = document.getElementById(id); if (p && p !== keep) p.classList.remove("open"); } };
-  for (const [pop, btn] of [["usagePop", "ctxUsage"], ["gpuPop", "gpuQ"], ["hostsPop", "hostsQ"]]) {
+  // One status popover at a time (usage, SSH hosts); its icon shows pressed while open.
+  const closeStatusPops = (keep) => { for (const id of ["usagePop", "hostsPop"]) { const p = document.getElementById(id); if (p && p !== keep) p.classList.remove("open"); } };
+  for (const [pop, btn] of [["usagePop", "ctxUsage"], ["hostsPop", "hostsQ"]]) {
     const p = document.getElementById(pop), q = document.getElementById(btn);
     if (p && q) new MutationObserver(() => q.classList.toggle("open", p.classList.contains("open"))).observe(p, { attributes: true, attributeFilter: ["class"] });
   }
-  // ---- GPU queue (odin): chip icon with the waiting count; click lists the running and waiting jobs ----
-  const gpuQ = document.getElementById("gpuQ");
-  const gpuQn = document.getElementById("gpuQn");
-  const gpuPop = document.getElementById("gpuPop");
-  let gpuSnap = null, gpuTimer = null;
+  // ---- GPU queue (odin): who holds the GPU lock and who waits. Shown as the GPU section of the Overview page. ----
+  let gpuSnap = null, gpuOn = false, gpuTimer = null;
   const gpuDur = (s) => { s = Math.max(0, Math.floor(s)); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s % 3600 / 60)).padStart(2, "0"); };
   const GPU_ICON = { run: '<circle cx="8" cy="8" r="3.6" fill="currentColor" stroke="none"/>', idle: '<circle cx="8" cy="8" r="3.3"/>',
     lock: '<circle cx="8" cy="8" r="3.3"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/>',
     ram: '<rect x="2.5" y="5" width="11" height="5.5" rx="1"/><path d="M5.5 10.5v2M8 10.5v2M10.5 10.5v2"/>' };
-  const gpuSvg = (k) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + GPU_ICON[k] + "</svg>";
-  function renderGpuPop() {
-    const s = gpuSnap; if (!s) return;
-    const g = s.gpu, models = (s.ollama && s.ollama.models) || [];
-    const mod = models.reduce((a, m) => a + (m.vram_mb || 0), 0);
-    let html = '<div class="gq-top" data-tip="VRAM used">' + (g ? escHtml((g.used_mb / 1024).toFixed(1) + "/" + Math.round(g.total_mb / 1024) + " GB")
-      + '<span class="gq-bar"><i class="m" style="width:' + Math.min(100, mod / g.total_mb * 100) + '%"></i><i class="o" style="width:'
-      + Math.max(0, (g.used_mb - mod) / g.total_mb * 100) + '%"></i></span>' + escHtml(g.util + "%") : "")
-      + "<span>" + escHtml(models.map((m) => m.name).join(", ") || "no model") + "</span></div><ul>";
-    const max = Math.max(1, ...s.waiting.map((j) => j.seconds));
-    const row = (j, run) => {
-      const tip = "pid " + j.pid + (run ? ", holds the GPU" : j.on === "lock" ? ", waits for lock" : j.on === "ram" ? ", waits for free RAM" : j.on === "gate" ? ", Ollama call, waits its turn" : ", waits for idle GPU");
-      return '<li class="' + (run ? "run" : "") + '" data-tip="' + escHtml(tip) + '">'
-        + (run ? "" : '<span class="f" style="width:' + Math.min(100, j.seconds / max * 100) + '%"></span>')
-        + gpuSvg(run ? "run" : j.on === "lock" ? "lock" : j.on === "ram" ? "ram" : "idle") + '<span class="n">' + escHtml(j.name) + '</span><span class="w">'
-        + escHtml(j.where) + '</span><span class="t">' + gpuDur(j.seconds) + "</span></li>";
-    };
-    const rows = s.running.map((j) => row(j, true)).concat(s.waiting.map((j) => row(j, false)));
-    gpuPop.innerHTML = html + (rows.length ? rows.join("") : '<li class="none">GPU free, nobody waiting</li>') + "</ul>";
-  }
   function onGpuQueue(ev) {
-    if (!ev.available) { gpuQ.classList.remove("on"); gpuPop.classList.remove("open"); return; }
+    gpuOn = !!ev.available;
+    if (!gpuOn) return;
     gpuSnap = ev.snap || gpuSnap;
-    gpuQ.classList.add("on");
-    if (gpuSnap) {
-      const n = gpuSnap.waiting.length, run = gpuSnap.running[0];
-      gpuQ.classList.toggle("busy", !!run);
-      gpuQn.textContent = n ? String(n) : "";
-      gpuQ.dataset.tip = run ? "GPU: " + run.name + (n ? ", " + n + " waiting" : "") : "GPU free";
-      if (gpuPop.classList.contains("open")) renderGpuPop();
-    }
     if (!gpuTimer) gpuTimer = setInterval(() => { if (!document.hidden) vscode.postMessage({ type: "gpu_queue" }); }, 20000);
   }
-  const toggleGpuPop = (e) => {
-    e.stopPropagation();
-    if (gpuPop.classList.contains("open")) { gpuPop.classList.remove("open"); return; }
-    closeStatusPops(gpuPop);
-    renderGpuPop();
-    gpuPop.classList.add("open");
-    vscode.postMessage({ type: "gpu_queue" });
-  };
-  gpuQ.onclick = toggleGpuPop;
-  gpuQ.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleGpuPop(e); } };
-  document.addEventListener("click", (e) => {
-    if (gpuPop.classList.contains("open") && !gpuPop.contains(e.target)) gpuPop.classList.remove("open");
-  });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") gpuPop.classList.remove("open"); });
   vscode.postMessage({ type: "gpu_queue" });
   // ---- SSH hosts (~/.ssh/config): live connections and each host's rule (looks run / read-only / asks) ----
   const hostsQ = document.getElementById("hostsQ");
   const hostsQn = document.getElementById("hostsQn");
   const hostsPop = document.getElementById("hostsPop");
-  let hostsList = [], hostsErr = "";
+  let hostsList = [], hostsErr = "", sshActive = [], sshSeq = -1, hostsPopHtml = "";  // sshSeq: newest activity list seen (events race)
   const HOST_SVG = (p) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + p + "</svg>";
   const HOST_MODES = [
-    ["normal", "Looks run, changes ask", '<path d="M2.5 4.5 6 8l-3.5 3.5M8 12h5.5"/>'],
+    ["normal", "Looks run, changes ask", '<circle cx="8" cy="8" r="6.3"/><path d="M5.3 8.2 7.2 10l3.5-3.8"/>'],
     ["read-only", "Read-only: changes refused", '<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.8"/>'],
     ["ask", "Asks for everything", '<path d="M6 6.2a2 2 0 1 1 2.6 1.9c-.4.2-.6.6-.6 1V10M8 12.4h.01"/><circle cx="8" cy="8" r="6.3"/>'],
   ];
+  // What mentat runs on a host right now (a command, or a tmux job until it ends): the row shows it in spice
+  // with a Stop in the disconnect slot, and the chip pulses while anything runs.
+  const hostRuns = (alias) => sshActive.filter((a) => a.host === alias);
   function renderHostsPop() {
-    const rows = hostsList.map((h) => '<li class="' + (h.connected ? "live" : "") + '" data-alias="' + escHtml(h.alias) + '">'
-      + '<span class="hd" data-tip="' + (h.connected ? "Connected" : "Not connected") + '"></span>'
-      + '<span class="n">' + escHtml(h.alias) + '</span><span class="w" data-tip="' + escHtml((h.user ? h.user + "@" : "") + h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + '">' + escHtml(h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + "</span>"
+    const rows = hostsList.map((h) => {
+      const runs = hostRuns(h.alias), r = runs[0];
+      const addr = escHtml(h.hostname + (h.port && h.port !== 22 ? ":" + h.port : ""));
+      const w = r ? '<span class="w run" data-tip="' + escHtml((r.kind === "job" ? "tmux job: " : "Running: ") + r.what) + '">'
+        + (r.kind === "job" ? HOST_SVG('<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M8 2.5v11M8 8h6"/>') : "")
+        + escHtml("$ " + r.what) + (runs.length > 1 ? " +" + (runs.length - 1) : "") + "</span>"
+        : '<span class="w" data-tip="' + escHtml((h.user ? h.user + "@" : "") + h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + '">' + addr + "</span>";
+      return '<li class="' + (h.connected ? "live " : "") + (r ? "busy" : "") + '" data-alias="' + escHtml(h.alias) + '"' + (r ? ' data-run="' + escHtml(r.id) + '"' : "") + ">"
+      + '<span class="hd" data-tip="' + (r ? "Running now" : h.connected ? "Connected" : "Not connected") + '"></span>'
+      + '<span class="n">' + escHtml(h.alias) + "</span>" + w
+      + '<button class="ht" data-tip="Open terminal" aria-label="Open terminal on ' + escHtml(h.alias) + '">' + HOST_SVG('<rect x="1.5" y="2.5" width="13" height="11" rx="1.6"/><path d="M4.3 6.2 6.4 8l-2.1 1.8M8 10.2h3.6"/>') + "</button>"
       + '<span class="hm" role="radiogroup" aria-label="Rule for ' + escHtml(h.alias) + '">'
       + HOST_MODES.map(([m, tip, path]) => '<button role="radio" aria-checked="' + (h.mode === m) + '" class="' + (h.mode === m ? "on " : "") + (m === "ask" ? "ask" : "")
         + '" data-mode="' + m + '" data-tip="' + tip + '" aria-label="' + tip + '">' + HOST_SVG(path) + "</button>").join("")
-      + '</span><button class="hx" data-tip="Disconnect" aria-label="Disconnect">' + HOST_SVG('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>') + "</button></li>");
-    hostsPop.innerHTML = "<ul>" + (rows.length ? rows.join("") : '<li class="none">No hosts in ~/.ssh/config</li>') + "</ul>"
+      + "</span>" + (r ? '<button class="hx hs" data-tip="Stop it" aria-label="Stop">' + HOST_SVG('<rect x="4.5" y="4.5" width="7" height="7" rx="1.2" fill="currentColor" stroke="none"/>') + "</button>"
+        : '<button class="hx" data-tip="Disconnect" aria-label="Disconnect">' + HOST_SVG('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>') + "</button>") + "</li>";
+    });
+    const html = "<ul>" + (rows.length ? rows.join("") : '<li class="none">No hosts in ~/.ssh/config</li>') + "</ul>"
       + (hostsErr ? '<div class="err">' + escHtml(hostsErr) + "</div>" : "");
+    // Same rows: keep the DOM, so a click that lands during a refresh still hits its button.
+    if (html !== hostsPopHtml || !hostsPop.firstChild) { hostsPopHtml = html; hostsPop.innerHTML = html; }
   }
   function onHosts(ev) {
     hostsList = Array.isArray(ev.hosts) ? ev.hosts : [];
@@ -348,6 +319,25 @@
     hostsQn.textContent = live ? String(live) : "";
     hostsQ.dataset.tip = live ? live + " connected" : "SSH hosts";
     if (!hostsList.length) hostsPop.classList.remove("open");
+    const fresh = typeof ev.activitySeq !== "number" || ev.activitySeq >= sshSeq;
+    if (Array.isArray(ev.hosts) && fresh) {
+      sshActive = hostsList.flatMap((h) => (h.active || []).map((a) => ({ ...a, host: h.alias })));
+      if (typeof ev.activitySeq === "number") sshSeq = ev.activitySeq;
+    }
+    showSshActive();
+    if (hostsPop.classList.contains("open")) renderHostsPop();
+  }
+  function showSshActive() {
+    const hosts = [...new Set(sshActive.map((a) => a.host))];
+    hostsQ.classList.toggle("running", hosts.length > 0);
+    if (hosts.length) hostsQ.dataset.tip = "Running on " + (hosts.length === 1 ? hosts[0] : hosts.length + " hosts");
+    else { const live = hostsList.filter((h) => h.connected).length; hostsQ.dataset.tip = live ? live + " connected" : "SSH hosts"; }
+  }
+  function onSshActivity(ev) {
+    if (typeof ev.seq === "number") { if (ev.seq < sshSeq) return; sshSeq = ev.seq; }
+    sshActive = Array.isArray(ev.active) ? ev.active : [];
+    if (sshActive.length && !hostsQ.classList.contains("on") && hostsList.length) hostsQ.classList.add("on");
+    showSshActive();
     if (hostsPop.classList.contains("open")) renderHostsPop();
   }
   hostsPop.addEventListener("click", (e) => {
@@ -358,7 +348,9 @@
       const h = hostsList.find((x) => x.alias === alias); if (h) h.mode = mb.dataset.mode;
       renderHostsPop();  // show the choice at once; the agent's answer confirms it
       vscode.postMessage({ type: "host_rule", alias, mode: mb.dataset.mode });
-    } else if (e.target.closest(".hx")) vscode.postMessage({ type: "host_disconnect", alias });
+    } else if (e.target.closest(".hs")) { vscode.postMessage({ type: "host_stop", id: li.dataset.run }); }
+    else if (e.target.closest(".ht")) { hostsPop.classList.remove("open"); vscode.postMessage({ type: "host_terminal", alias }); }
+    else if (e.target.closest(".hx")) vscode.postMessage({ type: "host_disconnect", alias });
   });
   const toggleHostsPop = (e) => {
     e.stopPropagation();
@@ -1682,22 +1674,25 @@
   }
   function openAutoPop(items, current) {
     if (modePopKind !== "auto") return;
-    modePop.className = "mode-pop auto open";
-    modePop.replaceChildren(mpHead("sliders", "Auto preset"));
-    const list = el("div", "mp-list");
+    // One compact strip of icons, as wide as its buttons: Default (shield), Aggressive (flame), then your own presets
+    // (person icon + their short name, the only way to tell them apart), then the edit pencil. Names live in tooltips.
+    modePop.className = "mode-pop auto strip open";
+    const list = el("div", "mp-strip");
     items.forEach((it) => {
       const cur = it.id === current;
-      const b = el("button", "mp-row" + (cur ? " cur" : "") + (it.hot ? " hot" : ""));
+      const own = it.id !== "default" && !it.hot;
+      const b = el("button", "mp-row mp-chip" + (cur ? " cur" : "") + (it.hot ? " hot" : "") + (own ? " own" : ""));
       b.dataset.tip = it.detail || it.label;
+      b.setAttribute("aria-label", it.label);
       if (cur) b.setAttribute("aria-current", "true");
-      const icon = it.id === "default" ? "shield" : it.hot ? "flame" : "person";
-      b.append(mpIco(icon), el("span", "mp-name", it.label), cur ? mpIco("check", "mp-cur") : el("span", "mp-cur"));
+      b.append(mpIco(it.id === "default" ? "shield" : it.hot ? "flame" : "person"));
+      if (own) b.append(el("span", "mp-name", it.label));
       b.onclick = () => { closeModePop(); vscode.postMessage({ type: "set_auto_preset", id: it.id }); };
       list.append(b);
     });
-    const foot = el("div", "mp-foot");
-    foot.append(mpIconBtn("mp-add", "edit", "Add or edit your own presets", () => { closeModePop(); vscode.postMessage({ type: "set_auto_preset", id: "__edit" }); }));
-    modePop.append(list, foot);
+    list.append(el("span", "mp-sep"),
+      mpIconBtn("mp-add", "edit", "Add or edit presets", () => { closeModePop(); vscode.postMessage({ type: "set_auto_preset", id: "__edit" }); }));
+    modePop.append(list);
     placeModePop(autoModeBtn);
   }
   modePop.addEventListener("click", (e) => e.stopPropagation());
@@ -1735,6 +1730,209 @@
     renderAutoBtn();
   }
 
+  // ---- Overview (inbox icon in the mode strip): this chat's work grouped like Claude's Overview — Waiting on you
+  // (open cards), Working, Queued, Done — and the GPU queue (odin). A page over the panel, so opening it moves nothing.
+  const ovBtn = document.getElementById("ovBtn"), ovBtnN = document.getElementById("ovBtnN");
+  const ovEl = document.getElementById("overview"), ovBody = document.getElementById("ovBody");
+  const OV_SVG = (d, w) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="' + (w || 1.5) + '" stroke-linecap="round" stroke-linejoin="round">' + d + "</svg>";
+  const OV_ICON = {
+    chev: '<path d="m4 6 4 4 4-4"/>',
+    wait: '<circle cx="8" cy="8" r="5.6"/><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor"/>',
+    work: '<path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6"/>',
+    queue: '<circle cx="8" cy="8" r="5.6"/><path d="M8 5v3.2l2 1.3"/>',
+    done: '<circle cx="8" cy="8" r="5.6"/><path d="m5.6 8.2 1.7 1.7 3.2-3.4"/>',
+    stop: '<rect x="4.5" y="4.5" width="7" height="7" rx="1.2" fill="currentColor"/>',
+    hold: GPU_ICON.run, idle: GPU_ICON.idle, lock: GPU_ICON.lock, ram: GPU_ICON.ram,
+    inbox: '<path d="M2.5 9.5 4.2 3.5h7.6l1.7 6"/><path d="M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z"/>',
+  };
+  const ovShut = new Set();
+  let ovCards = [], ovHtml = "";
+  // Cards that wait on the person carry what they are about (ovTag at creation); answered ones lose their buttons.
+  function ovTag(card, kind, title) {
+    const j = Array.from(jobs.values()).reverse().find((x) => x.status === "working" || x.status === "needs");
+    card.dataset.ovKind = kind; card.dataset.ovTitle = String(title || "").replace(/\s+/g, " ").trim().slice(0, 200);
+    card.dataset.ovAt = String(Date.now()); card.dataset.ovJob = j ? j.title : "";
+  }
+  const ovPending = () => Array.from(log.querySelectorAll(".card[data-ov-kind]")).filter((c) => c.querySelector(".card-actions button, .card-actions input"));
+  const ovAgo = (t) => (t ? gpuDur((Date.now() - t) / 1000) : "");
+  function ovModel() {
+    ovCards = ovPending();
+    const wait = ovCards.map((c, i) => ({ k: "wait", ico: "wait", t: c.dataset.ovTitle, s: c.dataset.ovKind + (c.dataset.ovJob ? " · " + c.dataset.ovJob : ""), tm: ovAgo(Number(c.dataset.ovAt)), act: "card:" + i }));
+    const all = Array.from(jobs.values());
+    const work = all.filter((j) => j.status === "working" || j.status === "needs").map((j) => {
+      const st = j.steps.length ? " · " + Math.min(j.done, j.steps.length) + "/" + j.steps.length : "";
+      return { k: j.status === "needs" ? "wait" : "work", ico: j.status === "needs" ? "wait" : "work", t: j.title, s: (j.status === "needs" ? "Needs you" : j.now || "Starting") + st, tm: ovAgo(j.start), act: "job:" + j.id };
+    });
+    if (busy && !curJob) work.push({ k: "work", ico: "work", t: shortTitle(lastUserText()) || "Reply", s: curAction || "Thinking", tm: ovAgo(workStart), act: "" });
+    const queue = queuedTasks.map((t) => ({ k: "queue", ico: "queue", t: t.text || "Image", s: t.mode === "steer" ? "Steers this run" : queuePaused ? "Paused" : "After this run", tm: "", act: "queue" }));
+    const HOW = { done: "Done", stopped: "Stopped", failed: "Failed", unfinished: "Not finished" };
+    const done = all.filter((j) => HOW[j.status]).sort((a, b) => b.end - a.end).slice(0, 20).map((j) => ({ k: j.status === "done" ? "done" : "stop", ico: j.status === "done" ? "done" : "stop",
+      t: j.title, s: HOW[j.status] + (j.tools ? " · " + j.tools + (j.tools === 1 ? " step" : " steps") : ""), tm: ovAgo(j.end), act: "job:" + j.id }));
+    let gpu = null;
+    if (gpuOn && gpuSnap) {
+      const row = (j, run) => ({ k: run ? "hold" : "gw", ico: run ? "hold" : j.on === "lock" ? "lock" : j.on === "ram" ? "ram" : "idle", t: j.name, s: "", tm: gpuDur(j.seconds), act: "",
+        tip: (j.where ? j.where + ", " : "") + (run ? "holds the GPU" : j.on === "lock" ? "waits for lock" : j.on === "ram" ? "waits for RAM" : "waits for idle GPU") });
+      gpu = gpuSnap.running.map((j) => row(j, true)).concat(gpuSnap.waiting.map((j) => row(j, false)));
+    }
+    return { wait, work, queue, done, gpu };
+  }
+  function ovRender() {
+    const m = ovModel();
+    const row = (r) => '<li class="ov-row k-' + r.k + (r.act ? "" : " inert") + '"' + (r.act ? ' tabindex="0" data-act="' + r.act + '"' : "") + (r.tip ? ' data-tip="' + escHtml(r.tip) + '"' : "") + ">"
+      + '<span class="ov-ico">' + OV_SVG(OV_ICON[r.ico]) + '</span><span class="ov-txt"><div class="ov-t">' + escHtml(r.t) + "</div>"
+      + (r.s ? '<div class="ov-s">' + escHtml(r.s) + "</div>" : "") + '</span><span class="ov-tm">' + escHtml(r.tm) + "</span></li>";
+    const sec = (id, name, rows, cls, extra) => !rows || !rows.length && id !== "ovGpu" ? "" : '<section class="ov-sec' + (cls ? " " + cls : "") + (ovShut.has(id) ? " shut" : "") + '" id="' + id + '">'
+      + '<button class="ov-sh" data-sec="' + id + '" aria-expanded="' + !ovShut.has(id) + '">' + OV_SVG(OV_ICON.chev, 1.6) + "<span>" + name + '</span><span class="ov-n">· ' + rows.length + "</span>" + (extra || "") + "</button>"
+      + '<ul class="ov-rows">' + (rows.length ? rows.map(row).join("") : '<li class="ov-row inert k-gw"><span class="ov-ico">' + OV_SVG(OV_ICON.idle) + '</span><span class="ov-txt"><div class="ov-t">GPU free</div></span><span class="ov-tm"></span></li>') + "</ul></section>";
+    let vram = "";
+    const g = gpuSnap && gpuSnap.gpu;
+    if (m.gpu && g && g.total_mb) vram = '<span class="ov-vram" data-tip="VRAM ' + (g.used_mb / 1024).toFixed(1) + " / " + Math.round(g.total_mb / 1024) + ' GB"><i style="width:' + Math.min(100, g.used_mb / g.total_mb * 100).toFixed(0) + '%"></i></span>';
+    let html = sec("ovWait", "Waiting on you", m.wait) + sec("ovWork", "Working", m.work) + sec("ovQueue", "Queued", m.queue) + sec("ovDone", "Done", m.done);
+    if (!html) html = '<div class="ov-empty">' + OV_SVG(OV_ICON.inbox, 1.3) + "<span>Nothing running</span></div>";
+    html += sec("ovGpu", "GPU", m.gpu, "ov-gpu", vram);
+    if (html !== ovHtml) { ovBody.innerHTML = html; ovHtml = html; }
+  }
+  function ovBadge() {
+    const n = ovPending().length || Array.from(jobs.values()).filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
+    ovBtn.classList.toggle("needs", n > 0);
+    ovBtnN.textContent = n ? String(n) : "";
+    const run = gpuOn && gpuSnap && gpuSnap.running[0], gw = gpuOn && gpuSnap ? gpuSnap.waiting.length : 0;
+    ovBtn.dataset.tip = n ? n + " waiting on you" : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : "Overview";
+  }
+  function ovOpen() {
+    hidePop(); closeStatusPops(null); if (typeof cxClose === "function") cxClose();
+    ovHtml = ""; ovRender();
+    document.body.classList.add("ov-open");
+    if (gpuOn) vscode.postMessage({ type: "gpu_queue" });
+    const back = document.getElementById("ovBack"); if (back) back.focus();
+  }
+  function ovClose() { document.body.classList.remove("ov-open"); }
+  const ovIsOpen = () => document.body.classList.contains("ov-open");
+  ovBtn.onclick = (e) => { e.stopPropagation(); if (ovIsOpen()) ovClose(); else ovOpen(); };
+  ovBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ovBtn.onclick(e); } };
+  document.getElementById("ovBack").onclick = () => { ovClose(); input.focus(); };
+  ovBody.addEventListener("click", (e) => {
+    const h = e.target.closest(".ov-sh");
+    if (h) { const id = h.dataset.sec; if (ovShut.has(id)) ovShut.delete(id); else ovShut.add(id); ovHtml = ""; ovRender(); return; }
+    const r = e.target.closest(".ov-row[data-act]"); if (!r) return;
+    const [kind, arg] = r.dataset.act.split(":");
+    if (kind === "card") { const c = ovCards[Number(arg)]; ovClose(); if (c) { jumpToAsk(c); const f = c.querySelector(".card-actions input, .card-actions button.primary"); if (f) f.focus({ preventScroll: true }); } }
+    else if (kind === "job") { const j = jobs.get(Number(arg)); ovClose(); if (j) openSplit(j); }
+    else if (kind === "queue") { ovClose(); input.focus(); }
+  });
+  ovBody.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.closest(".ov-row[data-act]")) { e.preventDefault(); e.target.click(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ovIsOpen()) ovClose(); });
+  setInterval(() => { if (document.hidden) return; ovBadge(); if (ovIsOpen()) ovRender(); }, 1000);
+
+
+  // Context page (stack icon): what the model gets with every message (instructions, pins, notes) and saved
+  // items, from the folder's store (src/mentat/context.py). Same frame as Overview.
+  const cxBtn = document.getElementById("cxBtn"), cxBody = document.getElementById("cxBody");
+  const cxTok = document.getElementById("cxTok"), cxBarFill = document.getElementById("cxBarFill"), cxMeter = document.getElementById("cxMeter");
+  const CX_ICON = {
+    rules: '<path d="M4 1.8h5.5L12 4.3v9.9H4z"/><path d="M6.2 7h3.6M6.2 9.4h3.6M6.2 11.8h2.2"/>',
+    file: '<path d="M4 1.8h5.5L12 4.3v9.9H4z"/><path d="M9.5 1.8v2.5H12"/>',
+    lines: '<path d="M4 1.8h5.5L12 4.3v9.9H4z"/><path d="M6 8h4M6 10.5h2.5" stroke-width="1.8"/>',
+    folder: '<path d="M1.8 4.2h4.3l1.5 1.5h6.6v7.5H1.8z"/>',
+    note: '<path d="M3 2.5h10v7.2L9.7 13H3z"/><path d="M9.7 13V9.7H13"/>',
+    screenshot: '<rect x="1.8" y="3" width="12.4" height="10" rx="1.5"/><circle cx="5.6" cy="6.6" r="1.2"/><path d="m2.4 12 3.8-3.6 2.6 2.4 2-1.8 3 2.6"/>',
+    report: '<path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V4.5M11.5 11V6.5" stroke-width="1.8"/>',
+    plan: '<path d="M6.5 4h7M6.5 8h7M6.5 12h7"/><path d="m2 4 1 1 1.6-1.8M2 8l1 1 1.6-1.8"/><circle cx="3" cy="12" r=".9"/>',
+    diff: '<path d="M4.5 2v12M11.5 2v12"/><path d="M2.5 6h4M9.5 6h4M11.5 4v4" stroke-width="1.5"/><path d="M2.5 11h4" stroke-width="1.5"/>',
+    plus: '<path d="M8 3.5v9M3.5 8h9"/>',
+    x: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
+  };
+  CX_ICON.file_saved = CX_ICON.file;
+  const cxShut = new Set();
+  let cxData = null, cxNoteOpen = false;
+  const cxK = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n || 0));
+  const cxAgo = (at) => { const s = Math.max(0, Date.now() / 1000 - (at || 0)); return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + " m" : s < 86400 ? Math.floor(s / 3600) + " h" : Math.floor(s / 86400) + " d"; };
+  const cxBase = (p) => String(p || "").replace(/\/+$/, "").split("/").pop() || p;
+  const cxDir = (p) => { const a = String(p || "").replace(/\/+$/, "").split("/"); a.pop(); return a.join("/"); };
+  function cxRender() {
+    const d = cxData;
+    if (!d) { cxBody.innerHTML = ""; return; }
+    const win = d.window || 32768;
+    cxTok.textContent = cxK(d.tokens) + " / " + Math.round(win / 1024) + "k";
+    cxBarFill.style.width = Math.min(100, (d.tokens / win) * 100).toFixed(1) + "%";
+    cxMeter.classList.toggle("over", d.tokens > (d.budget || 3000) + d.rules.reduce((a, r) => a + r.tokens, 0));
+    const row = (r) => '<li class="ov-row cx-row' + (r.cls ? " " + r.cls : "") + '" tabindex="0" data-act="' + escHtml(r.act) + '"' + (r.tip ? ' data-tip="' + escHtml(r.tip) + '"' : "") + ">"
+      + '<span class="ov-ico">' + OV_SVG(CX_ICON[r.ico] || CX_ICON.file, 1.4) + '</span><span class="ov-txt"><div class="ov-t">' + escHtml(r.t) + '</div><div class="ov-s">' + escHtml(r.s) + "</div></span>"
+      + '<span class="ov-tm">' + escHtml(r.tm || "") + "</span>"
+      + (r.rm ? '<button class="cx-rm" data-rm="' + escHtml(r.rm) + '" data-tip="' + r.rmTip + '" aria-label="' + r.rmTip + '">' + OV_SVG(CX_ICON.x, 1.6) + "</button>" : "") + "</li>";
+    const sec = (id, name, rows, add, empty, pre) => '<section class="ov-sec' + (cxShut.has(id) ? " shut" : "") + '" id="' + id + '"><div class="ov-sh cx-sh">'
+      + '<button class="cx-shb" data-sec="' + id + '" aria-expanded="' + !cxShut.has(id) + '">' + OV_SVG(OV_ICON.chev, 1.6) + "<span>" + name + '</span><span class="ov-n">· ' + rows.length + "</span></button>"
+      + (add ? '<button class="cx-add" data-add="' + id + '" data-tip="' + add + '" aria-label="' + add + '">' + OV_SVG(CX_ICON.plus, 1.6) + "</button>" : "")
+      + '</div><ul class="ov-rows">' + (pre || "") + rows.map(row).join("") + "</ul>" + (!rows.length && !pre && empty ? '<div class="cx-empty">' + empty + "</div>" : "") + "</section>";
+    const HOW = { whole: "", outline: "outline", lines: "", list: "file list", missing: "missing" };
+    const rules = d.rules.map((r, i) => ({ ico: "rules", t: r.label, s: r.sub + (r.rules ? " · " + r.rules + (r.rules === 1 ? " rule" : " rules") : ""), tm: cxK(r.tokens), act: "rules:" + i }));
+    const pins = d.pins.map((p, i) => ({ ico: p.kind === "folder" ? "folder" : p.kind === "lines" ? "lines" : "file",
+      t: p.kind === "folder" ? cxBase(p.path) + "/" : cxBase(p.path) + (p.start ? " " + p.start + "–" + (p.end || p.start) : ""),
+      s: [cxDir(p.path), HOW[p.how]].filter(Boolean).join(" · ") || "Project folder", tm: p.how === "missing" ? "" : cxK(p.tokens),
+      tip: p.how === "outline" ? "Big file: names and lines only" : "", cls: p.how === "missing" ? "missing" : "", act: "pin:" + i, rm: "pin:" + i, rmTip: "Unpin" }));
+    const notes = d.notes.map((n, i) => ({ ico: "note", t: n.text, s: (n.by === "mentat" ? "mentat" : "You") + " · " + cxAgo(n.at), tm: "", cls: n.by === "mentat" ? "by-mentat" : "", act: "note:" + i, rm: "note:" + i, rmTip: "Delete" }));
+    const saved = d.saved.map((x) => ({ ico: CX_ICON[x.kind] ? x.kind : "file", t: x.title || x.name, s: x.kind.charAt(0).toUpperCase() + x.kind.slice(1) + " · " + (x.by === "mentat" ? "mentat" : "you"), tm: cxAgo(x.at), act: "saved:" + x.name, rm: "saved:" + x.name, rmTip: "Delete" }));
+    const noteIn = cxNoteOpen ? '<li class="ov-row cx-row cx-new" id="cxNewNote"><span class="ov-ico">' + OV_SVG(CX_ICON.note, 1.4) + '</span><input class="cx-in" id="cxNoteIn" type="text" spellcheck="false" maxlength="300" placeholder="Note for mentat" aria-label="Note for mentat"><span class="ov-tm cx-enter">↵</span></li>' : "";
+    const keep = document.getElementById("cxNoteIn"), typed = keep ? keep.value : "";
+    cxBody.innerHTML = sec("cxRules", "Instructions", rules)
+      + sec("cxPins", "Pinned", pins, "Pin file or folder", "Pin files mentat should always see")
+      + sec("cxNotes", "Notes", notes, "Add note", "Facts mentat should remember", noteIn)
+      + sec("cxSaved", "Saved", saved, "", "Reports and plans mentat saves");
+    const ni = document.getElementById("cxNoteIn");
+    if (ni) { ni.value = typed; ni.focus(); }
+  }
+  const cxSend = (m) => vscode.postMessage(Object.assign({ type: "context" }, m));
+  function cxOpen() {
+    hidePop(); closeStatusPops(null); ovClose();
+    document.body.classList.add("cx-open"); cxBtn.classList.add("open");
+    cxRender(); cxSend({ op: "get" });
+    const back = document.getElementById("cxBack"); if (back) back.focus();
+  }
+  function cxClose() { document.body.classList.remove("cx-open"); cxBtn.classList.remove("open"); cxNoteOpen = false; }
+  const cxIsOpen = () => document.body.classList.contains("cx-open");
+  function onContext(ev) {
+    if (ev.type === "context_changed") { if (cxIsOpen()) cxSend({ op: "get" }); return; }
+    if (ev.context) cxData = ev.context;
+    if (ev.op === "note" && !ev.error) cxNoteOpen = false;
+    if (cxIsOpen()) cxRender();
+  }
+  cxBtn.onclick = (e) => { e.stopPropagation(); if (cxIsOpen()) cxClose(); else cxOpen(); };
+  cxBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); cxBtn.onclick(e); } };
+  document.getElementById("cxBack").onclick = () => { cxClose(); input.focus(); };
+  cxBody.addEventListener("click", (e) => {
+    const h = e.target.closest(".cx-shb");
+    if (h) { const id = h.dataset.sec; if (cxShut.has(id)) cxShut.delete(id); else cxShut.add(id); cxRender(); return; }
+    const add = e.target.closest(".cx-add");
+    if (add) {
+      if (add.dataset.add === "cxPins") cxSend({ op: "pin_pick" });
+      else { cxNoteOpen = true; cxShut.delete("cxNotes"); cxRender(); }
+      return;
+    }
+    const rm = e.target.closest(".cx-rm");
+    if (rm) {
+      const [k, ...rest] = rm.dataset.rm.split(":"), arg = rest.join(":");
+      if (k === "pin") cxSend({ op: "unpin", index: Number(arg) });
+      else if (k === "note") cxSend({ op: "unnote", index: Number(arg) });
+      else if (k === "saved") cxSend({ op: "unsave", name: arg });
+      return;
+    }
+    const r = e.target.closest(".cx-row[data-act]");
+    if (!r || !cxData) return;
+    const [k, ...rest] = r.dataset.act.split(":"), arg = rest.join(":");
+    if (k === "rules") cxSend({ op: "open", what: "rules", index: Number(arg) });
+    else if (k === "pin") cxSend({ op: "open", what: "pin", index: Number(arg) });
+    else if (k === "saved") cxSend({ op: "open", what: "saved", name: arg });
+  });
+  cxBody.addEventListener("keydown", (e) => {
+    if (e.target.id === "cxNoteIn") {
+      if (e.key === "Enter" && e.target.value.trim()) { e.preventDefault(); cxSend({ op: "note", text: e.target.value.trim() }); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cxNoteOpen = false; cxRender(); }
+      return;
+    }
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches(".cx-row[data-act]")) { e.preventDefault(); e.target.click(); }
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && cxIsOpen()) cxClose(); });
+
   // Test hook for scripts/uicheck: read-only panel state plus a few actions. Nothing calls it in normal use.
   window.__mentat = {
     // Tests: always show the first quote, so a screenshot is the same every run (scripts/mockups).
@@ -1760,6 +1958,9 @@
           events: j.events.length, branch: j.branch || "", cps: (j.cps || []).map((c) => c.label), ack: ((j.chip.closest(".msg") || document).querySelector(".ack") || {}).textContent || "" })),
         pop: pop.classList.contains("open") ? pop.textContent.replace(/\s+/g, " ").trim() : "",
         split: splitJob, editorJob,
+        context: document.body.classList.contains("cx-open") ? Array.from(cxBody.querySelectorAll(".ov-sec")).map((x) => x.id + ":" + x.querySelectorAll(".cx-row:not(.cx-new)").length).join(",") : "",
+        overview: document.body.classList.contains("ov-open") ? Array.from(ovBody.querySelectorAll(".ov-sec")).map((x) => x.id + ":" + x.querySelectorAll(".ov-row").length).join(",") : "",
+        ovBadge: ovBtnN.textContent,
         worker: splitJob ? workerView.state() : null,
         workerShown: workerViewEl.getClientRects().length > 0,
         workerRect: (() => { const r = workerViewEl.getBoundingClientRect(); return splitJob ? [Math.round(r.left), Math.round(r.width)] : null; })(),
@@ -1787,6 +1988,7 @@
     },
     clickReHead(i) { const h = log.querySelectorAll(".re-head")[i]; if (h) h.click(); return !!h; },
     hoverJob(i) { const j = Array.from(jobs.values())[i]; if (j) showPop(j, true); return !!j; },
+    context(m) { cxSend(m); return true; },
     clickCard(label) {
       const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && (x.textContent.trim() || x.getAttribute("aria-label") || "").startsWith(label));
       if (b) b.click();
@@ -1798,6 +2000,9 @@
   window.addEventListener("message", ({ data: ev }) => {
     if (ev.type === "gpu_queue") { onGpuQueue(ev); return; }
     if (ev.type === "hosts") { onHosts(ev); return; }
+    if (ev.type === "ssh_activity") { onSshActivity(ev); return; }
+    if (ev.type === "ssh_job_end") return;  // the extension shows a notice when the panel is hidden
+    if (ev.type === "context" || ev.type === "context_changed") { onContext(ev); return; }
     lastEventAt = Date.now();
     if (ev.type === "ready") {
       if (typeof ev.orchestrator === "boolean") hasOrchestrator = ev.orchestrator;
@@ -2238,6 +2443,7 @@
       head.innerHTML = "<strong>" + escHtml(ev.path) + '</strong><span class="stats"><span class="stat-add">+'
         + st.add + '</span> <span class="stat-del">-' + st.del + "</span></span>";
       card.appendChild(head);
+      ovTag(card, "Edit", ev.path);
       const pre = document.createElement("pre");
       pre.innerHTML = renderDiffHtml(ev.diff || "");
       card.appendChild(pre);
@@ -2290,6 +2496,7 @@
       pre.className = "wrap";
       pre.textContent = body;
       card.appendChild(pre);
+      ovTag(card, ev.host ? "Command on " + ev.host : label || "Command", cmdText.replace(/^mcp:/i, ""));
       const actions = document.createElement("div");
       actions.className = "card-actions";
       const run = document.createElement("button");
@@ -2355,6 +2562,7 @@
       q.textContent = ev.kind === "hostkey" ? "New host" + (ev.address && ev.address !== ev.host ? " " + ev.address : "") + ". Trust it only if this key is right."
         : ev.kind === "sudo" ? "sudo password for " + who : "Password for " + who;
       card.appendChild(q);
+      ovTag(card, "SSH " + (ev.kind === "hostkey" ? "host key" : "password"), q.textContent);
       if (ev.kind === "hostkey" || (ev.kind === "sudo" && ev.command)) {
         // A host key: the strongest fingerprint ("256 SHA256:x addr (ED25519)" -> type + hash); the rest on hover.
         const fps = (Array.isArray(ev.fingerprints) ? ev.fingerprints : []).map((f) => {
@@ -2423,6 +2631,7 @@
       const q = document.createElement("div");
       q.textContent = String(ev.question || "Allow access?");
       card.appendChild(q);
+      ovTag(card, lab.textContent, q.textContent);
       const actions = document.createElement("div");
       actions.className = "card-actions";
       const choices = Array.isArray(ev.choices) ? ev.choices : ["once"];
@@ -2481,6 +2690,7 @@
       ans.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } };
       row.append(ans, btn);
       card.append(lbl, q, row);
+      ovTag(card, "Question", q.textContent);
       log.appendChild(card);
       scroll();
       ans.focus();

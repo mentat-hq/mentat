@@ -125,7 +125,11 @@ def test_cost_ignores_account_wide_credit_drop_with_other_boxes(monkeypatch):
     monkeypatch.setattr(vast, "instances", lambda mine_only=True: [{"id": 1}, {"id": 2}])
     assert vast.spent({"dph_total": 0.4}, started=__import__("time").time() - 360, dph=0.4, credit0=6.0) < 0.1
     monkeypatch.setattr(vast, "instances", lambda mine_only=True: [{"id": 1}])
-    assert vast.spent({"dph_total": 0.4}, started=__import__("time").time() - 360, dph=0.4, credit0=6.0) == 2.0
+    # the other box is gone, but Vast bills it in arrears: this run's drop still isn't its own
+    assert vast.spent({"dph_total": 0.4}, started=__import__("time").time() - 360, dph=0.4, credit0=6.0) < 0.1
+    # a run that never saw another box counts the drop
+    monkeypatch.setattr(vast, "credit", lambda: 5.0)
+    assert vast.spent({"dph_total": 0.4}, started=__import__("time").time() - 360, dph=0.4, credit0=7.0) == 2.0
 
 
 def test_sweep_finds_only_unwatched_old_boxes(tmp_path):

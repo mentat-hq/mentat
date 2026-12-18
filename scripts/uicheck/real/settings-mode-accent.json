@@ -1,6 +1,6 @@
 {
   "name": "settings-mode-accent",
-  "about": "Real VS Code check: the mentat view title has a settings gear (no ... menu) that opens the Settings tab, and the Settings page takes the chat mode's accent like the rail (Ask bene, Edit oasis, Auto spice, Shai-Hulud ibad) on toggles, title, logo and Add, live when the mode changes, with 3:1 contrast and nothing moving. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-mode-accent.json --theme dark,light",
+  "about": "Real VS Code check: the mentat view title has a settings gear (no ... menu) that opens the Settings tab, and the Settings page takes the chat mode's accent like the rail (Ask bene, Edit oasis, Auto spice, Shai-Hulud ibad) on toggles, title, logo and Add, live when the mode changes, with 3:1 contrast and nothing moving. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-mode-accent.json --theme dark,light Gallery and fidelity: real VS Code only (engine real; run.mjs has no Settings tab or view title).",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -26,7 +26,7 @@
       "sleep": 300
     },
     {
-      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), h = document.querySelector('.top h1'), g = document.querySelector('.top .glyph'), add = document.querySelector('.chips-add button'); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(h).color, getComputedStyle(g).color, getComputedStyle(add).color]; window.__acc = window.__acc || {}; window.__acc[\"edit\"] = c[0]; return c.every((x) => x === c[0]); })()",
+      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), h = document.querySelector('.top h1'), g = document.querySelector('.top .glyph'), add = document.querySelector('.chips-add button'); const ink = document.createElement('i'); ink.style.color = 'var(--m-spice-ink)'; document.body.append(ink); const inkC = getComputedStyle(ink).color; ink.remove(); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(h).color, getComputedStyle(g).color]; if (getComputedStyle(add).color !== inkC) return false; window.__acc = window.__acc || {}; window.__acc[\"edit\"] = c[0]; return c.every((x) => x === c[0]); })()",
       "msg": "edit: toggle, title, logo and Add should share the mode accent"
     },
     {
@@ -44,9 +44,7 @@
       "msg": "layout baseline"
     },
     {
-      "shot": "settings-edit",
-      "crop": ".top, #sections > :first-child",
-      "pad": 8
+      "shot": "settings-edit"
     },
     {
       "frame": "panel"
@@ -69,7 +67,7 @@
       "sleep": 300
     },
     {
-      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), h = document.querySelector('.top h1'), g = document.querySelector('.top .glyph'), add = document.querySelector('.chips-add button'); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(h).color, getComputedStyle(g).color, getComputedStyle(add).color]; window.__acc = window.__acc || {}; window.__acc[\"auto\"] = c[0]; return c.every((x) => x === c[0]); })()",
+      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), h = document.querySelector('.top h1'), g = document.querySelector('.top .glyph'), add = document.querySelector('.chips-add button'); const ink = document.createElement('i'); ink.style.color = 'var(--m-spice-ink)'; document.body.append(ink); const inkC = getComputedStyle(ink).color; ink.remove(); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(h).color, getComputedStyle(g).color]; if (getComputedStyle(add).color !== inkC) return false; window.__acc = window.__acc || {}; window.__acc[\"auto\"] = c[0]; return c.every((x) => x === c[0]); })()",
       "msg": "auto: toggle, title, logo and Add should share the mode accent"
     },
     {
@@ -87,9 +85,7 @@
       "msg": "auto: a mode change moved something on the Settings page"
     },
     {
-      "shot": "settings-auto",
-      "crop": ".top, #sections > :first-child",
-      "pad": 8
+      "shot": "settings-auto"
     },
     {
       "frame": "panel"
@@ -112,7 +108,7 @@
       "sleep": 300
     },
     {
-      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), h = document.querySelector('.top h1'), g = document.querySelector('.top .glyph'), add = document.querySelector('.chips-add button'); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(h).color, getComputedStyle(g).color, getComputedStyle(add).color]; window.__acc = window.__acc || {}; window.__acc[\"ask\"] = c[0]; return c.every((x) => x === c[0]); })()",
+      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), h = document.querySelector('.top h1'), g = document.querySelector('.top .glyph'), add = document.querySelector('.chips-add button'); const ink = document.createElement('i'); ink.style.color = 'var(--m-spice-ink)'; document.body.append(ink); const inkC = getComputedStyle(ink).color; ink.remove(); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(h).color, getComputedStyle(g).color]; if (getComputedStyle(add).color !== inkC) return false; window.__acc = window.__acc || {}; window.__acc[\"ask\"] = c[0]; return c.every((x) => x === c[0]); })()",
       "msg": "ask: toggle, title, logo and Add should share the mode accent"
     },
     {
@@ -130,9 +126,7 @@
       "msg": "ask: a mode change moved something on the Settings page"
     },
     {
-      "shot": "settings-ask",
-      "crop": ".top, #sections > :first-child",
-      "pad": 8
+      "shot": "settings-ask"
     },
     {
       "frame": "panel"
@@ -162,7 +156,7 @@
       "sleep": 300
     },
     {
-      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), h = document.querySelector('.top h1'), g = document.querySelector('.top .glyph'), add = document.querySelector('.chips-add button'); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(h).color, getComputedStyle(g).color, getComputedStyle(add).color]; window.__acc = window.__acc || {}; window.__acc[\"shai-hulud\"] = c[0]; return c.every((x) => x === c[0]); })()",
+      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), h = document.querySelector('.top h1'), g = document.querySelector('.top .glyph'), add = document.querySelector('.chips-add button'); const ink = document.createElement('i'); ink.style.color = 'var(--m-spice-ink)'; document.body.append(ink); const inkC = getComputedStyle(ink).color; ink.remove(); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(h).color, getComputedStyle(g).color]; if (getComputedStyle(add).color !== inkC) return false; window.__acc = window.__acc || {}; window.__acc[\"shai-hulud\"] = c[0]; return c.every((x) => x === c[0]); })()",
       "msg": "shai-hulud: toggle, title, logo and Add should share the mode accent"
     },
     {
@@ -180,9 +174,7 @@
       "msg": "shai-hulud: a mode change moved something on the Settings page"
     },
     {
-      "shot": "settings-shai-hulud",
-      "crop": ".top, #sections > :first-child",
-      "pad": 8
+      "shot": "settings-shai-hulud"
     },
     {
       "assert": "new Set(Object.values(window.__acc)).size === 4",
@@ -195,5 +187,6 @@
     {
       "shot": "window"
     }
-  ]
+  ],
+  "engine": "real"
 }

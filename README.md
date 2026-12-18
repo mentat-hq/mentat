@@ -1,7 +1,7 @@
 # mentat
 
 One command to set up local AI coding: [Ollama](https://ollama.com) runs an open model on your GPU,
-and Mentat's own local-only VS Code extension (plus `mentat agent` in the terminal) uses it as a coding
+and Mentat's own local-only VS Code extension (plus `mentat` in the terminal) uses it as a coding
 agent. After the model download, nothing leaves your machine.
 
 Works on Linux, inside WSL, and on Windows (where it sets up WSL for you). macOS isn't supported yet.
@@ -99,10 +99,10 @@ On WSL, `wsl --shutdown` from Windows stops everything.
 ## Commands
 
 ```
+mentat [--dir PATH] [--model NAME] [--plan] [--sysops] [--auto-edit] [--once] [TASK]   chat in this folder
 mentat setup [--tier auto|small|medium|large] [--vision] [--model NAME] [--models-from SOURCE] [--dry-run] [--yes]
                  [--update-vscode] [--skip-vscode]
 mentat update [--ext-only] update CLI + reinstall bundled VS Code extension
-mentat agent [--dir PATH] [--model NAME] [--plan] [--sysops] [--auto-edit] [--once] [TASK]
 mentat models              tiers, what fits, what's downloaded
 mentat demo [--reset]      open a small project with bugs to try the agent on
 mentat use MODEL           download any Ollama model and switch mentat to it

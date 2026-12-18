@@ -2,6 +2,7 @@
 // UI fidelity gate: score every real VS Code state against its approved mockup (docs/mockups.md).
 //
 //   node scripts/mockups/fidelity.mjs --real DIR [--out DIR] [--gate 90] [--engine real|headless]
+//                                     [--draw-only | --mockups DIR]
 //
 // DIR is the output of `scripts/vscode-real-check.mjs ... --regions` (scripts/real-vscode-ci.sh passes it).
 // For each state there (<recipe>-<theme>-<shot>), the approved mockup is the same recipe drawn from the
@@ -10,6 +11,9 @@
 // Exit code 1 if any state scores under the gate or has no mockup, or if an element of the panel (an id in
 // its code) shows in no state at all (coverage; exceptions in catalog.json "exempt"). Writes OUT/scores.json and OUT/summary.md,
 // and appends the table to $GITHUB_STEP_SUMMARY when set.
+// CI splits the work across parallel jobs: each shard draws its own states' mockups with --draw-only (writes
+// OUT/mockups and OUT/mockups/meta-*.json, no scoring), then one job merges every shard's real and mockup
+// folders and scores them all together with --mockups DIR (no drawing). Same states, same scores, same gate.
 import { spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -23,6 +27,8 @@ const realDir = path.resolve(opt("--real", ""));
 const outDir = path.resolve(opt("--out", path.join(os.tmpdir(), "mentat-fidelity")));
 const gate = opt("--gate", "90");
 const engine = opt("--engine", "real");
+const mockIn = opt("--mockups", "");
+const drawOnly = (() => { const i = argv.indexOf("--draw-only"); if (i < 0) return false; argv.splice(i, 1); return true; })();
 if (!fs.existsSync(path.join(realDir, "report.json"))) { console.error("usage: fidelity.mjs --real DIR (a vscode-real-check --regions output folder)"); process.exit(2); }
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
@@ -82,7 +88,7 @@ const shaOf = (s) => (approved.states[`${s.recipe}/${s.shot}`] || {}).sha || app
 // checked out and drawn the same way: real VS Code (default), or headless Chromium with --engine headless
 // (quicker, but its fonts and layout differ a little from VS Code's).
 const groups = new Map();
-for (const s of states) {
+for (const s of mockIn ? [] : states) {
   const key = engine === "headless" ? `${shaOf(s)}@${s.size.join("x")}` : shaOf(s);
   if (!groups.has(key)) groups.set(key, { sha: shaOf(s), size: s.size, recipes: new Set(), themes: new Set() });
   groups.get(key).recipes.add(s.recipe); groups.get(key).themes.add(s.theme);
@@ -94,7 +100,10 @@ const sameCode = new Set();
 for (const [key, g] of groups) {
   let sha = g.sha;
   try { sha = git("rev-parse", "--verify", `${g.sha}^{commit}`); } catch {
-    try { git("fetch", "--quiet", "--depth=1", "origin", g.sha); sha = git("rev-parse", "--verify", `${g.sha}^{commit}`); }
+    // Retried: one failed connection to github.com once left every state of a run with no mockup (score 0).
+    const fetch = () => { for (let i = 1; ; i++) { try { return git("fetch", "--quiet", "--depth=1", "origin", g.sha); }
+      catch (e) { if (i >= 4) throw e; console.error(`git fetch failed (try ${i}), retrying`); execFileSync("sleep", [String(i * 10)]); } } };
+    try { fetch(); sha = git("rev-parse", "--verify", `${g.sha}^{commit}`); }
     catch { console.error(`approved commit ${g.sha} not found (git fetch failed): its states get no mockup`); continue; }
   }
   const mine = (s) => groupKey(s) === key;
@@ -126,9 +135,9 @@ for (const [key, g] of groups) {
 for (const wt of worktrees) { try { git("worktree", "remove", "--force", wt); } catch {} }
 
 // One folder with every state's mockup, then score.
-const mockAll = path.join(outDir, "mockups");
+const mockAll = mockIn ? path.resolve(mockIn) : path.join(outDir, "mockups");
 fs.mkdirSync(mockAll, { recursive: true });
-for (const s of states) {
+for (const s of mockIn ? [] : states) {
   const m = mockOf[s.state];
   if (!m) continue;
   for (const [from, to] of [[m.png, ".png"], [".regions.json", ".regions.json"]]) {
@@ -136,6 +145,14 @@ for (const s of states) {
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(mockAll, s.state + to));
   }
 }
+// Which commits the mockups came from, kept beside them so the merging job can name them in the summary.
+const meta = { shas: [...new Set([...groups.values()].map((g) => g.sha.slice(0, 7)))], sameCode: [...sameCode] };
+if (!mockIn) fs.writeFileSync(path.join(mockAll, `meta-${process.pid}.json`), JSON.stringify(meta));
+else for (const f of fs.readdirSync(mockAll).filter((f) => /^meta-.*\.json$/.test(f))) {
+  const m = JSON.parse(fs.readFileSync(path.join(mockAll, f), "utf8"));
+  meta.shas.push(...m.shas.filter((x) => !meta.shas.includes(x))); for (const x of m.sameCode) sameCode.add(x);
+}
+if (drawOnly) { console.log(`drew mockups for ${states.length} states into ${mockAll} (--draw-only: not scored)`); process.exit(0); }
 const sc = spawnSync("python3", [path.join(HERE, "fidelity.py"), mockAll, realDir, "--out", path.join(outDir, "scores.json"),
   "--md", path.join(outDir, "summary.md"), "--gate", gate], { stdio: "inherit" });
 let coverage = `\n### Coverage\n\n${codeIds.size} panel elements with an id; ${shown.size} shown in some state; ${Object.keys(exempt).length} exempt.\n`;
@@ -144,7 +161,7 @@ if (staleExempt.length) coverage += `\nNote: exempt ids no longer in the code: $
 console.log(coverage);
 fs.appendFileSync(path.join(outDir, "summary.md"), coverage);
 if (process.env.GITHUB_STEP_SUMMARY && fs.existsSync(path.join(outDir, "summary.md"))) {
-  const shas = [...new Set([...groups.values()].map((g) => g.sha.slice(0, 7)))].join(", ");
+  const shas = meta.shas.join(", ");
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## UI fidelity\n\nMockups from ${shas} (scripts/mockups/approved.json)` +
     (sameCode.size ? `; ${sameCode.size} states have the approved commit's UI code, so only quality defects count there` : "") + ". " +
     "Gate " + gate + ". How it is scored: docs/mockups.md.\n\n" + fs.readFileSync(path.join(outDir, "summary.md"), "utf8"));

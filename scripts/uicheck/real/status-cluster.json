@@ -1,6 +1,6 @@
 {
   "name": "status-cluster",
-  "about": "Real VS Code check: the SSH hosts and GPU queue icons and the context ring sit as one evenly spaced cluster at the right of the mode row (same width, gap <= 4px, counts as a badge so 2 or 12 never shift the row); only one of their popovers is open at a time and it sits above the row. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/status-cluster.json --theme dark,light",
+  "about": "Real VS Code check: the SSH hosts, Context and Overview icons and the context ring sit as one evenly spaced cluster at the right of the mode row (same width, gap <= 4px, counts as a badge so 2 or 12 never shift the row); the hosts popover sits above the row and opening the Overview closes it. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/status-cluster.json --theme dark,light",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -88,29 +88,29 @@
       }
     },
     {
-      "wait": "document.getElementById('hostsQ').classList.contains('on') && document.getElementById('gpuQ').classList.contains('on') && document.getElementById('gpuQn').textContent === '2'",
+      "wait": "document.getElementById('hostsQ').classList.contains('on') && document.getElementById('ovBtn').dataset.tip === 'GPU: editcheck-ab, 2 waiting'",
       "timeout": 8000
     },
     {
       "sleep": 300
     },
     {
-      "js": "'gaps ' + JSON.stringify((() => { const r = ['hostsQ','gpuQ','ctxUsage'].map((i) => document.getElementById(i).getBoundingClientRect()); return [r[1].left - r[0].right, r[2].left - r[1].right]; })())"
+      "js": "'gaps ' + JSON.stringify((() => { const r = ['hostsQ','cxBtn','ovBtn','ctxUsage'].map((i) => document.getElementById(i).getBoundingClientRect()); return [r[1].left - r[0].right, r[2].left - r[1].right, r[3].left - r[2].right]; })())"
     },
     {
-      "measure": "#hostsQ, #gpuQ, #ctxUsage",
+      "measure": "#hostsQ, #cxBtn, #ovBtn, #ctxUsage",
       "as": "cluster"
     },
     {
-      "assert": "(() => { const g = (() => { const r = ['hostsQ','gpuQ','ctxUsage'].map((i) => document.getElementById(i).getBoundingClientRect()); return [r[1].left - r[0].right, r[2].left - r[1].right]; })(); return Math.abs(g[0] - g[1]) <= 0.5 && g[0] <= 4; })()",
+      "assert": "(() => { const g = (() => { const r = ['hostsQ','cxBtn','ovBtn','ctxUsage'].map((i) => document.getElementById(i).getBoundingClientRect()); return [r[1].left - r[0].right, r[2].left - r[1].right, r[3].left - r[2].right]; })(); return Math.max(...g) - Math.min(...g) <= 0.5 && Math.max(...g) <= 4; })()",
       "msg": "status icons should sit evenly, close together (gap <= 4px)"
     },
     {
-      "assert": "(() => { const w = ['hostsQ','gpuQ'].map((i) => document.getElementById(i).getBoundingClientRect().width); return w.every((x) => Math.abs(x - w[0]) < 0.5 && Number.isInteger(x)); })()",
+      "assert": "(() => { const w = ['hostsQ','cxBtn','ovBtn'].map((i) => document.getElementById(i).getBoundingClientRect().width); return w.every((x) => Math.abs(x - w[0]) < 0.5 && Number.isInteger(x)); })()",
       "msg": "status icons should have the same even pixel width"
     },
     {
-      "js": "window.__gw = document.getElementById('gpuQ').getBoundingClientRect().width; document.getElementById('gpuQn').textContent"
+      "js": "window.__gw = document.getElementById('ovBtn').getBoundingClientRect().width; document.getElementById('ovBtnN').textContent"
     },
     {
       "shot": "cluster",
@@ -157,77 +157,28 @@
       "timeout": 4000
     },
     {
-      "click": "#gpuQ"
+      "click": "#ovBtn"
     },
     {
-      "host": {
-        "type": "gpu_queue",
-        "available": true,
-        "snap": {
-          "time": 1797568800,
-          "host": "odin",
-          "gpu": {
-            "name": "RTX 4060 Ti",
-            "used_mb": 10342,
-            "total_mb": 16380,
-            "util": 93
-          },
-          "ollama": {
-            "up": true,
-            "models": [
-              {
-                "name": "gemma4:12b",
-                "vram_mb": 9200
-              }
-            ]
-          },
-          "running": [
-            {
-              "name": "editcheck-ab",
-              "where": "editcheck-ab",
-              "pid": 11,
-              "seconds": 4560
-            }
-          ],
-          "waiting": [
-            {
-              "name": "selffix-i122b",
-              "where": "reshdesu",
-              "pid": 12,
-              "on": "lock",
-              "seconds": 2160
-            },
-            {
-              "name": "tiers-eval",
-              "where": "tiers",
-              "pid": 13,
-              "on": "idle",
-              "seconds": 300
-            }
-          ]
-        }
-      }
-    },
-    {
-      "wait": "document.getElementById('gpuPop').classList.contains('open')",
+      "wait": "document.body.classList.contains('ov-open') && !document.getElementById('hostsPop').classList.contains('open')",
       "timeout": 4000
     },
     {
-      "sleep": 300
+      "assert": "document.querySelectorAll('#ovGpu .ov-row').length === 3",
+      "msg": "the Overview's GPU section lists the holder and both waiters"
     },
     {
-      "assert": "document.querySelectorAll('.usage-pop.open').length === 1",
-      "msg": "only one status popover open at a time"
+      "sleep": 200
     },
     {
-      "assert": "(() => { const p = document.getElementById('gpuPop').getBoundingClientRect(), s = document.querySelector('.mode-strip').getBoundingClientRect(); return p.bottom <= s.top + 0.5; })()",
-      "msg": "popover sits above the mode row, never over the icons"
+      "shot": "overview"
     },
     {
-      "shot": "gpu-pop",
-      "crop": "#gpuPop, .mode-strip",
-      "pad": 8,
-      "zoom": 2
+      "js": "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))"
+    },
+    {
+      "wait": "!document.body.classList.contains('ov-open')",
+      "timeout": 3000
     },
     {
       "click": "#hostsQ"
@@ -264,7 +215,7 @@
       }
     },
     {
-      "wait": "document.getElementById('hostsPop').classList.contains('open') && !document.getElementById('gpuPop').classList.contains('open')",
+      "wait": "document.getElementById('hostsPop').classList.contains('open')",
       "timeout": 4000
     },
     {
@@ -281,129 +232,94 @@
     },
     {
       "host": {
-        "type": "gpu_queue",
-        "available": true,
-        "snap": {
-          "time": 1797568800,
-          "host": "odin",
-          "gpu": {
-            "name": "RTX 4060 Ti",
-            "used_mb": 10342,
-            "total_mb": 16380,
-            "util": 93
-          },
-          "ollama": {
-            "up": true,
-            "models": [
-              {
-                "name": "gemma4:12b",
-                "vram_mb": 9200
-              }
-            ]
-          },
-          "running": [
-            {
-              "name": "editcheck-ab",
-              "where": "editcheck-ab",
-              "pid": 11,
-              "seconds": 4560
-            }
-          ],
-          "waiting": [
-            {
-              "name": "selffix-i122b",
-              "where": "reshdesu",
-              "pid": 12,
-              "on": "lock",
-              "seconds": 2160
-            },
-            {
-              "name": "tiers-eval",
-              "where": "tiers",
-              "pid": 13,
-              "on": "idle",
-              "seconds": 300
-            },
-            {
-              "name": "selffix-i122b",
-              "where": "reshdesu",
-              "pid": 12,
-              "on": "lock",
-              "seconds": 2160
-            },
-            {
-              "name": "tiers-eval",
-              "where": "tiers",
-              "pid": 13,
-              "on": "idle",
-              "seconds": 300
-            },
-            {
-              "name": "selffix-i122b",
-              "where": "reshdesu",
-              "pid": 12,
-              "on": "lock",
-              "seconds": 2160
-            },
-            {
-              "name": "tiers-eval",
-              "where": "tiers",
-              "pid": 13,
-              "on": "idle",
-              "seconds": 300
-            },
-            {
-              "name": "selffix-i122b",
-              "where": "reshdesu",
-              "pid": 12,
-              "on": "lock",
-              "seconds": 2160
-            },
-            {
-              "name": "tiers-eval",
-              "where": "tiers",
-              "pid": 13,
-              "on": "idle",
-              "seconds": 300
-            },
-            {
-              "name": "selffix-i122b",
-              "where": "reshdesu",
-              "pid": 12,
-              "on": "lock",
-              "seconds": 2160
-            },
-            {
-              "name": "tiers-eval",
-              "where": "tiers",
-              "pid": 13,
-              "on": "idle",
-              "seconds": 300
-            },
-            {
-              "name": "selffix-i122b",
-              "where": "reshdesu",
-              "pid": 12,
-              "on": "lock",
-              "seconds": 2160
-            },
-            {
-              "name": "tiers-eval",
-              "where": "tiers",
-              "pid": 13,
-              "on": "idle",
-              "seconds": 300
-            }
-          ]
-        }
+        "type": "ask",
+        "id": "q0",
+        "question": "Question 1?"
       }
     },
     {
-      "wait": "document.getElementById('gpuQn').textContent === '12'",
+      "host": {
+        "type": "ask",
+        "id": "q1",
+        "question": "Question 2?"
+      }
+    },
+    {
+      "host": {
+        "type": "ask",
+        "id": "q2",
+        "question": "Question 3?"
+      }
+    },
+    {
+      "host": {
+        "type": "ask",
+        "id": "q3",
+        "question": "Question 4?"
+      }
+    },
+    {
+      "host": {
+        "type": "ask",
+        "id": "q4",
+        "question": "Question 5?"
+      }
+    },
+    {
+      "host": {
+        "type": "ask",
+        "id": "q5",
+        "question": "Question 6?"
+      }
+    },
+    {
+      "host": {
+        "type": "ask",
+        "id": "q6",
+        "question": "Question 7?"
+      }
+    },
+    {
+      "host": {
+        "type": "ask",
+        "id": "q7",
+        "question": "Question 8?"
+      }
+    },
+    {
+      "host": {
+        "type": "ask",
+        "id": "q8",
+        "question": "Question 9?"
+      }
+    },
+    {
+      "host": {
+        "type": "ask",
+        "id": "q9",
+        "question": "Question 10?"
+      }
+    },
+    {
+      "host": {
+        "type": "ask",
+        "id": "q10",
+        "question": "Question 11?"
+      }
+    },
+    {
+      "host": {
+        "type": "ask",
+        "id": "q11",
+        "question": "Question 12?"
+      }
+    },
+    {
+      "wait": "document.getElementById('ovBtnN').textContent === '12' && document.getElementById('ovBtn').classList.contains('needs')",
       "timeout": 4000
     },
     {
-      "assert": "Math.abs(document.getElementById('gpuQ').getBoundingClientRect().width - window.__gw) < 0.5",
+      "assert": "Math.abs(document.getElementById('ovBtn').getBoundingClientRect().width - window.__gw) < 0.5",
       "msg": "a two-digit count must not shift the row"
     },
     {

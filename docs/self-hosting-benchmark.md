@@ -47,7 +47,7 @@ For each task:
 1. `git clone --shared` the source repo into a temp folder (no worktrees, per the person's rule), check out
    `base`, apply `setup`, commit it. The person's checkout is never touched.
 2. Start the agent headless in that clone:
-   - mentat: `python3 -m mentat agent --json --dir CLONE --model M --auto-edit --incognito --orchestrator`
+   - mentat: `python3 -m mentat --json --dir CLONE --model M --auto-edit --incognito --orchestrator`
      (same flags as the VS Code panel's defaults, orchestrator on), using the mentat source of the runner's
      repo (the harness under test), not the frozen commit's.
    - claude: `claude -p PROMPT --output-format stream-json --verbose --permission-mode acceptEdits` with an
@@ -362,4 +362,25 @@ Every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Results are ad
   env-local, which baselines pass 2 of 3 times. Neither reaches net +2. Not on.
 - All 8 switches screened: none goes on, and there is nothing to confirm on the 15-task suite. Round 2 spend
   about $1.80.
+
+### Auto-compaction point (Dec 18, rented RTX 5090s, mentat 01b6611, same 10 tasks, review off)
+
+`run.py --compact-at` (MENTAT_COMPACT_AT). 85% is the default.
+
+| task | 60% | 75% | 85% |
+| --- | --- | --- | --- |
+| reviewer-family | P | P | . |
+| env-local | P | . | P |
+| checks-bash | P | P | P |
+| always-allow, pr150, pr146, pr143, pr109 | . | . | . |
+| pr107 | . | (not run) | . |
+| pr49 | . | (not run) | P |
+| **passed** | 3/10 | 2/8 | 3/10 |
+| tool calls (sum) | 727 | 957 | 573 |
+| compactions (tasks with one) | 8 | 7 | 2 |
+
+- No difference beyond noise: every setting passes the same 2-3 small tasks, as the baselines do. 85% stays.
+- Compacting earlier did happen far more often (8 tasks vs 2) without helping or hurting passes.
+- The 75% box was stopped 2 tasks early by a wrong cap reading (Vast's late billing of other boxes; fixed in
+  PR 262). Spend about $1.45.
 

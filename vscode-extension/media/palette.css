@@ -1,0 +1,31 @@
+/* mentat's Dune palette, shared by the chat panel, the worker page and Settings (loaded first in each).
+   Dark: spice and sand on the theme's own surfaces. Light ("linen"): the theme's surfaces, borders and text are
+   warmed toward sand so the panel reads as desert, not stock grey, and nothing is glaring pure white; accents keep at least 4.5:1 on them. */
+body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #d46b2e; --m-teal: #4ec9b0; --m-ibad: #4a8cff; --m-oasis: #6bbfb0; --m-bene: #c39bd3; }
+body.vscode-light { --m-spice: #b0500c; --m-sand: #8a6526; --m-ember: #a63d16; --m-teal: #0f7462; --m-ibad: #2250c8; --m-oasis: #1c6d5f; --m-bene: #8a3d8f; }
+
+/* The theme's values, read on <html> (where VS Code sets them) so body can mix them without a cycle. */
+html {
+  --m-base-side: var(--vscode-sideBar-background); --m-base-ed: var(--vscode-editor-background);
+  --m-base-widget: var(--vscode-editorWidget-background); --m-base-menu: var(--vscode-menu-background);
+  --m-base-input: var(--vscode-input-background); --m-base-border: var(--vscode-panel-border);
+  --m-base-fg: var(--vscode-foreground); --m-base-wfg: var(--vscode-editorWidget-foreground);
+  --m-base-ifg: var(--vscode-input-foreground); --m-base-desc: var(--vscode-descriptionForeground);
+  --m-base-code: var(--vscode-textCodeBlock-background);
+}
+body.vscode-light:not(.vscode-high-contrast) {
+  --vscode-sideBar-background: color-mix(in srgb, var(--m-base-side) 70%, #f0dfbf);
+  --vscode-editor-background: color-mix(in srgb, var(--m-base-ed) 80%, #f0dfbf);
+  --vscode-editorWidget-background: color-mix(in srgb, var(--m-base-widget) 76%, #f0dfbf);
+  --vscode-menu-background: color-mix(in srgb, var(--m-base-menu, var(--m-base-widget)) 80%, #f0dfbf);
+  --vscode-input-background: color-mix(in srgb, var(--m-base-input) 80%, #f0dfbf);
+  --vscode-panel-border: color-mix(in srgb, var(--m-base-border) 60%, #d9c7a4);
+  --vscode-foreground: color-mix(in srgb, var(--m-base-fg) 80%, #3d2810);
+  --vscode-editorWidget-foreground: color-mix(in srgb, var(--m-base-wfg) 80%, #3d2810);
+  --vscode-input-foreground: color-mix(in srgb, var(--m-base-ifg) 80%, #3d2810);
+  --vscode-descriptionForeground: color-mix(in srgb, var(--m-base-desc) 75%, #5a3f1c);
+  --vscode-textCodeBlock-background: color-mix(in srgb, var(--m-base-code) 70%, #e8d9bb);
+  --vscode-toolbar-hoverBackground: rgba(140, 101, 38, 0.13);
+  /* Sunken wells (code and diffs inside cards): a clearly darker sand tone, like dark mode's inset boxes. */
+  --m-inset: color-mix(in srgb, var(--m-base-side) 55%, #d9c3a0);
+}

@@ -86,6 +86,9 @@
       if (document.body.classList.contains("rail-worm") && typeof shapeWorm === "function") shapeWorm(dots.children);
       else if (document.body.classList.contains("rail-dots") && typeof shapeDots === "function") shapeDots(dots.children);
       Array.from(dots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
+      // The top of the rail fades out (rail.css mask). Scrolled near the top, the active turn sat in that fade and
+      // the rail showed no position at all, so the fade is dropped while the active dot is in its zone.
+      dots.classList.toggle("no-fade", activeDot < Math.ceil(dots.children.length * 0.2));
     }
     let raf = 0;
     function syncSoon() {

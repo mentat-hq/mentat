@@ -251,7 +251,27 @@
     return wrap;
   }
 
-  const CONTROLS = { toggle, text, segmented, chips, action };
+  // Version (read-only): one mono chip; when the running agent lags the extension, both and an Update button.
+  function version(row) {
+    const wrap = h("div", "acts");
+    const chip = h("span", "ver");
+    const upd = h("button", "act", "Update");
+    upd.onclick = () => send({ type: "action", action: "update" });
+    const paint = (spec) => {
+      const differs = spec.agentVersion && spec.agentVersion !== spec.value;
+      chip.textContent = differs ? `ext ${spec.value} · agent ${spec.agentVersion}` : spec.value;
+      chip.classList.toggle("off", Boolean(differs));
+      upd.hidden = !differs;
+      const d = row.el && row.el.querySelector(".desc");
+      if (d) d.textContent = spec.description || "";
+    };
+    row.update.push(paint);
+    paint(row.spec);
+    wrap.append(chip, upd);
+    return wrap;
+  }
+
+  const CONTROLS = { toggle, text, segmented, chips, action, version };
 
   function buildRow(spec) {
     const row = { spec, update: [] };

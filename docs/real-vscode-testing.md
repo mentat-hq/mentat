@@ -49,6 +49,7 @@ Any recipe in `scripts/uicheck/recipes/` also runs here. Options:
 | `--ext DIR` | load any extension folder (e.g. an old copy, to show a bug before a fix) |
 | `--theme dark,light` | Default Dark Modern / Default Light Modern (default: dark) |
 | `--sidebar 500` or `--sidebar 0,420` | drag the sidebar to 500 px (instead of recipe `"width"`); a list runs each width (0 = VS Code's own) |
+| recipe `"sidebar": 170` | that recipe always runs at 170 px (the phone layout), whatever `--sidebar` says |
 | `--size 1280x800` | window size |
 | `--setting k=v` | a VS Code setting, e.g. `--setting mentat.railStyle='"dots"'` |
 | `--out DIR` | output folder (default `/tmp/mentat-real-check`) |
