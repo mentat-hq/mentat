@@ -14,17 +14,17 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-# The extension's sigil (media/icon.svg: two interlocking hooks turned 45 degrees) as 11x8 pixels,
+# The extension's sigil (media/icon.svg: a diamond with two tails) as 12x8 pixels,
 # a = spice hook, b = sand hook. Two pixel rows make one line of half blocks.
 SIGIL = (
-    "........aa.",
-    "......aa...",
-    "....aa.bb..",
-    "..aa.....bb",
-    "...aa...bb.",
-    ".....aabb..",
-    "....bb.aa..",
-    "..bb.......",
+    ".......aa...",
+    "......aa....",
+    ".....aa.bb..",
+    "...aa.....bb",
+    "...aa.....bb",
+    ".....aa.bb..",
+    "......bb....",
+    ".....bb.....",
 )
 SPICE, SAND, DIM = "38;5;166", "38;5;136", "2"
 _FG = {"a": SPICE, "b": SAND}
