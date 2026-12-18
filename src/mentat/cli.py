@@ -89,7 +89,7 @@ def cmd_models(args: argparse.Namespace) -> int:
 # ---------- use ----------
 
 def cmd_use(args: argparse.Namespace) -> int:
-    """Download a model if needed and point it at Ollama, keeping everything else."""
+    """Download a model if needed and make it the mentat extension's model, keeping everything else."""
     r = Runner(dry_run=args.dry_run)
     if not r.dry_run and not ollama.running():
         bad("Ollama isn't running (try: sudo systemctl restart ollama)")
@@ -105,9 +105,10 @@ def cmd_use(args: argparse.Namespace) -> int:
         if model is None:
             return 1
     args.model = model
-    dropin = ollama.read_dropin() or ""
-    ctx = int(dropin.split("OLLAMA_CONTEXT_LENGTH=")[1].split('"')[0]) if "OLLAMA_CONTEXT_LENGTH=" in dropin else None
-    # Note: VS Code configuration is handled automatically or via dropin.
+    settings = vscode.user_settings_path(detect().os)
+    if settings:
+        vscode.merge_json_file(settings, {"mentat.model": args.model}, r)
+        ok(f"mentat now uses {args.model}. If VS Code is open: Ctrl+Shift+P > Developer: Reload Window.")
     return 0
 
 
@@ -205,6 +206,7 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
         else:
             warn("VS Code not found. On WSL, install VS Code on Windows (or run setup from Windows), then "
                  "run setup again.")
+
     print(f"\n[{steps}/{steps}] Check")
     if r.dry_run:
         return 0
@@ -301,7 +303,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
 
 
 def wait_for_vscode_closed(r: Runner, os_name: str, args: argparse.Namespace) -> bool:
-    """Overwrites the VS Code settings file from memory, so write it only with VS Code closed."""
+    """Wait until VS Code is closed, so settings written now are not overwritten by an open window."""
     if r.dry_run or not vscode.vscode_running(os_name):
         return True
     interactive = sys.stdin.isatty() and not getattr(args, "yes", False)
@@ -309,7 +311,7 @@ def wait_for_vscode_closed(r: Runner, os_name: str, args: argparse.Namespace) ->
         input("  VS Code is open. Close every VS Code window, then press Enter: ")
         if not vscode.vscode_running(os_name):
             return True
-
+    warn("VS Code is still open: it may overwrite these settings. Close it, then run the command again.")
     return False
 
 
@@ -639,7 +641,7 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
             for name in (t.model, t.hf):
                 if name and name in have:
                     r.run(["ollama", "rm", name], check=False)
-    print("Done. Ollama, VS Code stay installed; remove them with your package manager if wanted.")
+    print("Done. Ollama and VS Code stay installed; remove them with your package manager if wanted.")
     return 0
 
 
@@ -687,7 +689,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     d = sub.add_parser("doctor", help="check that everything works")
     d.add_argument("--speed", action="store_true", help="also load the model and measure speed")
-
+    d.add_argument("--fix", action="store_true", help="reinstall the mentat extension if it is missing")
     d.set_defaults(func=cmd_doctor)
 
     up = sub.add_parser("update", help="update mentat CLI and reinstall the bundled VS Code extension")

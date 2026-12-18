@@ -41,7 +41,7 @@ Setup also installs the `mentat` command (with `uv tool install`), so afterwards
 1. Installs Ollama (asks for sudo) and sets it to listen on localhost only, with a 32k context window.
 2. Picks the best Vision-capable model that fits your GPU (`gemma4:12b` on 12–20 GB GPUs) and downloads it.
 3. Installs VS Code if needed (Linux), checks it's new enough, and installs Mentat's bundled local-only
-   VS Code extension from disk (zero network calls; pass `--with-cline` if you also want Cline).
+   VS Code extension from disk (zero network calls).
 4. Privacy and safety defaults: VS Code telemetry, experiments, update checks, and extension auto-updates
    off, optional Copilot disable (`[Y/n]`, or `--keep-copilot`), and `mentat` starts in safe **Edit** mode
    (asks before editing files or running non-test commands).

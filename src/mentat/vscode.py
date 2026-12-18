@@ -8,7 +8,6 @@ import re
 import shutil
 import subprocess
 import tempfile
-from datetime import datetime, timezone
 from pathlib import Path
 
 from .system import Runner, sudo_prefix
@@ -129,7 +128,7 @@ def check_version(r: Runner, code: str, os_name: str, ask) -> None:
     if v >= MIN_VERSION:
         print(f"  [ok]   VS Code {fmt(v)}")
         return
-    print(f"  [warn] VS Code {fmt(v)} is older than {fmt(MIN_VERSION)}; Mentat won't install on it.")
+    print(f"  [warn] VS Code {fmt(v)} is older than {fmt(MIN_VERSION)}; the mentat extension won't install on it.")
     if os_name == "wsl":
         print("         Update VS Code on Windows (Help > Check for Updates, or in PowerShell:\n"
               "         winget upgrade -e --id Microsoft.VisualStudioCode), then run setup again.")
@@ -268,7 +267,3 @@ def vscode_running(os_name: str) -> bool:
         if ".vscode-server/" in cmd or "/share/code/code" in cmd or "/code/code " in cmd or "Visual Studio Code" in cmd:
             return True
     return False
-
-
-
-

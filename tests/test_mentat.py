@@ -112,6 +112,21 @@ def test_setup_dry_run_linux(monkeypatch, capsys):
     monkeypatch.setattr(ollama, "installed", lambda: False)
     monkeypatch.setattr(vscode, "find_code", lambda *a: "/usr/bin/code")
     monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
+    assert cli.main(["setup", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "gemma4:12b" in out and "ollama pull gemma4:12b" in out
+    assert "mentat-agent.vsix" in out
+
+
+def test_use_sets_the_extensions_model(monkeypatch, tmp_path):
+    settings = tmp_path / "settings.json"
+    settings.write_text('{"editor.fontSize": 14}')
+    monkeypatch.setattr(cli, "detect", lambda: fake_machine())
+    monkeypatch.setattr(ollama, "running", lambda: True)
+    monkeypatch.setattr(ollama, "has_model", lambda m: True)
+    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: settings)
+    assert cli.main(["use", "qwen3:4b"]) == 0
+    assert json.loads(settings.read_text()) == {"editor.fontSize": 14, "mentat.model": "qwen3:4b"}
 
 
 def test_setup_tier_override(monkeypatch, capsys):

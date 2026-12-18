@@ -200,7 +200,7 @@ def reachable(url: str, timeout: float = 15) -> bool:
 
 def tool_check(model: str) -> tuple[bool, str]:
     """Ask the model a question it can only answer by calling a tool. True if it calls the tool
-    with valid arguments, which Ollama depends on."""
+    with valid arguments, which mentat depends on."""
     tools = [{"type": "function", "function": {
         "name": "read_file", "description": "Read a file from the project and return its text.",
         "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}}]

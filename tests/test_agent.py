@@ -239,6 +239,7 @@ def test_cli_agent_parser_and_defaults(tmp_path: Path):
 
     with mock.patch.object(cli.ollama, "running", return_value=True), \
          mock.patch.object(cli.ollama, "read_dropin", return_value='Environment="OLLAMA_CONTEXT_LENGTH=32768"\n'), \
+         mock.patch.object(cli, "detect", return_value=mock.Mock(vram_gb=16.0)), \
          mock.patch.object(cli.agent, "repl", return_value=0) as fake_repl:
         rc = cli.cmd_agent(args)
         assert rc == 0
