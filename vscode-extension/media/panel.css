@@ -105,7 +105,7 @@
     border-style: dashed; border-color: color-mix(in srgb, var(--m-spice) 65%, transparent);
     background: color-mix(in srgb, var(--m-sand) 9%, var(--vscode-editor-background)); }
   /* "Ghost chat" pill: always in the layout (visibility only), so turning incognito on moves nothing. */
-  .ghost-pill { visibility: hidden; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 6px;
+  .ghost-pill { visibility: hidden; display: inline-flex; min-width: 0; overflow: hidden; flex-shrink: 1; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 6px;
     border-radius: 999px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; opacity: 1;
     color: var(--m-spice); background: color-mix(in srgb, var(--m-spice) 14%, transparent);
     border: 1px solid color-mix(in srgb, var(--m-spice) 45%, transparent); }
@@ -395,10 +395,10 @@
   .ctx-usage {
     display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
     font-size: 10px; opacity: 0.72; font-family: var(--vscode-editor-font-family);
-    white-space: nowrap; flex-shrink: 0; padding: 1px 4px; border-radius: 999px;
+    white-space: nowrap; flex-shrink: 0; width: 46px; height: 22px; padding: 0 0 0 4px; border-radius: 11px; box-sizing: border-box;
   }
-  .ctx-usage span { min-width: 3.6ch; text-align: right; font-variant-numeric: tabular-nums; }
-  .ctx-usage:hover { opacity: 1; background: rgba(127,127,127,0.14); }
+  .ctx-usage span { min-width: 3.6ch; text-align: left; font-variant-numeric: tabular-nums; }
+  .ctx-usage:hover, .ctx-usage.open { opacity: 1; background: rgba(127,127,127,0.14); }
   .ctx-ring { width: 14px; height: 14px; transform: rotate(-90deg); display: block; }
   .ctx-ring .bg { fill: none; stroke: rgba(127,127,127,0.25); stroke-width: 2.6; }
   .ctx-ring .fg { fill: none; stroke: var(--m-teal); stroke-width: 2.6; stroke-linecap: round; transition: stroke-dashoffset 0.25s, stroke 0.25s; }
@@ -417,29 +417,31 @@
     max-height: min(320px, 60vh); overflow-y: auto;
   }
   .usage-pop.open { display: block; }
-  /* GPU queue: chip icon (spice while a job holds the GPU) with the waiting count, and a compact list. */
-  .gpu-q { display: none; align-items: center; gap: 3px; cursor: pointer; flex-shrink: 0; padding: 1px 4px; border-radius: 999px;
-    font-size: 10px; opacity: 0.72; font-variant-numeric: tabular-nums; color: var(--m-sand); }
-  .gpu-q.on { display: inline-flex; }
-  .gpu-q.busy { color: var(--m-spice); opacity: 0.95; }
-  .gpu-q:hover, .gpu-q:focus-visible { opacity: 1; background: rgba(127,127,127,0.14); outline: none; }
-  .gpu-q svg { width: 14px; height: 14px; display: block; }
-  .gpu-pop { padding: 10px 10px 8px; }
+  /* Status cluster (right of the mode row): SSH hosts, GPU queue, context ring. One right-anchored group,
+     2px apart; each icon is a 22x22 button; a count is a badge on the icon's corner, so 2 or 12 never move the row. */
+  .status-cluster { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
+  .st-btn { display: none; position: relative; align-items: center; justify-content: center; width: 22px; height: 22px;
+    border-radius: 11px; cursor: pointer; flex-shrink: 0; color: var(--m-sand); opacity: 0.72; outline: none; }
+  .st-btn.on { display: inline-flex; }
+  .st-btn.busy, .st-btn.live { color: var(--m-spice); opacity: 1; }
+  .st-btn:hover, .st-btn.open { opacity: 1; background: rgba(127,127,127,0.14); }
+  .st-btn:focus-visible, .ctx-usage:focus-visible { opacity: 1; box-shadow: 0 0 0 1px var(--m-spice) inset; }
+  .st-btn svg { width: 14px; height: 14px; display: block; }
+  .st-n { position: absolute; right: 0; bottom: 1px; min-width: 10px; height: 10px; padding: 0 2px; box-sizing: border-box;
+    border-radius: 5px; font: 700 8px/10px var(--vscode-font-family); text-align: center; font-variant-numeric: tabular-nums;
+    color: var(--vscode-editor-background); background: var(--m-sand);
+    box-shadow: 0 0 0 1.5px var(--vscode-editor-background); pointer-events: none; }
+  .st-n:empty { display: none; }
+  .st-btn.busy .st-n, .st-btn.live .st-n { background: var(--m-spice); }
+  .gpu-pop, .hosts-pop { padding: 8px; }
   /* SSH hosts (~/.ssh/config): server icon with the live-connection count; the list sets each host's rule. */
-  .hosts-q { display: none; align-items: center; gap: 3px; cursor: pointer; flex-shrink: 0; padding: 1px 4px; border-radius: 999px;
-    font-size: 10px; opacity: 0.72; font-variant-numeric: tabular-nums; color: var(--m-sand); }
-  .hosts-q.on { display: inline-flex; }
-  .hosts-q.live { color: var(--m-spice); opacity: 0.95; }
-  .hosts-q:hover, .hosts-q:focus-visible { opacity: 1; background: rgba(127,127,127,0.14); outline: none; }
-  .hosts-q svg { width: 14px; height: 14px; display: block; }
-  .hosts-pop { padding: 8px; }
   .hosts-pop ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--vscode-panel-border); border-radius: 6px; overflow: hidden; }
-  .hosts-pop li { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 4px 0 7px; border-top: 1px solid var(--vscode-panel-border); }
+  .hosts-pop li { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 4px 0 8px; border-top: 1px solid var(--vscode-panel-border); }
   .hosts-pop li:first-child { border-top: 0; }
   .hosts-pop li.none { justify-content: center; opacity: 0.6; }
   .hosts-pop .hd { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; border: 1.3px solid var(--m-sand); box-sizing: border-box; }
   .hosts-pop li.live .hd { background: var(--m-spice); border-color: var(--m-spice); }
-  .hosts-pop .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+  .hosts-pop .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; flex-shrink: 0; }
   .hosts-pop .w { flex: 1; min-width: 0; opacity: 0.55; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hosts-pop .hm { display: inline-flex; flex-shrink: 0; border: 1px solid color-mix(in srgb, var(--m-sand) 30%, transparent); border-radius: 5px; overflow: hidden; }
   .hosts-pop .hm button, .hosts-pop .hx { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
@@ -466,21 +468,22 @@
   .ssh-card .ssh-go { width: 26px; height: 26px; flex-shrink: 0; color: var(--m-spice); }
   .cmd-label.host-label { text-transform: none; letter-spacing: 0.02em; font-size: 10.5px; }
   .cmd-label .host-ico { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; margin-right: 4px; }
-  .gpu-pop .gq-top { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; opacity: 0.75; font-variant-numeric: tabular-nums; }
+  .gpu-pop .gq-top { display: flex; align-items: center; gap: 8px; height: 20px; padding: 0 2px; margin-bottom: 6px; opacity: 0.75; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .gpu-pop .gq-top > span:last-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .gpu-pop .gq-bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(127,127,127,0.25); display: flex; overflow: hidden; min-width: 30px; }
   .gpu-pop .gq-bar i { display: block; height: 100%; }
   .gpu-pop .gq-bar .m { background: var(--m-sand); } .gpu-pop .gq-bar .o { background: var(--m-spice); }
   .gpu-pop ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--vscode-panel-border); border-radius: 6px; overflow: hidden; }
-  .gpu-pop li { position: relative; display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 7px; border-top: 1px solid var(--vscode-panel-border); }
+  .gpu-pop li { position: relative; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-top: 1px solid var(--vscode-panel-border); }
   .gpu-pop li:first-child { border-top: 0; }
   .gpu-pop li .f { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--m-sand) 10%, transparent); }
   .gpu-pop li > :not(.f) { position: relative; }
   .gpu-pop li.run { background: color-mix(in srgb, var(--m-spice) 16%, transparent); }
   .gpu-pop li svg { width: 12px; height: 12px; flex-shrink: 0; color: var(--m-sand); }
   .gpu-pop li.run svg { color: var(--m-spice); }
-  .gpu-pop li .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .gpu-pop li .w { flex: 1; opacity: 0.55; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .gpu-pop li .t { opacity: 0.7; font-variant-numeric: tabular-nums; }
+  .gpu-pop li .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; flex-shrink: 0; }
+  .gpu-pop li .w { flex: 1; min-width: 0; opacity: 0.55; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gpu-pop li .t { opacity: 0.7; font-variant-numeric: tabular-nums; min-width: 4ch; text-align: right; }
   .gpu-pop li.none { justify-content: center; opacity: 0.6; }
   /* Popover anchored above a mode button: Shai-Hulud folders, Auto presets. Left edge set from JS. */
   .mode-pop {
@@ -697,8 +700,8 @@
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-accent) 26%, transparent) inset, 0 0 9px color-mix(in srgb, var(--mode-accent) 24%, transparent);
   }
   .mode-strip {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    margin-bottom: 5px; padding: 0 2px;
+    display: flex; align-items: center; gap: 6px;
+    margin-bottom: 5px; padding: 0 2px; min-width: 0;
   }
   .mode-seg {
     display: inline-flex; background: rgba(127, 127, 127, 0.12);
