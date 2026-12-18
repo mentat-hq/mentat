@@ -1,6 +1,6 @@
 # mentat — Agent Guidelines
 
-Claude, Antigravity (agy) and mentat itself (gemma4:12b) work on this repo. Read HANDOFF.md first. Keep this
+Claude, agy (Antigravity) and mentat (gemma4:12b) work on this repo. Read HANDOFF.md first. Keep this
 file under 3000 characters: mentat only reads the first 3000 (`project_context`).
 
 - **Check first:** `git status`, `git log --oneline -5`. Never overwrite or discard changes you didn't make.
@@ -11,22 +11,24 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
   `node scripts/webcheck.mjs vscode-extension/extension.js` (what CI runs). Extension changes: also
   `python3 scripts/build_vsix.py --bump` (CI fails on a stale .vsix) and
   `node scripts/uicheck/run.mjs scripts/uicheck/recipes/<name>.json` (headless, dark and light).
-- **Minimal, themed UI:** icons with tooltips over text, details in tooltips, mentat colours, no native
+- **Minimal, themed UI:** icons over text, tooltips of 6 words max, mentat colours, no native
   checkboxes or stock buttons (webcheck flags them). Same rule in .mentat/rules.md.
 - **UI changes in real VS Code:** `node scripts/vscode-real-check.mjs <recipe.json>` runs it in a sandboxed,
   headless VS Code at 1x and prints PASS/FAIL, measurements and screenshot paths. See
   docs/real-vscode-testing.md (also `open`/`eval`/`shot`/`stop` to explore a bug step by step). A UI PR
   is done only after a final run with `--my-profile` (the person's own settings, theme, extensions and
   scaling, copied read-only) passes; quote its second output line. `--show` opens a visible window.
+- **Spare the PC:** max 2 real VS Code checks at once (waits for a slot and 4 GB RAM). `stop` every
+  `open` sandbox; never loop launches. Never kill another job.
 - **Verify before claiming:** say something ran, merged, pushed or was fixed only if a command output in
   this task shows it. Say what you didn't check.
-- **Small writes:** replace_in_file for edits; big files in parts. Never copy read_file line numbers.
+- **Small writes:** replace_in_file; big files in parts; never copy read_file line numbers.
 - **Commits:** one change each, ending with `Co-Authored-By: <agent> (<model>) <...>` (mentat adds its own).
 - **Your own logs (to analyse a session, read these, not the code):**
   `~/.local/share/mentat/sessions/<id>.json` is the chat; `<id>.workers/<YYYYMMDD-HHMMSS>.json` is one
-  worker run: brief, summary, cancelled, actions, timeline (seconds since start per tool), messages. The
-  newest-modified `<id>.json` is the current chat. Times are local.
+  worker run (brief, summary, cancelled, actions, timeline, messages). Newest `<id>.json` = current chat.
 - **Issues:** one problem per issue, quote the log line or command output that shows it, label `agy`.
-- **Local-only:** the agent and extension talk only to 127.0.0.1 / localhost / ::1 (Ollama).
+- **Local-only:** agent and extension talk only to 127.0.0.1 / localhost / ::1 (Ollama).
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker` (the run card's `fedaykin` is the exception).
 - **Privacy:** no personal emails in external requests; repo-local git identity; no firewall changes.
+- **GPU (odin):** `mentat gpu` shows the queue. Run GPU work as `~/.cache/mentat/gpu-run.sh <name> <cmd>`.

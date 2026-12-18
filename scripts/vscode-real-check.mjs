@@ -16,7 +16,7 @@
 //   --installed      load the installed mentat extension (~/.vscode/extensions), agent = installed `mentat` CLI
 //   --vsix FILE      load a built .vsix (e.g. src/mentat/ext/mentat-agent.vsix), agent from this repo's src
 //   --theme dark,light   (default dark)      --out DIR  (default /tmp/mentat-real-check)
-//   --size 1280x800  window size in CSS px  --sidebar 300  mentat sidebar width in px (default: VS Code's own)
+//   --size 1280x800  window size in CSS px  --sidebar 300,420  mentat sidebar width(s) in px, each runs (default: VS Code's own, ~298)
 //   --setting k=v    extra VS Code setting, repeatable (JSON values: --setting mentat.railStyle='"dots"')
 //   --show           show the window on the desktop (watch it work) instead of headless; --visible is the same
 //   --my-profile     final check in YOUR setup: a throwaway copy of your VS Code user settings, keybindings,
@@ -50,7 +50,8 @@ const SESSION = path.join(outDir, "session.json");
 const themeOpt = opt("--theme", "");
 const themes = (themeOpt || (argv.includes("--my-profile") ? "mine" : "dark")).split(",");  // "mine": your own theme
 const [W, H] = opt("--size", "1280x800").split("x").map(Number);
-const sidebar = Number(opt("--sidebar", "0"));
+const sidebars = opt("--sidebar", "0").split(",").map(Number);  // several (e.g. 300,420) run each recipe at each width
+let sidebar = sidebars[0];
 const extOpt = opt("--ext", ""), vsixOpt = opt("--vsix", ""), installed = flag("--installed");
 const visible = flag("--show") || flag("--visible");
 const myProfile = flag("--my-profile");
@@ -341,9 +342,31 @@ async function shot(c, file, crop, pad = 8, zoom = 0) {
   return { files, clip };
 }
 
+// ---------- UI limits, checked at every shot and at the end of each recipe (recipe "uiLimits": false skips) ----------
+// The person's rule (.mentat/rules.md 13): minimal UI. Tooltips are VS Code's own hovers (or a data-hint drawn on
+// hover), so no screenshot shows them; they are checked as text instead: each line six words at most (paths and a tooltip that only repeats the
+// element's own, possibly cut-off, text are exempt, and so is a data-tip="list" list of items). Open popovers must sit inside the panel and stay within a
+// height budget.
+const UI_LIMITS = `(() => {
+  const bad = [];
+  const words = (line) => line.split(/\\s+/).filter((w) => w && !/[\\/~]/.test(w) && /[A-Za-z]/.test(w)).length;
+  for (const e of document.querySelectorAll("[title], [data-hint]")) {
+    const t = e.getAttribute("title") || e.dataset.hint || "";
+    if (!t || t.trim() === (e.textContent || "").trim() || e.dataset.tip === "list") continue;
+    for (const line of t.split("\\n")) if (words(line) > 6) { bad.push("tooltip over 6 words: " + JSON.stringify(line.slice(0, 90))); break; }
+  }
+  const W = innerWidth, H = innerHeight, budget = Math.min(320, Math.round(H * 0.6));
+  for (const p of document.querySelectorAll(".mode-pop.open, .usage-pop.open, .allow-pop.open, .model-menu.open")) {
+    const r = p.getBoundingClientRect(), n = (p.id ? "#" + p.id : p.className.split(" ")[0]);
+    if (r.left < 0 || r.top < 0 || r.right > W || r.bottom > H) bad.push(n + " leaves the panel: " + [r.left, r.top, r.right, r.bottom].map(Math.round) + " in " + W + "x" + H);
+    if (r.height > budget) bad.push(n + " is " + Math.round(r.height) + "px tall, budget " + budget);
+  }
+  return [...new Set(bad)];
+})()`;
+
 // ---------- one recipe in one theme ----------
 async function runOne(recipe, theme) {
-  const tag = `${recipe.name}-${theme}`;
+  const tag = `${recipe.name}-${theme}` + (sidebars.length > 1 ? `-w${sidebar || "default"}` : "");
   const failures = [], shots = [], measures = {}, skipped = [];
   let sb = null, c = null;
   try {
@@ -362,6 +385,11 @@ async function runOne(recipe, theme) {
       else if ("type" in step) await c.inPanel(`(() => { const e = ${QS}(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);
       else if ("click" in step) await c.inPanel(`${QS}(${JSON.stringify(step.click)}).click()`);
       else if ("mouse" in step) { const [r] = await measure(c, step.mouse); if (!r) failures.push(`${label}: nothing matches`); else await c.mouse(r.left + r.width / 2, r.top + r.height / 2); }
+      else if ("hover" in step) {
+        // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.
+        if (!step.hover) await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+        else { const [r] = await measure(c, step.hover); if (!r) failures.push(`${label}: nothing matches`); else await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 }); }
+      }
       else if ("key" in step) await c.key(step.key);
       else if ("js" in step) { const v = await c.inPanel(step.js); if (v !== undefined && v !== null) log(`   js -> ${JSON.stringify(v).slice(0, 300)}`); }
       else if ("press" in step) {
@@ -375,10 +403,12 @@ async function runOne(recipe, theme) {
       else if ("shot" in step) {
         const r = await shot(c, path.join(outDir, `${tag}-${step.shot}.png`), step.crop, step.pad ?? 8, step.zoom || 0);
         shots.push(...r.files); log(`   shot ${r.files.join(" ")}${r.clip ? ` (crop at ${r.clip.x},${r.clip.y} ${r.clip.width}x${r.clip.height})` : ""}`);
+        if (recipe.uiLimits !== false) for (const b of await c.inPanel(UI_LIMITS)) failures.push(`${label}: ${b}`);
       }
       else skipped.push(label);
       for (const e of c.errors.splice(0)) failures.push(`${label}: ${e}`);
     }
+    if (recipe.uiLimits !== false) for (const b of await c.inPanel(UI_LIMITS)) failures.push(`end: ${b}`);
   } catch (e) {
     failures.push(String(e.message || e));
   } finally {
@@ -387,6 +417,51 @@ async function runOne(recipe, theme) {
   }
   for (const s of skipped) log(`   skipped (not supported in real VS Code): ${s}`);
   return { recipe: recipe.name, theme, ok: failures.length === 0, failures, shots, measures, skipped, vscode: sb && sb.info && sb.info.vscode, extension: sb && sb.ext, profile: sb && sb.profile, dpr: sb && sb.info && sb.info.dpr };
+}
+
+// ---------- machine guard ----------
+// Every real VS Code costs ~0.5 GB, and many threads run checks at once: on Dec 17 ~117 launches in an hour
+// filled RAM and swap and froze the PC. So a sandbox needs one of MENTAT_REAL_MAX (default 2) slots shared by
+// every checkout, and MemAvailable >= MENTAT_REAL_MIN_FREE_GB (4). Not swap use: swap stays full long after the
+// pressure is gone.
+// It waits up to MENTAT_REAL_WAIT seconds (900), then gives up. Waiting notes go to stderr, so stdout keeps its lines.
+const SLOTS = path.join(os.homedir(), ".cache", "mentat", "real-vscode-slots");
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+function memoryShort() {
+  if (process.platform !== "linux") return "";
+  let m; try { m = Object.fromEntries(fs.readFileSync("/proc/meminfo", "utf8").split("\n").map((l) => l.split(/:\s+/)).filter((p) => p.length > 1).map(([k, v]) => [k, parseInt(v, 10) * 1024])); } catch { return ""; }
+  const minFree = Number(process.env.MENTAT_REAL_MIN_FREE_GB || 4) * 2 ** 30;
+  if (m.MemAvailable < minFree) return `only ${(m.MemAvailable / 2 ** 30).toFixed(1)} GB RAM free`;
+  return "";
+}
+async function takeSlot() {
+  const max = Math.max(1, Number(process.env.MENTAT_REAL_MAX || 2));
+  const until = Date.now() + 1000 * Number(process.env.MENTAT_REAL_WAIT || 900);
+  fs.mkdirSync(SLOTS, { recursive: true });
+  let said = 0, why = "";
+  for (;;) {
+    for (const f of fs.readdirSync(SLOTS)) {  // a slot whose owner died is free again
+      const pid = Number(fs.readFileSync(path.join(SLOTS, f), "utf8"));
+      if (pid && !alive(pid)) fs.rmSync(path.join(SLOTS, f), { force: true });
+    }
+    why = memoryShort();
+    if (!why) {
+      for (let i = 1; i <= max; i++) {
+        const file = path.join(SLOTS, `slot-${i}`);
+        try { fs.writeFileSync(file, String(process.pid), { flag: "wx" }); return file; } catch {}
+      }
+      why = `${max} real VS Code checks already running`;
+    }
+    if (Date.now() > until) { console.error(`GIVE UP: ${why} (waited ${process.env.MENTAT_REAL_WAIT || 900} s). Close something and retry.`); process.exit(3); }
+    if (Date.now() - said > 30000) { console.error(`waiting: ${why}`); said = Date.now(); }
+    await sleep(5000);
+  }
+}
+let slot = "";
+const needsSlot = argv.length > 0 && !["_hold", "eval", "shot", "measure", "stop"].includes(argv[0]);
+if (needsSlot && process.env.MENTAT_REAL_NO_GUARD !== "1") {
+  slot = await takeSlot();
+  process.on("exit", () => { if (slot) fs.rmSync(slot, { force: true }); });
 }
 
 // ---------- commands ----------
@@ -403,6 +478,7 @@ if (cmd === "open") {
   const ready = path.join(sb.tmp, "hold.ready");
   const hold = spawn(process.execPath, [new URL(import.meta.url).pathname, "_hold", String(sb.port), String(W), String(H), ready, String(sb.scale)], { stdio: "ignore", detached: true });
   hold.unref(); sb.pids.push(hold.pid);
+  if (slot) { fs.writeFileSync(slot, String(hold.pid)); slot = ""; }  // the slot stays taken until `stop` ends the helper
   for (let i = 0; i < 100 && !fs.existsSync(ready); i++) await sleep(100);
   c.close();
   fs.writeFileSync(SESSION, JSON.stringify({ ...sb, size: [W, H] }, null, 1));
@@ -439,11 +515,14 @@ if (cmd === "open") {
   for (const file of argv) {
     const recipe = JSON.parse(fs.readFileSync(file, "utf8"));
     recipe.name = recipe.name || path.basename(file, ".json");
-    for (const theme of themes) {
-      log(`RUN ${recipe.name} (${theme})`);
+    for (const theme of themes) for (const w of sidebars) {
+      sidebar = w;
+      const label = sidebars.length > 1 ? `${theme}, sidebar ${w || "default"}` : theme;
+      log(`RUN ${recipe.name} (${label})`);
       const r = await runOne(recipe, theme);
+      r.sidebar = w;
       results.push(r);
-      log(`${r.ok ? "PASS" : "FAIL"} ${r.recipe} (${theme})`);
+      log(`${r.ok ? "PASS" : "FAIL"} ${r.recipe} (${label})`);
       for (const f of r.failures) log("   - " + f);
     }
   }

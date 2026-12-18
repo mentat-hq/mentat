@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import socket
 import os
 import shutil
 import subprocess
@@ -28,6 +29,43 @@ def chat_options(num_ctx: int = DEFAULT_NUM_CTX, **extra) -> dict:
 _override = os.environ.get("MENTAT_OLLAMA_API", "").rstrip("/")
 if _override.startswith(("http://127.0.0.1:", "http://localhost:")):
     API = _override
+DEFAULT_API = API
+
+# The GPU gate (gpugate.py, `gpu-gate.sh on`) moves Ollama to 11433 and listens on 11434 itself. If the gate
+# is down, mentat talks to Ollama directly instead of failing, and goes back once the gate answers again.
+GATE_DROPIN = Path("/etc/systemd/system/ollama.service.d/zz-gpu-gate.conf")
+GATE_DIRECT = "http://127.0.0.1:11433"
+_gate = {"checked": 0.0, "direct": False}
+
+
+def _port_open(base: str, timeout: float = 0.3) -> bool:
+    host, port = base.rsplit("//", 1)[1].rsplit(":", 1)
+    try:
+        socket.create_connection((host, int(port)), timeout=timeout).close()
+        return True
+    except OSError:
+        return False
+
+
+def check_gate(every: float = 10.0) -> str:
+    """Point API past a dead GPU gate (or back once it is up). Returns a one-line note when it switches."""
+    global API
+    if API not in (DEFAULT_API, GATE_DIRECT) or DEFAULT_API != "http://127.0.0.1:11434" or not GATE_DROPIN.exists():
+        return ""
+    now = time.time()
+    if now - _gate["checked"] < every:
+        return ""
+    _gate["checked"] = now
+    gate_up = _port_open(DEFAULT_API)
+    if not gate_up and not _gate["direct"] and _port_open(GATE_DIRECT):
+        API, _gate["direct"] = GATE_DIRECT, True
+        return "GPU gate not answering: talking to Ollama directly"
+    if gate_up and _gate["direct"]:
+        API, _gate["direct"] = DEFAULT_API, False
+        return "GPU gate back: Ollama calls take turns again"
+    return ""
+
+
 INSTALL_URL = "https://ollama.com/install.sh"
 DROPIN = Path("/etc/systemd/system/ollama.service.d/mentat.conf")
 LEGACY_DROPINS = [Path("/etc/systemd/system/ollama.service.d/localcoder.conf")]  # earlier name of this tool

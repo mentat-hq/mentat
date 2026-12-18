@@ -69,3 +69,14 @@ def test_set_mode_carries_the_preset(tmp_path: Path):
     modes = [m for m in modes if m.get("type") == "mode"]
     assert modes[0]["preset"]["name"] == "aggressive" and modes[1]["preset"] is None
     assert ui.auto_preset is None and not ui.auto_edit
+
+
+def test_own_preset_ask_beats_the_safe_allowlist(tmp_path: Path):
+    """`ask` means always ask: `ls` is on the safe allowlist, but a preset that asks for it gets a card (seen in
+    real VS Code: the panel ran ls without asking)."""
+    ui = _ui(tmp_path, {"name": "careful", "base": "default", "ask": ["ls"]})
+    assert agent._auto_allowed(ui, "ls")  # safe allowlist alone would run it
+    assert agent.preset_asks(ui, "ls") and agent.preset_asks(ui, "ls -la && pwd")
+    assert not agent.preset_asks(ui, "pwd")
+    ui.auto_edit = False  # outside Auto the preset does nothing
+    assert not agent.preset_asks(ui, "ls")

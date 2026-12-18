@@ -1,6 +1,6 @@
 {
   "name": "usage-popover",
-  "about": "Usage popover (ring at the bottom right): Context, VRAM and model rows with thin bars, the chats using the most with token shares, and See all opening Stats for Nerds. Two chats: an older long one in history and the open short one.",
+  "about": "Usage popover (ring at the bottom right): Context, VRAM and model rows with thin bars, the chats using the most with token shares, and the stats icon opening Stats for Nerds. Two chats: an older long one in history and the open short one.",
   "model": {
     "model": "fake:1b",
     "turns": [

@@ -29,21 +29,23 @@
       <div class="menu-div"></div>
       <button id="menuUnloadBtn"><span>Unload GPU</span></button>
     </div>
-    <div class="stall-bar" id="stallBar"><span class="st-text" id="stallText"></span><button id="stallRetry" title="Cancel this model request and send it again">Retry step</button><button id="stallStop">Stop</button></div>
+    <div class="stall-bar" id="stallBar"><span class="st-text" id="stallText"></span><button id="stallRetry" title="Resend this model request">Retry step</button><button id="stallStop">Stop</button></div>
     <div class="queue-bar" id="queueBar"></div>
     <div class="mode-strip">
-      <div class="mode-seg" title="Switch Ask / Edit / Auto mode (Shift+Tab)">
-        <button id="askModeBtn" title="Read-only: explain &amp; plan without editing files">Ask</button>
-        <button id="editModeBtn" class="active edit" title="Safe default: asks before editing files or running commands">Edit</button>
-        <button id="autoModeBtn" title="Auto-applies file edits &amp; safe tests; still asks before shell commands. Click again to choose a preset.">Auto</button>
-        <button id="wormModeBtn" class="worm" title="Shai-Hulud ⚠ Danger: runs every command and edit without asking, inside folders you pick. Outside them it still asks." aria-label="Shai-Hulud mode"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M.8 15h1.4M6.2 15h9" stroke-width="1.3"/><path d="M3.5 15C3.5 8 6 4 10 3.2" stroke-width="3"/><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3" stroke-width="2.2"/></svg></button>
+      <div class="mode-seg" title="Switch mode (Shift+Tab)">
+        <button id="askModeBtn" title="Ask: read-only, no edits">Ask</button>
+        <button id="editModeBtn" class="active edit" title="Edit: asks before changes">Edit</button>
+        <button id="autoModeBtn" title="Auto: applies safe changes">Auto</button>
+        <button id="wormModeBtn" class="worm" title="Shai-Hulud: no asking, picked folders" aria-label="Shai-Hulud mode"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M.8 15h1.4M6.2 15h9" stroke-width="1.3"/><path d="M3.5 15C3.5 8 6 4 10 3.2" stroke-width="3"/><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3" stroke-width="2.2"/></svg></button>
       </div>
       <span class="ghost-pill" id="ghostPill" title="Nothing saved" role="status">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg><span>Ghost chat</span>
       </span>
+      <span class="gpu-q" id="gpuQ" role="button" tabindex="0" title="GPU queue" aria-label="GPU queue"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="8" height="8" rx="1.5"/><path d="M6 1.5v2M10 1.5v2M6 12.5v2M10 12.5v2M1.5 6h2M1.5 10h2M12.5 6h2M12.5 10h2"/></svg><span id="gpuQn"></span></span>
       <span class="ctx-usage" id="ctxUsage" title="Context window usage"></span>
     </div>
     <div class="usage-pop" id="usagePop" role="dialog" aria-label="Usage"></div>
+    <div class="usage-pop gpu-pop" id="gpuPop" role="dialog" aria-label="GPU queue"></div>
     <div class="mode-pop" id="modePop" role="dialog" aria-label="Mode options"></div>
     <div class="allow-pop" id="allowPop" role="dialog" aria-label="Allowed commands">
       <div class="up-head"><strong>Allowed commands</strong><span class="al-count" id="allowCount">0</span>
@@ -53,7 +55,7 @@
       <div class="al-tags" id="allowTags" aria-live="polite"></div>
       <div class="al-foot"><span class="al-status" id="allowStatus"></span><button class="al-all" id="allowAll">All settings…</button></div>
     </div>
-    <div class="composer-card" id="composerCard">
+    <div class="composer-card edit-mode" id="composerCard">
       <div class="img-bar" id="imgBar"></div>
       <textarea id="input" placeholder="Ask mentat... (Ctrl+V to paste screenshot)"></textarea>
       <div class="composer-bar">

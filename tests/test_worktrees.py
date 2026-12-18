@@ -165,3 +165,32 @@ def test_orchestrator_keeps_one_worktree_per_chat(repo, tmp_path):
     assert not (wt.path / "f1.txt").exists()
     o2.clear()
     assert o2.worktree is None and (wt.path / "f0.txt").exists()  # the work stays on its branch
+
+
+def test_worktree_is_remembered_before_the_run_ends(repo, tmp_path):
+    # Dec 18, mentat on #10: the run was killed mid-way (like a window reload), worktree.json was never written,
+    # and "continue" started a new worktree from main while the edits sat in the old one.
+    from mentat.orchestrator import Orchestrator
+
+    class Killed(BaseException):
+        pass
+
+    class W:
+        def __init__(self, root, model, ui=None, **kw):
+            self.ws = agent.Workspace(Path(root), ui)
+            self.ws.task_hint = "remove the old code"
+            self.actions = []
+
+        def run(self, brief, images=None):
+            self.ws.write_file("half.txt", "half done\n")
+            assert (logs / "worktree.json").is_file()  # saved already, while the run is still going
+            raise Killed()
+
+    logs = tmp_path / "logs"
+    o = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=logs,
+                     chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [
+                         {"function": {"name": "dispatch_worker", "arguments": {}}}]}})
+    with pytest.raises(Killed):
+        o.run("remove the old code")
+    o2 = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=logs)
+    assert o2.worktree is not None and (o2.worktree.path / "half.txt").exists()

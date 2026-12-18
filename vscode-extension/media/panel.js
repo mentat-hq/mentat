@@ -24,8 +24,8 @@
       tag.textContent = autoPreset.label.length > 12 ? autoPreset.label.slice(0, 11) + "…" : autoPreset.label;
       autoModeBtn.append(" ", tag);
     }
-    autoModeBtn.title = (autoPreset ? "Auto · " + autoPreset.label + ": " + autoPreset.about : AUTO_TITLE) +
-      (curMode === "auto" ? "\nClick again to choose a preset." : "");
+    autoModeBtn.title = autoPreset && autoPreset.name !== "default" ? "Auto: " + autoPreset.label + " preset"
+      : curMode === "auto" ? "Click to pick a preset" : AUTO_TITLE;
   }
   let curMode = "edit";
   document.body.classList.add("m-edit");  // the mode accent before the agent reports its mode
@@ -66,10 +66,10 @@
     if (queuePaused && !busy) {
       const sp = document.createElement("span"); sp.className = "q-spacer"; head.appendChild(sp);
       const one = document.createElement("button"); one.className = "q-ctl"; one.textContent = "Send next";
-      one.title = "Send the first queued message, keep the rest paused";
+      one.title = "Send the next queued message";
       one.onclick = () => sendNextQueued();
       const all = document.createElement("button"); all.className = "q-ctl"; all.textContent = "Resume";
-      all.title = "Send queued messages one after another again";
+      all.title = "Resume the queue";
       all.onclick = () => { queuePaused = false; sendNextQueued(); };
       head.append(one, all);
     }
@@ -81,8 +81,8 @@
       mode.className = "q-mode" + (t.mode === "steer" ? " steer" : "");
       mode.textContent = t.mode === "steer" ? "Steer" : "After";
       mode.title = t.mode === "steer"
-        ? "Steer: mentat reads this at its next step, without waiting for the run to end. Click to send after instead."
-        : "After: sends when mentat finishes. Click to steer the current run with it.";
+        ? "Steers now; click to send after"
+        : "Sends after; click to steer now";
       mode.onclick = () => {
         if (t.mode === "steer") { unsteer(t); t.mode = "after"; }
         else { t.mode = "steer"; if (busy && !queuePaused) postSteer(t); }
@@ -103,7 +103,7 @@
       const acts = document.createElement("span");
       acts.className = "q-acts";
       const edit = document.createElement("button");
-      edit.title = "Edit (moves it back to the input)";
+      edit.title = "Edit in the input";
       edit.innerHTML = Q_EDIT_SVG;
       edit.onclick = () => {
         unsteer(t);
@@ -217,7 +217,7 @@
       parts.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits.length ? ", " + (edits.length - ok) + " rejected" : ""), bad: ok < edits.length });
     }
     const mark = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
-    const title = acts.map((a) => (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? "  (" + a.detail + ")" : "")).join("\n");
+    const title = acts.map((a) => (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
     return { parts, title };
   }
   function addFoot(prefix, acts) {
@@ -226,7 +226,8 @@
     foot.appendChild(document.createTextNode(prefix + " · " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })));
     const sum = actionsSummary(acts);
     if (sum) {
-      foot.title = "Actions taken (from the real tool results):\n" + sum.title;
+      foot.title = "Actions taken:\n" + sum.title;
+      foot.dataset.tip = "list";  // a list of what ran, one line each: data, so exempt from the six-word tooltip cap
       sum.parts.forEach((p) => {
         foot.appendChild(document.createTextNode(" · "));
         const s = document.createElement("span");
@@ -251,6 +252,63 @@
     if (usagePop.classList.contains("open") && !usagePop.contains(e.target)) usagePop.classList.remove("open");
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") usagePop.classList.remove("open"); });
+  // ---- GPU queue (odin): chip icon with the waiting count; click lists the running and waiting jobs ----
+  const gpuQ = document.getElementById("gpuQ");
+  const gpuQn = document.getElementById("gpuQn");
+  const gpuPop = document.getElementById("gpuPop");
+  let gpuSnap = null, gpuTimer = null;
+  const gpuDur = (s) => { s = Math.max(0, Math.floor(s)); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s % 3600 / 60)).padStart(2, "0"); };
+  const GPU_ICON = { run: '<circle cx="8" cy="8" r="3.6" fill="currentColor" stroke="none"/>', idle: '<circle cx="8" cy="8" r="3.3"/>',
+    lock: '<circle cx="8" cy="8" r="3.3"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/>',
+    ram: '<rect x="2.5" y="5" width="11" height="5.5" rx="1"/><path d="M5.5 10.5v2M8 10.5v2M10.5 10.5v2"/>' };
+  const gpuSvg = (k) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + GPU_ICON[k] + "</svg>";
+  function renderGpuPop() {
+    const s = gpuSnap; if (!s) return;
+    const g = s.gpu, models = (s.ollama && s.ollama.models) || [];
+    const mod = models.reduce((a, m) => a + (m.vram_mb || 0), 0);
+    let html = '<div class="gq-top" title="VRAM used">' + (g ? escHtml((g.used_mb / 1024).toFixed(1) + "/" + Math.round(g.total_mb / 1024) + " GB")
+      + '<span class="gq-bar"><i class="m" style="width:' + Math.min(100, mod / g.total_mb * 100) + '%"></i><i class="o" style="width:'
+      + Math.max(0, (g.used_mb - mod) / g.total_mb * 100) + '%"></i></span>' + escHtml(g.util + "%") : "")
+      + "<span>" + escHtml(models.map((m) => m.name).join(", ") || "no model") + "</span></div><ul>";
+    const max = Math.max(1, ...s.waiting.map((j) => j.seconds));
+    const row = (j, run) => {
+      const tip = "pid " + j.pid + (run ? ", holds the GPU" : j.on === "lock" ? ", waits for lock" : j.on === "ram" ? ", waits for free RAM" : j.on === "gate" ? ", Ollama call, waits its turn" : ", waits for idle GPU");
+      return '<li class="' + (run ? "run" : "") + '" title="' + escHtml(tip) + '">'
+        + (run ? "" : '<span class="f" style="width:' + Math.min(100, j.seconds / max * 100) + '%"></span>')
+        + gpuSvg(run ? "run" : j.on === "lock" ? "lock" : j.on === "ram" ? "ram" : "idle") + '<span class="n">' + escHtml(j.name) + '</span><span class="w">'
+        + escHtml(j.where) + '</span><span class="t">' + gpuDur(j.seconds) + "</span></li>";
+    };
+    const rows = s.running.map((j) => row(j, true)).concat(s.waiting.map((j) => row(j, false)));
+    gpuPop.innerHTML = html + (rows.length ? rows.join("") : '<li class="none">GPU free, nobody waiting</li>') + "</ul>";
+  }
+  function onGpuQueue(ev) {
+    if (!ev.available) { gpuQ.classList.remove("on"); gpuPop.classList.remove("open"); return; }
+    gpuSnap = ev.snap || gpuSnap;
+    gpuQ.classList.add("on");
+    if (gpuSnap) {
+      const n = gpuSnap.waiting.length, run = gpuSnap.running[0];
+      gpuQ.classList.toggle("busy", !!run);
+      gpuQn.textContent = n ? String(n) : "";
+      gpuQ.title = run ? "GPU: " + run.name + (n ? ", " + n + " waiting" : "") : "GPU free";
+      if (gpuPop.classList.contains("open")) renderGpuPop();
+    }
+    if (!gpuTimer) gpuTimer = setInterval(() => { if (!document.hidden) vscode.postMessage({ type: "gpu_queue" }); }, 20000);
+  }
+  const toggleGpuPop = (e) => {
+    e.stopPropagation();
+    if (gpuPop.classList.contains("open")) { gpuPop.classList.remove("open"); return; }
+    usagePop.classList.remove("open");
+    renderGpuPop();
+    gpuPop.classList.add("open");
+    vscode.postMessage({ type: "gpu_queue" });
+  };
+  gpuQ.onclick = toggleGpuPop;
+  gpuQ.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleGpuPop(e); } };
+  document.addEventListener("click", (e) => {
+    if (gpuPop.classList.contains("open") && !gpuPop.contains(e.target)) gpuPop.classList.remove("open");
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") gpuPop.classList.remove("open"); });
+  vscode.postMessage({ type: "gpu_queue" });
   // ---- Allowed commands manager (mentat.allowCommands) ----
   const allowPop = document.getElementById("allowPop");
   const allowTags = document.getElementById("allowTags");
@@ -355,9 +413,10 @@
     const row = (k, v, cls) => '<div class="up-row' + (cls ? " " + cls : "") + '"><span class="k">' + k + '</span><span class="v">' + escHtml(String(v)) + "</span></div>";
     const bar = (p, cls, extra) => '<div class="up-bar"><div class="' + cls + '" style="width:' + p + '%"></div>' + (extra || "") + "</div>";
     const icoCompact = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5 8 5.5 11 2.5M5 13.5 8 10.5 11 13.5M2.5 8h11"/></svg>';
-    let html = '<div class="up-head"><strong>Usage</strong><button class="up-link" id="upDetails" title="Stats for Nerds: totals, speed, models">See all <span aria-hidden="true">→</span></button></div>';
+    const icoStats = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8.5h3l2-5 3 9 2-4h3"/></svg>';
+    let html = '<div class="up-head"><strong>Usage</strong><span class="up-acts"><button id="upDetails" title="Stats for Nerds" aria-label="Stats for Nerds">' + icoStats + "</button></span></div>";
     if (total) {
-      html += row('Context<button class="up-ico" id="upCompact" title="Compact now: summarize older messages to free context" aria-label="Compact now">' + icoCompact + "</button>",
+      html += row('Context<button class="up-ico" id="upCompact" title="Summarize older messages" aria-label="Compact now">' + icoCompact + "</button>",
         (estimated ? "~" : "") + fmtTok(used) + " / " + fmtTok(total) + " · " + pct + "%")
         + bar(pct, lvl(pct, 70, cAt), '<div class="tick" style="left:calc(' + cAt + '% - 1px)" title="Auto-compacts at ' + cAt + "% (" + fmtTok(total * cAt / 100) + ' tokens)"></div>');
     }
@@ -781,7 +840,7 @@
     chip.dataset.job = String(id);
     chip.innerHTML = HOOK_SVG;
     const t = el("button", "wc-title", title);
-    t.title = "Open the worker's transcript beside the chat";
+    t.title = "Open the worker's transcript";
     const ind = el("button", "wc-ind");
     ind.setAttribute("aria-label", "Worker steps");
     ind.innerHTML = '<span class="wc-dots"><i></i><i></i><i></i></span><span class="wc-mark"></span>';
@@ -935,7 +994,7 @@
         if (i < rows.length - 1) {
           const b = el("button", "wp-undo", "Undo to here");
           b.disabled = busy && curJob === job;
-          b.title = b.disabled ? "Stop the worker first" : "Put the files back as they were here";
+          b.title = b.disabled ? "Stop the worker first" : "Restore the files here";
           b.onclick = (e) => { e.stopPropagation(); vscode.postMessage({ type: "restore_checkpoint", sha: c.sha }); hidePop(); };
           row.appendChild(b);
         }
@@ -1050,17 +1109,27 @@
     return el;
   }
   // The conductor's react tool: an emoji pinned to the corner of a person's bubble instead of a reply.
+  // Each one has a fixed meaning (orchestrator.REACTIONS), shown in a small themed hint on hover or focus.
+  const REACTION_MEANINGS = {
+    "👀": "Seen it, looking into it",
+    "👍": "Got it, working on it",
+    "✅": "Done, nothing more needed",
+    "✋": "Stopped, as you asked",
+  };
   function addReaction(el, emoji) {
     if (!el || !emoji) return;
     let pill = el.querySelector(":scope > .msg-react");
     if (!pill) {
       pill = document.createElement("span");
       pill.className = "msg-react";
+      pill.setAttribute("role", "img");
       el.appendChild(pill);
       el.classList.add("reacted");
     }
     pill.textContent = emoji;
-    pill.title = "mentat reacted " + emoji;
+    const meaning = REACTION_MEANINGS[emoji.replace(/\uFE0F/g, "")] || "";
+    if (meaning) { pill.dataset.hint = meaning; pill.tabIndex = 0; } else { delete pill.dataset.hint; pill.removeAttribute("tabindex"); }
+    pill.setAttribute("aria-label", meaning || "Reaction " + emoji);
   }
   function renderImgBar() {
     imgBar.innerHTML = "";
@@ -1241,6 +1310,8 @@
     const w = modePop.offsetWidth;
     const left = Math.max(8, Math.min(br.left - wr.left + br.width / 2 - 24, wr.width - w - 8));
     modePop.style.left = left + "px";
+    // Never taller than the room above the composer: the list scrolls instead of the popover leaving the panel.
+    modePop.style.maxHeight = Math.max(90, wr.top - 12) + "px";
     modePop.style.setProperty("--mp-arrow", Math.max(10, br.left - wr.left + br.width / 2 - left - 4) + "px");
   }
   function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -1300,7 +1371,7 @@
   function openWormPop(items) {
     if (modePopKind !== "worm") return;
     modePop.className = "mode-pop worm open";
-    modePop.replaceChildren(mpHead("worm", "Acts without asking in", "Outside these folders every command and edit still asks. Home and system folders are never allowed."));
+    modePop.replaceChildren(mpHead("worm", "Acts without asking in", "Elsewhere, everything still asks"));
     const list = el("div", "mp-list"); list.setAttribute("role", "group"); items.forEach((it) => list.append(wormRow(it)));
     const warn = el("div", "mp-warn"); warn.id = "mpWarn";
     const foot = el("div", "mp-foot");
@@ -1419,6 +1490,7 @@
 
   let hasOrchestrator = false;
   window.addEventListener("message", ({ data: ev }) => {
+    if (ev.type === "gpu_queue") { onGpuQueue(ev); return; }
     lastEventAt = Date.now();
     if (ev.type === "ready") {
       if (typeof ev.orchestrator === "boolean") hasOrchestrator = ev.orchestrator;
@@ -1427,6 +1499,8 @@
       modelBadge.textContent = ev.model;
       modelIconEl.innerHTML = modelIcon(ev.model);
       curMode = ev.mode || (ev.plan ? "ask" : "edit");
+      isPlan = curMode === "ask";
+      updatePlanBtn();  // the saved mode: its buttons, composer tint and accent, not just the variable
     } else if (ev.type === "orch_reply" && ev.text) {
       const el = addMsg("assistant", "");
       el.innerHTML = renderMarkdown(ev.text, false);
@@ -1606,7 +1680,7 @@
       if (ev.preset) autoPreset = ev.preset;
       isPlan = Boolean(ev.plan);
       wormModeBtn.title = curMode === "shai-hulud" && ev.folders
-        ? "Shai-Hulud is loose in: " + ev.folders.join(", ") + ". Click Edit to calm it." : WORM_TITLE;
+        ? "Shai-Hulud loose in:\n" + ev.folders.join("\n") : WORM_TITLE;
       updatePlanBtn();
     } else if (ev.type === "attach_image" && ev.b64) {
       addPendingImage(ev.b64);
@@ -1663,7 +1737,7 @@
       if (ic) n.appendChild(ic.cloneNode(true));
       const t = document.createElement("span");
       t.textContent = String(ev.text || "");
-      if (Array.isArray(ev.folders) && ev.folders.length) n.title = ev.folders.join("\n") + "\nInside these, nothing asks; anything else still does.";
+      if (Array.isArray(ev.folders) && ev.folders.length) n.title = ev.folders.join("\n");
       n.appendChild(t);
       log.appendChild(n);
       scroll();
@@ -1913,8 +1987,8 @@
         const chat = document.createElement("button");
         chat.className = "outline"; chat.textContent = "Session";
         chat.title = rem.project && rem.project.kind === "prefix"
-          ? "Run, and don't ask again in this chat for commands starting with: " + rem.project.rule
-          : "Run, and don't ask again in this chat for this exact command";
+          ? "Allow in this chat:\n" + rem.project.rule
+          : "Allow this command in this chat";
         chat.onclick = () => resolve(true, "chat");
         actions.append(chat);
       }
@@ -1923,8 +1997,8 @@
         always.className = "outline";
         always.textContent = "Always";
         always.title = rem.project.kind === "prefix"
-          ? "Run, and never ask again in this project for commands starting with: " + rem.project.rule + " (also inside pipes and && chains; remove it under Approved commands)"
-          : "Run, and never ask again in this project for this exact command (remove it under Approved commands)";
+          ? "Always allow in this project:\n" + rem.project.rule
+          : "Always allow this command here";
         always.onclick = () => resolve(true, "project");
         actions.append(always);
       }
@@ -1957,7 +2031,7 @@
       const labels = { once: "Once", always: "Always" };
       const titles = {
         once: "Allow this access once",
-        always: ev.kind === "env" ? "Always allow reading .env files in this project" : "Always allow reading files in this folder",
+        always: ev.kind === "env" ? "Always allow .env files here" : "Always allow this folder",
       };
       const resolve = (choice) => {
         card.remove();

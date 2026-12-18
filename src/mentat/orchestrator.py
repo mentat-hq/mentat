@@ -19,13 +19,15 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
+from . import switches
 from . import agent as agent_mod
 from . import worktree as worktree_mod, ollama as ollama_mod
 
 
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
                   num_ctx: int = ollama_mod.DEFAULT_NUM_CTX) -> dict:
-    base = (os.environ.get("MENTAT_OLLAMA_API") or "http://127.0.0.1:11434").rstrip("/")
+    ollama_mod.check_gate()
+    base = (os.environ.get("MENTAT_OLLAMA_API") or ollama_mod.API).rstrip("/")
     payload: dict = {
         "model": model,
         "messages": messages,
@@ -44,7 +46,7 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
 
 ORCHESTRATOR_SYSTEM = """You are mentat, the fast orchestrator for a local coding agent working in {root}.
 Your tools:
-- react(emoji): put an emoji on the person's latest message instead of writing a reply.
+- react(emoji): put 👀, 👍, ✅ or ✋ on the person's latest message instead of writing a reply.
 - dispatch_worker(notes): delegate coding, file edits, debugging, stats, or shell work to a disposable worker.
 - steer_worker(instruction): send a mid-run course correction to a currently running worker.
 - retry_step(): the running worker's current step (a model request or a command) is stuck; kill it and let it try again.
@@ -55,7 +57,7 @@ also type straight into a running worker's chat; you get a copy of those as "(Th
 so you know when they changed the plan.
 
 Rules:
-- When no words are needed (thanks, ok, got it, a note for the running worker), call react with no reply text: 👍 ok, ❤️ thanks, ✅ done, 👀 looking. Never react instead of answering a question or doing a task.
+- When no words are needed (thanks, ok, got it, a note for the running worker), call react with no reply text. Only these four: 👀 seen it, looking into it; 👍 got it, working on it; ✅ done, nothing more needed; ✋ stopped, as you asked. Never react instead of answering a question or doing a task.
 - For simple factual questions, greetings, or status questions you can answer directly from the worker's live status, reply concisely with NO tool call.
 - For any coding, file editing, testing, or shell task, call dispatch_worker immediately. Pass short notes (target files, constraints) and a 3-6 word title, verb first (e.g. "Fix the dots rail colour"); the user's exact original request is automatically included verbatim. Your reply text with it is a one-line acknowledgement (e.g. "Looking into the rail colour now."), never a plan or an answer.
 - If a worker is already running and the user asks to change its direction, call steer_worker immediately.
@@ -115,36 +117,48 @@ _CLAIM_CHECKS = [
 _FIRST_PERSON = re.compile(r"\bI(?:'ve| have)?\b|^\s*(?:[-*]|\d+\.)?\s*(?:pushed|committed|created|opened|merged)\b", re.I)
 
 
-REACTIONS = ("👍", "❤️", "✅", "👀", "😄", "🙏", "🎉", "👌")
-_REACTION_NAMES = {"+1": "👍", "thumbsup": "👍", "thumbs_up": "👍", "thumbs up": "👍", "ok": "👍", "like": "👍",
-                   "heart": "❤️", "love": "❤️", "thanks": "❤️", "check": "✅", "done": "✅", "white_check_mark": "✅",
-                   "eyes": "👀", "looking": "👀", "smile": "😄", "pray": "🙏", "tada": "🎉", "ok_hand": "👌"}
+# The only reactions the conductor may use, each with one fixed meaning (shown when the person hovers it).
+REACTIONS = {
+    "👀": "Seen it, looking into it",
+    "👍": "Got it, working on it",
+    "✅": "Done, nothing more needed",
+    "✋": "Stopped, as you asked",
+}
+_REACTION_NAMES = {"eyes": "👀", "looking": "👀", "seen": "👀",
+                   "+1": "👍", "thumbsup": "👍", "thumbs_up": "👍", "thumbs up": "👍", "ok": "👍", "got it": "👍",
+                   "check": "✅", "done": "✅", "white_check_mark": "✅", "heavy_check_mark": "✅", "✔": "✅",
+                   "hand": "✋", "raised_hand": "✋", "stop": "✋", "stopped": "✋", "🤚": "✋", "🛑": "✋"}
+REACT_REJECTED = "react only takes one of 👀 👍 ✅ ✋; {} is not one. React with one of those four, or reply in words."
 
 
-def reaction_emoji(value) -> str:
-    """The emoji a react call asked for: a known emoji, a name like "thumbsup" or ":eyes:", else 👍."""
+def reaction_emoji(value) -> str | None:
+    """The reaction a react call asked for: one of REACTIONS (also by name, like "thumbsup" or ":eyes:").
+    None for anything else: the tool rejects other emoji, so each reaction keeps one meaning."""
     v = str(value or "").strip().strip(":").strip()
+    v = v.replace("\ufe0f", "")  # ✋️ / ✔️ with a variation selector
     if v in REACTIONS:
         return v
-    if v.lower() in _REACTION_NAMES:
-        return _REACTION_NAMES[v.lower()]
-    return next((e for e in REACTIONS if e in v), "👍")
+    return _REACTION_NAMES.get(v.lower())
 
 
-TEXT_REACTION = re.compile(r"^\(?\s*(?:reacted|react)\s*(?:with\s*)?[:(]?\s*(\S{1,12})\s*\)?\)?\s*$", re.I)
+TEXT_REACTION = re.compile(r"^\(?\s*(?:reacted|react)\s*(?:with\s*)?[:(]?\s*([^\s)]{1,12})\s*\)?\)?\s*$", re.I)
 
 
-def take_reaction(calls: list[dict]) -> tuple[str | None, list[dict]]:
-    """Split react calls off the model's tool calls: (emoji or None, the other calls)."""
-    emoji, rest = None, []
+def take_reaction(calls: list[dict]) -> tuple[str | None, list[dict], str | None]:
+    """Split react calls off the model's tool calls: (emoji or None, the other calls, rejected value or None)."""
+    emoji, rest, rejected = None, [], None
     for c in calls:
         fn = c.get("function", {}) if isinstance(c, dict) else {}
         if fn.get("name") == "react":
             args = fn.get("arguments") or {}
-            emoji = emoji or reaction_emoji(args.get("emoji") if isinstance(args, dict) else args)
+            raw = args.get("emoji") if isinstance(args, dict) else args
+            got = reaction_emoji(raw)
+            if got is None:
+                rejected = rejected or str(raw or "").strip() or "(empty)"
+            emoji = emoji or got
         else:
             rest.append(c)
-    return emoji, rest
+    return emoji, rest, (None if emoji else rejected)
 
 
 def check_claims(summary: str, actions: list[dict]) -> str:
@@ -167,10 +181,13 @@ ORCHESTRATOR_TOOLS = [
         "type": "function",
         "function": {
             "name": "react",
-            "description": "Put an emoji on the person's latest message instead of replying, when no words are needed.",
+            "description": ("Put a reaction on the person's latest message instead of replying, when no words are "
+                            "needed. Only 👀 (seen it, looking into it), 👍 (got it, working on it), ✅ (done, "
+                            "nothing more needed) or ✋ (stopped, as you asked); anything else is rejected."),
             "parameters": {
                 "type": "object",
-                "properties": {"emoji": {"type": "string", "description": "One emoji, e.g. 👍 ❤️ ✅ 👀"}},
+                "properties": {"emoji": {"type": "string", "enum": list(REACTIONS),
+                                         "description": "👀 seen, 👍 on it, ✅ done, ✋ stopped"}},
                 "required": ["emoji"],
             },
         },
@@ -342,6 +359,7 @@ class Orchestrator:
             ws.branch_hint = self.job_title
             if self.worktree is not None and worktree_mod.adopt(self.worktree.to_dict()) is not None:
                 ws.adopt_worktree(self.worktree)
+            ws.on_worktree = self._remember_worktree
         if hasattr(worker, "_system") and hasattr(worker, "messages"):
             worker.role_note = agent_mod.WORKER_ROLE
             worker._system()
@@ -414,6 +432,7 @@ class Orchestrator:
         if name == "restart_worker":
             return self.restart_worker(str(args.get("note") or user_text))
         if name == "stop_worker":
+            self.reaction = self.reaction or "✋"  # stopped, as you asked
             return self.stop_worker("asked in chat")
         return None
 
@@ -493,11 +512,37 @@ class Orchestrator:
             raise box["err"]
         return box.get("resp") or {}
 
+    def _read_front(self, resp: dict, messages: list[dict]) -> tuple[str, list[dict]]:
+        """The front model's reply text and tool calls, with react calls taken off into self.reaction.
+        A reaction outside REACTIONS is rejected: the model is told so once and asked again. If it still
+        gives nothing usable, the message gets 👍 (it did arrive) rather than silence."""
+        for attempt in range(2):
+            assistant_msg = resp.get("message", {}) if isinstance(resp, dict) else {}
+            self.reaction, calls, rejected = take_reaction(assistant_msg.get("tool_calls") or [])
+            content = str(assistant_msg.get("content", "")).strip()
+            m = TEXT_REACTION.match(content)
+            if m and not calls and not self.reaction:  # the model wrote the reaction instead of calling react
+                self.reaction, content = reaction_emoji(m.group(1)), ""
+                rejected = None if self.reaction else m.group(1)
+            if not rejected or calls or content or self.reaction:
+                return content, calls
+            if attempt == 0:
+                retry = list(messages) + [
+                    {"role": "assistant", "content": "",
+                     "tool_calls": [{"function": {"name": "react", "arguments": {"emoji": rejected}}}]},
+                    {"role": "tool", "content": REACT_REJECTED.format(rejected)},
+                ]
+                resp = self._front_chat(retry)
+        self.reaction = "👍"
+        return "", []
+
     @staticmethod
     def build_worker_brief(original_request: str, notes: str = "", history: str = "") -> str:
         """Always pass the user's original request verbatim so edge-case requirements are never lost.
         history: the last few turns, so "continue" or "fix that" means something to a fresh worker."""
         notes = (notes or "").strip()
+        if switches.on("INTENT"):  # commander's intent: goal, done-when and limits instead of the bare request
+            original_request = switches.intent_brief(original_request)
         parts = []
         if history:
             parts.append("Earlier in this chat (context only: do NOT redo or resume an earlier request, above all one "
@@ -556,12 +601,7 @@ class Orchestrator:
         self.messages.append(msg)
 
         resp = self._front_chat(self.messages)
-        assistant_msg = resp.get("message", {}) if isinstance(resp, dict) else {}
-        self.reaction, calls = take_reaction(assistant_msg.get("tool_calls") or [])
-        content = str(assistant_msg.get("content", "")).strip()
-        m = TEXT_REACTION.match(content)
-        if m and not calls:  # the model wrote the reaction instead of calling react
-            self.reaction, content = reaction_emoji(m.group(1)), ""
+        content, calls = self._read_front(resp, self.messages)
 
         if not calls and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text)):
             calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]  # #136
@@ -639,12 +679,7 @@ class Orchestrator:
             if not worker_active:
                 raise
             resp = {}
-        assistant_msg = resp.get("message", {}) if isinstance(resp, dict) else {}
-        self.reaction, calls = take_reaction(assistant_msg.get("tool_calls") or [])
-        content = str(assistant_msg.get("content", "")).strip()
-        m = TEXT_REACTION.match(content)
-        if m and not calls:  # the model wrote the reaction instead of calling react
-            self.reaction, content = reaction_emoji(m.group(1)), ""
+        content, calls = self._read_front(resp, snapshot)
 
         if not calls and not worker_active and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text)):
             # #136: "update handoff" got a summary that said it was done, with no worker run. Work is done by
@@ -799,6 +834,13 @@ class Orchestrator:
         except (OSError, ValueError):
             self.worktree = None
 
+    def _remember_worktree(self, wt) -> None:
+        """Saved the moment a worker creates it, not when the run ends: a run killed mid-way (window reload,
+        crash) left worktree.json unwritten, so "continue" started a fresh worktree from main and the stopped
+        run's edits sat orphaned in the old one (Dec 18, mentat on issue #10)."""
+        self.worktree = wt
+        self._save_worktree()
+
     def _save_worktree(self) -> None:
         f = self._worktree_file()
         if f is None:
@@ -905,6 +947,10 @@ class Orchestrator:
             del worker  # disposable context
         return summary, used_plan
 
+    def _work_root(self) -> Path:
+        """Where the workers' edits land: the chat's worktree, else the project folder."""
+        return self.worktree.root if self.worktree is not None else self.root
+
     @staticmethod
     def step_brief(original_request: str, plan, k: int, notes: list[str]) -> str:
         done = "\n\n".join(f"Step {i}: {n.strip()[:1200]}" for i, n in enumerate(notes, 1))
@@ -920,7 +966,7 @@ class Orchestrator:
         notes = [first_summary]
         emit = getattr(self.ui, "emit", None)
         for k in range(2, len(plan.steps) + 1):
-            if agent_mod.unfinished_edits(self.actions):
+            if agent_mod.unfinished_edits(self.actions, self._work_root()):
                 break  # an edit failed and wasn't fixed: don't build on it
             if callable(emit):
                 emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
@@ -933,7 +979,7 @@ class Orchestrator:
                 break
         done = len(notes) if not self.was_cancelled else len(notes) - 1
         left = [f"{i}. {s}" for i, s in enumerate(plan.steps, 1) if i > done]
-        failed = agent_mod.unfinished_edits(self.actions)
+        failed = agent_mod.unfinished_edits(self.actions, self._work_root())
         if callable(emit):
             emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
                   "done": done, "big": True})
