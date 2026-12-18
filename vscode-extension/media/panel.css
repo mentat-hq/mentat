@@ -721,6 +721,15 @@
   .wpop .wp-step.skip .wp-tx { opacity: 0.5; text-decoration: line-through; }
   .wpop .wp-step.stopped .wp-ic { border: 0; border-radius: 2px; width: 8px; height: 8px; background: var(--m-ember); opacity: 0.9; }
   @keyframes wp-spin { to { transform: rotate(360deg); } }
+  .wpop .wp-cphead { margin-top: 4px; border-top: 1px solid var(--vscode-panel-border); padding-top: 4px; height: 24px; }
+  .wpop .wp-branch { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--m-sand); }
+  .wpop .wp-cp { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; column-gap: 6px; height: 22px; padding: 0 10px; }
+  .wpop .wp-cpn { justify-self: center; font-size: 10px; font-variant-numeric: tabular-nums; color: var(--vscode-descriptionForeground); }
+  .wpop .wp-undo { height: 18px; padding: 0 6px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--m-sand) 40%, transparent);
+    background: none; color: var(--m-sand); font: inherit; font-size: 10.5px; cursor: pointer; visibility: hidden; }
+  .wpop .wp-cp:hover .wp-undo, .wpop .wp-undo:focus-visible { visibility: visible; }
+  .wpop .wp-undo:hover { background: color-mix(in srgb, var(--m-sand) 14%, transparent); }
+  .wpop .wp-undo:disabled { opacity: 0.45; cursor: default; }
   .wpop .wp-now { height: 20px; line-height: 20px; margin-top: 3px; padding: 0 10px; border-top: 1px solid var(--vscode-panel-border);
     color: var(--vscode-descriptionForeground); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wpop .wp-now:empty { display: none; }

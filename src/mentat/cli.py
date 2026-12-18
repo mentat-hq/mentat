@@ -590,7 +590,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
                                 attribution=getattr(args, "attribution", True),
                                 transcript_dir=None if getattr(args, "incognito", False) else agent.worker_log_dir(sfile),
                                 auto_checks=getattr(args, "checks", True),
-                                reviewer=getattr(args, "reviewer", "auto"))
+                                reviewer=getattr(args, "reviewer", "auto"),
+                                worktrees=getattr(args, "worktrees", False))
         return agent.json_repl(a, orchestrator=orch)
     ui = agent.TerminalUI(allow=allow, auto_edit=args.auto_edit)
     if getattr(args, "orchestrator", False):
@@ -599,7 +600,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
                             attribution=getattr(args, "attribution", True),
                             transcript_dir=None if getattr(args, "incognito", False) else agent.worker_log_dir(sfile),
                             auto_checks=getattr(args, "checks", True),
-                            reviewer=getattr(args, "reviewer", "auto"))
+                            reviewer=getattr(args, "reviewer", "auto"),
+                            worktrees=getattr(args, "worktrees", False))
         if args.task:
             print(orch.run(args.task))
             if args.once or not sys.stdin.isatty():
@@ -745,6 +747,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="don't add the mentat Co-Authored-By trailer to commits or the PR footer")
     ag.add_argument("--reviewer", default="auto", metavar="MODEL",
                     help="model from another family that reviews the diff once per task: auto (default), off, or a name")
+    ag.add_argument("--worktrees", action="store_true",
+                    help="workers change files in their own git worktree and branch, with a checkpoint per step")
     ag.add_argument("--no-checks", dest="checks", action="store_false",
                     help="don't run the project's checks (tests, syntax) after edits or repair failures")
     ag.add_argument("--once", action="store_true", help="exit after finishing the first task")

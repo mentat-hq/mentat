@@ -722,6 +722,7 @@
   }
   const HOOK_SVG = '<svg class="wc-hook" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 1.5v4.5a4 4 0 0 0 4 4h5"/></svg>';
   const jobs = new Map();
+  let cpJob = null;  // the last job with checkpoints: an undo made after its run still shows there
   let curJob = null, jobSeq = 0, splitJob = 0, editorJob = 0, pendingThink = "";
   const AUTO_STEPS = ["Look at the code", "Make the changes", "Run checks", "Report back"];
   // A question about the code (summarize, explain, review...) never edits, so the four phases above sat at 0/4 for
@@ -846,6 +847,13 @@
     } else if (ev.type === "checklist" || ev.type === "plan") {
       if (Array.isArray(ev.steps) && ev.steps.length) job.steps = ev.steps.map((x) => String(x)).slice(0, 12);
       job.done = Math.max(0, Number(ev.done) || 0);
+    } else if (ev.type === "worktree") {
+      job.branch = String(ev.branch || "");
+      job.base = String(ev.base || "");
+    } else if (ev.type === "checkpoint") {
+      job.cps = job.cps || [];
+      job.cps.push({ sha: String(ev.sha || ""), label: String(ev.label || ""), n: Number(ev.n) || job.cps.length + 1 });
+      if (ev.branch) job.branch = String(ev.branch);
     }
     if (splitJob === job.id) workerView.event(job.id, jobMeta(job), ev);
     if (editorJob === job.id) vscode.postMessage({ type: "worker_event", job: job.id, meta: jobMeta(job), ev });
@@ -918,6 +926,28 @@
       row.append(el("span", "wp-ic"), el("span", "wp-tx", s.text));
       row.title = s.text;
       pop.appendChild(row);
+    }
+    // Checkpoints: one commit per finished step in the worker's worktree. "Undo to here" puts the files back as
+    // they were at that point (as a new commit, so it can be redone from the list too).
+    const cps = (job.cps || []).slice(-6);
+    if (cps.length) {
+      const ch = el("div", "wp-head wp-cphead");
+      ch.append(el("span", "wp-title", "Checkpoints"), el("span", "wp-count wp-branch", job.branch || ""));
+      pop.appendChild(ch);
+      const rows = [{ sha: job.base, label: "Before the worker started", start: true }].filter((r) => r.sha).concat(cps);
+      rows.forEach((c, i) => {
+        const row = el("div", "wp-cp");
+        row.append(el("span", "wp-cpn", c.start ? "0" : String(c.n)), el("span", "wp-tx", c.label));
+        row.title = c.label;
+        if (i < rows.length - 1) {
+          const b = el("button", "wp-undo", "Undo to here");
+          b.disabled = busy && curJob === job;
+          b.title = b.disabled ? "Stop the worker first" : "Put the files back as they were here";
+          b.onclick = (e) => { e.stopPropagation(); vscode.postMessage({ type: "restore_checkpoint", sha: c.sha }); hidePop(); };
+          row.appendChild(b);
+        }
+        pop.appendChild(row);
+      });
     }
     const foot = el("div", "wp-now", job.status === "needs" ? "Waiting for you in the chat" : job.now ? "Now: " + job.now : job.status === "working" ? "Thinking" : "");
     pop.appendChild(foot);
@@ -1319,7 +1349,7 @@
         jobs: Array.from(jobs.values()).map((j) => ({ id: j.id, title: j.title, status: j.status,
           chip: j.chip.isConnected ? j.chip.textContent.replace(/\s+/g, " ").trim() : "",
           h: Math.round(j.chip.getBoundingClientRect().height), steps: jobSteps(j).map((x) => x.state + ":" + x.text),
-          events: j.events.length, ack: ((j.chip.closest(".msg") || document).querySelector(".ack") || {}).textContent || "" })),
+          events: j.events.length, branch: j.branch || "", cps: (j.cps || []).map((c) => c.label), ack: ((j.chip.closest(".msg") || document).querySelector(".ack") || {}).textContent || "" })),
         pop: pop.classList.contains("open") ? pop.textContent.replace(/\s+/g, " ").trim() : "",
         split: splitJob, editorJob,
         worker: splitJob ? workerView.state() : null,
@@ -1336,6 +1366,12 @@
     send(text) { input.value = text; syncSendState(); sendTask(); },
     stop() { stopBtn.click(); },
     replyWorker(text) { workerView.reply(text); },
+    undoTo(label) {
+      const row = Array.from(pop.querySelectorAll(".wp-cp")).find((r) => r.textContent.includes(label));
+      const b = row && row.querySelector(".wp-undo");
+      if (b && !b.disabled) b.click();
+      return !!(b && !b.disabled);
+    },
     hoverJob(i) { const j = Array.from(jobs.values())[i]; if (j) showPop(j, true); return !!j; },
     clickCard(label) {
       const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && x.textContent.trim().startsWith(label));
@@ -1571,6 +1607,10 @@
       if (busy) startJob(String(ev.title || "") || shortTitle(lastUserText()), String(ev.ack || ""));
     } else if (ev.type === "checklist" || ev.type === "plan") {
       if (busy) jobEvent(ensureJob(), ev);
+    } else if (ev.type === "worktree" || ev.type === "checkpoint") {
+      // Undo points (#worktrees): each lands on the job that made it; an undo after the run lands on the last one.
+      const j = curJob || cpJob;
+      if (j) { jobEvent(j, ev); cpJob = j; }
     } else if (ev.type === "worker_reply") {
       const j = jobs.get(Number(ev.job));
       if (j) jobEvent(j, { type: "reply", text: String(ev.text || "") });

@@ -19,7 +19,8 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
-from . import agent as agent_mod, ollama as ollama_mod
+from . import agent as agent_mod
+from . import worktree as worktree_mod, ollama as ollama_mod
 
 
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
@@ -253,6 +254,7 @@ class Orchestrator:
         transcript_dir: Path | None = None,
         auto_checks: bool = True,
         reviewer: str = "auto",
+        worktrees: bool = False,
     ):
         self.root = Path(root).resolve()
         self.worker_model = model
@@ -266,7 +268,13 @@ class Orchestrator:
         self._chat_fn = chat_fn or _default_chat
         self.auto_checks = auto_checks
         self.reviewer = reviewer
+        # Per-worker worktree (#worktrees): workers change files in their own worktree and branch; the chat keeps
+        # using it for follow-ups until the person starts a new chat.
+        self.worktrees = worktrees
+        self.worktree: worktree_mod.Worktree | None = None
+        self.job_title = ""  # names a new worktree's branch
         self.transcript_dir = transcript_dir  # worker logs (#69); None = don't save (incognito)
+        self._load_worktree()
         self.last_worker_log: Path | None = None
         self.active_worker: agent_mod.Agent | None = None
         self.worker_runs: int = 0
@@ -290,6 +298,11 @@ class Orchestrator:
         ]
 
     def clear(self) -> None:
+        # A new chat starts on a fresh worktree; the old one stays (its branch has the work) unless it is empty.
+        if self.worktree is not None and worktree_mod.unused(self.worktree):
+            worktree_mod.remove(self.worktree, delete_branch=True)
+        self.worktree = None
+        self._save_worktree()
         self.messages = self.messages[:1]
         self.worker_runs = 0
         self.was_cancelled = False
@@ -323,6 +336,12 @@ class Orchestrator:
         if getattr(worker, "ws", None) is not None:
             worker.ws.cancel = self.cancel
         worker.owns_cancel = False
+        ws = getattr(worker, "ws", None)
+        if self.worktrees and ws is not None and hasattr(ws, "use_worktree"):
+            ws.use_worktree = True
+            ws.branch_hint = self.job_title
+            if self.worktree is not None and worktree_mod.adopt(self.worktree.to_dict()) is not None:
+                ws.adopt_worktree(self.worktree)
         if hasattr(worker, "_system") and hasattr(worker, "messages"):
             worker.role_note = agent_mod.WORKER_ROLE
             worker._system()
@@ -585,6 +604,8 @@ class Orchestrator:
         unbacked = check_claims(str(summary), self.actions) if not self.was_cancelled else ""
         if unbacked:
             summary = f"{summary}\n\n(mentat check: {unbacked}.)"
+        if self.worktree_line():
+            summary = f"{summary}\n\n{self.worktree_line()}"
         self.messages.append({"role": "assistant", "content": self._memory_note(summary)})
         return summary
 
@@ -738,6 +759,8 @@ class Orchestrator:
             except Exception as e:
                 summary = f"error: {e}"
             finally:
+                if self.worktree_line():
+                    summary = f"{summary}\n\n{self.worktree_line()}"
                 self.cancel.clear()
                 with self.lock:
                     self.busy = False
@@ -755,12 +778,69 @@ class Orchestrator:
         worker (title + status mark); its transcript opens beside the chat."""
         self.jobs += 1
         title = job_title_for(args.get("title"), user_text)
+        self.job_title = title
         ack = ack_line(content)
         with self.lock:
             self.messages.append({"role": "assistant", "content": f"{ack} (started a worker: {title})"})
         emit = getattr(self.ui, "emit", None)
         if callable(emit):
             emit({"type": "job_start", "job": self.jobs, "title": title, "ack": ack})
+
+    def _worktree_file(self) -> Path | None:
+        return Path(self.transcript_dir) / "worktree.json" if self.transcript_dir else None
+
+    def _load_worktree(self) -> None:
+        """A reloaded window keeps working in the chat's worktree."""
+        f = self._worktree_file()
+        if not self.worktrees or f is None or not f.is_file():
+            return
+        try:
+            self.worktree = worktree_mod.adopt(json.loads(f.read_text()))
+        except (OSError, ValueError):
+            self.worktree = None
+
+    def _save_worktree(self) -> None:
+        f = self._worktree_file()
+        if f is None:
+            return
+        try:
+            if self.worktree is None:
+                f.unlink(missing_ok=True)
+            else:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(json.dumps(self.worktree.to_dict()))
+        except OSError:
+            pass
+
+    def worktree_line(self) -> str:
+        """Where the changes are, added to the report, so neither the person nor the next worker looks for them in
+        the checkout."""
+        wt = self.worktree
+        if wt is None:
+            return ""
+        n = len(worktree_mod.list_checkpoints(wt))
+        rel = wt.path.relative_to(wt.home) if wt.home in wt.path.parents else wt.path
+        return (f"(mentat: the changes are on branch {wt.branch}, in the worktree {rel}; {n} checkpoint"
+                f"{'' if n == 1 else 's'}, each one can be undone from the worker's steps.)")
+
+    def restore_checkpoint(self, sha: str) -> tuple[bool, str]:
+        """Panel "Undo to here": put the task's worktree back to a checkpoint (as a new commit, so it can be redone)."""
+        with self.lock:
+            if self.busy:
+                return False, "a worker is running; stop it first, then undo"
+        wt = self.worktree
+        if wt is None:
+            return False, "no worktree in this chat"
+        ok, msg = worktree_mod.restore(wt, sha)
+        emit = getattr(self.ui, "emit", None)
+        if ok and callable(emit):
+            cps = worktree_mod.list_checkpoints(wt)
+            if cps:
+                emit({"type": "checkpoint", "branch": wt.branch, **cps[-1], "restored": sha})
+        if ok:
+            with self.lock:
+                self.messages.append({"role": "assistant", "content": f"(the person undid work on {wt.branch}: {msg})"})
+        return ok, msg
 
     def _memory_note(self, summary: str) -> str:
         """What the conductor remembers of a run. A stopped run also lists what it already did, so the next
@@ -810,6 +890,13 @@ class Orchestrator:
             # Kept even when Stop raises mid-run, so the stopped run's actions reach the next worker's brief.
             self.actions = self.actions + list(getattr(worker, "actions", []))
             self._undo_all.extend(list(getattr(getattr(worker, "ws", None), "undo", []) or []))
+            ws = getattr(worker, "ws", None)
+            if getattr(ws, "worktree", None) is not None:
+                if self.worktree is not ws.worktree:
+                    self.worktree = ws.worktree
+                    self._save_worktree()
+                first = next((ln.strip() for ln in str(title or brief).splitlines() if ln.strip()), "")
+                ws.checkpoint(f"{kind}: {first[:80]}")  # whatever the run left unsaved is one more undo point
             with self.lock:
                 self.active_worker = None
             saved = agent_mod.save_worker_log(self.transcript_dir, worker, brief, summary)

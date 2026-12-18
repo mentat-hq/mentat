@@ -158,6 +158,16 @@ async function startSandbox(theme, recipe = {}) {
   fs.writeFileSync(path.join(work, ".vscode", "settings.json"), JSON.stringify({
     "mentat.model": model, "mentat.orchestrator": !!recipe.orchestrator, ...(recipe.vscodeSettings || {}), ...extraSettings,
   }, null, 1));
+  // Recipe "git": true makes the workspace a git repo with one commit (worktrees, checkpoints).
+  if (recipe.git) {
+    const g = (...a) => execFileSync("git", a, { cwd: work, stdio: "ignore" });
+    g("init", "-q", "-b", "main");
+    g("config", "user.name", "real-check");
+    g("config", "user.email", "real-check@localhost");
+    fs.writeFileSync(path.join(work, ".gitignore"), "__pycache__/\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "init");
+  }
   // The fake model (scripts/uicheck/fake_ollama.py), unless the recipe asks for the real local Ollama.
   let ollama = "http://127.0.0.1:11434", modelProc = null;
   if (!recipe.real) {

@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat",
   "description": "Private AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.220",
+  "version": "0.1.221",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
@@ -162,6 +162,11 @@
           "type": "boolean",
           "default": true,
           "description": "Test and fix edits."
+        },
+        "mentat.workerWorktrees": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Workers edit in their own git worktree and branch, with an undoable checkpoint per step."
         },
         "mentat.reviewer": {
           "type": "string",
