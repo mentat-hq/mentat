@@ -565,6 +565,35 @@
     background: color-mix(in srgb, var(--m-ibad) 8%, transparent);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--m-ibad) 20%, transparent) inset;
   }
+  /* The worm stirs: a slow band of Ibad blue runs round the composer border. It is an overlay on the
+     existing 1px border, so nothing moves; with reduced motion it is a steady glow instead. */
+  .composer-card.worm-mode { position: relative; }
+  .composer-card.worm-mode::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, var(--m-ibad) 95%, white) 50%, transparent 65%)
+      0 0 / 300% 100%;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+    animation: worm-shimmer 5s linear infinite; opacity: 0.75;
+  }
+  .composer-card.worm-mode { animation: worm-glow 5s ease-in-out infinite; }
+  @keyframes worm-shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+  @keyframes worm-glow {
+    0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--m-ibad) 20%, transparent) inset, 0 0 6px color-mix(in srgb, var(--m-ibad) 18%, transparent); }
+    50% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--m-ibad) 30%, transparent) inset, 0 0 12px color-mix(in srgb, var(--m-ibad) 32%, transparent); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .composer-card.worm-mode, .composer-card.worm-mode::after { animation: none; }
+    .composer-card.worm-mode::after { background: none; }
+    .composer-card.worm-mode { box-shadow: 0 0 0 1px color-mix(in srgb, var(--m-ibad) 25%, transparent) inset, 0 0 10px color-mix(in srgb, var(--m-ibad) 28%, transparent); }
+  }
+  .mode-note {
+    display: flex; align-items: center; gap: 6px; margin: 2px 0; padding: 3px 8px;
+    font-size: 11px; line-height: 1.35; opacity: 0.85; border-left: 2px solid currentColor; border-radius: 3px;
+  }
+  .mode-note svg { width: 13px; height: 13px; flex-shrink: 0; }
+  .mode-note span { min-width: 0; overflow-wrap: anywhere; }
+  .mode-note.worm { color: var(--m-ibad); background: color-mix(in srgb, var(--m-ibad) 9%, transparent); opacity: 1; }
   .mode-seg button.worm { padding: 1px 7px; display: inline-flex; align-items: center; color: var(--m-ibad); }
   .mode-seg button.worm svg { width: 14px; height: 14px; display: block; }
   .mode-seg button.worm:hover { opacity: 1; }

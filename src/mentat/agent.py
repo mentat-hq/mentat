@@ -210,6 +210,11 @@ PLAN_MODE = """
 PLAN MODE: you can only read and search. Investigate, then reply with a numbered plan of the changes
 you would make (files, what changes, how to test). Don't try to edit anything."""
 
+WORM_MODE = """
+SHAI-HULUD MODE: the user unlocked these folders: {folders}. Commands, edits and reads whose paths all
+stay inside them run without asking. Anything that touches another path still asks. Commits on main are
+still refused. Stay inside these folders unless the user asks otherwise."""
+
 SYSOPS_MODE = """
 SYSOPS MODE: you are assisting with Linux server administration and diagnostics. Prefer read-only
 inspection commands first (systemctl status, journalctl, df, free, ss, nginx -t). Explain risks before
@@ -2228,6 +2233,9 @@ class Agent:
 
     def _system(self) -> None:
         mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "")
+        worm = getattr(getattr(getattr(self, "ws", None), "ui", None), "worm", None)
+        if worm:
+            mode += WORM_MODE.format(folders=", ".join(str(z) for z in worm))
         self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode,
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe() + ssh_mod.format_ssh_users(),
@@ -3342,19 +3350,23 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                         zones.append(Path(str(f)).expanduser().resolve())
                 if not zones:
                     m = "edit"
-            agent.set_plan(m == "ask")
+            was_worm = bool(getattr(agent.ws.ui, "worm", None))
             agent.ws.ui.auto_edit = m in ("auto", "shai-hulud")
             agent.ws.ui.worm = zones
+            agent.set_plan(m == "ask")  # rebuilds the system prompt, which now names the worm's folders
             preset = auto_preset(msg.get("preset") or "default") if m == "auto" else None
             agent.ws.ui.auto_preset = preset
             ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": [str(z) for z in zones],
                      "preset": {k: preset[k] for k in ("name", "label", "about")} if preset else None})
             if refused:
                 ui.emit({"type": "error", "text": "Shai-Hulud won't take: " + "; ".join(refused)})
+            # A mode line in the chat, not a reply: the model learns the folders from its system prompt.
             if zones:
-                ui.emit({"type": "info", "text": "Shai-Hulud is loose. Commands, edits and reads run without asking "
-                         "when every path stays inside: " + ", ".join(str(z) for z in zones) +
-                         ". Anything else still asks. Commits on main are still refused."})
+                ui.emit({"type": "mode_note", "mode": "shai-hulud", "folders": [str(z) for z in zones],
+                         "text": "Shai-Hulud is loose in " + ", ".join(str(z) for z in zones) +
+                         ". Paths inside run without asking; anything else still asks."})
+            elif was_worm:
+                ui.emit({"type": "mode_note", "mode": m, "text": "Shai-Hulud is back under the sand. Approvals as usual."})
         elif kind == "add_allow":
             prefix = str(msg.get("prefix") or "").strip()
             if prefix:
