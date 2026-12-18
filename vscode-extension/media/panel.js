@@ -11,7 +11,12 @@
     const n = turns.length;
     turnRail.classList.toggle("on", n >= 2);
     if (n < 2) { turnDots.innerHTML = ""; turnDots.dataset.key = ""; return; }
-    const maxDots = Math.max(8, Math.floor((window.innerHeight * 0.7) / 9));
+    // Fit the rail (dots + the jump-to-latest arrow slot) inside the visible chat, not the whole window: centred
+    // on the window, a long chat ran under the composer and the arrow covered the last dot.
+    const lr = log.getBoundingClientRect();
+    turnRail.style.top = Math.round(lr.top + lr.height / 2) + "px";
+    const pitch = document.body.classList.contains("rail-dots") ? 10 : 9;  // dot + gap per style
+    const maxDots = Math.max(2, Math.floor((lr.height * 0.85 - 28) / pitch));
     const per = Math.ceil(n / maxDots);
     const key = n + ":" + per;
     if (turnDots.dataset.key !== key) {
