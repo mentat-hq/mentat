@@ -36,3 +36,4 @@ the gate is back. `gpu-gate.sh unit` rewrites the service file; it queues and ho
 the gate, so no call is cut off. The gate starts at login (no linger), so before login only mentat's fallback
 reaches Ollama. Note that a chat in mentat's panel also waits while a
 benchmark holds the GPU.
+
