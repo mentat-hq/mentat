@@ -74,7 +74,7 @@
     background: linear-gradient(100deg, var(--m-sand) 0%, var(--m-spice) 55%, var(--m-ember) 100%);
     -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
   }
-  .welcome-sub { font-size: 11px; opacity: 0.65; margin-top: -6px; }
+  .welcome-sub { font-size: 11px; opacity: 0.74; margin-top: -6px; }
   /* Dimmed text keeps 4.5:1 against the light sidebar (fidelity quality check, docs/mockups.md). */
   body.vscode-light .welcome-sub, body.vscode-light .done-foot, body.vscode-light .wchip.done .wc-title,
   body.vscode-light .wchip.stopped .wc-title { opacity: 0.8; }
