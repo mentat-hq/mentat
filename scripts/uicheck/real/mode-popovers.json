@@ -32,7 +32,7 @@
       "msg": "folder rows use a native checkbox"
     },
     {
-      "assert": "[...document.querySelectorAll('#modePop .mp-row')].every((r) => r.querySelector('.mp-ico svg') && r.querySelector('.mp-check') && r.title)",
+      "assert": "[...document.querySelectorAll('#modePop .mp-row')].every((r) => r.querySelector('.mp-ico svg') && r.querySelector('.mp-check') && r.dataset.tip)",
       "msg": "each folder row needs a kind icon, a themed check and a tooltip"
     },
     {
@@ -88,7 +88,7 @@
       "as": "auto-pop"
     },
     {
-      "assert": "[...document.querySelectorAll('#modePop button.mp-row')].every((r) => r.querySelector('.mp-ico svg') && r.title)",
+      "assert": "[...document.querySelectorAll('#modePop button.mp-row')].every((r) => r.querySelector('.mp-ico svg') && r.dataset.tip)",
       "msg": "each preset row needs an icon and a tooltip"
     },
     {

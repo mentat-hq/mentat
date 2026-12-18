@@ -1,4 +1,4 @@
-"""VS Code, the Cline extension, and their settings."""
+"""VS Code settings."""
 
 from __future__ import annotations
 
@@ -8,12 +8,10 @@ import re
 import shutil
 import subprocess
 import tempfile
-from datetime import datetime, timezone
 from pathlib import Path
 
 from .system import Runner, sudo_prefix
 
-CLINE = "saoudrizwan.claude-dev"
 MENTAT_EXT = "mentat.mentat-agent"
 REMOTE_WSL = "ms-vscode-remote.remote-wsl"
 OLLAMA_ROOT = "http://127.0.0.1:11434"
@@ -42,21 +40,8 @@ COPILOT_DISABLE_SETTINGS = {
     "github.copilot.enable": {"*": False},
 }
 
-# Cline auto-approves reads, edits, all commands, browser and MCP by default. Ask instead,
-# except for reading files inside the project.
-SAFE_APPROVAL_ACTIONS = {
-    "readFiles": True,
-    "readFilesExternally": False,
-    "editFiles": False,
-    "editFilesExternally": False,
-    "executeSafeCommands": False,
-    "executeAllCommands": False,
-    "useBrowser": False,
-    "useMcp": False,
-}
 
-
-# Oldest VS Code the extensions accept (Cline 4.1 declares engines.vscode ^1.101.0).
+# Oldest VS Code the extensions accept.
 MIN_VERSION = (1, 101, 0)
 
 
@@ -143,7 +128,7 @@ def check_version(r: Runner, code: str, os_name: str, ask) -> None:
     if v >= MIN_VERSION:
         print(f"  [ok]   VS Code {fmt(v)}")
         return
-    print(f"  [warn] VS Code {fmt(v)} is older than {fmt(MIN_VERSION)}; Cline won't install on it.")
+    print(f"  [warn] VS Code {fmt(v)} is older than {fmt(MIN_VERSION)}; the mentat extension won't install on it.")
     if os_name == "wsl":
         print("         Update VS Code on Windows (Help > Check for Updates, or in PowerShell:\n"
               "         winget upgrade -e --id Microsoft.VisualStudioCode), then run setup again.")
@@ -268,86 +253,9 @@ def user_settings_path(os_name: str) -> Path | None:
     return None
 
 
-# ---------- Cline configuration ----------
-# Cline keeps its provider choice in ~/.cline/data (shared by the extension, CLI and SDK).
-# These are the same files and keys `ollama launch cline --config` writes.
-
-def cline_dir() -> Path:
-    return Path(os.environ.get("CLINE_DATA_DIR", Path.home() / ".cline" / "data"))
-
-
-def cline_providers(existing: dict, model: str, now: str) -> dict:
-    cfg = dict(existing)
-    cfg["version"] = 1
-    cfg["lastUsedProvider"] = "ollama"
-    providers = dict(cfg.get("providers") or {})
-    entry = dict(providers.get("ollama") or {})
-    settings = dict(entry.get("settings") or {})
-    settings.pop("apiKey", None)
-    settings.update({"provider": "ollama", "model": model, "baseUrl": OLLAMA_ROOT + "/v1"})
-    entry.update({"settings": settings, "updatedAt": now, "tokenSource": "manual"})
-    providers["ollama"] = entry
-    cfg["providers"] = providers
-    return cfg
-
-
-def cline_global_state(existing: dict, model: str, context: int | None = None,
-                       safe_approvals: bool = True) -> dict:
-    cfg = dict(existing)
-    cfg.update({
-        "ollamaBaseUrl": OLLAMA_ROOT,
-        "actModeApiProvider": "ollama",
-        "actModeOllamaModelId": model,
-        "actModeOllamaBaseUrl": OLLAMA_ROOT,
-        "planModeApiProvider": "ollama",
-        "planModeOllamaModelId": model,
-        "planModeOllamaBaseUrl": OLLAMA_ROOT,
-        "welcomeViewCompleted": True,
-        # Cline only skips usage reporting when this says "disabled".
-        "telemetrySetting": "disabled",
-        # No catalogue of add-on (MCP) tools fetched from Cline's servers.
-        "mcpMarketplaceEnabled": False,
-    })
-    if context:  # context window Cline asks Ollama for; match the server setting
-        cfg["ollamaApiOptionsCtxNum"] = str(context)
-    if safe_approvals:
-        old = cfg.get("autoApprovalSettings") if isinstance(cfg.get("autoApprovalSettings"), dict) else {}
-        cfg["autoApprovalSettings"] = {
-            "version": int(old.get("version", 1)) + 1,
-            "enabled": True,
-            "favorites": old.get("favorites", []),
-            "maxRequests": old.get("maxRequests", 20),
-            "actions": dict(SAFE_APPROVAL_ACTIONS),
-            "enableNotifications": old.get("enableNotifications", False),
-        }
-        # These legacy switches make Cline turn every approval back on at startup.
-        cfg["yoloModeToggled"] = False
-        cfg["autoApproveAllToggled"] = False
-    return cfg
-
-
-def _load(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text())
-        return data if isinstance(data, dict) else {}
-    except (OSError, json.JSONDecodeError):
-        return {}
-
-
-def configure_cline(r: Runner, model: str, context: int | None = None, safe_approvals: bool = True) -> None:
-    d = cline_dir()
-    now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-    prov_path, state_path = d / "settings" / "providers.json", d / "globalState.json"
-    r.write(prov_path, json.dumps(cline_providers(_load(prov_path), model, now), indent=2) + "\n")
-    r.write(state_path, json.dumps(cline_global_state(_load(state_path), model, context, safe_approvals), indent=2) + "\n")
-    # Cline resets telemetrySetting from this shared file at every start, so opt out here too.
-    shared = d / "settings" / "global-settings.json"
-    r.write(shared, json.dumps({**_load(shared), "telemetryOptOut": True}, indent=2) + "\n")
-
 
 def vscode_running(os_name: str) -> bool:
-    """True if VS Code (or its WSL server, where Cline runs) is open. Cline keeps its settings in
-    memory and saves them over the file later, so changes made while it runs are lost."""
+    """True if VS Code (or its WSL server) is open."""
     if os_name == "windows":
         out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Code.exe"], capture_output=True, text=True).stdout
         return "Code.exe" in out
@@ -359,29 +267,3 @@ def vscode_running(os_name: str) -> bool:
         if ".vscode-server/" in cmd or "/share/code/code" in cmd or "/code/code " in cmd or "Visual Studio Code" in cmd:
             return True
     return False
-
-
-def cline_problems() -> list[str]:
-    """Cline settings that mentat turned off but are on again."""
-    g = _load(cline_dir() / "globalState.json")
-    if not g:
-        return []
-    found = []
-    shared = _load(cline_dir() / "settings" / "global-settings.json")
-    if g.get("telemetrySetting") != "disabled" or shared.get("telemetryOptOut") is not True:
-        found.append("Cline usage reporting (telemetry) is on")
-    actions = (g.get("autoApprovalSettings") or {}).get("actions") or {}
-    risky = [k for k, v in actions.items() if v and not SAFE_APPROVAL_ACTIONS.get(k)]
-    if risky or g.get("yoloModeToggled") or g.get("autoApproveAllToggled"):
-        found.append("Cline auto-approves without asking: " + (", ".join(risky) or "everything (YOLO mode)"))
-    if g.get("mcpMarketplaceEnabled") is not False:
-        found.append("Cline's MCP marketplace is on (fetched from Cline's servers)")
-    return found
-
-
-def cline_model() -> str | None:
-    """The Ollama model Cline is set to, or None if Cline isn't pointed at Ollama."""
-    prov = _load(cline_dir() / "settings" / "providers.json")
-    if prov.get("lastUsedProvider") == "ollama":
-        return ((prov.get("providers") or {}).get("ollama") or {}).get("settings", {}).get("model")
-    return None

@@ -1,7 +1,7 @@
 """Agent-style coding benchmark for local Ollama models.
 
 Each model gets the tasks in bench/tasks.py, one at a time, in a fresh temporary folder, with the
-kind of tools Cline gives a model: list, read, write and edit files, and run the tests. A task counts
+kind of tools a coding agent gives a model: list, read, write and edit files, and run the tests. A task counts
 as solved when the tests pass afterwards and the test files are untouched.
 
     uv run python bench/run.py gpt-oss:20b gemma4:12b --out bench/results.json

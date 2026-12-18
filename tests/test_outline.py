@@ -130,3 +130,18 @@ def test_repo_map_puts_big_source_files_first_with_methods(tmp_path: Path):
     assert first.startswith("  vscode-extension/extension.js (") and "BIG" in first
     assert "class Provider:" in first and "_getHtml:" in first and "template literal (HTML page)" in first
     assert len(smap) < 3300
+
+
+def test_replace_lines_drops_short_read_file_numbers(tmp_path: Path):
+    """Dec 18 (PR 215 review): '   55 \\n   56 READ_TOOLS = [' went into agent.py with its numbers."""
+    f = tmp_path / "a.py"
+    f.write_text("".join(f"x{i} = {i}\n" for i in range(1, 55)) + "\n\nREAD_TOOLS = [\n]\n")
+    ws = agent.Workspace(tmp_path.resolve(), FakeUI())
+    ws.ensure_branch = lambda: (True, "")  # type: ignore[method-assign]
+    out = ws.replace_lines("a.py", 55, 57, "   55 ", "   55 \n   56 READ_TOOLS = [")
+    assert out.startswith("updated"), out
+    assert f.read_text().endswith("x54 = 54\n\nREAD_TOOLS = [\n]\n")
+    g = tmp_path / "list.txt"
+    g.write_text("fruit\nnone\n")
+    assert ws.replace_lines("list.txt", 2, 2, "none", "7 apples").startswith("updated")  # not its line number
+    assert g.read_text() == "fruit\n7 apples\n"

@@ -10,8 +10,10 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shlex
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -125,17 +127,402 @@ def parse_ssh_config(path: Path | None = None) -> list[HostEntry]:
     return entries
 
 
+# ---------- per-host rules (~/.config/mentat/hosts.json) ----------
+#
+# {"hosts": {"nas": {"mode": "read-only"}, "web1": {"mode": "normal", "allow": ["docker restart"],
+#                                                   "ask": ["systemctl reload"]}}}
+# normal:    read-only commands run, the rest asks (with Session / Always for this host)
+# read-only: only reads and read-only commands; writes and other commands are refused
+# ask:       every read, write and command asks, and nothing is remembered
+
+DEFAULT_HOST_RULES_PATH = Path.home() / ".config" / "mentat" / "hosts.json"
+MODES = ("normal", "read-only", "ask")
+
+
+def load_host_rules(path: Path | None = None) -> dict[str, dict]:
+    p = path or DEFAULT_HOST_RULES_PATH
+    try:
+        raw = json.loads(p.read_text())
+    except (OSError, ValueError):
+        return {}
+    hosts = raw.get("hosts") if isinstance(raw, dict) else None
+    if not isinstance(hosts, dict):
+        return {}
+    out: dict[str, dict] = {}
+    for alias, r in hosts.items():
+        if not isinstance(r, dict):
+            continue
+        clean = lambda xs: [" ".join(str(x).split()) for x in (xs or []) if isinstance(x, str) and x.strip()]  # noqa: E731
+        mode = r.get("mode") if r.get("mode") in MODES else "normal"
+        out[str(alias)] = {"mode": mode, "allow": clean(r.get("allow")), "ask": clean(r.get("ask")),
+                           "exact": clean(r.get("exact"))}
+    return out
+
+
+def _save_host_rules(rules: dict[str, dict], path: Path | None = None) -> None:
+    p = path or DEFAULT_HOST_RULES_PATH
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"hosts": rules}, indent=2) + "\n")
+    tmp.replace(p)
+
+
+def _update_host(alias: str, path: Path | None, fn) -> None:
+    rules = load_host_rules(path)
+    r = rules.setdefault(alias, {"mode": "normal", "allow": [], "ask": [], "exact": []})
+    fn(r)
+    _save_host_rules(rules, path)
+
+
+def set_host_mode(alias: str, mode: str, path: Path | None = None) -> None:
+    if mode not in MODES:
+        raise ValueError(f"unknown host mode {mode!r}; use one of {', '.join(MODES)}")
+    _update_host(alias, path, lambda r: r.__setitem__("mode", mode))
+
+
+def add_host_allow(alias: str, rule: str, path: Path | None = None) -> None:
+    rule = " ".join(rule.split())
+    _update_host(alias, path, lambda r: r["allow"].append(rule) if rule and rule not in r["allow"] else None)
+
+
+def add_host_ask(alias: str, rule: str, path: Path | None = None) -> None:
+    rule = " ".join(rule.split())
+    _update_host(alias, path, lambda r: r["ask"].append(rule) if rule and rule not in r["ask"] else None)
+
+
+# ---------- what a remote command does ----------
+
+# Programs that only look. Some only with certain subcommands (None = any subcommand).
+_READ_PROGS = {
+    "cat", "head", "tail", "less", "more", "ls", "ll", "stat", "file", "wc", "grep", "egrep", "fgrep", "zgrep",
+    "rg", "du", "df", "free", "uptime", "uname", "whoami", "id", "groups", "ps",
+    "pgrep", "pstree", "top", "ss", "netstat", "lsblk", "blkid", "findmnt", "dmesg",
+    "sensors", "nvidia-smi", "which", "type", "echo", "printf", "sort", "uniq", "cut", "tr",
+    "column", "nl", "md5sum", "sha256sum", "readlink", "realpath", "dirname", "basename", "tree", "lscpu",
+    "lsusb", "lspci", "lsof", "last", "w", "who", "getent", "dig", "host", "nslookup", "ping", "true",
+    "test", "[", "vmstat", "iostat", "uptime", "journalctl", "find", "sed", "zcat", "jq", "diff", "cmp",
+}
+_READ_SUBCMDS = {
+    "systemctl": {"status", "is-active", "is-enabled", "is-failed", "list-units", "list-unit-files",
+                  "list-timers", "list-sockets", "show", "cat", "--failed"},
+    "service": None,  # checked below: only `service NAME status`
+    "docker": {"ps", "logs", "inspect", "images", "version", "info", "top", "port", "stats", "events", "diff"},
+    "podman": {"ps", "logs", "inspect", "images", "version", "info", "top", "port", "stats"},
+    "ip": {"addr", "a", "address", "route", "r", "link", "l", "neigh", "n", "-br", "-4", "-6", "-s", "-c"},
+    "zpool": {"status", "list", "iostat", "get"},
+    "zfs": {"list", "get"},
+    "git": {"status", "log", "diff", "show", "branch", "remote", "rev-parse"},
+    "apt": {"list", "show", "policy", "search"},
+    "dpkg": {"-l", "-s", "-L", "--list", "--status"},
+    "rpm": {"-q", "-qa", "-qi", "-ql"},
+    "tmux": {"ls", "list-sessions", "capture-pane", "has-session"},
+    "kubectl": {"get", "describe", "logs", "top", "version"},
+}
+_DOCKER_COMPOSE_READ = {"ps", "logs", "config", "images", "top", "version", "ls"}
+_SAFE_REDIRECT = re.compile(r"^(?:[12]?>/dev/null|[12]?>&[12]|2>&1)$")
+
+
+def _split_commands(command: str) -> list[list[str]] | None:
+    """The simple commands of a pipe or && / || / ; chain as word lists, or None when the text does more
+    (writes a file, substitutes a command, runs in the background, spans lines)."""
+    if not command.strip() or "\n" in command or "`" in command or "$(" in command or "<(" in command:
+        return None
+    try:
+        lex = shlex.shlex(command, posix=True, punctuation_chars="|&;<>")
+        lex.whitespace_split = True
+        words = list(lex)
+    except ValueError:
+        return None
+    out: list[list[str]] = [[]]
+    i = 0
+    while i < len(words):
+        w = words[i]
+        if w in ("|", "||", "&&", ";"):
+            out.append([])
+        elif w in (">", ">>", ">&", "2>", "&>", "<", "&", "|&"):
+            # only `>/dev/null`, `2>&1` style redirects are harmless
+            nxt = words[i + 1] if i + 1 < len(words) else ""
+            prev = out[-1][-1] if out[-1] else ""
+            if w == ">" and nxt == "/dev/null":
+                i += 2
+                continue
+            if w in (">&",) and nxt in ("1", "2"):
+                if prev in ("1", "2"):
+                    out[-1].pop()
+                i += 2
+                continue
+            if w == ">" and prev in ("1", "2") and nxt == "/dev/null":
+                out[-1].pop()
+                i += 2
+                continue
+            return None
+        else:
+            out[-1].append(w)
+        i += 1
+    cmds = [c for c in out if c]
+    # shlex splits `2>&1` into 2, >&, 1 (handled above); `>&2` at the start of a word likewise.
+    return cmds if cmds and len(cmds) == len([c for c in out]) else None
+
+
+def _strip_sudo(words: list[str]) -> list[str]:
+    if words and words[0] == "sudo":
+        rest = words[1:]
+        while rest and rest[0].startswith("-"):
+            flag = rest.pop(0)
+            if flag in ("-u", "-g", "-p", "-C", "-h", "-U") and rest:
+                rest.pop(0)
+        return rest
+    return words
+
+
+def _simple_read_only(words: list[str]) -> bool:
+    words = _strip_sudo(words)
+    if not words:
+        return False
+    prog = words[0].rsplit("/", 1)[-1]
+    args = words[1:]
+    if prog in ("sed",):
+        return not any(a.startswith(("-i", "--in-place")) or a in ("-e",) for a in args) and \
+            not any(re.search(r"(^|;)\s*[0-9,$]*\s*[wWe]\b", a) for a in args if not a.startswith("-"))
+    if prog == "find":
+        return not any(a in ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf",
+                             "-fls") for a in args)
+    if prog == "journalctl":
+        return not any(a.startswith(("--vacuum", "--rotate", "--flush", "--sync", "--relinquish", "--setup-keys"))
+                       for a in args)
+    if prog in ("mount",):
+        return not args
+    if prog in ("tail",):
+        return "-f" not in args and "--follow" not in args and "-F" not in args
+    if prog in ("top",):
+        return "-b" in args
+    if prog in ("ping",):
+        return "-c" in args
+    if prog == "hostname":
+        return all(a in ("-f", "-i", "-I", "-s", "-d", "-A") for a in args)
+    if prog == "date":
+        return not any(a.startswith(("-s", "--set")) for a in args)
+    if prog in ("timedatectl", "hostnamectl"):
+        return not args or args[0] in ("status", "show")
+    if prog in _READ_PROGS:
+        return True
+    if prog == "service":
+        return len(args) == 2 and args[1] == "status" or args == ["--status-all"]
+    if prog in ("docker", "podman") and args[:1] == ["compose"]:
+        sub = [a for a in args[1:] if not a.startswith("-")]
+        return bool(sub) and sub[0] in _DOCKER_COMPOSE_READ
+    if prog in _READ_SUBCMDS:
+        subs = _READ_SUBCMDS[prog] or set()
+        first = next((a for a in args if not a.startswith("-") or a in subs), None)
+        if prog == "ip":
+            pos = [a for a in args if not a.startswith("-")]
+            return not pos or (pos[0] in subs and (len(pos) == 1 or pos[1] in ("show", "list", "ls", "get")))
+        return first in subs
+    return False
+
+
+def is_read_only(command: str) -> bool:
+    """True when every part of the command only looks (status, logs, listing files): safe to run on a host
+    without a card. Anything mentat can't see through (redirects to files, $(...), background) is not."""
+    cmds = _split_commands(command)
+    return bool(cmds) and all(_simple_read_only(c) for c in cmds)
+
+
+# Remote commands that ask every time, on every host, even with a saved rule. (pattern, why)
+_REMOTE_ALWAYS_ASK = [
+    (re.compile(r"(?:^|[\s;&|(])(?:reboot|shutdown|poweroff|halt)\b|\binit\s+[06]\b|\bsystemctl\s+(?:reboot|poweroff|halt|kexec|suspend|hibernate)\b"),
+     "restarts or powers off the host"),
+    (re.compile(r"\bsystemctl\s+(?:\S+\s+)*?(?:stop|restart|try-restart|kill|disable|mask|isolate)\b|\bservice\s+\S+\s+(?:stop|restart)\b"),
+     "stops or restarts a service"),
+    (re.compile(r"\b(?:docker|podman)\s+(?:rm|rmi|kill|stop|system\s+prune|volume\s+(?:rm|prune)|network\s+rm|compose\s+(?:\S+\s+)*?(?:down|rm|stop|kill))\b"),
+     "stops or removes containers"),
+    (re.compile(r"(?:^|[\s;&|(])(?:kill|killall|pkill)\b"), "kills processes"),
+    (re.compile(r"\b(?:iptables|ip6tables|nft|ufw|firewall-cmd)\b"), "changes the firewall"),
+    (re.compile(r"\bzfs\s+(?:destroy|rollback)\b|\bzpool\s+(?:destroy|labelclear|offline|detach)\b|\blvremove\b|\bvgremove\b|\bpvremove\b|\bfdisk\b|\bparted\b"),
+     "changes disks or pools"),
+    (re.compile(r"\b(?:userdel|usermod|passwd|chpasswd|visudo|deluser|adduser|useradd)\b"), "changes accounts"),
+    (re.compile(r"\bcrontab\s+-r\b"), "deletes the crontab"),
+    (re.compile(r"\b(?:apt|apt-get|dnf|yum|pacman|zypper|apk)\s+(?:remove|purge|autoremove|erase|del|-R)\b"),
+     "removes packages"),
+]
+# Credentials on any host: reading them always asks and is never remembered.
+_REMOTE_SECRET = re.compile(
+    r"(?:^|[\s'\"=:/])(?:/etc/(?:shadow|gshadow|sudoers(?:\.d)?|ssh/ssh_host_\w+_key)\b"
+    r"|(?:~|\$HOME|/root|/home/[^/\s]+)?/?\.(?:ssh|aws|gnupg|kube|azure|docker|password-store)(?:/|\b)"
+    r"|\S*\bid_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?\b"
+    r"|\S*\.(?:pem|key|p12|pfx|kdbx|keystore|jks)\b"
+    r"|\S*/?\.(?:env|envrc|netrc|git-credentials|pgpass|pypirc|npmrc)\b"
+    r"|\S*authorized_keys\b)")
+
+
+def remote_secret(text: str) -> bool:
+    return bool(_REMOTE_SECRET.search(" " + (text or "")))
+
+
+def remote_always_ask(command: str) -> str:
+    """Why this remote command must be approved every time ("" when it may be remembered)."""
+    from . import agent as agent_mod  # the local always-ask list (rm -rf, sudo, force-push...) applies too
+    why = agent_mod.always_ask_reason(command)
+    if why:
+        return why
+    for rx, w in _REMOTE_ALWAYS_ASK:
+        if rx.search(command):
+            return w
+    if remote_secret(command):
+        return "reads credentials or secrets"
+    return ""
+
+
+_MULTIWORD = {"systemctl", "docker", "podman", "git", "apt", "apt-get", "dnf", "yum", "zfs", "zpool", "kubectl",
+              "npm", "pnpm", "yarn", "make", "service", "ip", "pip", "uv", "cargo", "go", "helm", "tmux"}
+
+
+def remote_prefix(command: str) -> str:
+    """The rule "Always" saves for a simple remote command (docker restart, make), else ""."""
+    cmds = _split_commands(command)
+    if not cmds or len(cmds) != 1:
+        return ""
+    w = cmds[0]
+    if not w or "=" in w[0] or w[0] == "sudo":
+        return ""
+    if len(w) > 2 and w[0] in ("docker", "podman") and w[1] == "compose" and not w[2].startswith("-"):
+        return " ".join(w[:3])
+    if len(w) > 1 and w[0] in _MULTIWORD and not w[1].startswith("-"):
+        return " ".join(w[:2])
+    return w[0]
+
+
+def _rule_covers(rule: dict, command: str) -> bool:
+    cmd = " ".join(command.split())
+    if rule.get("kind") == "exact":
+        return " ".join(str(rule.get("rule", "")).split()) == cmd
+    pre = " ".join(str(rule.get("rule", "")).split())
+    cmds = _split_commands(command)
+    return bool(pre) and bool(cmds) and len(cmds) == 1 and (cmd == pre or cmd.startswith(pre + " "))
+
+
+DEFAULT_KNOWN_HOSTS_PATH = Path.home() / ".config" / "mentat" / "known_hosts"
+JOB_ID = re.compile(r"[0-9a-z]{6,16}")
+_ASKPASS = "#!/bin/sh\n# mentat: hands ssh the password typed on the card once, then deletes it.\n" \
+           "f=\"$MENTAT_ASKPASS_FILE\"; [ -f \"$f\" ] && cat \"$f\"; rm -f \"$f\"\n"
+
+
+def classify(stderr: str) -> str:
+    """What stopped an ssh command: hostkey, hostkey_changed, password, pubkey_denied, sudo, or ""."""
+    t = stderr or ""
+    if "REMOTE HOST IDENTIFICATION HAS CHANGED" in t or "Host key for" in t and "has changed" in t:
+        return "hostkey_changed"
+    if "Host key verification failed" in t or "No ED25519 host key is known" in t:
+        return "hostkey"
+    m = re.search(r"Permission denied \(([^)]*)\)", t)
+    if m:
+        return "password" if re.search(r"password|keyboard-interactive", m.group(1)) else "pubkey_denied"
+    if re.search(r"sudo: (?:a terminal is required|a password is required|no tty present)", t):
+        return "sudo"
+    return ""
+
+
 class SSHManager:
-    """Manages persistent ControlMaster SSH sessions and remote_read / remote_write / remote_exec."""
+    """Manages persistent ControlMaster SSH sessions, per-host rules and remote_read / remote_write / remote_exec."""
 
     def __init__(self, *, config_path: Path | None = None, local_hosts: set[str] | None = None,
-                 control_dir: Path | None = None):
+                 control_dir: Path | None = None, rules_path: Path | None = None,
+                 known_hosts_path: Path | None = None):
         self.config_path = config_path
+        self.known_hosts_path = known_hosts_path or DEFAULT_KNOWN_HOSTS_PATH
+        # The panel's cards: prompt(kind, host, info) -> True/False (hostkey) or the typed secret / None.
+        self.prompt = None
+        self._g: dict[str, dict[str, str]] = {}
+        self.rules_path = rules_path or DEFAULT_HOST_RULES_PATH
         self.local_hosts = {h.lower() for h in (local_hosts or set())}
         self.control_dir = control_dir or (Path.home() / ".cache" / "mentat" / "ssh")
+        self.session_rules: list[dict] = []  # "Session" approvals: {"host", "kind", "rule"}
 
     def list_hosts(self) -> list[HostEntry]:
         return parse_ssh_config(self.config_path)
+
+    def host(self, alias: str) -> HostEntry | None:
+        a = alias.strip().lower()
+        return next((h for h in self.list_hosts() if h.alias.lower() == a), None)
+
+    # ----- rules -----
+
+    def rules(self, alias: str) -> dict:
+        return load_host_rules(self.rules_path).get(alias, {"mode": "normal", "allow": [], "ask": [], "exact": []})
+
+    def mode(self, alias: str) -> str:
+        return self.rules(alias)["mode"]
+
+    def set_mode(self, alias: str, mode: str) -> None:
+        set_host_mode(alias, mode, path=self.rules_path)
+
+    def clear_session(self) -> None:
+        self.session_rules.clear()
+
+    def remember_rule(self, alias: str, scope: str, rule: dict | None) -> str:
+        """Store a Session / Always choice from the card; returns a short confirmation."""
+        if not rule or scope not in ("chat", "project"):
+            return ""
+        shown = rule["rule"] + (" ..." if rule.get("kind") == "prefix" else "")
+        if scope == "chat":
+            r = {"host": alias, "kind": rule.get("kind", "exact"), "rule": rule["rule"]}
+            if r not in self.session_rules:
+                self.session_rules.append(r)
+            return f"Allowed on {alias} for this chat: {shown}"
+        if rule.get("kind") == "prefix":
+            add_host_allow(alias, rule["rule"], path=self.rules_path)
+        else:
+            exact = " ".join(rule["rule"].split())
+            _update_host(alias, self.rules_path, lambda r: r["exact"].append(exact) if exact not in r["exact"] else None)
+        return f"Always allowed on {alias}: {shown}"
+
+    def _remembered(self, alias: str, command: str) -> bool:
+        r = self.rules(alias)
+        rules = [x for x in self.session_rules if x["host"] == alias]
+        rules += [{"kind": "prefix", "rule": a} for a in r["allow"]] + [{"kind": "exact", "rule": e} for e in r["exact"]]
+        return any(_rule_covers(x, command) for x in rules)
+
+    def decide(self, alias: str, action: str, text: str) -> dict:
+        """What to do with a remote read / write / exec: {"action": "run" | "ask" | "refuse", "why",
+        "remember": card options}. Dangerous commands and credentials ask every time on every host."""
+        if self.host(alias) is None:
+            return {"action": "refuse", "why": f"{alias!r} isn't a host in ~/.ssh/config. Use one of: "
+                    + (", ".join(h.alias for h in self.list_hosts()) or "(none)") + "."}
+        mode = self.mode(alias)
+        r = self.rules(alias)
+        if action == "read":
+            if remote_secret(text):
+                return {"action": "ask", "remember": {"why": "Asks every time: reads credentials or secrets"}}
+            if mode == "ask":
+                return {"action": "ask", "remember": {"why": f"Asks every time: {alias} asks for everything"}}
+            return {"action": "run"}
+        if action == "write":
+            if mode == "read-only":
+                return {"action": "refuse", "why": f"{alias} is read-only (Hosts view). Nothing was written."}
+            why = "writes credentials or secrets" if remote_secret(text) else \
+                f"{alias} asks for everything" if mode == "ask" else "writes a file on another machine"
+            return {"action": "ask", "remember": {"why": f"Asks every time: {why}"}}
+        why = remote_always_ask(text)
+        host_ask = next((a for a in r["ask"] if " ".join(text.split()) == a or " ".join(text.split()).startswith(a + " ")
+                         or any(" ".join(c) == a or " ".join(c).startswith(a + " ") for c in (_split_commands(text) or []))), "")
+        ro = is_read_only(text)
+        if mode == "read-only" and not ro:
+            return {"action": "refuse", "why": f"{alias} is read-only (Hosts view): only commands that look "
+                    f"(status, logs, ls, cat) run there. Nothing ran."}
+        if mode == "ask":
+            return {"action": "ask", "remember": {"why": f"Asks every time: {why or alias + ' asks for everything'}"}}
+        if why:
+            return {"action": "ask", "remember": {"why": f"Asks every time: {why}"}}
+        if host_ask:
+            return {"action": "ask", "remember": {"why": f"Asks every time: this host asks before {host_ask}"}}
+        if ro or self._remembered(alias, text):
+            return {"action": "run"}
+        prefix = remote_prefix(text)
+        rule = {"kind": "prefix", "rule": prefix, "host": alias} if prefix else \
+            {"kind": "exact", "rule": " ".join(text.split()), "host": alias}
+        return {"action": "ask", "remember": {"chat": True, "project": rule}}
+
+    # ----- connections -----
 
     def _is_self(self, host: str) -> bool:
         target = host.strip().lower()
@@ -148,34 +535,233 @@ class SSHManager:
 
     def _control_path(self, host: str) -> Path:
         self.control_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(self.control_dir, 0o700)
+        except OSError:
+            pass
         digest = hashlib.sha256(host.encode()).hexdigest()[:12]
         return self.control_dir / f"cm-{digest}.sock"
+
+    def _base(self, host: str) -> list[str]:
+        cmd = ["ssh"]
+        if self.config_path is not None:
+            cmd += ["-F", str(self.config_path)]
+        return cmd + ["-o", f"ControlPath={self._control_path(host)}"]
+
+    def resolved(self, host: str) -> dict[str, str]:
+        """`ssh -G host`: the settings ssh will really use (hostname, port, known-hosts files)."""
+        if host not in self._g:
+            cmd = ["ssh"] + (["-F", str(self.config_path)] if self.config_path is not None else []) + ["-G", host]
+            g: dict[str, str] = {}
+            try:
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+                for line in (res.stdout or "").splitlines():
+                    k, _, v = line.partition(" ")
+                    g.setdefault(k.lower(), v.strip())
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            self._g[host] = g
+        return self._g[host]
+
+    def _known_hosts_opt(self, host: str) -> list[str]:
+        """The host's own known-hosts files plus mentat's (keys the person trusted on a card), so trusting a
+        key never edits ~/.ssh."""
+        own = self.resolved(host).get("userknownhostsfile") or "~/.ssh/known_hosts ~/.ssh/known_hosts2"
+        return ["-o", f"UserKnownHostsFile={own} {self.known_hosts_path}"]
 
     def build_ssh_cmd(self, host: str, remote_cmd: str) -> list[str]:
         if self._is_self(host):
             raise ValueError(f"Refusing to SSH into this machine ({host}); run commands locally instead.")
-        cpath = self._control_path(host)
-        return [
-            "ssh",
+        base = self._base(host)
+        return base[:1] + [
+            "-T",
             "-o", "BatchMode=yes",
             "-o", "ConnectTimeout=10",
             "-o", "ControlMaster=auto",
-            "-o", f"ControlPath={cpath}",
+        ] + base[1:] + self._known_hosts_opt(host) + [
             "-o", "ControlPersist=10m",
             host,
             remote_cmd,
         ]
 
-    def remote_exec(self, host: str, command: str, timeout: int = 60) -> str:
-        cmd = self.build_ssh_cmd(host, command)
+    def connected(self, host: str) -> bool:
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            return f"TIMED OUT after {timeout}s on {host}: {command}"
-        out = (res.stdout or "") + (res.stderr or "")
+            res = subprocess.run(self._base(host) + ["-O", "check", host], capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return res.returncode == 0
+
+    def disconnect(self, host: str) -> bool:
+        try:
+            res = subprocess.run(self._base(host) + ["-O", "exit", host], capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return res.returncode == 0
+
+    def hosts_snapshot(self) -> list[dict]:
+        """For the Hosts view: every concrete host in ~/.ssh/config with its rule and live connection."""
+        rules = load_host_rules(self.rules_path)
+        out = []
+        for h in self.list_hosts():
+            if self._is_self(h.alias):
+                continue
+            out.append({"alias": h.alias, "hostname": h.hostname, "user": h.user, "port": h.port,
+                        "mode": rules.get(h.alias, {}).get("mode", "normal"), "connected": self.connected(h.alias)})
+        return out
+
+    # ----- tools -----
+
+    def _run(self, host: str, command: str, timeout: int, stdin: str | None = None):
+        cmd = self.build_ssh_cmd(host, command)
+        kw = {"capture_output": True, "text": True, "timeout": timeout}
+        kw["input" if stdin is not None else "stdin"] = stdin if stdin is not None else subprocess.DEVNULL
+        return subprocess.run(cmd, **kw)
+
+    def _ask(self, kind: str, host: str, info: dict):
+        return self.prompt(kind, host, info) if self.prompt is not None else None
+
+    def scan_host_key(self, host: str) -> tuple[str, list[str], str]:
+        """(known_hosts lines, fingerprints, address) for the host, from ssh-keyscan."""
+        g = self.resolved(host)
+        addr, port = g.get("hostname") or host, g.get("port") or "22"
+        res = subprocess.run(["ssh-keyscan", "-T", "5", "-p", port, addr], capture_output=True, text=True, timeout=15)
+        lines = "".join(ln + "\n" for ln in (res.stdout or "").splitlines() if ln and not ln.startswith("#"))
+        if not lines:
+            return "", [], addr
+        fp = subprocess.run(["ssh-keygen", "-lf", "-"], input=lines, capture_output=True, text=True, timeout=10)
+        fps = [ln for ln in (fp.stdout or "").splitlines() if ln.strip()]
+        fps.sort(key=lambda f: (0 if "ED25519" in f else 1 if "ECDSA" in f else 2))
+        return lines, fps, addr
+
+    def trust(self, lines: str) -> None:
+        self.known_hosts_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.known_hosts_path, "a") as f:
+            f.write(lines)
+
+    def open_with_password(self, host: str, password: str, timeout: int = 30) -> tuple[bool, str]:
+        """Log in once with a password typed on a card and keep the connection (ControlMaster, 10 min), so the
+        next commands reuse it. The password goes to ssh through a one-shot askpass file, never argv or env."""
+        self._control_path(host)
+        helper = self.control_dir / "askpass.sh"
+        if not helper.exists() or helper.read_text() != _ASKPASS:
+            helper.write_text(_ASKPASS)
+        os.chmod(helper, 0o700)
+        fd, secret_file = tempfile.mkstemp(prefix="pw-", dir=self.control_dir)
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write(password + "\n")
+            base = self._base(host)
+            cmd = base[:1] + ["-T", "-o", "ControlMaster=yes", "-o", "ControlPersist=10m", "-o", "BatchMode=no",
+                              "-o", "NumberOfPasswordPrompts=1", "-o", "ConnectTimeout=10",
+                              "-o", "PreferredAuthentications=password,keyboard-interactive"] + base[1:] + \
+                self._known_hosts_opt(host) + ["-N", "-f", host]
+            env = {**os.environ, "SSH_ASKPASS": str(helper), "SSH_ASKPASS_REQUIRE": "force",
+                   "DISPLAY": os.environ.get("DISPLAY") or ":0", "MENTAT_ASKPASS_FILE": secret_file}
+            err = Path(secret_file + ".err")
+            with open(err, "w") as ef:
+                # -f backgrounds the master: give it no pipes to hold open, or run() would wait for it
+                res = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=ef,
+                                     timeout=timeout, start_new_session=True)
+            msg = err.read_text(errors="replace").strip() if err.exists() else ""
+            err.unlink(missing_ok=True)
+            return res.returncode == 0, msg
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return False, str(e)
+        finally:
+            Path(secret_file).unlink(missing_ok=True)
+
+    @staticmethod
+    def sudo_wrap(command: str) -> str:
+        """Run `command` with every sudo fed the password from the first stdin line (sudo -S), so the password
+        never appears in argv on either machine."""
+        return ("IFS= read -r MENTAT_SUDO_PW; sudo() { printf '%s\\n' \"$MENTAT_SUDO_PW\" | command sudo -S -p '' \"$@\"; }; "
+                + command)
+
+    def remote_exec(self, host: str, command: str, timeout: int = 60) -> str:
+        """Run a command; a host-key, password or sudo prompt becomes a card (self.prompt) instead of a failure."""
+        stdin = None
+        sent = command
+        handled: set[str] = set()
+        while True:
+            try:
+                res = self._run(host, sent, timeout, stdin)
+            except subprocess.TimeoutExpired:
+                return f"TIMED OUT after {timeout}s on {host}: {command}"
+            out = (res.stdout or "") + (res.stderr or "")
+            need = classify(res.stderr or "") if res.returncode != 0 else ""
+            if need == "sudo" and "sudo" in handled:
+                need = ""
+            if not need or need in handled:
+                break
+            handled.add(need)
+            if need == "hostkey_changed":
+                return (f"REFUSED: the host key of {host} has CHANGED since it was trusted. That can mean someone is "
+                        f"in the middle of the connection, or the machine was reinstalled. Nothing ran. The person "
+                        f"must check and fix known_hosts themselves.")
+            if need == "pubkey_denied":
+                return (f"FAILED on {host}: the key login was refused and the host offers no password login. "
+                        f"Check User and IdentityFile in ~/.ssh/config.")
+            if need == "hostkey":
+                lines, fps, addr = self.scan_host_key(host)
+                if not lines:
+                    return f"FAILED on {host}: unknown host key, and its key could not be read (is it up?)."
+                ok = self._ask("hostkey", host, {"fingerprints": fps, "address": addr})
+                if ok is not True:
+                    return f"NOT RUN: the person didn't trust the host key of {host}. Nothing ran."
+                self.trust(lines)
+                continue
+            if need == "password":
+                if self.prompt is None:
+                    return f"FAILED on {host}: it needs a password and there is nobody to ask. Nothing ran."
+                pw = self._ask("password", host, {"user": self.resolved(host).get("user", "")})
+                if not pw:
+                    return f"NOT RUN: no password was given for {host}. Nothing ran."
+                ok, msg = self.open_with_password(host, str(pw))
+                if not ok:
+                    why = "wrong password?" if "denied" in msg.lower() else msg[:200]
+                    return f"FAILED: password login to {host} failed ({why}). Nothing ran."
+                continue
+            if need == "sudo":
+                if self.prompt is None:
+                    return f"FAILED on {host}: sudo needs a password and there is nobody to ask. Nothing ran as root."
+                pw = self._ask("sudo", host, {"user": self.resolved(host).get("user", ""), "command": command[:300]})
+                if not pw:
+                    return f"NOT RUN: no sudo password was given for {host}. Nothing ran as root."
+                stdin, sent = str(pw) + "\n", self.sudo_wrap(command)
+                continue
         if res.returncode != 0:
             return f"FAILED (exit {res.returncode}) on {host}:\n{out}".strip()
         return out.strip() or "(no output)"
+
+    # ----- long jobs: tmux on the host, so they survive a dropped connection -----
+
+    def job_start(self, host: str, command: str) -> str:
+        job = secrets.token_hex(4)
+        d = "$HOME/.cache/mentat-jobs"
+        script = (f"echo $$ > {d}/{job}.pid; ( {command}\n) > {d}/{job}.log 2>&1; "  # subshell: `exit 3` ends only the job
+                  f"echo $? > {d}/{job}.exit.tmp && mv {d}/{job}.exit.tmp {d}/{job}.exit")
+        inner = "bash -c " + shlex.quote(script)
+        launch = (f"mkdir -p {d} && if command -v tmux >/dev/null 2>&1; then tmux new-session -d -s mentat-{job} "
+                  f"{shlex.quote(inner)}; else nohup setsid {inner} >/dev/null 2>&1 < /dev/null & fi; echo started")
+        out = self.remote_exec(host, launch, timeout=30)
+        if out.startswith(("FAILED", "NOT RUN", "REFUSED", "TIMED OUT")):
+            raise OSError(out)
+        return job
+
+    def job_status(self, host: str, job: str, lines: int = 40) -> dict:
+        if not JOB_ID.fullmatch(job or ""):
+            raise ValueError(f"not a job id: {job!r}")
+        n = max(1, min(int(lines), 400))
+        f = f"$HOME/.cache/mentat-jobs/{job}"
+        cmd = (f"if [ -f {f}.exit ]; then echo \"__STATE done $(cat {f}.exit)\"; "
+               f"elif [ -f {f}.pid ] && kill -0 \"$(cat {f}.pid)\" 2>/dev/null; then echo '__STATE running'; "
+               f"else echo '__STATE gone'; fi; tail -n {n} {f}.log 2>/dev/null")
+        out = self.remote_exec(host, cmd, timeout=30)
+        first, _, rest = out.partition("\n")
+        m = re.match(r"__STATE (done|running|gone)(?: (\d+))?", first)
+        if not m:
+            raise OSError(out[:300])
+        return {"state": m.group(1), "exit": int(m.group(2)) if m.group(2) else None, "output": rest.strip()}
 
     def remote_read(self, host: str, path: str, start: int = 1, end: int = 200) -> str:
         s = max(1, int(start))

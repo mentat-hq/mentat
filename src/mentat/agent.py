@@ -33,13 +33,16 @@ from pathlib import Path
 from . import outline as outline_mod
 from . import plan as plan_mod
 from . import checks as checks_mod
+from . import churn
 from . import prtext as pr_mod
 from . import reviewer as reviewer_mod
 from . import switches
 from . import worktree as worktree_mod
 from . import memory as memory_mod
+from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from . import gpuqueue
+from . import edittx
 from . import access as access_mod, mcp, ollama, ssh as ssh_mod
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -58,6 +61,11 @@ _BAD_CALL_RX = re.compile(r"invalid arguments in call to tool|repair failed to p
                           r"error parsing tool call", re.I)
 BAD_CALL_NOTE = ("Your last tool call could not be read: its arguments were not valid JSON ({err}). Nothing ran. "
                  "Make the call again with valid JSON arguments; for a big change, use smaller edits.")
+
+
+_REPEAT_RX = re.compile(r"token repeat limit", re.I)
+REPEAT_NOTE = ("Your last reply got stuck repeating the same text, so Ollama stopped it ({err}). Nothing ran. "
+               "Go on with your next tool call, and keep replies short.")
 
 
 def _bad_tool_call(e: BaseException) -> bool:
@@ -199,8 +207,8 @@ Use the tools to look at the code, change it and run commands (tests, linters, b
 Work in small steps: read the relevant files before changing them, change only what the task needs,
 then run the tests or the program to check your work. Prefer replace_in_file for edits; use
 write_file only for new files or complete rewrites. Paths are relative to the project folder.
-When the task is done, reply with no tool call: start with the result (what changed, or the answer) in one or two plain
-sentences, then at most
+When the task is done, reply with no tool call, written to the person like a reply in a conversation:
+the first sentence is the answer or the outcome ("Fixed: ...", "No, ...", "It is in ..."), then at most
 five short bullets if there are several things to list. No headings, no empty fields. Only claim actions that appear in
 your tool results in this chat: if a command failed, was declined or timed out, say so plainly. Do not paste full file contents
 or long scripts into chat — write or edit them with tools and name the file paths in your summary.
@@ -227,7 +235,7 @@ Before proposing or applying a fix for a live service error, capture the failing
 service/container logs first. In multi-node repos, editing a file on this host does not update a service
 running on another node until deployed or restarted there.
 run_command runs a real shell there with their network access, SSH keys and tools, after their approval.
-When SSHing to another host, try the configured ~/.ssh/config alias or the current logged-in user first (`ssh -o BatchMode=yes <host> ...`) before asking for a username; only ask if key auth fails.
+For a host in ~/.ssh/config use remote_exec / remote_read / remote_write (its rules apply). For other hosts, try the current user first (`ssh -o BatchMode=yes <host> ...`); only ask for a username if key auth fails.
 Commands can't answer interactive prompts (passwords, confirmations), so use non-interactive flags.
 You may read files outside the project (absolute paths or ~/...) when the task needs it; the person
 approves that. Secret values from .env files and direnv appear as •••• — never try to reveal them.
@@ -349,13 +357,23 @@ SSH_READ_TOOLS = [
     _tool("remote_read", "Read a file on a remote SSH host from ~/.ssh/config.",
           host="SSH host alias from ~/.ssh/config", path="remote file path",
           start_="int:first line (1-based)", end_="int:last line"),
+    _tool("remote_exec", "Run a shell command on a remote SSH host from ~/.ssh/config (persistent connection). "
+          "Commands that only look (status, logs, ls, df) run at once; others follow the host's rules and may "
+          "ask the person or be refused on a read-only host.",
+          host="SSH host alias from ~/.ssh/config", command="shell command to run remotely",
+          timeout_="int:timeout seconds, default 60"),
 ]
+SSH_READ_TOOLS.append(
+    _tool("remote_job_status", "State (running / done + exit code / gone) and the last output lines of a job "
+          "started with remote_job_start.", host="SSH host alias", job="job id from remote_job_start",
+          lines_="int:how many output lines, default 40"))
 SSH_WRITE_TOOLS = [
     _tool("remote_write", "Write a file on a remote SSH host (asks for approval).",
           host="SSH host alias from ~/.ssh/config", path="remote file path", content="full file content"),
-    _tool("remote_exec", "Run a shell command on a remote SSH host via persistent ControlMaster (asks for approval).",
-          host="SSH host alias from ~/.ssh/config", command="shell command to run remotely",
-          timeout_="int:timeout seconds, default 60"),
+    _tool("remote_job_start", "Start a long command (builds, upgrades, backups: more than a minute) on a remote "
+          "host in tmux, so it keeps running if the connection drops. Returns a job id; check it with "
+          "remote_job_status. sudo inside a job must not need a password.",
+          host="SSH host alias from ~/.ssh/config", command="shell command to run remotely"),
 ]
 
 
@@ -508,6 +526,20 @@ def strip_line_numbers(text: str) -> tuple[str, bool]:
             continue
         out.append(re.sub(r"^ *\d+ ?", "", ln, count=1) if _LINE_NO_RX.match(ln) else ln)
     return "\n".join(out), True
+
+
+def _strip_short_numbers(text: str, start: int) -> str:
+    """strip_line_numbers needs 3+ lines. For replace_lines we know where the text goes: when every line
+    starts with read_file's number and they count up from about `start`, they are numbers, not content.
+    Dec 18: '   55 \\n   56 READ_TOOLS = [' was written as-is into agent.py."""
+    lines = text.split("\n")
+    body = [ln for ln in lines if ln.strip()]
+    if not body or len(body) > 2:
+        return text
+    nums = [int(m.group(1)) for ln in body if (m := re.match(r"^ *(\d+)(?: |$)", ln))]
+    if len(nums) != len(body) or abs(nums[0] - start) > 1 or any(b != a + 1 for a, b in zip(nums, nums[1:])):
+        return text
+    return "\n".join(re.sub(r"^ *\d+ ?", "", ln, count=1) if ln.strip() else ln for ln in lines)
 
 
 BIG_WRITE = 12000  # characters (~4k tokens, over a minute to generate here)
@@ -878,7 +910,13 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
         status = "ok" if ok else ("declined" if first.startswith("NOT RUN") else
                                   "timed out" if first.startswith("TIMED OUT") else
                                   "stopped" if first.startswith("STOPPED") else "failed")
-        return {"kind": "command", "what": cmd, "status": status, "detail": first[:80]}
+        entry = {"kind": "command", "what": cmd, "status": status, "detail": first[:80]}
+        if pr_mod.check_label(cmd):
+            entry["result"] = pr_mod.check_result(result)[1]  # "12 passed in 3s": the report states it as a fact
+        if ok and pr_mod.is_pr_create(cmd):
+            from .facts import pr_url
+            entry["url"] = pr_url(result)  # the report links the PR gh really opened
+        return entry
     if name in ("write_file", "append_file", "replace_in_file", "replace_lines"):
         ok = first.startswith(("created", "updated"))
         status = "ok" if ok else ("declined" if "rejected" in first else "failed")
@@ -1349,6 +1387,31 @@ class TerminalUI:
             self.info(remember(self, "project", rule))
         return True
 
+    def ssh_prompt(self, kind: str, host: str, info: dict):
+        """ssh asks something: trust a host key (True/False) or a password / sudo password (text or None)."""
+        if kind == "hostkey":
+            print(self._c("33", f"{host} ({info.get('address', '')}) is not known yet. Its keys:"))
+            for f in info.get("fingerprints") or []:
+                print("  " + f)
+            return self._yes(f"Trust {host}?")
+        if not sys.stdin.isatty():
+            self.info("  (not a terminal: no password)")
+            return None
+        label = "sudo password" if kind == "sudo" else "password"
+        return getpass.getpass(f"{label} for {info.get('user') or ''}@{host}: ") or None
+
+    def approve_remote(self, host: str, text: str, remember: dict) -> tuple[bool, str | None]:
+        """A card for a command or file on another host: (approved, None | "chat" | "project")."""
+        print(self._c("33", f"{host}$ {text}"))
+        if remember.get("why"):
+            self.info(f"  {remember['why']}")
+        if not self._yes(f"Allow on {host}?"):
+            return False, None
+        rule = remember.get("project")
+        if rule and self._yes(f"Always allow {rule['rule']}{' ...' if rule['kind'] == 'prefix' else ''} on {host}?"):
+            return True, "project"
+        return True, None
+
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         """'once', 'always' or 'no'."""
         if kind != "credentials" and in_worm(self, path):
@@ -1394,6 +1457,9 @@ class Workspace:
     checks_seen: dict = field(default_factory=dict)
     tests_ok_at: int | None = None  # len(undo) when a test run last passed: auto-merge waits for one after the last edit
     pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
+    # Edit transactions (edittx): each edit is compiled/imported/tested on save and undone if it broke what worked.
+    edit_check: "edittx.EditCheck | None" = None
+    edit_reverts: list = field(default_factory=list)  # [{path, why}] edits the harness undid in this task
 
     def adopt_worktree(self, wt: "worktree_mod.Worktree") -> None:
         """Work in an existing worktree (an earlier worker's) from the start."""
@@ -1653,8 +1719,18 @@ class Workspace:
             if self.root != before and (p == before or before in p.parents):
                 p = (self.root / p.relative_to(before)).resolve()  # the write lands in the new worktree
         p.parent.mkdir(parents=True, exist_ok=True)
+        tx = self._edit_check(p)
+        state = tx.before(p, old) if tx is not None else None
         self.undo.append((p, old))
         p.write_text(new)
+        if tx is not None:
+            broke = tx.after(p, new, state)
+            if broke:
+                self.undo_last()   # the file is back as it was (a new file is removed)
+                msg = tx.note(self.rel(p), broke)
+                self.edit_reverts.append(tx.reverted[-1])
+                self.ui.info(f"(edit check: undid the edit to {self.rel(p)}: {broke.splitlines()[0][:120]})")
+                return msg
         note = self._syntax_note(p, new)
         if isinstance(self.ui, JsonUI):
             # VS Code resolves the path against the person's folder, which holds the worktree too.
@@ -1720,6 +1796,8 @@ class Workspace:
         have = lines[start - 1].strip()
         if want != have and re.sub(r"^\d+ ", "", want).strip() == have:
             want = have  # copied with its read_file line number
+        if want != have and re.fullmatch(r"\d+", want) and int(want) == start and not have:
+            want = have  # a blank line copied as its bare read_file line number
         if want != have:
             where = [i + 1 for i, ln in enumerate(lines) if ln.strip() == want][:5] if want else []
             moved = (f" That text is now at line(s) {where}; re-read around there and retry." if where else
@@ -1727,6 +1805,7 @@ class Workspace:
             return (f"error: nothing written. Line {start} of {path} is {have[:120]!r}, not {want[:120]!r}, so your "
                     f"line numbers are stale.{moved}")
         new, _ = strip_line_numbers(str(new))
+        new = _strip_short_numbers(new, start)
         repl = new
         if repl and not repl.endswith("\n") and (end < len(lines) or text.endswith("\n")):
             repl += "\n"
@@ -1778,6 +1857,10 @@ class Workspace:
             me = local_identity()
             return (f"NOT RUN: {tgt[0]} is this machine ({me.hostname}), so ssh isn't needed. Run the command "
                     f"directly here instead" + (f": {tgt[1]}" if tgt[1] else "."))
+        if tgt and tgt[1] and any(h.alias.lower() == tgt[0].lower() for h in ssh_mod.parse_ssh_config()):
+            # A configured host has rules (read-only, ask, always-ask for credentials) that a plain ssh would skip.
+            return (f"error: [fix-arg] NOT RUN: {tgt[0]} is a host in ~/.ssh/config. Use remote_exec(host="
+                    f"{json.dumps(tgt[0])}, command={json.dumps(tgt[1])}) so its rules and approvals apply.")
         command = command.strip()
         bare = self._bare_file(command)
         if bare is not None:
@@ -1788,6 +1871,12 @@ class Workspace:
         blocked = self.main_git_guard(command)
         if blocked:
             return "error: [fix-arg] " + blocked
+        rewritten = self._inplace_files(command)
+        if rewritten:
+            # Dec 18, PR 215 review: `sed -i '1,200d' src/mentat/agent.py` deleted the file's first 200 lines
+            # with no diff shown and nothing to undo; the run spent its last 25 minutes on the damage.
+            return (f"error: [fix-arg] NOT RUN: this rewrites {', '.join(rewritten)} in place, with no diff shown "
+                    "and nothing to undo. Use replace_lines or replace_in_file to change project files.")
         if pr_mod.is_pr_create(command):
             # The harness writes the PR text: the model's summary and bullets in a fixed template, plus the
             # diff stat, the checks seen in this task and the issues it closes. Walls of text go back once.
@@ -1925,6 +2014,29 @@ class Workspace:
             ssh_mod.remember_ssh_user(uh[1], uh[0])
         return f"exit code 0\n{out}"
 
+    def _inplace_files(self, command: str) -> list[str]:
+        """Project files that `sed -i` or `perl -i` in `command` would rewrite in place."""
+        found = []
+        for part in re.split(r"&&|\|\||;|\|", command):
+            try:
+                args = shlex.split(part)
+            except ValueError:
+                continue
+            if not args or os.path.basename(args[0]) not in ("sed", "perl"):
+                continue
+            if not any(re.fullmatch(r"-[a-zA-Z]*i\S*|--in-place\S*", a) for a in args[1:]):
+                continue
+            for a in args[1:]:
+                if a.startswith("-"):
+                    continue
+                try:
+                    p = self.path(a)
+                except (ValueError, PermissionError, OSError):
+                    continue
+                if p.is_file() and a not in found:
+                    found.append(a)
+        return found
+
     def _bare_file(self, command: str) -> str | None:
         """The path when `command` is only a project file that isn't executable, bare or as `bash -c "file"`."""
         m = re.fullmatch(r"(?:(?:/usr)?/bin/)?(?:ba)?sh\s+-c\s+(['\"]?)(.+?)\1", command)
@@ -1944,6 +2056,14 @@ class Workspace:
 
     def ask_user(self, question: str) -> str:
         return self.ui.ask(question)
+
+    def _edit_check(self, p: Path) -> "edittx.EditCheck | None":
+        """The edit transaction for a file in the project (None when off or the file is outside it)."""
+        if not edittx.enabled() or not (self.root in p.parents):
+            return None
+        if self.edit_check is None or self.edit_check.root != self.root:
+            self.edit_check = edittx.EditCheck(self.root, info=self.ui.info)
+        return self.edit_check
 
     def undo_last(self) -> str | None:
         if not self.undo:
@@ -2046,7 +2166,7 @@ def project_context(root: Path) -> str:
     mrules = root / ".mentat" / "rules.md"
     if mrules.is_file():
         parts.append(f"\n.mentat/rules.md:\n{mrules.read_text(errors='replace')[:3000]}")
-    for name in ("AGENTS.md", "CLAUDE.md", ".clinerules", "README.md"):
+    for name in ("AGENTS.md", "CLAUDE.md", "README.md"):
         f = root / name
         if f.is_file():
             parts.append(f"\n{name}:\n{f.read_text(errors='replace')[:3000]}")
@@ -2224,6 +2344,7 @@ class Agent:
         self.steer: list[dict] = []      # messages typed while a run is going, delivered at the next step
         self.steer_lock = threading.Lock()
         self.steer_spill = None          # callable(item): where steer messages go when no run is going
+        self.next_mid: str | None = None  # the panel's id for the next task's message (edit a sent message)
         self.incognito = incognito
         self.work_plan: plan_mod.Plan | None = None   # accepted plan for the current run (#68)
         self.check_steps: list[str] = []  # the worker's own step list (checklist tool), shown in the panel
@@ -2493,6 +2614,11 @@ class Agent:
                     entry["images"] = m["images"]
                 if m.get("reaction"):
                     entry["reaction"] = m["reaction"]
+                if m.get("mid"):
+                    entry["mid"] = m["mid"]  # the panel's id for the bubble, so it can be edited later
+                for k in ("re", "re_ask"):
+                    if m.get(k):
+                        entry[k] = m[k]
                 visible.append(entry)
         return visible
 
@@ -2621,6 +2747,58 @@ class Agent:
     def _approve_mcp(self, name: str, description: str) -> bool:
         return self.ui.approve_command(f"start MCP server '{name}' (asked once): {description}")
 
+    def _remote(self, name: str, args: dict) -> str:
+        """remote_read / remote_write / remote_exec through the host's rules (Hosts view) and the person's cards:
+        credentials and dangerous commands ask every time, read-only hosts refuse writes."""
+        host = str(args.get("host") or "").strip()
+        self.ssh.prompt = self.ui.ssh_prompt  # host-key, password and sudo prompts become cards
+        if name == "remote_job_status":
+            if self.ssh.host(host) is None:
+                return f"NOT RUN: {host!r} isn't a host in ~/.ssh/config."
+            try:
+                st = self.ssh.job_status(host, str(args.get("job") or "").strip(), int(args.get("lines") or 40))
+            except ValueError as e:
+                return f"error: [fix-arg] {e}"
+            except OSError as e:
+                return f"error: [retry] {e}"
+            head = {"running": "running", "gone": "gone (not running and no exit code: the host may have rebooted)",
+                    "done": f"done, exit code {st['exit']}"}[st["state"]]
+            return f"job {args.get('job')} on {host}: {head}\n{st['output'] or '(no output yet)'}"
+        action = {"remote_read": "read", "remote_write": "write", "remote_exec": "exec", "remote_job_start": "exec"}[name]
+        text = str(args.get("command") if action == "exec" else args.get("path") or "")
+        if not host or not text.strip():
+            return f"error: [fix-arg] {name} needs host and {'command' if action == 'exec' else 'path'}"
+        d = self.ssh.decide(host, action, text)
+        if d["action"] == "refuse":
+            return f"NOT RUN: {d['why']}"
+        if self.plan and action == "exec" and not ssh_mod.is_read_only(text):
+            return ("NOT RUN: Ask mode only runs remote commands that look (status, logs, ls, cat). "
+                    "Say what you would run and ask the person to switch to Edit mode.")
+        if d["action"] == "ask":
+            card = text if action == "exec" else f"{'read' if action == 'read' else 'write'} {text}"
+            approved, scope = self.ui.approve_remote(host, card, d.get("remember") or {})
+            if not approved:
+                if self.cancel.is_set():
+                    return "STOPPED by the person before it ran. Nothing happened."
+                return f"NOT RUN: the person declined {name} on {host}. Nothing happened."
+            note = self.ssh.remember_rule(host, scope, (d.get("remember") or {}).get("project")) if scope else ""
+            if note:
+                self.ui.info(note)
+        try:
+            if action == "read":
+                return self.ssh.remote_read(host, text, int(args.get("start") or 1), int(args.get("end") or 200))
+            if action == "write":
+                return self.ssh.remote_write(host, text, str(args.get("content") or ""))
+            self.ui.info(f"{host}$ {text}") if d["action"] == "run" else None
+            if name == "remote_job_start":
+                job = self.ssh.job_start(host, text)
+                return f"started job {job} on {host} in tmux. Check it with remote_job_status(host, job=\"{job}\")."
+            return self.ssh.remote_exec(host, text, int(args.get("timeout") or 60))
+        except ValueError as e:
+            return f"error: [fix-arg] {e}"
+        except OSError as e:
+            return f"error: [retry] {e}"
+
     def tools(self) -> list[dict]:
         extra = self.mcp.load() if (self.mcp and not self.plan) else []
         if self.mcp and not self.plan and not self._mcp_announced:
@@ -2663,6 +2841,8 @@ class Agent:
             if m.get("role") == "tool" and len(m["content"]) > 200:
                 first_line = m["content"].splitlines()[0][:80]
                 fact = self.wm.by_msg.get(id(m), "") if self.wm is not None else ""
+                if not fact and m.get("tool_name") == "read_file":
+                    fact = churn.skeleton(m["content"])  # #160: remember which lines it was and what they held
                 replacement = (f"{first_line}\n(old output removed to save space; it showed: {fact})" if fact
                                else f"{first_line}\n(old output removed to save space)")
                 size -= len(m["content"]) - len(replacement)
@@ -2801,6 +2981,12 @@ class Agent:
             data = json.loads(resp.read())
         return (data.get("message") or {}).get("content", "").strip() or "(empty specialist response)"
 
+    def _guard_path(self, args: dict) -> Path | None:
+        try:
+            return self.ws.raw_path(str(args.get("path") or ""))
+        except (OSError, ValueError, RuntimeError):
+            return None
+
     def call(self, name: str, args: dict) -> str:
         self.stats["tool_calls"] += 1
         _record_historic(self.model, tool_calls=1)
@@ -2818,6 +3004,9 @@ class Agent:
                 n = len(args["content"].splitlines())
                 return (f"error: [fix-arg] {name} is missing {', '.join(missing)}. Your content ({n} lines) was kept, so don't "
                         f"write it again: call {name} with path set and content left out, and the kept content is used.")
+            if name == "search" and "pattern" in missing:
+                return ("error: [fix-arg] search needs a pattern (the text to find). To see what a file holds, "
+                        "use outline(path) or read_file(path, start, end).")
             return f"error: [fix-arg] {name} is missing required argument(s): {', '.join(missing)}."
         if name == "set_check" and self.test_first is not None:
             return self.test_first.set(args, lambda c: self.ws.run_command(c, timeout=300))
@@ -2850,26 +3039,8 @@ class Agent:
             else:
                 self.ui.info(f"preview: {url}")
             return f"opened preview at {url}"
-        if name in ("remote_read", "remote_write", "remote_exec"):
-            host = str(args.get("host") or "").strip()
-            if name == "remote_read":
-                try:
-                    return self.ssh.remote_read(host, str(args.get("path") or ""), int(args.get("start") or 1), int(args.get("end") or 200))
-                except ValueError as e:
-                    return f"error: [fix-arg] {e}"
-                except OSError as e:
-                    return f"error: [retry] {e}"
-            desc = f"ssh {host}: {args.get('command')}" if name == "remote_exec" else f"ssh {host}: write {args.get('path')}"
-            if not self.ui.approve_command(desc):
-                return f"NOT RUN: the person declined {name} on {host}. Nothing happened."
-            try:
-                if name == "remote_exec":
-                    return self.ssh.remote_exec(host, str(args.get("command") or ""), int(args.get("timeout") or 60))
-                return self.ssh.remote_write(host, str(args.get("path") or ""), str(args.get("content") or ""))
-            except ValueError as e:
-                return f"error: [fix-arg] {e}"
-            except OSError as e:
-                return f"error: [retry] {e}"
+        if name in ("remote_read", "remote_write", "remote_exec", "remote_job_start", "remote_job_status"):
+            return self._remote(name, args)
         if self.mcp and self.mcp.has_tool(name):
             if not self.ui.approve_command(f"mcp:{name} {json.dumps(args)[:120]}"):
                 return "NOT RUN: the person declined this MCP tool. Nothing happened."
@@ -3092,6 +3263,41 @@ class Agent:
             return f"rolled back turn (reverted {', '.join(dict.fromkeys(reverted))})"
         return "rolled back last turn (no file edits to revert)"
 
+    @staticmethod
+    def _chat_tokens(msgs) -> int:
+        """Rough size of a chat in tokens (~4 characters each), for ranking chats by use."""
+        n = 0
+        for m in msgs if isinstance(msgs, list) else []:
+            if not isinstance(m, dict):
+                continue
+            c = m.get("content")
+            n += len(c) if isinstance(c, str) else len(json.dumps(c)) if c else 0
+            if m.get("tool_calls"):
+                n += len(json.dumps(m["tool_calls"]))
+        return n // 4
+
+    def top_chats(self, limit: int = 5) -> dict:
+        """This workspace's chats (the open one and its history) by estimated tokens, biggest first."""
+        msgs = self.messages[1:]
+        users = [m.get("content", "") for m in msgs if m.get("role") == "user" and isinstance(m.get("content"), str)]
+        chats: list[dict] = []
+        if users:
+            chats.append({"title": " ".join(users[0].split())[:80] or "This chat", "tokens": self._chat_tokens(msgs), "current": True})
+        hdir = self._history_dir()
+        if hdir and hdir.is_dir():
+            for f in sorted(hdir.glob("*.json"), reverse=True)[:20]:
+                try:
+                    data = json.loads(f.read_text())
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if isinstance(data, dict):
+                    t = self._chat_tokens(data.get("messages"))
+                    if t:
+                        chats.append({"title": str(data.get("title") or "Untitled chat"), "tokens": t, "current": False})
+        total = sum(c["tokens"] for c in chats)
+        chats.sort(key=lambda c: c["tokens"], reverse=True)
+        return {"chats": chats[:limit], "total": total, "count": len(chats)}
+
     def get_stats(self) -> dict:
         gpu_info = "idle"
         try:
@@ -3132,6 +3338,7 @@ class Agent:
             "files_edited": len(self.ws.undo),
             "gpu": gpu_info,
             "mcp_servers": mcp_names,
+            "top_chats": self.top_chats(),
             "historic": {
                 "turns": int(hist.get("turns", 0)),
                 "tool_calls": int(hist.get("tool_calls", 0)),
@@ -3218,6 +3425,8 @@ class Agent:
         user_msg: dict = {"role": "user", "content": task}
         if images:
             user_msg["images"] = images
+        if self.next_mid:
+            user_msg["mid"], self.next_mid = self.next_mid, None
         self.messages.append(user_msg)
         self._task_idx = len(self.messages) - 1
         self.wm = memory_mod.WorkingMemory(self.ws.root) if self.working_memory else None
@@ -3225,6 +3434,8 @@ class Agent:
         nudges = 0
         failed_nudged = False
         reads = ReadBudget()
+        searches = churn.SearchGuard()   # #159: the same search again and again, by grep or by search
+        rereads = churn.RereadGuard()    # #160: re-reading lines that were masked, until the step cap
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
         ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
@@ -3241,6 +3452,7 @@ class Agent:
         edit_checked = not sw["CHECKLISTS"]
         done_checked = not sw["CHECKLISTS"]
         self.actions = []
+        self.ws.edit_check, self.ws.edit_reverts = None, []  # baselines are per task
         self.timeline, self._t0 = [], time.monotonic()
         steered_at: int | None = None  # message count right after a mid-run steer was delivered (#121)
         self.work_plan = self.preset_plan
@@ -3272,6 +3484,13 @@ class Agent:
                     bad_calls += 1
                     self.ui.info("(the model's tool call had broken arguments; asking it again)")
                     self.messages.append({"role": "user", "content": BAD_CALL_NOTE.format(err=str(e)[:200])})
+                    continue
+                if _REPEAT_RX.search(str(e)) and bad_calls < MAX_BAD_CALLS:
+                    # Dec 18, mentat on #122: 'prediction aborted, token repeat limit reached' ended the worker
+                    # mid-plan. Like a broken tool call, a fresh sample usually gets past it.
+                    bad_calls += 1
+                    self.ui.info("(the model got stuck repeating itself; asking it again)")
+                    self.messages.append({"role": "user", "content": REPEAT_NOTE.format(err=str(e)[:200])})
                     continue
                 if not _ollama_transient(e) or outages >= MAX_OLLAMA_OUTAGES:
                     raise
@@ -3383,6 +3602,9 @@ class Agent:
                     fn(name, ssh_batch_mode(str(detail)) if name == "run_command" else str(detail))
                 rkey = (safe_args.get("path"), safe_args.get("start"), safe_args.get("end")) if name == "read_file" else None
                 paging = reads.check(safe_args) if name == "read_file" else ""
+                rpath = self._guard_path(safe_args) if name == "read_file" else None
+                again = rereads.check(safe_args, rpath) if (name == "read_file" and ledger is None) else ""
+                canned = searches.check(name, safe_args, len(self.ws.undo))
                 pointer = ledger.check(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args) \
                     if (ledger is not None and name == "read_file") else ""
                 if pointer:
@@ -3392,10 +3614,17 @@ class Agent:
                     result = switches.BEFORE_EDIT
                 elif rkey is not None and rkey == last_read_key and ledger is None:
                     result = f"Already read {safe_args.get('path')} above with no changes since — do not re-read it; make your edit or reply now."
+                elif again:
+                    result = again
                 elif paging:
                     result = paging
+                elif canned:
+                    result = canned
                 else:
                     result = self.call(name, safe_args)
+                    result = searches.record(name, safe_args, result, len(self.ws.undo), steps_done + 1) + result
+                    if name == "read_file":
+                        rereads.record(safe_args, rpath, result)
                     if name == "run_command" and self.codemap is not None:
                         result = self.codemap.grep_hint(str(safe_args.get("command") or "")) + result
                     if name == "run_command" and sw["POKA_YOKE"] and not result.startswith("exit code 0"):
@@ -3433,6 +3662,17 @@ class Agent:
                 if self.cancel.is_set():
                     raise Cancelled()
             stuck = loops.check()
+            if not stuck:
+                churned = searches.verdict()
+                if churned == "nudge":
+                    self.ui.info(f"({searches.count} searches since the last edit; asking it to act on what it found)")
+                    self.messages.append({"role": "user", "content": searches.note()})
+                elif churned == "stop":
+                    msg = (f"Stopped: mentat ran {searches.count} searches since its last edit without changing "
+                           "anything. Tell it where to look or what to try next, or say 'continue'.")
+                    self.messages.append({"role": "assistant", "content": msg})
+                    self.save_session()
+                    return msg
             if stuck == "stop" and swap is not None and swaps < 2:
                 stuck, loops.nudged = "nudge", False  # a strategy swap gets two more chances before the stop
             if stuck == "nudge":
@@ -3631,10 +3871,17 @@ class JsonUI(TerminalUI):
                             "via": "worker" if msg.get("via") == "worker" else "chat"}
                     if orchestrator is None or not orchestrator.add_steer(item):
                         agent.add_steer(item)
+                elif kind in ("hosts", "host_rule", "host_disconnect"):
+                    threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
                 elif kind == "unsteer":
                     agent.remove_steer(msg.get("id"))
                     if orchestrator is not None:
                         orchestrator.remove_steer(msg.get("id"))
+                elif kind == "edit_message":
+                    if busy():
+                        agent.cancel.set()  # editing a sent message stops the work at once
+                        q.put({"type": "_wake"})
+                    q.put(msg)
                 elif kind in REPLY_TYPES:
                     with self._reply_cv:
                         self._replies[msg.get("id")] = msg
@@ -3776,6 +4023,29 @@ class JsonUI(TerminalUI):
                 self.emit({"type": "info", "text": note})
         return approved
 
+    def ssh_prompt(self, kind: str, host: str, info: dict):
+        req_id = self._next_id()
+        ev = {"type": "ssh_prompt", "id": req_id, "kind": kind, "host": host,
+              "user": str(info.get("user") or ""), "address": str(info.get("address") or "")}
+        if kind == "hostkey":
+            ev["fingerprints"] = [str(f) for f in info.get("fingerprints") or []][:6]
+        if kind == "sudo":
+            ev["command"] = str(info.get("command") or "")[:300]
+        self.emit(ev)
+        what = f"trust the host key of {host}" if kind == "hostkey" else f"type the {kind} password for {host}"
+        msg = self._wait(req_id, "approval", what)
+        if kind == "hostkey":
+            return bool(msg.get("approved"))
+        secret = msg.get("secret") if msg.get("approved") else None
+        return secret if isinstance(secret, str) and secret else None
+
+    def approve_remote(self, host: str, text: str, remember: dict) -> tuple[bool, str | None]:
+        req_id = self._next_id()
+        self.emit({"type": "approve_command", "id": req_id, "command": text, "host": host, "remember": remember})
+        msg = self._wait(req_id, "approval", f"approve on {host}: {text}")
+        scope = msg.get("remember") if msg.get("remember") in ("chat", "project") else None
+        return bool(msg.get("approved")), scope
+
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         if kind != "credentials" and in_worm(self, path):
             return "once"
@@ -3795,6 +4065,54 @@ class JsonUI(TerminalUI):
         self.emit({"type": "check_diagnostics", "id": req_id, "path": path})
         errs = self._wait(req_id, "diagnostics", limit=30).get("errors")
         return [str(e) for e in errs] if isinstance(errs, list) else []
+
+
+def hosts_message(ui, agent: "Agent", msg: dict) -> None:
+    """The Hosts view: list hosts with their rule and live connection, change a rule, or close a connection.
+    Runs beside a task (off the main loop), so the view answers while a worker is busy."""
+    kind, alias = msg.get("type"), str(msg.get("alias") or "")
+    ssh = agent.ssh
+    try:
+        if kind == "host_rule" and alias and ssh.host(alias) is not None:
+            ssh.set_mode(alias, str(msg.get("mode") or ""))
+        elif kind == "host_disconnect" and alias and ssh.host(alias) is not None:
+            ssh.disconnect(alias)
+        ui.emit({"type": "hosts", "hosts": ssh.hosts_snapshot()})
+    except (OSError, ValueError) as e:
+        ui.emit({"type": "hosts", "hosts": ssh.hosts_snapshot(), "error": str(e)[:200]})
+
+
+def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
+    """Edit a sent message (panel pencil): stop the work, rewind the chat and the code to before that message,
+    then the panel sends the edited text. Asks first (edit_confirm) when rolling the files back isn't clean."""
+    ui = agent.ui
+    text = str(msg.get("text") or "").strip()
+    mid = msg.get("mid") if isinstance(msg.get("mid"), str) else None
+    index = msg.get("index") if isinstance(msg.get("index"), int) else None
+    code = str(msg.get("code") or "ask")
+    if not text:
+        return
+    if not rewind_mod.stop(orchestrator, agent):
+        ui.emit({"type": "error", "text": "Couldn't stop the running work to edit that message. Try again."})
+        return
+    agent.cancel.clear()
+    i = rewind_mod.find(agent.messages, mid, index)
+    if i is None:
+        ui.emit({"type": "error", "text": "That message can't be edited any more (the chat was compacted since)."})
+        return
+    entry = agent.messages[i]
+    if code == "ask":
+        p = rewind_mod.plan(orchestrator, entry)
+        if p["risks"]:
+            ui.emit({"type": "edit_confirm", "mid": mid, "index": index, "text": text, "risks": p["risks"],
+                     "keep_only": bool(p.get("keep_only"))})
+            return
+    ok, note = rewind_mod.rewind(agent, orchestrator, i, "keep" if code == "keep" else "rollback")
+    if not ok:
+        ui.emit({"type": "error", "text": f"Couldn't roll the files back, nothing changed: {note}"})
+        return
+    ui.emit({"type": "rewound", "messages": agent._visible_messages(), "text": text,
+             "images": entry.get("images") or [], "note": note})
 
 
 def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
@@ -3876,6 +4194,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             ui.emit({"type": "info", "text": f"reverted {undone}" if undone else "nothing to undo"})
         elif kind == "rollback":
             ui.emit({"type": "info", "text": agent.rollback_turn()})
+        elif kind == "edit_message":
+            edit_message(agent, orchestrator, msg)
         elif kind == "restore_checkpoint":
             if orchestrator is None or not hasattr(orchestrator, "restore_checkpoint"):
                 ui.emit({"type": "error", "text": "Undo to a step needs the worker mode (mentat.orchestrator)."})
@@ -3892,6 +4212,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                         or worker_log_dir(agent.session_file)
             else:
                 agent.reset()
+            agent.ssh.clear_session()
             if orchestrator is not None:
                 orchestrator.clear()
             ui.emit({"type": "cleared"})
@@ -3998,13 +4319,25 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     user_entry: dict = {"role": "user", "content": req_text}
                     if images:
                         user_entry["images"] = images
+                    if isinstance(msg.get("mid"), str) and msg["mid"]:
+                        user_entry["mid"] = msg["mid"][:64]
+                    cp = rewind_mod.code_mark(orchestrator)
+                    if cp is not None:
+                        user_entry["cp"] = cp  # the code as it was: editing this message rolls back to here
                     agent.messages.append(user_entry)
                     if not orchestrator.busy:
                         agent.save_session()  # the request survives a crash or window reload mid-task
                         agent.mark_inflight(req_text)
 
-                    def _on_worker_done(summary: str, was_cancelled: bool, worker_actions: list[dict]) -> None:
-                        agent.messages.append({"role": "assistant", "content": summary})
+                    def _on_worker_done(summary: str, was_cancelled: bool, worker_actions: list[dict],
+                                        ask: str = req_text) -> None:
+                        # re/re_ask: what this report answers, so a reload still shows its "replying to" header
+                        # when the person wrote again before it landed (panel.js addReHead).
+                        entry = {"role": "assistant", "content": summary, "re_ask": ask[:200]}
+                        title = getattr(orchestrator, "job_title", "")
+                        if isinstance(title, str) and title:
+                            entry["re"] = title
+                        agent.messages.append(entry)
                         agent.save_session()
                         agent.clear_inflight()
                         if was_cancelled:
@@ -4032,6 +4365,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                             ui.emit({"type": "done", "text": reply, "actions": []})
                     continue
                 else:
+                    if isinstance(msg.get("mid"), str) and msg["mid"]:
+                        agent.next_mid = msg["mid"][:64]
                     agent.mark_inflight(text or "Inspect this image.")
                     try:
                         out = agent.run(text or "Inspect this image.", images=images)

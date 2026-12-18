@@ -1,0 +1,226 @@
+"""Edit a sent message: the chat and the conductor's memory drop that turn and everything after it, the worker
+worktree goes back to the code as it was when the message was sent, and a running worker is stopped first.
+Rolling back over changes mentat didn't make asks first (edit_confirm)."""
+import io
+import json
+import os
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from mentat import agent, rewind, worktree
+from mentat.orchestrator import Orchestrator
+
+
+def _git(root, *args):
+    return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    monkeypatch.delenv("MENTAT_ALLOW_MAIN", raising=False)
+    r = tmp_path / "repo"
+    r.mkdir()
+    _git(r, "init", "-q", "-b", "main")
+    _git(r, "config", "user.name", "t")
+    _git(r, "config", "user.email", "t@t")
+    (r / "a.py").write_text("x = 1\n")
+    _git(r, "add", "a.py")
+    _git(r, "commit", "-q", "-m", "init")
+    return r
+
+
+def _dispatch(*a, **k):
+    return {"message": {"role": "assistant", "content": "",
+                        "tool_calls": [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]}}
+
+
+class UI(agent.JsonUI):
+    def check_diagnostics(self, path):
+        return []
+
+
+class Harness:
+    """json_repl on a pipe with an orchestrator whose workers each write the file named in the request."""
+
+    def __init__(self, repo, tmp_path, block=False):
+        rfd, wfd = os.pipe()
+        self.inp, self.feed = os.fdopen(rfd, "r"), os.fdopen(wfd, "w")
+        self.out = io.StringIO()
+        ui = UI(inp=self.inp, out=self.out, auto_edit=True)
+        self.main = agent.Agent(repo, "m", ui, enable_mcp=False)
+        self.main.session_file = tmp_path / "s.json"
+        self.briefs = []
+        h = self
+
+        class W:
+            def __init__(self, root, model, ui=None, **kw):
+                self.ws = agent.Workspace(Path(root), ui)
+                self.ws.task_hint = "write files"
+                self.actions = []
+                self.cancel = threading.Event()
+                self.was_cancelled = False
+
+            def run(self, brief, images=None):
+                h.briefs.append(brief)
+                name = brief.split("write ")[-1].split()[0].strip(".")
+                self.ws.write_file(name, "x\n")
+                if block:
+                    while not self.cancel.is_set():
+                        time.sleep(0.02)
+                    self.was_cancelled = True
+                    return "(stopped)"
+                return f"Done: wrote {name}"
+
+        self.orch = Orchestrator(repo, "m", ui=ui, enable_mcp=False, worker_factory=W, chat_fn=_dispatch,
+                                 worktrees=True, transcript_dir=tmp_path / "logs")
+        self.th = threading.Thread(target=agent.json_repl, args=(self.main,),
+                                   kwargs={"inp": self.inp, "orchestrator": self.orch}, daemon=True)
+        self.th.start()
+
+    def send(self, msg):
+        self.feed.write(json.dumps(msg) + "\n")
+        self.feed.flush()
+
+    def events(self, kind=None):
+        evs = [json.loads(x) for x in self.out.getvalue().splitlines() if x.strip()]
+        return [e for e in evs if kind is None or e["type"] == kind]
+
+    def wait(self, kind, n=1, timeout=10):
+        end = time.time() + timeout
+        while time.time() < end:
+            if len(self.events(kind)) >= n:
+                return self.events(kind)
+            time.sleep(0.02)
+        raise AssertionError(f"no {kind} event: {self.events()}")
+
+    def close(self):
+        self.send({"type": "quit"})
+        self.th.join(5)
+
+
+def _two_turns(h):
+    h.send({"type": "task", "text": "please write f1.txt", "mid": "m1"})
+    h.wait("done", 1)
+    h.send({"type": "task", "text": "please write f2.txt", "mid": "m2"})
+    h.wait("done", 2)
+    return h.orch.worktree
+
+
+def test_edit_rewinds_chat_memory_and_code(repo, tmp_path):
+    h = Harness(repo, tmp_path)
+    wt = _two_turns(h)
+    assert (wt.path / "f1.txt").exists() and (wt.path / "f2.txt").exists()
+    h.send({"type": "edit_message", "mid": "m2", "text": "please write g.txt"})
+    ev = h.wait("rewound")[0]
+    h.close()
+    assert ev["text"] == "please write g.txt" and ev["note"] == "files rolled back"
+    assert [m["content"] for m in ev["messages"] if m["role"] == "user"] == ["please write f1.txt"]
+    assert (wt.path / "f1.txt").exists() and not (wt.path / "f2.txt").exists()
+    # The rewound turn is gone from the session and from the conductor's memory, so it can't steer the model.
+    assert not any("f2.txt" in str(m.get("content")) for m in h.main.messages)
+    assert not any("f2.txt" in str(m.get("content")) for m in h.orch.messages)
+    # The rollback is a commit of its own: the rewound work is still in the branch history.
+    assert "f2.txt" in _git(wt.path, "log", "--stat", "--format=%s")
+    assert h.events("edit_confirm") == []
+
+
+def test_edit_the_first_message_goes_back_to_the_start(repo, tmp_path):
+    h = Harness(repo, tmp_path)
+    wt = _two_turns(h)
+    h.send({"type": "edit_message", "mid": "m1", "text": "please write h.txt"})
+    ev = h.wait("rewound")[0]
+    h.close()
+    assert ev["messages"] == []
+    assert not (wt.path / "f1.txt").exists() and not (wt.path / "f2.txt").exists()
+    assert (wt.path / "a.py").read_text() == "x = 1\n"
+
+
+def test_messages_remember_their_code_state(repo, tmp_path):
+    h = Harness(repo, tmp_path)
+    wt = _two_turns(h)
+    h.close()
+    users = [m for m in h.main.messages if m.get("role") == "user"]
+    assert users[0]["cp"] == "" and users[0]["mid"] == "m1"  # no worktree yet: the start
+    assert users[1]["cp"] == worktree.list_checkpoints(wt)[0]["sha"]
+    saved = json.loads((tmp_path / "s.json").read_text())
+    assert [m.get("mid") for m in saved if m["role"] == "user"] == ["m1", "m2"]  # survives a reload
+    assert [m.get("mid") for m in h.main._visible_messages() if m["role"] == "user"] == ["m1", "m2"]
+
+
+def test_changes_outside_mentat_ask_first(repo, tmp_path):
+    h = Harness(repo, tmp_path)
+    wt = _two_turns(h)
+    (wt.path / "mine.txt").write_text("the person's own edit\n")
+    h.send({"type": "edit_message", "mid": "m2", "text": "please write g.txt"})
+    card = h.wait("edit_confirm")[0]
+    assert card["mid"] == "m2" and card["text"] == "please write g.txt"
+    assert any("changed outside mentat" in r for r in card["risks"])
+    assert h.events("rewound") == [] and (wt.path / "f2.txt").exists()  # nothing changed yet
+    h.send({"type": "edit_message", "mid": "m2", "text": "please write g.txt", "code": "keep"})
+    ev = h.wait("rewound")[0]
+    assert ev["note"] == "files kept" and (wt.path / "f2.txt").exists() and (wt.path / "mine.txt").exists()
+    h.close()
+
+
+def test_roll_back_anyway_keeps_the_persons_edit_in_history(repo, tmp_path):
+    h = Harness(repo, tmp_path)
+    wt = _two_turns(h)
+    (wt.path / "mine.txt").write_text("the person's own edit\n")
+    h.send({"type": "edit_message", "mid": "m2", "text": "please write g.txt", "code": "rollback"})
+    h.wait("rewound")
+    h.close()
+    assert not (wt.path / "f2.txt").exists() and not (wt.path / "mine.txt").exists()
+    assert "mine.txt" in _git(wt.path, "log", "--stat", "--format=%s")  # saved as a checkpoint first
+
+
+def test_a_commit_that_is_not_a_checkpoint_asks_first(repo, tmp_path):
+    h = Harness(repo, tmp_path)
+    wt = _two_turns(h)
+    (wt.path / "f2.txt").write_text("y\n")
+    _git(wt.path, "commit", "-qam", "Real commit for the PR")
+    h.send({"type": "edit_message", "mid": "m1", "text": "please write g.txt"})
+    card = h.wait("edit_confirm")[0]
+    h.close()
+    assert any("not mentat's: Real commit for the PR" in r for r in card["risks"])
+
+
+def test_edit_while_running_stops_the_worker_first(repo, tmp_path):
+    h = Harness(repo, tmp_path, block=True)
+    h.send({"type": "task", "text": "please write f1.txt", "mid": "m1"})
+    end = time.time() + 5
+    while not h.orch.busy and time.time() < end:
+        time.sleep(0.02)
+    time.sleep(0.2)
+    assert h.orch.busy
+    h.send({"type": "edit_message", "mid": "m1", "text": "please write g.txt"})
+    ev = h.wait("rewound")[0]
+    h.close()
+    assert h.events("cancelled") and not h.orch.busy
+    assert ev["messages"] == [] and h.main.messages[1:] == []
+    assert not (h.orch.worktree.path / "f1.txt").exists()
+
+
+def test_old_messages_without_an_id_are_found_by_position(repo, tmp_path):
+    msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "Summary of earlier work: x"},
+            {"role": "assistant", "content": "Understood. Ready to continue."},
+            {"role": "user", "content": "one"}, {"role": "assistant", "content": "a"},
+            {"role": "user", "content": "two", "mid": "k"}]
+    assert rewind.find(msgs, None, 0) == 3
+    assert rewind.find(msgs, None, 1) == 5
+    assert rewind.find(msgs, "k", None) == 5
+    assert rewind.find(msgs, "nope", 7) is None
+
+
+def test_message_without_code_state_offers_keep_only(repo, tmp_path):
+    h = Harness(repo, tmp_path)
+    _two_turns(h)
+    for m in h.main.messages:
+        m.pop("cp", None)  # a chat from before messages remembered their code
+    h.send({"type": "edit_message", "mid": "m2", "text": "please write g.txt"})
+    card = h.wait("edit_confirm")[0]
+    h.close()
+    assert card["keep_only"] is True

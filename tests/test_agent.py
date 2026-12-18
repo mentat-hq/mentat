@@ -59,7 +59,6 @@ def test_local_only_allows_loopback(url: str):
 
 
 @pytest.mark.parametrize("url", [
-    "https://api.cline.bot/v1/models",
     "https://ollama.com/library",
     "http://192.168.1.50:11434/api/chat",
     "http://example.com/",
@@ -240,12 +239,12 @@ def test_cli_agent_parser_and_defaults(tmp_path: Path):
 
     with mock.patch.object(cli.ollama, "running", return_value=True), \
          mock.patch.object(cli.ollama, "read_dropin", return_value='Environment="OLLAMA_CONTEXT_LENGTH=32768"\n'), \
-         mock.patch.object(cli.vscode, "cline_model", return_value="gpt-oss:20b"), \
+         mock.patch.object(cli, "detect", return_value=mock.Mock(vram_gb=16.0)), \
          mock.patch.object(cli.agent, "repl", return_value=0) as fake_repl:
         rc = cli.cmd_agent(args)
         assert rc == 0
         passed_agent = fake_repl.call_args.args[0]
-        assert passed_agent.model == "gpt-oss:20b"
+        assert passed_agent.model == "gemma4:12b"
         assert passed_agent.context == 32768
         assert passed_agent.plan is True
 
@@ -451,7 +450,6 @@ def test_sysops_mode_defaults_to_plan_and_readonly_allowlist(tmp_path: Path):
     args = cli.build_parser().parse_args(["agent", "--dir", str(tmp_path), "--sysops"])
     with mock.patch.object(cli.ollama, "running", return_value=True), \
          mock.patch.object(cli.ollama, "read_dropin", return_value=""), \
-         mock.patch.object(cli.vscode, "cline_model", return_value="qwen3.5:9b"), \
          mock.patch.object(cli.agent, "repl", return_value=0) as fake_repl:
         assert cli.cmd_agent(args) == 0
         passed = fake_repl.call_args.args[0]
@@ -461,7 +459,8 @@ def test_sysops_mode_defaults_to_plan_and_readonly_allowlist(tmp_path: Path):
         assert "systemctl status" in passed.ui.allow
 
 
-def test_post_edit_syntax_warning_and_replace_hint_and_repo_map(tmp_path: Path):
+def test_post_edit_syntax_warning_and_replace_hint_and_repo_map(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")  # with edit checks on, the broken edit is undone (test_edittx.py)
     f = tmp_path / "calc.py"
     f.write_text("def add(a, b):\n    return a + b\n")
     (tmp_path / "app.ts").write_text("export function renderCart() {}\n")
@@ -646,6 +645,21 @@ def test_session_history_archive_list_and_load(tmp_path):
     assert a.load_history_session("../sess") is None
 
 
+def test_top_chats_ranks_open_chat_and_history(tmp_path):
+    sfile = tmp_path / "sess.json"
+    a = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=sfile, enable_mcp=False)
+    assert a.top_chats() == {"chats": [], "total": 0, "count": 0}
+    a.messages += [{"role": "user", "content": "Big old chat"}, {"role": "assistant", "content": "x" * 4000}]
+    a.save_session()
+    a.reset(clear_saved=True)
+    a.messages += [{"role": "user", "content": "Small new chat"}, {"role": "assistant", "content": "y" * 400}]
+    top = a.top_chats()
+    assert [c["title"] for c in top["chats"]] == ["Big old chat", "Small new chat"]
+    assert [c["current"] for c in top["chats"]] == [False, True]
+    assert top["count"] == 2 and top["total"] == sum(c["tokens"] for c in top["chats"])
+    assert 1000 <= top["chats"][0]["tokens"] < 1100
+
+
 def test_stats_for_nerds_json_repl(tmp_path):
     buf = io.StringIO()
     ui = agent.JsonUI(out=buf)
@@ -659,6 +673,7 @@ def test_stats_for_nerds_json_repl(tmp_path):
     assert st["files_edited"] == 0
     assert isinstance(st["tok_s_history"], list)
     assert "historic" in st
+    assert st["top_chats"]["count"] == 0
 
 
 def test_set_mode_ask_edit_auto(tmp_path):

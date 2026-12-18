@@ -178,15 +178,19 @@ async function connect(port) {
     if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || "evaluate failed");
     return r.result?.result?.value;
   };
-  let panel = null; // { sid, id } of the frame that has window.__mentat
+  let panel = null; // { sid, id } of the frame that steps run in: the chat panel (window.__mentat), or another webview
+  // Recipe step {"frame": "settings"} moves steps into the mentat Settings tab; {"frame": "panel"} moves them back.
+  const FRAMES = { panel: "typeof window.__mentat === 'object'", settings: "!!document.querySelector('main.wrap #sections .row')" };
+  let frame = "panel";
   const findPanel = async (ms = 30000) => {
     const t = Date.now() + ms;
     while (Date.now() < t) {
-      for (const c of [...contexts]) { try { if (await ev("typeof window.__mentat === 'object'", c.sid, c.id)) return (panel = c); } catch {} }
+      for (const c of [...contexts]) { try { if (await ev(FRAMES[frame], c.sid, c.id)) return (panel = c); } catch {} }
       await sleep(300);
     }
-    throw new Error("mentat panel not found (no frame with window.__mentat)");
+    throw new Error(frame === "panel" ? "mentat panel not found (no frame with window.__mentat)" : `mentat ${frame} frame not found`);
   };
+  const useFrame = async (name, ms) => { if (!FRAMES[name]) throw new Error("unknown frame " + name); frame = name; panel = null; await findPanel(ms); };
   const inPanel = async (expr) => {
     for (let k = 0; k < 2; k++) {
       if (!panel || !contexts.includes(panel)) await findPanel();
@@ -196,10 +200,14 @@ async function connect(port) {
   const top = (expr) => ev(expr);
   // Offset of the panel's document inside the window: the visible webview iframe in the workbench, plus the
   // inner #active-frame inside it (normally 0,0).
-  const panelOffset = async () => top(`(() => { const f = [...document.querySelectorAll('iframe.webview')].map((e) => e.getBoundingClientRect()).find((r) => r.width > 0 && r.height > 0); return f ? [f.left, f.top, f.width, f.height] : null; })()`);
+  // With several webviews showing (panel and Settings tab), it is the visible one whose size matches the frame's.
+  const panelOffset = async () => {
+    const sz = await inPanel("[innerWidth, innerHeight]").catch(() => null);
+    return top(`(() => { const sz = ${JSON.stringify(sz)}; const fs = [...document.querySelectorAll('iframe.webview')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); if (!fs.length) return null; const d = (r) => sz ? Math.abs(r.width - sz[0]) + Math.abs(r.height - sz[1]) : 0; const f = fs.sort((a, b) => d(a) - d(b))[0]; return [f.left, f.top, f.width, f.height]; })()`);
+  };
   const mouse = async (x, y) => { for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
   const key = async (k) => { for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: { Escape: 27, Enter: 13, Tab: 9, F1: 112 }[k] || 0 }); };
-  return { cdp, ev, top, inPanel, findPanel, panelOffset, mouse, key, errors, close: () => { try { ws.close(); } catch {} } };
+  return { cdp, ev, top, inPanel, findPanel, useFrame, panelOffset, mouse, key, errors, close: () => { try { ws.close(); } catch {} } };
 }
 
 // ---------- start / stop one sandbox ----------
@@ -259,10 +267,13 @@ async function startSandbox(theme, recipe = {}) {
   const env = { ...process.env, MENTAT_OLLAMA_API: ollama };
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
+  env.MENTAT_GPU_QUEUE = "off";  // the host never answers gpu_queue itself, so a recipe's fake queue is not replaced by the real one
+  env.MENTAT_HOSTS = "off";  // likewise the SSH hosts list: recipes play it, the runner's ~/.ssh/config never shows
   const args = [work, `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
     `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"]
     .concat(SCALE ? [`--force-device-scale-factor=${SCALE}`] : []).concat(["--disable-gpu", "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust"])
-    .concat(visible ? [] : ["--ozone-platform=headless"]);
+    .concat(visible ? [] : ["--ozone-platform=headless"])
+    .concat(process.getuid && process.getuid() === 0 ? ["--no-sandbox"] : []);  // Electron refuses root without it (cloud containers)
   const codeProc = spawn(findCode(), args, { env, stdio: ["ignore", fs.openSync(path.join(tmp, "vscode.log"), "a"), fs.openSync(path.join(tmp, "vscode.log"), "a")], detached: true });
   const sb = { tmp, ud, work, port, ext: ext.label, extDir: ext.dir, profile, scale: SCALE || 0, pids: [codeProc.pid, modelProc && modelProc.pid].filter(Boolean), theme };
   try {
@@ -343,23 +354,25 @@ async function shot(c, file, crop, pad = 8, zoom = 0) {
 }
 
 // ---------- UI limits, checked at every shot and at the end of each recipe (recipe "uiLimits": false skips) ----------
-// The person's rule (.mentat/rules.md 13): minimal UI. Tooltips are VS Code's own hovers (or a data-hint drawn on
-// hover), so no screenshot shows them; they are checked as text instead: each line six words at most (paths and a tooltip that only repeats the
-// element's own, possibly cut-off, text are exempt, and so is a data-tip="list" list of items). Open popovers must sit inside the panel and stay within a
-// height budget.
+// The person's rule (.mentat/rules.md 13): minimal UI. Tooltips are mentat's themed one (data-tip, rail.js); a
+// native title attribute is a failure (the OS's grey box). Tooltip text is checked too: each line six words at most
+// (paths and a tooltip that only repeats the element's own, possibly cut-off, text are exempt, and so is a
+// data-tip-kind="list" list of items). Open popovers and a showing tooltip must sit inside the panel, and popovers
+// stay within a height budget.
 const UI_LIMITS = `(() => {
   const bad = [];
   const words = (line) => line.split(/\\s+/).filter((w) => w && !/[\\/~]/.test(w) && /[A-Za-z]/.test(w)).length;
-  for (const e of document.querySelectorAll("[title], [data-hint]")) {
-    const t = e.getAttribute("title") || e.dataset.hint || "";
-    if (!t || t.trim() === (e.textContent || "").trim() || e.dataset.tip === "list") continue;
+  for (const e of document.querySelectorAll("body [title]")) bad.push("native title tooltip on " + e.tagName.toLowerCase() + "." + String(e.className || "").split(" ")[0] + ": " + JSON.stringify((e.getAttribute("title") || "").slice(0, 60)));
+  for (const e of document.querySelectorAll("[data-tip]")) {
+    const t = e.dataset.tip || "";
+    if (!t || t.trim() === (e.textContent || "").trim() || e.dataset.tipKind === "list") continue;
     for (const line of t.split("\\n")) if (words(line) > 6) { bad.push("tooltip over 6 words: " + JSON.stringify(line.slice(0, 90))); break; }
   }
   const W = innerWidth, H = innerHeight, budget = Math.min(320, Math.round(H * 0.6));
-  for (const p of document.querySelectorAll(".mode-pop.open, .usage-pop.open, .allow-pop.open, .model-menu.open")) {
+  for (const p of document.querySelectorAll(".mode-pop.open, .usage-pop.open, .allow-pop.open, .model-menu.open, .m-tip.on")) {
     const r = p.getBoundingClientRect(), n = (p.id ? "#" + p.id : p.className.split(" ")[0]);
     if (r.left < 0 || r.top < 0 || r.right > W || r.bottom > H) bad.push(n + " leaves the panel: " + [r.left, r.top, r.right, r.bottom].map(Math.round) + " in " + W + "x" + H);
-    if (r.height > budget) bad.push(n + " is " + Math.round(r.height) + "px tall, budget " + budget);
+    if (r.height > budget && !p.classList.contains("m-tip")) bad.push(n + " is " + Math.round(r.height) + "px tall, budget " + budget);
   }
   return [...new Set(bad)];
 })()`;
@@ -372,7 +385,7 @@ async function runOne(recipe, theme) {
   try {
     ({ sb, c } = await startSandbox(theme, recipe));
     log(`   VS Code ${sb.info.vscode}, ${sb.ext}, ${sb.profile}, panel ${sb.info.w}x${sb.info.h} at devicePixelRatio ${sb.info.dpr}`);
-    const state = (expr) => `(() => { const s = window.__mentat.state(); return (${expr}); })()`;
+    const state = (expr) => `(() => { const s = window.__mentat ? window.__mentat.state() : {}; return (${expr}); })()`;
     const waitFor = async (expr, ms) => { const t = Date.now() + ms; while (Date.now() < t) { try { if (await c.inPanel(state(expr))) return true; } catch {} await sleep(100); } return false; };
     const QS = "((x) => document.querySelector(x))";
     for (const [i, step] of (recipe.steps || []).entries()) {
@@ -391,12 +404,19 @@ async function runOne(recipe, theme) {
         else { const [r] = await measure(c, step.hover); if (!r) failures.push(`${label}: nothing matches`); else await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 }); }
       }
       else if ("key" in step) await c.key(step.key);
+      else if ("frame" in step) await c.useFrame(step.frame, ms);
+      else if ("workbench" in step) {
+        // A real click on a workbench element (outside the webviews), e.g. a view title action.
+        const r = await c.top(`(() => { const e = document.querySelector(${JSON.stringify(step.workbench)}); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
+        if (!r) failures.push(`${label}: nothing matches in the workbench`); else await c.mouse(r[0], r[1]);
+      }
+      else if ("workbenchAssert" in step) { if (!(await c.top(step.workbenchAssert))) failures.push(`${label}: ${step.msg || "assert failed"}`); }
       else if ("js" in step) { const v = await c.inPanel(step.js); if (v !== undefined && v !== null) log(`   js -> ${JSON.stringify(v).slice(0, 300)}`); }
       else if ("press" in step) {
         const js = `(() => { const b = Array.from(document.querySelectorAll("button")).find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(step.press)})); if (b) b.click(); return !!b; })()`;
         if (!(await waitFor(js, ms))) failures.push(`${label}: no visible button "${step.press}"`);
       }
-      else if ("wait" in step) { if (!(await waitFor(step.wait, ms))) failures.push(`${label}: timed out after ${ms} ms; state ${JSON.stringify(await c.inPanel("window.__mentat.state()")).slice(0, 400)}`); }
+      else if ("wait" in step) { if (!(await waitFor(step.wait, ms))) failures.push(`${label}: timed out after ${ms} ms; state ${JSON.stringify(await c.inPanel("window.__mentat ? window.__mentat.state() : null")).slice(0, 400)}`); }
       else if ("assert" in step) { if (!(await c.inPanel(state(step.assert)))) failures.push(`${label}: ${step.msg || "assert failed"}`); }
       else if ("sleep" in step) await sleep(step.sleep);
       else if ("measure" in step) { const name = step.as || step.measure; measures[name] = await measure(c, step.measure); log(`   measure ${name}: ${JSON.stringify(measures[name].map((r) => [r.left, r.top, r.right, r.bottom]))}`); }

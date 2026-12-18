@@ -166,27 +166,47 @@
     background: var(--vscode-input-background); border: 1px solid var(--vscode-panel-border);
     white-space: pre-wrap;
   }
-  .msg.user.reacted { position: relative; margin-bottom: 9px; }
+  .msg.user { position: relative; }
+  .msg.user.reacted { margin-bottom: 9px; }
+  /* Edit a sent message: a pencil just left of the bubble on hover (absolute, so nothing moves), and the bubble
+     itself becomes the editor. */
+  .msg-edit {
+    position: absolute; right: 100%; top: 3px; width: 24px; height: 22px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 6px;
+    background: transparent; color: var(--vscode-descriptionForeground); opacity: 0; pointer-events: none;
+    transition: opacity 120ms ease-out;
+  }
+  .msg-edit svg { width: 13px; height: 13px; }
+  .msg.user:hover > .msg-edit, .msg-edit:focus-visible { opacity: 0.85; pointer-events: auto; }
+  .msg-edit:hover { opacity: 1; color: var(--m-sand); background: color-mix(in srgb, var(--m-sand) 14%, transparent); }
+  .msg.user.editing { width: 88%; box-sizing: border-box; padding: 6px 8px 4px; white-space: normal;
+    border-color: color-mix(in srgb, var(--m-sand) 60%, var(--vscode-panel-border)); }
+  .msg.user.editing > .msg-edit, .msg.user.editing > .msg-react { display: none; }
+  .msg-edit-input {
+    display: block; width: 100%; box-sizing: border-box; resize: none; border: none; outline: none; padding: 1px 3px;
+    background: transparent; color: var(--vscode-input-foreground, var(--vscode-foreground));
+    font: inherit; line-height: 1.5; min-height: 0; max-height: 220px; overflow-y: auto;
+  }
+  .msg-edit-bar { display: flex; justify-content: flex-end; gap: 2px; margin-top: 2px; }
+  .msg-edit-btn { width: 24px; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+    border: none; border-radius: 6px; background: transparent; color: var(--vscode-descriptionForeground); }
+  .msg-edit-btn svg { width: 13px; height: 13px; }
+  .msg-edit-btn.go { color: var(--m-spice); }
+  .msg-edit-btn.go:hover:not(:disabled) { background: color-mix(in srgb, var(--m-spice) 18%, transparent); }
+  .msg.user.edit-wait { opacity: 0.6; }
+  .edit-card .card-head { color: var(--m-sand); font-weight: 500; }
+  .edit-risks { margin: 0; padding-left: 16px; font-size: 11.5px; color: var(--vscode-descriptionForeground); }
+  .edit-risks li + li { margin-top: 2px; }
   .msg-react {
     position: absolute; right: 8px; bottom: -11px; display: inline-flex; align-items: center; justify-content: center;
     min-width: 22px; height: 20px; padding: 0 5px; border-radius: 999px; font-size: 12px; line-height: 1;
     background: var(--vscode-editor-background); border: 1px solid var(--vscode-panel-border);
     white-space: nowrap; cursor: default; user-select: none; animation: msgReactIn 160ms ease-out;
   }
-  /* Its meaning: a small sand-edged hint to the pill's left on hover or focus, never a stock tooltip. */
-  .msg-react[data-hint]::after {
-    content: attr(data-hint); position: absolute; right: calc(100% + 6px); top: 50%; z-index: 5;
-    transform: translate(4px, -50%); opacity: 0; pointer-events: none; white-space: nowrap;
-    padding: 2px 7px; border-radius: 6px; font-size: 11px; line-height: 16px;
-    color: var(--vscode-foreground); background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
-    border: 1px solid color-mix(in srgb, var(--m-sand) 55%, transparent);
-    box-shadow: 0 2px 6px color-mix(in srgb, var(--vscode-widget-shadow, #000) 60%, transparent);
-    transition: opacity 120ms ease-out 250ms, transform 120ms ease-out 250ms;
-  }
-  .msg-react[data-hint]:hover::after, .msg-react[data-hint]:focus-visible::after { opacity: 1; transform: translate(0, -50%); }
-  .msg-react[data-hint]:hover, .msg-react[data-hint]:focus-visible { border-color: color-mix(in srgb, var(--m-sand) 70%, transparent); outline: none; }
+  /* Its meaning shows in the shared themed tooltip (data-tip, rail.js), never a stock one. */
+  .msg-react[data-tip]:hover, .msg-react[data-tip]:focus-visible { border-color: color-mix(in srgb, var(--m-sand) 70%, transparent); outline: none; }
   @keyframes msgReactIn { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { .msg-react { animation: none; } .msg-react[data-hint]::after { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .msg-react { animation: none; } }
   .msg.assistant { align-self: stretch; padding: 2px 2px; white-space: pre-wrap; }
   .msg.assistant h1, .msg.assistant h2, .msg.assistant h3, .msg.assistant h4 {
     margin: 8px 0 4px; font-weight: 600; line-height: 1.3;
@@ -388,12 +408,13 @@
   .ctx-usage.crit .ctx-ring .fg { stroke: #f48771; }
   .usage-pop {
     position: absolute; right: 10px; bottom: calc(100% - 4px); z-index: 30;
-    width: min(290px, calc(100% - 20px)); padding: 12px 12px 8px; border-radius: 10px;
+    width: min(320px, calc(100% - 20px)); padding: 10px 12px; border-radius: 10px;
     background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
     color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
     border: 1px solid color-mix(in srgb, var(--m-sand) 30%, var(--vscode-panel-border));
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
     display: none; font-size: 11.5px;
+    max-height: min(320px, 60vh); overflow-y: auto;
   }
   .usage-pop.open { display: block; }
   /* GPU queue: chip icon (spice while a job holds the GPU) with the waiting count, and a compact list. */
@@ -404,6 +425,47 @@
   .gpu-q:hover, .gpu-q:focus-visible { opacity: 1; background: rgba(127,127,127,0.14); outline: none; }
   .gpu-q svg { width: 14px; height: 14px; display: block; }
   .gpu-pop { padding: 10px 10px 8px; }
+  /* SSH hosts (~/.ssh/config): server icon with the live-connection count; the list sets each host's rule. */
+  .hosts-q { display: none; align-items: center; gap: 3px; cursor: pointer; flex-shrink: 0; padding: 1px 4px; border-radius: 999px;
+    font-size: 10px; opacity: 0.72; font-variant-numeric: tabular-nums; color: var(--m-sand); }
+  .hosts-q.on { display: inline-flex; }
+  .hosts-q.live { color: var(--m-spice); opacity: 0.95; }
+  .hosts-q:hover, .hosts-q:focus-visible { opacity: 1; background: rgba(127,127,127,0.14); outline: none; }
+  .hosts-q svg { width: 14px; height: 14px; display: block; }
+  .hosts-pop { padding: 8px; }
+  .hosts-pop ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--vscode-panel-border); border-radius: 6px; overflow: hidden; }
+  .hosts-pop li { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 4px 0 7px; border-top: 1px solid var(--vscode-panel-border); }
+  .hosts-pop li:first-child { border-top: 0; }
+  .hosts-pop li.none { justify-content: center; opacity: 0.6; }
+  .hosts-pop .hd { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; border: 1.3px solid var(--m-sand); box-sizing: border-box; }
+  .hosts-pop li.live .hd { background: var(--m-spice); border-color: var(--m-spice); }
+  .hosts-pop .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+  .hosts-pop .w { flex: 1; min-width: 0; opacity: 0.55; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hosts-pop .hm { display: inline-flex; flex-shrink: 0; border: 1px solid color-mix(in srgb, var(--m-sand) 30%, transparent); border-radius: 5px; overflow: hidden; }
+  .hosts-pop .hm button, .hosts-pop .hx { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+    width: 20px; height: 18px; cursor: pointer; color: var(--vscode-foreground); opacity: 0.55; }
+  .hosts-pop .hm button + button { border-left: 1px solid color-mix(in srgb, var(--m-sand) 30%, transparent); }
+  .hosts-pop .hm button:hover, .hosts-pop .hx:hover, .hosts-pop .hm button:focus-visible, .hosts-pop .hx:focus-visible { opacity: 1; background: rgba(127,127,127,0.16); }
+  .hosts-pop .hm button.on { opacity: 1; color: var(--vscode-editor-background); background: var(--m-sand); }
+  .hosts-pop .hm button.on.ask { background: var(--m-spice); }
+  .hosts-pop svg { width: 12px; height: 12px; display: block; }
+  .hosts-pop .hx { border-radius: 4px; }
+  .hosts-pop li:not(.live) .hx { visibility: hidden; }
+  .hosts-pop .err { margin: 6px 2px 0; font-size: 10.5px; color: #f48771; }
+  .ssh-card .ssh-q { margin: 0 0 6px; }
+  .ssh-card .ssh-fp { font-size: 11px; opacity: 0.9; word-break: break-all; }
+  .ssh-card .ssh-kt { display: block; font-size: 9.5px; letter-spacing: 0.06em; color: var(--m-sand); margin-bottom: 2px; }
+  .ssh-card .ssh-pw { display: flex; gap: 6px; align-items: center; margin: 0 0 6px; }
+  .ssh-card .ssh-pw input {
+    flex: 1; min-width: 0; height: 26px; padding: 0 8px; border-radius: 6px; box-sizing: border-box;
+    font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; letter-spacing: 0.1em;
+    color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); outline: none;
+  }
+  .ssh-card .ssh-pw input:focus { border-color: var(--m-spice); }
+  .ssh-card .ssh-go { width: 26px; height: 26px; flex-shrink: 0; color: var(--m-spice); }
+  .cmd-label.host-label { text-transform: none; letter-spacing: 0.02em; font-size: 10.5px; }
+  .cmd-label .host-ico { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; margin-right: 4px; }
   .gpu-pop .gq-top { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; opacity: 0.75; font-variant-numeric: tabular-nums; }
   .gpu-pop .gq-bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(127,127,127,0.25); display: flex; overflow: hidden; min-width: 30px; }
   .gpu-pop .gq-bar i { display: block; height: 100%; }
@@ -546,20 +608,34 @@
   .up-head strong { font-size: 12.5px; color: var(--m-spice); letter-spacing: 0.02em; }
   .up-head .up-model { opacity: 0.6; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: auto; min-width: 0; }
   .up-acts { display: inline-flex; gap: 2px; flex-shrink: 0; }
+  .up-head .up-acts { margin-left: auto; }
   .up-acts button { width: 22px; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--m-sand); border-radius: 5px; }
   .up-acts button:hover { color: var(--m-spice); }
   .up-acts svg { width: 14px; height: 14px; }
-  .up-row { display: flex; justify-content: space-between; gap: 8px; margin: 2px 0; }
-  .up-row .k { opacity: 0.85; }
-  .up-row .v { opacity: 0.65; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .up-bar { position: relative; height: 6px; border-radius: 999px; background: rgba(127,127,127,0.2); margin: 5px 0 3px; overflow: visible; }
+  .up-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0; min-height: 18px; }
+  .up-row .k { display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .up-row .k .sub { opacity: 0.55; overflow: hidden; text-overflow: ellipsis; }
+  .up-row .v { opacity: 0.65; font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
+  .up-row.up-model { margin-top: 6px; }
+  .up-row.up-model .k { opacity: 0.85; font-family: var(--vscode-editor-font-family); font-size: 11px; }
+  .up-row.up-model.other { margin-top: 0; opacity: 0.7; }
+  .up-bar { position: relative; height: 4px; border-radius: 999px; background: rgba(127,127,127,0.2); margin: 4px 0 9px; overflow: visible; }
   .up-bar .fill { height: 100%; border-radius: 999px; background: var(--m-sand); }
   .up-bar .fill.warn { background: var(--m-spice); }
   .up-bar .fill.crit { background: var(--m-ember); }
-  .up-bar .tick { position: absolute; top: -3px; width: 2px; height: 12px; border-radius: 1px; background: var(--vscode-foreground); opacity: 0.45; }
+  .up-bar .tick { position: absolute; top: -3px; width: 2px; height: 10px; border-radius: 1px; background: var(--vscode-foreground); opacity: 0.45; }
+  .up-ico { width: 18px; height: 18px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--m-sand); border-radius: 4px; opacity: 0.75; }
+  .up-ico:hover { color: var(--m-spice); opacity: 1; }
+  .up-ico svg { width: 12px; height: 12px; }
   .up-note { font-size: 10.5px; opacity: 0.55; margin-bottom: 8px; }
   .up-sep { height: 1px; background: var(--vscode-panel-border); margin: 9px -12px; }
   .up-sec { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.5; margin: 0 0 5px; }
+  .up-row.up-sec { text-transform: none; letter-spacing: 0; font-size: 11px; opacity: 0.6; margin-bottom: 3px; }
+  .up-chat { display: flex; align-items: center; gap: 7px; min-height: 20px; }
+  .up-chat .dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; border: 1px solid currentColor; opacity: 0.5; box-sizing: border-box; }
+  .up-chat.cur .dot { background: var(--m-spice); border-color: var(--m-spice); opacity: 1; }
+  .up-chat .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.9; }
+  .up-chat .v { opacity: 0.6; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .up-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; }
   .up-foot button { padding: 2px 4px; font-size: 11px; color: var(--m-sand); opacity: 0.9; }
   .up-foot button:hover { color: var(--m-spice); }
@@ -772,6 +848,20 @@
     .worker-view .wk-back { display: none; }
     body.wv-open .worker-view { animation: none; }
   }
+  /* "Replying to" line above a reply that lands after the person wrote again: curved connector + what it answers.
+     One fixed 16px line, tucked against the reply under it; click jumps back to the ask (.re-flash marks it). */
+  .re-head { align-self: flex-start; display: flex; align-items: flex-end; gap: 4px; height: 16px; max-width: 100%; min-width: 0;
+    margin: 2px 0 -7px 4px; padding: 0; background: none; border: 0; font: inherit; font-size: 11.5px; line-height: 14px;
+    color: var(--vscode-descriptionForeground); cursor: pointer; }
+  .re-head .re-curve { width: 14px; height: 14px; flex-shrink: 0; color: color-mix(in srgb, var(--m-sand) 75%, transparent); }
+  .re-head .re-title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .re-head:hover .re-title, .re-head:focus-visible .re-title { color: var(--vscode-foreground); text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--m-sand) 60%, transparent); text-underline-offset: 2px; }
+  .re-head:hover .re-curve, .re-head:focus-visible .re-curve { color: var(--m-sand); }
+  .re-head:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; border-radius: 3px; }
+  .msg.user.re-flash { animation: re-flash 1.8s ease-out; }
+  @keyframes re-flash { 0%, 35% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--m-sand) 70%, transparent); } 100% { box-shadow: 0 0 0 2px transparent; } }
+  @media (prefers-reduced-motion: reduce) { .msg.user.re-flash { animation: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--m-sand) 70%, transparent); } }
   .full-report { display: inline-block; margin-top: 4px; background: none; border: 0; padding: 0; font: inherit; font-size: 11.5px; cursor: pointer;
     color: var(--m-sand); text-decoration: underline; text-underline-offset: 2px; }
   .wpop { position: fixed; z-index: 50; display: none; padding: 6px 0 4px; border-radius: 8px; font-size: 11.5px;

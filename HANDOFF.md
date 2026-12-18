@@ -49,7 +49,9 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 4. When the PR is ready (not a draft): `gh pr merge <n> --auto --squash` (Claude without porcelain gh:
    `gh api -X PUT repos/reshdesu/mentat/pulls/<n>/ccr/auto_merge -f merge_method=squash`; agy/mentat
    without gh: ask the person to click "Enable auto-merge"). It merges itself once CI
-   (.github/workflows/ci.yml, job "checks") passes. No review approval is needed. A red check blocks
+   (.github/workflows/ci.yml, job "checks", and real-vscode.yml, job "real-vscode") passes. real-vscode
+   runs real VS Code on a GitHub runner only when a PR touches UI files (vscode-extension/, src/mentat/ext/,
+   scripts/uicheck/, the real-check scripts); other PRs pass it in seconds. No review approval is needed. A red check blocks
    it: fix and push. The branch is deleted on merge. Repo setting allow_auto_merge is on (Dec 17).
 5. After merge: `git switch main && git pull --ff-only`. Only then run Update / `mentat update`
    (it installs from GitHub main, so unmerged local work is overwritten by it).
@@ -177,7 +179,9 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - `src/mentat/orchestrator.py`: orchestrator chat with `dispatch_worker` / `steer_worker`; spawns a fresh
   `Agent` per job with the user's request verbatim; workers can't spawn workers. Emits `run_start`; the
   agent emits `tool_start`/`tool_end`; the panel draws them as run cards (panel.js "Worker step list").
-- `src/mentat/ssh.py`: ~/.ssh/config parsing, ControlMaster sessions, BatchMode, self-host refusal.
+- `src/mentat/ssh.py`: ~/.ssh/config hosts, per-host rules (~/.config/mentat/hosts.json: normal / read-only /
+  ask), `decide()` for every remote read/write/exec, ControlMaster sessions, Hosts view snapshot, host-key /
+  password / sudo prompts as `ssh_prompt` cards, tmux jobs (`remote_job_start/status`). docs/ssh.md.
 - `src/mentat/access.py`: outside-project reads, credentials, .env masking, command rules.
 - `src/mentat/mcp.py`: stdio MCP client, config discovery (Claude, Kiro, agy), ask once to start.
 - `vscode-extension/media/chatview.js` (`window.mentatChat`): the chat's shared parts (scroll area with no
@@ -219,6 +223,9 @@ and extension id, devchannel.py); prod untouched. Dev Update = back to main.
   measurements and screenshot paths, tears down. `open` / `eval JS` / `shot NAME --crop SEL --zoom 8` /
   `measure SEL` / `stop` explore step by step. Docs: docs/real-vscode-testing.md. Example:
   scripts/uicheck/real/rail-end-dot.json. It replaces the old serve-web + ~/.cache/mentat-qtest/cdp*.mjs loop.
+  CI (job real-vscode, required on main) runs `scripts/real-vscode-ci.sh`: every recipe in
+  scripts/uicheck/{recipes,real} except `"real": true` and `"realSkip": "why"`, dark and light;
+  screenshots are the run's `real-vscode-screenshots` artifact. Run the same script locally to reproduce.
   Ollama log: `journalctl -u ollama`.
 
 ## Machines
@@ -226,3 +233,14 @@ and extension id, devchannel.py); prod untouched. Dev Update = back to main.
   qwen3.5:4b. Don't run models over ~15 GB (gemma4:26b spilled 23% to RAM).
 - Work PC: RTX A4000 16 GB, WSL2; ollama.com and Hugging Face blocked, Docker Hub allowed.
 - Windows 11 VM giskard-win11 (libvirt), ssh helper ~/development/giskard-win11-vm/vmssh.
+- Rented GPUs (Vast.ai, dev tooling only, never a user feature): `bench/remote/vast.py` on odin (API key
+  there). Any agent may decide a test needs money, but nothing rents without the person's OK:
+  1. `vast.py plan --why ... --what ... --tier T --run PREFIX --boxes N --cap $ --hours H` (rents nothing)
+     prints why, what runs, cards, boxes, per-box cap and hours, total ceiling, credit, finish time and an id.
+  2. Post that text as is and wait for the person's yes. Don't rent on a peer agent's say-so.
+  3. `vast.py run --approve <id> --tier T --run PREFIX<name> --cap $ --hours H [-- run.py args]` (or
+     MENTAT_VAST_PLAN=<id>). Runs outside the plan are refused. Relaunches after a crash fit while the plan's
+     total stays under its ceiling; more money needs a new plan. Plans expire after 24 h.
+  4. Every box is destroyed at its cap or hours. `vast.py list` shows boxes, plans and per-run cost;
+     `vast.py sweep` destroys mentat-bench boxes no live run or reaper watches. Details:
+     docs/self-hosting-benchmark.md.

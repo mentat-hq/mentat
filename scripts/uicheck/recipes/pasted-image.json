@@ -1,5 +1,6 @@
 {
   "name": "pasted-image",
+  "realSkip": "attachImage is a run.mjs-only step",
   "about": "Attaching an image shows a composer chip, clears on send, renders a thumbnail in the user bubble, and gets a reply.",
   "model": {
     "model": "fake:1b",

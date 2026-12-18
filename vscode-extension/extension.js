@@ -162,7 +162,9 @@ class MentatViewProvider {
   /* GPU queue (odin): ~/.cache/mentat/gpu_queue.py --json says who holds the GPU lock and who waits.
      Installed by scripts/gpu-wait.sh --install; where it is missing the panel hides its GPU icon. */
   _gpuQueue() {
-    const script = path.join(os.homedir(), ".cache", "mentat", "gpu_queue.py");
+    const override = String(process.env.MENTAT_GPU_QUEUE || "").trim();
+    if (override === "off") return;  // the real VS Code check: its recipes play the host's GPU queue answers
+    const script = override || path.join(os.homedir(), ".cache", "mentat", "gpu_queue.py");
     if (!fs.existsSync(script)) { this._post({ type: "gpu_queue", available: false }); return; }
     cp.execFile("python3", [script, "--json"], { timeout: 10000 }, (err, stdout) => {
       let snap = null;
@@ -980,6 +982,10 @@ class MentatViewProvider {
     if (ev.type === "cleared") {
       this._lastRestored = null;
     }
+    if (ev.type === "rewound") {
+      // A reloaded panel shows the chat as rewound, not the turns that were dropped.
+      this._lastRestored = Array.isArray(ev.messages) && ev.messages.length ? { type: "restored", messages: ev.messages } : null;
+    }
     if (ev.type === "incognito") {
       this._incognito = Boolean(ev.on);
       if (this._lastReady) this._lastReady = { ...this._lastReady, incognito: this._incognito };
@@ -1070,6 +1076,7 @@ class MentatViewProvider {
       if (this._restartPending && !this._incognito) this._stopProcess();
       const payload = { type: "task", text: starterContext(msg.ctx, msg.text) };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
+      if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) payload.mid = msg.mid;
       this._taskRunning = true;
       this._send(payload);
     } else if (msg.type === "approval") {
@@ -1081,6 +1088,7 @@ class MentatViewProvider {
       }
       const reply = { type: "approval", id: msg.id, approved: Boolean(msg.approved) };
       if (typeof msg.choice === "string") reply.choice = msg.choice;
+      if (typeof msg.secret === "string" && msg.secret.length <= 1024) reply.secret = msg.secret;  // ssh/sudo password card: straight to the agent, never logged
       if (msg.remember === "chat" || msg.remember === "project") reply.remember = msg.remember;
       this._send(reply);
     } else if (msg.type === "attach_context") {
@@ -1216,6 +1224,8 @@ class MentatViewProvider {
       }
       this._context.workspaceState.update("mentat.mode", m);
       this._send(m === "auto" ? { type: "set_mode", mode: m, preset: this._autoPreset() } : { type: "set_mode", mode: m });
+    } else if (msg.type === "mode_shown") {
+      SettingsPanel.setMode(msg.mode);
     } else if (msg.type === "auto_menu") {
       this._autoMenu();
     } else if (msg.type === "set_auto_preset") {
@@ -1226,8 +1236,23 @@ class MentatViewProvider {
       this._wormAddFolder();
     } else if (msg.type === "gpu_queue") {
       this._gpuQueue();
+    } else if (process.env.MENTAT_HOSTS === "off" && /^host(s|_rule|_disconnect)$/.test(msg.type)) {
+      // the real VS Code check: its recipes play the hosts list, so the runner's own ~/.ssh/config never shows
+    } else if (msg.type === "hosts") {
+      this._ensureProcess();
+      this._send({ type: "hosts" });
+    } else if ((msg.type === "host_rule" || msg.type === "host_disconnect") && /^[\w.@:-]{1,128}$/.test(String(msg.alias || ""))) {
+      const m = { type: msg.type, alias: String(msg.alias) };
+      if (msg.type === "host_rule") m.mode = ["normal", "read-only", "ask"].includes(msg.mode) ? msg.mode : "normal";
+      this._send(m);
     } else if (msg.type === "undo") {
       this._send({ type: "undo" });
+    } else if (msg.type === "edit_message" && String(msg.text || "").trim()) {
+      // Edit a sent message: the agent stops the work, rewinds the chat and the files, then the panel resends.
+      const m = { type: "edit_message", text: String(msg.text), code: ["ask", "rollback", "keep"].includes(msg.code) ? msg.code : "ask" };
+      if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) m.mid = msg.mid;
+      if (Number.isInteger(msg.index) && msg.index >= 0) m.index = msg.index;
+      this._send(m);
     } else if (msg.type === "restore_checkpoint" && /^[0-9a-f]{7,64}$/.test(String(msg.sha || ""))) {
       this._send({ type: "restore_checkpoint", sha: String(msg.sha) });
     } else if (msg.type === "update") {
@@ -1508,6 +1533,7 @@ function activate(context) {
   migrateAllowCommands();
   const diffProvider = new DiffContentProvider();
   const viewProvider = new MentatViewProvider(context, diffProvider);
+  SettingsPanel.setMode((context.workspaceState && context.workspaceState.get("mentat.mode", "edit")) || "edit");  // until the chat reports its mode
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffProvider),
     vscode.window.registerWebviewViewProvider("mentat.chatView", viewProvider, {

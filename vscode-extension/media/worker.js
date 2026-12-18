@@ -8,13 +8,13 @@
   const mentatChat = window.mentatChat;
   const SIGIL = '<svg class="wk-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>';
   const SHELL = '<header class="wk-head">'
-    + '<button class="wk-back" title="Back to the chat (Esc)" aria-label="Back to the chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>'
+    + '<button class="wk-back" data-tip="Back to the chat (Esc)" aria-label="Back to the chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>'
     + SIGIL + '<span class="wk-who">fedaykin</span><span class="wk-title"></span><span class="wk-status"></span><span class="wk-time"></span>'
-    + '<button class="wk-pop" title="Open in an editor tab" aria-label="Open in an editor tab"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h4.5V7M13.5 2.5 8 8M6.5 3.5H3a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V9.5"/></svg></button>'
-    + '<button class="wk-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>'
+    + '<button class="wk-pop" data-tip="Open in an editor tab" aria-label="Open in an editor tab"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h4.5V7M13.5 2.5 8 8M6.5 3.5H3a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V9.5"/></svg></button>'
+    + '<button class="wk-close" data-tip="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>'
     + '</header>'
     // Progress: one fixed line under the header that never scrolls away; click it for the full list (an overlay).
-    + '<button class="wk-prog" aria-expanded="false" title="Show all steps"><span class="wp-ring"></span><span class="wp-label"></span>'
+    + '<button class="wk-prog" aria-expanded="false" data-tip="Show all steps"><span class="wp-ring"></span><span class="wp-label"></span>'
     + '<span class="wp-cur"></span><span class="wp-bar"></span><span class="wp-count"></span>'
     + '<svg class="wp-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg></button>'
     + '<div class="wk-body"><section class="wk-check" aria-label="Steps"></section><div class="wk-log"></div></div>';
@@ -77,7 +77,7 @@
   function renderMeta() {
     if (!meta) return;
     titleEl.textContent = meta.title || "Worker";
-    titleEl.title = meta.title || "";
+    titleEl.dataset.tip = meta.title || "";
     if (opts.standalone) document.title = meta.title || "Worker";
     statusEl.textContent = STATUS[meta.status] || meta.status || "";
     statusEl.className = "wk-status " + (meta.status || "");
@@ -105,7 +105,7 @@
       for (const s of steps) {
         const row = el("div", "ck " + s.state);
         row.append(el("span", "ic"), el("span", "", s.text));
-        row.title = s.text;
+        row.dataset.tip = s.text;
         checkEl.appendChild(row);
       }
     }
@@ -140,8 +140,8 @@
     const ran = at && cur.start ? Math.max(0, at - cur.start) : 0;
     if (at) lastEnd = at;
     cur.d.textContent = at && cur.start ? fmtDur(cur.think + ran) : "";
-    cur.d.title = "thinking " + fmtDur(cur.think) + " + " + cur.verb + " " + fmtDur(ran);
-    if (detail && status !== "ok") cur.row.title = detail;
+    cur.d.dataset.tip = "thinking " + fmtDur(cur.think) + " + " + cur.verb + " " + fmtDur(ran);
+    if (detail && status !== "ok") cur.row.dataset.tip = detail;
     if (cur.tail) cur.tail.remove();
     cur = null;
   }
@@ -157,7 +157,7 @@
       const s = el("span", "");
       s.innerHTML = "<b>run " + (Number(ev.run) || 1) + "</b> · " + escHtml(runLabel(ev.kind));
       r.appendChild(s);
-      if (ev.title) r.title = ev.title;
+      if (ev.title) r.dataset.tip = ev.title;
       logEl.appendChild(r);
       last = null;
     } else if (t === "say") {
@@ -192,7 +192,7 @@
       const verb = el("span", "v", STEP_VERB[name] || (name.startsWith("mcp__") ? "MCP" : name.replace(/_/g, " ")));
       const first = String(ev.detail || "").split("\n")[0];
       const tg = el("span", "tg", first);
-      tg.title = String(ev.detail || "");
+      tg.dataset.tip = String(ev.detail || "");
       const d = el("span", "d", "");
       row.append(ic, verb, tg, d);
       box.el.appendChild(row);
@@ -212,7 +212,7 @@
       const box = stepsBox();
       const row = el("div", "st note");
       row.append(el("span", "ic dim", "·"), el("span", "tg", String(ev.text || "")));
-      row.title = String(ev.text || "");
+      row.dataset.tip = String(ev.text || "");
       box.el.appendChild(row);
     } else if (t === "reply") {
       closeStep("ok", "", 0);

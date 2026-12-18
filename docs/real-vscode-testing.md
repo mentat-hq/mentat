@@ -98,11 +98,12 @@ so use it when the person wants to watch, not for routine runs.
 
 At every `shot` step and at the end of a recipe, the run also fails if:
 
-- a tooltip line (`title`, or a `data-hint` the panel draws itself on hover) has more than six words. VS Code draws tooltips itself, so screenshots never show them, and this
-  check reads them as text instead. Paths, and a tooltip that repeats the element's own text, don't count, and
-  neither does `data-tip="list"`.
-- an open popover (`.mode-pop`, `.usage-pop`, `.allow-pop`, `.model-menu`) reaches outside the panel, or is
-  taller than `min(320px, 60% of the panel)`.
+- any element in the panel has a native `title` attribute. Tooltips are mentat's themed one: `data-tip="..."`,
+  drawn by `media/rail.js` as `.m-tip`. The native one is the OS's grey box, and no screenshot shows it.
+- a `data-tip` line has more than six words. Paths, and a tooltip that repeats the element's own text, don't
+  count, and neither does `data-tip-kind="list"`.
+- an open popover (`.mode-pop`, `.usage-pop`, `.allow-pop`, `.model-menu`) or a showing tooltip (`.m-tip.on`)
+  reaches outside the panel, or a popover is taller than `min(320px, 60% of the panel)`.
 
 `"uiLimits": false` in a recipe turns this off. `--sidebar 0,420` runs every recipe at VS Code's default width
 (about 298 px) and at 420 px, which is the person's own sidebar width.
@@ -115,9 +116,14 @@ On top of the uicheck steps (`send`, `wait`, `assert`, `click`, `press`, `js`, `
 - `{"shot": "rail", "crop": "#turnDots", "pad": 12, "zoom": 8}`: a 1x crop around the matches, plus an
   8x nearest-neighbour copy (`-x8.png`) to see single pixels.
 - `{"mouse": ".wc-title"}`: a real mouse click through VS Code (hover and focus behave as for a person).
-- `{"hover": ".msg-react"}`: move the real mouse over an element (no click), so `:hover` styles show;
+- `{"hover": ".msg-react"}`: move the real mouse over an element (no click), so `:hover` styles and the themed
+  tooltip (`.m-tip.on`) show;
   `{"hover": null}` moves it away. run.mjs has the same step.
 - `{"key": "Escape"}`: a key press.
+- `{"workbench": ".part.sidebar .action-label.codicon-gear"}`: a real click on a workbench element outside the
+  webviews (a view title action, a tab). `{"workbenchAssert": "JS", "msg": "..."}` checks the workbench DOM.
+- `{"frame": "settings"}`: later steps (`js`, `assert`, `wait`, `click`, `measure`, `shot` crops) run in the mentat
+  Settings tab; `{"frame": "panel"}` goes back to the chat. In the Settings frame `s` is `{}`.
 - Recipe `"vscodeSettings": {"mentat.railStyle": "dots"}`: settings for the test workspace.
 
 Not supported here: `reload`, `attachImage`, recipe `"width"` and the layout-shift check. Use run.mjs for those.

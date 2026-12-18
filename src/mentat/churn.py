@@ -1,0 +1,252 @@
+"""Two no-progress guards for a small model that keeps looking instead of acting.
+
+SearchGuard (#159): a worker ran 62 shell greps in 15 minutes, many the same pattern
+(`grep -n "_MULTIWORD" src/mentat/agent.py` x5, `grep -r "Always" .` x4), and the loop guard never fired
+because each call's arguments differed a little. Here a search is keyed by what it looks for, whatever the
+tool (search, find_symbol, or grep/rg/git grep/find through run_command), and counted since the last edit.
+
+RereadGuard (#160): after old tool output is masked to save context, a worker re-read the same lines over
+and over (agent.py 2880-2885 x2, 2880-2882, 2880-2884, 2870-2890 ...) until the 200-step cap. Here every
+read is remembered by file content, a masked read keeps a short skeleton of what it showed, and the third
+read of the same, unchanged lines gets that skeleton instead of the text.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import shlex
+from pathlib import Path
+
+# ---------------------------------------------------------------- searches
+
+_GREPS = {"grep", "egrep", "fgrep", "rg", "ag", "ack"}
+# grep/rg options that take a value, so the value isn't mistaken for the pattern or a path
+_VALUE_OPTS = {"-A", "-B", "-C", "-m", "-g", "-t", "-T", "-f", "--include", "--exclude", "--exclude-dir",
+               "--glob", "--type", "--max-count", "--context", "--after-context", "--before-context"}
+
+
+def _norm(pattern: str) -> str:
+    """What a search looks for, without regex noise: `_MULTIWORD\\s*=\\s*\\[` and `_MULTIWORD` are one search."""
+    words = re.findall(r"[A-Za-z0-9_]+", re.sub(r"\\[a-zA-Z]", " ", pattern or ""))
+    words = [w for w in words if not (len(w) == 1 and not w.isalpha())]
+    return " ".join(words).lower()
+
+
+def shell_search(command: str) -> tuple[str, str] | None:
+    """(pattern, where) of a plain grep/rg/git grep/find -name command, or None if it isn't one."""
+    try:
+        toks = shlex.split(command or "")
+    except ValueError:
+        return None
+    if not toks:
+        return None
+    if toks[0] == "git" and len(toks) > 1 and toks[1] == "grep":
+        toks = ["grep", *toks[2:]]
+    if toks[0] == "find":
+        for i, t in enumerate(toks[:-1]):
+            if t in ("-name", "-iname", "-path", "-ipath"):
+                where = toks[1] if len(toks) > 1 and not toks[1].startswith("-") else "."
+                return toks[i + 1], where
+        return None
+    if toks[0] not in _GREPS:
+        return None
+    pattern, rest, skip = None, [], False
+    for i, t in enumerate(toks[1:], 1):
+        if skip:
+            skip = False
+            continue
+        if t in ("-e", "--regexp") and i + 1 < len(toks) and pattern is None:
+            pattern, skip = toks[i + 1], True
+            continue
+        if t.startswith("--regexp=") and pattern is None:
+            pattern = t.split("=", 1)[1]
+            continue
+        if t in _VALUE_OPTS:
+            skip = True
+            continue
+        if t.startswith("-") and t != "-":
+            continue
+        if pattern is None:
+            pattern = t
+        else:
+            rest.append(t)
+    return (pattern, " ".join(rest) or ".") if pattern is not None else None
+
+
+def _where(path: str) -> str:
+    p = (path or ".").strip().rstrip("/") or "."
+    return "." if p in (".", "./") else p.removeprefix("./")
+
+
+def search_key(name: str, args: dict) -> str:
+    """'' for a call that isn't a search; else what it searches for and where, the same for every way of
+    asking (`grep -rn X .`, `rg X`, search(pattern='X\\s*=') are one search). '?' for a search with no pattern."""
+    if name in ("search", "find_symbol"):
+        pat = str(args.get("pattern") or args.get("name") or args.get("symbol") or "")
+        where = str(args.get("path") or args.get("glob") or ".")
+    elif name == "run_command":
+        found = shell_search(str(args.get("command") or ""))
+        if found is None:
+            return ""
+        pat, where = found
+    else:
+        return ""
+    what = _norm(pat)
+    return f"{what} in {_where(where)}" if what else "?"
+
+
+SEARCH_REPEAT = ("(Automatic note from mentat, not the person.) You already searched for {what} twice since "
+                 "your last edit (first at step {step}). Searching again won't find anything new. Use the lines "
+                 "it found: read_file one of them with start/end, then edit. Here is what it found:\n{found}")
+SEARCH_BUDGET = ("(Automatic note from mentat, not the person.) That is {n} searches since your last edit, and "
+                 "nothing has changed. Stop searching. From what you've found, pick the most likely place, "
+                 "read_file it with start/end, and make the edit. If you really can't tell where it is, call "
+                 "ask_user with what you looked for.")
+SHELL_HINT = "(tip: the search tool does this in one call: search(pattern, path))\n"
+
+
+class SearchGuard:
+    """Counts searches since the last edit. A search for the same thing a third time isn't run: it gets the
+    first result back with a note. After BUDGET searches with no edit: a nudge; after 2x BUDGET: stop."""
+
+    BUDGET = 20
+    REPEAT = 3
+
+    def __init__(self) -> None:
+        self.edits = -1
+        self.count = 0
+        self.seen: dict[str, tuple[int, str, int]] = {}   # key -> (first step, first result, times)
+        self.nudged = False
+
+    def _reset(self, edits: int) -> None:
+        if edits != self.edits:
+            self.edits, self.count, self.seen, self.nudged = edits, 0, {}, False
+
+    def check(self, name: str, args: dict, edits: int) -> str:
+        """A canned reply instead of running a repeated search, or ''."""
+        self._reset(edits)
+        key = search_key(name, args)
+        if not key or key == "?" or key not in self.seen:
+            return ""
+        step, found, times = self.seen[key]
+        if times + 1 < self.REPEAT:
+            return ""
+        self.seen[key] = (step, found, times + 1)
+        self.count += 1
+        lines = (found or "(no matches)").splitlines()
+        found = "\n".join(lines[:15]) + (f"\n... ({len(lines) - 15} more lines)" if len(lines) > 15 else "")
+        return SEARCH_REPEAT.format(what=key, step=step, found=found)
+
+    def record(self, name: str, args: dict, result: str, edits: int, step: int) -> str:
+        """After a search ran. Returns text to put before its result (a tip), or ''."""
+        self._reset(edits)
+        key = search_key(name, args)
+        if not key:
+            return ""
+        self.count += 1
+        first = self.seen.get(key)
+        self.seen[key] = (first[0], first[1], first[2] + 1) if first else (step, result, 1)
+        return SHELL_HINT if (name == "run_command" and self.count >= 3) else ""
+
+    def verdict(self) -> str:
+        """'' when fine, 'nudge' at BUDGET searches since the last edit, 'stop' at 2x BUDGET."""
+        if self.count >= 2 * self.BUDGET and self.nudged:
+            return "stop"
+        if self.count >= self.BUDGET and not self.nudged:
+            self.nudged = True
+            return "nudge"
+        return ""
+
+    def note(self) -> str:
+        return SEARCH_BUDGET.format(n=self.count)
+
+
+# ---------------------------------------------------------------- re-reads
+
+_DEF_RX = re.compile(r"^\s*(\d+)\s(\s*)(?:async\s+def|def|class|function|export\s+function|const\s+\w+\s*=\s*"
+                     r"(?:async\s*)?\(|[A-Z_][A-Z0-9_]{2,}\s*=)\s*([\w.]*)")
+
+
+def skeleton(result: str, limit: int = 8) -> str:
+    """A one-line memory of a read_file result: its line span and the definitions in it."""
+    nums, defs = [], []
+    for ln in (result or "").splitlines():
+        m = re.match(r"^\s*(\d+)\s", ln)
+        if m:
+            nums.append(int(m.group(1)))
+        d = _DEF_RX.match(ln)
+        if d and len(defs) < limit:
+            parts = ln.strip().split(None, 1)
+            defs.append(f"{d.group(1)}: {parts[1].strip()[:60] if len(parts) > 1 else ''}")
+    if not nums:
+        return ""
+    span = f"lines {nums[0]}-{nums[-1]}"
+    return span + (" with " + "; ".join(defs) if defs else "")
+
+
+REREAD_NOTE = ("NOT READ: you've already read {path} lines {a}-{b} {n} times and the file hasn't changed since. "
+               "Re-reading won't tell you anything new. What you read: {what}.\nMake the edit now (replace_lines "
+               "takes these line numbers), or read a part you haven't read yet. If you really need this text once "
+               "more, ask for exactly the same lines again.")
+
+
+class RereadGuard:
+    """Remembers every read_file range per file, by file content. The third read of lines already read twice,
+    with the file unchanged, gets a note with what they held. Asking again right away goes through, so a
+    model whose copy was masked can still get the text it needs for an exact edit."""
+
+    LIMIT = 2          # reads of the same lines allowed before the note
+    COVER = 0.8        # this much of a new range already read LIMIT times counts as a re-read
+
+    def __init__(self) -> None:
+        self.files: dict[str, dict] = {}   # path -> {hash, reads: [(a, b, skeleton)]}
+        self.pointed: dict[str, tuple[int, int]] = {}
+
+    @staticmethod
+    def _hash(p: Path | None) -> str:
+        try:
+            return hashlib.sha256(p.read_bytes()).hexdigest() if p is not None else ""
+        except OSError:
+            return ""
+
+    @staticmethod
+    def _range(args: dict) -> tuple[int, int] | None:
+        try:
+            a = int(args.get("start") or 1)
+            b = int(args["end"]) if args.get("end") is not None else None
+        except (TypeError, ValueError):
+            return None
+        return (a, b) if b is not None and b >= a else None   # open-ended paging is ReadBudget's job
+
+    def _rec(self, path: str, p: Path | None) -> dict:
+        h = self._hash(p)
+        rec = self.files.get(path)
+        if rec is None or rec["hash"] != h:
+            rec = self.files[path] = {"hash": h, "reads": []}
+        return rec
+
+    def check(self, args: dict, p: Path | None) -> str:
+        path, r = str(args.get("path") or ""), self._range(args)
+        if r is None or not path:
+            return ""
+        a, b = r
+        if self.pointed.pop(path, None) == r:
+            return ""   # asked again right after the note: let it through
+        rec = self._rec(path, p)
+        if not rec["hash"]:
+            return ""
+        covered = sum(1 for n in range(a, b + 1)
+                      if sum(1 for x, y, _ in rec["reads"] if x <= n <= y) >= self.LIMIT)
+        if covered < self.COVER * (b - a + 1):
+            return ""
+        times = max(sum(1 for x, y, _ in rec["reads"] if x <= n <= y) for n in range(a, b + 1))
+        what = "; ".join(dict.fromkeys(s for x, y, s in rec["reads"] if s and x <= b and a <= y)) or "see above"
+        self.pointed[path] = r
+        return REREAD_NOTE.format(path=path, a=a, b=b, n=times, what=what[:600])
+
+    def record(self, args: dict, p: Path | None, result: str) -> None:
+        path, r = str(args.get("path") or ""), self._range(args)
+        if r is None or not path or not result or result.startswith(("error", "NOT ", "UNCHANGED", "Already")):
+            return
+        self.pointed.pop(path, None)
+        self._rec(path, p)["reads"].append((r[0], r[1], skeleton(result)))

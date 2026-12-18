@@ -21,6 +21,7 @@ from typing import Callable
 
 from . import switches
 from . import agent as agent_mod, replytext
+from . import facts as facts_mod
 from . import worktree as worktree_mod, ollama as ollama_mod
 
 
@@ -58,7 +59,7 @@ so you know when they changed the plan.
 
 Rules:
 - When no words are needed (thanks, ok, got it, a note for the running worker), call react with no reply text. Only these four: 👀 seen it, looking into it; 👍 got it, working on it; ✅ done, nothing more needed; ✋ stopped, as you asked. Never react instead of answering a question or doing a task.
-- For simple factual questions, greetings, or status questions you can answer directly from the worker's live status, reply concisely with NO tool call.
+- For simple factual questions, greetings, or status questions you can answer directly from the worker's live status, reply concisely with NO tool call. Write like a reply in a conversation: lead with the answer in the first sentence, then a line on what it rests on.
 - For any coding, file editing, testing, or shell task, call dispatch_worker immediately. Pass short notes (target files, constraints) and a 3-6 word title, verb first (e.g. "Fix the dots rail colour"); the user's exact original request is automatically included verbatim. Your reply text with it is a one-line acknowledgement (e.g. "Looking into the rail colour now."), never a plan or an answer.
 - If a worker is already running and the user asks to change its direction, call steer_worker immediately.
 - If the user says it is stuck, asks to redo the last step, or to start over, use retry_step or restart_worker. If they ask to stop it, use stop_worker.
@@ -327,6 +328,8 @@ class Orchestrator:
         self.last_worker_log: Path | None = None
         self.active_worker: agent_mod.Agent | None = None
         self.worker_runs: int = 0
+        self._undo_all: list = []
+        self._edit_reverts: list = []  # edits the edit check undid in this request (edittx), for the report
         self.jobs: int = 0  # dispatched requests; each is one worker line in the panel, however many runs it takes
         self.was_cancelled: bool = False
         self.actions: list[dict] = []
@@ -340,6 +343,7 @@ class Orchestrator:
         self._restart_note: str | None = None
         self.restarts = 0
         self.stop_reason = ""
+        self.bg_thread: threading.Thread | None = None
         self.reaction: str | None = None  # emoji the conductor put on the latest message (react tool)
         smap = agent_mod.repo_map(self.root)
         self.messages: list[dict] = [
@@ -606,6 +610,7 @@ class Orchestrator:
         self.was_cancelled = False
         self.actions = []
         self._undo_all = []
+        self._edit_reverts = []
         with self.lock:
             self.busy = True
         try:
@@ -676,9 +681,7 @@ class Orchestrator:
                 "Inspect the current diff/files and fix the remaining failure cleanly."
             )
             summary, _ = self._run_worker(retry_brief, images=images, kind="retry", title=user_text)
-        unbacked = check_claims(str(summary), self.actions, self._unpushed()) if not self.was_cancelled else ""
-        if unbacked:
-            summary = f"{summary}\n\n(mentat check: {unbacked}.)"
+        summary = self._factual(summary)
         summary = replytext.tidy(summary)
         if self.worktree_line():
             summary = f"{summary}\n\n{self.worktree_line()}"
@@ -779,6 +782,7 @@ class Orchestrator:
             self.was_cancelled = False
             self.actions = []
             self._undo_all = []
+            self._edit_reverts = []
             if hasattr(self.ui, "current_tool"):
                 self.ui.current_tool = None
             self._restart_note, self.restarts, self.stop_reason = None, 0, ""
@@ -809,9 +813,6 @@ class Orchestrator:
                         f"restarted because: {note}\nWhat it had done: {done}\n\nIts file edits are kept. Check "
                         "the current files, then finish the request. Don't repeat the step that got it stuck.",
                         images=images, kind="restart", title=user_text)
-                unbacked = check_claims(str(summary), self.actions, self._unpushed()) if not self.was_cancelled else ""
-                if unbacked:
-                    summary = f"{summary}\n\n(mentat check: {unbacked}.)"
                 if self.was_cancelled and self.stop_reason:
                     summary = f"(Stopped by mentat's conductor: {self.stop_reason}.)\n\n{summary}"
                 if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
@@ -824,6 +825,7 @@ class Orchestrator:
                         "Inspect the current diff/files and fix the remaining failure cleanly."
                     )
                     summary, _ = self._run_worker(retry_brief, images=images, kind="retry", title=user_text)
+                summary = self._factual(summary)
             except agent_mod.Cancelled:
                 self.was_cancelled = True
                 summary = "(Stopped by the person before finishing.)"
@@ -842,6 +844,7 @@ class Orchestrator:
                     on_done(summary, self.was_cancelled, list(self.actions))
 
         t = threading.Thread(target=_bg, daemon=True)
+        self.bg_thread = t  # editing a sent message waits for a stopped run to wind down (rewind.stop)
         t.start()
         return None, True
 
@@ -969,6 +972,7 @@ class Orchestrator:
             # Kept even when Stop raises mid-run, so the stopped run's actions reach the next worker's brief.
             self.actions = self.actions + list(getattr(worker, "actions", []))
             self._undo_all.extend(list(getattr(getattr(worker, "ws", None), "undo", []) or []))
+            self._edit_reverts.extend(list(getattr(getattr(worker, "ws", None), "edit_reverts", []) or []))
             ws = getattr(worker, "ws", None)
             if getattr(ws, "worktree", None) is not None:
                 if self.worktree is not ws.worktree:
@@ -983,6 +987,18 @@ class Orchestrator:
                 self.last_worker_log = saved
             del worker  # disposable context
         return summary, used_plan
+
+    def _factual(self, summary: str) -> str:
+        """The worker report from facts (files changed, checks, git, undone edits); the model's text only gives the
+        short why, minus claims nothing backs (review item 3). A stopped run keeps its text."""
+        if self.was_cancelled or str(summary).startswith("error:"):
+            return summary
+        try:
+            f = facts_mod.gather(self._work_root(), self.actions, self._undo_all, self._edit_reverts)
+        except Exception:  # noqa: BLE001 - a report is never lost to a fact-gathering bug
+            unbacked = check_claims(str(summary), self.actions, self._unpushed())
+            return f"{summary}\n\n(mentat check: {unbacked}.)" if unbacked else summary
+        return facts_mod.report(str(summary), f)
 
     def _unpushed(self) -> int:
         return worktree_mod.unpushed(self.worktree) if self.worktree is not None else 0

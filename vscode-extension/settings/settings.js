@@ -34,7 +34,7 @@
       if (spec.workspaceSet) {
         meta.appendChild(h("span", "badge ws", "This workspace"));
         const b = h("button", "mini", "Use user value");
-        b.title = "Remove the override in this workspace's settings.json";
+        b.dataset.tip = "Remove this workspace override";
         b.onclick = () => send({ type: "reset", key: spec.key, scope: "workspace" });
         meta.appendChild(b);
       } else if (spec.userSet && !same(spec.value, spec.defaultValue)) {
@@ -173,10 +173,10 @@
       if (!items.length) { box.appendChild(h("span", "empty", "None yet.")); return; }
       items.forEach((cmd, i) => {
         const c = h("span", "chip");
-        c.title = cmd;
+        c.dataset.tip = cmd;
         const rm = h("button");
         rm.innerHTML = X_ICON;
-        rm.title = "Remove " + cmd;
+        rm.dataset.tip = "Remove " + cmd;
         rm.setAttribute("aria-label", "Remove " + cmd);
         rm.onclick = () => { items.splice(i, 1); render(); setValue(row.spec, items.slice()); };
         c.append(h("span", "", cmd), rm);
@@ -292,8 +292,16 @@
     }
   }
 
+  // The chat's current mode tints the page like the rail: Ask bene, Edit oasis, Auto spice, Shai-Hulud ibad.
+  function setMode(mode) {
+    const mk = { ask: "m-ask", edit: "m-edit", auto: "m-auto", "shai-hulud": "m-worm" }[mode] || "m-edit";
+    document.body.classList.remove("m-ask", "m-edit", "m-auto", "m-worm");
+    document.body.classList.add(mk);
+  }
+
   window.addEventListener("message", ({ data: m }) => {
     if (m.type === "state") applyState(m);
+    else if (m.type === "mode") setMode(m.mode);
     else if (m.type === "models") { models = m.models || []; for (const r of rows.values()) if (r.fillModels) r.fillModels(); }
     else if (m.type === "saved") flashStatus("Saved");
     else if (m.type === "focus") {
