@@ -1761,7 +1761,7 @@
     ovBtn.dataset.tip = n ? n + " waiting on you" : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : "Overview";
   }
   function ovOpen() {
-    hidePop(); closeStatusPops(null);
+    hidePop(); closeStatusPops(null); if (typeof cxClose === "function") cxClose();
     ovHtml = ""; ovRender();
     document.body.classList.add("ov-open");
     if (gpuOn) vscode.postMessage({ type: "gpu_queue" });
@@ -1784,6 +1784,115 @@
   ovBody.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.closest(".ov-row[data-act]")) { e.preventDefault(); e.target.click(); } });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ovIsOpen()) ovClose(); });
   setInterval(() => { if (document.hidden) return; ovBadge(); if (ovIsOpen()) ovRender(); }, 1000);
+
+
+  // Context page (stack icon): what the model gets with every message (instructions, pins, notes) and saved
+  // items, from the folder's store (src/mentat/context.py). Same frame as Overview.
+  const cxBtn = document.getElementById("cxBtn"), cxBody = document.getElementById("cxBody");
+  const cxTok = document.getElementById("cxTok"), cxBarFill = document.getElementById("cxBarFill"), cxMeter = document.getElementById("cxMeter");
+  const CX_ICON = {
+    rules: '<path d="M4 1.8h5.5L12 4.3v9.9H4z"/><path d="M6.2 7h3.6M6.2 9.4h3.6M6.2 11.8h2.2"/>',
+    file: '<path d="M4 1.8h5.5L12 4.3v9.9H4z"/><path d="M9.5 1.8v2.5H12"/>',
+    lines: '<path d="M4 1.8h5.5L12 4.3v9.9H4z"/><path d="M6 8h4M6 10.5h2.5" stroke-width="1.8"/>',
+    folder: '<path d="M1.8 4.2h4.3l1.5 1.5h6.6v7.5H1.8z"/>',
+    note: '<path d="M3 2.5h10v7.2L9.7 13H3z"/><path d="M9.7 13V9.7H13"/>',
+    screenshot: '<rect x="1.8" y="3" width="12.4" height="10" rx="1.5"/><circle cx="5.6" cy="6.6" r="1.2"/><path d="m2.4 12 3.8-3.6 2.6 2.4 2-1.8 3 2.6"/>',
+    report: '<path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V4.5M11.5 11V6.5" stroke-width="1.8"/>',
+    plan: '<path d="M6.5 4h7M6.5 8h7M6.5 12h7"/><path d="m2 4 1 1 1.6-1.8M2 8l1 1 1.6-1.8"/><circle cx="3" cy="12" r=".9"/>',
+    diff: '<path d="M4.5 2v12M11.5 2v12"/><path d="M2.5 6h4M9.5 6h4M11.5 4v4" stroke-width="1.5"/><path d="M2.5 11h4" stroke-width="1.5"/>',
+    plus: '<path d="M8 3.5v9M3.5 8h9"/>',
+    x: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
+  };
+  CX_ICON.file_saved = CX_ICON.file;
+  const cxShut = new Set();
+  let cxData = null, cxNoteOpen = false;
+  const cxK = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n || 0));
+  const cxAgo = (at) => { const s = Math.max(0, Date.now() / 1000 - (at || 0)); return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + " m" : s < 86400 ? Math.floor(s / 3600) + " h" : Math.floor(s / 86400) + " d"; };
+  const cxBase = (p) => String(p || "").replace(/\/+$/, "").split("/").pop() || p;
+  const cxDir = (p) => { const a = String(p || "").replace(/\/+$/, "").split("/"); a.pop(); return a.join("/"); };
+  function cxRender() {
+    const d = cxData;
+    if (!d) { cxBody.innerHTML = ""; return; }
+    const win = d.window || 32768;
+    cxTok.textContent = cxK(d.tokens) + " / " + Math.round(win / 1024) + "k";
+    cxBarFill.style.width = Math.min(100, (d.tokens / win) * 100).toFixed(1) + "%";
+    cxMeter.classList.toggle("over", d.tokens > (d.budget || 3000) + d.rules.reduce((a, r) => a + r.tokens, 0));
+    const row = (r) => '<li class="ov-row cx-row' + (r.cls ? " " + r.cls : "") + '" tabindex="0" data-act="' + escHtml(r.act) + '"' + (r.tip ? ' data-tip="' + escHtml(r.tip) + '"' : "") + ">"
+      + '<span class="ov-ico">' + OV_SVG(CX_ICON[r.ico] || CX_ICON.file, 1.4) + '</span><span class="ov-txt"><div class="ov-t">' + escHtml(r.t) + '</div><div class="ov-s">' + escHtml(r.s) + "</div></span>"
+      + '<span class="ov-tm">' + escHtml(r.tm || "") + "</span>"
+      + (r.rm ? '<button class="cx-rm" data-rm="' + escHtml(r.rm) + '" data-tip="' + r.rmTip + '" aria-label="' + r.rmTip + '">' + OV_SVG(CX_ICON.x, 1.6) + "</button>" : "") + "</li>";
+    const sec = (id, name, rows, add, empty, pre) => '<section class="ov-sec' + (cxShut.has(id) ? " shut" : "") + '" id="' + id + '"><div class="ov-sh cx-sh">'
+      + '<button class="cx-shb" data-sec="' + id + '" aria-expanded="' + !cxShut.has(id) + '">' + OV_SVG(OV_ICON.chev, 1.6) + "<span>" + name + '</span><span class="ov-n">· ' + rows.length + "</span></button>"
+      + (add ? '<button class="cx-add" data-add="' + id + '" data-tip="' + add + '" aria-label="' + add + '">' + OV_SVG(CX_ICON.plus, 1.6) + "</button>" : "")
+      + '</div><ul class="ov-rows">' + (pre || "") + rows.map(row).join("") + "</ul>" + (!rows.length && !pre && empty ? '<div class="cx-empty">' + empty + "</div>" : "") + "</section>";
+    const HOW = { whole: "", outline: "outline", lines: "", list: "file list", missing: "missing" };
+    const rules = d.rules.map((r, i) => ({ ico: "rules", t: r.label, s: r.sub + (r.rules ? " · " + r.rules + (r.rules === 1 ? " rule" : " rules") : ""), tm: cxK(r.tokens), act: "rules:" + i }));
+    const pins = d.pins.map((p, i) => ({ ico: p.kind === "folder" ? "folder" : p.kind === "lines" ? "lines" : "file",
+      t: p.kind === "folder" ? cxBase(p.path) + "/" : cxBase(p.path) + (p.start ? " " + p.start + "–" + (p.end || p.start) : ""),
+      s: [cxDir(p.path), HOW[p.how]].filter(Boolean).join(" · ") || "Project folder", tm: p.how === "missing" ? "" : cxK(p.tokens),
+      tip: p.how === "outline" ? "Big file: names and lines only" : "", cls: p.how === "missing" ? "missing" : "", act: "pin:" + i, rm: "pin:" + i, rmTip: "Unpin" }));
+    const notes = d.notes.map((n, i) => ({ ico: "note", t: n.text, s: (n.by === "mentat" ? "mentat" : "You") + " · " + cxAgo(n.at), tm: "", cls: n.by === "mentat" ? "by-mentat" : "", act: "note:" + i, rm: "note:" + i, rmTip: "Delete" }));
+    const saved = d.saved.map((x) => ({ ico: CX_ICON[x.kind] ? x.kind : "file", t: x.title || x.name, s: x.kind.charAt(0).toUpperCase() + x.kind.slice(1) + " · " + (x.by === "mentat" ? "mentat" : "you"), tm: cxAgo(x.at), act: "saved:" + x.name, rm: "saved:" + x.name, rmTip: "Delete" }));
+    const noteIn = cxNoteOpen ? '<li class="ov-row cx-row cx-new" id="cxNewNote"><span class="ov-ico">' + OV_SVG(CX_ICON.note, 1.4) + '</span><input class="cx-in" id="cxNoteIn" type="text" spellcheck="false" maxlength="300" placeholder="Note for mentat" aria-label="Note for mentat"><span class="ov-tm cx-enter">↵</span></li>' : "";
+    const keep = document.getElementById("cxNoteIn"), typed = keep ? keep.value : "";
+    cxBody.innerHTML = sec("cxRules", "Instructions", rules)
+      + sec("cxPins", "Pinned", pins, "Pin file or folder", "Pin files mentat should always see")
+      + sec("cxNotes", "Notes", notes, "Add note", "Facts mentat should remember", noteIn)
+      + sec("cxSaved", "Saved", saved, "", "Reports and plans mentat saves");
+    const ni = document.getElementById("cxNoteIn");
+    if (ni) { ni.value = typed; ni.focus(); }
+  }
+  const cxSend = (m) => vscode.postMessage(Object.assign({ type: "context" }, m));
+  function cxOpen() {
+    hidePop(); closeStatusPops(null); ovClose();
+    document.body.classList.add("cx-open"); cxBtn.classList.add("open");
+    cxRender(); cxSend({ op: "get" });
+    const back = document.getElementById("cxBack"); if (back) back.focus();
+  }
+  function cxClose() { document.body.classList.remove("cx-open"); cxBtn.classList.remove("open"); cxNoteOpen = false; }
+  const cxIsOpen = () => document.body.classList.contains("cx-open");
+  function onContext(ev) {
+    if (ev.type === "context_changed") { if (cxIsOpen()) cxSend({ op: "get" }); return; }
+    if (ev.context) cxData = ev.context;
+    if (ev.op === "note" && !ev.error) cxNoteOpen = false;
+    if (cxIsOpen()) cxRender();
+  }
+  cxBtn.onclick = (e) => { e.stopPropagation(); if (cxIsOpen()) cxClose(); else cxOpen(); };
+  cxBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); cxBtn.onclick(e); } };
+  document.getElementById("cxBack").onclick = () => { cxClose(); input.focus(); };
+  cxBody.addEventListener("click", (e) => {
+    const h = e.target.closest(".cx-shb");
+    if (h) { const id = h.dataset.sec; if (cxShut.has(id)) cxShut.delete(id); else cxShut.add(id); cxRender(); return; }
+    const add = e.target.closest(".cx-add");
+    if (add) {
+      if (add.dataset.add === "cxPins") cxSend({ op: "pin_pick" });
+      else { cxNoteOpen = true; cxShut.delete("cxNotes"); cxRender(); }
+      return;
+    }
+    const rm = e.target.closest(".cx-rm");
+    if (rm) {
+      const [k, ...rest] = rm.dataset.rm.split(":"), arg = rest.join(":");
+      if (k === "pin") cxSend({ op: "unpin", index: Number(arg) });
+      else if (k === "note") cxSend({ op: "unnote", index: Number(arg) });
+      else if (k === "saved") cxSend({ op: "unsave", name: arg });
+      return;
+    }
+    const r = e.target.closest(".cx-row[data-act]");
+    if (!r || !cxData) return;
+    const [k, ...rest] = r.dataset.act.split(":"), arg = rest.join(":");
+    if (k === "rules") cxSend({ op: "open", what: "rules", index: Number(arg) });
+    else if (k === "pin") cxSend({ op: "open", what: "pin", index: Number(arg) });
+    else if (k === "saved") cxSend({ op: "open", what: "saved", name: arg });
+  });
+  cxBody.addEventListener("keydown", (e) => {
+    if (e.target.id === "cxNoteIn") {
+      if (e.key === "Enter" && e.target.value.trim()) { e.preventDefault(); cxSend({ op: "note", text: e.target.value.trim() }); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cxNoteOpen = false; cxRender(); }
+      return;
+    }
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches(".cx-row[data-act]")) { e.preventDefault(); e.target.click(); }
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && cxIsOpen()) cxClose(); });
 
   // Test hook for scripts/uicheck: read-only panel state plus a few actions. Nothing calls it in normal use.
   window.__mentat = {
@@ -1810,6 +1919,7 @@
           events: j.events.length, branch: j.branch || "", cps: (j.cps || []).map((c) => c.label), ack: ((j.chip.closest(".msg") || document).querySelector(".ack") || {}).textContent || "" })),
         pop: pop.classList.contains("open") ? pop.textContent.replace(/\s+/g, " ").trim() : "",
         split: splitJob, editorJob,
+        context: document.body.classList.contains("cx-open") ? Array.from(cxBody.querySelectorAll(".ov-sec")).map((x) => x.id + ":" + x.querySelectorAll(".cx-row:not(.cx-new)").length).join(",") : "",
         overview: document.body.classList.contains("ov-open") ? Array.from(ovBody.querySelectorAll(".ov-sec")).map((x) => x.id + ":" + x.querySelectorAll(".ov-row").length).join(",") : "",
         ovBadge: ovBtnN.textContent,
         worker: splitJob ? workerView.state() : null,
@@ -1839,6 +1949,7 @@
     },
     clickReHead(i) { const h = log.querySelectorAll(".re-head")[i]; if (h) h.click(); return !!h; },
     hoverJob(i) { const j = Array.from(jobs.values())[i]; if (j) showPop(j, true); return !!j; },
+    context(m) { cxSend(m); return true; },
     clickCard(label) {
       const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && x.textContent.trim().startsWith(label));
       if (b) b.click();
@@ -1850,6 +1961,7 @@
   window.addEventListener("message", ({ data: ev }) => {
     if (ev.type === "gpu_queue") { onGpuQueue(ev); return; }
     if (ev.type === "hosts") { onHosts(ev); return; }
+    if (ev.type === "context" || ev.type === "context_changed") { onContext(ev); return; }
     lastEventAt = Date.now();
     if (ev.type === "ready") {
       if (typeof ev.orchestrator === "boolean") hasOrchestrator = ev.orchestrator;

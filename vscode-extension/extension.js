@@ -403,6 +403,68 @@ class MentatViewProvider {
     return folders && folders.length > 0 ? folders[0].uri.fsPath : os.homedir();
   }
 
+  /* Context page (src/mentat/context.py): the agent owns the store; here only VS Code things happen
+     (picking a file to pin, opening an item). Paths come from the agent's last reply, never from the webview. */
+  async _contextMsg(msg) {
+    const op = String(msg.op || "");
+    const fwd = (m) => { this._ensureProcess(); this._send({ type: "context", ...m }); };
+    if (op === "get") return fwd({ op });
+    if (op === "note") return fwd({ op, text: String(msg.text || "").slice(0, 300) });
+    if (op === "unpin" || op === "unnote") return fwd({ op, index: Number(msg.index) | 0 });
+    if (op === "unsave") return fwd({ op, name: String(msg.name || "").slice(0, 200) });
+    if (op === "pin" && msg.path) {  // the agent checks the path is inside the project folder
+      const m = { op, path: String(msg.path).slice(0, 1000) };
+      if (Number.isInteger(msg.start) && msg.start > 0) { m.start = msg.start; m.end = Number.isInteger(msg.end) ? msg.end : msg.start; }
+      return fwd(m);
+    }
+    if (op === "pin_pick") {
+      const ed = vscode.window.activeTextEditor, root = this._workspaceRoot();
+      const items = [];
+      if (ed && ed.document.uri.scheme === "file") {
+        const rel = path.relative(root, ed.document.uri.fsPath);
+        if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+          items.push({ label: "$(file) " + rel, description: "Active file", pin: { path: rel } });
+          const sel = ed.selection;
+          if (sel && !sel.isEmpty) {
+            const a = sel.start.line + 1, b = sel.end.line + (sel.end.character === 0 && sel.end.line > sel.start.line ? 0 : 1);
+            items.push({ label: "$(list-selection) " + rel + " " + a + "–" + b, description: "Selected lines", pin: { path: rel, start: a, end: b } });
+          }
+        }
+      }
+      items.push({ label: "$(folder-opened) Choose file or folder…", pick: true });
+      const it = await vscode.window.showQuickPick(items, { placeHolder: "Pin for mentat" });
+      if (!it) return;
+      if (it.pin) return fwd({ op: "pin", ...it.pin });
+      const uris = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: true, canSelectMany: false,
+        defaultUri: vscode.Uri.file(root), openLabel: "Pin" });
+      if (uris && uris[0]) fwd({ op: "pin", path: uris[0].fsPath });
+      return;
+    }
+    if (op !== "open" || !this._ctx) return;
+    const c = this._ctx;
+    let file = "", line = 0;
+    if (msg.what === "rules") {
+      const r = (c.rules || [])[Number(msg.index) | 0];
+      if (r && !r.path) { this._send({ type: "open_rules" }); return; }
+      file = r ? r.path : "";
+    } else if (msg.what === "pin") {
+      const p = (c.pins || [])[Number(msg.index) | 0];
+      if (p) { file = path.join(c.root, p.path); line = p.start || 0; }
+    } else if (msg.what === "saved") {
+      const it = (c.saved || []).find((x) => x.name === String(msg.name || ""));
+      if (it) file = path.join(c.dir, "saved", path.basename(it.name));
+    }
+    if (!file || !fs.existsSync(file)) return;
+    const uri = vscode.Uri.file(file);
+    if (fs.statSync(file).isDirectory()) { vscode.commands.executeCommand("revealInExplorer", uri); return; }
+    if (/\.(png|jpe?g|gif|webp)$/i.test(file)) { vscode.commands.executeCommand("vscode.open", uri); return; }
+    const doc = await vscode.workspace.openTextDocument(uri).then((d) => d, () => null);
+    if (!doc) return;
+    const opts = { preview: true };
+    if (line) { const pos = new vscode.Position(line - 1, 0); opts.selection = new vscode.Range(pos, pos); }
+    vscode.window.showTextDocument(doc, opts);
+  }
+
   _ensureProcess() {
     if (this._proc && !this._proc.killed) return;
     const cfg = vscode.workspace.getConfiguration("mentat");
@@ -962,6 +1024,7 @@ class MentatViewProvider {
       if (ev.reset) vscode.window.showInformationMessage("mentat rules reset to the built-in list.");
       return;
     }
+    if (ev.type === "context" && ev.context) this._ctx = ev.context;
     if (ev.type === "rules" && this._awaitingRules) {
       this._awaitingRules = false;
       this._pickRules(ev.rules || []);
@@ -1236,6 +1299,8 @@ class MentatViewProvider {
       this._wormAddFolder();
     } else if (msg.type === "gpu_queue") {
       this._gpuQueue();
+    } else if (msg.type === "context") {
+      this._contextMsg(msg);
     } else if (process.env.MENTAT_HOSTS === "off" && /^host(s|_rule|_disconnect)$/.test(msg.type)) {
       // the real VS Code check: its recipes play the hosts list, so the runner's own ~/.ssh/config never shows
     } else if (msg.type === "hosts") {

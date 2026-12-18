@@ -84,6 +84,8 @@ class Bridge:
     def __init__(self, args: argparse.Namespace):
         self.args = args
         self.env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+        # The Context page's store (~/.local/share/mentat/context) goes next to the test workspace, so runs don't mix.
+        self.env["XDG_DATA_HOME"] = str(Path(args.dir).resolve()) + "-data"
         if args.ollama:
             self.env["MENTAT_OLLAMA_API"] = args.ollama
         self.cmd = [sys.executable, "-c", "import sys; from mentat.cli import main; sys.exit(main())",
@@ -97,6 +99,7 @@ class Bridge:
         self.listeners: list[queue.Queue[str]] = []
         self.wlisteners: list[queue.Queue[str]] = []  # the worker transcript page (editor tab)
         self.worker_job: dict | None = None
+        self.context: dict | None = None
         self.lock = threading.Lock()
         self.last_ready: str | None = None
         self.last_restored: str | None = None
@@ -147,6 +150,8 @@ class Bridge:
                 self.ready_ev.set()
             elif kind == "restored":
                 self.last_restored = line
+            elif kind == "context":
+                self.context = json.loads(line).get("context")
             elif kind == "cleared":
                 self.last_restored = None
             elif kind == "rewound":  # like extension.js: a reload shows the chat as rewound
@@ -239,6 +244,16 @@ class Bridge:
             # Stands in for the host's folder suggestions: the test workspace is the one Shai-Hulud folder.
             self.post(json.dumps({"type": "worm_menu", "items": [
                 {"path": str(Path(self.args.dir).resolve()), "kind": "git", "why": "This project, a git repo: changes can be undone", "on": True}]}))
+        elif kind == "context":
+            op = msg.get("op")
+            if op == "pin_pick":
+                # Stands in for the host's quick pick: pins the first of these that isn't pinned yet.
+                have = {p.get("path") for p in (self.context or {}).get("pins", [])}
+                nxt = next((p for p in ("src/app.py", "src/big.py", "docs") if p not in have and (Path(self.args.dir) / p).exists()), None)
+                if nxt:
+                    self._to_agent({"type": "context", "op": "pin", "path": nxt})
+            elif op in ("get", "note", "unpin", "unnote", "unsave", "pin"):
+                self._to_agent(msg)
         elif kind == "auto_menu":
             self.post(json.dumps({"type": "auto_menu", "current": getattr(self, "auto_preset_id", "default"), "items": [
                 {"id": "default", "label": "Default", "detail": "Today's Auto."},
