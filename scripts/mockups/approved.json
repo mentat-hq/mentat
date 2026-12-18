@@ -1,26 +1,5 @@
 {
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved.",
-  "default": "2687612a689060b8c7d5beef62da7aa6614e0af5",
-  "states": {
-    "gpu-queue/overview": {
-      "sha": "7a855c0ce854a7ee8f029091808884d7b7a139ce",
-      "date": "2026-12-18",
-      "note": "Overview page (person asked for it in mentat, Dec 18); GPU chip folded into it"
-    },
-    "overview/badge": {
-      "sha": "7a855c0ce854a7ee8f029091808884d7b7a139ce",
-      "date": "2026-12-18",
-      "note": "Overview page (person asked for it in mentat, Dec 18); GPU chip folded into it"
-    },
-    "overview/empty": {
-      "sha": "7a855c0ce854a7ee8f029091808884d7b7a139ce",
-      "date": "2026-12-18",
-      "note": "Overview page (person asked for it in mentat, Dec 18); GPU chip folded into it"
-    },
-    "overview/open": {
-      "sha": "7a855c0ce854a7ee8f029091808884d7b7a139ce",
-      "date": "2026-12-18",
-      "note": "Overview page (person asked for it in mentat, Dec 18); GPU chip folded into it"
-    }
-  }
+  "default": "b0450237baddc802f45b56b98e02ce4b6038c608",
+  "states": {}
 }
