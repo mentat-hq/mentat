@@ -121,6 +121,8 @@ On top of the uicheck steps (`send`, `wait`, `assert`, `click`, `press`, `js`, `
   `{"hover": null}` moves it away. run.mjs has the same step.
 - `{"key": "Escape"}`: a key press.
 - Recipe `"vscodeSettings": {"mentat.railStyle": "dots"}`: settings for the test workspace.
+- Recipe `"sshHosts": "/tmp/mentat-ssh-hosts"`: mentat talks to the throwaway SSH hosts from
+  `scripts/ssh-test-hosts.sh up` (never `~/.ssh/config`), and the Hosts view lists them. See docs/ssh.md.
 
 Not supported here: `reload`, `attachImage`, recipe `"width"` and the layout-shift check. Use run.mjs for those.
 

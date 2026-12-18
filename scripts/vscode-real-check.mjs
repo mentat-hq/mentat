@@ -29,6 +29,7 @@
 // zoom), {"measure": "#sel", "as": "name"} (bounding rects in window pixels, saved to report.json),
 // {"mouse": "#sel"} (a real mouse click through VS Code, not element.click()), {"key": "Escape"}.
 // Recipe "vscodeSettings": {...} adds VS Code settings; "files" and "model" work as in uicheck.
+// Recipe "sshHosts": "/tmp/mentat-ssh-hosts" points mentat at throwaway SSH hosts (scripts/ssh-test-hosts.sh).
 // Not supported here: "reload", "attachImage", recipe "width" (use --sidebar), layout-shift checks.
 //
 // Output: OUT/<recipe>-<theme>-<shot>.png, OUT/report.json. Exit code 1 if any recipe failed.
@@ -260,7 +261,10 @@ async function startSandbox(theme, recipe = {}) {
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
   env.MENTAT_GPU_QUEUE = "off";  // the host never answers gpu_queue itself, so a recipe's fake queue is not replaced by the real one
-  env.MENTAT_HOSTS = "off";  // likewise the SSH hosts list: recipes play it, the runner's ~/.ssh/config never shows
+  // Likewise the SSH hosts list: recipes play it, the runner's ~/.ssh/config never shows. A recipe with
+  // "sshHosts": DIR (scripts/ssh-test-hosts.sh) talks to those throwaway hosts instead, never the real ones.
+  if (recipe.sshHosts) env.MENTAT_SSH_DIR = path.resolve(recipe.sshHosts);
+  else env.MENTAT_HOSTS = "off";
   const args = [work, `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
     `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"]
     .concat(SCALE ? [`--force-device-scale-factor=${SCALE}`] : []).concat(["--disable-gpu", "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust"])
