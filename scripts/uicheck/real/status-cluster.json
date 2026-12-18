@@ -1,6 +1,6 @@
 {
   "name": "status-cluster",
-  "about": "Real VS Code check: the SSH hosts, Context and Overview icons and the context ring sit as one evenly spaced cluster at the right of the mode row (same width, gap <= 4px, counts as a badge so 2 or 12 never shift the row); the hosts popover sits above the row and opening the Overview closes it. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/status-cluster.json --theme dark,light",
+  "about": "Real VS Code check: the SSH hosts, Context and Overview icons and the context ring sit as one evenly spaced cluster at the right of the mode row (same width, gap <= 4px, counts as a corner badge, 9+ past nine, so the row never shifts; icons take the mode's accent, and a kept-open ssh connection is a dot, not a number); the hosts popover sits above the row and opening the Overview closes it. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/status-cluster.json --theme dark,light",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -95,6 +95,69 @@
       "sleep": 300
     },
     {
+      "assert": "document.getElementById('hostsQn').textContent === '' && getComputedStyle(document.getElementById('hostsQ'), '::before').content !== 'none'",
+      "msg": "an idle ssh connection is a dot, not a number"
+    },
+    {
+      "js": "window.__c = {}; window.__c.edit = getComputedStyle(document.getElementById('cxBtn')).color; 'edit ' + window.__c.edit"
+    },
+    {
+      "click": "#askModeBtn"
+    },
+    {
+      "sleep": 250
+    },
+    {
+      "assert": "getComputedStyle(document.getElementById('cxBtn')).color !== window.__c.edit",
+      "msg": "status icons change colour with the mode"
+    },
+    {
+      "host": {
+        "type": "ssh_activity",
+        "seq": 900,
+        "active": [
+          {
+            "id": "a1",
+            "host": "oracle",
+            "what": "apt upgrade",
+            "kind": "job",
+            "since": 1
+          }
+        ]
+      }
+    },
+    {
+      "wait": "document.getElementById('hostsQn').textContent === '1' && document.getElementById('hostsQ').classList.contains('running')",
+      "timeout": 3000
+    },
+    {
+      "assert": "(() => { const a = document.createElement('i'); a.style.color = 'var(--mode-accent)'; document.body.appendChild(a); const c = getComputedStyle(a).color; a.remove(); return getComputedStyle(document.getElementById('hostsQ')).color === c && getComputedStyle(document.getElementById('hostsQn')).backgroundColor === c; })()",
+      "msg": "a running ssh job lights the icon and its count in the mode's accent"
+    },
+    {
+      "shot": "cluster-ask-running",
+      "crop": ".mode-strip",
+      "pad": 6,
+      "zoom": 3
+    },
+    {
+      "host": {
+        "type": "ssh_activity",
+        "seq": 901,
+        "active": []
+      }
+    },
+    {
+      "wait": "document.getElementById('hostsQn').textContent === ''",
+      "timeout": 3000
+    },
+    {
+      "click": "#editModeBtn"
+    },
+    {
+      "sleep": 250
+    },
+    {
       "js": "'gaps ' + JSON.stringify((() => { const r = ['hostsQ','cxBtn','ovBtn','ctxUsage'].map((i) => document.getElementById(i).getBoundingClientRect()); return [r[1].left - r[0].right, r[2].left - r[1].right, r[3].left - r[2].right]; })())"
     },
     {
@@ -111,6 +174,13 @@
     },
     {
       "js": "window.__gw = document.getElementById('ovBtn').getBoundingClientRect().width; document.getElementById('ovBtnN').textContent"
+    },
+    {
+      "js": "(() => { const out = []; for (const cls of ['live-time', 'wk-time']) { for (const narrow of [false, true]) { const b = document.createElement('div'); b.style.cssText = 'display:flex;position:absolute;left:0;top:0;visibility:hidden'; if (cls === 'live-time') b.className = 'live-status on'; const t = document.createElement('span'); t.className = cls; if (narrow) { t.style.width = 'auto'; t.style.minWidth = '44px'; } t.textContent = '9s'; b.appendChild(t); document.body.appendChild(b); const one = t.getBoundingClientRect().height; t.textContent = '59m 59s'; out.push(cls + ' ' + (t.scrollWidth > t.clientWidth + 0.5 ? 'OVERFLOWS' : Math.abs(one - t.getBoundingClientRect().height) > 0.5 ? 'WRAPS' : 'ok')); b.remove(); } } window.__timers = out.join(','); return 'timers ' + window.__timers; })()"
+    },
+    {
+      "assert": "!/WRAPS|OVERFLOWS/.test(window.__timers)",
+      "msg": "a long elapsed time (59m 59s) must fit its fixed slot on one line"
     },
     {
       "shot": "cluster",
@@ -315,12 +385,12 @@
       }
     },
     {
-      "wait": "document.getElementById('ovBtnN').textContent === '12' && document.getElementById('ovBtn').classList.contains('needs')",
+      "wait": "document.getElementById('ovBtnN').textContent === '9+' && document.getElementById('ovBtn').classList.contains('needs')",
       "timeout": 4000
     },
     {
       "assert": "Math.abs(document.getElementById('ovBtn').getBoundingClientRect().width - window.__gw) < 0.5",
-      "msg": "a two-digit count must not shift the row"
+      "msg": "a count past 9 shows as 9+ and must not shift the row"
     },
     {
       "shot": "cluster-12",

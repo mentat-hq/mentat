@@ -134,7 +134,12 @@
   document.body.insertBefore(live.el, document.querySelector(".composer-wrap"));
   const liveStatus = live.el, liveAction = live.act, liveLabel = live.quote, liveTime = live.time;
   liveAction.id = "liveAction"; liveLabel.id = "liveLabel"; liveTime.id = "liveTime";
-  function fmtElapsed(sec) { return sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s"; }
+  // At most 7 characters ("59m 59s", "12h 05m"), so the fixed time slots never wrap.
+  function fmtElapsed(sec) {
+    if (sec < 60) return sec + "s";
+    if (sec < 3600) return Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
+    return Math.floor(sec / 3600) + "h " + String(Math.floor(sec / 60) % 60).padStart(2, "0") + "m";
+  }
   function setQuote(q) { liveLabel.textContent = q; liveLabel.dataset.tip = q; }
   let curAction = "Thinking";
   // ---- live step: phase + detail from the agent's progress events, peek panel, stall watchdog ----
@@ -274,6 +279,7 @@
   }
   vscode.postMessage({ type: "gpu_queue" });
   // ---- SSH hosts (~/.ssh/config): live connections and each host's rule (looks run / read-only / asks) ----
+  const badgeCount = (n) => (n > 9 ? "9+" : n > 0 ? String(n) : "");  // status icon badges stay one glyph wide
   const hostsQ = document.getElementById("hostsQ");
   const hostsQn = document.getElementById("hostsQn");
   const hostsPop = document.getElementById("hostsPop");
@@ -316,8 +322,6 @@
     const live = hostsList.filter((h) => h.connected).length;
     hostsQ.classList.toggle("on", hostsList.length > 0);
     hostsQ.classList.toggle("live", live > 0);
-    hostsQn.textContent = live ? String(live) : "";
-    hostsQ.dataset.tip = live ? live + " connected" : "SSH hosts";
     if (!hostsList.length) hostsPop.classList.remove("open");
     const fresh = typeof ev.activitySeq !== "number" || ev.activitySeq >= sshSeq;
     if (Array.isArray(ev.hosts) && fresh) {
@@ -330,8 +334,9 @@
   function showSshActive() {
     const hosts = [...new Set(sshActive.map((a) => a.host))];
     hostsQ.classList.toggle("running", hosts.length > 0);
+    hostsQn.textContent = badgeCount(hosts.length);  // a number only while something runs; a kept-open connection is a dot
     if (hosts.length) hostsQ.dataset.tip = "Running on " + (hosts.length === 1 ? hosts[0] : hosts.length + " hosts");
-    else { const live = hostsList.filter((h) => h.connected).length; hostsQ.dataset.tip = live ? live + " connected" : "SSH hosts"; }
+    else { const live = hostsList.filter((h) => h.connected).length; hostsQ.dataset.tip = live ? live + " connected, idle" : "SSH hosts"; }
   }
   function onSshActivity(ev) {
     if (typeof ev.seq === "number") { if (ev.seq < sshSeq) return; sshSeq = ev.seq; }
@@ -1795,7 +1800,7 @@
   function ovBadge() {
     const n = ovPending().length || Array.from(jobs.values()).filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
     ovBtn.classList.toggle("needs", n > 0);
-    ovBtnN.textContent = n ? String(n) : "";
+    ovBtnN.textContent = badgeCount(n);
     const run = gpuOn && gpuSnap && gpuSnap.running[0], gw = gpuOn && gpuSnap ? gpuSnap.waiting.length : 0;
     ovBtn.dataset.tip = n ? n + " waiting on you" : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : "Overview";
   }
