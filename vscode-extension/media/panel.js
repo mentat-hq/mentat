@@ -659,6 +659,31 @@
   }
   showWelcome();
 
+  // A short mode notice on the new chat screen: it takes the tagline's place (same height, one line), then
+  // the quote comes back. Nothing moves and nothing is added to the chat.
+  let welcomeNoteTimer = 0;
+  function flashWelcomeNote(ev) {
+    const sub = log.querySelector(".welcome .welcome-sub");
+    if (!sub) return;
+    clearTimeout(welcomeNoteTimer);
+    if (!sub.classList.contains("note")) sub.style.minHeight = sub.offsetHeight + "px";
+    sub.className = "welcome-sub note" + (ev.mode === "shai-hulud" ? " worm" : "");
+    sub.setAttribute("role", "status");
+    sub.title = Array.isArray(ev.folders) ? ev.folders.join("\n") : "";
+    sub.textContent = "";
+    const ic = wormModeBtn && ev.mode === "shai-hulud" ? wormModeBtn.querySelector("svg") : null;
+    if (ic) sub.appendChild(ic.cloneNode(true));
+    const t = document.createElement("span");
+    t.textContent = String(ev.text || "");
+    sub.appendChild(t);
+    welcomeNoteTimer = setTimeout(() => {
+      if (!sub.isConnected) return;
+      sub.className = "welcome-sub";
+      sub.removeAttribute("role"); sub.title = ""; sub.style.minHeight = "";
+      sub.textContent = welcomeQuote;
+    }, 3500);
+  }
+
   function clearWelcome() {
     const w = log.querySelector(".welcome");
     if (w) w.remove();
@@ -1023,11 +1048,18 @@
     else if (!on && curJob.status === "needs") setJobStatus(curJob, "working");
   }
   // A long report shows its first block in the chat; the rest is in the transcript ("Full report").
+  // A finished run's report shows its first paragraphs, up to about 450 characters (a dozen lines in a
+  // narrow sidebar); the rest is one click away under "Full report", in the worker's transcript.
+  const REPORT_SHOW = 450;
   function reportHtml(text, job) {
     const t = String(text || "").trim();
-    if (!job || t.length <= 700) return renderMarkdown(t, false);
+    if (!job || t.length <= REPORT_SHOW) return renderMarkdown(t, false);
     const blocks = t.split(/\n\s*\n/);
-    let head = blocks[0];
+    let head = blocks[0], i = 1;
+    // "... as follows:" says nothing on its own: show the list it introduces too (cut below if long).
+    if (/:\s*$/.test(head) && blocks[1]) head += "\n" + blocks[i++];
+    while (i < blocks.length && !/^```/.test(blocks[i]) && head.length + blocks[i].length <= REPORT_SHOW) head += "\n\n" + blocks[i++];
+    if (i >= blocks.length) return renderMarkdown(t, false);
     if (head.length > 500 || /^```/.test(head)) head = head.slice(0, 400).replace(/\s+\S*$/, "") + "…";
     return renderMarkdown(head, false) + '<button class="full-report" data-job="' + job.id + '">Full report</button>';
   }
@@ -1735,8 +1767,9 @@
     } else if (ev.type === "split_closed") {
       editorJob = 0;
     } else if (ev.type === "mode_note") {
-      // A mode change is a status line in the chat, not something the assistant said.
-      clearWelcome();
+      // A mode change is a status line in the chat, not something the assistant said. On the new chat screen it
+      // must not start a chat: it shows for a moment in place of the tagline, and the welcome stays.
+      if (log.querySelector(".welcome")) { flashWelcomeNote(ev); return; }
       const n = document.createElement("div");
       n.className = "mode-note" + (ev.mode === "shai-hulud" ? " worm" : "");
       n.setAttribute("role", "status");
@@ -1906,13 +1939,13 @@
         const el = addMsg("assistant", "");
         el.innerHTML = reportHtml(finalTxt, job);
       }
-      const unfinished0 = (Array.isArray(ev.unfinished) && ev.unfinished.length) || /^NOT finished/.test(finalTxt);
+      const unfinished0 = (Array.isArray(ev.unfinished) && ev.unfinished.length) || /^(\*\*)?not finished/i.test(finalTxt);
       if (job) { finishJob(job, unfinished0 ? "unfinished" : "done"); jobEvent(job, { type: "end", how: unfinished0 ? "Not finished" : "Done", text: finalTxt }); }
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();
       const unfinished = Array.isArray(ev.unfinished) ? ev.unfinished : [];
-      if (hadWork || (ev.actions && ev.actions.length) || unfinished.length) addFoot(unfinished.length ? "Not finished" : "Done", ev.actions);
+      if (hadWork || (ev.actions && ev.actions.length) || unfinished.length) addFoot(unfinished.length || unfinished0 ? "Not finished" : "Done", ev.actions);
       // Steer messages already handed to the agent run next on their own; "After" items go when nothing is pending.
       if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
       else renderQueue();

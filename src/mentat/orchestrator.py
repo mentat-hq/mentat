@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import switches
-from . import agent as agent_mod
+from . import agent as agent_mod, replytext
 from . import worktree as worktree_mod, ollama as ollama_mod
 
 
@@ -81,13 +81,37 @@ def job_title_for(title, user_text: str) -> str:
     return t[:1].upper() + t[1:]
 
 
+_PATH_RX = re.compile(r"\b(?:[\w.-]+/)+([\w.-]+\.\w+)\b")
+
+
+def _short_step(step: str, limit: int = 72) -> str:
+    """A plan step as a short bullet: file paths cut to their names, the text cut at a word."""
+    t = _PATH_RX.sub(r"\1", " ".join(str(step).split())).rstrip(" .")
+    return t if len(t) <= limit else t[:limit].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+
+
+def _stopped(note: str) -> bool:
+    """A worker that ended on the step limit or a loop guard, not on finishing its step."""
+    return str(note or "").lstrip().startswith(("Stopped after ", "Stopped: "))
+
+
+def _stop_reason(note: str) -> str:
+    m = re.match(r"\s*Stopped after (\d+) steps", str(note or ""))
+    return f"it hit the {m.group(1)}-step limit" if m else "it got stuck repeating itself"
+
+
+ACK_MAX = 120
+
+
 def ack_line(content: str) -> str:
     """The conductor's one-line acknowledgement when it starts a worker. Long text is cut to its first sentence."""
-    text = " ".join(str(content or "").split())
+    text = " ".join(str(content or "").strip().split("\n", 1)[0].split())  # a list after line 1 isn't an ack
     if not text:
         return "On it."
     m = re.match(r"(.{8,200}?[.!?])(\s|$)", text)
-    return (m.group(1) if m else text[:200]).strip()
+    line = (m.group(1) if m else text[:200]).strip()
+    # A long first sentence is an answer, not an acknowledgement; the worker's report gives the answer.
+    return line if len(line) <= ACK_MAX and not line.endswith(":") else "On it."
 
 
 STALL_SECONDS = 180  # no sign of progress this long = the worker is stuck; the conductor steps in
@@ -102,7 +126,8 @@ DONE_CLAIM = re.compile(
     r"opened|deleted|removed|edited|fixed|written|wrote|added|renamed|released|cleaned up|finalized)\b", re.I)
 ACTION_ASK = re.compile(
     r"^\s*(?:(?:ok|yes|now|please|pls|go ahead and|can you|could you)[,\s]+)*(?:update|commit|push|merge|release|"
-    r"open|create|fix|delete|clean ?up|write|add|edit|rename|remove|run|finish|document|implement)\b", re.I)
+    r"open|create|fix|delete|clean ?up|write|add|edit|rename|remove|run|finish|document|implement|continue|"
+    r"\(started a worker\))\b", re.I)
 _CLAIM_CHECKS = [
     # (claimed verb, command that must have succeeded, what to say when it didn't)
     (re.compile(r"\bpushed\b", re.I), re.compile(r"\bgit\s+push\b"), "no `git push` succeeded in this task"),
@@ -161,8 +186,12 @@ def take_reaction(calls: list[dict]) -> tuple[str | None, list[dict], str | None
     return emoji, rest, (None if emoji else rejected)
 
 
-def check_claims(summary: str, actions: list[dict]) -> str:
-    """Notes for claims in a worker summary that this task's actions don't back up (#136). '' when all is fine."""
+def check_claims(summary: str, actions: list[dict], unpushed: int = 0) -> str:
+    """Notes for claims in a worker summary that this task's actions don't back up (#136). '' when all is fine.
+
+    unpushed: commits on the branch its upstream doesn't have, from git. A summary that says "pushed" while
+    some are left (a fix committed after the push, or the harness's end-of-run checkpoint) gets a note: on PR
+    207 mentat said "The changes have been pushed" and CI ran on the commit before its test fix (#208)."""
     ok_cmds = [str(a.get("what", "")) for a in actions if a.get("kind") == "command" and a.get("status") == "ok"]
     claims = " \n ".join(x for x in re.split(r"(?<=[.!?])\s+|\n", str(summary)) if _FIRST_PERSON.search(x))
     notes = []
@@ -170,6 +199,9 @@ def check_claims(summary: str, actions: list[dict]) -> str:
         m = claim.search(claims)
         if m and not any(cmd.search(c) for c in ok_cmds):
             notes.append(f"it says \"{m.group(0)}\" but {why}")
+    if unpushed and re.search(r"\bpushed\b", str(summary), re.I) and not any("pushed" in n for n in notes):
+        notes.append(f"it says pushed, but {unpushed} commit{'s' if unpushed > 1 else ''} on this branch "
+                     "{} not pushed yet".format("are" if unpushed > 1 else "is"))
     merges = [c for c in ok_cmds if re.search(r"\bgh\s+pr\s+merge\b", c)]
     if _CLAIM_CHECKS[3][0].search(claims) and merges and all("--auto" in c for c in merges):
         notes.append("`gh pr merge --auto` only arms auto-merge: GitHub merges after CI passes (check `gh pr view`)")
@@ -603,8 +635,11 @@ class Orchestrator:
         resp = self._front_chat(self.messages)
         content, calls = self._read_front(resp, self.messages)
 
-        if not calls and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text)):
-            calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]  # #136
+        if not calls and not self.active_worker and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text) or "(started a worker" in content or re.search(r"Looking into|I'll start", content, re.I)):
+            # #136: "update handoff" got a summary that said it was done, with no worker run. Work is done by
+            # workers only, so a reply that claims work, or skips work the person asked for, becomes a dispatch.
+            calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]
+
         if not calls:
             if self.reaction:
                 return ""  # nothing goes in memory: gemma copies "(reacted 👍)" back as text
@@ -641,9 +676,10 @@ class Orchestrator:
                 "Inspect the current diff/files and fix the remaining failure cleanly."
             )
             summary, _ = self._run_worker(retry_brief, images=images, kind="retry", title=user_text)
-        unbacked = check_claims(str(summary), self.actions) if not self.was_cancelled else ""
+        unbacked = check_claims(str(summary), self.actions, self._unpushed()) if not self.was_cancelled else ""
         if unbacked:
             summary = f"{summary}\n\n(mentat check: {unbacked}.)"
+        summary = replytext.tidy(summary)
         if self.worktree_line():
             summary = f"{summary}\n\n{self.worktree_line()}"
         self.messages.append({"role": "assistant", "content": self._memory_note(summary)})
@@ -681,7 +717,7 @@ class Orchestrator:
             resp = {}
         content, calls = self._read_front(resp, snapshot)
 
-        if not calls and not worker_active and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text)):
+        if not calls and not worker_active and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text) or "(started a worker" in content or re.search(r"Looking into|I'll start", content, re.I)):
             # #136: "update handoff" got a summary that said it was done, with no worker run. Work is done by
             # workers only, so a reply that claims work, or skips work the person asked for, becomes a dispatch.
             calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]
@@ -773,11 +809,11 @@ class Orchestrator:
                         f"restarted because: {note}\nWhat it had done: {done}\n\nIts file edits are kept. Check "
                         "the current files, then finish the request. Don't repeat the step that got it stuck.",
                         images=images, kind="restart", title=user_text)
-                unbacked = check_claims(str(summary), self.actions) if not self.was_cancelled else ""
+                unbacked = check_claims(str(summary), self.actions, self._unpushed()) if not self.was_cancelled else ""
                 if unbacked:
                     summary = f"{summary}\n\n(mentat check: {unbacked}.)"
                 if self.was_cancelled and self.stop_reason:
-                    summary = f"(Stopped by mentat's conductor: {self.stop_reason}.)\n{summary}"
+                    summary = f"(Stopped by mentat's conductor: {self.stop_reason}.)\n\n{summary}"
                 if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
                     summary = self._run_steps(user_text, plan, summary)
                 elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
@@ -794,6 +830,7 @@ class Orchestrator:
             except Exception as e:
                 summary = f"error: {e}"
             finally:
+                summary = replytext.tidy(summary)
                 if self.worktree_line():
                     summary = f"{summary}\n\n{self.worktree_line()}"
                 self.cancel.clear()
@@ -947,6 +984,9 @@ class Orchestrator:
             del worker  # disposable context
         return summary, used_plan
 
+    def _unpushed(self) -> int:
+        return worktree_mod.unpushed(self.worktree) if self.worktree is not None else 0
+
     def _work_root(self) -> Path:
         """Where the workers' edits land: the chat's worktree, else the project folder."""
         return self.worktree.root if self.worktree is not None else self.root
@@ -978,7 +1018,10 @@ class Orchestrator:
             if self.was_cancelled:
                 break
         done = len(notes) if not self.was_cancelled else len(notes) - 1
-        left = [f"{i}. {s}" for i, s in enumerate(plan.steps, 1) if i > done]
+        stopped = next((i for i, n in enumerate(notes[:done], 1) if _stopped(n)), 0)
+        if stopped:
+            done = stopped - 1  # a step that hit the step limit or a loop guard isn't done
+        left = [s for i, s in enumerate(plan.steps, 1) if i > done]
         failed = agent_mod.unfinished_edits(self.actions, self._work_root())
         if callable(emit):
             emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
@@ -986,14 +1029,25 @@ class Orchestrator:
         if not left and not failed:
             head = f"Finished all {len(plan.steps)} plan steps."
         else:
-            head = "NOT finished. " + (f"Steps not done: {'; '.join(left)}. " if left else "") \
-                + (f"Failed edits: {', '.join(failed)}." if failed else "")
+            why = _stop_reason(notes[stopped - 1]) if stopped else ("you stopped it" if self.was_cancelled else "")
+            head = self.unfinished_head(len(plan.steps), done, left, failed, why)
         if not left and not failed and not self.was_cancelled:
             fix = self._review_all(original_request, plan)
             if fix:
                 notes.append(fix)
         body = "\n\n".join(f"Step {i}: {n.strip()}" for i, n in enumerate(notes, 1))
         return f"{head.strip()}\n\n{body}"
+
+    @staticmethod
+    def unfinished_head(total: int, done: int, left: list[str], failed: list[str], why: str = "") -> str:
+        """The first lines of an unfinished step-by-step run: one short sentence, then a few short bullets.
+        The panel shows this block and puts the step notes behind "Full report", so it must stay short."""
+        line = f"**Not finished:** {done} of {total} steps done" + (f" ({why})" if why else "") + "."
+        bullets = [f"Edit failed in `{os.path.basename(f)}`" for f in failed[:2]]
+        bullets += [_short_step(x) for x in left]
+        more = len(bullets) - 4
+        bullets = bullets[:4] + ([f"and {more} more"] if more > 0 else [])
+        return line + ("\nStill to do:\n" + "\n".join(f"- {b}" for b in bullets) if bullets else "")
 
     def _review_all(self, original_request: str, plan) -> str:
         """Step-by-step runs: one review of the whole diff across all steps, and one repair worker if needed."""
