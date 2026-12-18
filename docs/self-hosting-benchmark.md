@@ -162,6 +162,37 @@ The person approved this on Dec 17. Run everything on odin in the benchmark clon
    (`--reviewer` default and `mentat.reviewer` setting to `off`; checks still run), in a PR with
    auto-merge, and close #123 with the numbers. If review helps, keep it and use the faster of qwen/gemma.
 
+## Tasks from merged PRs (Dec 18)
+
+`bench/selfhost/from_prs.py` turns merged Claude (`claude/*`) and agy (`agy/*`) PRs into tasks, so the suite grows
+with real mentat work and every task has a known solver to compare against.
+
+    python3 bench/selfhost/from_prs.py --limit 100      # scan; writes bench/selfhost/pr_tasks.json
+    python3 bench/selfhost/run.py --selftest --prs      # prove each reviewed task
+    ~/.cache/mentat/gpu-run.sh bench-prs python3 bench/selfhost/run.py --prs --out ~/.cache/mentat-bench/results/<name>
+
+For each merged PR that changed `tests/test_*.py` and some code (at most 12 code files):
+
+- `base` = the merge commit's parent; `reference_commit` = the merge commit (the author's real fix).
+- `hidden` = the PR's test files as merged. `check` = pytest on the **fail-to-pass** tests only: those that
+  fail on base (with the new test files copied in) and pass on the merge commit. A PR with none is skipped.
+- `prompt` is drafted from the linked issue (the problem, written before the fix), with code blocks, file
+  pointers and "how to fix" sentences dropped, else from the PR title. `new_names` lists names the tests call
+  that don't exist on base (the interface): the prompt must state them, or the task tests guessing, not skill.
+- Drafts have `"reviewed": false` and don't run. A reviewer rewrites the prompt in the person's words (the
+  problem and the interface, never the fix) and sets `"reviewed": true`; later scans keep reviewed entries.
+
+`run.py --prs` runs the reviewed PR tasks; they stay out of the 15-task suite so its numbers compare across runs.
+
+## Rules from the gap (Dec 18)
+
+`bench/selfhost/gap_rules.py RESULTS [--claude CLAUDE_RESULTS] [--writer claude|ollama:MODEL] [--apply]` takes
+each task mentat failed that Claude or agy solved (the Claude run's passing diff, or the merged PR of a PR task)
+and puts the two attempts side by side: category, tool steps, files read more than once, files touched, final
+words, the failing check. A writer model proposes one general rule per gap, or NONE with the existing rule that
+already covers it. Output: `RESULTS/proposed-rules.md`. `--apply` appends the rules to `.mentat/rules.md` only
+while it stays under 3000 characters and lists the rest as over budget. Rules are reviewed in the PR before merge.
+
 ## Small-context switches and the smoke set (Dec 18)
 
 Two experimental harness switches, both off by default, aimed at the Dec 17 failures (#159 grep flailing,

@@ -28,7 +28,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
-from tasks import ALL_TASKS, BASE, SMOKE, TASKS  # noqa: E402
+from tasks import ALL_TASKS, BASE, PR_TASKS, SMOKE, TASKS  # noqa: E402
 
 SUFFIX = ("\n\n(Benchmark run: I'm away, so decide for yourself and finish. Don't bump versions, rebuild the "
           ".vsix, commit or push. Just make the change and check it.)")
@@ -75,7 +75,7 @@ def check(task: dict, clone: Path, rev: str) -> tuple[bool, bool, str]:
     """(task check passed, regression passed, log)."""
     for rel, content in (task.get("hidden") or {}).items():
         (clone / rel).parent.mkdir(parents=True, exist_ok=True)
-        (clone / rel).write_text(content)
+        (clone / rel).write_text(content() if callable(content) else content)
     log, ok = [], True
     for c in task["check"]:
         c = c.replace("{checks}", shlex.quote(str(HERE / "checks"))).replace("{setup_rev}", rev)
@@ -362,6 +362,7 @@ def main() -> int:
     ap.add_argument("--code-map", action="store_true", help="mentat: MENTAT_CODE_MAP=1 (find_symbol tool)")
     ap.add_argument("--switch", default="", help="mentat: comma-separated harness switches to turn on, e.g. "
                     "READ_LEDGER,TEST_FIRST (src/mentat/switches.py); the rest are forced off")
+    ap.add_argument("--prs", action="store_true", help="only the reviewed tasks made from merged PRs (pr_tasks.json)")
     ap.add_argument("--smoke", action="store_true", help=f"only the smoke set: {', '.join(SMOKE)}")
     ap.add_argument("--out", help="results folder (default bench/selfhost/results/<agent>-<time>)")
     ap.add_argument("--keep", action="store_true", help="keep the task clones")
@@ -370,7 +371,7 @@ def main() -> int:
                     help="print the table of earlier run(s); with several, later folders win per task (for reruns)")
     a = ap.parse_args()
     pick = a.only.split(",") if a.only else (SMOKE if a.smoke else None)
-    tasks = [t for t in ALL_TASKS if t["id"] in pick] if pick else list(TASKS)
+    tasks = [t for t in ALL_TASKS if t["id"] in pick] if pick else list(PR_TASKS if a.prs else TASKS)
     switches = {"MENTAT_WORKING_MEMORY": "1" if a.working_memory else "0", "MENTAT_CODE_MAP": "1" if a.code_map else "0"}
     sys.path.insert(0, str(Path(a.harness) / "src"))
     from mentat import switches as switches_mod  # the harness's own list, so an older harness just has fewer
