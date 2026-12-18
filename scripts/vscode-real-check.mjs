@@ -279,7 +279,9 @@ async function startSandbox(theme, recipe = {}) {
     if (sidebar) await setSidebar(c, sidebar);
     const t = Date.now() + 20000;
     while (Date.now() < t && !(await c.inPanel("(() => { const s = window.__mentat.state(); return s.messages !== undefined && document.getElementById('modelBadge') && document.getElementById('modelBadge').textContent.length > 0; })()").catch(() => false))) await sleep(200);
-    sb.info = await c.inPanel("({ dpr: devicePixelRatio, w: innerWidth, h: innerHeight })");
+    sb.info = await c.inPanel("({ dpr: devicePixelRatio, w: innerWidth, h: innerHeight, theme: document.body.dataset.vscodeThemeId || '' })");
+    // The theme VS Code actually applied (with no workbench.colorTheme setting that is its default, e.g. "Dark 2026").
+    if (sb.info.theme) sb.profile = sb.profile.replace(/theme [^,]*,/, `theme ${sb.info.theme},`);
     sb.info.vscode = await c.top("navigator.userAgent.match(/Code\\/([\\d.]+)/)?.[1] || ''");
     return { sb, c };
   } catch (e) { stopSandbox(sb); throw e; }

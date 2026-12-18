@@ -76,6 +76,8 @@ node scripts/vscode-real-check.mjs scripts/uicheck/real/rail-end-dot.json --my-p
   `~/.config/monitors.xml` and `gsettings`); `--scale N` overrides it. With `--show`, the real display decides.
 - The second output line says what it used, for example
   `your profile (copy: 3 extensions, theme Solarized Light, zoom 1), panel 297x699 at devicePixelRatio 1.25`.
+  The theme is the one VS Code actually applied, read from the panel: with no `workbench.colorTheme` in your
+  settings that is VS Code's default (e.g. `Dark 2026` on 1.151), the same one your own VS Code shows.
   Quote it in the PR.
 - At a scale other than 1, measurements stay in CSS pixels, and screenshots are in device pixels.
 - Not for CI (it needs a person's profile).
