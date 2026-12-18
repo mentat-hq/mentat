@@ -220,7 +220,7 @@
     },
     {
       "msg": "hovering a sent message shows a pencil just left of the bubble, inside the chat",
-      "assert": "(() => { const b = document.querySelector('.msg.user ~ .msg.user'), p = b.querySelector('.msg-edit'), r = p.getBoundingClientRect(), br = b.getBoundingClientRect(), lr = document.getElementById('log').getBoundingClientRect(); return getComputedStyle(p).opacity > 0.5 && r.right <= br.left + 1 && r.left >= lr.left && r.top >= br.top && !p.hasAttribute('title') === false && p.title.split(' ').length <= 6; })()"
+      "assert": "(() => { const b = document.querySelector('.msg.user ~ .msg.user'), p = b.querySelector('.msg-edit'), r = p.getBoundingClientRect(), br = b.getBoundingClientRect(), lr = document.getElementById('log').getBoundingClientRect(); return getComputedStyle(p).opacity > 0.5 && r.right <= br.left + 1 && r.left >= lr.left && r.top >= br.top && !p.hasAttribute('title') && p.dataset.tip.split(' ').length <= 6; })()"
     },
     {
       "shot": "pencil-hover"
