@@ -599,8 +599,11 @@ class Orchestrator:
         resp = self._front_chat(self.messages)
         content, calls = self._read_front(resp, self.messages)
 
-        if not calls and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text)):
-            calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]  # #136
+        if not calls and not self.active_worker and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text) or "(started a worker" in content):
+            # #136: "update handoff" got a summary that said it was done, with no worker run. Work is done by
+            # workers only, so a reply that claims work, or skips work the person asked for, becomes a dispatch.
+            calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]
+
         if not calls:
             if self.reaction:
                 return ""  # nothing goes in memory: gemma copies "(reacted 👍)" back as text
