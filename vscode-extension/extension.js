@@ -307,91 +307,74 @@ class MentatViewProvider {
     return own || (name === "aggressive" ? "aggressive" : "default");
   }
 
-  async _pickAutoPreset() {
+  /** Auto presets for the popover on the Auto button. */
+  _autoMenu() {
     const cur = this._context.workspaceState.get("mentat.autoPreset", "default");
     const own = (vscode.workspace.getConfiguration("mentat").get("autoPresets", []) || [])
       .filter((p) => p && typeof p === "object" && String(p.name || "").trim());
-    const mark = (n) => (n === cur ? "$(check) " : "");
     const items = [
-      { label: mark("default") + "Default", detail: "Applies edits in the project and runs the safe allowlist; asks before other commands.", id: "default" },
-      { label: mark("aggressive") + "$(flame) Aggressive", detail: "Also runs any command that stays inside the project. Still asks for rm -r/-f, force-push, history rewrites, discarding changes, sudo, secrets, paths outside the project, $VARS, cd, xargs, ssh and bash -c.", id: "aggressive" },
-      ...own.map((p) => ({ label: mark(String(p.name)) + "$(person) " + p.name,
+      { id: "default", label: "Default", detail: "Applies edits in the project and runs the safe allowlist; asks before other commands." },
+      { id: "aggressive", label: "Aggressive", hot: true, detail: "Also runs any command that stays inside the project. Still asks for rm -r/-f, force-push, history rewrites, discarding changes, sudo, secrets, paths outside the project, $VARS, cd, xargs, ssh and bash -c." },
+      ...own.map((p) => ({ id: String(p.name), label: String(p.name), own: true,
         detail: (p.about ? p.about + " · " : "") + `based on ${p.base === "aggressive" ? "Aggressive" : "Default"}` +
-          (p.allow && p.allow.length ? ` · also runs: ${p.allow.join(", ")}` : "") + (p.ask && p.ask.length ? ` · always asks: ${p.ask.join(", ")}` : ""),
-        id: String(p.name) })),
-      { label: "$(gear) Add or edit your own presets…", id: "__edit" },
+          (p.allow && p.allow.length ? ` · also runs: ${p.allow.join(", ")}` : "") + (p.ask && p.ask.length ? ` · always asks: ${p.ask.join(", ")}` : "") })),
     ];
-    const pick = await vscode.window.showQuickPick(items, { title: "Auto preset", placeHolder: "How much may Auto run without asking?", matchOnDetail: true });
-    if (!pick) return;
-    if (pick.id === "__edit") {
+    this._post({ type: "auto_menu", items, current: cur });
+  }
+
+  async _setAutoPreset(id) {
+    if (id === "__edit") {
       vscode.commands.executeCommand("workbench.action.openSettingsJson", { revealSetting: { key: "mentat.autoPresets", edit: true } });
       return;
     }
-    await this._context.workspaceState.update("mentat.autoPreset", pick.id);
+    await this._context.workspaceState.update("mentat.autoPreset", String(id || "default"));
     await this._context.workspaceState.update("mentat.mode", "auto");
     this._send({ type: "set_mode", mode: "auto", preset: this._autoPreset() });
   }
 
-  /** Shai-Hulud only acts inside folders the person ticks here. Suggests the project (ticked when it is a git
-   * repo, so changes can be undone), Downloads and temp folders; never the home folder or a folder holding it. */
-  _pickWormFolders() {
+  /** Why Shai-Hulud can't have this folder ('' when it can). Mirrors access.py worm_folder_refusal. */
+  _wormRefusal(r) {
+    const home = fs.realpathSync(os.homedir());
+    if (r === home || home.startsWith(r + path.sep)) return "your home folder or contains it";
+    if (r === path.parse(r).root || WORM_SYSTEM_DIRS.has(r)) return "a whole system folder";
+    return "";
+  }
+
+  /** Folder suggestions for the Shai-Hulud popover: the project (ticked when it is a git repo, so changes can be
+   * undone), Downloads and temp folders, ~/.cache unticked, and what was picked before. Never home or system folders. */
+  _wormMenu() {
     const home = fs.realpathSync(os.homedir());
     const root = this._workspaceRoot();
     const saved = this._context.workspaceState.get("mentat.wormFolders", null);
-    const refusal = (r) => {
-      if (r === home || home.startsWith(r + path.sep)) return "your home folder or contains it";
-      if (r === path.parse(r).root || WORM_SYSTEM_DIRS.has(r)) return "a whole system folder";
-      return "";
-    };
     const cands = [];
     const add = (p, why, on) => {
       let r;
       try { r = fs.realpathSync(p); if (!fs.statSync(r).isDirectory()) return; } catch { return; }
-      if (refusal(r) || cands.some((c) => c.path === r)) return;
+      if (this._wormRefusal(r) || cands.some((c) => c.path === r)) return;
       cands.push({ path: r, why, on: saved ? saved.includes(r) : on });
     };
     const isGit = fs.existsSync(path.join(root, ".git"));
-    add(root, isGit ? "this project · git repo, changes can be undone" : "this project · not a git repo, so no undo", isGit);
+    add(root, isGit ? "this project · git repo, so changes can be undone" : "this project · not a git repo, so no undo", isGit);
     add(path.join(home, "Downloads"), "downloads", true);
     add(os.tmpdir(), "temp", true);
     add("/tmp", "temp", true);
     add("/var/tmp", "temp", true);
-    add(path.join(home, ".cache"), "app caches · safe to wipe, but other apps keep files here", false);
+    add(path.join(home, ".cache"), "app caches · other apps keep files here", false);
     (saved || []).forEach((p) => add(p, "added before", true));
-    const addItem = { label: "$(add) Add another folder…", alwaysShow: true, addMore: true };
-    return new Promise((resolve) => {
-      const qp = vscode.window.createQuickPick();
-      qp.title = "Shai-Hulud: where may mentat act without asking?";
-      qp.placeholder = "Tick the folders. Outside them every command and edit still asks. Home and system folders are never allowed.";
-      qp.canSelectMany = true;
-      qp.ignoreFocusOut = true;
-      const mk = (c) => ({ label: "$(folder) " + c.path, description: c.why, path: c.path });
-      qp.items = [...cands.map(mk), addItem];
-      qp.selectedItems = qp.items.filter((it) => it.path && cands.find((c) => c.path === it.path).on);
-      let done = false;
-      qp.onDidAccept(async () => {
-        done = true;
-        const picked = qp.selectedItems.filter((it) => it.path).map((it) => it.path);
-        const more = qp.selectedItems.some((it) => it.addMore);
-        qp.hide();
-        if (more) {
-          const uris = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: true,
-            openLabel: "Let Shai-Hulud act here" });
-          for (const u of uris || []) {
-            let r;
-            try { r = fs.realpathSync(u.fsPath); } catch { continue; }
-            const why = refusal(r);
-            if (why) vscode.window.showWarningMessage(`Shai-Hulud can't have ${r}: it is ${why}.`);
-            else if (!picked.includes(r)) picked.push(r);
-          }
-        }
-        if (!picked.length) { resolve(null); return; }
-        this._context.workspaceState.update("mentat.wormFolders", picked);
-        resolve(picked);
-      });
-      qp.onDidHide(() => { qp.dispose(); if (!done) resolve(null); });
-      qp.show();
-    });
+    this._post({ type: "worm_menu", items: cands, home });
+  }
+
+  async _wormAddFolder() {
+    const uris = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: true,
+      openLabel: "Let Shai-Hulud act here" });
+    const items = [], refused = [];
+    for (const u of uris || []) {
+      let r;
+      try { r = fs.realpathSync(u.fsPath); } catch { continue; }
+      const why = this._wormRefusal(r);
+      if (why) refused.push(`${r}: ${why}`); else items.push({ path: r, why: "added", on: true });
+    }
+    this._post({ type: "worm_added", items, refused });
   }
 
   _workspaceRoot() {
@@ -1203,16 +1186,24 @@ class MentatViewProvider {
       const m = String(msg.mode || "edit");
       if (m === "shai-hulud") {
         // Never saved as the workspace mode: a reload or restart comes back in the last safe mode.
-        const back = this._context.workspaceState.get("mentat.mode", "edit");
-        this._pickWormFolders().then((folders) => {
-          this._send(folders ? { type: "set_mode", mode: m, folders } : { type: "set_mode", mode: back });
+        const folders = (Array.isArray(msg.folders) ? msg.folders : []).map(String).filter((f) => {
+          try { return !this._wormRefusal(fs.realpathSync(f)); } catch { return false; }
         });
+        if (!folders.length) { this._wormMenu(); return; }
+        this._context.workspaceState.update("mentat.wormFolders", folders);
+        this._send({ type: "set_mode", mode: m, folders });
         return;
       }
       this._context.workspaceState.update("mentat.mode", m);
       this._send(m === "auto" ? { type: "set_mode", mode: m, preset: this._autoPreset() } : { type: "set_mode", mode: m });
-    } else if (msg.type === "pick_auto_preset") {
-      this._pickAutoPreset();
+    } else if (msg.type === "auto_menu") {
+      this._autoMenu();
+    } else if (msg.type === "set_auto_preset") {
+      this._setAutoPreset(msg.id);
+    } else if (msg.type === "worm_menu") {
+      this._wormMenu();
+    } else if (msg.type === "worm_add_folder") {
+      this._wormAddFolder();
     } else if (msg.type === "undo") {
       this._send({ type: "undo" });
     } else if (msg.type === "update") {

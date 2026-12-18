@@ -1241,10 +1241,7 @@
     }
   });
   function setMode(m) {
-    if (m === "shai-hulud") {  // the host asks which folders first; the agent's "mode" event switches us
-      vscode.postMessage({ type: "set_mode", mode: m });
-      return;
-    }
+    if (m === "shai-hulud") { toggleModePop("worm"); return; }  // pick folders first; the agent's "mode" event switches us
     curMode = m;
     isPlan = (m === "ask");
     updatePlanBtn();
@@ -1252,8 +1249,84 @@
   }
   askModeBtn.onclick = () => setMode("ask");
   editModeBtn.onclick = () => setMode("edit");
-  autoModeBtn.onclick = () => (curMode === "auto" ? vscode.postMessage({ type: "pick_auto_preset" }) : setMode("auto"));
-  wormModeBtn.onclick = () => setMode("shai-hulud");
+  autoModeBtn.onclick = (e) => { if (curMode === "auto") { e.stopPropagation(); toggleModePop("auto"); } else setMode("auto"); };
+  wormModeBtn.onclick = (e) => { e.stopPropagation(); toggleModePop("worm"); };
+  // ---- popover above a mode button (Shai-Hulud folders, Auto presets): the host sends the items ----
+  const modePop = document.getElementById("modePop");
+  let modePopKind = "";
+  function closeModePop() { modePop.classList.remove("open", "worm", "auto"); modePopKind = ""; }
+  function toggleModePop(kind) {
+    if (modePopKind === kind) { closeModePop(); return; }
+    modePopKind = kind;
+    vscode.postMessage({ type: kind === "worm" ? "worm_menu" : "auto_menu" });
+  }
+  function placeModePop(btn) {
+    const wrap = modePop.offsetParent || modePop.parentElement;
+    const wr = wrap.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    const w = modePop.offsetWidth;
+    const left = Math.max(8, Math.min(br.left - wr.left + br.width / 2 - 24, wr.width - w - 8));
+    modePop.style.left = left + "px";
+    modePop.style.setProperty("--mp-arrow", Math.max(10, br.left - wr.left + br.width / 2 - left - 4) + "px");
+  }
+  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function shortPath(p) {  // ~/ for home, and keep the end of a long path (the part that names the folder)
+    const home = (window.__mentatHome || "");
+    let t = home && (p === home || p.startsWith(home + "/")) ? "~" + p.slice(home.length) : p;
+    return t.length > 38 ? "…" + t.slice(-37) : t;
+  }
+  function wormRow(it) {
+    const row = el("label", "mp-row");
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!it.on; cb.value = it.path;
+    cb.onchange = syncWormGo;
+    const pth = el("span", "mp-path", shortPath(it.path)); pth.title = it.path;
+    row.append(cb, pth, el("span", "mp-why", it.why || ""));
+    return row;
+  }
+  function syncWormGo() {
+    const go = modePop.querySelector(".mp-go");
+    if (go) go.disabled = !modePop.querySelector(".mp-list input:checked");
+  }
+  function openWormPop(items) {
+    if (modePopKind !== "worm") return;
+    modePop.className = "mode-pop worm open";
+    modePop.replaceChildren(el("div", "mp-title", "Shai-Hulud acts without asking in:"));
+    const list = el("div", "mp-list"); items.forEach((it) => list.append(wormRow(it)));
+    const warn = el("div", "mp-warn"); warn.id = "mpWarn";
+    const foot = el("div", "mp-foot");
+    const addB = el("button", "mp-link", "+ Add folder…"); addB.onclick = () => vscode.postMessage({ type: "worm_add_folder" });
+    const go = el("button", "mp-go", "Release the worm");
+    go.onclick = () => {
+      const folders = [...list.querySelectorAll("input:checked")].map((c) => c.value);
+      if (!folders.length) return;
+      closeModePop();
+      vscode.postMessage({ type: "set_mode", mode: "shai-hulud", folders });
+    };
+    foot.append(addB, go);
+    modePop.append(list, el("p", "mp-hint", "Outside these, every command and edit still asks. Home and system folders are never allowed."), warn, foot);
+    syncWormGo();
+    placeModePop(wormModeBtn);
+  }
+  function openAutoPop(items, current) {
+    if (modePopKind !== "auto") return;
+    modePop.className = "mode-pop auto open";
+    modePop.replaceChildren(el("div", "mp-title", "Auto preset"));
+    const list = el("div", "mp-list");
+    items.forEach((it) => {
+      const b = el("button", "mp-row" + (it.id === current ? " cur" : ""));
+      b.append(el("span", "mp-name" + (it.hot ? " hot" : ""), (it.id === current ? "✓ " : "") + it.label), el("span", "mp-why", it.detail || ""));
+      b.onclick = () => { closeModePop(); vscode.postMessage({ type: "set_auto_preset", id: it.id }); };
+      list.append(b);
+    });
+    const foot = el("div", "mp-foot");
+    const edit = el("button", "mp-link", "Add or edit your own presets…");
+    edit.onclick = () => { closeModePop(); vscode.postMessage({ type: "set_auto_preset", id: "__edit" }); };
+    foot.append(edit);
+    modePop.append(list, foot);
+    placeModePop(autoModeBtn);
+  }
+  modePop.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", () => { if (modePopKind) closeModePop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && modePopKind) { closeModePop(); input.focus(); } });
   stopBtn.onclick = () => {
     if (!busy) return;
     // Take steer messages back first so the agent doesn't run them after the stop; they stay queued, paused.
@@ -1487,6 +1560,19 @@
       ctxEstimate = Math.round(ev.messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
       setRing(ctxEstimate, true);
       scrollToLatestSoon();
+    } else if (ev.type === "worm_menu") {
+      if (ev.home) window.__mentatHome = ev.home;
+      openWormPop(ev.items || []);
+    } else if (ev.type === "worm_added") {
+      if (modePopKind === "worm") {
+        const list = modePop.querySelector(".mp-list");
+        const have = new Set([...list.querySelectorAll("input")].map((c) => c.value));
+        (ev.items || []).forEach((it) => { if (!have.has(it.path)) list.append(wormRow(it)); else list.querySelector(`input[value="${CSS.escape(it.path)}"]`).checked = true; });
+        const w = modePop.querySelector("#mpWarn"); if (w) w.textContent = (ev.refused || []).map((r) => "Not allowed: " + r).join(" · ");
+        syncWormGo();
+      }
+    } else if (ev.type === "auto_menu") {
+      openAutoPop(ev.items || [], ev.current || "default");
     } else if (ev.type === "mode") {
       if (ev.mode) curMode = ev.mode;
       if (ev.preset) autoPreset = ev.preset;
