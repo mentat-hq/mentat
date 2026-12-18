@@ -40,6 +40,7 @@ from . import switches
 from . import version as version_mod
 from . import worktree as worktree_mod
 from . import memory as memory_mod
+from . import context as context_mod
 from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from . import gpuqueue
@@ -338,6 +339,20 @@ CODEMAP_TOOL = _tool(
 )
 CODEMAP_HINT = ("\nCode names: call find_symbol(name) to learn where a function/class is defined and used, "
                 "then read_file just that range. Don't grep or page through files to find code.")
+NOTE_TOOL = _tool(
+    "note",
+    "Save a one-line note for this folder that you will see in every later chat (Context pane), e.g. a "
+    "command that works or a rule the person gave. Only lasting facts, not progress.",
+    text="the note, one short sentence",
+)
+SAVE_TOOL = _tool(
+    "save_item",
+    "Save a report, plan or diff to the folder's Context pane so the person can reopen it later. Later chats "
+    "see it by name only.",
+    file="short file name, e.g. bench-dec17.md", content="the full text", kind_="report, plan or diff",
+)
+READ_SAVED_TOOL = _tool("read_saved", "Open a saved item listed under 'Saved items' in your context.",
+                        file="its name")
 GPU_TOOL = _tool(
     "gpu_status",
     "Show the GPU queue: the job holding the GPU lock, jobs waiting for it, the model Ollama has loaded, "
@@ -2184,7 +2199,56 @@ def project_context(root: Path) -> str:
     smap = repo_map(root)
     if smap:
         parts.append(smap)
+    block = context_mod.model_block(root)
+    if block:
+        parts.append(block)
     return "\n".join(parts)
+
+
+def _rules_info(path: Path, label: str, sub: str) -> dict | None:
+    try:
+        text = path.read_text(errors="replace")
+    except OSError:
+        return None
+    if not text.strip():
+        return None
+    n = sum(1 for ln in text.splitlines() if re.match(r"\s*(?:[-*]|\d+[.)])\s+\S", ln))
+    return {"label": label, "sub": sub, "path": str(path), "rules": n, "tokens": context_mod.tokens(text[:3000])}
+
+
+def context_reply(agent: "Agent", msg: dict) -> dict:
+    """The panel's Context page: apply one change (op) and return the whole pane (src/mentat/context.py)."""
+    store = context_mod.Store(agent.ws.root)
+    op, err = str(msg.get("op") or "get"), ""
+    try:
+        if op == "pin":
+            store.pin(str(msg.get("path") or ""), msg.get("start"), msg.get("end"))
+        elif op == "unpin":
+            store.unpin(int(msg.get("index", -1)))
+        elif op == "note":
+            store.add_note(str(msg.get("text") or ""), by="you")
+        elif op == "unnote":
+            store.remove_note(int(msg.get("index", -1)))
+        elif op == "unsave":
+            store.remove_saved(str(msg.get("name") or ""))
+        elif op == "save":
+            src = Path(str(msg.get("path") or "")).expanduser()
+            store.save_item(str(msg.get("name") or src.name), src.read_bytes(), kind=str(msg.get("kind") or ""), by="you")
+    except (OSError, ValueError, TypeError) as e:
+        err = str(e)
+    if op != "get" and not err:
+        agent._system()
+    rules = [r for r in (_rules_info(agent.ws.root / ".mentat" / "rules.md", ".mentat/rules.md", "This folder"),
+                         _rules_info(user_rules_path(), "Your rules", "Every folder")) if r]
+    if not any(r["label"] == "Your rules" for r in rules):
+        n = sum(1 for ln in DEFAULT_RULES.splitlines() if ln.lstrip().startswith("- "))
+        rules.append({"label": "Your rules", "sub": "Built-in", "path": "", "rules": n,
+                      "tokens": context_mod.tokens(DEFAULT_RULES)})
+    data = store.summary()
+    data["rules"] = rules
+    data["tokens"] += sum(r["tokens"] for r in rules)
+    data["window"] = int(getattr(agent, "context", 0) or 32768)
+    return {"type": "context", "op": op, "error": err, "context": data}
 
 
 def git_status_note(root: Path) -> str:
@@ -2744,6 +2808,27 @@ class Agent:
         if self.role_note:
             self.messages[0]["content"] = self.role_note + "\n" + self.messages[0]["content"]
 
+    def context_tool(self, name: str, args: dict) -> str:
+        """The Context pane's model tools: note, save_item, read_saved (src/mentat/context.py)."""
+        store = context_mod.Store(self.ws.root)
+        if name == "read_saved":
+            return store.read_saved(str(args.get("file") or args.get("name") or ""))
+        if self.incognito:
+            return "not saved: this is a ghost chat, nothing is kept"
+        try:
+            if name == "note":
+                item = store.add_note(str(args.get("text") or ""), by="mentat")
+                msg = f"noted: {item['text']}"
+            else:
+                item = store.save_item(str(args.get("file") or args.get("name") or "item"), str(args.get("content") or ""),
+                                       kind=str(args.get("kind") or ""), by="mentat")
+                msg = f"saved {item['name']} ({item['kind']}) to the Context pane"
+        except (OSError, ValueError) as e:
+            return f"error: {e}"
+        if isinstance(self.ui, JsonUI):
+            self.ui.emit({"type": "context_changed"})
+        return msg
+
     def set_profile(self, profile: str) -> bool:
         if profile not in PROFILES:
             return False
@@ -2827,6 +2912,7 @@ class Agent:
                 self.ui.info(note)
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
         return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
+            ([] if (self.plan or self.incognito) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
             ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else []) + \
             ([switches.SET_CHECK_TOOL] if (self.test_first is not None and not self.plan) else [])
 
@@ -3044,6 +3130,8 @@ class Agent:
                         "functions, then submit_plan(files, symbols, steps). Edits are allowed once the plan is accepted.")
         if name == "gpu_status":
             return gpuqueue.text(gpuqueue.snapshot())
+        if name in ("note", "save_item", "read_saved"):
+            return self.context_tool(name, args)
         if name == "find_symbol" and self.codemap is not None:
             return self.codemap.find(str(args.get("symbol") or args.get("name") or ""))
         if name == "ask_specialist":
@@ -4271,6 +4359,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                                                  "after a worker runs (not in incognito)."})
         elif kind == "reload_rules":
             agent._system()
+        elif kind == "context":
+            ui.emit(context_reply(agent, msg))
         elif kind == "list_rules":
             rules = [{"scope": "chat", **r} for r in getattr(ui, "chat_rules", [])]
             rules += [{"scope": "project", **r} for r in agent.access.command_rules()]
