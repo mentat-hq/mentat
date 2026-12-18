@@ -23,6 +23,7 @@ from . import switches
 from . import version as version_mod
 from . import agent as agent_mod, replytext
 from . import facts as facts_mod
+from . import prtext as pr_mod
 from . import worktree as worktree_mod, ollama as ollama_mod
 
 
@@ -119,6 +120,27 @@ def ack_line(content: str) -> str:
 
 STALL_SECONDS = 180  # no sign of progress this long = the worker is stuck; the conductor steps in
 MAX_RESTARTS = 2     # fresh workers the conductor may start for one request before it gives up
+STUCK_EDITS = 10     # edits to one file with no passing check in between = going round in circles (#87, #122)
+
+
+def stuck_on_file(actions: list[dict]) -> tuple[str, int, str] | None:
+    """(file, edits, last failure) when the worker has edited one file STUCK_EDITS times since a check last
+    passed. Dec 18: the PR 215 review run made ~20 edits to agent.py chasing damage it had caused, and #122's
+    benchmark run 18 replace_in_file calls to checks.py, both until the time ran out."""
+    counts: dict[str, int] = {}
+    failure = ""
+    for a in actions:
+        if a.get("kind") == "command" and pr_mod.check_label(str(a.get("what", ""))):
+            if a.get("status") == "ok":
+                counts, failure = {}, ""
+            elif a.get("status") == "failed":
+                failure = f"{a.get('what')}: {a.get('detail') or 'failed'}"
+        elif a.get("kind") == "edit" and a.get("status") != "declined":
+            path = str(a.get("what", ""))
+            counts[path] = counts.get(path, 0) + 1
+            if counts[path] >= STUCK_EDITS:
+                return path, counts[path], failure
+    return None
 RETRY_WORDS = re.compile(r"^\s*(?:please\s+)?(?:retry|try again|redo|do (?:the |that )?(?:last )?step again|"
                          r"do (?:it|that) again|you(?:'re| are) (?:stuck|hung))\b", re.I)
 
@@ -486,6 +508,16 @@ class Orchestrator:
                 continue  # waiting on the person is not a stall
             if self.restarts != seen_restarts:  # a fresh worker gets a fresh retry
                 seen_restarts, stalls = self.restarts, 0
+            stuck = stuck_on_file(list(getattr(self.active_worker, "actions", None) or []))
+            if stuck and self.restarts < MAX_RESTARTS and self._restart_note is None:
+                path, n, failure = stuck
+                msg = self.restart_worker(
+                    f"it made {n} edits to {path} and no check passed in between" +
+                    (f" (last failure: {failure[:300]})" if failure else "") +
+                    f". Start from `git diff {path}`: keep what is right, undo what isn't, and make one "
+                    "targeted change at a time, running the tests after each")
+                self.ui.info(f"(conductor: {msg[0].lower() + msg[1:]})")
+                continue
             idle = time.monotonic() - act
             if idle < STALL_SECONDS:
                 continue
