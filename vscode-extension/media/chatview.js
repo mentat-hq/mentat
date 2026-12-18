@@ -83,6 +83,7 @@
         for (let i = 0; i < n; i++) { if (ts[i].getBoundingClientRect().top - top0 <= mid) activeIdx = i; else break; }
       }
       const activeDot = Math.floor(activeIdx / per);
+      console.log("activeDot:", activeDot, "dots.children.length:", dots.children.length);
       if (document.body.classList.contains("rail-worm") && typeof shapeWorm === "function") shapeWorm(dots.children);
       else if (document.body.classList.contains("rail-dots") && typeof shapeDots === "function") shapeDots(dots.children);
       Array.from(dots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
