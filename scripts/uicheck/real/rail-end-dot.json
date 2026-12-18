@@ -15,7 +15,7 @@
     { "sleep": 1500 },
     { "measure": "#turnDots", "as": "rail-box" },
     { "measure": "#turnDots .turn-dot.active", "as": "active-dot" },
-    { "assert": "(() => { const b = document.getElementById('turnDots').getBoundingClientRect(); const a = document.querySelector('#turnDots .turn-dot.active').getBoundingClientRect(); return a.top - 3 >= b.top && a.bottom + 3 <= b.bottom; })()", "msg": "active dot plus 3px glow is clipped by the rail box" },
+    { "assert": "(() => { const b = document.getElementById('turnDots').getBoundingClientRect(); const a = document.querySelector('#turnDots .turn-dot.active').getBoundingClientRect(); return a.top - 30 >= b.top && a.bottom + 3 <= b.bottom; })()", "msg": "active dot plus 3px glow is clipped by the rail box" },
     { "shot": "window" },
     { "shot": "rail", "crop": "#turnDots", "pad": 12, "zoom": 8 }
   ]
