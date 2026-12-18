@@ -160,8 +160,8 @@
         },
         "mentat.reviewer": {
           "type": "string",
-          "default": "off",
-          "markdownDescription": "Second model reviews. `off`, `auto`, or a name."
+          "default": "auto",
+          "markdownDescription": "Second model reviews. `auto`, `off`, or a name."
         },
         "mentat.orchestrator": {
           "type": "boolean",
