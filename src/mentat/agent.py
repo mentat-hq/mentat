@@ -2303,7 +2303,8 @@ class _ContextExceeded(RuntimeError):
     """Ollama refused the request as longer than num_ctx (we send truncate=false, so it can't drop silently)."""
 
 
-_CTX_ERR_RX = re.compile(r"exceeds? (the )?(maximum )?context|context length|too long for the context", re.I)
+# Ollama: "the input length exceeds the context length"; llama-server: "the request exceeds the available context size"
+_CTX_ERR_RX = re.compile(r"exceeds? (the )?[\w ]{0,20}context|context (length|size|window)", re.I)
 
 
 def _context_exceeded(err: object) -> bool:
