@@ -157,6 +157,9 @@
       "timeout": 10000
     },
     {
+      "sleep": 800
+    },
+    {
       "shot": "outside-asks"
     },
     {

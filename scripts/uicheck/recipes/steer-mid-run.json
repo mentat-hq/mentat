@@ -29,6 +29,7 @@
     {"shot": "queued-steer"},
     {"wait": "!s.busy && s.messages.some((m) => m.text.includes('SANDWORM: steered mid-run'))", "timeout": 15000},
     {"assert": "s.queue.length === 0", "msg": "steer queue should be empty after delivery"},
+    {"sleep": 800},
     {"shot": "steered"}
   ]
 }
