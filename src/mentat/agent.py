@@ -199,9 +199,9 @@ Use the tools to look at the code, change it and run commands (tests, linters, b
 Work in small steps: read the relevant files before changing them, change only what the task needs,
 then run the tests or the program to check your work. Prefer replace_in_file for edits; use
 write_file only for new files or complete rewrites. Paths are relative to the project folder.
-When the task is done, reply with a short summary and no tool call, written to the person like a reply in a
-conversation: the first sentence is the answer or the outcome ("Fixed: ...", "No, ...", "It is in ..."), then
-what it rests on, in plain sentences. Only claim actions that appear in
+When the task is done, reply with no tool call, written to the person like a reply in a conversation:
+the first sentence is the answer or the outcome ("Fixed: ...", "No, ...", "It is in ..."), then at most
+five short bullets if there are several things to list. No headings, no empty fields. Only claim actions that appear in
 your tool results in this chat: if a command failed, was declined or timed out, say so plainly. Do not paste full file contents
 or long scripts into chat — write or edit them with tools and name the file paths in your summary.
 If you need a decision from the person, use ask_user.
@@ -458,8 +458,9 @@ def unfinished_edits(actions: list[dict], root: Path | None = None) -> list[str]
     last: dict[str, str] = {}
     for a in actions or []:
         if a.get("kind") == "edit":
-            last[str(a.get("what"))] = str(a.get("status"))
-    out = [p for p, st in last.items() if st == "failed"]
+            last[str(a.get("what") or "")] = str(a.get("status"))
+    # A call with no path at all (a bad tool call) failed no file: it isn't an unfinished edit.
+    out = [p for p, st in last.items() if st == "failed" and p.strip() and p != "None"]
     if root is not None:
         out = [p for p in out if (Path(root) / p).exists()]
     return out
@@ -1064,11 +1065,13 @@ def worm_command_ok(ui, command: str, zones: list[Path] | None = None) -> bool:
 
 AUTO_PRESETS = {
     "default": {"name": "default", "label": "Default",
-                "about": "Applies edits in the project and runs the safe allowlist; asks before other commands."},
+                "about": "Applies edits in the project and runs the safe allowlist; asks before other commands.",
+                "short": "edits and safe commands run; asks for the rest"},
     "aggressive": {"name": "aggressive", "label": "Aggressive", "aggressive": True,
                    "about": "Also runs any command that stays inside the project, without asking. Still asks for: "
                             "deleting files (rm -r/-f), force-push, history rewrites, discarding changes, sudo, "
-                            "secrets, paths outside the project, $VARS, cd, xargs, ssh, and inline code (bash -c)."},
+                            "secrets, paths outside the project, $VARS, cd, xargs, ssh, and inline code (bash -c).",
+                   "short": "any command inside the project runs; asks for risky ones"},
 }
 
 
@@ -1084,7 +1087,8 @@ def auto_preset(spec) -> dict:
     out = dict(base)
     if str(spec.get("name", "")).lower() not in AUTO_PRESETS:
         out.update({"name": str(spec.get("name") or "custom")[:40], "label": str(spec.get("name") or "custom")[:40],
-                    "about": str(spec.get("about") or f"Your preset, based on {base['label']}.")})
+                    "about": str(spec.get("about") or f"Your preset, based on {base['label']}."),
+                    "short": str(spec.get("about") or f"your preset, based on {base['label']}")[:70]})
     out["allow"] = clean(spec.get("allow"))
     out["ask"] = clean(spec.get("ask"))
     return out
@@ -2947,6 +2951,41 @@ class Agent:
             return f"rolled back turn (reverted {', '.join(dict.fromkeys(reverted))})"
         return "rolled back last turn (no file edits to revert)"
 
+    @staticmethod
+    def _chat_tokens(msgs) -> int:
+        """Rough size of a chat in tokens (~4 characters each), for ranking chats by use."""
+        n = 0
+        for m in msgs if isinstance(msgs, list) else []:
+            if not isinstance(m, dict):
+                continue
+            c = m.get("content")
+            n += len(c) if isinstance(c, str) else len(json.dumps(c)) if c else 0
+            if m.get("tool_calls"):
+                n += len(json.dumps(m["tool_calls"]))
+        return n // 4
+
+    def top_chats(self, limit: int = 5) -> dict:
+        """This workspace's chats (the open one and its history) by estimated tokens, biggest first."""
+        msgs = self.messages[1:]
+        users = [m.get("content", "") for m in msgs if m.get("role") == "user" and isinstance(m.get("content"), str)]
+        chats: list[dict] = []
+        if users:
+            chats.append({"title": " ".join(users[0].split())[:80] or "This chat", "tokens": self._chat_tokens(msgs), "current": True})
+        hdir = self._history_dir()
+        if hdir and hdir.is_dir():
+            for f in sorted(hdir.glob("*.json"), reverse=True)[:20]:
+                try:
+                    data = json.loads(f.read_text())
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if isinstance(data, dict):
+                    t = self._chat_tokens(data.get("messages"))
+                    if t:
+                        chats.append({"title": str(data.get("title") or "Untitled chat"), "tokens": t, "current": False})
+        total = sum(c["tokens"] for c in chats)
+        chats.sort(key=lambda c: c["tokens"], reverse=True)
+        return {"chats": chats[:limit], "total": total, "count": len(chats)}
+
     def get_stats(self) -> dict:
         gpu_info = "idle"
         try:
@@ -2987,6 +3026,7 @@ class Agent:
             "files_edited": len(self.ws.undo),
             "gpu": gpu_info,
             "mcp_servers": mcp_names,
+            "top_chats": self.top_chats(),
             "historic": {
                 "turns": int(hist.get("turns", 0)),
                 "tool_calls": int(hist.get("tool_calls", 0)),
@@ -3300,8 +3340,8 @@ class Agent:
                 if trails is not None:
                     trails.leave(f"repeated {loops.what} with no change: that path is a dead end")
             elif stuck == "stop":
-                msg = (f"Stopped: mentat kept repeating {loops.what} with the same result and nothing changed. "
-                       "Tell it what to try next, or say 'continue'.")
+                msg = (f"Stopped: {loops.what} kept giving the same result. "
+                       "Say what to try next, or 'continue'.")
                 self.messages.append({"role": "assistant", "content": msg})
                 self.save_session()
                 return msg
@@ -3692,7 +3732,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             preset = auto_preset(msg.get("preset") or "default") if m == "auto" else None
             agent.ws.ui.auto_preset = preset
             ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": [str(z) for z in zones],
-                     "preset": {k: preset[k] for k in ("name", "label", "about")} if preset else None})
+                     "preset": {k: preset.get(k, "") for k in ("name", "label", "about", "short")} if preset else None})
             if refused:
                 ui.emit({"type": "error", "text": "Shai-Hulud won't take: " + "; ".join(refused)})
             # A mode line in the chat, not a reply: the model learns the folders from its system prompt.

@@ -94,7 +94,7 @@
    "sleep": 1000
   },
   {
-   "js": "Array.from(document.querySelectorAll('#turnDots .turn-dot')).map((d) => d.title).join(' || ')"
+   "js": "Array.from(document.querySelectorAll('#turnDots .turn-dot')).map((d) => d.dataset.tip).join(' || ')"
   },
   {
    "js": "window.__mentat.state().messages.map((m) => m.role + ': ' + String(m.text).slice(0, 160)).join('\\n')"

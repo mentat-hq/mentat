@@ -1,0 +1,165 @@
+"""Rented-GPU spend plans: nothing rents without an approved plan, runs stay inside it (bench/remote)."""
+
+import argparse
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+REMOTE = Path(__file__).resolve().parent.parent / "bench" / "remote"
+
+
+def _load(name):
+    sys.path.insert(0, str(REMOTE))
+    spec = importlib.util.spec_from_file_location(name, REMOTE / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+vast = _load("vast")
+plans = vast.plans  # the same module object vast.py uses, so monkeypatching reaches it
+NOW = 1_800_000_000.0
+
+
+def _plan(**kw):
+    args = dict(why="screen switches, odin busy", what="run.py --only a,b", tier="high", prefix="screen-", cap=1.0,
+                hours=2.0, boxes=2, ceiling=None, model="gemma4:12b", interruptible=False, commit="b659c1a" * 6,
+                credit=6.0, reserve=1.0, price=0.4, dl_cost=0.03, now=NOW)
+    args.update(kw)
+    return plans.make_plan(**args)
+
+
+def _run_args(**kw):
+    a = dict(tier="high", run="screen-x", cap=1.0, hours=2.0, model="gemma4:12b", interruptible=False, now=NOW + 60)
+    a.update(kw)
+    return a
+
+
+def test_plan_shows_everything_the_person_needs():
+    p, why = _plan()
+    assert why == "" and p["ceiling"] == 2.0
+    text = plans.render(p)
+    for part in (p["id"], "Why: screen switches", "What runs: run.py", "tier high", "up to 2 box",
+                 "cap $1.00", "2.0 h", "ceiling: $2.00", "Likely cost: ~$", "Credit now: $6.00", "Results by:",
+                 "expires"):
+        assert part in text
+
+
+def test_plan_refuses_what_would_eat_the_reserve_or_has_no_reason():
+    assert _plan(boxes=6)[0] is None  # $6 ceiling of $6 credit, $1 reserve
+    assert "reserve" in _plan(boxes=6)[1]
+    assert _plan(why=" ")[0] is None
+    assert _plan(ceiling=0.5)[0] is None
+
+
+def test_plan_id_binds_what_the_person_saw(tmp_path):
+    p, _ = _plan()
+    assert _plan()[0]["id"] == p["id"]
+    assert _plan(cap=1.5)[0]["id"] != p["id"]
+    assert _plan(what="something else")[0]["id"] != p["id"]
+    plans.save(p, tmp_path)
+    assert plans.load(p["id"], tmp_path)[0] == p
+    edited = dict(p, ceiling=50)
+    (tmp_path / f"{p['id']}.json").write_text(json.dumps(edited))
+    got, why = plans.load(p["id"], tmp_path)
+    assert got is None and "edited" in why
+    assert plans.load("nope", tmp_path)[0] is None
+
+
+def test_run_must_fit_the_plan():
+    p, _ = _plan()
+    assert plans.check_run(p, **_run_args()) == []
+    assert plans.check_run(p, **_run_args(cap=0.5, hours=1)) == []  # smaller is fine
+    for bad in (dict(tier="low"), dict(run="other"), dict(cap=1.5), dict(hours=3), dict(model="qwen3:4b"),
+                dict(interruptible=True), dict(now=NOW + 25 * 3600)):
+        assert plans.check_run(p, **_run_args(**bad)), bad
+
+
+def test_relaunches_fit_until_the_ceiling(tmp_path):
+    p, _ = _plan(boxes=2, ceiling=2.4)
+    alive = {1, 2}
+    is_alive = lambda pid: pid in alive  # noqa: E731
+    r = lambda pid, cap=1.0: plans.reserve(p, run="screen-a", cap=cap, pid=pid, now=NOW,  # noqa: E731
+                                           root=tmp_path, alive=is_alive)
+    assert r(1) == "" and r(2) == ""
+    assert "2 of 2" in r(3)  # concurrency
+    # box 1 crashed at launch, recorded a small cost: a relaunch fits (person's OK, Dec 18)
+    plans.update(p["id"], 1, root=tmp_path, ended=NOW, cost=0.05)
+    alive.discard(1)
+    alive.add(3)
+    assert r(3, cap=0.4) == ""  # 0.05 + 1.0 (running) + 0.4 = 1.45
+    alive.discard(3)  # killed -9, no cost recorded: counts its full cap
+    alive.add(4)
+    assert "ceiling" in r(4, cap=1.0)  # 0.05 + 1.0 + 0.4 + 1.0 > 2.4
+    assert r(4, cap=0.5) == ""  # 0.05 + 1.0 + 0.4 + 0.5 = 1.95
+    state = json.loads((tmp_path / f"{p['id']}.state.json").read_text())
+    assert state["launches"][0]["cost"] == 0.05
+
+
+def test_run_refuses_without_an_approved_plan(tmp_path, monkeypatch):
+    monkeypatch.setattr(plans, "PLANS", tmp_path)
+    monkeypatch.delenv("MENTAT_VAST_PLAN", raising=False)
+    monkeypatch.setattr(vast, "credit", lambda: pytest.fail("must refuse before touching Vast"))
+    a = argparse.Namespace(approve=None, tier="high", run="screen-x", cap=1.0, hours=2.0, model="gemma4:12b",
+                           interruptible=False)
+    assert vast.run(a) == 2
+    a.approve = "0000000000"
+    assert vast.run(a) == 2
+    p, _ = _plan(now=__import__("time").time())
+    plans.save(p, tmp_path)
+    a.approve, a.cap = p["id"], 5.0
+    assert vast.gate(a)[0] is None
+    a.cap = 1.0
+    assert vast.gate(a)[0]["id"] == p["id"]
+    a.approve = None
+    monkeypatch.setenv("MENTAT_VAST_PLAN", p["id"])
+    assert vast.gate(a)[0]["id"] == p["id"]
+
+
+def test_cost_ignores_account_wide_credit_drop_with_other_boxes(monkeypatch):
+    """PR 222 stays fixed: six parallel boxes must not each count all six."""
+    monkeypatch.setattr(vast, "credit", lambda: 4.0)  # $2 drop account-wide
+    monkeypatch.setattr(vast, "instances", lambda mine_only=True: [{"id": 1}, {"id": 2}])
+    assert vast.spent({"dph_total": 0.4}, started=__import__("time").time() - 360, dph=0.4, credit0=6.0) < 0.1
+    monkeypatch.setattr(vast, "instances", lambda mine_only=True: [{"id": 1}])
+    assert vast.spent({"dph_total": 0.4}, started=__import__("time").time() - 360, dph=0.4, credit0=6.0) == 2.0
+
+
+def test_sweep_finds_only_unwatched_old_boxes(tmp_path):
+    proc = tmp_path / "proc"
+    (proc / "77").mkdir(parents=True)
+    (proc / "77" / "cmdline").write_bytes(b"/usr/bin/python3\x00/tmp/x/vast200.py\x00reap\x00111\x00179.0\x00")
+    (proc / "78").mkdir()
+    (proc / "78" / "cmdline").write_bytes(b"python3\x00other.py\x00reap\x00222\x00")
+    guarded = plans.reaper_iids(proc)
+    assert guarded == {111}
+    insts = [{"id": 111, "label": "mentat-bench-a", "start_date": NOW - 3600},  # watched
+             {"id": 222, "label": "mentat-bench-b", "start_date": NOW - 3600},  # leftover
+             {"id": 333, "label": "mentat-bench-c", "start_date": NOW - 60},  # just rented
+             {"id": 444, "label": "someone-else", "start_date": NOW - 9999},  # not ours
+             {"id": 555, "label": "mentat-bench-d"}]  # unknown age
+    assert [i["id"] for i in plans.orphans(insts, guarded, "mentat-bench", NOW)] == [222]
+
+
+def test_failed_rent_is_recorded_under_the_plan_at_no_cost(tmp_path, monkeypatch):
+    import time
+    monkeypatch.setattr(plans, "PLANS", tmp_path / "plans")
+    monkeypatch.setattr(vast, "RESULTS", tmp_path / "results")
+    monkeypatch.setattr(vast, "credit", lambda: 6.0)
+    monkeypatch.setattr(vast, "ensure_key", lambda: None)
+    monkeypatch.setattr(vast, "offers", lambda *a, **k: [{"id": 9, "_price": 0.4, "min_bid": 0.3, "gpu_name": "RTX 4090",
+                                                          "gpu_ram": 24000, "geolocation": "X"}])
+    monkeypatch.setattr(vast, "show_offers", lambda *a: None)
+    monkeypatch.setattr(vast.signal, "signal", lambda *a: None)  # run() ignores SIGINT while destroying
+    monkeypatch.setattr(vast, "vast", lambda *a, **k: {"success": False})  # offer vanished
+    p, _ = _plan(now=time.time())
+    plans.save(p)
+    a = argparse.Namespace(approve=p["id"], tier="high", run="screen-x", cap=1.0, hours=2.0, model="gemma4:12b",
+                           interruptible=False, commit=None, allow_cn=False, bench=[], only=None)
+    assert vast.run(a) == 3
+    (launch,) = json.loads((tmp_path / "plans" / f"{p['id']}.state.json").read_text())["launches"]
+    assert launch["ended"] and launch["cost"] == 0.0 and launch["run"] == "screen-x"
+    assert json.loads((tmp_path / "results" / "screen-x-vast-high" / "vast.json").read_text())["plan"] == p["id"]

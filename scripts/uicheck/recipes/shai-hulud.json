@@ -84,7 +84,7 @@
       "msg": "toggling on the new chat screen must keep the welcome and add nothing to the chat"
     },
     {
-      "assert": "/^Shai-Hulud loose in \\d+ folders?$/.test(document.querySelector('.welcome-sub.note').textContent.trim()) && document.querySelector('.welcome-sub.note').title.includes('/')",
+      "assert": "/^Shai-Hulud loose in \\d+ folders?$/.test(document.querySelector('.welcome-sub.note').textContent.trim()) && document.querySelector('.welcome-sub.note').dataset.tip.includes('/')",
       "msg": "welcome notice should name the folder count, folders on hover"
     },
     {

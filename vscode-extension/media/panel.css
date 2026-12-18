@@ -173,20 +173,10 @@
     background: var(--vscode-editor-background); border: 1px solid var(--vscode-panel-border);
     white-space: nowrap; cursor: default; user-select: none; animation: msgReactIn 160ms ease-out;
   }
-  /* Its meaning: a small sand-edged hint to the pill's left on hover or focus, never a stock tooltip. */
-  .msg-react[data-hint]::after {
-    content: attr(data-hint); position: absolute; right: calc(100% + 6px); top: 50%; z-index: 5;
-    transform: translate(4px, -50%); opacity: 0; pointer-events: none; white-space: nowrap;
-    padding: 2px 7px; border-radius: 6px; font-size: 11px; line-height: 16px;
-    color: var(--vscode-foreground); background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
-    border: 1px solid color-mix(in srgb, var(--m-sand) 55%, transparent);
-    box-shadow: 0 2px 6px color-mix(in srgb, var(--vscode-widget-shadow, #000) 60%, transparent);
-    transition: opacity 120ms ease-out 250ms, transform 120ms ease-out 250ms;
-  }
-  .msg-react[data-hint]:hover::after, .msg-react[data-hint]:focus-visible::after { opacity: 1; transform: translate(0, -50%); }
-  .msg-react[data-hint]:hover, .msg-react[data-hint]:focus-visible { border-color: color-mix(in srgb, var(--m-sand) 70%, transparent); outline: none; }
+  /* Its meaning shows in the shared themed tooltip (data-tip, rail.js), never a stock one. */
+  .msg-react[data-tip]:hover, .msg-react[data-tip]:focus-visible { border-color: color-mix(in srgb, var(--m-sand) 70%, transparent); outline: none; }
   @keyframes msgReactIn { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { .msg-react { animation: none; } .msg-react[data-hint]::after { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .msg-react { animation: none; } }
   .msg.assistant { align-self: stretch; padding: 2px 2px; white-space: pre-wrap; }
   .msg.assistant h1, .msg.assistant h2, .msg.assistant h3, .msg.assistant h4 {
     margin: 8px 0 4px; font-weight: 600; line-height: 1.3;
@@ -388,12 +378,13 @@
   .ctx-usage.crit .ctx-ring .fg { stroke: #f48771; }
   .usage-pop {
     position: absolute; right: 10px; bottom: calc(100% - 4px); z-index: 30;
-    width: min(290px, calc(100% - 20px)); padding: 12px 12px 8px; border-radius: 10px;
+    width: min(320px, calc(100% - 20px)); padding: 10px 12px; border-radius: 10px;
     background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
     color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
     border: 1px solid color-mix(in srgb, var(--m-sand) 30%, var(--vscode-panel-border));
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
     display: none; font-size: 11.5px;
+    max-height: min(320px, 60vh); overflow-y: auto;
   }
   .usage-pop.open { display: block; }
   /* GPU queue: chip icon (spice while a job holds the GPU) with the waiting count, and a compact list. */
@@ -546,20 +537,34 @@
   .up-head strong { font-size: 12.5px; color: var(--m-spice); letter-spacing: 0.02em; }
   .up-head .up-model { opacity: 0.6; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: auto; min-width: 0; }
   .up-acts { display: inline-flex; gap: 2px; flex-shrink: 0; }
+  .up-head .up-acts { margin-left: auto; }
   .up-acts button { width: 22px; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--m-sand); border-radius: 5px; }
   .up-acts button:hover { color: var(--m-spice); }
   .up-acts svg { width: 14px; height: 14px; }
-  .up-row { display: flex; justify-content: space-between; gap: 8px; margin: 2px 0; }
-  .up-row .k { opacity: 0.85; }
-  .up-row .v { opacity: 0.65; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .up-bar { position: relative; height: 6px; border-radius: 999px; background: rgba(127,127,127,0.2); margin: 5px 0 3px; overflow: visible; }
+  .up-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0; min-height: 18px; }
+  .up-row .k { display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .up-row .k .sub { opacity: 0.55; overflow: hidden; text-overflow: ellipsis; }
+  .up-row .v { opacity: 0.65; font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
+  .up-row.up-model { margin-top: 6px; }
+  .up-row.up-model .k { opacity: 0.85; font-family: var(--vscode-editor-font-family); font-size: 11px; }
+  .up-row.up-model.other { margin-top: 0; opacity: 0.7; }
+  .up-bar { position: relative; height: 4px; border-radius: 999px; background: rgba(127,127,127,0.2); margin: 4px 0 9px; overflow: visible; }
   .up-bar .fill { height: 100%; border-radius: 999px; background: var(--m-sand); }
   .up-bar .fill.warn { background: var(--m-spice); }
   .up-bar .fill.crit { background: var(--m-ember); }
-  .up-bar .tick { position: absolute; top: -3px; width: 2px; height: 12px; border-radius: 1px; background: var(--vscode-foreground); opacity: 0.45; }
+  .up-bar .tick { position: absolute; top: -3px; width: 2px; height: 10px; border-radius: 1px; background: var(--vscode-foreground); opacity: 0.45; }
+  .up-ico { width: 18px; height: 18px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--m-sand); border-radius: 4px; opacity: 0.75; }
+  .up-ico:hover { color: var(--m-spice); opacity: 1; }
+  .up-ico svg { width: 12px; height: 12px; }
   .up-note { font-size: 10.5px; opacity: 0.55; margin-bottom: 8px; }
   .up-sep { height: 1px; background: var(--vscode-panel-border); margin: 9px -12px; }
   .up-sec { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.5; margin: 0 0 5px; }
+  .up-row.up-sec { text-transform: none; letter-spacing: 0; font-size: 11px; opacity: 0.6; margin-bottom: 3px; }
+  .up-chat { display: flex; align-items: center; gap: 7px; min-height: 20px; }
+  .up-chat .dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; border: 1px solid currentColor; opacity: 0.5; box-sizing: border-box; }
+  .up-chat.cur .dot { background: var(--m-spice); border-color: var(--m-spice); opacity: 1; }
+  .up-chat .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.9; }
+  .up-chat .v { opacity: 0.6; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .up-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; }
   .up-foot button { padding: 2px 4px; font-size: 11px; color: var(--m-sand); opacity: 0.9; }
   .up-foot button:hover { color: var(--m-spice); }
