@@ -92,8 +92,8 @@
       "msg": "each preset row needs an icon and a tooltip"
     },
     {
-      "assert": "document.querySelector('#modePop button.mp-row.cur .mp-cur svg')",
-      "msg": "the current preset should be marked by an icon"
+      "assert": "(() => { const c = document.querySelector('#modePop button.mp-row.cur[aria-current=\"true\"]'); if (!c) return false; const o = [...document.querySelectorAll('#modePop button.mp-row')].find((r) => r !== c); return getComputedStyle(c).borderTopColor !== getComputedStyle(o).borderTopColor; })()",
+      "msg": "the current preset should be marked by its accent outline"
     },
     {
       "assert": "document.querySelector('#modePop .mp-add svg')",
