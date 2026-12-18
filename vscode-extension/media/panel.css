@@ -166,7 +166,37 @@
     background: var(--vscode-input-background); border: 1px solid var(--vscode-panel-border);
     white-space: pre-wrap;
   }
-  .msg.user.reacted { position: relative; margin-bottom: 9px; }
+  .msg.user { position: relative; }
+  .msg.user.reacted { margin-bottom: 9px; }
+  /* Edit a sent message: a pencil just left of the bubble on hover (absolute, so nothing moves), and the bubble
+     itself becomes the editor. */
+  .msg-edit {
+    position: absolute; right: 100%; top: 3px; width: 24px; height: 22px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 6px;
+    background: transparent; color: var(--vscode-descriptionForeground); opacity: 0; pointer-events: none;
+    transition: opacity 120ms ease-out;
+  }
+  .msg-edit svg { width: 13px; height: 13px; }
+  .msg.user:hover > .msg-edit, .msg-edit:focus-visible { opacity: 0.85; pointer-events: auto; }
+  .msg-edit:hover { opacity: 1; color: var(--m-sand); background: color-mix(in srgb, var(--m-sand) 14%, transparent); }
+  .msg.user.editing { width: 88%; box-sizing: border-box; padding: 6px 8px 4px; white-space: normal;
+    border-color: color-mix(in srgb, var(--m-sand) 60%, var(--vscode-panel-border)); }
+  .msg.user.editing > .msg-edit, .msg.user.editing > .msg-react { display: none; }
+  .msg-edit-input {
+    display: block; width: 100%; box-sizing: border-box; resize: none; border: none; outline: none; padding: 1px 3px;
+    background: transparent; color: var(--vscode-input-foreground, var(--vscode-foreground));
+    font: inherit; line-height: 1.5; min-height: 0; max-height: 220px; overflow-y: auto;
+  }
+  .msg-edit-bar { display: flex; justify-content: flex-end; gap: 2px; margin-top: 2px; }
+  .msg-edit-btn { width: 24px; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+    border: none; border-radius: 6px; background: transparent; color: var(--vscode-descriptionForeground); }
+  .msg-edit-btn svg { width: 13px; height: 13px; }
+  .msg-edit-btn.go { color: var(--m-spice); }
+  .msg-edit-btn.go:hover:not(:disabled) { background: color-mix(in srgb, var(--m-spice) 18%, transparent); }
+  .msg.user.edit-wait { opacity: 0.6; }
+  .edit-card .card-head { color: var(--m-sand); font-weight: 500; }
+  .edit-risks { margin: 0; padding-left: 16px; font-size: 11.5px; color: var(--vscode-descriptionForeground); }
+  .edit-risks li + li { margin-top: 2px; }
   .msg-react {
     position: absolute; right: 8px; bottom: -11px; display: inline-flex; align-items: center; justify-content: center;
     min-width: 22px; height: 20px; padding: 0 5px; border-radius: 999px; font-size: 12px; line-height: 1;

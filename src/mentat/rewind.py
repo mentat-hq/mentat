@@ -1,0 +1,153 @@
+"""Edit a sent message: stop the work, rewind the chat to before that message, roll the code back, rerun.
+
+Every message the person sends is stamped with an id from the panel (`mid`) and with the code state at that
+moment (`cp`): the worker worktree's HEAD, or "" when the chat had no worktree yet (the start). Editing message k
+then means: stop any running worker, drop message k and everything after it from the session and from the
+conductor's memory (so the wrong turn can't keep steering the model), and put the worktree's files back to `cp`
+with worktree.restore, which records the rollback as a new commit, so it can itself be undone. Then the panel
+sends the edited text as a new message. No branches: the old turns are gone from the chat, their code stays in
+the branch history.
+
+Rolling the files back is not done silently when something besides mentat changed them since: uncommitted edits
+in the worktree, commits that aren't mentat checkpoints, or a branch that was pushed. Then `plan` lists those
+risks and the panel asks first (Roll back / Keep files / Cancel).
+"""
+from __future__ import annotations
+
+import time
+
+from . import worktree as worktree_mod
+
+SUMMARY = "Summary of earlier work"
+
+
+def code_mark(orchestrator) -> str | None:
+    """The code state to remember on a new message. None when there's nothing to roll back to (no worktrees)."""
+    if orchestrator is None or not getattr(orchestrator, "worktrees", False):
+        return None
+    wt = getattr(orchestrator, "worktree", None)
+    if wt is None:
+        return ""  # before the chat's worktree existed: rolling back means back to where it started
+    code, sha = worktree_mod.git(wt.path, "rev-parse", "HEAD")
+    return sha if code == 0 else None
+
+
+def _is_bubble(m: dict) -> bool:
+    """A user message the panel shows as a bubble (the same rule as its "restored" handler)."""
+    return (m.get("role") == "user" and bool(m.get("content")) and not str(m["content"]).startswith(SUMMARY)
+            and not str(m["content"]).startswith("(Automatic note from mentat"))
+
+
+def find(messages: list[dict], mid: str | None, index: int | None) -> int | None:
+    """Position in `messages` of the message to edit: by its id, else the index-th user bubble (older chats)."""
+    if mid:
+        for i, m in enumerate(messages):
+            if m.get("role") == "user" and m.get("mid") == mid:
+                return i
+    if isinstance(index, int) and index >= 0:
+        bubbles = [i for i, m in enumerate(messages) if i > 0 and _is_bubble(m)]
+        if index < len(bubbles):
+            return bubbles[index]
+    return None
+
+
+def stop(orchestrator, agent, timeout: float = 60.0) -> bool:
+    """Stop the running worker and wait until its run has wound down (its report is in the chat). False on timeout."""
+    if orchestrator is None or not orchestrator.busy:
+        return True
+    agent.cancel.set()
+    t = getattr(orchestrator, "bg_thread", None)
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if not orchestrator.busy and (t is None or not t.is_alive()):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def plan(orchestrator, entry: dict) -> dict:
+    """What rolling the code back to `entry` would do: {"target": sha or None, "risks": [...], "label": ...}.
+    target None = nothing to roll back (no worktree, or the files are already there)."""
+    if orchestrator is None or not getattr(orchestrator, "worktrees", False):
+        return {"target": None, "risks": [], "note": "files kept (worker worktrees are off)"}
+    wt = orchestrator.worktree
+    if wt is None:
+        return {"target": None, "risks": [], "note": ""}
+    cp = entry.get("cp")
+    risks: list[str] = []
+    if cp is None:
+        # Sent before messages remembered their code state: the files can't be matched to it.
+        return {"target": None, "risks": ["This message has no saved code state, so files can't be rolled back."],
+                "note": "", "keep_only": True}
+    target = cp or wt.base
+    if worktree_mod.git(wt.path, "cat-file", "-e", f"{target}^{{commit}}")[0] != 0:
+        return {"target": None, "risks": ["Its code state is gone from the branch, so files can't be rolled back."],
+                "note": "", "keep_only": True}
+    _, head = worktree_mod.git(wt.path, "rev-parse", "HEAD")
+    dirty = worktree_mod.dirty(wt)
+    if head == target and not dirty:
+        return {"target": None, "risks": [], "note": ""}
+    if dirty:
+        _, out = worktree_mod.git(wt.path, "status", "--porcelain")
+        n = len([ln for ln in out.splitlines() if ln.strip()])
+        risks.append(f"{n} file{'s' if n != 1 else ''} changed outside mentat since its last step.")
+    _, log = worktree_mod.git(wt.path, "log", "--format=%s", f"{target}..HEAD")
+    own = [s for s in log.splitlines() if s and not s.startswith(worktree_mod.CHECKPOINT_PREFIX)]
+    if own:
+        risks.append(f"{len(own)} commit{'s' if len(own) != 1 else ''} since then {'are' if len(own) != 1 else 'is'}"
+                     f" not mentat's: {own[0][:60]}")
+    code, pushed = worktree_mod.git(wt.path, "rev-list", "--count", f"{target}..@{{u}}")
+    if code == 0 and pushed.strip() not in ("", "0"):
+        risks.append(f"{wt.branch} was pushed after this message.")
+    return {"target": target, "risks": risks, "note": ""}
+
+
+def rewind(agent, orchestrator, i: int, code: str = "rollback") -> tuple[bool, str]:
+    """Drop agent.messages[i:] (and the conductor's memory of them), and roll the files back unless code=="keep".
+    Returns (ok, a short note on what happened to the files)."""
+    entry = agent.messages[i]
+    note = ""
+    if code != "keep":
+        p = plan(orchestrator, entry)
+        note = p.get("note", "")
+        if p["target"] is not None:
+            ok, msg = worktree_mod.restore(orchestrator.worktree, p["target"])
+            if not ok:
+                return False, msg
+            note = "files rolled back" if not msg.startswith("already") else ""
+            emit = getattr(orchestrator.ui, "emit", None)
+            cps = worktree_mod.list_checkpoints(orchestrator.worktree)
+            if callable(emit) and cps:
+                emit({"type": "checkpoint", "branch": orchestrator.worktree.branch, **cps[-1],
+                      "restored": p["target"]})
+        elif orchestrator is None:
+            note = _undo_in_place(agent, i)
+    else:
+        note = "files kept"
+    agent.messages = agent.messages[:i]
+    if hasattr(agent, "checkpoints"):
+        agent.checkpoints = [c for c in agent.checkpoints if c[0] < i]
+    if hasattr(agent, "clear_inflight"):
+        agent.clear_inflight()
+    agent.save_session()
+    if orchestrator is not None:
+        with orchestrator.lock:
+            orchestrator.pending_steer = []
+        orchestrator.reaction = None
+        orchestrator.actions = []
+        orchestrator.was_cancelled = False
+        # The conductor forgets the rewound turns: its memory is rebuilt from what is left of the chat.
+        orchestrator.load_history(agent._visible_messages())
+    return True, note
+
+
+def _undo_in_place(agent, i: int) -> str:
+    """Single-agent mode: undo the file edits of every turn from message i on (kept in memory for this session)."""
+    reverted: list[str] = []
+    while getattr(agent, "checkpoints", None) and agent.checkpoints[-1][0] >= i:
+        _, undo_idx = agent.checkpoints.pop()
+        while len(agent.ws.undo) > undo_idx:
+            rel = agent.ws.undo_last()
+            if rel:
+                reverted.append(rel)
+    return "files rolled back" if reverted else ""
