@@ -272,7 +272,7 @@
       + "<span>" + escHtml(models.map((m) => m.name).join(", ") || "no model") + "</span></div><ul>";
     const max = Math.max(1, ...s.waiting.map((j) => j.seconds));
     const row = (j, run) => {
-      const tip = "pid " + j.pid + (run ? ", holds the GPU" : j.on === "lock" ? ", waits for lock" : j.on === "ram" ? ", waits for free RAM" : ", waits for idle GPU");
+      const tip = "pid " + j.pid + (run ? ", holds the GPU" : j.on === "lock" ? ", waits for lock" : j.on === "ram" ? ", waits for free RAM" : j.on === "gate" ? ", Ollama call, waits its turn" : ", waits for idle GPU");
       return '<li class="' + (run ? "run" : "") + '" title="' + escHtml(tip) + '">'
         + (run ? "" : '<span class="f" style="width:' + Math.min(100, j.seconds / max * 100) + '%"></span>')
         + gpuSvg(run ? "run" : j.on === "lock" ? "lock" : j.on === "ram" ? "ram" : "idle") + '<span class="n">' + escHtml(j.name) + '</span><span class="w">'

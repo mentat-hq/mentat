@@ -16,7 +16,7 @@ import sys
 import time
 import urllib.request
 
-LOCK = os.path.expanduser("~/.cache/mentat/gpu.lock")
+LOCK = os.environ.get("MENTAT_GPU_LOCK") or os.path.expanduser("~/.cache/mentat/gpu.lock")
 HOME = os.path.expanduser("~")
 
 
@@ -162,8 +162,34 @@ def jobs(now=None):
             cmd = " ".join(p["argv"])
             running.append({"name": _label(cmd), "where": _where(p["cwd"]), "pid": pid,
                             "since": p["start"], "seconds": int(now - p["start"]), "cmd": cmd})
+    _merge_gate(running, waiting, procs, now)
     waiting.sort(key=lambda w: w["since"])
     return running, waiting
+
+
+GATE_STATE = os.environ.get("MENTAT_GPU_GATE_STATE") or os.path.expanduser("~/.cache/mentat/gpu-gate.json")
+
+
+def _merge_gate(running, waiting, procs, now):
+    """Calls queued in the Ollama gate (gpugate.py): its turn shows the caller, its queue joins ours."""
+    try:
+        with open(GATE_STATE) as f:
+            gate = json.load(f)
+    except (OSError, ValueError):
+        return
+    gpid = gate.get("pid")
+    if gpid not in procs:
+        return
+    running[:] = [r for r in running if r["pid"] != gpid]
+    r = gate.get("running")
+    if r:
+        running.append({"name": r.get("name") or "ollama call", "where": r.get("where", ""), "pid": r.get("pid") or gpid,
+                        "since": r.get("since", now), "seconds": int(now - r.get("since", now)), "cmd": r.get("path", ""),
+                        "via": "gate"})
+    for w in gate.get("waiting") or []:
+        waiting.append({"name": w.get("name") or "ollama call", "where": w.get("where", ""), "pid": w.get("pid") or gpid,
+                        "on": "gate", "since": w.get("queued", now), "seconds": int(now - w.get("queued", now)),
+                        "cmd": w.get("path", "")})
 
 
 def ollama():
