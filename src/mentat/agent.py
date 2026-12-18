@@ -37,6 +37,7 @@ from . import churn
 from . import prtext as pr_mod
 from . import reviewer as reviewer_mod
 from . import switches
+from . import version as version_mod
 from . import worktree as worktree_mod
 from . import memory as memory_mod
 from . import rewind as rewind_mod
@@ -228,6 +229,7 @@ Act, don't narrate: when you decide to do something, make the tool call in that 
 without a tool call ends your turn, so never end with "I'll now...", "Let's start..." or "Next I will...".
 Environment: you run directly on the person's own computer ({host}, {os_name}), not in a sandbox.
 This machine is {identity}. When a task targets this machine, run commands here directly; never ssh to it.
+{version_note}
 Never present something as verified unless a tool result in this chat shows it. Otherwise say it is not
 verified and offer to check. For questions about versions, branches, PRs, or what shipped, check `git log`,
 `git show --stat`, or the actual files first — never rely on a compacted summary alone.
@@ -2580,7 +2582,7 @@ class Agent:
         self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode,
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe() + ssh_mod.format_ssh_users(),
-                                                    rules=engineering_rules(),
+                                                    rules=engineering_rules(), version_note=version_mod.version_note(),
                                                     attribution=pr_mod.PR_HINT + (" Your git commits get a Co-Authored-By "
                                                                                   "trailer added automatically."
                                                                                   if self.attribution else ""),
@@ -3601,8 +3603,14 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
     task = first_task
     while True:
         if task is None:
-            if once or not sys.stdin.isatty():
+            if once:
                 return 0
+            if not sys.stdin.isatty():  # piped tasks, one per line: `echo "fix the test" | mentat agent`
+                line = sys.stdin.readline()
+                if not line:
+                    return 0
+                task = line.strip()
+                continue
             try:
                 task = input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
             except (EOFError, KeyboardInterrupt):
@@ -3981,7 +3989,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     ui = agent.ui
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
-             "incognito": agent.incognito, "orchestrator": orchestrator is not None})
+             "incognito": agent.incognito, "orchestrator": orchestrator is not None, **version_mod.versions()})
     agent.load_session()
     interrupted = agent.recover_inflight()
     visible = agent._visible_messages() if len(agent.messages) > 1 else []

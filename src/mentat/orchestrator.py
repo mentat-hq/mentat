@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import switches
+from . import version as version_mod
 from . import agent as agent_mod, replytext
 from . import facts as facts_mod
 from . import worktree as worktree_mod, ollama as ollama_mod
@@ -46,6 +47,7 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
         return json.loads(resp.read().decode())
 
 ORCHESTRATOR_SYSTEM = """You are mentat, the fast orchestrator for a local coding agent working in {root}.
+{version_note}
 Your tools:
 - react(emoji): put 👀, 👍, ✅ or ✋ on the person's latest message instead of writing a reply.
 - dispatch_worker(notes): delegate coding, file edits, debugging, stats, or shell work to a disposable worker.
@@ -347,7 +349,7 @@ class Orchestrator:
         self.reaction: str | None = None  # emoji the conductor put on the latest message (react tool)
         smap = agent_mod.repo_map(self.root)
         self.messages: list[dict] = [
-            {"role": "system", "content": ORCHESTRATOR_SYSTEM.format(root=self.root, repo_map=smap)},
+            {"role": "system", "content": ORCHESTRATOR_SYSTEM.format(root=self.root, repo_map=smap, version_note=version_mod.version_note())},
         ]
 
     def clear(self) -> None:

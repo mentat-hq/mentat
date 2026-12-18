@@ -174,3 +174,13 @@ def test_high_tier_ranks_by_cost_per_run(monkeypatch):
     got = [o["id"] for o in vast.offers("high", False, 3.0)]
     assert got == [2, 1, 3]
     assert "RTX_5090" in vast.TIERS["high"]
+
+
+def test_run_winds_down_and_pulls_before_the_reaper_cap():
+    vast = _load("vast")
+    lim = vast.limits(cap=1.0, started=0.0, deadline=3 * 3600.0)
+    assert lim["soft_cost"] < lim["hard_cost"] < 1.0  # the reaper destroys at 1.0, after the final pull
+    assert lim["soft_time"] < lim["hard_time"] < 3 * 3600.0
+    assert 3 * 3600.0 - lim["hard_time"] == vast.HARD_SECS
+    short = vast.limits(cap=1.0, started=0.0, deadline=600.0)  # a short run keeps most of its time
+    assert short["hard_time"] >= 600.0 * vast.HARD

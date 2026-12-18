@@ -431,7 +431,7 @@ class MentatViewProvider {
       args.push("--allow-add", extraAllow.join(","));
     }
 
-    const env = { ...process.env };
+    const env = { ...process.env, MENTAT_EXT_VERSION: this._extVersion() };
     const localBinDir = path.join(os.homedir(), ".local", "bin");
     if (env.PATH && !env.PATH.includes(localBinDir)) {
       env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
