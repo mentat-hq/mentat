@@ -1674,22 +1674,25 @@
   }
   function openAutoPop(items, current) {
     if (modePopKind !== "auto") return;
-    modePop.className = "mode-pop auto open";
-    modePop.replaceChildren(mpHead("sliders", "Auto preset"));
-    const list = el("div", "mp-list");
+    // One compact strip of icons, as wide as its buttons: Default (shield), Aggressive (flame), then your own presets
+    // (person icon + their short name, the only way to tell them apart), then the edit pencil. Names live in tooltips.
+    modePop.className = "mode-pop auto strip open";
+    const list = el("div", "mp-strip");
     items.forEach((it) => {
       const cur = it.id === current;
-      const b = el("button", "mp-row" + (cur ? " cur" : "") + (it.hot ? " hot" : ""));
+      const own = it.id !== "default" && !it.hot;
+      const b = el("button", "mp-row mp-chip" + (cur ? " cur" : "") + (it.hot ? " hot" : "") + (own ? " own" : ""));
       b.dataset.tip = it.detail || it.label;
+      b.setAttribute("aria-label", it.label);
       if (cur) b.setAttribute("aria-current", "true");
-      const icon = it.id === "default" ? "shield" : it.hot ? "flame" : "person";
-      b.append(mpIco(icon), el("span", "mp-name", it.label), cur ? mpIco("check", "mp-cur") : el("span", "mp-cur"));
+      b.append(mpIco(it.id === "default" ? "shield" : it.hot ? "flame" : "person"));
+      if (own) b.append(el("span", "mp-name", it.label));
       b.onclick = () => { closeModePop(); vscode.postMessage({ type: "set_auto_preset", id: it.id }); };
       list.append(b);
     });
-    const foot = el("div", "mp-foot");
-    foot.append(mpIconBtn("mp-add", "edit", "Add or edit your own presets", () => { closeModePop(); vscode.postMessage({ type: "set_auto_preset", id: "__edit" }); }));
-    modePop.append(list, foot);
+    list.append(el("span", "mp-sep"),
+      mpIconBtn("mp-add", "edit", "Add or edit presets", () => { closeModePop(); vscode.postMessage({ type: "set_auto_preset", id: "__edit" }); }));
+    modePop.append(list);
     placeModePop(autoModeBtn);
   }
   modePop.addEventListener("click", (e) => e.stopPropagation());
