@@ -2972,6 +2972,7 @@ class Agent:
         diff = reviewer_mod.diff_from_undo(self.ws.root, self.ws.undo)
         if not diff.strip():
             return None
+        code = reviewer_mod.touched_code(self.ws.root, self.ws.undo)
         self.ui.info(f"→ review: {model}")
         fn = getattr(self.ui, "tool_start", None)
         if fn:
@@ -2981,8 +2982,7 @@ class Agent:
 
         def call() -> None:
             try:
-                box["text"] = reviewer_mod.ask(local_only(ollama.API), model, task, plan_text, diff,
-                                                    num_ctx=self.context if model == self.model else None)
+                box["text"] = reviewer_mod.ask(local_only(ollama.API), model, task, plan_text, diff, code=code)
             except Exception as e:  # noqa: BLE001 - reported below, never breaks the run
                 box["err"] = e
 

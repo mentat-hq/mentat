@@ -44,7 +44,7 @@ def test_review_problems_get_exactly_one_repair_round(tmp_path: Path, monkeypatc
     monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     asked = []
 
-    def fake_ask(api, model, request, plan_text, diff, timeout=300, num_ctx=None):
+    def fake_ask(api, model, request, plan_text, diff, timeout=300, code=""):
         asked.append((model, diff))
         return "PROBLEMS:\n- a.py: should be 3"
 
@@ -77,20 +77,44 @@ def test_review_pass_and_skip(tmp_path: Path, monkeypatch):
     assert any(x["what"] == "review" and x["status"] == "declined" for x in b.actions)
 
 
-def test_same_model_review_keeps_model_loaded(monkeypatch):
-    """#123: a gemma review of gemma's diff must not reload gemma at REVIEW_CTX and unload it (keep_alive 0)."""
+def test_reviewer_stays_loaded_with_a_small_context_and_json(monkeypatch):
+    """#123: the reviewer is kept loaded beside the worker (no swap), at REVIEW_CTX, answering JSON."""
     import io
     import json as _json
-    from mentat import ollama, reviewer
     sent = []
 
     def fake_urlopen(req, timeout=0):
         sent.append(_json.loads(req.data))
-        return io.BytesIO(_json.dumps({"message": {"content": "PASS"}}).encode())
+        return io.BytesIO(_json.dumps({"message": {"content": '{"verdict": "pass", "problems": []}'}}).encode())
 
     monkeypatch.setattr(reviewer.urllib.request, "urlopen", fake_urlopen)
-    reviewer.ask("http://127.0.0.1:11434", "gemma4:12b", "r", "", "d", num_ctx=ollama.DEFAULT_NUM_CTX)
-    reviewer.ask("http://127.0.0.1:11434", "qwen3.5:9b", "r", "", "d")
-    same, other = sent
-    assert "keep_alive" not in same and same["options"]["num_ctx"] == ollama.DEFAULT_NUM_CTX
-    assert other["keep_alive"] == 0 and other["options"]["num_ctx"] == reviewer.REVIEW_CTX
+    out = reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "r", "", "d", code="--- a.py: f\n    1 x")
+    (body,) = sent
+    assert body["keep_alive"] == reviewer.REVIEW_KEEP_ALIVE and body["format"] == "json"
+    assert body["options"]["num_ctx"] == reviewer.REVIEW_CTX == 16384
+    assert "CODE AROUND THE CHANGES" in body["messages"][0]["content"]
+    assert reviewer.parse(out) == (True, [])
+
+
+def test_never_reviews_its_own_family():
+    """Self-review shares the worker's blind spots: gemma never reviews gemma, even when named."""
+    inst = ["gemma4:12b", "gemma4:e4b"]
+    assert reviewer.pick("gemma4:12b", inst, "gemma4:12b") is None
+    assert reviewer.pick("gemma4:12b", inst, "gemma4:e4b") is None
+    assert reviewer.pick("gemma4:12b", inst) is None
+
+
+def test_parse_json_verdict():
+    assert reviewer.parse('{"verdict": "pass", "problems": []}') == (True, [])
+    ok, probs = reviewer.parse('```json\n{"verdict": "problems", "problems": [{"file": "a.py", "check": "names", '
+                               '"problem": "foo is not defined"}]}\n```')
+    assert not ok and probs == ["a.py: [names] foo is not defined"]
+    assert reviewer.parse('{"verdict": "problems", "problems": []}') == (True, [])
+
+
+def test_touched_code_is_the_whole_changed_function(tmp_path: Path):
+    f = tmp_path / "m.py"
+    old = "def a():\n    return 1\n\n\ndef b():\n    x = 1\n    return x\n"
+    f.write_text(old.replace("return x", "return x + 2"))
+    code = reviewer.touched_code(tmp_path, [(f, old)])
+    assert "m.py: b (lines 5-7" in code and "return x + 2" in code and "def a" not in code
