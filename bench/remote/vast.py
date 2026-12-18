@@ -206,6 +206,7 @@ command -v ollama >/dev/null || (curl -fsSL https://ollama.com/install.sh | sh 2
 pgrep -x ollama >/dev/null || (env {ollama_env} nohup ollama serve >/root/ollama.log 2>&1 &)
 for i in $(seq 60); do curl -s 127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done
 ollama pull {model} >/root/pull.log 2>&1
+for m in {extra}; do ollama pull "$m" >>/root/pull.log 2>&1; done
 [ -d /root/mentat ] || git clone -q {repo} /root/mentat
 cd /root/mentat && git fetch -q origin && git checkout -q {commit}
 export PATH=$HOME/.local/bin:$PATH
@@ -338,7 +339,8 @@ def run(a: argparse.Namespace) -> int:
             guard("ssh")
             time.sleep(10)
         log(f"ssh up after {time.time() - started:.0f}s; setting up (Ollama, {a.model}, mentat {commit[:7]})")
-        code, out = ssh(target, SETUP.format(ollama_env=OLLAMA_ENV, model=shlex.quote(a.model), repo=REPO_URL,
+        code, out = ssh(target, SETUP.format(ollama_env=OLLAMA_ENV, model=shlex.quote(a.model),
+                                         extra=" ".join(shlex.quote(m) for m in a.pull), repo=REPO_URL,
                                              commit=commit), timeout=int(min(3600, deadline - time.time())))
         (dest / "setup.log").write_text(out)
         if code:
@@ -515,6 +517,8 @@ def main() -> int:
     r.add_argument("--hours", type=float, required=True, help="hard wall-clock limit, boot to destroy")
     r.add_argument("--commit", help="mentat commit to bench (default: origin/main)")
     r.add_argument("--model", default="gemma4:12b")
+    r.add_argument("--pull", action="append", default=[], metavar="MODEL",
+                   help="another model to download on the box (repeatable), e.g. the reviewer")
     r.add_argument("--interruptible", action="store_true", help="bid pricing: cheaper, can be stopped by the host")
     r.add_argument("--allow-cn", action="store_true", help="include hosts in China (downloads are often slow)")
     r.add_argument("--boot-timeout", type=int, default=900)
