@@ -1,0 +1,11 @@
+{
+  "name": "attach-menu",
+  "about": "The Add Context menu from the paperclip in the composer: active file, selection, pick file, git diff, attach image.",
+  "model": { "model": "fake:1b", "turns": [], "default": "Done." },
+  "steps": [
+    { "click": "#addCtxBtn" },
+    { "wait": "document.getElementById('ctxMenu').classList.contains('open')", "timeout": 5000 },
+    { "assert": "(() => { const r = document.getElementById('ctxMenu').getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth && r.top >= 0; })()", "msg": "the Add Context menu must fit inside the panel" },
+    { "shot": "menu" }
+  ]
+}

@@ -1,7 +1,7 @@
   * { box-sizing: border-box; }
   /* Dune palette: spice (melange orange) and sand. Darker variants keep contrast on light themes. */
-  body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #c8642a; --m-teal: #4ec9b0; --m-ibad: #4a8cff; --m-oasis: #6bbfb0; --m-bene: #c39bd3; }
-  body.vscode-light { --m-spice: #a94f18; --m-sand: #8c6a2e; --m-ember: #9a4316; --m-teal: #0f7b6c; --m-ibad: #1d4ed8; --m-oasis: #276d61; --m-bene: #7d4a96; }
+  body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #d46b2e; --m-teal: #4ec9b0; --m-ibad: #4a8cff; --m-oasis: #6bbfb0; --m-bene: #c39bd3; }
+  body.vscode-light { --m-spice: #984516; --m-sand: #8c6a2e; --m-ember: #9a4316; --m-teal: #0f7b6c; --m-ibad: #1d4ed8; --m-oasis: #22665a; --m-bene: #7d4a96; }
   /* One accent per mode (Ask Bene Gesserit violet, Edit oasis teal, Auto spice, Shai-Hulud Fremen blue): its button, the composer
      border and the active rail dot. Each keeps at least 3:1 on the chat background in dark and light. */
   body.m-ask { --mode-accent: var(--m-bene); }  /* not sand: next to spice it read as the same colour */
@@ -74,6 +74,11 @@
     -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
   }
   .welcome-sub { font-size: 11px; opacity: 0.65; margin-top: -6px; }
+  /* Dimmed text keeps 4.5:1 against the light sidebar (fidelity quality check, docs/mockups.md). */
+  body.vscode-light .welcome-sub, body.vscode-light .done-foot, body.vscode-light .wchip.done .wc-title,
+  body.vscode-light .wchip.stopped .wc-title { opacity: 0.8; }
+  body.vscode-light .recent-head button, body.vscode-light .allow-pop .al-all { color: #76571f; }  /* sand, 6:1 */
+  body.vscode-light .wchip.needs .wc-mark { color: var(--m-ember); }
   .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
   /* Starter cards: tidy 2-column grid, fixed height, icon + label + one-line hint. No size change on hover. */
   .chips.starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; width: min(340px, 100%); margin-top: 8px; }
@@ -89,11 +94,13 @@
   .chip.starter:hover svg { color: var(--m-spice); }
   .recent { width: min(330px, 100%); margin-top: 6px; display: none; text-align: left; }
   .recent.has { display: block; }
-  .recent-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.55; padding: 0 2px 4px; }
+  .recent-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; padding: 0 2px 4px; }
+  .recent-head > span:first-child { opacity: 0.8; }
   .recent-head button { font-size: 10.5px; text-transform: none; letter-spacing: 0; padding: 0 2px; color: var(--m-sand); opacity: 1; }
   .recent-head .rh-acts { display: inline-flex; gap: 6px; }
   .recent-head #recentClear { min-width: 7ch; text-align: right; }
   .recent-head #recentClear.armed { color: var(--m-ember); }
+  body:not(.vscode-light) .recent-head #recentClear.armed { color: color-mix(in srgb, var(--m-ember) 80%, #fff); }
   .recent-row { display: grid; grid-template-columns: 1fr auto 18px; gap: 6px; width: 100%; height: 26px; align-items: center; padding: 0 2px 0 8px; border-radius: 6px; text-align: left; font-size: 11.5px; cursor: pointer; }
   .recent-row:hover, .recent-row:focus-visible { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.16)); outline: none; }
   .recent-row .r-del { width: 18px; height: 18px; padding: 0; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; opacity: 0; }
@@ -284,6 +291,10 @@
   .diff-add { color: var(--vscode-gitDecoration-addedResourceForeground, var(--m-teal)); background: rgba(78, 201, 176, 0.1); display: block; }
   .diff-del { color: var(--vscode-gitDecoration-deletedResourceForeground, #f48771); background: rgba(244, 135, 113, 0.1); display: block; }
   .diff-hunk { color: var(--vscode-textLink-foreground, #569cd6); opacity: 0.85; display: block; }
+  .diff-ctx { display: block; }
+  /* Icon-only card actions (Accept / Reject / Open diff): one fixed square each, the icon centred. */
+  .card-actions button.ic { width: 28px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .card-actions button.ic svg { display: block; }
   .card {
     border: 1px solid var(--vscode-panel-border); border-radius: 8px; padding: 8px 10px;
     background: var(--vscode-editor-background); display: flex; flex-direction: column; gap: 7px;
@@ -318,8 +329,8 @@
   .live-status .work-icon { flex-shrink: 0; }
   .live-status .live-lines { display: flex; align-items: baseline; gap: 7px; min-width: 0; flex: 1; }
   .live-status .live-act { font-weight: 500; color: var(--vscode-foreground); opacity: 0.88; white-space: nowrap; flex-shrink: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
-  .live-status .live-quote { font-size: 10.5px; opacity: 0.6; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
-  .live-status .live-time { flex-shrink: 0; width: 6ch; text-align: right; font-size: 10.5px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+  .live-status .live-quote { font-size: 10.5px; opacity: 0.85; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+  .live-status .live-time { flex-shrink: 0; width: 6ch; text-align: right; font-size: 10.5px; opacity: 0.85; font-variant-numeric: tabular-nums; }
   .composer-wrap {
     padding: 8px 10px 10px; flex-shrink: 0; position: relative;
     background: var(--vscode-sideBar-background);
@@ -615,9 +626,9 @@
   .allow-pop .al-tag button svg { width: 10px; height: 10px; }
   .allow-pop .al-tag button:hover { opacity: 1; color: var(--m-ember); background: color-mix(in srgb, var(--m-ember) 18%, transparent); }
   .allow-pop .al-foot { display: flex; align-items: center; gap: 8px; min-height: 18px; }
-  .allow-pop .al-status { opacity: 0.65; font-size: 10.5px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .allow-pop .al-status.saved { color: var(--m-teal); opacity: 0.95; }
-  .allow-pop .al-all { font-size: 10.5px; color: var(--m-sand); padding: 1px 4px; }
+  .allow-pop .al-status { opacity: 0.8; font-size: 10.5px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .allow-pop .al-status.saved { color: var(--m-teal); opacity: 1; }
+  .allow-pop .al-all { font-size: 10.5px; color: var(--m-sand); padding: 1px 4px; opacity: 1; }
   .allow-pop .al-all:hover { color: var(--m-spice); }
   .up-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .up-head strong { font-size: 12.5px; color: var(--m-spice); letter-spacing: 0.02em; }
@@ -721,7 +732,7 @@
   }
   .mode-seg button {
     border: none; border-radius: 999px; padding: 2px 9px; font-size: 10.5px;
-    opacity: 0.65; font-weight: 500;
+    opacity: 0.8; font-weight: 500;  /* WCAG AA (4.5:1) in light themes too: docs/mockups.md */
   }
   .mode-seg button.active {
     background: rgba(127, 127, 127, 0.28); color: var(--vscode-foreground); opacity: 1;
@@ -729,6 +740,12 @@
   .mode-seg button.active.plan, .mode-seg button.active.edit, .mode-seg button.active.auto, .mode-seg button.worm.active {
     background: color-mix(in srgb, var(--mode-accent) 18%, transparent); color: var(--mode-accent); opacity: 1;
   }
+  /* Light themes: a lighter tint keeps the label at 4.5:1 (fidelity quality check, docs/mockups.md). */
+  body.vscode-light .mode-seg button.active.plan, body.vscode-light .mode-seg button.active.edit,
+  body.vscode-light .mode-seg button.active.auto, body.vscode-light .mode-seg button.worm.active {
+    background: color-mix(in srgb, var(--mode-accent) 10%, transparent);
+  }
+  body.vscode-light .ask-reply-btn { color: #76571f; }
   .mode-seg button .preset { font-size: 9.5px; opacity: 0.85; }
   .mode-seg button .preset.hot { color: var(--m-ember); font-weight: 600; }
   body:not(.vscode-light) .mode-seg button .preset.hot { color: #f59e0b; }
@@ -766,7 +783,7 @@
   .mode-seg button.worm svg { width: 14px; height: 14px; display: block; }
   .mode-seg button.worm:hover { opacity: 1; }
   .done-foot {
-    display: block; flex-shrink: 0; font-size: 10.5px; opacity: 0.55; padding: 2px 0 4px;
+    display: block; flex-shrink: 0; font-size: 10.5px; opacity: 0.65; padding: 2px 0 4px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .done-foot::before { content: "✓"; color: var(--m-teal); font-weight: 700; margin-right: 6px; }
@@ -823,7 +840,7 @@
   /* Live step: 1-line status bar. The steps themselves are in the chat's run card; no popup over the chat. */
   .live-status { position: relative; }
   .live-status .live-caret { display: none; }
-  .live-status .live-quote.detail { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.72; }
+  .live-status .live-quote.detail { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.85; }
   /* Worker line: one fixed 22px row per worker job (hook, title, status mark). Nothing here grows while it runs;
      the steps are an overlay (.wpop) and the transcript opens beside the chat (worker.html). */
   .ack { margin-bottom: 2px; }
@@ -834,7 +851,7 @@
   .wchip button { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
   .wchip .wc-title { min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--vscode-foreground); opacity: 0.85; }
   .wchip .wc-title:hover { opacity: 1; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--m-sand) 60%, transparent); text-underline-offset: 2px; }
-  .wchip .wc-ind { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: flex-start; width: 62px; height: 18px; padding: 0 4px; border-radius: 4px; }
+  .wchip .wc-ind { opacity: 1; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: flex-start; width: 62px; height: 18px; padding: 0 4px; border-radius: 4px; }
   .wchip .wc-ind:hover, .wchip .wc-ind:focus-visible { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.14)); }
   .wchip .wc-dots { display: none; gap: 3px; }
   .wchip .wc-dots i { width: 3.5px; height: 3.5px; border-radius: 50%; background: var(--m-spice); animation: wc-dot 1.2s ease-in-out infinite; }
@@ -847,7 +864,9 @@
   .wchip.done .wc-mark { color: var(--m-teal); }
   .wchip.stopped .wc-mark { color: var(--m-ember); font-size: 9px; }
   .wchip.failed .wc-mark, .wchip.unfinished .wc-mark { color: var(--m-ember); font-weight: 700; }
-  .wchip.needs .wc-mark { color: var(--m-spice); font-weight: 600; animation: mentat-pulse 1.6s ease-in-out infinite; }
+  /* "needs you" pulses its background, not its text, so it stays readable at every frame. */
+  .wchip.needs .wc-mark { color: var(--m-spice); font-weight: 600; padding: 0 4px; border-radius: 4px; animation: wc-needs 1.6s ease-in-out infinite; }
+  @keyframes wc-needs { 0%, 100% { background: transparent; } 50% { background: color-mix(in srgb, var(--m-spice) 18%, transparent); } }
   .wchip.done .wc-title, .wchip.stopped .wc-title { opacity: 0.7; }
   .wchip.viewing .wc-title { opacity: 1; color: var(--m-sand); }
   /* Worker transcript inside this view: a drill-down page over the chat (narrow), or a second column beside it

@@ -343,3 +343,23 @@ Every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Results are ad
 - POKA_YOKE, TRAILS and CHECKLISTS weren't measured: their boxes crashed before setup (a transient empty ssh
   URL in vast.py). Spend for the round: about $5.30 including the failed boxes.
 
+### Screening, round 2 (Dec 18 afternoon, same tasks, commit and settings)
+
+| task | TRAILS | POKA_YOKE | CHECKLISTS |
+| --- | --- | --- | --- |
+| reviewer-family | P | P | . |
+| env-local | P | . | . |
+| checks-bash | P | P | P |
+| always-allow | . | . | . |
+| pr150, pr146 | . | . | (not run) |
+| pr143, pr109, pr107, pr49 | . | (not run) | (not run) |
+| **passed** | 3/10 | 2/6 | 1/4 |
+| tool calls (sum) | 1225 | 793 | 673 |
+
+- TRAILS equals the baseline (3/10) with about 45% more tool calls than base1/base3. Not on.
+- POKA_YOKE and CHECKLISTS: both boxes (same host) vanished at 64 min, so they ran 6 and 4 tasks. The missing
+  tasks never pass in any configuration, so POKA_YOKE is about baseline; CHECKLISTS missed reviewer-family and
+  env-local, which baselines pass 2 of 3 times. Neither reaches net +2. Not on.
+- All 8 switches screened: none goes on, and there is nothing to confirm on the 15-task suite. Round 2 spend
+  about $1.80.
+
