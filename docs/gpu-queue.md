@@ -1,0 +1,31 @@
+# GPU queue on odin
+
+odin has one GPU, shared by mentat, agy, Claude threads and benchmarks. Jobs take turns behind one lock file,
+`~/.cache/mentat/gpu.lock`.
+
+| What | How |
+|---|---|
+| See the queue | `mentat gpu` (`--json` for tools), `python3 ~/.cache/mentat/gpu_queue.py`, mentat's `gpu_status` tool, the GPU icon beside the panel's usage ring, or the "GPU queue" live page installed as a desktop app |
+| Run a GPU job | `~/.cache/mentat/gpu-run.sh <name> <cmd>`: waits for Ollama to go idle and for 6 GB free RAM, then holds the lock while `<cmd>` runs |
+| Install or update the scripts | `scripts/gpu-wait.sh --install` (copies by rename, so running copies are untouched) |
+| Queue every Ollama call | `~/.cache/mentat/gpu-gate.sh on` / `off` / `status` (below) |
+
+## The Ollama gate
+
+`gpu-run.sh` only helps when a caller remembers to use it. The gate (`src/mentat/gpugate.py`) makes every
+caller take its turn: with it on, Ollama listens on 127.0.0.1:11433 and the gate on 127.0.0.1:11434, where all
+clients already point. It passes each connection through byte for byte; model calls (`/api/generate`,
+`/api/chat`, `/api/embed`, `/v1/*completions`, ...) first wait for the GPU lock, first come first served among
+the gate's callers. Anything already running under the lock (a `gpu-run.sh` job and everything it starts, such
+as the mentat a benchmark drives) goes straight through, so a job never waits for itself. A caller that hangs
+up while queued leaves the queue. Queued calls show in `mentat gpu` and the panel as "Ollama call, waits its
+turn".
+
+`gpu-gate.sh on` and `off` restart Ollama, so they queue like any job and hold the lock while they switch: no
+running job is cut off. What they change:
+
+- `/etc/systemd/system/ollama.service.d/zz-gpu-gate.conf`: `OLLAMA_HOST=127.0.0.1:11433` (sudo)
+- `~/.config/systemd/user/mentat-gpu-gate.service`: the gate, started at login
+
+`off` removes both and restarts Ollama on 11434. Note that a chat in mentat's panel also waits while a
+benchmark holds the GPU.
