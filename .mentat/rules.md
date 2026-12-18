@@ -25,3 +25,5 @@ Keep this file under 3000 characters: mentat only reads the first 3000. Add a le
     own setup). Quote both PASS/FAIL lines and the measurements. [PR 163]
 13. UI is simple, minimal and themed: an icon (tooltip of six words at most) over a text label, details in
     short tooltips not sub-labels, popovers sized to fit inside the panel, mentat's sand/spice colours, never native checkboxes or stock buttons. [PR 171]
+14. Real VS Code checks are heavy (~0.5 GB each). Run one at a time, `stop` every `open` sandbox, and
+    never relaunch in a loop: on Dec 17 ~117 launches in an hour froze the PC. [Dec 17 freeze]
