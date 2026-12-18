@@ -171,3 +171,23 @@ def test_dispatch_worker_on_started_a_worker_acknowledgement(tmp_path):
     orch.run("Please start the next step.")
     assert orch.worker_runs == 1
     assert len(_FakeWorker.instances) == 1
+
+def test_dispatch_worker_on_looking_into_acknowledgement(tmp_path):
+    _FakeWorker.instances.clear()
+
+    def fake_chat(model, messages, tools):
+        return {
+            "message": {
+                "role": "assistant",
+                "content": "Looking into the rail colour now.",
+            }
+        }
+
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker, chat_fn=fake_chat)
+    orch.run("Fix the rail colour")
+    assert orch.worker_runs == 1
+    assert len(_FakeWorker.instances) == 1
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker, chat_fn=fake_chat)
+    orch.run("Fix the rail colour")
+    assert orch.worker_runs == 1
+    assert len(_FakeWorker.instances) == 1
