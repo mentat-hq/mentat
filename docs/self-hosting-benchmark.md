@@ -363,3 +363,24 @@ Every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Results are ad
 - All 8 switches screened: none goes on, and there is nothing to confirm on the 15-task suite. Round 2 spend
   about $1.80.
 
+### Auto-compaction point (Dec 18, rented RTX 5090s, mentat 01b6611, same 10 tasks, review off)
+
+`run.py --compact-at` (MENTAT_COMPACT_AT). 85% is the default.
+
+| task | 60% | 75% | 85% |
+| --- | --- | --- | --- |
+| reviewer-family | P | P | . |
+| env-local | P | . | P |
+| checks-bash | P | P | P |
+| always-allow, pr150, pr146, pr143, pr109 | . | . | . |
+| pr107 | . | (not run) | . |
+| pr49 | . | (not run) | P |
+| **passed** | 3/10 | 2/8 | 3/10 |
+| tool calls (sum) | 727 | 957 | 573 |
+| compactions (tasks with one) | 8 | 7 | 2 |
+
+- No difference beyond noise: every setting passes the same 2-3 small tasks, as the baselines do. 85% stays.
+- Compacting earlier did happen far more often (8 tasks vs 2) without helping or hurting passes.
+- The 75% box was stopped 2 tasks early by a wrong cap reading (Vast's late billing of other boxes; fixed in
+  PR 262). Spend about $1.45.
+
