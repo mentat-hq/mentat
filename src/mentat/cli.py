@@ -547,18 +547,25 @@ def cmd_agent(args: argparse.Namespace) -> int:
     plan = bool(args.plan or sysops)
     model = args.model or pick_tier(detect().vram_gb).model
     chat = not args.json
-    with banner.spinner() as sp:  # shows at once on a terminal; the banner needs Ollama's model list
+    intro = banner.Intro(__version__) if chat else None  # shows at once on a terminal
+    try:
         if chat:
-            sp.step("connecting to Ollama")
+            intro.step("connecting to Ollama")
         up = ollama.running()
         installed = ollama.local_models() if up and chat else []
+        if up and chat:
+            from . import reviewer as reviewer_mod
+            rev = reviewer_mod.pick(model, installed, getattr(args, "reviewer", "auto"))
+            intro.show(model, ollama.API, root, plan=plan, reviewer=rev)
+    except BaseException:
+        if intro:
+            intro.done()
+        raise
     if not up:
+        if intro:
+            intro.done()
         bad(f"Ollama isn't answering on {ollama.API} (try: sudo systemctl restart ollama)")
         return 1
-    if chat:
-        from . import reviewer as reviewer_mod
-        rev = reviewer_mod.pick(model, installed, getattr(args, "reviewer", "auto"))
-        print(banner.banner(__version__, model, ollama.API, root, plan=plan, reviewer=rev), flush=True)
     ctx = args.context or _dropin_context()
     allow = agent.split_allow(args.allow, sysops=sysops)
     for extra in agent.split_allow(getattr(args, "allow_add", None) or "", sysops=sysops):
@@ -586,6 +593,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
         return agent.json_repl(a, orchestrator=orch)
     ui = agent.TerminalUI(allow=allow, auto_edit=args.auto_edit)
     if getattr(args, "orchestrator", False):
+        intro.done()
         from .orchestrator import Orchestrator
         orch = Orchestrator(root=root, model=model, ui=ui, plan_only=plan, profile=profile,
                             attribution=getattr(args, "attribution", True),
@@ -607,13 +615,15 @@ def cmd_agent(args: argparse.Namespace) -> int:
             if line in ("/quit", "/exit"):
                 return 0
             print(orch.run(line))
-    with banner.spinner() as sp:
-        sp.step("reading project")
+    try:
+        intro.step("reading project")
         a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
                         read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
                         attribution=getattr(args, "attribution", True),
                         auto_checks=getattr(args, "checks", True),
                         reviewer=getattr(args, "reviewer", "auto"))
+    finally:
+        intro.done()
     if getattr(args, "resume", False):
         n = a.load_session()
         if n:
