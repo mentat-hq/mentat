@@ -44,7 +44,7 @@ from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from . import gpuqueue
 from . import edittx
-from . import access as access_mod, mcp, ollama, ssh as ssh_mod
+from . import access as access_mod, ctxguard, mcp, ollama, ssh as ssh_mod
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
@@ -2299,6 +2299,28 @@ def session_path(root: Path) -> Path:
 
 
 
+class _ContextExceeded(RuntimeError):
+    """Ollama refused the request as longer than num_ctx (we send truncate=false, so it can't drop silently)."""
+
+
+_CTX_ERR_RX = re.compile(r"exceeds? (the )?(maximum )?context|context length|too long for the context", re.I)
+
+
+def _context_exceeded(err: object) -> bool:
+    return bool(_CTX_ERR_RX.search(str(err)))
+
+
+def _log_overflow(line: str) -> None:
+    """Keep a record of every suspected overflow: it should never happen, so each one is a bug to look at."""
+    try:
+        p = Path.home() / ".local" / "share" / "mentat" / "context-overflow.log"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with p.open("a") as f:
+            f.write(time.strftime("%Y-%m-%dT%H:%M:%S ") + line + "\n")
+    except OSError:
+        pass
+
+
 def compact_at() -> float:
     """Share of the context window that triggers auto-compaction: MENTAT_COMPACT_AT (0.3-0.95), default 0.85.
     A bench knob (bench/selfhost/run.py --compact-at): small models may do better compacting earlier."""
@@ -2374,6 +2396,7 @@ class Agent:
         self.wm: memory_mod.WorkingMemory | None = None
         self.test_first: switches.TestFirst | None = None  # MENTAT_TEST_FIRST, set per task in _run
         self._task_idx = 0
+        self.ctx_cal = ctxguard.Calibration()  # chars per token, learned from Ollama's prompt_eval_count
         self.reset(clear_saved=False)
 
     def _history_dir(self) -> Path | None:
@@ -2870,12 +2893,39 @@ class Agent:
     def chat(self) -> dict:
         """One streamed reply from the model: text shown as it arrives, tool calls collected.
         While self.quiet is set the text isn't shown (compaction summaries are bookkeeping, not an answer)."""
+        for attempt in range(3):
+            try:
+                return self._chat_once()
+            except _ContextExceeded as e:
+                # Our estimate was too low for this text: count more tokens per character and fit again.
+                if attempt == 2:
+                    raise ctxguard.ContextOverflow(str(e)) from None
+                self.ctx_cal.cpt = max(ctxguard.MIN_CHARS_PER_TOKEN, self.ctx_cal.cpt * 0.8)
+                self.ui.info("(the request was too long for the context window; shortening it and asking again)")
+        raise AssertionError("unreachable")
+
+    def fit_context(self, tools: list | None = None) -> None:
+        """The hard guard before every request (ctxguard): never let Ollama drop the system prompt or the task."""
+        task = self.messages[self._task_idx] if 0 < self._task_idx < len(self.messages) else None
+        done = ctxguard.fit(self.messages, self.context, tools, protect={self._task_idx} if task else set(),
+                            cal=self.ctx_cal)
+        if task is not None:  # old messages may have been removed: find the task again
+            self._task_idx = next(i for i, m in enumerate(self.messages) if m is task)
+        if done:
+            self.ui.info("(fitting the context window: " + ", ".join(done) + ")")
+
+    def _chat_once(self) -> dict:
         quiet = self.quiet
         note = ollama.check_gate()
         if note:
             self.ui.info(note)
-        body = json.dumps({"model": self.model, "messages": self.messages, "tools": self.tools(),
-                           "stream": True, "options": ollama.chat_options(self.context)}).encode()
+        tools = self.tools()
+        self.fit_context(tools)
+        sent_chars = ctxguard.prompt_chars(self.messages, tools)
+        sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
+        body = json.dumps({"model": self.model, "messages": self.messages, "tools": tools,
+                           "stream": True, "options": ollama.chat_options(self.context),
+                           **ctxguard.NO_SILENT_LOSS}).encode()
         url = urllib.parse.urlparse(local_only(ollama.API + "/api/chat"))
         conn = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=900)
         lines: queue.Queue = queue.Queue()
@@ -2921,6 +2971,8 @@ class Agent:
                 prog.tick()
                 continue
             if kind == "err":
+                if _context_exceeded(val):
+                    raise _ContextExceeded(str(val))
                 if isinstance(val, (OSError, RuntimeError)):
                     raise val
                 raise RuntimeError(str(val))
@@ -2930,12 +2982,20 @@ class Agent:
                 break
             chunk = json.loads(val)
             if chunk.get("error"):
+                if _context_exceeded(chunk["error"]):
+                    raise _ContextExceeded(str(chunk["error"]))
                 raise RuntimeError(chunk["error"])
             if chunk.get("done"):
                 finished = True
                 done_reason = str(chunk.get("done_reason") or "")
                 if chunk.get("prompt_eval_count"):
                     self.last_prompt_tokens = int(chunk["prompt_eval_count"])
+                    self.ctx_cal.observe(sent_chars, self.last_prompt_tokens)
+                    warn = ctxguard.check_counts(sent_est, self.last_prompt_tokens,
+                                                 int(chunk.get("eval_count") or 0), self.context, done_reason)
+                    if warn:
+                        self.ui.info(warn)
+                        _log_overflow(warn)
                     if isinstance(self.ui, JsonUI):
                         self.ui.emit({"type": "usage", "prompt_tokens": self.last_prompt_tokens,
                                       "context": self.context})
@@ -2993,6 +3053,7 @@ class Agent:
             ],
             "stream": False,
             "options": ollama.chat_options(self.context),
+            **ctxguard.NO_SILENT_LOSS,
         }).encode()
         req = urllib.request.Request(local_only(ollama.API + "/api/chat"), data=body,
                                      headers={"Content-Type": "application/json"})
@@ -3268,9 +3329,19 @@ class Agent:
             self.plan = saved_plan
             self.quiet = False
         summary = reply.get("content", "").strip()
+        task = dict(self.messages[self._task_idx]) if quiet and 0 < self._task_idx < len(self.messages) else None
         self.reset()
         self.last_prompt_tokens = 0
-        if summary:
+        if task is not None:
+            # Mid-run: the task survives compaction word for word (like Codex keeping user messages); only the
+            # work done on it is summarized. It stays protected from the context guard.
+            task["content"] = (f"{task.get('content') or ''}\n\n(Context was compacted. Summary of your work on this "
+                               f"task so far; it may be stale, verify git/files for the current state:)\n"
+                               f"{summary or '(no summary)'}\n\nContinue the task.")
+            task.pop("mid", None)
+            self.messages.append(task)
+            self._task_idx = len(self.messages) - 1
+        elif summary:
             self.messages.append({"role": "user", "content": (
                 f"Summary of earlier work (may be stale — verify git/files for current state):\n{summary}"
             )})
@@ -3500,7 +3571,10 @@ class Agent:
         for _ in range(MAX_TURNS):
             if self.cancel.is_set():
                 raise Cancelled()
-            if self.last_prompt_tokens >= int(self.context * compact_at()) and len(self.messages) > 6:
+            # Compact on what the NEXT request will hold (new tool output included), not only on what the last
+            # one held: a few big tool results can jump past the window in one step.
+            upcoming = max(self.last_prompt_tokens, ctxguard.estimate(self.messages, self.tools(), self.ctx_cal))
+            if upcoming >= int(self.context * compact_at()) and len(self.messages) > 6:
                 self.ui.info("Compacting...")
                 fn = getattr(self.ui, "progress", None)
                 if fn:
