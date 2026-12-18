@@ -21,7 +21,7 @@
     let rail = opts.rail;
     if (!rail) {
       rail = el("div", "turn-rail");
-      rail.innerHTML = '<div class="turn-dots"></div><button class="jump-latest" title="Jump to latest" aria-label="Jump to latest">' + JUMP_SVG + "</button>";
+      rail.innerHTML = '<div class="turn-dots"></div><button class="jump-latest" data-tip="Jump to latest" aria-label="Jump to latest">' + JUMP_SVG + "</button>";
       log.insertAdjacentElement("afterend", rail);
     }
     const dots = rail.querySelector(".turn-dots");
@@ -31,7 +31,7 @@
     let pinned = null;  // turn index picked on the rail; cleared when the person scrolls by hand
     const turns = () => Array.from(log.querySelectorAll(turnSel));
     function turnLabel(t) {
-      let x = String((t && (t.dataset.turn || t.title || t.textContent)) || "").replace(/\s+/g, " ").trim();
+      let x = String((t && (t.dataset.turn || t.dataset.tip || t.textContent)) || "").replace(/\s+/g, " ").trim();
       if (x.length > 60) x = x.slice(0, 60).replace(/\s+\S*$/, "") + "…";
       return x || "Jump to this turn";
     }
@@ -59,7 +59,7 @@
           const b = Math.min(n, a + per) - 1;
           const d = el("button", "turn-dot" + (per > 1 ? " range" : ""));
           // The tooltip is what the person asked in that turn (one line, ~60 chars), not a bare turn number.
-          d.title = turnLabel(ts[a]) + (per > 1 ? "  (+" + (b - a) + " more)" : "");
+          d.dataset.tip = turnLabel(ts[a]) + (per > 1 ? "  (+" + (b - a) + " more)" : "");
           d.onclick = () => {
             const t = turns()[a];
             // The clicked turn stays selected until the person scrolls by hand. Without this, a short turn
@@ -136,7 +136,7 @@
       el: box, act, quote, time,
       set(a, detail, t) {
         if (a !== undefined) act.textContent = a;
-        if (detail !== undefined) { quote.textContent = detail; quote.title = detail; quote.classList.add("detail"); }
+        if (detail !== undefined) { quote.textContent = detail; quote.dataset.tip = detail; quote.classList.add("detail"); }
         if (t !== undefined) time.textContent = t;
       },
       on(v) { box.classList.toggle("on", !!v); },
@@ -155,7 +155,7 @@
     const bar = el("div", "composer-bar");
     for (const x of opts.barStart || []) bar.appendChild(x);
     const send = el("button", "icon-btn send-btn");
-    send.title = "Send (Enter)";
+    send.dataset.tip = "Send (Enter)";
     send.setAttribute("aria-label", "Send");
     send.innerHTML = SEND_SVG;
     bar.appendChild(send);

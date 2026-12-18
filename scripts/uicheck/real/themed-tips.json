@@ -1,0 +1,43 @@
+{
+  "name": "themed-tips",
+  "about": "Real VS Code check: no element in the chat panel has a native title tooltip (the OS's grey box); hovering with the real mouse shows mentat's themed .m-tip (sand edge on the editor background) for the composer buttons, a mode button, a rail dot and a code block's copy button, inside the panel, and it hides when the mouse moves off. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/themed-tips.json --theme dark,light --sidebar 0,420",
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      { "when": "show code", "steps": [{ "say": "Run this:\n\n```sh\necho hello\n```\n", "ms": 10 }] }
+    ],
+    "default": "OK."
+  },
+  "vscodeSettings": { "mentat.railStyle": "dots" },
+  "steps": [
+    { "assert": "document.querySelectorAll('body [title]').length === 0", "msg": "a native title attribute is still in the panel" },
+    { "send": "first turn" },
+    { "wait": "!s.busy && s.messages.length >= 2", "timeout": 30000 },
+    { "send": "second turn" },
+    { "wait": "!s.busy && s.messages.length >= 4", "timeout": 30000 },
+    { "send": "show code" },
+    { "wait": "!s.busy && s.messages.length >= 6 && !!document.querySelector('.copy-btn')", "timeout": 30000 },
+    { "assert": "document.querySelectorAll('body [title]').length === 0", "msg": "a native title attribute appeared after replies" },
+
+    { "hover": "#sendBtn" },
+    { "wait": "(() => { const t = document.querySelector('.m-tip.on'); return t && t.textContent === 'Send (Enter)'; })()", "timeout": 3000 },
+    { "assert": "(() => { const t = document.querySelector('.m-tip.on'), cs = getComputedStyle(t), r = t.getBoundingClientRect(); return cs.borderTopStyle === 'solid' && cs.borderRadius === '6px' && r.right <= innerWidth && r.left >= 0 && r.bottom <= innerHeight; })()", "msg": "send tooltip is not the themed one, or leaves the panel" },
+    { "shot": "tip-send", "crop": ".composer-card, .m-tip.on", "pad": 6, "zoom": 2 },
+
+    { "hover": "#autoModeBtn" },
+    { "wait": "(() => { const t = document.querySelector('.m-tip.on'); return t && t.textContent.startsWith('Auto'); })()", "timeout": 3000 },
+    { "shot": "tip-mode", "crop": ".composer-card, .m-tip.on", "pad": 6, "zoom": 2 },
+
+    { "hover": "#turnDots .turn-dot" },
+    { "wait": "(() => { const t = document.querySelector('.m-tip.on'); return t && t.textContent.length > 0 && t.textContent === document.querySelector('#turnDots .turn-dot').dataset.tip; })()", "timeout": 3000 },
+    { "shot": "tip-rail", "crop": ".turn-rail, .m-tip.on", "pad": 6, "zoom": 2 },
+
+    { "hover": ".copy-btn:not(.run-code-btn)" },
+    { "wait": "(() => { const t = document.querySelector('.m-tip.on'); return t && t.textContent === 'Copy code'; })()", "timeout": 3000 },
+    { "shot": "tip-copy", "crop": ".code-block, .m-tip.on", "pad": 6, "zoom": 2 },
+
+    { "hover": "#log" },
+    { "wait": "!document.querySelector('.m-tip.on')", "timeout": 3000 },
+    { "assert": "document.querySelectorAll('body [title]').length === 0", "msg": "a native title attribute appeared" }
+  ]
+}

@@ -344,23 +344,25 @@ async function shot(c, file, crop, pad = 8, zoom = 0) {
 }
 
 // ---------- UI limits, checked at every shot and at the end of each recipe (recipe "uiLimits": false skips) ----------
-// The person's rule (.mentat/rules.md 13): minimal UI. Tooltips are VS Code's own hovers (or a data-hint drawn on
-// hover), so no screenshot shows them; they are checked as text instead: each line six words at most (paths and a tooltip that only repeats the
-// element's own, possibly cut-off, text are exempt, and so is a data-tip="list" list of items). Open popovers must sit inside the panel and stay within a
-// height budget.
+// The person's rule (.mentat/rules.md 13): minimal UI. Tooltips are mentat's themed one (data-tip, rail.js); a
+// native title attribute is a failure (the OS's grey box). Tooltip text is checked too: each line six words at most
+// (paths and a tooltip that only repeats the element's own, possibly cut-off, text are exempt, and so is a
+// data-tip-kind="list" list of items). Open popovers and a showing tooltip must sit inside the panel, and popovers
+// stay within a height budget.
 const UI_LIMITS = `(() => {
   const bad = [];
   const words = (line) => line.split(/\\s+/).filter((w) => w && !/[\\/~]/.test(w) && /[A-Za-z]/.test(w)).length;
-  for (const e of document.querySelectorAll("[title], [data-hint]")) {
-    const t = e.getAttribute("title") || e.dataset.hint || "";
-    if (!t || t.trim() === (e.textContent || "").trim() || e.dataset.tip === "list") continue;
+  for (const e of document.querySelectorAll("body [title]")) bad.push("native title tooltip on " + e.tagName.toLowerCase() + "." + String(e.className || "").split(" ")[0] + ": " + JSON.stringify((e.getAttribute("title") || "").slice(0, 60)));
+  for (const e of document.querySelectorAll("[data-tip]")) {
+    const t = e.dataset.tip || "";
+    if (!t || t.trim() === (e.textContent || "").trim() || e.dataset.tipKind === "list") continue;
     for (const line of t.split("\\n")) if (words(line) > 6) { bad.push("tooltip over 6 words: " + JSON.stringify(line.slice(0, 90))); break; }
   }
   const W = innerWidth, H = innerHeight, budget = Math.min(320, Math.round(H * 0.6));
-  for (const p of document.querySelectorAll(".mode-pop.open, .usage-pop.open, .allow-pop.open, .model-menu.open")) {
+  for (const p of document.querySelectorAll(".mode-pop.open, .usage-pop.open, .allow-pop.open, .model-menu.open, .m-tip.on")) {
     const r = p.getBoundingClientRect(), n = (p.id ? "#" + p.id : p.className.split(" ")[0]);
     if (r.left < 0 || r.top < 0 || r.right > W || r.bottom > H) bad.push(n + " leaves the panel: " + [r.left, r.top, r.right, r.bottom].map(Math.round) + " in " + W + "x" + H);
-    if (r.height > budget) bad.push(n + " is " + Math.round(r.height) + "px tall, budget " + budget);
+    if (r.height > budget && !p.classList.contains("m-tip")) bad.push(n + " is " + Math.round(r.height) + "px tall, budget " + budget);
   }
   return [...new Set(bad)];
 })()`;
