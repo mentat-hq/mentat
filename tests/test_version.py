@@ -37,6 +37,9 @@ def test_version_is_major_minor_and_commit_count(tmp_path, monkeypatch):
 def test_package_json_keeps_only_major_minor():
     major, minor, patch = json.loads((EXT / "package.json").read_text())["version"].split(".")
     assert patch == "0", "the patch is the commit count at build time; don't bump package.json in a PR"
+    # From source the extension reports package.json's version as-is, so the agent must say the same
+    # (the Settings version row would show "Agent differs" otherwise).
+    assert mentat.__version__ == f"{major}.{minor}.{patch}"
 
 
 def test_vsix_has_every_extension_file_and_the_build_version(tmp_path):
