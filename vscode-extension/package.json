@@ -2,7 +2,7 @@
   "name": "mentat-agent",
   "displayName": "mentat",
   "description": "Private AI coding agent running 100% on your machine via Ollama.",
-  "version": "0.1.218",
+  "version": "0.1.219",
   "publisher": "mentat",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
