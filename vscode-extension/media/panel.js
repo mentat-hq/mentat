@@ -46,10 +46,11 @@
     renderQueue();
     resetAssistant();
     chat.auto = true;
-    addUserMsg(next.text, next.images);
+    const mid = newMid();
+    addUserMsg(next.text, next.images, mid);
     setBusy(true);
     ensureWork();
-    vscode.postMessage({ type: "task", text: next.text, images: next.images });
+    vscode.postMessage({ type: "task", text: next.text, images: next.images, mid });
   }
   function renderQueue() {
     queueBar.classList.toggle("has", queuedTasks.length > 0);
@@ -1128,8 +1129,19 @@
     renderImgBar();
     syncSendState();
   }
-  function addUserMsg(text, images) {
+  function addUserMsg(text, images, mid) {
     const el = addMsg("user", text || "");
+    msgText.set(el, text || "");
+    if (mid) el.dataset.mid = mid;
+    if (text) {
+      const pen = document.createElement("button");
+      pen.className = "msg-edit";
+      pen.title = "Edit and rerun";
+      pen.setAttribute("aria-label", "Edit and rerun");
+      pen.innerHTML = Q_EDIT_SVG;
+      pen.onclick = (e) => { e.stopPropagation(); startEdit(el); };
+      el.appendChild(pen);
+    }
     if (images && images.length) {
       const box = document.createElement("div");
       box.className = "msg-imgs";
@@ -1169,6 +1181,135 @@
     const meaning = REACTION_MEANINGS[emoji.replace(/\uFE0F/g, "")] || "";
     if (meaning) { pill.dataset.hint = meaning; pill.tabIndex = 0; } else { delete pill.dataset.hint; pill.removeAttribute("tabindex"); }
     pill.setAttribute("aria-label", meaning || "Reaction " + emoji);
+  }
+  // ---- Edit a sent message (Claude-app style, without version branches). The pencil turns the bubble into a
+  // small editor; sending it stops any running work, and the agent rewinds the chat (and its own memory) to before
+  // this message and rolls the worker's files back to how they were then (rewind.py). Then the edited text goes
+  // out as a new message. If files changed outside mentat since, the agent asks first (edit_confirm card).
+  const msgText = new WeakMap();  // bubble -> the text as sent (the bubble itself holds rendered markdown)
+  let editing = null;  // {el, html, ta} while a bubble is open for editing
+  function newMid() { return "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function userIndex(el) { return [...log.querySelectorAll(".msg.user")].indexOf(el); }
+  function startEdit(el) {
+    if (editing) cancelEdit();
+    const html = el.innerHTML;
+    const text = msgText.get(el) || el.textContent || "";
+    const imgs = el.querySelector(":scope > .msg-imgs");
+    el.classList.add("editing");
+    el.innerHTML = "";
+    if (imgs) el.appendChild(imgs);  // the images go with the edited text
+    const ta = document.createElement("textarea");
+    ta.className = "msg-edit-input";
+    ta.rows = 1;
+    ta.value = text;
+    ta.setAttribute("aria-label", "Edit message");
+    const bar = document.createElement("div");
+    bar.className = "msg-edit-bar";
+    const no = document.createElement("button");
+    no.className = "msg-edit-btn"; no.title = "Cancel"; no.setAttribute("aria-label", "Cancel");
+    no.innerHTML = Q_DEL_SVG;
+    const go = document.createElement("button");
+    go.className = "msg-edit-btn go"; go.title = "Rerun from here"; go.setAttribute("aria-label", "Rerun from here");
+    go.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.2 11.5 13 4.5"/></svg>';
+    bar.append(no, go);
+    el.append(ta, bar);
+    editing = { el, html, ta, text };
+    const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 220) + "px"; go.disabled = !ta.value.trim(); };
+    ta.addEventListener("input", fit);
+    ta.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); cancelEdit(); }
+      else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitEdit("ask"); }
+    });
+    no.onclick = (e) => { e.stopPropagation(); cancelEdit(); };
+    go.onclick = (e) => { e.stopPropagation(); submitEdit("ask"); };
+    fit();
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+  function cancelEdit() {
+    if (!editing) return;
+    const { el, html } = editing;
+    editing = null;
+    el.classList.remove("editing", "edit-wait");
+    el.innerHTML = html;
+    const pen = el.querySelector(":scope > .msg-edit");
+    if (pen) pen.onclick = (e) => { e.stopPropagation(); startEdit(el); };
+    el.querySelectorAll(".msg-img").forEach((im) => { im.onclick = () => openLightbox(im.src); });
+    log.querySelectorAll(".edit-card").forEach((c) => c.remove());
+  }
+  function submitEdit(code) {
+    if (!editing) return;
+    const text = editing.ta.value.trim();
+    if (!text) return;
+    editing.el.classList.add("edit-wait");
+    editing.ta.readOnly = true;
+    editing.sent = text;
+    vscode.postMessage({ type: "edit_message", mid: editing.el.dataset.mid || null, index: userIndex(editing.el), text, code });
+  }
+  function editConfirm(ev) {
+    log.querySelectorAll(".edit-card").forEach((c) => c.remove());
+    if (!editing) return;
+    const card = document.createElement("div");
+    card.className = "card edit-card";
+    const head = document.createElement("div");
+    head.className = "card-head";
+    head.textContent = ev.keep_only ? "Files can't be rolled back" : "Roll back files too?";
+    card.appendChild(head);
+    const list = document.createElement("ul");
+    list.className = "edit-risks";
+    (ev.risks || []).forEach((r) => { const li = document.createElement("li"); li.textContent = String(r); list.appendChild(li); });
+    card.appendChild(list);
+    const actions = document.createElement("div");
+    actions.className = "card-actions";
+    const pick = (code) => { card.remove(); submitEdit(code); };
+    if (!ev.keep_only) {
+      const roll = document.createElement("button");
+      roll.className = "primary"; roll.textContent = "Roll back";
+      roll.title = "Saved first, can be undone";
+      roll.onclick = () => pick("rollback");
+      actions.append(roll);
+    }
+    const keep = document.createElement("button");
+    keep.className = "outline"; keep.textContent = "Keep files";
+    keep.title = "Rewind the chat only";
+    keep.onclick = () => pick("keep");
+    const no = document.createElement("button");
+    no.className = "outline"; no.textContent = "Cancel";
+    no.onclick = () => cancelEdit();
+    actions.append(keep, no);
+    card.appendChild(actions);
+    editing.el.classList.remove("edit-wait");
+    editing.ta.readOnly = false;
+    editing.el.after(card);
+    card.scrollIntoView({ block: "nearest" });
+  }
+  function renderHistory(messages) {
+    log.innerHTML = "";
+    clearWelcome();
+    for (const m of messages) {
+      if (m.role === "user" && /^Summary of earlier work\b/i.test(String(m.content || ""))) {
+        const det = document.createElement("details");
+        det.className = "work";
+        const sum = document.createElement("summary");
+        sum.textContent = "Earlier conversation compacted";
+        const body = document.createElement("div");
+        body.className = "work-body";
+        body.innerHTML = renderMarkdown(String(m.content).replace(/^Summary of earlier work[^:\n]*:\s*/i, ""), false);
+        det.append(sum, body);
+        log.appendChild(det);
+      } else if (m.role === "assistant" && String(m.content || "").trim() === "Understood. Ready to continue.") {
+        continue;
+      } else if (m.role === "user") {
+        addReaction(addUserMsg(m.content, m.images, m.mid), m.reaction);
+      } else if (m.role === "assistant") {
+        const el = addMsg("assistant", "");
+        el.innerHTML = renderMarkdown(m.content, false);
+      }
+    }
+    // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
+    ctxEstimate = Math.round(messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
+    setRing(ctxEstimate, true);
+    scrollToLatestSoon();
   }
   function renderImgBar() {
     imgBar.innerHTML = "";
@@ -1252,18 +1393,23 @@
       renderQueue();
       return;
     }
+    submitTask(text, imgs, ctx);
+  }
+  function submitTask(text, imgs, ctx) {
+    const mid = newMid();
+    const msg = ctx ? { type: "task", text, images: imgs, ctx, mid } : { type: "task", text, images: imgs, mid };
     if (busy && hasOrchestrator) {
       chat.auto = true;
-      addUserMsg(text, imgs);
-      vscode.postMessage(ctx ? { type: "task", text, images: imgs, ctx } : { type: "task", text, images: imgs });
+      addUserMsg(text, imgs, mid);
+      vscode.postMessage(msg);
       return;
     }
     resetAssistant();
     chat.auto = true;
-    addUserMsg(text, imgs);
+    addUserMsg(text, imgs, mid);
     setBusy(true);
     ensureWork();
-    vscode.postMessage(ctx ? { type: "task", text, images: imgs, ctx } : { type: "task", text, images: imgs });
+    vscode.postMessage(msg);
   }
 
   sendBtn.onclick = sendTask;
@@ -1505,6 +1651,8 @@
         logRect: (() => { const r = log.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; })(),
         messages: Array.from(log.querySelectorAll(".msg")).map((m) => ({ role: m.classList.contains("user") ? "user" : "assistant", text: m.textContent.replace(/\s+/g, " ").trim().slice(0, 300),
           reaction: (m.querySelector(":scope > .msg-react") || {}).textContent || "" })),
+        editing: editing ? editing.ta.value : null,
+        notes: Array.from(log.querySelectorAll(".rewind-note")).map((n) => n.textContent.trim()),
         input: input.value, images: pendingImages.length, incognito,
         recent: Array.from(log.querySelectorAll(".recent-row .r-title")).map((t) => t.textContent),
         scroll: { away: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), auto: chat.auto },
@@ -1675,32 +1823,31 @@
         };
       }
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
-      log.innerHTML = "";
-      clearWelcome();
-      for (const m of ev.messages) {
-        if (m.role === "user" && /^Summary of earlier work:/i.test(String(m.content || ""))) {
-          const det = document.createElement("details");
-          det.className = "work";
-          const sum = document.createElement("summary");
-          sum.textContent = "Earlier conversation compacted";
-          const body = document.createElement("div");
-          body.className = "work-body";
-          body.innerHTML = renderMarkdown(String(m.content).replace(/^Summary of earlier work:\s*/i, ""), false);
-          det.append(sum, body);
-          log.appendChild(det);
-        } else if (m.role === "assistant" && String(m.content || "").trim() === "Understood. Ready to continue.") {
-          continue;
-        } else if (m.role === "user") {
-          addReaction(addUserMsg(m.content, m.images), m.reaction);
-        } else if (m.role === "assistant") {
-          const el = addMsg("assistant", "");
-          el.innerHTML = renderMarkdown(m.content, false);
-        }
+      renderHistory(ev.messages);
+    } else if (ev.type === "edit_confirm") {
+      editConfirm(ev);
+    } else if (ev.type === "rewound") {
+      // The agent dropped the edited message and everything after it, and put the files back: redraw the chat as
+      // it now is, then send the edited text as a new message.
+      editing = null;
+      closeSplit(); hidePop();
+      curJob = null; cpJob = null; jobs.clear();
+      resetAssistant();
+      setBusy(false);
+      queuedTasks = []; queuePaused = false; renderQueue();
+      if (Array.isArray(ev.messages) && ev.messages.length) renderHistory(ev.messages);
+      else { log.innerHTML = ""; clearWelcome(); }
+      if (ev.note) {
+        const n = document.createElement("div");
+        n.className = "mode-note rewind-note";
+        n.setAttribute("role", "status");
+        n.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v4h4"/><path d="M3.5 7A5 5 0 1 1 5 11.5"/></svg>';
+        const t = document.createElement("span");
+        t.textContent = ev.note.charAt(0).toUpperCase() + ev.note.slice(1);
+        n.appendChild(t);
+        log.appendChild(n);
       }
-      // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
-      ctxEstimate = Math.round(ev.messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
-      setRing(ctxEstimate, true);
-      scrollToLatestSoon();
+      submitTask(String(ev.text || ""), Array.isArray(ev.images) ? ev.images : [], "");
     } else if (ev.type === "worm_menu") {
       if (ev.home) window.__mentatHome = ev.home;
       openWormPop(ev.items || []);
@@ -1913,6 +2060,7 @@
       queuePaused = queuedTasks.length > 0;
       renderQueue();
     } else if (ev.type === "error") {
+      if (editing) cancelEdit();
       if (curJob) { const j = curJob; finishJob(j, "failed"); jobEvent(j, { type: "end", how: "Error", text: String(ev.text || "") }); }
       setBusy(false);
       resetAssistant();

@@ -980,6 +980,10 @@ class MentatViewProvider {
     if (ev.type === "cleared") {
       this._lastRestored = null;
     }
+    if (ev.type === "rewound") {
+      // A reloaded panel shows the chat as rewound, not the turns that were dropped.
+      this._lastRestored = Array.isArray(ev.messages) && ev.messages.length ? { type: "restored", messages: ev.messages } : null;
+    }
     if (ev.type === "incognito") {
       this._incognito = Boolean(ev.on);
       if (this._lastReady) this._lastReady = { ...this._lastReady, incognito: this._incognito };
@@ -1070,6 +1074,7 @@ class MentatViewProvider {
       if (this._restartPending && !this._incognito) this._stopProcess();
       const payload = { type: "task", text: starterContext(msg.ctx, msg.text) };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
+      if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) payload.mid = msg.mid;
       this._taskRunning = true;
       this._send(payload);
     } else if (msg.type === "approval") {
@@ -1228,6 +1233,12 @@ class MentatViewProvider {
       this._gpuQueue();
     } else if (msg.type === "undo") {
       this._send({ type: "undo" });
+    } else if (msg.type === "edit_message" && String(msg.text || "").trim()) {
+      // Edit a sent message: the agent stops the work, rewinds the chat and the files, then the panel resends.
+      const m = { type: "edit_message", text: String(msg.text), code: ["ask", "rollback", "keep"].includes(msg.code) ? msg.code : "ask" };
+      if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) m.mid = msg.mid;
+      if (Number.isInteger(msg.index) && msg.index >= 0) m.index = msg.index;
+      this._send(m);
     } else if (msg.type === "restore_checkpoint" && /^[0-9a-f]{7,64}$/.test(String(msg.sha || ""))) {
       this._send({ type: "restore_checkpoint", sha: String(msg.sha) });
     } else if (msg.type === "update") {
