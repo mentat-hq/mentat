@@ -128,6 +128,9 @@ def destroy(iid: int) -> bool:
     return False
 
 
+_SHARED: set[float] = set()  # credit0 of runs that saw another box: their credit drop isn't theirs
+
+
 def spent(inst: dict | None, started: float, dph: float, credit0: float, dl_cost: float = 0.0) -> float:
     """Dollars this run has cost: the larger of the hourly price times the time it has existed (plus the
     bandwidth estimate) and the drop in account credit. Vast bills in arrears, so the estimate leads."""
@@ -137,7 +140,12 @@ def spent(inst: dict | None, started: float, dph: float, credit0: float, dl_cost
     try:
         # The credit drop is account-wide: with other boxes running it isn't this run's cost (Dec 18: six
         # parallel boxes each counted all six and stopped at their $1.2 cap after 20 minutes).
-        drop = credit0 - credit() if len(instances(mine_only=False)) <= 1 else 0.0
+        # Vast bills in arrears, so a box that ran earlier in this run's life (another thread's, now gone) still
+        # lowers the credit later (Dec 18: compact75 stopped at "$2.38" after $0.56 of its own). Once more than one
+        # box was seen, the drop stays unusable for this run.
+        if len(instances(mine_only=False)) > 1:
+            _SHARED.add(credit0)
+        drop = credit0 - credit() if credit0 not in _SHARED else 0.0
     except Exception:  # noqa: BLE001
         drop = 0.0
     return round(max(est, drop), 4)
