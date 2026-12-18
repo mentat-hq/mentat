@@ -16,7 +16,7 @@
 //   --installed      load the installed mentat extension (~/.vscode/extensions), agent = installed `mentat` CLI
 //   --vsix FILE      load a built .vsix (e.g. src/mentat/ext/mentat-agent.vsix), agent from this repo's src
 //   --theme dark,light   (default dark)      --out DIR  (default /tmp/mentat-real-check)
-//   --size 1280x800  window size in CSS px  --sidebar 300  mentat sidebar width in px (default: VS Code's own)
+//   --size 1280x800  window size in CSS px  --sidebar 300,420  mentat sidebar width(s) in px, each runs (default: VS Code's own, ~298)
 //   --setting k=v    extra VS Code setting, repeatable (JSON values: --setting mentat.railStyle='"dots"')
 //   --show           show the window on the desktop (watch it work) instead of headless; --visible is the same
 //   --my-profile     final check in YOUR setup: a throwaway copy of your VS Code user settings, keybindings,
@@ -50,7 +50,8 @@ const SESSION = path.join(outDir, "session.json");
 const themeOpt = opt("--theme", "");
 const themes = (themeOpt || (argv.includes("--my-profile") ? "mine" : "dark")).split(",");  // "mine": your own theme
 const [W, H] = opt("--size", "1280x800").split("x").map(Number);
-const sidebar = Number(opt("--sidebar", "0"));
+const sidebars = opt("--sidebar", "0").split(",").map(Number);  // several (e.g. 300,420) run each recipe at each width
+let sidebar = sidebars[0];
 const extOpt = opt("--ext", ""), vsixOpt = opt("--vsix", ""), installed = flag("--installed");
 const visible = flag("--show") || flag("--visible");
 const myProfile = flag("--my-profile");
@@ -341,9 +342,31 @@ async function shot(c, file, crop, pad = 8, zoom = 0) {
   return { files, clip };
 }
 
+// ---------- UI limits, checked at every shot and at the end of each recipe (recipe "uiLimits": false skips) ----------
+// The person's rule (.mentat/rules.md 13): minimal UI. Tooltips are VS Code's own hovers, so no screenshot shows
+// them; they are checked as text instead: each line six words at most (paths and a tooltip that only repeats the
+// element's own, possibly cut-off, text are exempt, and so is a data-tip="list" list of items). Open popovers must sit inside the panel and stay within a
+// height budget.
+const UI_LIMITS = `(() => {
+  const bad = [];
+  const words = (line) => line.split(/\\s+/).filter((w) => w && !/[\\/~]/.test(w) && /[A-Za-z]/.test(w)).length;
+  for (const e of document.querySelectorAll("[title]")) {
+    const t = e.getAttribute("title") || "";
+    if (!t || t.trim() === (e.textContent || "").trim() || e.dataset.tip === "list") continue;
+    for (const line of t.split("\\n")) if (words(line) > 6) { bad.push("tooltip over 6 words: " + JSON.stringify(line.slice(0, 90))); break; }
+  }
+  const W = innerWidth, H = innerHeight, budget = Math.min(320, Math.round(H * 0.6));
+  for (const p of document.querySelectorAll(".mode-pop.open, .usage-pop.open, .allow-pop.open, .model-menu.open")) {
+    const r = p.getBoundingClientRect(), n = (p.id ? "#" + p.id : p.className.split(" ")[0]);
+    if (r.left < 0 || r.top < 0 || r.right > W || r.bottom > H) bad.push(n + " leaves the panel: " + [r.left, r.top, r.right, r.bottom].map(Math.round) + " in " + W + "x" + H);
+    if (r.height > budget) bad.push(n + " is " + Math.round(r.height) + "px tall, budget " + budget);
+  }
+  return [...new Set(bad)];
+})()`;
+
 // ---------- one recipe in one theme ----------
 async function runOne(recipe, theme) {
-  const tag = `${recipe.name}-${theme}`;
+  const tag = `${recipe.name}-${theme}` + (sidebars.length > 1 ? `-w${sidebar || "default"}` : "");
   const failures = [], shots = [], measures = {}, skipped = [];
   let sb = null, c = null;
   try {
@@ -375,10 +398,12 @@ async function runOne(recipe, theme) {
       else if ("shot" in step) {
         const r = await shot(c, path.join(outDir, `${tag}-${step.shot}.png`), step.crop, step.pad ?? 8, step.zoom || 0);
         shots.push(...r.files); log(`   shot ${r.files.join(" ")}${r.clip ? ` (crop at ${r.clip.x},${r.clip.y} ${r.clip.width}x${r.clip.height})` : ""}`);
+        if (recipe.uiLimits !== false) for (const b of await c.inPanel(UI_LIMITS)) failures.push(`${label}: ${b}`);
       }
       else skipped.push(label);
       for (const e of c.errors.splice(0)) failures.push(`${label}: ${e}`);
     }
+    if (recipe.uiLimits !== false) for (const b of await c.inPanel(UI_LIMITS)) failures.push(`end: ${b}`);
   } catch (e) {
     failures.push(String(e.message || e));
   } finally {
@@ -439,11 +464,14 @@ if (cmd === "open") {
   for (const file of argv) {
     const recipe = JSON.parse(fs.readFileSync(file, "utf8"));
     recipe.name = recipe.name || path.basename(file, ".json");
-    for (const theme of themes) {
-      log(`RUN ${recipe.name} (${theme})`);
+    for (const theme of themes) for (const w of sidebars) {
+      sidebar = w;
+      const label = sidebars.length > 1 ? `${theme}, sidebar ${w || "default"}` : theme;
+      log(`RUN ${recipe.name} (${label})`);
       const r = await runOne(recipe, theme);
+      r.sidebar = w;
       results.push(r);
-      log(`${r.ok ? "PASS" : "FAIL"} ${r.recipe} (${theme})`);
+      log(`${r.ok ? "PASS" : "FAIL"} ${r.recipe} (${label})`);
       for (const f of r.failures) log("   - " + f);
     }
   }

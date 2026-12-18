@@ -18,6 +18,12 @@ const WORM_SYSTEM_DIRS = new Set(["/bin", "/boot", "/dev", "/etc", "/home", "/li
 
 // Models Ollama currently holds in memory, via the local `ollama ps` CLI (no network code here).
 // Columns: NAME ID SIZE PROCESSOR CONTEXT RUNNER UNTIL. Returns [] when unavailable.
+/** A tooltip of six words at most (UI rule: details go in short tooltips). '' for empty text. */
+function shortTip(t) {
+  const w = String(t || "").trim().split(/\s+/).filter(Boolean);
+  return w.length > 6 ? w.slice(0, 6).join(" ") + "…" : w.join(" ");
+}
+
 function readOllamaPs() {
   return new Promise((resolve) => {
     cp.execFile("ollama", ["ps"], { encoding: "utf8", timeout: 2000, windowsHide: true }, (err, out) => {
@@ -313,11 +319,11 @@ class MentatViewProvider {
     const own = (vscode.workspace.getConfiguration("mentat").get("autoPresets", []) || [])
       .filter((p) => p && typeof p === "object" && String(p.name || "").trim());
     const items = [
-      { id: "default", label: "Default", detail: "Applies edits in the project and runs the safe allowlist; asks before other commands." },
-      { id: "aggressive", label: "Aggressive", hot: true, detail: "Also runs any command that stays inside the project. Still asks for rm -r/-f, force-push, history rewrites, discarding changes, sudo, secrets, paths outside the project, $VARS, cd, xargs, ssh and bash -c." },
+      { id: "default", label: "Default", detail: "Asks before risky commands" },
+      { id: "aggressive", label: "Aggressive", hot: true, detail: "Runs project commands without asking" },
       ...own.map((p) => ({ id: String(p.name), label: String(p.name), own: true,
-        detail: (p.about ? p.about + " · " : "") + `based on ${p.base === "aggressive" ? "Aggressive" : "Default"}` +
-          (p.allow && p.allow.length ? ` · also runs: ${p.allow.join(", ")}` : "") + (p.ask && p.ask.length ? ` · always asks: ${p.ask.join(", ")}` : "") })),
+        // Tooltips stay short (six words at most): the preset's own words, cut to six, else what it builds on.
+        detail: shortTip(p.about) || `Your preset, based on ${p.base === "aggressive" ? "Aggressive" : "Default"}` })),
     ];
     this._post({ type: "auto_menu", items, current: cur });
   }
@@ -355,12 +361,12 @@ class MentatViewProvider {
       cands.push({ path: r, kind, why, on: saved ? saved.includes(r) : on });
     };
     const isGit = fs.existsSync(path.join(root, ".git"));
-    add(root, isGit ? "git" : "folder", isGit ? "This project, a git repo: changes can be undone" : "This project, not a git repo: no undo", isGit);
+    add(root, isGit ? "git" : "folder", isGit ? "This project (git, undoable)" : "This project (no git, no undo)", isGit);
     add(path.join(home, "Downloads"), "download", "Downloads", true);
     add(os.tmpdir(), "temp", "Temp", true);
     add("/tmp", "temp", "Temp", true);
     add("/var/tmp", "temp", "Temp", true);
-    add(path.join(home, ".cache"), "cache", "App caches: other apps keep files here", false);
+    add(path.join(home, ".cache"), "cache", "App caches, shared with other apps", false);
     (saved || []).forEach((p) => add(p, "folder", "Added before", true));
     this._post({ type: "worm_menu", items: cands, home });
   }

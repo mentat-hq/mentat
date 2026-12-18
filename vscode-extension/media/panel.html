@@ -29,14 +29,14 @@
       <div class="menu-div"></div>
       <button id="menuUnloadBtn"><span>Unload GPU</span></button>
     </div>
-    <div class="stall-bar" id="stallBar"><span class="st-text" id="stallText"></span><button id="stallRetry" title="Cancel this model request and send it again">Retry step</button><button id="stallStop">Stop</button></div>
+    <div class="stall-bar" id="stallBar"><span class="st-text" id="stallText"></span><button id="stallRetry" title="Resend this model request">Retry step</button><button id="stallStop">Stop</button></div>
     <div class="queue-bar" id="queueBar"></div>
     <div class="mode-strip">
-      <div class="mode-seg" title="Switch Ask / Edit / Auto mode (Shift+Tab)">
-        <button id="askModeBtn" title="Read-only: explain &amp; plan without editing files">Ask</button>
-        <button id="editModeBtn" class="active edit" title="Safe default: asks before editing files or running commands">Edit</button>
-        <button id="autoModeBtn" title="Auto-applies file edits &amp; safe tests; still asks before shell commands. Click again to choose a preset.">Auto</button>
-        <button id="wormModeBtn" class="worm" title="Shai-Hulud ⚠ Danger: runs every command and edit without asking, inside folders you pick. Outside them it still asks." aria-label="Shai-Hulud mode"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M.8 15h1.4M6.2 15h9" stroke-width="1.3"/><path d="M3.5 15C3.5 8 6 4 10 3.2" stroke-width="3"/><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3" stroke-width="2.2"/></svg></button>
+      <div class="mode-seg" title="Switch mode (Shift+Tab)">
+        <button id="askModeBtn" title="Ask: read-only, no edits">Ask</button>
+        <button id="editModeBtn" class="active edit" title="Edit: asks before changes">Edit</button>
+        <button id="autoModeBtn" title="Auto: applies safe changes">Auto</button>
+        <button id="wormModeBtn" class="worm" title="Shai-Hulud: no asking, picked folders" aria-label="Shai-Hulud mode"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M.8 15h1.4M6.2 15h9" stroke-width="1.3"/><path d="M3.5 15C3.5 8 6 4 10 3.2" stroke-width="3"/><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3" stroke-width="2.2"/></svg></button>
       </div>
       <span class="ghost-pill" id="ghostPill" title="Nothing saved" role="status">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg><span>Ghost chat</span>

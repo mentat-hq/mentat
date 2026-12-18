@@ -1,0 +1,38 @@
+{
+  "name": "own-preset",
+  "about": "Your own Auto preset end to end in real VS Code: a preset in mentat.autoPresets shows in the Auto popover with the person icon and a short tooltip, picking it tags the Auto button, its allow rule runs `make` without a card, and its ask rule makes `ls` (safe in Default) ask. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/own-preset.json --theme dark,light --sidebar 0,420",
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      { "when": "build it", "steps": [ { "tool": { "name": "run_command", "arguments": { "command": "make build" } } } ] },
+      { "steps": [ { "say": "Built without asking.", "ms": 20 } ] },
+      { "when": "list it", "steps": [ { "tool": { "name": "run_command", "arguments": { "command": "ls" } } } ] },
+      { "steps": [ { "say": "Asked about ls.", "ms": 20 } ] }
+    ],
+    "default": "Done."
+  },
+  "vscodeSettings": {
+    "mentat.autoPresets": [ { "name": "Builds", "base": "default", "allow": ["make"], "ask": ["ls"], "about": "Runs make, asks before ls" } ]
+  },
+  "steps": [
+    { "click": "#autoModeBtn" },
+    { "wait": "s.mode === 'auto'", "timeout": 5000 },
+    { "click": "#autoModeBtn" },
+    { "wait": "document.querySelectorAll('#modePop.open button.mp-row').length === 3", "timeout": 5000 },
+    { "sleep": 300 },
+    { "measure": "#modePop", "as": "auto-pop" },
+    { "shot": "popover", "crop": "#modePop", "pad": 14, "zoom": 2 },
+    { "assert": "(() => { const r = document.querySelectorAll('#modePop button.mp-row')[2]; return r.textContent.includes('Builds') && r.querySelector('.mp-ico svg circle') && r.title === 'Runs make, asks before ls'; })()", "msg": "your preset should show with the person icon and its own short tooltip" },
+    { "assert": "document.querySelector('#modePop .mp-add[aria-label]')", "msg": "the popover should offer a way to add or edit presets" },
+    { "js": "document.querySelectorAll('#modePop button.mp-row')[2].click()" },
+    { "wait": "s.mode === 'auto' && document.getElementById('autoModeBtn').textContent.includes('Builds')", "timeout": 8000 },
+    { "send": "build it" },
+    { "wait": "!s.busy && s.messages.some((m) => m.text.includes('Built without asking'))", "timeout": 20000 },
+    { "assert": "s.cards.every((c) => c.buttons.length === 0)", "msg": "allow: make should run without a card" },
+    { "send": "list it" },
+    { "wait": "s.cards.some((c) => c.buttons.some((b) => b.startsWith('Once')))", "timeout": 15000 },
+    { "shot": "ask-card" },
+    { "clickCard": "Decline" },
+    { "wait": "!s.busy", "timeout": 15000 }
+  ]
+}

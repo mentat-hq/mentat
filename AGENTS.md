@@ -11,7 +11,7 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
   `node scripts/webcheck.mjs vscode-extension/extension.js` (what CI runs). Extension changes: also
   `python3 scripts/build_vsix.py --bump` (CI fails on a stale .vsix) and
   `node scripts/uicheck/run.mjs scripts/uicheck/recipes/<name>.json` (headless, dark and light).
-- **Minimal, themed UI:** icons with tooltips over text, details in tooltips, mentat colours, no native
+- **Minimal, themed UI:** icons over text, tooltips of 6 words max, mentat colours, no native
   checkboxes or stock buttons (webcheck flags them). Same rule in .mentat/rules.md.
 - **UI changes in real VS Code:** `node scripts/vscode-real-check.mjs <recipe.json>` runs it in a sandboxed,
   headless VS Code at 1x and prints PASS/FAIL, measurements and screenshot paths. See

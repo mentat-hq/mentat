@@ -48,7 +48,7 @@ Any recipe in `scripts/uicheck/recipes/` also runs here. Options:
 | `--vsix FILE` | load a built .vsix, e.g. `src/mentat/ext/mentat-agent.vsix` |
 | `--ext DIR` | load any extension folder (e.g. an old copy, to show a bug before a fix) |
 | `--theme dark,light` | Default Dark Modern / Default Light Modern (default: dark) |
-| `--sidebar 500` | drag the sidebar to 500 px (instead of recipe `"width"`) |
+| `--sidebar 500` or `--sidebar 0,420` | drag the sidebar to 500 px (instead of recipe `"width"`); a list runs each width (0 = VS Code's own) |
 | `--size 1280x800` | window size |
 | `--setting k=v` | a VS Code setting, e.g. `--setting mentat.railStyle='"dots"'` |
 | `--out DIR` | output folder (default `/tmp/mentat-real-check`) |
@@ -84,6 +84,19 @@ node scripts/vscode-real-check.mjs scripts/uicheck/real/rail-end-dot.json --my-p
 
 `--show` works with or without `--my-profile`. It opens a real window on the desktop for about 10 seconds,
 so use it when the person wants to watch, not for routine runs.
+
+## UI limits (every recipe)
+
+At every `shot` step and at the end of a recipe, the run also fails if:
+
+- a tooltip line has more than six words. VS Code draws tooltips itself, so screenshots never show them, and this
+  check reads them as text instead. Paths, and a tooltip that repeats the element's own text, don't count, and
+  neither does `data-tip="list"`.
+- an open popover (`.mode-pop`, `.usage-pop`, `.allow-pop`, `.model-menu`) reaches outside the panel, or is
+  taller than `min(320px, 60% of the panel)`.
+
+`"uiLimits": false` in a recipe turns this off. `--sidebar 0,420` runs every recipe at VS Code's default width
+(about 298 px) and at 420 px, which is the person's own sidebar width.
 
 ## Extra recipe steps
 

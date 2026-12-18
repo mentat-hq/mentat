@@ -39,6 +39,24 @@ for (const f of fs.readdirSync(media).filter((n) => /\.(js|html|css)$/.test(n)))
     }
   });
 }
+// Tooltips are short (six words at most per line): title="..." in the HTML, and the string literals given to a
+// .title or a tooltip label in the scripts. Paths and words without letters don't count.
+const tipWords = (t) => t.split(/\s+/).filter((w) => w && !/[\/~]/.test(w) && /[A-Za-z]/.test(w)).length;
+const longTip = (t, at) => { for (const line of t.split(/\\n|\n/)) if (tipWords(line) > 6) { ok = false; console.log(`FAILED: ${at} tooltip over 6 words: ${JSON.stringify(line.slice(0, 80))}`); return; } };
+for (const f of fs.readdirSync(media).filter((n) => /\.(js|html)$/.test(n))) {
+  const t = fs.readFileSync(path.join(media, f), "utf8");
+  const lineAt = (i) => `${f}:${t.slice(0, i).split("\n").length}`;
+  for (const m of t.matchAll(/\btitle="([^"{}$]*)"/g)) longTip(m[1].replace(/&amp;/g, "&"), lineAt(m.index));
+  // a .title = ...; statement (may span lines), a titles map entry, or mpIconBtn/mpHead labels
+  for (const m of t.matchAll(/\.title\s*=\s*([^;]*);|\btitles\s*=\s*\{([^}]*)\}|mp(?:IconBtn|Head)\(([^)]*)\)/g)) {
+    for (const lit of (m[1] || m[2] || m[3]).matchAll(/"((?:[^"\\]|\\.)*)"/g)) longTip(lit[1], lineAt(m.index));
+  }
+}
+{ // the host's popover tooltips: Auto preset details and Shai-Hulud folder reasons
+  const ext = fs.readFileSync(path.join(extDir, "extension.js"), "utf8");
+  for (const m of ext.matchAll(/detail: "([^"]*)"|add\([^,]+, "[a-z]+", (?:[^,?]*\? )?"([^"]*)"(?: : "([^"]*)")?/g))
+    for (const x of [m[1], m[2], m[3]]) if (x) longTip(x, "extension.js");
+}
 console.log(ok ? `webview script OK (${scripts.length} blocks, ${html.length} chars)` : "FAILED");
 if (out) fs.writeFileSync(out, scripts.join("\n;\n"));
 process.exit(ok ? 0 : 1);
