@@ -33,6 +33,7 @@ from pathlib import Path
 from . import outline as outline_mod
 from . import plan as plan_mod
 from . import checks as checks_mod
+from . import churn
 from . import prtext as pr_mod
 from . import reviewer as reviewer_mod
 from . import switches
@@ -2519,6 +2520,8 @@ class Agent:
             if m.get("role") == "tool" and len(m["content"]) > 200:
                 first_line = m["content"].splitlines()[0][:80]
                 fact = self.wm.by_msg.get(id(m), "") if self.wm is not None else ""
+                if not fact and m.get("tool_name") == "read_file":
+                    fact = churn.skeleton(m["content"])  # #160: remember which lines it was and what they held
                 replacement = (f"{first_line}\n(old output removed to save space; it showed: {fact})" if fact
                                else f"{first_line}\n(old output removed to save space)")
                 size -= len(m["content"]) - len(replacement)
@@ -2657,6 +2660,12 @@ class Agent:
             data = json.loads(resp.read())
         return (data.get("message") or {}).get("content", "").strip() or "(empty specialist response)"
 
+    def _guard_path(self, args: dict) -> Path | None:
+        try:
+            return self.ws.raw_path(str(args.get("path") or ""))
+        except (OSError, ValueError, RuntimeError):
+            return None
+
     def call(self, name: str, args: dict) -> str:
         self.stats["tool_calls"] += 1
         _record_historic(self.model, tool_calls=1)
@@ -2674,6 +2683,9 @@ class Agent:
                 n = len(args["content"].splitlines())
                 return (f"error: [fix-arg] {name} is missing {', '.join(missing)}. Your content ({n} lines) was kept, so don't "
                         f"write it again: call {name} with path set and content left out, and the kept content is used.")
+            if name == "search" and "pattern" in missing:
+                return ("error: [fix-arg] search needs a pattern (the text to find). To see what a file holds, "
+                        "use outline(path) or read_file(path, start, end).")
             return f"error: [fix-arg] {name} is missing required argument(s): {', '.join(missing)}."
         if name == "set_check" and self.test_first is not None:
             return self.test_first.set(args, lambda c: self.ws.run_command(c, timeout=300))
@@ -3117,6 +3129,8 @@ class Agent:
         nudges = 0
         failed_nudged = False
         reads = ReadBudget()
+        searches = churn.SearchGuard()   # #159: the same search again and again, by grep or by search
+        rereads = churn.RereadGuard()    # #160: re-reading lines that were masked, until the step cap
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
         ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
@@ -3275,6 +3289,9 @@ class Agent:
                     fn(name, ssh_batch_mode(str(detail)) if name == "run_command" else str(detail))
                 rkey = (safe_args.get("path"), safe_args.get("start"), safe_args.get("end")) if name == "read_file" else None
                 paging = reads.check(safe_args) if name == "read_file" else ""
+                rpath = self._guard_path(safe_args) if name == "read_file" else None
+                again = rereads.check(safe_args, rpath) if (name == "read_file" and ledger is None) else ""
+                canned = searches.check(name, safe_args, len(self.ws.undo))
                 pointer = ledger.check(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args) \
                     if (ledger is not None and name == "read_file") else ""
                 if pointer:
@@ -3284,10 +3301,17 @@ class Agent:
                     result = switches.BEFORE_EDIT
                 elif rkey is not None and rkey == last_read_key and ledger is None:
                     result = f"Already read {safe_args.get('path')} above with no changes since — do not re-read it; make your edit or reply now."
+                elif again:
+                    result = again
                 elif paging:
                     result = paging
+                elif canned:
+                    result = canned
                 else:
                     result = self.call(name, safe_args)
+                    result = searches.record(name, safe_args, result, len(self.ws.undo), steps_done + 1) + result
+                    if name == "read_file":
+                        rereads.record(safe_args, rpath, result)
                     if name == "run_command" and self.codemap is not None:
                         result = self.codemap.grep_hint(str(safe_args.get("command") or "")) + result
                     if name == "run_command" and sw["POKA_YOKE"] and not result.startswith("exit code 0"):
@@ -3325,6 +3349,17 @@ class Agent:
                 if self.cancel.is_set():
                     raise Cancelled()
             stuck = loops.check()
+            if not stuck:
+                churned = searches.verdict()
+                if churned == "nudge":
+                    self.ui.info(f"({searches.count} searches since the last edit; asking it to act on what it found)")
+                    self.messages.append({"role": "user", "content": searches.note()})
+                elif churned == "stop":
+                    msg = (f"Stopped: mentat ran {searches.count} searches since its last edit without changing "
+                           "anything. Tell it where to look or what to try next, or say 'continue'.")
+                    self.messages.append({"role": "assistant", "content": msg})
+                    self.save_session()
+                    return msg
             if stuck == "stop" and swap is not None and swaps < 2:
                 stuck, loops.nudged = "nudge", False  # a strategy swap gets two more chances before the stop
             if stuck == "nudge":
