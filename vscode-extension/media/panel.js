@@ -1059,17 +1059,27 @@
     return el;
   }
   // The conductor's react tool: an emoji pinned to the corner of a person's bubble instead of a reply.
+  // Each one has a fixed meaning (orchestrator.REACTIONS), shown in a small themed hint on hover or focus.
+  const REACTION_MEANINGS = {
+    "👀": "Seen it, looking into it",
+    "👍": "Got it, working on it",
+    "✅": "Done, nothing more needed",
+    "✋": "Stopped, as you asked",
+  };
   function addReaction(el, emoji) {
     if (!el || !emoji) return;
     let pill = el.querySelector(":scope > .msg-react");
     if (!pill) {
       pill = document.createElement("span");
       pill.className = "msg-react";
+      pill.setAttribute("role", "img");
       el.appendChild(pill);
       el.classList.add("reacted");
     }
     pill.textContent = emoji;
-    pill.title = "mentat reacted " + emoji;
+    const meaning = REACTION_MEANINGS[emoji.replace(/\uFE0F/g, "")] || "";
+    if (meaning) { pill.dataset.hint = meaning; pill.tabIndex = 0; } else { delete pill.dataset.hint; pill.removeAttribute("tabindex"); }
+    pill.setAttribute("aria-label", meaning || "Reaction " + emoji);
   }
   function renderImgBar() {
     imgBar.innerHTML = "";

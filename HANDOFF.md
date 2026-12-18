@@ -86,6 +86,12 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   analyse a session.
 
 ## Current state
+- Dec 18 (reactions mean one thing): the conductor's `react` tool takes only 👀 seen it, looking into it;
+  👍 got it, working on it; ✅ done, nothing more needed; ✋ stopped, as you asked (`orchestrator.REACTIONS`,
+  an `enum` in the tool schema). Anything else is rejected: the model gets a tool error once and is asked again,
+  then the message gets 👍. A stop gets ✋ by itself, a steer 👍. Hovering (or focusing) a reaction shows its
+  meaning in a small sand-edged hint (`.msg-react[data-hint]`, panel.css); panel.js keeps the same four meanings.
+  Checks: tests/test_react.py, recipe reactions (with the new `hover` step).
 - Dec 18 (worker worktrees, `mentat.workerWorktrees`, on by default with the orchestrator): a worker's first change
   (a write, or a command not on the allow list) moves the work into `<repo>/.mentat/worktrees/<slug>` on branch
   `mentat/<slug>` (src/mentat/worktree.py; excluded via .git/info/exclude). The person's checkout is never switched.

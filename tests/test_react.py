@@ -5,7 +5,8 @@ import threading
 from pathlib import Path
 
 from mentat import agent
-from mentat.orchestrator import ORCHESTRATOR_SYSTEM, ORCHESTRATOR_TOOLS, Orchestrator, reaction_emoji, take_reaction
+from mentat.orchestrator import (ORCHESTRATOR_SYSTEM, ORCHESTRATOR_TOOLS, REACTIONS, Orchestrator, reaction_emoji,
+                                 take_reaction)
 from test_worker_chips import EmitUI
 
 
@@ -19,15 +20,64 @@ def test_react_is_a_conductor_tool_with_a_short_rule():
     assert "react(emoji)" in ORCHESTRATOR_SYSTEM and "Never react instead of answering" in ORCHESTRATOR_SYSTEM
 
 
-def test_reaction_emoji_normalises_names_and_junk():
+def test_only_four_reactions_each_with_a_short_meaning():
+    assert list(REACTIONS) == ["👀", "👍", "✅", "✋"]
+    assert all(len(m.split()) <= 6 for m in REACTIONS.values())
+    react = next(t for t in ORCHESTRATOR_TOOLS if t["function"]["name"] == "react")["function"]
+    assert react["parameters"]["properties"]["emoji"]["enum"] == list(REACTIONS)
+    assert "❤" not in react["description"] + ORCHESTRATOR_SYSTEM
+
+
+def test_reaction_emoji_takes_names_and_rejects_the_rest():
     assert reaction_emoji("👀") == "👀"
     assert reaction_emoji(":thumbsup:") == "👍"
-    assert reaction_emoji("heart") == "❤️"
-    assert reaction_emoji("sure ✅") == "✅"
-    assert reaction_emoji("a long sentence") == "👍"
-    emoji, rest = take_reaction([{"function": {"name": "react", "arguments": {"emoji": "eyes"}}},
-                                 {"function": {"name": "steer_worker", "arguments": {"instruction": "x"}}}])
-    assert emoji == "👀" and [c["function"]["name"] for c in rest] == ["steer_worker"]
+    assert reaction_emoji("done") == "✅"
+    assert reaction_emoji("✋\ufe0f") == "✋" and reaction_emoji("raised_hand") == "✋"
+    for junk in ("❤️", "heart", "🎉", "sure ✅", "a long sentence", "", None):
+        assert reaction_emoji(junk) is None
+    emoji, rest, rejected = take_reaction([{"function": {"name": "react", "arguments": {"emoji": "eyes"}}},
+                                           {"function": {"name": "steer_worker", "arguments": {"instruction": "x"}}}])
+    assert emoji == "👀" and rejected is None and [c["function"]["name"] for c in rest] == ["steer_worker"]
+    assert take_reaction([{"function": {"name": "react", "arguments": {"emoji": "❤️"}}}]) == (None, [], "❤️")
+
+
+def test_a_rejected_reaction_is_sent_back_once(tmp_path: Path):
+    seen = []
+
+    def chat(m, msgs, t):
+        seen.append(msgs)
+        return _react("❤️") if len(seen) == 1 else _react("👍")
+
+    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), enable_mcp=False, chat_fn=chat)
+    assert orch.submit("thanks") == ("", False) and orch.reaction == "👍"
+    assert len(seen) == 2 and seen[1][-1]["role"] == "tool" and "👀 👍 ✅ ✋" in seen[1][-1]["content"]
+    assert orch.messages[-1] == {"role": "user", "content": "thanks"}  # the retry stays out of memory
+
+
+def test_a_reaction_rejected_twice_still_acknowledges(tmp_path: Path):
+    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), enable_mcp=False, chat_fn=lambda m, msgs, t: _react("🎉"))
+    assert orch.submit("thanks") == ("", False) and orch.reaction == "👍"
+
+
+def test_a_rejected_reaction_with_words_keeps_the_words(tmp_path: Path):
+    calls = []
+    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), enable_mcp=False,
+                        chat_fn=lambda m, msgs, t: (calls.append(1), _react("❤️", "You're welcome."))[1])
+    assert orch.submit("thanks") == ("You're welcome.", False) and orch.reaction is None and len(calls) == 1
+
+
+def test_stop_gets_a_raised_hand(tmp_path: Path):
+    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), enable_mcp=False, chat_fn=lambda m, msgs, t: {"message": {
+        "content": "", "tool_calls": [{"function": {"name": "stop_worker", "arguments": {}}}]}})
+    orch.stop_worker = lambda why="": "Stopped."  # type: ignore[method-assign]
+
+    class W:
+        def add_steer(self, item):
+            pass
+
+    orch.busy, orch.active_worker = True, W()
+    orch.submit("stop")
+    assert orch.reaction == "✋"
 
 
 def test_ack_gets_a_reaction_and_no_reply(tmp_path: Path):
@@ -72,14 +122,14 @@ def test_json_repl_emits_and_saves_the_reaction(tmp_path: Path, monkeypatch):
     ui = agent.JsonUI()
     ui.emit = events.append  # type: ignore[method-assign]
     a = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
-    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, chat_fn=lambda m, msgs, t: _react("❤️"))
+    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, chat_fn=lambda m, msgs, t: _react("✅"))
     agent.json_repl(a, io.StringIO(json.dumps({"type": "task", "text": "thanks!"}) + "\n"), orchestrator=orch)
-    assert {"type": "reaction", "emoji": "❤️"} in events
+    assert {"type": "reaction", "emoji": "✅"} in events
     done = [e for e in events if e["type"] == "done"]
     assert done and done[-1]["text"] == "" and done[-1].get("reacted")
     user = [m for m in a.messages if m.get("role") == "user"][-1]
-    assert user["reaction"] == "❤️"
-    assert any(m.get("reaction") == "❤️" for m in a._visible_messages())
+    assert user["reaction"] == "✅"
+    assert any(m.get("reaction") == "✅" for m in a._visible_messages())
     assert not [m for m in a.messages[1:] if m.get("role") == "assistant"]
 
 

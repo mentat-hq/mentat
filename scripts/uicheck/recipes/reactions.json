@@ -1,6 +1,6 @@
 {
   "name": "reactions",
-  "about": "The conductor's react tool: a short ack gets an emoji pinned under the person's bubble and no reply; a note sent mid-run gets a 👍 when it is passed to the worker.",
+  "about": "The conductor's react tool: only 👀 👍 ✅ ✋. A short ack gets an emoji pinned under the person's bubble and no reply; hovering it shows its meaning in a small themed hint; a note sent mid-run gets a 👍 when it is passed to the worker.",
   "orchestrator": true,
   "files": {
     "README.md": "line one\n"
@@ -15,7 +15,7 @@
             "tool": {
               "name": "react",
               "arguments": {
-                "emoji": "❤️"
+                "emoji": "✅"
               }
             }
           }
@@ -74,7 +74,7 @@
       "send": "ok thanks"
     },
     {
-      "wait": "!s.busy && s.messages.length >= 1 && s.messages[0].reaction === '❤️'",
+      "wait": "!s.busy && s.messages.length >= 1 && s.messages[0].reaction === '✅'",
       "timeout": 10000
     },
     {
@@ -94,6 +94,33 @@
     },
     {
       "shot": "ack-reaction"
+    },
+    {
+      "msg": "the reaction carries its meaning, and no stock title tooltip",
+      "assert": "(() => { const p = document.querySelector('.msg-react'); return p.dataset.hint === 'Done, nothing more needed' && !p.hasAttribute('title') && p.getAttribute('aria-label') === p.dataset.hint; })()"
+    },
+    {
+      "msg": "the hint is hidden until hover",
+      "assert": "getComputedStyle(document.querySelector('.msg-react'), '::after').opacity === '0'"
+    },
+    {
+      "hover": ".msg-react"
+    },
+    {
+      "sleep": 600
+    },
+    {
+      "msg": "hovering shows the hint, inside the panel and left of the pill",
+      "assert": "(() => { const p = document.querySelector('.msg-react'), cs = getComputedStyle(p, '::after'), r = p.getBoundingClientRect(), w = parseFloat(cs.width); return cs.opacity === '1' && cs.content.includes('Done, nothing more needed') && r.left - 6 - w >= 0; })()"
+    },
+    {
+      "shot": "ack-reaction-hover"
+    },
+    {
+      "hover": null
+    },
+    {
+      "sleep": 400
     },
     {
       "send": "tidy the readme"
