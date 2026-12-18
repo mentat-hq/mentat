@@ -62,6 +62,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   `.worktrees/self-fix`) through a PR, make sure nemotron review is on, score each run against the issue's own
   checks, and write the results into `docs/self-hosting-benchmark.md`. The queue is stopped (Dec 18, 18:48 EST, issue 8 was
   mid-run with no PR); remove `~/.cache/mentat/selffix/PAUSE` before restarting.
+- SECOND: issue #296, the reviewer as stateless tripwires (P1; the person wants it "sooner than later").
 - Merged today: release 277 (0.1.251; carried 237, 241, 246, 249, 253, 254, 256, 260, 265, 267), 274
   (real-vscode in 6 shards, about 10 min), 268 (context overflow guard), 279 (status icons follow the mode),
   281 (SSH terminal resumes), 285 (GPU job memory watch), 286 (PR template + issue-link check).
