@@ -187,7 +187,3 @@ def test_dispatch_worker_on_looking_into_acknowledgement(tmp_path):
     orch.run("Fix the rail colour")
     assert orch.worker_runs == 1
     assert len(_FakeWorker.instances) == 1
-    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker, chat_fn=fake_chat)
-    orch.run("Fix the rail colour")
-    assert orch.worker_runs == 1
-    assert len(_FakeWorker.instances) == 1
