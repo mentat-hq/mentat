@@ -2298,6 +2298,16 @@ def session_path(root: Path) -> Path:
     return Path.home() / ".local" / "share" / "mentat" / "sessions" / f"{key}.json"
 
 
+
+def compact_at() -> float:
+    """Share of the context window that triggers auto-compaction: MENTAT_COMPACT_AT (0.3-0.95), default 0.85.
+    A bench knob (bench/selfhost/run.py --compact-at): small models may do better compacting earlier."""
+    try:
+        v = float(os.environ.get("MENTAT_COMPACT_AT", "") or 0.85)
+    except ValueError:
+        return 0.85
+    return min(max(v, 0.3), 0.95)
+
 class Agent:
     def __init__(self, root: Path, model: str, ui: TerminalUI, context: int = 32768,
                    plan: bool = False, sysops: bool = False, profile: str = "coder",
@@ -3490,7 +3500,7 @@ class Agent:
         for _ in range(MAX_TURNS):
             if self.cancel.is_set():
                 raise Cancelled()
-            if self.last_prompt_tokens >= int(self.context * 0.85) and len(self.messages) > 6:
+            if self.last_prompt_tokens >= int(self.context * compact_at()) and len(self.messages) > 6:
                 self.ui.info("Compacting...")
                 fn = getattr(self.ui, "progress", None)
                 if fn:
