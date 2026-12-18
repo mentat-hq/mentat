@@ -25,7 +25,8 @@ from . import worktree as worktree_mod, ollama as ollama_mod
 
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
                   num_ctx: int = ollama_mod.DEFAULT_NUM_CTX) -> dict:
-    base = (os.environ.get("MENTAT_OLLAMA_API") or "http://127.0.0.1:11434").rstrip("/")
+    ollama_mod.check_gate()
+    base = (os.environ.get("MENTAT_OLLAMA_API") or ollama_mod.API).rstrip("/")
     payload: dict = {
         "model": model,
         "messages": messages,

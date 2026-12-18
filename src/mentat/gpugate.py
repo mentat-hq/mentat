@@ -260,6 +260,9 @@ def handle(gate, conn, upstream, server_port):
             return
         first = head.split(b"\r\n", 1)[0].decode(errors="replace").split()
         method, path = (first + ["", ""])[:2]
+        if path == "/gate-health":  # answered here, without Ollama: the watchdog's proof the gate serves
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+            return
         gated = method == "POST" and path.split("?")[0].rstrip("/") in GATED
         if gated:
             pid = client_pid(conn.getpeername()[1], server_port)
@@ -287,6 +290,37 @@ def handle(gate, conn, upstream, server_port):
             pass
 
 
+def _notify(msg):
+    """sd_notify without libsystemd: a datagram to $NOTIFY_SOCKET (set by systemd for Type=notify)."""
+    addr = os.environ.get("NOTIFY_SOCKET")
+    if not addr:
+        return
+    if addr.startswith("@"):
+        addr = "\0" + addr[1:]
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+            s.sendto(msg.encode(), addr)
+    except OSError:
+        pass
+
+
+def _watchdog(listen):
+    """Tell systemd we are alive only while a real request to /gate-health gets answered."""
+    usec = int(os.environ.get("WATCHDOG_USEC") or 0)
+    if not usec:
+        return
+    every = max(1.0, usec / 1e6 / 3)
+    while True:
+        try:
+            with socket.create_connection(listen, timeout=5) as c:
+                c.sendall(b"GET /gate-health HTTP/1.1\r\nHost: gate\r\n\r\n")
+                if c.recv(64).startswith(b"HTTP/1.1 200"):
+                    _notify("WATCHDOG=1")
+        except OSError:
+            pass
+        time.sleep(every)
+
+
 def serve(listen, upstream):
     family = socket.AF_INET6 if ":" in listen[0] else socket.AF_INET
     srv = socket.socket(family, socket.SOCK_STREAM)
@@ -296,6 +330,8 @@ def serve(listen, upstream):
     gate = Gate()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     print(f"gpugate: {listen[0]}:{listen[1]} -> {upstream[0]}:{upstream[1]}, lock {LOCK}", flush=True)
+    _notify("READY=1")
+    threading.Thread(target=_watchdog, args=(listen,), daemon=True).start()
     try:
         while True:
             conn, _ = srv.accept()

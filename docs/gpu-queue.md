@@ -27,5 +27,12 @@ running job is cut off. What they change:
 - `/etc/systemd/system/ollama.service.d/zz-gpu-gate.conf`: `OLLAMA_HOST=127.0.0.1:11433` (sudo)
 - `~/.config/systemd/user/mentat-gpu-gate.service`: the gate, started at login
 
-`off` removes both and restarts Ollama on 11434. Note that a chat in mentat's panel also waits while a
+`off` removes both and restarts Ollama on 11434.
+
+Fail-safe: the gate's service restarts 2 s after any exit, and systemd's watchdog restarts it if its own
+`/gate-health` stops answering for 30 s. While the gate is down, mentat (agent and orchestrator) notices within
+10 s that 11434 is closed, says "GPU gate not answering: talking to Ollama directly" once, and uses 11433 until
+the gate is back. `gpu-gate.sh unit` rewrites the service file; it queues and holds the lock while it restarts
+the gate, so no call is cut off. The gate starts at login (no linger), so before login only mentat's fallback
+reaches Ollama. Note that a chat in mentat's panel also waits while a
 benchmark holds the GPU.
