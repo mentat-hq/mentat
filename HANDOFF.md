@@ -64,7 +64,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Still open, in this order: the CI speed-up PR (real-vscode CI takes ~35 min; land it first), 268
   overflow guard (waits on an Ollama check that context is never silently dropped), 236 reviewer tiers
   (reviewer off by default, CPU timeout; CI red).
-- New issues: #269 bench task plan-checkbox, #270 reviewer approves broken changes, #271 8 GB tier
+- New issues: #276 UI copy: no trailing period on one-line strings, plus a webcheck rule (many places); #269 bench task plan-checkbox, #270 reviewer approves broken changes, #271 8 GB tier
   (qwen3.5:4b) passes 3/6, #272 bench set does not discriminate.
 - Findings (Dec 18): no harness switch beat the baseline; compaction stays at 85%; gemma 31b does not beat
   12b; a used 3090 is the value pick; the reviewer stays off by default.
