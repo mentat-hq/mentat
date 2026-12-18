@@ -10,7 +10,8 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
   pass. Never leave a PR open.
 - **Test before saying done:** `uv run --group dev pytest -q`, `node --check vscode-extension/extension.js`,
   `node scripts/webcheck.mjs vscode-extension/extension.js` (what CI runs). Extension changes: also
-  `python3 scripts/build_vsix.py --bump` (CI fails on a stale .vsix) and
+  `python3 scripts/build_vsix.py --bump` (stale .vsix fails CI; bumps mentat's one version in all
+  files) and
   `node scripts/uicheck/run.mjs scripts/uicheck/recipes/<name>.json` (headless, dark and light).
 - **Minimal, themed UI:** icons over text, tooltips of 6 words max, mentat colours, no native
   checkboxes/buttons/title= (webcheck flags them). Same rule in .mentat/rules.md.
