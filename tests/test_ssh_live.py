@@ -83,3 +83,82 @@ def test_agent_on_real_hosts(tmp_path, mgr):
     assert "No such file" in mgr.remote_exec("test-plain", "sudo -n ls /root/declined")
     out = a.call("remote_read", {"host": "test-plain", "path": "/home/mentat/.ssh/authorized_keys"})
     assert out.startswith("NOT RUN") and "credentials" in cards[-1][2]["why"]
+
+
+# ---------- phase 2: prompts as cards, tmux jobs ----------
+
+def _pw_mgr(tmp_path, answers):
+    m = SSHManager(config_path=HOSTS / "ssh_config", rules_path=tmp_path / "hosts.json", local_hosts={"odin"},
+                   control_dir=Path("/tmp") / f"mentat-cm-{os.getpid()}-{tmp_path.name[-6:]}",
+                   known_hosts_path=tmp_path / "known_hosts")
+    asked = []
+
+    def prompt(kind, host, info):
+        asked.append(kind)
+        return answers[kind]
+    m.prompt = prompt
+    return m, asked
+
+
+def test_host_key_password_and_sudo_prompts(tmp_path):
+    m, asked = _pw_mgr(tmp_path, {"hostkey": True, "password": "sandworm", "sudo": "sandworm"})
+    try:
+        assert m.remote_exec("test-pw", "whoami") == "mentat"
+        assert asked == ["hostkey", "password"]
+        assert "ssh-ed25519" in m.known_hosts_path.read_text()
+        assert m.connected("test-pw")
+        assert m.remote_exec("test-pw", "echo reused") == "reused"
+        assert asked == ["hostkey", "password"]  # the session is reused: no new prompt
+        out = m.remote_exec("test-pw", "sudo id -u && sudo whoami | cat")
+        assert out == "0\nroot" and asked[-1] == "sudo"
+        assert "sandworm" not in out
+    finally:
+        m.disconnect("test-pw")
+        shutil.rmtree(m.control_dir, ignore_errors=True)
+
+
+def test_wrong_passwords_fail_cleanly(tmp_path):
+    m, asked = _pw_mgr(tmp_path, {"hostkey": True, "password": "not-it", "sudo": "not-it"})
+    try:
+        out = m.remote_exec("test-pw", "whoami")
+        assert out.startswith("FAILED") and "password" in out and "not-it" not in out
+        m.prompt = lambda kind, host, info: {"password": "sandworm", "sudo": "not-it"}.get(kind, True)
+        assert m.remote_exec("test-pw", "whoami") == "mentat"
+        out = m.remote_exec("test-pw", "sudo id -u")
+        assert out.startswith("FAILED") and "not-it" not in out
+    finally:
+        m.disconnect("test-pw")
+        shutil.rmtree(m.control_dir, ignore_errors=True)
+
+
+def test_changed_host_key_is_refused(tmp_path):
+    import subprocess
+    m, asked = _pw_mgr(tmp_path, {"hostkey": True, "password": "sandworm", "sudo": "x"})
+    ip = m.resolved("test-pw")["hostname"]
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(tmp_path / "fake")], check=True)
+    m.known_hosts_path.write_text(f"{ip} " + " ".join((tmp_path / "fake.pub").read_text().split()[:2]) + "\n")
+    out = m.remote_exec("test-pw", "whoami")
+    assert out.startswith("REFUSED") and "CHANGED" in out and asked == []
+
+
+@pytest.mark.skipif(not shutil.which("docker"), reason="needs docker to cut the connection on the host side")
+def test_tmux_job_survives_a_dropped_connection(mgr):
+    import subprocess
+    import time
+    job = mgr.job_start("test-plain", "for i in $(seq 1 6); do echo tick $i; sleep 1; done")
+    time.sleep(1.5)
+    assert mgr.job_status("test-plain", job)["state"] == "running"
+    # Cut every connection: our ControlMaster, and every sshd session of the user on the host.
+    mgr.disconnect("test-plain")
+    subprocess.run(["docker", "exec", "mentat-ssh-plain", "pkill", "-f", "sshd: mentat"], check=False)
+    assert not mgr.connected("test-plain")
+    deadline = time.time() + 20
+    st = mgr.job_status("test-plain", job)  # reconnects by itself
+    while st["state"] == "running" and time.time() < deadline:
+        time.sleep(1)
+        st = mgr.job_status("test-plain", job)
+    assert st == {"state": "done", "exit": 0, "output": "\n".join(f"tick {i}" for i in range(1, 7))}
+    # A failing job reports its exit code.
+    bad = mgr.job_start("test-plain", "echo nope; exit 3")
+    time.sleep(1.5)
+    assert mgr.job_status("test-plain", bad) == {"state": "done", "exit": 3, "output": "nope"}

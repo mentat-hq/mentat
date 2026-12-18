@@ -10,6 +10,8 @@ mentat works on other machines through the hosts in `~/.ssh/config`. It never ad
 | `remote_read(host, path, start, end)` | reads lines of a file |
 | `remote_exec(host, command, timeout)` | runs a command over a persistent ControlMaster connection (10 min) |
 | `remote_write(host, path, content)` | writes a file (not in Ask mode) |
+| `remote_job_start(host, command)` | starts a long command in tmux on the host (nohup if tmux is missing); returns a job id |
+| `remote_job_status(host, job, lines)` | running / done + exit code / gone, and the last output lines |
 
 A plain `ssh <configured host> <command>` through `run_command` is sent back to `remote_exec`, so the
 host's rules can't be skipped.
@@ -36,6 +38,27 @@ commands in `hosts.json`:
            "web1": {"mode": "normal", "allow": ["docker restart"], "ask": ["systemctl reload"]}}}
 ```
 
+## Prompts
+
+ssh's own questions become cards in the panel instead of failures:
+
+- **New host key:** the card shows the strongest fingerprint (others on hover) with Trust / Decline. A
+  trusted key goes to `~/.config/mentat/known_hosts`, which is checked along with the host's own known-hosts
+  files; `~/.ssh` is never edited. A *changed* key is refused with no Trust button.
+- **Password login:** a masked input. The password reaches ssh once through a one-shot askpass file
+  (never argv or the environment), opens a ControlMaster session that later commands reuse for 10
+  minutes, and is not kept anywhere: not in the chat, the session file or a log.
+- **sudo password:** asked when sudo needs one (after the always-ask card for sudo). It is sent as the
+  first line of stdin and fed to each `sudo -S` by a shell function, so it is never in a command line.
+  It is asked again each time.
+
+## Long jobs
+
+`remote_job_start` runs the command in a tmux session (`mentat-<id>`) with output in
+`~/.cache/mentat-jobs/<id>.log` on the host and the exit code in `<id>.exit`. The job keeps running when
+the connection drops; `remote_job_status` reconnects and reads it. sudo inside a job must not need a
+password.
+
 ## Testing without real machines
 
 `scripts/ssh-test-hosts.sh up` starts three throwaway Docker sshd hosts on a private network with a fresh
@@ -47,4 +70,7 @@ MENTAT_SSH_HOSTS=/tmp/mentat-ssh-hosts uv run --group dev pytest -q tests/test_s
 scripts/ssh-test-hosts.sh down
 ```
 
-CI job `ssh-hosts` runs the same. Unit tests (`tests/test_ssh_rules.py`) use a fake ssh.
+The live tests cover ControlMaster reuse, read-only refusals, the host-key / password / sudo prompts
+(right and wrong passwords, a changed key), and a tmux job that finishes after every connection to the
+host was cut. CI job `ssh-hosts` runs the same. Unit tests (`tests/test_ssh_rules.py`,
+`tests/test_ssh_prompts.py`) use a fake ssh.

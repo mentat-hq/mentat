@@ -1088,6 +1088,7 @@ class MentatViewProvider {
       }
       const reply = { type: "approval", id: msg.id, approved: Boolean(msg.approved) };
       if (typeof msg.choice === "string") reply.choice = msg.choice;
+      if (typeof msg.secret === "string" && msg.secret.length <= 1024) reply.secret = msg.secret;  // ssh/sudo password card: straight to the agent, never logged
       if (msg.remember === "chat" || msg.remember === "project") reply.remember = msg.remember;
       this._send(reply);
     } else if (msg.type === "attach_context") {

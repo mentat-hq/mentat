@@ -1,0 +1,113 @@
+{
+  "name": "ssh-prompts",
+  "about": "ssh's own prompts become themed cards: a new host key shows its fingerprints with Trust / Decline; a login or sudo password has a masked input with a send arrow, and the card (and the typed text) are gone once answered.",
+  "model": {
+    "model": "fake:1b",
+    "turns": [],
+    "default": "Done."
+  },
+  "steps": [
+    {
+      "host": {
+        "type": "ssh_prompt",
+        "id": 911,
+        "kind": "hostkey",
+        "host": "test-pw",
+        "user": "mentat",
+        "address": "172.18.0.3",
+        "fingerprints": [
+          "256 SHA256:djwoP4f0LtfswV77mrKpuxoPoEcUdNMlFLBPxStHYT8 172.18.0.3 (ED25519)",
+          "256 SHA256:Rzd+GE6UUl1fVShv94AV/6/8CWcGxQQGLHNX8ncP7qI 172.18.0.3 (ECDSA)"
+        ]
+      }
+    },
+    {
+      "wait": "!!document.querySelector('.ssh-card .ssh-fp')",
+      "timeout": 5000
+    },
+    {
+      "assert": "document.querySelector('.ssh-card .ssh-fp').textContent === 'ED25519SHA256:djwoP4f0LtfswV77mrKpuxoPoEcUdNMlFLBPxStHYT8' && /ECDSA SHA256:Rzd/.test(document.querySelector('.ssh-card .ssh-fp').dataset.tip)",
+      "msg": "strongest fingerprint shown as type + hash, the rest on hover"
+    },
+    {
+      "assert": "document.querySelector('.ssh-card .host-label').textContent === 'test-pw'",
+      "msg": "host named on the card"
+    },
+    {
+      "shot": "hostkey"
+    },
+    {
+      "click": ".ssh-card .card-actions button.primary"
+    },
+    {
+      "wait": "!document.querySelector('.ssh-card')",
+      "timeout": 3000
+    },
+    {
+      "host": {
+        "type": "ssh_prompt",
+        "id": 912,
+        "kind": "password",
+        "host": "test-pw",
+        "user": "mentat"
+      }
+    },
+    {
+      "wait": "!!document.querySelector('.ssh-card .ssh-pw input')",
+      "timeout": 5000
+    },
+    {
+      "assert": "document.querySelector('.ssh-card .ssh-pw input').type === 'password'",
+      "msg": "masked input"
+    },
+    {
+      "assert": "(() => { const i = document.querySelector('.ssh-card .ssh-pw input').getBoundingClientRect(), c = document.querySelector('.ssh-card').getBoundingClientRect(); return i.right <= c.right && i.left >= c.left; })()",
+      "msg": "input fits the card"
+    },
+    {
+      "js": "document.querySelector('.ssh-card .ssh-pw input').value = 'Zq9-pw-test'"
+    },
+    {
+      "shot": "password"
+    },
+    {
+      "js": "document.querySelector('.ssh-card .ssh-pw input').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))"
+    },
+    {
+      "wait": "!document.querySelector('.ssh-card')",
+      "timeout": 3000
+    },
+    {
+      "assert": "!document.body.innerHTML.includes('Zq9-pw-test')",
+      "msg": "typed password is gone from the page"
+    },
+    {
+      "host": {
+        "type": "ssh_prompt",
+        "id": 913,
+        "kind": "sudo",
+        "host": "test-pw",
+        "user": "mentat",
+        "command": "sudo systemctl status nginx"
+      }
+    },
+    {
+      "wait": "!!document.querySelector('.ssh-card .ssh-pw input')",
+      "timeout": 5000
+    },
+    {
+      "assert": "document.querySelector('.ssh-card .ssh-fp').textContent === '$ sudo systemctl status nginx'",
+      "msg": "sudo card shows the command"
+    },
+    {
+      "shot": "sudo"
+    },
+    {
+      "click": ".ssh-card .card-actions button.outline"
+    },
+    {
+      "wait": "!document.querySelector('.ssh-card')",
+      "timeout": 3000
+    }
+  ]
+}
