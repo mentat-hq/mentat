@@ -35,6 +35,7 @@ from . import plan as plan_mod
 from . import checks as checks_mod
 from . import churn
 from . import prtext as pr_mod
+from . import hardware
 from . import reviewer as reviewer_mod
 from . import switches
 from . import worktree as worktree_mod
@@ -2170,7 +2171,7 @@ class Agent:
         for cmd in ui.access.allowed_commands:
             if cmd not in ui.allow:
                 ui.allow.append(cmd)
-        self.model, self.ui, self.context, self.plan = model, ui, context, plan
+        self.model, self.ui, self.context, self.plan = model, ui, hardware.max_ctx(context), plan
         self.profile = "sysops" if sysops else (profile if profile in PROFILES else "coder")
         self.sysops = self.profile == "sysops"
         self.session_file = session_file
@@ -3319,7 +3320,8 @@ class Agent:
         checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
         bad_calls = 0
-        for _ in range(MAX_TURNS):
+        turns = hardware.max_turns(MAX_TURNS)
+        for _ in range(turns):
             if self.cancel.is_set():
                 raise Cancelled()
             if self.last_prompt_tokens >= int(self.context * 0.85) and len(self.messages) > 6:
@@ -3553,7 +3555,7 @@ class Agent:
                     recent_tools)})
             if self._take_steer():
                 steered_at = len(self.messages)  # #121: the next text-only reply may just be answering it
-        return f"Stopped after {MAX_TURNS} steps. Say 'continue' to keep going."
+        return f"Stopped after {turns} steps. Say 'continue' to keep going."
 
 
 def clipboard_image_b64() -> str | None:
@@ -3971,7 +3973,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     ui = agent.ui
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
-             "incognito": agent.incognito, "orchestrator": orchestrator is not None})
+             "incognito": agent.incognito, "orchestrator": orchestrator is not None,
+             "hardware": getattr(agent, "hardware", None)})
     agent.load_session()
     interrupted = agent.recover_inflight()
     visible = agent._visible_messages() if len(agent.messages) > 1 else []
