@@ -1533,7 +1533,7 @@ function activate(context) {
   migrateAllowCommands();
   const diffProvider = new DiffContentProvider();
   const viewProvider = new MentatViewProvider(context, diffProvider);
-  SettingsPanel.setMode(context.workspaceState.get("mentat.mode", "edit"));  // until the chat reports its mode
+  SettingsPanel.setMode((context.workspaceState && context.workspaceState.get("mentat.mode", "edit")) || "edit");  // until the chat reports its mode
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffProvider),
     vscode.window.registerWebviewViewProvider("mentat.chatView", viewProvider, {

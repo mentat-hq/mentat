@@ -30,6 +30,9 @@
       "msg": "edit: toggle, title, logo and Add should share the mode accent"
     },
     {
+      "js": "(() => { const v = getComputedStyle(document.querySelector('.section h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"edit\"] = v; return true; })()"
+    },
+    {
       "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.top h1')).color), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
       "msg": "edit: accent needs 3:1 contrast on the page"
     },
@@ -70,6 +73,9 @@
       "msg": "auto: toggle, title, logo and Add should share the mode accent"
     },
     {
+      "js": "(() => { const v = getComputedStyle(document.querySelector('.section h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"auto\"] = v; return true; })()"
+    },
+    {
       "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.top h1')).color), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
       "msg": "auto: accent needs 3:1 contrast on the page"
     },
@@ -108,6 +114,9 @@
     {
       "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), h = document.querySelector('.top h1'), g = document.querySelector('.top .glyph'), add = document.querySelector('.chips-add button'); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(h).color, getComputedStyle(g).color, getComputedStyle(add).color]; window.__acc = window.__acc || {}; window.__acc[\"ask\"] = c[0]; return c.every((x) => x === c[0]); })()",
       "msg": "ask: toggle, title, logo and Add should share the mode accent"
+    },
+    {
+      "js": "(() => { const v = getComputedStyle(document.querySelector('.section h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"ask\"] = v; return true; })()"
     },
     {
       "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.top h1')).color), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
@@ -157,6 +166,9 @@
       "msg": "shai-hulud: toggle, title, logo and Add should share the mode accent"
     },
     {
+      "js": "(() => { const v = getComputedStyle(document.querySelector('.section h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"shai-hulud\"] = v; return true; })()"
+    },
+    {
       "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.top h1')).color), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
       "msg": "shai-hulud: accent needs 3:1 contrast on the page"
     },
@@ -175,6 +187,10 @@
     {
       "assert": "new Set(Object.values(window.__acc)).size === 4",
       "msg": "the four modes should give four different accents"
+    },
+    {
+      "assert": "new Set(Object.values(window.__hdr)).size === 4",
+      "msg": "section headers should lean to each mode's accent"
     },
     {
       "shot": "window"
