@@ -238,3 +238,15 @@ def test_coverage_gives_up_after_two_sends(tmp_path: Path):
     assert a.call("submit_plan", p).startswith("NOT ACCEPTED")
     assert a.call("submit_plan", p).startswith("NOT ACCEPTED")
     assert a.call("submit_plan", p).startswith("plan accepted")
+
+
+def test_plan_file_in_a_misspelt_folder_is_sent_back(tmp_path: Path):
+    # Dec 18: 'src/mentant/...' (for src/mentat) in mentat's plans for #10 and three times for #212.
+    (tmp_path / "src" / "mentat").mkdir(parents=True)
+    (tmp_path / "src" / "mentat" / "cli.py").write_text("def main():\n    pass\n")
+    a = _agent(tmp_path)
+    out = a.call("submit_plan", {"files": "src/mentant/cli.py", "symbols": "", "steps": "1. change main\n2. test"})
+    assert "did you mean src/mentat/cli.py" in out
+    ok = a.call("submit_plan", {"files": "src/mentat/cli.py, docs/new/guide.md", "symbols": "",
+                                "steps": "1. change main\n2. write the guide"})
+    assert ok.startswith("plan accepted")  # a new folder with no near match is fine
