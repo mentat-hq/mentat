@@ -56,6 +56,15 @@ Any recipe in `scripts/uicheck/recipes/` also runs here. Options:
 | `--show` | show the window on the desktop so you can watch it (`--visible` is the same) |
 | `--scale N` | device scale factor (default 1; with `--my-profile`, your display's) |
 
+## Sharing the machine
+
+Each real VS Code costs about 0.5 GB, and several threads run checks at once. On Dec 17 about 117 launches in
+an hour filled RAM and swap and froze the PC. So `open` and recipe runs first take one of
+`MENTAT_REAL_MAX` (default 2) slots in `~/.cache/mentat/real-vscode-slots`, shared by every checkout, and
+wait for `MENTAT_REAL_MIN_FREE_GB` (default 4) of free RAM. They wait up to `MENTAT_REAL_WAIT` seconds
+(default 900), printing `waiting: ...` on stderr, then exit 3 with `GIVE UP: ...`. An `open` sandbox keeps its
+slot until `stop`; a slot whose process died is freed. `MENTAT_REAL_NO_GUARD=1` skips the guard (CI only).
+
 ## Your own setup (`--my-profile`)
 
 Headless runs use a clean profile: VS Code's default theme and fonts at 1x, no other extensions. Bugs that

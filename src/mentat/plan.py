@@ -52,8 +52,25 @@ class Plan:
         return "\n".join(lines)
 
 
+def _split_steps(text) -> list[str]:
+    """Steps are sentences, so a comma inside one ("remove docstrings, constants and functions") must not make
+    it three steps: three steps of one-word fragments also pushed a small plan over BIG_STEPS and ran each
+    fragment as its own worker. Split on new lines and ';', or on "2." numbering when it is all one line."""
+    if isinstance(text, list):
+        return _split(text)
+    t = str(text or "")
+    if "\n" not in t and ";" not in t and re.search(r"(?:^|\s)2[.)]\s", t):
+        t = re.sub(r"\s+(?=\d+[.)]\s)", "\n", t)
+    out = []
+    for it in re.split(r"[\n;]+", t):
+        it = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", it).strip().strip("`'\"")
+        if it and it.lower() not in ("none", "n/a", "-"):
+            out.append(it)
+    return out
+
+
 def parse(files, symbols, steps) -> Plan:
-    return Plan(_split(files), _split(symbols), _split(steps)[:MAX_STEPS])
+    return Plan(_split(files), _split(symbols), _split_steps(steps)[:MAX_STEPS])
 
 
 def check(plan: Plan, resolve) -> tuple[bool, str]:

@@ -1,7 +1,7 @@
 # Lessons from mentat's own logged mistakes
 
 Each rule comes from a real failure in mentat's session logs or benchmark (issue number in brackets).
-Keep this file under 3000 characters: mentat only reads the first 3000. Add a lesson only with an issue or log that shows it.
+Keep it under 3000 characters (mentat reads no more). Add a lesson only with an issue or log behind it.
 
 1. Do only what was asked. A request to change a colour is not a request to restyle the rail, icons or
    other colours. Leave unrelated code alone, even if you think it looks better. [#134]
@@ -20,8 +20,17 @@ Keep this file under 3000 characters: mentat only reads the first 3000. Add a le
    on. Stop only when the person says stop. [#121]
 10. Before you say done, run the checks in AGENTS.md and quote the result.
 11. CSS: never add global rules or `!important` to fix one widget; scope the rule to that widget. [#134]
-12. A UI fix is not done until it is checked in real VS Code: run
-    `node scripts/vscode-real-check.mjs <recipe.json>`, then once more with `--my-profile` (the person's
-    own setup). Quote both PASS/FAIL lines and the measurements. [PR 163]
-13. UI is simple, minimal and themed: an icon (tooltip of six words at most) over a text label, details in
-    short tooltips not sub-labels, popovers sized to fit inside the panel, mentat's sand/spice colours, never native checkboxes, stock buttons or title= tooltips (data-tip is the themed one). [PR 171]
+12. A UI fix is done only when `node scripts/vscode-real-check.mjs <recipe.json>` passes, then again with
+    `--my-profile`. Quote both PASS/FAIL lines and the measurements. [PR 163]
+13. UI is minimal and themed: icons with tooltips of six words at most, no sub-labels, popovers inside the
+    panel, sand/spice colours, never native checkboxes or stock buttons. [PR 171]
+14. Real VS Code checks are heavy: one at a time, `stop` every `open` sandbox, never relaunch in a loop
+    (117 launches in an hour froze the PC). [Dec 17 freeze]
+15. Before a benchmark or long GPU job, call gpu_status. Start it only as
+    `~/.cache/mentat/gpu-run.sh <name> <cmd>`, which waits its turn. Never stop another job. [GPU queue]
+16. PR text: give `gh pr create` a specific title, a 1-3 sentence summary and 2-6 short bullets only.
+    mentat adds tests, files and issue links, and sends walls of text back. [PR 126]
+17. After each .py edit run `python3 -m py_compile FILE`; fix errors first. Import only packages
+    pyproject.toml lists. [bench pr143, pr109]
+18. Add code beside the old in small edits; don't rewrite or delete working code. If many tests break at
+    once, undo your last edit. [bench pr146, pr107, pr49]

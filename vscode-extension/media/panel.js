@@ -252,6 +252,63 @@
     if (usagePop.classList.contains("open") && !usagePop.contains(e.target)) usagePop.classList.remove("open");
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") usagePop.classList.remove("open"); });
+  // ---- GPU queue (odin): chip icon with the waiting count; click lists the running and waiting jobs ----
+  const gpuQ = document.getElementById("gpuQ");
+  const gpuQn = document.getElementById("gpuQn");
+  const gpuPop = document.getElementById("gpuPop");
+  let gpuSnap = null, gpuTimer = null;
+  const gpuDur = (s) => { s = Math.max(0, Math.floor(s)); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s % 3600 / 60)).padStart(2, "0"); };
+  const GPU_ICON = { run: '<circle cx="8" cy="8" r="3.6" fill="currentColor" stroke="none"/>', idle: '<circle cx="8" cy="8" r="3.3"/>',
+    lock: '<circle cx="8" cy="8" r="3.3"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/>',
+    ram: '<rect x="2.5" y="5" width="11" height="5.5" rx="1"/><path d="M5.5 10.5v2M8 10.5v2M10.5 10.5v2"/>' };
+  const gpuSvg = (k) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + GPU_ICON[k] + "</svg>";
+  function renderGpuPop() {
+    const s = gpuSnap; if (!s) return;
+    const g = s.gpu, models = (s.ollama && s.ollama.models) || [];
+    const mod = models.reduce((a, m) => a + (m.vram_mb || 0), 0);
+    let html = '<div class="gq-top" data-tip="VRAM used">' + (g ? escHtml((g.used_mb / 1024).toFixed(1) + "/" + Math.round(g.total_mb / 1024) + " GB")
+      + '<span class="gq-bar"><i class="m" style="width:' + Math.min(100, mod / g.total_mb * 100) + '%"></i><i class="o" style="width:'
+      + Math.max(0, (g.used_mb - mod) / g.total_mb * 100) + '%"></i></span>' + escHtml(g.util + "%") : "")
+      + "<span>" + escHtml(models.map((m) => m.name).join(", ") || "no model") + "</span></div><ul>";
+    const max = Math.max(1, ...s.waiting.map((j) => j.seconds));
+    const row = (j, run) => {
+      const tip = "pid " + j.pid + (run ? ", holds the GPU" : j.on === "lock" ? ", waits for lock" : j.on === "ram" ? ", waits for free RAM" : j.on === "gate" ? ", Ollama call, waits its turn" : ", waits for idle GPU");
+      return '<li class="' + (run ? "run" : "") + '" data-tip="' + escHtml(tip) + '">'
+        + (run ? "" : '<span class="f" style="width:' + Math.min(100, j.seconds / max * 100) + '%"></span>')
+        + gpuSvg(run ? "run" : j.on === "lock" ? "lock" : j.on === "ram" ? "ram" : "idle") + '<span class="n">' + escHtml(j.name) + '</span><span class="w">'
+        + escHtml(j.where) + '</span><span class="t">' + gpuDur(j.seconds) + "</span></li>";
+    };
+    const rows = s.running.map((j) => row(j, true)).concat(s.waiting.map((j) => row(j, false)));
+    gpuPop.innerHTML = html + (rows.length ? rows.join("") : '<li class="none">GPU free, nobody waiting</li>') + "</ul>";
+  }
+  function onGpuQueue(ev) {
+    if (!ev.available) { gpuQ.classList.remove("on"); gpuPop.classList.remove("open"); return; }
+    gpuSnap = ev.snap || gpuSnap;
+    gpuQ.classList.add("on");
+    if (gpuSnap) {
+      const n = gpuSnap.waiting.length, run = gpuSnap.running[0];
+      gpuQ.classList.toggle("busy", !!run);
+      gpuQn.textContent = n ? String(n) : "";
+      gpuQ.dataset.tip = run ? "GPU: " + run.name + (n ? ", " + n + " waiting" : "") : "GPU free";
+      if (gpuPop.classList.contains("open")) renderGpuPop();
+    }
+    if (!gpuTimer) gpuTimer = setInterval(() => { if (!document.hidden) vscode.postMessage({ type: "gpu_queue" }); }, 20000);
+  }
+  const toggleGpuPop = (e) => {
+    e.stopPropagation();
+    if (gpuPop.classList.contains("open")) { gpuPop.classList.remove("open"); return; }
+    usagePop.classList.remove("open");
+    renderGpuPop();
+    gpuPop.classList.add("open");
+    vscode.postMessage({ type: "gpu_queue" });
+  };
+  gpuQ.onclick = toggleGpuPop;
+  gpuQ.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleGpuPop(e); } };
+  document.addEventListener("click", (e) => {
+    if (gpuPop.classList.contains("open") && !gpuPop.contains(e.target)) gpuPop.classList.remove("open");
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") gpuPop.classList.remove("open"); });
+  vscode.postMessage({ type: "gpu_queue" });
   // ---- Allowed commands manager (mentat.allowCommands) ----
   const allowPop = document.getElementById("allowPop");
   const allowTags = document.getElementById("allowTags");
@@ -1440,6 +1497,7 @@
 
   let hasOrchestrator = false;
   window.addEventListener("message", ({ data: ev }) => {
+    if (ev.type === "gpu_queue") { onGpuQueue(ev); return; }
     lastEventAt = Date.now();
     if (ev.type === "ready") {
       if (typeof ev.orchestrator === "boolean") hasOrchestrator = ev.orchestrator;
@@ -1448,6 +1506,8 @@
       modelBadge.textContent = ev.model;
       modelIconEl.innerHTML = modelIcon(ev.model);
       curMode = ev.mode || (ev.plan ? "ask" : "edit");
+      isPlan = curMode === "ask";
+      updatePlanBtn();  // the saved mode: its buttons, composer tint and accent, not just the variable
     } else if (ev.type === "orch_reply" && ev.text) {
       const el = addMsg("assistant", "");
       el.innerHTML = renderMarkdown(ev.text, false);

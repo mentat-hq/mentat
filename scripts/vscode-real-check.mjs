@@ -421,6 +421,51 @@ async function runOne(recipe, theme) {
   return { recipe: recipe.name, theme, ok: failures.length === 0, failures, shots, measures, skipped, vscode: sb && sb.info && sb.info.vscode, extension: sb && sb.ext, profile: sb && sb.profile, dpr: sb && sb.info && sb.info.dpr };
 }
 
+// ---------- machine guard ----------
+// Every real VS Code costs ~0.5 GB, and many threads run checks at once: on Dec 17 ~117 launches in an hour
+// filled RAM and swap and froze the PC. So a sandbox needs one of MENTAT_REAL_MAX (default 2) slots shared by
+// every checkout, and MemAvailable >= MENTAT_REAL_MIN_FREE_GB (4). Not swap use: swap stays full long after the
+// pressure is gone.
+// It waits up to MENTAT_REAL_WAIT seconds (900), then gives up. Waiting notes go to stderr, so stdout keeps its lines.
+const SLOTS = path.join(os.homedir(), ".cache", "mentat", "real-vscode-slots");
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+function memoryShort() {
+  if (process.platform !== "linux") return "";
+  let m; try { m = Object.fromEntries(fs.readFileSync("/proc/meminfo", "utf8").split("\n").map((l) => l.split(/:\s+/)).filter((p) => p.length > 1).map(([k, v]) => [k, parseInt(v, 10) * 1024])); } catch { return ""; }
+  const minFree = Number(process.env.MENTAT_REAL_MIN_FREE_GB || 4) * 2 ** 30;
+  if (m.MemAvailable < minFree) return `only ${(m.MemAvailable / 2 ** 30).toFixed(1)} GB RAM free`;
+  return "";
+}
+async function takeSlot() {
+  const max = Math.max(1, Number(process.env.MENTAT_REAL_MAX || 2));
+  const until = Date.now() + 1000 * Number(process.env.MENTAT_REAL_WAIT || 900);
+  fs.mkdirSync(SLOTS, { recursive: true });
+  let said = 0, why = "";
+  for (;;) {
+    for (const f of fs.readdirSync(SLOTS)) {  // a slot whose owner died is free again
+      const pid = Number(fs.readFileSync(path.join(SLOTS, f), "utf8"));
+      if (pid && !alive(pid)) fs.rmSync(path.join(SLOTS, f), { force: true });
+    }
+    why = memoryShort();
+    if (!why) {
+      for (let i = 1; i <= max; i++) {
+        const file = path.join(SLOTS, `slot-${i}`);
+        try { fs.writeFileSync(file, String(process.pid), { flag: "wx" }); return file; } catch {}
+      }
+      why = `${max} real VS Code checks already running`;
+    }
+    if (Date.now() > until) { console.error(`GIVE UP: ${why} (waited ${process.env.MENTAT_REAL_WAIT || 900} s). Close something and retry.`); process.exit(3); }
+    if (Date.now() - said > 30000) { console.error(`waiting: ${why}`); said = Date.now(); }
+    await sleep(5000);
+  }
+}
+let slot = "";
+const needsSlot = argv.length > 0 && !["_hold", "eval", "shot", "measure", "stop"].includes(argv[0]);
+if (needsSlot && process.env.MENTAT_REAL_NO_GUARD !== "1") {
+  slot = await takeSlot();
+  process.on("exit", () => { if (slot) fs.rmSync(slot, { force: true }); });
+}
+
 // ---------- commands ----------
 const cmd = argv[0];
 const loadSession = () => { if (!fs.existsSync(SESSION)) { console.error(`no open sandbox (${SESSION}); start one with: node scripts/vscode-real-check.mjs open`); process.exit(2); } return JSON.parse(fs.readFileSync(SESSION, "utf8")); };
@@ -435,6 +480,7 @@ if (cmd === "open") {
   const ready = path.join(sb.tmp, "hold.ready");
   const hold = spawn(process.execPath, [new URL(import.meta.url).pathname, "_hold", String(sb.port), String(W), String(H), ready, String(sb.scale)], { stdio: "ignore", detached: true });
   hold.unref(); sb.pids.push(hold.pid);
+  if (slot) { fs.writeFileSync(slot, String(hold.pid)); slot = ""; }  // the slot stays taken until `stop` ends the helper
   for (let i = 0; i < 100 && !fs.existsSync(ready); i++) await sleep(100);
   c.close();
   fs.writeFileSync(SESSION, JSON.stringify({ ...sb, size: [W, H] }, null, 1));

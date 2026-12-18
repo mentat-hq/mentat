@@ -19,13 +19,15 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
+from . import switches
 from . import agent as agent_mod
 from . import worktree as worktree_mod, ollama as ollama_mod
 
 
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
                   num_ctx: int = ollama_mod.DEFAULT_NUM_CTX) -> dict:
-    base = (os.environ.get("MENTAT_OLLAMA_API") or "http://127.0.0.1:11434").rstrip("/")
+    ollama_mod.check_gate()
+    base = (os.environ.get("MENTAT_OLLAMA_API") or ollama_mod.API).rstrip("/")
     payload: dict = {
         "model": model,
         "messages": messages,
@@ -357,6 +359,7 @@ class Orchestrator:
             ws.branch_hint = self.job_title
             if self.worktree is not None and worktree_mod.adopt(self.worktree.to_dict()) is not None:
                 ws.adopt_worktree(self.worktree)
+            ws.on_worktree = self._remember_worktree
         if hasattr(worker, "_system") and hasattr(worker, "messages"):
             worker.role_note = agent_mod.WORKER_ROLE
             worker._system()
@@ -538,6 +541,8 @@ class Orchestrator:
         """Always pass the user's original request verbatim so edge-case requirements are never lost.
         history: the last few turns, so "continue" or "fix that" means something to a fresh worker."""
         notes = (notes or "").strip()
+        if switches.on("INTENT"):  # commander's intent: goal, done-when and limits instead of the bare request
+            original_request = switches.intent_brief(original_request)
         parts = []
         if history:
             parts.append("Earlier in this chat (context only: do NOT redo or resume an earlier request, above all one "
@@ -829,6 +834,13 @@ class Orchestrator:
         except (OSError, ValueError):
             self.worktree = None
 
+    def _remember_worktree(self, wt) -> None:
+        """Saved the moment a worker creates it, not when the run ends: a run killed mid-way (window reload,
+        crash) left worktree.json unwritten, so "continue" started a fresh worktree from main and the stopped
+        run's edits sat orphaned in the old one (Dec 18, mentat on issue #10)."""
+        self.worktree = wt
+        self._save_worktree()
+
     def _save_worktree(self) -> None:
         f = self._worktree_file()
         if f is None:
@@ -935,6 +947,10 @@ class Orchestrator:
             del worker  # disposable context
         return summary, used_plan
 
+    def _work_root(self) -> Path:
+        """Where the workers' edits land: the chat's worktree, else the project folder."""
+        return self.worktree.root if self.worktree is not None else self.root
+
     @staticmethod
     def step_brief(original_request: str, plan, k: int, notes: list[str]) -> str:
         done = "\n\n".join(f"Step {i}: {n.strip()[:1200]}" for i, n in enumerate(notes, 1))
@@ -950,7 +966,7 @@ class Orchestrator:
         notes = [first_summary]
         emit = getattr(self.ui, "emit", None)
         for k in range(2, len(plan.steps) + 1):
-            if agent_mod.unfinished_edits(self.actions):
+            if agent_mod.unfinished_edits(self.actions, self._work_root()):
                 break  # an edit failed and wasn't fixed: don't build on it
             if callable(emit):
                 emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
@@ -963,7 +979,7 @@ class Orchestrator:
                 break
         done = len(notes) if not self.was_cancelled else len(notes) - 1
         left = [f"{i}. {s}" for i, s in enumerate(plan.steps, 1) if i > done]
-        failed = agent_mod.unfinished_edits(self.actions)
+        failed = agent_mod.unfinished_edits(self.actions, self._work_root())
         if callable(emit):
             emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
                   "done": done, "big": True})
