@@ -1,0 +1,57 @@
+/* Proposal mockup (scripts/mockups/proposals/overview.json): not part of the extension. */
+.ov-q { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; flex-shrink: 0; padding: 1px 4px; border-radius: 999px;
+  font-size: 10px; opacity: 0.8; font-variant-numeric: tabular-nums; color: var(--m-sand); }
+.ov-q.needs { color: var(--m-spice); opacity: 1; }
+.ov-q:hover, .ov-q:focus-visible { opacity: 1; background: rgba(127,127,127,0.14); outline: none; }
+.ov-q svg { width: 14px; height: 14px; display: block; }
+.ov { display: none; position: fixed; inset: 0; z-index: 45; flex-direction: column; min-width: 0;
+  background: var(--vscode-sideBar-background); color: var(--vscode-foreground); font-size: 12px; }
+body.ov-open .ov { display: flex; animation: wv-in 0.14s ease-out; }
+.ov-head { display: flex; align-items: center; gap: 8px; height: 36px; flex-shrink: 0; padding: 0 10px 0 8px; min-width: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--m-sand) 18%, var(--vscode-panel-border)); }
+.ov-head button { flex-shrink: 0; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer;
+  color: var(--vscode-descriptionForeground); display: inline-flex; align-items: center; justify-content: center; }
+.ov-head button:hover, .ov-head button:focus-visible { background: rgba(127,127,127,0.14); color: var(--vscode-foreground); outline: none; }
+.ov-head svg { width: 14px; height: 14px; }
+.ov-title { flex: 1 1 auto; min-width: 0; font-weight: 600; color: var(--m-sand); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 0 14px; scrollbar-width: thin; }
+.ov-sec { margin-top: 6px; }
+.ov-sh { display: flex; align-items: center; gap: 4px; width: 100%; height: 24px; padding: 0 10px; margin: 0; border: 0; background: none;
+  font: inherit; font-size: 11px; color: var(--vscode-descriptionForeground); cursor: pointer; text-align: left; }
+.ov-sh:hover, .ov-sh:focus-visible { color: var(--vscode-foreground); outline: none; }
+.ov-sh .ov-n { font-variant-numeric: tabular-nums; }
+.ov-sh svg { width: 12px; height: 12px; flex-shrink: 0; transition: transform 0.12s; }
+.ov-sec.shut .ov-sh svg { transform: rotate(-90deg); }
+.ov-sec.shut .ov-rows { display: none; }
+.ov-rows { list-style: none; margin: 0; padding: 0; }
+.ov-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 8px; align-items: start; min-height: 40px;
+  padding: 5px 10px; cursor: pointer; }
+.ov-row:hover, .ov-row:focus-visible { background: color-mix(in srgb, var(--m-sand) 10%, transparent); outline: none; }
+.ov-ico { width: 16px; height: 16px; margin-top: 1px; color: var(--m-sand); }
+.ov-ico svg { width: 16px; height: 16px; display: block; }
+.ov-row.k-wait .ov-ico { color: var(--m-spice); }
+.ov-row.k-work .ov-ico { color: var(--m-teal); }
+.ov-row.k-work .ov-ico svg { animation: wp-spin 1.1s linear infinite; }
+.ov-row.k-done .ov-ico { color: var(--m-teal); }
+.ov-row.k-stop .ov-ico { color: var(--m-ember); }
+.ov-txt { min-width: 0; }
+.ov-t { font-weight: 600; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-s { font-size: 11px; line-height: 15px; color: var(--vscode-descriptionForeground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-tm { min-width: 26px; line-height: 16px; text-align: right; font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--vscode-descriptionForeground); }
+.ov-gpu .ov-row { min-height: 24px; padding: 4px 10px; align-items: center; }
+.ov-gpu .ov-ico { margin-top: 0; }
+.ov-gpu .ov-t { font-weight: 400; }
+.ov-gpu .ov-row.k-hold .ov-t { font-weight: 600; }
+.ov-gpu .ov-row.k-hold .ov-ico { color: var(--m-spice); }
+.ov-vram { display: inline-block; width: 40px; height: 4px; margin-left: auto; border-radius: 2px; overflow: hidden;
+  background: color-mix(in srgb, var(--vscode-descriptionForeground) 30%, transparent); }
+.ov-vram i { display: block; height: 100%; background: var(--m-spice); }
+.ov-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 36px 16px; color: var(--vscode-descriptionForeground); }
+.ov-empty svg { width: 22px; height: 22px; color: var(--m-sand); }
+@media (max-width: 220px) { .ov-row { column-gap: 6px; padding: 5px 6px; } .ov-sh { padding: 0 6px; } }
+/* The GPU chip folds into the Overview (its GPU section); narrow panels (phone) keep the inbox icon visible. */
+#gpuQ { display: none !important; }
+@media (max-width: 359px) { .mode-seg { margin-right: auto; } .ghost-pill:not(.on) { display: none; } }
+@media (max-width: 239px) { .mode-strip { gap: 3px; } .mode-seg button { padding: 2px 5px; } .ghost-pill > span { display: none; }
+  .ghost-pill { padding: 0 4px; } .ctx-usage span { display: none; } }
+@media (max-width: 199px) { .mode-seg { gap: 1px; } .mode-seg button { padding: 2px 4px; } .ctx-usage { display: none; } .ov-q { padding: 1px 2px; } }
