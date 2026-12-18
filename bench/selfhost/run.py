@@ -28,7 +28,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
-from tasks import BASE, TASKS  # noqa: E402
+from tasks import ALL_TASKS, BASE, PR_TASKS, SMOKE, TASKS  # noqa: E402
 
 SUFFIX = ("\n\n(Benchmark run: I'm away, so decide for yourself and finish. Don't bump versions, rebuild the "
           ".vsix, commit or push. Just make the change and check it.)")
@@ -75,7 +75,7 @@ def check(task: dict, clone: Path, rev: str) -> tuple[bool, bool, str]:
     """(task check passed, regression passed, log)."""
     for rel, content in (task.get("hidden") or {}).items():
         (clone / rel).parent.mkdir(parents=True, exist_ok=True)
-        (clone / rel).write_text(content)
+        (clone / rel).write_text(content() if callable(content) else content)
     log, ok = [], True
     for c in task["check"]:
         c = c.replace("{checks}", shlex.quote(str(HERE / "checks"))).replace("{setup_rev}", rev)
@@ -100,10 +100,11 @@ def changed_files(clone: Path, rev: str) -> list[str]:
 
 def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Path, orchestrator: bool,
                hang: int = 300, harness: Path = REPO,
-               steer: bool = True, reviewer: str = "auto") -> dict:
+               steer: bool = True, reviewer: str = "auto", switches: dict | None = None) -> dict:
     cmd = [sys.executable, "-m", "mentat", "agent", "--json", "--dir", str(clone), "--model", model,
            "--auto-edit", "--incognito", "--reviewer", reviewer] + (["--orchestrator"] if orchestrator else [])
-    env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1"}
+    env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1",
+           **(switches or {})}
     p = subprocess.Popen(cmd, cwd=clone, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, env=env, bufsize=1)
     q: queue.Queue = queue.Queue()
@@ -331,7 +332,10 @@ def selftest(src: Path, tasks: list[dict]) -> int:
             before, _, log0 = check(t, clone, rev)
             subprocess.run(["git", "checkout", "-q", "."], cwd=clone)
             subprocess.run(["git", "clean", "-qfd"], cwd=clone)
-            replace(clone, t["reference"])
+            if "reference_commit" in t:  # a real fix commit: take the scoped files from it
+                subprocess.run(["git", "checkout", "-q", t["reference_commit"], "--", *t["scope"]], cwd=clone, check=True)
+            else:
+                replace(clone, t["reference"])
             after, reg, log1 = check(t, clone, rev)
             good = (not before) and after and reg
             bad += not good
@@ -340,6 +344,31 @@ def selftest(src: Path, tasks: list[dict]) -> int:
             if not good:
                 print(log0[-1500:] if before else "", log1[-3000:], sep="\n")
     return 1 if bad else 0
+
+
+def sweep(a: argparse.Namespace) -> int:
+    """Run the same tasks once per switch set (screening, docs/self-hosting-benchmark.md), resumable."""
+    out = Path(a.out or HERE / "results" / f"sweep-{time.strftime('%Y%m%d-%H%M')}")
+    out.mkdir(parents=True, exist_ok=True)
+    argv, skip = [], False
+    for x in sys.argv[1:]:  # everything but --sweep/--out/--switch and their values
+        if skip:
+            skip = False
+            continue
+        if x in ("--sweep", "--out", "--switch"):
+            skip = True
+            continue
+        if not x.startswith(("--sweep=", "--out=", "--switch=")):
+            argv.append(x)
+    for item in [i.strip() for i in a.sweep.split(";") if i.strip()]:
+        dest = out / item.replace(",", "+")
+        if (dest / "summary.json").is_file() and '"finished"' in (dest / "summary.json").read_text():
+            print(f"sweep: {item} already done", flush=True)
+            continue
+        sw = "" if item.lower().startswith("base") else item
+        print(f"[{time.strftime('%H:%M:%S')}] sweep: {item}", flush=True)
+        subprocess.run([sys.executable, str(Path(__file__).resolve()), *argv, "--switch", sw, "--out", str(dest)])
+    return 0
 
 
 def main() -> int:
@@ -354,20 +383,40 @@ def main() -> int:
     ap.add_argument("--hang", type=int, default=300, help="mentat: end a task after this many silent seconds")
     ap.add_argument("--reviewer", default="auto", help="mentat: reviewer model, off, or auto (default) (#123 A/B)")
     ap.add_argument("--no-orchestrator", action="store_true", help="mentat: single agent instead of orchestrator")
+    ap.add_argument("--working-memory", action="store_true", help="mentat: MENTAT_WORKING_MEMORY=1 (facts + rebuild)")
+    ap.add_argument("--code-map", action="store_true", help="mentat: MENTAT_CODE_MAP=1 (find_symbol tool)")
+    ap.add_argument("--switch", default="", help="mentat: comma-separated harness switches to turn on, e.g. "
+                    "READ_LEDGER,TEST_FIRST (src/mentat/switches.py); the rest are forced off")
+    ap.add_argument("--prs", action="store_true", help="only the reviewed tasks made from merged PRs (pr_tasks.json)")
+    ap.add_argument("--sweep", help="mentat: semicolon-separated switch sets run one after another on the same "
+                    "tasks, each into OUT/<set>; 'base' (or base1, base2...) is all off, e.g. "
+                    "'base1;READ_LEDGER;base2;TEST_FIRST,INTENT'. A set whose summary is finished is skipped (resume)")
+    ap.add_argument("--smoke", action="store_true", help=f"only the smoke set: {', '.join(SMOKE)}")
     ap.add_argument("--out", help="results folder (default bench/selfhost/results/<agent>-<time>)")
     ap.add_argument("--keep", action="store_true", help="keep the task clones")
     ap.add_argument("--selftest", action="store_true", help="check every task's check against its reference fix")
     ap.add_argument("--summary", metavar="DIR", nargs="+",
                     help="print the table of earlier run(s); with several, later folders win per task (for reruns)")
     a = ap.parse_args()
-    tasks = [t for t in TASKS if not a.only or t["id"] in a.only.split(",")]
+    if a.sweep:
+        return sweep(a)
+    pick = a.only.split(",") if a.only else (SMOKE if a.smoke else None)
+    tasks = [t for t in ALL_TASKS if t["id"] in pick] if pick else list(PR_TASKS if a.prs else TASKS)
+    switches = {"MENTAT_WORKING_MEMORY": "1" if a.working_memory else "0", "MENTAT_CODE_MAP": "1" if a.code_map else "0"}
+    sys.path.insert(0, str(Path(a.harness) / "src"))
+    from mentat import switches as switches_mod  # the harness's own list, so an older harness just has fewer
+    want = {x.strip().upper() for x in a.switch.split(",") if x.strip()}
+    unknown = want - set(switches_mod.NAMES)
+    if unknown:
+        ap.error(f"unknown switch(es) {', '.join(sorted(unknown))}; known: {', '.join(switches_mod.NAMES)}")
+    switches.update({f"MENTAT_{n}": "1" if n in want else "0" for n in switches_mod.NAMES})
     if a.summary:
         by_id: dict[str, dict] = {}
         for d in a.summary:
             for r in json.loads((Path(d) / "summary.json").read_text())["results"]:
                 r["category"] = category(r)
                 by_id[r["id"]] = r
-        order = [t["id"] for t in TASKS]
+        order = [t["id"] for t in ALL_TASKS]
         print(table(sorted(by_id.values(), key=lambda r: order.index(r["id"]) if r["id"] in order else 99)))
         return 0
     if a.selftest:
@@ -378,6 +427,7 @@ def main() -> int:
     work = Path(tempfile.mkdtemp(prefix="mentat-bench-"))
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=a.harness, capture_output=True, text=True).stdout.strip()
     meta = {"agent": a.agent, "model": model, "harness": head, "base": BASE, "orchestrator": not a.no_orchestrator,
+            "reviewer": a.reviewer, "switches": switches,
             "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
     for t in tasks:
         if a.agent == "mentat" and not (Path(a.harness) / "src" / "mentat" / "agent.py").is_file():
@@ -389,7 +439,7 @@ def main() -> int:
         clone, rev = prepare(t, Path(a.repo), work)
         if a.agent == "mentat":
             m = run_mentat(t, clone, model, a.limit, tdir / "events.jsonl", not a.no_orchestrator, a.hang,
-                           Path(a.harness), not a.no_steer, a.reviewer)
+                           Path(a.harness), not a.no_steer, a.reviewer, switches)
         else:
             m = run_claude(t, clone, model, a.limit, tdir / "events.jsonl")
         changed = [f for f in changed_files(clone, rev) if not f.startswith(".mentat/")]

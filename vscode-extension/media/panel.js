@@ -2,62 +2,10 @@
   // Markdown and escaping live in markdown.js, shared with the worker transcript beside the chat (worker.js).
   const { escHtml, renderMarkdown, COPY_SVG, CHECK_SVG } = window.mentatMd;
   const log = document.getElementById("log");
-  const turnRail = document.getElementById("turnRail");
-  const turnDots = document.getElementById("turnDots");
-  // One dot per turn; past what fits in ~70% of the panel height, each dot stands for a range of turns.
-  let railPinned = null;  // turn index picked on the rail; cleared when the person scrolls by hand
-  function syncTurnRail() {
-    const turns = Array.from(log.querySelectorAll(".msg.user"));
-    const n = turns.length;
-    turnRail.classList.toggle("on", n >= 2);
-    if (n < 2) { turnDots.innerHTML = ""; turnDots.dataset.key = ""; return; }
-    // Fit the rail (dots + the jump-to-latest arrow slot) inside the visible chat, not the whole window: centred
-    // on the window, a long chat ran under the composer and the arrow covered the last dot.
-    const lr = log.getBoundingClientRect();
-    turnRail.style.top = Math.round(lr.top + lr.height / 2) + "px";
-    const pitch = document.body.classList.contains("rail-dots") ? 10 : 9;  // dot + gap per style
-    const maxDots = Math.max(2, Math.floor((lr.height * 0.85 - 28) / pitch));
-    const per = Math.ceil(n / maxDots);
-    const key = n + ":" + per;
-    if (turnDots.dataset.key !== key) {
-      turnDots.dataset.key = key;
-      turnDots.innerHTML = "";
-      for (let a = 0; a < n; a += per) {
-        const b = Math.min(n, a + per) - 1;
-        const d = document.createElement("button");
-        d.className = "turn-dot" + (per > 1 ? " range" : "");
-        d.title = per > 1 ? "Jump to turns " + (a + 1) + "–" + (b + 1) : "Jump to turn " + (a + 1);
-        d.onclick = () => {
-          const t = log.querySelectorAll(".msg.user")[a];
-          // The clicked turn stays selected until the person scrolls by hand. Without this, a short turn
-          // scrolled to the top let the next turn cross the 35% line and the rail selected the turn below.
-          railPinned = a;
-          if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
-          syncTurnRail();
-        };
-        turnDots.appendChild(d);
-      }
-    }
-    const mid = log.scrollTop + log.clientHeight * 0.35;
-    let activeIdx = 0;
-    if (railPinned !== null && railPinned < n) {
-      activeIdx = railPinned;
-    } else if (log.scrollHeight - log.scrollTop - log.clientHeight <= 4) {
-      activeIdx = n - 1;
-    } else {
-      for (let i = 0; i < n; i++) { if (turns[i].offsetTop <= mid) activeIdx = i; else break; }
-    }
-    const activeDot = Math.floor(activeIdx / per);
-    if (document.body.classList.contains("rail-worm")) shapeWorm(turnDots.children);
-    else if (document.body.classList.contains("rail-dots")) shapeDots(turnDots.children);
-    Array.from(turnDots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
-  }
-  let railRaf = 0;
-  function syncTurnRailSoon() {
-    if (railRaf) return;
-    railRaf = requestAnimationFrame(() => { railRaf = 0; syncTurnRail(); });
-  }
-  window.addEventListener("resize", syncTurnRailSoon);
+  // The scroll area, turn rail and jump arrow are the shared chat parts (chatview.js), also used by the worker view.
+  const chat = window.mentatChat.scroller(log, { rail: document.getElementById("turnRail") });
+  const turnDots = chat.dots;
+  const syncTurnRail = chat.sync, syncTurnRailSoon = chat.syncSoon;
   const input = document.getElementById("input");
   const composerCard = document.getElementById("composerCard");
   const askModeBtn = document.getElementById("askModeBtn");
@@ -76,10 +24,11 @@
       tag.textContent = autoPreset.label.length > 12 ? autoPreset.label.slice(0, 11) + "…" : autoPreset.label;
       autoModeBtn.append(" ", tag);
     }
-    autoModeBtn.title = (autoPreset ? "Auto · " + autoPreset.label + ": " + (autoPreset.short || autoPreset.about) : AUTO_TITLE) +
-      (curMode === "auto" ? "\nClick again for presets." : "");
+    autoModeBtn.title = autoPreset && autoPreset.name !== "default" ? "Auto: " + autoPreset.label + " preset"
+      : curMode === "auto" ? "Click to pick a preset" : AUTO_TITLE;
   }
   let curMode = "edit";
+  document.body.classList.add("m-edit");  // the mode accent before the agent reports its mode
   const queueBar = document.getElementById("queueBar");
   let queuedTasks = [];
   const Q_EDIT_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>';
@@ -96,7 +45,7 @@
     if (!next) return;
     renderQueue();
     resetAssistant();
-    autoScroll = true;
+    chat.auto = true;
     addUserMsg(next.text, next.images);
     setBusy(true);
     ensureWork();
@@ -117,10 +66,10 @@
     if (queuePaused && !busy) {
       const sp = document.createElement("span"); sp.className = "q-spacer"; head.appendChild(sp);
       const one = document.createElement("button"); one.className = "q-ctl"; one.textContent = "Send next";
-      one.title = "Send the first queued message, keep the rest paused";
+      one.title = "Send the next queued message";
       one.onclick = () => sendNextQueued();
       const all = document.createElement("button"); all.className = "q-ctl"; all.textContent = "Resume";
-      all.title = "Send queued messages one after another again";
+      all.title = "Resume the queue";
       all.onclick = () => { queuePaused = false; sendNextQueued(); };
       head.append(one, all);
     }
@@ -132,8 +81,8 @@
       mode.className = "q-mode" + (t.mode === "steer" ? " steer" : "");
       mode.textContent = t.mode === "steer" ? "Steer" : "After";
       mode.title = t.mode === "steer"
-        ? "Steer: mentat reads this at its next step, without waiting for the run to end. Click to send after instead."
-        : "After: sends when mentat finishes. Click to steer the current run with it.";
+        ? "Steers now; click to send after"
+        : "Sends after; click to steer now";
       mode.onclick = () => {
         if (t.mode === "steer") { unsteer(t); t.mode = "after"; }
         else { t.mode = "steer"; if (busy && !queuePaused) postSteer(t); }
@@ -154,7 +103,7 @@
       const acts = document.createElement("span");
       acts.className = "q-acts";
       const edit = document.createElement("button");
-      edit.title = "Edit (moves it back to the input)";
+      edit.title = "Edit in the input";
       edit.innerHTML = Q_EDIT_SVG;
       edit.onclick = () => {
         unsteer(t);
@@ -178,10 +127,12 @@
   }
   const sendBtn = document.getElementById("sendBtn");
   const stopBtn = document.getElementById("stopBtn");
-  const liveStatus = document.getElementById("liveStatus");
-  const liveAction = document.getElementById("liveAction");
-  const liveLabel = document.getElementById("liveLabel");
-  const liveTime = document.getElementById("liveTime");
+  // The live status line is a shared chat part (chatview.js); the worker view shows the same line for its worker.
+  const live = window.mentatChat.live();
+  live.el.id = "liveStatus";
+  document.body.insertBefore(live.el, document.querySelector(".composer-wrap"));
+  const liveStatus = live.el, liveAction = live.act, liveLabel = live.quote, liveTime = live.time;
+  liveAction.id = "liveAction"; liveLabel.id = "liveLabel"; liveTime.id = "liveTime";
   function fmtElapsed(sec) { return sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s"; }
   function setQuote(q) { liveLabel.textContent = q; liveLabel.title = q; }
   let curAction = "Thinking";
@@ -243,6 +194,9 @@
       liveAction.textContent = curAction;
       if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
     }
+    // The worker view shows the same live line for its worker, so it never sits still between steps.
+    if (splitJob && curJob && curJob.id === splitJob) workerView.live({ act: liveAction.textContent, detail: liveLabel.textContent, time: liveTime.textContent });
+    else if (splitJob) workerView.live(null);
     checkStall();
   }
   setInterval(renderLive, 1000);
@@ -263,7 +217,7 @@
       parts.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits.length ? ", " + (edits.length - ok) + " rejected" : ""), bad: ok < edits.length });
     }
     const mark = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
-    const title = acts.map((a) => (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? "  (" + a.detail + ")" : "")).join("\n");
+    const title = acts.map((a) => (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
     return { parts, title };
   }
   function addFoot(prefix, acts) {
@@ -272,7 +226,8 @@
     foot.appendChild(document.createTextNode(prefix + " · " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })));
     const sum = actionsSummary(acts);
     if (sum) {
-      foot.title = "Actions taken (from the real tool results):\n" + sum.title;
+      foot.title = "Actions taken:\n" + sum.title;
+      foot.dataset.tip = "list";  // a list of what ran, one line each: data, so exempt from the six-word tooltip cap
       sum.parts.forEach((p) => {
         foot.appendChild(document.createTextNode(" · "));
         const s = document.createElement("span");
@@ -297,6 +252,63 @@
     if (usagePop.classList.contains("open") && !usagePop.contains(e.target)) usagePop.classList.remove("open");
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") usagePop.classList.remove("open"); });
+  // ---- GPU queue (odin): chip icon with the waiting count; click lists the running and waiting jobs ----
+  const gpuQ = document.getElementById("gpuQ");
+  const gpuQn = document.getElementById("gpuQn");
+  const gpuPop = document.getElementById("gpuPop");
+  let gpuSnap = null, gpuTimer = null;
+  const gpuDur = (s) => { s = Math.max(0, Math.floor(s)); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s % 3600 / 60)).padStart(2, "0"); };
+  const GPU_ICON = { run: '<circle cx="8" cy="8" r="3.6" fill="currentColor" stroke="none"/>', idle: '<circle cx="8" cy="8" r="3.3"/>',
+    lock: '<circle cx="8" cy="8" r="3.3"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/>',
+    ram: '<rect x="2.5" y="5" width="11" height="5.5" rx="1"/><path d="M5.5 10.5v2M8 10.5v2M10.5 10.5v2"/>' };
+  const gpuSvg = (k) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + GPU_ICON[k] + "</svg>";
+  function renderGpuPop() {
+    const s = gpuSnap; if (!s) return;
+    const g = s.gpu, models = (s.ollama && s.ollama.models) || [];
+    const mod = models.reduce((a, m) => a + (m.vram_mb || 0), 0);
+    let html = '<div class="gq-top" title="VRAM used">' + (g ? escHtml((g.used_mb / 1024).toFixed(1) + "/" + Math.round(g.total_mb / 1024) + " GB")
+      + '<span class="gq-bar"><i class="m" style="width:' + Math.min(100, mod / g.total_mb * 100) + '%"></i><i class="o" style="width:'
+      + Math.max(0, (g.used_mb - mod) / g.total_mb * 100) + '%"></i></span>' + escHtml(g.util + "%") : "")
+      + "<span>" + escHtml(models.map((m) => m.name).join(", ") || "no model") + "</span></div><ul>";
+    const max = Math.max(1, ...s.waiting.map((j) => j.seconds));
+    const row = (j, run) => {
+      const tip = "pid " + j.pid + (run ? ", holds the GPU" : j.on === "lock" ? ", waits for lock" : j.on === "ram" ? ", waits for free RAM" : j.on === "gate" ? ", Ollama call, waits its turn" : ", waits for idle GPU");
+      return '<li class="' + (run ? "run" : "") + '" title="' + escHtml(tip) + '">'
+        + (run ? "" : '<span class="f" style="width:' + Math.min(100, j.seconds / max * 100) + '%"></span>')
+        + gpuSvg(run ? "run" : j.on === "lock" ? "lock" : j.on === "ram" ? "ram" : "idle") + '<span class="n">' + escHtml(j.name) + '</span><span class="w">'
+        + escHtml(j.where) + '</span><span class="t">' + gpuDur(j.seconds) + "</span></li>";
+    };
+    const rows = s.running.map((j) => row(j, true)).concat(s.waiting.map((j) => row(j, false)));
+    gpuPop.innerHTML = html + (rows.length ? rows.join("") : '<li class="none">GPU free, nobody waiting</li>') + "</ul>";
+  }
+  function onGpuQueue(ev) {
+    if (!ev.available) { gpuQ.classList.remove("on"); gpuPop.classList.remove("open"); return; }
+    gpuSnap = ev.snap || gpuSnap;
+    gpuQ.classList.add("on");
+    if (gpuSnap) {
+      const n = gpuSnap.waiting.length, run = gpuSnap.running[0];
+      gpuQ.classList.toggle("busy", !!run);
+      gpuQn.textContent = n ? String(n) : "";
+      gpuQ.title = run ? "GPU: " + run.name + (n ? ", " + n + " waiting" : "") : "GPU free";
+      if (gpuPop.classList.contains("open")) renderGpuPop();
+    }
+    if (!gpuTimer) gpuTimer = setInterval(() => { if (!document.hidden) vscode.postMessage({ type: "gpu_queue" }); }, 20000);
+  }
+  const toggleGpuPop = (e) => {
+    e.stopPropagation();
+    if (gpuPop.classList.contains("open")) { gpuPop.classList.remove("open"); return; }
+    usagePop.classList.remove("open");
+    renderGpuPop();
+    gpuPop.classList.add("open");
+    vscode.postMessage({ type: "gpu_queue" });
+  };
+  gpuQ.onclick = toggleGpuPop;
+  gpuQ.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleGpuPop(e); } };
+  document.addEventListener("click", (e) => {
+    if (gpuPop.classList.contains("open") && !gpuPop.contains(e.target)) gpuPop.classList.remove("open");
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") gpuPop.classList.remove("open"); });
+  vscode.postMessage({ type: "gpu_queue" });
   // ---- Allowed commands manager (mentat.allowCommands) ----
   const allowPop = document.getElementById("allowPop");
   const allowTags = document.getElementById("allowTags");
@@ -403,8 +415,8 @@
     const icoCompact = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5 8 5.5 11 2.5M5 13.5 8 10.5 11 13.5M2.5 8h11"/></svg>';
     const icoStats = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8.5h3l2-5 3 9 2-4h3"/></svg>';
     let html = '<div class="up-head"><strong>Usage</strong><span class="up-model">' + escHtml(s.model || "") + "</span>"
-      + '<span class="up-acts"><button id="upCompact" title="Compact now: summarize older messages to free context" aria-label="Compact now">' + icoCompact + "</button>"
-      + '<button id="upDetails" title="Stats for Nerds: full details in the chat" aria-label="Stats for Nerds">' + icoStats + "</button></span></div>";
+      + '<span class="up-acts"><button id="upCompact" title="Summarize older messages" aria-label="Compact now">' + icoCompact + "</button>"
+      + '<button id="upDetails" title="Stats for Nerds" aria-label="Stats for Nerds">' + icoStats + "</button></span></div>";
     if (total) {
       html += row("Context window" + (estimated ? " (est.)" : ""), (estimated ? "~" : "") + fmtTok(used) + " / " + fmtTok(total) + " · " + pct + "%")
         + '<div class="up-bar"><div class="' + fillCls + '" style="width:' + pct + '%"></div><div class="tick" style="left:calc(' + cAt + '% - 1px)" title="Auto-compact"></div></div>'
@@ -477,37 +489,9 @@
   let workStart = 0;
   let workTimer = null;
 
-  let autoScroll = true;
-  const jumpLatest = document.getElementById("jumpLatest");
-  function syncJumpLatest() {
-    const away = log.scrollHeight - log.scrollTop - log.clientHeight;
-    jumpLatest.classList.toggle("on", away > 120);
-  }
-  jumpLatest.onclick = () => { autoScroll = true; log.scrollTo({ top: log.scrollHeight, behavior: "smooth" }); };
-  // Stick to the bottom unless the person scrolled away. A scroll caused by the panel itself
-  // resizing (reload, hidden -> visible, composer growing) must not unstick it.
-  let lastLogH = log.clientHeight;
-  for (const ev of ["wheel", "touchmove", "keydown", "mousedown"]) {
-    log.addEventListener(ev, () => { if (railPinned !== null) { railPinned = null; syncTurnRailSoon(); } }, { passive: true });
-  }
-  log.addEventListener("scroll", () => {
-    const resized = log.clientHeight !== lastLogH;
-    lastLogH = log.clientHeight;
-    if (!resized) autoScroll = (log.scrollHeight - log.scrollTop - log.clientHeight) < 40;
-    syncTurnRailSoon();
-    syncJumpLatest();
-  }, { passive: true });
-  function scroll(force) { if (force || autoScroll) log.scrollTop = log.scrollHeight; syncJumpLatest(); }
-  function scrollToLatestSoon() {
-    autoScroll = true;
-    scroll(true);
-    requestAnimationFrame(() => scroll());
-    setTimeout(() => scroll(), 120);
-    setTimeout(() => scroll(), 500);
-  }
-  if (typeof ResizeObserver !== "undefined") {
-    new ResizeObserver(() => { lastLogH = log.clientHeight; if (autoScroll) scroll(true); }).observe(log);
-  }
+  const syncJumpLatest = chat.syncJump;
+  const scroll = chat.scroll;
+  function scrollToLatestSoon() { chat.toLatestSoon(); }
 
   const MENTAT_QUOTES = [
     "It is by will alone I set my mind in motion.",
@@ -797,8 +781,19 @@
   }
   const HOOK_SVG = '<svg class="wc-hook" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 1.5v4.5a4 4 0 0 0 4 4h5"/></svg>';
   const jobs = new Map();
+  let cpJob = null;  // the last job with checkpoints: an undo made after its run still shows there
   let curJob = null, jobSeq = 0, splitJob = 0, editorJob = 0, pendingThink = "";
   const AUTO_STEPS = ["Look at the code", "Make the changes", "Run checks", "Report back"];
+  // A question about the code (summarize, explain, review...) never edits, so the four phases above sat at 0/4 for
+  // the whole run. It gets its own three steps; if its worker starts editing after all, it switches to the four.
+  const READ_STEPS = ["Find the relevant files", "Read them", "Write the answer"];
+  const READ_ASK = /^\s*(?:\/explain\b|summari[sz]e|explain|describe|what\b|what's|why\b|how (?:does|do|is|are|can|would)|where\b|which\b|who\b|list\b|show me|tell me|give me an? (?:overview|summary)|walk me through|review|find\b|look at|check (?:what|how|whether|if)|is there|are there|does\b|do we|can you (?:explain|summari[sz]e|tell|describe|find|show))/i;
+  const CHANGE_WORDS = /\b(?:fix|add|change|edit|write|create|implement|refactor|rename|remove|delete|update|make|bump|install|commit|push|merge|apply|replace|move|convert|generate|set up|run)\b/i;
+  function readOnlyAsk(text) {
+    if (curMode === "ask") return true;
+    const t = firstLine(text);
+    return READ_ASK.test(t) && !CHANGE_WORDS.test(t.replace(/^\s*\S+/, ""));
+  }
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function firstLine(t) { return (String(t || "").split("\n").map((x) => x.trim()).find(Boolean) || "").slice(0, 120); }
   function lastUserText() { const u = log.querySelectorAll(".msg.user"); return u.length ? u[u.length - 1].textContent : ""; }
@@ -814,7 +809,18 @@
       return job.steps.map((text, i) => ({ text, state: i < job.done ? "done" : (i === job.done && job.status !== "done" ? (job.status === "stopped" ? "stopped" : "cur") : (job.status === "done" ? "done" : "todo")) }));
     }
     const f = job.flags, fin = job.status !== "working" && job.status !== "needs";
-    const reached = [true, f.edit, f.check, fin];
+    if (job.kind === "read" && !f.edit) {
+      // Find (start) -> Read (first file read) -> Write the answer (the worker writes its reply after using tools).
+      const cur = [true, f.read, f.report].lastIndexOf(true);
+      return READ_STEPS.map((text, i) => {
+        let state = i < cur ? "done" : i === cur ? "cur" : "todo";
+        if (fin) state = job.status === "done" || i < cur ? "done" : i === cur ? "stopped" : "todo";
+        return { text, state };
+      });
+    }
+    // "Report back" is reached when the worker writes its answer after using tools (a read-only task never edits
+    // or checks, so before this it sat on "Look at the code" 0/4 for the whole run).
+    const reached = [true, f.edit, f.check, fin || f.report];
     let cur = reached.lastIndexOf(true);
     return AUTO_STEPS.map((text, i) => {
       let state = i < cur ? (i === 1 && !f.edit ? "skip" : i === 2 && !f.check ? "skip" : "done") : i === cur ? "cur" : "todo";
@@ -841,13 +847,13 @@
     chip.dataset.job = String(id);
     chip.innerHTML = HOOK_SVG;
     const t = el("button", "wc-title", title);
-    t.title = "Open the worker's transcript beside the chat";
+    t.title = "Open the worker's transcript";
     const ind = el("button", "wc-ind");
     ind.setAttribute("aria-label", "Worker steps");
     ind.innerHTML = '<span class="wc-dots"><i></i><i></i><i></i></span><span class="wc-mark"></span>';
     chip.append(t, ind);
     chips.appendChild(chip);
-    const job = { id, title, status: "working", steps: [], done: 0, flags: { edit: false, check: false }, start: Date.now(), end: 0,
+    const job = { id, title, status: "working", steps: [], done: 0, flags: { edit: false, check: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
       events: [], chip, ind, now: "" };
     jobs.set(id, job);
     curJob = job;
@@ -893,10 +899,20 @@
       const n = String(ev.name || "");
       if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) job.flags.edit = true;
       if (/^(run_command|review|remote_exec)$/.test(n)) job.flags.check = true;
-      if (n !== "checklist") job.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60);
+      if (/^(read_file|remote_read|outline)$/.test(n)) job.flags.read = true;
+      if (n !== "checklist") { job.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60); job.tools = (job.tools || 0) + 1; job.flags.report = false; }
+    } else if (ev.type === "say") {
+      if (job.tools && String(ev.text || "").trim() && !job.flags.report) { job.flags.report = true; job.now = "Writing the report"; }
     } else if (ev.type === "checklist" || ev.type === "plan") {
       if (Array.isArray(ev.steps) && ev.steps.length) job.steps = ev.steps.map((x) => String(x)).slice(0, 12);
       job.done = Math.max(0, Number(ev.done) || 0);
+    } else if (ev.type === "worktree") {
+      job.branch = String(ev.branch || "");
+      job.base = String(ev.base || "");
+    } else if (ev.type === "checkpoint") {
+      job.cps = job.cps || [];
+      job.cps.push({ sha: String(ev.sha || ""), label: String(ev.label || ""), n: Number(ev.n) || job.cps.length + 1 });
+      if (ev.branch) job.branch = String(ev.branch);
     }
     if (splitJob === job.id) workerView.event(job.id, jobMeta(job), ev);
     if (editorJob === job.id) vscode.postMessage({ type: "worker_event", job: job.id, meta: jobMeta(job), ev });
@@ -926,6 +942,9 @@
     splitJob = job.id;
     workerView.load({ meta: jobMeta(job), events: job.events });
     document.body.classList.add("wv-open");
+    updatePlanBtn();
+    requestAnimationFrame(() => workerView.sync());
+    renderLive();
     log.querySelectorAll(".wchip.viewing").forEach((c) => c.classList.remove("viewing"));
     job.chip.classList.add("viewing");
   }
@@ -956,7 +975,7 @@
   function hidePop() { pop.classList.remove("open", "pinned"); popJob = null; }
   function renderPop(job) {
     const steps = jobSteps(job);
-    const done = steps.filter((s) => s.state === "done").length;
+    const done = steps.filter((s) => s.state === "done" || s.state === "skip").length;
     pop.innerHTML = "";
     const head = el("div", "wp-head");
     head.append(el("span", "wp-title", job.steps.length ? "Steps" : "Progress"), el("span", "wp-count", done + "/" + steps.length));
@@ -966,6 +985,28 @@
       row.append(el("span", "wp-ic"), el("span", "wp-tx", s.text));
       row.title = s.text;
       pop.appendChild(row);
+    }
+    // Checkpoints: one commit per finished step in the worker's worktree. "Undo to here" puts the files back as
+    // they were at that point (as a new commit, so it can be redone from the list too).
+    const cps = (job.cps || []).slice(-6);
+    if (cps.length) {
+      const ch = el("div", "wp-head wp-cphead");
+      ch.append(el("span", "wp-title", "Checkpoints"), el("span", "wp-count wp-branch", job.branch || ""));
+      pop.appendChild(ch);
+      const rows = [{ sha: job.base, label: "Before the worker started", start: true }].filter((r) => r.sha).concat(cps);
+      rows.forEach((c, i) => {
+        const row = el("div", "wp-cp");
+        row.append(el("span", "wp-cpn", c.start ? "0" : String(c.n)), el("span", "wp-tx", c.label));
+        row.title = c.label;
+        if (i < rows.length - 1) {
+          const b = el("button", "wp-undo", "Undo to here");
+          b.disabled = busy && curJob === job;
+          b.title = b.disabled ? "Stop the worker first" : "Restore the files here";
+          b.onclick = (e) => { e.stopPropagation(); vscode.postMessage({ type: "restore_checkpoint", sha: c.sha }); hidePop(); };
+          row.appendChild(b);
+        }
+        pop.appendChild(row);
+      });
     }
     const foot = el("div", "wp-now", job.status === "needs" ? "Waiting for you in the chat" : job.now ? "Now: " + job.now : job.status === "working" ? "Thinking" : "");
     pop.appendChild(foot);
@@ -1082,17 +1123,27 @@
     return el;
   }
   // The conductor's react tool: an emoji pinned to the corner of a person's bubble instead of a reply.
+  // Each one has a fixed meaning (orchestrator.REACTIONS), shown in a small themed hint on hover or focus.
+  const REACTION_MEANINGS = {
+    "👀": "Seen it, looking into it",
+    "👍": "Got it, working on it",
+    "✅": "Done, nothing more needed",
+    "✋": "Stopped, as you asked",
+  };
   function addReaction(el, emoji) {
     if (!el || !emoji) return;
     let pill = el.querySelector(":scope > .msg-react");
     if (!pill) {
       pill = document.createElement("span");
       pill.className = "msg-react";
+      pill.setAttribute("role", "img");
       el.appendChild(pill);
       el.classList.add("reacted");
     }
     pill.textContent = emoji;
-    pill.title = "mentat reacted " + emoji;
+    const meaning = REACTION_MEANINGS[emoji.replace(/\uFE0F/g, "")] || "";
+    if (meaning) { pill.dataset.hint = meaning; pill.tabIndex = 0; } else { delete pill.dataset.hint; pill.removeAttribute("tabindex"); }
+    pill.setAttribute("aria-label", meaning || "Reaction " + emoji);
   }
   function renderImgBar() {
     imgBar.innerHTML = "";
@@ -1177,13 +1228,13 @@
       return;
     }
     if (busy && hasOrchestrator) {
-      autoScroll = true;
+      chat.auto = true;
       addUserMsg(text, imgs);
       vscode.postMessage(ctx ? { type: "task", text, images: imgs, ctx } : { type: "task", text, images: imgs });
       return;
     }
     resetAssistant();
-    autoScroll = true;
+    chat.auto = true;
     addUserMsg(text, imgs);
     setBusy(true);
     ensureWork();
@@ -1273,6 +1324,8 @@
     const w = modePop.offsetWidth;
     const left = Math.max(8, Math.min(br.left - wr.left + br.width / 2 - 24, wr.width - w - 8));
     modePop.style.left = left + "px";
+    // Never taller than the room above the composer: the list scrolls instead of the popover leaving the panel.
+    modePop.style.maxHeight = Math.max(90, wr.top - 12) + "px";
     modePop.style.setProperty("--mp-arrow", Math.max(10, br.left - wr.left + br.width / 2 - left - 4) + "px");
   }
   function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -1281,53 +1334,92 @@
     let t = home && (p === home || p.startsWith(home + "/")) ? "~" + p.slice(home.length) : p;
     return t.length > 38 ? "…" + t.slice(-37) : t;
   }
+  // Popover icons (16px line icons, codicon-style). Rows show an icon and the short name; details live in tooltips.
+  const MP_ICO = {
+    folder: '<path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H7.5L6 3.5H2.5a1 1 0 0 0-1 1z"/>',
+    git: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="4.5" r="1.5"/><path d="M4.5 5v6M11.5 6c0 3-7 2.5-7 5"/>',
+    download: '<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11"/>',
+    temp: '<circle cx="8" cy="8" r="6"/><path d="M8 5v3l2 1.5"/>',
+    cache: '<path d="M2 3h12v3H2zM3 6v7h10V6M6.5 9h3"/>',
+    add: '<path d="M1.5 4.5v8a1 1 0 0 0 1 1h6M14.5 8V6a1 1 0 0 0-1-1H7.5L6 3.5H2.5a1 1 0 0 0-1 1M12.5 10v4.5M10.25 12.25h4.5"/>',
+    check: '<path d="M3.5 8.5 6.5 11.5 12.5 4.5"/>',
+    info: '<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v4M8 4.9v.1"/>',
+    shield: '<path d="M8 1.5 13 3.5v4c0 3.2-2.2 5.5-5 7-2.8-1.5-5-3.8-5-7v-4z"/>',
+    flame: '<path d="M8 14.5c-2.5 0-4.5-1.8-4.5-4.3 0-2.8 2.5-4 2.5-7.7 2 1.2 3 3 3 4.5.6-.5 1-1.4 1-2.2 1.6 1.4 2.5 3.2 2.5 5.4 0 2.5-2 4.3-4.5 4.3z"/>',
+    person: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3 14c0-2.8 2.2-4.5 5-4.5s5 1.7 5 4.5"/>',
+    edit: '<path d="M10.5 2.5l3 3L6 13H3v-3z"/>',
+    sliders: '<path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.5"/><circle cx="5.5" cy="11.5" r="1.5"/>',
+    worm: '<path d="M.8 15h1.4M6.2 15h9" stroke-width="1.3"/><path d="M3.5 15C3.5 8 6 4 10 3.2" stroke-width="3"/><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3" stroke-width="2.2"/>',
+  };
+  function mpIco(name, cls) {
+    const s = el("span", cls || "mp-ico");
+    s.innerHTML = '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + (MP_ICO[name] || MP_ICO.folder) + "</svg>";
+    return s;
+  }
+  function mpIconBtn(cls, icon, label, onclick) {
+    const b = el("button", cls); b.append(mpIco(icon, "mp-bico")); b.title = label; b.setAttribute("aria-label", label); b.onclick = onclick;
+    return b;
+  }
+  function mpHead(icon, text, tip) {
+    const h = el("div", "mp-title"); h.append(mpIco(icon), el("span", "mp-title-t", text));
+    if (tip) { const i = mpIco("info", "mp-ico mp-info"); i.title = tip; i.setAttribute("aria-label", tip); i.setAttribute("role", "img"); h.append(i); }
+    return h;
+  }
+  function setRowOn(row, on) { row.setAttribute("aria-checked", on ? "true" : "false"); }
   function wormRow(it) {
-    const row = el("label", "mp-row");
-    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!it.on; cb.value = it.path;
-    cb.onchange = syncWormGo;
-    const pth = el("span", "mp-path", shortPath(it.path)); pth.title = it.path;
-    row.append(cb, pth, el("span", "mp-why", it.why || ""));
+    const row = el("div", "mp-row");
+    row.setAttribute("role", "checkbox"); row.tabIndex = 0; row.dataset.path = it.path;
+    setRowOn(row, !!it.on);
+    row.title = it.path + (it.why ? "\n" + it.why : "");
+    const toggle = () => { setRowOn(row, row.getAttribute("aria-checked") !== "true"); syncWormGo(); };
+    row.onclick = toggle;
+    row.onkeydown = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggle(); } };
+    row.append(mpIco("check", "mp-check"), mpIco(it.kind || "folder"), el("span", "mp-path", shortPath(it.path)));
     return row;
   }
+  function wormChecked() { return [...modePop.querySelectorAll('.mp-list .mp-row[aria-checked="true"]')].map((r) => r.dataset.path); }
   function syncWormGo() {
     const go = modePop.querySelector(".mp-go");
-    if (go) go.disabled = !modePop.querySelector(".mp-list input:checked");
+    if (go) go.disabled = !wormChecked().length;
   }
   function openWormPop(items) {
     if (modePopKind !== "worm") return;
     modePop.className = "mode-pop worm open";
-    modePop.replaceChildren(el("div", "mp-title", "Shai-Hulud acts without asking in:"));
-    const list = el("div", "mp-list"); items.forEach((it) => list.append(wormRow(it)));
+    modePop.replaceChildren(mpHead("worm", "Acts without asking in", "Elsewhere, everything still asks"));
+    const list = el("div", "mp-list"); list.setAttribute("role", "group"); items.forEach((it) => list.append(wormRow(it)));
     const warn = el("div", "mp-warn"); warn.id = "mpWarn";
     const foot = el("div", "mp-foot");
-    const addB = el("button", "mp-link", "+ Add folder…"); addB.onclick = () => vscode.postMessage({ type: "worm_add_folder" });
-    const go = el("button", "mp-go", "Release the worm");
+    const addB = mpIconBtn("mp-add", "add", "Add folder", () => vscode.postMessage({ type: "worm_add_folder" }));
+    const go = el("button", "mp-go"); go.append(mpIco("worm", "mp-bico"), el("span", null, "Release"));
+    go.title = "Release the worm"; go.setAttribute("aria-label", "Release the worm");
     go.onclick = () => {
-      const folders = [...list.querySelectorAll("input:checked")].map((c) => c.value);
+      const folders = wormChecked();
       if (!folders.length) return;
       closeModePop();
       vscode.postMessage({ type: "set_mode", mode: "shai-hulud", folders });
     };
     foot.append(addB, go);
-    modePop.append(list, el("p", "mp-hint", "Outside these, every command and edit still asks. Home and system folders are never allowed."), warn, foot);
+    modePop.append(list, warn, foot);
     syncWormGo();
     placeModePop(wormModeBtn);
   }
   function openAutoPop(items, current) {
     if (modePopKind !== "auto") return;
     modePop.className = "mode-pop auto open";
-    modePop.replaceChildren(el("div", "mp-title", "Auto preset"));
+    modePop.replaceChildren(mpHead("sliders", "Auto preset"));
     const list = el("div", "mp-list");
     items.forEach((it) => {
-      const b = el("button", "mp-row" + (it.id === current ? " cur" : ""));
-      b.append(el("span", "mp-name" + (it.hot ? " hot" : ""), (it.id === current ? "✓ " : "") + it.label), el("span", "mp-why", it.detail || ""));
+      const cur = it.id === current;
+      const b = el("button", "mp-row" + (cur ? " cur" : "") + (it.hot ? " hot" : ""));
+      b.title = it.detail || it.label;
+      if (cur) b.setAttribute("aria-current", "true");
+      const icon = it.id === "default" ? "shield" : it.hot ? "flame" : "person";
+      b.append(mpIco(icon), el("span", "mp-name", it.label), cur ? mpIco("check", "mp-cur") : el("span", "mp-cur"));
       b.onclick = () => { closeModePop(); vscode.postMessage({ type: "set_auto_preset", id: it.id }); };
       list.append(b);
     });
     const foot = el("div", "mp-foot");
-    const edit = el("button", "mp-link", "Add or edit your own presets…");
-    edit.onclick = () => { closeModePop(); vscode.postMessage({ type: "set_auto_preset", id: "__edit" }); };
-    foot.append(edit);
+    foot.append(mpIconBtn("mp-add", "edit", "Add or edit your own presets", () => { closeModePop(); vscode.postMessage({ type: "set_auto_preset", id: "__edit" }); }));
     modePop.append(list, foot);
     placeModePop(autoModeBtn);
   }
@@ -1347,12 +1439,20 @@
 
   function updatePlanBtn() {
     askModeBtn.className = curMode === "ask" ? "active plan" : "";
-    editModeBtn.className = curMode === "edit" ? "active" : "";
+    editModeBtn.className = curMode === "edit" ? "active edit" : "";
     autoModeBtn.className = curMode === "auto" ? "active auto" : "";
     wormModeBtn.className = curMode === "shai-hulud" ? "worm active" : "worm";
-    composerCard.classList.toggle("worm-mode", curMode === "shai-hulud");
-    composerCard.classList.toggle("plan-mode", curMode === "ask");
-    composerCard.classList.toggle("auto-mode", curMode === "auto");
+    // Every composer card (the chat's and the worker view's) shows the mode, like the one composer it is.
+    for (const c of document.querySelectorAll(".composer-card")) {
+      c.classList.toggle("worm-mode", curMode === "shai-hulud");
+      c.classList.toggle("plan-mode", curMode === "ask");
+      c.classList.toggle("edit-mode", curMode === "edit");
+      c.classList.toggle("auto-mode", curMode === "auto");
+    }
+    // The mode's accent (--mode-accent in panel.css) for its button, the composer and the active rail dot.
+    const mk = { ask: "m-ask", edit: "m-edit", auto: "m-auto", "shai-hulud": "m-worm" }[curMode] || "m-edit";
+    document.body.classList.remove("m-ask", "m-edit", "m-auto", "m-worm");
+    document.body.classList.add(mk);
     renderAutoBtn();
   }
 
@@ -1371,7 +1471,7 @@
         jobs: Array.from(jobs.values()).map((j) => ({ id: j.id, title: j.title, status: j.status,
           chip: j.chip.isConnected ? j.chip.textContent.replace(/\s+/g, " ").trim() : "",
           h: Math.round(j.chip.getBoundingClientRect().height), steps: jobSteps(j).map((x) => x.state + ":" + x.text),
-          events: j.events.length, ack: ((j.chip.closest(".msg") || document).querySelector(".ack") || {}).textContent || "" })),
+          events: j.events.length, branch: j.branch || "", cps: (j.cps || []).map((c) => c.label), ack: ((j.chip.closest(".msg") || document).querySelector(".ack") || {}).textContent || "" })),
         pop: pop.classList.contains("open") ? pop.textContent.replace(/\s+/g, " ").trim() : "",
         split: splitJob, editorJob,
         worker: splitJob ? workerView.state() : null,
@@ -1382,12 +1482,18 @@
           reaction: (m.querySelector(":scope > .msg-react") || {}).textContent || "" })),
         input: input.value, images: pendingImages.length, incognito,
         recent: Array.from(log.querySelectorAll(".recent-row .r-title")).map((t) => t.textContent),
-        scroll: { away: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), auto: autoScroll },
+        scroll: { away: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), auto: chat.auto },
       };
     },
     send(text) { input.value = text; syncSendState(); sendTask(); },
     stop() { stopBtn.click(); },
     replyWorker(text) { workerView.reply(text); },
+    undoTo(label) {
+      const row = Array.from(pop.querySelectorAll(".wp-cp")).find((r) => r.textContent.includes(label));
+      const b = row && row.querySelector(".wp-undo");
+      if (b && !b.disabled) b.click();
+      return !!(b && !b.disabled);
+    },
     hoverJob(i) { const j = Array.from(jobs.values())[i]; if (j) showPop(j, true); return !!j; },
     clickCard(label) {
       const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && x.textContent.trim().startsWith(label));
@@ -1398,6 +1504,7 @@
 
   let hasOrchestrator = false;
   window.addEventListener("message", ({ data: ev }) => {
+    if (ev.type === "gpu_queue") { onGpuQueue(ev); return; }
     lastEventAt = Date.now();
     if (ev.type === "ready") {
       if (typeof ev.orchestrator === "boolean") hasOrchestrator = ev.orchestrator;
@@ -1406,6 +1513,8 @@
       modelBadge.textContent = ev.model;
       modelIconEl.innerHTML = modelIcon(ev.model);
       curMode = ev.mode || (ev.plan ? "ask" : "edit");
+      isPlan = curMode === "ask";
+      updatePlanBtn();  // the saved mode: its buttons, composer tint and accent, not just the variable
     } else if (ev.type === "orch_reply" && ev.text) {
       const el = addMsg("assistant", "");
       el.innerHTML = renderMarkdown(ev.text, false);
@@ -1573,8 +1682,8 @@
     } else if (ev.type === "worm_added") {
       if (modePopKind === "worm") {
         const list = modePop.querySelector(".mp-list");
-        const have = new Set([...list.querySelectorAll("input")].map((c) => c.value));
-        (ev.items || []).forEach((it) => { if (!have.has(it.path)) list.append(wormRow(it)); else list.querySelector(`input[value="${CSS.escape(it.path)}"]`).checked = true; });
+        const rows = [...list.querySelectorAll(".mp-row")];
+        (ev.items || []).forEach((it) => { const r = rows.find((x) => x.dataset.path === it.path); if (r) setRowOn(r, true); else list.append(wormRow(it)); });
         const w = modePop.querySelector("#mpWarn"); if (w) w.textContent = (ev.refused || []).map((r) => "Not allowed: " + r).join(" · ");
         syncWormGo();
       }
@@ -1585,7 +1694,7 @@
       if (ev.preset) autoPreset = ev.preset;
       isPlan = Boolean(ev.plan);
       wormModeBtn.title = curMode === "shai-hulud" && ev.folders
-        ? "Shai-Hulud loose in " + ev.folders.map((f) => f.split(/[\\/]/).filter(Boolean).pop() || f).join(", ") + ". Click Edit to calm it." : WORM_TITLE;
+        ? "Shai-Hulud loose in:\n" + ev.folders.join("\n") : WORM_TITLE;
       updatePlanBtn();
     } else if (ev.type === "attach_image" && ev.b64) {
       addPendingImage(ev.b64);
@@ -1623,6 +1732,10 @@
       if (busy) startJob(String(ev.title || "") || shortTitle(lastUserText()), String(ev.ack || ""));
     } else if (ev.type === "checklist" || ev.type === "plan") {
       if (busy) jobEvent(ensureJob(), ev);
+    } else if (ev.type === "worktree" || ev.type === "checkpoint") {
+      // Undo points (#worktrees): each lands on the job that made it; an undo after the run lands on the last one.
+      const j = curJob || cpJob;
+      if (j) { jobEvent(j, ev); cpJob = j; }
     } else if (ev.type === "worker_reply") {
       const j = jobs.get(Number(ev.job));
       if (j) jobEvent(j, { type: "reply", text: String(ev.text || "") });
@@ -1638,6 +1751,7 @@
       if (ic) n.appendChild(ic.cloneNode(true));
       const t = document.createElement("span");
       t.textContent = String(ev.text || "");
+      if (Array.isArray(ev.folders) && ev.folders.length) n.title = ev.folders.join("\n");
       n.appendChild(t);
       log.appendChild(n);
       scroll();
@@ -1887,8 +2001,8 @@
         const chat = document.createElement("button");
         chat.className = "outline"; chat.textContent = "Session";
         chat.title = rem.project && rem.project.kind === "prefix"
-          ? "Run, and don't ask again in this chat for commands starting with: " + rem.project.rule
-          : "Run, and don't ask again in this chat for this exact command";
+          ? "Allow in this chat:\n" + rem.project.rule
+          : "Allow this command in this chat";
         chat.onclick = () => resolve(true, "chat");
         actions.append(chat);
       }
@@ -1897,8 +2011,8 @@
         always.className = "outline";
         always.textContent = "Always";
         always.title = rem.project.kind === "prefix"
-          ? "Run, and never ask again in this project for commands starting with: " + rem.project.rule + " (also inside pipes and && chains; remove it under Approved commands)"
-          : "Run, and never ask again in this project for this exact command (remove it under Approved commands)";
+          ? "Always allow in this project:\n" + rem.project.rule
+          : "Always allow this command here";
         always.onclick = () => resolve(true, "project");
         actions.append(always);
       }
@@ -1931,7 +2045,7 @@
       const labels = { once: "Once", always: "Always" };
       const titles = {
         once: "Allow this access once",
-        always: ev.kind === "env" ? "Always allow reading .env files in this project" : "Always allow reading files in this folder",
+        always: ev.kind === "env" ? "Always allow .env files here" : "Always allow this folder",
       };
       const resolve = (choice) => {
         card.remove();

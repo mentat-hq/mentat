@@ -23,6 +23,40 @@ if (/\{\{\w+\}\}/.test(html)) { ok = false; console.log("FAILED: unfilled placeh
 const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((x) => x[1]);
 if (!scripts.length) ok = false;
 for (const s of scripts) { try { new Function(s); } catch (e) { ok = false; console.log("SYNTAX:", e.message); } }
+// Minimal, themed UI (.mentat/rules.md): no native form controls or stock VS Code buttons in the webviews.
+// Native checkboxes, radios, selects and sliders ignore mentat's theme; draw a themed control instead.
+const media = path.join(extDir, "media");
+for (const f of fs.readdirSync(media).filter((n) => /\.(js|html|css)$/.test(n))) {
+  const t = fs.readFileSync(path.join(media, f), "utf8");
+  t.split("\n").forEach((line, i) => {
+    const at = `${f}:${i + 1}`;
+    if (/type\s*=\s*["'](checkbox|radio|range|color|date)["']|\.type\s*=\s*["'](checkbox|radio|range|color|date)["']|<select\b|createElement\(["']select["']\)/.test(line)) {
+      ok = false; console.log(`FAILED: ${at} native form control; use a themed one (see .mode-pop .mp-check)`);
+    }
+    if (f.endsWith(".css") && /accent-color\s*:/.test(line)) { ok = false; console.log(`FAILED: ${at} accent-color styles a native control; use a themed one`); }
+    if (f.endsWith(".css") && /--vscode-button-(background|foreground|hoverBackground|secondary)/.test(line)) {
+      ok = false; console.log(`FAILED: ${at} stock VS Code button colour; use mentat's sand, spice or the mode colour`);
+    }
+  });
+}
+// Tooltips are short (six words at most per line): title="..." in the HTML, and the string literals given to a
+// .title or a tooltip label in the scripts. Paths and words without letters don't count.
+const tipWords = (t) => t.split(/\s+/).filter((w) => w && !/[\/~]/.test(w) && /[A-Za-z]/.test(w)).length;
+const longTip = (t, at) => { for (const line of t.split(/\\n|\n/)) if (tipWords(line) > 6) { ok = false; console.log(`FAILED: ${at} tooltip over 6 words: ${JSON.stringify(line.slice(0, 80))}`); return; } };
+for (const f of fs.readdirSync(media).filter((n) => /\.(js|html)$/.test(n))) {
+  const t = fs.readFileSync(path.join(media, f), "utf8");
+  const lineAt = (i) => `${f}:${t.slice(0, i).split("\n").length}`;
+  for (const m of t.matchAll(/\btitle="([^"{}$]*)"/g)) longTip(m[1].replace(/&amp;/g, "&"), lineAt(m.index));
+  // a .title = ...; statement (may span lines), a titles map entry, or mpIconBtn/mpHead labels
+  for (const m of t.matchAll(/\.title\s*=\s*([^;]*);|\btitles\s*=\s*\{([^}]*)\}|mp(?:IconBtn|Head)\(([^)]*)\)/g)) {
+    for (const lit of (m[1] || m[2] || m[3]).matchAll(/"((?:[^"\\]|\\.)*)"/g)) longTip(lit[1], lineAt(m.index));
+  }
+}
+{ // the host's popover tooltips: Auto preset details and Shai-Hulud folder reasons
+  const ext = fs.readFileSync(path.join(extDir, "extension.js"), "utf8");
+  for (const m of ext.matchAll(/detail: "([^"]*)"|add\([^,]+, "[a-z]+", (?:[^,?]*\? )?"([^"]*)"(?: : "([^"]*)")?/g))
+    for (const x of [m[1], m[2], m[3]]) if (x) longTip(x, "extension.js");
+}
 console.log(ok ? `webview script OK (${scripts.length} blocks, ${html.length} chars)` : "FAILED");
 if (out) fs.writeFileSync(out, scripts.join("\n;\n"));
 process.exit(ok ? 0 : 1);

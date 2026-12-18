@@ -16,9 +16,13 @@
 //   --installed      load the installed mentat extension (~/.vscode/extensions), agent = installed `mentat` CLI
 //   --vsix FILE      load a built .vsix (e.g. src/mentat/ext/mentat-agent.vsix), agent from this repo's src
 //   --theme dark,light   (default dark)      --out DIR  (default /tmp/mentat-real-check)
-//   --size 1280x800  window size in CSS px  --sidebar 300  mentat sidebar width in px (default: VS Code's own)
+//   --size 1280x800  window size in CSS px  --sidebar 300,420  mentat sidebar width(s) in px, each runs (default: VS Code's own, ~298)
 //   --setting k=v    extra VS Code setting, repeatable (JSON values: --setting mentat.railStyle='"dots"')
-//   --visible        show the window on the desktop instead of headless
+//   --show           show the window on the desktop (watch it work) instead of headless; --visible is the same
+//   --my-profile     final check in YOUR setup: a throwaway copy of your VS Code user settings, keybindings,
+//                    snippets and extensions (~/.config/Code/User, ~/.vscode/extensions; the originals are only
+//                    read), your theme (unless --theme is given) and your display scaling. Not for CI.
+//   --scale N        device scale factor (default 1; with --my-profile your display's, read from GNOME)
 //
 // Recipes use the scripts/uicheck step format (send, stop, click, press, clickCard, type, host, wait, assert,
 // js, sleep, shot) plus: {"shot": "name", "crop": "#sel", "pad": 8, "zoom": 8} (1x crop, nearest-neighbour
@@ -43,11 +47,15 @@ const opts = (name) => { const out = []; for (let v; (v = opt(name, null)) !== n
 const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return false; argv.splice(i, 1); return true; };
 const outDir = path.resolve(opt("--out", path.join(os.tmpdir(), "mentat-real-check")));
 const SESSION = path.join(outDir, "session.json");
-const themes = opt("--theme", "dark").split(",");
+const themeOpt = opt("--theme", "");
+const themes = (themeOpt || (argv.includes("--my-profile") ? "mine" : "dark")).split(",");  // "mine": your own theme
 const [W, H] = opt("--size", "1280x800").split("x").map(Number);
-const sidebar = Number(opt("--sidebar", "0"));
+const sidebars = opt("--sidebar", "0").split(",").map(Number);  // several (e.g. 300,420) run each recipe at each width
+let sidebar = sidebars[0];
 const extOpt = opt("--ext", ""), vsixOpt = opt("--vsix", ""), installed = flag("--installed");
-const visible = flag("--visible");
+const visible = flag("--show") || flag("--visible");
+const myProfile = flag("--my-profile");
+const scaleOpt = opt("--scale", "");
 const extraSettings = Object.fromEntries(opts("--setting").map((kv) => { const i = kv.indexOf("="); const v = kv.slice(i + 1); let j; try { j = JSON.parse(v); } catch { j = v; } return [kv.slice(0, i), j]; }));
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -60,6 +68,65 @@ function findCode() {
   for (const c of [process.env.MENTAT_VSCODE, "/usr/share/code/code", "/opt/visual-studio-code/code", "/snap/code/current/usr/share/code/code",
     "/Applications/Visual Studio Code.app/Contents/MacOS/Electron"]) if (c && fs.existsSync(c)) return c;
   throw new Error("VS Code not found; set MENTAT_VSCODE to its Electron binary (e.g. /usr/share/code/code, not the `code` shell script)");
+}
+
+// ---------- --my-profile: the person's own VS Code setup, copied, never written ----------
+const USER_DIR = process.env.MENTAT_VSCODE_USER || (process.platform === "darwin"
+  ? path.join(os.homedir(), "Library", "Application Support", "Code", "User") : path.join(os.homedir(), ".config", "Code", "User"));
+const USER_EXTS = path.join(os.homedir(), ".vscode", "extensions");
+// settings.json is JSONC: drop comments and trailing commas, leave strings alone.
+function parseJsonc(text) {
+  let out = "", i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"') { let j = i + 1; while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1; out += text.slice(i, j + 1); i = j + 1; }
+    else if (ch === "/" && text[i + 1] === "/") { while (i < text.length && text[i] !== "\n") i++; }
+    else if (ch === "/" && text[i + 1] === "*") { const j = text.indexOf("*/", i + 2); i = j < 0 ? text.length : j + 2; }
+    else { out += ch; i++; }
+  }
+  return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1") || "{}");
+}
+// The display scaling the person's VS Code renders at: GNOME's primary monitor scale (monitors.xml, else
+// the scaling-factor setting) times the text scaling factor, which Chromium also applies. 1 if unknown.
+function detectScale() {
+  let scale = 1, text = 1;
+  try {
+    const xml = fs.readFileSync(path.join(os.homedir(), ".config", "monitors.xml"), "utf8");
+    const lm = [...xml.matchAll(/<logicalmonitor>([\s\S]*?)<\/logicalmonitor>/g)].map((m) => m[1]);
+    const prim = lm.find((m) => /<primary>yes<\/primary>/.test(m)) || lm[0];
+    const s = prim && prim.match(/<scale>([\d.]+)<\/scale>/);
+    if (s) scale = Number(s[1]) || 1;
+  } catch {}
+  try {
+    const g = Number(execFileSync("gsettings", ["get", "org.gnome.desktop.interface", "scaling-factor"], { encoding: "utf8" }).trim().split(" ").pop());
+    if (g > 0 && scale === 1) scale = g;
+    text = Number(execFileSync("gsettings", ["get", "org.gnome.desktop.interface", "text-scaling-factor"], { encoding: "utf8" }).trim()) || 1;
+  } catch {}
+  return Math.round(scale * text * 100) / 100;
+}
+// null = leave it to the real display (a --show window in your own setup)
+const SCALE = scaleOpt ? Number(scaleOpt) : myProfile ? (visible ? null : detectScale()) : 1;
+function copyMyProfile(ud, exts, skipMentat) {
+  const user = path.join(ud, "User");
+  let settings = {};
+  if (fs.existsSync(USER_DIR)) {
+    for (const f of ["settings.json", "keybindings.json", "snippets"]) {
+      const src = path.join(USER_DIR, f);
+      if (fs.existsSync(src)) fs.cpSync(src, path.join(user, f), { recursive: true });
+    }
+    try { settings = parseJsonc(fs.readFileSync(path.join(USER_DIR, "settings.json"), "utf8")); }
+    catch (e) { log(`   (could not read your settings.json: ${e.message}; using VS Code defaults)`); }
+  } else log(`   (no VS Code user folder at ${USER_DIR}; set MENTAT_VSCODE_USER)`);
+  let n = 0;
+  if (fs.existsSync(USER_EXTS)) {
+    for (const d of fs.readdirSync(USER_EXTS)) {
+      if (skipMentat && /^mentat\.mentat-agent/.test(d)) continue;  // the extension under test replaces it
+      if (d === ".obsolete") continue;
+      fs.cpSync(path.join(USER_EXTS, d), path.join(exts, d), { recursive: true, dereference: true });
+      if (d !== "extensions.json") n++;
+    }
+  }
+  return { settings, extensions: n };
 }
 
 // ---------- which extension to load ----------
@@ -148,16 +215,36 @@ async function startSandbox(theme, recipe = {}) {
     fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, content);
   }
   const model = (recipe.model && recipe.model.model) || "fake:1b";
-  fs.writeFileSync(path.join(ud, "User", "settings.json"), JSON.stringify({
-    "workbench.colorTheme": theme === "light" ? "Default Light Modern" : "Default Dark Modern",
-    "window.zoomLevel": 0, "security.workspace.trust.enabled": false, "workbench.startupEditor": "none",
-    "chat.disableAIFeatures": true, "workbench.secondarySideBar.defaultVisibility": "hidden",
-    "telemetry.telemetryLevel": "off", "update.mode": "none", "extensions.autoCheckUpdates": false,
-    "extensions.autoUpdate": false, "workbench.enableExperiments": false, "workbench.tips.enabled": false,
-  }, null, 1));
+  const themeName = theme === "light" ? "Default Light Modern" : "Default Dark Modern";
+  const quiet = { "security.workspace.trust.enabled": false, "workbench.startupEditor": "none", "telemetry.telemetryLevel": "off",
+    "update.mode": "none", "extensions.autoCheckUpdates": false, "extensions.autoUpdate": false, "workbench.enableExperiments": false,
+    "workbench.tips.enabled": false };
+  let profile = "clean profile";
+  if (myProfile) {
+    // Your settings win (theme, fonts, zoom, AI features, sidebars); only update/trust/telemetry noise is off.
+    const mine = copyMyProfile(ud, exts, !installed);
+    const s = { ...mine.settings, ...quiet, ...(themeOpt ? { "workbench.colorTheme": themeName } : {}) };
+    fs.writeFileSync(path.join(ud, "User", "settings.json"), JSON.stringify(s, null, 1));
+    profile = `your profile (copy: ${mine.extensions} extensions, theme ${s["workbench.colorTheme"] || "VS Code default"}, zoom ${s["window.zoomLevel"] ?? 0})`;
+  } else {
+    fs.writeFileSync(path.join(ud, "User", "settings.json"), JSON.stringify({
+      "workbench.colorTheme": themeName, "window.zoomLevel": 0, ...quiet,
+      "chat.disableAIFeatures": true, "workbench.secondarySideBar.defaultVisibility": "hidden",
+    }, null, 1));
+  }
   fs.writeFileSync(path.join(work, ".vscode", "settings.json"), JSON.stringify({
     "mentat.model": model, "mentat.orchestrator": !!recipe.orchestrator, ...(recipe.vscodeSettings || {}), ...extraSettings,
   }, null, 1));
+  // Recipe "git": true makes the workspace a git repo with one commit (worktrees, checkpoints).
+  if (recipe.git) {
+    const g = (...a) => execFileSync("git", a, { cwd: work, stdio: "ignore" });
+    g("init", "-q", "-b", "main");
+    g("config", "user.name", "real-check");
+    g("config", "user.email", "real-check@localhost");
+    fs.writeFileSync(path.join(work, ".gitignore"), "__pycache__/\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "init");
+  }
   // The fake model (scripts/uicheck/fake_ollama.py), unless the recipe asks for the real local Ollama.
   let ollama = "http://127.0.0.1:11434", modelProc = null;
   if (!recipe.real) {
@@ -173,14 +260,14 @@ async function startSandbox(theme, recipe = {}) {
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
   const args = [work, `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
-    `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1", "--force-device-scale-factor=1",
-    "--disable-gpu", "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust"]
+    `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"]
+    .concat(SCALE ? [`--force-device-scale-factor=${SCALE}`] : []).concat(["--disable-gpu", "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust"])
     .concat(visible ? [] : ["--ozone-platform=headless"]);
   const codeProc = spawn(findCode(), args, { env, stdio: ["ignore", fs.openSync(path.join(tmp, "vscode.log"), "a"), fs.openSync(path.join(tmp, "vscode.log"), "a")], detached: true });
-  const sb = { tmp, ud, work, port, ext: ext.label, extDir: ext.dir, pids: [codeProc.pid, modelProc && modelProc.pid].filter(Boolean), theme };
+  const sb = { tmp, ud, work, port, ext: ext.label, extDir: ext.dir, profile, scale: SCALE || 0, pids: [codeProc.pid, modelProc && modelProc.pid].filter(Boolean), theme };
   try {
     const c = await connect(port);
-    await c.cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+    await c.cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: SCALE || 0, mobile: false });
     // Open the mentat view with a real click on its activity bar icon.
     let icon = null;
     for (let i = 0; i < 100 && !icon; i++) {
@@ -193,7 +280,9 @@ async function startSandbox(theme, recipe = {}) {
     if (sidebar) await setSidebar(c, sidebar);
     const t = Date.now() + 20000;
     while (Date.now() < t && !(await c.inPanel("(() => { const s = window.__mentat.state(); return s.messages !== undefined && document.getElementById('modelBadge') && document.getElementById('modelBadge').textContent.length > 0; })()").catch(() => false))) await sleep(200);
-    sb.info = await c.inPanel("({ dpr: devicePixelRatio, w: innerWidth, h: innerHeight })");
+    sb.info = await c.inPanel("({ dpr: devicePixelRatio, w: innerWidth, h: innerHeight, theme: document.body.dataset.vscodeThemeId || '' })");
+    // The theme VS Code actually applied (with no workbench.colorTheme setting that is its default, e.g. "Dark 2026").
+    if (sb.info.theme) sb.profile = sb.profile.replace(/theme [^,]*,/, `theme ${sb.info.theme},`);
     sb.info.vscode = await c.top("navigator.userAgent.match(/Code\\/([\\d.]+)/)?.[1] || ''");
     return { sb, c };
   } catch (e) { stopSandbox(sb); throw e; }
@@ -253,14 +342,36 @@ async function shot(c, file, crop, pad = 8, zoom = 0) {
   return { files, clip };
 }
 
+// ---------- UI limits, checked at every shot and at the end of each recipe (recipe "uiLimits": false skips) ----------
+// The person's rule (.mentat/rules.md 13): minimal UI. Tooltips are VS Code's own hovers (or a data-hint drawn on
+// hover), so no screenshot shows them; they are checked as text instead: each line six words at most (paths and a tooltip that only repeats the
+// element's own, possibly cut-off, text are exempt, and so is a data-tip="list" list of items). Open popovers must sit inside the panel and stay within a
+// height budget.
+const UI_LIMITS = `(() => {
+  const bad = [];
+  const words = (line) => line.split(/\\s+/).filter((w) => w && !/[\\/~]/.test(w) && /[A-Za-z]/.test(w)).length;
+  for (const e of document.querySelectorAll("[title], [data-hint]")) {
+    const t = e.getAttribute("title") || e.dataset.hint || "";
+    if (!t || t.trim() === (e.textContent || "").trim() || e.dataset.tip === "list") continue;
+    for (const line of t.split("\\n")) if (words(line) > 6) { bad.push("tooltip over 6 words: " + JSON.stringify(line.slice(0, 90))); break; }
+  }
+  const W = innerWidth, H = innerHeight, budget = Math.min(320, Math.round(H * 0.6));
+  for (const p of document.querySelectorAll(".mode-pop.open, .usage-pop.open, .allow-pop.open, .model-menu.open")) {
+    const r = p.getBoundingClientRect(), n = (p.id ? "#" + p.id : p.className.split(" ")[0]);
+    if (r.left < 0 || r.top < 0 || r.right > W || r.bottom > H) bad.push(n + " leaves the panel: " + [r.left, r.top, r.right, r.bottom].map(Math.round) + " in " + W + "x" + H);
+    if (r.height > budget) bad.push(n + " is " + Math.round(r.height) + "px tall, budget " + budget);
+  }
+  return [...new Set(bad)];
+})()`;
+
 // ---------- one recipe in one theme ----------
 async function runOne(recipe, theme) {
-  const tag = `${recipe.name}-${theme}`;
+  const tag = `${recipe.name}-${theme}` + (sidebars.length > 1 ? `-w${sidebar || "default"}` : "");
   const failures = [], shots = [], measures = {}, skipped = [];
   let sb = null, c = null;
   try {
     ({ sb, c } = await startSandbox(theme, recipe));
-    log(`   VS Code ${sb.info.vscode}, ${sb.ext}, panel ${sb.info.w}x${sb.info.h} at devicePixelRatio ${sb.info.dpr}`);
+    log(`   VS Code ${sb.info.vscode}, ${sb.ext}, ${sb.profile}, panel ${sb.info.w}x${sb.info.h} at devicePixelRatio ${sb.info.dpr}`);
     const state = (expr) => `(() => { const s = window.__mentat.state(); return (${expr}); })()`;
     const waitFor = async (expr, ms) => { const t = Date.now() + ms; while (Date.now() < t) { try { if (await c.inPanel(state(expr))) return true; } catch {} await sleep(100); } return false; };
     const QS = "((x) => document.querySelector(x))";
@@ -274,6 +385,11 @@ async function runOne(recipe, theme) {
       else if ("type" in step) await c.inPanel(`(() => { const e = ${QS}(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);
       else if ("click" in step) await c.inPanel(`${QS}(${JSON.stringify(step.click)}).click()`);
       else if ("mouse" in step) { const [r] = await measure(c, step.mouse); if (!r) failures.push(`${label}: nothing matches`); else await c.mouse(r.left + r.width / 2, r.top + r.height / 2); }
+      else if ("hover" in step) {
+        // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.
+        if (!step.hover) await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+        else { const [r] = await measure(c, step.hover); if (!r) failures.push(`${label}: nothing matches`); else await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 }); }
+      }
       else if ("key" in step) await c.key(step.key);
       else if ("js" in step) { const v = await c.inPanel(step.js); if (v !== undefined && v !== null) log(`   js -> ${JSON.stringify(v).slice(0, 300)}`); }
       else if ("press" in step) {
@@ -287,10 +403,12 @@ async function runOne(recipe, theme) {
       else if ("shot" in step) {
         const r = await shot(c, path.join(outDir, `${tag}-${step.shot}.png`), step.crop, step.pad ?? 8, step.zoom || 0);
         shots.push(...r.files); log(`   shot ${r.files.join(" ")}${r.clip ? ` (crop at ${r.clip.x},${r.clip.y} ${r.clip.width}x${r.clip.height})` : ""}`);
+        if (recipe.uiLimits !== false) for (const b of await c.inPanel(UI_LIMITS)) failures.push(`${label}: ${b}`);
       }
       else skipped.push(label);
       for (const e of c.errors.splice(0)) failures.push(`${label}: ${e}`);
     }
+    if (recipe.uiLimits !== false) for (const b of await c.inPanel(UI_LIMITS)) failures.push(`end: ${b}`);
   } catch (e) {
     failures.push(String(e.message || e));
   } finally {
@@ -298,7 +416,52 @@ async function runOne(recipe, theme) {
     if (sb) stopSandbox(sb);
   }
   for (const s of skipped) log(`   skipped (not supported in real VS Code): ${s}`);
-  return { recipe: recipe.name, theme, ok: failures.length === 0, failures, shots, measures, skipped, vscode: sb && sb.info && sb.info.vscode, extension: sb && sb.ext };
+  return { recipe: recipe.name, theme, ok: failures.length === 0, failures, shots, measures, skipped, vscode: sb && sb.info && sb.info.vscode, extension: sb && sb.ext, profile: sb && sb.profile, dpr: sb && sb.info && sb.info.dpr };
+}
+
+// ---------- machine guard ----------
+// Every real VS Code costs ~0.5 GB, and many threads run checks at once: on Dec 17 ~117 launches in an hour
+// filled RAM and swap and froze the PC. So a sandbox needs one of MENTAT_REAL_MAX (default 2) slots shared by
+// every checkout, and MemAvailable >= MENTAT_REAL_MIN_FREE_GB (4). Not swap use: swap stays full long after the
+// pressure is gone.
+// It waits up to MENTAT_REAL_WAIT seconds (900), then gives up. Waiting notes go to stderr, so stdout keeps its lines.
+const SLOTS = path.join(os.homedir(), ".cache", "mentat", "real-vscode-slots");
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+function memoryShort() {
+  if (process.platform !== "linux") return "";
+  let m; try { m = Object.fromEntries(fs.readFileSync("/proc/meminfo", "utf8").split("\n").map((l) => l.split(/:\s+/)).filter((p) => p.length > 1).map(([k, v]) => [k, parseInt(v, 10) * 1024])); } catch { return ""; }
+  const minFree = Number(process.env.MENTAT_REAL_MIN_FREE_GB || 4) * 2 ** 30;
+  if (m.MemAvailable < minFree) return `only ${(m.MemAvailable / 2 ** 30).toFixed(1)} GB RAM free`;
+  return "";
+}
+async function takeSlot() {
+  const max = Math.max(1, Number(process.env.MENTAT_REAL_MAX || 2));
+  const until = Date.now() + 1000 * Number(process.env.MENTAT_REAL_WAIT || 900);
+  fs.mkdirSync(SLOTS, { recursive: true });
+  let said = 0, why = "";
+  for (;;) {
+    for (const f of fs.readdirSync(SLOTS)) {  // a slot whose owner died is free again
+      const pid = Number(fs.readFileSync(path.join(SLOTS, f), "utf8"));
+      if (pid && !alive(pid)) fs.rmSync(path.join(SLOTS, f), { force: true });
+    }
+    why = memoryShort();
+    if (!why) {
+      for (let i = 1; i <= max; i++) {
+        const file = path.join(SLOTS, `slot-${i}`);
+        try { fs.writeFileSync(file, String(process.pid), { flag: "wx" }); return file; } catch {}
+      }
+      why = `${max} real VS Code checks already running`;
+    }
+    if (Date.now() > until) { console.error(`GIVE UP: ${why} (waited ${process.env.MENTAT_REAL_WAIT || 900} s). Close something and retry.`); process.exit(3); }
+    if (Date.now() - said > 30000) { console.error(`waiting: ${why}`); said = Date.now(); }
+    await sleep(5000);
+  }
+}
+let slot = "";
+const needsSlot = argv.length > 0 && !["_hold", "eval", "shot", "measure", "stop"].includes(argv[0]);
+if (needsSlot && process.env.MENTAT_REAL_NO_GUARD !== "1") {
+  slot = await takeSlot();
+  process.on("exit", () => { if (slot) fs.rmSync(slot, { force: true }); });
 }
 
 // ---------- commands ----------
@@ -313,24 +476,25 @@ if (cmd === "open") {
   // sidebar shrinks for good), so a small detached helper holds the override until `stop`. It takes over
   // before this connection closes.
   const ready = path.join(sb.tmp, "hold.ready");
-  const hold = spawn(process.execPath, [new URL(import.meta.url).pathname, "_hold", String(sb.port), String(W), String(H), ready], { stdio: "ignore", detached: true });
+  const hold = spawn(process.execPath, [new URL(import.meta.url).pathname, "_hold", String(sb.port), String(W), String(H), ready, String(sb.scale)], { stdio: "ignore", detached: true });
   hold.unref(); sb.pids.push(hold.pid);
+  if (slot) { fs.writeFileSync(slot, String(hold.pid)); slot = ""; }  // the slot stays taken until `stop` ends the helper
   for (let i = 0; i < 100 && !fs.existsSync(ready); i++) await sleep(100);
   c.close();
   fs.writeFileSync(SESSION, JSON.stringify({ ...sb, size: [W, H] }, null, 1));
-  log(`OPEN VS Code ${sb.info.vscode}, ${sb.ext}, devicePixelRatio ${sb.info.dpr}, CDP 127.0.0.1:${sb.port}`);
+  log(`OPEN VS Code ${sb.info.vscode}, ${sb.ext}, ${sb.profile}, devicePixelRatio ${sb.info.dpr}, CDP 127.0.0.1:${sb.port}`);
   log(`workspace ${sb.work}`);
   log(`next: eval 'window.__mentat.state()' | shot NAME [--crop SEL --zoom 8] | measure SEL | stop`);
   process.exit(0);
 } else if (cmd === "_hold") {
   const c = await connect(Number(argv[1]));
-  await c.cdp("Emulation.setDeviceMetricsOverride", { width: Number(argv[2]), height: Number(argv[3]), deviceScaleFactor: 1, mobile: false });
+  await c.cdp("Emulation.setDeviceMetricsOverride", { width: Number(argv[2]), height: Number(argv[3]), deviceScaleFactor: Number(argv[5] || 1), mobile: false });
   fs.writeFileSync(argv[4], "1");
   setInterval(() => {}, 1 << 30);
 } else if (cmd === "eval" || cmd === "shot" || cmd === "measure") {
   const sb = loadSession();
   const c = await connect(sb.port);
-  await c.cdp("Emulation.setDeviceMetricsOverride", { width: sb.size[0], height: sb.size[1], deviceScaleFactor: 1, mobile: false });
+  await c.cdp("Emulation.setDeviceMetricsOverride", { width: sb.size[0], height: sb.size[1], deviceScaleFactor: sb.scale ?? 1, mobile: false });
   try {
     if (cmd === "eval") log(JSON.stringify(await c.inPanel(argv[1]), null, 1));
     else if (cmd === "measure") log(JSON.stringify(await measure(c, argv[1])));
@@ -351,11 +515,14 @@ if (cmd === "open") {
   for (const file of argv) {
     const recipe = JSON.parse(fs.readFileSync(file, "utf8"));
     recipe.name = recipe.name || path.basename(file, ".json");
-    for (const theme of themes) {
-      log(`RUN ${recipe.name} (${theme})`);
+    for (const theme of themes) for (const w of sidebars) {
+      sidebar = w;
+      const label = sidebars.length > 1 ? `${theme}, sidebar ${w || "default"}` : theme;
+      log(`RUN ${recipe.name} (${label})`);
       const r = await runOne(recipe, theme);
+      r.sidebar = w;
       results.push(r);
-      log(`${r.ok ? "PASS" : "FAIL"} ${r.recipe} (${theme})`);
+      log(`${r.ok ? "PASS" : "FAIL"} ${r.recipe} (${label})`);
       for (const f of r.failures) log("   - " + f);
     }
   }

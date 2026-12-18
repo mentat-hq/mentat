@@ -86,6 +86,19 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   analyse a session.
 
 ## Current state
+- Dec 18 (reactions mean one thing): the conductor's `react` tool takes only 👀 seen it, looking into it;
+  👍 got it, working on it; ✅ done, nothing more needed; ✋ stopped, as you asked (`orchestrator.REACTIONS`,
+  an `enum` in the tool schema). Anything else is rejected: the model gets a tool error once and is asked again,
+  then the message gets 👍. A stop gets ✋ by itself, a steer 👍. Hovering (or focusing) a reaction shows its
+  meaning in a small sand-edged hint (`.msg-react[data-hint]`, panel.css); panel.js keeps the same four meanings.
+  Checks: tests/test_react.py, recipe reactions (with the new `hover` step).
+- Dec 18 (worker worktrees, `mentat.workerWorktrees`, on by default with the orchestrator): a worker's first change
+  (a write, or a command not on the allow list) moves the work into `<repo>/.mentat/worktrees/<slug>` on branch
+  `mentat/<slug>` (src/mentat/worktree.py; excluded via .git/info/exclude). The person's checkout is never switched.
+  The harness commits a checkpoint per finished checklist step and per worker run; the step popover lists them with
+  "Undo to here" (`restore_checkpoint`, a new commit, so it can be redone). The chat keeps its worktree across
+  workers and reloads (`<session>.workers/worktree.json`); New chat starts fresh. Tests: tests/test_worktrees.py,
+  recipe checkpoints (also in real VS Code).
 - Dec 17 (0.1.198, graceful recovery): Ollama dropping mid-run (crash, restart, evicted model, HTTP 5xx)
   no longer ends the task: `Agent._wait_for_ollama` waits up to `OLLAMA_WAIT_SECONDS` (180) with
   heartbeats, then redoes the same step (max 3 outages per run); Stop works while waiting; a rejected
@@ -167,6 +180,13 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - `src/mentat/ssh.py`: ~/.ssh/config parsing, ControlMaster sessions, BatchMode, self-host refusal.
 - `src/mentat/access.py`: outside-project reads, credentials, .env masking, command rules.
 - `src/mentat/mcp.py`: stdio MCP client, config discovery (Claude, Kiro, agy), ask once to start.
+- `vscode-extension/media/chatview.js` (`window.mentatChat`): the chat's shared parts (scroll area with no
+  scrollbar + turn rail + jump arrow, live line, composer, message). panel.js and worker.js both build from it,
+  so the worker view is the main chat pointed at the worker. Change chat look/scroll there, not in either copy.
+  Worker view: fixed progress line under the header (click = full step list overlay), same live line as the chat.
+  Worker prompt starts with WORKER_ROLE (it is fedaykin; steers are labelled "(From the person ...)" or "(From
+  mentat ...)"); a message typed in the worker view is also copied to the conductor; reports reach the conductor
+  as "fedaykin's report: ...". Real check: scripts/uicheck/real/worker-chat.json.
 - `vscode-extension/extension.js`: extension host (spawns `mentat agent --json`, `_onAgentEvent`,
   `_onWebviewMessage`, menus) + the whole webview in `_getHtml` (one template literal: no backticks or
   `${` in webview code; double every backslash, e.g. "\\n" and /\\s+/).
@@ -193,6 +213,8 @@ and extension id, devchannel.py); prod untouched. Dev Update = back to main.
   `python3 scripts/uicheck/replay.py SESSION.json -o recipe.json`.
 - Real VS Code (any UI change, and to reproduce a bug seen in VS Code):
   `node scripts/vscode-real-check.mjs RECIPE.json [--installed|--vsix F|--ext DIR] [--theme dark,light]`
+  (final check of a UI PR: add `--my-profile` for the person's own settings/theme/extensions/scaling;
+  `--show` to watch the window)
   runs a uicheck recipe in a sandboxed, headless VS Code at 1x (own profile, fake Ollama), prints
   measurements and screenshot paths, tears down. `open` / `eval JS` / `shot NAME --crop SEL --zoom 8` /
   `measure SEL` / `stop` explore step by step. Docs: docs/real-vscode-testing.md. Example:

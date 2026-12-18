@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, demo, devchannel, dockerhub, offline, ollama, vscode, windows
+from . import __version__, agent, demo, devchannel, dockerhub, gpuqueue, offline, ollama, vscode, windows
 from .models import DOCKER_MIRRORS, HF_MIRRORS, ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 
@@ -557,6 +558,10 @@ def _dropin_context() -> int:
 
 
 def cmd_agent(args: argparse.Namespace) -> int:
+    if getattr(args, "working_memory", False):
+        os.environ["MENTAT_WORKING_MEMORY"] = "1"  # env, so workers the orchestrator spawns get it too
+    if getattr(args, "code_map", False):
+        os.environ["MENTAT_CODE_MAP"] = "1"
     if not ollama.running():
         bad("Ollama isn't running (try: sudo systemctl restart ollama)")
         return 1
@@ -590,7 +595,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
                                 attribution=getattr(args, "attribution", True),
                                 transcript_dir=None if getattr(args, "incognito", False) else agent.worker_log_dir(sfile),
                                 auto_checks=getattr(args, "checks", True),
-                                reviewer=getattr(args, "reviewer", "auto"))
+                                reviewer=getattr(args, "reviewer", "auto"),
+                                worktrees=getattr(args, "worktrees", False))
         return agent.json_repl(a, orchestrator=orch)
     ui = agent.TerminalUI(allow=allow, auto_edit=args.auto_edit)
     if getattr(args, "orchestrator", False):
@@ -599,7 +605,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
                             attribution=getattr(args, "attribution", True),
                             transcript_dir=None if getattr(args, "incognito", False) else agent.worker_log_dir(sfile),
                             auto_checks=getattr(args, "checks", True),
-                            reviewer=getattr(args, "reviewer", "auto"))
+                            reviewer=getattr(args, "reviewer", "auto"),
+                            worktrees=getattr(args, "worktrees", False))
         if args.task:
             print(orch.run(args.task))
             if args.once or not sys.stdin.isatty():
@@ -690,6 +697,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_setup)
 
     sub.add_parser("models", help="show the model tiers, which fits, and downloaded models").set_defaults(func=cmd_models)
+    gq = sub.add_parser("gpu", help="show the GPU queue: running job, waiting jobs, loaded model, VRAM")
+    gq.add_argument("--json", action="store_true", help="print JSON instead of text")
+    gq.set_defaults(func=lambda a: gpuqueue.main(["--json"] if a.json else []))
 
     us = sub.add_parser("use", help="download an Ollama model if needed and switch Cline to it")
     us.add_argument("model", help="Ollama model name, e.g. qwen3:4b (see ollama.com/library)")
@@ -745,6 +755,13 @@ def build_parser() -> argparse.ArgumentParser:
                     help="don't add the mentat Co-Authored-By trailer to commits or the PR footer")
     ag.add_argument("--reviewer", default="auto", metavar="MODEL",
                     help="model from another family that reviews the diff once per task: auto (default), off, or a name")
+    ag.add_argument("--worktrees", action="store_true",
+                    help="workers change files in their own git worktree and branch, with a checkpoint per step")
+    ag.add_argument("--working-memory", action="store_true",
+                    help="experimental: distil old tool output into facts and rebuild the prompt instead of trimming it "
+                         "(same as MENTAT_WORKING_MEMORY=1)")
+    ag.add_argument("--code-map", action="store_true",
+                    help="experimental: give the worker a find_symbol tool backed by a symbol index (same as MENTAT_CODE_MAP=1)")
     ag.add_argument("--no-checks", dest="checks", action="store_false",
                     help="don't run the project's checks (tests, syntax) after edits or repair failures")
     ag.add_argument("--once", action="store_true", help="exit after finishing the first task")

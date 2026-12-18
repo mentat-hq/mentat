@@ -1,0 +1,174 @@
+{
+  "name": "checkpoints",
+  "about": "Worker worktrees: the first edit moves the work into its own worktree and branch, each finished step is a checkpoint, and the step popover lists them with Undo to here.",
+  "orchestrator": true,
+  "worktrees": true,
+  "git": true,
+  "fixed": [
+    "#composerCard",
+    ".wchip"
+  ],
+  "files": {
+    "app.py": "x = 1\n"
+  },
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "when": "^change x twice$",
+        "steps": [
+          {
+            "say": "On it."
+          },
+          {
+            "tool": {
+              "name": "dispatch_worker",
+              "arguments": {
+                "notes": "x-notes",
+                "title": "Change x twice"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "x-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "steps": "Set x to 2\nSet x to 3"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "x-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "write_file",
+              "arguments": {
+                "path": "app.py",
+                "content": "x = 2\n"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "x-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "done": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "x-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "write_file",
+              "arguments": {
+                "path": "app.py",
+                "content": "x = 3\n"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "x-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "done": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "x-notes",
+        "steps": [
+          {
+            "say": "Done: x is 3 now.",
+            "ms": 10
+          }
+        ]
+      }
+    ],
+    "default": "OK."
+  },
+  "steps": [
+    {
+      "click": "#autoModeBtn"
+    },
+    {
+      "wait": "s.mode === 'auto'",
+      "timeout": 5000
+    },
+    {
+      "send": "change x twice"
+    },
+    {
+      "wait": "!s.busy && s.jobs.length === 1 && s.jobs[0].status === 'done'",
+      "timeout": 20000
+    },
+    {
+      "assert": "s.jobs[0].branch === 'mentat/change-x-twice'",
+      "msg": "the worker got its own branch"
+    },
+    {
+      "assert": "s.jobs[0].cps.join('|') === 'step 1: Set x to 2|step 2: Set x to 3'",
+      "msg": "one checkpoint per finished step"
+    },
+    {
+      "assert": "s.messages.some((m) => m.text.includes('mentat/change-x-twice') && m.text.includes('2 checkpoints'))",
+      "msg": "the report says where the changes are"
+    },
+    {
+      "js": "window.__mentat.hoverJob(0)"
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "assert": "s.pop.includes('Checkpoints') && s.pop.includes('Before the worker started') && s.pop.includes('step 1: Set x to 2')",
+      "msg": "the popover lists the checkpoints"
+    },
+    {
+      "shot": "checkpoints"
+    },
+    {
+      "js": "window.__mentat.undoTo('step 1: Set x to 2')"
+    },
+    {
+      "wait": "s.jobs[0].cps.length === 3",
+      "timeout": 10000
+    },
+    {
+      "assert": "s.jobs[0].cps[2] === 'back to step 1: Set x to 2'",
+      "msg": "Undo to here is a new checkpoint, so it can be redone"
+    },
+    {
+      "js": "window.__mentat.hoverJob(0)"
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "shot": "after-undo"
+    }
+  ]
+}

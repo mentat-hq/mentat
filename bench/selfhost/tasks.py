@@ -313,3 +313,43 @@ TASKS = [
                        "    assert not any(_ief(Path(n)) for n in ('.env.example', '.env.sample', 'env.py'))\n")],
     },
 ]
+
+
+# ------------------------------------------------------------------ extra tasks (not in the 15-task suite)
+# Run them with --only or --smoke. They use their own base commit.
+
+_HIDDEN_ALWAYS = 'from pathlib import Path\n\nfrom mentat import access as access_mod\nfrom mentat import agent\n\n\ndef _ui(tmp_path: Path) -> agent.TerminalUI:\n    ui = agent.TerminalUI(allow=agent.default_allow(), color=False)\n    ui.access = access_mod.Access(tmp_path / "proj", home=tmp_path / "home")\n    (tmp_path / "proj").mkdir(exist_ok=True)\n    return ui\n\n\ndef test_always_on_a_pipe_covers_the_next_pipe(tmp_path: Path):\n    ui = _ui(tmp_path)\n    opts = agent.remember_options(ui, \'ps aux | grep -E "eval|tasks"\')\n    agent.remember(ui, "project", opts["project"])\n    fresh = _ui(tmp_path)\n    assert agent.remembered(fresh, "ps aux | grep bench | grep -v grep")\n    assert agent.remembered(fresh, "ps -ef")\n    assert not agent.remembered(fresh, "ps aux | xargs kill")\n    assert not agent.remembered(fresh, "ps aux > procs.txt")\n\n\ndef test_always_on_an_and_chain(tmp_path: Path):\n    ui = _ui(tmp_path)\n    opts = agent.remember_options(ui, "git fetch origin && git checkout -b topic origin/main")\n    agent.remember(ui, "project", opts["project"])\n    assert agent.remembered(ui, "git fetch origin main && git checkout -b other origin/main")\n    assert not agent.remembered(ui, "git fetch && git push origin main")\n\n\ndef test_allowlisted_chain_needs_no_rule(tmp_path: Path):\n    ui = _ui(tmp_path)\n    assert agent.remembered(ui, "git status && git log --oneline -5")\n    assert not agent.remembered(ui, "git status && git push")\n\n\ndef test_chain_that_writes_a_file_stays_exact(tmp_path: Path):\n    ui = _ui(tmp_path)\n    cmd = "git log -p x | grep y > out.txt"\n    agent.remember(ui, "project", agent.remember_options(ui, cmd)["project"])\n    assert agent.remembered(ui, cmd)\n    assert not agent.remembered(ui, "git log -p z | grep y > other.txt")\n'
+
+EXTRA_TASKS = [
+    {
+        # Replay of the Dec 17 evening dogfood task (issues 159-161): mentat flailed for 22 min on it. The real
+        # fix is PR 162 (357b162); base is its parent. Proven: hidden test fails on base, passes on 357b162.
+        "id": "always-allow", "kind": "bug", "scope": ["src/mentat/agent.py"],
+        "base": "eaee84a57175e638c02929ac560d44418b5754d5",
+        "prompt": "When I click Always on a command approval card, mentat still asks again the next time for "
+                  "commands like `ps aux | grep x` or `git status && git log --oneline -5`. Make Always work for "
+                  "piped and && commands: remembering one should cover later runs of the same commands with "
+                  "different arguments (after Always on `ps aux | grep x`, `ps -ef` and `ps aux | grep y` run "
+                  "without asking), and a chain whose parts are all already allowed shouldn't ask at all. Keep "
+                  "it safe: a chain with a part that isn't covered (`| xargs kill`, `&& git push`) must still ask, "
+                  "and a chain that writes a file with `>` is only remembered as its exact text.",
+        "hidden": {"tests/test_bench_always.py": _HIDDEN_ALWAYS},
+        "check": ["uv run --group dev pytest -q tests/test_bench_always.py"],
+        "reference_commit": "357b162ef27caa5b1115fa7c2d88e67d0c13ea65",
+    },
+]
+
+# ------------------------------------------------------------------ tasks made from merged PRs (from_prs.py)
+# Only entries whose prompt a person or agent has reviewed ("reviewed": true) run. Use --prs or --only prNNN.
+_PR_FILE = __import__("pathlib").Path(__file__).with_name("pr_tasks.json")
+PR_TASKS = [t for t in __import__("json").loads(_PR_FILE.read_text()) if t.get("reviewed")] if _PR_FILE.is_file() else []
+for _t in PR_TASKS:  # the PR's test files as merged, read from git when needed
+    _t["hidden"] = {p: (lambda p=p, c=_t["reference_commit"]: __import__("subprocess").run(
+        ["git", "show", f"{c}:{p}"], cwd=_PR_FILE.parent, capture_output=True, text=True, check=True).stdout)
+        for p in _t["hidden_tests"]}
+
+ALL_TASKS = TASKS + EXTRA_TASKS + PR_TASKS
+
+# Quick old-vs-new set for harness changes: the tasks mentat failed in the Dec 17 runs plus the replay.
+SMOKE = ["reviewer-family", "env-local", "checks-bash", "always-allow"]
+

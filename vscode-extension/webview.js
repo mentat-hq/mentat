@@ -1,5 +1,5 @@
 "use strict";
-// Builds the chat panel's HTML from media/panel.html, rail.css, panel.css, rail.js, markdown.js and panel.js (#70),
+// Builds the chat panel's HTML from media/panel.html, rail.css, panel.css, rail.js, markdown.js, chatview.js and panel.js (#70),
 // and the worker transcript page (media/worker.html) that opens beside the chat.
 // No `vscode` import, so tests and previews can load it with plain node.
 const fs = require("fs");
@@ -11,10 +11,10 @@ function read(name) {
   return fs.readFileSync(path.join(MEDIA, name), "utf8");
 }
 
-const KEYS = ["nonce", "railCls", "csp", "railCssUri", "cssUri", "railJsUri", "mdJsUri", "jsUri", "workerCssUri", "workerJsUri"];
+const KEYS = ["nonce", "railCls", "csp", "railCssUri", "cssUri", "railJsUri", "mdJsUri", "jsUri", "workerCssUri", "workerJsUri", "chatJsUri"];
 // {{uriKey}} placeholder -> media file, for inline pages (headless tests, previews).
 const CSS = { railCssUri: "rail.css", cssUri: "panel.css", workerCssUri: "worker.css" };
-const JS = { railJsUri: "rail.js", mdJsUri: "markdown.js", jsUri: "panel.js", workerJsUri: "worker.js" };
+const JS = { railJsUri: "rail.js", mdJsUri: "markdown.js", jsUri: "panel.js", workerJsUri: "worker.js", chatJsUri: "chatview.js" };
 
 function fill(html, opts) {
   const o = Object.assign({ nonce: "", railCls: "rail-line", csp: "" }, opts || {});

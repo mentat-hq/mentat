@@ -211,6 +211,16 @@ async function runOne(recipe, theme, browser) {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, content);
   }
+  // Recipe "git": true makes the workspace a git repo with one commit (worktrees, checkpoints).
+  if (recipe.git) {
+    const g = (...a) => execFileSync("git", a, { cwd: work, stdio: "ignore" });
+    g("init", "-q", "-b", "main");
+    g("config", "user.name", "uicheck");
+    g("config", "user.email", "uicheck@localhost");
+    fs.writeFileSync(path.join(work, ".gitignore"), ".fake-model.json\n.fake-requests.jsonl\n.uicheck-agent.log\n__pycache__/\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "init");
+  }
   const oport = await freePort(), wport = await freePort();
   // Recipe "real": true talks to the real local Ollama (127.0.0.1:11434) with recipe.model.model, e.g. gemma4:12b.
   // Only for manual runs on a machine with the model (scripts/uicheck/real/); CI has no Ollama.
@@ -220,7 +230,7 @@ async function runOne(recipe, theme, browser) {
   await waitHttp(`${ollamaUrl}/api/version`);
   const panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work,
     "--model", (recipe.model && recipe.model.model) || "fake:1b", "--ollama", ollamaUrl]
-    .concat(recipe.orchestrator ? ["--orchestrator"] : []));
+    .concat(recipe.orchestrator ? ["--orchestrator"] : []).concat(recipe.worktrees ? ["--worktrees"] : []));
   const pageUrl = `http://127.0.0.1:${wport}/?theme=${theme}` + (recipe.width ? "&wide=1" : "");
   await waitHttp(pageUrl);
   const { cdp, evaluate, events } = browser;
@@ -250,6 +260,12 @@ async function runOne(recipe, theme, browser) {
       else if ("host" in step) await evaluate(`window.postMessage(${JSON.stringify(step.host)}, "*")`);
       else if ("type" in step) await evaluate(`(() => { const e = ${QS}(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);
       else if ("click" in step) await evaluate(`${QS}(${JSON.stringify(step.click)}).click()`);
+      else if ("hover" in step) {
+        // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.
+        const r = step.hover ? await evaluate(`(() => { const e = ${QS}(${JSON.stringify(step.hover)}); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`) : [1, 1];
+        if (!r) failures.push(`${label}: nothing matches`);
+        else await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r[0], y: r[1] });
+      }
       else if ("js" in step) await evaluate(step.js);
       else if ("press" in step) {
         const js = `(() => { const b = Array.from(document.querySelectorAll("button")).find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(step.press)})); if (b) b.click(); return !!b; })()`;

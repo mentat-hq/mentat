@@ -11,6 +11,9 @@ everything down. Your own VS Code, profile and installed extensions are not touc
 
 Use it for any UI change before calling it done, and to reproduce a UI bug someone saw in VS Code.
 
+**Done means two runs pass:** the everyday headless run (clean profile, 1x), then a final run with
+`--my-profile`, which adds the person's own setup. Quote both PASS/FAIL lines in the PR.
+
 Needs: VS Code (the Electron binary, e.g. `/usr/share/code/code`; set `MENTAT_VSCODE` if elsewhere),
 Node 22+, python3. Pillow is optional (only for `zoom`). Works on odin; one run takes about 10 s.
 
@@ -45,11 +48,64 @@ Any recipe in `scripts/uicheck/recipes/` also runs here. Options:
 | `--vsix FILE` | load a built .vsix, e.g. `src/mentat/ext/mentat-agent.vsix` |
 | `--ext DIR` | load any extension folder (e.g. an old copy, to show a bug before a fix) |
 | `--theme dark,light` | Default Dark Modern / Default Light Modern (default: dark) |
-| `--sidebar 500` | drag the sidebar to 500 px (instead of recipe `"width"`) |
+| `--sidebar 500` or `--sidebar 0,420` | drag the sidebar to 500 px (instead of recipe `"width"`); a list runs each width (0 = VS Code's own) |
 | `--size 1280x800` | window size |
 | `--setting k=v` | a VS Code setting, e.g. `--setting mentat.railStyle='"dots"'` |
 | `--out DIR` | output folder (default `/tmp/mentat-real-check`) |
-| `--visible` | show the window on the desktop instead of headless |
+| `--my-profile` | your own setup: a throwaway copy of your VS Code settings, keybindings, snippets and extensions, your theme (unless `--theme` is given) and your display scaling |
+| `--show` | show the window on the desktop so you can watch it (`--visible` is the same) |
+| `--scale N` | device scale factor (default 1; with `--my-profile`, your display's) |
+
+## Sharing the machine
+
+Each real VS Code costs about 0.5 GB, and several threads run checks at once. On Dec 17 about 117 launches in
+an hour filled RAM and swap and froze the PC. So `open` and recipe runs first take one of
+`MENTAT_REAL_MAX` (default 2) slots in `~/.cache/mentat/real-vscode-slots`, shared by every checkout, and
+wait for `MENTAT_REAL_MIN_FREE_GB` (default 4) of free RAM. They wait up to `MENTAT_REAL_WAIT` seconds
+(default 900), printing `waiting: ...` on stderr, then exit 3 with `GIVE UP: ...`. An `open` sandbox keeps its
+slot until `stop`; a slot whose process died is freed. `MENTAT_REAL_NO_GUARD=1` skips the guard (CI only).
+
+## Your own setup (`--my-profile`)
+
+Headless runs use a clean profile: VS Code's default theme and fonts at 1x, no other extensions. Bugs that
+depend on the person's setup (their theme, font, zoom level, display scaling, another extension) don't
+show there. `--my-profile` covers them:
+
+```bash
+node scripts/vscode-real-check.mjs scripts/uicheck/real/rail-end-dot.json --my-profile
+```
+
+- It copies `~/.config/Code/User/{settings.json,keybindings.json,snippets}` and `~/.vscode/extensions` into
+  the sandbox and deletes the copy afterwards. The originals are only read, never written
+  (`MENTAT_VSCODE_USER` points it at another user folder, e.g. on macOS or for the dev profile).
+- Your settings win, except that update checks, telemetry, tips and workspace trust are turned off. The
+  installed mentat extension is left out, because the one under test replaces it (with `--installed`, it is
+  the one under test).
+- Scaling: headless, it uses your primary monitor's GNOME scale times the text scaling factor (from
+  `~/.config/monitors.xml` and `gsettings`); `--scale N` overrides it. With `--show`, the real display decides.
+- The second output line says what it used, for example
+  `your profile (copy: 3 extensions, theme Solarized Light, zoom 1), panel 297x699 at devicePixelRatio 1.25`.
+  The theme is the one VS Code actually applied, read from the panel: with no `workbench.colorTheme` in your
+  settings that is VS Code's default (e.g. `Dark 2026` on 1.151), the same one your own VS Code shows.
+  Quote it in the PR.
+- At a scale other than 1, measurements stay in CSS pixels, and screenshots are in device pixels.
+- Not for CI (it needs a person's profile).
+
+`--show` works with or without `--my-profile`. It opens a real window on the desktop for about 10 seconds,
+so use it when the person wants to watch, not for routine runs.
+
+## UI limits (every recipe)
+
+At every `shot` step and at the end of a recipe, the run also fails if:
+
+- a tooltip line (`title`, or a `data-hint` the panel draws itself on hover) has more than six words. VS Code draws tooltips itself, so screenshots never show them, and this
+  check reads them as text instead. Paths, and a tooltip that repeats the element's own text, don't count, and
+  neither does `data-tip="list"`.
+- an open popover (`.mode-pop`, `.usage-pop`, `.allow-pop`, `.model-menu`) reaches outside the panel, or is
+  taller than `min(320px, 60% of the panel)`.
+
+`"uiLimits": false` in a recipe turns this off. `--sidebar 0,420` runs every recipe at VS Code's default width
+(about 298 px) and at 420 px, which is the person's own sidebar width.
 
 ## Extra recipe steps
 
@@ -59,6 +115,8 @@ On top of the uicheck steps (`send`, `wait`, `assert`, `click`, `press`, `js`, `
 - `{"shot": "rail", "crop": "#turnDots", "pad": 12, "zoom": 8}`: a 1x crop around the matches, plus an
   8x nearest-neighbour copy (`-x8.png`) to see single pixels.
 - `{"mouse": ".wc-title"}`: a real mouse click through VS Code (hover and focus behave as for a person).
+- `{"hover": ".msg-react"}`: move the real mouse over an element (no click), so `:hover` styles show;
+  `{"hover": null}` moves it away. run.mjs has the same step.
 - `{"key": "Escape"}`: a key press.
 - Recipe `"vscodeSettings": {"mentat.railStyle": "dots"}`: settings for the test workspace.
 

@@ -1,0 +1,196 @@
+"""Per-worker worktrees and checkpoints: the first change moves the work off the person's checkout, each finished
+step is a commit the harness makes, and any checkpoint can be restored (as a new commit)."""
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from mentat import agent, worktree
+
+
+def _git(root, *args):
+    return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+
+
+class UI(agent.TerminalUI):
+    def __init__(self):
+        super().__init__(allow=agent.split_allow(None), auto_edit=True)
+        self.events = []
+
+    def emit(self, ev):
+        self.events.append(ev)
+
+    def info(self, text):
+        pass
+
+    def approve_edit(self, *a, **k):
+        return True
+
+    def approve_command(self, command):
+        return True
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    monkeypatch.delenv("MENTAT_ALLOW_MAIN", raising=False)
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "config", "user.name", "t")
+    _git(tmp_path, "config", "user.email", "t@t")
+    (tmp_path / "a.py").write_text("x = 1\n")
+    _git(tmp_path, "add", "a.py")
+    _git(tmp_path, "commit", "-q", "-m", "init")
+    return tmp_path
+
+
+@pytest.fixture
+def ws(repo):
+    w = agent.Workspace(repo, UI())
+    w.use_worktree = True
+    w.task_hint = "Original request: fix the x value"
+    return w
+
+
+def test_first_write_moves_into_a_worktree(ws, repo):
+    out = ws.write_file("a.py", "x = 2\n")
+    assert ws.worktree is not None and ws.worktree.branch == "mentat/fix-the-x-value"
+    assert ws.root == ws.worktree.path and ws.home == repo
+    assert (ws.root / "a.py").read_text() == "x = 2\n"
+    assert (repo / "a.py").read_text() == "x = 1\n"  # the person's checkout is untouched
+    assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
+    assert _git(repo, "status", "--porcelain") == ""  # the worktrees folder is excluded
+    assert "worktree" in out
+    assert any(e["type"] == "worktree" for e in ws.ui.events)
+
+
+def test_reads_stay_in_the_checkout_until_a_change(ws, repo):
+    assert "x = 1" in ws.read_file("a.py")
+    ws.run_command("git status")  # allowlisted, read-only
+    assert ws.worktree is None
+
+
+def test_a_command_that_may_write_moves_first(ws, repo):
+    ws.run_command("echo y > b.txt")
+    assert ws.worktree is not None
+    assert (ws.root / "b.txt").exists() and not (repo / "b.txt").exists()
+
+
+def test_absolute_paths_into_the_checkout_are_mapped(ws, repo):
+    ws.write_file("a.py", "x = 2\n")
+    ws.write_file(str(repo / "c.py"), "c = 3\n")
+    assert (ws.root / "c.py").exists() and not (repo / "c.py").exists()
+    ws.run_command(f"cat {repo}/c.py > {repo}/d.py")
+    assert (ws.root / "d.py").read_text() == "c = 3\n"
+
+
+def test_uncommitted_changes_come_along(repo):
+    (repo / "a.py").write_text("x = 5\n")
+    w = agent.Workspace(repo, UI())
+    w.use_worktree = True
+    w.write_file("b.py", "b = 1\n")
+    assert (w.root / "a.py").read_text() == "x = 5\n"
+    assert (repo / "a.py").read_text() == "x = 5\n"
+
+
+def test_checkpoints_and_restore(ws, repo):
+    ws.write_file("a.py", "x = 2\n")
+    cp1 = ws.checkpoint("step 1: set x to 2")
+    ws.write_file("a.py", "x = 3\n")
+    ws.write_file("b.py", "b = 1\n")
+    cp2 = ws.checkpoint("step 2: set x to 3, add b")
+    assert cp1 and cp2 and cp2["n"] == 2 and "b.py" in cp2["files"]
+    assert ws.checkpoint("nothing new") is None
+    assert [c["label"] for c in worktree.list_checkpoints(ws.worktree)] == ["step 1: set x to 2",
+                                                                            "step 2: set x to 3, add b"]
+    ok, msg = worktree.restore(ws.worktree, cp1["sha"])
+    assert ok, msg
+    assert (ws.root / "a.py").read_text() == "x = 2\n" and not (ws.root / "b.py").exists()
+    # the undo is a commit too, so it can be undone
+    ok, _ = worktree.restore(ws.worktree, cp2["sha"])
+    assert ok and (ws.root / "b.py").exists()
+    ok, _ = worktree.restore(ws.worktree, ws.worktree.base)
+    assert ok and (ws.root / "a.py").read_text() == "x = 1\n"
+    assert not worktree.restore(ws.worktree, "0" * 40)[0]
+    assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
+
+
+def test_checklist_step_done_is_a_checkpoint(repo):
+    a = agent.Agent(repo, "m", UI(), enable_mcp=False)
+    a.ws.use_worktree = True
+    a.checklist({"steps": "change a\ncheck it", "done": 0})
+    a.ws.write_file("a.py", "x = 9\n")
+    assert str(a.ws.root) in a.messages[0]["content"]  # the system prompt names the worktree now
+    a.checklist({"done": 1})
+    cps = worktree.list_checkpoints(a.ws.worktree)
+    assert [c["label"] for c in cps] == ["step 1: change a"]
+    assert any(e["type"] == "checkpoint" for e in a.ui.events)
+
+
+def test_not_a_git_repo_edits_in_place(tmp_path):
+    w = agent.Workspace(tmp_path, UI())
+    w.use_worktree = True
+    w.write_file("a.txt", "hi\n")
+    assert w.worktree is None and (tmp_path / "a.txt").exists()
+
+
+def test_orchestrator_keeps_one_worktree_per_chat(repo, tmp_path):
+    from mentat.orchestrator import Orchestrator
+
+    class W:
+        def __init__(self, root, model, ui=None, **kw):
+            self.ws = agent.Workspace(Path(root), ui)
+            self.ws.task_hint = "add things"
+            self.actions = []
+
+        def run(self, brief, images=None):
+            n = len(list(self.ws.root.glob("f*.txt")))
+            self.ws.write_file(f"f{n}.txt", "x\n")
+            return "Done: wrote a file"
+
+    logs = tmp_path / "logs"
+    o = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=logs,
+                     chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [
+                         {"function": {"name": "dispatch_worker", "arguments": {}}}]}})
+    out1 = o.run("add a file")
+    out2 = o.run("add another")
+    wt = o.worktree
+    assert wt is not None and (wt.path / "f0.txt").exists() and (wt.path / "f1.txt").exists()
+    assert len(worktree.list_checkpoints(wt)) == 2
+    assert wt.branch in out1 and "2 checkpoints" in out2
+    assert not (repo / "f0.txt").exists()
+    # a reloaded window picks the same worktree back up
+    o2 = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=logs)
+    assert o2.worktree is not None and o2.worktree.path == wt.path
+    ok, msg = o2.restore_checkpoint(worktree.list_checkpoints(wt)[0]["sha"])
+    assert ok, msg
+    assert not (wt.path / "f1.txt").exists()
+    o2.clear()
+    assert o2.worktree is None and (wt.path / "f0.txt").exists()  # the work stays on its branch
+
+
+def test_worktree_is_remembered_before_the_run_ends(repo, tmp_path):
+    # Dec 18, mentat on #10: the run was killed mid-way (like a window reload), worktree.json was never written,
+    # and "continue" started a new worktree from main while the edits sat in the old one.
+    from mentat.orchestrator import Orchestrator
+
+    class Killed(BaseException):
+        pass
+
+    class W:
+        def __init__(self, root, model, ui=None, **kw):
+            self.ws = agent.Workspace(Path(root), ui)
+            self.ws.task_hint = "remove the old code"
+            self.actions = []
+
+        def run(self, brief, images=None):
+            self.ws.write_file("half.txt", "half done\n")
+            assert (logs / "worktree.json").is_file()  # saved already, while the run is still going
+            raise Killed()
+
+    logs = tmp_path / "logs"
+    o = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=logs,
+                     chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [
+                         {"function": {"name": "dispatch_worker", "arguments": {}}}]}})
+    with pytest.raises(Killed):
+        o.run("remove the old code")
+    o2 = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=logs)
+    assert o2.worktree is not None and (o2.worktree.path / "half.txt").exists()

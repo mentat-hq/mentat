@@ -33,7 +33,13 @@ from pathlib import Path
 from . import outline as outline_mod
 from . import plan as plan_mod
 from . import checks as checks_mod
+from . import prtext as pr_mod
 from . import reviewer as reviewer_mod
+from . import switches
+from . import worktree as worktree_mod
+from . import memory as memory_mod
+from . import codemap as codemap_mod
+from . import gpuqueue
 from . import access as access_mod, mcp, ollama, ssh as ssh_mod
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -45,6 +51,20 @@ HEARTBEAT_SECONDS = 5  # how often a long tool run or a wait on the person tells
 REPLY_TYPES = ("approval", "answer", "diagnostics")
 OLLAMA_WAIT_SECONDS = 180  # how long a run waits for Ollama to come back after it drops, before giving up
 MAX_OLLAMA_OUTAGES = 3     # outages one run will ride out
+
+
+MAX_BAD_CALLS = 3  # tool calls Ollama couldn't parse that one run re-asks for
+_BAD_CALL_RX = re.compile(r"invalid arguments in call to tool|repair failed to produce valid JSON|"
+                          r"error parsing tool call", re.I)
+BAD_CALL_NOTE = ("Your last tool call could not be read: its arguments were not valid JSON ({err}). Nothing ran. "
+                 "Make the call again with valid JSON arguments; for a big change, use smaller edits.")
+
+
+def _bad_tool_call(e: BaseException) -> bool:
+    """Ollama couldn't parse the model's tool-call arguments. A fresh sample usually fixes it, so the turn is
+    asked again instead of ending the run (Dec 18, mentat on #10: one malformed replace_in_file ended the worker
+    with 'error: invalid arguments in call to tool ...')."""
+    return bool(_BAD_CALL_RX.search(str(e)))
 
 
 def _ollama_transient(e: BaseException) -> bool:
@@ -166,6 +186,13 @@ def engineering_rules() -> str:
         lines = [ln for ln in DEFAULT_RULES.splitlines() if not ln.lstrip().startswith("#")]
     return "\n".join(lines).strip()[:4000]
 
+
+# A worker started by the orchestrator gets this above its system prompt, so it knows who it is and who is talking.
+WORKER_ROLE = ("You are fedaykin, a worker. mentat, the conductor, started you for one request: the first message is "
+               "mentat's brief with the person's request. Later messages say who wrote them: \"(From the person ...)\" "
+               "is the person's own words and wins over the brief; \"(From mentat, your conductor ...)\" is mentat. "
+               "Your final summary goes to mentat, which reports to the person.")
+STEER_FROM = {"person": "(From the person, typed while you work:) ", "conductor": "(From mentat, your conductor:) "}
 
 SYSTEM = """You are a coding agent working in the project folder {root}.
 Use the tools to look at the code, change it and run commands (tests, linters, builds).
@@ -293,6 +320,19 @@ CHECKLIST_TOOL = _tool(
     steps_="short steps, one per line (leave out to only update done)",
     done_="int:how many steps are finished so far",
 )
+CODEMAP_TOOL = _tool(
+    "find_symbol",
+    "Where is a function, class or method defined, and where is it used? One call returns its file:line range "
+    "and up to a dozen call sites. Use it for any code name before search, grep or paging through files.",
+    symbol="one code name, e.g. remember_options or Agent.trim",
+)
+CODEMAP_HINT = ("\nCode names: call find_symbol(name) to learn where a function/class is defined and used, "
+                "then read_file just that range. Don't grep or page through files to find code.")
+GPU_TOOL = _tool(
+    "gpu_status",
+    "Show the GPU queue: the job holding the GPU lock, jobs waiting for it, the model Ollama has loaded, "
+    "VRAM use. Check it before starting a benchmark or any long GPU job.",
+)
 ASK_TOOL = _tool("ask_user", "Ask the person a question and wait for the answer.", question="the question")
 SPECIALIST_TOOL = _tool(
     "ask_specialist",
@@ -410,14 +450,28 @@ def _interim_answer(reply: dict) -> bool:
     return bool(text) and len(text) <= 400 and text.count("\n") <= 3
 
 
-def unfinished_edits(actions: list[dict]) -> list[str]:
-    """Files whose last edit attempt failed (a later successful edit to the same file clears it)."""
+def unfinished_edits(actions: list[dict], root: Path | None = None) -> list[str]:
+    """Files whose last edit attempt failed (a later successful edit to the same file clears it).
+
+    With root: a failed edit to a file that doesn't exist (a mistyped path like src/mentant/cli.py) changed
+    nothing, so it isn't half-done work. Counting it stopped a 7-step plan after step 3 (Dec 18, issue #10)."""
     last: dict[str, str] = {}
     for a in actions or []:
         if a.get("kind") == "edit":
             last[str(a.get("what") or "")] = str(a.get("status"))
     # A call with no path at all (a bad tool call) failed no file: it isn't an unfinished edit.
-    return [p for p, st in last.items() if st == "failed" and p.strip() and p != "None"]
+    out = [p for p, st in last.items() if st == "failed" and p.strip() and p != "None"]
+    if root is not None:
+        out = [p for p in out if (Path(root) / p).exists()]
+    return out
+
+
+def _edit_root(agent) -> Path | None:
+    """Where an agent's or orchestrator's edits land (the worker worktree in orchestrator mode)."""
+    work = getattr(agent, "_work_root", None)
+    if callable(work):
+        return work()
+    return getattr(getattr(agent, "ws", None), "root", None)
 
 
 def announces_action(text: str) -> bool:
@@ -506,6 +560,21 @@ class Progress:
         self.gpu: int | None = None
         self.gpu_at = 0.0
         self.loaded: bool | None = None
+        self._probing: set[str] = set()
+
+    def _probe(self, attr: str, fn) -> None:
+        """Run a slow check (`ollama ps`, `nvidia-smi`, up to 2 s each) on its own thread. Run inline, it held up
+        the progress events behind it, so the panel's live line froze while the model was silent."""
+        if attr in self._probing:
+            return
+        self._probing.add(attr)
+
+        def run() -> None:
+            try:
+                setattr(self, attr, fn())
+            finally:
+                self._probing.discard(attr)
+        threading.Thread(target=run, daemon=True).start()
 
     def chunk(self, phase: str) -> None:
         now = time.monotonic()
@@ -522,12 +591,13 @@ class Progress:
         phase = self.phase
         if self.first is None:
             if self.loaded is None and now - self.t0 > 3:
-                self.loaded = _model_loaded(self.a.model) is not False
+                self._probe("loaded", lambda: _model_loaded(self.a.model) is not False)
             phase = "loading" if self.loaded is False else "reading"
         elif silent > 2.0:
             phase = "drafting"
         if silent > 10 and now - self.gpu_at > 5:
-            self.gpu, self.gpu_at = _gpu_util(), now
+            self.gpu_at = now
+            self._probe("gpu", _gpu_util)
         elif silent <= 10:
             self.gpu = None
         if now - self.emit_at < 0.5:
@@ -1024,15 +1094,24 @@ def auto_preset(spec) -> dict:
     return out
 
 
+def preset_asks(ui, command: str) -> bool:
+    """Auto mode's preset says this command always asks (its `ask` list), even if the safe allowlist would run it."""
+    p = getattr(ui, "auto_preset", None)
+    if not p or not getattr(ui, "auto_edit", False) or not p.get("ask"):
+        return False
+    cmd = command.strip()
+    parts = [x.strip() for x in (split_chain(cmd) or [cmd])] + [cmd]
+    return any(x == a or x.startswith(a + " ") for a in p["ask"] for x in parts)
+
+
 def preset_runs(ui, command: str) -> bool:
     """Auto mode's preset lets this command run without a card."""
     p = getattr(ui, "auto_preset", None)
     if not p or not getattr(ui, "auto_edit", False):
         return False
     cmd = command.strip()
-    starts = lambda pre: cmd == pre or cmd.startswith(pre + " ")  # noqa: E731
     parts = split_chain(cmd) or [cmd]
-    if any(starts(a) or any(x.strip() == a or x.strip().startswith(a + " ") for x in parts) for a in p.get("ask") or []):
+    if preset_asks(ui, cmd):
         return False
     acc = getattr(ui, "access", None)
     if always_ask_reason(cmd, acc):
@@ -1176,6 +1255,66 @@ class Workspace:
     attribution: str = ""  # commit trailer value, e.g. "mentat (gemma4:12b) <mentat@local>"; "" = off
     task_hint: str = ""     # the person's request, used to name a branch when moving work off main
     branch_guard: bool = field(default_factory=lambda: os.environ.get("MENTAT_ALLOW_MAIN", "") != "1")
+    # Per-worker worktree (#worktrees): the first change moves the work into its own worktree and branch, so the
+    # person's checkout is never switched or half-edited. home = the person's project folder once moved.
+    use_worktree: bool = False
+    branch_hint: str = ""  # names the worktree's branch (the job title); else task_hint
+    worktree: "worktree_mod.Worktree | None" = None
+    home: Path | None = None
+    on_reroot: object = None  # called with no args after the root moves into the worktree
+    on_worktree: object = None  # called with the new Worktree as soon as it exists (the chat remembers it at once)
+    # Checks run in this task ({command: (passed, result line)}), for the PR's "How it was tested" (prtext).
+    checks_seen: dict = field(default_factory=dict)
+    pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
+
+    def adopt_worktree(self, wt: "worktree_mod.Worktree") -> None:
+        """Work in an existing worktree (an earlier worker's) from the start."""
+        self.home = self.home or self.root
+        self.worktree = wt
+        self.root = wt.root
+        if callable(self.on_reroot):
+            self.on_reroot()
+
+    def ensure_worktree(self) -> tuple[bool, str]:
+        """Before the first change: move the work into a new worktree. Not a git repo (or it can't be made):
+        fall back to editing here, with the main-branch guard. (ok, note for the model)."""
+        if not self.use_worktree or self.worktree is not None:
+            return True, ""
+        wt, why = worktree_mod.create(self.root, self.branch_hint or self.task_hint)
+        if wt is None:
+            self.use_worktree = False
+            if why != "not a git repository":
+                self.ui.info(f"(no worktree: {why}; working in the checkout)")
+            return self.ensure_branch()
+        self.adopt_worktree(wt)
+        if callable(self.on_worktree):
+            self.on_worktree(wt)
+        note = (f"Working in a separate git worktree, {wt.path}, on branch {wt.branch}, so the person's checkout "
+                "stays as it was. Paths relative to the project work the same; mentat commits a checkpoint after "
+                "each finished step.")
+        self.ui.info("(" + note + ")")
+        emit = getattr(self.ui, "emit", None)
+        if callable(emit):
+            emit({"type": "worktree", **wt.to_dict()})
+        return True, "\nnote: " + note
+
+    def checkpoint(self, label: str) -> dict | None:
+        """Commit the worktree's changes as one undo point and tell the panel. None when there is nothing new."""
+        if self.worktree is None:
+            return None
+        cp = worktree_mod.checkpoint(self.worktree, label, self.attribution)
+        emit = getattr(self.ui, "emit", None)
+        if cp and callable(emit):
+            emit({"type": "checkpoint", "branch": self.worktree.branch, **cp})
+        return cp
+
+    def _from_home(self, p: Path) -> Path:
+        """An absolute path into the person's checkout (seen before the move) points into the worktree instead."""
+        if self.home is None or self.worktree is None:
+            return p
+        if (p == self.home or self.home in p.parents) and not worktree_mod.inside_worktree_dir(p):
+            return (self.root / p.relative_to(self.home)).resolve()
+        return p
 
     def _git(self, *args: str) -> tuple[int, str]:
         try:
@@ -1251,7 +1390,7 @@ class Workspace:
         return ""
 
     def raw_path(self, rel: str) -> Path:
-        return (self.root / Path(rel or ".").expanduser()).resolve()
+        return self._from_home((self.root / Path(rel or ".").expanduser()).resolve())
 
     def path(self, rel: str, write: bool = False) -> Path:
         p = self.raw_path(rel)
@@ -1360,6 +1499,10 @@ class Workspace:
 
     def _write(self, p: Path, new: str) -> str:
         old = p.read_text() if p.exists() else None
+        if switches.on("POKA_YOKE"):
+            bad = switches.breaks_syntax(p, old, new, self._syntax_note)
+            if bad:
+                return bad
         diff = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
                                             f"a/{self.rel(p)}", f"b/{self.rel(p)}"))
         outside = not (p == self.root or self.root in p.parents)
@@ -1375,15 +1518,20 @@ class Workspace:
             return "The person rejected this change. Ask what they want instead, or try another approach."
         branch_note = ""
         if not outside:
-            moved, branch_note = self.ensure_branch()
+            before = self.root
+            moved, branch_note = self.ensure_worktree() if self.use_worktree else self.ensure_branch()
             if not moved:
                 return branch_note
+            if self.root != before and (p == before or before in p.parents):
+                p = (self.root / p.relative_to(before)).resolve()  # the write lands in the new worktree
         p.parent.mkdir(parents=True, exist_ok=True)
         self.undo.append((p, old))
         p.write_text(new)
         note = self._syntax_note(p, new)
         if isinstance(self.ui, JsonUI):
-            diag = self.ui.check_diagnostics(self.rel(p))
+            # VS Code resolves the path against the person's folder, which holds the worktree too.
+            home = self.home if self.worktree is not None and self.home is not None else self.root
+            diag = self.ui.check_diagnostics(os.path.relpath(p, home))
             if diag:
                 note += "\nVS Code diagnostics:\n" + "\n".join(f"  - {d}" for d in diag[:10])
         diff_snippet = ""
@@ -1509,6 +1657,24 @@ class Workspace:
         blocked = self.main_git_guard(command)
         if blocked:
             return "error: [fix-arg] " + blocked
+        if pr_mod.is_pr_create(command):
+            # The harness writes the PR text: the model's summary and bullets in a fixed template, plus the
+            # diff stat, the checks seen in this task and the issues it closes. Walls of text go back once.
+            m = re.match(r"mentat \((.+)\) <", self.attribution or "")
+            command, _, err = pr_mod.rewrite_gh_create(
+                command, self.root, self.checks_seen, self.task_hint,
+                f"Generated with mentat · {m.group(1)} · offline" if m else "", lenient=self.pr_rejects > 0)
+            if err:
+                self.pr_rejects += 1
+                return "error: [fix-arg] " + err
+        check = pr_mod.check_label(command)
+        worktree_note = ""
+        if self.use_worktree and self.worktree is None and not _auto_allowed(self.ui, command):
+            _, worktree_note = self.ensure_worktree()  # a command may change files: move off the checkout first
+        if self.worktree is not None and self.home is not None:
+            # A path into the person's checkout, seen before the move, runs in the worktree instead.
+            command = re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)",
+                             lambda m: str(self.root), command)
         command = ssh_batch_mode(command)
         if self.attribution:
             command = add_commit_trailer(command, self.attribution)
@@ -1522,7 +1688,7 @@ class Workspace:
             limit = 120
         chunks: list[str] = []
         try:
-            env = self.access.direnv_env() if self.access else None
+            env = command_env(self.access.direnv_env() if self.access else None)
             proc = subprocess.Popen(
                 command, shell=True, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
@@ -1596,7 +1762,10 @@ class Workspace:
             out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
         if self.cancel is not None and self.cancel.is_set():
             return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
+        if check:
+            self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
         out += warning_note(out)
+        out += worktree_note
         if rc != 0:
             return f"FAILED (exit code {rc})\n{out}"
         uh = ssh_mod.extract_ssh_user_host(command)
@@ -1697,6 +1866,26 @@ def repo_map(root: Path, max_files: int = 40, max_chars: int = 3000) -> str:
     return ("\nCode map (name:start line). For a BIG file, call outline(path) before reading it, then "
             "read only the range you need. Only edit functions that are on the map or in outline output:\n"
             + "\n".join(entries))
+
+
+_OWN_SRC = Path(__file__).resolve().parent.parent  # the src/ folder this mentat runs from
+
+
+def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
+    """The environment for a command mentat runs, minus mentat's own src/ in PYTHONPATH.
+
+    The dev window (F5) and the benchmark start mentat with PYTHONPATH=<checkout>/src. Commands inherit that,
+    so `pytest` in a worker's worktree or a benchmark clone imported the harness's mentat instead of the code
+    being edited, and mentat chased failures that weren't in its change (Dec 18, issue #10 run)."""
+    env = dict(os.environ if base is None else base)
+    parts = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]
+    keep = [x for x in parts if Path(x).resolve() != _OWN_SRC]
+    if len(keep) != len(parts):
+        if keep:
+            env["PYTHONPATH"] = os.pathsep.join(keep)
+        else:
+            env.pop("PYTHONPATH", None)
+    return env
 
 
 def project_context(root: Path) -> str:
@@ -1842,6 +2031,7 @@ class Agent:
                    read_dirs: list[str] | None = None, incognito: bool = False, attribution: bool = True,
                    auto_checks: bool = True, reviewer: str = "auto"):
         self.ws = Workspace(root.resolve(), ui)
+        self.ws.on_reroot = lambda: self._system() if getattr(self, "messages", None) else None
         self.attribution = attribution
         if attribution:
             self.ws.attribution = f"mentat ({model}) <mentat@local>"
@@ -1891,6 +2081,14 @@ class Agent:
         self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
         self.reviewer = reviewer                      # cross-family review of the diff, once per task (#76)
         self.history_days = 0                         # auto-delete history older than this many days (0 = keep)
+        # Small-context switches, default off (MENTAT_WORKING_MEMORY=1 / MENTAT_CODE_MAP=1, or --working-memory /
+        # --code-map): distil tool output into facts and rebuild instead of trimming; a find_symbol index.
+        self.working_memory = memory_mod.enabled()
+        self.code_map = codemap_mod.enabled()
+        self.codemap = codemap_mod.CodeMap(self.ws.root) if self.code_map else None
+        self.wm: memory_mod.WorkingMemory | None = None
+        self.test_first: switches.TestFirst | None = None  # MENTAT_TEST_FIRST, set per task in _run
+        self._task_idx = 0
         self.reset(clear_saved=False)
 
     def _history_dir(self) -> Path | None:
@@ -2238,7 +2436,10 @@ class Agent:
         return len(self.messages) - 1
 
     def _system(self) -> None:
-        mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "")
+        if not hasattr(self, "role_note"):
+            self.role_note = ""  # WORKER_ROLE for an orchestrator's worker
+        mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "") + \
+            (CODEMAP_HINT if getattr(self, "code_map", False) else "")
         worm = getattr(getattr(getattr(self, "ws", None), "ui", None), "worm", None)
         if worm:
             mode += WORM_MODE.format(folders=", ".join(str(z) for z in worm))
@@ -2246,10 +2447,12 @@ class Agent:
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe() + ssh_mod.format_ssh_users(),
                                                     rules=engineering_rules(),
-                                                    attribution=(f"\nWhen you write a pull request description, end it with this line: "
-                                                                 f"Generated with mentat · {self.model} · offline. Your git commits "
-                                                                 f"get a Co-Authored-By trailer added automatically."
-                                                                 if self.attribution else ""), context=project_context(self.ws.root))
+                                                    attribution=pr_mod.PR_HINT + (" Your git commits get a Co-Authored-By "
+                                                                                  "trailer added automatically."
+                                                                                  if self.attribution else ""),
+                                                    context=project_context(self.ws.root))
+        if self.role_note:
+            self.messages[0]["content"] = self.role_note + "\n" + self.messages[0]["content"]
 
     def set_profile(self, profile: str) -> bool:
         if profile not in PROFILES:
@@ -2274,7 +2477,9 @@ class Agent:
             if note:
                 self.ui.info(note)
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
-        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL]
+        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
+            ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else []) + \
+            ([switches.SET_CHECK_TOOL] if (self.test_first is not None and not self.plan) else [])
 
     def trim(self) -> None:
         """Chunked masking of old tool output (#85): only mask when over 75% budget, and drop to 55%
@@ -2283,13 +2488,31 @@ class Agent:
         size = sum(len(json.dumps(m)) for m in self.messages)
         if size <= high:
             return
+        if self.working_memory and self.wm is not None and 0 < self._task_idx < len(self.messages) - 1:
+            # Rebuild instead of trimming: prefix (system, history, task) untouched, then one working-memory note
+            # with every fact learned so far, then the last few steps verbatim.
+            steps = getattr(self, "check_steps", []) or []
+            plan = self.work_plan.text() if self.work_plan is not None else ""
+            if plan and self.step is not None:
+                plan = f"you are doing step {self.step} of this plan\n{plan}"
+            prog = ("your checklist: " + "; ".join(steps)) if steps else ""
+            note = self.wm.note(str(self.messages[self._task_idx].get("content") or ""), plan, prog)
+            before = len(self.messages)
+            self.messages = memory_mod.rebuild(self.messages, self._task_idx, note)
+            self.ui.info(f"(working memory: folded {before - len(self.messages) + 1} old messages into "
+                         f"{len(self.wm.facts)} facts)")
+            size = sum(len(json.dumps(m)) for m in self.messages)
+            if size <= high:
+                return
         target = int(self.context * 0.55) * 3
         for m in self.messages[1:-6]:
             if size <= target:
                 break
             if m.get("role") == "tool" and len(m["content"]) > 200:
                 first_line = m["content"].splitlines()[0][:80]
-                replacement = f"{first_line}\n(old output removed to save space)"
+                fact = self.wm.by_msg.get(id(m), "") if self.wm is not None else ""
+                replacement = (f"{first_line}\n(old output removed to save space; it showed: {fact})" if fact
+                               else f"{first_line}\n(old output removed to save space)")
                 size -= len(m["content"]) - len(replacement)
                 m["content"] = replacement
 
@@ -2297,6 +2520,9 @@ class Agent:
         """One streamed reply from the model: text shown as it arrives, tool calls collected.
         While self.quiet is set the text isn't shown (compaction summaries are bookkeeping, not an answer)."""
         quiet = self.quiet
+        note = ollama.check_gate()
+        if note:
+            self.ui.info(note)
         body = json.dumps({"model": self.model, "messages": self.messages, "tools": self.tools(),
                            "stream": True, "options": ollama.chat_options(self.context)}).encode()
         url = urllib.parse.urlparse(local_only(ollama.API + "/api/chat"))
@@ -2441,6 +2667,12 @@ class Agent:
                 return (f"error: [fix-arg] {name} is missing {', '.join(missing)}. Your content ({n} lines) was kept, so don't "
                         f"write it again: call {name} with path set and content left out, and the kept content is used.")
             return f"error: [fix-arg] {name} is missing required argument(s): {', '.join(missing)}."
+        if name == "set_check" and self.test_first is not None:
+            return self.test_first.set(args, lambda c: self.ws.run_command(c, timeout=300))
+        if name in plan_mod.EDIT_TOOLS and self.test_first is not None and not self.plan:
+            gate = self.test_first.gate(str(args.get("path") or ""))
+            if gate:
+                return gate
         if name == "submit_plan":
             return self.submit_plan(args)
         if name == "checklist":
@@ -2450,6 +2682,10 @@ class Agent:
             if plan_mod.needs_plan(target):
                 return (f"NOT WRITTEN: {args.get('path')} is a big file. First call outline(path) to see its real "
                         "functions, then submit_plan(files, symbols, steps). Edits are allowed once the plan is accepted.")
+        if name == "gpu_status":
+            return gpuqueue.text(gpuqueue.snapshot())
+        if name == "find_symbol" and self.codemap is not None:
+            return self.codemap.find(str(args.get("symbol") or args.get("name") or ""))
         if name == "ask_specialist":
             return self.consult_specialist(str(args.get("profile", "")), str(args.get("prompt", "")))
         if name == "open_preview":
@@ -2616,6 +2852,11 @@ class Agent:
         if not have:
             return "error: [fix-arg] give steps (one per line) the first time you call checklist."
         done = min(done, len(have))
+        if done > getattr(self, "check_done", 0):
+            # A finished step is an undo point: commit it in the worktree (the model never runs git for this).
+            for k in range(getattr(self, "check_done", 0), done):
+                self.ws.checkpoint(f"step {k + 1}: {have[k]}")
+        self.check_done = max(getattr(self, "check_done", 0), done)
         emit = getattr(self.ui, "emit", None)
         if callable(emit):
             emit({"type": "checklist", "steps": have, "done": done})
@@ -2637,8 +2878,14 @@ class Agent:
         self.ui.info("Plan:\n" + shown)
         if not getattr(self.ui, "auto_edit", False):
             answer = self.ui.ask(f"Plan:\n{shown}\n\nGo ahead? (yes, or say what to change)").strip()
-            if answer and not re.match(r"^(y|yes|ok|okay|go|sure|fine|lgtm|approve|do it)\b", answer, re.I):
+            yes = re.match(r"^(y|yes|ok|okay|go|sure|fine|lgtm|approve|do it)\b[\s,.!:;-]*", answer, re.I)
+            if answer and not yes:
                 return f"NOT ACCEPTED: the person wants changes to the plan: {answer}\nRevise it and call submit_plan again."
+            extra = answer[yes.end():].strip() if yes else ""
+            if len(extra.split()) >= 3:
+                # "Yes, and also add a test" was taken as a plain yes and the addition was dropped (Dec 18, #161).
+                return (f"NOT ACCEPTED YET: the person agrees and wants this added to the plan: {extra}\n"
+                        "Add it as steps and call submit_plan again.")
         self.work_plan = plan
         if plan.big and self.stepwise and len(plan.steps) > 1:
             self.step = 1
@@ -2763,7 +3010,10 @@ class Agent:
             return False
         self.last_steer = " ".join(str(it.get("text") or "") for it in items)
         for it in items:
-            m: dict = {"role": "user", "content": str(it.get("text") or "") or "Look at this image."}
+            text = str(it.get("text") or "") or "Look at this image."
+            if getattr(self, "role_note", ""):  # a worker: say who wrote it (the person, or mentat through steer_worker)
+                text = STEER_FROM.get(str(it.get("from") or "person"), STEER_FROM["person"]) + text
+            m: dict = {"role": "user", "content": text}
             if it.get("images"):
                 m["images"] = it["images"]
             self.messages.append(m)
@@ -2817,11 +3067,27 @@ class Agent:
         if images:
             user_msg["images"] = images
         self.messages.append(user_msg)
+        self._task_idx = len(self.messages) - 1
+        self.wm = memory_mod.WorkingMemory(self.ws.root) if self.working_memory else None
         loops = LoopGuard()
         nudges = 0
         failed_nudged = False
         reads = ReadBudget()
         last_read_key = None
+        sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
+        ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
+        self.test_first = switches.TestFirst() if sw["TEST_FIRST"] else None
+        swap = switches.StrategySwap() if sw["STRATEGY_SWAP"] else None
+        swaps = 0
+        trails = switches.Trails(self.ws.root, task) if sw["TRAILS"] else None
+        if trails is not None:
+            trail = trails.for_task()
+            if trail:
+                self.messages[-1]["content"] = str(self.messages[-1]["content"]) + trail
+        steps_done = 0
+        recent_tools: list[str] = []
+        edit_checked = not sw["CHECKLISTS"]
+        done_checked = not sw["CHECKLISTS"]
         self.actions = []
         self.timeline, self._t0 = [], time.monotonic()
         steered_at: int | None = None  # message count right after a mid-run steer was delivered (#121)
@@ -2832,6 +3098,7 @@ class Agent:
         ws_nudged = False
         checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
+        bad_calls = 0
         for _ in range(MAX_TURNS):
             if self.cancel.is_set():
                 raise Cancelled()
@@ -2849,6 +3116,11 @@ class Agent:
                 self.ui.info("(retrying this step)")
                 continue
             except (OSError, RuntimeError) as e:
+                if _bad_tool_call(e) and bad_calls < MAX_BAD_CALLS:
+                    bad_calls += 1
+                    self.ui.info("(the model's tool call had broken arguments; asking it again)")
+                    self.messages.append({"role": "user", "content": BAD_CALL_NOTE.format(err=str(e)[:200])})
+                    continue
                 if not _ollama_transient(e) or outages >= MAX_OLLAMA_OUTAGES:
                     raise
                 outages += 1
@@ -2879,7 +3151,7 @@ class Agent:
                     self.ui.info("(reply was cut off; continuing)" if cut_off else "(continuing: it said what it would do but didn't do it)")
                     self.messages.append({"role": "user", "content": CONTINUE_CUT if cut_off else NUDGE})
                     continue
-                failed = unfinished_edits(self.actions)
+                failed = unfinished_edits(self.actions, self.ws.root)
                 if failed and not failed_nudged and not self.plan:
                     failed_nudged = True
                     self.ui.info(f"(continuing: the edit to {', '.join(failed)} failed and wasn't redone)")
@@ -2913,12 +3185,26 @@ class Agent:
                         self.ui.info(f"(checks failed: {', '.join(l for l, _ in fails)}; asking it to fix them, "
                                      f"try {check_tries} of {checks_mod.MAX_TRIES})")
                         self.messages.append({"role": "user", "content": checks_mod.failure_note(
-                            fails, checks_mod.MAX_TRIES - check_tries)})
+                            fails, checks_mod.MAX_TRIES - check_tries)
+                            + (("\n\nThis is the same failure again. Do this instead: " + swap.next("run_command"))
+                               if (swap is not None and check_tries >= 2) else "")})
+                        if trails is not None:
+                            trails.leave(f"checks failed after an edit: {', '.join(l for l, _ in fails)}")
                         continue
                     if fails:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
+                if not fails and self.test_first is not None and not self.plan:
+                    note = self.test_first.final(lambda c: self.ws.run_command(c, timeout=300))
+                    if note:
+                        self.ui.info("(test first: the check still fails; continuing)")
+                        self.messages.append({"role": "user", "content": note})
+                        continue
+                if not done_checked and changed and not self.plan:
+                    done_checked = True
+                    self.messages.append({"role": "user", "content": switches.BEFORE_DONE})
+                    continue
                 if not fails and not reviewed and self._review_due():
                     reviewed = True  # once per task: after a repair round there is no second review
                     problems = self._review(task)
@@ -2945,12 +3231,27 @@ class Agent:
                     fn(name, ssh_batch_mode(str(detail)) if name == "run_command" else str(detail))
                 rkey = (safe_args.get("path"), safe_args.get("start"), safe_args.get("end")) if name == "read_file" else None
                 paging = reads.check(safe_args) if name == "read_file" else ""
-                if rkey is not None and rkey == last_read_key:
+                pointer = ledger.check(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args) \
+                    if (ledger is not None and name == "read_file") else ""
+                if pointer:
+                    result = pointer
+                elif not edit_checked and name in plan_mod.EDIT_TOOLS and not self.plan:
+                    edit_checked = True
+                    result = switches.BEFORE_EDIT
+                elif rkey is not None and rkey == last_read_key and ledger is None:
                     result = f"Already read {safe_args.get('path')} above with no changes since — do not re-read it; make your edit or reply now."
                 elif paging:
                     result = paging
                 else:
                     result = self.call(name, safe_args)
+                    if name == "run_command" and self.codemap is not None:
+                        result = self.codemap.grep_hint(str(safe_args.get("command") or "")) + result
+                    if name == "run_command" and sw["POKA_YOKE"] and not result.startswith("exit code 0"):
+                        result += switches.missing_path_hint(self.ws.root, result)
+                    if ledger is not None and name == "read_file":
+                        ledger.record(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args, result, steps_done + 1)
+                    if trails is not None:
+                        trails.observe(name, safe_args, result)
                     if rkey is not None:
                         last_read_key = rkey
                         reads.record(safe_args, result)
@@ -2962,7 +3263,13 @@ class Agent:
                 if len(result) > MAX_TOOL_OUTPUT:
                     result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
                 self.messages.append({"role": "tool", "tool_name": name, "content": result})
+                if self.wm is not None:
+                    fact = self.wm.add(name, safe_args, result)
+                    if fact:
+                        self.wm.by_msg[id(self.messages[-1])] = fact
                 loops.record(name, safe_args, result, len(self.ws.undo))
+                steps_done += 1
+                recent_tools = (recent_tools + [name])[-switches.POSITION_EVERY:]
                 entry = action_entry(name, safe_args, result)
                 if entry:
                     self.actions.append(entry)
@@ -2974,15 +3281,28 @@ class Agent:
                 if self.cancel.is_set():
                     raise Cancelled()
             stuck = loops.check()
+            if stuck == "stop" and swap is not None and swaps < 2:
+                stuck, loops.nudged = "nudge", False  # a strategy swap gets two more chances before the stop
             if stuck == "nudge":
                 self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")
-                self.messages.append({"role": "user", "content": LOOP_NUDGE.format(what=loops.what)})
+                if swap is not None:
+                    swaps += 1
+                    self.messages.append({"role": "user", "content": swap.note(loops.what)})
+                else:
+                    self.messages.append({"role": "user", "content": LOOP_NUDGE.format(what=loops.what)})
+                if trails is not None:
+                    trails.leave(f"repeated {loops.what} with no change: that path is a dead end")
             elif stuck == "stop":
                 msg = (f"Stopped: {loops.what} kept giving the same result. "
                        "Say what to try next, or 'continue'.")
                 self.messages.append({"role": "assistant", "content": msg})
                 self.save_session()
                 return msg
+            if sw["POSITION_FIX"] and (steps_done - len(reply["tool_calls"])) // switches.POSITION_EVERY \
+                    < steps_done // switches.POSITION_EVERY:
+                self.messages.append({"role": "user", "content": switches.position_fix(
+                    steps_done, task, self.work_plan.text() if self.work_plan is not None else "", self.actions,
+                    recent_tools)})
             if self._take_steer():
                 steered_at = len(self.messages)  # #121: the next text-only reply may just be answering it
         return f"Stopped after {MAX_TURNS} steps. Say 'continue' to keep going."
@@ -3155,7 +3475,8 @@ class JsonUI(TerminalUI):
                         retry_target().retry.set()
                 elif kind == "steer":
                     item = {"id": msg.get("id"), "text": str(msg.get("text") or ""),
-                            "images": msg.get("images") if isinstance(msg.get("images"), list) else None}
+                            "images": msg.get("images") if isinstance(msg.get("images"), list) else None,
+                            "via": "worker" if msg.get("via") == "worker" else "chat"}
                     if orchestrator is None or not orchestrator.add_steer(item):
                         agent.add_steer(item)
                 elif kind == "unsteer":
@@ -3278,7 +3599,8 @@ class JsonUI(TerminalUI):
         return bool(self._wait(req_id, "approval", f"approve the edit to {path}").get("approved"))
 
     def approve_command(self, command: str) -> bool:
-        if _auto_allowed(self, command) or remembered(self, command):
+        # A preset's `ask` list wins over the safe allowlist and remembered approvals: "always asks" means a card.
+        if not preset_asks(self, command) and (_auto_allowed(self, command) or remembered(self, command)):
             self.emit({"type": "info", "text": f"$ {command}"})
             return True
         if worm_command_ok(self, command):
@@ -3369,8 +3691,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             # A mode line in the chat, not a reply: the model learns the folders from its system prompt.
             if zones:
                 ui.emit({"type": "mode_note", "mode": "shai-hulud", "folders": [str(z) for z in zones],
-                         "text": "Shai-Hulud is loose in " + ", ".join(str(z) for z in zones) +
-                         ". Paths inside run without asking; anything else still asks."})
+                         "text": f"Shai-Hulud loose in {len(zones)} folder{'s' if len(zones) != 1 else ''}"})
             elif was_worm:
                 ui.emit({"type": "mode_note", "mode": m, "text": "Shai-Hulud is back under the sand. Approvals as usual."})
         elif kind == "add_allow":
@@ -3399,6 +3720,12 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             ui.emit({"type": "info", "text": f"reverted {undone}" if undone else "nothing to undo"})
         elif kind == "rollback":
             ui.emit({"type": "info", "text": agent.rollback_turn()})
+        elif kind == "restore_checkpoint":
+            if orchestrator is None or not hasattr(orchestrator, "restore_checkpoint"):
+                ui.emit({"type": "error", "text": "Undo to a step needs the worker mode (mentat.orchestrator)."})
+            else:
+                ok, text = orchestrator.restore_checkpoint(str(msg.get("sha") or ""))
+                ui.emit({"type": "info" if ok else "error", "text": f"Undo to step: {text}"})
         elif kind == "clear":
             # New chat is a normal chat; incognito is picked when a chat starts (New ghost chat).
             was_ghost = agent.incognito
@@ -3560,7 +3887,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     ui.emit({"type": "cancelled", "text": out, "actions": actions})
                 else:
                     ui.emit({"type": "done", "text": out, "actions": actions,
-                             "unfinished": unfinished_edits(actions)})
+                             "unfinished": unfinished_edits(actions, _edit_root(agent))})
             except (OSError, RuntimeError) as e:
                 ui.emit({"type": "error", "text": f"error talking to Ollama: {e}"})
     return 0

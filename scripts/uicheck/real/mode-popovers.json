@@ -1,0 +1,106 @@
+{
+  "name": "mode-popovers",
+  "about": "Real VS Code check for the Shai-Hulud folder and Auto preset popovers: themed (no native checkbox or stock blue button), one icon per folder row, details in tooltips, an icon add-folder button, and the current preset marked by an icon. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/mode-popovers.json --theme dark,light",
+  "model": {
+    "model": "fake:1b",
+    "turns": [],
+    "default": "OK."
+  },
+  "steps": [
+    {
+      "click": "#wormModeBtn"
+    },
+    {
+      "wait": "document.querySelector('#modePop.open .mp-go')",
+      "timeout": 5000
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "shot": "worm",
+      "crop": "#modePop",
+      "pad": 14,
+      "zoom": 2
+    },
+    {
+      "measure": "#modePop",
+      "as": "worm-pop"
+    },
+    {
+      "assert": "!document.querySelector('#modePop input[type=checkbox]')",
+      "msg": "folder rows use a native checkbox"
+    },
+    {
+      "assert": "[...document.querySelectorAll('#modePop .mp-row')].every((r) => r.querySelector('.mp-ico svg') && r.querySelector('.mp-check') && r.title)",
+      "msg": "each folder row needs a kind icon, a themed check and a tooltip"
+    },
+    {
+      "assert": "!document.querySelector('#modePop .mp-why') && !document.querySelector('#modePop .mp-hint')",
+      "msg": "row and footer text should be tooltips, not sub-labels"
+    },
+    {
+      "assert": "document.querySelector('#modePop .mp-add svg') && document.querySelector('#modePop .mp-add').getAttribute('aria-label')",
+      "msg": "add folder should be a labelled icon button"
+    },
+    {
+      "assert": "(() => { const b = getComputedStyle(document.querySelector('#modePop .mp-go')).backgroundColor; return b === 'rgba(0, 0, 0, 0)' || /rgba\\(.*, 0\\.[0-3]\\d*\\)$/.test(b) || b.startsWith('color('); })()",
+      "msg": "confirm should be a tinted, themed button, not a solid stock fill"
+    },
+    {
+      "js": "window.__w0 = document.querySelector('#modePop .mp-row').getAttribute('aria-checked'); document.querySelector('#modePop .mp-row').click()"
+    },
+    {
+      "assert": "document.querySelector('#modePop .mp-row').getAttribute('aria-checked') === (window.__w0 === 'true' ? 'false' : 'true')",
+      "msg": "clicking a row should toggle its check"
+    },
+    {
+      "js": "document.querySelector('#modePop .mp-row').click()"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "click": "#autoModeBtn"
+    },
+    {
+      "wait": "s.mode === 'auto'",
+      "timeout": 5000
+    },
+    {
+      "click": "#autoModeBtn"
+    },
+    {
+      "wait": "document.querySelectorAll('#modePop.open button.mp-row').length === 2",
+      "timeout": 5000
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "shot": "auto",
+      "crop": "#modePop",
+      "pad": 14,
+      "zoom": 2
+    },
+    {
+      "measure": "#modePop",
+      "as": "auto-pop"
+    },
+    {
+      "assert": "[...document.querySelectorAll('#modePop button.mp-row')].every((r) => r.querySelector('.mp-ico svg') && r.title)",
+      "msg": "each preset row needs an icon and a tooltip"
+    },
+    {
+      "assert": "document.querySelector('#modePop button.mp-row.cur .mp-cur svg')",
+      "msg": "the current preset should be marked by an icon"
+    },
+    {
+      "assert": "document.querySelector('#modePop .mp-add svg')",
+      "msg": "edit presets should be an icon button"
+    },
+    {
+      "shot": "window"
+    }
+  ]
+}
