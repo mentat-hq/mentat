@@ -1,81 +1,91 @@
 {
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved.",
-  "default": "2687612a689060b8c7d5beef62da7aa6614e0af5",
+  "default": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
   "states": {
     "attach-menu/menu": {
-      "sha": "e7829958976575627a5427d3e4b5740afd0d89c6",
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
       "date": "2026-12-18",
-      "note": "Person asked: icon Accept/Reject/Open diff on the edit card; status chips, Add Context menu, stall bar, SSH prompts get mockups (Dec 18)"
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
     },
     "cards-and-errors/access-card": {
-      "sha": "e7829958976575627a5427d3e4b5740afd0d89c6",
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
       "date": "2026-12-18",
-      "note": "Person asked: icon Accept/Reject/Open diff on the edit card; status chips, Add Context menu, stall bar, SSH prompts get mockups (Dec 18)"
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
     },
     "cards-and-errors/ask-card": {
-      "sha": "e7829958976575627a5427d3e4b5740afd0d89c6",
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
       "date": "2026-12-18",
-      "note": "Person asked: icon Accept/Reject/Open diff on the edit card; status chips, Add Context menu, stall bar, SSH prompts get mockups (Dec 18)"
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
     },
     "cards-and-errors/command-card": {
-      "sha": "e7829958976575627a5427d3e4b5740afd0d89c6",
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
       "date": "2026-12-18",
-      "note": "Person asked: icon Accept/Reject/Open diff on the edit card; status chips, Add Context menu, stall bar, SSH prompts get mockups (Dec 18)"
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
     },
     "cards-and-errors/edit-card": {
-      "sha": "e7829958976575627a5427d3e4b5740afd0d89c6",
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
       "date": "2026-12-18",
-      "note": "Person asked: icon Accept/Reject/Open diff on the edit card; status chips, Add Context menu, stall bar, SSH prompts get mockups (Dec 18)"
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
     },
     "cards-and-errors/error": {
-      "sha": "e7829958976575627a5427d3e4b5740afd0d89c6",
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
       "date": "2026-12-18",
-      "note": "Person asked: icon Accept/Reject/Open diff on the edit card; status chips, Add Context menu, stall bar, SSH prompts get mockups (Dec 18)"
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
     },
     "pasted-image/chip": {
-      "sha": "e7829958976575627a5427d3e4b5740afd0d89c6",
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
       "date": "2026-12-18",
-      "note": "Person asked: icon Accept/Reject/Open diff on the edit card; status chips, Add Context menu, stall bar, SSH prompts get mockups (Dec 18)"
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
     },
     "pasted-image/lightbox": {
-      "sha": "e7829958976575627a5427d3e4b5740afd0d89c6",
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
       "date": "2026-12-18",
-      "note": "Person asked: icon Accept/Reject/Open diff on the edit card; status chips, Add Context menu, stall bar, SSH prompts get mockups (Dec 18)"
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
     },
     "pasted-image/sent": {
-      "sha": "e7829958976575627a5427d3e4b5740afd0d89c6",
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
       "date": "2026-12-18",
-      "note": "Person asked: icon Accept/Reject/Open diff on the edit card; status chips, Add Context menu, stall bar, SSH prompts get mockups (Dec 18)"
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "settings-mode-accent/window": {
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
     },
     "ssh-prompts/hostkey": {
-      "sha": "e7829958976575627a5427d3e4b5740afd0d89c6",
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
       "date": "2026-12-18",
-      "note": "Person asked: icon Accept/Reject/Open diff on the edit card; status chips, Add Context menu, stall bar, SSH prompts get mockups (Dec 18)"
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
     },
     "ssh-prompts/password": {
-      "sha": "e7829958976575627a5427d3e4b5740afd0d89c6",
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
       "date": "2026-12-18",
-      "note": "Person asked: icon Accept/Reject/Open diff on the edit card; status chips, Add Context menu, stall bar, SSH prompts get mockups (Dec 18)"
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
     },
     "ssh-prompts/sudo": {
-      "sha": "e7829958976575627a5427d3e4b5740afd0d89c6",
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
       "date": "2026-12-18",
-      "note": "Person asked: icon Accept/Reject/Open diff on the edit card; status chips, Add Context menu, stall bar, SSH prompts get mockups (Dec 18)"
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
     },
     "stall-bar/stalled": {
-      "sha": "e7829958976575627a5427d3e4b5740afd0d89c6",
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
       "date": "2026-12-18",
-      "note": "Person asked: icon Accept/Reject/Open diff on the edit card; status chips, Add Context menu, stall bar, SSH prompts get mockups (Dec 18)"
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
     },
     "status-chips/idle": {
-      "sha": "e7829958976575627a5427d3e4b5740afd0d89c6",
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
       "date": "2026-12-18",
-      "note": "Person asked: icon Accept/Reject/Open diff on the edit card; status chips, Add Context menu, stall bar, SSH prompts get mockups (Dec 18)"
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
     },
     "status-chips/live": {
-      "sha": "e7829958976575627a5427d3e4b5740afd0d89c6",
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
       "date": "2026-12-18",
-      "note": "Person asked: icon Accept/Reject/Open diff on the edit card; status chips, Add Context menu, stall bar, SSH prompts get mockups (Dec 18)"
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+    },
+    "status-cluster/window": {
+      "sha": "4998448f6a547af292de8721fa0c8f9adf5e51fc",
+      "date": "2026-12-18",
+      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
     }
   }
 }

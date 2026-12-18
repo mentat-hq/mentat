@@ -66,6 +66,7 @@
       "name": "Status chips and SSH",
       "recipes": [
         "status-chips",
+        "status-cluster",
         "hosts-view",
         "ssh-prompts"
       ]
