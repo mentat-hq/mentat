@@ -2948,6 +2948,41 @@ class Agent:
             return f"rolled back turn (reverted {', '.join(dict.fromkeys(reverted))})"
         return "rolled back last turn (no file edits to revert)"
 
+    @staticmethod
+    def _chat_tokens(msgs) -> int:
+        """Rough size of a chat in tokens (~4 characters each), for ranking chats by use."""
+        n = 0
+        for m in msgs if isinstance(msgs, list) else []:
+            if not isinstance(m, dict):
+                continue
+            c = m.get("content")
+            n += len(c) if isinstance(c, str) else len(json.dumps(c)) if c else 0
+            if m.get("tool_calls"):
+                n += len(json.dumps(m["tool_calls"]))
+        return n // 4
+
+    def top_chats(self, limit: int = 5) -> dict:
+        """This workspace's chats (the open one and its history) by estimated tokens, biggest first."""
+        msgs = self.messages[1:]
+        users = [m.get("content", "") for m in msgs if m.get("role") == "user" and isinstance(m.get("content"), str)]
+        chats: list[dict] = []
+        if users:
+            chats.append({"title": " ".join(users[0].split())[:80] or "This chat", "tokens": self._chat_tokens(msgs), "current": True})
+        hdir = self._history_dir()
+        if hdir and hdir.is_dir():
+            for f in sorted(hdir.glob("*.json"), reverse=True)[:20]:
+                try:
+                    data = json.loads(f.read_text())
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if isinstance(data, dict):
+                    t = self._chat_tokens(data.get("messages"))
+                    if t:
+                        chats.append({"title": str(data.get("title") or "Untitled chat"), "tokens": t, "current": False})
+        total = sum(c["tokens"] for c in chats)
+        chats.sort(key=lambda c: c["tokens"], reverse=True)
+        return {"chats": chats[:limit], "total": total, "count": len(chats)}
+
     def get_stats(self) -> dict:
         gpu_info = "idle"
         try:
@@ -2988,6 +3023,7 @@ class Agent:
             "files_edited": len(self.ws.undo),
             "gpu": gpu_info,
             "mcp_servers": mcp_names,
+            "top_chats": self.top_chats(),
             "historic": {
                 "turns": int(hist.get("turns", 0)),
                 "tool_calls": int(hist.get("tool_calls", 0)),
