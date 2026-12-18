@@ -179,7 +179,8 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - `src/mentat/orchestrator.py`: orchestrator chat with `dispatch_worker` / `steer_worker`; spawns a fresh
   `Agent` per job with the user's request verbatim; workers can't spawn workers. Emits `run_start`; the
   agent emits `tool_start`/`tool_end`; the panel draws them as run cards (panel.js "Worker step list").
-- `src/mentat/ssh.py`: ~/.ssh/config parsing, ControlMaster sessions, BatchMode, self-host refusal.
+- `src/mentat/ssh.py`: ~/.ssh/config hosts, per-host rules (~/.config/mentat/hosts.json: normal / read-only /
+  ask), `decide()` for every remote read/write/exec, ControlMaster sessions, Hosts view snapshot. docs/ssh.md.
 - `src/mentat/access.py`: outside-project reads, credentials, .env masking, command rules.
 - `src/mentat/mcp.py`: stdio MCP client, config discovery (Claude, Kiro, agy), ask once to start.
 - `vscode-extension/media/chatview.js` (`window.mentatChat`): the chat's shared parts (scroll area with no
