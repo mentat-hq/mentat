@@ -2878,7 +2878,7 @@ class Agent:
         body = json.dumps({"model": self.model, "messages": self.messages, "tools": self.tools(),
                            "stream": True, "options": ollama.chat_options(self.context)}).encode()
         url = urllib.parse.urlparse(local_only(ollama.API + "/api/chat"))
-        conn = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=900)
+        conn = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=hardware.wait(900))
         lines: queue.Queue = queue.Queue()
         socks: list = []
 
@@ -2997,7 +2997,7 @@ class Agent:
         }).encode()
         req = urllib.request.Request(local_only(ollama.API + "/api/chat"), data=body,
                                      headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=300) as resp:
+        with urllib.request.urlopen(req, timeout=hardware.wait(300)) as resp:
             data = json.loads(resp.read())
         return (data.get("message") or {}).get("content", "").strip() or "(empty specialist response)"
 

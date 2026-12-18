@@ -19,6 +19,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
+from . import hardware
 from . import switches
 from . import version as version_mod
 from . import agent as agent_mod, replytext
@@ -44,7 +45,7 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
         data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=180) as resp:
+    with urllib.request.urlopen(req, timeout=hardware.wait(180)) as resp:
         return json.loads(resp.read().decode())
 
 ORCHESTRATOR_SYSTEM = """You are mentat, the fast orchestrator for a local coding agent working in {root}.

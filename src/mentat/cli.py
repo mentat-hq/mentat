@@ -734,8 +734,10 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")
     ag.add_argument("--no-attribution", dest="attribution", action="store_false",
                     help="don't add the mentat Co-Authored-By trailer to commits or the PR footer")
-    ag.add_argument("--reviewer", default="auto", metavar="MODEL",
-                    help="model from another family that reviews the diff once per task: auto (default), off, or a name")
+    # Off by default: on Dec 18 rented runs a qwen3:4b reviewer answered PASS on 15 of 15 tasks in 0.3 s, the one
+    # failed task included, and caught 10 of 22 planted bugs offline (docs/self-hosting-benchmark.md).
+    ag.add_argument("--reviewer", default="off", metavar="MODEL",
+                    help="model from another family that reviews the diff once per task: off (default), auto, or a name")
     ag.add_argument("--worktrees", action="store_true",
                     help="workers change files in their own git worktree and branch, with a checkpoint per step")
     ag.add_argument("--working-memory", action="store_true",

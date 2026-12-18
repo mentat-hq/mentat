@@ -32,3 +32,12 @@ def test_caps_reach_every_request(monkeypatch):
     hardware.apply_env(hardware.pick(None, "cpu"), simulated=True)
     assert ollama.chat_options(32768) == {"num_ctx": 8192, "num_gpu": 0}
     assert hardware.max_turns(200) == 40
+
+
+def test_cpu_tier_stretches_ollama_waits(monkeypatch):
+    for k in ("MENTAT_SLOW", "MENTAT_MAX_CTX", "MENTAT_MAX_TURNS", "MENTAT_NUM_GPU"):
+        monkeypatch.setenv(k, "")
+    hardware.apply_env(hardware.pick(12, "full"))
+    assert hardware.wait(180) == 180
+    hardware.apply_env(hardware.pick(0, "cpu"))
+    assert hardware.wait(180) > 180 * 4  # a rented CPU run timed out at 180 s before any reply

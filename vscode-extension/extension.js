@@ -424,8 +424,8 @@ class MentatViewProvider {
     if (this._incognito) args.push("--incognito");
     const keepDays = historyKeepDays(cfg.get("historyKeep", "forever"));
     if (keepDays > 0) args.push("--history-days", String(keepDays));
-    const reviewer = String(cfg.get("reviewer", "auto") || "auto").trim();
-    if (reviewer !== "auto") args.push("--reviewer", reviewer);
+    const reviewer = String(cfg.get("reviewer", "off") || "off").trim();
+    if (reviewer !== "off") args.push("--reviewer", reviewer);
     if (extraAllow.length > 0) {
       // Added to the defaults (--allow would replace them, and then git status, ls... all ask again)
       args.push("--allow-add", extraAllow.join(","));

@@ -384,3 +384,36 @@ Every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Results are ad
 - The 75% box was stopped 2 tasks early by a wrong cap reading (Vast's late billing of other boxes; fixed in
   PR 262). Spend about $1.45.
 
+
+## Hardware tiers and the reviewer (Dec 18, rented, mentat 1c4bfa7, #123)
+
+Same 6 tasks on every box: dots-amber, retry-tooltip, reviewer-star-bullets, env-local, plan-checkbox and
+test-env-file. Review is off unless the row says otherwise. Tiers are simulated with `run.py --hardware`, which
+sets `MENTAT_HW`, `MENTAT_VRAM_GB` and `MENTAT_NUM_GPU=0` for the CPU tier. Results are in
+`~/.cache/mentat-bench/results/<run>-vast-<tier>`.
+
+| run | card | model | passed | median s (passing) | cost |
+| --- | --- | --- | --- | --- | --- |
+| tier8-a (small, 8 GB) | RTX 3070 | qwen3.5:4b | 3/6 | 46 | $0.05 |
+| tier10-a (small, 10 GB) | RTX 3080 | qwen3.5:9b | 5/6 | 50 | $0.05 |
+| tier12-a (full) | RTX 3060 12 GB | gemma4:12b | 5/6 | 96 | $0.07 |
+| tiercpu-b (cpu) | 3060, `num_gpu 0` | qwen3.5:4b | 0/6 | - (all hang) | $0.11 |
+| 3090-12b-a | RTX 3090 | gemma4:12b | 5/6 | 66 | $0.08 |
+| 3090-31b-a | RTX 3090 | gemma4:31b | 5/6 | 61 | $0.06 |
+| big31-a | RTX 5090 | gemma4:31b | 5/6 | 38 | $0.18 |
+
+- **Pass rate does not move with model size on this set.** gemma4:31b and gemma4:12b both pass 5/6, and
+  plan-checkbox fails everywhere (wrong_fix). A bigger card buys speed: the 5090 is about 2.5x and the 3090 about
+  1.5x a 3060 12 GB. There is no comparable odin (4060 Ti) run of this exact set and harness.
+- **Tier cut-offs hold.** 10 GB with qwen3.5:9b matches the full tier at 5/6. 8 GB with qwen3.5:4b drops to 3/6,
+  so it stays usable but weak.
+- **CPU tier:** every task failed with `error talking to Ollama: timed out` at 180 s. That was the orchestrator's
+  first call, still reading the prompt. On the CPU tier, `hardware.apply_env` now sets `MENTAT_SLOW=6`, which
+  stretches the Ollama waits: 180 s to 18 min for the orchestrator, and 15 min to 90 min for the worker stream.
+  Not re-measured yet.
+- **Reviewer:** revab-qwen3b (RTX 4090, gemma4:12b, `--reviewer qwen3:4b`) ran 15 tasks and passed 14. The
+  reviewer answered PASS on all 15 in about 0.3 s, including plan-checkbox, which failed. Its review-off pair
+  failed setup, so there is no same-box baseline. Offline (`bench/selfhost/review_eval.py`, 15 good and 22 bad
+  diffs), qwen3:4b caught 10/22 and flagged 1/15 good ones. qwen3.5:4b caught 20/22 but flagged 11/15, which is
+  too noisy. Default: **review off**
+  (`--reviewer` and `mentat.reviewer`). `auto` picks qwen3:4b, from another family, on a full-tier GPU.

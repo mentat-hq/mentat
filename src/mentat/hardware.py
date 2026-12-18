@@ -72,6 +72,9 @@ def apply_env(tier: HwTier, simulated: bool = False) -> None:
     """Export the tier's limits so every Agent (front model and workers) and the reviewer follow them."""
     os.environ["MENTAT_MAX_CTX"] = str(tier.context)
     os.environ["MENTAT_MAX_TURNS"] = str(tier.max_turns)
+    # On the CPU the first prompt alone can take minutes to read (a rented CPU run timed every task out at the
+    # orchestrator's 180 s), so every Ollama wait is stretched.
+    os.environ["MENTAT_SLOW"] = "6" if tier.name == "cpu" else os.environ.get("MENTAT_SLOW", "")
     if simulated and tier.name == "cpu":
         os.environ["MENTAT_NUM_GPU"] = os.environ.get("MENTAT_NUM_GPU") or "0"
 
@@ -82,6 +85,14 @@ def max_ctx(num_ctx: int) -> int:
     except ValueError:
         cap = 0
     return min(num_ctx, cap) if cap > 0 else num_ctx
+
+
+def wait(seconds: float) -> float:
+    """An Ollama timeout, stretched on a slow tier (MENTAT_SLOW, set by apply_env for the CPU tier)."""
+    try:
+        return seconds * max(1.0, float(os.environ.get("MENTAT_SLOW") or 1))
+    except ValueError:
+        return seconds
 
 
 def max_turns(default: int) -> int:
