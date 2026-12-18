@@ -224,3 +224,19 @@ def test_token_repeat_limit_is_asked_again(tmp_path: Path):
     assert a.run("do it") == "All done."
     notes = [m["content"] for m in a.messages if m["role"] == "user" and "stuck repeating" in str(m["content"])]
     assert len(notes) == 1 and "Nothing ran" in notes[0]
+
+
+def test_tool_call_missing_its_brace_is_asked_again(tmp_path: Path):
+    # Dec 18, mentat on #212: this Ollama parse error ended the worker before it opened its PR.
+    calls = []
+
+    def chat():
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("expected '{' in tool call")
+        return {"role": "assistant", "content": "All done."}
+
+    a = _agent(tmp_path)
+    a.chat = chat  # type: ignore[method-assign]
+    assert a.run("do it") == "All done."
+    assert len(calls) == 2
