@@ -207,6 +207,8 @@ and extension id, devchannel.py); prod untouched. Dev Update = back to main.
   `python3 scripts/uicheck/replay.py SESSION.json -o recipe.json`.
 - Real VS Code (any UI change, and to reproduce a bug seen in VS Code):
   `node scripts/vscode-real-check.mjs RECIPE.json [--installed|--vsix F|--ext DIR] [--theme dark,light]`
+  (final check of a UI PR: add `--my-profile` for the person's own settings/theme/extensions/scaling;
+  `--show` to watch the window)
   runs a uicheck recipe in a sandboxed, headless VS Code at 1x (own profile, fake Ollama), prints
   measurements and screenshot paths, tears down. `open` / `eval JS` / `shot NAME --crop SEL --zoom 8` /
   `measure SEL` / `stop` explore step by step. Docs: docs/real-vscode-testing.md. Example:
