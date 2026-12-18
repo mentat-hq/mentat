@@ -73,36 +73,7 @@ def test_merge_dry_run_writes_nothing(tmp_path):
     assert not p.exists()
 
 
-# ---------- Cline config ----------
-
-def test_cline_providers_matches_ollama_launch_shape():
-    existing = {"providers": {"anthropic": {"settings": {"provider": "anthropic"}},
-                              "ollama": {"settings": {"apiKey": "x", "timeout": 30}}},
-                "lastUsedProvider": "anthropic"}
-    cfg = vscode.cline_providers(existing, "gpt-oss:20b", "2026-01-01T00:00:00Z")
-    assert cfg["version"] == 1 and cfg["lastUsedProvider"] == "ollama"
-    o = cfg["providers"]["ollama"]
-    assert o["settings"] == {"provider": "ollama", "model": "gpt-oss:20b",
-                             "baseUrl": "http://127.0.0.1:11434/v1", "timeout": 30}
-    assert o["tokenSource"] == "manual"
-    assert "anthropic" in cfg["providers"]  # other providers kept
-
-
-def test_cline_global_state_keys():
-    cfg = vscode.cline_global_state({"other": 1}, "qwen3:8b")
-    assert cfg["actModeApiProvider"] == cfg["planModeApiProvider"] == "ollama"
-    assert cfg["actModeOllamaModelId"] == cfg["planModeOllamaModelId"] == "qwen3:8b"
-    assert cfg["actModeOllamaBaseUrl"] == "http://127.0.0.1:11434"
-    assert cfg["other"] == 1
-
-
-def test_configure_cline_roundtrip(tmp_path, monkeypatch):
-    monkeypatch.setenv("CLINE_DATA_DIR", str(tmp_path))
-    vscode.configure_cline(Runner(), "gpt-oss:20b")
-    assert vscode.cline_model() == "gpt-oss:20b"
-    vscode.configure_cline(Runner(), "qwen3:8b")
-    assert vscode.cline_model() == "qwen3:8b"
-
+# ---------- VS Code config ----------
 
 def test_code_cmd_windows_shim():
     assert vscode.code_cmd("C:/x/code.cmd", "--list-extensions")[:2] == ["cmd", "/c"]
@@ -141,16 +112,6 @@ def test_setup_dry_run_linux(monkeypatch, capsys):
     monkeypatch.setattr(ollama, "installed", lambda: False)
     monkeypatch.setattr(vscode, "find_code", lambda *a: "/usr/bin/code")
     monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
-    monkeypatch.setattr(vscode, "configure_cline", lambda r, m, *a, **k: print(f"cline -> {m}"))
-    assert cli.main(["setup", "--dry-run"]) == 0
-    out = capsys.readouterr().out
-    assert "gemma4:12b" in out and "ollama pull gemma4:12b" in out
-    assert "mentat-agent.vsix" in out
-    assert "saoudrizwan.claude-dev" not in out
-    assert cli.main(["setup", "--dry-run", "--with-cline"]) == 0
-    out_cline = capsys.readouterr().out
-    assert "--install-extension saoudrizwan.claude-dev" in out_cline
-    assert "cline -> gemma4:12b" in out_cline
 
 
 def test_setup_tier_override(monkeypatch, capsys):
@@ -258,26 +219,10 @@ def test_ask_needs_flag_without_terminal(monkeypatch):
     assert cli.make_ask(argparse.Namespace(update_vscode=True))("q") is True
 
 
-# ---------- safer Cline defaults, vision, use ----------
+# ---------- CLI ----------
 
-def test_global_state_safe_approvals_and_telemetry():
-    old = {"autoApprovalSettings": {"version": 2, "maxRequests": 50, "actions": {"editFiles": True}},
-           "yoloModeToggled": True}
-    cfg = vscode.cline_global_state(old, "m", 32768)
-    a = cfg["autoApprovalSettings"]
-    assert a["version"] == 3 and a["maxRequests"] == 50
-    assert a["actions"] == vscode.SAFE_APPROVAL_ACTIONS
-    assert a["actions"]["readFiles"] and not a["actions"]["executeAllCommands"]
-    assert cfg["yoloModeToggled"] is False and cfg["autoApproveAllToggled"] is False
-    assert cfg["telemetrySetting"] == "disabled"
-    assert cfg["ollamaApiOptionsCtxNum"] == "32768"
+# ---------- Ollama / offline text ----------
 
-
-def test_global_state_keep_approvals():
-    old = {"autoApprovalSettings": {"actions": {"editFiles": True}}}
-    cfg = vscode.cline_global_state(old, "m", None, safe_approvals=False)
-    assert cfg["autoApprovalSettings"] == old["autoApprovalSettings"]
-    assert "ollamaApiOptionsCtxNum" not in cfg
 
 
 def test_privacy_hides_copilot():
@@ -288,16 +233,6 @@ def test_vision_tiers():
     assert models.get_tier("medium", 16, vision=True).model == "gemma4:12b"
     assert models.get_tier("auto", 8, vision=True).model == "qwen3.5:9b"
     assert models.get_tier("large", 8, vision=True).context == models.TIERS["large"].context
-
-
-def test_use_command_dry_run(monkeypatch, capsys):
-    seen = {}
-    monkeypatch.setattr(ollama, "read_dropin", lambda: 'Environment="OLLAMA_CONTEXT_LENGTH=16384"\n')
-    monkeypatch.setattr(vscode, "configure_cline",
-                        lambda r, m, ctx, safe_approvals: seen.update(m=m, ctx=ctx, safe=safe_approvals))
-    assert cli.main(["use", "qwen3:4b", "--dry-run"]) == 0
-    assert "ollama pull qwen3:4b" in capsys.readouterr().out
-    assert seen == {"m": "qwen3:4b", "ctx": 16384, "safe": False}
 
 
 # ---------- Ollama installer prerequisites ----------
@@ -488,27 +423,6 @@ def test_install_self(monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda n: "/x/" + n)  # already installed
     cli.install_self(r)
     assert calls == []
-
-
-def test_cline_marketplace_off():
-    cfg = vscode.cline_global_state({}, "m")
-    assert cfg["mcpMarketplaceEnabled"] is False and cfg["telemetrySetting"] == "disabled"
-
-
-def test_cline_problems(tmp_path, monkeypatch):
-    monkeypatch.setenv("CLINE_DATA_DIR", str(tmp_path))
-    good = vscode.cline_global_state({}, "m")
-    (tmp_path / "globalState.json").write_text(json.dumps(good))
-    (tmp_path / "settings").mkdir()
-    (tmp_path / "settings" / "global-settings.json").write_text('{"telemetryOptOut": false}')
-    assert any("telemetry" in f for f in vscode.cline_problems())  # Cline re-enables from this file
-    (tmp_path / "settings" / "global-settings.json").write_text('{"telemetryOptOut": true}')
-    assert vscode.cline_problems() == []
-    bad = dict(good, telemetrySetting="enabled")
-    bad["autoApprovalSettings"] = dict(good["autoApprovalSettings"], actions={"readFiles": True, "executeAllCommands": True})
-    (tmp_path / "globalState.json").write_text(json.dumps(bad))
-    found = vscode.cline_problems()
-    assert any("telemetry" in f for f in found) and any("executeAllCommands" in f for f in found)
 
 
 def test_setup_waits_when_vscode_open(monkeypatch):

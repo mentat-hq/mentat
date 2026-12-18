@@ -1809,7 +1809,7 @@ def project_context(root: Path) -> str:
     mrules = root / ".mentat" / "rules.md"
     if mrules.is_file():
         parts.append(f"\n.mentat/rules.md:\n{mrules.read_text(errors='replace')[:3000]}")
-    for name in ("AGENTS.md", "CLAUDE.md", ".clinerules", "README.md"):
+    for name in ("AGENTS.md", "CLAUDE.md", "README.md"):
         f = root / name
         if f.is_file():
             parts.append(f"\n{name}:\n{f.read_text(errors='replace')[:3000]}")

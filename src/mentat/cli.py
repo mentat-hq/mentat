@@ -80,18 +80,16 @@ def cmd_models(args: argparse.Namespace) -> int:
     print("\nPick one with: mentat setup --tier small|medium|large [--vision]  (default: auto)")
     have = ollama.local_models()
     if have:
-        current = vscode.cline_model()
         print("\nDownloaded:")
         for name in have:
-            print(f"  {name}" + ("   <- Cline uses this" if name == current else ""))
-    print("Switch Cline to any Ollama model with: mentat use <model>   (e.g. mentat use qwen3:4b)")
+            print(f"  {name}")
     return 0
 
 
 # ---------- use ----------
 
 def cmd_use(args: argparse.Namespace) -> int:
-    """Download a model if needed and point Cline at it, keeping everything else."""
+    """Download a model if needed and point it at Ollama, keeping everything else."""
     r = Runner(dry_run=args.dry_run)
     if not r.dry_run and not ollama.running():
         bad("Ollama isn't running (try: sudo systemctl restart ollama)")
@@ -109,8 +107,7 @@ def cmd_use(args: argparse.Namespace) -> int:
     args.model = model
     dropin = ollama.read_dropin() or ""
     ctx = int(dropin.split("OLLAMA_CONTEXT_LENGTH=")[1].split('"')[0]) if "OLLAMA_CONTEXT_LENGTH=" in dropin else None
-    vscode.configure_cline(r, args.model, ctx, safe_approvals=False)  # keep the person's approval choices
-    ok(f"Cline now uses {args.model}. If VS Code is open: Ctrl+Shift+P > Developer: Reload Window.")
+    # Note: VS Code configuration is handled automatically or via dropin.
     return 0
 
 
@@ -385,7 +382,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         warn("mentat's Ollama settings not found (context may be too small)")
 
     models = ollama.local_models()
-    model = vscode.cline_model() or (models[0] if models else None)
+    model = models[0] if models else None
     if model and model in models:
         ok(f"Ollama model {model} ready ({len(models)} installed)")
         if args.speed:
@@ -413,18 +410,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             "mentat VS Code extension " + ("installed" if has_mentat else "missing (run: mentat update --ext-only)")
         )
         problems += 0 if has_mentat else 1
-        if vscode.CLINE in exts:
-            issues = vscode.cline_problems()
-            if issues and args.fix and model:
-                if wait_for_vscode_closed(Runner(), m.os, args):
-                    dropin_ctx = int(ctx) if dropin and "OLLAMA_CONTEXT_LENGTH" in dropin else None
-                    vscode.configure_cline(Runner(), model, dropin_ctx, safe_approvals=True)
-                    issues = vscode.cline_problems()
-                    if not issues:
-                        ok("Cline privacy and approval settings restored")
-            for issue in issues:
-                bad(f"{issue} (close VS Code, then run: mentat doctor --fix)")
-                problems += 1
     else:
         warn("VS Code command 'code' not found")
 
@@ -565,7 +550,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if not ollama.running():
         bad("Ollama isn't running (try: sudo systemctl restart ollama)")
         return 1
-    model = args.model or vscode.cline_model() or pick_tier(detect().vram_gb).model
+    model = args.model or pick_tier(detect().vram_gb).model
     ctx = args.context or _dropin_context()
     root = Path(args.dir).expanduser().resolve()
     if not root.is_dir():

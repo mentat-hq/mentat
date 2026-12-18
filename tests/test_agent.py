@@ -58,7 +58,6 @@ def test_local_only_allows_loopback(url: str):
 
 
 @pytest.mark.parametrize("url", [
-    "https://api.cline.bot/v1/models",
     "https://ollama.com/library",
     "http://192.168.1.50:11434/api/chat",
     "http://example.com/",
@@ -239,12 +238,11 @@ def test_cli_agent_parser_and_defaults(tmp_path: Path):
 
     with mock.patch.object(cli.ollama, "running", return_value=True), \
          mock.patch.object(cli.ollama, "read_dropin", return_value='Environment="OLLAMA_CONTEXT_LENGTH=32768"\n'), \
-         mock.patch.object(cli.vscode, "cline_model", return_value="gpt-oss:20b"), \
          mock.patch.object(cli.agent, "repl", return_value=0) as fake_repl:
         rc = cli.cmd_agent(args)
         assert rc == 0
         passed_agent = fake_repl.call_args.args[0]
-        assert passed_agent.model == "gpt-oss:20b"
+        assert passed_agent.model == "gemma4:12b"
         assert passed_agent.context == 32768
         assert passed_agent.plan is True
 
@@ -450,7 +448,6 @@ def test_sysops_mode_defaults_to_plan_and_readonly_allowlist(tmp_path: Path):
     args = cli.build_parser().parse_args(["agent", "--dir", str(tmp_path), "--sysops"])
     with mock.patch.object(cli.ollama, "running", return_value=True), \
          mock.patch.object(cli.ollama, "read_dropin", return_value=""), \
-         mock.patch.object(cli.vscode, "cline_model", return_value="qwen3.5:9b"), \
          mock.patch.object(cli.agent, "repl", return_value=0) as fake_repl:
         assert cli.cmd_agent(args) == 0
         passed = fake_repl.call_args.args[0]
