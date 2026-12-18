@@ -1,5 +1,6 @@
 {
   "name": "auto-presets",
+  "realSkip": "its js step calls acquireVsCodeApi(), which the real panel already took",
   "about": "Auto presets: Aggressive runs a project command without a card and shows its tag on the Auto button; a guarded command (rm -rf) still asks; Default asks for the same command.",
   "model": {
     "model": "fake:1b",

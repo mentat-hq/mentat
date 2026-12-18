@@ -1,5 +1,6 @@
 {
   "name": "worker-wide",
+  "realSkip": "recipe width is run.mjs-only (use --sidebar)",
   "about": "Wide view (a maximized sidebar, 900px): the transcript opens as a second column beside the chat; the chat stays on the left with its composer.",
   "orchestrator": true,
   "fixed": [
