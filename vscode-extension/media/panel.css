@@ -151,7 +151,7 @@
   .ghost-switch { opacity: 0.6; color: var(--vscode-foreground); background: transparent; border: 1px solid transparent;
     transition: background 0.15s, border-color 0.15s, opacity 0.15s, color 0.15s; }
   .ghost-switch .gs-ico { width: 15px; height: 15px; }
-  .ghost-switch:hover { opacity: 1; background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.16)); }
+  .ghost-switch:hover { opacity: 1; background: var(--vscode-toolbar-hoverBackground); }
   .ghost-switch:focus-visible { outline: 1px solid var(--mode-accent, var(--m-spice)); outline-offset: 1px; }
   .ghost-switch.on { opacity: 1; color: var(--mode-accent, var(--m-spice)); background: color-mix(in srgb, var(--mode-accent, var(--m-spice)) 16%, transparent);
     border-color: color-mix(in srgb, var(--mode-accent, var(--m-spice)) 45%, transparent); }
