@@ -24,6 +24,10 @@ def test_job_title_and_ack_fallbacks():
     assert len(long) <= 61 and long.endswith("…")
     assert ack_line("") == "On it."
     assert ack_line("Looking at the rail now. Then I will plan it all out in detail.") == "Looking at the rail now."
+    # Dec 17 gemma run: the "ack" was a four-line answer that the worker's report then repeated.
+    assert ack_line("`calc.py` contains the core arithmetic logic, `test_calc.py` provides a suite of unit tests to "
+                    "verify that logic, and the README provides documentation on how to use and run it.") == "On it."
+    assert ack_line("The three files work together as a standard Python project structure:\n- `calc.py`: the core.") == "On it."
 
 
 def test_submit_emits_job_start_before_the_worker_runs(tmp_path: Path):

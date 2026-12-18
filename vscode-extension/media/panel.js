@@ -1048,11 +1048,18 @@
     else if (!on && curJob.status === "needs") setJobStatus(curJob, "working");
   }
   // A long report shows its first block in the chat; the rest is in the transcript ("Full report").
+  // A finished run's report shows its first paragraphs, up to about 450 characters (a dozen lines in a
+  // narrow sidebar); the rest is one click away under "Full report", in the worker's transcript.
+  const REPORT_SHOW = 450;
   function reportHtml(text, job) {
     const t = String(text || "").trim();
-    if (!job || t.length <= 700) return renderMarkdown(t, false);
+    if (!job || t.length <= REPORT_SHOW) return renderMarkdown(t, false);
     const blocks = t.split(/\n\s*\n/);
-    let head = blocks[0];
+    let head = blocks[0], i = 1;
+    // "... as follows:" says nothing on its own: show the list it introduces too (cut below if long).
+    if (/:\s*$/.test(head) && blocks[1]) head += "\n" + blocks[i++];
+    while (i < blocks.length && !/^```/.test(blocks[i]) && head.length + blocks[i].length <= REPORT_SHOW) head += "\n\n" + blocks[i++];
+    if (i >= blocks.length) return renderMarkdown(t, false);
     if (head.length > 500 || /^```/.test(head)) head = head.slice(0, 400).replace(/\s+\S*$/, "") + "…";
     return renderMarkdown(head, false) + '<button class="full-report" data-job="' + job.id + '">Full report</button>';
   }
@@ -1932,13 +1939,13 @@
         const el = addMsg("assistant", "");
         el.innerHTML = reportHtml(finalTxt, job);
       }
-      const unfinished0 = (Array.isArray(ev.unfinished) && ev.unfinished.length) || /^NOT finished/.test(finalTxt);
+      const unfinished0 = (Array.isArray(ev.unfinished) && ev.unfinished.length) || /^(\*\*)?not finished/i.test(finalTxt);
       if (job) { finishJob(job, unfinished0 ? "unfinished" : "done"); jobEvent(job, { type: "end", how: unfinished0 ? "Not finished" : "Done", text: finalTxt }); }
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();
       const unfinished = Array.isArray(ev.unfinished) ? ev.unfinished : [];
-      if (hadWork || (ev.actions && ev.actions.length) || unfinished.length) addFoot(unfinished.length ? "Not finished" : "Done", ev.actions);
+      if (hadWork || (ev.actions && ev.actions.length) || unfinished.length) addFoot(unfinished.length || unfinished0 ? "Not finished" : "Done", ev.actions);
       // Steer messages already handed to the agent run next on their own; "After" items go when nothing is pending.
       if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
       else renderQueue();
