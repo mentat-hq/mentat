@@ -79,7 +79,10 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Parked: #288 flaky checks, #213, #269, #276, #287 (hatch-vcs instead of our commit-count code), the
   issue-link check is not yet a required check, a release workflow (GitHub Releases are stale), #5 (reopened:
   PR 273 only did vision.py), `docs/self-hosting-benchmark.md` still lacks the self-fix results.
-- Reviewer: it only advises. Its points go to the worker for one fix-up run (`reviewer.note`). Verdict eval
+- Reviewer: the person picked nemotron-3-nano:4b (verdict eval: 13/22 broken diffs caught, 2/15 good ones
+  flagged), with qwen3.5:4b (20/22, 10/15) as the swap through the existing setting (`--reviewer NAME` or
+  `mentat.reviewer`); `mentat setup` downloads nemotron. All of that is in 236. The default stays off until
+  stage two is measured. It only advises. Its points go to the worker for one fix-up run (`reviewer.note`). Verdict eval
   results are in `~/.cache/mentat-bench/results/reveval-a-vast-high` on odin. Stage two (does the worker
   break good diffs or repair bad ones with the notes) is built in 236 and needs an approved rental plan.
 - odin froze on Dec 18 (RAM: Ollama's prompt cache and context checkpoints). Now: `gpu-run.sh` stops a job
