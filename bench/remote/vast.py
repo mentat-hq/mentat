@@ -48,9 +48,14 @@ LEDGER = Path.home() / ".cache" / "mentat-bench" / "vast-spend.jsonl"  # one lin
 RESERVE = 1.0  # dollars of credit no run may eat into (person's rule, Dec 18)
 COMMON = "num_gpus=1 reliability>0.99 disk_space>=40 inet_down>=200 rentable=true"
 TIERS = {  # gpu_ram is in GB; a 4090 reports 23.99, so 23.5 means "24 GB"
-    "high": "gpu_name=RTX_4090 gpu_ram>=23.5",
+    "high": "gpu_name in [RTX_4090,RTX_5090] gpu_ram>=23.5",  # a 5090 wins when its cost per run is lower
+    "5090": "gpu_name=RTX_5090 gpu_ram>=31",  # 32 GB: room for a ~20 GB model at 32k
+    "3090": "gpu_name=RTX_3090 gpu_ram>=23.5",  # the used-card value option against a 5090
     "low": "gpu_name=RTX_3060 gpu_ram>=7.5",  # the 8 GB and 12 GB 3060s; the cheapest wins
 }
+# Relative LLM decode speed (tokens/s on the same model), 4090 = 1. Token generation is memory-bound, and a 5090
+# has 1.79 TB/s against 1.01 TB/s; 1.5 is a conservative prior until a same-task run on both measures it.
+SPEED = {"RTX 4090": 1.0, "RTX 5090": 1.5}
 OLLAMA_ENV = "OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 OLLAMA_CONTEXT_LENGTH=32768 OLLAMA_KEEP_ALIVE=24h"
 SSH_OPTS = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
             "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4", "-o", "BatchMode=yes"]
@@ -127,7 +132,9 @@ def offers(tier: str, interruptible: bool, hours: float, allow_cn: bool = False,
            if allow_cn or not str(o.get("geolocation") or "").endswith(", CN")]  # GitHub/ollama.com pulls crawl there
     for o in got:
         o["_price"] = (o["min_bid"] * 1.2 + o.get("storage_cost", 0) * DISK_GB / 730) if interruptible else o["dph_total"]
-        o["_est"] = round(o["_price"] * hours + float(o.get("inet_down_cost") or 0) * DOWNLOAD_GB, 3)
+        # Cost per run, not per hour: a faster card finishes the same tasks sooner (person's call, Dec 18).
+        o["_speed"] = SPEED.get(str(o.get("gpu_name")), 1.0)
+        o["_est"] = round(o["_price"] * hours / o["_speed"] + float(o.get("inet_down_cost") or 0) * DOWNLOAD_GB, 3)
     return sorted(got, key=lambda o: o["_est"])[:limit]
 
 
