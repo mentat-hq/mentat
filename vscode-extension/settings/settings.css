@@ -1,16 +1,15 @@
 /* mentat Settings panel. Dune palette (spice / sand / ember / teal), darker variants on light themes,
    same values as the chat panel. Every control has a fixed size so saving never moves the layout. */
 * { box-sizing: border-box; }
-body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #d46b2e; --m-teal: #4ec9b0; }
-body.vscode-light { --m-spice: #984516; --m-sand: #8c6a2e; --m-ember: #9a4316; --m-teal: #0f7b6c; }
+/* Base palette and warm light surfaces: media/palette.css, loaded before this file. */
 /* The accent follows the chat's mode with the rail's colours (panel.css --mode-accent): Ask bene, Edit oasis,
    Auto spice, Shai-Hulud ibad. Colour only, so a mode change never moves anything. */
 body.m-ask { --m-spice: #c39bd3; }
 body.m-edit { --m-spice: #6bbfb0; }
 body.m-worm { --m-spice: #4a8cff; }
-body.vscode-light.m-ask { --m-spice: #7d4a96; }
-body.vscode-light.m-edit { --m-spice: #22665a; }
-body.vscode-light.m-worm { --m-spice: #1d4ed8; }
+body.vscode-light.m-ask { --m-spice: #8a3d8f; }
+body.vscode-light.m-edit { --m-spice: #1c6d5f; }
+body.vscode-light.m-worm { --m-spice: #2250c8; }
 /* Sand (section headers, links, card borders) leans to the mode too, except in Auto, where spice and sand are home. */
 /* Text in the accent on a tinted fill: dark Shai-Hulud's blue is lightened to keep 4.5:1 there. */
 body { --m-spice-ink: var(--m-spice); }

@@ -4,14 +4,16 @@ import re
 from itertools import combinations
 from pathlib import Path
 
-CSS = (Path(__file__).resolve().parents[1] / "vscode-extension" / "media" / "panel.css").read_text()
+MEDIA = Path(__file__).resolve().parents[1] / "vscode-extension" / "media"
+CSS = (MEDIA / "panel.css").read_text()
+PALETTE = (MEDIA / "palette.css").read_text()  # the --m-* tokens
 MIN_DELTA_E = 35  # CIE76 between any two mode accents
 MIN_CONTRAST = 4.5  # against the chat background
-BACKGROUNDS = {"dark": ["#181818", "#191a1b", "#1e1e1e"], "light": ["#f8f8f8", "#ffffff", "#f3f3f3"]}  # Dark/Light Modern, Dark 2026, classic
+BACKGROUNDS = {"dark": ["#181818", "#191a1b", "#1e1e1e"], "light": ["#f8f8f8", "#ffffff", "#f3f3f3", "#f7f2ea", "#fcf9f2"]}  # Dark/Light Modern, Dark 2026, classic, linen chat/card
 
 
 def tokens(selector: str) -> dict:
-    block = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", CSS).group(1)
+    block = re.search(r"(?m)^" + re.escape(selector) + r"\s*\{([^}]*)\}", PALETTE).group(1)
     return dict(re.findall(r"(--m-[a-z]+):\s*(#[0-9a-fA-F]{6})", block))
 
 

@@ -140,6 +140,7 @@ class SettingsPanel {
       .replace(/\{\{csp\}\}/g, `default-src 'none'; img-src ${w.cspSource} data:; style-src ${w.cspSource}; script-src 'nonce-${nonce}';`)
       .replace(/\{\{nonce\}\}/g, nonce)
       .replace(/\{\{css\}\}/g, uri("settings.css"))
+      .replace(/\{\{paletteCss\}\}/g, uri("../media/palette.css"))
       .replace(/\{\{railCss\}\}/g, uri("../media/rail.css"))
       .replace(/\{\{railJs\}\}/g, uri("../media/rail.js"))
       .replace(/\{\{js\}\}/g, uri("settings.js"));

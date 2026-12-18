@@ -1,7 +1,5 @@
   * { box-sizing: border-box; }
-  /* Dune palette: spice (melange orange) and sand. Darker variants keep contrast on light themes. */
-  body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #d46b2e; --m-teal: #4ec9b0; --m-ibad: #4a8cff; --m-oasis: #6bbfb0; --m-bene: #c39bd3; }
-  body.vscode-light { --m-spice: #984516; --m-sand: #8c6a2e; --m-ember: #9a4316; --m-teal: #0f7b6c; --m-ibad: #1d4ed8; --m-oasis: #22665a; --m-bene: #7d4a96; }
+  /* Dune palette (spice, sand, ...) and the warm light surfaces: palette.css, loaded before this file. */
   /* One accent per mode (Ask Bene Gesserit violet, Edit oasis teal, Auto spice, Shai-Hulud Fremen blue): its button, the composer
      border and the active rail dot. Each keeps at least 3:1 on the chat background in dark and light. */
   body.m-ask { --mode-accent: var(--m-bene); }  /* not sand: next to spice it read as the same colour */
@@ -295,6 +293,11 @@
   .diff-add { color: var(--vscode-gitDecoration-addedResourceForeground, var(--m-teal)); background: rgba(78, 201, 176, 0.1); display: block; }
   .diff-del { color: var(--vscode-gitDecoration-deletedResourceForeground, #f48771); background: rgba(244, 135, 113, 0.1); display: block; }
   .diff-hunk { color: var(--vscode-textLink-foreground, #569cd6); opacity: 0.85; display: block; }
+  /* Light: warm diff colours (oasis / ember on soft tints) instead of the theme's crimson and lime. */
+  body.vscode-light .card pre, body.vscode-light .code-block { background: var(--m-inset, var(--vscode-sideBar-background)); }
+  body.vscode-light .diff-add { color: #145c43; background: #d3ead9; }
+  body.vscode-light .diff-del { color: #9a2f15; background: #f6d5c6; }
+  body.vscode-light .diff-hunk { color: #7a5820; opacity: 1; }  /* sand, 5:1 on the well */
   .diff-ctx { display: block; }
   /* Icon-only card actions (Accept / Reject / Open diff): one fixed square each, the icon centred. */
   .card-actions button.ic { width: 28px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
@@ -399,7 +402,8 @@
     background: transparent; color: var(--vscode-foreground);
     border: none; outline: none; font-family: inherit; font-size: 12.5px; line-height: 1.45;
   }
-  textarea::placeholder { color: var(--vscode-foreground); opacity: 0.45; }
+  /* Placeholders use the theme's muted text colour in every state and theme (a 45% wash vanished on light). */
+  textarea::placeholder { color: var(--vscode-descriptionForeground); opacity: 1; }
   .composer-bar {
     display: flex; align-items: center; gap: 4px; padding: 4px 8px 7px; flex-wrap: nowrap;
   }
@@ -707,6 +711,11 @@
     background: color-mix(in srgb, var(--mode-accent) 4%, var(--vscode-sideBar-background));
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-accent) 20%, transparent) inset, 0 0 6px color-mix(in srgb, var(--mode-accent) 18%, transparent);
   }
+  /* Light: the composer is the brightest surface (cream), not a grey wash of the chat background. */
+  body.vscode-light .composer-card.plan-mode, body.vscode-light .composer-card.edit-mode,
+  body.vscode-light .composer-card.auto-mode, body.vscode-light .composer-card.worm-mode {
+    background: color-mix(in srgb, var(--mode-accent) 3%, var(--vscode-editor-background));
+  }
   .composer-card.plan-mode:focus-within, .composer-card.edit-mode:focus-within, .composer-card.auto-mode:focus-within {
     border-color: color-mix(in srgb, var(--mode-accent) 75%, transparent);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-accent) 26%, transparent) inset, 0 0 9px color-mix(in srgb, var(--mode-accent) 24%, transparent);
@@ -730,10 +739,17 @@
     background: color-mix(in srgb, var(--mode-accent) 18%, transparent); color: var(--mode-accent); opacity: 1;
   }
   /* Light themes: a lighter tint keeps the label at 4.5:1 (fidelity quality check, docs/mockups.md). */
+  /* Light: the track is a sand wash and the active mode a solid fill in its accent (cream label, 5:1 or more),
+     so the current mode reads at a glance; a pale tint all but vanished on light backgrounds. */
+  body.vscode-light .mode-seg { background: rgba(140, 101, 38, 0.12); }
+  body.vscode-light .mode-seg button { transition: opacity 0.12s; }  /* no fade through a cream-on-cream frame */
+  body.vscode-light .mode-seg button.active { background: rgba(140, 101, 38, 0.22); }
   body.vscode-light .mode-seg button.active.plan, body.vscode-light .mode-seg button.active.edit,
   body.vscode-light .mode-seg button.active.auto, body.vscode-light .mode-seg button.worm.active {
-    background: color-mix(in srgb, var(--mode-accent) 10%, transparent);
+    background: var(--mode-accent); color: #fffbf4;
   }
+  body.vscode-light .mode-seg button.worm.active svg { color: #fffbf4; }
+  body.vscode-light .mode-seg button.active .preset.hot { color: #fffbf4; }
   body.vscode-light .ask-reply-btn { color: #76571f; }
   .mode-seg button .preset { font-size: 9.5px; opacity: 0.85; }
   .mode-seg button .preset.hot { color: var(--m-ember); font-weight: 600; }

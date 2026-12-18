@@ -1,51 +1,36 @@
 {
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved.",
-  "default": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+  "default": "970c758c0a535f829ea3819a1dd8756f22de11ce",
   "states": {
     "attach-menu/menu": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "cards-and-errors/access-card": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "cards-and-errors/ask-card": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "cards-and-errors/command-card": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "cards-and-errors/edit-card": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "cards-and-errors/error": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
-    },
-    "hosts-view/cards": {
-      "sha": "d2fc85ba1e4d521d0ea9a4de472064bbe39b6330",
-      "date": "2026-12-18",
-      "note": "Person asked for the one-click SSH terminal and live SSH indicator (Dec 18 thread Build mentat's SSH module), PR 256"
-    },
-    "hosts-view/popover": {
-      "sha": "d2fc85ba1e4d521d0ea9a4de472064bbe39b6330",
-      "date": "2026-12-18",
-      "note": "Person asked for the one-click SSH terminal and live SSH indicator (Dec 18 thread Build mentat's SSH module), PR 256"
-    },
-    "hosts-view/running": {
-      "sha": "d2fc85ba1e4d521d0ea9a4de472064bbe39b6330",
-      "date": "2026-12-18",
-      "note": "Person asked for the one-click SSH terminal and live SSH indicator (Dec 18 thread Build mentat's SSH module), PR 256"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "context-pane/add-note": {
       "sha": "b10ba001f981e64d7befb964c9cae354868af9b6",
@@ -67,25 +52,40 @@
       "date": "2026-12-18",
       "note": "Context page, approved proposal (thread, Dec 18 18:35 UTC)"
     },
-    "pasted-image/chip": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+    "hosts-view/cards": {
+      "sha": "d2fc85ba1e4d521d0ea9a4de472064bbe39b6330",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Person asked for the one-click SSH terminal and live SSH indicator (Dec 18 thread Build mentat's SSH module), PR 256"
+    },
+    "hosts-view/popover": {
+      "sha": "d2fc85ba1e4d521d0ea9a4de472064bbe39b6330",
+      "date": "2026-12-18",
+      "note": "Person asked for the one-click SSH terminal and live SSH indicator (Dec 18 thread Build mentat's SSH module), PR 256"
+    },
+    "hosts-view/running": {
+      "sha": "d2fc85ba1e4d521d0ea9a4de472064bbe39b6330",
+      "date": "2026-12-18",
+      "note": "Person asked for the one-click SSH terminal and live SSH indicator (Dec 18 thread Build mentat's SSH module), PR 256"
+    },
+    "pasted-image/chip": {
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
+      "date": "2026-12-18",
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "pasted-image/lightbox": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "pasted-image/sent": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "settings-mode-accent/window": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "ssh-activity/running": {
       "sha": "d2fc85ba1e4d521d0ea9a4de472064bbe39b6330",
@@ -93,19 +93,19 @@
       "note": "Person asked for the one-click SSH terminal and live SSH indicator (Dec 18 thread Build mentat's SSH module), PR 256"
     },
     "ssh-prompts/hostkey": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "ssh-prompts/password": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "ssh-prompts/sudo": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "ssh-terminal/connected": {
       "sha": "d2fc85ba1e4d521d0ea9a4de472064bbe39b6330",
@@ -118,24 +118,24 @@
       "note": "Person asked for the one-click SSH terminal and live SSH indicator (Dec 18 thread Build mentat's SSH module), PR 256"
     },
     "stall-bar/stalled": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "status-chips/idle": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "status-chips/live": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     },
     "status-cluster/window": {
-      "sha": "c01424feecb29c7fea3b7eeebd30ac7ed8bd6696",
+      "sha": "970c758c0a535f829ea3819a1dd8756f22de11ce",
       "date": "2026-12-18",
-      "note": "Dec 18: edit-card icons, new states, status cluster (239)"
+      "note": "Dec 18: light linen palette, person approved re-approving all states (PR 265)"
     }
   }
 }
