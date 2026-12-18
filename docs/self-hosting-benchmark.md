@@ -60,6 +60,23 @@ For each task:
 5. Stop at `done`/`error`, or cancel at the time limit (default 15 min), then copy `hidden` tests in and
    run `check` + regression check.
 
+### On a rented GPU (Vast.ai)
+
+`bench/remote/vast.py` runs the same runner on a rented card and always destroys it: `search --tier high|low`
+(a single 4090 with 24 GB, or a single 3060 with 8 GB or more; reliability > 0.99, cheapest by price plus
+download cost, hosts in China skipped unless `--allow-cn`), `run --tier T --run NAME --cap DOLLARS --hours H
+[--only ids] [--interruptible] [-- run.py args]`, `list`, and `kill` (every mentat-bench instance). It rents
+an `ubuntu:24.04` box over ssh, installs Ollama (same flash attention, q8_0 KV cache and 32k context as
+odin), pulls the model, clones mentat at `--commit` (default origin/main), runs `bench/selfhost/run.py` and
+rsyncs `results/<run>` into `~/.cache/mentat-bench/results/<run>-vast-<tier>` every 5 min and at the end,
+with `vast.json` (offer, instance, cost). A finally/signal handler, a detached reaper process and the main
+loop each destroy the box at the dollar cap or the wall-clock limit. Remote cards need their own baseline:
+compare pass/fail with odin, never timings.
+
+First test (Dec 18): `reviewer-desc` on a 3060 12 GB in Poland at $0.055/h, PASS. 26 min rented (20 of them
+setup, mostly the model download), $0.056 of credit, about twice the price x time estimate (bandwidth and
+storage), so the runner adds the download to its estimate and the cap also watches the credit itself.
+
 ## Metrics (per task, summed per run)
 
 - `pass`, `wall_s`, `tool_calls`
