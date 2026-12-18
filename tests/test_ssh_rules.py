@@ -1,0 +1,248 @@
+"""SSH module phase 1: per-host rules, the remote approval decision, and the Hosts view snapshot.
+
+Everything here uses a fake ssh (subprocess.run patched) and temp config files: no real host is touched.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from unittest.mock import patch
+
+import pytest
+
+from mentat import ssh
+from mentat.ssh import SSHManager
+
+
+@pytest.fixture
+def mgr(tmp_path):
+    cfg = tmp_path / "ssh_config"
+    cfg.write_text("Host loki\n  HostName 192.168.50.243\n  User mentat\n"
+                   "Host nas\n  HostName 192.168.50.20\n"
+                   "Host vault\n  HostName 192.168.50.30\n"
+                   "Host web2\n  HostName 192.168.50.40\n")
+    rules = tmp_path / "hosts.json"
+    rules.write_text(json.dumps({"hosts": {"nas": {"mode": "read-only"}, "vault": {"mode": "ask"}}}))
+    return SSHManager(config_path=cfg, rules_path=rules, local_hosts={"odin"}, control_dir=tmp_path / "sock")
+
+
+# ---------- rules file ----------
+
+def test_rules_load_save_and_unknown_mode(tmp_path):
+    p = tmp_path / "hosts.json"
+    assert ssh.load_host_rules(p) == {}
+    ssh.set_host_mode("nas", "read-only", path=p)
+    ssh.add_host_allow("loki", "docker ps", path=p)
+    ssh.add_host_allow("loki", "docker ps", path=p)  # no duplicates
+    rules = ssh.load_host_rules(p)
+    assert rules["nas"]["mode"] == "read-only"
+    assert rules["loki"]["allow"] == ["docker ps"]
+    with pytest.raises(ValueError):
+        ssh.set_host_mode("nas", "yolo", path=p)
+    p.write_text("not json")
+    assert ssh.load_host_rules(p) == {}
+
+
+def test_host_mode_defaults_to_normal(mgr):
+    assert mgr.mode("loki") == "normal"
+    assert mgr.mode("nas") == "read-only"
+    assert mgr.mode("vault") == "ask"
+
+
+# ---------- read-only command classifier ----------
+
+@pytest.mark.parametrize("cmd", [
+    "uptime", "df -h", "systemctl status nginx", "journalctl -u nginx -n 50 --no-pager",
+    "docker ps -a", "cat /var/log/nginx/error.log", "ps aux | grep nginx", "ls -la /srv && du -sh /srv",
+    "free -m; uname -a", "ss -tlnp", "ip addr", "tail -n 100 /var/log/syslog 2>&1", "zpool status",
+    "find /var/log -name '*.log' -mtime -1", "sudo journalctl -u nginx -n 20",
+])
+def test_read_only_commands(cmd):
+    assert ssh.is_read_only(cmd), cmd
+
+
+@pytest.mark.parametrize("cmd", [
+    "rm -rf /tmp/x", "systemctl restart nginx", "docker rm web", "echo hi > /etc/motd",
+    "cat $(which x)", "find / -name x -delete", "sed -i s/a/b/ f", "curl -o /tmp/x http://h",
+    "reboot", "tee /etc/x", "touch f", "docker compose down", "sleep 5 &", "journalctl --vacuum-time=1d",
+    "awk 'BEGIN{system(\"id\")}'",
+])
+def test_not_read_only_commands(cmd):
+    assert not ssh.is_read_only(cmd), cmd
+
+
+# ---------- the decision ----------
+
+def test_normal_host_runs_read_only_and_asks_for_the_rest(mgr):
+    d = mgr.decide("loki", "exec", "systemctl status nginx")
+    assert d["action"] == "run"
+    d = mgr.decide("loki", "exec", "systemctl reload nginx")
+    assert d["action"] == "ask"
+    assert d["remember"] == {"chat": True, "project": {"kind": "prefix", "rule": "systemctl reload", "host": "loki"}}
+
+
+@pytest.mark.parametrize("cmd,why", [
+    ("rm -rf /srv/www", "deletes files"),
+    ("sudo systemctl restart nginx", "runs as root"),
+    ("reboot", "restarts or powers off"),
+    ("systemctl restart nginx", "stops or restarts a service"),
+    ("docker compose down", "stops or removes containers"),
+    ("cat /etc/shadow", "reads credentials or secrets"),
+    ("cat ~/.ssh/id_ed25519", "reads credentials or secrets"),
+    ("kill -9 1234", "kills processes"),
+    ("iptables -F", "changes the firewall"),
+])
+def test_dangerous_always_ask_and_are_never_remembered(mgr, cmd, why):
+    d = mgr.decide("loki", "exec", cmd)
+    assert d["action"] == "ask"
+    assert why in d["remember"]["why"]
+    assert "project" not in d["remember"] and "chat" not in d["remember"]
+    # Even a saved "Always" rule for the program can't make a dangerous command run without a card.
+    mgr.remember_rule("loki", "project", {"kind": "prefix", "rule": cmd.split()[0], "host": "loki"})
+    assert mgr.decide("loki", "exec", cmd)["action"] == "ask"
+
+
+def test_remembered_prefix_runs_on_that_host_only(mgr):
+    assert mgr.decide("loki", "exec", "docker restart web")["action"] == "ask"
+    note = mgr.remember_rule("loki", "project", {"kind": "prefix", "rule": "docker restart", "host": "loki"})
+    assert "loki" in note
+    assert mgr.decide("loki", "exec", "docker restart web")["action"] == "run"
+    assert mgr.decide("loki", "exec", "docker restart web; rm -rf /")["action"] == "ask"
+    # Another host doesn't inherit it.
+    assert mgr.decide("web2", "exec", "docker restart web")["action"] == "ask"
+
+
+def test_session_rule_is_forgotten_on_clear(mgr):
+    mgr.remember_rule("loki", "chat", {"kind": "exact", "rule": "make deploy", "host": "loki"})
+    assert mgr.decide("loki", "exec", "make deploy")["action"] == "run"
+    mgr.clear_session()
+    assert mgr.decide("loki", "exec", "make deploy")["action"] == "ask"
+
+
+def test_per_host_ask_list(mgr, tmp_path):
+    ssh.add_host_ask("loki", "systemctl reload", path=mgr.rules_path)
+    mgr.remember_rule("loki", "project", {"kind": "prefix", "rule": "systemctl reload", "host": "loki"})
+    d = mgr.decide("loki", "exec", "systemctl reload nginx")
+    assert d["action"] == "ask" and "this host asks" in d["remember"]["why"]
+
+
+def test_read_only_host(mgr):
+    assert mgr.decide("nas", "exec", "zpool status")["action"] == "run"
+    d = mgr.decide("nas", "exec", "zfs destroy tank/x")
+    assert d["action"] == "refuse" and "read-only" in d["why"]
+    assert mgr.decide("nas", "write", "/etc/motd")["action"] == "refuse"
+    assert mgr.decide("nas", "read", "/var/log/syslog")["action"] == "run"
+    # Root reads still need a card, even on a read-only host.
+    assert mgr.decide("nas", "exec", "sudo journalctl -n 5")["action"] == "ask"
+
+
+def test_ask_host_asks_for_everything_without_remember(mgr):
+    for action, text in (("exec", "uptime"), ("read", "/etc/hostname"), ("write", "/tmp/x")):
+        d = mgr.decide("vault", action, text)
+        assert d["action"] == "ask", (action, text)
+        assert "chat" not in d["remember"] and "project" not in d["remember"]
+
+
+def test_reads_and_writes(mgr):
+    assert mgr.decide("loki", "read", "/var/log/nginx/error.log")["action"] == "run"
+    d = mgr.decide("loki", "read", "/home/mentat/.ssh/id_rsa")
+    assert d["action"] == "ask" and "credentials" in d["remember"]["why"]
+    d = mgr.decide("loki", "write", "/srv/www/index.html")
+    assert d["action"] == "ask" and "chat" not in d["remember"]
+
+
+def test_unknown_host_is_refused(mgr):
+    d = mgr.decide("mystery", "exec", "uptime")
+    assert d["action"] == "refuse" and "~/.ssh/config" in d["why"]
+
+
+# ---------- Hosts view ----------
+
+def test_hosts_snapshot_and_disconnect(mgr):
+    def fake_run(cmd, **kw):
+        alive = "-O" in cmd and cmd[cmd.index("-O") + 1] == "check" and cmd[-1] == "loki"
+        return subprocess.CompletedProcess(cmd, 0 if alive else 255, stdout="", stderr="")
+    with patch("mentat.ssh.subprocess.run", side_effect=fake_run) as run:
+        snap = mgr.hosts_snapshot()
+        by = {h["alias"]: h for h in snap}
+        assert by["loki"] == {"alias": "loki", "hostname": "192.168.50.243", "user": "mentat", "port": 22,
+                              "mode": "normal", "connected": True}
+        assert by["nas"]["mode"] == "read-only" and not by["nas"]["connected"]
+        mgr.disconnect("loki")
+        assert any("-O" in c.args[0] and "exit" in c.args[0] for c in run.call_args_list)
+
+
+# ---------- the agent ----------
+
+def _agent(tmp_path, mgr, answers):
+    from mentat import agent as agent_mod
+    ui = agent_mod.TerminalUI()
+    cards = []
+
+    def approve_remote(host, text, remember):
+        cards.append((host, text, remember))
+        return answers.pop(0) if answers else (False, None)
+    ui.approve_remote = approve_remote
+    a = agent_mod.Agent(tmp_path, "gemma4:12b", ui=ui, enable_mcp=False, attribution=False)
+    a.ssh = mgr
+    return a, cards
+
+
+def test_agent_remote_exec_follows_host_rules(tmp_path, mgr):
+    a, cards = _agent(tmp_path, mgr, [(True, "project")])
+    ok = subprocess.CompletedProcess(["ssh"], 0, stdout="ok\n", stderr="")
+    with patch("mentat.ssh.subprocess.run", return_value=ok):
+        assert a.call("remote_exec", {"host": "loki", "command": "uptime"}) == "ok"
+        assert not cards
+        assert a.call("remote_exec", {"host": "loki", "command": "docker restart web"}) == "ok"
+        assert cards[-1][0] == "loki" and cards[-1][1] == "docker restart web"
+        # "Always" saved a rule for loki in hosts.json: no card the second time.
+        assert a.call("remote_exec", {"host": "loki", "command": "docker restart db"}) == "ok"
+        assert len(cards) == 1
+        out = a.call("remote_exec", {"host": "nas", "command": "rm -rf /tank"})
+        assert out.startswith("NOT RUN") and "read-only" in out
+        assert len(cards) == 1
+        out = a.call("remote_write", {"host": "nas", "path": "/etc/motd", "content": "x"})
+        assert out.startswith("NOT RUN")
+        out = a.call("remote_exec", {"host": "loki", "command": "reboot"})
+        assert out.startswith("NOT RUN") and "declined" in out
+        assert cards[-1][2]["why"]
+
+
+def test_agent_routes_plain_ssh_to_configured_host_through_rules(tmp_path, mgr):
+    a, cards = _agent(tmp_path, mgr, [])
+    with patch("mentat.ssh.parse_ssh_config", return_value=mgr.list_hosts()):
+        out = a.ws.run_command("ssh nas rm -rf /tank")
+    assert "remote_exec" in out and out.startswith("error: [fix-arg]")
+
+
+def test_ask_mode_offers_remote_exec_for_read_only_commands(tmp_path, mgr):
+    a, cards = _agent(tmp_path, mgr, [])
+    a.plan = True
+    names = {t["function"]["name"] for t in a.tools()}
+    assert {"remote_read", "remote_exec"} <= names and "remote_write" not in names
+    ok = subprocess.CompletedProcess(["ssh"], 0, stdout="ok\n", stderr="")
+    with patch("mentat.ssh.subprocess.run", return_value=ok):
+        assert a.call("remote_exec", {"host": "loki", "command": "df -h"}) == "ok"
+        out = a.call("remote_exec", {"host": "loki", "command": "docker restart web"})
+    assert out.startswith("NOT RUN") and "Ask mode" in out and not cards
+
+
+def test_hosts_messages_from_the_panel(tmp_path, mgr):
+    from mentat import agent as agent_mod
+    a, _ = _agent(tmp_path, mgr, [])
+    sent = []
+
+    class UI:
+        def emit(self, ev):
+            sent.append(ev)
+    fail = subprocess.CompletedProcess(["ssh"], 255, stdout="", stderr="")
+    with patch("mentat.ssh.subprocess.run", return_value=fail):
+        agent_mod.hosts_message(UI(), a, {"type": "host_rule", "alias": "loki", "mode": "read-only"})
+        assert mgr.mode("loki") == "read-only"
+        assert {h["alias"]: h["mode"] for h in sent[-1]["hosts"]}["loki"] == "read-only"
+        agent_mod.hosts_message(UI(), a, {"type": "host_rule", "alias": "loki", "mode": "bogus"})
+        assert "error" in sent[-1] and mgr.mode("loki") == "read-only"
+        agent_mod.hosts_message(UI(), a, {"type": "host_rule", "alias": "nope", "mode": "ask"})
+        assert "nope" not in ssh.load_host_rules(mgr.rules_path)

@@ -229,7 +229,7 @@ Before proposing or applying a fix for a live service error, capture the failing
 service/container logs first. In multi-node repos, editing a file on this host does not update a service
 running on another node until deployed or restarted there.
 run_command runs a real shell there with their network access, SSH keys and tools, after their approval.
-When SSHing to another host, try the configured ~/.ssh/config alias or the current logged-in user first (`ssh -o BatchMode=yes <host> ...`) before asking for a username; only ask if key auth fails.
+For a host in ~/.ssh/config use remote_exec / remote_read / remote_write (its rules apply). For other hosts, try the current user first (`ssh -o BatchMode=yes <host> ...`); only ask for a username if key auth fails.
 Commands can't answer interactive prompts (passwords, confirmations), so use non-interactive flags.
 You may read files outside the project (absolute paths or ~/...) when the task needs it; the person
 approves that. Secret values from .env files and direnv appear as •••• — never try to reveal them.
@@ -351,13 +351,15 @@ SSH_READ_TOOLS = [
     _tool("remote_read", "Read a file on a remote SSH host from ~/.ssh/config.",
           host="SSH host alias from ~/.ssh/config", path="remote file path",
           start_="int:first line (1-based)", end_="int:last line"),
+    _tool("remote_exec", "Run a shell command on a remote SSH host from ~/.ssh/config (persistent connection). "
+          "Commands that only look (status, logs, ls, df) run at once; others follow the host's rules and may "
+          "ask the person or be refused on a read-only host.",
+          host="SSH host alias from ~/.ssh/config", command="shell command to run remotely",
+          timeout_="int:timeout seconds, default 60"),
 ]
 SSH_WRITE_TOOLS = [
     _tool("remote_write", "Write a file on a remote SSH host (asks for approval).",
           host="SSH host alias from ~/.ssh/config", path="remote file path", content="full file content"),
-    _tool("remote_exec", "Run a shell command on a remote SSH host via persistent ControlMaster (asks for approval).",
-          host="SSH host alias from ~/.ssh/config", command="shell command to run remotely",
-          timeout_="int:timeout seconds, default 60"),
 ]
 
 
@@ -1224,6 +1226,18 @@ class TerminalUI:
             self.info(remember(self, "project", rule))
         return True
 
+    def approve_remote(self, host: str, text: str, remember: dict) -> tuple[bool, str | None]:
+        """A card for a command or file on another host: (approved, None | "chat" | "project")."""
+        print(self._c("33", f"{host}$ {text}"))
+        if remember.get("why"):
+            self.info(f"  {remember['why']}")
+        if not self._yes(f"Allow on {host}?"):
+            return False, None
+        rule = remember.get("project")
+        if rule and self._yes(f"Always allow {rule['rule']}{' ...' if rule['kind'] == 'prefix' else ''} on {host}?"):
+            return True, "project"
+        return True, None
+
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         """'once', 'always' or 'no'."""
         if kind != "credentials" and in_worm(self, path):
@@ -1650,6 +1664,10 @@ class Workspace:
             me = local_identity()
             return (f"NOT RUN: {tgt[0]} is this machine ({me.hostname}), so ssh isn't needed. Run the command "
                     f"directly here instead" + (f": {tgt[1]}" if tgt[1] else "."))
+        if tgt and tgt[1] and any(h.alias.lower() == tgt[0].lower() for h in ssh_mod.parse_ssh_config()):
+            # A configured host has rules (read-only, ask, always-ask for credentials) that a plain ssh would skip.
+            return (f"error: [fix-arg] NOT RUN: {tgt[0]} is a host in ~/.ssh/config. Use remote_exec(host="
+                    f"{json.dumps(tgt[0])}, command={json.dumps(tgt[1])}) so its rules and approvals apply.")
         command = command.strip()
         bare = self._bare_file(command)
         if bare is not None:
@@ -2485,6 +2503,42 @@ class Agent:
     def _approve_mcp(self, name: str, description: str) -> bool:
         return self.ui.approve_command(f"start MCP server '{name}' (asked once): {description}")
 
+    def _remote(self, name: str, args: dict) -> str:
+        """remote_read / remote_write / remote_exec through the host's rules (Hosts view) and the person's cards:
+        credentials and dangerous commands ask every time, read-only hosts refuse writes."""
+        host = str(args.get("host") or "").strip()
+        action = {"remote_read": "read", "remote_write": "write", "remote_exec": "exec"}[name]
+        text = str(args.get("command") if action == "exec" else args.get("path") or "")
+        if not host or not text.strip():
+            return f"error: [fix-arg] {name} needs host and {'command' if action == 'exec' else 'path'}"
+        d = self.ssh.decide(host, action, text)
+        if d["action"] == "refuse":
+            return f"NOT RUN: {d['why']}"
+        if self.plan and action == "exec" and not ssh_mod.is_read_only(text):
+            return ("NOT RUN: Ask mode only runs remote commands that look (status, logs, ls, cat). "
+                    "Say what you would run and ask the person to switch to Edit mode.")
+        if d["action"] == "ask":
+            card = text if action == "exec" else f"{'read' if action == 'read' else 'write'} {text}"
+            approved, scope = self.ui.approve_remote(host, card, d.get("remember") or {})
+            if not approved:
+                if self.cancel.is_set():
+                    return "STOPPED by the person before it ran. Nothing happened."
+                return f"NOT RUN: the person declined {name} on {host}. Nothing happened."
+            note = self.ssh.remember_rule(host, scope, (d.get("remember") or {}).get("project")) if scope else ""
+            if note:
+                self.ui.info(note)
+        try:
+            if action == "read":
+                return self.ssh.remote_read(host, text, int(args.get("start") or 1), int(args.get("end") or 200))
+            if action == "write":
+                return self.ssh.remote_write(host, text, str(args.get("content") or ""))
+            self.ui.info(f"{host}$ {text}") if d["action"] == "run" else None
+            return self.ssh.remote_exec(host, text, int(args.get("timeout") or 60))
+        except ValueError as e:
+            return f"error: [fix-arg] {e}"
+        except OSError as e:
+            return f"error: [retry] {e}"
+
     def tools(self) -> list[dict]:
         extra = self.mcp.load() if (self.mcp and not self.plan) else []
         if self.mcp and not self.plan and not self._mcp_announced:
@@ -2726,25 +2780,7 @@ class Agent:
                 self.ui.info(f"preview: {url}")
             return f"opened preview at {url}"
         if name in ("remote_read", "remote_write", "remote_exec"):
-            host = str(args.get("host") or "").strip()
-            if name == "remote_read":
-                try:
-                    return self.ssh.remote_read(host, str(args.get("path") or ""), int(args.get("start") or 1), int(args.get("end") or 200))
-                except ValueError as e:
-                    return f"error: [fix-arg] {e}"
-                except OSError as e:
-                    return f"error: [retry] {e}"
-            desc = f"ssh {host}: {args.get('command')}" if name == "remote_exec" else f"ssh {host}: write {args.get('path')}"
-            if not self.ui.approve_command(desc):
-                return f"NOT RUN: the person declined {name} on {host}. Nothing happened."
-            try:
-                if name == "remote_exec":
-                    return self.ssh.remote_exec(host, str(args.get("command") or ""), int(args.get("timeout") or 60))
-                return self.ssh.remote_write(host, str(args.get("path") or ""), str(args.get("content") or ""))
-            except ValueError as e:
-                return f"error: [fix-arg] {e}"
-            except OSError as e:
-                return f"error: [retry] {e}"
+            return self._remote(name, args)
         if self.mcp and self.mcp.has_tool(name):
             if not self.ui.approve_command(f"mcp:{name} {json.dumps(args)[:120]}"):
                 return "NOT RUN: the person declined this MCP tool. Nothing happened."
@@ -3567,6 +3603,8 @@ class JsonUI(TerminalUI):
                             "via": "worker" if msg.get("via") == "worker" else "chat"}
                     if orchestrator is None or not orchestrator.add_steer(item):
                         agent.add_steer(item)
+                elif kind in ("hosts", "host_rule", "host_disconnect"):
+                    threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
                 elif kind == "unsteer":
                     agent.remove_steer(msg.get("id"))
                     if orchestrator is not None:
@@ -3713,6 +3751,13 @@ class JsonUI(TerminalUI):
                 self.emit({"type": "info", "text": note})
         return approved
 
+    def approve_remote(self, host: str, text: str, remember: dict) -> tuple[bool, str | None]:
+        req_id = self._next_id()
+        self.emit({"type": "approve_command", "id": req_id, "command": text, "host": host, "remember": remember})
+        msg = self._wait(req_id, "approval", f"approve on {host}: {text}")
+        scope = msg.get("remember") if msg.get("remember") in ("chat", "project") else None
+        return bool(msg.get("approved")), scope
+
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         if kind != "credentials" and in_worm(self, path):
             return "once"
@@ -3732,6 +3777,21 @@ class JsonUI(TerminalUI):
         self.emit({"type": "check_diagnostics", "id": req_id, "path": path})
         errs = self._wait(req_id, "diagnostics", limit=30).get("errors")
         return [str(e) for e in errs] if isinstance(errs, list) else []
+
+
+def hosts_message(ui, agent: "Agent", msg: dict) -> None:
+    """The Hosts view: list hosts with their rule and live connection, change a rule, or close a connection.
+    Runs beside a task (off the main loop), so the view answers while a worker is busy."""
+    kind, alias = msg.get("type"), str(msg.get("alias") or "")
+    ssh = agent.ssh
+    try:
+        if kind == "host_rule" and alias and ssh.host(alias) is not None:
+            ssh.set_mode(alias, str(msg.get("mode") or ""))
+        elif kind == "host_disconnect" and alias and ssh.host(alias) is not None:
+            ssh.disconnect(alias)
+        ui.emit({"type": "hosts", "hosts": ssh.hosts_snapshot()})
+    except (OSError, ValueError) as e:
+        ui.emit({"type": "hosts", "hosts": ssh.hosts_snapshot(), "error": str(e)[:200]})
 
 
 def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
@@ -3864,6 +3924,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                         or worker_log_dir(agent.session_file)
             else:
                 agent.reset()
+            agent.ssh.clear_session()
             if orchestrator is not None:
                 orchestrator.clear()
             ui.emit({"type": "cleared"})
