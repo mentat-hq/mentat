@@ -84,8 +84,9 @@ def test_rewrite_fills_template_from_facts(tmp_path):
     assert "--base main" in new
     assert Path(new.split("--body-file ")[1].split()[0]).read_text() == body
     assert body.startswith("Standardized the UI elements")
-    assert "## What changed\n- Updated .local-dot" in body
-    assert "- Files: 1 changed (+2 −0): `panel.css`" in body
+    # What changed is the diff (git's numbers), with the model's bullets as notes under the file they describe
+    assert "## What changed\n- `panel.css` (+2 −0)\n  - Updated .local-dot" in body
+    assert "- Total: 1 file (+2 −0)" in body
     assert "## How it was tested\n- `uv run --group dev pytest -q`: 350 passed in 30s" in body
     assert "Closes #122. Closes #134." in body  # from the request and the commit
     assert body.rstrip().endswith("Generated with mentat · g · offline") and body.count("Generated") == 1
@@ -126,3 +127,20 @@ def test_run_command_records_check_results(tmp_path):
     assert list(a.ws.checks_seen.values()) == [(True, "2 passed in 0.1s")]
     a.ws.run_command("echo '1 failed, 1 passed' && false # pytest")
     assert (False, "1 failed, 1 passed") in a.ws.checks_seen.values()
+
+
+def test_pr_text_is_the_diff_plus_a_short_why():
+    # Dec 18 review item 3: the PR text for #161 claimed a case its code didn't handle, and gemma's bullets named
+    # files the PR never touched (PR 215). The model now gives only the why; files and tests are facts.
+    parts = prtext.split_body("Clicking a dot now scrolls to its turn. All tests pass and I verified it in VS Code. "
+                              "It also fixes the jump arrow.\n\n- panel.js: scroll on click\n- settings.css: new colours"
+                              "\n- rail-styles recipe asserts the scroll")
+    facts = {"files": [("vscode-extension/media/panel.js", 12, 3), ("scripts/uicheck/recipes/rail-styles.json", 4, 0)],
+             "added": 16, "removed": 3}
+    body = prtext.compose("Dots rail: click scrolls to the turn", parts, facts, {}, [])
+    assert body.startswith("Clicking a dot now scrolls to its turn. It also fixes the jump arrow.\n")
+    assert "All tests pass" not in body and "verified" not in body
+    assert "- `vscode-extension/media/panel.js` (+12 −3)\n  - panel.js: scroll on click" in body
+    assert "- `scripts/uicheck/recipes/rail-styles.json` (+4 −0)\n  - rail-styles recipe asserts the scroll" in body
+    assert "settings.css" not in body          # names a file this PR doesn't change
+    assert "- Not tested: no tests or checks ran in this task." in body

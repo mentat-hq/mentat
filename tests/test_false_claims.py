@@ -78,7 +78,9 @@ def test_worker_summary_gets_the_check_note(tmp_path):
         out = o.run("push it and open a PR")
     finally:
         _Worker.summary = "Done."
-    assert "(mentat check:" in out and "gh pr create" in out
+    # Review item 3: the false sentence is taken out and named, not left first with a note after it
+    assert not out.startswith("I have pushed")
+    assert 'Removed claim "I have pushed the changes and created PR #9."' in out and "git push" in out
 
 
 def test_regexes_exported():

@@ -64,9 +64,10 @@ def test_agent_exposes_and_calls_ssh_tools(tmp_path):
     cfg.write_text("Host loki\n  HostName 192.168.50.243\n")
     ui = agent_mod.TerminalUI()
     approved = []
-    ui.approve_command = lambda cmd: approved.append(cmd) or True
+    ui.approve_remote = lambda host, text, remember: (approved.append(f"{host}$ {text}") or True, None)
     a = agent_mod.Agent(tmp_path, "gemma4:12b", ui=ui, enable_mcp=False, attribution=False)
-    a.ssh = SSHManager(config_path=cfg, local_hosts={"odin"}, control_dir=tmp_path / "sock")
+    a.ssh = SSHManager(config_path=cfg, local_hosts={"odin"}, control_dir=tmp_path / "sock",
+                       rules_path=tmp_path / "hosts.json")
     names = {t["function"]["name"] for t in a.tools()}
     assert {"remote_read", "remote_write", "remote_exec"}.issubset(names)
     fake_ok = subprocess.CompletedProcess(["ssh"], 0, stdout="ok\n", stderr="")
@@ -74,7 +75,9 @@ def test_agent_exposes_and_calls_ssh_tools(tmp_path):
         assert a.call("remote_read", {"host": "loki", "path": "/etc/hostname"}) == "ok"
         assert not approved  # remote_read is read-only
         assert a.call("remote_exec", {"host": "loki", "command": "uptime"}) == "ok"
-        assert approved and "ssh loki: uptime" in approved[0]
+        assert not approved  # looks only: runs without a card
+        assert a.call("remote_exec", {"host": "loki", "command": "docker restart web"}) == "ok"
+        assert approved == ["loki$ docker restart web"]
 
 
 def test_remember_ssh_users_and_format(tmp_path):

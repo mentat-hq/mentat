@@ -310,6 +310,64 @@
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") gpuPop.classList.remove("open"); });
   vscode.postMessage({ type: "gpu_queue" });
+  // ---- SSH hosts (~/.ssh/config): live connections and each host's rule (looks run / read-only / asks) ----
+  const hostsQ = document.getElementById("hostsQ");
+  const hostsQn = document.getElementById("hostsQn");
+  const hostsPop = document.getElementById("hostsPop");
+  let hostsList = [], hostsErr = "";
+  const HOST_SVG = (p) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + p + "</svg>";
+  const HOST_MODES = [
+    ["normal", "Looks run, changes ask", '<path d="M2.5 4.5 6 8l-3.5 3.5M8 12h5.5"/>'],
+    ["read-only", "Read-only: changes refused", '<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.8"/>'],
+    ["ask", "Asks for everything", '<path d="M6 6.2a2 2 0 1 1 2.6 1.9c-.4.2-.6.6-.6 1V10M8 12.4h.01"/><circle cx="8" cy="8" r="6.3"/>'],
+  ];
+  function renderHostsPop() {
+    const rows = hostsList.map((h) => '<li class="' + (h.connected ? "live" : "") + '" data-alias="' + escHtml(h.alias) + '">'
+      + '<span class="hd" data-tip="' + (h.connected ? "Connected" : "Not connected") + '"></span>'
+      + '<span class="n">' + escHtml(h.alias) + '</span><span class="w">' + escHtml((h.user ? h.user + "@" : "") + h.hostname + (h.port && h.port !== 22 ? ":" + h.port : "")) + "</span>"
+      + '<span class="hm" role="radiogroup" aria-label="Rule for ' + escHtml(h.alias) + '">'
+      + HOST_MODES.map(([m, tip, path]) => '<button role="radio" aria-checked="' + (h.mode === m) + '" class="' + (h.mode === m ? "on " : "") + (m === "ask" ? "ask" : "")
+        + '" data-mode="' + m + '" data-tip="' + tip + '" aria-label="' + tip + '">' + HOST_SVG(path) + "</button>").join("")
+      + '</span><button class="hx" data-tip="Disconnect" aria-label="Disconnect">' + HOST_SVG('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>') + "</button></li>");
+    hostsPop.innerHTML = "<ul>" + (rows.length ? rows.join("") : '<li class="none">No hosts in ~/.ssh/config</li>') + "</ul>"
+      + (hostsErr ? '<div class="err">' + escHtml(hostsErr) + "</div>" : "");
+  }
+  function onHosts(ev) {
+    hostsList = Array.isArray(ev.hosts) ? ev.hosts : [];
+    hostsErr = String(ev.error || "");
+    const live = hostsList.filter((h) => h.connected).length;
+    hostsQ.classList.toggle("on", hostsList.length > 0);
+    hostsQ.classList.toggle("live", live > 0);
+    hostsQn.textContent = live ? String(live) : "";
+    hostsQ.dataset.tip = live ? live + " connected" : "SSH hosts";
+    if (!hostsList.length) hostsPop.classList.remove("open");
+    if (hostsPop.classList.contains("open")) renderHostsPop();
+  }
+  hostsPop.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const li = e.target.closest("li[data-alias]"); if (!li) return;
+    const alias = li.dataset.alias, mb = e.target.closest("button[data-mode]");
+    if (mb) {
+      const h = hostsList.find((x) => x.alias === alias); if (h) h.mode = mb.dataset.mode;
+      renderHostsPop();  // show the choice at once; the agent's answer confirms it
+      vscode.postMessage({ type: "host_rule", alias, mode: mb.dataset.mode });
+    } else if (e.target.closest(".hx")) vscode.postMessage({ type: "host_disconnect", alias });
+  });
+  const toggleHostsPop = (e) => {
+    e.stopPropagation();
+    if (hostsPop.classList.contains("open")) { hostsPop.classList.remove("open"); return; }
+    usagePop.classList.remove("open"); gpuPop.classList.remove("open");
+    renderHostsPop();
+    hostsPop.classList.add("open");
+    vscode.postMessage({ type: "hosts" });
+  };
+  hostsQ.onclick = toggleHostsPop;
+  hostsQ.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleHostsPop(e); } };
+  document.addEventListener("click", (e) => {
+    if (hostsPop.classList.contains("open") && !hostsPop.contains(e.target)) hostsPop.classList.remove("open");
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hostsPop.classList.remove("open"); });
+  vscode.postMessage({ type: "hosts" });
   // ---- Allowed commands manager (mentat.allowCommands) ----
   const allowPop = document.getElementById("allowPop");
   const allowTags = document.getElementById("allowTags");
@@ -1727,6 +1785,7 @@
   let hasOrchestrator = false;
   window.addEventListener("message", ({ data: ev }) => {
     if (ev.type === "gpu_queue") { onGpuQueue(ev); return; }
+    if (ev.type === "hosts") { onHosts(ev); return; }
     lastEventAt = Date.now();
     if (ev.type === "ready") {
       if (typeof ev.orchestrator === "boolean") hasOrchestrator = ev.orchestrator;
@@ -2198,12 +2257,14 @@
       card.className = "card";
       const cmdText = String(ev.command || "");
       let label = "", body = "$ " + cmdText;
-      if (/^start MCP server/i.test(cmdText)) { label = "MCP server"; body = cmdText.replace(/^start MCP servers*/i, ""); }
+      if (ev.host) { label = String(ev.host); body = (/^(read|write) \//.test(cmdText) ? "" : "$ ") + cmdText; }
+      else if (/^start MCP server/i.test(cmdText)) { label = "MCP server"; body = cmdText.replace(/^start MCP servers*/i, ""); }
       else if (/^mcp:/i.test(cmdText)) { label = "MCP tool"; body = cmdText.replace(/^mcp:/i, ""); }
       if (label) {
         const lab = document.createElement("div");
-        lab.className = "cmd-label";
-        lab.textContent = label;
+        lab.className = ev.host ? "cmd-label host-label" : "cmd-label";
+        if (ev.host) lab.innerHTML = '<svg class="host-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="4.5" rx="1.2"/><rect x="2" y="9" width="12" height="4.5" rx="1.2"/></svg>';
+        lab.appendChild(document.createTextNode(label));
         card.appendChild(lab);
       }
       const pre = document.createElement("pre");
@@ -2230,7 +2291,7 @@
       if (rem.chat) {
         const chat = document.createElement("button");
         chat.className = "outline"; chat.textContent = "Session";
-        chat.dataset.tip = rem.project && rem.project.kind === "prefix"
+        chat.dataset.tip = ev.host ? "Allow on " + ev.host + " this chat" : rem.project && rem.project.kind === "prefix"
           ? "Allow in this chat:\n" + rem.project.rule
           : "Allow this command in this chat";
         chat.onclick = () => resolve(true, "chat");
@@ -2240,7 +2301,7 @@
         const always = document.createElement("button");
         always.className = "outline";
         always.textContent = "Always";
-        always.dataset.tip = rem.project.kind === "prefix"
+        always.dataset.tip = ev.host ? "Always allow on " + ev.host + ":\n" + rem.project.rule + (rem.project.kind === "prefix" ? " ..." : "") : rem.project.kind === "prefix"
           ? "Always allow in this project:\n" + rem.project.rule
           : "Always allow this command here";
         always.onclick = () => resolve(true, "project");

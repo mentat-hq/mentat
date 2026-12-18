@@ -277,6 +277,20 @@ workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depe
 | `INTENT` | worker briefs become goal (the person's words), done-when and limits, plus "act on the goal when a plan step doesn't fit" | brittle plans |
 | `CHECKLISTS` | the first edit is refused once with a 3-item pre-edit checklist; the first final answer is sent back once with a 3-item pre-done checklist | spec misses, scratch files |
 
+### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)
+
+Not switches: they move checks out of the model into the harness, which is what helped so far.
+
+- **Edit check** (`src/mentat/edittx.py`): each saved edit is compiled (Python, `node --check`, JSON), imported when
+  it is a package module, and its nearest test file (`tests/test_<stem>.py`) runs before and after. An edit that
+  breaks something that worked is undone and the model gets `REVERTED: ...` with the error. A new failing test in a
+  test file is allowed (red step). About 3 s per edit of `agent.py`. A/B: `run.py --edit-check off`.
+- **Factual reports** (`src/mentat/facts.py`): the worker report the person reads lists files changed (+/- on
+  disk), edits undone, checks and their real results, commits and push state from git, the PR link from `gh`'s
+  output. The model's text is cut to a short why, and a sentence claiming a push, commit, PR, merge or passing
+  tests that nothing backs is removed and named. PR text (`prtext.compose`) lists the diff's files with the model's
+  bullets as notes under them.
+
 ### How a switch earns "on"
 
 1. **Noise:** run the baseline (all off) 3 times on the screen set; a task that flips between runs is noisy.
@@ -290,4 +304,26 @@ workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depe
 7. **Stacked:** run all winners together; keep the stack only if it beats the best single switch.
 
 Every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Results are added below as runs finish.
+
+### Screening, round 1 (Dec 18, rented RTX 4090s, gemma4:12b, mentat b659c1a, review off)
+
+10 tasks: reviewer-family, env-local, checks-bash, always-allow and the 6 PR tasks. P = pass.
+
+| task | base1 | base2 | base3 | READ_LEDGER | TEST_FIRST | STRATEGY_SWAP | INTENT | POSITION_FIX |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| reviewer-family | P | . | P | P | . | P | . | P |
+| env-local | P | P | . | . | P | P | P | P |
+| checks-bash | P | P | P | P | . | P | P | P |
+| always-allow, pr150, pr146, pr143, pr109, pr107 | . | . | . | . | . | . | . | . |
+| pr49 | . | (not run) | P | . | . | . | . | . |
+| **passed** | **3/10** | 2/9 | 3/10 | 2/10 | 1/10 | 3/10 | 2/10 | 3/10 |
+| tool calls (sum) | 822 | 1056 | 791 | 1329 | 1190 | 1700 | 885 | 1117 |
+
+- Noise: the three baselines differ on 3 of the 4 tasks that ever pass, so a one-task difference means nothing.
+- No switch reaches net +2. READ_LEDGER and TEST_FIRST look worse (2/10 and 1/10, 45-60% more tool calls);
+  STRATEGY_SWAP and POSITION_FIX equal the baseline with more tool calls. None goes on.
+- The screen set barely discriminates: 6 tasks never pass in any configuration (feature-sized PR tasks), so
+  only 4 tasks can move. A better screen set needs more tasks of the env-local/checks-bash size.
+- POKA_YOKE, TRAILS and CHECKLISTS weren't measured: their boxes crashed before setup (a transient empty ssh
+  URL in vast.py). Spend for the round: about $5.30 including the failed boxes.
 

@@ -35,7 +35,8 @@ def test_detect_finds_checks_without_setup(tmp_path: Path):
     assert checks.detect(tmp_path, ["a.py"]) == [("make", "make check")]
 
 
-def test_failing_check_is_repaired(tmp_path: Path):
+def test_failing_check_is_repaired(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")  # these break syntax on purpose to reach the end-of-run checks
     (tmp_path / "a.py").write_text("x = 1\n")
     a = _agent(tmp_path)
     replies = iter([
@@ -53,7 +54,8 @@ def test_failing_check_is_repaired(tmp_path: Path):
     assert [x["status"] for x in checks_run] == ["failed", "ok"]
 
 
-def test_gives_up_after_three_tries(tmp_path: Path):
+def test_gives_up_after_three_tries(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")  # these break syntax on purpose to reach the end-of-run checks
     (tmp_path / "a.py").write_text("x = 1\n")
     a = _agent(tmp_path)
     seq = [_edit("a.py", "x = 1", "x = (1"), {"role": "assistant", "content": "Done."}]
@@ -65,7 +67,8 @@ def test_gives_up_after_three_tries(tmp_path: Path):
     assert out.startswith("NOT finished: checks still fail after 3 repair tries (python syntax).")
 
 
-def test_no_checks_when_disabled_or_nothing_changed(tmp_path: Path):
+def test_no_checks_when_disabled_or_nothing_changed(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")  # these break syntax on purpose to reach the end-of-run checks
     (tmp_path / "a.py").write_text("x = 1\n")
     a = _agent(tmp_path)
     a.auto_checks = False

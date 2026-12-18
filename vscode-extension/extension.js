@@ -1233,6 +1233,15 @@ class MentatViewProvider {
       this._wormAddFolder();
     } else if (msg.type === "gpu_queue") {
       this._gpuQueue();
+    } else if (process.env.MENTAT_HOSTS === "off" && /^host(s|_rule|_disconnect)$/.test(msg.type)) {
+      // the real VS Code check: its recipes play the hosts list, so the runner's own ~/.ssh/config never shows
+    } else if (msg.type === "hosts") {
+      this._ensureProcess();
+      this._send({ type: "hosts" });
+    } else if ((msg.type === "host_rule" || msg.type === "host_disconnect") && /^[\w.@:-]{1,128}$/.test(String(msg.alias || ""))) {
+      const m = { type: msg.type, alias: String(msg.alias) };
+      if (msg.type === "host_rule") m.mode = ["normal", "read-only", "ask"].includes(msg.mode) ? msg.mode : "normal";
+      this._send(m);
     } else if (msg.type === "undo") {
       this._send({ type: "undo" });
     } else if (msg.type === "edit_message" && String(msg.text || "").trim()) {

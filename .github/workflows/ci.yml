@@ -40,3 +40,19 @@ jobs:
           else
             echo "Skipping uicheck: no Chromium/Chrome binary found"
           fi
+
+  # mentat's SSH module against throwaway Docker sshd hosts (scripts/ssh-test-hosts.sh): real ssh,
+  # ControlMaster, read-only rules, password and sudo prompts, tmux jobs. Never a real machine.
+  ssh-hosts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+      - name: Start test hosts
+        run: scripts/ssh-test-hosts.sh up /tmp/mentat-ssh-hosts
+      - name: Live SSH tests
+        run: MENTAT_SSH_HOSTS=/tmp/mentat-ssh-hosts uv run --group dev pytest -q tests/test_ssh_live.py -rs
+      - name: Remove test hosts
+        if: always()
+        run: scripts/ssh-test-hosts.sh down /tmp/mentat-ssh-hosts
