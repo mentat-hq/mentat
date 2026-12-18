@@ -56,25 +56,44 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 5. After merge: `git switch main && git pull --ff-only`. Only then run Update / `mentat update`
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
-## Where things stand (Dec 18, evening, for agy)
-- Release 0.1.247 (one PR) merged today's finished UI and CLI work: 241 settings gear, header, Overview,
-  version row (carries 237, 246); 253 rail gutter; 256 SSH terminal and live indicator; 249 and 254 CLI
-  banner, folder trust prompt, input box; 260 Context pane; 265 light palette; 267 preset strip; 258 plan
-  coverage. Those PRs were closed as merged via the release.
-- Still open, in this order: the CI speed-up PR (real-vscode CI takes ~35 min; land it first), 268
-  overflow guard (waits on an Ollama check that context is never silently dropped), 236 reviewer tiers
-  (reviewer off by default, CPU timeout; CI red).
-- New issues: #276 UI copy: no trailing period on one-line strings, plus a webcheck rule (many places); #269 bench task plan-checkbox, #270 reviewer approves broken changes, #271 8 GB tier
-  (qwen3.5:4b) passes 3/6, #272 bench set does not discriminate.
-- Findings (Dec 18): no harness switch beat the baseline; compaction stays at 85%; gemma 31b does not beat
-  12b; a used 3090 is the value pick; the reviewer stays off by default.
-- Self-fix queue: runs unattended on odin (systemd scope mentat-selffix.scope; status in
-  `~/.cache/mentat/selffix/status.sh` and STATUS.md). Its PRs are NOT auto-merged: they carry the label
-  `needs-review` and must be reviewed before merging (`gh pr list -R reshdesu/mentat --label needs-review`),
-  starting with PR 273.
-- Rules: a UI change needs the fidelity gate (>= 90) in real VS Code, ending with `--my-profile`; rentals
-  only through `vast.py plan` ids the person approved; odin's GPU is for self-fix runs only; KISS; Dune
-  theme with icons, not text.
+## Where things stand (Dec 18, night, for agy)
+- Merged today: release 277 (0.1.251; carried 237, 241, 246, 249, 253, 254, 256, 260, 265, 267), 274
+  (real-vscode in 6 shards, about 10 min), 268 (context overflow guard), 279 (status icons follow the mode),
+  281 (SSH terminal resumes), 285 (GPU job memory watch), 286 (PR template + issue-link check).
+- PR queue, in this order, one at a time:
+  1. 275 version at install (version becomes 0.2.N from package.json major.minor + commit count; no committed
+     vsix, no `--bump`). Armed for auto-merge. If it conflicts again: merge main in, keep
+     `dynamic = ["version"]`, package.json version 0.2.0, no vsix, run `uv lock`. After it merges run
+     `mentat update` on odin and check `mentat --version` and
+     `code --list-extensions --show-versions | grep mentat`. That update is still owed.
+  2. 283 theme rule (armed). Its only red was steer-mid-run (#282), fixed in 275: merge main in after 275.
+  3. 236 reviewer tiers: merge main in (take main's version files, no bump). It also holds the reviewer eval
+     (`bench/selfhost/review_eval.py --run/--fixup`, `vast.py run --review-eval`).
+  4. The one-accent UI PR and the single status icon belong to the UI thread; the person wants the status
+     and hardware icons merged into one.
+- Closed without merging: 280 (mentat's fix for #156 left a debug console.log, both checks red; #156 open).
+- Why PRs were slow, and what changed: every extension PR committed a version bump and a vsix, so each merge
+  conflicted with all others (275 ends that); real-vscode took 35 min (274); ten PRs were bundled; several
+  agents pushed to one branch; the gate had timing races (#282, #288, #289; rail settle and covered-region
+  fixes are in 275). Not yet done: `checks` takes 9 min, 8 of them the uicheck step, which is not parallel.
+- Parked: #288 flaky checks, #213, #269, #276, #287 (hatch-vcs instead of our commit-count code), the
+  issue-link check is not yet a required check, a release workflow (GitHub Releases are stale), #5 (reopened:
+  PR 273 only did vision.py), `docs/self-hosting-benchmark.md` still lacks the self-fix results.
+- Reviewer: it only advises. Its points go to the worker for one fix-up run (`reviewer.note`). Verdict eval
+  results are in `~/.cache/mentat-bench/results/reveval-a-vast-high` on odin. Stage two (does the worker
+  break good diffs or repair bad ones with the notes) is built in 236 and needs an approved rental plan.
+- odin froze on Dec 18 (RAM: Ollama's prompt cache and context checkpoints). Now: `gpu-run.sh` stops a job
+  under 2 GB free RAM (`~/.cache/mentat/gpu-run.log`), Ollama caches are capped
+  (`/etc/systemd/system/ollama.service.d/mentat-ram.conf`), real-check scratch is on disk.
+- Self-fix queue: runs on odin from issue 8 (systemd scope mentat-selffix.scope; `status.sh` and STATUS.md in
+  `~/.cache/mentat/selffix/`). Unaided fixes so far: 0. Its PRs are never auto-merged: review them first.
+- The person's standing rules: PRs merge fast with no check loosened; zero open PRs (finish, or close with an
+  issue labelled agy); every PR says `Closes #N` or `Refs #N` (or has the `no-issue` label); no big bundled
+  PRs; one agent per branch; a UI change needs the fidelity gate (>= 90) in real VS Code, ending with
+  `--my-profile`, and every new UI element follows the mode colour (`var(--mode-accent)`), Dune theme, icons
+  over text; "released" means installed on odin; warnings are fixed, never hidden; never skip git hooks;
+  rentals only through `vast.py plan` ids the person approved (about $48 credit); benchmarks run on rented
+  GPUs, odin's GPU is for self-fix runs; KISS.
 
 ## Current state
 - Dec 18 (reactions mean one thing): the conductor's `react` tool takes only 👀 seen it, looking into it;
