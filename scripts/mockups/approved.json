@@ -1,5 +1,5 @@
 {
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved. Dec 18 21:33 UTC: the person approved moving every state to the Dec 18 release commit (PR 277 thread decision card).",
-  "default": "4e76a3e0a858be7e809e4a33c5a230b2d59929f3",
+  "default": "fd2814f33b829573d4da9ab9c84c9b470ca14372",
   "states": {}
 }
