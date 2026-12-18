@@ -251,8 +251,8 @@ you would make (files, what changes, how to test). Don't try to edit anything.""
 
 WORM_MODE = """
 SHAI-HULUD MODE: the user unlocked these folders: {folders}. Commands, edits and reads whose paths all
-stay inside them run without asking. Anything that touches another path still asks. Commits on main are
-still refused. Stay inside these folders unless the user asks otherwise."""
+stay inside them run without asking (in a sandbox: if one writes outside them anyway, the user is asked
+before it runs again). Anything that touches another path asks first. Commits on main are still refused. Stay inside these folders unless the user asks otherwise."""
 
 SYSOPS_MODE = """
 SYSOPS MODE: you are assisting with Linux server administration and diagnostics. Prefer read-only
@@ -1046,9 +1046,18 @@ def remember_options(ui, command: str) -> dict:
 
 _WORM_BLIND = {"cd", "pushd", "popd", "eval", "exec", "source", ".", "sudo", "su", "doas", "xargs", "parallel",
                "env", "nohup", "timeout", "nice", "watch", "ssh", "scp", "rsync", "sftp", "docker", "kubectl",
-               "chroot"}
+               "chroot", "command", "builtin", "trap", "alias", "setsid", "stdbuf", "ionice", "chrt", "taskset",
+               "flock", "unbuffer", "script", "strace", "ltrace", "gdb", "busybox", "fakeroot", "unshare",
+               "nsenter", "systemd-run", "at", "batch", "crontab", "bwrap", "firejail", "runuser", "pkexec"}
 _WORM_INLINE = {"bash", "sh", "zsh", "dash", "fish", "ksh", "python", "python3", "node", "perl", "ruby", "php",
                 "deno", "bun", "pwsh", "powershell"}
+# Shell words after which a new command starts (`if cd; then ...`, `! cd`, `{ cd; }`).
+_SHELL_KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "!", "time", "coproc", "{", "}", "fi",
+                   "done", "esac"}
+_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
+_SYSTEM_BIN = ("/usr/", "/bin/", "/sbin/")
+
+
 def in_worm(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
     """True when Shai-Hulud mode is on and the path (relative paths from the project) is inside one of
     the folders the person picked for it (or inside `zones` when given)."""
@@ -1064,10 +1073,24 @@ def in_worm(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
     return any(p == z or z in p.parents for z in zones)
 
 
-def worm_command_ok(ui, command: str, zones: list[Path] | None = None) -> bool:
+def _worm_text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
+    """A quoted string with spaces may be code something else runs (`trap '...'`, `find -exec sh -c '...'`,
+    `echo '...' | sh`, git aliases, awk system()): it must pass the same check as a command."""
+    if depth > 2:
+        return False
+    if worm_command_ok(ui, text, zones, _depth=depth + 1):
+        return True
+    for w in re.findall(r"[^\s'\"(){};|&<>,]+", text):  # not shell-like (a commit message): check path-like words
+        if w.startswith("~") or "/" in w or w.startswith(".."):
+            if not in_worm(ui, w, zones):
+                return False
+    return not re.search(r"(^|[\s;&|({!])(cd|pushd|popd|eval|exec|source|sudo)(\s|;|$)", text)
+
+
+def worm_command_ok(ui, command: str, zones: list[Path] | None = None, _depth: int = 0) -> bool:
     """Shai-Hulud runs a command without asking only when every argument that could be a path stays in the
-    picked folders (or `zones`). Anything it can't see through ($VARS, `...`, cd, heredocs) goes back to the
-    normal card."""
+    picked folders (or `zones`). Anything it can't see through ($VARS, `...`, cd, heredocs, {a,b} braces,
+    a shell reading code from a pipe) goes back to the normal card."""
     zones = (getattr(ui, "worm", None) or []) if zones is None else zones
     if not zones or "\n" in command or "$" in command or "`" in command:
         return False
@@ -1079,28 +1102,121 @@ def worm_command_ok(ui, command: str, zones: list[Path] | None = None) -> bool:
         return False
     first = True
     prog = ""
+    inline_file = True  # an interpreter that was given no script reads code from stdin: can't check it
+
+    def end_of_command() -> bool:
+        return not (prog in _WORM_INLINE and not inline_file)
+
+    redir = ""
     for w in words:
         if set(w) <= set("&|;<>()0123456789") and not w.isdigit():
-            if not set(w) & set("<>"):
+            if "(" in w or not set(w) & set("<>"):
+                if not end_of_command():
+                    return False
                 first = True  # after a separator the next word starts a new command; after a redirect it's a path
+            else:
+                redir = w
             continue
+        if redir:  # the word after a redirect: a file, or here-string text (which an interpreter would run)
+            here, redir = "<<<" in redir, ""
+            if here:
+                if not first and prog in _WORM_INLINE:
+                    return False
+                continue
+            if not in_worm(ui, re.split(r"[*?\[]", w, maxsplit=1)[0] or ".", zones):
+                return False
+            continue
+        if "{" in w and ("," in w or ".." in w):
+            return False  # brace expansion: {..,x} or {/tmp,.} expands to paths we never see
+        if any(c.isspace() for c in w) and not _worm_text_ok(ui, w, zones, _depth):
+            return False
         if first:
+            if w in _SHELL_KEYWORDS:
+                continue
+            if _ASSIGN.match(w):  # X=val cmd: the value may be a path, and the command comes next
+                val = w.split("=", 1)[1]
+                if val and ("/" in val or val.startswith(("~", "."))) and not in_worm(ui, val, zones):
+                    return False
+                continue
             first = False
             prog = Path(w).name
+            inline_file = prog not in _WORM_INLINE
             if prog in _WORM_BLIND:
                 return False  # changes where later paths point, runs text we can't check, or acts elsewhere
+            if "/" in w and not w.startswith(_SYSTEM_BIN) and not in_worm(ui, w, zones):
+                return False  # a program from outside the folders
             continue
         if "://" in w:
             continue
         if ":" in w or (w in ("-c", "-e", "--eval", "--command") and prog in _WORM_INLINE):
             return False  # host:path (scp, rsync) or inline code
+        if w.startswith("-") and "=" not in w:
+            if w == "-" and prog in _WORM_INLINE:
+                return False  # python3 - : code from stdin
+            # an option with its value attached: -C/tmp, -t/tmp, -C..
+            val = w[2:] if not w.startswith("--") else ("" if not ("/" in w or "~" in w) else w)
+            if val and ("/" in val or val.startswith(("~", "."))) and not in_worm(ui, val, zones):
+                return False
+            continue
         val = w.split("=", 1)[1] if w.startswith("-") and "=" in w else w
         if val.startswith("-") or not val:
             continue
+        if prog in _WORM_INLINE:
+            inline_file = True
         base = re.split(r"[*?\[]", val, maxsplit=1)[0] or "."
         if not in_worm(ui, base, zones):
             return False
-    return True
+    return end_of_command()
+
+
+def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None) -> list[str] | None:
+    """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
+    folders, a private TMPDIR and the home caches (npm, uv, pip). Catches what a word check can't see, like a
+    script the model just wrote. None when bwrap isn't installed or can't make namespaces here."""
+    exe = shutil.which("bwrap")
+    if not exe or os.name == "nt" or not _bwrap_works(exe):
+        return None
+    home = (home or Path.home())
+    argv = [exe, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+    tmp = _sandbox_tmp()  # TMPDIR is writable; /tmp itself is read-only like the rest, so a write there asks
+    if tmp:
+        argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
+    extra = [home / c for c in (".cache", ".npm")]
+    for z in zones:  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
+        dotgit = Path(z) / ".git"
+        if dotgit.is_file():
+            m = re.match(r"gitdir:\s*(.+)", dotgit.read_text(errors="replace").strip())
+            if m:
+                gd = (Path(z) / m.group(1)).resolve()
+                extra.append(gd.parent.parent if gd.parent.name == "worktrees" else gd)
+    for z in [*zones, *extra]:
+        if Path(z).is_dir():
+            argv += ["--bind", str(z), str(z)]
+    return argv + ["--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c", command]
+
+
+_BWRAP_OK: dict[str, bool] = {}
+_SANDBOX_TMP: list[str] = []
+
+
+def _sandbox_tmp() -> str:
+    if not _SANDBOX_TMP:
+        try:
+            import tempfile
+            _SANDBOX_TMP.append(tempfile.mkdtemp(prefix="mentat-sandbox-"))
+        except OSError:
+            return ""
+    return _SANDBOX_TMP[0]
+
+
+def _bwrap_works(exe: str) -> bool:
+    if exe not in _BWRAP_OK:
+        try:
+            _BWRAP_OK[exe] = subprocess.run([exe, "--ro-bind", "/", "/", "--dev", "/dev", "--", "/bin/true"],
+                                            capture_output=True, timeout=10).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            _BWRAP_OK[exe] = False
+    return _BWRAP_OK[exe]
 
 
 AUTO_PRESETS = {
@@ -1161,6 +1277,13 @@ def preset_runs(ui, command: str) -> bool:
     if p.get("aggressive") and acc is not None:
         return worm_command_ok(ui, cmd, [acc.root])
     return False
+
+
+def auto_zones(ui) -> list[Path]:
+    """Where a command that ran without a card may write: the Shai-Hulud folders, else the project."""
+    zones = list(getattr(ui, "worm", None) or [])
+    acc = getattr(ui, "access", None)
+    return zones or ([acc.root] if acc is not None else [])
 
 
 def remembered(ui, command: str) -> bool:
@@ -1251,8 +1374,12 @@ class TerminalUI:
 
     def approve_command(self, command: str) -> bool:
         print(self._c("33", f"$ {command}"))
-        if _auto_allowed(self, command) or remembered(self, command) or worm_command_ok(self, command) \
-                or preset_runs(self, command):
+        self.sandbox = None
+        forced = getattr(self, "force_card", False)
+        if not forced and (_auto_allowed(self, command) or remembered(self, command)):
+            return True
+        if not forced and (worm_command_ok(self, command) or preset_runs(self, command)):
+            self.sandbox = auto_zones(self)
             return True
         if not self._yes("Allow this command?"):
             return False
@@ -1723,7 +1850,10 @@ class Workspace:
         sep = "" if not old or old.endswith("\n") else "\n"
         return self._write(p, old + sep + content) + note
 
-    def run_command(self, command: str, timeout: int | None = None) -> str:
+    def run_command(self, command: str, timeout: int | None = None, _ask: bool = False) -> str:
+        """Run a shell command after approval. `_ask` forces the approval card (used after a command that ran
+        without one, in the write-sandbox, tried to write outside the allowed folders)."""
+        orig = command
         tgt = ssh_target(command.strip())
         if tgt and local_identity().is_self(tgt[0]):
             me = local_identity()
@@ -1775,7 +1905,12 @@ class Workspace:
         command = ssh_batch_mode(command)
         if self.attribution:
             command = add_commit_trailer(command, self.attribution)
-        if not self.ui.approve_command(command):
+        self.ui.force_card = _ask
+        try:
+            approved = self.ui.approve_command(command)
+        finally:
+            self.ui.force_card = False
+        if not approved:
             if self.cancel is not None and self.cancel.is_set():
                 return "STOPPED by the person before the command ran. Nothing happened."
             return "NOT RUN: the person declined this command. Nothing happened."
@@ -1786,8 +1921,10 @@ class Workspace:
         chunks: list[str] = []
         try:
             env = command_env(self.access.direnv_env() if self.access else None)
+            zones = None if _ask else getattr(self.ui, "sandbox", None)
+            argv = sandbox_argv(command, zones, self.root) if zones else None
             proc = subprocess.Popen(
-                command, shell=True, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
             )
         except OSError as e:
@@ -1855,6 +1992,13 @@ class Workspace:
                     f"if it is just slow, pass a larger timeout." + (f"\nLast output:\n{tail}" if tail else
                                                                      "\nIt printed nothing."))
         out = "".join(chunks).strip()
+        if argv and rc != 0 and "Read-only file system" in out:
+            # Outside the allowed folders always asks, even when the words of the command looked inside.
+            self.ui.info("This command tried to write outside the allowed folders. Asking before running it again.")
+            again = self.run_command(orig, timeout, _ask=True)
+            return (f"The command tried to write outside the allowed folders, so the sandbox stopped that write "
+                    f"(exit code {rc}) and mentat asked the person before running it again.\n"
+                    f"First run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
         if len(out) > MAX_TOOL_OUTPUT:  # keep the end: that's where test failures and errors are
             out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
         if self.cancel is not None and self.cancel.is_set():
@@ -3884,14 +4028,18 @@ class JsonUI(TerminalUI):
         return bool(self._wait(req_id, "approval", f"approve the edit to {path}").get("approved"))
 
     def approve_command(self, command: str) -> bool:
+        self.sandbox = None
+        forced = getattr(self, "force_card", False)
         # A preset's `ask` list wins over the safe allowlist and remembered approvals: "always asks" means a card.
-        if not preset_asks(self, command) and (_auto_allowed(self, command) or remembered(self, command)):
+        if not forced and not preset_asks(self, command) and (_auto_allowed(self, command) or remembered(self, command)):
             self.emit({"type": "info", "text": f"$ {command}"})
             return True
-        if worm_command_ok(self, command):
+        if not forced and worm_command_ok(self, command):
+            self.sandbox = auto_zones(self)
             self.emit({"type": "info", "text": f"Shai-Hulud: $ {command}"})
             return True
-        if preset_runs(self, command):
+        if not forced and preset_runs(self, command):
+            self.sandbox = auto_zones(self)
             self.emit({"type": "info", "text": f"Auto ({self.auto_preset.get('label')}): $ {command}"})
             return True
         req_id = self._next_id()
