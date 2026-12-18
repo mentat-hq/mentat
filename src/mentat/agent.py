@@ -1651,7 +1651,7 @@ class Workspace:
             limit = 120
         chunks: list[str] = []
         try:
-            env = self.access.direnv_env() if self.access else None
+            env = command_env(self.access.direnv_env() if self.access else None)
             proc = subprocess.Popen(
                 command, shell=True, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
@@ -1829,6 +1829,26 @@ def repo_map(root: Path, max_files: int = 40, max_chars: int = 3000) -> str:
     return ("\nCode map (name:start line). For a BIG file, call outline(path) before reading it, then "
             "read only the range you need. Only edit functions that are on the map or in outline output:\n"
             + "\n".join(entries))
+
+
+_OWN_SRC = Path(__file__).resolve().parent.parent  # the src/ folder this mentat runs from
+
+
+def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
+    """The environment for a command mentat runs, minus mentat's own src/ in PYTHONPATH.
+
+    The dev window (F5) and the benchmark start mentat with PYTHONPATH=<checkout>/src. Commands inherit that,
+    so `pytest` in a worker's worktree or a benchmark clone imported the harness's mentat instead of the code
+    being edited, and mentat chased failures that weren't in its change (Dec 18, issue #10 run)."""
+    env = dict(os.environ if base is None else base)
+    parts = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]
+    keep = [x for x in parts if Path(x).resolve() != _OWN_SRC]
+    if len(keep) != len(parts):
+        if keep:
+            env["PYTHONPATH"] = os.pathsep.join(keep)
+        else:
+            env.pop("PYTHONPATH", None)
+    return env
 
 
 def project_context(root: Path) -> str:
