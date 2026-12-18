@@ -964,7 +964,7 @@
   @media (prefers-reduced-motion: reduce) { .ov-row.k-work .ov-ico svg { animation: none; } }
   /* Narrow panels (phone over Tailscale): the ghost pill takes no room while off, the mode buttons tighten and the
      Overview icon stays visible at the right. */
-  @media (max-width: 359px) { .mode-seg { margin-right: auto; } .ghost-pill:not(.on) { display: none; } }
-  @media (max-width: 239px) { .mode-strip { gap: 3px; } .mode-seg button { padding: 2px 5px; } .ghost-pill > span { display: none; }
-    .ghost-pill { padding: 0 4px; } .ctx-usage span { display: none; } }
+  @media (max-width: 359px) { .mode-seg { margin-right: auto; } .ghost-pill:not(.on) { display: none; }
+    .ghost-pill > span { display: none; } .ghost-pill { padding: 0 4px; } }  /* icon only: turning it on moves nothing */
+  @media (max-width: 239px) { .mode-strip { gap: 3px; } .mode-seg button { padding: 2px 5px; } .ctx-usage span { display: none; } }
   @media (max-width: 199px) { .mode-seg { gap: 1px; } .mode-seg button { padding: 2px 4px; } .ctx-usage { display: none; } .ov-q { padding: 1px 2px; } }
