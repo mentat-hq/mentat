@@ -8,7 +8,7 @@
         "when": "inspect readme",
         "steps": [
           {"think": "Let me read the readme first.", "ms": 30},
-          {"pause": 1200},
+          {"pause": 4000},
           {"tool": {"name": "read_file", "arguments": {"path": "README.md"}}}
         ]
       },
@@ -29,6 +29,7 @@
     {"shot": "queued-steer"},
     {"wait": "!s.busy && s.messages.some((m) => m.text.includes('SANDWORM: steered mid-run'))", "timeout": 15000},
     {"assert": "s.queue.length === 0", "msg": "steer queue should be empty after delivery"},
+    {"assert": "document.querySelectorAll('.done-foot').length === 1", "msg": "the steer must land inside the run, not start a second one"},
     {"sleep": 800},
     {"shot": "steered"}
   ]
