@@ -26,4 +26,6 @@ body.vscode-light:not(.vscode-high-contrast) {
   --vscode-descriptionForeground: color-mix(in srgb, var(--m-base-desc) 75%, #5a3f1c);
   --vscode-textCodeBlock-background: color-mix(in srgb, var(--m-base-code) 70%, #e8d9bb);
   --vscode-toolbar-hoverBackground: rgba(140, 101, 38, 0.13);
+  /* Sunken wells (code and diffs inside cards): a clearly darker sand tone, like dark mode's inset boxes. */
+  --m-inset: color-mix(in srgb, var(--m-base-side) 80%, #d9c3a0);
 }

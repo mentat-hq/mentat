@@ -290,7 +290,7 @@
   .diff-del { color: var(--vscode-gitDecoration-deletedResourceForeground, #f48771); background: rgba(244, 135, 113, 0.1); display: block; }
   .diff-hunk { color: var(--vscode-textLink-foreground, #569cd6); opacity: 0.85; display: block; }
   /* Light: warm diff colours (oasis / ember on soft tints) instead of the theme's crimson and lime. */
-  body.vscode-light .card pre { background: var(--vscode-editor-background); border: 1px solid var(--vscode-panel-border); }
+  body.vscode-light .card pre, body.vscode-light .code-block { background: var(--m-inset, var(--vscode-sideBar-background)); }
   body.vscode-light .diff-add { color: #145c43; background: #d3ead9; }
   body.vscode-light .diff-del { color: #9a2f15; background: #f6d5c6; }
   body.vscode-light .diff-hunk { color: var(--m-sand); opacity: 1; }
@@ -397,9 +397,8 @@
     background: transparent; color: var(--vscode-foreground);
     border: none; outline: none; font-family: inherit; font-size: 12.5px; line-height: 1.45;
   }
-  textarea::placeholder { color: var(--vscode-foreground); opacity: 0.45; }
-  /* Light: a 45% wash of the text colour all but vanished on cream; the theme's muted text colour keeps 4.5:1. */
-  body.vscode-light textarea::placeholder { color: var(--vscode-descriptionForeground); opacity: 1; }
+  /* Placeholders use the theme's muted text colour in every state and theme (a 45% wash vanished on light). */
+  textarea::placeholder { color: var(--vscode-descriptionForeground); opacity: 1; }
   .composer-bar {
     display: flex; align-items: center; gap: 4px; padding: 4px 8px 7px; flex-wrap: nowrap;
   }
