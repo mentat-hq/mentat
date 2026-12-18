@@ -72,3 +72,15 @@
   background-color: var(--mode-accent, var(--m-spice)); opacity: 1; box-shadow: none;
   filter: drop-shadow(0 0 2px color-mix(in srgb, var(--mode-accent, var(--m-spice)) 60%, transparent));
 }
+/* Themed tooltip (rail.js): sand-edged, on the editor background, never the OS's native title box. */
+.m-tip {
+  position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none;
+  max-width: min(260px, calc(100vw - 8px)); box-sizing: border-box; padding: 3px 8px;
+  font-family: var(--vscode-font-family); font-size: 11.5px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere;
+  color: var(--vscode-foreground);
+  background: color-mix(in srgb, var(--m-sand, #d9b36c) 7%, var(--vscode-editorWidget-background, var(--vscode-editor-background)));
+  border: 1px solid color-mix(in srgb, var(--m-sand, #d9b36c) 45%, transparent);
+  border-radius: 6px; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+  opacity: 0; visibility: hidden; transition: opacity 0.12s ease;
+}
+.m-tip.on { opacity: 1; visibility: visible; }

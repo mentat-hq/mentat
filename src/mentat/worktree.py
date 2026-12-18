@@ -198,3 +198,12 @@ def remove(wt: Worktree, delete_branch: bool = False) -> tuple[bool, str]:
 def unused(wt: Worktree) -> bool:
     """No checkpoints and no changes: the task never wrote anything, so the worktree can go."""
     return not dirty(wt) and git(wt.path, "rev-parse", "HEAD")[1] == wt.base
+
+
+def unpushed(wt: "Worktree") -> int:
+    """Commits on the worktree's branch that its upstream doesn't have; 0 with no upstream (never pushed)."""
+    code, out = git(wt.path, "rev-list", "--count", "@{u}..HEAD")
+    try:
+        return int(out) if code == 0 else 0
+    except ValueError:
+        return 0

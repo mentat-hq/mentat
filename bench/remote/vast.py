@@ -2,10 +2,16 @@
 """Run the self-hosting bench on a rented Vast.ai GPU, and always destroy the machine afterwards.
 
     python3 bench/remote/vast.py search --tier low                  # cheapest matching offers, rents nothing
-    python3 bench/remote/vast.py run --tier low --run tiny --only reviewer-desc --cap 0.5 --hours 1
-    python3 bench/remote/vast.py run --tier high --run idea1 --cap 4 --hours 9 -- --reviewer off --working-memory
-    python3 bench/remote/vast.py list                               # instances still on the account
+    python3 bench/remote/vast.py plan --tier high --run screen- --boxes 3 --cap 1 --hours 2 \
+        --why "screen 3 switches, odin GPU is busy" --what "run.py --only a,b,c with each switch on"
+                                                                    # prints a plan + id for the person; rents nothing
+    python3 bench/remote/vast.py run --approve <id> --tier high --run screen-x --cap 1 --hours 2 -- --reviewer off
+    python3 bench/remote/vast.py list                               # instances, plans, spend per run
+    python3 bench/remote/vast.py sweep                              # destroy mentat-bench boxes nothing watches any more
     python3 bench/remote/vast.py kill                               # destroy every mentat-bench instance (--all: every one)
+
+Nothing rents without a plan the person approved (their rule, Dec 18): post the `plan` output as is, wait for
+their yes, then pass its id to every `run` under it (or export MENTAT_VAST_PLAN=<id>). See bench/remote/plan.py.
 
 Needs `vastai set api-key` on this machine. The key never leaves it: the GPU box gets only the public mentat repo.
 Results land in ~/.cache/mentat-bench/results/<run>-vast-<tier> (synced every few minutes, so a lost box
@@ -27,6 +33,9 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import plan as plans  # noqa: E402 - sits next to this file
 
 REPO_URL = "https://github.com/reshdesu/mentat.git"
 LABEL = "mentat-bench"
@@ -101,7 +110,9 @@ def spent(inst: dict | None, started: float, dph: float, credit0: float, dl_cost
         dph = float(inst.get("dph_total") or dph)
     est = dph * (time.time() - started) / 3600 + dl_cost
     try:
-        drop = credit0 - credit()
+        # The credit drop is account-wide: with other boxes running it isn't this run's cost (Dec 18: six
+        # parallel boxes each counted all six and stopped at their $1.2 cap after 20 minutes).
+        drop = credit0 - credit() if len(instances(mine_only=False)) <= 1 else 0.0
     except Exception:  # noqa: BLE001
         drop = 0.0
     return round(max(est, drop), 4)
@@ -198,13 +209,31 @@ class Stop(Exception):
     pass
 
 
+def gate(a: argparse.Namespace) -> tuple[dict | None, str]:
+    """The approved plan this run falls under, or why it may not start."""
+    pid = a.approve or os.environ.get("MENTAT_VAST_PLAN", "")
+    if not pid:
+        return None, ("no approved plan. Make one with `vast.py plan ...`, post its text to the person, and pass "
+                      "--approve <id> only after they said yes to it")
+    p, why = plans.load(pid)
+    if p is None:
+        return None, why
+    bad = plans.check_run(p, tier=a.tier, run=a.run, cap=a.cap, hours=a.hours, model=a.model,
+                          interruptible=a.interruptible, now=time.time())
+    return (None, f"outside plan {pid}: " + "; ".join(bad)) if bad else (p, "")
+
+
 def run(a: argparse.Namespace) -> int:
+    plan, why = gate(a)
+    if plan is None:
+        log(f"refusing to rent: {why}")
+        return 2
     left = credit()
     if left - a.cap < RESERVE:
         log(f"cap ${a.cap} would leave less than the ${RESERVE} reserve of the ${left:.2f} credit; refusing")
         return 2
-    commit = a.commit or subprocess.run(["git", "rev-parse", "origin/main"], capture_output=True, text=True,
-                                        check=True).stdout.strip()
+    commit = a.commit or plan.get("commit") or subprocess.run(
+        ["git", "rev-parse", "origin/main"], capture_output=True, text=True, check=True).stdout.strip()
     dest = RESULTS / f"{a.run}-vast-{a.tier}"
     dest.mkdir(parents=True, exist_ok=True)
     ensure_key()
@@ -217,8 +246,13 @@ def run(a: argparse.Namespace) -> int:
     show_offers(rows[:5], a.hours)
     iid = None
     meta: dict = {"run": a.run, "tier": a.tier, "commit": commit, "cap": a.cap, "hours": a.hours,
-                  "interruptible": a.interruptible, "credit_before": credit0, "bench_args": a.bench}
+                  "interruptible": a.interruptible, "credit_before": credit0, "bench_args": a.bench,
+                  "plan": plan["id"]}
     reaper = None
+    full = plans.reserve(plan, run=a.run, cap=a.cap, pid=os.getpid(), now=time.time())
+    if full:
+        log(f"refusing to rent: {full}")
+        return 2
 
     def on_signal(sig, _frame):
         raise Stop(f"signal {sig}")
@@ -246,6 +280,7 @@ def run(a: argparse.Namespace) -> int:
             log("could not rent any offer")
             return 3
         meta["instance"] = iid
+        plans.update(plan["id"], os.getpid(), iid=iid)
         meta["dl_cost"] = round(float(meta["offer"]["inet_down_cost"] or 0) * DOWNLOAD_GB, 4)
         log(f"rented instance {iid} ({meta['offer']['gpu_name']}, {meta['offer']['geolocation']}, "
             f"${meta['offer']['_price']:.3f}/h); cap ${a.cap}, deadline in {a.hours} h")
@@ -359,14 +394,20 @@ def run(a: argparse.Namespace) -> int:
             except Exception:  # noqa: BLE001
                 pass
             meta["cost_estimate"] = round(meta["offer"]["_price"] * meta["rented_s"] / 3600 + meta["dl_cost"], 4)
+            # This run's own cost: the credit drop is account-wide, so it only counts when this was the only box
+            # (spent() checks that; its last value is cost_so_far). Never the raw drop with others running.
+            meta["cost"] = round(max(meta["cost_estimate"], meta.get("cost_so_far", 0.0)), 4)
             log(f"cost: ~${meta['cost_estimate']:.3f} by price x time + download; credit ${credit0:.3f} -> "
                 f"${meta.get('credit_after', float('nan')):.3f} so far (Vast may bill the last minutes later)")
         (dest / "vast.json").write_text(json.dumps(meta, indent=1))
+        plans.update(plan["id"], os.getpid(), ended=round(time.time()), cost=meta.get("cost", 0.0),
+                     end=meta.get("end"))
         if iid is not None:
             with LEDGER.open("a") as f:
                 f.write(json.dumps({"when": time.strftime("%Y-%m-%d %H:%M"), "run": a.run, "tier": a.tier,
                                     "gpu": meta["offer"]["gpu_name"], "end": meta.get("end"),
-                                    "rented_s": meta.get("rented_s"), "cost": meta.get("cost_credit_drop"),
+                                    "rented_s": meta.get("rented_s"), "cost": meta.get("cost"),
+                                    "credit_drop": meta.get("cost_credit_drop"), "plan": plan["id"],
                                     "estimate": meta.get("cost_estimate"), "credit_after": meta.get("credit_after")}) + "\n")
         if (dest / "summary.md").exists():
             print((dest / "summary.md").read_text())
@@ -394,6 +435,42 @@ def reap(iid: int, deadline: float, cap: float, credit0: float, started: float, 
         time.sleep(60)
 
 
+def make_plan(a: argparse.Namespace) -> int:
+    commit = subprocess.run(["git", "rev-parse", a.commit or "origin/main"], capture_output=True, text=True,
+                            check=True).stdout.strip()  # a sha, so the plan says exactly what runs
+    rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn)
+    price = rows[0]["_price"] if rows else None
+    dl = float(rows[0].get("inet_down_cost") or 0) * DOWNLOAD_GB if rows else 0.0
+    p, why = plans.make_plan(why=a.why, what=a.what, tier=a.tier, prefix=a.run, cap=a.cap, hours=a.hours,
+                             boxes=a.boxes, ceiling=a.ceiling, model=a.model, interruptible=a.interruptible,
+                             commit=commit, credit=credit(), reserve=RESERVE, price=price, dl_cost=dl,
+                             now=time.time())
+    if p is None:
+        log(f"no plan: {why}")
+        return 2
+    plans.save(p)
+    print(plans.render(p))
+    print(f"\n(For the agent: post the lines above as is and wait for the person's yes. Then\n"
+          f" vast.py run --approve {p['id']} --tier {a.tier} --run {a.run}<name> --cap {a.cap} --hours {a.hours} ...)")
+    return 0
+
+
+def sweep(a: argparse.Namespace) -> int:
+    """Destroy mentat-bench boxes that no live run or reaper on this machine watches (leftovers)."""
+    guarded = plans.reaper_iids()
+    if plans.PLANS.exists():  # a run between renting and starting its reaper
+        for f in plans.PLANS.glob("*.state.json"):
+            for x in json.loads(f.read_text())["launches"]:
+                if x.get("iid") and not x.get("ended") and plans.pid_alive(int(x["pid"])):
+                    guarded.add(int(x["iid"]))
+    left = plans.orphans(instances(), guarded, LABEL, time.time(), a.grace)
+    for i in left:
+        print(i["id"], i.get("label"), i.get("actual_status"), "->",
+              "dry run" if a.dry_run else ("destroyed" if destroy(int(i["id"])) else "NOT destroyed"))
+    print(f"{len(left)} leftover(s); {len(guarded)} box(es) watched by a live run or reaper")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -402,7 +479,22 @@ def main() -> int:
     s.add_argument("--interruptible", action="store_true")
     s.add_argument("--hours", type=float, default=1)
     s.add_argument("--allow-cn", action="store_true", help="include hosts in China (downloads are often slow)")
+    pl = sub.add_parser("plan", help="propose a rental for the person to approve; rents nothing")
+    pl.add_argument("--why", required=True, help="why this testing needs money (one sentence)")
+    pl.add_argument("--what", required=True, help="what runs: tasks, switches, runs")
+    pl.add_argument("--tier", choices=TIERS, required=True)
+    pl.add_argument("--run", required=True, help="run-name prefix every run under the plan starts with")
+    pl.add_argument("--boxes", type=int, default=1, help="most boxes running at once")
+    pl.add_argument("--cap", type=float, required=True, help="dollar cap per box")
+    pl.add_argument("--hours", type=float, required=True, help="wall-clock limit per box")
+    pl.add_argument("--ceiling", type=float, help="total dollars for the plan, relaunches included (default boxes x cap)")
+    pl.add_argument("--commit", help="mentat commit (default: origin/main now)")
+    pl.add_argument("--model", default="gemma4:12b")
+    pl.add_argument("--interruptible", action="store_true")
+    pl.add_argument("--allow-cn", action="store_true")
     r = sub.add_parser("run")
+    r.add_argument("--approve", metavar="PLAN_ID",
+                   help="id of the plan the person approved (or MENTAT_VAST_PLAN); required")
     r.add_argument("--tier", choices=TIERS, required=True)
     r.add_argument("--run", required=True, help="run name; results go to ~/.cache/mentat-bench/results/<run>-vast-<tier>")
     r.add_argument("--only", help="comma-separated task ids (default: run.py's full set)")
@@ -416,6 +508,9 @@ def main() -> int:
     r.add_argument("--sync-every", type=int, default=300, help="seconds between partial result syncs")
     r.add_argument("bench", nargs="*", help="after --: extra run.py arguments")
     sub.add_parser("list")
+    sw = sub.add_parser("sweep", help="destroy mentat-bench boxes no live run or reaper here watches")
+    sw.add_argument("--dry-run", action="store_true")
+    sw.add_argument("--grace", type=float, default=600, help="leave boxes younger than this many seconds")
     k = sub.add_parser("kill")
     k.add_argument("--all", action="store_true", help="every instance on the account, not only mentat-bench ones")
     p = sub.add_parser("reap")
@@ -427,6 +522,10 @@ def main() -> int:
         return 0
     if a.cmd == "run":
         return run(a)
+    if a.cmd == "plan":
+        return make_plan(a)
+    if a.cmd == "sweep":
+        return sweep(a)
     if a.cmd == "reap":
         return reap(int(a.iid), a.deadline, a.cap, a.credit0, a.started, a.dph, a.dl)
     rows = instances(mine_only=a.cmd == "kill" and not a.all)
@@ -441,6 +540,12 @@ def main() -> int:
         for x in runs:
             print(f"  {x['when']}  {x['run']:<24} {x['gpu']:<9} {x['end'] or '':<12.12} ${x['cost'] or 0:.3f}")
         print(f"spent on {len(runs)} run(s): ${sum(x['cost'] or 0 for x in runs):.3f}")
+    if a.cmd == "list" and plans.PLANS.exists():
+        for f in sorted(plans.PLANS.glob("*.json")):
+            if not f.name.endswith(".state.json"):
+                p = json.loads(f.read_text())
+                if p.get("expires", 0) > time.time() - 86400:
+                    print("plan " + plans.summary(p))
     return 0
 
 

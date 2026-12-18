@@ -139,3 +139,64 @@ def test_no_transcript_when_dir_is_none(tmp_path):
     orch.run("fix x.js")
     assert orch.last_worker_log is None
     assert not list(tmp_path.rglob("*.workers"))
+
+def test_dispatch_worker_on_continue_command(tmp_path):
+    _FakeWorker.instances.clear()
+
+    def fake_chat(model, messages, tools):
+        return {
+            "message": {
+                "role": "assistant",
+                "content": "Looking into the remaining steps for issue #10. (started a worker: Fix GitHub issue #10)",
+            }
+        }
+
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker, chat_fn=fake_chat)
+    orch.run("continue")
+    assert orch.worker_runs == 1
+    assert len(_FakeWorker.instances) == 1
+
+def test_dispatch_worker_on_started_a_worker_acknowledgement(tmp_path):
+    _FakeWorker.instances.clear()
+
+    def fake_chat(model, messages, tools):
+        return {
+            "message": {
+                "role": "assistant",
+                "content": "I'll start that now. (started a worker: Fix GitHub issue #10)",
+            }
+        }
+
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker, chat_fn=fake_chat)
+    orch.run("Please start the next step.")
+    assert orch.worker_runs == 1
+    assert len(_FakeWorker.instances) == 1
+
+def test_dispatch_worker_on_looking_into_acknowledgement(tmp_path):
+    _FakeWorker.instances.clear()
+
+    def fake_chat(model, messages, tools):
+        return {
+            "message": {
+                "role": "assistant",
+                "content": "Looking into the rail colour now.",
+            }
+        }
+
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker, chat_fn=fake_chat)
+    orch.run("Fix the rail colour")
+    assert orch.worker_runs == 1
+    assert len(_FakeWorker.instances) == 1
+
+
+def test_looking_into_ack_dispatches_without_an_action_verb(tmp_path):
+    # The #161 test above sends "Fix the rail colour", which already dispatches via ACTION_ASK ("fix"), so it
+    # passed before the fix too. This one has no action verb: only the "Looking into ... now" ack can dispatch.
+    _FakeWorker.instances.clear()
+
+    def fake_chat(model, messages, tools):
+        return {"message": {"role": "assistant", "content": "Looking into the rail colour now."}}
+
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker, chat_fn=fake_chat)
+    orch.run("the rail colour is wrong in light mode")
+    assert orch.worker_runs == 1
