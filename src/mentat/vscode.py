@@ -1,4 +1,4 @@
-"""VS Code, the Cline extension, and their settings."""
+"""VS Code settings."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ COPILOT_DISABLE_SETTINGS = {
 }
 
 
-# Oldest VS Code the extensions accept (Cline 4.1 declares engines.vscode ^1.101.0).
+# Oldest VS Code the extensions accept.
 MIN_VERSION = (1, 101, 0)
 
 
