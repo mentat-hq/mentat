@@ -1,6 +1,6 @@
 {
   "name": "hardware-tier",
-  "about": "Hardware tier on a machine without a GPU (MENTAT_HW=cpu): a gauge icon (needle low, spice) sits beside the model name with a 6-word tooltip; picking Auto tints it and adds one spice mode line saying Auto is slow; Edit clears the tint. On a full GPU (every other recipe) the slot is empty.",
+  "about": "Hardware tier on a machine without a GPU (MENTAT_HW=cpu): a chip icon (outline only on the CPU, filled core on a small GPU) sits in the mode row's status cluster in a quiet tint of the mode accent, with a 6-word tooltip; it opens Overview, which has a Hardware row saying the same. Picking Auto adds one mode line saying Auto is slow, in the mode accent. On a full GPU (every other recipe) the icon is hidden.",
   "env": {
     "MENTAT_HW": "cpu",
     "MENTAT_VRAM_GB": "0"
@@ -15,24 +15,28 @@
       "timeout": 15000
     },
     {
-      "assert": "getComputedStyle(document.getElementById('hwPill')).visibility === 'visible'",
-      "msg": "CPU icon should show"
+      "assert": "(()=>{const h=document.getElementById('hwPill');return h.classList.contains('on')&&h.closest('.status-cluster')&&getComputedStyle(h).display!=='none'&&!!h.querySelector('svg')})()",
+      "msg": "CPU chip should show in the status cluster"
     },
     {
       "assert": "document.getElementById('hwPill').dataset.tip === 'CPU only: slow, keep tasks short'",
       "msg": "tooltip names the tier and the slow warning"
     },
     {
-      "assert": "document.getElementById('hwPill').getBoundingClientRect().width === 20",
-      "msg": "fixed 20px slot"
+      "assert": "(()=>{const h=document.getElementById('hwPill').getBoundingClientRect(),o=document.getElementById('ovBtn').getBoundingClientRect();return h.width===22&&h.height===22&&h.right<=o.left&&Math.abs(h.top-o.top)<1})()",
+      "msg": "22px status icon, left of Overview, same row"
     },
     {
-      "assert": "(()=>{const s=document.getElementById('serverBtn').getBoundingClientRect(),h=document.getElementById('hwPill').getBoundingClientRect(),t=document.getElementById('stopBtn').getBoundingClientRect(),d=document.getElementById('sendBtn').getBoundingClientRect();return h.left>=s.right&&h.right<=d.left&&d.right<=document.documentElement.clientWidth})()",
-      "msg": "icon sits between the model and the stop/send buttons without pushing them"
+      "assert": "(()=>{const h=document.getElementById('hwPill');const c=getComputedStyle(h).color,sp=document.createElement('i');sp.style.color='var(--m-spice)';document.body.append(sp);const spice=getComputedStyle(sp).color;sp.remove();return !document.querySelector('.composer #hwPill, #composerCard #hwPill')&&c!==spice})()",
+      "msg": "not in the composer, and not spice whatever the mode"
     },
     {
       "assert": "!s.hwSlow",
       "msg": "no tint in Edit"
+    },
+    {
+      "assert": "(()=>{const u=document.getElementById('ctxUsage').getBoundingClientRect(),m=document.querySelector('.mode-strip').getBoundingClientRect();return u.width>0&&u.right<=m.right+0.5})()",
+      "msg": "usage ring stays inside the mode row"
     },
     {
       "shot": "cpu-edit"
@@ -72,6 +76,27 @@
     {
       "assert": "document.querySelectorAll('.mode-note.hw').length === 1",
       "msg": "the slow line is shown once per chat"
+    },
+    {
+      "click": "#hwPill"
+    },
+    {
+      "wait": "s.overview && s.overview.includes('ovHw:1')",
+      "timeout": 5000
+    },
+    {
+      "assert": "(()=>{const r=document.querySelector('#ovHw .ov-row');return r.querySelector('.ov-t').textContent==='CPU only'&&r.querySelector('.ov-s').textContent==='Slow, keep tasks short'})()",
+      "msg": "Overview explains the hardware tier"
+    },
+    {
+      "shot": "cpu-overview"
+    },
+    {
+      "click": "#hwPill"
+    },
+    {
+      "wait": "!s.overview",
+      "timeout": 5000
     }
   ]
 }
