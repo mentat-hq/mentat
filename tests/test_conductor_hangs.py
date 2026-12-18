@@ -245,3 +245,52 @@ def test_a_stopped_run_remembers_its_plan_and_changed_files(tmp_path: Path):
     orch.messages += [{"role": "user", "content": "fix x"}, {"role": "assistant", "content": note + " pad" * 400},
                       {"role": "user", "content": "continue"}]
     assert "[ ] 3. test it" in orch.recent_history()  # the trim keeps the resume facts
+
+
+def test_stuck_on_one_file_counts_edits_since_the_last_passing_check():
+    edit = {"kind": "edit", "what": "src/a.py", "status": "ok"}
+    fail = {"kind": "command", "what": "uv run --group dev pytest -q", "status": "failed", "detail": "exit code 1"}
+    ok = dict(fail, status="ok", detail="exit code 0")
+    many = [edit] * (orchestrator.STUCK_EDITS - 1)
+    assert orchestrator.stuck_on_file(many) is None
+    assert orchestrator.stuck_on_file(many + [fail, edit]) == ("src/a.py", orchestrator.STUCK_EDITS,
+                                                                 "uv run --group dev pytest -q: exit code 1")
+    assert orchestrator.stuck_on_file(many + [ok, edit]) is None  # a passing check starts the count again
+    other = [dict(edit, what=f"f{i}.py") for i in range(orchestrator.STUCK_EDITS)]
+    assert orchestrator.stuck_on_file(other) is None  # many files, one edit each, is just work
+
+
+def test_worker_going_round_in_circles_on_one_file_is_restarted(tmp_path: Path, monkeypatch):
+    # Dec 18, PR 215 review: ~20 edits to agent.py, never a passing test, until the 45-minute limit.
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 600)  # it is busy, not stalled
+    out = io.StringIO()
+    ui = agent.JsonUI(out=out)
+    spawned = []
+
+    def factory(root, model, **kw):
+        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        first = not spawned
+        spawned.append(w)
+
+        def run(task, images=None):
+            w.brief = task
+            if not first:
+                return "done fine"
+            while not w.cancel.is_set():
+                w.actions.append({"kind": "edit", "what": "src/agent.py", "status": "ok", "detail": "updated"})
+                ui.last_activity = time.monotonic()
+                time.sleep(0.05)
+            w.was_cancelled = True
+            return "(Stopped by the person before finishing.)"
+
+        w.run = run  # type: ignore[method-assign]
+        return w
+
+    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory, chat_fn=_dispatch)
+    done: dict = {}
+    orch.submit("fix the dots", on_done=lambda s, c, a: done.update(summary=s, cancelled=c))
+    assert _until(lambda: "summary" in done, 15), out.getvalue()
+    assert done == {"summary": "done fine", "cancelled": False}
+    assert len(spawned) == 2
+    assert "edits to src/agent.py and no check passed" in spawned[1].brief
+    assert "git diff src/agent.py" in spawned[1].brief
