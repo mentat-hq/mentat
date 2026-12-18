@@ -60,9 +60,25 @@ export function regionsJS() {
     }
     return true;
   };
+  // Covered: an opaque surface that is no relative of the element lies over its centre (the Overview page over
+  // the chat). A person cannot see it, and what it shows there depends on timing (the live strip's phase text
+  // made overview-light-open score 85 against its own mockup), so it is no region. Elements that take no
+  // pointer events cannot be hit-tested and stay.
+  const covered = (el) => {
+    if (getComputedStyle(el).pointerEvents === "none") return false;
+    const r = el.getBoundingClientRect();
+    const x = Math.min(Math.max(r.left + r.width / 2, 0), innerWidth - 1), y = Math.min(Math.max(r.top + r.height / 2, 0), innerHeight - 1);
+    const hit = document.elementFromPoint(x, y);
+    if (!hit || hit === el || el.contains(hit) || hit.contains(el)) return false;
+    for (let cur = hit; cur && cur.nodeType === 1 && !cur.contains(el); cur = cur.parentElement) {
+      const c = parse(getComputedStyle(cur).backgroundColor);
+      if (c && c[3] > 0.98) return true;
+    }
+    return false;
+  };
   const seen = new Set(), out = [];
   const add = (el, name) => {
-    if (seen.has(el) || !visible(el)) return;
+    if (seen.has(el) || !visible(el) || covered(el)) return;
     seen.add(el);
     const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
     const fg = parse(cs.color) || [0, 0, 0, 1], bg = bgOf(el);
