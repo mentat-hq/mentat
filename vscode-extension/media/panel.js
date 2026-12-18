@@ -1621,6 +1621,19 @@
       if (j) jobEvent(j, { type: "reply", text: String(ev.text || "") });
     } else if (ev.type === "split_closed") {
       editorJob = 0;
+    } else if (ev.type === "mode_note") {
+      // A mode change is a status line in the chat, not something the assistant said.
+      clearWelcome();
+      const n = document.createElement("div");
+      n.className = "mode-note" + (ev.mode === "shai-hulud" ? " worm" : "");
+      n.setAttribute("role", "status");
+      const ic = wormModeBtn && ev.mode === "shai-hulud" ? wormModeBtn.querySelector("svg") : null;
+      if (ic) n.appendChild(ic.cloneNode(true));
+      const t = document.createElement("span");
+      t.textContent = String(ev.text || "");
+      n.appendChild(t);
+      log.appendChild(n);
+      scroll();
     } else if (ev.type === "info" && /^MCP:/.test(String(ev.text || ""))) {
       // MCP status line: keep it visible above the reply rather than inside the collapsed work log
       clearWelcome();

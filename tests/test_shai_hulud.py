@@ -74,3 +74,24 @@ def test_set_mode_message(tmp_path: Path, monkeypatch):
     mode = [e for e in evs if e.get("type") == "mode"][-1]
     assert mode["mode"] == "shai-hulud" and mode["folders"] == [str(proj.resolve())]
     assert any(e.get("type") == "error" and "home folder" in e["text"] for e in evs)
+
+
+def test_mode_note_and_system_prompt(tmp_path: Path):
+    """The notice is a mode line for the person; the model learns the folders from its system prompt."""
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    out = io.StringIO()
+    ui = agent.JsonUI(allow=[], out=out)
+    a = agent.Agent(proj, "m", ui, enable_mcp=False)
+    lines = [json.dumps({"type": "set_mode", "mode": "shai-hulud", "folders": [str(proj)]}), json.dumps({"type": "quit"})]
+    agent.json_repl(a, inp=io.StringIO("\n".join(lines) + "\n"))
+    evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
+    notes = [e for e in evs if e.get("type") == "mode_note"]
+    assert notes and notes[-1]["mode"] == "shai-hulud" and str(proj.resolve()) in notes[-1]["text"]
+    assert not any(e.get("type") == "info" and "Shai-Hulud" in e.get("text", "") for e in evs)
+    assert "SHAI-HULUD MODE" in a.messages[0]["content"] and str(proj.resolve()) in a.messages[0]["content"]
+    out.truncate(0), out.seek(0)
+    agent.json_repl(a, inp=io.StringIO(json.dumps({"type": "set_mode", "mode": "edit"}) + "\n" + json.dumps({"type": "quit"}) + "\n"))
+    evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
+    assert any(e.get("type") == "mode_note" and "back under the sand" in e["text"] for e in evs)
+    assert "SHAI-HULUD MODE" not in a.messages[0]["content"]
