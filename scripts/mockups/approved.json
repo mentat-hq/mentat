@@ -32,6 +32,11 @@
       "date": "2026-12-18",
       "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
+    "cards-and-errors/command-card": {
+      "sha": "db5f414d344cb76f3b9d98e08602f2f15e606f78",
+      "date": "2026-12-19",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\"; the command card is in the picture they called \"looks good\" (Dec 18)"
+    },
     "cards-and-errors/error": {
       "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
       "date": "2026-12-18",
@@ -103,11 +108,6 @@
       "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
     "overview/empty": {
-      "sha": "0e1e3cf564d0290c021622c8852a1ab8e3f7afff",
-      "date": "2026-12-19",
-      "note": "Live status line and Overview back button as on main after 279 and 284 (person tapped Yes, re-approve the 4, Dec 19 00:05 UTC)"
-    },
-    "overview/open": {
       "sha": "0e1e3cf564d0290c021622c8852a1ab8e3f7afff",
       "date": "2026-12-19",
       "note": "Live status line and Overview back button as on main after 279 and 284 (person tapped Yes, re-approve the 4, Dec 19 00:05 UTC)"
@@ -278,9 +278,9 @@
       "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
     "shai-hulud-escapes/case6": {
-      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
-      "date": "2026-12-18",
-      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+      "sha": "db5f414d344cb76f3b9d98e08602f2f15e606f78",
+      "date": "2026-12-19",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\"; the command card is in the picture they called \"looks good\" (Dec 18)"
     },
     "shai-hulud-escapes/case7": {
       "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
