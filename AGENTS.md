@@ -28,7 +28,7 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
 - **Self-fix PRs** (label `needs-review`): never auto-merge; review first.
 - **Issues:** one problem each, quote the log line. Set Type, Priority, Effort, Agent (sidebar).
 - **User-facing text:** 1-2 plain sentences, then short bullets; no `;` lists.
-- **Local-only:** talk only to 127.0.0.1 / localhost / ::1.
+- **Local-only:** only 127.0.0.1 / localhost / ::1.
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker`.
 - **Hooks:** per clone `git config core.hooksPath .githooks` (secret scan); no --no-verify.
 - **Privacy:** no personal emails in requests; repo-local git identity; no firewall changes.
