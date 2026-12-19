@@ -9,6 +9,7 @@ undo itself can be undone too. Nothing here pushes or touches any branch but the
 from __future__ import annotations
 
 import re
+import os
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -143,6 +144,12 @@ def checkpoint(wt: Worktree, label: str, trailer: str = "") -> dict | None:
         return None
     git(wt.path, "add", "-A")
     label = " ".join(str(label or "step").split())[:100]
+    if isinstance(trailer, bool) and trailer:
+        trailer = "mentat <mentat@users.noreply.github.com>"
+    elif not trailer:
+        coauthor_enabled = os.environ.get("MENTAT_COAUTHOR") == "1" or (wt.home / ".mentat" / "coauthor").exists()
+        if coauthor_enabled:
+            trailer = "mentat <mentat@users.noreply.github.com>"
     msg = CHECKPOINT_PREFIX + label + (f"\n\nCo-Authored-By: {trailer}" if trailer else "")
     # --no-verify: a checkpoint is a snapshot for undo, not a commit the person reviews; hooks run on the real one.
     code, out = git(wt.path, *_identity(wt.path), "commit", "-q", "--no-verify", "-m", msg, timeout=60)
