@@ -1721,29 +1721,41 @@ function ensureDefaultModels(viewProvider) {
   const model = String(cfg.get("model", "") || "").trim();
   if (model) pre.push("--model", model);
   cp.execFile(cmd, [...pre, "--check", "--json"], { env, timeout: 30000 }, (err, stdout) => {
-    let missing = [];
-    try { missing = JSON.parse(String(stdout || "").trim().split(/\r?\n/).pop() || "{}").missing || []; } catch {}
-    if (err || !missing.length) return;  // no mentat CLI, Ollama down, or nothing missing: stay quiet
+    let res = {};
+    try { res = JSON.parse(String(stdout || "").trim().split(/\r?\n/).pop() || "{}") || {}; } catch {}
+    if (err) return;  // no mentat CLI or Ollama down: stay quiet
+    const missing = res.missing || [];
+    // A model in Settings that isn't one of mentat's defaults (a big model, a typo) never downloads by itself: ask
+    for (const name of res.ask || []) {
+      vscode.window.showInformationMessage(`${name} is set as a mentat model but isn't downloaded. Download it?`, "Download")
+        .then((pick) => { if (pick === "Download" && viewProvider) viewProvider._onWebviewMessage({ type: "download_model", model: name }); });
+    }
+    if (!missing.length) return;
     vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: `Downloading default model ${missing.join(", ")}`, cancellable: true },
       (progress, token) => new Promise((resolve) => {
         // Own process group, so Cancel also stops the `ollama pull` it starts
         const proc = cp.spawn(cmd, pre, { env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
         let last = 0;
+        let label = "";
         let tail = "";
         const onData = (buf) => {
           const s = buf.toString("utf8").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
           tail = (tail + s).slice(-400);
           const m = s.match(/(\d{1,3})%/g);
+          const step = s.match(/Default model (\d+ of \d+)/);
+          if (step) { label = step[1]; last = 0; }
           if (m) {
             const pct = Math.min(100, parseInt(m[m.length - 1], 10));
-            progress.report({ increment: pct > last ? pct - last : 0, message: `${pct}%` });
+            // ollama restarts at 0% per layer and per model: the text follows each, the bar only moves forward
+            progress.report({ increment: pct > last ? pct - last : 0, message: label ? `${label} · ${pct}%` : `${pct}%` });
             last = pct;
           }
         };
         proc.stdout.on("data", onData);
         proc.stderr.on("data", onData);
         token.onCancellationRequested(() => {
+          // Native Windows has no process groups: kill() stops mentat, and a running `ollama pull` may finish on its own
           try { if (process.platform !== "win32") process.kill(-proc.pid); else proc.kill(); } catch {}
         });
         proc.on("close", (code) => {

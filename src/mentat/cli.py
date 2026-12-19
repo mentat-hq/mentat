@@ -146,34 +146,43 @@ def _panel_settings(os_name: str) -> tuple[str, str]:
     return str(data.get("mentat.model") or "").strip(), str(data.get("mentat.reviewer") or "auto").strip()
 
 
-def mentat_defaults() -> set[str]:
-    """mentat's own default models: every tier's model, the vision models and the reviewer pick. Only these
-    install without asking (#437); a name typed into Settings goes through the ask-first path (`mentat use`)."""
-    return {t.model for t in TIERS.values()} | {v for v, _ in VISION.values()} | {reviewer.PREFERRED[0]}
+def mentat_defaults(m: Machine | None = None) -> set[str]:
+    """mentat's own defaults for this machine: its tier's model, that tier's vision model and the reviewer
+    pick. Only these install without asking (#437). Anything else (another tier's 30B model, a name typed
+    into Settings, a typo) asks first: a Download button in VS Code, `mentat use NAME` in a terminal."""
+    m = m or detect()
+    tier = pick_tier(m.vram_gb)
+    return {tier.model, VISION[tier.name][0], reviewer.PREFERRED[0]}
 
 
-def default_models(m: Machine | None = None, model: str | None = None, reviewer_setting: str | None = None) -> list[str]:
-    """The models this machine uses that install without asking: the panel's model (else the tier's) and the
-    reviewer setup would install (12 GB+, another family), each only if it is one of mentat_defaults().
-    `model` / `reviewer_setting` come from the extension (profiles, workspace, Remote-WSL); None reads the
-    user settings file, so `mentat update` in a terminal follows the panel too."""
+def models_in_use(m: Machine | None = None, model: str | None = None, reviewer_setting: str | None = None) -> list[str]:
+    """The models this machine runs: the panel's model (else the tier's) and the reviewer (auto = the one setup
+    installs: 12 GB+, another family; off = none). `model` / `reviewer_setting` come from the extension
+    (profiles, workspace, Remote-WSL); None reads VS Code's user settings, so `mentat update` in a terminal
+    follows the panel too."""
     m = m or detect()
     if model is None or reviewer_setting is None:
         set_model, set_rev = _panel_settings(m.os)
         model = set_model if model is None else model
         reviewer_setting = set_rev if reviewer_setting is None else reviewer_setting
-    own = mentat_defaults()
     worker = model.strip() or pick_tier(m.vram_gb).model
-    out = [worker] if worker in own else []
+    out = [worker]
     rs = (reviewer_setting or "auto").strip()
     if rs.lower() in ("off", "none", "false", "no", ""):
         return out
     rev = rs if rs.lower() != "auto" else reviewer.PREFERRED[0]
     if rs.lower() == "auto" and ((m.vram_gb or 0) < 12 or reviewer.family(rev) == reviewer.family(worker)):
         return out
-    if rev in own and rev not in out:
+    if rev not in out:
         out.append(rev)
     return out
+
+
+def default_models(m: Machine | None = None, model: str | None = None, reviewer_setting: str | None = None) -> list[str]:
+    """The models in use that install without asking: the ones that are mentat's own defaults here."""
+    m = m or detect()
+    own = mentat_defaults(m)
+    return [x for x in models_in_use(m, model, reviewer_setting) if x in own]
 
 
 def _missing(defaults: list[str]) -> list[str]:
@@ -194,11 +203,18 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
     if not r.dry_run and not ollama.running():
         bad("Ollama isn't running (try: sudo systemctl restart ollama)")
         return 1
-    defaults = default_models(model=model, reviewer_setting=reviewer_setting)
+    m = detect()
+    in_use = models_in_use(m, model, reviewer_setting)
+    defaults = [x for x in in_use if x in mentat_defaults(m)]
     missing = _missing(defaults)
-    say({"missing": missing})
+    ask = _missing([x for x in in_use if x not in defaults])  # not a default: never downloaded without a yes
+    say({"missing": missing, "ask": ask})
+    if ask and not emit:
+        for x in ask:
+            warn(f"{x} is set in mentat's settings but isn't downloaded. It's not a default, so it won't download "
+                 f"by itself: run `mentat use {x}` to download it.")
     if not missing:
-        if not emit:
+        if not emit and not ask:
             ok("default models are downloaded")
         return 0
     if check_only:
