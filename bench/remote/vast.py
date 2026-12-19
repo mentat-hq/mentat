@@ -35,6 +35,7 @@ and the same two checks in the main loop.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import shlex
@@ -50,8 +51,26 @@ import plan as plans  # noqa: E402
 
 REPO_URL = "https://github.com/reshdesu/mentat.git"
 LABEL = "mentat-bench"
-IMAGE = "ubuntu:24.04"  # python 3.12, which mentat needs; Ollama brings its own CUDA runtime
+BASE_IMAGE = "ubuntu:24.04"  # python 3.12, which mentat needs; Ollama brings its own CUDA runtime
+BENCH_IMAGE = "reshdesu/mentat-bench:latest"  # bench/remote/Dockerfile: harness, Ollama, warm package cache
 DISK_GB = 40
+
+
+@functools.lru_cache(maxsize=1)
+def default_image() -> str:
+    """The prebuilt bench image when Docker Hub has it, else plain Ubuntu (SETUP installs everything then).
+    MENTAT_BENCH_IMAGE overrides; a failed lookup never blocks a run."""
+    import urllib.request
+    if os.environ.get("MENTAT_BENCH_IMAGE"):
+        return os.environ["MENTAT_BENCH_IMAGE"]
+    repo, tag = BENCH_IMAGE.split(":")
+    try:
+        with urllib.request.urlopen(f"https://hub.docker.com/v2/repositories/{repo}/tags/{tag}", timeout=8) as r:
+            return BENCH_IMAGE if json.load(r).get("name") == tag else BASE_IMAGE
+    except Exception:
+        return BASE_IMAGE
+
+
 DOWNLOAD_GB = 11  # gemma4:12b (8 GB) + packages, for the bandwidth part of the price
 KEY = Path.home() / ".ssh" / "vast_bench"
 RESULTS = Path.home() / ".cache" / "mentat-bench" / "results"
@@ -428,7 +447,7 @@ def run(a: argparse.Namespace) -> int:
             if o["_price"] * a.hours > a.cap:
                 log(f"offer {o['id']} at ${o['_price']:.3f}/h could exceed the ${a.cap} cap in {a.hours} h; skipped")
                 continue
-            args = ["create", "instance", str(o["id"]), "--image", getattr(a, "image", IMAGE), "--disk", str(DISK_GB), "--ssh", "--direct",
+            args = ["create", "instance", str(o["id"]), "--image", getattr(a, "image", None) or default_image(), "--disk", str(DISK_GB), "--ssh", "--direct",
                     "--label", f"{LABEL}-{a.run}-{plan['id']}-until{time.strftime('%H%MZ', time.gmtime(deadline))}",
                     "--cancel-unavail"]
             if a.interruptible:
@@ -878,7 +897,8 @@ def main() -> int:
                    help="seconds from ssh up to ready for tasks; past it the box is destroyed")
     r.add_argument("--min-mbs", type=float, default=guards.MIN_MBPS,
                    help="MB/s: a slower model download destroys the box (judged over 90 s)")
-    r.add_argument("--image", default=IMAGE, help="Docker image; one with Ollama and the model in it skips the pull")
+    r.add_argument("--image", default=None, help="Docker image (default: reshdesu/mentat-bench if published, "
+                   "else ubuntu:24.04); one with Ollama and the model in it skips the pull")
     r.add_argument("--sync-every", type=int, default=300, help="seconds between partial result syncs")
     r.add_argument("--review-eval", metavar="MODELS", help="run bench/selfhost/review_eval.py with these "
                    "comma-separated reviewer models instead of the task suite (--model is loaded beside them)")
