@@ -166,6 +166,9 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Ollama on odin has `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0`
   (/etc/systemd/system/ollama.service.d/mentat-tuning.conf).
 
+## Issue triage bot (dev tooling)
+Open issues should carry Type, Priority, Effort and Agent. `scripts/dev/triage.py` (systemd user timer, every 30 min, GPU-queue aware) fills missing ones with the local model and logs overrides. How to run, reinstall or remove it: docs/issue-triage.md.
+
 ## Next tasks (priority order; each should be a GitHub issue)
 - #121 first (mid-run message ends the run), then #122, #123. Then the dots-rail fixes.
 - Self-hosting benchmark (project goal: mentat works on itself, close to Claude on scoped tasks):
