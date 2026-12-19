@@ -68,7 +68,8 @@ def test_the_agent_tells_the_model_when_an_edit_adds_a_colour(tmp_path):
     (tmp_path / ".mentat" / "theme.json").write_text(json.dumps(CFG))
     (tmp_path / "ui").mkdir()
     (tmp_path / "ui" / "panel.css").write_text("a { color: var(--m-sand); }\n")
-    src = Path(a.__file__).read_text()
+    from mentat import workspace as w
+    src = Path(w.__file__).read_text()
     assert "themecheck.edit_note(self.root, p, old, new)" in src   # wired into every write
 
 
