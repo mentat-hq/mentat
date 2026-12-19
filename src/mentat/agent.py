@@ -2622,6 +2622,10 @@ class Agent:
         self.steer: list[dict] = []      # messages typed while a run is going, delivered at the next step
         self.steer_lock = threading.Lock()
         self.steer_spill = None          # callable(item): where steer messages go when no run is going
+        # Tasks queued for this agent that haven't started: a steer typed in that gap joins the coming run
+        # instead of becoming a second one (#282). The JSON reader counts them up, run() counts one down.
+        self.runs_pending = 0
+        self.claims_pending = False      # the next run() is one of those counted tasks
         self.next_mid: str | None = None  # the panel's id for the next task's message (edit a sent message)
         self.incognito = incognito
         self.work_plan: plan_mod.Plan | None = None   # accepted plan for the current run (#68)
@@ -3731,7 +3735,7 @@ class Agent:
     def add_steer(self, item: dict) -> None:
         """A message the person sent while mentat works: goes in at the next step boundary."""
         with self.steer_lock:
-            if self.busy or not self.steer_spill:
+            if self.busy or self.runs_pending or not self.steer_spill:
                 self.steer.append(item)
                 return
         self.steer_spill(item)
@@ -3782,6 +3786,9 @@ class Agent:
         self.was_cancelled = False
         with self.steer_lock:
             self.busy = True
+            if self.claims_pending:
+                self.runs_pending = max(0, self.runs_pending - 1)
+                self.claims_pending = False
         try:
             return self._run(task, images)
         except Cancelled:
@@ -4301,6 +4308,13 @@ class JsonUI(TerminalUI):
         src = inp or self._in
         q = self._q
 
+        def queue_task(msg: dict) -> None:
+            if orchestrator is None and (str(msg.get("text") or "").strip() or msg.get("images")):
+                msg["_counted"] = True
+                with agent.steer_lock:
+                    agent.runs_pending += 1  # agent.run takes it; steers typed until then join that run (#282)
+            q.put(msg)
+
         def spill(item: dict) -> None:
             q.put({"type": "task", "text": item.get("text") or "", "images": item.get("images"),
                    "steer_id": item.get("id")})
@@ -4360,6 +4374,8 @@ class JsonUI(TerminalUI):
                     with self._reply_cv:
                         self._replies[msg.get("id")] = msg
                         self._reply_cv.notify_all()
+                elif kind == "task":
+                    queue_task(msg)
                 else:
                     q.put(msg)
             with self._reply_cv:
@@ -4859,6 +4875,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                 else:
                     if isinstance(msg.get("mid"), str) and msg["mid"]:
                         agent.next_mid = msg["mid"][:64]
+                    agent.claims_pending = bool(msg.get("_counted"))
                     agent.mark_inflight(text or "Inspect this image.")
                     try:
                         out = agent.run(text or "Inspect this image.", images=images)
