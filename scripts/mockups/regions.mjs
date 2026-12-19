@@ -58,6 +58,14 @@ export function regionsJS() {
       const cs = getComputedStyle(cur);
       if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) < 0.05) return false;
     }
+    // Covered: a page or popover on top hides it, so a person cannot see it (the Overview page covers the live
+    // strip, whose text follows a timer). Judged at the centre: skip an element whose centre shows something
+    // unrelated to it. Elements with pointer-events: none are not hit-tested, so they stay.
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (cx >= 0 && cy >= 0 && cx < innerWidth && cy < innerHeight && getComputedStyle(el).pointerEvents !== "none") {
+      const top = document.elementFromPoint(cx, cy);
+      if (top && top !== el && !el.contains(top) && !top.contains(el)) return false;
+    }
     return true;
   };
   const seen = new Set(), out = [];

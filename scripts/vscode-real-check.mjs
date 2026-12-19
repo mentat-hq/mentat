@@ -424,7 +424,9 @@ async function runOne(recipe, theme) {
       else if ("clickCard" in step) { if (!(await waitFor(`window.__mentat.clickCard(${JSON.stringify(step.clickCard)})`, ms))) failures.push(`${label}: no card button "${step.clickCard}"`); }
       else if ("host" in step) await c.inPanel(`window.postMessage(${JSON.stringify(step.host)}, "*")`);
       else if ("type" in step) await c.inPanel(`(() => { const e = ${QS}(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);
-      else if ("click" in step) await c.inPanel(`${QS}(${JSON.stringify(step.click)}).click()`);
+      // A real mouse press hides mentat's tooltip and leaves no keyboard focus ring; .click() does neither, so focus
+      // moved by the click (e.g. Overview's back button) armed its tip, which the settle wait then caught on screen.
+      else if ("click" in step) await c.inPanel(`${QS}(${JSON.stringify(step.click)}).click(); window.__mTip && window.__mTip.hide()`);
       else if ("mouse" in step) { const [r] = await measure(c, step.mouse); if (!r) failures.push(`${label}: nothing matches`); else await c.mouse(r.left + r.width / 2, r.top + r.height / 2); }
       else if ("hover" in step) {
         // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.

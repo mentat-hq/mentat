@@ -118,9 +118,9 @@
       "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
     "overview/empty": {
-      "sha": "0e1e3cf564d0290c021622c8852a1ab8e3f7afff",
+      "sha": "5242d08d9c5e4f4c8e14c723438b97cafe134fdc",
       "date": "2026-12-19",
-      "note": "Live status line and Overview back button as on main after 279 and 284 (person tapped Yes, re-approve the 4, Dec 19 00:05 UTC)"
+      "note": "Covered regions skipped (#289); same picture. Person tapped Yes on the card (Dec 19 04:14 UTC)"
     },
     "overview/open": {
       "sha": "02da00f66c7a197cc6de4c2a65ac7bb54393de78",
