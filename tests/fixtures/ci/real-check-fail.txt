@@ -1,0 +1,14 @@
+2026-12-19T03:42:14.6929183Z    shot /home/runner/work/_temp/real-vscode.dark/rail-narrow-dark-panel.png /home/runner/work/_temp/real-vscode.dark/rail-narrow-dark-panel-x2.png (crop at 49,68 167x564)
+2026-12-19T03:42:14.9852165Z PASS rail-narrow (dark)
+2026-12-19T03:42:14.9852614Z RUN settings-unified-menu (dark)
+2026-12-19T03:42:18.8102600Z    VS Code 1.151.1, source /home/runner/work/mentat/mentat/vscode-extension, clean profile, panel 298x699 at devicePixelRatio 1
+2026-12-19T03:42:19.4724376Z    js -> "chat"
+2026-12-19T03:42:20.6156975Z    shot /home/runner/work/_temp/real-vscode.dark/settings-unified-menu-dark-settings-chat.png
+2026-12-19T03:42:20.7597358Z    js -> "tools"
+2026-12-19T03:42:21.4623059Z    js -> "Sure?"
+2026-12-19T03:42:21.9150629Z    shot /home/runner/work/_temp/real-vscode.dark/settings-unified-menu-dark-settings-tools.png
+2026-12-19T03:42:22.4982904Z    shot /home/runner/work/_temp/real-vscode.dark/settings-unified-menu-dark-window.png
+2026-12-19T03:42:22.6920098Z FAIL settings-unified-menu (dark)
+2026-12-19T03:42:22.6921255Z    - step 20 {"assert":"(() => { const b = document.querySelector('#set-action\\\\:remove_mod: Remove model is in the danger tone and asks once in place, same size
+2026-12-19T03:42:22.6922138Z RUN shai-hulud-escapes (dark)
+2026-12-19T03:42:26.7666154Z    VS Code 1.151.1, source /home/runner/work/mentat/mentat/vscode-extension, clean profile, panel 298x699 at devicePixelRatio 1
