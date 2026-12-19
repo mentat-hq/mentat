@@ -3,6 +3,8 @@
 Claude, agy and mentat (gemma4:12b) work here. Read HANDOFF.md first. Keep this
 file under 3000 characters: mentat only reads the first 3000 (`project_context`).
 
+- **MUST gauge before dispatch:** read Effort, pick the tier. S: fast tier. M/L: strong tier.
+  Strongest only after strong failed twice. MUST split L into ordered steps first.
 - **Check first:** `git status`, `git log --oneline -5`. Never discard changes you didn't make.
 - **Branches:** main is protected and PR-only (mentat refuses commit/merge/push on main). One branch per
   task, `<agent>/<topic>` from latest origin/main. `git add` only the files you changed. Push, open a PR,
@@ -26,7 +28,6 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
 - **Your logs:** `~/.local/share/mentat/sessions/<id>.json` (chat), `<id>.workers/` (worker runs).
 - **Self-fix PRs** (label `needs-review`): never auto-merge; review first.
 - **Issues:** one problem each, quote the log line. Set Type, Priority, Effort, Agent (sidebar).
-- **Gauge before dispatch:** read the issue's Effort. S: fast tier. M/L: strong tier (judgement). Strongest only after strong failed twice. Split L into steps first.
 - **User-facing text:** 1-2 plain sentences, then short bullets; no `;` lists.
 - **Local-only:** agent and extension talk only to 127.0.0.1 / localhost / ::1 (Ollama).
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker`.
