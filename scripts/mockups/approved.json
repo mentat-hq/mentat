@@ -118,9 +118,9 @@
       "note": "Live status line and Overview back button as on main after 279 and 284 (person tapped Yes, re-approve the 4, Dec 19 00:05 UTC)"
     },
     "overview/open": {
-      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
-      "date": "2026-12-18",
-      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+      "sha": "02da00f66c7a197cc6de4c2a65ac7bb54393de78",
+      "date": "2026-12-19",
+      "note": "PR 333: worker line meta moves .wc-mark (17-43px vs main, otherwise 95-100); person approved the look 03:13 UTC"
     },
     "own-preset/ask-card": {
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
@@ -268,9 +268,9 @@
       "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case12": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "02da00f66c7a197cc6de4c2a65ac7bb54393de78",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "PR 333: worker line meta moves .wc-mark (17-43px vs main, otherwise 95-100); person approved the look 03:13 UTC"
     },
     "shai-hulud-escapes/case14": {
       "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
@@ -412,6 +412,16 @@
       "date": "2026-12-18",
       "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
     },
+    "steer-mid-run/queued-steer": {
+      "sha": "b75fe4d87ad0f4b2e8c4f9f91f343d2a39ae1837",
+      "date": "2026-12-19",
+      "note": "Mockup drawn after the #282 fix (PR 330); the old default commit could split a steer into a second run, so the mockup itself moved the done footer by run"
+    },
+    "steer-mid-run/steered": {
+      "sha": "b75fe4d87ad0f4b2e8c4f9f91f343d2a39ae1837",
+      "date": "2026-12-19",
+      "note": "Mockup drawn after the #282 fix (PR 330); the old default commit could split a steer into a second run, so the mockup itself moved the done footer by run"
+    },
     "stop-keeps-queue/paused": {
       "sha": "27666428665db8c9466639519a996e64423fa13e",
       "date": "2026-12-19",
@@ -421,6 +431,21 @@
       "sha": "27666428665db8c9466639519a996e64423fa13e",
       "date": "2026-12-19",
       "note": "Mockup drawn after the #213 fix (PR 327); the old default commit still had the race, so the mockup itself showed the bug 1 run in ~8"
+    },
+    "worker-chips/after-stop-new-job": {
+      "sha": "2fad8586fca0f0472c865a00d81cb30fa6c01dd2",
+      "date": "2026-12-19",
+      "note": "PR 333 worker live progress; person tapped Ship it 03:13 UTC"
+    },
+    "worker-chips/live-line": {
+      "sha": "2fad8586fca0f0472c865a00d81cb30fa6c01dd2",
+      "date": "2026-12-19",
+      "note": "PR 333 worker live progress; person tapped Ship it 03:13 UTC"
+    },
+    "worker-chips/popover": {
+      "sha": "2fad8586fca0f0472c865a00d81cb30fa6c01dd2",
+      "date": "2026-12-19",
+      "note": "PR 333 worker live progress; person tapped Ship it 03:13 UTC"
     },
     "worker-terminal/tail": {
       "sha": "f1ac9e9f052e1ed4b1b19539954c933021b8f968",

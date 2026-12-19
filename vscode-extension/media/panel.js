@@ -199,7 +199,8 @@
     // One steady line (issue 310): a model phase keeps its numbers until the phase changes, a tool shows what it
     // runs. It used to drop back to a quote whenever progress paused for 4 s, then flip back on the next update.
     else if (lastProgress && curPhase !== "tool" && curPhase !== "person") {
-      liveAction.textContent = PHASES[lastProgress.phase] || "Working";
+      // Streaming a reply to the person reads "Answering"; a worker streaming its own text is "Writing" (issue 305).
+      liveAction.textContent = lastProgress.phase === "writing" && !curJob ? "Answering" : PHASES[lastProgress.phase] || "Working";
       setDetail(detailFor(lastProgress));
     } else {
       liveAction.textContent = curAction;
@@ -208,6 +209,7 @@
       else if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
     }
     // The worker view shows the same live line for its worker, so it never sits still between steps.
+    if (curJob) { jobTick(curJob); if (popJob === curJob && pop.classList.contains("open")) renderPop(curJob); }
     if (splitJob && curJob && curJob.id === splitJob) workerView.live({ act: liveAction.textContent, detail: liveLabel.textContent, time: liveTime.textContent });
     else if (splitJob) workerView.live(null);
     checkStall();
@@ -939,11 +941,13 @@
     const ind = el("button", "wc-ind");
     ind.setAttribute("aria-label", "Worker steps");
     ind.innerHTML = '<span class="wc-dots"><i></i><i></i><i></i></span><span class="wc-mark"></span>';
-    chip.append(t, ind);
+    // Live progress on the line itself (issues 313, 303): steps done and time, ticking every second while it works.
+    const meta = el("span", "wc-meta");
+    chip.append(t, meta, ind);
     chips.appendChild(chip);
     const asks = log.querySelectorAll(".msg.user");
     const job = { id, title, ask: asks[asks.length - 1] || null, status: "working", steps: [], done: 0, flags: { edit: false, check: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
-      events: [], chip, ind, now: "" };
+      events: [], chip, ind, meta, now: "", stepAt: Date.now(), stepTools: 0 };
     jobs.set(id, job);
     curJob = job;
     t.onclick = () => openSplit(job);
@@ -965,6 +969,7 @@
   function setJobStatus(job, status) {
     if (!job || job.status === status) return;
     job.status = status;
+    jobTick(job);
     job.chip.className = "wchip " + status;
     job.ind.querySelector(".wc-mark").textContent = STATUS_MARK[status] || "";
     job.ind.setAttribute("aria-label", "Worker " + (status === "working" ? "working" : status) + " · steps");
@@ -989,12 +994,14 @@
       if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) job.flags.edit = true;
       if (/^(run_command|review|remote_exec)$/.test(n)) job.flags.check = true;
       if (/^(read_file|remote_read|outline)$/.test(n)) job.flags.read = true;
-      if (n !== "checklist") { job.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60); job.tools = (job.tools || 0) + 1; job.flags.report = false; }
+      if (n !== "checklist") { job.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60); job.tools = (job.tools || 0) + 1; job.stepTools = (job.stepTools || 0) + 1; job.flags.report = false; }
     } else if (ev.type === "say") {
       if (job.tools && String(ev.text || "").trim() && !job.flags.report) { job.flags.report = true; job.now = "Writing the report"; }
     } else if (ev.type === "checklist" || ev.type === "plan") {
       if (Array.isArray(ev.steps) && ev.steps.length) job.steps = ev.steps.map((x) => String(x)).slice(0, 12);
-      job.done = Math.max(0, Number(ev.done) || 0);
+      const done = Math.max(0, Number(ev.done) || 0);
+      if (done !== job.done) { job.stepAt = ev.at; job.stepTools = 0; }  // a new step: its own call count and time (issue 300)
+      job.done = done;
     } else if (ev.type === "worktree") {
       job.branch = String(ev.branch || "");
       job.base = String(ev.base || "");
@@ -1006,6 +1013,17 @@
     if (splitJob === job.id) workerView.event(job.id, jobMeta(job), ev);
     if (editorJob === job.id) vscode.postMessage({ type: "worker_event", job: job.id, meta: jobMeta(job), ev });
     if (popJob === job && pop.classList.contains("open")) renderPop(job);
+    jobTick(job);
+  }
+  function since(t) { return fmtElapsed(Math.max(0, Math.round((Date.now() - t) / 1000))); }
+  function calls(n) { return n + (n === 1 ? " call" : " calls"); }
+  // The worker line's live text: "2/6 · 4m 12s" (or just the time before a checklist). Shown only while it works.
+  function jobTick(job) {
+    if (!job || !job.meta) return;
+    if (job.status !== "working" && job.status !== "needs") { job.meta.textContent = ""; return; }
+    const steps = job.steps.length ? jobSteps(job) : [];
+    const done = steps.filter((x) => x.state === "done" || x.state === "skip").length;
+    job.meta.textContent = (steps.length ? done + "/" + steps.length + " · " : "") + since(job.start);
   }
   function jobChanged(job) {
     if (popJob === job && pop.classList.contains("open")) renderPop(job);
@@ -1069,9 +1087,12 @@
     const head = el("div", "wp-head");
     head.append(el("span", "wp-title", job.steps.length ? "Steps" : "Progress"), el("span", "wp-count", done + "/" + steps.length));
     pop.appendChild(head);
+    const live = job.status === "working" || job.status === "needs";
     for (const s of steps) {
       const row = el("div", "wp-step " + s.state);
       row.append(el("span", "wp-ic"), el("span", "wp-tx", s.text));
+      // The current step counts its own calls and time, so a long exploring step visibly moves (issue 300).
+      if (live && s.state === "cur") row.appendChild(el("span", "wp-sub", (job.steps.length ? calls(job.stepTools || 0) + " · " + since(job.stepAt) : calls(job.tools || 0) + " · " + since(job.start))));
       row.dataset.tip = s.text;
       pop.appendChild(row);
     }
