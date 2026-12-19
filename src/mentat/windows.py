@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from . import vscode
@@ -55,13 +58,16 @@ def _wsl(*args: str, user: str | None = None, timeout: int = 120) -> subprocess.
     if user:
         cmd += ["-u", user]
     cmd += list(args)
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
-                          env={**os.environ, "WSL_UTF8": "1"})
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL,
+                              env={**os.environ, "WSL_UTF8": "1"})
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(cmd, 1, "", "timed out")
 
 
 def distros() -> list[str]:
     try:
-        out = subprocess.run(["wsl.exe", "-l", "-q"], capture_output=True, timeout=60,
+        out = subprocess.run(["wsl.exe", "-l", "-q"], capture_output=True, timeout=60, stdin=subprocess.DEVNULL,
                              env={**os.environ, "WSL_UTF8": "1"})
     except (OSError, subprocess.TimeoutExpired):
         return []
@@ -101,7 +107,7 @@ NET_HINTS = (
     "  - Pages hang on a VPN: lower the MTU (sudo ip link set dev eth0 mtu 1350).\n"
 )
 WSL_BLOCKED = (
-    "\n  Windows would not install WSL. That is usually a company policy or a Windows feature that is switched off.\n"
+    "\n  If Windows asked for a restart, restart and run the same command again. Otherwise Windows would not install WSL. That is usually a company policy or a Windows feature that is switched off.\n"
     "  Ask your IT team to allow WSL 2 (the 'Windows Subsystem for Linux' and 'Virtual Machine Platform' features),\n"
     "  or run mentat on a Linux machine. Details: https://learn.microsoft.com/windows/wsl/install\n"
 )
@@ -260,7 +266,8 @@ def fix_resolv(r: Runner) -> list[str]:
     script = ("cp -n /etc/wsl.conf /etc/wsl.conf.mentat-backup 2>/dev/null; "
               "cp -n /etc/resolv.conf /etc/resolv.conf.mentat-backup 2>/dev/null; "
               "sed -i '/^[[:space:]]*generateResolvConf/d' /etc/wsl.conf 2>/dev/null; "
-              "printf '\\n[network]\\ngenerateResolvConf=false\\n' >> /etc/wsl.conf; "
+              "grep -q '^\\[network\\]' /etc/wsl.conf 2>/dev/null || printf '\\n[network]\\n' >> /etc/wsl.conf; "
+              "sed -i '/^\\[network\\]/a generateResolvConf=false' /etc/wsl.conf; "
               "rm -f /etc/resolv.conf; cat > /etc/resolv.conf")
     subprocess.run(["wsl.exe", "-d", DISTRO, "-u", "root", "--", "sh", "-c", script], input=body.encode(),
                    env={**os.environ, "WSL_UTF8": "1"})
@@ -300,26 +307,73 @@ def ensure_network(r: Runner) -> None:
     print(NET_HINTS)
 
 
+def linux_username() -> str:
+    """A Linux login name from the Windows one; 'user' when nothing valid is left."""
+    name = re.sub(r"[^a-z0-9_-]", "", os.environ.get("USERNAME", "").lower())[:32]
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", name) or name in {"root", "user"}:
+        return "user"
+    return name
+
+
+def create_user(r: Runner) -> bool:
+    """Make the Linux user without opening a Linux shell: useradd as root, then passwd asks for the password here."""
+    name = linux_username()
+    root = ["wsl.exe", "-d", DISTRO, "-u", "root", "--"]
+    # An existing name is only reused when it is a normal account (uid 1000 or more), never a system one.
+    r.run(root + ["sh", "-c", f"u=$(id -u {name} 2>/dev/null) && [ \"$u\" -ge 1000 ] && usermod -aG sudo {name} || "
+                  f"useradd -m -s /bin/bash -G sudo -- {name}"], check=False)
+    if _wsl("--", "id", "-u", name, user="root").stdout.strip() in ("", "0"):
+        return False
+    if not sys.stdin.isatty():
+        print("  Setup needs a terminal to ask for the Linux password. Run the same command again in a terminal window.")
+        return False
+    print(f"  Creating Linux user '{name}'. Choose a password for it (typing is hidden).")
+    for _ in range(3):  # passwd reads the password on this console; retry a typo
+        if r.run(root + ["passwd", "--", name], check=False).returncode == 0:
+            break
+    else:
+        return False  # no password set: do not make this the default user, a rerun asks again
+    r.run(root + ["sh", "-c", "sed -i '/^default=/d' /etc/wsl.conf 2>/dev/null; grep -qs '^\\[user\\]' /etc/wsl.conf || "
+                  f"printf '\\n[user]\\n' >> /etc/wsl.conf; sed -i '/^\\[user\\]/a default={name}' /etc/wsl.conf"], check=False)
+    r.run(["wsl.exe", "--terminate", DISTRO], check=False)
+    return has_user(_wsl("--", "id", "-un").stdout)
+
+
+def register_with_launcher() -> None:
+    """Older WSL only installs the package; the launcher registers it. install --root never prompts."""
+    exe = shutil.which("ubuntu.exe")
+    if not exe:
+        return
+    try:
+        subprocess.run([exe, "install", "--root"], stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 def ensure_wsl(r: Runner) -> bool:
-    """Returns True when the distro is ready to use; False when the person must finish a step first."""
+    """Returns True when the distro is ready to use; False when the person must finish a step first.
+
+    Judged by what exists afterwards (is the distro listed, does it have a user), never by the exit code."""
     if DISTRO not in distros():
         print(f"\n[1/4] Installing WSL with {DISTRO} (Windows may ask for permission)")
-        res = r.run(["wsl.exe", "--install", "-d", DISTRO], check=False)
-        if res.returncode != 0:
-            print(WSL_BLOCKED)
+        res = r.run(["wsl.exe", "--install", "-d", DISTRO, "--no-launch"], check=False)  # never opens a Linux shell
+        if r.dry_run:
+            return True
+        if DISTRO not in distros():
+            register_with_launcher()
+        if DISTRO not in distros():
+            if res.returncode != 0:
+                print(WSL_BLOCKED)
+            else:
+                print(f"\n  {DISTRO} is installed, but Windows needs a restart first. Restart, then run the same mentat setup command again.\n")
             return False
-        print(
-            f"\n  {DISTRO} is installed. Windows may need a restart first.\n"
-            f"  Then open '{DISTRO}' from the Start menu once to create your Linux username and password,\n"
-            "  (Ubuntu may ask once whether to share usage data; either answer is fine, then type 'exit'),\n"
-            "  and run the same mentat setup command again.\n"
-        )
-        return False
     if r.dry_run:
         return True
     if not has_user(_wsl("--", "id", "-un").stdout):
-        print(f"\n  Open '{DISTRO}' from the Start menu once to create your Linux user, then run setup again.\n")
-        return False
+        if not create_user(r):
+            print("\n  Could not set up the Linux user. Run the same mentat setup command again.\n")
+            return False
+        print(f"  {DISTRO} is ready.")
     # Ollama runs as a systemd service, so WSL needs systemd on.
     check = _wsl("--", "sh", "-c", "grep -qs '^systemd=true' /etc/wsl.conf && echo yes", user="root")
     if "yes" not in check.stdout:
