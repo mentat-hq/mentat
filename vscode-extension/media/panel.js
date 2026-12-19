@@ -153,13 +153,13 @@
   // Command output for the worker's tail: colour codes and control characters go; a lone \r stays, so the tail
   // shows a progress bar's last state instead of every state glued together (issue 307).
   function cleanOut(t) { return String(t || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r\n/g, "\n").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, ""); }
-  function kTok(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
   function setDetail(t) { liveLabel.classList.add("detail"); liveLabel.textContent = t; liveLabel.dataset.tip = t; }
+  // A local model costs nothing per token, so no token counts here (issue 308): speed and GPU say whether it is moving.
   function detailFor(p) {
-    if (p.phase === "reading" || p.phase === "loading") return "~" + kTok(p.prompt_est) + " tok";
-    if (p.phase === "thinking") return kTok(p.tokens) + " tok";
-    if (p.phase === "writing") return kTok(p.tokens) + " tok · " + p.tok_s + " tok/s";
-    if (p.phase === "drafting") return "~" + kTok(p.draft_est) + " tokens so far" + (p.gpu !== null && p.gpu !== undefined ? " · GPU " + p.gpu + "%" : "") + " · not streamed by Ollama";
+    const speed = Number(p.tok_s) > 0 ? p.tok_s + " tok/s" : "";
+    const gpu = p.gpu !== null && p.gpu !== undefined ? "GPU " + p.gpu + "%" : "";
+    if (p.phase === "thinking" || p.phase === "writing") return speed;
+    if (p.phase === "drafting") return [gpu, "not streamed by Ollama"].filter(Boolean).join(" · ");
     if (p.phase === "compacting") return "summarizing the chat to free context";
     return "";
   }

@@ -1,0 +1,54 @@
+{
+ "name": "live-line-local",
+ "about": "Issue #308: on a local model the live line shows speed (tok/s), never a running token count. A slow think then a slow reply; asserts the detail while each streams.",
+ "model": {
+  "model": "fake:1b",
+  "turns": [
+   {
+    "when": "go",
+    "steps": [
+     {
+      "think": "the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand",
+      "ms": 60
+     },
+     {
+      "say": "the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand",
+      "ms": 60
+     }
+    ]
+   }
+  ],
+  "default": "OK."
+ },
+ "steps": [
+  {
+   "send": "go"
+  },
+  {
+   "wait": "/Thinking/.test(s.live) && /tok\\/s/.test(s.live)",
+   "timeout": 15000
+  },
+  {
+   "assert": "!/\\d(\\.\\d)?k? tok(?!\\/)|tokens/.test(s.live)",
+   "msg": "thinking shows a token count"
+  },
+  {
+   "shot": "thinking",
+   "crop": "#liveStatus",
+   "pad": 8,
+   "zoom": 2
+  },
+  {
+   "wait": "/Writing/.test(s.live)",
+   "timeout": 20000
+  },
+  {
+   "assert": "/Writing/.test(s.live) && !/\\d(\\.\\d)?k? tok(?!\\/)|tokens/.test(s.live) && /tok\\/s/.test(s.live)",
+   "msg": "writing should show only the speed"
+  },
+  {
+   "wait": "!s.busy",
+   "timeout": 30000
+  }
+ ]
+}
