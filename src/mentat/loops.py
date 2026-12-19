@@ -7,9 +7,9 @@ the records; the model only supplies `why`. Standard library only.
     state (open|done|failed|stale|collected), result_path
 
 A probe is a small dict, run by `poll()`:
-    {"type": "file", "path": P}   done when P exists; a file holding a non-zero number means failed
-    {"type": "pid", "pid": N}     done when process N is gone
-    {"type": "cmd", "cmd": C}     C exits 0 = done, 1 = still running, anything else = failed
+    {"probe": "file", "path": P}   done when P exists; a file holding a non-zero number means failed
+    {"probe": "pid", "pid": N}     done when process N is gone
+    {"probe": "cmd", "cmd": C}     C exits 0 = done, 1 = still running, anything else = failed
     None                          nothing to probe (a promise): stays open until the deadline, then stale
 
 done is not collected: a finished loop stays "uncollected" in `block()` until `collect()` or `dismiss()`.
@@ -80,7 +80,7 @@ def run_probe(probe: dict | None) -> str:
     """'open', 'done', 'failed' or 'stale' (the probe itself is broken)."""
     if not probe:
         return "open"  # a promise: nothing to probe, the deadline makes it stale
-    t = probe.get("type")
+    t = probe.get("probe")
     try:
         if t == "file":
             p = Path(probe["path"])
