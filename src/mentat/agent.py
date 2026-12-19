@@ -24,13 +24,13 @@ from pathlib import Path
 
 from . import plan as plan_mod
 from . import checks as checks_mod
-from . import churn, focused
+from . import churn, focused, schemacall
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
 from . import hardware
 from . import reviewer as reviewer_mod
 from . import switches
-from . import schemacall
+from .system import os_name as _os_name
 from . import version as version_mod
 from . import memory as memory_mod
 from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
@@ -367,17 +367,6 @@ SSH_WRITE_TOOLS = [
           "remote_job_status. sudo inside a job must not need a password.",
           host="SSH host alias from ~/.ssh/config", command="shell command to run remotely"),
 ]
-
-
-def _os_name() -> str:
-    if sys.platform.startswith("linux"):
-        try:
-            if "microsoft" in Path("/proc/version").read_text().lower():
-                return "Linux on WSL"
-        except OSError:
-            pass
-        return "Linux"
-    return {"darwin": "macOS", "win32": "Windows"}.get(sys.platform, sys.platform)
 
 
 # A reply that announces an action but makes no tool call ("I'll begin by writing the script.")
@@ -1628,21 +1617,14 @@ class Agent:
         tools = self.tools()
         extra_opts, extra_body = worker_extra()  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
         schema_mode = switches.on("SCHEMA_CALLS") and not quiet  # #479: fresh short context + JSON-schema calls
-        if schema_mode:   # the request is the short view, so the size bookkeeping is the view's, not the history's
-            req = schemacall.request(self.messages, self._task_idx, tools, self.ws.root)
-            sent_chars = self._sent_chars = ctxguard.prompt_chars(req["messages"], None)
-            sent_est = ctxguard.estimate(req["messages"], None, self.ctx_cal)
-            body = json.dumps(llm.body(self.model, req.pop("messages"), self.context, stream=True,
-                                       options={**ollama.chat_options(self.context), **extra_opts,
-                                                **schemacall.options(self.messages, self._task_idx)},
-                                       **{**extra_body, **req})).encode()
+        if schema_mode:
+            body, sent_chars, sent_est = schemacall.build(self, tools, extra_opts, extra_body)
         else:
             self.fit_context(tools)
             sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
             sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
             body = json.dumps(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
-                                       options={**ollama.chat_options(self.context), **extra_opts},
-                                       **extra_body)).encode()
+                                       options={**ollama.chat_options(self.context), **extra_opts}, **extra_body)).encode()
         conn, path = llm.open_stream(hardware.wait(900))
         lines: queue.Queue = queue.Queue()
         socks: list = []
@@ -1750,12 +1732,7 @@ class Agent:
         conn.close()
         if content or thinking:
             (self.ui.say if content else self.ui.think)("\n")
-        if schema_mode and not calls:
-            calls, content = schemacall.reply(content)
-            if content and not calls:
-                self.ui.say(content + "\n")
-            elif calls and calls[0]["function"]["name"] == schemacall.BAD:
-                self.ui.info(f"(the reply was not one JSON action; done_reason={done_reason or '?'})")
+        calls, content = schemacall.after(self.ui, content, done_reason) if schema_mode and not calls else (calls, content)
         calls, content, more = after_stream(self.ui, content, calls, tools, capped, len(thinking))  # toolfmt, #366
         reply = {"role": "assistant", "content": _CHANNEL_RX.sub("", content), **more}
         if thinking:
@@ -1812,9 +1789,9 @@ class Agent:
             return self.submit_plan(args)
         if name == "checklist":
             return self.checklist(args)
-        # SCHEMA_CALLS (#479) has no outline/submit_plan: its worker makes one exact edit at a time, and the
-        # edit check still undoes one that breaks the file.
-        if name in plan_mod.EDIT_TOOLS and self.work_plan is None and not self.plan and not switches.on("SCHEMA_CALLS"):
+        if name == schemacall.BAD:   # #479: a reply that wasn't one JSON action
+            return schemacall.BAD_NOTE
+        if name in plan_mod.EDIT_TOOLS and self.work_plan is None and not self.plan and not schemacall.on():
             target = self.ws.raw_path(str(args.get("path") or ""))
             if plan_mod.needs_plan(target):
                 return (f"NOT WRITTEN: {args.get('path')} is a big file. First call outline(path) to see its real "
@@ -2305,14 +2282,13 @@ class Agent:
         checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
         bad_calls = empties = 0
-        turns = hardware.max_turns(MAX_TURNS)
+        turns, fresh = hardware.max_turns(MAX_TURNS), schemacall.on()   # fresh: short rebuilt requests (#479)
         for _ in range(turns):
             if self.cancel.is_set():
                 raise Cancelled()
             # Compact on what the NEXT request will hold (new tool output included), not only on what the last
             # one held: a few big tool results can jump past the window in one step.
             upcoming = max(self.last_prompt_tokens, ctxguard.estimate(self.messages, self.tools(), self.ctx_cal))
-            fresh = switches.on("SCHEMA_CALLS")   # #479: each request is rebuilt short; no compaction needed
             if not fresh and upcoming >= int(self.context * compact_at()) and len(self.messages) > 6:
                 self.ui.info("Compacting...")
                 fn = getattr(self.ui, "progress", None)
@@ -2497,18 +2473,13 @@ class Agent:
                 pointer = ledger.check(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args) \
                     if (ledger is not None and name == "read_file") else ""
                 ran = False   # True once the tool really runs; a guard's answer leaves it False (#384)
-                if name == schemacall.BAD:   # #479: a reply that wasn't one JSON action
-                    result = schemacall.BAD_NOTE
-                    trip("bad_call")
-                elif pointer:
+                if pointer:
                     result = pointer
                     trip("read_ledger")
                 elif not edit_checked and name in plan_mod.EDIT_TOOLS and not self.plan:
                     edit_checked = True
                     result = switches.BEFORE_EDIT
                     trip("before_edit")
-                # The guards below point at earlier output; with SCHEMA_CALLS the worker sees only the last
-                # result, so a re-read is how it gets text back (#479).
                 elif not fresh and rkey is not None and rkey == last_read_key and ledger is None:
                     result = f"Already read {safe_args.get('path')} above with no changes since — do not re-read it; make your edit or reply now."
                     trip("same_read")

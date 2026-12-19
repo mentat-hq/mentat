@@ -132,3 +132,15 @@ class Runner:
 
 def sudo_prefix() -> list[str]:
     return [] if os.name != "posix" or os.geteuid() == 0 else ["sudo"]
+
+
+def os_name() -> str:
+    """The OS name the model is told about (agent system prompt)."""
+    if sys.platform.startswith("linux"):
+        try:
+            if "microsoft" in Path("/proc/version").read_text().lower():
+                return "Linux on WSL"
+        except OSError:
+            pass
+        return "Linux"
+    return {"darwin": "macOS", "win32": "Windows"}.get(sys.platform, sys.platform)

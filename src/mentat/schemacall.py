@@ -17,8 +17,11 @@ turned back into an ordinary tool call (or a final answer for "finish") before t
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
+
+from . import ctxguard, llm, ollama
 
 TOOLS = ("list_files", "search", "read_file", "replace_in_file", "write_file", "run_command")
 FINISH = "finish"
@@ -218,3 +221,29 @@ REPEAT_TEMPERATURE = 1.0   # after a repeated action: the view barely changed, s
 def options(messages: list[dict], task_idx: int) -> dict:
     """Extra Ollama options for this step."""
     return {"temperature": REPEAT_TEMPERATURE} if repeats(messages, task_idx) else {}
+
+
+def on() -> bool:
+    return os.environ.get("MENTAT_SCHEMA_CALLS", "").strip().lower() in ("1", "on", "true", "yes")
+
+
+def build(agent, tools: list[dict], extra_opts: dict, extra_body: dict) -> tuple[bytes, int, int]:
+    """(request body, chars sent, token estimate) for one worker step. The size bookkeeping is the short view's,
+    not the agent's whole history, so context calibration stays right."""
+    req = request(agent.messages, agent._task_idx, tools, agent.ws.root)
+    msgs = req.pop("messages")
+    sent_chars = agent._sent_chars = ctxguard.prompt_chars(msgs, None)
+    sent_est = ctxguard.estimate(msgs, None, agent.ctx_cal)
+    opts = {**ollama.chat_options(agent.context), **extra_opts, **options(agent.messages, agent._task_idx)}
+    body = llm.body(agent.model, msgs, agent.context, stream=True, options=opts, **{**extra_body, **req})
+    return json.dumps(body).encode(), sent_chars, sent_est
+
+
+def after(ui, content: str, done_reason: str) -> tuple[list[dict], str]:
+    """(calls, answer) from a finished schema reply; the JSON itself was not shown while it streamed."""
+    calls, text = reply(content)
+    if text:
+        ui.say(text + "\n")
+    elif calls and calls[0]["function"]["name"] == BAD:
+        ui.info(f"(the reply was not one JSON action; done_reason={done_reason or '?'})")
+    return calls, text
