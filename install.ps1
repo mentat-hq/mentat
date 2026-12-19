@@ -39,5 +39,5 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     $env:Path += ";$HOME\.local\bin"
 }
 
-$ref = if ($env:MENTAT_REF) { "@$($env:MENTAT_REF)" } else { "@claude/wsl-network" }  # TEST BRANCH DEFAULT: change to "" before merging
+$ref = if ($env:MENTAT_REF) { "@$($env:MENTAT_REF)" } else { "" }
 uvx --refresh --from "git+https://github.com/mentat-hq/mentat$ref" mentat setup @args

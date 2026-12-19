@@ -376,6 +376,7 @@ def test_cli_imports_without_unix_only_os_calls():
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert out.stdout.strip() == "ok", out.stderr
+<<<<<<< HEAD
 
 
 def test_merged_wslconfig_keeps_other_keys():
@@ -391,3 +392,5 @@ def test_resolv_conf_from_windows_dns():
     assert windows.resolv_conf(["10.1.2.3", "8.8.8.8"], "corp.example") == (
         "search corp.example\nnameserver 10.1.2.3\nnameserver 8.8.8.8\n")  # no duplicate fallback
     assert windows.resolv_conf(["1.1.1.1"], "") == "nameserver 1.1.1.1\nnameserver 8.8.8.8\n"
+=======
+>>>>>>> origin/main
