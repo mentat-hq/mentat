@@ -293,3 +293,9 @@ def test_bench_runs_are_kept_out_and_events_get_their_request(tmp_path, monkeypa
     (sf / "brief.txt").write_text("Fix the rail clip in src/x.py")
     t = td.traces([sf])
     assert t[0]["task"] == "Fix the rail clip in src/x.py" and t[0]["group"] == "issue-212"
+
+
+@pytest.mark.parametrize("path,want", [("/h/.cache/mentat/selffix/i212b.jsonl", "issue-212"),
+                                       ("/h/selffix/i10-run1.jsonl", "issue-10"), ("/h/selffix/i8.jsonl", "issue-8")])
+def test_selffix_logs_map_to_their_issue(path, want):
+    assert td.group_of(" " + path, path) == want

@@ -47,8 +47,11 @@ _ISSUE = re.compile(r"(?:(?<![\w&])#|\bissue[-_ ]?|\bselffix-i)(\d{1,4})\b", re.
 
 # ---------------------------------------------------------------- split
 
+_SELFFIX_STEM = re.compile(r"(?:^|/)i(\d{1,4})[a-z]?(?:-[\w]+)?\.jsonl$")   # selffix/i212b.jsonl, i10-run1.jsonl
+
+
 def group_of(text: str, fallback: str) -> str:
-    m = _ISSUE.search(text or "")
+    m = _ISSUE.search(text or "") or _SELFFIX_STEM.search(text or "")
     return f"issue-{m.group(1)}" if m else "task-" + hashlib.sha1(fallback.encode()).hexdigest()[:10]
 
 
