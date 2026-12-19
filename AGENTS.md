@@ -33,5 +33,5 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
 - **Local-only:** agent and extension talk only to 127.0.0.1 / localhost / ::1 (Ollama).
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker`.
 - **Privacy:** no personal emails in requests; repo-local git identity; no firewall changes.
-- **GPU:** odin: `mentat gpu` = queue, run as `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Renting costs money:
-  `bench/remote/vast.py plan ...`, post its output to the person, wait for their yes, then `run --approve <id>`.
+- **GPU:** odin: `mentat gpu` = queue, run as `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Rentals: `vast.py plan --auto`
+  if <= $2 and in the $10/week (`vast.py week`); else post the plan, wait for a yes. Evals: docs/rental-evals.md.

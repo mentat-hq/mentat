@@ -1,24 +1,37 @@
 # Hands-off rental evals
 
-Evals that need a rented GPU run on their own: you approve one weekly batch with a 👍, and a timer on odin does
-the rest. No Claude session watches the runs, so they cost no tokens. A later session scores the results from the
+Evals that need a rented GPU run on their own: small ones are pre-approved under the weekly budget, bigger ones
+wait for one 👍 on the weekly batch, and a timer on odin does the rest. No Claude session watches the runs, so they cost no tokens. A later session scores the results from the
 issue comments.
 
 ## How it works
 1. **Queue.** An open issue of Type **Eval**, opened by the repo owner, with an `eval` spec block (below). The last
    block in the body or in an owner comment wins, so a comment updates the spec. `blocked: <why>` keeps it out.
 2. **Monday 09:00, bundle.** `bench/remote/evals.py bundle --post` makes one `vast.py plan` per runnable eval,
-   cheapest cap first, until the $10 weekly budget is used. It opens one "Eval batch" issue with every plan's text.
-   Evals over budget wait for next week. Plans get a 7-day approval window (`vast.py plan --ttl-hours`, bound into
-   the plan id).
-3. **Approve.** React 👍 on the batch issue (only the owner's reaction counts). 👎 or closing it drops the batch.
-   Nothing rents before that. An unapproved batch expires after 7 days.
-4. **Hourly, tick.** `evals.py tick` runs an approved batch one box at a time through `vast.py run --approve`, which
+   cheapest cap first, up to $10, and opens one "Eval batch" issue with every plan's text. Evals over budget wait
+   for next week. Plans get a 7-day approval window (`vast.py plan --ttl-hours`, bound into the plan id).
+3. **Approve.** A plan of $2 or less that fits what is left of this week's $10 is made with `vast.py plan --auto`
+   and is pre-approved: it runs without asking, and its spend is posted after. The rest wait for your 👍 on the
+   batch issue (only the owner's reaction counts); 👎 or closing it drops them, and they expire after 7 days.
+4. **Hourly, tick.** `evals.py tick` runs the pre-approved plans, and the rest once approved, one box at a time through `vast.py run --approve`, which
    keeps every guard: the $1 reserve, the per-box cap and hours, the 90% wind-down, the reaper and the destroy.
    After each run: `vast.py sweep`, then a comment on the eval issue with the cost, card, tasks done and
    `summary.md`/`fixup.md`. The batch issue is closed with a one-line status per eval.
 5. **Score.** At the next check-in, Claude reads the comments and decides what changes. An eval runs again only
    when its spec changes.
+
+## Weekly budget
+Person's rule (Dec 19), enforced in code because a Vast auto top-up means credit is no longer a ceiling:
+- A week runs from Monday 00:00 America/New_York. It counts every launch started that week (its cost, or its full
+  cap while running), and holds the whole ceiling of each open pre-approved plan until it expires or the eval
+  runner closes it.
+- `vast.py plan --auto` is refused above $2 or past what is left of $10, and `vast.py run` re-checks a pre-approved
+  plan before renting. Anything else needs a plan the person said yes to, as before.
+- Every run is posted, with the week so far, to the open "Rental spend ledger" issue. `vast.py week` prints it.
+- Vast auto top-up is on ($10 when the balance reaches $5; Vast has no weekly limit). Every tick runs
+  `vast.py watch`: it samples the credit (`~/.cache/mentat-bench/credit.jsonl`) and flags on the ledger issue, once
+  a week each, a second top-up in a week, credit falling more than $1 past what mentat-bench runs explain, or an
+  instance on the account that isn't a mentat-bench box.
 
 ## Spec
 ````

@@ -101,7 +101,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   PRs; one agent per branch; a UI change needs the fidelity gate (>= 90) in real VS Code, ending with
   `--my-profile`, and every new UI element follows the mode colour (`var(--mode-accent)`), Dune theme, icons
   over text; "released" means installed on odin; warnings are fixed, never hidden; never skip git hooks;
-  rentals only through `vast.py plan` ids the person approved (about $48 credit); benchmarks run on rented
+  rentals only through `vast.py plan` ids the person approved, or `plan --auto` ones (<= $2, inside $10/week); benchmarks run on rented
   GPUs, odin's GPU is for self-fix runs; KISS.
 
 ## Current state
@@ -167,9 +167,12 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   (/etc/systemd/system/ollama.service.d/mentat-tuning.conf).
 
 ## Rental evals run themselves (dev tooling)
-Evals that need a rented GPU are issues of Type Eval with an `eval` spec block. Mondays a timer on odin plans them
-within $10 and opens one "Eval batch" issue; the person's 👍 on it is the approval. An hourly timer then runs the
-plans one box at a time through `vast.py run` and comments results on each issue. Score them at check-in; never
+Weekly rental budget (person, Dec 19): plans of $2 or less inside $10/week (Monday 00:00 ET) are pre-approved
+(`vast.py plan --auto`, `vast.py week`); bigger ones still need their yes. Every run is posted to the "Rental spend
+ledger" issue. Vast auto top-up is on ($10 at $5), so the hourly `vast.py watch` flags a second top-up in a week,
+outside spend or foreign boxes there too. Evals that need a rented GPU are issues of Type Eval with an `eval` spec block. Mondays a timer on
+odin plans them within $10 and opens one "Eval batch" issue: small plans run pre-approved, the rest after the
+person's 👍. An hourly timer runs them one box at a time through `vast.py run` and comments results on each issue. Score them at check-in; never
 watch runs. Queue at Dec 19: #338 reviewer stage two (runnable), #339 triage model (blocked on the triage bot).
 26B on the odin twin is running outside the queue (#291, PR 317). Details: docs/rental-evals.md.
 

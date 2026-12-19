@@ -98,3 +98,81 @@ def test_batch_plans_stay_open_a_week_and_the_window_is_bound():
     assert p["id"] != _plan(ttl_h=24)["id"] and _plan()["id"] == _plan(ttl_h=None)["id"]
     p["expires"] = NOW + 30 * 86400  # editing the shown expiry doesn't stretch a bound window
     assert plans.check_run(p, now=NOW + 8 * 86400, **run)
+
+
+def test_week_starts_monday_midnight_new_york():
+    # 2027-01-15 08:00 UTC is a Friday, 03:00 in New York; that week began Mon Jan 11 00:00 EST = 05:00 UTC
+    assert plans.week_start(NOW) == 1_799_643_600.0
+
+
+def test_small_plans_are_pre_approved_until_the_week_is_spent(tmp_path):
+    week = plans.week_spend(NOW, root=tmp_path)
+    assert week["left"] == plans.WEEKLY and plans.auto_ok(2.0, week) == ""
+    assert "above" in plans.auto_ok(2.5, week)  # bigger plans always ask
+    for i in range(5):  # five open $2 pre-approved plans hold the whole $10
+        p = _plan(auto=True, prefix=f"e{i}-", now=NOW + i)
+        assert p["auto"] and "pre-approved" in plans.render(p)
+        plans.save(p, tmp_path)
+    week = plans.week_spend(NOW + 10, root=tmp_path)
+    assert week["held"] == 10.0 and "left" in plans.auto_ok(1.0, week)
+    p = json.loads(next(tmp_path.glob("*.json")).read_text())
+    assert plans.reserve(p, run=p["prefix"] + "x", cap=2.0, pid=4242, now=NOW + 20, root=tmp_path,
+                         alive=lambda _p: False) == ""
+    plans.update(p["id"], 4242, root=tmp_path, ended=NOW + 30, cost=0.5)
+    plans.close(p["id"], root=tmp_path)  # finished: counts its $0.50, not its $2 ceiling
+    week = plans.week_spend(NOW + 40, root=tmp_path)
+    assert week["committed"] == 0.5 and week["held"] == 8.0 and week["left"] == 1.5
+    assert "Week of" in plans.week_text(week)
+    assert plans.week_spend(NOW + 8 * 86400, root=tmp_path)["left"] == plans.WEEKLY  # a new week starts clean
+
+
+def test_bundle_marks_pre_approved_plans_and_asks_only_for_the_rest():
+    s, _ = ev.parse_spec("cap: 2")
+    big, _ = ev.parse_spec("cap: 4")
+    assert ev.plan_cmd(1, "t", s, auto=True)[-1] == "--auto" and "--auto" not in ev.plan_cmd(1, "t", s)
+    body = ev.batch_body([{"issue": 1, "title": "a", "text": "plan a", "spec": s, "auto": True},
+                          {"issue": 2, "title": "b", "text": "plan b", "spec": big, "auto": False}], [], [], 10)
+    assert "Needs your 👍" in body and "Pre-approved" in body and "up to $4.00" in body
+    only_auto = ev.batch_body([{"issue": 1, "title": "a", "text": "plan a", "spec": s, "auto": True}], [], [], 10)
+    assert "React 👍" not in only_auto
+
+
+def test_tick_runs_pre_approved_now_and_the_rest_after_the_thumbs_up(tmp_path, monkeypatch):
+    s, _ = ev.parse_spec("cap: 2")
+    monkeypatch.setattr(ev, "STATE", tmp_path)
+    monkeypatch.setattr(ev, "RESULTS", tmp_path)
+    ran, reacts = [], []
+    monkeypatch.setattr(ev, "vast", lambda args, **_k: (ran.append(args[:3]) or (0, "ok")))
+    monkeypatch.setattr(ev.plans, "close", lambda pid: None)
+
+    def gh(*args, stdin=None):
+        if args[:2] == ("issue", "view"):
+            return '{"state": "OPEN"}'
+        if args[0] == "api":
+            return json.dumps(reacts)
+        return ""
+    monkeypatch.setattr(ev, "gh", gh)
+    items = [{"issue": 1, "title": "a", "plan": "pa", "spec": s, "hash": "h1", "auto": True},
+             {"issue": 2, "title": "b", "plan": "pb", "spec": s, "hash": "h2", "auto": False}]
+    ev.save_state({"evals": {}, "batches": [{"issue": 9, "posted": 1_800_000_000.0, "status": "posted", "items": items}]})
+    ev.cmd_tick(None)
+    assert [r for r in ran if r[0] == "run"] == [["run", "--approve", "pa"]]
+    assert ev.load_state()["batches"][0]["status"] == "posted"
+    reacts.append({"user": {"login": ev.OWNER}, "content": "+1", "created_at": "2027-01-15T09:00:00Z"})
+    ev.cmd_tick(None)
+    assert [r for r in ran if r[0] == "run"][-1] == ["run", "--approve", "pb"]
+    st = ev.load_state()
+    assert st["batches"][0]["status"] == "done" and set(st["evals"]) == {"1", "2"}
+
+
+def test_watch_flags_a_second_topup_outside_spend_and_foreign_boxes():
+    week = {"week_start": NOW, "committed": 2.0}
+    s = [{"t": NOW + h * 3600, "credit": c} for h, c in enumerate([6.0, 5.0, 15.0, 14.0, 5.0, 15.0])]
+    keys = dict(plans.watch_flags(s, week, []))
+    assert any(k.startswith("topups-2") for k in keys)  # two $10 top-ups
+    assert any(k.startswith("outside-") for k in keys)  # $11 fell, runs explain $2
+    one = [{"t": NOW, "credit": 6.0}, {"t": NOW + 3600, "credit": 5.0}, {"t": NOW + 7200, "credit": 15.0}]
+    assert plans.watch_flags(one, week, []) == []
+    old = [{"t": NOW - 99999, "credit": 50.0}] + one  # last week's samples don't count
+    assert plans.watch_flags(old, week, []) == []
+    assert "isn't a mentat-bench box" in plans.watch_flags(one, week, [{"id": 7, "label": "x", "gpu_name": "H100"}])[0][1]

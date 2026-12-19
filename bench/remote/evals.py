@@ -22,11 +22,12 @@ body or in an owner comment wins, so a comment updates it):
     ```
 
 The approval: each Monday `bundle --post` makes one `vast.py plan` per runnable eval (cheapest first) until the
-weekly budget is used, and opens one "Eval batch" issue with every plan's text. The person approves the whole batch
-with a single 👍 reaction on that issue (👎 or closing it drops it). Nothing rents before that. The plans are made
-with a 7-day approval window, and their ids bind what the issue shows, as with any plan (bench/remote/plan.py).
+weekly budget is used, and opens one "Eval batch" issue with every plan's text. A plan of $2 or less that fits the
+week's $10 (`vast.py plan --auto`, bench/remote/plan.py) is pre-approved and runs without asking; its spend is
+posted after. Bigger ones wait for one 👍 reaction on the batch issue (👎 or closing it drops them). The plans get
+a 7-day approval window, and their ids bind what the issue shows.
 
-The runs: the hourly `tick` finds an approved batch and runs its plans one box at a time through `vast.py run`, which
+The runs: the hourly `tick` runs the pre-approved plans, and the rest once approved, one box at a time through `vast.py run`, which
 keeps every guard (reserve, per-box cap, 90% wind-down, reaper, destroy). Then `vast.py sweep`, a comment with the
 results and cost on each eval issue, and a summary on the batch issue. No Claude session watches any of it; a
 later session scores the results from the comments. An eval re-enters the queue only when its spec changes.
@@ -50,6 +51,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vast import TIERS  # noqa: E402 - sits next to this file; importing it calls nothing
+import plan as plans  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = "reshdesu/mentat"
@@ -141,7 +143,7 @@ def prefix(num: int) -> str:
     return f"eval{num}-"
 
 
-def plan_cmd(num: int, title: str, s: dict) -> list[str]:
+def plan_cmd(num: int, title: str, s: dict, auto: bool = False) -> list[str]:
     what = f"#{num}: " + " ".join(x for x in (s["args"], ("run.py " + s["bench"]) if s["bench"] else "") if x)
     cmd = ["plan", "--why", f"eval #{num}: " + re.sub(r"^eval:\s*", "", title, flags=re.I), "--what", what if what != f"#{num}: " else f"#{num}: run.py",
            "--tier", s["tier"], "--run", prefix(num), "--cap", str(s["cap"]), "--hours", str(s["hours"]),
@@ -150,7 +152,7 @@ def plan_cmd(num: int, title: str, s: dict) -> list[str]:
         cmd += ["--tasks", str(s["tasks"])]
     if s["interruptible"]:
         cmd.append("--interruptible")
-    return cmd
+    return cmd + (["--auto"] if auto else [])
 
 
 def run_cmd(item: dict, stamp: str) -> list[str]:
@@ -192,13 +194,22 @@ def approval(reactions: list[dict], owner: str, since: float) -> str:
 
 
 def batch_body(take: list[dict], wait: list[dict], skipped: list[str], budget: float) -> str:
-    total = sum(x["spec"]["cap"] for x in take)
-    out = [MARK, f"**React 👍 to approve every plan below (up to ${total:.2f} of the ${budget:.2f} weekly budget).** "
-           "👎 or closing this issue drops the batch. Nothing rents before that.", "",
-           "Runs go one box at a time, each under its own cap with the 90% wind-down, and every box is destroyed "
-           "after. Results are posted as a comment on each eval issue.", ""]
-    for x in take:
-        out += [f"### #{x['issue']} {x['title']}", "```", x["text"], "```", ""]
+    ask = [x for x in take if not x.get("auto")]
+    auto = [x for x in take if x.get("auto")]
+    out = [MARK]
+    if ask:
+        out += [f"**React 👍 to approve the {len(ask)} plan(s) under \"Needs your 👍\" (up to "
+                f"${sum(x['spec']['cap'] for x in ask):.2f}).** 👎 or closing this issue drops them.", ""]
+    if auto:
+        out += [f"{len(auto)} plan(s) are pre-approved ($2 or less, inside the ${budget:.0f}/week budget) and start "
+                "on the next hourly tick; their spend goes to the Rental spend ledger issue.", ""]
+    out += ["Runs go one box at a time, each under its own cap with the 90% wind-down, and every box is destroyed "
+            "after. Results are posted as a comment on each eval issue.", ""]
+    for name, group in (("Needs your 👍", ask), ("Pre-approved", auto)):
+        if group:
+            out += [f"## {name}", ""]
+        for x in group:
+            out += [f"### #{x['issue']} {x['title']}", "```", x["text"], "```", ""]
     if wait:
         out += ["Waiting for next week (over budget): " + ", ".join(f"#{x['issue']}" for x in wait), ""]
     if skipped:
@@ -248,6 +259,14 @@ def vast(args: list[str], logf: Path | None = None, timeout: float | None = None
     return r.returncode, logf.read_text()[-4000:]
 
 
+def close_issue(num: int, comment: str) -> None:
+    try:
+        gh("issue", "comment", str(num), "--repo", REPO, "--body", comment)
+        gh("issue", "close", str(num), "--repo", REPO)
+    except RuntimeError as e:  # already closed by the person, or a hiccup: the state is what counts
+        log(f"#{num}: {e}")
+
+
 def load_state() -> dict:
     p = STATE / "state.json"
     return json.loads(p.read_text()) if p.exists() else {"evals": {}, "batches": []}
@@ -292,9 +311,17 @@ def cmd_queue(_a) -> int:
 
 
 def cmd_bundle(a) -> int:
+    STATE.mkdir(parents=True, exist_ok=True)
+    with (STATE / "tick.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # never edit the state while a tick is running a box
+        return bundle(a)
+
+
+def bundle(a) -> int:
     st = load_state()
     live = pending(st)
-    if live and (not a.force or any(b["status"] != "posted" for b in live)):
+    stale = live and all(b["status"] == "posted" and time.time() > b["posted"] + 6 * 86400 for b in live)
+    if live and not stale and (not a.force or any(b["status"] != "posted" for b in live)):
         log(f"batch #{live[0]['issue']} is {live[0]['status']}; nothing bundled (--force replaces an unapproved one)")
         return 0
     subprocess.run(["git", "-C", str(HERE), "fetch", "-q", "origin", "main"], timeout=120)  # plans pin origin/main
@@ -309,13 +336,17 @@ def cmd_bundle(a) -> int:
     take, wait = fit_budget(items, a.budget)
     planned = []
     for x in take:
-        code, out = vast(plan_cmd(x["issue"], x["title"], x["spec"]), timeout=300)
+        auto = x["spec"]["cap"] <= plans.AUTO_CAP
+        code, out = vast(plan_cmd(x["issue"], x["title"], x["spec"], auto), timeout=300) if auto else (1, "")
+        if code:  # too big, or the week is used up: the same plan, for the person's 👍
+            auto = False
+            code, out = vast(plan_cmd(x["issue"], x["title"], x["spec"]), timeout=300)
         m = re.search(r"GPU rental plan (\w+) ", out)
         if code or not m:
             skipped.append(f"#{x['issue']}: plan refused: {out.strip().splitlines()[-1] if out.strip() else code}")
             continue
-        text = out.split("\n\n(For the agent")[0].strip()
-        planned.append({**x, "plan": m.group(1), "text": text, "hash": spec_hash(x["spec"])})
+        text = re.split(r"\n\n\(For the agent|\n\n\(Pre-approved", out[m.start():])[0].strip()
+        planned.append({**x, "plan": m.group(1), "text": text, "hash": spec_hash(x["spec"]), "auto": auto})
     body = batch_body(planned, wait, skipped, a.budget)
     print(body)
     if not planned:
@@ -324,23 +355,27 @@ def cmd_bundle(a) -> int:
     if not a.post:
         log("dry run: --post opens the batch issue")
         return 0
-    for b in pending(st):  # --force: the old batch is replaced
+    for b in pending(st):  # --force or last week's: the old batch is replaced; what didn't run is in this one
         b["status"] = "superseded"
-        gh("issue", "close", str(b["issue"]), "--repo", REPO, "--comment", "Superseded by a newer batch.")
-    title = f"Eval batch {time.strftime('%b %d')}: approve with 👍 (up to ${sum(x['spec']['cap'] for x in planned):.2f})"
+        close_issue(b["issue"], "Superseded by a newer batch.")
+    ask = sum(x["spec"]["cap"] for x in planned if not x["auto"])
+    title = (f"Eval batch {time.strftime('%b %d')}: " + (f"approve with 👍 (up to ${ask:.2f})" if ask else
+                                                          "pre-approved, running"))
     url = gh("issue", "create", "--repo", REPO, "--title", title, "--body-file", "-", stdin=body).strip()
     num = int(url.rstrip("/").split("/")[-1])
     st["batches"].append({"issue": num, "posted": time.time(), "status": "posted",
-                          "items": [{k: x[k] for k in ("issue", "title", "plan", "spec", "hash")} for x in planned]})
+                          "items": [{k: x[k] for k in ("issue", "title", "plan", "spec", "hash", "auto")}
+                                    for x in planned]})
     save_state(st)
     log(f"batch posted: {url}")
     return 0
 
 
-def run_batch(b: dict, st: dict) -> None:
+def run_batch(b: dict, st: dict, approved: bool) -> None:
+    """Run what may run: pre-approved items always, the rest once the batch is approved."""
     logf = STATE / f"batch-{b['issue']}.log"
     for item in b["items"]:
-        if item.get("status") in ("done", "failed"):
+        if item.get("status") in ("done", "failed", "dropped", "expired") or not (item.get("auto") or approved):
             continue
         stamp = time.strftime("%m%d%H%M")
         item["status"], item["run"] = "running", f"{prefix(item['issue'])}{stamp}"
@@ -348,6 +383,7 @@ def run_batch(b: dict, st: dict) -> None:
         log(f"#{item['issue']}: vast.py run under plan {item['plan']}")
         code, tail = vast(run_cmd(item, stamp), logf=logf, timeout=(item["spec"]["hours"] + 1) * 3600)
         vast(["sweep"], logf=logf, timeout=900)
+        plans.close(item["plan"])  # the weekly budget now counts what it spent, not its ceiling
         dest = RESULTS / f"{item['run']}-vast-{item['spec']['tier']}"
         item["status"] = "done" if code == 0 else "failed"
         item["code"] = code
@@ -358,14 +394,19 @@ def run_batch(b: dict, st: dict) -> None:
                stdin=result_comment(item, dest, code, tail))
         except RuntimeError as e:
             log(f"#{item['issue']}: comment failed: {e}")
+    if any(i.get("status") not in ("done", "failed", "dropped", "expired") for i in b["items"]):
+        return  # waiting for the 👍 on the rest
     lines = [f"- #{i['issue']}: {i.get('status')} (`{i.get('run')}`)" for i in b["items"]]
     b["status"] = "done"
     save_state(st)
-    gh("issue", "close", str(b["issue"]), "--repo", REPO, "--comment", "Batch finished:\n" + "\n".join(lines))
+    close_issue(b["issue"], "Batch finished:\n" + "\n".join(lines))
 
 
 def cmd_tick(_a) -> int:
     STATE.mkdir(parents=True, exist_ok=True)
+    code, out = vast(["watch"], timeout=300)  # the account watch runs every hour, batch or not
+    if code:
+        log(f"watch failed: {out.strip()[-300:]}")
     with (STATE / "tick.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -373,29 +414,25 @@ def cmd_tick(_a) -> int:
             return 0  # a batch is running; the next tick checks again
         st = load_state()
         for b in pending(st):
-            if b["status"] == "posted":
-                if time.time() > b["posted"] + TTL_H * 3600:
-                    b["status"] = "expired"
-                    gh("issue", "close", str(b["issue"]), "--repo", REPO, "--comment", "Expired unapproved.")
-                    continue
-                info = json.loads(gh("issue", "view", str(b["issue"]), "--repo", REPO, "--json", "state"))
-                if info["state"] != "OPEN":
-                    b["status"] = "dropped"
-                    continue
-                reacts = json.loads(gh("api", f"repos/{REPO}/issues/{b['issue']}/reactions", "--paginate"))
-                verdict = approval(reacts, OWNER, b["posted"])
-                if verdict == "no":
-                    b["status"] = "dropped"
-                    gh("issue", "close", str(b["issue"]), "--repo", REPO, "--comment", "Dropped (👎).")
-                    continue
-                if verdict != "yes":
-                    continue
-                b["status"], b["approved"] = "approved", time.time()
+            approved = b["status"] in ("approved", "running")
+            if not approved:
+                waiting = [i for i in b["items"] if not i.get("auto")]
+                verdict = ""
+                if waiting:
+                    info = json.loads(gh("issue", "view", str(b["issue"]), "--repo", REPO, "--json", "state"))
+                    reacts = json.loads(gh("api", f"repos/{REPO}/issues/{b['issue']}/reactions", "--paginate"))
+                    verdict = "no" if info["state"] != "OPEN" else approval(reacts, OWNER, b["posted"])
+                    if verdict == "" and time.time() > b["posted"] + TTL_H * 3600:
+                        verdict = "expired"
+                if verdict in ("no", "expired"):  # the pre-approved ones still run
+                    for i in waiting:
+                        i["status"] = "dropped" if verdict == "no" else "expired"
+                elif verdict == "yes":
+                    b["status"], b["approved"], approved = "approved", time.time(), True
+                    gh("issue", "comment", str(b["issue"]), "--repo", REPO, "--body",
+                       "Approved; running one box at a time.")
                 save_state(st)
-                gh("issue", "comment", str(b["issue"]), "--repo", REPO, "--body", "Approved; running one box at a time.")
-            b["status"] = "running"
-            save_state(st)
-            run_batch(b, st)
+            run_batch(b, st, approved)
         save_state(st)
     return 0
 

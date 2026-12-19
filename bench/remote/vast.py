@@ -13,6 +13,10 @@
 
 Nothing rents without a plan the person approved (their rule, Dec 18): post the `plan` output as is, wait for
 their yes, then pass its id to every `run` under it (or export MENTAT_VAST_PLAN=<id>). See bench/remote/plan.py.
+Weekly budget (Dec 19): `plan --auto` is pre-approved when its ceiling is $2 or less and it fits what is left of
+$10 this week (Monday 00:00 ET); every run is posted, with the week so far, to the "Rental spend ledger"
+issue. `vast.py week` shows the week; `vast.py watch` (hourly) flags a second top-up in a week or spend
+outside the plans there too. Anything bigger still needs the person's yes.
 
 Needs `vastai set api-key` on this machine. The key never leaves it: the GPU box gets only the public mentat repo.
 Results land in ~/.cache/mentat-bench/results/<run>-vast-<tier> (synced after every task and every few minutes, so a lost box
@@ -309,7 +313,16 @@ def gate(a: argparse.Namespace) -> tuple[dict | None, str]:
         return None, why
     bad = plans.check_run(p, tier=a.tier, run=a.run, cap=a.cap, hours=a.hours, model=a.model,
                           interruptible=a.interruptible, now=time.time())
-    return (None, f"outside plan {pid}: " + "; ".join(bad)) if bad else (p, "")
+    if bad:
+        return None, f"outside plan {pid}: " + "; ".join(bad)
+    if p.get("auto"):  # pre-approved only while the week still has room for this box, whatever else ran since
+        others = plans.week_spend(time.time(), skip=pid)
+        own = plans.week_spend(time.time())
+        mine = sum(r["committed"] for r in own["rows"] if r["plan"] == pid)
+        if others["committed"] + others["held"] + mine + a.cap > plans.WEEKLY + 1e-9:
+            return None, (f"pre-approved plan {pid} no longer fits this week's ${plans.WEEKLY:.2f} budget "
+                          f"(${others['committed'] + others['held'] + mine:.2f} spent or held); ask the person")
+    return p, ""
 
 
 def run(a: argparse.Namespace) -> int:
@@ -540,6 +553,10 @@ def run(a: argparse.Namespace) -> int:
         log(f"results: {dest}")
         if iid is not None:  # the after-run account for the whole plan so far (person's ask, Dec 18)
             print(plan_report(plan))
+            cost = meta.get("cost")
+            post_spend(f"Run `{a.run}` (plan {plan['id']}{', pre-approved' if plan.get('auto') else ''}): "
+                       f"{meta.get('end')}, ${cost if cost is not None else float('nan'):.2f} of the ${a.cap:.2f} cap "
+                       f"on {meta['offer']['gpu_name']}.")
 
 
 def reap(iid: int, deadline: float, cap: float, credit0: float, started: float, dph: float, dl: float) -> int:
@@ -577,17 +594,89 @@ def make_plan(a: argparse.Namespace) -> int:
         if bad:
             log("no plan: " + "; ".join(bad))
             return 2
+    auto = False
+    if a.auto:
+        week = plans.week_spend(time.time())
+        no = plans.auto_ok(round(a.ceiling if a.ceiling is not None else a.cap * a.boxes, 2), week)
+        if no:
+            log(f"not pre-approved: {no}. Make it without --auto and get the person's yes")
+            return 2
+        auto = True
     p, why = plans.make_plan(why=a.why, what=a.what, tier=a.tier, prefix=a.run, cap=a.cap, hours=a.hours,
                              boxes=a.boxes, ceiling=a.ceiling, model=a.model, interruptible=a.interruptible,
                              commit=commit, credit=credit(), reserve=RESERVE, price=price, dl_cost=dl,
-                             now=time.time(), tasks=a.tasks, fit=fit or None, ttl_h=a.ttl_hours)
+                             now=time.time(), tasks=a.tasks, fit=fit or None, ttl_h=a.ttl_hours, auto=auto)
     if p is None:
         log(f"no plan: {why}")
         return 2
     plans.save(p)
     print(plans.render(p))
+    if auto:
+        print(f"\n(Pre-approved: run it with  vast.py run --approve {p['id']} --tier {a.tier} --run {a.run}<name> "
+              f"--cap {a.cap} --hours {a.hours} ...  and report the spend after.)")
+        return 0
     print(f"\n(For the agent: post the lines above as is and wait for the person's yes. Then\n"
           f" vast.py run --approve {p['id']} --tier {a.tier} --run {a.run}<name> --cap {a.cap} --hours {a.hours} ...)")
+    return 0
+
+
+SPEND_TITLE = "Rental spend ledger"
+
+
+def post_spend(line: str) -> None:
+    """Comment the line and this week's budget on the open "Rental spend ledger" issue (made on first use), so the
+    person sees every pre-approved dollar after the fact. Best effort: a GitHub hiccup never fails a run."""
+    text = line + "\n\n" + plans.week_text(plans.week_spend(time.time()))
+    print(text)
+    try:
+        def gh(*args: str, stdin: str | None = None) -> str:
+            r = subprocess.run(["gh", *args], input=stdin, capture_output=True, text=True, timeout=60)
+            if r.returncode:
+                raise RuntimeError(r.stderr.strip()[:200])
+            return r.stdout
+        repo = "reshdesu/mentat"
+        found = json.loads(gh("issue", "list", "--repo", repo, "--state", "open", "--author", "@me", "--search",
+                              f'"{SPEND_TITLE}" in:title', "--json", "number,title"))
+        num = next((str(i["number"]) for i in found if i["title"] == SPEND_TITLE), None)
+        if num is None:
+            body = (f"Every rental is logged here by bench/remote/vast.py. Plans of ${plans.AUTO_CAP:.0f} or less that "
+                    f"fit the ${plans.WEEKLY:.0f}/week budget (Monday 00:00 ET) are pre-approved; anything else waits "
+                    f"for your yes. `vast.py week` shows the same numbers.")
+            num = gh("issue", "create", "--repo", repo, "--title", SPEND_TITLE, "--body", body).strip().split("/")[-1]
+        gh("issue", "comment", num, "--repo", repo, "--body-file", "-", stdin=text)
+    except Exception as e:  # noqa: BLE001
+        log(f"spend note not posted: {e}")
+
+
+CREDIT_LOG = Path.home() / ".cache" / "mentat-bench" / "credit.jsonl"  # hourly samples for the watch
+
+
+def watch_cmd(_a: argparse.Namespace) -> int:
+    """Hourly (from evals.py tick): sample the credit, and flag on the spend ledger issue more than one top-up a
+    week, credit falling faster than mentat-bench runs explain, or boxes that aren't ours. Each flag once a week."""
+    now = time.time()
+    with CREDIT_LOG.open("a") as f:
+        f.write(json.dumps({"t": round(now), "credit": round(credit(), 4)}) + "\n")
+    samples = [json.loads(x) for x in CREDIT_LOG.read_text().splitlines() if x.strip()]
+    week = plans.week_spend(now)
+    others = [i for i in instances(mine_only=False) if not str(i.get("label") or "").startswith(LABEL)]
+    seen_path = CREDIT_LOG.with_name("watch-flags.json")
+    seen = json.loads(seen_path.read_text()) if seen_path.exists() else {}
+    wk = str(int(week["week_start"]))
+    new = [(k, t) for k, t in plans.watch_flags(samples, week, others) if k not in seen.get(wk, [])]
+    for _, t in new:
+        log(f"WATCH: {t}")
+    if new:
+        post_spend("**Watch:** " + " ".join(t for _, t in new))
+        seen = {wk: seen.get(wk, []) + [k for k, _ in new]}
+        seen_path.write_text(json.dumps(seen))
+    else:
+        log(f"watch ok: credit ${samples[-1]['credit']:.2f}, week ${week['committed']:.2f} of ${plans.WEEKLY:.2f}")
+    return 0
+
+
+def week_cmd(_a: argparse.Namespace) -> int:
+    print(plans.week_text(plans.week_spend(time.time())))
     return 0
 
 
@@ -648,6 +737,8 @@ def main() -> int:
     pl.add_argument("--interruptible", action="store_true")
     pl.add_argument("--allow-cn", action="store_true")
     pl.add_argument("--tasks", type=int, help="tasks each box runs; the plan is refused if the cap can't finish them")
+    pl.add_argument("--auto", action="store_true", help=f"pre-approved: refused unless the ceiling is "
+                    f"${plans.AUTO_CAP:.0f} or less and fits this week's ${plans.WEEKLY:.0f} budget")
     pl.add_argument("--ttl-hours", type=float, help=f"approval stays open this long (default {plans.TTL_H} h)")
     pl.add_argument("--partial-ok", action="store_true", help="allow a cap that fits only some of --tasks (flagged)")
     r = sub.add_parser("run")
@@ -676,6 +767,8 @@ def main() -> int:
                    "fix-up run on each reviewer's notes and the task's check")
     r.add_argument("bench", nargs="*", help="after --: extra run.py arguments")
     sub.add_parser("list")
+    sub.add_parser("week", help="this week's spend against the weekly budget")
+    sub.add_parser("watch", help="sample the credit; flag top-ups, outside spend and foreign boxes (hourly)")
     rp = sub.add_parser("report", help="spent vs estimate, tasks done and money that bought nothing, per plan")
     rp.add_argument("plan_id", nargs="?", help="default: every plan from the last 24 h")
     sw = sub.add_parser("sweep", help="destroy mentat-bench boxes no live run or reaper here watches")
@@ -694,6 +787,10 @@ def main() -> int:
         return run(a)
     if a.cmd == "plan":
         return make_plan(a)
+    if a.cmd == "week":
+        return week_cmd(a)
+    if a.cmd == "watch":
+        return watch_cmd(a)
     if a.cmd == "sweep":
         return sweep(a)
     if a.cmd == "report":
