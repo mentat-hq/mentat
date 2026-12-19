@@ -288,6 +288,7 @@ async function startSandbox(theme, recipe = {}) {
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
   env.XDG_DATA_HOME = path.join(tmp, "data");  // the Context page's store stays in the sandbox (src/mentat/context.py)
   env.MENTAT_SOURCES_FILE = path.join(tmp, "config", "sources.json");  // Settings > Model sources never edits the runner's own
+  env.MENTAT_MODEL_ENSURE = "off";  // never start a real model download from a sandbox (#437)
   env.MENTAT_GPU_QUEUE = "off";  // the host never answers gpu_queue itself, so a recipe's fake queue is not replaced by the real one
   // Likewise the SSH hosts list: recipes play it, the runner's ~/.ssh/config never shows. A recipe with
   // "sshHosts": DIR (scripts/ssh-test-hosts.sh) talks to those throwaway hosts instead, never the real ones.
@@ -295,6 +296,11 @@ async function startSandbox(theme, recipe = {}) {
   else env.MENTAT_HOSTS = "off";
   env.MENTAT_HW = env.MENTAT_HW || "full";  // same hardware tier on every machine
   Object.assign(env, recipe.env || {});  // recipe "env", e.g. MENTAT_HW=cpu
+  // Recipe "modelEnsureStub": "stub.sh" lets the start-up model check run, with that stub as the agent's python3
+  // (it answers `models ensure`, see scripts/uicheck/real/stubs/model-ensure.sh). Without a stub it stays off.
+  if (recipe.modelEnsureStub && ext.devRoot) {  // the stub is only used with a dev agent (not --installed)
+    env.MENTAT_DEV_PYTHON = path.resolve(ROOT, recipe.modelEnsureStub); delete env.MENTAT_MODEL_ENSURE; }
+  else env.MENTAT_MODEL_ENSURE = "off";
   const args = [work, `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
     `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"]
     .concat(SCALE ? [`--force-device-scale-factor=${SCALE}`] : []).concat(["--disable-gpu", "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust"])
@@ -469,7 +475,9 @@ async function runOne(recipe, theme) {
         else await sleep(kind === "old" ? 1100 : 400);
         const r = await shot(c, path.join(outDir, `${tag}-${step.shot}.png`), step.crop, step.pad ?? 8, step.zoom || 0);
         shots.push(...r.files); log(`   shot ${r.files.join(" ")}${r.clip ? ` (crop at ${r.clip.x},${r.clip.y} ${r.clip.width}x${r.clip.height})` : ""}`);
-        if (dumpRegions && !step.crop) {
+        // "regions": false on a shot: not a panel state (e.g. a native VS Code notification), so no fidelity
+        // state and no mockup drawn from an older commit, whose extension can't show it anyway.
+        if (dumpRegions && !step.crop && step.regions !== false) {
           const base = path.join(outDir, `${tag}-${step.shot}`);
           const off = await c.panelOffset();
           if (off) {

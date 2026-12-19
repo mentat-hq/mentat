@@ -1,0 +1,38 @@
+{
+ "name": "model-ensure-download",
+ "modelEnsureStub": "scripts/uicheck/real/stubs/model-ensure.sh",
+ "env": {
+  "MENTAT_STUB_ENSURE": "missing"
+ },
+ "steps": [
+  {
+   "sleep": 7000
+  },
+  {
+   "workbenchAssert": "[...document.querySelectorAll('.notification-toast')].some((t) => t.textContent.includes('Downloading default model') && /nemotron-3-nano:4b · 1 of 1 · \\d+%/.test(t.textContent))",
+   "msg": "no progress notification with '1 of 1 · NN%'"
+  },
+  {
+   "shot": "progress",
+   "regions": false
+  },
+  {
+   "workbench": ".notification-toast .monaco-button"
+  },
+  {
+   "sleep": 1500
+  },
+  {
+   "workbenchAssert": "![...document.querySelectorAll('.notification-toast')].some((t) => t.textContent.includes('Downloading default model'))",
+   "msg": "Cancel did not close the progress notification"
+  },
+  {
+   "workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const sb = document.querySelector('.part.statusbar').textContent, nt = document.querySelector('.notifications-toasts').textContent; if (sb.includes('Downloaded') || nt.includes('Could not download')) { clearInterval(iv); ok(false); } else if (Date.now() - t0 > 20000) { clearInterval(iv); ok(true); } }, 100); })",
+   "msg": "the cancelled download still finished or reported an error"
+  },
+  {
+   "shot": "cancelled",
+   "regions": false
+  }
+ ]
+}

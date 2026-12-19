@@ -1,0 +1,38 @@
+{
+ "name": "model-ensure-fresh",
+ "modelEnsureStub": "scripts/uicheck/real/stubs/model-ensure.sh",
+ "env": {
+  "MENTAT_STUB_ENSURE": "fresh"
+ },
+ "vscodeSettings": {
+  "mentat.model": "gemma4:12b",
+  "mentat.reviewer": "auto"
+ },
+ "steps": [
+  {
+   "sleep": 9000
+  },
+  {
+   "workbenchAssert": "[...document.querySelectorAll('.notification-toast')].some((t) => t.textContent.includes('Downloading default model') && /nemotron-3-nano:4b · 1 of 1 · \\d+%/.test(t.textContent))",
+   "msg": "no progress notification for nemotron-3-nano:4b with '1 of 1 · NN%'"
+  },
+  {
+   "workbenchAssert": "![...document.querySelectorAll('.notification-toast')].some((t) => t.textContent.includes(\"isn't downloaded. Download it?\"))",
+   "msg": "an ask notification showed on a fresh machine"
+  },
+  {
+   "shot": "progress",
+   "regions": false
+  },
+  {
+   "workbench": ".notification-toast .monaco-button"
+  },
+  {
+   "sleep": 1500
+  },
+  {
+   "workbenchAssert": "![...document.querySelectorAll('.notification-toast')].some((t) => t.textContent.includes('Downloading default model'))",
+   "msg": "Cancel did not close the progress notification"
+  }
+ ]
+}

@@ -27,6 +27,11 @@
     "chat --model",
     "/model",
     "models",
+    "models --check",
+    "models --json",
+    "models --dry-run",
+    "models --model",
+    "models --reviewer",
     "use",
     "use --dry-run",
     "use --models-from"
