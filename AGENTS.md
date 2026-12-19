@@ -24,7 +24,7 @@ file under 3000 characters: mentat reads only the first 3000.
 - **Verify before claiming:** say something ran, merged, pushed or was fixed only if command output in
   this task shows it. Say what you didn't check.
 - **Commits:** one change each, ending with `Co-Authored-By: <agent> (<model>) <...>` .
-- **Notes:** don't edit HANDOFF/AGENTS in feature PRs; add `handoff.d/<topic>.md`.
+- **Notes:** feature PRs add `handoff.d/<topic>.md`, not HANDOFF/AGENTS edits. Logs: `~/.local/share/mentat/sessions/<id>.json`.
 - **Self-fix PRs** (label `needs-review`): never auto-merge; review first.
 - **Issues:** one problem each, quote the log line. Set Type, Priority, Effort, Agent.
 - **User-facing text:** 1-2 plain sentences, then short bullets; no `;` lists.
