@@ -16,7 +16,9 @@ DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE", "git+https://github.com/mentat-
 
 # uv installs mentat from a git URL, so a fresh distro without git fails before setup starts.
 GIT_INSTALL = (
-    "command -v git >/dev/null || { echo 'Installing git (needed to fetch mentat)...'; "
+    "command -v git >/dev/null || { echo 'mentat needs git to download itself, and git is not installed in Linux.'; "
+    "if [ \"$MENTAT_YES\" != 1 ]; then read -r -p 'Install git now with apt? [Y/n] ' a; "
+    "case \"$a\" in n|N|no) echo 'OK, not installing. Run: sudo apt-get install -y git  then run setup again.'; exit 1;; esac; fi; "
     "sudo apt-get update -qq && sudo apt-get install -y -qq git "
     "|| { echo 'Could not install git. Run: sudo apt-get install -y git  and run setup again.'; exit 1; }; }; "
 )
@@ -184,8 +186,9 @@ def inner_source(source: str) -> str:
 def run_inside(r: Runner, source: str, forward: list[str]) -> int:
     print(f"\n[3/4] Running setup inside WSL ({DISTRO}); it may ask for your Linux password")
     src = inner_source(source) if not r.dry_run else source
+    yes = "export MENTAT_YES=1; " if "--yes" in forward else ""
     script = (
-        "set -e; export PATH=\"$HOME/.local/bin:$PATH\"; "
+        yes + "set -e; export PATH=\"$HOME/.local/bin:$PATH\"; "
         f"{GIT_INSTALL} "
         "command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; "
         f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows "
