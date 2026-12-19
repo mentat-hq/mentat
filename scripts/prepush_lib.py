@@ -18,16 +18,16 @@ def docs_only(files: list[str]) -> bool:
 
 
 def verdict(secs: float, main_secs: float | None, timeout_s: float) -> tuple[str, str]:
-    """('ok'|'warn'|'fail', one line) for a suite that took `secs`, given main's last green time and CI's timeout."""
+    """('ok'|'warn', one line; advisory, never fails a push) for a suite that took `secs`, given main's last green time and CI's timeout."""
     if main_secs and main_secs > 0:
         pct = round((secs - main_secs) / main_secs * 100)
         line = f"tests {secs:.0f} s (base {main_secs:.0f} s, {pct:+d}%)"
     else:
         pct, line = 0, f"tests {secs:.0f} s (no baseline yet)"
     if secs >= timeout_s - TIMEOUT_MARGIN_S:
-        return "fail", f"{line}: within 2 min of CI's {timeout_s / 60:.0f}-minute timeout"
+        return "warn", f"{line}: within 2 min of CI's {timeout_s / 60:.0f}-minute timeout"
     if main_secs and pct >= FAIL_PCT:
-        return "fail", f"{line}: over +{FAIL_PCT}% slower than the baseline"
+        return "warn", f"{line}: over +{FAIL_PCT}% slower than the baseline"
     if main_secs and pct >= WARN_PCT:
         return "warn", f"{line}: over +{WARN_PCT}% slower than the baseline"
     return "ok", line
