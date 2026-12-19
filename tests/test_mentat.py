@@ -508,3 +508,53 @@ def test_own_source_reads_uv_direct_url(monkeypatch):
     assert windows.own_source() == "git+https://github.com/mentat-hq/mentat@abc123"
     monkeypatch.setattr(md, "distribution", lambda name: (_ for _ in ()).throw(md.PackageNotFoundError(name)))
     assert windows.own_source() is None
+
+
+def _fake_wsl(monkeypatch, listed, users, rc=0):
+    """distros() answers from `listed` in turn; id -un answers from `users`; every command returns rc."""
+    import subprocess
+    calls = []
+    monkeypatch.setattr(windows, "distros", lambda: listed.pop(0) if len(listed) > 1 else listed[0])
+    monkeypatch.setattr(windows.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(windows, "_wsl", lambda *a, **k: type("O", (), {"stdout": "1000\n" if "-u" in a else (users.pop(0) if len(users) > 1 else users[0])}))
+    class R(Runner):
+        def run(self, cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, rc, "", "")
+    return R(), calls
+
+
+def test_fresh_install_never_opens_a_linux_shell_and_creates_the_user(monkeypatch, capsys):
+    monkeypatch.setenv("USERNAME", "Alice")
+    r, calls = _fake_wsl(monkeypatch, [[], ["Ubuntu"]], ["", "alice\n"])
+    assert windows.ensure_wsl(r) is True
+    assert ["wsl.exe", "--install", "-d", "Ubuntu", "--no-launch"] in calls
+    assert any("useradd" in " ".join(c) and "alice" in " ".join(c) for c in calls)
+    assert any(c[-3:] == ["passwd", "--", "alice"] for c in calls)
+    assert "exit" not in capsys.readouterr().out
+
+
+def test_nonzero_install_exit_is_fine_when_ubuntu_exists(monkeypatch, capsys):
+    r, calls = _fake_wsl(monkeypatch, [[], ["Ubuntu"]], ["alice\n"], rc=1)
+    assert windows.ensure_wsl(r) is True
+    assert "company policy" not in capsys.readouterr().out
+
+
+def test_blocked_message_only_when_ubuntu_is_really_missing(monkeypatch, capsys):
+    r, _ = _fake_wsl(monkeypatch, [[]], [""], rc=1)
+    assert windows.ensure_wsl(r) is False
+    assert "company policy" in capsys.readouterr().out
+
+
+def test_password_failure_does_not_make_the_user_default(monkeypatch):
+    monkeypatch.setenv("USERNAME", "Alice")
+    r, calls = _fake_wsl(monkeypatch, [["Ubuntu"]], [""])
+    monkeypatch.setattr(r, "run", lambda cmd, **kw: (calls.append(cmd), __import__("subprocess").CompletedProcess(cmd, 1 if "passwd" in cmd else 0, "", ""))[1])
+    assert windows.ensure_wsl(r) is False
+    assert not any("wsl.conf" in " ".join(c) for c in calls)
+
+
+def test_linux_username_is_safe(monkeypatch):
+    for raw, want in [("Alice Smith", "alicesmith"), ("-rf", "user"), ("9lives", "user"), ("", "user"), ("Root", "user")]:
+        monkeypatch.setenv("USERNAME", raw)
+        assert windows.linux_username() == want
