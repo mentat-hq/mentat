@@ -7,10 +7,7 @@ asking you before any edit or command, and sends the results back until the task
 
 from __future__ import annotations
 
-import ast
 import base64
-import difflib
-import fnmatch
 import getpass
 import hashlib
 import json
@@ -24,7 +21,6 @@ import subprocess
 import sys
 import threading
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import outline as outline_mod
@@ -36,14 +32,11 @@ from . import hardware
 from . import reviewer as reviewer_mod
 from . import switches
 from . import version as version_mod
-from . import worktree as worktree_mod
 from . import memory as memory_mod
 from . import context as context_mod
 from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from . import gpuqueue
-from . import edittx
-from . import themecheck
 from . import access as access_mod, ctxguard, llm, mcp, ollama, ssh as ssh_mod
 from .approvals import (
     AUTO_PRESETS,
@@ -65,13 +58,25 @@ from .approvals import (
     worm_command_ok,
     worm_why,
 )
+from .workspace import (
+    HEARTBEAT_SECONDS,
+    Identity,
+    MAX_TOOL_OUTPUT,
+    SKIP_DIRS,
+    Workspace,
+    _OWN_SRC,
+    add_commit_trailer,
+    command_env,
+    local_identity,
+    nested_run_reason,
+    ssh_batch_mode,
+    ssh_target,
+    strip_line_numbers,
+    uv_python,
+    warning_note,
+)
 from .llm import local_only
 
-SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
-             "dist", "build", ".next", ".cache", ".tox", ".idea", ".vscode"}
-MAX_TOOL_OUTPUT = 8000  # characters of a tool result sent to the model
-MAX_COMMAND_SECONDS = 1800  # hard ceiling on any run_command timeout, whatever the model asks for
-HEARTBEAT_SECONDS = 5  # how often a long tool run or a wait on the person tells the panel it's alive
 REPLY_TYPES = ("approval", "answer", "diagnostics")
 OLLAMA_WAIT_SECONDS = 180  # how long a run waits for Ollama to come back after it drops, before giving up
 MAX_OLLAMA_OUTAGES = 3     # outages one run will ride out
@@ -120,21 +125,6 @@ def _is_activity(event: dict) -> bool:
     return kind not in ("usage", "stats", "sessions")
 
 
-def _kill_tree(proc: subprocess.Popen) -> None:
-    """Kill a command and everything it started (it runs in its own session/process group)."""
-    try:
-        if os.name != "nt":
-            os.killpg(proc.pid, 9)
-        else:
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        pass
-    try:
-        proc.kill()
-    except OSError:
-        pass
-
-
 MAX_TURNS = 200
 
 DEFAULT_RULES = """\
@@ -167,25 +157,6 @@ Scope
 16. If the same fix fails twice, stop and explain instead of trying again.
 17. If the task can be read two ways and the result would differ, ask. Otherwise pick the likely reading and say which one you chose.
 """
-
-
-_WARNING_RX = re.compile(r"\bwarn(?:ing)?s?\b|\w+Warning\b", re.I)
-
-
-def warning_note(output: str) -> str:
-    """A reminder appended to command output that contains warnings, so small models don't skip them."""
-    if not _WARNING_RX.search(output):
-        return ""
-    return ("\nNOTE: this output contains warnings. Warnings are never ignored: fix them, or name each one "
-            "in your summary and say why it stays.")
-
-
-def add_commit_trailer(command: str, who: str) -> str:
-    """Add a Co-Authored-By trailer to the first `git commit` in a command (shown to the person before it runs)."""
-    if "Co-Authored-By: mentat" in command:
-        return command
-    return re.sub(r"\bgit\s+commit\b", lambda m: m.group(0) + " --trailer " + shlex.quote(f"Co-Authored-By: {who}"),
-                  command, count=1)
 
 
 def user_rules_path() -> Path:
@@ -538,49 +509,6 @@ def announces_action(text: str) -> bool:
     return any(_ANNOUNCE_RX.search(s) for s in last)
 
 
-_LINE_NO_RX = re.compile(r"^ *\d+(?: |$)")
-_SHOWING_RX = re.compile(r"^\.\.\.\(showing lines \d+-\d+ of \d+")
-
-
-def strip_line_numbers(text: str) -> tuple[str, bool]:
-    """Undo read_file's "{n:5} " prefixes when a model pastes them back into file content.
-    Only when nearly every line has one and the numbers count up by one."""
-    lines = text.split("\n")
-    body = [ln for ln in lines if ln and not _SHOWING_RX.match(ln)]
-    if len(body) < 3:
-        return text, False
-    nums = []
-    for ln in body:
-        m = _LINE_NO_RX.match(ln)
-        if m:
-            nums.append(int(ln.split(None, 1)[0]))
-    if len(nums) < 0.9 * len(body) or any(b != a + 1 for a, b in zip(nums, nums[1:])):
-        return text, False
-    out = []
-    for ln in lines:
-        if _SHOWING_RX.match(ln):
-            continue
-        out.append(re.sub(r"^ *\d+ ?", "", ln, count=1) if _LINE_NO_RX.match(ln) else ln)
-    return "\n".join(out), True
-
-
-def _strip_short_numbers(text: str, start: int) -> str:
-    """strip_line_numbers needs 3+ lines. For replace_lines we know where the text goes: when every line
-    starts with read_file's number and they count up from about `start`, they are numbers, not content.
-    Dec 18: '   55 \\n   56 READ_TOOLS = [' was written as-is into agent.py."""
-    lines = text.split("\n")
-    body = [ln for ln in lines if ln.strip()]
-    if not body or len(body) > 2:
-        return text
-    nums = [int(m.group(1)) for ln in body if (m := re.match(r"^ *(\d+)(?: |$)", ln))]
-    if len(nums) != len(body) or abs(nums[0] - start) > 1 or any(b != a + 1 for a, b in zip(nums, nums[1:])):
-        return text
-    return "\n".join(re.sub(r"^ *\d+ ?", "", ln, count=1) if ln.strip() else ln for ln in lines)
-
-
-BIG_WRITE = 12000  # characters (~4k tokens, over a minute to generate here)
-
-
 class Cancelled(Exception):
     """The person pressed Stop."""
 
@@ -734,140 +662,6 @@ class LoopGuard:
 # ---------- the person's side: approvals and output ----------
 
 
-@dataclass
-class Identity:
-    hostname: str
-    user: str
-    names: set[str]
-    addrs: set[str]
-
-    def describe(self) -> str:
-        other = sorted(n for n in self.names if n != self.hostname.lower())[:4]
-        def rank(a: str) -> tuple:
-            lan = a.startswith(("192.168.", "10.")) or bool(re.match(r"172\.(1[6-9]|2\d|3[01])\.", a)) and not a.startswith(("172.17.", "172.18.", "172.19."))
-            return (0 if lan else 1 if ":" not in a and not a.startswith("172.") else 2, a)
-        ips = sorted((a for a in self.addrs if not a.startswith(("127.", "fe80")) and a != "::1"), key=rank)[:5]
-        out = f"hostname {self.hostname}, user {self.user}"
-        if other:
-            out += f", also called {', '.join(other)}"
-        if ips:
-            out += f", addresses {', '.join(ips)}"
-        return out
-
-    def is_self(self, host: str) -> bool:
-        h = host.strip("[]").lower()
-        return h in self.names or h in self.addrs or h.startswith("127.") or h in ("localhost", "::1")
-
-
-_IDENTITY: Identity | None = None
-
-
-def _ssh_config_aliases(addrs: set[str], names: set[str]) -> set[str]:
-    """Host aliases in ~/.ssh/config whose HostName points at this machine (only alias names are kept)."""
-    cfg = Path.home() / ".ssh" / "config"
-    out: set[str] = set()
-    try:
-        text = cfg.read_text(errors="ignore")
-    except OSError:
-        return out
-    hosts: list[str] = []
-    for line in text.splitlines():
-        parts = line.strip().split(None, 1)
-        if len(parts) != 2:
-            continue
-        key, val = parts[0].lower(), parts[1].strip()
-        if key == "host":
-            hosts = [h for h in val.split() if not any(c in h for c in "*?!")]
-        elif key == "hostname" and hosts:
-            v = val.lower()
-            if v in addrs or v in names or v.startswith("127.") or v == "localhost":
-                out.update(h.lower() for h in hosts)
-    return out
-
-
-def local_identity(refresh: bool = False) -> Identity:
-    """Who and where mentat runs, detected at runtime (no network traffic): hostnames, local IPs, user."""
-    global _IDENTITY
-    if _IDENTITY is not None and not refresh:
-        return _IDENTITY
-    host = socket.gethostname() or "localhost"
-    names = {host.lower(), host.split(".")[0].lower(), "localhost"}
-    try:
-        names.add(socket.getfqdn().lower())
-    except OSError:
-        pass
-    addrs = {"127.0.0.1", "::1"}
-    try:
-        for info in socket.getaddrinfo(host, None):
-            addrs.add(str(info[4][0]).split("%")[0])
-    except OSError:
-        pass
-    try:  # UDP "connect" picks the outgoing interface without sending a packet
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
-            sk.connect(("192.0.2.1", 9))
-            addrs.add(sk.getsockname()[0])
-    except OSError:
-        pass
-    for cmd in (["hostname", "-I"], ["ip", "-o", "addr", "show"]):
-        if shutil.which(cmd[0]) and os.name != "nt":
-            try:
-                out = subprocess.run(cmd, capture_output=True, text=True, timeout=2).stdout
-                found = re.findall(r"inet\s+(\d{1,3}(?:\.\d{1,3}){3})", out) if cmd[0] == "ip" else out.split()
-                addrs.update(x for x in found if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", x))
-                addrs.update(m.split("%")[0] for m in re.findall(r"inet6\s+([0-9a-f:]+)", out))
-            except (OSError, subprocess.TimeoutExpired):
-                pass
-    addrs.discard("0.0.0.0")
-    names |= _ssh_config_aliases(addrs, names)
-    try:
-        user = getpass.getuser()
-    except Exception:  # noqa: BLE001
-        user = os.environ.get("USER") or os.environ.get("USERNAME") or "unknown"
-    _IDENTITY = Identity(host, user, names, addrs)
-    return _IDENTITY
-
-
-_SSH_OPTS_WITH_VALUE = set("BbcDEeFIiJLlmOoPpQRSWw")
-
-
-def ssh_target(command: str) -> tuple[str, str] | None:
-    """(host, remote command) of a plain `ssh ... [user@]host [cmd]` command, else None."""
-    try:
-        w = shlex.split(command)
-    except ValueError:
-        return None
-    if not w or w[0] != "ssh":
-        return None
-    i = 1
-    while i < len(w):
-        a = w[i]
-        if a == "--":
-            i += 1
-            break
-        if a.startswith("-") and len(a) > 1:
-            if a[-1] in _SSH_OPTS_WITH_VALUE and len(a) == 2:
-                i += 2
-            else:
-                i += 1
-            continue
-        break
-    if i >= len(w):
-        return None
-    host = w[i].split("@")[-1]
-    if host.startswith("ssh://"):
-        host = host[6:]
-    host = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
-    return host, " ".join(w[i + 1:])
-
-
-def ssh_batch_mode(command: str) -> str:
-    """ssh can't answer password prompts here; BatchMode makes it fail fast and clearly instead."""
-    stripped = command.lstrip()
-    if re.match(r"ssh\s", stripped) and "batchmode" not in command.lower():
-        return command[: len(command) - len(stripped)] + "ssh -o BatchMode=yes " + stripped[4:].lstrip()
-    return command
-
-
 def action_entry(name: str, args: dict, result: str) -> dict | None:
     """One line of the per-reply action log, built from the real tool results."""
     first = (result or "").split("\n", 1)[0]
@@ -894,50 +688,10 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
     return None
 
 
-_PY_AT_START = re.compile(r"(?:^|&&|\|\||[;|(])\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(python3?)(?=\s|$)")
-
-
-def uv_python(command: str, root: Path) -> str:
-    """In a uv project (uv.lock next to pyproject.toml), bare `python`/`python3` becomes `uv run python`, so the
-    project imports without PYTHONPATH tricks (#302: 20 such commands, most waiting on a card, in one evening).
-    Only where a command starts, never inside quotes, and not for `-m pip` / `-m venv`."""
-    if not ((root / "uv.lock").is_file() and (root / "pyproject.toml").is_file()) or "python" not in command:
-        return command
-    quoted, q = [], ""
-    for c in command:  # quoted[i]: inside '...' or "..." at character i
-        if q:
-            q = "" if c == q else q
-        elif c in "'\"":
-            q = c
-        quoted.append(bool(q))
-    out, last = [], 0
-    for m in _PY_AT_START.finditer(command):
-        start = m.start(1)
-        if quoted[start] or re.match(r"\s+-m\s+(pip|venv|ensurepip)\b", command[m.end(1):]):
-            continue
-        out += [command[last:start], "uv run python"]
-        last = m.end(1)
-    return "".join(out) + command[last:] if out else command
-
-
 def with_tip(result: str, tip: str) -> str:
     """A tool result with a one-line tip after it (never before: callers read the first line for the outcome)."""
     tip = (tip or "").strip()
     return f"{result.rstrip()}\n{tip}" if tip else result
-
-
-_NESTED_RUN = re.compile(r"(?:^|[\s;&|(/])bench/selfhost/run\.py\b|(?:^|&&|\|\||[;|(])\s*(?:uv run\s+)?mentat"
-                         r"(?=\s|$)(?!\s+(?:--version|-V|--help|-h|update|gpu)\b)")
-
-
-def nested_run_reason(command: str) -> str:
-    """Why a worker may not run this: the self-host bench or another mentat, which needs the same model and GPU
-    the worker is using (#315: 4 bench runs took 24 of a worker's 55 minutes, then timed out). '' when fine."""
-    if not _NESTED_RUN.search(command):
-        return ""
-    return ("the bench and a nested mentat need the GPU and model you are using, so they can't run inside a "
-            "worker. Check the task file and its hidden test instead (bench/selfhost/tasks.py), and say in your "
-            "report that the person should run the bench.")
 
 
 ACCESS_QUESTIONS = {
@@ -1054,685 +808,6 @@ class TerminalUI:
 
 # ---------- tools ----------
 
-@dataclass
-class Workspace:
-    root: Path
-    ui: TerminalUI
-    undo: list[tuple[Path, str | None]] = field(default_factory=list)
-    access: "access_mod.Access | None" = None
-    stash: str | None = None  # content from a write_file call that failed for a missing path
-    cancel: "threading.Event | None" = None
-    retry: "threading.Event | None" = None  # Retry step: kill the running command and let the model decide again
-    attribution: str = ""  # commit trailer value, e.g. "mentat (gemma4:12b) <mentat@local>"; "" = off
-    task_hint: str = ""     # the person's request, used to name a branch when moving work off main
-    branch_guard: bool = field(default_factory=lambda: os.environ.get("MENTAT_ALLOW_MAIN", "") != "1")
-    # Per-worker worktree (#worktrees): the first change moves the work into its own worktree and branch, so the
-    # person's checkout is never switched or half-edited. home = the person's project folder once moved.
-    use_worktree: bool = False
-    branch_hint: str = ""  # names the worktree's branch (the job title); else task_hint
-    worktree: "worktree_mod.Worktree | None" = None
-    home: Path | None = None
-    on_reroot: object = None  # called with no args after the root moves into the worktree
-    on_worktree: object = None  # called with the new Worktree as soon as it exists (the chat remembers it at once)
-    # Checks run in this task ({command: (passed, result line)}), for the PR's "How it was tested" (prtext).
-    checks_seen: dict = field(default_factory=dict)
-    tests_ok_at: int | None = None  # len(undo) when a test run last passed: auto-merge waits for one after the last edit
-    pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
-    # Edit transactions (edittx): each edit is compiled/imported/tested on save and undone if it broke what worked.
-    edit_check: "edittx.EditCheck | None" = None
-    edit_reverts: list = field(default_factory=list)  # [{path, why}] edits the harness undid in this task
-
-    def adopt_worktree(self, wt: "worktree_mod.Worktree") -> None:
-        """Work in an existing worktree (an earlier worker's) from the start."""
-        self.home = self.home or self.root
-        self.worktree = wt
-        self.root = wt.root
-        if callable(self.on_reroot):
-            self.on_reroot()
-
-    def ensure_worktree(self) -> tuple[bool, str]:
-        """Before the first change: move the work into a new worktree. Not a git repo (or it can't be made):
-        fall back to editing here, with the main-branch guard. (ok, note for the model)."""
-        if not self.use_worktree or self.worktree is not None:
-            return True, ""
-        wt, why = worktree_mod.create(self.root, self.branch_hint or self.task_hint)
-        if wt is None:
-            self.use_worktree = False
-            if why != "not a git repository":
-                self.ui.info(f"(no worktree: {why}; working in the checkout)")
-            return self.ensure_branch()
-        self.adopt_worktree(wt)
-        if callable(self.on_worktree):
-            self.on_worktree(wt)
-        note = (f"Working in a separate git worktree, {wt.path}, on branch {wt.branch}, so the person's checkout "
-                "stays as it was. Paths relative to the project work the same; mentat commits a checkpoint after "
-                "each finished step.")
-        self.ui.info("(" + note + ")")
-        emit = getattr(self.ui, "emit", None)
-        if callable(emit):
-            emit({"type": "worktree", **wt.to_dict()})
-        return True, "\nnote: " + note
-
-    def checkpoint(self, label: str) -> dict | None:
-        """Commit the worktree's changes as one undo point and tell the panel. None when there is nothing new."""
-        if self.worktree is None:
-            return None
-        cp = worktree_mod.checkpoint(self.worktree, label, self.attribution)
-        emit = getattr(self.ui, "emit", None)
-        if cp and callable(emit):
-            emit({"type": "checkpoint", "branch": self.worktree.branch, **cp})
-        return cp
-
-    def _from_home(self, p: Path) -> Path:
-        """An absolute path into the person's checkout (seen before the move) points into the worktree instead."""
-        if self.home is None or self.worktree is None:
-            return p
-        if (p == self.home or self.home in p.parents) and not worktree_mod.inside_worktree_dir(p):
-            return (self.root / p.relative_to(self.home)).resolve()
-        return p
-
-    def _git(self, *args: str) -> tuple[int, str]:
-        try:
-            r = subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True, timeout=10)
-        except (OSError, subprocess.SubprocessError) as e:
-            return 1, str(e)
-        return r.returncode, (r.stdout or r.stderr).strip()
-
-    def ensure_branch(self) -> tuple[bool, str]:
-        """Rule 1 enforced by the harness, not left to the model: never edit on main/master or the default
-        branch. Moves the work (with any uncommitted changes) onto a new branch first. (ok, note)."""
-        if not self.branch_guard:
-            return True, ""
-        code, branch = self._git("rev-parse", "--abbrev-ref", "HEAD")
-        if code != 0 or not branch or branch == "HEAD":
-            return True, ""  # not a git repo, no commits yet, or detached: nothing to protect
-        _, head = self._git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-        default = head.split("/", 1)[1] if head.startswith("origin/") else ""
-        if branch not in ("main", "master") and branch != default:
-            return True, ""
-        hint = re.sub(r"^\s*original request:\s*", "", self.task_hint, flags=re.I)
-        words = re.findall(r"[a-z0-9]+", hint.lower())[:5] or ["task"]
-        base = "mentat/" + "-".join(words)[:40].strip("-")
-        name, n = base, 2
-        while self._git("rev-parse", "--verify", "--quiet", f"refs/heads/{name}")[0] == 0:
-            name, n = f"{base}-{n}", n + 1
-        code, out = self._git("switch", "-c", name)
-        if code != 0:
-            return False, (f"error: not editing on {branch}: the rules say never to work on {branch}, and mentat "
-                           f"couldn't create a branch ({out[:200]}). Tell the person and ask how to continue.")
-        note = (f"Moved this work off {branch} onto a new branch, {name} (rule: never work on {branch}). "
-                "Uncommitted changes came along.")
-        self.ui.info(note)
-        return True, "\nnote: " + note
-
-    # #137: git subcommands that write history on the current branch. On main they make local main diverge
-    # from origin (main is PR-only), so the harness refuses them instead of trusting the model.
-    _MAIN_WRITE_GIT = ("commit", "merge", "cherry-pick", "revert", "am")
-
-    def main_git_guard(self, command: str) -> str:
-        """'' when the command is fine, else a NOT RUN message: no commits or merges on main/master or the default
-        branch, and no push to it (also via `git switch main && git merge x`). MENTAT_ALLOW_MAIN=1 turns it off."""
-        if not self.branch_guard or "git" not in command:
-            return ""
-        code, branch = self._git("rev-parse", "--abbrev-ref", "HEAD")
-        if code != 0:
-            return ""
-        _, head = self._git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-        protected = {"main", "master"} | ({head.split("/", 1)[1]} if head.startswith("origin/") else set())
-        why = ("main only changes through a pull request: commit on a branch (git switch -c mentat/<topic>), "
-               "push the branch, open a PR, then `gh pr merge <n> --auto --squash`")
-        for seg in re.split(r"&&|\|\||;|\||\n", command):
-            try:
-                words = shlex.split(seg)
-            except ValueError:
-                words = seg.split()
-            if len(words) < 2 or words[0] != "git":
-                continue
-            args = [w for w in words[1:] if not w.startswith("-")]
-            sub = args[0] if args else ""
-            if sub in ("checkout", "switch") and len(args) >= 2:
-                branch = args[-1]
-            elif sub in self._MAIN_WRITE_GIT and branch in protected:
-                return f"NOT RUN: `git {sub}` on {branch}. Nothing happened. {why}."
-            elif sub == "pull" and branch in protected and "--no-ff" in words:
-                return f"NOT RUN: `git pull --no-ff` on {branch} makes a merge commit. Use `git pull --ff-only`."
-            elif sub == "push":
-                refs = args[2:] if len(args) >= 3 else []
-                targets = {r.lstrip("+").split(":")[-1] for r in refs}
-                if (not refs and branch in protected) or targets & protected or {f"refs/heads/{b}" for b in protected} & targets \
-                        or ("HEAD" in targets and branch in protected):
-                    return f"NOT RUN: pushing to main is not allowed (it is protected). Nothing happened. {why}."
-        return ""
-
-    def raw_path(self, rel: str) -> Path:
-        return self._from_home((self.root / Path(rel or ".").expanduser()).resolve())
-
-    def path(self, rel: str, write: bool = False) -> Path:
-        p = self.raw_path(rel)
-        inside = p == self.root or self.root in p.parents
-        if self.access is None:
-            if not inside:
-                raise PermissionError(f"{rel} is outside the project folder")
-            return p
-        self.access.check(p, self.ui, write=write)
-        return p
-
-    def rel(self, p: Path) -> str:
-        try:
-            return str(p.relative_to(self.root)) or "."
-        except ValueError:
-            return str(p)
-
-    def walk(self, start: Path):
-        for dirpath, dirs, files in os.walk(start):
-            dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith(".") or d == ".github")
-            for f in sorted(files):
-                yield Path(dirpath) / f
-
-    def list_files(self, path: str = ".") -> str:
-        start = self.path(path)
-        if start.is_file():
-            return self.rel(start)
-        out = [self.rel(p) for p in self.walk(start)]
-        if len(out) > 400:
-            out = out[:400] + [f"... and {len(out) - 400} more files (list a subfolder)"]
-        return "\n".join(out) or "(no files)"
-
-    def read_file(self, path: str, start: int | None = None, end: int | None = None) -> str:
-        lines = self.path(path).read_text(errors="replace").splitlines()
-        if not lines:
-            return "(empty file)"
-        s = max(1, int(start or 1))
-        default_end = min(len(lines), s + 299) if end is None else min(len(lines), int(end))
-        body = "\n".join(f"{i:5} {lines[i - 1]}" for i in range(s, default_end + 1))
-        if end is None and default_end < len(lines):
-            body += f"\n...(showing lines {s}-{default_end} of {len(lines)}; pass start/end for more)"
-            if len(lines) > outline_mod.BIG_FILE:
-                body += f"\nThis is a big file: call outline(path='{path}') to find the part you need instead of paging."
-        return body
-
-    def outline(self, path: str, start: int | None = None, end: int | None = None) -> str:
-        p = self.path(path)
-        return outline_mod.outline(self.rel(p), p.read_text(errors="replace"), start, end)
-
-    def search(self, pattern: str, path: str = ".", glob: str | None = None) -> str:
-        start = self.path(path)
-        rg = shutil.which("rg")
-        if rg:
-            cmd = [rg, "-n", "--no-heading", "--max-count", "50", "-e", pattern, str(start)]
-            if glob:
-                cmd[1:1] = ["-g", glob]
-            out = subprocess.run(cmd, capture_output=True, text=True, timeout=60).stdout
-            return out.replace(str(self.root) + os.sep, "")[:MAX_TOOL_OUTPUT] or "(no matches)"
-        rx, hits = re.compile(pattern), []
-        files = [start] if start.is_file() else self.walk(start)
-        for f in files:
-            if glob and not fnmatch.fnmatch(f.name, glob):
-                continue
-            try:
-                for n, line in enumerate(f.read_text(errors="ignore").splitlines(), 1):
-                    if rx.search(line):
-                        hits.append(f"{self.rel(f)}:{n}: {line.strip()[:200]}")
-            except OSError:
-                continue
-            if len(hits) >= 200:
-                break
-        return "\n".join(hits) or "(no matches)"
-
-    def _syntax_note(self, p: Path, content: str) -> str:
-        """Instant stdlib syntax check after edits so local models fix typos immediately."""
-        suf = p.suffix.lower()
-        if suf == ".py":
-            try:
-                ast.parse(content, filename=str(p))
-            except SyntaxError as e:
-                return f"\nwarning: Python SyntaxError on line {e.lineno}: {e.msg}"
-        elif suf == ".json":
-            try:
-                json.loads(content)
-            except json.JSONDecodeError as e:
-                return f"\nwarning: JSON error on line {e.lineno}: {e.msg}"
-        elif suf in (".yml", ".yaml"):
-            try:
-                import yaml  # type: ignore[import-not-found]
-                yaml.safe_load(content)
-            except ImportError:
-                for i, ln in enumerate(content.splitlines(), 1):
-                    if "\t" in ln.split("#", 1)[0]:
-                        return f"\nwarning: YAML error on line {i}: tabs are not allowed for indentation"
-            except Exception as e:
-                return f"\nwarning: YAML error: {e}"
-        elif p.name == "Caddyfile" and shutil.which("caddy"):
-            try:
-                r = subprocess.run(["caddy", "validate", "--config", str(p)], capture_output=True, text=True, timeout=10)
-                if r.returncode != 0:
-                    err = (r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip() else "invalid Caddyfile"
-                    return f"\nwarning: Caddyfile error: {err}"
-            except (OSError, subprocess.TimeoutExpired):
-                pass
-        return ""
-
-    def _write(self, p: Path, new: str) -> str:
-        old = p.read_text() if p.exists() else None
-        if switches.on("POKA_YOKE"):
-            bad = switches.breaks_syntax(p, old, new, self._syntax_note)
-            if bad:
-                return bad
-        diff = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
-                                            f"a/{self.rel(p)}", f"b/{self.rel(p)}"))
-        outside = not (p == self.root or self.root in p.parents)
-        saved_auto = getattr(self.ui, "auto_edit", False)
-        if outside:
-            self.ui.auto_edit = False  # edits outside the project always ask, even in Auto mode
-        try:
-            ok = self.ui.approve_edit(self.rel(p), diff or "(no change)", old=old, new=new)
-        finally:
-            if outside:
-                self.ui.auto_edit = saved_auto
-        if not ok:
-            return "The person rejected this change. Ask what they want instead, or try another approach."
-        branch_note = ""
-        if not outside:
-            before = self.root
-            moved, branch_note = self.ensure_worktree() if self.use_worktree else self.ensure_branch()
-            if not moved:
-                return branch_note
-            if self.root != before and (p == before or before in p.parents):
-                p = (self.root / p.relative_to(before)).resolve()  # the write lands in the new worktree
-        p.parent.mkdir(parents=True, exist_ok=True)
-        tx = self._edit_check(p)
-        state = tx.before(p, old) if tx is not None else None
-        self.undo.append((p, old))
-        p.write_text(new)
-        if tx is not None:
-            broke = tx.after(p, new, state)
-            if broke:
-                self.undo_last()   # the file is back as it was (a new file is removed)
-                msg = tx.note(self.rel(p), broke)
-                self.edit_reverts.append(tx.reverted[-1])
-                self.ui.info(f"(edit check: undid the edit to {self.rel(p)}: {broke.splitlines()[0][:120]})")
-                return msg
-        note = self._syntax_note(p, new)
-        note += themecheck.edit_note(self.root, p, old, new)   # a hard-coded colour in themed UI code: say so now
-        if isinstance(self.ui, JsonUI):
-            # VS Code resolves the path against the person's folder, which holds the worktree too.
-            home = self.home if self.worktree is not None and self.home is not None else self.root
-            diag = self.ui.check_diagnostics(os.path.relpath(p, home))
-            if diag:
-                note += "\nVS Code diagnostics:\n" + "\n".join(f"  - {d}" for d in diag[:10])
-        diff_snippet = ""
-        if old is not None and diff:
-            dlines = [ln for ln in diff.splitlines() if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]
-            if dlines:
-                diff_snippet = "\nDiff:\n" + "\n".join(dlines[:12])
-        return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + diff_snippet + note + branch_note
-
-    def replace_in_file(self, path: str, old: str, new: str) -> str:
-        p = self.path(path, write=True)
-        old, _ = strip_line_numbers(old)
-        new, _ = strip_line_numbers(new)
-        text = p.read_text()
-        n = text.count(old)
-        if n == 1:
-            return self._write(p, text.replace(old, new, 1))
-        if n == 0 and old.strip():
-            # Whitespace-trimmed line fallback for local models that slip on indentation/trailing spaces
-            src_lines = text.splitlines(keepends=True)
-            old_norm = [ln.strip() for ln in old.splitlines()]
-            hits = [
-                i for i in range(len(src_lines) - len(old_norm) + 1)
-                if [src_lines[i + j].strip() for j in range(len(old_norm))] == old_norm
-            ]
-            if len(hits) == 1:
-                i = hits[0]
-                matched = "".join(src_lines[i:i + len(old_norm)])
-                repl = new + ("\n" if matched.endswith("\n") and not new.endswith("\n") else "")
-                return self._write(p, "".join(src_lines[:i]) + repl + "".join(src_lines[i + len(old_norm):]))
-        hint = ""
-        if n == 0 and old.strip():
-            first = old.splitlines()[0].strip()
-            lines = text.splitlines()
-            close = difflib.get_close_matches(first, [ln.strip() for ln in lines], n=2, cutoff=0.5)
-            if close:
-                nums = [i + 1 for i, ln in enumerate(lines) if ln.strip() in close][:3]
-                hint = f" Closest matching lines in {path}: {nums}."
-            gone = outline_mod.missing_symbols(old, text)
-            if gone:
-                hint += (f" Note: {', '.join(gone)} does not exist anywhere in {path}, so this edit can never match. "
-                         f"Call outline(path='{path}') to see the functions that do exist.")
-        return f"error: the old text appears {n} times in {path}; it must appear exactly once. " \
-               f"Read the file and copy the text exactly, with more surrounding lines.{hint}"
-
-    def replace_lines(self, path: str, start: int, end: int, first_line: str, new: str) -> str:
-        p = self.path(path, write=True)
-        text = p.read_text()
-        lines = text.splitlines(keepends=True)
-        try:
-            start, end = int(start), int(end)
-        except (TypeError, ValueError):
-            return "error: start and end must be line numbers."
-        if not (1 <= start <= len(lines)) or end < start - 1 or end > len(lines):
-            return f"error: {path} has {len(lines)} lines; start={start}, end={end} is out of range."
-        want, _ = strip_line_numbers(str(first_line))
-        want = want.splitlines()[0].strip() if want.strip() else ""
-        have = lines[start - 1].strip()
-        if want != have and re.sub(r"^\d+ ", "", want).strip() == have:
-            want = have  # copied with its read_file line number
-        if want != have and re.fullmatch(r"\d+", want) and int(want) == start and not have:
-            want = have  # a blank line copied as its bare read_file line number
-        if want != have:
-            where = [i + 1 for i, ln in enumerate(lines) if ln.strip() == want][:5] if want else []
-            moved = (f" That text is now at line(s) {where}; re-read around there and retry." if where else
-                     " Re-read the range with read_file and retry with the current text.")
-            return (f"error: nothing written. Line {start} of {path} is {have[:120]!r}, not {want[:120]!r}, so your "
-                    f"line numbers are stale.{moved}")
-        new, _ = strip_line_numbers(str(new))
-        new = _strip_short_numbers(new, start)
-        repl = new
-        if repl and not repl.endswith("\n") and (end < len(lines) or text.endswith("\n")):
-            repl += "\n"
-        result = self._write(p, "".join(lines[:start - 1]) + repl + "".join(lines[end:]))
-        if not result.startswith(("created", "updated")):
-            return result
-        added = len(repl.splitlines())
-        shift = added - (end - start + 1)
-        note = f"\nreplaced lines {start}-{end} with {added} line(s)"
-        if added:
-            note += f" (now lines {start}-{start + added - 1})"
-        if shift and end < len(lines):
-            note += f"; lines after {end} moved by {shift:+d}"
-        return result + note + "."
-
-    def _content(self, content: str | None) -> tuple[str, str]:
-        note = ""
-        if content is None:
-            if self.stash is None:
-                raise TypeError("missing 1 required argument: 'content'")
-            content, note = self.stash, "\n(wrote the content kept from your earlier call)"
-        self.stash = None
-        content, stripped = strip_line_numbers(str(content))
-        if stripped:
-            note += "\nnote: removed read_file line numbers from the content. Never copy them into files."
-        if len(content) > BIG_WRITE:
-            note += ("\nnote: that was a very large tool call and took minutes to generate. Next time use "
-                     "replace_in_file for changes, or write_file the first ~150 lines and append_file the rest.")
-        return content, note
-
-    def write_file(self, path: str, content: str | None = None) -> str:
-        p = self.path(path, write=True)
-        content, note = self._content(content)
-        return self._write(p, content) + note
-
-    def append_file(self, path: str, content: str | None = None) -> str:
-        p = self.path(path, write=True)
-        content, note = self._content(content)
-        old = p.read_text() if p.exists() else ""
-        sep = "" if not old or old.endswith("\n") else "\n"
-        return self._write(p, old + sep + content) + note
-
-    def run_command(self, command: str, timeout: int | None = None, _ask: bool = False) -> str:
-        """Run a shell command after approval. `_ask` forces the approval card (used after a command that ran
-        without one, in the write-sandbox, tried to write outside the allowed folders)."""
-        orig = command
-        tgt = ssh_target(command.strip())
-        if tgt and local_identity().is_self(tgt[0]):
-            me = local_identity()
-            return (f"NOT RUN: {tgt[0]} is this machine ({me.hostname}), so ssh isn't needed. Run the command "
-                    f"directly here instead" + (f": {tgt[1]}" if tgt[1] else "."))
-        if tgt and tgt[1] and any(h.alias.lower() == tgt[0].lower() for h in ssh_mod.parse_ssh_config()):
-            # A configured host has rules (read-only, ask, always-ask for credentials) that a plain ssh would skip.
-            return (f"error: [fix-arg] NOT RUN: {tgt[0]} is a host in ~/.ssh/config. Use remote_exec(host="
-                    f"{json.dumps(tgt[0])}, command={json.dumps(tgt[1])}) so its rules and approvals apply.")
-        command = command.strip()
-        bare = self._bare_file(command)
-        if bare is not None:
-            # Small models sometimes "run" a file path to look at it. That only fails (or, unlisted, waits for
-            # an approval nobody expects), so read it instead and say why.
-            return (f"error: [fix-arg] NOT RUN: {bare} is a file, not a command. Use read_file to read a file and "
-                    f"the edit tools to change it. Here it is via read_file:\n" + self.read_file(bare))
-        nested = nested_run_reason(command) if getattr(self, "in_worker", False) else ""
-        if nested:
-            return "error: [fix-arg] NOT RUN: " + nested
-        blocked = self.main_git_guard(command)
-        if blocked:
-            return "error: [fix-arg] " + blocked
-        rewritten = self._inplace_files(command)
-        if rewritten:
-            # Dec 18, PR 215 review: `sed -i '1,200d' src/mentat/agent.py` deleted the file's first 200 lines
-            # with no diff shown and nothing to undo; the run spent its last 25 minutes on the damage.
-            return (f"error: [fix-arg] NOT RUN: this rewrites {', '.join(rewritten)} in place, with no diff shown "
-                    "and nothing to undo. Use replace_lines or replace_in_file to change project files.")
-        marked = self._conflict_marked(command)
-        if marked:
-            # Dec 18, #212: mentat committed a merge with <<<<<<< / >>>>>>> still in src/mentat/agent.py.
-            return (f"error: [fix-arg] NOT RUN: {', '.join(marked)} still has merge conflict markers (lines starting "
-                    "<<<<<<< or >>>>>>>). Resolve each conflict, keep both sides' code where both are needed, "
-                    "then commit.")
-        if pr_mod.is_pr_create(command):
-            # The harness writes the PR text: the model's summary and bullets in a fixed template, plus the
-            # diff stat, the checks seen in this task and the issues it closes. Walls of text go back once.
-            m = re.match(r"mentat \((.+)\) <", self.attribution or "")
-            command, _, err = pr_mod.rewrite_gh_create(
-                command, self.root, self.checks_seen, self.task_hint,
-                f"Generated with mentat · {m.group(1)} · offline" if m else "", lenient=self.pr_rejects > 0)
-            if err:
-                self.pr_rejects += 1
-                return "error: [fix-arg] " + err
-        if re.search(r"\bgh\s+pr\s+merge\b", command) and self.undo and self.tests_ok_at != len(self.undo):
-            # #208: on PR 207 mentat armed auto-merge, then ran the tests for the first time; they failed and its
-            # fix never got pushed. Merging (or arming it) waits for a passing test run after the last edit.
-            return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
-                    "pytest -q`): no test run has passed since your last edit. Push any fix, then merge.")
-        check = pr_mod.check_label(command)
-        worktree_note = ""
-        if self.use_worktree and self.worktree is None and not _auto_allowed(self.ui, command):
-            _, worktree_note = self.ensure_worktree()  # a command may change files: move off the checkout first
-        if self.worktree is not None and self.home is not None:
-            # A path into the person's checkout, seen before the move, runs in the worktree instead.
-            command = re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)",
-                             lambda m: str(self.root), command)
-        command = ssh_batch_mode(command)
-        uv_cmd = uv_python(command, self.root)
-        uv_note = ("\n(mentat ran python as `uv run python`: this is a uv project, so its code and packages "
-                   "import without PYTHONPATH.)") if uv_cmd != command else ""
-        command = uv_cmd
-        if self.attribution:
-            command = add_commit_trailer(command, self.attribution)
-        self.ui.force_card = _ask
-        try:
-            approved = self.ui.approve_command(command)
-        finally:
-            self.ui.force_card = False
-        if not approved:
-            if self.cancel is not None and self.cancel.is_set():
-                return "STOPPED by the person before the command ran. Nothing happened."
-            return "NOT RUN: the person declined this command. Nothing happened."
-        try:
-            limit = max(1, min(int(timeout or 120), MAX_COMMAND_SECONDS))
-        except (TypeError, ValueError):
-            limit = 120
-        chunks: list[str] = []
-        try:
-            env = command_env(self.access.direnv_env() if self.access else None)
-            zones = None if _ask else getattr(self.ui, "sandbox", None)
-            argv = sandbox_argv(command, zones, self.root) if zones else None
-            proc = subprocess.Popen(
-                argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
-            )
-        except OSError as e:
-            return f"error: [retry] could not start the command: {e}"
-        assert proc.stdout
-        lines: queue.Queue = queue.Queue()
-
-        def pump() -> None:  # read on a thread so the deadline holds even when the command prints nothing
-            try:
-                for ln in proc.stdout:
-                    lines.put(ln)
-            except (OSError, ValueError):
-                pass
-            lines.put(None)
-
-        threading.Thread(target=pump, daemon=True).start()
-        start = time.monotonic()
-        next_beat = start + HEARTBEAT_SECONDS
-        beat = getattr(self.ui, "heartbeat", None)
-        # A command inside its own timeout isn't a stall, however quiet (#315): the conductor's watchdog reads this.
-        self.ui.command_deadline = start + limit
-        why = ""
-        while True:
-            try:
-                line = lines.get(timeout=0.25)
-            except queue.Empty:
-                line = ""
-            if line is None:
-                break
-            if line:
-                chunks.append(line)
-                stripped = line.rstrip()
-                if stripped and len(chunks) <= 40:
-                    shown = self.access.mask(stripped) if self.access else stripped
-                    self.ui.info("  " + shown[:140])
-                elif stripped and len(chunks) <= 5000 and hasattr(self.ui, "tool_output"):
-                    self.ui.tool_output((self.access.mask(stripped) if self.access else stripped)[:300])
-            now = time.monotonic()
-            if self.cancel is not None and self.cancel.is_set():
-                why = "stopped"
-                break
-            if self.retry is not None and self.retry.is_set():
-                self.retry.clear()
-                why = "retry"
-                break
-            if now - start > limit:
-                why = "timeout"
-                break
-            if beat and now >= next_beat:
-                next_beat = now + HEARTBEAT_SECONDS
-                beat({"what": "command", "elapsed": int(now - start), "limit": limit, "lines": len(chunks)})
-        self.ui.command_deadline = None
-        if why:
-            _kill_tree(proc)
-        try:
-            rc = proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            rc = -9
-        if why == "retry":
-            tail = "".join(chunks).strip()[-1500:]
-            return (f"INTERRUPTED after {int(time.monotonic() - start)} seconds: the step was retried because it "
-                    f"made no progress, and mentat killed the command. Don't run it the same way again; try "
-                    f"another approach." + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
-        if why == "timeout":
-            tail = "".join(chunks).strip()[-2000:]
-            return (f"TIMED OUT after {limit} seconds: mentat killed the command and every process it started. "
-                    f"It may not have finished. If it is a server or watcher, don't run it in the foreground; "
-                    f"if it is just slow, pass a larger timeout." + (f"\nLast output:\n{tail}" if tail else
-                                                                     "\nIt printed nothing."))
-        out = "".join(chunks).strip()
-        if argv and rc != 0 and "Read-only file system" in out:
-            # Outside the allowed folders always asks, even when the words of the command looked inside.
-            self.ui.info("This command tried to write outside the allowed folders. Asking before running it again.")
-            again = self.run_command(orig, timeout, _ask=True)
-            return (f"The command tried to write outside the allowed folders, so the sandbox stopped that write "
-                    f"(exit code {rc}) and mentat asked the person before running it again.\n"
-                    f"First run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
-        if len(out) > MAX_TOOL_OUTPUT:  # keep the end: that's where test failures and errors are
-            out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
-        if self.cancel is not None and self.cancel.is_set():
-            return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
-        if check:
-            self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
-            if re.search(r"test", check, re.I):
-                self.tests_ok_at = len(self.undo) if rc == 0 else None
-        out += warning_note(out)
-        out += worktree_note + uv_note
-        if rc != 0:
-            return f"FAILED (exit code {rc})\n{out}"
-        uh = ssh_mod.extract_ssh_user_host(command)
-        if uh:
-            ssh_mod.remember_ssh_user(uh[1], uh[0])
-        return f"exit code 0\n{out}"
-
-    _COMMIT_RX = re.compile(r"(?:^|&&|\|\||;)\s*git\s+(?:-\S+\s+)*commit\b")
-    _MARKER_RX = re.compile(r"^(?:<{7}|>{7})(?: |$)", re.M)
-
-    def _conflict_marked(self, command: str) -> list[str]:
-        """Files changed since HEAD that still hold conflict markers, when `command` makes a git commit."""
-        if not self._COMMIT_RX.search(command):
-            return []
-        code, out = self._git("diff", "HEAD", "--name-only", "--diff-filter=ACMRU")
-        if code != 0:
-            return []
-        found = []
-        for rel in out.splitlines():
-            p = self.root / rel
-            try:
-                if p.is_file() and p.stat().st_size < 2_000_000 and self._MARKER_RX.search(p.read_text(errors="replace")):
-                    found.append(rel)
-            except OSError:
-                continue
-        return found
-
-    def _inplace_files(self, command: str) -> list[str]:
-        """Project files that `sed -i` or `perl -i` in `command` would rewrite in place."""
-        found = []
-        for part in re.split(r"&&|\|\||;|\|", command):
-            try:
-                args = shlex.split(part)
-            except ValueError:
-                continue
-            if not args or os.path.basename(args[0]) not in ("sed", "perl"):
-                continue
-            if not any(re.fullmatch(r"-[a-zA-Z]*i\S*|--in-place\S*", a) for a in args[1:]):
-                continue
-            for a in args[1:]:
-                if a.startswith("-"):
-                    continue
-                try:
-                    p = self.path(a)
-                except (ValueError, PermissionError, OSError):
-                    continue
-                if p.is_file() and a not in found:
-                    found.append(a)
-        return found
-
-    def _bare_file(self, command: str) -> str | None:
-        """The path when `command` is only a project file that isn't executable, bare or as `bash -c "file"`."""
-        m = re.fullmatch(r"(?:(?:/usr)?/bin/)?(?:ba)?sh\s+-c\s+(['\"]?)(.+?)\1", command)
-        cand = (m.group(2) if m else command).strip().strip("'\"")
-        if not cand or any(ch.isspace() for ch in cand) or any(ch in cand for ch in "|;&<>$`*?"):
-            return None
-        try:
-            p = self.path(cand)
-        except (ValueError, PermissionError, OSError):
-            return None
-        try:
-            if p.is_file() and not os.access(p, os.X_OK):
-                return cand
-        except OSError:
-            return None
-        return None
-
-    def ask_user(self, question: str) -> str:
-        return self.ui.ask(question)
-
-    def _edit_check(self, p: Path) -> "edittx.EditCheck | None":
-        """The edit transaction for a file in the project (None when off or the file is outside it)."""
-        if not edittx.enabled() or not (self.root in p.parents):
-            return None
-        if self.edit_check is None or self.edit_check.root != self.root:
-            self.edit_check = edittx.EditCheck(self.root, info=self.ui.info)
-        return self.edit_check
-
-    def undo_last(self) -> str | None:
-        if not self.undo:
-            return None
-        p, old = self.undo.pop()
-        if old is None:
-            p.unlink(missing_ok=True)
-        else:
-            p.write_text(old)
-        return self.rel(p)
-
 
 # ---------- the agent loop ----------
 
@@ -1801,26 +876,6 @@ def repo_map(root: Path, max_files: int = 40, max_chars: int = 3000, max_scan: i
     return ("\nCode map (name:start line). For a BIG file, call outline(path) before reading it, then "
             "read only the range you need. Only edit functions that are on the map or in outline output:\n"
             + "\n".join(entries))
-
-
-_OWN_SRC = Path(__file__).resolve().parent.parent  # the src/ folder this mentat runs from
-
-
-def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
-    """The environment for a command mentat runs, minus mentat's own src/ in PYTHONPATH.
-
-    The dev window (F5) and the benchmark start mentat with PYTHONPATH=<checkout>/src. Commands inherit that,
-    so `pytest` in a worker's worktree or a benchmark clone imported the harness's mentat instead of the code
-    being edited, and mentat chased failures that weren't in its change (Dec 18, issue #10 run)."""
-    env = dict(os.environ if base is None else base)
-    parts = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]
-    keep = [x for x in parts if Path(x).resolve() != _OWN_SRC]
-    if len(keep) != len(parts):
-        if keep:
-            env["PYTHONPATH"] = os.pathsep.join(keep)
-        else:
-            env.pop("PYTHONPATH", None)
-    return env
 
 
 def project_context(root: Path) -> str:
@@ -4387,4 +3442,4 @@ def split_allow(text: str | None, sysops: bool = False) -> list[str]:
     return [a.strip() for a in text.split(",") if a.strip()]
 
 
-__all__ = ["AUTO_PRESETS", "_has_shell_chain", "always_ask_reason", "command_prefix", "split_chain", "worm_why", "Agent", "JsonUI", "PROFILES", "TerminalUI", "Workspace", "json_repl", "local_only", "repl", "session_path", "split_allow", "sysops_allow", "shlex"]
+__all__ = ["sandbox_argv", "Identity", "_OWN_SRC", "add_commit_trailer", "command_env", "nested_run_reason", "ssh_target", "strip_line_numbers", "uv_python", "warning_note", "AUTO_PRESETS", "_has_shell_chain", "always_ask_reason", "command_prefix", "split_chain", "worm_why", "Agent", "JsonUI", "PROFILES", "TerminalUI", "Workspace", "json_repl", "local_only", "repl", "session_path", "split_allow", "sysops_allow", "shlex"]

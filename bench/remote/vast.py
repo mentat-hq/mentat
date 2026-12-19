@@ -75,6 +75,7 @@ TIERS = {  # gpu_ram is in GB; a 4090 reports 23.99, so 23.5 means "24 GB"
     "high": "gpu_name in [RTX_4090,RTX_5090] gpu_ram>=23.5",  # a 5090 wins when its cost per run is lower
     "5090": "gpu_name=RTX_5090 gpu_ram>=31",  # 32 GB: room for a ~20 GB model at 32k
     "3090": "gpu_name=RTX_3090 gpu_ram>=23.5",  # the used-card value option against a 5090
+    "4060ti": "gpu_name=RTX_4060_Ti gpu_ram>=15.5 cpu_ram>=30 cpu_ram<=70",  # odin twin: 16 GB card, ~31 GB RAM
     "low": "gpu_name=RTX_3060 gpu_ram>=7.5",  # the 8 GB and 12 GB 3060s; the cheapest wins
 }
 # Relative LLM decode speed (tokens/s on the same model), 4090 = 1. Token generation is memory-bound, and a 5090
@@ -246,6 +247,7 @@ uv sync -q --group dev
 echo PHASE load
 echo "ready: $(git rev-parse --short HEAD), python $(python3 -V | cut -d' ' -f2), node $(node -v), $(ollama -v | tail -1)"
 ollama run {model} "Say ok." >/dev/null 2>&1 && ollama ps | tail -n +2  # loads it; shows GPU vs CPU split
+{{ echo "ollama ps: $(ollama ps | tail -n +2)"; ollama run --verbose {model} "Count from 1 to 200 separated by commas." 2>&1 >/dev/null | grep -E "eval rate|prompt eval rate"; }} >/root/probe-toks.txt 2>&1 || true  # tok/s on this box
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
 echo PHASE ready
 """
@@ -453,7 +455,12 @@ def run(a: argparse.Namespace) -> int:
                                                 + " ".join(map(shlex.quote, models))]
                                              + ([f"{ev} --fixup {d} " + " ".join(map(shlex.quote, models))]
                                                 if a.fixup else []))]
-        cmd = (f"cd /root/mentat && export PATH=$HOME/.local/bin:$PATH && "
+        # Peak system RAM, VRAM and Ollama's split, sampled every 10 s next to the results (synced with them).
+        sampler = (f"mkdir -p /root/results/{a.run} && cp /root/probe-toks.txt /root/results/{a.run}/ 2>/dev/null; "
+                   f"(setsid nohup sh -c 'while sleep 10; do echo \"$(date +%T) $(free -m | awk \"/Mem:/{{print \\$3}}\") "
+                   f"$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits)\"; done "
+                   f">>/root/results/{a.run}/mem-vram.log' </dev/null >/dev/null 2>&1 &); ")
+        cmd = (f"{sampler}cd /root/mentat && export PATH=$HOME/.local/bin:$PATH && "
                f"(setsid nohup {' '.join(map(shlex.quote, bench))} >/root/results-{a.run}.log 2>&1 </dev/null & echo $!)")
         # The parentheses matter: without them `&` backgrounds the whole `cd && export && nohup` list, and that
         # subshell keeps ssh's stdout open until the bench ends, so any run over 10 min hit the ssh timeout.

@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from mentat import access as access_mod
-from mentat import agent
+from mentat import agent, workspace
 
 SSH_HEREDOC = ("ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 reshdesu@192.168.50.243 "
                "\"cat <<'EOF' > /home/reshdesu/homelab/stack/authelia/users_database.yml\nusers:\n  x: 1\nEOF\"")
@@ -94,7 +94,7 @@ def test_ssh_batch_mode_and_clear_results(tmp_path: Path):
 
 def test_never_ssh_to_itself(tmp_path: Path, monkeypatch):
     me = agent.Identity("boxy", "me", {"boxy", "boxy.lan", "localhost", "myalias"}, {"127.0.0.1", "10.0.0.7"})
-    monkeypatch.setattr(agent, "_IDENTITY", me)
+    monkeypatch.setattr(workspace, "_IDENTITY", me)
     ui = agent.TerminalUI(allow=[], color=False)
     ws = agent.Workspace(tmp_path, ui)
     for cmd in ["ssh boxy uptime", "ssh -o ConnectTimeout=5 -p 22 me@10.0.0.7 'ss -tlnp'", "ssh myalias", "ssh localhost ls"]:
