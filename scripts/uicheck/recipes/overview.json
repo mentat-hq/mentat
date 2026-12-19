@@ -224,6 +224,10 @@
       "timeout": 5000
     },
     {
+      "wait": "s.busy && document.getElementById('liveAction').textContent === 'Drafting tool call'",
+      "timeout": 10000
+    },
+    {
       "shot": "badge"
     },
     {
@@ -245,7 +249,7 @@
       "sleep": 200
     },
     {
-      "wait": "s.busy && document.getElementById('liveAction').textContent.length > 0",
+      "wait": "s.busy && document.getElementById('liveAction').textContent === 'Drafting tool call'",
       "timeout": 10000
     },
     {
