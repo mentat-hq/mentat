@@ -33,6 +33,8 @@ from . import reviewer as reviewer_mod
 from . import switches
 from . import version as version_mod
 from . import memory as memory_mod
+from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
+                     STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer)
 from . import context as context_mod
 from . import rewind as rewind_mod
 from . import codemap as codemap_mod
@@ -85,13 +87,9 @@ MAX_OLLAMA_OUTAGES = 3     # outages one run will ride out
 MAX_BAD_CALLS = 3  # tool calls Ollama couldn't parse that one run re-asks for
 _BAD_CALL_RX = re.compile(r"invalid arguments in call to tool|repair failed to produce valid JSON|"
                           r"error parsing tool call|expected '\{' in tool call", re.I)
-BAD_CALL_NOTE = ("Your last tool call could not be read: its arguments were not valid JSON ({err}). Nothing ran. "
-                 "Make the call again with valid JSON arguments; for a big change, use smaller edits.")
 
 
 _REPEAT_RX = re.compile(r"token repeat limit", re.I)
-REPEAT_NOTE = ("Your last reply got stuck repeating the same text, so Ollama stopped it ({err}). Nothing ran. "
-               "Go on with your next tool call, and keep replies short.")
 
 
 def _bad_tool_call(e: BaseException) -> bool:
@@ -403,23 +401,6 @@ _ANNOUNCE_RX = re.compile(
     r"(by\s+)?(\w+ing\b|write|create|read|run|check|update|edit|fix|add|implement|look|open|start|begin|proceed|apply|make|rewrite|search|inspect|test)",
     re.IGNORECASE)
 MAX_NUDGES = 2
-CONTINUE_CUT = "(Automatic note from mentat, not the person.) Your reply was cut off. Continue exactly where you stopped."
-NUDGE = ("(Automatic note from mentat, not the person.) You said what you'd do next but made no tool call, so nothing happened. Do it now with the "
-         "right tool call. If you need information from the person first, call ask_user. If the task "
-         "is actually finished, reply with a short summary.")
-
-
-UNFINISHED_NUDGE = ("(Automatic note from mentat, not the person.) Your edit to {paths} failed and you haven't "
-                    "made it succeed since, so the task is not done. Read the file again and retry the edit with "
-                    "replace_in_file, copying the old text exactly, or with replace_lines. If you can't make it work, say plainly at the "
-                    "start of your reply that the task is NOT finished and what is left.")
-
-
-PLAN_NUDGE = ("(Automatic note from mentat, not the person.) Your plan lists {files}, but you haven't changed "
-              "it. The plan:\n{plan}\nFinish the missing steps now. If a step isn't needed or you can't do it, "
-              "say so plainly at the start of your reply.")
-
-
 # gemma4 sometimes leaks its thinking-channel marker ("<channel|>") into the reply text.
 _CHANNEL_RX = re.compile(r"<\|?channel\|?>")
 
@@ -460,9 +441,7 @@ class ReadBudget:
         self.seen.pop(str(path or ""), None)
 
 
-STEER_CONTINUE = ("(Automatic note from mentat, not the person.) That answers the person's message; they have "
-                  "seen it. The task is not finished: continue it now with your next tool call, and only stop "
-                  "when the original request is done.")
+
 
 
 STEER_ENDS = re.compile(r"\b(?:stop|never ?mind|cancel|abort|that'?s (?:all|enough)|forget it|don'?t (?:do|bother)|"
@@ -610,9 +589,7 @@ class Progress:
                 "prompt_est": self.prompt_est, "gpu": self.gpu})
 
 
-LOOP_NUDGE = ("(Automatic note from mentat, not the person.) You have called {what} several times with the "
-              "same arguments and got the same result, and nothing changed in between. Repeating it won't help. "
-              "Try a different approach, or call ask_user if you're stuck.")
+
 
 
 class LoopGuard:
@@ -715,14 +692,21 @@ class TerminalUI:
     def _c(self, code: str, text: str) -> str:
         return f"\033[{code}m{text}\033[0m" if self.color else text
 
+    def _side(self):  # thinking, notes, prompts: stderr when stdout is piped, so stdout is only the answer (#375)
+        return sys.stdout if sys.stdout.isatty() else sys.stderr
+
+    def _input(self, prompt: str) -> str:
+        print(prompt, end="", flush=True, file=self._side())
+        return input()
+
     def say(self, text: str) -> None:
         print(text, end="", flush=True)
 
     def think(self, text: str) -> None:
-        print(self._c("2", text), end="", flush=True)
+        print(self._c("2", text), end="", flush=True, file=self._side())
 
     def info(self, text: str) -> None:
-        print(self._c("36", text), flush=True)
+        print(self._c("36", text), flush=True, file=self._side())
 
     def progress(self, state: dict) -> None:
         pass
@@ -734,17 +718,17 @@ class TerminalUI:
         if not sys.stdin.isatty():
             self.info("  (not a terminal: refused; use --allow or --auto-edit)")
             return False
-        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+        return self._input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
 
     def approve_edit(self, path: str, diff: str, old: str | None = None, new: str | None = None) -> bool:
         for line in diff.splitlines():
             code = "32" if line.startswith("+") and not line.startswith("+++") else \
                    "31" if line.startswith("-") and not line.startswith("---") else "0"
-            print(self._c(code, line))
+            print(self._c(code, line), file=self._side())
         return self.auto_edit or in_worm(self, path) or self._yes(f"Apply this change to {path}?")
 
     def approve_command(self, command: str) -> bool:
-        print(self._c("33", f"$ {command}"))
+        print(self._c("33", f"$ {command}"), file=self._side())
         self.sandbox = None
         forced = getattr(self, "force_card", False)
         if not forced and (_auto_allowed(self, command) or remembered(self, command)):
@@ -753,7 +737,7 @@ class TerminalUI:
             self.sandbox = auto_zones(self)
             return True
         if getattr(self, "worm", None) and not forced:
-            print(self._c("2", worm_card_why(self, command)))
+            print(self._c("2", worm_card_why(self, command)), file=self._side())
         if not self._yes("Allow this command?"):
             return False
         opts = remember_options(self, command)
@@ -765,9 +749,9 @@ class TerminalUI:
     def ssh_prompt(self, kind: str, host: str, info: dict):
         """ssh asks something: trust a host key (True/False) or a password / sudo password (text or None)."""
         if kind == "hostkey":
-            print(self._c("33", f"{host} ({info.get('address', '')}) is not known yet. Its keys:"))
+            print(self._c("33", f"{host} ({info.get('address', '')}) is not known yet. Its keys:"), file=self._side())
             for f in info.get("fingerprints") or []:
-                print("  " + f)
+                print("  " + f, file=self._side())
             return self._yes(f"Trust {host}?")
         if not sys.stdin.isatty():
             self.info("  (not a terminal: no password)")
@@ -777,7 +761,7 @@ class TerminalUI:
 
     def approve_remote(self, host: str, text: str, remember: dict) -> tuple[bool, str | None]:
         """A card for a command or file on another host: (approved, None | "chat" | "project")."""
-        print(self._c("33", f"{host}$ {text}"))
+        print(self._c("33", f"{host}$ {text}"), file=self._side())
         if remember.get("why"):
             self.info(f"  {remember['why']}")
         if not self._yes(f"Allow on {host}?"):
@@ -791,19 +775,19 @@ class TerminalUI:
         """'once', 'always' or 'no'."""
         if kind != "credentials" and in_worm(self, path):
             return "once"
-        print(self._c("33", ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)))
+        print(self._c("33", ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)), file=self._side())
         if not sys.stdin.isatty():
             self.info("  (not a terminal: refused)")
             return "no"
         opts = "[o]nce" + (" / [a]lways" if "always" in choices else "") + " / [N]o"
-        ans = input(f"{opts} ").strip().lower()
+        ans = self._input(f"{opts} ").strip().lower()
         if ans in ("a", "always") and "always" in choices:
             return "always"
         return "once" if ans in ("o", "once", "y", "yes") else "no"
 
     def ask(self, question: str) -> str:
-        print(self._c("35", f"? {question}"))
-        return input("> ") if sys.stdin.isatty() else "(no answer: not a terminal)"
+        print(self._c("35", f"? {question}"), file=self._side())
+        return self._input("> ") if sys.stdin.isatty() else "(no answer: not a terminal)"
 
 
 # ---------- tools ----------
@@ -1824,7 +1808,7 @@ class Agent:
                 prog.chunk("thinking")
             if msg.get("content"):
                 if thought and msg["content"].strip() and not quiet:
-                    self.ui.say("\n")
+                    self.ui.think("\n")  # a separator for the screen; never part of the answer
                     thought = False
                 content += msg["content"]
                 if not quiet:
@@ -1833,7 +1817,7 @@ class Agent:
             calls += msg.get("tool_calls") or []
         conn.close()
         if content or thinking:
-            self.ui.say("\n")
+            (self.ui.say if content else self.ui.think)("\n")
         reply = {"role": "assistant", "content": _CHANNEL_RX.sub("", content)}
         if thinking:
             reply["thinking"] = thinking
@@ -2335,6 +2319,7 @@ class Agent:
         loops = LoopGuard()
         nudges = 0
         failed_nudged = False
+        empty_nudged = False
         reads = ReadBudget()
         searches = churn.SearchGuard()   # #159: the same search again and again, by grep or by search
         scope_guard = churn.ScopeGuard(task)   # #311: edits to files the request doesn't name get one note each
@@ -2427,6 +2412,16 @@ class Agent:
                     continue
                 steered_at = None
                 cut_off = done_reason == "length"
+                empty = None if (cut_off and nudges < MAX_NUDGES) else empty_answer(reply, asked=empty_nudged)  # #380
+                if empty == "ask":
+                    empty_nudged = True
+                    self.ui.info("(the answer stayed in the thinking; asking for it)")
+                    self.messages.append({"role": "user", "content": EMPTY_REPLY_NOTE})
+                    continue
+                if empty:  # the stream showed only thinking, so print the fallback too (the panel gets `done`)
+                    reply["content"] = empty
+                    if not isinstance(self.ui, JsonUI):
+                        self.ui.say(empty + "\n")
                 if nudges < MAX_NUDGES and (cut_off or (not self.plan and announces_action(reply["content"]))):
                     nudges += 1
                     self.ui.info("(reply was cut off; continuing)" if cut_off else "(continuing: it said what it would do but didn't do it)")
@@ -2707,7 +2702,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                     box.mode = tui.mode_of(agent.plan, ui.auto_edit)  # /plan and /act change it too
                     task = box.read().strip()
                 else:
-                    task = input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
+                    task = agent.ui._input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
