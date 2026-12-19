@@ -1217,22 +1217,21 @@ def test_tool_calls_written_as_text_are_read():
     assert text_tool_calls("plain answer", TOOLS) == ([], "plain answer")
 
 
-def test_an_empty_or_think_capped_reply_is_asked_again(tmp_path: Path):
+def test_a_think_capped_reply_is_asked_again(tmp_path: Path):
     a = agent.Agent(tmp_path, "nemotron-3-nano:4b", FakeUI())
     replies = iter([
-        {"role": "assistant", "content": "", "thinking": "hmm " * 50},
         {"role": "assistant", "content": "", "thinking": "x" * 100, "think_capped": True},
         {"role": "assistant", "content": "Done."},
     ])
     a.chat = lambda: next(replies)  # type: ignore[method-assign]
     assert a.run("fix it") == "Done."
-    assert sum(1 for m in a.messages if m.get("content") == agent.EMPTY_NOTE) == 2
-    assert not any("think_capped" in m for m in a.messages)
+    assert sum(1 for m in a.messages if m.get("content") == agent.EMPTY_NOTE) == 1
+    assert not any("think_capped" in m or m.get("thinking") for m in a.messages)
 
 
-def test_empty_retries_are_capped(tmp_path: Path):
+def test_think_capped_retries_are_capped(tmp_path: Path):
     a = agent.Agent(tmp_path, "nemotron-3-nano:4b", FakeUI())
-    a.chat = lambda: {"role": "assistant", "content": ""}  # type: ignore[method-assign]
+    a.chat = lambda: {"role": "assistant", "content": "", "thinking": "x", "think_capped": True}  # type: ignore[method-assign]
     a.run("go")
     assert sum(1 for m in a.messages if m.get("content") == agent.EMPTY_NOTE) == agent.MAX_EMPTY
 

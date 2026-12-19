@@ -104,7 +104,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
     cmd = [sys.executable, "-m", "mentat", "--json", "--dir", str(clone), "--model", model,
            "--auto-edit", "--incognito", "--reviewer", reviewer] + (["--orchestrator"] if orchestrator else [])
     env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1",
-           **(switches or {})}
+           "MENTAT_TRACE_SOURCE": "bench", **(switches or {})}
     p = subprocess.Popen(cmd, cwd=clone, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, env=env, bufsize=1)
     q: queue.Queue = queue.Queue()
@@ -121,7 +121,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
 
     m = {"tool_calls": 0, "invalid_tool_calls": 0, "asks": 0, "denied": 0, "access_declined": 0,
          "stalls": 0, "max_gap_s": 0.0, "steer_sent": False, "steer_answered": False, "steer_latency_s": None,
-         "end": "crash", "final": "", "reviews": 0, "review_s": 0.0, "review_points": 0}
+         "end": "crash", "final": "", "reviews": 0, "review_s": 0.0, "review_points": 0, "traces": []}
     t0 = last = time.time()
     first_tool = None
     steer_at = None
@@ -176,6 +176,8 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
             if k == "ready" and not sent_task:
                 send({"type": "task", "text": task["prompt"] + SUFFIX})
                 sent_task = True
+            elif k == "trace" and isinstance(e.get("trace"), dict):
+                m["traces"].append(e["trace"])   # #384: one per agent/worker run, schema in docs/trace-schema.md
             elif k == "tool_start":
                 m["tool_calls"] += 1
                 first_tool = first_tool or now

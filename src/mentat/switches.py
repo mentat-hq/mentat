@@ -10,6 +10,7 @@ orchestrator starts inherit it) or bench/selfhost/run.py --switch NAME. None of 
   POSITION_FIX   every 8 steps, a 2-line note from the harness: what the task and plan say, what is done so far
   INTENT         worker briefs state goal, done-when and limits (commander's intent), not just the request
   CHECKLISTS     a tiny fixed checklist before the first edit and before saying done
+  TRIPWIRES      every 15 tool calls with no saved edit, the reviewer model answers yes/no "circling?"; code acts (#296)
 """
 
 from __future__ import annotations
@@ -25,7 +26,8 @@ import tempfile
 import time
 from pathlib import Path
 
-NAMES = ["READ_LEDGER", "TEST_FIRST", "STRATEGY_SWAP", "POKA_YOKE", "TRAILS", "POSITION_FIX", "INTENT", "CHECKLISTS"]
+NAMES = ["READ_LEDGER", "TEST_FIRST", "STRATEGY_SWAP", "POKA_YOKE", "TRAILS", "POSITION_FIX", "INTENT", "CHECKLISTS",
+         "TRIPWIRES"]
 NOTE = "(Automatic note from mentat, not the person.) "
 
 

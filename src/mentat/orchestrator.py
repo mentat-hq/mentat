@@ -16,6 +16,7 @@ import os
 import re
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Callable
 
@@ -372,6 +373,7 @@ class Orchestrator:
         self.worktrees = worktrees
         self.worktree: worktree_mod.Worktree | None = None
         self.job_title = ""  # names a new worktree's branch
+        self.trace_id = ""  # #384: set per request in run()
         self.transcript_dir = transcript_dir  # worker logs (#69); None = don't save (incognito)
         self._load_worktree()
         self.last_worker_log: Path | None = None
@@ -457,6 +459,7 @@ class Orchestrator:
             worker.auto_checks = self.auto_checks
         if hasattr(worker, "reviewer"):
             worker.reviewer = self.reviewer
+        worker.trace_parent = self.trace_id  # #384: the worker's trace record names this request
         return worker
 
     def add_steer(self, item: dict) -> bool:
@@ -724,6 +727,7 @@ class Orchestrator:
         """Handle a user turn: reply directly, steer an active worker, or dispatch a disposable worker."""
         self.cancel.clear()
         self.was_cancelled = False
+        self.trace_id = uuid.uuid4().hex[:16]  # #384: parent_id in every worker trace for this request
         self.actions = []
         self.last_plan = None
         self._undo_all = []

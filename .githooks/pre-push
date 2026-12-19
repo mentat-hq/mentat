@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Runs the local gate before a push (scripts/prepush.sh). Enable once per clone: git config core.hooksPath .githooks
+# Never bypass with --no-verify: fix the failure. Deleting a branch skips it.
+while read -r _ local_sha _ _; do
+  [ "$local_sha" = "0000000000000000000000000000000000000000" ] && exit 0
+done
+exec "$(git rev-parse --show-toplevel)/scripts/prepush.sh"

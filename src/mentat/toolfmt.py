@@ -14,13 +14,7 @@ import re
 MAX_BAD_CALLS = 3  # tool calls Ollama couldn't parse that one run re-asks for
 _BAD_CALL_RX = re.compile(r"invalid arguments in call to tool|repair failed to produce valid JSON|"
                           r"error parsing tool call|expected '\{' in tool call", re.I)
-BAD_CALL_NOTE = ("Your last tool call could not be read: its arguments were not valid JSON ({err}). Nothing ran. "
-                 "Make the call again with valid JSON arguments; for a big change, use smaller edits.")
-
-
 _REPEAT_RX = re.compile(r"token repeat limit", re.I)
-REPEAT_NOTE = ("Your last reply got stuck repeating the same text, so Ollama stopped it ({err}). Nothing ran. "
-               "Go on with your next tool call, and keep replies short.")
 
 
 def _bad_tool_call(e: BaseException) -> bool:
@@ -121,10 +115,22 @@ def text_tool_calls(content: str, tools: list[dict]) -> tuple[list[dict], str]:
     return calls, head.strip()
 
 
+def after_stream(ui, content: str, calls: list, tools: list[dict], capped: bool, think_len: int) -> tuple:
+    """(calls, content, extra reply fields) once a streamed reply ends: calls written as text are read, and a
+    reply stopped for thinking too long is marked so the run asks for an action."""
+    if not calls and content:
+        calls, content = text_tool_calls(content, tools)
+        if calls:
+            ui.info(f"(read {len(calls)} tool call(s) the model wrote as text)")
+    if capped:
+        ui.info(f"(stopped a reply that only thought for {think_len} characters)")
+    return calls, content, ({"think_capped": True} if capped else {})
+
+
 def retry_empty(reply: dict, capped: bool, done_reason: str) -> bool:
-    """An empty or think-capped reply (not one cut off at the length limit) is asked again; its thinking is
-    dropped so a capped reply doesn't fill the context."""
-    if reply.get("tool_calls") or done_reason == "length" or (str(reply.get("content") or "").strip() and not capped):
+    """A reply stopped for thinking too long (not one cut off at the length limit) is asked again; its thinking
+    is dropped so it doesn't fill the context. Plain empty replies go to nudges.empty_answer (#380)."""
+    if not capped or reply.get("tool_calls") or done_reason == "length":
         return False
     reply.pop("thinking", None)
     return True
