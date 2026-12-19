@@ -121,7 +121,7 @@ class Runner:
         print(f"  write {path}", flush=True)
         if self.dry_run:
             return
-        if sudo and os.geteuid() != 0:
+        if sudo and hasattr(os, "geteuid") and os.geteuid() != 0:
             subprocess.run(["sudo", "mkdir", "-p", str(path.parent)], check=True)
             subprocess.run(["sudo", "tee", str(path)], input=content, text=True, check=True,
                            stdout=subprocess.DEVNULL)
@@ -131,7 +131,7 @@ class Runner:
 
 
 def sudo_prefix() -> list[str]:
-    return [] if os.name != "posix" or os.geteuid() == 0 else ["sudo"]
+    return [] if os.name != "posix" or os.geteuid() == 0 else ["sudo"]  # os.geteuid is Unix-only
 
 
 def os_name() -> str:
