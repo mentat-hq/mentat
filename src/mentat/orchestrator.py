@@ -136,7 +136,10 @@ def ack_line(content: str) -> str:
 
 
 STALL_SECONDS = 180  # no sign of progress this long = the worker is stuck; the conductor steps in
-MAX_RESTARTS = 2     # fresh workers the conductor may start for one request before it gives up
+MAX_RESTARTS = 2     # restarts for one kind of trouble (edit tripwire, stall, asked) before the conductor gives up
+# After a cap: one fresh worker from the original request, with budgets of its own (#314), then a clean stop.
+FRESH_NOTE = "\x00fresh"
+PERSON_STOP = "(Stopped by the person before finishing.)"
 STUCK_EDITS = 10     # edits to one file with no passing check in between = going round in circles (#87, #122)
 
 
@@ -175,6 +178,12 @@ RETRY_WORDS = re.compile(r"^\s*(?:please\s+)?(?:retry|try again|redo|do (?:the |
 DONE_CLAIM = re.compile(
     r"\bI(?:'ve| have)?\s+(?:now\s+|successfully\s+|just\s+|also\s+)*(?:updated|pushed|merged|committed|created|"
     r"opened|deleted|removed|edited|fixed|written|wrote|added|renamed|released|cleaned up|finalized)\b", re.I)
+# Mid-run judgement the conductor can't back with facts (#311: "Everything is going well" while the worker
+# was stuck). Such a reply is replaced by the facts from the live worker state.
+HEALTH_CLAIM = re.compile(
+    r"\b(?:going (?:well|smoothly|fine|great)|on track|making (?:good |great |steady )?progress|progressing "
+    r"(?:well|nicely|smoothly)|everything(?:'s| is| looks| seems) (?:fine|good|ok|okay|great|on track)|all good|"
+    r"no (?:issues|problems)(?: so far)?|nearly (?:done|finished)|almost (?:done|finished))\b", re.I)
 ACTION_ASK = re.compile(
     r"^\s*(?:(?:ok|yes|now|please|pls|go ahead and|can you|could you)[,\s]+)*(?:update|commit|push|merge|release|"
     r"open|create|fix|delete|clean ?up|write|add|edit|rename|remove|run|finish|document|implement|continue|"
@@ -392,6 +401,8 @@ class Orchestrator:
         self.lock = threading.Lock()
         self._restart_note: str | None = None
         self.restarts = 0
+        self.restart_counts: dict[str, int] = {}  # restarts per kind for this request (#314: one budget each)
+        self.fresh_started = False
         self.stop_reason = ""
         self.bg_thread: threading.Thread | None = None
         self.reaction: str | None = None  # emoji the conductor put on the latest message (react tool)
@@ -441,6 +452,8 @@ class Orchestrator:
             worker.ws.cancel = self.cancel
         worker.owns_cancel = False
         ws = getattr(worker, "ws", None)
+        if ws is not None:
+            ws.in_worker = True  # no bench or nested mentat from a worker (#315)
         if self.worktrees and ws is not None and hasattr(ws, "use_worktree"):
             ws.use_worktree = True
             ws.branch_hint = self.job_title
@@ -491,11 +504,22 @@ class Orchestrator:
         worker.retry.set()
         return "Retrying the worker's current step" + (f" ({why})." if why else ".")
 
-    def restart_worker(self, note: str = "") -> str:
+    def restart_worker(self, note: str = "", kind: str = "stall") -> str:
+        """Start a fresh worker with a note. Each kind of trouble has its own MAX_RESTARTS; past it, one fresh
+        worker from the original request (not the last failure), then a stop that says what happened."""
         if not self.busy:
             return "Nothing is running to restart."
-        if self.restarts >= MAX_RESTARTS:
-            return self.stop_worker(f"it was already restarted {self.restarts} times")
+        n = self.restart_counts.get(kind, 0)
+        if n >= MAX_RESTARTS:
+            if self.fresh_started:
+                return self.stop_worker(f"it was restarted {n} times for the same problem, and a fresh start "
+                                        "got stuck too. Say \"start fresh\" to try again")
+            self.fresh_started, self.restart_counts = True, {}
+            self._restart_note = FRESH_NOTE
+            self.cancel.set()
+            return (f"Starting one fresh worker from the original request: the last one was restarted {n} times "
+                    "for the same problem.")
+        self.restart_counts[kind] = n + 1
         self._restart_note = (note or "it stopped making progress").strip()
         self.cancel.set()
         return f"Restarting the worker with a fresh context ({self._restart_note})."
@@ -507,6 +531,12 @@ class Orchestrator:
         self.stop_reason = why
         self.cancel.set()
         return "Stopping the worker" + (f": {why}." if why else ".")
+
+    def _stop_line(self) -> str:
+        """Who stopped the run, for the chat: the person (via the conductor) or the conductor itself."""
+        if self.stop_reason == "asked in chat":
+            return "(Stopped, as you asked.)"
+        return f"(Stopped by mentat's conductor: {self.stop_reason}.)"
 
     def _control(self, name: str, args: dict, user_text: str) -> str | None:
         """Run a conductor control tool. None when `name` isn't one."""
@@ -520,7 +550,7 @@ class Orchestrator:
         if name == "retry_step":
             return self.retry_step("asked in chat")
         if name == "restart_worker":
-            return self.restart_worker(str(args.get("note") or user_text))
+            return self.restart_worker(str(args.get("note") or user_text), kind="asked")
         if name == "stop_worker":
             self.reaction = self.reaction or "✋"  # stopped, as you asked
             return self.stop_worker("asked in chat")
@@ -539,26 +569,27 @@ class Orchestrator:
             if self.restarts != seen_restarts:  # a fresh worker gets a fresh retry
                 seen_restarts, stalls = self.restarts, 0
             stuck = stuck_on_file(list(getattr(self.active_worker, "actions", None) or []))
-            if stuck and self.restarts < MAX_RESTARTS and self._restart_note is None \
+            if stuck and self._restart_note is None \
                     and not merging(getattr(getattr(self.active_worker, "ws", None), "root", None) or self._work_root()):
                 path, n, failure = stuck
                 msg = self.restart_worker(
                     f"it made {n} edits to {path} and no check passed in between" +
                     (f" (last failure: {failure[:300]})" if failure else "") +
                     f". Start from `git diff {path}`: keep what is right, undo what isn't, and make one "
-                    "targeted change at a time, running the tests after each")
+                    "targeted change at a time, running the tests after each", kind="stuck")
                 self.ui.info(f"(conductor: {msg[0].lower() + msg[1:]})")
                 continue
             idle = time.monotonic() - act
-            if idle < STALL_SECONDS:
-                continue
+            deadline = getattr(self.ui, "command_deadline", None)
+            if idle < STALL_SECONDS or (deadline is not None and time.monotonic() < deadline):
+                continue  # a command still inside its own timeout is working, even when it prints nothing (#315)
             stalls += 1
             what = self.status_line() or "no detail"
             if stalls == 1:
                 self.ui.info(f"(conductor: no progress for {int(idle)}s, retrying the stuck step)")
                 self.retry_step()
             else:
-                msg = self.restart_worker(f"no progress for {int(idle)}s even after a retry. {what}")
+                msg = self.restart_worker(f"no progress for {int(idle)}s even after a retry. {what}", kind="stall")
                 self.ui.info(f"(conductor: {msg[0].lower() + msg[1:]})")
             if hasattr(self.ui, "last_activity"):
                 self.ui.last_activity = time.monotonic()  # give the action a full window to work
@@ -585,11 +616,26 @@ class Orchestrator:
         act = getattr(self.ui, "last_activity", None)
         alive = (f" Its last sign of progress was {int(max(0, time.monotonic() - act))}s ago." if act is not None else "")
         tool = getattr(self.ui, "current_tool", None)
+        trouble = self._trouble_line()
         if tool:
             detail = str(tool.get("detail") or "")[:200]
             return (f"{run}Its latest step is {tool.get('name')}: {detail} (started {ago(tool.get('since'))} ago)."
-                    f"{alive}")
-        return f"{run}It is thinking about its next step.{alive}"
+                    f"{alive}{trouble}")
+        return f"{run}It is thinking about its next step.{alive}{trouble}"
+
+    def _trouble_line(self) -> str:
+        """Facts that say a run is not going well: recent failed steps and restarts ('' when there are none)."""
+        worker = self.active_worker
+        recent = list(getattr(worker, "actions", None) or [])[-8:]
+        bad = [a for a in recent if a.get("status") in ("failed", "timed out", "stopped")]
+        out = ""
+        if bad:
+            last = bad[-1]
+            out += (f" {len(bad)} of its last {len(recent)} steps failed or timed out (latest: "
+                    f"{str(last.get('what') or '')[:80]}, {last.get('status')}).")
+        if self.restarts:
+            out += f" This request's worker has been restarted {self.restarts} time{'s' if self.restarts != 1 else ''}."
+        return out
 
     def _front_chat(self, messages: list[dict]) -> dict:
         """Call the front model on a thread so Stop works while it thinks (it can take minutes)."""
@@ -791,8 +837,8 @@ class Orchestrator:
             # #136: "update handoff" got a summary that said it was done, with no worker run. Work is done by
             # workers only, so a reply that claims work, or skips work the person asked for, becomes a dispatch.
             calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]
-        elif not calls and worker_active and DONE_CLAIM.search(content):
-            content = ""  # mid-run the task isn't done yet; say what is really happening instead
+        elif not calls and worker_active and (DONE_CLAIM.search(content) or HEALTH_CLAIM.search(content)):
+            content = ""  # mid-run: no "done" or "going well" the facts don't show; say what is really happening
         if not calls and self.reaction:
             # The emoji is the whole answer. Nothing goes in the conductor's memory: a note like "(reacted 👍)"
             # there gets copied back by gemma as reply text instead of a react call.
@@ -854,6 +900,7 @@ class Orchestrator:
             if hasattr(self.ui, "current_tool"):
                 self.ui.current_tool = None
             self._restart_note, self.restarts, self.stop_reason = None, 0, ""
+            self.restart_counts, self.fresh_started = {}, False
             self.run_started = time.time()
             try:
                 self.ui.tool_calls = 0
@@ -876,13 +923,21 @@ class Orchestrator:
                         self.ui.last_activity = time.monotonic()
                     done = "; ".join(f"{a.get('kind')} {a.get('what')} ({a.get('status')})"
                                      for a in self.actions[-12:]) or "nothing yet"
-                    summary, plan = self._run_worker(
-                        f"Original request:\n{user_text}\n\nA previous worker on this request was stopped and "
-                        f"restarted because: {note}\nWhat it had done: {done}\n\nIts file edits are kept. Check "
-                        "the current files, then finish the request. Don't repeat the step that got it stuck.",
-                        images=images, kind="restart", title=user_text)
+                    if note == FRESH_NOTE:  # the brief is the request, not the failure that used up the restarts
+                        again = (f"Original request:\n{user_text}\n\nEarlier workers on this request got stuck and "
+                                 "were stopped. Their file edits are kept. Start fresh: read the request again, check "
+                                 "`git status` and `git diff`, decide what is still needed to finish it, then do that "
+                                 "in small steps, running the checks after each.")
+                    else:
+                        again = (f"Original request:\n{user_text}\n\nA previous worker on this request was stopped and "
+                                 f"restarted because: {note}\nWhat it had done: {done}\n\nIts file edits are kept. "
+                                 "Check the current files, then finish the request. Don't repeat the step that got "
+                                 "it stuck.")
+                    summary, plan = self._run_worker(again, images=images, kind="restart", title=user_text)
                 if self.was_cancelled and self.stop_reason:
-                    summary = f"(Stopped by mentat's conductor: {self.stop_reason}.)\n\n{summary}"
+                    # The worker only saw a Stop; the conductor pressed it, so its line names the conductor (#314).
+                    rest = str(summary or "").replace(PERSON_STOP, "").strip()
+                    summary = self._stop_line() + (f"\n\n{rest}" if rest else "")
                 if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
                     summary = self._run_steps(user_text, plan, summary)
                 elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
@@ -896,7 +951,7 @@ class Orchestrator:
                 summary = self._factual(summary)
             except agent_mod.Cancelled:
                 self.was_cancelled = True
-                summary = "(Stopped by the person before finishing.)"
+                summary = self._stop_line() if self.stop_reason else PERSON_STOP
             except Exception as e:
                 summary = f"error: {e}"
             finally:
