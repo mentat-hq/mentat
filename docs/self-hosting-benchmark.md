@@ -417,3 +417,29 @@ sets `MENTAT_HW`, `MENTAT_VRAM_GB` and `MENTAT_NUM_GPU=0` for the CPU tier. Resu
   diffs), qwen3:4b caught 10/22 and flagged 1/15 good ones. qwen3.5:4b caught 20/22 but flagged 11/15, which is
   too noisy. Default: **review off**
   (`--reviewer` and `mentat.reviewer`). `auto` picks nemotron-3-nano:4b when it is installed (the person's choice on Dec 18: in the repeated verdict eval it caught 13/22 broken diffs and flagged 2/15 good ones), else qwen3:4b, on a full-tier GPU. The reviewer only advises: its points go to the worker for one fix-up run. Whether that helps (stage two, `review_eval.py --fixup`) is not measured yet, so the default stays off. To swap in the sharper but noisier one, name it: `--reviewer qwen3.5:4b` or the `mentat.reviewer` setting.
+
+
+## Baseline tier: a normal laptop (8 GB RAM, no GPU) (Dec 18 retries, rented, mentat 6969ea4, #271)
+
+mentat's baseline hardware is a normal laptop with 8 GB RAM and no GPU. Two retries aimed at it, same 6 tasks,
+review off. Results are in `~/.cache/mentat-bench/results/<run>-vast-low`.
+
+| run | plan | box | model | passed | what happened | cost |
+| --- | --- | --- | --- | --- | --- | --- |
+| nano-cpu | 5293a1273c | 3060 box, `num_gpu 0`, Xeon E5-2620 v3 | nemotron-3-nano:4b | 0/6 | all hang: no output for 300 s, 0 tool calls | $0.09 |
+| nano-8gb | 5293a1273c | 3060, 8 GB VRAM tier (GPU on) | nemotron-3-nano:4b | 0/6 | all no_change in 11-49 s | $0.06 |
+| cpuq-a | 9a0d805fb4 | 3060 box | qwen3.5:4b | not run | aborted at install, 12 min with 0 GB of the model | $0.04 |
+
+- **No CPU result yet.** The bench ends a task after 300 silent seconds (`run.py --hang`, default 300). That cut
+  every CPU task during the first call, before `MENTAT_SLOW=6` (18 min orchestrator wait) could matter. The CPU
+  fix is still not measured. A re-run needs `--hang 1800`.
+- **Speed on a laptop:** a 6-core 2014 Xeon could not answer the first prompt in 5 minutes. A normal laptop's CPU
+  is in the same range, so expect 5+ minutes per model call at today's prompt size. That is too slow for the
+  agent loop until the prompt shrinks.
+- **nemotron-3-nano:4b edits nothing** even with a GPU. In reviewer-star-bullets its final answer was a raw
+  `<tool_call><function=search>` block that mentat did not run, so its tool-call format is not parsed.
+- **RAM was not measured.** The rented boxes are GPU hosts with far more than 8 GB of RAM, and the bench records
+  no peak RAM. Ollama reported nemotron-3-nano:4b at 3.2 GB loaded with a 32k context. That plausibly fits in
+  8 GB beside VS Code, but it is not proven. RAM sampling is in draft PR 317.
+- Spent $0.19 on the three boxes. Next run (needs approval): plan a39b703bd5, CPU tier with `--hang 1800`, one box
+  each for nemotron-3-nano:4b and qwen3.5:4b, ~$0.22 likely, $1.50 ceiling.
