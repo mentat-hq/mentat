@@ -79,7 +79,11 @@ runs agree, so "3 of 3 agree" says nothing; a real agreement gate needs differen
 The backlog grew from ~40 to 96 open issues in two days (Dec 17-19), mostly ideas and evals filed by Claude threads,
 plus 20 duplicates from a script. These rules keep the open list to scheduled work.
 
-- **One problem per issue**, quote the log line, and set Type, Priority, Effort and Agent.
+- **One problem per issue**, quote the log line, and set Type, Priority, Effort and Agent as issue fields, never as
+  labels or body text: `gh api -X PATCH repos/mentat-hq/mentat/issues/N -f type=Bug` (Bug, Feature, Task; evals are
+  Task), then `gh api -X POST repos/mentat-hq/mentat/issues/N/issue-field-values --input -` with
+  `{"issue_field_values":[{"field_id":51634423,"value":"P2"},{"field_id":51634426,"value":"S"},{"field_id":51642352,"value":"claude"}]}`
+  (Priority, Effort, Agent). `issue-triage.yml` deletes labels named like a type, priority, effort or agent.
 - **Search open and closed issues first** (`gh api repos/mentat-hq/mentat/issues?state=all`); comment on a match instead of filing.
 - **Ideas not scheduled this week** are parked: label `parked`, close as not planned. `is:issue label:parked` is the
   list; reopening one schedules it.

@@ -21,6 +21,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Type, Priority, Effort and Agent live in issue fields, never in labels
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # A REST create with labels: ["bug"] silently re-creates the label, so the list showed a bug label beside
+          # the Bug type. Delete such labels (this also removes them from every issue); flags like parked stay.
+          gh api "repos/$REPO/labels?per_page=100" --jq '.[].name' |
+          grep -ixE 'bug|enhancement|feature|task|eval|docs|documentation|chore|P[0-3]|(effort:)?[SML]|effort:.*|claude|agy|mentat' |
+          while read -r l; do
+            gh api -X DELETE "repos/$REPO/labels/$(jq -rn --arg l "$l" '$l|@uri')" && echo "deleted label $l"
+          done
       - name: Every open issue needs Type, Priority, Effort and Agent
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
