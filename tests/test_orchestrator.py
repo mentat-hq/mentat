@@ -244,3 +244,29 @@ def test_a_scratch_name_the_person_asked_for_stays(tmp_path):
     orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=Asked, chat_fn=_dispatch_chat)
     orch.run("write a debug_dump.py script at the top of the repo")
     assert (tmp_path / "debug_dump.py").exists()
+
+
+def test_slow_front_call_says_it_is_still_reading(tmp_path, monkeypatch):
+    """A non-streamed front call on a CPU is silent for minutes: it must send 'reading' progress meanwhile, or
+    the bench's silence check (and the panel) take it for a hang."""
+    import time
+
+    import mentat.orchestrator as orch_mod
+    from mentat import agent as agent_mod
+
+    monkeypatch.setattr(orch_mod, "FRONT_BEAT_SECONDS", 0.05)
+    seen: list[dict] = []
+
+    class _UI(agent_mod.TerminalUI):
+        def progress(self, state):
+            seen.append(state)
+
+    def slow_chat(model, messages, tools):
+        time.sleep(0.6)
+        return {"message": {"role": "assistant", "content": "ok"}}
+
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker, chat_fn=slow_chat, ui=_UI())
+    orch._front_chat([{"role": "user", "content": "hi"}])
+    assert len(seen) >= 2
+    assert all(s["phase"] == "reading" and s["who"] == "orchestrator" for s in seen)
+    assert seen[-1]["elapsed"] >= seen[0]["elapsed"]
