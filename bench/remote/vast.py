@@ -281,7 +281,7 @@ uv sync -q --group dev
 echo PHASE pull
 # The same install path users get (#408): Docker Hub, then the Ollama library, then Hugging Face, each with
 # Ollama's renderer and a tool-call check. A prebuilt image that has the model already skips it.
-for m in {model} {extra}; do [ -n "$m" ] || continue; ollama show $m >/dev/null 2>&1 || uv run -q python -m mentat.sources install $m >>/root/pull.log 2>&1; done
+for m in {model} {extra}; do [ -n "$m" ] || continue; ollama show $m >/dev/null 2>&1 || {{ uv run -q python -m mentat.sources install $m >>/root/pull.log 2>&1 || ollama pull $m >>/root/pull.log 2>&1; }}; done
 cp ~/.local/share/mentat/model-sources.json /root/model-sources.json 2>/dev/null || true  # source per model, kept with the results
 ollama list >/root/models.txt  # digests, kept with the results
 # The tasks' regression check runs `uv run` offline in a clone of the task's base commit, whose build backend
