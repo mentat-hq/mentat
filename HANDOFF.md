@@ -13,7 +13,7 @@ the merged PRs. Edit it with small replace_in_file changes. Never paste read_fil
 3. Push your own branch as often as you like (after every meaningful step). Never push to main (it is
    protected and rejects it). Merge only through auto-merge (`gh pr merge <n> --auto --squash`), which
    waits for CI "checks"; never merge red. The person wants zero open PRs: finish each PR, or close it
-   with an issue (label agy) that captures what is left.
+   with an issue (Agent agy) that captures what is left.
 4. Small commits, one change each, a clear message, ending with a Co-Authored-By line (AGENTS.md).
 5. Test before saying it works (see "How to test"). Say what you did not verify. Warnings are never
    ignored: fix them or report them.
@@ -30,7 +30,7 @@ The full rule list the agent itself follows is DEFAULT_RULES in src/mentat/agent
 
 ## Continuous handoff
 Any agent can run out of usage mid-task, and the next one starts cold. So:
-- Pick work from the GitHub issues queue (open issues labelled `agy`, `claude` or `mentat`;
+- Pick work from the GitHub issues queue (open issues whose Agent field is `agy`, `claude` or `mentat`;
   `good-for-mentat` = small enough for gemma4:12b). Comment on the issue that you started it.
 - Open a **draft PR** right after the first push, with `Closes #N` in the body.
 - Keep a progress block at the top of the PR description, updated on every push:
@@ -97,11 +97,11 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Self-fix queue: stopped for the night; when running it lives in (systemd scope mentat-selffix.scope; `status.sh` and STATUS.md in
   `~/.cache/mentat/selffix/`). Unaided fixes so far: 0. Its PRs are never auto-merged: review them first.
 - The person's standing rules: PRs merge fast with no check loosened; zero open PRs (finish, or close with an
-  issue labelled agy); every PR says `Closes #N` or `Refs #N` (or has the `no-issue` label); no big bundled
+  issue with Agent agy); every PR says `Closes #N` or `Refs #N` (or has the `no-issue` label); no big bundled
   PRs; one agent per branch; a UI change needs the fidelity gate (>= 90) in real VS Code, ending with
   `--my-profile`, and every new UI element follows the mode colour (`var(--mode-accent)`), Dune theme, icons
   over text; "released" means installed on odin; warnings are fixed, never hidden; never skip git hooks;
-  rentals only through `vast.py plan` ids the person approved (about $48 credit); benchmarks run on rented
+  rentals only through `vast.py plan` ids the person approved, or `plan --auto` ones (<= $2, inside $10/week); benchmarks run on rented
   GPUs, odin's GPU is for self-fix runs; KISS.
 
 ## Current state
@@ -165,6 +165,20 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Tests: `uv run --group dev pytest -q` = 279 tests (Dec 17). uicheck runs in CI when Chromium is present.
 - Ollama on odin has `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0`
   (/etc/systemd/system/ollama.service.d/mentat-tuning.conf).
+
+## Rental evals run themselves (dev tooling)
+Weekly rental budget (person, Dec 19; ledger starts Dec 18 22:15 ET, first period to Mon Dec 28, then the person
+reviews it): plans of $2 or less inside $10/week (Monday 00:00 ET) are pre-approved
+(`vast.py plan --auto`, `vast.py week`); bigger ones still need their yes. Every run is posted to the "Rental spend
+ledger" issue. Vast auto top-up is on ($10 at $5), so the hourly `vast.py watch` flags a second top-up in a week,
+outside spend or foreign boxes there too. Evals that need a rented GPU are issues of Type Eval with an `eval` spec block. Mondays a timer on
+odin plans them within $10 and opens one "Eval batch" issue: small plans run pre-approved, the rest after the
+person's 👍. An hourly timer runs them one box at a time through `vast.py run` and comments results on each issue. Score them at check-in; never
+watch runs. Queue at Dec 19: #338 reviewer stage two (runnable), #339 triage model (blocked on the triage bot).
+26B on the odin twin is running outside the queue (#291, PR 317). Details: docs/rental-evals.md.
+
+## Issue metadata
+Type (Bug/Feature/Task, plus Eval for the rental eval queue), Priority (P1-P3), Effort (S/M/L) and Agent (claude/agy/mentat) are native issue fields, not labels. Only flags stay labels (`no-issue`, `needs-review`, `needs-triage`, `mentat-selffix`). `.github/workflows/issue-triage.yml` flags issues missing a field.
 
 ## Issue triage bot (dev tooling)
 Open issues should carry Type, Priority, Effort and Agent. `scripts/dev/triage.py` (systemd user timer, every 30 min, GPU-queue aware) fills missing ones with the local model and logs overrides. How to run, reinstall or remove it: docs/issue-triage.md.

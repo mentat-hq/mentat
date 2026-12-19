@@ -18,20 +18,18 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
   headless VS Code at 1x and prints PASS/FAIL, measurements, screenshots. See
   docs/real-vscode-testing.md. A UI PR
   is done only after a final run with `--my-profile` passes; quote its second output line. CI real-vscode also scores each state vs its approved mockup, gate 90 (docs/mockups.md).
-- **Spare the PC:** max 2 real VS Code checks at once. `stop` every
-  `open` sandbox; never loop launches or kill another job.
+- **Spare the PC:** max 2 real VS Code checks at once; `stop` every `open` sandbox; kill no other job.
 - **Verify before claiming:** say something ran, merged, pushed or was fixed only if command output in
   this task shows it. Say what you didn't check.
-- **Small writes:** replace_in_file; big files in parts; never copy read_file line numbers.
-- **Commits:** one change each, ending with `Co-Authored-By: <agent> (<model>) <...>` (mentat adds its own).
-- **Your own logs (read these, not the code):**
-  `~/.local/share/mentat/sessions/<id>.json` is the chat; `<id>.workers/<YYYYMMDD-HHMMSS>.json` is one
-  worker run. Newest `<id>.json` = current chat.
+- **Small writes:** replace_in_file; big files in parts.
+- **Commits:** one change each, ending with `Co-Authored-By: <agent> (<model>) <...>` .
+- **Your logs:** `~/.local/share/mentat/sessions/<id>.json` (chat), `<id>.workers/<time>.json` (one worker run).
 - **Self-fix PRs** (label `needs-review`): never auto-merge; review first.
-- **Issues:** one problem each, quote the log line or output that shows it, label `agy`.
+- **Issues:** one problem each, quote the log line. Set Type, Priority, Effort, Agent (sidebar).
+- **Gauge before dispatch:** read the issue's Effort. S: cheap model; M/L: strong; failed twice: strongest. Split L first.
 - **User-facing text:** 1-2 plain sentences, then short bullets; no `;` lists.
 - **Local-only:** agent and extension talk only to 127.0.0.1 / localhost / ::1 (Ollama).
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker`.
 - **Privacy:** no personal emails in requests; repo-local git identity; no firewall changes.
-- **GPU:** odin: `mentat gpu` = queue, run as `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Renting costs money:
-  `bench/remote/vast.py plan ...`, post its output to the person, wait for their yes, then `run --approve <id>`.
+- **GPU:** odin: `mentat gpu` = queue, run as `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Rentals: `vast.py plan --auto`
+  if <= $2 and in the $10/week (`vast.py week`); else post the plan, await a yes. Evals: docs/rental-evals.md.

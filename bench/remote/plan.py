@@ -25,9 +25,18 @@ from contextlib import contextmanager
 from pathlib import Path
 
 PLANS = Path.home() / ".cache" / "mentat-bench" / "plans"
+# Weekly budget (person, Dec 19): a plan whose ceiling is AUTO_CAP or less and that fits what is left of WEEKLY
+# this week (Monday 00:00 America/New_York) is pre-approved; its spend is reported after. Anything bigger, or past
+# the week's budget, still needs the person's yes. With Vast auto top-up on, credit is no longer a ceiling: this is.
+WEEKLY = 10.0
+AUTO_CAP = 2.0
+WEEK_TZ = "America/New_York"
+# The ledger starts here (person, Dec 19: the earlier $10.27 was setup; tonight's laptop-suite runs count). The first
+# budget period runs from it to Monday Dec 28 00:00 ET; after that, weeks are Monday to Monday.
+LEDGER_START = 1797650100  # 2026-12-19 03:15 UTC = Dec 18 22:15 ET
 TTL_H = 24  # an unused approval goes stale: credit, prices and the reason change
 BOUND = ("why", "what", "tier", "prefix", "cap", "hours", "boxes", "ceiling", "model", "interruptible", "created")
-BOUND_IF_SET = ("tasks",)  # newer fields: bound when present, so plans made before them keep their ids
+BOUND_IF_SET = ("tasks", "ttl_h", "auto")  # newer fields: bound when present, so plans made before them keep their ids
 
 
 def plan_id(p: dict) -> str:
@@ -39,9 +48,10 @@ def plan_id(p: dict) -> str:
 def make_plan(*, why: str, what: str, tier: str, prefix: str, cap: float, hours: float, boxes: int,
               ceiling: float | None, model: str, interruptible: bool, commit: str, credit: float,
               reserve: float, price: float | None, dl_cost: float, now: float, tasks: int | None = None,
-              fit: dict | None = None) -> tuple[dict | None, str]:
+              fit: dict | None = None, ttl_h: float | None = None, auto: bool = False) -> tuple[dict | None, str]:
     """Returns (plan, "") or (None, reason it can't be proposed). `fit` is guards.check_cap's numbers for
-    `tasks` tasks per box: what past runs say a box needs, so the likely cost is a measured one."""
+    `tasks` tasks per box: what past runs say a box needs, so the likely cost is a measured one. `ttl_h` (bound
+    into the id) keeps the approval open longer than TTL_H, for the weekly eval batch the person approves later."""
     if not why.strip() or not what.strip():
         return None, "say why the run needs money (--why) and what runs (--what)"
     if cap <= 0 or hours <= 0 or boxes < 1:
@@ -54,10 +64,14 @@ def make_plan(*, why: str, what: str, tier: str, prefix: str, cap: float, hours:
                       f"lower --cap/--boxes/--ceiling")
     p = {"why": why.strip(), "what": what.strip(), "tier": tier, "prefix": prefix, "cap": cap, "hours": hours,
          "boxes": boxes, "ceiling": ceiling, "model": model, "interruptible": interruptible,
-         "created": round(now), "expires": round(now + TTL_H * 3600), "commit": commit, "credit": round(credit, 2),
+         "created": round(now), "expires": round(now + (ttl_h or TTL_H) * 3600), "commit": commit, "credit": round(credit, 2),
          "price": price, "likely": None if price is None else round(min(ceiling, (price * hours + dl_cost) * boxes), 2)}
     if tasks:
         p["tasks"] = tasks
+    if ttl_h:
+        p["ttl_h"] = ttl_h
+    if auto:  # pre-approved under the weekly budget (vast.py checks AUTO_CAP and WEEKLY before setting it)
+        p["auto"] = True
     if fit:
         p["fit"] = fit
         if price is not None:  # measured setup + tasks, no margin: what a box most likely costs
@@ -84,8 +98,10 @@ def render(p: dict) -> str:
         fits = [f"- Per box it fits ~{f['fit']} of {f['tasks']} task(s)"
                 + (" (all of them)" if f["fit"] >= f["tasks"] else
                    f": NOT all; a full run needs cap ${f['need_cap']:.2f} and {f['need_hours']} h")]
+    head = (f"GPU rental plan {p['id']} (pre-approved: ${AUTO_CAP:.0f} or less and inside the ${WEEKLY:.0f}/week budget)"
+            if p.get("auto") else f"GPU rental plan {p['id']} (nothing is rented until you approve it)")
     return "\n".join([
-        f"GPU rental plan {p['id']} (nothing is rented until you approve it)",
+        head,
         f"- Why: {p['why']}",
         f"- What runs: {p['what']} (model {p['model']}, mentat {p['commit'][:7]}, run names {p['prefix']}*)",
         f"- Cards: tier {p['tier']}, {'interruptible (bid)' if p['interruptible'] else 'on-demand'}, "
@@ -124,8 +140,9 @@ def check_run(p: dict, *, tier: str, run: str, cap: float, hours: float, model: 
               now: float) -> list[str]:
     """What in this run is outside the approved plan (empty = fine)."""
     bad = []
-    if now > p["expires"]:
-        bad.append(f"plan {p['id']} expired {time.strftime('%b %d %H:%M', time.localtime(p['expires']))}")
+    expires = p["created"] + p["ttl_h"] * 3600 if p.get("ttl_h") else p["expires"]  # a bound ttl wins over edits
+    if now > expires:
+        bad.append(f"plan {p['id']} expired {time.strftime('%b %d %H:%M', time.localtime(expires))}")
     if tier != p["tier"]:
         bad.append(f"tier {tier} is not the plan's {p['tier']}")
     if not run.startswith(p["prefix"]):
@@ -210,6 +227,108 @@ def summary(p: dict, root: Path | None = None, alive=pid_alive) -> str:
     spent = sum(float(x.get("cost") or 0) for x in launches if x.get("ended"))
     return (f"{p['id']}  {p['prefix']:<16} {len(launches)} launch(es), {running} running, "
             f"spent ${spent:.2f}, committed ${money:.2f} of ${p['ceiling']:.2f}")
+
+
+# ---------------------------------------------------------------- weekly budget
+
+def week_start(now: float, tz: str = WEEK_TZ) -> float:
+    """Epoch seconds of the latest Monday 00:00 in `tz`."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    def monday(t: float) -> datetime:
+        d = datetime.fromtimestamp(t, ZoneInfo(tz))
+        return (d - timedelta(days=d.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    first_end = (monday(LEDGER_START) + timedelta(days=14)).timestamp()
+    if LEDGER_START <= now < first_end:
+        return float(LEDGER_START)
+    return monday(now).timestamp()
+
+
+def close(pid_plan: str, root: Path | None = None) -> None:
+    """Mark a plan finished: from now on the weekly budget counts what it spent, not its ceiling."""
+    with _locked(pid_plan, root or PLANS) as state:
+        state["closed"] = True
+
+
+def week_spend(now: float, root: Path | None = None, alive=pid_alive, skip: str = "") -> dict:
+    """What this week has spent and holds: every launch started this week counts its cost (or its full cap while
+    running or dead without a cost), and an open pre-approved plan holds its whole ceiling until it expires or is
+    closed, so two small plans can't both count on the same money. `skip`: a plan id to leave out."""
+    root = root or PLANS
+    start = week_start(now)
+    spent = held = 0.0
+    rows = []
+    for f in sorted(root.glob("*.json")) if root.exists() else []:
+        if f.name.endswith(".state.json"):
+            continue
+        p = json.loads(f.read_text())
+        if p.get("id") == skip:
+            continue
+        sp = root / f"{p['id']}.state.json"
+        state = json.loads(sp.read_text()) if sp.exists() else {"launches": []}
+        launches = [x for x in state["launches"] if x.get("started", 0) >= start]
+        money, _ = committed(p, launches, alive)
+        expires = p["created"] + p["ttl_h"] * 3600 if p.get("ttl_h") else p["expires"]
+        hold = 0.0
+        if p.get("auto") and p["created"] >= start and not state.get("closed") and now <= expires:
+            hold = max(0.0, p["ceiling"] - money)
+        if money or hold:
+            rows.append({"plan": p["id"], "prefix": p["prefix"], "auto": bool(p.get("auto")),
+                         "committed": round(money, 2), "held": round(hold, 2)})
+        spent += money
+        held += hold
+    return {"week_start": start, "committed": round(spent, 2), "held": round(held, 2),
+            "left": round(WEEKLY - spent - held, 2), "rows": rows}
+
+
+def auto_ok(ceiling: float, week: dict) -> str:
+    """"" if a plan with this ceiling is pre-approved, else why the person has to approve it."""
+    if ceiling > AUTO_CAP + 1e-9:
+        return f"ceiling ${ceiling:.2f} is above the ${AUTO_CAP:.2f} pre-approved size"
+    if ceiling > week["left"] + 1e-9:
+        return f"only ${max(week['left'], 0):.2f} of the ${WEEKLY:.2f} weekly budget is left"
+    return ""
+
+
+def week_text(week: dict) -> str:
+    from datetime import datetime
+    day = datetime.fromtimestamp(week["week_start"]).strftime("%b %d %H:%M")
+    lines = [f"Week from {day}: ${week['committed']:.2f} spent or running, ${week['held']:.2f} held by open "
+             f"pre-approved plans, ${week['left']:.2f} of ${WEEKLY:.2f} left"]
+    lines += [f"- {r['plan']} {r['prefix']}{' (pre-approved)' if r['auto'] else ''}: ${r['committed']:.2f}"
+              + (f" + ${r['held']:.2f} held" if r["held"] else "") for r in week["rows"]]
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- account watch
+
+TOPUP_MIN = 5.0  # a credit rise this big between two samples is a top-up (Vast's auto top-up adds $10 at $5)
+
+
+def watch_flags(samples: list[dict], week: dict, others: list[dict], slack: float = 1.0) -> list[tuple[str, str]]:
+    """(key, text) warnings from hourly credit samples ({"t", "credit"}) this week: more than one top-up, or the
+    account's credit falling by more than mentat-bench launches account for (spend outside the plans), or boxes
+    on the account that aren't mentat-bench ones. The key dedupes a warning within the week."""
+    start = week["week_start"]
+    rows = sorted((x for x in samples if x["t"] >= start), key=lambda x: x["t"])
+    topups, drop = [], 0.0
+    for a, b in zip(rows, rows[1:]):
+        d = b["credit"] - a["credit"]
+        if d >= TOPUP_MIN:
+            topups.append(round(d, 2))
+        elif d < 0:
+            drop -= d
+    flags = []
+    if len(topups) > 1:
+        flags.append((f"topups-{len(topups)}", f"{len(topups)} top-ups this week (${sum(topups):.2f}); more than one "
+                      f"means more than ~$10 went out"))
+    if drop > week["committed"] + slack:
+        flags.append((f"outside-{int(drop - week['committed'])}", f"credit fell ${drop:.2f} this week but mentat-bench "
+                      f"runs account for ${week['committed']:.2f}: spend outside the plans?"))
+    for i in others:
+        flags.append((f"box-{i.get('id')}", f"instance {i.get('id')} ({i.get('label') or 'no label'}, "
+                      f"{i.get('gpu_name')}) is on the account and isn't a mentat-bench box"))
+    return flags
 
 
 # ---------------------------------------------------------------- leftovers

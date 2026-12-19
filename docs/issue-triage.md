@@ -7,6 +7,7 @@ gaps on odin with the local Ollama model, so nobody has to.
 - **What it does:** for each open issue missing a field it asks the model (`nemotron-3-nano:4b` by default, `TRIAGE_MODEL` or
   `--model` to change) for the four values plus a one-line reason, sets only the missing ones, comments with the
   reason and removes `needs-triage`. It never overwrites a field a person set.
+- **Large issues:** for Effort L it also comments a one-line suggested split (steps in order).
 - **Why it is not a user feature:** it talks to GitHub through odin's `gh` login. As a user feature it would be an
   explicit `mentat triage` command, off in offline mode, like Try PR. Decide that after measuring accuracy.
 - **Timer:** `scripts/dev/install-triage-timer.sh` installs `mentat-triage.timer` (every 30 min). Each tick first runs

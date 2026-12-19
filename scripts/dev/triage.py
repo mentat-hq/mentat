@@ -21,11 +21,12 @@ Type: Bug (something is broken or wrong), Feature (new capability or UX), Task (
 Priority: P1 (do first: breaks the main flow, data loss, blocks other work, or the person asked for it soon), P2 (soon: real annoyance or planned feature), P3 (whenever: polish, ideas, research).
 Effort: S (under an hour, one small change), M (half a day, a few files plus tests), L (multi-day or needs design).
 Agent: claude (UI or extension work, design-heavy or multi-file changes, anything needing judgement), agy (research, benchmarks, GPU runs, docs, long investigations), mentat (small well-scoped fix a 12B model can do alone).
-Answer with JSON only."""
-SCHEMA = {"type": "object", "required": ["Type", "Priority", "Effort", "Agent", "why"], "properties": {
+For Effort L also give `split`: the ordered steps to break it into, in one line. Answer with JSON only."""
+SCHEMA = {"type": "object", "required": ["Type", "Priority", "Effort", "Agent", "why", "split"], "properties": {
     "Type": {"enum": ["Bug", "Feature", "Task"]}, "Priority": {"enum": ["P1", "P2", "P3"]},
     "Effort": {"enum": ["S", "M", "L"]}, "Agent": {"enum": ["claude", "agy", "mentat"]},
-    "why": {"type": "string", "description": "one short sentence"}}}
+    "why": {"type": "string", "description": "one short sentence"},
+    "split": {"type": "string", "description": "only when Effort is L: 2-4 ordered steps in one line, else empty"}}}
 
 
 def gh(*args, stdin=None):
@@ -130,6 +131,9 @@ def apply(issue, pick, todo, types, fields):
             i=issue["id"], f=setf)
     gh("issue", "comment", str(issue["number"]), "--repo", "/".join(REPO), "--body",
        f"Triage bot ({MODEL}) set {', '.join(f'{f} {pick[f]}' for f in todo)}: {pick['why'].strip()} Change any field and the bot leaves it alone.")
+    effort = pick["Effort"] if "Effort" in todo else issue["values"].get("Effort")
+    if effort == "L" and pick.get("split", "").strip():
+        gh("issue", "comment", str(issue["number"]), "--repo", "/".join(REPO), "--body", f"Suggested split (gauge before dispatch): {pick['split'].strip()}")
     if len(todo) == len(missing(issue)) and "needs-triage" in issue["labels"]:
         gh("issue", "edit", str(issue["number"]), "--repo", "/".join(REPO), "--remove-label", "needs-triage")
 

@@ -1,4 +1,4 @@
-"""Two no-progress guards for a small model that keeps looking instead of acting.
+"""No-progress and scope guards for a small model that keeps looking instead of acting (ScopeGuard: #311, at the end).
 
 SearchGuard (#159): a worker ran 62 shell greps in 15 minutes, many the same pattern
 (`grep -n "_MULTIWORD" src/mentat/agent.py` x5, `grep -r "Always" .` x4), and the loop guard never fired
@@ -250,3 +250,27 @@ class RereadGuard:
             return
         self.pointed.pop(path, None)
         self._rec(path, p)["reads"].append((r[0], r[1], skeleton(result)))
+
+
+_NAMED_PATH = re.compile(r"(?<![\w./-])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]{1,6})(?![\w/])")
+SCOPE_NOTE = ("(Automatic note from mentat, not the person.) The request names {named}, and this edit is to {path}, "
+              "which it doesn't name. If {path} isn't needed for what was asked, undo this edit. Don't copy hidden "
+              "tests or change unrelated files to make a check pass.")
+
+
+class ScopeGuard:
+    """#311: a worker asked to change bench/selfhost/tasks.py edited plan.py, copied the hidden test into tests/
+    and deleted checks from 5 other tasks, and nothing said so. When the request names files, the first edit to
+    each file it doesn't name gets one note. A request that names no files gets none."""
+
+    def __init__(self, task: str) -> None:
+        self.named = sorted({m.group(1).lstrip("./") for m in _NAMED_PATH.finditer(task or "")})
+        self.warned: set[str] = set()
+
+    def check(self, path: str) -> str:
+        p = str(path or "").strip().lstrip("./")
+        if not self.named or not p or p in self.warned or any(p == n or p.endswith("/" + n) or n.endswith("/" + p)
+                                                              for n in self.named):
+            return ""
+        self.warned.add(p)
+        return SCOPE_NOTE.format(named=", ".join(self.named[:4]), path=p)
