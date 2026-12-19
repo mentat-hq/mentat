@@ -113,9 +113,9 @@
       "note": "Live status line and Overview back button as on main after 279 and 284 (person tapped Yes, re-approve the 4, Dec 19 00:05 UTC)"
     },
     "overview/open": {
-      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
-      "date": "2026-12-18",
-      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+      "sha": "02da00f66c7a197cc6de4c2a65ac7bb54393de78",
+      "date": "2026-12-19",
+      "note": "PR 333: worker line meta moves .wc-mark (17-43px vs main, otherwise 95-100); person approved the look 03:13 UTC"
     },
     "own-preset/ask-card": {
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
@@ -238,9 +238,9 @@
       "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case12": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "02da00f66c7a197cc6de4c2a65ac7bb54393de78",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "PR 333: worker line meta moves .wc-mark (17-43px vs main, otherwise 95-100); person approved the look 03:13 UTC"
     },
     "shai-hulud-escapes/case14": {
       "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
