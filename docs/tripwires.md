@@ -32,13 +32,32 @@ Every watchdog check is recorded in the run's timeline (`tool: "tripwire"`, stat
 | check | when | who decides | status |
 | --- | --- | --- | --- |
 | loop watchdog | every 15 tool calls | code skips when an edit was saved; model Q1 "repeating itself?" trips; Q2 "could it edit now?" and Q3 "off-topic?" pick the note | built, behind the switch |
-| named file untouched | diff | code | built, scored offline |
-| assertions removed / test without assert / test deleted | diff | code | built, scored offline |
-| debug print left / scratch file | diff | code | built, scored offline |
+| named file untouched | when done | code | live behind the switch (one note) |
+| assertions removed / test without assert / test deleted | when done | code | live behind the switch (one note) |
+| debug print left / scratch file | when done | code | live behind the switch (one note) |
+| test went red then green | when done | code | logged only (`red_green` in the timeline) |
 | plan check, test check, done check, claim check, PR-text check, steer routing | later | model, one batch | not built |
 
 Watchdog note on a first trip: "make the edit now" when the model says the worker could already edit, else "reply
 with a 3-line plan (file, change, check), then do step 1", plus the named files when it is off-topic.
+
+## Done-time diff check (code only)
+
+When the worker says it is done and its checks pass, `tripwires.at_done` runs the code-only diff checks
+(`diff_flags`) on what **this task** changed (the undo list from the task's checkpoint, no length cut). No model is
+asked. Only three flags send a note: **debug-left** (names the file and line), **assert-weakened**, and
+**scratch-file** (only files this run created and the request doesn't name). The worker gets one note per task
+saying what was found and what to do, or "if it is on purpose, keep it and say why in one line"; the trace counts
+`tripwire_diff`, and the next "done" goes through. named-file-untouched, test-deleted and test-without-assert are
+logged only: on merged PRs named-file-untouched made 5 of the 6 false flags (and reads "do not touch X" as "change
+X"), and the test flags fire on a renamed test. The first-edit scope note (`churn.ScopeGuard`) already covers a
+wrong file.
+
+Timeline: `check: "diff"` with `passed` / `tripped` and all flags, then `after` (the flags at the next done, to
+count fixed vs ignored), `worker_red_green` (did one of the worker's own test commands fail then pass; the
+harness's checks aren't in it), and `error` (the check fails open). Shadow mode logs and never sends. In
+step-by-step plans it runs after the last step only. It runs before the reviewer model. Edge it can't see: files
+made by `run_command` (`mkdir tmp/`) aren't in the undo list.
 
 ## Dataset (`bench/selfhost/tripwire_data.py`)
 

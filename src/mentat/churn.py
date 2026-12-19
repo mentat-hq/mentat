@@ -333,6 +333,9 @@ class ScopeGuard:
         self.warned.add(p)
         return SCOPE_NOTE.format(named=", ".join(self.named[:4]), path=p)
 
+WHITESPACE_NOTE = ("(Automatic note from mentat, not the person.) Your git diff is whitespace-only (no semantic "
+                   "change). Inspect `git diff` and verify you actually made the intended edit.")
+
 
 def whitespace_only_diff(root: Path) -> bool:
     """True when a git repo has unstaged edits that vanish under `git diff -w` (#63)."""

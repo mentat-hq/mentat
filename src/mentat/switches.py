@@ -10,7 +10,8 @@ orchestrator starts inherit it) or bench/selfhost/run.py --switch NAME. None of 
   POSITION_FIX   every 8 steps, a 2-line note from the harness: what the task and plan say, what is done so far
   INTENT         worker briefs state goal, done-when and limits (commander's intent), not just the request
   CHECKLISTS     a tiny fixed checklist before the first edit and before saying done
-  TRIPWIRES      every 15 tool calls with no saved edit, the reviewer model answers yes/no "circling?"; code acts (#296)
+  TRIPWIRES      every 15 tool calls with no saved edit, the reviewer model answers yes/no "circling?"; code acts (#296);
+                 when done, code-only diff checks (debug left, asserts removed, named file untouched) send one note
   FOCUSED_DONE   after an edit, code runs the changed files' tests: pass + progress = "finish now"; the done-gate
                  deselects failures that fail the same way on base and aren't the task's tests (#430, focused.py)
 """

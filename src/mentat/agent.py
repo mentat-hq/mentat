@@ -2397,10 +2397,7 @@ class Agent:
                 if changed and not ws_nudged and _is_whitespace_only_diff(self.ws.root):
                     ws_nudged = True
                     trip("whitespace_diff")
-                    self.messages.append({"role": "user", "content": (
-                        "(Automatic note from mentat, not the person.) Your git diff is whitespace-only "
-                        "(no semantic change). Inspect `git diff` and verify you actually made the intended edit."
-                    )})
+                    self.messages.append({"role": "user", "content": churn.WHITESPACE_NOTE})
                     continue
                 if changed and len(self.ws.undo) != checked_at:
                     checked_at = len(self.ws.undo)
@@ -2435,6 +2432,9 @@ class Agent:
                         trip("test_first")
                         self.messages.append({"role": "user", "content": note})
                         continue
+                if not fails and (note := tripwires.at_done(self, task, trip)):   # #296 code-only diff checks
+                    self.messages.append({"role": "user", "content": note})
+                    continue
                 if not done_checked and changed and not self.plan:
                     done_checked = True
                     trip("before_done")
