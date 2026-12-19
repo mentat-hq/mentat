@@ -302,5 +302,5 @@ and extension id, devchannel.py); prod untouched. Dev Update = back to main.
 
 ## Secret scan
 - gitleaks scans every PR (CI job `gitleaks`) and, locally, every commit via `.githooks/pre-commit`.
-- Enable it once per clone, cloud or local: `git config core.hooksPath .githooks` (needs `gitleaks` on PATH, see scripts/secret-scan.sh).
+- Claude Code clones enable it automatically (`.claude/settings.json` SessionStart). Other clones: `git config core.hooksPath .githooks` (needs `gitleaks` on PATH, see scripts/secret-scan.sh).
 - Allowlist entries live in `.gitleaks.toml` and need a written reason. Never --no-verify.
