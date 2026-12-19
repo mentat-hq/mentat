@@ -233,3 +233,12 @@ def test_rate_limits_are_waited_out(monkeypatch):
     monkeypatch.setattr(vast.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, next(replies), ""))
     monkeypatch.setattr(vast.time, "sleep", lambda s: None)
     assert vast.vast("show", "instances") == []
+
+
+def test_an_import_that_frees_the_download_cache_is_not_a_slow_host():
+    # A Docker Hub layer is downloaded into ~/.cache/mentat, then imported into Ollama and deleted: du drops.
+    pull = lambda b: {"phase": "pull", "bytes": b}
+    samples = [(0, pull(0)), (30, pull(4e9)), (60, pull(9e9)), (90, pull(5e9)), (120, pull(5e9))]
+    assert guards.early_abort(samples, 120, 0) == ""
+    slow = [(t, pull(t * 1e6)) for t in (0, 30, 60, 90, 120)]  # 1 MB/s, no drop
+    assert "MB/s" in guards.early_abort(slow, 120, 0)
