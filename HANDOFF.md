@@ -194,7 +194,7 @@ queue is paused: no new panel.js/extension.js changes until the schema lands.
 
 ## Dropped and frozen (Dec 19, person)
 - The Oracle dev box ("oracle-arm") plan is dropped: dev tools stay on odin, and rentals cover parallel test runs.
-- The triage gym (`scripts/dev/triage_gym.py`) is not to be expanded. Keep it as is.
+- The triage gym (`scripts/dev/triage_gym.py`) is not to be expanded, with one exception the person approved on Dec 19: a frozen local test set from public repos (see the triage bot section).
 - The pre-push suite-time check is advisory: it prints a warning and never blocks a push (#420).
 - Fix causes, add little: flaky required checks and too many open PRs are what the watchers (pr-watch, stall check, loops ledger) exist to cover.
 
@@ -202,7 +202,18 @@ queue is paused: no new panel.js/extension.js changes until the schema lands.
 Type (Bug/Feature/Task, plus Eval for the rental eval queue), Priority (P1-P3), Effort (S/M/L) and Agent (claude/agy/mentat) are native issue fields, not labels. Only flags stay labels (`no-issue`, `needs-review`, `needs-triage`, `mentat-selffix`). `.github/workflows/issue-triage.yml` flags issues missing a field.
 
 ## Issue triage bot (dev tooling)
-Open issues should carry Type, Priority, Effort and Agent. `scripts/dev/triage.py` (systemd user timer, every 30 min, GPU-queue aware) fills missing ones with the local model and logs overrides. How to run, reinstall or remove it: docs/issue-triage.md.
+Open issues should carry Type, Priority, Effort and Agent. `scripts/dev/triage.py` fills missing ones with the local model through the headless `mentat --json` CLI and logs overrides. How to run, reinstall or remove it: docs/issue-triage.md.
+
+**State (Dec 19, end of night):**
+- Merged: PR 379 (triage through the CLI), 406 (CLI fixes #375/#376/#380: piped stdout carries only the answer, an answer left in thinking is recovered, `--temperature`/`--seed`), 411 (triage gym + fixed folder: run spread 0 pts), 427 (prompt v2, one question per field with unsure).
+- Gym scores, nemotron-3-nano:4b, 49 hand-labelled GitHub issues: Type 71% (majority 45%), Priority 52%, Effort 54%, Agent 12% (a keyword rule only reaches the 57% majority). ADO: area 85%, priority 55%, kind 84%.
+- **Timer stays OFF.** Nothing is written automatically: Type is under the 80% gate (Fable review). Priority and Effort are suggest-only. Writes would get a `triage:auto` tag and never overwrite a person's value. `triage.py` passes `--temperature 0 --seed 1`, so it needs a mentat with PR 406 (`mentat update`).
+- Issue fields on the 31 issues opened Dec 19 were set by Claude by hand (the person approved). #382 was merged into #394, #398 into #431, #418 into #403, and #402 was closed as done.
+
+**Next (in order):**
+1. Public-repo test set (approved, not started): kubernetes, rust, TypeScript, flutter, vscode, dotnet. Use Fable's plan on #403: authenticated read-only fetch with PRs filtered out, title and body only (strip `/kind` and other bot commands and template headers), Type everywhere, Priority only for k8s, flutter and rust, Effort from TypeScript's Effort labels or linked PR size, a reject class from state_reason. Eval only from issues created after Jan 2026 (nemotron 4B's pretraining cutoff is Sep 2024), with older issues for future training. About 400-500 eval items, frozen on odin in `~/.cache/mentat/triage-data/` with a manifest. Report the 49 mentat issues separately as the gold set. Skip Jira for now. Label names were checked Dec 19 (k8s `kind/*` and `priority/*`, rust `C-*` and `P-*`, TS `Bug`/`Suggestion`/`Effort: *`, flutter `c: *` and `P0-P3`, vscode `bug`/`feature-request`/`debt`, dotnet `bug`/`api-suggestion`).
+2. Fable's Nemotron A/Bs, one change at a time on the gym: instructions after the issue text, a per-field enum `format` schema (test think on/off with /api/chat vs /api/generate), 3-5 few-shot examples per confused class, field order type then effort then priority, logprob scoring, and think on at temperature 1.0 vs off at 0.
+3. Agent needs redefining: have a second person re-label about 30 issues before using it.
 
 ## Next tasks (priority order; each should be a GitHub issue)
 - #121 first (mid-run message ends the run), then #122, #123. Then the dots-rail fixes.
