@@ -21,7 +21,8 @@
    "msg": "an ask notification showed on a fresh machine"
   },
   {
-   "shot": "progress"
+   "shot": "progress",
+   "regions": false
   },
   {
    "workbench": ".notification-toast .monaco-button"

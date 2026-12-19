@@ -475,7 +475,9 @@ async function runOne(recipe, theme) {
         else await sleep(kind === "old" ? 1100 : 400);
         const r = await shot(c, path.join(outDir, `${tag}-${step.shot}.png`), step.crop, step.pad ?? 8, step.zoom || 0);
         shots.push(...r.files); log(`   shot ${r.files.join(" ")}${r.clip ? ` (crop at ${r.clip.x},${r.clip.y} ${r.clip.width}x${r.clip.height})` : ""}`);
-        if (dumpRegions && !step.crop) {
+        // "regions": false on a shot: not a panel state (e.g. a native VS Code notification), so no fidelity
+        // state and no mockup drawn from an older commit, whose extension can't show it anyway.
+        if (dumpRegions && !step.crop && step.regions !== false) {
           const base = path.join(outDir, `${tag}-${step.shot}`);
           const off = await c.panelOffset();
           if (off) {

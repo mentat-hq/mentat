@@ -13,7 +13,8 @@
    "msg": "no progress notification with '1 of 1 · NN%'"
   },
   {
-   "shot": "progress"
+   "shot": "progress",
+   "regions": false
   },
   {
    "workbench": ".notification-toast .monaco-button"
@@ -30,7 +31,8 @@
    "msg": "the cancelled download still finished or reported an error"
   },
   {
-   "shot": "cancelled"
+   "shot": "cancelled",
+   "regions": false
   }
  ]
 }
