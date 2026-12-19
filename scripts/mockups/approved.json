@@ -232,6 +232,11 @@
       "date": "2026-12-19",
       "note": "PR 346 Settings tidy (#321-323); person tapped Ship it 03:54 UTC"
     },
+    "settings-sources/window": {
+      "sha": "1e3424260c2865f61927d352ae43b4b85198d937",
+      "date": "2026-12-19",
+      "note": "New Model sources row the person asked for (thread: Make Docker Hub the main model source, #414)"
+    },
     "settings-unified-menu/settings-chat": {
       "sha": "cc9b3c509183682dbb3186c229f8a0d9063289c6",
       "date": "2026-12-19",
