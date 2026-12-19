@@ -5,7 +5,7 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
 
 - **MUST gauge before dispatch:** read Effort, pick the tier. S: fast tier. M/L: strong tier.
   Strongest only after strong failed twice. MUST split L into ordered steps first. Tier unclear: ask the person.
-- **Check first:** `git status`, `git log --oneline -5`. Never discard changes you didn't make.
+- **Check first:** `git status`, `git log --oneline -5`. Never discard others' changes.
 - **Branches:** main is protected and PR-only (mentat refuses commit/merge/push on main). One branch per
   task, `<agent>/<topic>` from latest origin/main. `git add` only the files you changed. Push, open a PR,
   then `gh pr merge <n> --auto --squash`: merges when "checks" and "real-vscode"
@@ -29,7 +29,7 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
 - **Self-fix PRs** (label `needs-review`): never auto-merge; review first.
 - **Issues:** one problem each, quote the log line. Set Type, Priority, Effort, Agent (sidebar).
 - **User-facing text:** 1-2 plain sentences, then short bullets; no `;` lists.
-- **Local-only:** agent and extension talk only to 127.0.0.1 / localhost / ::1 (Ollama).
+- **Local-only:** talk only to 127.0.0.1 / localhost / ::1 (Ollama).
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker`.
 - **Privacy:** no personal emails in requests; repo-local git identity; no firewall changes.
 - **GPU:** odin: `mentat gpu` = queue, run as `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Rentals: `vast.py plan --auto`
