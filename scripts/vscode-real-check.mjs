@@ -288,6 +288,7 @@ async function startSandbox(theme, recipe = {}) {
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
   env.XDG_DATA_HOME = path.join(tmp, "data");  // the Context page's store stays in the sandbox (src/mentat/context.py)
   env.MENTAT_SOURCES_FILE = path.join(tmp, "config", "sources.json");  // Settings > Model sources never edits the runner's own
+  env.MENTAT_MODEL_ENSURE = "off";  // never start a real model download from a sandbox (#437)
   env.MENTAT_GPU_QUEUE = "off";  // the host never answers gpu_queue itself, so a recipe's fake queue is not replaced by the real one
   // Likewise the SSH hosts list: recipes play it, the runner's ~/.ssh/config never shows. A recipe with
   // "sshHosts": DIR (scripts/ssh-test-hosts.sh) talks to those throwaway hosts instead, never the real ones.

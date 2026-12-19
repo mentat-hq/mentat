@@ -129,6 +129,60 @@ def test_cli_download_model_uses_resolver(monkeypatch):
     assert cli.download_model(Runner(), "qwen3:8b", "docker") is None
 
 
+# ---------- default models install without asking (#437) ----------
+
+def _machine(monkeypatch, tmp_path, vram):
+    from mentat.system import Machine
+    monkeypatch.setattr(cli, "detect", lambda: Machine("linux", "GPU", vram, 32))
+    monkeypatch.delenv("MENTAT_MODEL_ENSURE", raising=False)
+    monkeypatch.setattr(cli.offline, "is_on", lambda: False)
+    monkeypatch.setattr(cli.ollama, "running", lambda: True)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)  # the install lock
+
+
+def test_default_models_follow_the_tier_and_the_panel_settings(monkeypatch, tmp_path):
+    _machine(monkeypatch, tmp_path, 16)
+    assert cli.default_models() == ["gemma4:12b", reviewer.PREFERRED[0]]
+    assert cli.default_models(model="qwen3.5:9b")[0] == "qwen3.5:9b"
+    assert cli.default_models(reviewer_setting="off") == ["gemma4:12b"]
+    assert cli.default_models(reviewer_setting="qwen3:4b") == ["gemma4:12b", "qwen3:4b"]
+    _machine(monkeypatch, tmp_path, 8)
+    assert cli.default_models() == ["qwen3:8b"]  # no reviewer under 12 GB, as in setup
+
+
+def test_ensure_is_local_when_everything_is_present(monkeypatch, tmp_path):
+    _machine(monkeypatch, tmp_path, 16)
+    monkeypatch.setattr(cli.ollama, "local_models", lambda: ["gemma4:12b", reviewer.PREFERRED[0], "x:1"])
+    monkeypatch.setattr(cli, "download_model", lambda *a, **k: pytest.fail("nothing to download"))
+    monkeypatch.setattr(sources, "_reachable", lambda s: pytest.fail("no network when all defaults are present"))
+    assert cli.ensure_defaults(Runner()) == 0
+
+
+def test_ensure_installs_only_missing_defaults_without_asking(monkeypatch, tmp_path, capsys):
+    _machine(monkeypatch, tmp_path, 16)
+    monkeypatch.setattr(cli.ollama, "local_models", lambda: ["gemma4:12b"])
+    got = []
+    monkeypatch.setattr(cli, "download_model", lambda r, m, source="auto": got.append(m) or m)
+    assert cli.main(["models", "ensure", "--check", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == {"missing": [reviewer.PREFERRED[0]]}
+    assert got == []
+    assert cli.main(["models", "ensure", "--reviewer", "auto"]) == 0
+    assert got == [reviewer.PREFERRED[0]]
+    monkeypatch.setattr(cli, "download_model", lambda *a, **k: None)
+    assert cli.main(["models", "ensure"]) == 1
+
+
+def test_ensure_never_downloads_in_sandboxes_or_offline(monkeypatch, tmp_path):
+    _machine(monkeypatch, tmp_path, 16)
+    monkeypatch.setattr(cli, "download_model", lambda *a, **k: pytest.fail("no download"))
+    monkeypatch.setattr(cli.ollama, "local_models", lambda: [])
+    monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")
+    assert cli.ensure_defaults(Runner()) == 0
+    monkeypatch.delenv("MENTAT_MODEL_ENSURE")
+    monkeypatch.setattr(cli.offline, "is_on", lambda: True)
+    assert cli.ensure_defaults(Runner()) == 0
+
+
 def test_cli_sources_command(capsys):
     assert cli.main(["sources", "off", "hf"]) == 0
     out = capsys.readouterr().out

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -66,6 +67,10 @@ def should_disable_copilot(args: argparse.Namespace) -> bool:
 # ---------- models ----------
 
 def cmd_models(args: argparse.Namespace) -> int:
+    if getattr(args, "action", None) == "ensure":
+        emit = (lambda obj: print(json.dumps(obj), flush=True)) if args.json else None
+        return ensure_defaults(Runner(dry_run=args.dry_run), check_only=args.check, emit=emit,
+                               model=args.model or "", reviewer_setting=args.reviewer or "auto")
     m = detect()
     fit = pick_tier(m.vram_gb)
     print(f"This machine: {describe(m)}\n")
@@ -128,6 +133,70 @@ def download_model(r: Runner, model: str, source: str = "auto") -> str | None:
         return None
     ok(f"{model} from {got.source}")
     return model
+
+
+def default_models(m: Machine | None = None, model: str = "", reviewer_setting: str = "auto") -> list[str]:
+    """The models this machine runs by default, which install without asking (#437); others ask first.
+    `model` / `reviewer_setting` are the panel's mentat.model / mentat.reviewer (the extension passes them, so
+    profiles, workspace and Remote-WSL settings count). Without them: the tier's model and the auto reviewer,
+    which setup installs on 12 GB+ when it is from another family."""
+    m = m or detect()
+    out = [model.strip() or pick_tier(m.vram_gb).model]
+    rs = (reviewer_setting or "auto").strip()
+    if rs.lower() in ("off", "none", "false", "no", ""):
+        return out
+    if rs.lower() != "auto":
+        return out if rs in out else out + [rs]  # a reviewer the person named in Settings
+    rev = reviewer.PREFERRED[0]
+    if (m.vram_gb or 0) >= 12 and reviewer.family(rev) != reviewer.family(out[0]):
+        out.append(rev)
+    return out
+
+
+def _missing(defaults: list[str]) -> list[str]:
+    have = set(ollama.local_models())
+    return [x for x in defaults if x not in have and f"{x}:latest" not in have]
+
+
+def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str = "",
+                    reviewer_setting: str = "auto") -> int:
+    """Install any missing default model, without asking. A local check comes first, so nothing touches the
+    network when every default is there. One install at a time across windows (lock, then check again)."""
+    def say(obj: dict) -> None:
+        if emit:
+            emit(obj)
+    if os.environ.get("MENTAT_MODEL_ENSURE", "").lower() == "off" or offline.is_on():
+        say({"missing": [], "skipped": True})  # sandboxes, tests, or Ollama kept off the internet
+        return 0
+    if not r.dry_run and not ollama.running():
+        bad("Ollama isn't running (try: sudo systemctl restart ollama)")
+        return 1
+    defaults = default_models(model=model, reviewer_setting=reviewer_setting)
+    missing = _missing(defaults)
+    say({"missing": missing})
+    if not missing:
+        if not emit:
+            ok("default models are downloaded")
+        return 0
+    if check_only:
+        if not emit:
+            print("missing: " + ", ".join(missing))
+        return 0
+    lock_path = Path.home() / ".cache" / "mentat" / "models.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock_path, "w") as lock:
+        try:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)  # another window or `mentat update` may be installing the same model
+        except ImportError:  # native Windows: the CLI runs in WSL there
+            pass
+        failed = []
+        todo = _missing(defaults)
+        for i, x in enumerate(todo, 1):
+            print(f"Default model {i} of {len(todo)}: {x}", flush=True)
+            if download_model(r, x) is None:
+                failed.append(x)
+    return 1 if failed else 0
 
 
 def cmd_sources(args: argparse.Namespace) -> int:
@@ -412,7 +481,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 def _installed_commit() -> str | None:
     try:
         import importlib.metadata
-        import json
         raw = importlib.metadata.distribution("mentat").read_text("direct_url.json")
         if raw:
             info = json.loads(raw)
@@ -450,6 +518,8 @@ def cmd_update(args: argparse.Namespace) -> int:
             cur, latest = _installed_commit(), _remote_commit()
             if cur and latest and cur == latest:
                 ok("mentat is already up to date.")
+                if ollama.running():
+                    ensure_defaults(r)
                 return 0
         if not shutil.which("uv"):
             bad("uv not found; install uv first")
@@ -473,6 +543,8 @@ def cmd_update(args: argparse.Namespace) -> int:
     if settings:
         vscode.merge_json_file(settings, vscode.PRIVACY_SETTINGS, r)
     ok("Mentat updated (CLI + VS Code extension). Reload VS Code: Ctrl+Shift+P > Developer: Reload Window.")
+    if not r.dry_run and ollama.running():
+        ensure_defaults(r)  # a release can change the defaults; a failure here doesn't fail the update
     return 0
 
 
@@ -480,7 +552,6 @@ def cmd_update(args: argparse.Namespace) -> int:
 
 def cmd_try(args: argparse.Namespace) -> int:
     """Try an open PR, or main, in the "mentat dev" VS Code profile. Prod stays as it is."""
-    import json
     emit = (lambda obj: print(json.dumps(obj), flush=True)) if args.json else None
     try:
         if args.list:
@@ -724,7 +795,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--from-windows", action="store_true", help=argparse.SUPPRESS)
     s.set_defaults(func=cmd_setup)
 
-    sub.add_parser("models", help="show the model tiers, which fits, and downloaded models").set_defaults(func=cmd_models)
+    mo = sub.add_parser("models", help="show the model tiers, which fits, and downloaded models; "
+                        "'ensure' installs missing default models")
+    mo.add_argument("action", nargs="?", choices=["ensure"])
+    mo.add_argument("--check", action="store_true", help="with ensure: only list missing defaults, download nothing")
+    mo.add_argument("--json", action="store_true", help="with ensure: print {\"missing\": [...]} as JSON")
+    mo.add_argument("--model", help="with ensure: the model in use (default: the tier's)")
+    mo.add_argument("--reviewer", help="with ensure: auto (default), off, or a reviewer model")
+    mo.add_argument("--dry-run", action="store_true")
+    mo.set_defaults(func=cmd_models)
     gq = sub.add_parser("gpu", help="show the GPU queue: running job, waiting jobs, loaded model, VRAM")
     gq.add_argument("--json", action="store_true", help="print JSON instead of text")
     gq.set_defaults(func=lambda a: gpuqueue.main(["--json"] if a.json else []))

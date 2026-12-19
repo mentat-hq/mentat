@@ -11,6 +11,8 @@ def _no_real_ollama_models(monkeypatch):
     from mentat import ollama
 
     monkeypatch.setattr(ollama, "local_models", lambda: [])
+    # The extension's activate() (node tests) and `mentat models ensure` never start a real download (#437)
+    monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")
 
 
 @pytest.fixture(autouse=True)

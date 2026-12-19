@@ -938,7 +938,8 @@ class MentatViewProvider {
     await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: "Updating mentat..." },
       () => new Promise((resolve) => {
-        cp.execFile(cmd, ["update"], { env, timeout: 180000 }, async (err, stdout, stderr) => {
+        // Models are left to the reloaded window (ensureDefaultModels shows their progress, no 180 s limit)
+        cp.execFile(cmd, ["update"], { env: { ...env, MENTAT_MODEL_ENSURE: "off" }, timeout: 180000 }, async (err, stdout, stderr) => {
           resolve();
           if (err) {
             const detail = (stderr || stdout || err.message || "").trim().slice(-300);
@@ -1690,6 +1691,7 @@ function activate(context) {
       }
     })
   );
+  ensureDefaultModels(viewProvider);
   // F5 dev window: close the Welcome tab and open the mentat panel, so testing starts right away.
   if (devAgent()) {
     setTimeout(() => {
@@ -1701,6 +1703,61 @@ function activate(context) {
       vscode.commands.executeCommand("mentat.chatView.focus").then(undefined, () => {});
     }, 500);
   }
+}
+
+/* Default models install without asking (#437). `mentat models ensure --check --json` is a local check (no
+   network when every default is present); only when one is missing does the install run, with progress. */
+function ensureDefaultModels(viewProvider) {
+  if (String(process.env.MENTAT_MODEL_ENSURE || "").toLowerCase() === "off") return;  // sandboxes (real-vscode check)
+  const cfg = vscode.workspace.getConfiguration("mentat");
+  const env = { ...process.env };
+  const localBinDir = path.join(os.homedir(), ".local", "bin");
+  if (env.PATH && !env.PATH.includes(localBinDir)) env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
+  const dev = devAgent();
+  if (dev) env.PYTHONPATH = dev.src + (env.PYTHONPATH ? path.delimiter + env.PYTHONPATH : "");
+  const [cmd, base] = dev ? [dev.python, ["-m", "mentat"]] : [resolveMentatCommand(cfg.get("command", "mentat")), []];
+  // The panel's own settings (profile, workspace, Remote-WSL), not the CLI's guess from the user settings file
+  const pre = [...base, "models", "ensure", "--reviewer", String(cfg.get("reviewer", "auto") || "auto")];
+  const model = String(cfg.get("model", "") || "").trim();
+  if (model) pre.push("--model", model);
+  cp.execFile(cmd, [...pre, "--check", "--json"], { env, timeout: 30000 }, (err, stdout) => {
+    let missing = [];
+    try { missing = JSON.parse(String(stdout || "").trim().split(/\r?\n/).pop() || "{}").missing || []; } catch {}
+    if (err || !missing.length) return;  // no mentat CLI, Ollama down, or nothing missing: stay quiet
+    vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `Downloading default model ${missing.join(", ")}`, cancellable: true },
+      (progress, token) => new Promise((resolve) => {
+        // Own process group, so Cancel also stops the `ollama pull` it starts
+        const proc = cp.spawn(cmd, pre, { env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
+        let last = 0;
+        let tail = "";
+        const onData = (buf) => {
+          const s = buf.toString("utf8").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
+          tail = (tail + s).slice(-400);
+          const m = s.match(/(\d{1,3})%/g);
+          if (m) {
+            const pct = Math.min(100, parseInt(m[m.length - 1], 10));
+            progress.report({ increment: pct > last ? pct - last : 0, message: `${pct}%` });
+            last = pct;
+          }
+        };
+        proc.stdout.on("data", onData);
+        proc.stderr.on("data", onData);
+        token.onCancellationRequested(() => {
+          try { if (process.platform !== "win32") process.kill(-proc.pid); else proc.kill(); } catch {}
+        });
+        proc.on("close", (code) => {
+          resolve();
+          if (token.isCancellationRequested) return;
+          if (code !== 0) vscode.window.showErrorMessage(`Could not download ${missing.join(", ")}: ${tail.trim().slice(-240)}`);
+          else {
+            vscode.window.setStatusBarMessage(`$(check) Downloaded ${missing.join(", ")}.`, 4000);
+            if (viewProvider) viewProvider._markRestart();  // the agent picks the new models up before its next message
+          }
+        });
+      })
+    );
+  });
 }
 
 function deactivate() {}
