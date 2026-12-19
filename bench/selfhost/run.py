@@ -404,7 +404,15 @@ def main() -> int:
     ap.add_argument("--selftest", action="store_true", help="check every task's check against its reference fix")
     ap.add_argument("--summary", metavar="DIR", nargs="+",
                     help="print the table of earlier run(s); with several, later folders win per task (for reruns)")
+    ap.add_argument("--suite", choices=["repo", "laptop"], default="repo",
+                    help="laptop: the one-shot engineer asks of laptop_suite.py instead of the repo tasks")
+    ap.add_argument("--threads", type=int, default=4, help="laptop suite: CPU threads for Ollama")
     a = ap.parse_args()
+    if a.suite == "laptop":  # vast.py runs run.py, so `-- --suite laptop` brings the laptop suite to a rented box
+        import laptop_suite
+        return laptop_suite.main(["--model", a.model or "qwen3.5:4b", "--out", a.out or "laptop-results",
+                                  "--threads", str(a.threads), "--limit", str(a.limit),
+                                  *(["--only", a.only] if a.only else [])])
     if a.sweep:
         return sweep(a)
     pick = a.only.split(",") if a.only else (SMOKE if a.smoke else None)
