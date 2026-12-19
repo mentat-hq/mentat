@@ -1,0 +1,552 @@
+{
+ "_doc": "CLI/VS Code parity registry. Rules and how to edit: tests/test_capabilities.py and docs/capabilities.md.",
+ "capabilities": [
+  {
+   "id": "chat",
+   "cli": [
+    "chat"
+   ],
+   "ui": [
+    "command:mentat.newChat",
+    "event:task",
+    "event:clear"
+   ]
+  },
+  {
+   "id": "clear",
+   "cli": [
+    "/clear"
+   ],
+   "ui": [
+    "event:clear"
+   ]
+  },
+  {
+   "id": "model",
+   "cli": [
+    "chat --model",
+    "/model",
+    "models",
+    "use",
+    "use --dry-run",
+    "use --models-from"
+   ],
+   "ui": [
+    "setting:mentat.model",
+    "event:list_models",
+    "event:select_model",
+    "event:download_model"
+   ]
+  },
+  {
+   "id": "mode",
+   "cli": [
+    "chat --plan",
+    "chat --auto-edit",
+    "/plan",
+    "/act"
+   ],
+   "ui": [
+    "setting:mentat.autoEdit",
+    "event:set_plan",
+    "event:set_mode"
+   ]
+  },
+  {
+   "id": "incognito",
+   "cli": [
+    "chat --incognito"
+   ],
+   "ui": [
+    "command:mentat.incognito",
+    "event:set_incognito"
+   ]
+  },
+  {
+   "id": "history",
+   "cli": [
+    "chat --resume",
+    "chat --history-days",
+    "/resume"
+   ],
+   "ui": [
+    "setting:mentat.historyKeep",
+    "command:mentat.history",
+    "event:load_session",
+    "event:list_sessions",
+    "event:show_history",
+    "event:set_history_days"
+   ]
+  },
+  {
+   "id": "compact",
+   "cli": [
+    "/compact"
+   ],
+   "ui": [
+    "event:compact"
+   ]
+  },
+  {
+   "id": "undo",
+   "cli": [
+    "/undo",
+    "/rollback"
+   ],
+   "ui": [
+    "command:mentat.undo",
+    "event:undo",
+    "event:rollback"
+   ]
+  },
+  {
+   "id": "paste-image",
+   "cli": [
+    "/paste"
+   ],
+   "ui": [
+    "event:pick_image"
+   ]
+  },
+  {
+   "id": "read-folders",
+   "cli": [
+    "chat --read-dir",
+    "/add-folder"
+   ],
+   "ui": [
+    "event:add_read_folder",
+    "event:worm_add_folder"
+   ]
+  },
+  {
+   "id": "trust-env",
+   "cli": [
+    "/trust-env"
+   ],
+   "ui": [
+    "event:trust_env"
+   ]
+  },
+  {
+   "id": "profile",
+   "cli": [
+    "chat --profile",
+    "chat --sysops",
+    "/profile"
+   ],
+   "ui": [
+    "event:set_profile"
+   ]
+  },
+  {
+   "id": "allowed-commands",
+   "cli": [
+    "chat --allow",
+    "chat --allow-add"
+   ],
+   "ui": [
+    "setting:mentat.allowCommands",
+    "command:mentat.allowedCommands",
+    "event:get_allow",
+    "event:set_allow",
+    "event:add_allow"
+   ]
+  },
+  {
+   "id": "reviewer",
+   "cli": [
+    "chat --reviewer"
+   ],
+   "ui": [
+    "setting:mentat.reviewer"
+   ]
+  },
+  {
+   "id": "orchestrator",
+   "cli": [
+    "chat --orchestrator"
+   ],
+   "ui": [
+    "setting:mentat.orchestrator"
+   ]
+  },
+  {
+   "id": "worktrees",
+   "cli": [
+    "chat --worktrees"
+   ],
+   "ui": [
+    "setting:mentat.workerWorktrees"
+   ]
+  },
+  {
+   "id": "attribution",
+   "cli": [
+    "chat --no-attribution"
+   ],
+   "ui": [
+    "setting:mentat.attribution"
+   ]
+  },
+  {
+   "id": "auto-checks",
+   "cli": [
+    "chat --no-checks"
+   ],
+   "ui": [
+    "setting:mentat.autoChecks"
+   ]
+  },
+  {
+   "id": "update",
+   "cli": [
+    "update",
+    "update --dry-run",
+    "update --ext-only"
+   ],
+   "ui": [
+    "command:mentat.update",
+    "event:update"
+   ]
+  },
+  {
+   "id": "gpu-queue",
+   "cli": [
+    "gpu",
+    "gpu --json"
+   ],
+   "ui": [
+    "event:gpu_queue"
+   ]
+  },
+  {
+   "id": "try-pr",
+   "cli": [
+    "try",
+    "try --all",
+    "try --json",
+    "try --list",
+    "try --open",
+    "try --status"
+   ],
+   "ui": [
+    "event:server_menu"
+   ]
+  },
+  {
+   "id": "status",
+   "cli": [
+    "/status"
+   ],
+   "ui": [
+    "event:stats"
+   ]
+  },
+  {
+   "id": "approvals",
+   "cli": [
+    "key:y/N prompt"
+   ],
+   "ui": [
+    "event:approval",
+    "event:answer"
+   ]
+  },
+  {
+   "id": "stop",
+   "cli": [
+    "key:Ctrl-C"
+   ],
+   "ui": [
+    "event:stop"
+   ]
+  },
+  {
+   "id": "chat-context-window",
+   "cli": [
+    "chat --context"
+   ],
+   "ui": [],
+   "exempt": "backlog",
+   "reason": "UI has no context-window setting (issue 415)"
+  },
+  {
+   "id": "chat-sampling",
+   "cli": [
+    "chat --temperature",
+    "chat --seed"
+   ],
+   "ui": [],
+   "exempt": "backlog",
+   "reason": "UI has no setting (issue 415)"
+  },
+  {
+   "id": "chat-hardware",
+   "cli": [
+    "chat --hardware"
+   ],
+   "ui": [],
+   "exempt": "backlog",
+   "reason": "UI has no setting (issue 415)"
+  },
+  {
+   "id": "chat-working-memory",
+   "cli": [
+    "chat --working-memory",
+    "chat --code-map"
+   ],
+   "ui": [],
+   "exempt": "backlog",
+   "reason": "UI has no setting and the extension never passes them (issue 415)"
+  },
+  {
+   "id": "doctor",
+   "cli": [
+    "doctor",
+    "doctor --fix",
+    "doctor --speed"
+   ],
+   "ui": [],
+   "exempt": "backlog",
+   "reason": "no UI health check (issue 415)"
+  },
+  {
+   "id": "offline",
+   "cli": [
+    "offline",
+    "offline --dry-run"
+   ],
+   "ui": [],
+   "exempt": "backlog",
+   "reason": "no UI switch (issue 415)"
+  },
+  {
+   "id": "demo",
+   "cli": [
+    "demo",
+    "demo --no-open",
+    "demo --reset"
+   ],
+   "ui": [],
+   "exempt": "backlog",
+   "reason": "no UI entry (issue 415)"
+  },
+  {
+   "id": "loops",
+   "cli": [
+    "loops",
+    "loops --collect",
+    "loops --dismiss"
+   ],
+   "ui": [],
+   "exempt": "backlog",
+   "reason": "no UI view (issue 415)"
+  },
+  {
+   "id": "setup",
+   "cli": [
+    "setup",
+    "setup --dry-run",
+    "setup --keep-copilot",
+    "setup --model",
+    "setup --models-from",
+    "setup --skip-vscode",
+    "setup --source",
+    "setup --tier",
+    "setup --update-vscode",
+    "setup --vision",
+    "setup --yes",
+    "uninstall",
+    "uninstall --dry-run",
+    "uninstall --models",
+    "uninstall --yes"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "installs or removes the extension itself, so it cannot run from inside it"
+  },
+  {
+   "id": "script-flags",
+   "cli": [
+    "chat --dir",
+    "chat --once",
+    "chat --json"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "scripting surface: the panel is the chat and talks to the engine over --json"
+  },
+  {
+   "id": "version",
+   "cli": [
+    "--version"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "the UI shows the version in Settings but has no action for it"
+  },
+  {
+   "id": "help-exit",
+   "cli": [
+    "/help",
+    "/exit"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "terminal chat commands: help and leaving the terminal"
+  },
+  {
+   "id": "mentat-command",
+   "cli": [],
+   "ui": [
+    "setting:mentat.command"
+   ],
+   "exempt": "ui-only",
+   "reason": "tells the extension which mentat binary to run"
+  },
+  {
+   "id": "rules",
+   "cli": [],
+   "ui": [
+    "event:list_rules",
+    "event:revoke_rule",
+    "event:open_rules",
+    "event:reset_rules",
+    "event:reload_rules",
+    "event:show_rules"
+   ],
+   "exempt": "backlog",
+   "reason": "no CLI way to list or revoke always-allow rules (issue 415)"
+  },
+  {
+   "id": "history-manage",
+   "cli": [],
+   "ui": [
+    "event:delete_sessions",
+    "event:clear_history"
+   ],
+   "exempt": "backlog",
+   "reason": "no CLI way to delete chats (issue 415)"
+  },
+  {
+   "id": "steer-retry-edit",
+   "cli": [],
+   "ui": [
+    "event:steer",
+    "event:unsteer",
+    "event:retry",
+    "event:edit_message",
+    "event:restore_checkpoint"
+   ],
+   "exempt": "backlog",
+   "reason": "CLI has only Ctrl-C (issue 415)"
+  },
+  {
+   "id": "workers",
+   "cli": [],
+   "ui": [
+    "event:open_worker",
+    "event:worker_steer",
+    "event:open_worker_log"
+   ],
+   "exempt": "backlog",
+   "reason": "no CLI view or steer of worker runs (issue 415)"
+  },
+  {
+   "id": "attach",
+   "cli": [],
+   "ui": [
+    "command:mentat.askSelection",
+    "event:attach_context",
+    "event:pick_file",
+    "event:attach_diff"
+   ],
+   "exempt": "backlog",
+   "reason": "CLI has only /paste (issue 415)"
+  },
+  {
+   "id": "hosts",
+   "cli": [],
+   "ui": [
+    "event:host_rule",
+    "event:host_disconnect",
+    "event:host_terminal",
+    "event:host_stop"
+   ],
+   "exempt": "backlog",
+   "reason": "no CLI command to list or set SSH host rules (issue 415)"
+  },
+  {
+   "id": "starters",
+   "cli": [],
+   "ui": [
+    "event:get_starters",
+    "event:hide_starter",
+    "event:starters_menu"
+   ],
+   "exempt": "backlog",
+   "reason": "no CLI starters (issue 415)"
+  },
+  {
+   "id": "context-page",
+   "cli": [],
+   "ui": [
+    "event:context"
+   ],
+   "exempt": "backlog",
+   "reason": "no CLI pin, note or list commands (issue 415)"
+  },
+  {
+   "id": "presets-and-look",
+   "cli": [],
+   "ui": [
+    "setting:mentat.autoPresets",
+    "event:set_auto_preset",
+    "event:auto_menu",
+    "event:worm_menu"
+   ],
+   "exempt": "backlog",
+   "reason": "presets, worm folders and rail style have no CLI form (issue 415)"
+  },
+  {
+   "id": "model-extras",
+   "cli": [],
+   "ui": [
+    "event:remove_model_direct",
+    "event:unload_gpu"
+   ],
+   "exempt": "backlog",
+   "reason": "CLI cannot remove a model or unload the GPU (issue 415)"
+  },
+  {
+   "id": "settings-page",
+   "cli": [],
+   "ui": [
+    "command:mentat.openSettings",
+    "command:mentat.serverMenu",
+    "event:open_settings"
+   ],
+   "exempt": "ui-only",
+   "reason": "the Settings page and menu are the UI's own front door"
+  },
+  {
+   "id": "show-diff",
+   "cli": [],
+   "ui": [
+    "event:show_diff"
+   ],
+   "exempt": "ui-only",
+   "reason": "opens the editor's diff view"
+  },
+  {
+   "id": "rail-style",
+   "cli": [],
+   "ui": [
+    "setting:mentat.railStyle"
+   ],
+   "exempt": "ui-only",
+   "reason": "how the panel's progress rail looks; a terminal has no rail"
+  }
+ ]
+}
