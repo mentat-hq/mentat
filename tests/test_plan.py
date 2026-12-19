@@ -160,7 +160,7 @@ def test_step_run_gets_one_review_of_the_whole_diff(tmp_path: Path, monkeypatch)
     monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     seen = []
 
-    def fake_ask(api, model, request, plan_text, diff, timeout=300, code="", full=False):
+    def fake_ask(api, model, request, plan_text, diff, timeout=300, code="", full=False, num_ctx=None):
         seen.append(diff)
         return "PROBLEMS:\n- huge.js: step 2 comment is wrong"
 
