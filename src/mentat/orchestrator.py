@@ -32,6 +32,9 @@ from . import ctxguard
 _CAL = ctxguard.Calibration()
 
 
+FRONT_BEAT_SECONDS = 2.0  # how often a slow front-model call says it is still reading the prompt
+
+
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
                   num_ctx: int = ollama_mod.DEFAULT_NUM_CTX) -> dict:
     ollama_mod.check_gate()
@@ -637,6 +640,23 @@ class Orchestrator:
             out += f" This request's worker has been restarted {self.restarts} time{'s' if self.restarts != 1 else ''}."
         return out
 
+    def _wait_reading(self, th: threading.Thread, prompt_est: int, who: str = "orchestrator") -> None:
+        """Wait for a model call on th, Stop still working. The call isn't streamed, so nothing shows while
+        Ollama reads the prompt, which takes minutes on a CPU. Say it's still reading, as the worker does, so the
+        panel and the bench's silence check don't take it for a hang. The request's own timeout bounds a real one."""
+        progress = getattr(self.ui, "progress", None)
+        start = next_beat = time.monotonic()
+        while th.is_alive():
+            if self.cancel.is_set():
+                raise agent_mod.Cancelled()
+            th.join(0.2)
+            now = time.monotonic()
+            if progress and th.is_alive() and now >= next_beat:
+                next_beat = now + FRONT_BEAT_SECONDS
+                progress({"phase": "reading", "who": who, "tokens": 0, "tok_s": 0,
+                          "silent": round(now - start, 1), "elapsed": round(now - start, 1), "draft_est": 0,
+                          "prompt_est": prompt_est, "gpu": None})
+
     def _front_chat(self, messages: list[dict]) -> dict:
         """Call the front model on a thread so Stop works while it thinks (it can take minutes)."""
         box: dict = {}
@@ -649,10 +669,7 @@ class Orchestrator:
 
         th = threading.Thread(target=call, daemon=True)
         th.start()
-        while th.is_alive():
-            if self.cancel.is_set():
-                raise agent_mod.Cancelled()
-            th.join(0.2)
+        self._wait_reading(th, sum(len(json.dumps(m)) for m in messages) // 3)
         if self.cancel.is_set():
             raise agent_mod.Cancelled()
         if "err" in box:
@@ -1238,10 +1255,7 @@ class Orchestrator:
 
         th = threading.Thread(target=call, daemon=True)
         th.start()
-        while th.is_alive():
-            if self.cancel.is_set():
-                raise agent_mod.Cancelled()
-            th.join(0.2)
+        self._wait_reading(th, (len(diff) + len(code or "") + len(original_request)) // 3, who="reviewer")
         if "err" in box:
             self.actions.append({"kind": "command", "what": f"review: {model}", "status": "declined",
                                  "detail": f"skipped: {box['err']}"[:80]})

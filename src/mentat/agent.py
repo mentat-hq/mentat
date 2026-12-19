@@ -4669,7 +4669,10 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             if refused:
                 ui.emit({"type": "error", "text": "Shai-Hulud won't take: " + "; ".join(refused)})
             # A mode line in the chat, not a reply: the model learns the folders from its system prompt.
-            if zones:
+            # quiet: the panel re-applying its mode to a restarted agent, which isn't news.
+            if msg.get("quiet"):
+                pass
+            elif zones:
                 ui.emit({"type": "mode_note", "mode": "shai-hulud", "folders": [str(z) for z in zones],
                          "text": f"Shai-Hulud loose in {len(zones)} folder{'s' if len(zones) != 1 else ''}"})
             elif was_worm:
