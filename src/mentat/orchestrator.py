@@ -441,6 +441,8 @@ class Orchestrator:
             worker.ws.cancel = self.cancel
         worker.owns_cancel = False
         ws = getattr(worker, "ws", None)
+        if ws is not None:
+            ws.in_worker = True  # no bench or nested mentat from a worker (#315)
         if self.worktrees and ws is not None and hasattr(ws, "use_worktree"):
             ws.use_worktree = True
             ws.branch_hint = self.job_title
@@ -550,8 +552,9 @@ class Orchestrator:
                 self.ui.info(f"(conductor: {msg[0].lower() + msg[1:]})")
                 continue
             idle = time.monotonic() - act
-            if idle < STALL_SECONDS:
-                continue
+            deadline = getattr(self.ui, "command_deadline", None)
+            if idle < STALL_SECONDS or (deadline is not None and time.monotonic() < deadline):
+                continue  # a command still inside its own timeout is working, even when it prints nothing (#315)
             stalls += 1
             what = self.status_line() or "no detail"
             if stalls == 1:

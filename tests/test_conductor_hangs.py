@@ -313,3 +313,44 @@ def test_merge_in_progress_is_not_going_round_in_circles(tmp_path: Path):
     git("merge", "side")  # conflicts
     assert orchestrator.merging(tmp_path)
     assert not orchestrator.merging(tmp_path / "nope")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+def test_quiet_command_inside_its_timeout_is_not_a_stall(tmp_path: Path, monkeypatch):
+    """#315: a command that prints nothing (no heartbeats here either) but is inside its own timeout is left alone."""
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 0.3)
+    monkeypatch.setattr(agent, "HEARTBEAT_SECONDS", 999)
+    ui = agent.JsonUI(out=io.StringIO())
+    ui.approve_command = lambda c: True
+    res: dict = {}
+
+    def factory(root, model, **kw):
+        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+
+        def run(task, images=None):
+            res["r"] = w.ws.run_command("sleep 2", timeout=30)
+            return "done"
+        w.run = run  # type: ignore[method-assign]
+        return w
+
+    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory, chat_fn=_dispatch)
+    done: dict = {}
+    orch.submit("x", on_done=lambda s, c, a: done.update(summary=s))
+    assert _until(lambda: "summary" in done, 10)
+    assert res["r"].startswith("exit code 0"), res["r"]
+    assert ui.command_deadline is None
+
+
+def test_worker_may_not_run_the_bench_or_a_nested_mentat(tmp_path: Path):
+    ws = agent.Workspace(tmp_path.resolve(), _UI())
+    ws.in_worker = True
+    for cmd in ["python3 bench/selfhost/run.py --only plan-checkbox", "uv run python bench/selfhost/run.py",
+                "cd x && mentat 'fix it'", "uv run mentat --json"]:
+        out = ws.run_command(cmd)
+        assert out.startswith("error: [fix-arg] NOT RUN: the bench") and "bench/selfhost/tasks.py" in out, cmd
+    assert agent.nested_run_reason("mentat --version") == ""
+    assert agent.nested_run_reason("grep -rn mentat src") == ""
+    assert agent.nested_run_reason("ls src/mentat") == ""
+    assert agent.nested_run_reason("uv run pytest -q tests/test_bench.py") == ""
+    ws.in_worker = False  # the person's own chat without a conductor: not refused here
+    assert not ws.run_command("echo bench/selfhost/run.py").startswith("error")
