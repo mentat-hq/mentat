@@ -26,3 +26,12 @@ def _same_hardware_tier_everywhere(monkeypatch):
     yield
     for k in limits:
         os.environ.pop(k, None)
+
+
+@pytest.fixture(autouse=True)
+def _no_trace_files(monkeypatch):
+    """Test runs must not add trace records to the real ~/.local/share/mentat/traces (#384): QLoRA and the DOE read
+    them as real use. tests/test_trace.py turns saving back on for its own checks."""
+    monkeypatch.setenv("MENTAT_TRACE", "0")
+    for k in ("MENTAT_TRACE_SOURCE", "MENTAT_EMPTY_DONE", "MENTAT_TRIMMED_REREAD", "MENTAT_AUTO_NOTES"):
+        monkeypatch.delenv(k, raising=False)

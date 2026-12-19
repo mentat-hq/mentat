@@ -1235,28 +1235,27 @@ class Orchestrator:
         if not model or not diff.strip():
             return ""
         self.ui.info(f"→ review: {model}")
-        box: dict = {}
-
-        def call() -> None:
-            try:
-                box["text"] = reviewer.ask(agent_mod.local_only(ollama.API), model, original_request, plan.text(), diff,
-                                           code=code)
-            except Exception as e:  # noqa: BLE001 - a failed review never breaks the run
-                box["err"] = e
-
-        th = threading.Thread(target=call, daemon=True)
-        th.start()
-        self._wait_reading(th, (len(diff) + len(code or "") + len(original_request)) // 3, who="reviewer")
-        if "err" in box:
-            self.actions.append({"kind": "command", "what": f"review: {model}", "status": "declined",
-                                 "detail": f"skipped: {box['err']}"[:80]})
-            return ""
-        passed, problems = reviewer.parse(box.get("text", ""))
-        self.actions.append({"kind": "command", "what": f"review: {model}", "status": "ok",
-                             "detail": "PASS" if passed else f"{len(problems)} point(s) sent back for a fix"})
-        if passed:
+        rv = reviewer.run_review(agent_mod.local_only(ollama.API), model, original_request, plan.text(), diff, code,
+                                 lambda th: self._wait_reading(
+                                     th, (len(diff) + len(code or "") + len(original_request)) // 3, who="reviewer"))
+        self._trace_review(rv)
+        self.actions.append(rv.action())
+        if rv.outcome != "flag":
+            if rv.outcome != "pass":
+                self.ui.info(f"(review by {model}: {rv.action()['detail']}; the change stands without a review)")
             return ""
         brief = (f"Original request:\n{original_request}\n\nThe accepted plan (all steps done):\n{plan.text(len(plan.steps))}"
-                 f"\n\n{reviewer.note(model, problems)}")
+                 f"\n\n{reviewer.note(model, rv.problems)}")
         summary, _ = self._run_worker(brief, plan=plan, step=None, review="off", kind="review", title=original_request)
         return f"(review fixes) {summary}"
+
+    def _trace_review(self, rv) -> None:
+        """#296: the step-by-step review is its own trace record (role "review", schema v2)."""
+        from . import trace as trace_mod
+        t = trace_mod.Trace(rv.model, "review", context=0, parent_id=self.trace_id)
+        t.reviews.append(rv.record())
+        rec = t.finish("done" if rv.outcome in ("pass", "flag") else "error")
+        emit = getattr(self.ui, "emit", None)
+        if callable(emit) and hasattr(self.ui, "next_message"):   # the JSON channel, as agent._finish_trace
+            emit({"type": "trace", "trace": rec})
+        trace_mod.save(rec, self.transcript_dir is None)   # no worker logs = incognito
