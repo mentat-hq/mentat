@@ -32,6 +32,7 @@
   "steps": [
     {"send": "first run"},
     {"wait": "s.cards.some((c) => c.buttons.some((b) => b.startsWith('Session')))", "timeout": 10000},
+    {"wait": "document.getElementById('ovBtn').classList.contains('needs')", "timeout": 3000},
     {"shot": "card"},
     {"clickCard": "Session"},
     {"wait": "!s.busy && s.messages.some((m) => m.text.includes('First command succeeded'))", "timeout": 15000},

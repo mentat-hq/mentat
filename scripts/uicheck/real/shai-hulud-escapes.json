@@ -429,10 +429,6 @@
    "msg": "case0: a card is still open (or appeared without being expected)"
   },
   {
-   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
-   "timeout": 3000
-  },
-  {
    "send": "case1"
   },
   {
@@ -799,6 +795,10 @@
   {
    "wait": "s.cards.some((c) => c.buttons.includes('Reject'))",
    "timeout": 15000
+  },
+  {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
   },
   {
    "shot": "case16"
