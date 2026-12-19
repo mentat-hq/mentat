@@ -14,7 +14,7 @@
 Nothing rents without a plan the person approved (their rule, Dec 18): post the `plan` output as is, wait for
 their yes, then pass its id to every `run` under it (or export MENTAT_VAST_PLAN=<id>). See bench/remote/plan.py.
 Weekly budget (Dec 19): `plan --auto` is pre-approved when its ceiling is $2 or less and it fits what is left of
-$10 this week (Monday 00:00 ET); every run is posted, with the week so far, to the "Rental spend ledger"
+$10 this week (Monday 00:00 ET; the ledger starts Dec 18 22:15 ET, first period to Dec 28); every run is posted, with the week so far, to the "Rental spend ledger"
 issue. `vast.py week` shows the week; `vast.py watch` (hourly) flags a second top-up in a week or spend
 outside the plans there too. Anything bigger still needs the person's yes.
 

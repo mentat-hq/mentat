@@ -122,7 +122,7 @@ def test_small_plans_are_pre_approved_until_the_week_is_spent(tmp_path):
     plans.close(p["id"], root=tmp_path)  # finished: counts its $0.50, not its $2 ceiling
     week = plans.week_spend(NOW + 40, root=tmp_path)
     assert week["committed"] == 0.5 and week["held"] == 8.0 and week["left"] == 1.5
-    assert "Week of" in plans.week_text(week)
+    assert "Week from" in plans.week_text(week)
     assert plans.week_spend(NOW + 8 * 86400, root=tmp_path)["left"] == plans.WEEKLY  # a new week starts clean
 
 
@@ -176,3 +176,9 @@ def test_watch_flags_a_second_topup_outside_spend_and_foreign_boxes():
     old = [{"t": NOW - 99999, "credit": 50.0}] + one  # last week's samples don't count
     assert plans.watch_flags(old, week, []) == []
     assert "isn't a mentat-bench box" in plans.watch_flags(one, week, [{"id": 7, "label": "x", "gpu_name": "H100"}])[0][1]
+
+
+def test_the_ledger_starts_dec_18_evening_and_its_first_period_ends_dec_28():
+    assert plans.week_start(plans.LEDGER_START + 86400) == plans.LEDGER_START  # Dec 19: earlier spend not counted
+    dec28 = 1_798_434_000.0  # Mon Dec 28 00:00 EST
+    assert plans.week_start(dec28 - 60) == plans.LEDGER_START and plans.week_start(dec28 + 60) == dec28

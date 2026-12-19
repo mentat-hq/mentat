@@ -22,7 +22,9 @@ issue comments.
 
 ## Weekly budget
 Person's rule (Dec 19), enforced in code because a Vast auto top-up means credit is no longer a ceiling:
-- A week runs from Monday 00:00 America/New_York. It counts every launch started that week (its cost, or its full
+- The ledger starts Dec 18 2026, 22:15 ET (the earlier $10.27 was setup). Its first period runs to Monday Dec 28
+  00:00 ET; the person reviews the budget after that week of stable baseline. After it, a week runs from Monday
+  00:00 America/New_York. It counts every launch started that week (its cost, or its full
   cap while running), and holds the whole ceiling of each open pre-approved plan until it expires or the eval
   runner closes it.
 - `vast.py plan --auto` is refused above $2 or past what is left of $10, and `vast.py run` re-checks a pre-approved

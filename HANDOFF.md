@@ -167,7 +167,8 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   (/etc/systemd/system/ollama.service.d/mentat-tuning.conf).
 
 ## Rental evals run themselves (dev tooling)
-Weekly rental budget (person, Dec 19): plans of $2 or less inside $10/week (Monday 00:00 ET) are pre-approved
+Weekly rental budget (person, Dec 19; ledger starts Dec 18 22:15 ET, first period to Mon Dec 28, then the person
+reviews it): plans of $2 or less inside $10/week (Monday 00:00 ET) are pre-approved
 (`vast.py plan --auto`, `vast.py week`); bigger ones still need their yes. Every run is posted to the "Rental spend
 ledger" issue. Vast auto top-up is on ($10 at $5), so the hourly `vast.py watch` flags a second top-up in a week,
 outside spend or foreign boxes there too. Evals that need a rented GPU are issues of Type Eval with an `eval` spec block. Mondays a timer on

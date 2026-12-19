@@ -31,6 +31,9 @@ PLANS = Path.home() / ".cache" / "mentat-bench" / "plans"
 WEEKLY = 10.0
 AUTO_CAP = 2.0
 WEEK_TZ = "America/New_York"
+# The ledger starts here (person, Dec 19: the earlier $10.27 was setup; tonight's laptop-suite runs count). The first
+# budget period runs from it to Monday Dec 28 00:00 ET; after that, weeks are Monday to Monday.
+LEDGER_START = 1797650100  # 2026-12-19 03:15 UTC = Dec 18 22:15 ET
 TTL_H = 24  # an unused approval goes stale: credit, prices and the reason change
 BOUND = ("why", "what", "tier", "prefix", "cap", "hours", "boxes", "ceiling", "model", "interruptible", "created")
 BOUND_IF_SET = ("tasks", "ttl_h", "auto")  # newer fields: bound when present, so plans made before them keep their ids
@@ -232,9 +235,13 @@ def week_start(now: float, tz: str = WEEK_TZ) -> float:
     """Epoch seconds of the latest Monday 00:00 in `tz`."""
     from datetime import datetime, timedelta
     from zoneinfo import ZoneInfo
-    d = datetime.fromtimestamp(now, ZoneInfo(tz))
-    monday = (d - timedelta(days=d.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
-    return monday.timestamp()
+    def monday(t: float) -> datetime:
+        d = datetime.fromtimestamp(t, ZoneInfo(tz))
+        return (d - timedelta(days=d.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    first_end = (monday(LEDGER_START) + timedelta(days=14)).timestamp()
+    if LEDGER_START <= now < first_end:
+        return float(LEDGER_START)
+    return monday(now).timestamp()
 
 
 def close(pid_plan: str, root: Path | None = None) -> None:
@@ -285,8 +292,8 @@ def auto_ok(ceiling: float, week: dict) -> str:
 
 def week_text(week: dict) -> str:
     from datetime import datetime
-    day = datetime.fromtimestamp(week["week_start"]).strftime("%b %d")
-    lines = [f"Week of {day}: ${week['committed']:.2f} spent or running, ${week['held']:.2f} held by open "
+    day = datetime.fromtimestamp(week["week_start"]).strftime("%b %d %H:%M")
+    lines = [f"Week from {day}: ${week['committed']:.2f} spent or running, ${week['held']:.2f} held by open "
              f"pre-approved plans, ${week['left']:.2f} of ${WEEKLY:.2f} left"]
     lines += [f"- {r['plan']} {r['prefix']}{' (pre-approved)' if r['auto'] else ''}: ${r['committed']:.2f}"
               + (f" + ${r['held']:.2f} held" if r["held"] else "") for r in week["rows"]]
