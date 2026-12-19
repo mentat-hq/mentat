@@ -462,6 +462,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     problems = 0
     print(f"Machine: {describe(m)}\n")
     if m.os == "windows":
+        windows.select_distro()
         dist = windows.distros()
         (ok if windows.DISTRO in dist else bad)(f"WSL distro {windows.DISTRO}: {'found' if windows.DISTRO in dist else 'missing'}")
         code = vscode.find_code()
