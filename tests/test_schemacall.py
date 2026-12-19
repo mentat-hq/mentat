@@ -41,6 +41,7 @@ def test_view_is_short_and_keeps_task_steps_and_last_result():
 
 def test_reply_turns_json_into_a_call_or_the_final_answer():
     calls, text = schemacall.reply('{"tool": "search", "args": {"pattern": "x"}}')
+    assert schemacall.reply('{"tool": "read_file", "args": {"path": " \\na.js "}}')[0][0]["function"]["arguments"] == {"path": "a.js"}
     assert calls == [{"function": {"name": "search", "arguments": {"pattern": "x"}}}] and text == ""
     assert schemacall.reply('{"tool": "finish", "args": {"summary": "Changed a.js."}}') == ([], "Changed a.js.")
     assert schemacall.reply('{"tool": "write_file", "args": {"path": "a", "cont') == (

@@ -1811,7 +1811,9 @@ class Agent:
             return self.submit_plan(args)
         if name == "checklist":
             return self.checklist(args)
-        if name in plan_mod.EDIT_TOOLS and self.work_plan is None and not self.plan:
+        # SCHEMA_CALLS (#479) has no outline/submit_plan: its worker makes one exact edit at a time, and the
+        # edit check still undoes one that breaks the file.
+        if name in plan_mod.EDIT_TOOLS and self.work_plan is None and not self.plan and not switches.on("SCHEMA_CALLS"):
             target = self.ws.raw_path(str(args.get("path") or ""))
             if plan_mod.needs_plan(target):
                 return (f"NOT WRITTEN: {args.get('path')} is a big file. First call outline(path) to see its real "

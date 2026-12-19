@@ -152,6 +152,8 @@ def reply(content: str) -> tuple[list[dict], str]:
     if not isinstance(data, dict) or not isinstance(data.get("tool"), str):
         return [{"function": {"name": BAD, "arguments": {}}}], ""
     args = data.get("args") if isinstance(data.get("args"), dict) else {}
+    if isinstance(args.get("path"), str):   # factorial logs: ' \nvscode-extension/x.js ' broke 4 edits
+        args["path"] = args["path"].strip()
     if data["tool"] == FINISH:
         return [], str(args.get("summary") or "Done.")
     return [{"function": {"name": data["tool"], "arguments": args}}], ""
