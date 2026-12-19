@@ -11,7 +11,7 @@ Runs under ~/.cache/mentat/gpu-run.sh (see docs/issue-triage.md). Logs: ~/.local
 """
 import argparse, json, os, re, subprocess, sys, time, urllib.request
 
-REPO = ("reshdesu", "mentat")
+REPO = ("mentat-hq", "mentat")
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 MODEL = os.environ.get("TRIAGE_MODEL", "nemotron-3-nano:4b")
 DIR = os.path.expanduser("~/.local/share/mentat/triage")

@@ -29,7 +29,7 @@ ADO_KEY = os.path.join(HOME, ".cache/mentat/ado-seed/answer-key.json")
 ADO_TOKEN = os.path.join(HOME, ".config/mentat/ado-token")
 ADO_ORG, ADO_PROJECT = "https://dev.azure.com/reshdesu", "mentat-triage-test"
 BOT_LOG = os.path.join(HOME, ".local/share/mentat/triage/runs.jsonl")
-REPO = "reshdesu/mentat"
+REPO = "mentat-hq/mentat"
 
 GITHUB = {
     "fields": {"Type": ["Bug", "Feature", "Task"], "Priority": ["P1", "P2", "P3"], "Effort": ["S", "M", "L"],

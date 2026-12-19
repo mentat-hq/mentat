@@ -19,7 +19,7 @@ notified) and deletes the old one; the same error or a green run edits it in pla
 open PR fails the same way: fix it once.
 
 Classify a downloaded log yourself: `python3 scripts/ci_classify.py job.log --step "Python tests"`.
-Try the comment without posting: `GITHUB_TOKEN=... GITHUB_REPOSITORY=reshdesu/mentat python3 scripts/pr_watch.py RUN_ID --dry-run`.
+Try the comment without posting: `GITHUB_TOKEN=... GITHUB_REPOSITORY=mentat-hq/mentat python3 scripts/pr_watch.py RUN_ID --dry-run`.
 
 Security: the workflow runs on `workflow_run` with main's token, so it never checks out or runs PR code. It runs
 main's scripts and reads runs only through the API. Log text and job/step names are PR-controlled and rendered inert
@@ -32,4 +32,4 @@ It re-reads every open PR until GitHub's lazy `mergeable` is known, then for a c
 and posts the watch comment ("merge conflict with main, CI won't run"); when the PR is clean again it removes both.
 Still unknown after about a minute: left for the next poll. This replaced the scan that ran after CI on main, which
 crashed on every run (the workflow_run payload has no `repository.default_branch`) and so never flagged anything.
-Try it: `GITHUB_TOKEN=... GITHUB_REPOSITORY=reshdesu/mentat python3 scripts/pr_watch.py --scan --dry-run`.
+Try it: `GITHUB_TOKEN=... GITHUB_REPOSITORY=mentat-hq/mentat python3 scripts/pr_watch.py --scan --dry-run`.

@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pr_watch as pw  # noqa: E402  (Api, the GitHub client)
 
 LINES, FILES, BIG = 400, 15, 1000
-OWNER = "reshdesu"
+OWNER = "reshdesu"  # approver login, not the repo owner (repo is mentat-hq): do not blind-replace
 MARK = "<!-- mentat-pr-size -->"
 EXEMPT, LOOK = "size-exempt", "needs-maintainer-look"
 EXCLUDE = ("*.lock", "uv.lock", "package-lock.json", "*.png", "*.jpg", "*.gif", "*.svg", "*.vsix", "*.snap",

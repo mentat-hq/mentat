@@ -564,7 +564,7 @@ class MentatViewProvider {
     proc.on("error", (err) => {
       this._post({
         type: "error",
-        text: `Could not start '${cmd}': ${err.message}. Run 'uv tool install --force git+https://github.com/reshdesu/mentat' in WSL/Linux.`,
+        text: `Could not start '${cmd}': ${err.message}. Run 'uv tool install --force git+https://github.com/mentat-hq/mentat' in WSL/Linux.`,
       });
       if (this._proc === proc) this._proc = null;
     });

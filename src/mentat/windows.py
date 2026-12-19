@@ -11,7 +11,7 @@ from . import vscode
 from .system import Runner
 
 DISTRO = "Ubuntu"
-DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE", "git+https://github.com/reshdesu/mentat")
+DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE", "git+https://github.com/mentat-hq/mentat")
 
 
 def _wsl(*args: str, user: str | None = None, timeout: int = 120) -> subprocess.CompletedProcess:

@@ -425,7 +425,7 @@ def _installed_commit() -> str | None:
 def _remote_commit() -> str | None:
     try:
         out = subprocess.run(
-            ["git", "ls-remote", "https://github.com/reshdesu/mentat.git", "HEAD"],
+            ["git", "ls-remote", "https://github.com/mentat-hq/mentat.git", "HEAD"],
             capture_output=True, text=True, timeout=8,
         ).stdout.strip()
         return out.split()[0] if out else None
