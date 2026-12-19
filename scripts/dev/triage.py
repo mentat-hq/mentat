@@ -9,7 +9,7 @@ Not a mentat feature: it talks to GitHub (through the `gh` login on odin) and on
   triage.py --via ollama   ask Ollama directly (default: through the headless `mentat --json` CLI, which tests it)
 Runs under ~/.cache/mentat/gpu-run.sh (see docs/issue-triage.md). Logs: ~/.local/share/mentat/triage/.
 """
-import argparse, json, os, re, subprocess, sys, tempfile, time, urllib.request
+import argparse, json, os, re, subprocess, sys, time, urllib.request
 
 REPO = ("reshdesu", "mentat")
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
@@ -125,10 +125,11 @@ def ask_mentat(issue, model):
     The last `done` event's text holds the answer. CLI failures are raised so they show in the run log."""
     task = (RULES + "\nReply with one JSON object only, keys Type, Priority, Effort, Agent, why, split. Do not use tools."
             f"\n\nIssue #{issue['number']}: {issue['title']}\n\n{issue['body'][:3000]}")
-    with tempfile.TemporaryDirectory(prefix="mentat-triage-") as empty:
-        r = subprocess.run(["mentat", "--json", "-C", empty, "-m", model, "--plan", "--incognito", "--no-checks",
-                            "--reviewer", "off"], input=json.dumps({"type": "task", "text": task}) + "\n",
-                           capture_output=True, text=True, timeout=600)
+    empty = os.path.join(DIR, "empty")  # a fixed path: it is part of mentat's system prompt, so runs repeat
+    os.makedirs(empty, exist_ok=True)
+    r = subprocess.run(["mentat", "--json", "-C", empty, "-m", model, "--plan", "--incognito", "--no-checks",
+                        "--reviewer", "off", "--temperature", "0", "--seed", "1"],
+                       input=json.dumps({"type": "task", "text": task}) + "\n", capture_output=True, text=True, timeout=600)
     done = [e for e in map(_event, r.stdout.splitlines()) if e.get("type") in ("done", "error")]
     if r.returncode or not done or done[-1]["type"] == "error":
         raise RuntimeError(f"mentat rc={r.returncode}: {(done[-1].get('text') if done else r.stderr.strip())!s:.300}")
