@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pr_watch as pw  # noqa: E402  (Api)
 
 KEEP = {"main", "fidelity-history", "issue-assets", "flake-ledger"}
+QUEUE_PREFIX = "gh-readonly-queue/"  # merge queue's own temporary branches; GitHub creates and deletes them
 
 
 def decide(branch: dict, prs: list[dict], ahead_by: int | None) -> tuple[bool, str]:
@@ -30,6 +31,8 @@ def decide(branch: dict, prs: list[dict], ahead_by: int | None) -> tuple[bool, s
     name = branch["name"]
     if name in KEEP or branch.get("protected"):
         return False, "kept branch"
+    if name.startswith(QUEUE_PREFIX):
+        return False, "merge queue branch"
     if any(p["state"] == "open" for p in prs):
         return False, "open PR"
     if prs:
@@ -54,7 +57,7 @@ def run(api, dry: bool = False) -> int:
     deleted = 0
     for b in branches:
         name = b["name"]
-        if name in KEEP or b.get("protected"):
+        if name in KEEP or b.get("protected") or name.startswith(QUEUE_PREFIX):
             continue
         q = urllib.parse.quote(f"{owner}:{name}", safe="")
         prs = [p for p in (api.get(f"/repos/{api.repo}/pulls?state=all&head={q}&per_page=10&sort=created&direction=desc") or [])
