@@ -26,6 +26,8 @@ def chat_options(num_ctx: int = DEFAULT_NUM_CTX, **extra) -> dict:
     opts: dict = {"num_ctx": max_ctx(int(num_ctx or DEFAULT_NUM_CTX))}
     if os.environ.get("MENTAT_NUM_GPU", "").isdigit():  # hardware tiers: 0 = simulate a machine without a GPU
         opts["num_gpu"] = int(os.environ["MENTAT_NUM_GPU"])
+    if os.environ.get("MENTAT_SEED", "").isdigit():  # bench: a fixed sampling seed (#366)
+        opts["seed"] = int(os.environ["MENTAT_SEED"])
     opts.update(extra)
     return opts
 # Tests (scripts/uicheck) point the agent at a scripted fake Ollama. Only this machine is accepted.
