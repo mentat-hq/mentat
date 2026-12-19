@@ -52,8 +52,14 @@ def has_user(distro_users_out: str) -> bool:
 
 # Not networkingMode=mirrored: it changes how localhost services reach WSL and broke a working setup. Try the light keys first.
 WSL_NET_KEYS = {"dnsTunneling": "true"}  # same as the known-working setup; no mirrored, no autoProxy
-NET_TEST = ("getent hosts github.com >/dev/null && "
-            "curl -fsS -m 15 -o /dev/null https://github.com && curl -fsS -m 15 -o /dev/null https://registry.ollama.ai/v2/")
+NET_TEST = (
+    "getent hosts github.com >/dev/null && python3 -c \""
+    "import urllib.request, urllib.error\n"
+    "for u in ('https://github.com', 'https://registry.ollama.ai/v2/'):\n"
+    " try: urllib.request.urlopen(u, timeout=15)\n"
+    " except urllib.error.HTTPError: pass\n"  # the server answered, so the network works (401/404 are fine)
+    "\""
+)
 NET_HINTS = (
     "  Still no internet inside WSL. Things to try:\n"
     "  - Behind a proxy: set HTTPS_PROXY (and HTTP_PROXY) inside WSL, e.g. in ~/.bashrc.\n"
@@ -167,34 +173,55 @@ def resolv_conf(servers: list[str], suffix: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def read_line(prompt: str) -> str | None:
+    """Read one line from the person. Under `irm | iex` or uv, stdin may not report as a terminal on Windows,
+    so fall back to the console device. None = nobody can answer (CI, pipes)."""
+    import sys
+    if sys.stdin and sys.stdin.isatty():
+        try:
+            return input(prompt)
+        except EOFError:
+            return None
+    if os.name == "nt":
+        try:
+            with open("CONIN$") as con:
+                print(prompt, end="", flush=True)
+                return con.readline().rstrip("\r\n")
+        except OSError:
+            return None
+    return None
+
+
+def ask_yes(question: str) -> bool:
+    answer = read_line(f"{question} [y/N] ")
+    return (answer or "").strip().lower() in ("y", "yes")
+
+
 def confirm_dns(servers: list[str], suffix: str) -> tuple[list[str], str]:
     """Show what we found and let the person accept (Enter), edit, or skip ('n'). Not a terminal: no consent, skip."""
-    import sys
-    if not sys.stdin.isatty():
-        return [], ""
     if not servers:
         return prompt_dns()
     print(f"  Windows DNS servers (best first): {' '.join(servers)}" + (f"   search domain: {suffix}" if suffix else ""))
     print("  mentat can write these into WSL's /etc/resolv.conf (with 8.8.8.8 as a last resort) and set generateResolvConf=false.")
-    answer = input("  Enter = use these, n = skip, or type DNS IPs separated by spaces: ").strip()
+    answer = read_line("  Enter = use these, n = skip, or type DNS IPs separated by spaces: ")
+    if answer is None:  # nobody can answer: no consent
+        return [], ""
+    answer = answer.strip()
     if answer.lower() in ("n", "no"):
         return [], ""
     if answer:
-        domain = input(f"  Search domain [{suffix or 'none'}]: ").strip()
+        domain = (read_line(f"  Search domain [{suffix or 'none'}]: ") or "").strip()
         return answer.split(), domain or suffix
     return servers, suffix
 
 
 def prompt_dns() -> tuple[list[str], str]:
     """Windows would not tell us the DNS servers: ask the person (blank = skip). Nothing is stored anywhere but resolv.conf."""
-    import sys
-    if not sys.stdin.isatty():
-        return [], ""
     print("  Could not read your DNS servers from Windows. If your network needs its own DNS for WSL, enter it (blank to skip).")
-    ips = input("  DNS server IP(s), space separated, e.g. <company-dns-ip>: ").split()
+    ips = (read_line("  DNS server IP(s), space separated, e.g. <company-dns-ip>: ") or "").split()
     if not ips:
         return [], ""
-    domain = input("  Search domain, e.g. <company.domain> (blank for none): ").strip()
+    domain = (read_line("  Search domain, e.g. <company.domain> (blank for none): ") or "").strip()
     return ips, domain
 
 
@@ -221,7 +248,7 @@ def ensure_network(r: Runner, ask) -> bool:
         return True
     print("  ! WSL cannot reach github.com or the model registry (often a VPN or proxy).")
     cfg = wslconfig_path()
-    if ask(f"Add dnsTunneling=true to {cfg} (Windows 11) and restart WSL?"):
+    if ask_yes(f"Add dnsTunneling=true to {cfg} (Windows 11) and restart WSL?"):
         old = cfg.read_text() if cfg.exists() else ""
         if old:
             cfg.with_name(".wslconfig.mentat-backup").write_text(old)
