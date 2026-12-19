@@ -9,6 +9,30 @@
   let models = [];
   let statusTimer = null;
 
+  // 16px line icons (stroke = currentColor) for buttons and the section strip.
+  const P = {
+    agent: '<path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/><rect x="4" y="4" width="8" height="8" rx="2"/>',
+    permissions: '<path d="M8 1.8 13 3.8v4c0 3-2.2 5.2-5 6.4-2.8-1.2-5-3.4-5-6.4v-4z"/>',
+    project: '<path d="M2 4.5V12.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3H3a1 1 0 0 0-1 1.5z"/>',
+    chat: '<path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/>',
+    appearance: '<circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11" /><path d="M8 2.5a5.5 5.5 0 0 0 0 11z" fill="currentColor" stroke="none"/>',
+    tools: '<path d="M10.5 2.5a3 3 0 0 0-3.2 4L2.5 11.3l2.2 2.2 4.8-4.8a3 3 0 0 0 4-3.2l-1.8 1.8-1.7-.5-.5-1.7z"/>',
+    list: '<path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><path d="M2.5 4h.5M2.5 8h.5M2.5 12h.5"/>',
+    folder: '<path d="M2 4.5V12.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3H3a1 1 0 0 0-1 1.5z"/><path d="M8 7.5v4M6 9.5h4"/>',
+    key: '<circle cx="5.5" cy="10.5" r="3"/><path d="M7.7 8.3 13.5 2.5M11.5 4.5l1.5 1.5"/>',
+    edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z"/>',
+    person: '<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3"/>',
+    spark: '<path d="M8 1.8 9.4 6.6 14.2 8 9.4 9.4 8 14.2 6.6 9.4 1.8 8 6.6 6.6z"/>',
+    eject: '<path d="M8 3 13 9H3z"/><path d="M3 12.5h10"/>',
+    trash: '<path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9"/>',
+    download: '<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/>',
+    branch: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5 3.8"/>',
+    play: '<path d="M5 3.2v9.6L12.5 8z"/>',
+    stop: '<rect x="4" y="4" width="8" height="8" rx="1"/>',
+    reset: '<path d="M3 8a5 5 0 1 0 1.5-3.6"/><path d="M3 2.5V5h2.5"/>',
+    workspace: '<path d="M2 4.5V12.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3H3a1 1 0 0 0-1 1.5z"/>',
+  };
+  const icon = (n) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (P[n] || "") + "</svg>";
   const X_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
   const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const send = (msg) => vscode.postMessage(msg);
@@ -31,15 +55,19 @@
     const meta = h("div", "meta");
     row.update.push((spec) => {
       meta.innerHTML = "";
+      // One small icon says where the value comes from; clicking it undoes that (issue 322).
       if (spec.workspaceSet) {
-        meta.appendChild(h("span", "badge ws", "This workspace"));
-        const b = h("button", "mini", "Use user value");
-        b.dataset.tip = "Remove this workspace override";
+        const b = h("button", "mini-ico ws");
+        b.innerHTML = icon("workspace");
+        b.dataset.tip = "Set for this workspace · clear";
+        b.setAttribute("aria-label", "Set for this workspace. Clear the workspace value");
         b.onclick = () => send({ type: "reset", key: spec.key, scope: "workspace" });
         meta.appendChild(b);
       } else if (spec.userSet && !same(spec.value, spec.defaultValue)) {
-        meta.appendChild(h("span", "badge", "Changed"));
-        const b = h("button", "mini", "Reset to default");
+        const b = h("button", "mini-ico");
+        b.innerHTML = icon("reset");
+        b.dataset.tip = "Changed · reset to default";
+        b.setAttribute("aria-label", "Reset to default");
         b.onclick = () => send({ type: "reset", key: spec.key, scope: "user" });
         meta.appendChild(b);
       }
@@ -170,7 +198,8 @@
     let items = [];
     const render = () => {
       box.innerHTML = "";
-      if (!items.length) { box.appendChild(h("span", "empty", "None yet.")); return; }
+      box.hidden = !items.length;  // no empty dashed box (issue 323)
+      if (!items.length) return;
       items.forEach((cmd, i) => {
         const c = h("span", "chip");
         c.dataset.tip = cmd;
@@ -205,6 +234,7 @@
     addBtn.onclick = doAdd;
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); doAdd(); } });
     row.update.push((spec) => { const next = Array.isArray(spec.value) ? spec.value.slice() : []; if (!same(next, items)) { items = next; render(); } });
+    render();
     wrap.append(add, box);
     return wrap;
   }
@@ -239,15 +269,57 @@
   const PREVIEWS = { rail: railPreview };
 
   // One-shot actions (pickers, Ollama service): a button, no stored value.
+  // Row buttons are neutral with an icon; the accent is kept for what is on or chosen (toggles, segments, Add).
+  // A destructive one is in the danger tone and asks once in place before it acts (issue 323).
+  function actBtn(label, ico, onGo, danger) {
+    const b = h("button", "act" + (danger ? " danger" : ""));
+    b.innerHTML = icon(ico) + "<span></span>";
+    const txt = b.querySelector("span");
+    txt.textContent = label;
+    let armed = null;
+    b.onclick = () => {
+      if (danger && !armed) {
+        txt.textContent = "Sure?";
+        b.classList.add("armed");
+        armed = setTimeout(() => { armed = null; txt.textContent = label; b.classList.remove("armed"); }, 3000);
+        return;
+      }
+      if (armed) { clearTimeout(armed); armed = null; txt.textContent = label; b.classList.remove("armed"); }
+      onGo();
+    };
+    return b;
+  }
   function action(row) {
     const wrap = h("div", "acts");
-    const mk = (act, label) => {
-      const b = h("button", "act", label);
-      b.onclick = () => send({ type: "action", action: act });
-      wrap.appendChild(b);
+    wrap.appendChild(actBtn(row.spec.button || "Open", row.spec.icon || "edit", () => send({ type: "action", action: row.spec.action }), row.spec.danger));
+    return wrap;
+  }
+  // Ollama: one button for what can be done now (Start when it is down, Stop when it is up).
+  function service(row) {
+    const wrap = h("div", "acts");
+    const desc = () => row.el && row.el.querySelector(".desc");
+    const paint = (spec) => {
+      const o = spec.ollama || {};
+      wrap.innerHTML = "";
+      const up = Boolean(o.running);
+      wrap.appendChild(up ? actBtn("Stop", "stop", () => send({ type: "action", action: "stop" }), true)
+        : actBtn("Start", "play", () => send({ type: "action", action: "start" })));
+      const d = desc();
+      if (d) d.textContent = !o.known ? "" : up ? "Running" + (o.loaded && o.loaded.length ? " · " + o.loaded.join(", ") + " loaded" : "") : "Not running";
     };
-    mk(row.spec.action, row.spec.button || "Open");
-    if (row.spec.button2) mk(row.spec.button2.action, row.spec.button2.label);
+    row.update.push(paint);
+    return wrap;
+  }
+  // Unload: names the model it frees, and is off when nothing is in memory.
+  function unload(row) {
+    const wrap = h("div", "acts");
+    const b = actBtn("Unload", "eject", () => send({ type: "action", action: "unload" }));
+    wrap.appendChild(b);
+    row.update.push((spec) => {
+      const o = spec.ollama || {};
+      b.disabled = o.known && !(o.loaded && o.loaded.length);
+      b.dataset.tip = b.disabled ? "Nothing loaded" : "Unload " + (spec.model || (o.loaded || [])[0] || "the model");
+    });
     return wrap;
   }
 
@@ -255,8 +327,7 @@
   function version(row) {
     const wrap = h("div", "acts");
     const chip = h("span", "ver");
-    const upd = h("button", "act", "Update");
-    upd.onclick = () => send({ type: "action", action: "update" });
+    const upd = actBtn("Update", "download", () => send({ type: "action", action: "update" }));
     const paint = (spec) => {
       const differs = spec.agentVersion && spec.agentVersion !== spec.value;
       chip.textContent = differs ? `ext ${spec.value} · agent ${spec.agentVersion}` : spec.value;
@@ -271,7 +342,7 @@
     return wrap;
   }
 
-  const CONTROLS = { toggle, text, segmented, chips, action, version };
+  const CONTROLS = { toggle, text, segmented, chips, action, version, service, unload };
 
   function buildRow(spec) {
     const row = { spec, update: [] };
@@ -281,7 +352,8 @@
     const info = h("div");
     const label = h("div", "label");
     label.append(h("span", "", spec.label), buildMeta(row));
-    info.append(label, h("p", "desc", spec.description || ""));
+    if (spec.description || spec.control === "service") info.append(label, h("p", "desc", spec.description || ""));
+    else info.append(label);
     const control = (CONTROLS[spec.control] || text)(row);
     if (wide) { info.appendChild(control); el.appendChild(info); }
     else el.append(info, control);
@@ -292,15 +364,25 @@
   function applyState(state) {
     models = state.models || models;
     if (!rows.size) {
+      const strip = document.getElementById("secNav");
       for (const sec of state.sections) {
         const s = h("section", "section");
+        s.id = "sec-" + (sec.id || sec.title.toLowerCase());
         s.appendChild(h("h2", "", sec.title));
+        const nb = h("button", "nav-btn");
+        nb.innerHTML = icon(sec.id);
+        nb.dataset.tip = sec.title;
+        nb.dataset.sec = s.id;
+        nb.setAttribute("aria-label", sec.title);
+        nb.onclick = () => { s.scrollIntoView({ block: "start", behavior: "smooth" }); markNav(s.id); };
+        strip.appendChild(nb);
         const card = h("div", "card");
         for (const spec of sec.rows) { const r = buildRow(spec); rows.set(spec.key, r); card.appendChild(r.el); }
         s.appendChild(card);
         sectionsEl.appendChild(s);
       }
       document.getElementById("openWsJson").style.visibility = state.hasWorkspace ? "visible" : "hidden";
+      watchSections();
     }
     for (const sec of state.sections) {
       for (const spec of sec.rows) {
@@ -310,6 +392,26 @@
         for (const fn of r.update) fn(r.spec);
       }
     }
+  }
+
+  // The section strip marks the section at the top of the view (the last one whose title has scrolled past).
+  function markNav(id) {
+    for (const b of document.querySelectorAll("#secNav .nav-btn")) b.setAttribute("aria-current", String(b.dataset.sec === id));
+  }
+  function currentSection() {
+    const secs = Array.from(document.querySelectorAll(".section"));
+    const top = (document.querySelector(".sticky").getBoundingClientRect().bottom || 0) + 8;
+    let cur = secs[0];
+    for (const s of secs) if (s.getBoundingClientRect().top <= top + 1) cur = s;
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) cur = secs[secs.length - 1];
+    return cur ? cur.id : "";
+  }
+  function watchSections() {
+    let raf = 0;
+    const on = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; markNav(currentSection()); }); };
+    window.addEventListener("scroll", on, { passive: true });
+    window.addEventListener("resize", on);
+    markNav(currentSection());
   }
 
   // The chat's current mode tints the page like the rail: Ask bene, Edit oasis, Auto spice, Shai-Hulud ibad.
