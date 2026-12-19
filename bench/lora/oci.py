@@ -15,12 +15,26 @@ import json
 import os
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 REG = "https://registry-1.docker.io"
 ACCEPT = ("application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json,"
           "application/vnd.oci.image.index.v1+json")
 DOC = "application/vnd.cncf.model.doc.v1.raw"
+
+
+class _NoAuthOffHost(urllib.request.HTTPRedirectHandler):
+    """Blobs redirect to a CDN, which rejects (400) a request that still carries the registry's Bearer token."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urllib.parse.urlsplit(newurl).netloc != urllib.parse.urlsplit(req.full_url).netloc:
+            new.remove_header("Authorization")
+        return new
+
+
+urllib.request.install_opener(urllib.request.build_opener(_NoAuthOffHost))
 
 
 def token(repo: str, scope: str, basic: str | None = None) -> str:
