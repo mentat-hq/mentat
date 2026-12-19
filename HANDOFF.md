@@ -183,7 +183,9 @@ queue is paused: no new panel.js/extension.js changes until the schema lands.
 - Merged Dec 19: 294 one accent, 327 (#213 Stop keeps queue), 330 (#282 steer before run), 337 (#307 worker tail).
 - In flight, armed: 333 (#313/#303/#300/#305 live worker line), 343 (#306/#310 report line, steady live bar),
   346 (#321-323 Settings sections/icons/plain words), 347 (#312 rail moves one turn per scroll step).
-- Paused, in order: #288 (soak real-vscode 10x on main via workflow_dispatch, close if all green; 1 run started),
+- Paused, in order: #288 (soak real-vscode 10x on main via workflow_dispatch, close if all green; run 1 of 10 RED:
+  stop-keeps-queue-light-paused 40, actual missing .done-foot/#turnRail, i.e. Stop landed before the first turn
+  finished; also scored 40 once on PR 347; make that recipe wait for the first turn before Stop),
   #156 rail edge cases, #293 single status icon, #295 pasted-text chip, #301 worker pane = main chat, #320.
 - Borderline states that dip to 85 by run: `#cxBtn`/`#ovBtn` lit-or-not timing (approval-remembered,
   shai-hulud-escapes, overview `#liveAction`). Make those recipes deterministic before more approvals.
