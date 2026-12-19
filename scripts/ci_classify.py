@@ -225,7 +225,7 @@ def classify_job(
 
 
 def conflict_result(pr: int) -> Result:
-    return Result("conflict", "merge", "", f"PR #{pr} has a merge conflict with main", False,
+    return Result("conflict", "merge", "", f"PR #{pr}: merge conflict with main, CI won't run", False,
                   "Checks can't run and auto-merge waits silently. Merge main into the branch and resolve.")
 
 

@@ -1,0 +1,39 @@
+name: Conflict poll
+
+# A PR that conflicts with main never starts CI, so no workflow_run fires and nothing says so (it sat silent three
+# times on Dec 18-19; the old scan inside pr-watch crashed on a missing default_branch). This workflow looks at every
+# open PR on each push to main and every 15 minutes (off the :00/:15 rush): labels `conflict`, posts the watch comment, clears both when
+# the PR is clean again. It re-reads while GitHub still says mergeable = null.
+#
+# SECURITY: runs main's script with main's token; never checks out or runs PR code.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write  # comments and labels on PRs
+  issues: write         # labels and comments go through the issues API
+
+concurrency:
+  group: conflict-poll
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Scan open PRs for merge conflicts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/pr_watch.py --scan

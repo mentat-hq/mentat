@@ -202,7 +202,7 @@ class FakeApi(pw.Api):
                 for c in cs:
                     if c["id"] == cid:
                         c["body"] = body["body"]
-        if method == "DELETE":
+        if method == "DELETE" and "/comments/" in path:
             cid = int(path.split("/")[-1])
             for n in self.comments:
                 self.comments[n] = [c for c in self.comments[n] if c["id"] != cid]
@@ -289,15 +289,53 @@ def test_test_failure_is_never_rerun():
     assert not [c for c in api.calls if c[1].endswith("/rerun-failed-jobs")]
 
 
-def test_conflict_scan_after_main_moves():
+def test_conflict_scan_labels_comments_and_clears():
+    api = _fake()
+    api.data["/repos/o/r/pulls/5"]["mergeable"] = False
+    pw.conflict_scan(api, False)
+    assert "**conflict**" in api.comments[5][0]["body"] and "CI won't run" in api.comments[5][0]["body"]
+    assert ("POST", "/repos/o/r/issues/5/labels", {"labels": ["conflict"]}) in api.calls
+    api.data["/repos/o/r/pulls/5"]["labels"] = [{"name": "conflict"}]
+    n = len(api.calls)
+    pw.conflict_scan(api, False)
+    assert not [c for c in api.calls[n:] if "/comments" in c[1]], "unchanged: no comment reads"
+    api.data["/repos/o/r/pulls/5"]["mergeable"] = True
+    pw.conflict_scan(api, False)
+    assert "**conflict**" not in api.comments[5][0]["body"]
+    assert ("DELETE", "/repos/o/r/issues/5/labels/conflict", None) in api.calls
+
+
+def test_conflict_scan_repolls_while_mergeable_is_unknown(monkeypatch):
+    api = _fake()
+    seq = [None, None, False]
+    real = api.call
+    def call(method, path, body=None):
+        if method == "GET" and path == "/repos/o/r/pulls/5":
+            api.calls.append((method, path, body))
+            return {**api.data[path], "mergeable": seq.pop(0) if len(seq) > 1 else seq[0]}
+        return real(method, path, body)
+    api.call = call
+    sleeps = []
+    monkeypatch.setattr(pw, "SLEEP", sleeps.append)
+    pw.conflict_scan(api, False)
+    assert len(sleeps) == 2 and "**conflict**" in api.comments[5][0]["body"]
+
+
+def test_conflict_scan_leaves_a_still_unknown_pr_alone(monkeypatch):
+    api = _fake()
+    api.data["/repos/o/r/pulls/5"]["mergeable"] = None
+    monkeypatch.setattr(pw, "SLEEP", lambda s: None)
+    pw.conflict_scan(api, False)
+    assert 5 not in api.comments
+
+
+def test_a_main_push_run_no_longer_scans():
     api = _fake(event="push")
     api.data["/repos/o/r/actions/runs/9"]["head_branch"] = "main"
     api.data["/repos/o/r/pulls/5"]["mergeable"] = False
+    api.data["/repos/o/r/actions/runs/9"]["repository"] = {}  # workflow_run payloads carry no default_branch (the old crash)
     pw.run_watch(api, 9)
-    assert "**conflict**" in api.comments[5][0]["body"]
-    api.data["/repos/o/r/pulls/5"]["mergeable"] = True
-    pw.run_watch(api, 9)
-    assert "**conflict**" not in api.comments[5][0]["body"]
+    assert 5 not in api.comments
 
 
 def test_unwatched_workflow_is_ignored():
@@ -377,3 +415,17 @@ def test_workflow_never_checks_out_or_runs_pr_code():
     assert "persist-credentials: false" in wf
     for bad in ("contents: write", "write-all", "pull_request_target", "actions/download-artifact"):
         assert bad not in wf
+
+
+def test_conflict_scan_goes_red_but_still_checks_the_other_prs(monkeypatch):
+    api = _fake()
+    api.data["/repos/o/r/pulls/5"]["mergeable"] = False
+    real = api.call
+    def call(method, path, body=None):
+        if path.endswith("/labels") and method == "POST" and "/issues/5/" in path:
+            raise OSError("boom")
+        return real(method, path, body)
+    api.call = call
+    import pytest
+    with pytest.raises(SystemExit):
+        pw.conflict_scan(api, False)
