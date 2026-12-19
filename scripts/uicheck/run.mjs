@@ -307,7 +307,10 @@ async function runOne(recipe, theme, browser, width = 0) {
       }
       else if ("shot" in step) {
         // Same settle as the real-VS-Code driver: still panel, Overview badge in step with the cards.
-        await waitFor("window.__mentat.quiet(400)", 4000);
+        // An older panel (a mockup drawn from an approved commit) has no quiet(); its Overview badge catches up
+        // on a 1 s timer, so give it one full period.
+        if (await evaluate("typeof window.__mentat.quiet === 'function'")) await waitFor("window.__mentat.quiet(400)", 4000);
+        else await sleep(1100);
         const r = await cdp("Page.captureScreenshot", { format: "png" });
         const f = path.join(outDir, `${tag}-${step.shot}.png`);
         fs.writeFileSync(f, Buffer.from(r.result.data, "base64")); shots.push(f);
