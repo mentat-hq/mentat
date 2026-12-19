@@ -133,7 +133,11 @@ def install(r: Runner) -> None:
         script = Path(tmp) / "ollama-install.sh"
         r.run(["curl", "-fsSL", INSTALL_URL, "-o", str(script)])
         # started from Windows: run the installer as root via `wsl -u root` so it never asks for a sudo password
-        r.run([*root_via_wsl(), "sh", str(script)])
+        # wsl.exe does not carry the Linux environment over, so pass proxy settings along explicitly
+        proxy = [f"{k}={os.environ[k]}" for k in ("HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "https_proxy", "http_proxy")
+                 if os.environ.get(k)]
+        via = root_via_wsl()
+        r.run([*via, *(["env", *proxy] if via and proxy else []), "sh", str(script)])
 
 
 def dropin_content(tier: Tier) -> str:

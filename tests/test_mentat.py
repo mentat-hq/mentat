@@ -484,3 +484,15 @@ def test_setup_in_windows_mode_never_shells_out_to_sudo(monkeypatch, tmp_path):
     assert seen, "nothing ran"
     assert not any("sudo" in c for c in seen), seen
     assert all(c[0] == "wsl.exe" for c in seen), seen
+
+
+def test_wsl_script_probes_root_route_before_switching_to_it(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "detect", lambda: fake_machine("windows", 8.0))
+    monkeypatch.setattr(windows, "distros", lambda: ["Ubuntu"])
+    monkeypatch.setattr(vscode, "find_code", lambda *a: "C:/code.cmd")
+    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
+    assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) == 0
+    out = capsys.readouterr().out
+    assert "-u root -- true" in out and "else ROOT=sudo" in out  # falls back to sudo when interop doesn't work
+    assert out.index("-u root -- true") < out.index("uvx --refresh")
+    assert out.count("export MENTAT_ROOT_VIA_WSL") == 1 and out.index("-u root -- true") < out.index("export MENTAT_ROOT_VIA_WSL")

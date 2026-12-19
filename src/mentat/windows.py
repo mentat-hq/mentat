@@ -15,9 +15,15 @@ DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE", "git+https://github.com/mentat-
 
 
 # uv installs mentat from a git URL, so a fresh distro without git fails before setup starts.
+# Use `wsl -u root` only if it really works from here (interop can be off); otherwise plain sudo and no env switch.
+ROOT_PROBE = (
+    "if wsl.exe -d " + DISTRO + " -u root -- true >/dev/null 2>&1; then "
+    "ROOT=\"wsl.exe -d " + DISTRO + " -u root --\"; export MENTAT_ROOT_VIA_WSL=" + DISTRO + "; else ROOT=sudo; fi; "
+)
+
 GIT_INSTALL = (
     # root steps run as `wsl -u root` started from Windows (no sudo password); plain sudo if interop is off
-    "ROOT=sudo; command -v wsl.exe >/dev/null && ROOT=\"wsl.exe -d " + DISTRO + " -u root --\"; "
+    ROOT_PROBE +
     "command -v git >/dev/null || { echo 'mentat needs git to download itself, and git is not installed in Linux.'; "
     "if [ \"$MENTAT_YES\" != 1 ]; then read -r -p 'Install git now with apt? [Y/n] ' a; "
     "case \"$a\" in n|N|no) echo 'OK, not installing. Run: sudo apt-get install -y git  then run setup again.'; exit 1;; esac; fi; "
@@ -380,7 +386,7 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
     src = inner_source(source) if not r.dry_run else source
     yes = "export MENTAT_YES=1; " if "--yes" in forward else ""
     script = (
-        yes + f"export MENTAT_ROOT_VIA_WSL={DISTRO}; " + "set -e; export PATH=\"$HOME/.local/bin:$PATH\"; "
+        yes + "set -e; export PATH=\"$HOME/.local/bin:$PATH\"; "
         f"{GIT_INSTALL} "
         "command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; "
         f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows "
