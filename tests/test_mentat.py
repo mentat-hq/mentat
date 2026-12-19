@@ -382,6 +382,6 @@ def test_merged_wslconfig_keeps_other_keys():
     new = windows.merged_wslconfig("[wsl2]\nmemory=4GB\nautoProxy=false\n[experimental]\nsparseVhd=true\n")
     assert "memory=4GB" in new and "sparseVhd=true" in new
     assert "autoProxy=true" in new and "autoProxy=false" not in new
-    assert new.index("networkingMode=mirrored") < new.index("[experimental]")
+    assert new.index("dnsTunneling=true") < new.index("[experimental]")
     assert windows.merged_wslconfig("").splitlines()[0] == "[wsl2]"
     assert windows.merged_wslconfig("[user]\ndefault=Ubuntu\n").count("[wsl2]") == 1

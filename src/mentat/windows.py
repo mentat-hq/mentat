@@ -50,7 +50,8 @@ def has_user(distro_users_out: str) -> bool:
     return bool(name) and name != "root"
 
 
-WSL_NET_KEYS = {"networkingMode": "mirrored", "dnsTunneling": "true", "autoProxy": "true"}
+# Not networkingMode=mirrored: it changes how localhost services reach WSL and broke a working setup. Try the light keys first.
+WSL_NET_KEYS = {"dnsTunneling": "true", "autoProxy": "true"}
 NET_TEST = ("getent hosts github.com >/dev/null && "
             "curl -fsS -m 15 -o /dev/null https://github.com && curl -fsS -m 15 -o /dev/null https://registry.ollama.ai/v2/")
 NET_HINTS = (
@@ -113,7 +114,7 @@ def ensure_network(r: Runner, ask) -> bool:
         return True
     print("  ! WSL cannot reach github.com or the model registry (often a VPN or proxy).")
     cfg = Path.home() / ".wslconfig"
-    if ask(f"Add networkingMode=mirrored, dnsTunneling and autoProxy to {cfg} (Windows 11) and restart WSL?"):
+    if ask(f"Add dnsTunneling=true and autoProxy=true to {cfg} (Windows 11) and restart WSL?"):
         old = cfg.read_text() if cfg.exists() else ""
         if old:
             cfg.with_name(".wslconfig.mentat-backup").write_text(old)
