@@ -1,0 +1,16 @@
+# gitleaks config: the default rules plus two explained allowlist entries.
+# Every entry needs a written reason. Never allowlist a real secret: rotate it instead.
+title = "mentat gitleaks"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "RFC 6455 sample Sec-WebSocket-Key (public example nonce) in the phone auth proxy test"
+paths = ['''tests/test_phone_authproxy\.py''']
+regexes = ['''dGhlIHNhbXBsZSBub25jZQ==''']
+
+[[allowlists]]
+description = "Fake secret value 'pa55-from-envrc' used by the direnv test fixture; not a credential"
+paths = ['''tests/test_access\.py''']
+regexes = ['''pa55-from-envrc''']
