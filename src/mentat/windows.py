@@ -48,11 +48,90 @@ def has_user(distro_users_out: str) -> bool:
     return bool(name) and name != "root"
 
 
+WSL_NET_KEYS = {"networkingMode": "mirrored", "dnsTunneling": "true", "autoProxy": "true"}
+NET_TEST = ("getent hosts github.com >/dev/null && "
+            "curl -fsS -m 15 -o /dev/null https://github.com && curl -fsS -m 15 -o /dev/null https://registry.ollama.ai/v2/")
+NET_HINTS = (
+    "  Still no internet inside WSL. Things to try:\n"
+    "  - Behind a proxy: set HTTPS_PROXY (and HTTP_PROXY) inside WSL, e.g. in ~/.bashrc.\n"
+    "  - Company network that inspects traffic: install its root certificate in Ubuntu\n"
+    "    (copy to /usr/local/share/ca-certificates/, then sudo update-ca-certificates).\n"
+    "  - DNS fails: put 'nameserver 1.1.1.1' in /etc/resolv.conf and set generateResolvConf=false under [network] in /etc/wsl.conf.\n"
+    "  - Pages hang on a VPN: lower the MTU (sudo ip link set dev eth0 mtu 1350).\n"
+)
+WSL_BLOCKED = (
+    "\n  Windows would not install WSL. That is usually a company policy or a Windows feature that is switched off.\n"
+    "  Ask your IT team to allow WSL 2 (the 'Windows Subsystem for Linux' and 'Virtual Machine Platform' features),\n"
+    "  or run mentat on a Linux machine. Details: https://learn.microsoft.com/windows/wsl/install\n"
+)
+
+
+def merged_wslconfig(text: str) -> str:
+    """Add the networking keys to the [wsl2] section, keeping every other line and key as it is."""
+    lines = text.splitlines()
+    want = dict(WSL_NET_KEYS)
+    out: list[str] = []
+    in_wsl2 = False
+    seen_section = False
+    def flush() -> None:
+        for k, v in want.items():
+            out.append(f"{k}={v}")
+        want.clear()
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            if in_wsl2:
+                flush()
+            in_wsl2 = stripped.lower() == "[wsl2]"
+            seen_section = seen_section or in_wsl2
+        elif in_wsl2 and "=" in stripped and not stripped.startswith(("#", ";")):
+            key = stripped.split("=", 1)[0].strip()
+            if key in want:
+                out.append(f"{key}={want.pop(key)}")
+                continue
+        out.append(line)
+    if in_wsl2:
+        flush()
+    elif not seen_section:
+        out += ([""] if out else []) + ["[wsl2]"]
+        flush()
+    return "\n".join(out) + "\n"
+
+
+def wsl_online() -> bool:
+    return _wsl("--", "sh", "-c", NET_TEST, timeout=90).returncode == 0
+
+
+def ensure_network(r: Runner, ask) -> bool:
+    """True when WSL can reach the internet (github.com and the model registry)."""
+    if r.dry_run:
+        return True
+    print("\n  Checking internet access inside WSL")
+    if wsl_online():
+        return True
+    print("  ! WSL cannot reach github.com or the model registry (often a VPN or proxy).")
+    cfg = Path.home() / ".wslconfig"
+    if ask(f"Add networkingMode=mirrored, dnsTunneling and autoProxy to {cfg} (Windows 11) and restart WSL?"):
+        old = cfg.read_text() if cfg.exists() else ""
+        if old:
+            cfg.with_name(".wslconfig.mentat-backup").write_text(old)
+        cfg.write_text(merged_wslconfig(old))
+        r.run(["wsl.exe", "--shutdown"], check=False)
+        if wsl_online():
+            print("  WSL can reach the internet now.")
+            return True
+    print(NET_HINTS)
+    return False
+
+
 def ensure_wsl(r: Runner) -> bool:
     """Returns True when the distro is ready to use; False when the person must finish a step first."""
     if DISTRO not in distros():
         print(f"\n[1/4] Installing WSL with {DISTRO} (Windows may ask for permission)")
-        r.run(["wsl.exe", "--install", "-d", DISTRO])
+        res = r.run(["wsl.exe", "--install", "-d", DISTRO], check=False)
+        if res.returncode != 0:
+            print(WSL_BLOCKED)
+            return False
         print(
             f"\n  {DISTRO} is installed. Windows may need a restart first.\n"
             f"  Then open '{DISTRO}' from the Start menu once to create your Linux username and password,\n"
@@ -119,6 +198,8 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
 def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False) -> int:
     if not ensure_wsl(r):
         return 0
+    if not ensure_network(r, ask):
+        return 1
     code = ensure_vscode(r, ask)
     rc = run_inside(r, source or DEFAULT_SOURCE, forward)
     if rc != 0:
