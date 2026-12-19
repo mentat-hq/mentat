@@ -28,7 +28,7 @@ PLANS = Path.home() / ".cache" / "mentat-bench" / "plans"
 # Weekly budget (person, Dec 19): a plan whose ceiling is AUTO_CAP or less and that fits what is left of WEEKLY
 # this week (Monday 00:00 America/New_York) is pre-approved; its spend is reported after. Anything bigger, or past
 # the week's budget, still needs the person's yes. With Vast auto top-up on, credit is no longer a ceiling: this is.
-WEEKLY = 10.0
+WEEKLY = float(os.environ.get("MENTAT_VAST_WEEKLY") or 10.0)  # the person may raise one week (Dec 19: $15)
 AUTO_CAP = 2.0
 WEEK_TZ = "America/New_York"
 # The ledger starts here (person, Dec 19: the earlier $10.27 was setup; tonight's laptop-suite runs count). The first
