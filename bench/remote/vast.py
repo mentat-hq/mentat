@@ -282,11 +282,18 @@ echo PHASE mentat
 cd /root/mentat && git fetch -q origin && git checkout -q {commit}
 export PATH=$HOME/.local/bin:$PATH
 uv sync -q --group dev
+# The tasks' regression check runs `uv run` offline in a clone of the task's base commit, whose build backend
+# can differ from main's: fill uv's cache for each base now, while the network is on (Dec 19: every check failed).
+for b in $(python3 -c "import sys; sys.path.insert(0, 'bench/selfhost'); import tasks; print(' '.join(sorted({{t.get('base', tasks.BASE) for t in tasks.TASKS}})))"); do
+  [ -d /root/warm-$b ] || git worktree add -q -f --detach /root/warm-$b $b
+  (cd /root/warm-$b && uv sync -q --group dev)
+done
 echo PHASE load
 echo "ready: $(git rev-parse --short HEAD), python $(python3 -V | cut -d' ' -f2), node $(node -v), $(ollama -v | tail -1)"
 ollama run {model} "Say ok." >/dev/null 2>&1 && ollama ps | tail -n +2  # loads it; shows GPU vs CPU split
 {{ echo "ollama ps: $(ollama ps | tail -n +2)"; ollama run --verbose {model} "Count from 1 to 200 separated by commas." 2>&1 >/dev/null | grep -E "eval rate|prompt eval rate"; }} >/root/probe-toks.txt 2>&1 || true  # tok/s on this box
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
+{{ nvidia-smi --query-gpu=pcie.link.gen.max,pcie.link.width.current --format=csv,noheader; grep -m1 'model name' /proc/cpuinfo; nproc; }} >/root/host.txt 2>&1 || true  # host specs: speed numbers are per host
 echo PHASE ready
 """
 
@@ -428,7 +435,9 @@ def run(a: argparse.Namespace) -> int:
             if isinstance(r, dict) and r.get("new_contract"):
                 iid, started = int(r["new_contract"]), time.time()
                 meta["offer"] = {k: o.get(k) for k in ("id", "gpu_name", "gpu_ram", "_price", "inet_down_cost", "geolocation",
-                                                       "reliability2", "cpu_name", "cuda_max_good", "inet_down", "_est", "machine_id")}
+                                                       "reliability2", "cpu_name", "cuda_max_good", "inet_down", "_est", "machine_id",
+                                                       "pci_gen", "gpu_lanes", "pcie_bw", "cpu_cores_effective",
+                                                       "cpu_ram", "disk_bw")}
                 break
             log(f"offer {o['id']} not rented: {str(r)[:200]}")
         if iid is None:
@@ -523,7 +532,7 @@ def run(a: argparse.Namespace) -> int:
               "/sys/fs/cgroup/memory/memory.usage_in_bytes 2>/dev/null || echo 0)")
         sampler = (f"(setsid nohup sh -c 'while sleep 10; do echo \"$(date +%T) {cg}\"; done "
                    f">>/root/results/{a.run}/cgroup-mem.log' </dev/null >/dev/null 2>&1 &); ")
-        sampler = (f"mkdir -p /root/results/{a.run} && " + sampler + f"cp /root/probe-toks.txt /root/models.txt /root/watchdog.log "
+        sampler = (f"mkdir -p /root/results/{a.run} && " + sampler + f"cp /root/probe-toks.txt /root/models.txt /root/watchdog.log /root/host.txt "
                    f"/root/results/{a.run}/ 2>/dev/null; "
                    f"(setsid nohup sh -c 'while sleep 30; do echo \"== $(date +%T)\"; ollama ps | tail -n +2; done "
                    f">>/root/results/{a.run}/ollama-ps.log' </dev/null >/dev/null 2>&1 &); "
