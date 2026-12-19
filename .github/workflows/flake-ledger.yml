@@ -1,0 +1,67 @@
+name: Flake ledger
+
+# Every finished "CI" / "real-vscode" run is logged to ledger.jsonl on the unprotected `flake-ledger` branch (same
+# pattern as fidelity-history). Mondays a weekly summary goes to the "Flake ledger (weekly)" issue and each signature
+# that flaked 3+ times gets a bug. A flake = the same commit failed and then passed on a re-run (#416).
+# SECURITY: main's scripts and token only. PR code is never checked out or run; log text is escaped before it is posted.
+
+on:
+  workflow_run:
+    workflows: ["CI", "real-vscode"]
+    types: [completed]
+  schedule:
+    - cron: "17 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write  # push ledger.jsonl to the flake-ledger branch only
+  actions: read
+  checks: read
+  issues: write
+
+concurrency:
+  group: flake-ledger
+  cancel-in-progress: false
+
+jobs:
+  ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: scripts
+          path: main
+      - name: Check out the ledger branch (create it the first time)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git clone --quiet --depth 1 --branch flake-ledger "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" ledger 2>/dev/null || {
+            mkdir ledger && git -C ledger init -q -b flake-ledger &&
+            git -C ledger remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}"; }
+          touch ledger/ledger.jsonl
+      - name: Record the run
+        if: github.event_name == 'workflow_run'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 main/scripts/flake_ledger.py record "$RUN_ID" --out ledger/ledger.jsonl
+      - name: Push the ledger
+        if: github.event_name == 'workflow_run'
+        run: |
+          cd ledger
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ledger.jsonl && git diff --cached --quiet && exit 0
+          git commit -q -m "ledger: run ${{ github.event.workflow_run.id }}"
+          for i in 1 2 3 4 5; do
+            git push -q origin flake-ledger && exit 0
+            git pull -q --rebase origin flake-ledger
+          done
+          echo "::error::could not push the ledger"; exit 1
+      - name: Weekly summary and bugs
+        if: github.event_name != 'workflow_run'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 main/scripts/flake_ledger.py weekly --ledger ledger/ledger.jsonl
