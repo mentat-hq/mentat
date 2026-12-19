@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import platform
 import shutil
 import subprocess
@@ -121,7 +122,11 @@ class Runner:
         print(f"  write {path}", flush=True)
         if self.dry_run:
             return
-        if sudo and hasattr(os, "geteuid") and os.geteuid() != 0:
+        via = root_via_wsl()
+        if sudo and via:  # setup started from Windows: root steps go through `wsl -u root`, no password prompt
+            subprocess.run([*via, "sh", "-c", f"mkdir -p {shlex.quote(str(path.parent))} && cat > {shlex.quote(str(path))}"],
+                           input=content.encode(), check=True)
+        elif sudo and hasattr(os, "geteuid") and os.geteuid() != 0:
             subprocess.run(["sudo", "mkdir", "-p", str(path.parent)], check=True)
             subprocess.run(["sudo", "tee", str(path)], input=content, text=True, check=True,
                            stdout=subprocess.DEVNULL)
@@ -130,5 +135,17 @@ class Runner:
             path.write_text(content)
 
 
-def sudo_prefix() -> list[str]:
-    return [] if os.name != "posix" or os.geteuid() == 0 else ["sudo"]  # os.geteuid is Unix-only
+def root_via_wsl() -> list[str]:
+    """Set by the Windows installer (MENTAT_ROOT_VIA_WSL=<distro>): root commands run as `wsl.exe -u root`,
+    started from Windows, so nobody types a sudo password and the user does not get passwordless sudo."""
+    distro = os.environ.get("MENTAT_ROOT_VIA_WSL")
+    return ["wsl.exe", "-d", distro, "-u", "root", "--"] if distro else []
+
+
+def sudo_prefix(non_interactive: bool = False) -> list[str]:
+    via = root_via_wsl()
+    if via:
+        return via
+    if os.name != "posix" or os.geteuid() == 0:  # os.geteuid is Unix-only
+        return []
+    return ["sudo", "-n"] if non_interactive else ["sudo"]

@@ -16,10 +16,12 @@ DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE", "git+https://github.com/mentat-
 
 # uv installs mentat from a git URL, so a fresh distro without git fails before setup starts.
 GIT_INSTALL = (
+    # root steps run as `wsl -u root` started from Windows (no sudo password); plain sudo if interop is off
+    "ROOT=sudo; command -v wsl.exe >/dev/null && ROOT=\"wsl.exe -d " + DISTRO + " -u root --\"; "
     "command -v git >/dev/null || { echo 'mentat needs git to download itself, and git is not installed in Linux.'; "
     "if [ \"$MENTAT_YES\" != 1 ]; then read -r -p 'Install git now with apt? [Y/n] ' a; "
     "case \"$a\" in n|N|no) echo 'OK, not installing. Run: sudo apt-get install -y git  then run setup again.'; exit 1;; esac; fi; "
-    "sudo apt-get update -qq && sudo apt-get install -y -qq git "
+    "$ROOT apt-get update -qq && $ROOT apt-get install -y -qq git "
     "|| { echo 'Could not install git. Run: sudo apt-get install -y git  and run setup again.'; exit 1; }; }; "
 )
 
@@ -374,17 +376,20 @@ def inner_source(source: str) -> str:
 
 
 def run_inside(r: Runner, source: str, forward: list[str]) -> int:
-    print(f"\n[3/4] Running setup inside WSL ({DISTRO}); it may ask for your Linux password")
+    print(f"\n[3/4] Running setup inside WSL ({DISTRO})")
     src = inner_source(source) if not r.dry_run else source
     yes = "export MENTAT_YES=1; " if "--yes" in forward else ""
     script = (
-        yes + "set -e; export PATH=\"$HOME/.local/bin:$PATH\"; "
+        yes + f"export MENTAT_ROOT_VIA_WSL={DISTRO}; " + "set -e; export PATH=\"$HOME/.local/bin:$PATH\"; "
         f"{GIT_INSTALL} "
         "command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; "
         f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows "
         + " ".join(shlex.quote(a) for a in forward)
     )
-    res = r.run(["wsl.exe", "-d", DISTRO, "--cd", "~", "--", "bash", "-lc", script], check=False)
+    user = [] if r.dry_run else ["-u", _wsl("--", "id", "-un").stdout.strip() or "root"]  # the configured user, explicitly
+    if user == ["-u", "root"]:
+        user = []
+    res = r.run(["wsl.exe", "-d", DISTRO, *user, "--cd", "~", "--", "bash", "-lc", script], check=False)
     return res.returncode
 
 

@@ -442,3 +442,13 @@ def test_run_with_progress_ticks_and_kills(capsys):
     assert windows.run_with_progress([sys.executable, "-c", "import time; time.sleep(30)"], "waiting", timeout=2, tick=1) is None
     assert "still waiting... 0m01s" in capsys.readouterr().out
     assert windows.run_with_progress([sys.executable, "-c", "pass"], "waiting", timeout=5, tick=1) == 0
+
+
+def test_root_steps_go_through_wsl_root_when_started_from_windows(monkeypatch):
+    monkeypatch.delenv("MENTAT_ROOT_VIA_WSL", raising=False)
+    assert system.root_via_wsl() == []
+    monkeypatch.setenv("MENTAT_ROOT_VIA_WSL", "Ubuntu")
+    assert system.sudo_prefix() == ["wsl.exe", "-d", "Ubuntu", "-u", "root", "--"]
+    assert system.sudo_prefix(non_interactive=True) == system.sudo_prefix()  # no stray "-n" after wsl.exe
+    monkeypatch.delenv("MENTAT_ROOT_VIA_WSL")
+    assert system.sudo_prefix(non_interactive=True)[-1:] in (["-n"], [])
