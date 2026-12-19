@@ -138,6 +138,7 @@ def _machine(monkeypatch, tmp_path, vram):
     monkeypatch.setattr(cli.offline, "is_on", lambda: False)
     monkeypatch.setattr(cli.ollama, "running", lambda: True)
     monkeypatch.setattr(Path, "home", lambda: tmp_path)  # the install lock
+    monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: tmp_path / "none.json")
 
 
 def test_default_models_follow_the_tier_and_the_panel_settings(monkeypatch, tmp_path):
@@ -145,9 +146,24 @@ def test_default_models_follow_the_tier_and_the_panel_settings(monkeypatch, tmp_
     assert cli.default_models() == ["gemma4:12b", reviewer.PREFERRED[0]]
     assert cli.default_models(model="qwen3.5:9b")[0] == "qwen3.5:9b"
     assert cli.default_models(reviewer_setting="off") == ["gemma4:12b"]
-    assert cli.default_models(reviewer_setting="qwen3:4b") == ["gemma4:12b", "qwen3:4b"]
+    assert cli.default_models(reviewer_setting="gemma4:12b") == ["gemma4:12b"]
     _machine(monkeypatch, tmp_path, 8)
     assert cli.default_models() == ["qwen3:8b"]  # no reviewer under 12 GB, as in setup
+
+
+def test_only_mentats_own_defaults_install_without_asking(monkeypatch, tmp_path):
+    _machine(monkeypatch, tmp_path, 16)
+    # a huge model or a typo in Settings never downloads silently: it goes through `mentat use` (asks)
+    assert cli.default_models(model="llama3.1:405b", reviewer_setting="off") == []
+    assert cli.default_models(model="gemma4:12b", reviewer_setting="qwen3:4bb") == ["gemma4:12b"]
+
+
+def test_terminal_update_follows_the_panel_settings(monkeypatch, tmp_path):
+    _machine(monkeypatch, tmp_path, 16)
+    path = tmp_path / "settings.json"
+    path.write_text('{\n  // comment\n  "mentat.model": "qwen3.5:9b",\n  "mentat.reviewer": "off",\n}\n')
+    monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: path)
+    assert cli.default_models() == ["qwen3.5:9b"]
 
 
 def test_ensure_is_local_when_everything_is_present(monkeypatch, tmp_path):

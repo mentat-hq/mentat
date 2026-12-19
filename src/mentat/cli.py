@@ -70,7 +70,7 @@ def cmd_models(args: argparse.Namespace) -> int:
     if getattr(args, "action", None) == "ensure":
         emit = (lambda obj: print(json.dumps(obj), flush=True)) if args.json else None
         return ensure_defaults(Runner(dry_run=args.dry_run), check_only=args.check, emit=emit,
-                               model=args.model or "", reviewer_setting=args.reviewer or "auto")
+                               model=args.model, reviewer_setting=args.reviewer)
     m = detect()
     fit = pick_tier(m.vram_gb)
     print(f"This machine: {describe(m)}\n")
@@ -135,20 +135,43 @@ def download_model(r: Runner, model: str, source: str = "auto") -> str | None:
     return model
 
 
-def default_models(m: Machine | None = None, model: str = "", reviewer_setting: str = "auto") -> list[str]:
-    """The models this machine runs by default, which install without asking (#437); others ask first.
-    `model` / `reviewer_setting` are the panel's mentat.model / mentat.reviewer (the extension passes them, so
-    profiles, workspace and Remote-WSL settings count). Without them: the tier's model and the auto reviewer,
-    which setup installs on 12 GB+ when it is from another family."""
+def _panel_settings(os_name: str) -> tuple[str, str]:
+    """mentat.model and mentat.reviewer from VS Code's user settings ("" / "auto" when unset or unreadable)."""
+    path = vscode.user_settings_path(os_name)
+    try:
+        data = json.loads(vscode.strip_jsonc(path.read_text(encoding="utf-8")) or "{}") if path and path.is_file() else {}
+    except (OSError, ValueError):
+        data = {}
+    data = data if isinstance(data, dict) else {}
+    return str(data.get("mentat.model") or "").strip(), str(data.get("mentat.reviewer") or "auto").strip()
+
+
+def mentat_defaults() -> set[str]:
+    """mentat's own default models: every tier's model, the vision models and the reviewer pick. Only these
+    install without asking (#437); a name typed into Settings goes through the ask-first path (`mentat use`)."""
+    return {t.model for t in TIERS.values()} | {v for v, _ in VISION.values()} | {reviewer.PREFERRED[0]}
+
+
+def default_models(m: Machine | None = None, model: str | None = None, reviewer_setting: str | None = None) -> list[str]:
+    """The models this machine uses that install without asking: the panel's model (else the tier's) and the
+    reviewer setup would install (12 GB+, another family), each only if it is one of mentat_defaults().
+    `model` / `reviewer_setting` come from the extension (profiles, workspace, Remote-WSL); None reads the
+    user settings file, so `mentat update` in a terminal follows the panel too."""
     m = m or detect()
-    out = [model.strip() or pick_tier(m.vram_gb).model]
+    if model is None or reviewer_setting is None:
+        set_model, set_rev = _panel_settings(m.os)
+        model = set_model if model is None else model
+        reviewer_setting = set_rev if reviewer_setting is None else reviewer_setting
+    own = mentat_defaults()
+    worker = model.strip() or pick_tier(m.vram_gb).model
+    out = [worker] if worker in own else []
     rs = (reviewer_setting or "auto").strip()
     if rs.lower() in ("off", "none", "false", "no", ""):
         return out
-    if rs.lower() != "auto":
-        return out if rs in out else out + [rs]  # a reviewer the person named in Settings
-    rev = reviewer.PREFERRED[0]
-    if (m.vram_gb or 0) >= 12 and reviewer.family(rev) != reviewer.family(out[0]):
+    rev = rs if rs.lower() != "auto" else reviewer.PREFERRED[0]
+    if rs.lower() == "auto" and ((m.vram_gb or 0) < 12 or reviewer.family(rev) == reviewer.family(worker)):
+        return out
+    if rev in own and rev not in out:
         out.append(rev)
     return out
 
@@ -158,8 +181,8 @@ def _missing(defaults: list[str]) -> list[str]:
     return [x for x in defaults if x not in have and f"{x}:latest" not in have]
 
 
-def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str = "",
-                    reviewer_setting: str = "auto") -> int:
+def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str | None = None,
+                    reviewer_setting: str | None = None) -> int:
     """Install any missing default model, without asking. A local check comes first, so nothing touches the
     network when every default is there. One install at a time across windows (lock, then check again)."""
     def say(obj: dict) -> None:
