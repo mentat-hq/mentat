@@ -160,7 +160,7 @@ def test_step_run_gets_one_review_of_the_whole_diff(tmp_path: Path, monkeypatch)
     monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     seen = []
 
-    def fake_ask(api, model, request, plan_text, diff, timeout=300, code=""):
+    def fake_ask(api, model, request, plan_text, diff, timeout=300, code="", full=False):
         seen.append(diff)
         return "PROBLEMS:\n- huge.js: step 2 comment is wrong"
 
@@ -253,3 +253,20 @@ def test_plan_file_in_a_misspelt_folder_is_sent_back(tmp_path: Path):
     ok = a.call("submit_plan", {"files": "src/mentat/cli.py, docs/new/guide.md", "symbols": "",
                                 "steps": "1. change main\n2. write the guide"})
     assert ok.startswith("plan accepted")  # a new folder with no near match is fine
+
+
+def test_step_run_unreadable_review_is_not_a_pass(tmp_path: Path, monkeypatch):
+    from mentat import ollama, reviewer
+    _StepWorker.briefs = []
+    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(reviewer, "ask", lambda *a, **k: {"text": '{"verdict": "pro', "done_reason": "length"})
+
+    def chat(model, messages, tools):
+        return {"message": {"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]}}
+
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_EditingStepWorker, chat_fn=chat)
+    orch.run("Add an Allowed commands UI")
+    rv = [a for a in orch.actions if str(a.get("what", "")).startswith("review: ")]
+    assert rv and rv[0]["status"] == "failed" and rv[0]["detail"].startswith("UNPARSED")
+    assert orch.worker_runs == 3   # no fix-up worker for a reply nobody could read

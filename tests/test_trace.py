@@ -15,12 +15,13 @@ def _doc_table(heading: str) -> set[str]:
 
 
 def test_fields_match_the_doc():
-    assert _doc_table("## Version 1 fields") == set(trace.FIELDS)
-    assert trace.VERSION == 1, "bump the version only with a new section in docs/trace-schema.md"
+    assert _doc_table("## Version 1 fields") | _doc_table("## Version 2") == set(trace.FIELDS)
+    assert trace.VERSION == 2, "bump the version only with a new section in docs/trace-schema.md"
 
 
 def test_every_guard_trip_in_the_loop_is_documented():
-    src = "\n".join((ROOT / "src" / "mentat" / f).read_text() for f in ("agent.py", "guards.py", "churn.py"))
+    src = "\n".join((ROOT / "src" / "mentat" / f).read_text() for f in ("agent.py", "guards.py", "churn.py",
+                                                                        "reviewer.py"))
     names = {n for call in re.findall(r"\btrip\((.*)\)\s*$", src, re.M) for n in re.findall(r'(?<!== )"([a-z_]+)"', call)}
     assert names, "the loop records no guard trips"
     missing = names - _doc_table("## Guard names")
@@ -47,7 +48,7 @@ def test_record_counts_turns_tokens_searches_edits_and_guards(tmp_path, monkeypa
     t.guard("loop_nudge")
     rec = t.finish("done")
     assert list(rec) == list(trace.FIELDS)
-    assert rec["schema"] == "mentat.trace" and rec["version"] == 1 and rec["role"] == "worker"
+    assert rec["schema"] == "mentat.trace" and rec["version"] == 2 and rec["role"] == "worker"
     assert rec["source"] == "bench" and rec["parent_id"] == "req1" and len(rec["run_id"]) == 16
     assert rec["context"] == 32768
     assert rec["turns"] == 2 and rec["prompt_tokens"] == [900, 50] and rec["prompt_eval_ms"] == [2500, 0]
@@ -65,6 +66,7 @@ def test_record_counts_turns_tokens_searches_edits_and_guards(tmp_path, monkeypa
     json.dumps(rec)                                  # plain JSON
 
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    monkeypatch.delenv("MENTAT_TRACE")
     p = trace.save(rec)
     assert p is not None and json.loads(p.read_text().splitlines()[0])["turns"] == 2
     assert trace.save(rec, incognito=True) is None

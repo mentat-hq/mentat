@@ -167,7 +167,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
                 review_at = now
             elif e.get("type") == "tool_start" and e.get("name") == "review":
                 review_at = now  # same review, announced again as a tool step
-            elif e.get("type") == "info" and txt.startswith("(review by") and "point" in txt:
+            elif e.get("type") == "info" and txt.startswith("(review by") and re.search(r": \d+ point\(s\)", txt):
                 pts = re.search(r"(\d+) point", txt)
                 m["review_points"] += int(pts.group(1)) if pts else 1
             ev.write(json.dumps({"t": round(now - t0, 2), **e}) + "\n")

@@ -22,11 +22,11 @@ from pathlib import Path
 from . import churn
 
 SCHEMA = "mentat.trace"
-VERSION = 1
+VERSION = 2   # 2: + reviews, role "review" (#296)
 FIELDS = ("schema", "version", "run_id", "parent_id", "source", "mentat", "model", "context", "role", "started",
           "wall_s", "end", "turns", "prompt_chars", "prompt_tokens", "prompt_eval_ms", "eval_tokens", "eval_ms",
           "done_reasons", "compactions", "trims", "tool_calls", "tools", "guarded_calls", "repeated_searches",
-          "edits", "edit_failures", "edits_declined", "files_edited", "guards", "switches")
+          "edits", "edit_failures", "edits_declined", "files_edited", "guards", "switches", "reviews")
 ENDS = ("done", "unfinished", "max_turns", "loop_stop", "search_stop", "cancelled", "error")
 
 
@@ -82,6 +82,7 @@ class Trace:
         self.edits = self.edit_failures = self.edits_declined = 0
         self.files: set[str] = set()
         self.guards: Counter = Counter()
+        self.reviews: list[dict] = []   # reviewer.Review.record() for each review in the run
         self.record: dict | None = None
 
     def model_call(self, done_chunk: dict, prompt_chars: int = 0) -> None:
@@ -139,6 +140,7 @@ class Trace:
             "edits": self.edits, "edit_failures": self.edit_failures, "edits_declined": self.edits_declined,
             "files_edited": len(self.files - {""}),
             "guards": dict(sorted(self.guards.items())), "switches": dict(self.switches),
+            "reviews": [dict(r) for r in self.reviews],
         }
         return {k: d[k] for k in FIELDS}
 

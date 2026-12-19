@@ -48,7 +48,7 @@ def test_review_problems_get_exactly_one_repair_round(tmp_path: Path, monkeypatc
     monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     asked = []
 
-    def fake_ask(api, model, request, plan_text, diff, timeout=300, code=""):
+    def fake_ask(api, model, request, plan_text, diff, timeout=300, code="", full=False):
         asked.append((model, diff))
         return "PROBLEMS:\n- a.py: should be 3"
 
@@ -139,3 +139,74 @@ def test_review_ctx_and_seed_follow_the_bench_env(monkeypatch):
     monkeypatch.setenv("MENTAT_REVIEW_CTX", "32768")
     monkeypatch.setenv("MENTAT_SEED", "7")
     assert reviewer.review_ctx() == 32768 and ollama.chat_options()["seed"] == 7
+
+
+def test_verdict_never_turns_an_unreadable_reply_into_a_pass():
+    """#296 fail-open: empty, cut-off or unreadable replies are "unparsed", not PASS."""
+    assert reviewer.verdict("") == ("unparsed", [])
+    assert reviewer.verdict("   <think>long</think>  ") == ("unparsed", [])
+    assert reviewer.verdict('{"verdict": "pass", "problems": []}', done_reason="length") == ("unparsed", [])
+    assert reviewer.verdict('{"verdict": "probl') == ("unparsed", [])
+    assert reviewer.verdict("I looked at it and it seems fine overall") == ("unparsed", [])
+    assert reviewer.verdict('{"verdict": "problems", "problems": []}') == ("unparsed", [])
+    assert reviewer.verdict('{"other": 1}') == ("unparsed", [])
+    assert reviewer.verdict('{"verdict": "pass", "problems": []}') == ("pass", [])
+    assert reviewer.verdict("PASS") == ("pass", [])
+    assert reviewer.verdict('{"verdict": "problems", "problems": [{"file": "a.py", "problem": "x"}]}') == (
+        "flag", ["a.py: x"])
+    assert reviewer.verdict("PROBLEMS:\n- a.py: x is unused") == ("flag", ["a.py: x is unused"])
+    # Fable's edge cases: a string list, "none" items, near-miss verdict words, bare bullets
+    assert reviewer.verdict('{"verdict": "problems", "problems": "a.py is wrong"}') == ("flag", ["a.py is wrong"])
+    assert reviewer.verdict('{"verdict": "pass", "problems": ["none"]}') == ("pass", [])
+    assert reviewer.verdict('{"verdict": "passable? no", "problems": []}') == ("unparsed", [])
+    assert reviewer.verdict('{"verdict": "pass", "problems": ["a.py: x"]}') == ("unparsed", [])
+    assert reviewer.verdict("- looks good") == ("unparsed", [])
+
+
+def test_ask_caps_the_reply_and_the_plan(monkeypatch):
+    import io
+    import json as _json
+    sent = []
+
+    def fake_urlopen(req, timeout=0):
+        sent.append(_json.loads(req.data))
+        return io.BytesIO(_json.dumps({"message": {"content": "{}"}, "done_reason": "stop", "eval_count": 3,
+                                       "load_duration": 2_000_000_000}).encode())
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", fake_urlopen)
+    got = reviewer.ask("http://127.0.0.1:11434", "m", "r", "p" * 9000, "d", full=True)
+    (body,) = sent
+    assert body["options"]["num_predict"] == reviewer.NUM_PREDICT == 800
+    assert "...(plan cut)" in body["messages"][0]["content"] and "p" * (reviewer.MAX_PLAN + 1) not in body["messages"][0]["content"]
+    assert got["eval_count"] == 3 and got["load_duration"] == 2_000_000_000 and got["done_reason"] == "stop"
+
+
+def _traced(tmp_path: Path, monkeypatch, ask):
+    from mentat import trace
+    (tmp_path / "a.py").write_text("x = 1\n")
+    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(reviewer, "ask", ask)
+    a = _agent(tmp_path)
+    replies = iter([_edit("x = 1", "x = 2"), {"role": "assistant", "content": "Done."}])
+    a.chat = lambda: next(replies)
+    assert a.run("set x") == "Done."      # no fix-up round: there is nothing to fix from
+    assert isinstance(a.trace, trace.Trace)
+    return a, a.trace.record["reviews"]
+
+
+def test_an_empty_review_is_recorded_as_unparsed(tmp_path: Path, monkeypatch):
+    a, reviews = _traced(tmp_path, monkeypatch, lambda *x, **k: {"text": "", "eval_count": 0, "load_duration": 5_000_000})
+    rv = next(x for x in a.actions if x["what"] == "review: qwen3.5:9b")
+    assert rv["status"] == "failed" and rv["detail"].startswith("UNPARSED")
+    assert reviews == [{"model": "qwen3.5:9b", "outcome": "unparsed", "problems": 0, "raw": "", "error": "",
+                        "done_reason": "", "prompt_tokens": 0, "eval_tokens": 0, "load_ms": 5, "total_ms": 0}]
+
+
+def test_a_failed_review_call_is_recorded_as_an_error(tmp_path: Path, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("context overflow")
+    a, reviews = _traced(tmp_path, monkeypatch, boom)
+    rv = next(x for x in a.actions if x["what"] == "review: qwen3.5:9b")
+    assert rv["status"] == "failed" and "context overflow" in rv["detail"]
+    assert reviews[0]["outcome"] == "error" and "context overflow" in reviews[0]["error"]
+

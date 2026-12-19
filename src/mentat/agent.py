@@ -1914,35 +1914,24 @@ class Agent:
         if fn:
             fn("review", model)
         plan_text = self.work_plan.text() if self.work_plan else ""
-        box: dict = {}
 
-        def call() -> None:
-            try:
-                box["text"] = reviewer_mod.ask(local_only(ollama.API), model, task, plan_text, diff, code=code)
-            except Exception as e:  # noqa: BLE001 - reported below, never breaks the run
-                box["err"] = e
+        def wait(th) -> None:
+            while th.is_alive():
+                if self.cancel.is_set():
+                    raise Cancelled()
+                if self.retry.is_set():  # a stuck review is skipped, not retried
+                    self.retry.clear()
+                    return
+                th.join(0.2)
 
-        th = threading.Thread(target=call, daemon=True)
-        th.start()
-        while th.is_alive():
-            if self.cancel.is_set():
-                raise Cancelled()
-            if self.retry.is_set():  # a stuck review is skipped, not retried
-                self.retry.clear()
-                box["err"] = RuntimeError("review made no progress and was skipped")
-                break
-            th.join(0.2)
-        if "err" in box:
-            self.actions.append({"kind": "command", "what": f"review: {model}", "status": "declined",
-                                 "detail": f"skipped: {box['err']}"[:80]})
-            self._tool_end("review", "declined", f"skipped: {box['err']}")
-            return None
-        passed, problems = reviewer_mod.parse(box.get("text", ""))
-        self.actions.append({"kind": "command", "what": f"review: {model}", "status": "ok",
-                             "detail": "PASS" if passed else f"{len(problems)} point(s) sent back for a fix"})
-        self._tool_end("review", "ok" if passed else "failed", "PASS" if passed else f"{len(problems)} point(s) to fix")
-        self.ui.info(f"(review by {model}: " + ("PASS)" if passed else f"{len(problems)} point(s); fixing)"))
-        return None if passed else (model, problems)
+        rv = reviewer_mod.run_review(local_only(ollama.API), model, task, plan_text, diff, code, wait)
+        if self.trace is not None:
+            self.trace.reviews.append(rv.record())
+        self.actions.append(rv.action())
+        self._tool_end("review", "ok" if rv.outcome == "pass" else "failed", rv.action()["detail"])
+        self.ui.info(f"(review by {model}: " + {"pass": "PASS)", "flag": f"{len(rv.problems)} point(s); fixing)"}.get(
+            rv.outcome, f"{rv.action()['detail']}; the change stands without a review)"))
+        return (model, rv.problems) if rv.outcome == "flag" else None
 
     def _resolve_inside(self, rel: str) -> Path:
         p = self.ws.raw_path(rel)

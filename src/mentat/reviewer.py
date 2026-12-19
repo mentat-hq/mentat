@@ -22,6 +22,10 @@ REVIEW_CTX = 16384     # small reviewers stay loaded beside the worker, so keep 
 REVIEW_KEEP_ALIVE = "30m"
 MAX_DIFF = 12000   # characters of diff sent to the reviewer
 MAX_CODE = 16000   # characters of touched functions sent with it (diff + code + prompt stay under REVIEW_CTX)
+MAX_PLAN = 2000    # characters of plan sent with it
+MAX_REQUEST = 3000  # characters of the request
+NUM_PREDICT = 800  # reply cap: 5 problems of file + check + sentence fit; a longer reply is cut = unparsed
+RAW_KEEP = 2000    # characters of the raw reply kept in the trace
 MAX_SYMBOL_LINES = 150  # a touched function longer than this is left out (the diff still shows the change)
 # Preferred reviewers, best first. The first installed one from another family is used. The person picked
 # nemotron-3-nano:4b on Dec 18 from the verdict eval (bench/selfhost/review_eval.py, 3 repeats on a rented
@@ -195,14 +199,117 @@ def _json_verdict(t: str) -> tuple[bool, list[str]] | None:
     return False, probs[:5]
 
 
-def ask(api: str, model: str, request: str, plan_text: str, diff: str, timeout: int = 300, code: str = "") -> str:
+def ask(api: str, model: str, request: str, plan_text: str, diff: str, timeout: int = 300, code: str = "",
+        full: bool = False):
+    """The reviewer's reply text, or with full=True a dict: text, done_reason and Ollama's counts/durations."""
     from . import ollama as ollama_mod
+    plan_text = plan_text[:MAX_PLAN] + ("\n...(plan cut)" if len(plan_text) > MAX_PLAN else "")
     data = llm.chat(llm.body(model, [{"role": "user", "content": PROMPT.format(
-        request=request[:3000], plan=f"\nPLAN:\n{plan_text}\n" if plan_text else "", diff=diff,
-        code=f"\nCODE AROUND THE CHANGES (whole functions, after the change):\n{code}\n" if code else "")}],
-        review_ctx(), options=ollama_mod.chat_options(review_ctx(), temperature=0),
+        request=request[:MAX_REQUEST], plan=f"\nPLAN:\n{plan_text}\n" if plan_text else "", diff=diff[:MAX_DIFF + 20],
+        code=f"\nCODE AROUND THE CHANGES (whole functions, after the change):\n{code[:MAX_CODE + 30]}\n" if code else "")}],
+        review_ctx(), options=ollama_mod.chat_options(review_ctx(), temperature=0, num_predict=NUM_PREDICT),
         keep_alive=REVIEW_KEEP_ALIVE, format="json", think=False), timeout, api)
-    return str((data.get("message") or {}).get("content") or "")
+    text = str((data.get("message") or {}).get("content") or "")
+    if not full:
+        return text
+    return {"text": text, "done_reason": str(data.get("done_reason") or ""), **{
+        k: int(data.get(k) or 0) for k in ("prompt_eval_count", "eval_count", "load_duration", "prompt_eval_duration",
+                                           "eval_duration", "total_duration")}}
+
+
+_NONE = {"", "none", "n/a", "na", "no problems", "nothing", "-"}
+
+
+def verdict(text: str, done_reason: str = "") -> tuple[str, list[str]]:
+    """("pass" | "flag" | "unparsed", problems). Unlike parse(), an empty, cut-off or unreadable reply is
+    "unparsed", never a pass: the harness can't tell whether the reviewer looked."""
+    t = re.sub(r"<think>.*?</think>", "", (text or "").strip(), flags=re.S).strip()
+    if not t or done_reason == "length":
+        return "unparsed", []
+    m = re.search(r"\{.*\}", t, flags=re.S)
+    if not m:   # the JSON format was asked for; a text reply counts only in the old PASS / PROBLEMS shape
+        probs = [ln.strip()[1:].strip() for ln in t.splitlines() if ln.strip().startswith(("-", "*"))]
+        if re.match(r"^\**PASS\**\s*$", t):
+            return "pass", []
+        if probs and re.match(r"^\**PROBLEMS\b", t, re.I):
+            return "flag", probs[:5]
+        return "unparsed", []
+    try:
+        d = json.loads(m.group(0))
+    except ValueError:
+        return "unparsed", []
+    if not isinstance(d, dict) or not isinstance(d.get("verdict"), str):
+        return "unparsed", []
+    raw = d.get("problems")
+    items = [raw] if isinstance(raw, (str, dict)) else (raw if isinstance(raw, list) else [])
+    probs = []
+    for x in items:
+        if isinstance(x, dict) and str(x.get("problem") or "").strip().lower() not in _NONE:
+            f, c = str(x.get("file") or "").strip(), str(x.get("check") or "").strip()
+            probs.append((f"{f}: " if f else "") + (f"[{c}] " if c else "") + str(x["problem"]).strip())
+        elif isinstance(x, str) and x.strip().lower() not in _NONE:
+            probs.append(x.strip())
+    v = d["verdict"].strip().lower()
+    if v == "pass" and not probs:
+        return "pass", []
+    if v in ("problems", "problem", "fail") and probs:
+        return "flag", probs[:5]
+    return "unparsed", []   # "problems" with none named, "pass" with problems, or another verdict word
+
+
+class Review:
+    """One review: what was asked, what came back, what the harness made of it (#296 fail-open fixes)."""
+
+    def __init__(self, model: str) -> None:
+        self.model, self.outcome, self.problems = model, "error", []   # problems: list[str]
+        self.reply: dict = {}
+        self.error = ""
+
+    def finish(self, got=None, err: BaseException | None = None) -> "Review":
+        if err is not None:
+            self.error = f"{type(err).__name__}: {err}"[:300]
+            return self
+        self.reply = {"text": got} if isinstance(got, str) else dict(got or {})
+        self.outcome, self.problems = verdict(str(self.reply.get("text") or ""), str(self.reply.get("done_reason") or ""))
+        return self
+
+    def action(self) -> dict:
+        """The action-log line. Only a real pass reads PASS; unparsed and errors are failures of the review."""
+        detail = {"pass": "PASS", "flag": f"{len(self.problems)} point(s) sent back for a fix",
+                  "unparsed": "UNPARSED: the reply was empty, cut off or not the asked format",
+                  "error": f"ERROR: {self.error}"}[self.outcome]
+        return {"kind": "command", "what": f"review: {self.model}", "status": "ok" if self.outcome in ("pass", "flag")
+                else "failed", "detail": detail[:80]}
+
+    def record(self) -> dict:
+        """For the trace (schema v2 `reviews`)."""
+        r = self.reply
+        return {"model": self.model, "outcome": self.outcome, "problems": len(self.problems),
+                "raw": str(r.get("text") or "")[:RAW_KEEP], "error": self.error,
+                "done_reason": str(r.get("done_reason") or ""),
+                "prompt_tokens": int(r.get("prompt_eval_count") or 0), "eval_tokens": int(r.get("eval_count") or 0),
+                "load_ms": int(r.get("load_duration") or 0) // 1_000_000,
+                "total_ms": int(r.get("total_duration") or 0) // 1_000_000}
+
+
+def run_review(api: str, model: str, request: str, plan_text: str, diff: str, code: str, wait) -> Review:
+    """Ask in a thread; wait(thread) blocks until it ends (the caller keeps Stop working and may raise).
+    A wait that returns with the thread still running is a skipped review: outcome "error"."""
+    import threading
+    rv, box = Review(model), {}
+
+    def call() -> None:
+        try:
+            box["got"] = ask(api, model, request, plan_text, diff, code=code, full=True)
+        except Exception as e:  # noqa: BLE001 - recorded as the review's outcome, never breaks the run
+            box["err"] = e
+
+    th = threading.Thread(target=call, daemon=True)
+    th.start()
+    wait(th)
+    if th.is_alive():
+        return rv.finish(err=RuntimeError("review made no progress and was skipped"))
+    return rv.finish(box.get("got"), box.get("err"))
 
 
 def note(model: str, problems: list[str]) -> str:
@@ -213,3 +320,4 @@ def note(model: str, problems: list[str]) -> str:
             "against the code or the tests before you touch anything: read the lines it names, or run the test. "
             "Fix only what you confirmed. If a point is wrong, change nothing for it and say why in one line. "
             "Then reply with your summary. There is no second review.")
+

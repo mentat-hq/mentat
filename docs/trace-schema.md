@@ -5,7 +5,8 @@ numbers that say *why* a run passed or failed, not just whether. The DOE rounds 
 the model scout all read these records, so the shape below is frozen. Code: `src/mentat/trace.py`.
 `tests/test_trace.py` fails if this page and the code drift apart.
 
-A record holds no prompts, file contents, paths or command text: counts, token numbers, timings and names.
+A version 1 record holds no prompts, file contents, paths or command text: counts, token numbers, timings and
+names. From version 2, `reviews[].raw` and `reviews[].error` hold the reviewer's own reply text (see below).
 
 ## Where records go
 
@@ -19,14 +20,14 @@ A record holds no prompts, file contents, paths or command text: counts, token n
 | field | type | meaning |
 |---|---|---|
 | `schema` | str | always `mentat.trace` |
-| `version` | int | schema version, `1` |
+| `version` | int | schema version, `1` or `2` |
 | `run_id` | str | random id of this run |
 | `parent_id` | str | for a worker: the id of the orchestrator request that started it (all workers of one request share it); empty for a direct chat |
 | `source` | str | `MENTAT_TRACE_SOURCE`, default `use`; the selfhost bench sets `bench` (filter these out of real-use data, e.g. for QLoRA) |
 | `mentat` | str | mentat version that wrote it |
 | `model` | str | the model that ran the loop |
 | `context` | int | context window (num_ctx) the loop ran with |
-| `role` | str | `agent` (direct chat) or `worker` (started by the orchestrator) |
+| `role` | str | `agent` (direct chat) or `worker` (started by the orchestrator); `review` from version 2 |
 | `started` | float | unix time the run started |
 | `wall_s` | float | seconds from start to end, reviewer and check time included |
 | `end` | str | `done`, `unfinished` (ended with a `NOT finished` or `Plan check` prefix), `max_turns`, `loop_stop`, `search_stop`, `cancelled` or `error` |
@@ -55,6 +56,18 @@ indexes in `compactions` gives the work turns only.
 
 Not in version 1: the orchestrator's own front-model calls and reviewer calls are not turns of any record
 (their time is inside a worker's `wall_s`). A conductor record would be a new `role` value and needs version 2.
+
+## Version 2 (Dec 19): reviews
+
+Version 2 adds one field and one `role` value. Every version 1 field is unchanged.
+
+| field | type | meaning |
+|---|---|---|
+| `reviews` | [obj] | one entry per reviewer call in the run (#296): `model`, `outcome` (`pass`, `flag` = problems sent back, `unparsed` = empty, cut off at `num_predict` or not the asked JSON, `error` = the call failed or was skipped), `problems` (count), `raw` (the reply, first 2000 characters), `error`, `done_reason`, `prompt_tokens`, `eval_tokens`, `load_ms` (model load time), `total_ms` |
+
+`role` may also be `review`: the orchestrator's one review of a whole step-by-step run is its own record, with
+`parent_id` set to the request, `model` = the reviewer, no turns, `wall_s` about 0, and the review in `reviews`. A `raw` reply is model text about the diff,
+so version 2 records can hold file names and code words; they are still never written in incognito chats.
 
 ## Guard names
 
