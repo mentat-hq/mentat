@@ -105,6 +105,42 @@ def wsl_online() -> bool:
     return _wsl("--", "sh", "-c", NET_TEST, timeout=90).returncode == 0
 
 
+def windows_dns() -> tuple[list[str], str]:
+    """DNS servers and search suffix of the Windows adapters that are up (what a company network hands out)."""
+    ps = ("$a = Get-NetIPConfiguration | Where-Object { $_.NetAdapter.Status -eq 'Up' -and $_.IPv4DefaultGateway }; "
+          "($a.DNSServer | Where-Object { $_.AddressFamily -eq 2 }).ServerAddresses -join ' '; "
+          "(Get-DnsClientGlobalSetting).SuffixSearchList -join ' '")
+    try:
+        out = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                             timeout=30).stdout.splitlines()
+    except (OSError, subprocess.TimeoutExpired):
+        return [], ""
+    servers = out[0].split() if out else []
+    suffix = out[1].split()[0] if len(out) > 1 and out[1].split() else ""
+    return servers, suffix
+
+
+def resolv_conf(servers: list[str], suffix: str) -> str:
+    lines = ([f"search {suffix}"] if suffix else []) + [f"nameserver {s}" for s in servers]
+    return "\n".join(lines) + "\n"
+
+
+def fix_resolv(r: Runner, ask) -> bool:
+    """Write WSL's resolv.conf from Windows' own DNS servers and stop WSL regenerating it."""
+    servers, suffix = windows_dns()
+    if not servers:
+        return False
+    if not ask("Point WSL's DNS at the same servers Windows uses (" + ", ".join(servers) +
+               ") by writing /etc/resolv.conf and setting generateResolvConf=false in /etc/wsl.conf?"):
+        return False
+    body = resolv_conf(servers, suffix)
+    script = ("grep -qs '^generateResolvConf' /etc/wsl.conf || printf '\\n[network]\\ngenerateResolvConf=false\\n' >> /etc/wsl.conf; "
+              "rm -f /etc/resolv.conf; cat > /etc/resolv.conf")
+    subprocess.run(["wsl.exe", "-d", DISTRO, "-u", "root", "--", "sh", "-c", script], input=body, text=True,
+                   env={**os.environ, "WSL_UTF8": "1"})
+    return wsl_online()
+
+
 def ensure_network(r: Runner, ask) -> bool:
     """True when WSL can reach the internet (github.com and the model registry)."""
     if r.dry_run:
@@ -123,6 +159,9 @@ def ensure_network(r: Runner, ask) -> bool:
         if wsl_online():
             print("  WSL can reach the internet now.")
             return True
+    if fix_resolv(r, ask):
+        print("  WSL can reach the internet now.")
+        return True
     print(NET_HINTS)
     return False
 
