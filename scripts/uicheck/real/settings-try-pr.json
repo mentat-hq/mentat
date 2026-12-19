@@ -16,8 +16,8 @@
     { "wait": "document.querySelectorAll('#set-action\\\\:try_pr .pr-opt').length === 3", "timeout": 10000 },
     { "workbenchAssert": "(() => !document.querySelector('.quick-input-widget') || getComputedStyle(document.querySelector('.quick-input-widget')).display === 'none')()", "msg": "no quick pick opens at the top of the window" },
     {
-      "assert": "(() => { const r = document.getElementById('set-action:try_pr'), l = r.querySelector('.pr-list'), o = [...l.querySelectorAll('.pr-opt')]; const rb = r.getBoundingClientRect(), lb = l.getBoundingClientRect(), info = r.firstElementChild.getBoundingClientRect(); return !l.hidden && lb.top >= info.bottom && lb.left >= rb.left + 15 && lb.right <= rb.right - 15 && o[0].dataset.ref === 'main' && o[0].classList.contains('on') && o[0].querySelector('.pr-tag').textContent === 'current' && o[1].querySelector('.pr-num').textContent === '#482' && o.every((x) => x.getBoundingClientRect().height === 28) && r.querySelector('.act').getAttribute('aria-expanded') === 'true'; })()",
-      "msg": "list opens inside the row, under its label: Back to main (current), then #482 and #479"
+      "assert": "(() => { const r = document.getElementById('set-action:try_pr'), l = r.querySelector('.pr-list'), o = [...l.querySelectorAll('.pr-opt')]; const rb = r.getBoundingClientRect(), lb = l.getBoundingClientRect(), info = r.firstElementChild.getBoundingClientRect(); return !l.hidden && lb.top >= info.bottom && lb.left >= rb.left + 15 && lb.right <= rb.right - 15 && o[0].dataset.ref === 'main' && o[0].classList.contains('on') && o[0].querySelector('.pr-tag svg') && o[0].querySelector('.pr-tag').getAttribute('aria-label') === 'current' && document.activeElement === o[0] && o[1].querySelector('.pr-num').textContent === '#482' && o.every((x) => x.getBoundingClientRect().height === 26) && r.querySelector('.act').getAttribute('aria-expanded') === 'true'; })()",
+      "msg": "list opens inside the row, under its label: Back to main (current, check icon, focused), then #482 and #479"
     },
     {
       "assert": "(() => { const t = document.querySelector('#set-action\\\\:try_pr .pr-opt[data-ref=\"479\"] .pr-title'); const b = t.getBoundingClientRect(); return getComputedStyle(t).textOverflow === 'ellipsis' && getComputedStyle(t).whiteSpace === 'nowrap' && b.right <= t.closest('.pr-opt').getBoundingClientRect().right; })()",
@@ -27,7 +27,7 @@
     { "js": "(() => { document.querySelector('#set-action\\\\:try_pr .pr-opt[data-ref=\"482\"]').click(); return 'picked 482'; })()" },
     { "wait": "document.querySelector('#set-action\\\\:try_pr .pr-opt[data-ref=\"482\"]').classList.contains('on')", "timeout": 15000 },
     {
-      "assert": "(() => { const o = [...document.querySelectorAll('#set-action\\\\:try_pr .pr-opt')]; return o.length === 3 && o.filter((x) => x.classList.contains('on')).map((x) => x.dataset.ref).join() === '482' && o[1].querySelector('.pr-tag').textContent === 'current' && o[0].querySelector('.pr-tag').textContent === ''; })()",
+      "assert": "(() => { const o = [...document.querySelectorAll('#set-action\\\\:try_pr .pr-opt')]; return o.length === 3 && o.filter((x) => x.classList.contains('on')).map((x) => x.dataset.ref).join() === '482' && !!o[1].querySelector('.pr-tag svg') && !o[0].querySelector('.pr-tag svg'); })()",
       "msg": "after installing, #482 is marked current and main is not"
     },
     { "shot": "pr-installed", "crop": "#set-action\\:try_pr", "pad": 8 },

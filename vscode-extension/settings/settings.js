@@ -333,24 +333,41 @@
     prRow = row;
     const wrap = h("div", "acts");
     const list = h("div", "pr-list");
+    list.id = "prList";
     list.setAttribute("role", "listbox");
     list.setAttribute("aria-label", "Pull requests");
     list.hidden = true;
+    let busy = null;  // the ref being installed
     const btn = actBtn(row.spec.button || "Pick", row.spec.icon || "branch", () => (list.hidden ? open() : close()));
     btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", "prList");
     const close = () => { list.hidden = true; btn.setAttribute("aria-expanded", "false"); };
-    const note = (t) => { list.replaceChildren(h("span", "pr-note", t)); };
+    const note = (t, tip, danger) => {
+      const n = h("span", "pr-note" + (danger ? " danger" : ""), t);
+      n.setAttribute("role", "status");
+      if (tip) n.dataset.tip = tip;
+      list.replaceChildren(n);
+    };
+    const setBusy = (ref) => {
+      busy = ref;
+      btn.disabled = Boolean(ref);  // no closing mid-install: the list keeps showing what is happening
+      list.classList.toggle("busy", Boolean(ref));
+      list.setAttribute("aria-busy", String(Boolean(ref)));
+      for (const o of list.querySelectorAll(".pr-opt")) o.setAttribute("aria-disabled", String(Boolean(ref) && o.dataset.ref !== ref));
+    };
     const open = () => {
       list.hidden = false;
       btn.setAttribute("aria-expanded", "true");
-      note("Loading PRs…");
+      list.setAttribute("aria-busy", "true");
+      note("Loading PRs");
       send({ type: "pr_list" });
     };
     row.open = open;
-    let busy = false;
+    const CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
     row.fill = (m) => {
       if (list.hidden) return;
-      if (m.error) { note("Couldn't list PRs: " + m.error); return; }
+      list.setAttribute("aria-busy", "false");
+      if (m.error) { note("Couldn't list PRs", String(m.error).split("\n").pop().slice(0, 60), true); return; }
       const cur = m.current || {};
       const items = [{ ref: "main", ico: "home", label: "Back to main", on: cur.label === "main" }];
       for (const p of m.prs || []) items.push({ ref: String(p.number), num: "#" + p.number, label: p.title, on: cur.pr === p.number });
@@ -363,24 +380,39 @@
         if (it.ico) { const i = h("span", "pr-ico"); i.innerHTML = icon(it.ico); o.appendChild(i); }
         else o.appendChild(h("span", "pr-num", it.num));
         o.appendChild(h("span", "pr-title", it.label));
-        o.appendChild(h("span", "pr-tag", it.on ? "current" : ""));
+        const tag = h("span", "pr-tag");
+        if (it.on) { tag.innerHTML = CHECK; tag.setAttribute("aria-label", "current"); }
+        o.appendChild(tag);
         o.onclick = () => {
           if (busy) return;
-          busy = true;
-          list.classList.add("busy");
-          o.querySelector(".pr-tag").textContent = "Installing…";
+          tag.textContent = "Installing…";
+          tag.removeAttribute("aria-label");
+          setBusy(it.ref);
           send({ type: "pr_try", ref: it.ref });
         };
         list.appendChild(o);
       }
       if (!(m.prs || []).length) list.appendChild(h("span", "pr-note", "No open PRs with green CI"));
+      const on = list.querySelector(".pr-opt.on") || list.querySelector(".pr-opt");
+      if (on) on.focus();
     };
     row.done = (m) => {
-      busy = false;
-      list.classList.remove("busy");
-      if (m.error) { const o = list.querySelector('.pr-opt[data-ref="' + m.ref + '"] .pr-tag'); if (o) o.textContent = "Failed"; return; }
+      setBusy(null);
+      if (m.error) {
+        const t = list.querySelector('.pr-opt[data-ref="' + m.ref + '"] .pr-tag');
+        if (t) { t.textContent = "Failed"; t.classList.add("danger"); }
+        return;
+      }
       row.fill({ prs: row.lastPrs, current: m.current });
     };
+    // Keys as in the model dropdown: arrows move, Escape closes and returns to Pick.
+    list.addEventListener("keydown", (e) => {
+      const items = Array.from(list.querySelectorAll(".pr-opt"));
+      const at = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" && at < items.length - 1) { e.preventDefault(); items[at + 1].focus(); }
+      if (e.key === "ArrowUp" && at > 0) { e.preventDefault(); items[at - 1].focus(); }
+      if (e.key === "Escape" && !busy) { close(); btn.focus(); }
+    });
     row.afterBuild = (el) => el.appendChild(list);
     wrap.appendChild(btn);
     return wrap;
@@ -484,6 +516,7 @@
         sectionsEl.appendChild(s);
       }
       // Update shortcut at the strip's right end, so updating never needs a scroll to Tools.
+      strip.appendChild(h("span", "nav-gap"));
       const up = h("button", "nav-btn nav-update");
       up.id = "navUpdate";
       up.innerHTML = icon("download");
@@ -506,7 +539,7 @@
 
   // The section strip marks the section at the top of the view (the last one whose title has scrolled past).
   function markNav(id) {
-    for (const b of document.querySelectorAll("#secNav .nav-btn")) b.setAttribute("aria-current", String(b.dataset.sec === id));
+    for (const b of document.querySelectorAll("#secNav .nav-btn[data-sec]")) b.setAttribute("aria-current", String(b.dataset.sec === id));
   }
   function currentSection() {
     const secs = Array.from(document.querySelectorAll(".section"));
