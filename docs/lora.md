@@ -4,6 +4,12 @@ This is bench tooling, not a mentat feature yet. It proves that a small adapter 
 Hub and combined with a base mentat already pulls from Docker's official `ai/` repos. It has **not** yet been shown
 to keep tool calling working on a mentat model: the only Nemotron adapter so far was junk and broke tool calls.
 
+## Decision: users get merged models
+
+The person chose (Dec 19) to host merged, tested models: we merge and evaluate once with this tooling, then push
+the full merged GGUF (with LICENSE and NOTICE) to Docker Hub. Users pull one pinned digest, so what was tested is
+exactly what runs, and their machine needs no merge step, Python or spare disk. The merge below is our build step.
+
 ## Ollama no longer takes `ADAPTER`
 
 Ollama 0.40.22 (checked in `server/create.go`) refuses any LoRA in `ollama create`: "LoRA adapters are no longer
