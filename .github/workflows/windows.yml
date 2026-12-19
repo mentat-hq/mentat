@@ -4,7 +4,6 @@ name: Windows
 on:
   pull_request:
     paths: ["install.ps1", "src/**", "tests/**", "pyproject.toml", ".github/workflows/windows.yml"]
-    paths: ["src/**", "tests/**", "pyproject.toml", ".github/workflows/windows.yml"]
   workflow_dispatch:
 
 permissions:
