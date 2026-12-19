@@ -21,14 +21,17 @@ HOME = os.path.expanduser("~")
 
 
 def _boot_time():
-    with open("/proc/stat") as f:
-        for line in f:
-            if line.startswith("btime"):
-                return int(line.split()[1])
+    try:
+        with open("/proc/stat") as f:
+            for line in f:
+                if line.startswith("btime"):
+                    return int(line.split()[1])
+    except OSError:  # native Windows or macOS: no /proc; the CLI only imports this module there
+        pass
     return 0
 
 
-_HZ = os.sysconf("SC_CLK_TCK")
+_HZ = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100  # os.sysconf is Unix-only
 _BOOT = _boot_time()
 
 

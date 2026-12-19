@@ -360,3 +360,19 @@ def test_setup_waits_when_vscode_open(monkeypatch):
     assert cli.wait_for_vscode_closed(Runner(), "linux", argparse.Namespace(yes=True)) is False
     monkeypatch.setattr(vscode, "vscode_running", lambda os_name: False)
     assert cli.wait_for_vscode_closed(Runner(), "linux", argparse.Namespace(yes=True)) is True
+
+
+def test_cli_imports_without_unix_only_os_calls():
+    """Native Windows has no os.sysconf/geteuid/uname; importing the CLI must not need them."""
+    import os, subprocess, sys
+    src = Path(__file__).parent.parent / "src"
+    code = (
+        "import os, sys\n"
+        f"sys.path.insert(0, {str(src)!r})\n"
+        "for n in ('sysconf', 'geteuid', 'uname', 'killpg', 'getpgid'):\n"
+        "    if hasattr(os, n): delattr(os, n)\n"
+        "from mentat import cli\n"
+        "print('ok')\n"
+    )
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert out.stdout.strip() == "ok", out.stderr
