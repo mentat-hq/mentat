@@ -631,7 +631,7 @@ def test_setup_uses_the_existing_ubuntu_everywhere(monkeypatch):
     monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
     monkeypatch.setattr(windows, "wsl_list", lambda: [("Ubuntu-24.04", True, 2)])
     seen = []
-    monkeypatch.setattr(windows, "ensure_wsl", lambda r: seen.append(windows.DISTRO) or False)
+    monkeypatch.setattr(windows, "ensure_wsl", lambda r, *a: seen.append(windows.DISTRO) or False)
     windows.setup(Runner(dry_run=True), None, [])
     assert seen == ["Ubuntu-24.04"]
     assert "Ubuntu-24.04" in windows.git_install() and '"Ubuntu "' not in windows.git_install()
@@ -658,6 +658,7 @@ import pytest
 def _no_real_wsl(monkeypatch):
     """Never run the real wsl.exe from a test, and never leak a picked distro name into the next test."""
     monkeypatch.setattr(windows, "wsl_list", lambda: [])
+    monkeypatch.setattr(windows, "read_line", lambda prompt: None)  # nobody answers menus in tests
     monkeypatch.setattr(windows, "DISTRO", windows.DISTRO)
 
 
@@ -705,7 +706,7 @@ def test_fresh_restores_offline_mode_and_reports_a_failed_setup(monkeypatch, cap
 def test_windows_side_only_forwards_fresh(monkeypatch):
     cli, log = _fresh_env(monkeypatch, os_name="windows")
     got = []
-    monkeypatch.setattr(cli.windows, "setup", lambda r, source, forward, ask: got.append(forward) or 0)
+    monkeypatch.setattr(cli.windows, "setup", lambda r, source, forward, ask, **kw: got.append(forward) or 0)
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
     monkeypatch.setattr("builtins.input", lambda *_: "y")
     assert cli.cmd_setup(_fresh_args()) == 0
@@ -774,3 +775,56 @@ def test_inner_setup_runs_with_exec_so_no_outer_shell_expands_the_script(monkeyp
     windows.run_inside(R(dry_run=True), "git+https://example/x", ["--yes"])
     cmd = calls[-1]
     assert cmd[cmd.index("--exec") + 1:cmd.index("--exec") + 3] == ["bash", "-lc"] and "--" not in cmd[:cmd.index("--exec")]
+
+
+def test_install_menu_defaults_to_ubuntu_and_offers_alma(monkeypatch, capsys):
+    monkeypatch.delenv("MENTAT_DISTRO", raising=False)
+    monkeypatch.setattr(windows, "read_line", lambda p: "")  # Enter
+    assert windows.choose_install(False) == "Ubuntu"
+    assert "AlmaLinux 10" in capsys.readouterr().out
+    monkeypatch.setattr(windows, "read_line", lambda p: "2")
+    assert windows.choose_install(False) == "AlmaLinux-10"
+    monkeypatch.setattr(windows, "read_line", lambda p: None)  # nobody can answer
+    assert windows.choose_install(False) == "Ubuntu"
+    monkeypatch.setattr(windows, "read_line", lambda p: (_ for _ in ()).throw(AssertionError("must not ask")))
+    assert windows.choose_install(True) == "Ubuntu"  # --yes never asks
+    monkeypatch.setenv("MENTAT_DISTRO", "almalinux-10")
+    assert windows.choose_install(False) == "AlmaLinux-10"
+
+
+def test_alma_install_updates_wsl_once_and_retries_only_when_wsl_works(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "choose_install", lambda *a: "AlmaLinux-10")
+    monkeypatch.setattr(windows, "wsl_list", lambda: [("Debian", True, 2)])  # WSL itself works
+    r, calls = _fake_wsl(monkeypatch, [[], [], ["AlmaLinux-10"]], ["alice\n"], rc=1)
+    assert windows.ensure_wsl(r) is True
+    assert ["wsl.exe", "--update"] in calls
+    assert calls.count(["wsl.exe", "--install", "-d", "AlmaLinux-10", "--no-launch"]) == 2
+    # WSL not working yet (just enabled, restart needed): no update, and the Alma-specific message, not the policy text
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "wsl_list", lambda: [])
+    r, calls = _fake_wsl(monkeypatch, [[]], [""], rc=1)
+    assert windows.ensure_wsl(r) is False
+    assert ["wsl.exe", "--update"] not in calls
+    out = capsys.readouterr().out
+    assert "Could not install AlmaLinux-10" in out and "company policy" not in out
+
+
+def test_menu_reprompts_on_unknown_answers_and_env_accepts_aliases(monkeypatch, capsys):
+    monkeypatch.delenv("MENTAT_DISTRO", raising=False)
+    answers = iter(["q", "alma"])
+    monkeypatch.setattr(windows, "read_line", lambda p: next(answers))
+    assert windows.choose_install(False) == "AlmaLinux-10"
+    assert "Type 1 for Ubuntu or 2" in capsys.readouterr().out
+    monkeypatch.setenv("MENTAT_DISTRO", "AlmaLinux 10")
+    assert windows.choose_install(True) == "AlmaLinux-10"
+    monkeypatch.setenv("MENTAT_DISTRO", "debian")
+    assert windows.choose_install(True) == "Ubuntu" and "not recognised" in capsys.readouterr().out
+
+
+def test_wsl1_guard_also_covers_a_freshly_installed_distro(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "choose_install", lambda *a: "Ubuntu")
+    monkeypatch.setattr(windows, "wsl_list", lambda: [("Ubuntu", True, 1)])
+    r, _ = _fake_wsl(monkeypatch, [[], ["Ubuntu"]], ["alice\n"])
+    assert windows.ensure_wsl(r) is False and "wsl --set-version Ubuntu 2" in capsys.readouterr().out

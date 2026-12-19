@@ -388,7 +388,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
         warn(f"{tier.name} wants {tier.min_vram_gb:g} GB of GPU memory; you have {m.vram_gb:g} GB. "
              "It will run partly on the CPU (slower).")
     if m.os == "windows":
-        print("Plan:    WSL + Ubuntu, VS Code + WSL extension, then Ollama, the model inside WSL")
+        print("Plan:    WSL + Linux (Ubuntu unless you pick another), VS Code + WSL extension, then Ollama, the model inside WSL")
     else:
         print("Plan:    Ollama (needs sudo), the model, VS Code, privacy settings")
     fresh_here = args.fresh and m.os != "windows"  # the word is typed where the removal happens, even from WSL
@@ -404,7 +404,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
             forward += (["--skip-vscode"] if args.skip_vscode else []) + (["--vision"] if args.vision else [])
             forward += (["--models-from", args.source_models] if args.source_models != "auto" else [])
             forward += (["--from-hf"] if args.from_hf else []) + (["--fresh"] if args.fresh else [])
-            return windows.setup(r, args.source, forward, make_ask(args))
+            return windows.setup(r, args.source, forward, make_ask(args), assume_yes=args.yes)
         was_offline = fresh_reset(r, tier.model) if fresh_here else False
         rc = setup_linux(r, tier, m, args)
         if was_offline and rc == 0:

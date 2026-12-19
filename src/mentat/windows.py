@@ -405,27 +405,72 @@ def register_with_launcher() -> None:
         pass
 
 
-def ensure_wsl(r: Runner) -> bool:
+INSTALLABLE = ["Ubuntu", "AlmaLinux-10"]
+INSTALL_MENU = (
+    "\nmentat needs Ubuntu or a Red Hat compatible Linux in WSL and found neither. Which one should it install?\n"
+    "  1) Ubuntu (default)\n"
+    "  2) AlmaLinux 10 (Red Hat compatible, free)\n"
+)
+ALMA_WORDS = {"2", "alma", "almalinux", "almalinux10", "almalinux-10", "redhat", "red hat", "rhel"}
+UBUNTU_WORDS = {"", "1", "ubuntu"}
+
+
+def choose_install(assume_yes: bool, dry_run: bool = False) -> str:
+    """Which distro to install when none is there: MENTAT_DISTRO, else ask (Enter = Ubuntu); Ubuntu when nobody can answer."""
+    wanted = os.environ.get("MENTAT_DISTRO", "").strip().lower().replace(" ", "")
+    if wanted:
+        if wanted in ALMA_WORDS:
+            return INSTALLABLE[1]
+        if wanted in UBUNTU_WORDS:
+            return INSTALLABLE[0]
+        print(f"  MENTAT_DISTRO={wanted} is not recognised (use Ubuntu or AlmaLinux-10); ignoring it.")
+    if assume_yes or dry_run:
+        return INSTALLABLE[0]
+    print(INSTALL_MENU, end="")
+    for _ in range(3):
+        answer = read_line("Choice [1]: ")
+        if answer is None:
+            break  # nobody can answer
+        answer = answer.strip().lower()
+        if answer in ALMA_WORDS:
+            return INSTALLABLE[1]
+        if answer in UBUNTU_WORDS:
+            return INSTALLABLE[0]
+        print("  Type 1 for Ubuntu or 2 for AlmaLinux 10.")
+    return INSTALLABLE[0]
+
+
+def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
     """Returns True when the distro is ready to use; False when the person must finish a step first.
 
     Judged by what exists afterwards (is the distro listed, does it have a user), never by the exit code."""
-    if next((v for n, _, v in wsl_list() if n == DISTRO), 2) == 1:
-        print(f"\n  {DISTRO} runs on WSL 1, which mentat can't use (no systemd). Run: wsl --set-version {DISTRO} 2")
-        print("  then run the same mentat setup command again.\n")
-        return False
+    global DISTRO
     if DISTRO not in distros():
+        DISTRO = choose_install(assume_yes, r.dry_run)
         print(f"\n[1/4] Installing WSL with {DISTRO} (Windows may ask for permission)")
         res = r.run(["wsl.exe", "--install", "-d", DISTRO, "--no-launch"], check=False)  # never opens a Linux shell
         if r.dry_run:
             return True
-        if DISTRO not in distros():
+        if DISTRO not in distros() and DISTRO != "Ubuntu" and res.returncode != 0 and wsl_list():
+            # WSL already works but may be too old for this image: update it once and retry (this stops running distros)
+            print("  Updating WSL (AlmaLinux 10 needs a newer one; this stops any running WSL distro)")
+            r.run(["wsl.exe", "--update"], check=False)
+            res = r.run(["wsl.exe", "--install", "-d", DISTRO, "--no-launch"], check=False)
+        if DISTRO not in distros() and DISTRO == "Ubuntu":
             register_with_launcher()
         if DISTRO not in distros():
-            if res.returncode != 0:
+            if res.returncode == 0:
+                print(f"\n  {DISTRO} is installed, but Windows needs a restart first. Restart, then run the same mentat setup command again.\n")
+            elif DISTRO == "Ubuntu":
                 print(WSL_BLOCKED)
             else:
-                print(f"\n  {DISTRO} is installed, but Windows needs a restart first. Restart, then run the same mentat setup command again.\n")
+                print(f"\n  Could not install {DISTRO}. If Windows asked for a restart, restart and run the same command again.\n"
+                      "  Otherwise run 'wsl --update' in PowerShell and try again, or run again and press Enter for Ubuntu.\n")
             return False
+    if next((v for n, _, v in wsl_list() if n == DISTRO), 2) == 1:  # covers an existing distro and the one just installed
+        print(f"\n  {DISTRO} runs on WSL 1, which mentat can't use (no systemd). Run: wsl --set-version {DISTRO} 2")
+        print("  then run the same mentat setup command again.\n")
+        return False
     if r.dry_run:
         return True
     if not has_user(_wsl("--", "id", "-un").stdout):
@@ -531,9 +576,9 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
     return res.returncode
 
 
-def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False) -> int:
+def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False, assume_yes: bool = False) -> int:
     select_distro()
-    if not ensure_wsl(r):
+    if not ensure_wsl(r, assume_yes):
         return 0
     ensure_network(r)
     code = ensure_vscode(r, ask)

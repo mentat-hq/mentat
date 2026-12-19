@@ -29,7 +29,8 @@ irm https://raw.githubusercontent.com/mentat-hq/mentat/main/install.ps1 | iex
 This installs git and uv if they are missing, then runs `mentat setup`.
 
 On Windows this installs WSL with Ubuntu, VS Code and its WSL extension, then runs the Linux setup
-inside WSL. If Windows asks for a restart after installing WSL, restart and run the same command again.
+inside WSL. If you have no WSL distro yet it asks which to install (Enter picks Ubuntu; AlmaLinux 10 is the Red Hat
+compatible option), and an Ubuntu or AlmaLinux you already have is reused (`MENTAT_DISTRO=AlmaLinux-10` picks the install without asking). If Windows asks for a restart after installing WSL, restart and run the same command again.
 
 **Repair or start over.** Running the install command again is the repair: it only fills in what is
 missing and leaves a working network setup, your models and your Linux user alone. To start over, run
