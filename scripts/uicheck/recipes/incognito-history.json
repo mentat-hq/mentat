@@ -124,6 +124,9 @@
       "wait": "s.recent.length === 1 && s.recent[0] === 'Keep this chat'"
     },
     {
+      "js": "window.__mentat.armHold = true"
+    },
+    {
       "click": "#recentClear"
     },
     {

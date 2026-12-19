@@ -28,24 +28,29 @@
       "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
     },
     "cards-and-errors/access-card": {
-      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
-      "date": "2026-12-18",
-      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
+      "date": "2026-12-19",
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
     "cards-and-errors/ask-card": {
-      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
-      "date": "2026-12-18",
-      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
+      "date": "2026-12-19",
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
     "cards-and-errors/command-card": {
-      "sha": "db5f414d344cb76f3b9d98e08602f2f15e606f78",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\"; the command card is in the picture they called \"looks good\" (Dec 18)"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: One accent everywhere: person tapped \"Yes, everything follows the mode\"; the command card is in the picture they called \"looks good\" (Dec 18)"
+    },
+    "cards-and-errors/edit-card": {
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
+      "date": "2026-12-19",
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC"
     },
     "cards-and-errors/error": {
-      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
-      "date": "2026-12-18",
-      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
+      "date": "2026-12-19",
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
     "gpu-queue/overview": {
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
@@ -248,24 +253,24 @@
       "note": "PR 346 Settings tidy; person tapped Ship it 03:54 UTC"
     },
     "shai-hulud-escapes/case0": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case1": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case10": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case11": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case12": {
       "sha": "02da00f66c7a197cc6de4c2a65ac7bb54393de78",
@@ -273,59 +278,59 @@
       "note": "PR 333: worker line meta moves .wc-mark (17-43px vs main, otherwise 95-100); person approved the look 03:13 UTC"
     },
     "shai-hulud-escapes/case14": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case15": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case16": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case2": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case3": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case4": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case5": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case6": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case7": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case8": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-escapes/case9": {
-      "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
       "date": "2026-12-19",
-      "note": "Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC; earlier: Card shows the #302 'Shai-Hulud asks: ...' line; person approved on a decision card Dec 19 03:30 UTC"
     },
     "shai-hulud-sticks/after-first": {
       "sha": "3e4876b46e21f0fe341467cc339be26aa8b6b99f",
@@ -361,6 +366,21 @@
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
       "date": "2026-12-18",
       "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "ssh-prompts/hostkey": {
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
+      "date": "2026-12-19",
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC"
+    },
+    "ssh-prompts/password": {
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
+      "date": "2026-12-19",
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC"
+    },
+    "ssh-prompts/sudo": {
+      "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
+      "date": "2026-12-19",
+      "note": "Re-approved at main after #279 (corner badge) and #294 (mode accents); person said \"approved\" Dec 19 05:42 UTC"
     },
     "ssh-terminal/connected": {
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",

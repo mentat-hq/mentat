@@ -150,11 +150,20 @@ for (const [key, g] of groups) {
       "--width", String(g.size[0]), "--height", String(g.size[1]), "--regions", "--root", root, "--out", out]
     : [path.join(ROOT, "scripts", "vscode-real-check.mjs"), ...recipes, "--theme", [...g.themes].join(","),
       "--ext", path.join(root, "vscode-extension"), "--regions", "--out", out];
-  const r = spawnSync("node", args, { stdio: ["ignore", "pipe", "inherit"], encoding: "utf8", env: { ...process.env, MENTAT_UICHECK_THEMES: themeDir } });
-  // A failed check in the mockup run is not the gate's business (the uicheck and real-vscode jobs report it);
-  // its pictures still count.
-  for (const line of (r.stdout || "").split("\n")) if (/^(FAIL|\s+- )/.test(line)) console.log("   mockup " + line.trim().slice(0, 200));
-  for (const s of states) if (mine(s)) mockOf[s.state] = { dir: out, png: engine === "headless" ? ".png" : ".panel.png" };
+  const png = engine === "headless" ? ".png" : ".panel.png";
+  const missing = () => states.filter((s) => mine(s) && !fs.existsSync(path.join(out, s.state + png))).map((s) => s.state);
+  // A real VS Code draw sometimes loses a window (e.g. "settings frame not found"): its states would score 0 as
+  // "no mockup". Draw the group once more before giving up, and say which states are still missing.
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const r = spawnSync("node", args, { stdio: ["ignore", "pipe", "inherit"], encoding: "utf8", env: { ...process.env, MENTAT_UICHECK_THEMES: themeDir } });
+    // A failed check in the mockup run is not the gate's business (the uicheck and real-vscode jobs report it);
+    // its pictures still count.
+    for (const line of (r.stdout || "").split("\n")) if (/^(FAIL|\s+- )/.test(line)) console.log("   mockup " + line.trim().slice(0, 200));
+    const left = missing();
+    if (!left.length) break;
+    console.error(`   mockup draw ${attempt} from ${sha.slice(0, 7)} left no picture for: ${left.join(", ")}${attempt < 2 ? " (drawing again)" : ""}`);
+  }
+  for (const s of states) if (mine(s)) mockOf[s.state] = { dir: out, png };
 }
 for (const wt of worktrees) { try { git("worktree", "remove", "--force", wt); } catch {} }
 for (const dir of sshStarted) spawnSync(path.join(ROOT, "scripts", "ssh-test-hosts.sh"), ["down", dir], { stdio: "ignore" });
