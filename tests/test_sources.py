@@ -289,3 +289,12 @@ def test_availability_strict_ignores_pending_rehost():
     bad = ms.problems(rows)
     assert len(bad) == 2 and bad[0].startswith("b:") and bad[1].startswith("c:")
     assert "re-host pending" in ms.markdown(rows)
+
+
+def test_settings_page_lists_the_same_sources():
+    """The Settings row (vscode-extension/settings/panel.js) and sources.py share one store and one order."""
+    import re
+    js = (Path(__file__).parent.parent / "vscode-extension" / "settings" / "panel.js").read_text()
+    block = js[js.index("const MODEL_SOURCES = ["):js.index("];", js.index("const MODEL_SOURCES = ["))]
+    assert re.findall(r'value: "([a-z]+)"', block) == list(sources.SOURCES)
+    assert '".config", "mentat", "sources.json"' in js and sources.CONFIG.name == "sources.json"

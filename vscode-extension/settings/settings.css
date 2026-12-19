@@ -114,6 +114,20 @@ h1 {
   opacity: 1; font-weight: 600; color: var(--mode-ink);
   background: color-mix(in srgb, var(--mode-accent) 16%, transparent);
 }
+/* model sources: separate pills; on = accent fill and numbered ring, off = dashed outline and empty ring */
+.pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.pill { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 12px 0 7px; border-radius: 7px;
+  background: transparent; opacity: 0.8; border: 1px dashed color-mix(in srgb, var(--mode-soft) 55%, transparent); }
+.pill:hover { opacity: 1; background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
+.pill:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: 1px; }
+.pill[aria-pressed="true"] { opacity: 1; font-weight: 600; color: var(--mode-ink); border-style: solid;
+  border-color: color-mix(in srgb, var(--mode-accent) 45%, transparent); background: color-mix(in srgb, var(--mode-accent) 16%, transparent); }
+.pill[aria-disabled="true"] { cursor: default; }
+.pill-n { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-size: 10px; font-weight: 600;
+  border: 1px dashed color-mix(in srgb, var(--mode-soft) 55%, transparent); }
+.pill[aria-pressed="true"] .pill-n { border: 1px solid var(--mode-accent); color: var(--mode-ink); }
+.pill-about { font-size: 12px; opacity: 0.72; line-height: 1.45; margin-top: 4px; }
+.pill-about:empty { display: none; }
 .seg-about { font-size: 12px; opacity: 0.72; min-height: 18px; line-height: 1.45; margin-top: 2px; }
 
 /* chips */

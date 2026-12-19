@@ -22,7 +22,7 @@ from . import dockerhub, ollama
 from .system import Runner
 
 SOURCES = ("docker", "ollama", "hf")
-CONFIG = Path.home() / ".config" / "mentat" / "sources.json"
+CONFIG = Path(os.environ.get("MENTAT_SOURCES_FILE") or Path.home() / ".config" / "mentat" / "sources.json")
 INSTALLED = Path.home() / ".local" / "share" / "mentat" / "model-sources.json"  # which source each model came from
 
 
@@ -39,9 +39,10 @@ class Candidate:
 
 def _read_config() -> dict:
     try:
-        return json.loads(CONFIG.read_text())
+        cfg = json.loads(CONFIG.read_text())
     except (OSError, ValueError):
         return {}
+    return cfg if isinstance(cfg, dict) else {}
 
 
 def enabled() -> list[str]:
@@ -66,7 +67,9 @@ def set_enabled(source: str, on: bool) -> list[str]:
         raise ValueError("at least one source must stay on")
     cfg["off"] = off
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG.write_text(json.dumps(cfg, indent=2) + "\n")
+    tmp = CONFIG.with_name(f"{CONFIG.name}.tmp-{os.getpid()}")  # write then rename: a reader never sees half a file
+    tmp.write_text(json.dumps(cfg, indent=2) + "\n")
+    tmp.replace(CONFIG)
     return enabled()
 
 
