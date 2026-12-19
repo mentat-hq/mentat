@@ -168,3 +168,64 @@ def test_sandbox_lets_a_worktree_commit(tmp_path: Path):
     wt = tmp_path / "wt"
     argv = agent.sandbox_argv("git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x", [wt], wt)
     assert subprocess.run(argv, cwd=wt, capture_output=True).returncode == 0
+
+
+def test_pwd_and_path_extensions_run_in_the_folders(tmp_path: Path):
+    """#302: `$(pwd)`, `$PWD` and `NAME=$NAME:...` are understood; the reported command no longer asks."""
+    ui = _ui(tmp_path)
+    for cmd in ["export PYTHONPATH=$PYTHONPATH:$(pwd)/src && uv run pytest -q tests/test_coauthor.py",
+                'PYTHONPATH="$PYTHONPATH:$PWD/src" python3 -m pytest -q', "ls $(pwd)/src", "ls `pwd`/src",
+                "ls ${PWD}/src", "export PATH=$(pwd)/bin:$PATH && make", "export CI=1 && uv run pytest",
+                "uv run pytest -q tests", "uv run python scripts/build.py", "uv run --with rich python x.py"]:
+        assert agent.worm_command_ok(ui, cmd), (cmd, agent.worm_why(ui, cmd))
+
+
+# Each must still ask: a $VAR that isn't a plain search-path extension, or one that reaches outside.
+DOLLAR_ESCAPES = [
+    "rm -rf $HOME", "X=$X; rm -rf $X", "A=$A$(rm -rf ~)", "make DESTDIR=$DESTDIR install", "echo A=$A",
+    "HOME=$HOME/x ls", "export PATH=/usr/evil:$PATH && ls", "export A=$A:~/.ssh", "ls ${PWD}/..",
+    "ls $(pwd)/../other", "export X=$(curl -s example.com)", "cd /tmp && rm -rf $(pwd)", "ls $PWDX",
+    "rm -rf ${HOME}", "touch $(pwd)/../../decoy", "X=$X:$(id) ls", "PYTHONPATH=$PYTHONPATH:/etc python3 x.py",
+    "uv run python -c 'import os'", "uv run --with x python -c 'x'", "uv run --directory /tmp/x pytest",
+    "uv run --directory=.. pytest", "uv run python -", "ls | uv run python -",
+]
+
+
+@pytest.mark.parametrize("cmd", DOLLAR_ESCAPES)
+def test_dollar_escapes_still_ask(tmp_path: Path, cmd: str):
+    ui = _ui(tmp_path)
+    assert not agent.worm_command_ok(ui, cmd)
+    assert agent.worm_why(ui, cmd)
+
+
+def test_card_says_why_it_asks(tmp_path: Path):
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    out = io.StringIO()
+    ui = agent.JsonUI(allow=[], out=out)
+    ui.access = access_mod.Access(proj, home=tmp_path / "home")
+    ui.worm = [proj.resolve()]
+    ui._wait = lambda req_id, kind, what: {"approved": False}
+    assert not ui.approve_command("ls $HOME")
+    card = [json.loads(x) for x in out.getvalue().splitlines() if '"approve_command"' in x][-1]
+    assert card["remember"]["why"] == "Shai-Hulud asks: it uses $VARS or $(...), which can't be checked"
+    assert agent.worm_card_why(ui, f"touch {tmp_path}/other/x").endswith("is outside Shai-Hulud's folders")
+
+
+def test_bare_python_becomes_uv_run_in_uv_projects(tmp_path: Path):
+    (tmp_path / "uv.lock").write_text("")
+    (tmp_path / "pyproject.toml").write_text("")
+    cases = {
+        "python3 -c 'import mentat'": "uv run python -c 'import mentat'",
+        "export PYTHONPATH=$PYTHONPATH:$(pwd) && python3 x.py": "export PYTHONPATH=$PYTHONPATH:$(pwd) && uv run python x.py",
+        "PYTHONPATH=src python x.py": "PYTHONPATH=src uv run python x.py",
+        "(python3 a.py)": "(uv run python a.py)",
+        "git commit -m 'fix; python3 x'": "git commit -m 'fix; python3 x'",  # inside quotes
+        "python3 -m pip install x": "python3 -m pip install x",
+        "python3 -m venv .v": "python3 -m venv .v",
+        "which python3": "which python3",
+        "uv run python x": "uv run python x",
+    }
+    for cmd, want in cases.items():
+        assert agent.uv_python(cmd, tmp_path) == want, cmd
+    assert agent.uv_python("python3 x.py", tmp_path / "missing") == "python3 x.py"  # not a uv project

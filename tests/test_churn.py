@@ -123,3 +123,20 @@ def test_agent_masks_a_read_with_its_skeleton(tmp_path):
 def test_search_without_pattern_points_to_outline(tmp_path):
     a = agent.Agent(tmp_path, "m", FakeUI())
     assert "outline(path)" in a.call("search", {"path": "a.py"})
+
+
+def test_grep_after_a_few_searches_runs_and_reads_as_passed(tmp_path):
+    """#316: the 3rd shell search ran, but its tip came first, so it read (and was logged) as a failed command."""
+    (tmp_path / "a.py").write_text("attribution = 1\n")
+    a = agent.Agent(tmp_path, "m", FakeUI())
+    calls = [_call("run_command", command=f"grep -rn w{i} .") for i in range(2)]
+    calls += [_call("run_command", command="grep -rn attribution a.py"), {"role": "assistant", "content": "done"}]
+    _run(a, calls)
+    res = _tool_results(a)[2]
+    assert res.startswith("exit code 0"), res
+    assert "attribution = 1" in res and res.rstrip().endswith("search(pattern, path))")
+
+
+def test_with_tip_goes_after():
+    assert agent.with_tip("exit code 0\nx\n", "(tip: y)\n") == "exit code 0\nx\n(tip: y)"
+    assert agent.with_tip("exit code 0\nx\n", "") == "exit code 0\nx\n"

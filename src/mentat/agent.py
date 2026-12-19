@@ -1104,22 +1104,78 @@ def _worm_text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
     return not re.search(r"(^|[\s;&|({!])(cd|pushd|popd|eval|exec|source|sudo)(\s|;|$)", text)
 
 
+# The few expansions Shai-Hulud can see through (#302). `$(pwd)`, `$PWD` and `` `pwd` `` are the folder the
+# command runs in. `NAME=$NAME:...` (also with export) only extends a search path the agent already has, so
+# that self-reference is dropped before the check; every other `$` still goes to the card.
+_WORM_PWD = re.compile(r"\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD(?![A-Za-z0-9_])")
+_WORM_SELF_REF = re.compile(r"(?P<pre>(?:^|[;&|(])\s*(?:export\s+)?)(?P<name>[A-Za-z_][A-Za-z0-9_]*)="
+                            r"(?P<q>\"?)(?P<val>[^\s;&|()<>'\"`]*)(?P=q)(?=[\s;&|)]|$)")
+# `uv run` options that take a value. --directory and --project move where it runs: checked as paths.
+_UV_RUN_VALUE_OPTS = {"--with", "--with-editable", "--with-requirements", "--python", "-p", "--package",
+                      "--extra", "--group", "--only-group", "--env-file", "--index", "--default-index",
+                      "--directory", "--project", "--script", "-w"}
+
+
+def worm_expand(ui, command: str) -> str:
+    """The command with the expansions Shai-Hulud understands written out (see _WORM_PWD, _WORM_SELF_REF)."""
+    acc = getattr(ui, "access", None)
+    root = str(acc.root if acc is not None else Path.cwd())
+    out = _WORM_PWD.sub(lambda m: shlex.quote(root), command)
+
+    def drop_self(m: re.Match) -> str:
+        name, val = m.group("name"), m.group("val")
+        parts = val.split(":")
+        keep = [x for x in parts if x not in (f"${name}", f"${{{name}}}")]
+        if len(keep) == len(parts):
+            return m.group(0)
+        rest = ":".join(x for x in keep if x)
+        return f"{m.group('pre')}{name}={m.group('q')}{rest}{m.group('q')}"
+    return _WORM_SELF_REF.sub(drop_self, out)
+
+
 def worm_command_ok(ui, command: str, zones: list[Path] | None = None, _depth: int = 0) -> bool:
     """Shai-Hulud runs a command without asking only when every argument that could be a path stays in the
     picked folders (or `zones`). Anything it can't see through ($VARS, `...`, cd, heredocs, {a,b} braces,
     a shell reading code from a pipe) goes back to the normal card."""
+    return not worm_why(ui, command, zones, _depth)
+
+
+def _assign_why(ui, val: str, zones: list[Path]) -> str:
+    """Why an assignment's value (X=val, export X=val) reaches outside: each part of a a:b:c path list counts."""
+    if "://" in val:
+        return ""
+    for part in val.split(":"):
+        if part and ("/" in part or part.startswith(("~", "."))) and not in_worm(ui, part, zones):
+            return f"{part} is outside Shai-Hulud's folders"
+    return ""
+
+
+def worm_card_why(ui, command: str) -> str:
+    """The line on a Shai-Hulud approval card that says why this command still asks (#302)."""
+    return "Shai-Hulud asks: " + worm_why(ui, command)
+
+
+def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0) -> str:
+    """Why Shai-Hulud can't run this command without a card, in a few plain words ('' when it can)."""
     zones = (getattr(ui, "worm", None) or []) if zones is None else zones
-    if not zones or "\n" in command or "$" in command or "`" in command:
-        return False
+    if not zones:
+        return "Shai-Hulud is off"
+    if "\n" in command:
+        return "it spans several lines, which can't be checked"
+    command = worm_expand(ui, command)
+    if "$" in command or "`" in command:
+        return "it uses $VARS or $(...), which can't be checked"
     try:
         lex = shlex.shlex(command, posix=True, punctuation_chars=True)
         lex.whitespace_split = True
         words = list(lex)
     except ValueError:
-        return False
+        return "its quoting can't be read"
     first = True
     prog = ""
     inline_file = True  # an interpreter that was given no script reads code from stdin: can't check it
+    uv_run = ""  # "run" right after `uv run`, "opt" when the next word is a uv option's value
+    stdin_code = "it runs code from stdin or inline, which can't be checked"
 
     def end_of_command() -> bool:
         return not (prog in _WORM_INLINE and not inline_file)
@@ -1129,51 +1185,76 @@ def worm_command_ok(ui, command: str, zones: list[Path] | None = None, _depth: i
         if set(w) <= set("&|;<>()0123456789") and not w.isdigit():
             if "(" in w or not set(w) & set("<>"):
                 if not end_of_command():
-                    return False
-                first = True  # after a separator the next word starts a new command; after a redirect it's a path
+                    return stdin_code
+                first, uv_run = True, ""  # after a separator the next word starts a new command
             else:
-                redir = w
+                redir = w  # after a redirect it's a path
             continue
         if redir:  # the word after a redirect: a file, or here-string text (which an interpreter would run)
             here, redir = "<<<" in redir, ""
             if here:
                 if not first and prog in _WORM_INLINE:
-                    return False
+                    return stdin_code
                 continue
             if not in_worm(ui, re.split(r"[*?\[]", w, maxsplit=1)[0] or ".", zones):
-                return False
+                return f"it writes or reads {w}, outside Shai-Hulud's folders"
             continue
         if "{" in w and ("," in w or ".." in w):
-            return False  # brace expansion: {..,x} or {/tmp,.} expands to paths we never see
+            return "it uses {a,b} braces, which can't be checked"  # {..,x} or {/tmp,.} expand to unseen paths
         if any(c.isspace() for c in w) and not _worm_text_ok(ui, w, zones, _depth):
-            return False
+            return "it has quoted text that may run as code"
+        if uv_run:  # `uv run [options] prog ...`: the program after the options is what runs
+            if uv_run == "opt":
+                uv_run = "run"
+                if ("/" in w or w.startswith(("~", "."))) and not in_worm(ui, w, zones):
+                    return f"{w} is outside Shai-Hulud's folders"
+                continue
+            if w.startswith("-"):
+                if w.split("=", 1)[0] in ("--directory", "--project") and "=" in w:
+                    v = w.split("=", 1)[1]
+                    if not in_worm(ui, v, zones):
+                        return f"{v} is outside Shai-Hulud's folders"
+                elif w in _UV_RUN_VALUE_OPTS:
+                    uv_run = "opt"
+                continue
+            uv_run, first = "", True  # fall through: this word is the program
         if first:
             if w in _SHELL_KEYWORDS:
                 continue
             if _ASSIGN.match(w):  # X=val cmd: the value may be a path, and the command comes next
-                val = w.split("=", 1)[1]
-                if val and ("/" in val or val.startswith(("~", "."))) and not in_worm(ui, val, zones):
-                    return False
+                why = _assign_why(ui, w.split("=", 1)[1], zones)
+                if why:
+                    return why
                 continue
             first = False
             prog = Path(w).name
             inline_file = prog not in _WORM_INLINE
             if prog in _WORM_BLIND:
-                return False  # changes where later paths point, runs text we can't check, or acts elsewhere
+                return f"it uses {prog}, which changes where or how it runs"
             if "/" in w and not w.startswith(_SYSTEM_BIN) and not in_worm(ui, w, zones):
-                return False  # a program from outside the folders
+                return f"it runs {w}, a program outside Shai-Hulud's folders"
+            continue
+        if prog == "uv" and w == "run" and not uv_run:
+            uv_run = "run"
+            continue
+        if prog == "export" and _ASSIGN.match(w):  # export X=a:b: a search path, each part checked
+            why = _assign_why(ui, w.split("=", 1)[1], zones)
+            if why:
+                return why
             continue
         if "://" in w:
             continue
-        if ":" in w or (w in ("-c", "-e", "--eval", "--command") and prog in _WORM_INLINE):
-            return False  # host:path (scp, rsync) or inline code
+        if ":" in w:
+            return "it names host:path, another machine"  # scp, rsync
+        if w in ("-c", "-e", "--eval", "--command") and prog in _WORM_INLINE:
+            return stdin_code
         if w.startswith("-") and "=" not in w:
             if w == "-" and prog in _WORM_INLINE:
-                return False  # python3 - : code from stdin
+                return stdin_code  # python3 - : code from stdin
             # an option with its value attached: -C/tmp, -t/tmp, -C..
             val = w[2:] if not w.startswith("--") else ("" if not ("/" in w or "~" in w) else w)
             if val and ("/" in val or val.startswith(("~", "."))) and not in_worm(ui, val, zones):
-                return False
+                return f"{val} is outside Shai-Hulud's folders"
             continue
         val = w.split("=", 1)[1] if w.startswith("-") and "=" in w else w
         if val.startswith("-") or not val:
@@ -1182,8 +1263,40 @@ def worm_command_ok(ui, command: str, zones: list[Path] | None = None, _depth: i
             inline_file = True
         base = re.split(r"[*?\[]", val, maxsplit=1)[0] or "."
         if not in_worm(ui, base, zones):
-            return False
-    return end_of_command()
+            return f"{val} is outside Shai-Hulud's folders"
+    return "" if end_of_command() else stdin_code
+
+
+_PY_AT_START = re.compile(r"(?:^|&&|\|\||[;|(])\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(python3?)(?=\s|$)")
+
+
+def uv_python(command: str, root: Path) -> str:
+    """In a uv project (uv.lock next to pyproject.toml), bare `python`/`python3` becomes `uv run python`, so the
+    project imports without PYTHONPATH tricks (#302: 20 such commands, most waiting on a card, in one evening).
+    Only where a command starts, never inside quotes, and not for `-m pip` / `-m venv`."""
+    if not ((root / "uv.lock").is_file() and (root / "pyproject.toml").is_file()) or "python" not in command:
+        return command
+    quoted, q = [], ""
+    for c in command:  # quoted[i]: inside '...' or "..." at character i
+        if q:
+            q = "" if c == q else q
+        elif c in "'\"":
+            q = c
+        quoted.append(bool(q))
+    out, last = [], 0
+    for m in _PY_AT_START.finditer(command):
+        start = m.start(1)
+        if quoted[start] or re.match(r"\s+-m\s+(pip|venv|ensurepip)\b", command[m.end(1):]):
+            continue
+        out += [command[last:start], "uv run python"]
+        last = m.end(1)
+    return "".join(out) + command[last:] if out else command
+
+
+def with_tip(result: str, tip: str) -> str:
+    """A tool result with a one-line tip after it (never before: callers read the first line for the outcome)."""
+    tip = (tip or "").strip()
+    return f"{result.rstrip()}\n{tip}" if tip else result
 
 
 def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None) -> list[str] | None:
@@ -1398,6 +1511,8 @@ class TerminalUI:
         if not forced and (worm_command_ok(self, command) or preset_runs(self, command)):
             self.sandbox = auto_zones(self)
             return True
+        if getattr(self, "worm", None) and not forced:
+            print(self._c("2", worm_card_why(self, command)))
         if not self._yes("Allow this command?"):
             return False
         opts = remember_options(self, command)
@@ -1927,6 +2042,10 @@ class Workspace:
             command = re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)",
                              lambda m: str(self.root), command)
         command = ssh_batch_mode(command)
+        uv_cmd = uv_python(command, self.root)
+        uv_note = ("\n(mentat ran python as `uv run python`: this is a uv project, so its code and packages "
+                   "import without PYTHONPATH.)") if uv_cmd != command else ""
+        command = uv_cmd
         if self.attribution:
             command = add_commit_trailer(command, self.attribution)
         self.ui.force_card = _ask
@@ -2032,7 +2151,7 @@ class Workspace:
             if re.search(r"test", check, re.I):
                 self.tests_ok_at = len(self.undo) if rc == 0 else None
         out += warning_note(out)
-        out += worktree_note
+        out += worktree_note + uv_note
         if rc != 0:
             return f"FAILED (exit code {rc})\n{out}"
         uh = ssh_mod.extract_ssh_user_host(command)
@@ -3877,11 +3996,13 @@ class Agent:
                     result = canned
                 else:
                     result = self.call(name, safe_args)
-                    result = searches.record(name, safe_args, result, len(self.ws.undo), steps_done + 1) + result
+                    # Tips go after the output: the result must still start with "exit code N" (#316: a tip in
+                    # front made a grep that ran read, and get logged, as a failed command).
+                    result = with_tip(result, searches.record(name, safe_args, result, len(self.ws.undo), steps_done + 1))
                     if name == "read_file":
                         rereads.record(safe_args, rpath, result)
                     if name == "run_command" and self.codemap is not None:
-                        result = self.codemap.grep_hint(str(safe_args.get("command") or "")) + result
+                        result = with_tip(result, self.codemap.grep_hint(str(safe_args.get("command") or "")))
                     if name == "run_command" and sw["POKA_YOKE"] and not result.startswith("exit code 0"):
                         result += switches.missing_path_hint(self.ws.root, result)
                     if ledger is not None and name == "read_file":
@@ -4366,6 +4487,8 @@ class JsonUI(TerminalUI):
             return True
         req_id = self._next_id()
         opts = remember_options(self, command)
+        if getattr(self, "worm", None) and not forced and not opts.get("why"):
+            opts["why"] = worm_card_why(self, command)
         self.emit({"type": "approve_command", "id": req_id, "command": command, "remember": opts})
         msg = self._wait(req_id, "approval", f"approve the command: {command}")
         approved = bool(msg.get("approved"))

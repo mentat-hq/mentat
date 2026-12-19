@@ -3,6 +3,24 @@
    warmed toward sand so the panel reads as desert, not stock grey, and nothing is glaring pure white; accents keep at least 4.5:1 on them. */
 body { --m-spice: #e8913a; --m-sand: #d9b36c; --m-ember: #d46b2e; --m-teal: #4ec9b0; --m-ibad: #4a8cff; --m-oasis: #6bbfb0; --m-bene: #c39bd3; }
 body.vscode-light { --m-spice: #b0500c; --m-sand: #8a6526; --m-ember: #a63d16; --m-teal: #0f7462; --m-ibad: #2250c8; --m-oasis: #1c6d5f; --m-bene: #8a3d8f; }
+/* One accent per mode, for the chat panel and Settings alike: Ask Bene Gesserit violet, Edit oasis teal, Auto spice,
+   Shai-Hulud Fremen blue. Where no mode is set (worker page, previews) it is spice. UI rules use these three, never
+   --m-spice or --m-sand directly (.mentat/theme.json):
+   --mode-accent  the accent itself
+   --mode-soft    its quiet partner for labels, borders and hovers: sand in Auto, a muted accent in the other modes
+   --mode-ink     accent text on its own tint (darkened on light themes to keep 4.5:1) */
+/* Meaning colours, the same in every mode: warn (amber), danger (red: errors, Stop, rejected), hot (a risky preset),
+   on-accent (text on a solid accent fill) and the light theme's warm diff lines. */
+body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-on-accent: #fffbf4; }
+body.vscode-light { --m-diff-add: #145c43; --m-diff-add-bg: #d3ead9; --m-diff-del: #9a2f15; --m-diff-del-bg: #f6d5c6; }
+body { --m-ink: #3d2810; --mode-accent: var(--m-spice); --mode-soft: var(--m-sand); --mode-ink: var(--mode-accent); }
+body.m-ask { --mode-accent: var(--m-bene); }
+body.m-edit { --mode-accent: var(--m-oasis); }
+body.m-auto { --mode-accent: var(--m-spice); }
+body.m-worm { --mode-accent: var(--m-ibad); }
+body.m-ask, body.m-edit, body.m-worm { --mode-soft: color-mix(in srgb, var(--mode-accent) 70%, var(--vscode-foreground)); }
+body.vscode-light { --mode-ink: color-mix(in srgb, var(--mode-accent) 65%, var(--m-ink)); }
+body.m-worm:not(.vscode-light) { --mode-ink: color-mix(in srgb, var(--mode-accent) 70%, #fff); }
 
 /* The theme's values, read on <html> (where VS Code sets them) so body can mix them without a cycle. */
 html {
