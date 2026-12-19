@@ -129,9 +129,24 @@ def resolv_conf(servers: list[str], suffix: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def prompt_dns() -> tuple[list[str], str]:
+    """Windows would not tell us the DNS servers: ask the person (blank = skip). Nothing is stored anywhere but resolv.conf."""
+    import sys
+    if not sys.stdin.isatty():
+        return [], ""
+    print("  Could not read your DNS servers from Windows. If your network needs its own DNS for WSL, enter it (blank to skip).")
+    ips = input("  DNS server IP(s), space separated, e.g. <company-dns-ip>: ").split()
+    if not ips:
+        return [], ""
+    domain = input("  Search domain, e.g. <company.domain> (blank for none): ").strip()
+    return ips, domain
+
+
 def fix_resolv(r: Runner, ask) -> bool:
     """Write WSL's resolv.conf from Windows' own DNS servers and stop WSL regenerating it."""
     servers, suffix = windows_dns()
+    if not servers:
+        servers, suffix = prompt_dns()
     if not servers:
         return False
     if not ask("Point WSL's DNS at the same servers Windows uses (" + ", ".join(servers) +
