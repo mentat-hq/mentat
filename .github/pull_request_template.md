@@ -2,6 +2,10 @@
 
 <!-- One or two sentences. -->
 
+## Size
+
+<!-- Over ~400 lines or 15 files? Split it, or say here why it can't be split. -->
+
 ## Issue
 
 <!-- Required: `Closes #N` (finishes it) or `Refs #N` (part of it).
