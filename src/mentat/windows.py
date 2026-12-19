@@ -196,6 +196,7 @@ def ensure_wsl(r: Runner) -> bool:
         print(
             f"\n  {DISTRO} is installed. Windows may need a restart first.\n"
             f"  Then open '{DISTRO}' from the Start menu once to create your Linux username and password,\n"
+            "  (Ubuntu may ask once whether to share usage data; either answer is fine, then type 'exit'),\n"
             "  and run the same mentat setup command again.\n"
         )
         return False
