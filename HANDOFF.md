@@ -151,10 +151,11 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   prompt files. Menu slimmed (PR 82), dev channel "Try PR" (PR 97). Research issues #83-#87 (agy).
   Open bugs: #91 timer, #92 stall watchdog off during review, #93 stale summary, #94 Node 20 actions.
 - F5 runs the working tree: `git pull` first. A stale checkout looked like "F5 shows an old version".
-- Version: mentat has one version. `vscode-extension/package.json` is the source; `build_vsix.py --bump`
-  (or `--sync`) copies it to pyproject.toml, `__init__.py` and uv.lock, and tests/test_version.py checks it.
-  The model is told its version (src/mentat/version.py); the extension passes its own in MENTAT_EXT_VERSION.
-  On a merge conflict in any of them, take main's and re-run `--bump`. No SHAs here (they go stale).
+- Version: mentat has one version, made at build time and never committed: major.minor from
+  `vscode-extension/package.json` (patch stays 0) + the commit count (src/mentat/vsix.py). The wheel build
+  (hatch_build.py) sets it and packs mentat/ext/mentat-agent.vsix with it, so PRs bump nothing and don't
+  conflict over it. The model is told its version (src/mentat/version.py); the extension passes its own in
+  MENTAT_EXT_VERSION. No SHAs here (they go stale).
 - Built: single-model orchestrator + disposable worker (on by default, setting `mentat.orchestrator`),
   SSH phase 1 (`remote_read`/`remote_write`/`remote_exec` when ~/.ssh/config has hosts, remembered users
   in ~/.config/mentat/ssh_users.json), rules + attribution, remembered approvals, steer/stop/queue,
@@ -229,8 +230,8 @@ and extension id, devchannel.py); prod untouched. Dev Update = back to main.
 - Every change: `uv run --group dev pytest -q`; `node --check vscode-extension/extension.js`;
   `node scripts/webcheck.mjs vscode-extension/extension.js` (evaluates the webview template, catches
   escaping bugs node --check misses). CI runs the same.
-- Extension changes: `python3 scripts/build_vsix.py --bump --install` (the bundled .vsix must match;
-  `test_vsix_in_sync` fails otherwise), then
+- Extension changes: `python3 scripts/build_vsix.py --install` to try it in your VS Code (nothing to
+  commit), then
   `node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json` (headless Chromium, fake Ollama, dark and
   light; PASS/FAIL, exit 1 on failure). Fuzz: `node scripts/uicheck/fuzz.mjs --seed 42 --actions 8
   --theme dark,light`. Pixel baselines: `scripts/uicheck/pngdiff.py`, approve with

@@ -1,7 +1,7 @@
 """mentat's one version, and the line that tells the model which version it is.
 
-The VS Code extension and the Python package share one version (vscode-extension/package.json is the
-source; scripts/build_vsix.py --bump copies it to pyproject.toml, __init__.py and uv.lock). At runtime the
+The VS Code extension and the Python package share one version, made when the wheel is built (major.minor
+from vscode-extension/package.json, patch = commit count; src/mentat/vsix.py). At runtime the
 installed extension and the installed agent can still differ, so the extension passes its own version in
 MENTAT_EXT_VERSION and both go into the model's context and the "ready" event."""
 

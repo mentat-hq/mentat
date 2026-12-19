@@ -18,7 +18,16 @@ OLLAMA_ROOT = "http://127.0.0.1:11434"
 
 
 def bundled_vsix() -> Path:
-    return Path(__file__).resolve().parent / "ext" / "mentat-agent.vsix"
+    """The VS Code extension to install. An installed wheel carries it (built with the wheel, hatch_build.py);
+    a source checkout (editable install) packs it from vscode-extension/ with this install's version."""
+    here = Path(__file__).resolve().parent
+    packed = here / "ext" / "mentat-agent.vsix"
+    src = here.parent.parent / "vscode-extension"
+    if packed.is_file() or not (src / "package.json").is_file():
+        return packed
+    from . import __version__, vsix
+    out = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "mentat" / "ext" / "mentat-agent.vsix"
+    return vsix.build(src, out, __version__)
 
 
 # Settings that stop VS Code sending usage data or phoning home for updates/extensions.
