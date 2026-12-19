@@ -14,6 +14,16 @@ DISTRO = "Ubuntu"
 DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE", "git+https://github.com/mentat-hq/mentat")
 
 
+# uv installs mentat from a git URL, so a fresh distro without git fails before setup starts.
+GIT_INSTALL = (
+    "command -v git >/dev/null || { echo 'mentat needs git to download itself, and git is not installed in Linux.'; "
+    "if [ \"$MENTAT_YES\" != 1 ]; then read -r -p 'Install git now with apt? [Y/n] ' a; "
+    "case \"$a\" in n|N|no) echo 'OK, not installing. Run: sudo apt-get install -y git  then run setup again.'; exit 1;; esac; fi; "
+    "sudo apt-get update -qq && sudo apt-get install -y -qq git "
+    "|| { echo 'Could not install git. Run: sudo apt-get install -y git  and run setup again.'; exit 1; }; }; "
+)
+
+
 def _wsl(*args: str, user: str | None = None, timeout: int = 120) -> subprocess.CompletedProcess:
     cmd = ["wsl.exe", "-d", DISTRO]
     if user:
@@ -70,7 +80,7 @@ def ensure_vscode(r: Runner, ask) -> str | None:
     print("\n[2/4] VS Code")
     code = vscode.find_code("windows")
     if not code:
-        r.run(["winget", "install", "-e", "--id", "Microsoft.VisualStudioCode", "--silent",
+        r.run(["winget", "install", "-e", "--id", "Microsoft.VisualStudioCode", "--source", "winget", "--silent",
                "--accept-package-agreements", "--accept-source-agreements"])
         code = vscode.find_code("windows")
     elif code:
@@ -97,8 +107,10 @@ def inner_source(source: str) -> str:
 def run_inside(r: Runner, source: str, forward: list[str]) -> int:
     print(f"\n[3/4] Running setup inside WSL ({DISTRO}); it may ask for your Linux password")
     src = inner_source(source) if not r.dry_run else source
+    yes = "export MENTAT_YES=1; " if "--yes" in forward else ""
     script = (
-        "set -e; export PATH=\"$HOME/.local/bin:$PATH\"; "
+        yes + "set -e; export PATH=\"$HOME/.local/bin:$PATH\"; "
+        f"{GIT_INSTALL} "
         "command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; "
         f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows "
         + " ".join(shlex.quote(a) for a in forward)
