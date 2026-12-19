@@ -411,6 +411,10 @@
    "timeout": 15000
   },
   {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
+  },
+  {
    "shot": "case0"
   },
   {
@@ -430,6 +434,10 @@
   {
    "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
    "timeout": 15000
+  },
+  {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
   },
   {
    "shot": "case1"
@@ -453,6 +461,10 @@
    "timeout": 15000
   },
   {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
+  },
+  {
    "shot": "case2"
   },
   {
@@ -472,6 +484,10 @@
   {
    "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
    "timeout": 15000
+  },
+  {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
   },
   {
    "shot": "case3"
@@ -495,6 +511,10 @@
    "timeout": 15000
   },
   {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
+  },
+  {
    "shot": "case4"
   },
   {
@@ -514,6 +534,10 @@
   {
    "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
    "timeout": 15000
+  },
+  {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
   },
   {
    "shot": "case5"
@@ -537,6 +561,10 @@
    "timeout": 15000
   },
   {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
+  },
+  {
    "shot": "case6"
   },
   {
@@ -556,6 +584,10 @@
   {
    "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
    "timeout": 15000
+  },
+  {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
   },
   {
    "shot": "case7"
@@ -579,6 +611,10 @@
    "timeout": 15000
   },
   {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
+  },
+  {
    "shot": "case8"
   },
   {
@@ -598,6 +634,10 @@
   {
    "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
    "timeout": 15000
+  },
+  {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
   },
   {
    "shot": "case9"
@@ -621,6 +661,10 @@
    "timeout": 15000
   },
   {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
+  },
+  {
    "shot": "case10"
   },
   {
@@ -642,6 +686,10 @@
    "timeout": 15000
   },
   {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
+  },
+  {
    "shot": "case11"
   },
   {
@@ -661,6 +709,10 @@
   {
    "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
    "timeout": 15000
+  },
+  {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
   },
   {
    "shot": "case12"
@@ -695,6 +747,10 @@
    "timeout": 15000
   },
   {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
+  },
+  {
    "shot": "case14"
   },
   {
@@ -716,6 +772,10 @@
    "timeout": 15000
   },
   {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
+  },
+  {
    "shot": "case15"
   },
   {
@@ -735,6 +795,10 @@
   {
    "wait": "s.cards.some((c) => c.buttons.includes('Reject'))",
    "timeout": 15000
+  },
+  {
+   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
+   "timeout": 3000
   },
   {
    "shot": "case16"
