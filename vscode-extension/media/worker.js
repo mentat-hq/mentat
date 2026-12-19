@@ -129,6 +129,14 @@
   }
   const timer = setInterval(() => { if (root.isConnected && root.offsetParent !== null) tick(); }, 1000);
 
+  // The command's last three lines, one row each (cut with an ellipsis), or a quiet note while it prints nothing.
+  function drawTail(c) {
+    const lines = c.out.slice(-3);
+    c.tail.innerHTML = "";
+    c.tail.classList.toggle("quiet", !lines.length);
+    if (!lines.length) { c.tail.appendChild(el("div", "tl", "No output yet")); return; }
+    for (const x of lines) { const r = el("div", "tl", x); r.dataset.tip = x; c.tail.appendChild(r); }
+  }
   function stepsBox() {
     if (last && last.kind === "steps") return last;
     const box = el("div", "wk-steps");
@@ -204,14 +212,20 @@
       if (name === "run_command" || name === "remote_exec") { tail = el("div", "tail"); box.el.appendChild(tail); }
       // Issue 138: the model's thinking before a step counts toward it (reads take ~0s, so tool time alone was "0.0s").
       cur = { row, ic, d, tail, verb: verb.textContent, start: at, think: at && lastEnd ? Math.max(0, at - lastEnd) : 0, out: [] };
+      if (tail) drawTail(cur);
     } else if (t === "tool_end") {
       if (String(ev.name || "") === "checklist") return;
       closeStep(String(ev.status || "ok"), String(ev.detail || ""), at);
     } else if (t === "tool_output") {
       if (!cur || !cur.tail) return;
-      cur.out.push(...String(ev.text || "").split("\n").filter((x) => x.trim()));
+      // The tail shows the command's last three real lines, one row each (issue 307).
+      // Each event is one or more whole lines; within a line a \r starts it over (a progress bar's last state).
+      for (const ln of String(ev.text || "").split("\n")) {
+        const x = ln.split("\r").filter((p) => p.trim()).pop() || "";
+        if (x.trim()) cur.out.push(x);
+      }
       if (cur.out.length > 3) cur.out = cur.out.slice(-3);
-      cur.tail.textContent = cur.out.join("\n");
+      drawTail(cur);
     } else if (t === "info") {
       const box = stepsBox();
       const row = el("div", "st note");
@@ -237,8 +251,11 @@
       } else if (last && last.kind === "say") {
         last.el.innerHTML = renderMarkdown(last.raw, false);
       }
-      const e = el("div", "wk-end " + (ev.how === "Done" ? "done" : "bad"));
-      e.innerHTML = "<b>" + escHtml(String(ev.how || "Done")) + "</b>";
+      // Same footer as a finished run in the chat: mark, word, how long it took (issue 306).
+      const how = String(ev.how || "Done");
+      const e = el("div", "wk-end " + (how === "Done" ? "done" : how === "Stopped" ? "stopped" : "bad"));
+      const took = at && meta && meta.start ? fmtElapsed(Math.max(1, Math.round((at - meta.start) / 1000))) : "";
+      e.textContent = how + (took ? " · " + took : "");
       logEl.appendChild(e);
       last = null;
     }

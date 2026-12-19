@@ -71,11 +71,19 @@
           dots.appendChild(d);
         }
       }
-      const mid = log.scrollTop + log.clientHeight * 0.35;
+      // The reading line sits 35% down the view, and slides to the very top as the chat reaches its start and to the
+      // very bottom as it reaches its end. So the first and last turns are reachable and the selection moves one turn
+      // at a time; a hard "at the bottom = last turn" rule made it jump several dots or sit still (issue 312).
+      const left = Math.max(0, log.scrollHeight - log.scrollTop - log.clientHeight);
+      const span = Math.max(1, log.clientHeight);
+      let f = 0.35;
+      if (log.scrollTop < span) f = 0.35 * (log.scrollTop / span);
+      if (left < span) f = Math.max(f, 0.35 + 0.65 * (1 - left / span));
+      const mid = log.scrollTop + log.clientHeight * f;
       let activeIdx = 0;
       if (pinned !== null && pinned < n) {
         activeIdx = pinned;
-      } else if (log.scrollHeight - log.scrollTop - log.clientHeight <= 4) {
+      } else if (left <= 4) {
         activeIdx = n - 1;
       } else {
         // offsetTop is relative to the offset parent; measure against the log's own top instead.

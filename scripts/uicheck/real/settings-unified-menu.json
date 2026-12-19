@@ -1,6 +1,6 @@
 {
   "name": "settings-unified-menu",
-  "about": "Real VS Code check: the view title is new chat, history, undo, settings (no logo menu, no update) from the view title; the gear opens Settings, which holds everything the menu had (Chat: starters, ghost chat, rollback, stats, worker log; Ollama; Advanced: update with version, try PR), and a Chat action reaches the chat panel. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-unified-menu.json --theme dark,light Gallery and fidelity: real VS Code only (engine real; run.mjs has no Settings tab or view title).",
+  "about": "Real VS Code check: the view title is new chat, history, undo, settings (no logo menu, no update); the gear opens Settings. Settings holds values that persist plus one Tools group (issue 321): sections Agent, Permissions, Project, Chat, Appearance, Tools, no Other, no raw keys or markdown (issue 322); a sticky strip of section icons scrolls to a section and marks it; row buttons are neutral with icons, Remove model is in the danger tone and asks once in place (issue 323). Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-unified-menu.json --theme dark,light Gallery and fidelity: real VS Code only (engine real; run.mjs has no Settings tab or view title).",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -22,40 +22,68 @@
       "sleep": 300
     },
     {
-      "assert": "(() => { const t = [...document.querySelectorAll('.section h2')].map((e) => e.textContent.trim().toLowerCase()); const rows = [...document.querySelectorAll('.row')].map((r) => r.textContent); const need = ['Starters', 'Ghost chat', 'Rollback', 'Stats for nerds', 'Worker log', 'Update mentat', 'Try PR', 'Model', 'Unload GPU', 'Ollama service']; window.__missing = need.filter((n) => !rows.some((r) => r.includes(n))); return t.includes('chat') && !window.__missing.length; })()",
-      "msg": "Settings should hold everything the old mentat menu had"
+      "assert": "JSON.stringify([...document.querySelectorAll('.section h2')].map((e) => e.textContent.trim())) === JSON.stringify(['Agent', 'Permissions', 'Project', 'Chat', 'Appearance', 'Tools'])",
+      "msg": "six sections, no Other"
+    },
+    {
+      "assert": "(() => { const rows = [...document.querySelectorAll('.row')].map((r) => r.textContent); const need = ['Starters', 'Update mentat', 'Try a PR', 'Model', 'Unload model', 'Remove model', 'Ollama', 'Auto presets', 'Worker worktrees', 'Orchestrator']; const gone = ['Ghost chat', 'Rollback', 'Stats for nerds', 'Worker log']; window.__missing = need.filter((n) => !rows.some((r) => r.includes(n))).concat(gone.filter((n) => rows.some((r) => r.includes(n)))); return !window.__missing.length; })()",
+      "msg": "Settings keeps values and tools; one-shot chat actions live in the chat"
+    },
+    {
+      "assert": "[...document.querySelectorAll('.row .label > span:first-child')].every((l) => !/[a-z][A-Z]/.test(l.textContent) && /^[A-Z.]/.test(l.textContent.trim()) || /^mentat /.test(l.textContent.trim())) && ![...document.querySelectorAll('.desc')].some((d) => /\\*\\*|`/.test(d.textContent))",
+      "msg": "plain labels (no camelCase keys) and no raw markdown"
+    },
+    {
+      "assert": "[...document.querySelectorAll('.desc')].every((d) => d.textContent.trim().replace(/\\.$/, '').toLowerCase() !== d.closest('.row').querySelector('.label > span').textContent.trim().toLowerCase())",
+      "msg": "no description repeats its label"
     },
     {
       "assert": "[...document.querySelectorAll('.row')].some((r) => r.textContent.includes('Version') && /\\d+\\.\\d+\\.\\d+/.test(r.textContent))",
-      "msg": "Advanced shows the version"
+      "msg": "Tools shows the version"
     },
     {
-      "js": "(() => { const s = [...document.querySelectorAll('.section')].find((s) => s.querySelector('h2').textContent.trim().toLowerCase() === 'chat'); s.id = 'secChat'; s.scrollIntoView({ block: 'start' }); return 'chat section ' + s.querySelectorAll('.row').length + ' rows'; })()"
+      "assert": "document.querySelectorAll('#secNav .nav-btn svg').length === 6 && document.querySelector('#secNav .nav-btn[aria-current=\"true\"]').dataset.sec === 'sec-agent'",
+      "msg": "a strip of six section icons, Agent marked at the top"
     },
     {
-      "sleep": 200
+      "assert": "[...document.querySelectorAll('.act')].every((b) => b.querySelector('svg')) && ![...document.querySelectorAll('.chips')].some((c) => c.getClientRects().length && !c.children.length)",
+      "msg": "every row button has an icon; no empty dashed box"
+    },
+    {
+      "js": "(() => { document.querySelector('#secNav .nav-btn[data-sec=\"sec-chat\"]').click(); return 'chat'; })()"
+    },
+    {
+      "sleep": 700
+    },
+    {
+      "assert": "document.querySelector('#secNav .nav-btn[aria-current=\"true\"]').dataset.sec === 'sec-chat' && Math.abs(document.getElementById('sec-chat').getBoundingClientRect().top - document.querySelector('.sticky').getBoundingClientRect().bottom) < 40",
+      "msg": "the strip scrolls to Chat and marks it"
     },
     {
       "shot": "settings-chat"
     },
     {
-      "js": "(() => { const s = [...document.querySelectorAll('.section')].find((s) => s.querySelector('h2').textContent.trim().toLowerCase() === 'advanced'); s.id = 'secAdv'; s.scrollIntoView({ block: 'end' }); return 'advanced section ' + s.querySelectorAll('.row').length + ' rows'; })()"
+      "js": "(() => { document.querySelector('#secNav .nav-btn[data-sec=\"sec-tools\"]').click(); return 'tools'; })()"
     },
     {
-      "sleep": 200
+      "sleep": 700
     },
     {
-      "shot": "settings-advanced"
+      "assert": "document.querySelector('#secNav .nav-btn[aria-current=\"true\"]').dataset.sec === 'sec-tools'",
+      "msg": "Tools marked"
     },
     {
-      "js": "(() => { const r = [...document.querySelectorAll('.row')].find((x) => x.textContent.includes('Ghost chat')); r.querySelector('button.act').click(); return 'clicked ghost'; })()"
+      "js": "(() => { const b = document.querySelector('#set-action\\\\:remove_model .act'); window.__rmw = b.getBoundingClientRect().width; b.click(); return b.textContent; })()"
+    },
+    {
+      "assert": "(() => { const b = document.querySelector('#set-action\\\\:remove_model .act'); return b.classList.contains('danger') && b.textContent === 'Sure?' && b.getBoundingClientRect().width === window.__rmw; })()",
+      "msg": "Remove model is in the danger tone and asks once in place, same size"
+    },
+    {
+      "shot": "settings-tools"
     },
     {
       "frame": "panel"
-    },
-    {
-      "wait": "!!document.querySelector('.welcome.ghost')",
-      "timeout": 8000
     },
     {
       "shot": "window"
