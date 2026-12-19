@@ -39,12 +39,12 @@
    "zoom": 2
   },
   {
-   "wait": "/Writing/.test(s.live)",
+   "wait": "/Answering/.test(s.live)",
    "timeout": 20000
   },
   {
-   "assert": "/Writing/.test(s.live) && !/\\d(\\.\\d)?k? tok(?!\\/)|tokens/.test(s.live) && /tok\\/s/.test(s.live)",
-   "msg": "writing should show only the speed"
+   "assert": "/Answering/.test(s.live) && !/\\d(\\.\\d)?k? tok(?!\\/)|tokens/.test(s.live) && /tok\\/s/.test(s.live)",
+   "msg": "the reply (Answering) should show only the speed"
   },
   {
    "wait": "!s.busy",
