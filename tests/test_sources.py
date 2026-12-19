@@ -207,6 +207,28 @@ def test_ensure_installs_only_missing_defaults_without_asking(monkeypatch, tmp_p
     assert cli.main(["models", "ensure"]) == 1
 
 
+def test_fresh_machine_update_installs_the_missing_default_reviewer(monkeypatch, tmp_path):
+    """The person's second machine (Dec 19): 16 GB GPU, setup left gemma4:12b + qwen3.5:9b, no reviewer.
+    `mentat update` (the re-exec'd new CLI runs `update --ext-only`) installs nemotron without asking."""
+    _machine(monkeypatch, tmp_path, 16)
+    path = tmp_path / "settings.json"
+    path.write_text('{"mentat.model": "gemma4:12b"}')
+    monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: path)
+    monkeypatch.setattr(cli.ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    vsix = tmp_path / "m.vsix"
+    vsix.write_text("x")
+    monkeypatch.setattr(cli.vscode, "bundled_vsix", lambda: vsix)
+    got = []
+    monkeypatch.setattr(cli, "download_model", lambda r, m, source="auto": got.append(m) or m)
+    for code in (None, "/usr/bin/code"):  # with VS Code, and a terminal-only machine
+        got.clear()
+        monkeypatch.setattr(cli.vscode, "find_code", lambda os_name, c=code: c)
+        monkeypatch.setattr(cli.vscode, "install_extension", lambda *a, **k: None)
+        monkeypatch.setattr(cli.vscode, "merge_json_file", lambda *a, **k: None)
+        assert cli.main(["update", "--ext-only"]) == 0
+        assert got == ["nemotron-3-nano:4b"]
+
+
 def test_ensure_never_downloads_in_sandboxes_or_offline(monkeypatch, tmp_path):
     _machine(monkeypatch, tmp_path, 16)
     monkeypatch.setattr(cli, "download_model", lambda *a, **k: pytest.fail("no download"))

@@ -576,6 +576,8 @@ def cmd_update(args: argparse.Namespace) -> int:
         return 1
     if not code:
         warn("VS Code not found; updated CLI only")
+        if not r.dry_run and ollama.running():
+            ensure_defaults(r)  # terminal-only machines get the default models too
         return 0
     vscode.install_extension(r, code, str(vsix))
     settings = vscode.user_settings_path(os_name)
