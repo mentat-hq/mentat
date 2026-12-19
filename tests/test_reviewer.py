@@ -122,3 +122,20 @@ def test_touched_code_is_the_whole_changed_function(tmp_path: Path):
     f.write_text(old.replace("return x", "return x + 2"))
     code = reviewer.touched_code(tmp_path, [(f, old)])
     assert "m.py: b (lines 5-7" in code and "return x + 2" in code and "def a" not in code
+
+
+def test_a_same_family_reviewer_runs_only_when_the_bench_asks(monkeypatch):
+    monkeypatch.delenv("MENTAT_REVIEWER_SAME_FAMILY", raising=False)
+    assert reviewer.pick("gemma4:12b", [], "gemma4:12b") is None
+    monkeypatch.setenv("MENTAT_REVIEWER_SAME_FAMILY", "1")
+    assert reviewer.pick("gemma4:12b", [], "gemma4:12b") == "gemma4:12b"
+    assert reviewer.pick("gemma4:12b", [], "off") is None
+
+
+def test_review_ctx_and_seed_follow_the_bench_env(monkeypatch):
+    monkeypatch.delenv("MENTAT_REVIEW_CTX", raising=False)
+    monkeypatch.delenv("MENTAT_SEED", raising=False)
+    assert reviewer.review_ctx() == reviewer.REVIEW_CTX and "seed" not in ollama.chat_options()
+    monkeypatch.setenv("MENTAT_REVIEW_CTX", "32768")
+    monkeypatch.setenv("MENTAT_SEED", "7")
+    assert reviewer.review_ctx() == 32768 and ollama.chat_options()["seed"] == 7

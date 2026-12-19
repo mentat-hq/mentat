@@ -356,7 +356,8 @@ class Orchestrator:
     ):
         self.root = Path(root).resolve()
         self.worker_model = model
-        self.front_model = front_model or model
+        # MENTAT_CONDUCTOR_MODEL: a different model for the conductor than the worker (bench role factorial, #366)
+        self.front_model = front_model or os.environ.get("MENTAT_CONDUCTOR_MODEL") or model
         self.ui = ui or agent_mod.TerminalUI()
         self.plan_only = plan_only
         self.profile = profile
