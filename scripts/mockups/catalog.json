@@ -96,7 +96,8 @@
       "recipes": [
         "settings-unified-menu",
         "settings-mode-accent",
-        "settings-version"
+        "settings-version",
+        "settings-sources"
       ]
     },
     {
@@ -143,6 +144,7 @@
     "settings-mode-accent/settings-ask": "Settings in Ask mode (bene)",
     "settings-mode-accent/settings-shai-hulud": "Settings in Shai-Hulud mode (ibad)",
     "settings-mode-accent/window": "Settings beside the chat",
+    "settings-sources/window": "Settings: Model sources pills (Docker Hub, Ollama, Hugging Face)",
     "hosts-view/running": "Hosts popover, a command running",
     "ssh-activity/running": "SSH icon and row while a command runs",
     "ssh-terminal/terminal": "Host terminal beside the open file",

@@ -39,6 +39,15 @@
    ]
   },
   {
+   "id": "model-sources",
+   "cli": [
+    "sources"
+   ],
+   "ui": [
+    "settings:sources"
+   ]
+  },
+  {
    "id": "mode",
    "cli": [
     "chat --plan",
@@ -382,9 +391,9 @@
    "cli": [
     "--version"
    ],
-   "ui": [],
-   "exempt": "cli-only",
-   "reason": "the UI shows the version in Settings but has no action for it"
+   "ui": [
+    "settings:version"
+   ]
   },
   {
    "id": "help-exit",

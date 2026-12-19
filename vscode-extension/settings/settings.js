@@ -344,11 +344,49 @@
     return wrap;
   }
 
-  const CONTROLS = { toggle, text, segmented, chips, action, version, service, unload };
+  // Model sources: separate pills, each on or off on its own, numbered by the order the on ones are tried.
+  // The last one on stays on.
+  function sources(row) {
+    const wrap = h("div");
+    const pills = h("div", "pills");
+    pills.setAttribute("role", "group");
+    pills.setAttribute("aria-label", row.spec.label);
+    const about = h("div", "pill-about");
+    about.setAttribute("role", "status");
+    const btns = (row.spec.options || []).map((o) => {
+      const b = h("button", "pill");
+      const n = h("span", "pill-n");
+      b.append(n, h("span", "", o.label));
+      b.dataset.source = o.value;
+      b.onclick = () => {
+        const on = row.spec.value || [];
+        if (row.spec.locked || (on.includes(o.value) && on.length === 1)) return;
+        send({ type: "source", source: o.value, on: !on.includes(o.value) });
+      };
+      pills.appendChild(b);
+      return [o, b, n];
+    });
+    const paint = (spec) => {
+      const on = spec.value || [];
+      for (const [o, b, n] of btns) {
+        const i = on.indexOf(o.value);
+        b.setAttribute("aria-pressed", String(i >= 0));
+        n.textContent = i >= 0 ? String(i + 1) : "";
+        if (spec.locked || (i >= 0 && on.length === 1)) b.setAttribute("aria-disabled", "true");
+        else b.removeAttribute("aria-disabled");
+      }
+      about.textContent = !spec.locked && on.length === 1 ? "One must stay on." : "";
+    };
+    row.update.push(paint);
+    wrap.append(pills, about);
+    return wrap;
+  }
+
+  const CONTROLS = { toggle, text, segmented, chips, action, version, service, unload, sources };
 
   function buildRow(spec) {
     const row = { spec, update: [] };
-    const wide = spec.control === "chips" || spec.control === "segmented";
+    const wide = spec.control === "chips" || spec.control === "segmented" || spec.control === "sources";
     const el = h("div", "row" + (wide ? " wide" : ""));
     el.id = "set-" + spec.key;
     const info = h("div");

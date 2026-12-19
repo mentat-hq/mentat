@@ -51,6 +51,8 @@ def ui_surfaces() -> set[str]:
     pkg = json.loads((ext / "package.json").read_text())["contributes"]
     out = {"command:" + c["command"] for c in pkg["commands"]}
     out |= {"setting:" + k for k in pkg["configuration"]["properties"]}
+    # Settings page rows that show or change something outside VS Code settings (`info: "x"` in SECTIONS).
+    out |= {"settings:" + k for k in re.findall(r'\binfo: "([a-z_]+)"', (ext / "settings" / "panel.js").read_text())}
     types = set(re.findall(r'msg\.type === "([a-z_]+)"', (ext / "extension.js").read_text()))
     src = (ROOT / "src" / "mentat" / "agent.py").read_text()
     body = src[src.index("def json_repl"):].split("\ndef ", 1)[0]
