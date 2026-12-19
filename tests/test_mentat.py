@@ -120,6 +120,16 @@ def test_setup_dry_run_linux(monkeypatch, capsys):
     assert "mentat-agent.vsix" in out
 
 
+def test_setup_dry_run_linux_without_a_gpu(monkeypatch, capsys):
+    """A laptop with no GPU has vram None; setup must not compare it with a number (TypeError on a real laptop)."""
+    monkeypatch.setattr(cli, "detect", lambda: fake_machine("linux", None))
+    monkeypatch.setattr(ollama, "installed", lambda: False)
+    monkeypatch.setattr(vscode, "find_code", lambda *a: "/usr/bin/code")
+    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
+    assert cli.main(["setup", "--dry-run"]) == 0
+    assert "TypeError" not in capsys.readouterr().out
+
+
 def test_use_sets_the_extensions_model(monkeypatch, tmp_path):
     settings = tmp_path / "settings.json"
     settings.write_text('{"editor.fontSize": 14}')

@@ -277,13 +277,13 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     # The reviewer model (the person's pick, see reviewer.PREFERRED): small enough to stay loaded beside the
     # worker on 12 GB or more. Another reviewer (--reviewer NAME) is downloaded when someone switches to it.
     rev = reviewer.PREFERRED[0]
-    if m.vram_gb >= 12 and reviewer.family(rev) != reviewer.family(tier.model):
+    if (m.vram_gb or 0) >= 12 and reviewer.family(rev) != reviewer.family(tier.model):
         print(f"  Reviewer model {rev}")
         if not r.dry_run and ollama.has_model(rev):
             ok(f"already downloaded: {rev}")
         elif download_model(r, rev, args.source_models) is None:
             warn(f"could not download {rev}; mentat works without it (no reviewer)")
-    if (not r.dry_run and m.vram_gb >= 12 and tier.model != "qwen3.5:9b"
+    if (not r.dry_run and (m.vram_gb or 0) >= 12 and tier.model != "qwen3.5:9b"
             and "qwen3.5:9b" not in ollama.local_models() and sys.stdin.isatty()):
         ans = input("  Also download lightweight Vision companion qwen3.5:9b (~6.6 GB, 29/30)? [y/N] ").strip().lower()
         if ans in ("y", "yes"):
