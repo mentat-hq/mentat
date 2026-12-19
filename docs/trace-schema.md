@@ -1,0 +1,98 @@
+# Trace schema (#384)
+
+Every run of the agent loop (a direct chat turn, or one orchestrator worker) leaves one **trace record**:
+numbers that say *why* a run passed or failed, not just whether. The DOE rounds (#366), the QLoRA data work and
+the model scout all read these records, so the shape below is frozen. Code: `src/mentat/trace.py`.
+`tests/test_trace.py` fails if this page and the code drift apart.
+
+A record holds no prompts, file contents, paths or command text: counts, token numbers, timings and names.
+
+## Where records go
+
+- A `{"type": "trace", "trace": {...}}` event on the JSON channel. `bench/selfhost/run.py` keeps every one in
+  `summary.json` under each task's `traces` list (the orchestrator's workers each add one).
+- One line per run in `~/.local/share/mentat/traces/YYYY-MM-DD.jsonl`. Not written in incognito chats (the
+  bench runs incognito, so bench records live only in `summary.json`), or with `MENTAT_TRACE=0`.
+
+## Version 1 fields
+
+| field | type | meaning |
+|---|---|---|
+| `schema` | str | always `mentat.trace` |
+| `version` | int | schema version, `1` |
+| `run_id` | str | random id of this run |
+| `parent_id` | str | for a worker: the id of the orchestrator request that started it (all workers of one request share it); empty for a direct chat |
+| `source` | str | `MENTAT_TRACE_SOURCE`, default `use`; the selfhost bench sets `bench` (filter these out of real-use data, e.g. for QLoRA) |
+| `mentat` | str | mentat version that wrote it |
+| `model` | str | the model that ran the loop |
+| `context` | int | context window (num_ctx) the loop ran with |
+| `role` | str | `agent` (direct chat) or `worker` (started by the orchestrator) |
+| `started` | float | unix time the run started |
+| `wall_s` | float | seconds from start to end, reviewer and check time included |
+| `end` | str | `done`, `unfinished` (ended with a `NOT finished` or `Plan check` prefix), `max_turns`, `loop_stop`, `search_stop`, `cancelled` or `error` |
+| `turns` | int | model calls of the loop, compaction summaries included (see `compactions`); a call whose tool call had broken arguments still counts |
+| `prompt_chars` | [int] | characters sent per turn (messages + tools): the prompt size, whatever the cache did |
+| `prompt_tokens` | [int] | Ollama `prompt_eval_count` per turn, as Ollama reports it (whether a prefix-cache hit lowers it depends on the Ollama version: compare with `prompt_chars` before reading it as prompt size) |
+| `prompt_eval_ms` | [int] | Ollama `prompt_eval_duration` per turn, ms (prefill time) |
+| `eval_tokens` | [int] | Ollama `eval_count` per turn (tokens generated) |
+| `eval_ms` | [int] | Ollama `eval_duration` per turn, ms |
+| `done_reasons` | [str] | Ollama `done_reason` per turn (`stop`, `length` = cut off, ...) |
+| `compactions` | [int] | indexes into the per-turn lists of the turns that were compaction summaries, not work |
+| `trims` | int | old tool outputs masked to save space ("old output removed") |
+| `tool_calls` | int | tool calls the model made, `guarded_calls` included |
+| `tools` | {str: int} | tool calls that really ran, by tool name |
+| `guarded_calls` | int | tool calls a guard answered without running them (the guard is in `guards`) |
+| `repeated_searches` | int | searches that ran (search, find_symbol, shell grep/rg/find) asking the same thing as an earlier one in the run |
+| `edits` | int | edit tool calls that were saved |
+| `edit_failures` | int | edit tool calls that ran and failed, or were undone by the edit check (`REVERTED`) |
+| `edits_declined` | int | edits the person rejected |
+| `files_edited` | int | distinct files with a saved edit |
+| `guards` | {str: int} | how often each harness guard spoke (names below) |
+| `switches` | {str: bool} | harness switches in force for the run: `switches.NAMES`, `WORKING_MEMORY`, `CODE_MAP`, and the `guards.py` guards (`NAME` = acts, `NAME_SHADOW` = only records) |
+
+The per-turn lists have one entry per turn, in order: tokens per turn is `eval_tokens[i]`, and leaving out the
+indexes in `compactions` gives the work turns only.
+
+Not in version 1: the orchestrator's own front-model calls and reviewer calls are not turns of any record
+(their time is inside a worker's `wall_s`). A conductor record would be a new `role` value and needs version 2.
+
+## Guard names
+
+| name | when it trips |
+|---|---|
+| `bad_call` | the model's tool call had broken arguments; asked again |
+| `repeat_limit` | Ollama stopped on its token-repeat limit; asked again |
+| `steer_continue` | a mid-run message got a short answer; the run went on (#121) |
+| `cut_continue` | the reply was cut off at the length limit; asked to continue |
+| `announce_nudge` | the reply said what it would do but did not do it |
+| `unfinished_edit` | it stopped after a failed edit it never redid |
+| `plan_untouched` | it stopped with files from its plan unchanged |
+| `whitespace_diff` | it stopped with a whitespace-only diff |
+| `checks_failed` | checks failed after its edits; asked to fix them |
+| `test_first` | TEST_FIRST: its named check still fails |
+| `before_done` | CHECKLISTS: the before-done checklist |
+| `before_edit` | CHECKLISTS: the before-first-edit checklist |
+| `review` | the reviewer found problems |
+| `read_ledger` | READ_LEDGER: a re-read got a pointer back |
+| `same_read` | the same read twice in a row with no change |
+| `reread` | lines already read twice got a note instead (#160) |
+| `read_paging` | open-ended paging through a big file got a note |
+| `search_repeat` | the same search again got its earlier result (#159) |
+| `search_nudge` | too many searches since the last edit; asked to act |
+| `search_stop` | the search budget ran out; the run stopped |
+| `loop_nudge` | the same call kept giving the same result; asked to try something else |
+| `loop_stop` | the loop guard stopped the run |
+| `empty_done` | EMPTY_DONE on: the reply claimed a change but nothing changed in the task; asked to make it (#382) |
+| `empty_done_shadow` | EMPTY_DONE shadow: the same, only recorded |
+| `trimmed_reread` | TRIMMED_REREAD on: a read of lines whose output was removed got the saved note (#382) |
+| `trimmed_reread_shadow` | TRIMMED_REREAD shadow: the same, only recorded (the read went on as usual) |
+| `position_fix` | POSITION_FIX: the every-8-steps position note |
+| `tripwire_note` | TRIPWIRES: the #296 watchdog's first trip, a note asking for a plan |
+| `tripwire_stop` | TRIPWIRES: the watchdog tripped again and stopped the run |
+| `auto_notes` | AUTO_NOTES: after a compaction, the code-written facts were added to the task message (#382) |
+
+## Changing the schema
+
+Add a field or change one only together with `VERSION` in `trace.py` and a new section on this page that says
+what changed. Readers check `version` and skip records they don't know. New guard names don't need a new
+version: list them in the table above (the test checks every `trip("...")` in `agent.py` is listed).

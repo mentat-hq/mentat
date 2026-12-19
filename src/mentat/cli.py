@@ -9,8 +9,8 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, banner, demo, devchannel, dockerhub, gpuqueue, offline, ollama, reviewer, vscode, windows
-from .models import DOCKER_MIRRORS, HF_MIRRORS, ORDER, TIERS, VISION, Tier, get_tier, pick_tier
+from . import __version__, agent, banner, demo, devchannel, gpuqueue, offline, ollama, reviewer, sources, vscode, windows
+from .models import ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 
 
@@ -100,8 +100,7 @@ def cmd_use(args: argparse.Namespace) -> int:
             bad("offline mode is on; run 'mentat offline off' to download, then turn it back on")
             return 1
         print(f"Downloading {model}")
-        model = download_model(r, model, HF_MIRRORS.get(model, ""), args.from_hf,
-                               DOCKER_MIRRORS.get(model, ""), args.source_models)
+        model = download_model(r, model, "hf" if args.from_hf else args.source_models)
         if model is None:
             return 1
     args.model = model
@@ -114,46 +113,35 @@ def cmd_use(args: argparse.Namespace) -> int:
 
 # ---------- downloading ----------
 
-def download_model(r: Runner, model: str, hf: str, from_hf: bool = False, docker: str = "",
-                   source: str = "auto") -> str | None:
-    """Get `model` from ollama.com. On networks that block it (common at companies), get the same
-    model from Docker Hub instead, then a checked Hugging Face model. Returns the installed name."""
-    if from_hf:
-        source = "hf"
-    if not r.dry_run:
-        for name in (model, hf):
-            if name and ollama.has_model(name):
-                ok(f"already downloaded: {name}")
-                return name
-
-    def from_docker() -> str:
-        dockerhub.install(r, docker, model)
+def download_model(r: Runner, model: str, source: str = "auto") -> str | None:
+    """Get `model` from the first enabled source that works: Docker Hub, then the Ollama library, then Hugging
+    Face (sources.py; `mentat sources` turns one off). It installs under its own name whatever the source and
+    must pass a tool-call check. Returns the installed name."""
+    if not r.dry_run and ollama.has_model(model):
+        ok(f"already downloaded: {model}")
         return model
+    got = sources.install(r, model, None if source == "auto" else source, say=print)
+    if got is None:
+        bad(f"could not download {model} from {source if source != 'auto' else ', '.join(sources.enabled())}. "
+            "If this network blocks them, ask IT to allow Docker Hub, ollama.com or Hugging Face, "
+            "or turn a source back on with 'mentat sources on NAME'.")
+        return None
+    ok(f"{model} from {got.source}")
+    return model
 
-    def from_hugging_face() -> str:
-        print(f"  Downloading from Hugging Face: {hf}")
-        ollama.pull(r, hf)
-        return hf
 
-    if source == "docker" and docker:
-        return from_docker()
-    if source == "hf" and hf:
-        return from_hugging_face()
-    if source == "ollama" or r.dry_run or ollama.reachable(ollama.PROBE_BLOB):
-        if ollama.pull(r, model, check=not (docker or hf)):
-            return model
-        warn(f"downloading {model} from ollama.com failed")
-    else:
-        warn("this network blocks Ollama's download servers (ollama.com / Cloudflare R2).")
-    if docker and dockerhub.reachable():
-        print("  Getting the same model from Docker Hub instead.")
-        return from_docker()
-    if hf and ollama.reachable(ollama.HF_PROBE):
-        print("  Docker Hub isn't reachable; using a Hugging Face model instead.")
-        return from_hugging_face()
-    bad("ollama.com, Docker Hub and Hugging Face are all unreachable. Ask IT to allow one of them, "
-        "then run setup again.")
-    return None
+def cmd_sources(args: argparse.Namespace) -> int:
+    try:
+        if args.action in ("on", "off"):
+            if not args.source:
+                bad("name a source: docker, ollama or hf")
+                return 1
+            sources.set_enabled(args.source, args.action == "on")
+    except ValueError as e:
+        bad(str(e))
+        return 1
+    print(sources.describe())
+    return 0
 
 
 # ---------- setup ----------
@@ -174,7 +162,7 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     ollama.configure(r, tier)
 
     print(f"\n[3/{steps}] Model {tier.model}")
-    model = download_model(r, tier.model, tier.hf, args.from_hf, tier.docker, args.source_models)
+    model = download_model(r, tier.model, "hf" if args.from_hf else args.source_models)
     if model is None:
         return 1
     tier = replace(tier, model=model)
@@ -185,13 +173,13 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
         print(f"  Reviewer model {rev}")
         if not r.dry_run and ollama.has_model(rev):
             ok(f"already downloaded: {rev}")
-        elif not ollama.pull(r, rev, check=False):
+        elif download_model(r, rev, args.source_models) is None:
             warn(f"could not download {rev}; mentat works without it (no reviewer)")
     if (not r.dry_run and m.vram_gb >= 12 and tier.model != "qwen3.5:9b"
             and "qwen3.5:9b" not in ollama.local_models() and sys.stdin.isatty()):
         ans = input("  Also download lightweight Vision companion qwen3.5:9b (~6.6 GB, 29/30)? [y/N] ").strip().lower()
         if ans in ("y", "yes"):
-            download_model(r, "qwen3.5:9b", None, False, None, args.source_models)
+            download_model(r, "qwen3.5:9b", args.source_models)
 
     if not args.skip_vscode:
         print(f"\n[4/{steps}] VS Code and Mentat extension")
@@ -689,9 +677,8 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
     if args.models:
         have = set(ollama.local_models())
         for t in TIERS.values():
-            for name in (t.model, t.hf):
-                if name and name in have:
-                    r.run(["ollama", "rm", name], check=False)
+            if t.model in have:
+                r.run(["ollama", "rm", t.model], check=False)
     print("Done. Ollama and VS Code stay installed; remove them with your package manager if wanted.")
     return 0
 
@@ -728,7 +715,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--vision", action="store_true", help="use a model that can also read images")
     s.add_argument("--from-hf", action="store_true", help=argparse.SUPPRESS)
     s.add_argument("--models-from", dest="source_models", default="auto", choices=["auto", "ollama", "docker", "hf"],
-                   help="where to download the model (default auto: ollama.com, then Docker Hub, then Hugging Face)")
+                   help="where to download the model (default auto: Docker Hub, then ollama.com, then Hugging Face)")
     s.add_argument("--skip-vscode", action="store_true", help="only Ollama and the model")
     s.add_argument("--keep-copilot", action="store_true", help="leave VS Code Copilot / built-in AI features enabled")
     s.add_argument("--update-vscode", action="store_true",
@@ -756,6 +743,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help="where to download tier models from (default auto)")
     us.add_argument("--dry-run", action="store_true")
     us.set_defaults(func=cmd_use)
+
+    so = sub.add_parser("sources", help="show or turn on/off where models download from (docker, ollama, hf)")
+    so.add_argument("action", nargs="?", choices=["on", "off"])
+    so.add_argument("source", nargs="?", choices=list(sources.SOURCES))
+    so.set_defaults(func=cmd_sources)
 
     de = sub.add_parser("demo", help="open a small project with bugs to try the agent on")
     de.add_argument("--reset", action="store_true", help="put the demo files back to the start")

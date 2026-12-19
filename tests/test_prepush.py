@@ -9,11 +9,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_verdict_ok_warn_fail():
-    assert p.verdict(82, 80, 900) == ("ok", "tests 82 s (main 80 s, +2%)")
+    assert p.verdict(82, 80, 900) == ("ok", "tests 82 s (base 80 s, +2%)")
     assert p.verdict(100, 80, 900)[0] == "warn"
-    assert p.verdict(125, 80, 900)[0] == "fail"
-    assert p.verdict(790, 800, 900)[0] == "fail"  # within 2 min of the timeout
-    assert p.verdict(50, None, 900) == ("ok", "tests 50 s (main time unknown)")
+    assert p.verdict(125, 80, 900)[0] == "warn"  # advisory, never fail
+    assert p.verdict(790, 800, 900)[0] == "warn"  # within 2 min of the timeout
+    assert p.verdict(50, None, 900) == ("ok", "tests 50 s (no baseline yet)")
 
 
 def test_ui_and_docs_detection():

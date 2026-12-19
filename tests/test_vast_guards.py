@@ -207,7 +207,8 @@ def test_extra_models_and_ollama_env_reach_the_setup(monkeypatch, tmp_path):
     a = _args()
     a.pull, a.ollama_env = "qwen3.5:4b,nemotron-3-nano:4b", "OLLAMA_MAX_LOADED_MODELS=1"
     vast.setup(("root@h", 22), a, "a" * 40, 1000.0, {}, lambda where: None, tmp_path)
-    assert "for m in qwen3.5:4b nemotron-3-nano:4b; do" in sent[0] and "OLLAMA_MAX_LOADED_MODELS=1" in sent[0]
+    assert " qwen3.5:4b nemotron-3-nano:4b; do" in sent[0] and "OLLAMA_MAX_LOADED_MODELS=1" in sent[0]
+    assert "python -m mentat.sources install $m" in sent[0]  # the same install path as users (#408)
 
 
 def test_a_box_that_never_came_up_gets_one_more_try_elsewhere(monkeypatch):

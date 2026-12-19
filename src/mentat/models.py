@@ -12,37 +12,25 @@ class Tier:
     download_gb: float
     min_vram_gb: float  # GPU memory needed to keep the whole model on the GPU
     context: int  # context window Ollama is set to for this tier
-    summary: str
-    hf: str = ""  # Hugging Face model (checked to call tools) for networks that block ollama.com
-    docker: str = ""  # same model from Docker Hub's ai/ models: "ai/<name>:<tag>@<modelfile family>"
+    summary: str  # where each model downloads from: model_sources.json (sources.py)
 
 
 TIERS: dict[str, Tier] = {
     "small": Tier(
         "small", "qwen3:8b", 5.2, 6, 16384,
         "6-12 GB GPUs or CPU only. Quick edits and questions; weak at long multi-step tasks.",
-        "hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M",
-        "ai/qwen3:8b-q4_K_M@qwen3",
     ),
     "medium": Tier(
         "medium", "gemma4:12b", 9.6, 12, 32768,
         "12-20 GB GPUs. 30/30 coding benchmark, 72 tok/s, and native Vision for screenshots.",
-        "hf.co/Qwen/Qwen3-14B-GGUF:Q4_K_M",
-        "ai/gpt-oss:20b@gpt-oss",
     ),
     "large": Tier(
         "large", "qwen3-coder:30b", 19, 22, 32768,
         "22 GB+ GPUs (or 16 GB GPU + 48 GB RAM, slower). Strongest at code.",
-        "hf.co/Qwen/Qwen3-14B-GGUF:Q4_K_M",  # Qwen3-Coder from HF calls tools unreliably
-        "ai/qwen3-coder:30b-a3b-q4_K_M@qwen3-coder",
     ),
 }
 
 ORDER = ["small", "medium", "large"]
-
-# Ollama library name -> Hugging Face copy, for `mentat use` on blocked networks.
-HF_MIRRORS = {t.model: t.hf for t in TIERS.values() if t.hf}
-DOCKER_MIRRORS = {t.model: t.docker for t in TIERS.values() if t.docker}
 
 # Models that can also read images (screenshots, diagrams) and call tools, per tier.
 VISION: dict[str, tuple[str, float]] = {
@@ -72,5 +60,5 @@ def get_tier(name: str | None, vram_gb: float | None, vision: bool = False) -> T
         tier = TIERS[name]
     if vision:
         model, gb = VISION[tier.name]
-        tier = replace(tier, model=model, download_gb=gb, summary="Reads images as well as code.", hf="", docker="")
+        tier = replace(tier, model=model, download_gb=gb, summary="Reads images as well as code.")
     return tier

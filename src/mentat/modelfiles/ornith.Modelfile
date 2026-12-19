@@ -1,0 +1,10 @@
+# Ollama's own settings for this model (renderer, parser and parameters, from `ollama show --modelfile`), so a
+# copy of the weights from another source behaves like the one from ollama.com. FROM is added at install time.
+TEMPLATE {{ .Prompt }}
+RENDERER ornith
+PARSER ornith
+SYSTEM """You are Ornith, an open-source agentic coding assistant. Think step by step in a reasoning block, then act. Use the provided tools when they help. Be concise, correct, and direct: write working code and explain only what is non-obvious."""
+PARAMETER stop <|im_end|>
+PARAMETER temperature 0.6
+PARAMETER top_k 20
+PARAMETER top_p 0.95

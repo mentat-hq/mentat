@@ -104,7 +104,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
     cmd = [sys.executable, "-m", "mentat", "--json", "--dir", str(clone), "--model", model,
            "--auto-edit", "--incognito", "--reviewer", reviewer] + (["--orchestrator"] if orchestrator else [])
     env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1",
-           **(switches or {})}
+           "MENTAT_TRACE_SOURCE": "bench", **(switches or {})}
     p = subprocess.Popen(cmd, cwd=clone, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, env=env, bufsize=1)
     q: queue.Queue = queue.Queue()
@@ -121,7 +121,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
 
     m = {"tool_calls": 0, "invalid_tool_calls": 0, "asks": 0, "denied": 0, "access_declined": 0,
          "stalls": 0, "max_gap_s": 0.0, "steer_sent": False, "steer_answered": False, "steer_latency_s": None,
-         "end": "crash", "final": "", "reviews": 0, "review_s": 0.0, "review_points": 0}
+         "end": "crash", "final": "", "reviews": 0, "review_s": 0.0, "review_points": 0, "traces": []}
     t0 = last = time.time()
     first_tool = None
     steer_at = None
@@ -176,6 +176,8 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
             if k == "ready" and not sent_task:
                 send({"type": "task", "text": task["prompt"] + SUFFIX})
                 sent_task = True
+            elif k == "trace" and isinstance(e.get("trace"), dict):
+                m["traces"].append(e["trace"])   # #384: one per agent/worker run, schema in docs/trace-schema.md
             elif k == "tool_start":
                 m["tool_calls"] += 1
                 first_tool = first_tool or now
@@ -216,7 +218,27 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
     if m["end"] == "crash" and err_lines:
         m["final"] = "".join(err_lines)[-2000:]
     m["wall_s"] = round(time.time() - t0, 1)
+    m.update(trace_counts(events_path))
     return m
+
+
+def trace_counts(events_path: Path) -> dict:
+    """How often the format fixes fired in one task (#366): tool calls read from text, empty-reply retries,
+    replies stopped for thinking too long, and the characters of thinking."""
+    out = {"think_chars": 0, "text_calls": 0, "empty_retries": 0, "think_capped": 0}
+    try:
+        for ln in events_path.read_text().splitlines():
+            e = json.loads(ln)
+            if e.get("type") == "think":
+                out["think_chars"] += len(str(e.get("text", "")))
+            elif e.get("type") == "info":
+                t = str(e.get("text", ""))
+                out["text_calls"] += "wrote as text" in t
+                out["empty_retries"] += t.startswith("(empty reply")
+                out["think_capped"] += t.startswith("(stopped a reply that only thought")
+    except (OSError, ValueError):
+        pass
+    return out
 
 
 def run_claude(task: dict, clone: Path, model: str | None, limit: int, events_path: Path) -> dict:
@@ -425,11 +447,18 @@ def main() -> int:
                 "MENTAT_EDIT_CHECK": "1" if a.edit_check == "on" else "0"}
     sys.path.insert(0, str(Path(a.harness) / "src"))
     from mentat import switches as switches_mod  # the harness's own list, so an older harness just has fewer
+    try:
+        from mentat import guards as guards_mod   # #382 guards: on when named, else shadow (AUTO_NOTES off)
+        guard_names = list(guards_mod.NAMES)
+    except ImportError:
+        guard_names = []
     want = {x.strip().upper() for x in a.switch.split(",") if x.strip()}
-    unknown = want - set(switches_mod.NAMES)
+    unknown = want - set(switches_mod.NAMES) - set(guard_names)
     if unknown:
-        ap.error(f"unknown switch(es) {', '.join(sorted(unknown))}; known: {', '.join(switches_mod.NAMES)}")
+        ap.error(f"unknown switch(es) {', '.join(sorted(unknown))}; known: {', '.join(switches_mod.NAMES + guard_names)}")
     switches.update({f"MENTAT_{n}": "1" if n in want else "0" for n in switches_mod.NAMES})
+    switches.update({f"MENTAT_{n}": "on" if n in want else ("off" if n == "AUTO_NOTES" else "shadow")
+                     for n in guard_names})
     if a.compact_at:
         switches["MENTAT_COMPACT_AT"] = str(a.compact_at)
     if a.conductor:

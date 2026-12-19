@@ -29,6 +29,8 @@ the merged PRs. Edit it with small replace_in_file changes. Never paste read_fil
 The full rule list the agent itself follows is DEFAULT_RULES in src/mentat/agent.py.
 
 ## Continuous handoff
+Status notes for your PR go in a new file `handoff.d/<topic>.md` (see handoff.d/README.md), not in this file: shared lines
+are what made PRs conflict. Read them all with `cat handoff.d/*.md`.
 Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Pick work from the GitHub issues queue (open issues whose Agent field is `agy`, `claude` or `mentat`;
   `good-for-mentat` = small enough for gemma4:12b). Comment on the issue that you started it.
@@ -190,6 +192,12 @@ queue is paused: no new panel.js/extension.js changes until the schema lands.
 - Borderline states that dip to 85 by run: `#cxBtn`/`#ovBtn` lit-or-not timing (approval-remembered,
   shai-hulud-escapes, overview `#liveAction`). Make those recipes deterministic before more approvals.
 
+## Dropped and frozen (Dec 19, person)
+- The Oracle dev box ("oracle-arm") plan is dropped: dev tools stay on odin, and rentals cover parallel test runs.
+- The triage gym (`scripts/dev/triage_gym.py`) is not to be expanded. Keep it as is.
+- The pre-push suite-time check is advisory: it prints a warning and never blocks a push (#420).
+- Fix causes, add little: flaky required checks and too many open PRs are what the watchers (pr-watch, stall check, loops ledger) exist to cover.
+
 ## Issue metadata
 Type (Bug/Feature/Task, plus Eval for the rental eval queue), Priority (P1-P3), Effort (S/M/L) and Agent (claude/agy/mentat) are native issue fields, not labels. Only flags stay labels (`no-issue`, `needs-review`, `needs-triage`, `mentat-selffix`). `.github/workflows/issue-triage.yml` flags issues missing a field.
 
@@ -303,6 +311,6 @@ and extension id, devchannel.py); prod untouched. Dev Update = back to main.
 ## Secret scan
 - gitleaks scans every PR (CI job `gitleaks`) and, locally, every commit via `.githooks/pre-commit`.
 - Claude Code enables it via `.claude/settings.json` SessionStart, but not when the repo is attached/cloned after the session started (cloud threads): run the command yourself. Other clones: `git config core.hooksPath .githooks` (needs `gitleaks` on PATH, see scripts/secret-scan.sh).
-- `.githooks/pre-push` runs `scripts/prepush.sh`: CI's "checks" locally, prints the suite time against main's last green run (warn +20%, fail +50% or near CI's 15-min timeout), and on odin the real VS Code check for UI pushes (`MENTAT_PREPUSH_REAL=1|0` forces it). Docs-only pushes skip tests.
+- `.githooks/pre-push` runs `scripts/prepush.sh`: CI's "checks" locally, prints the suite time against this machine's own baseline (first run, kept 7 days, `MENTAT_PREPUSH_RESET=1` on a clean main; warn +20%, fail +50% or near CI's 15-min timeout), and on odin the real VS Code check for UI pushes (`MENTAT_PREPUSH_REAL=1|0` forces it). Docs-only pushes skip tests.
 - Done means merged: before saying a thread is done, run `mentat loops done <thread-or-PR>` (exit 0 only if its PRs are merged and its loops closed). Record PRs on a loop with `open_loop(..., prs=[n])`.
 - Allowlist entries live in `.gitleaks.toml` and need a written reason. Never --no-verify.
