@@ -241,7 +241,9 @@ def test_banner_without_terminal_is_plain_text_with_version(fake, proj):
                                    "NO_COLOR": "", "TERM": "xterm-256color"}, proj)
     assert r.returncode == 0, r.stderr
     assert "\033" not in r.stdout + r.stderr and "\r" not in r.stdout
-    assert f"mentat {__version__}" in r.stdout and "fake:1b · review off" in r.stdout and "/help" in r.stdout
+    # stdout is a pipe here, so the banner goes to stderr and stdout keeps only the answer (#375)
+    assert f"mentat {__version__}" in r.stderr and "fake:1b · review off" in r.stderr and "/help" in r.stderr
+    assert r.stdout.strip() == "Hi."
 
 
 def _trust(env: dict, folder: Path) -> None:
@@ -420,3 +422,29 @@ def test_repo_map_stops_in_a_huge_folder(tmp_path):
     full = agent.repo_map(tmp_path, max_files=1000, max_chars=100000)
     capped = agent.repo_map(tmp_path, max_files=1000, max_chars=100000, max_scan=100)
     assert "d00/" in capped and "d29/" not in capped and "d29/" in full
+
+
+def test_piped_once_prints_only_the_answer_and_fixes_sampling(fake, proj, tmp_path):
+    """#375: banner and thinking go to stderr when stdout is a pipe. #376: --temperature/--seed reach Ollama."""
+    env = fake({"turns": [{"when": "triage", "steps": [{"think": "pondering the labels"}, {"say": '{"Type": "Bug"}'}]}]})
+    r = run([*AGENT, "--plan", "--once", "--temperature", "0", "--seed", "7", "triage this"], env, proj)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == '{"Type": "Bug"}\n', repr(r.stdout)
+    assert "pondering" in r.stderr and "mentat" in r.stderr
+    chats = [json.loads(l) for l in (tmp_path / "requests.jsonl").read_text().splitlines() if '"/api/chat' in l]
+    assert chats and all(c["options"].get("temperature") == 0 and c["options"].get("seed") == 7 for c in chats)
+
+
+def test_answer_left_in_thinking_reaches_piped_stdout(fake, proj):
+    """#380: the model only thinks, twice. The CLI asks once, then prints the end of the thinking, not a blank."""
+    env = fake({"turns": [{"when": "triage", "steps": [{"think": "musing\n\nAnswer: Bug"}]},
+                          {"when": "Automatic note", "steps": [{"think": "still musing\n\nAnswer: Bug"}]}]})
+    r = run([*AGENT, "--plan", "--once", "triage this"], env, proj)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.startswith("(mentat: the model wrote no reply") and r.stdout.rstrip().endswith("Answer: Bug"), r.stdout
+
+
+@pytest.mark.parametrize("bad", [["--temperature", "nan"], ["--temperature", "inf"], ["--temperature", "-1"], ["--seed", "-3"]])
+def test_sampling_flags_reject_bad_values(bad, fake, proj):
+    r = run([*AGENT, *bad, "--once", "x"], fake({}), proj)
+    assert r.returncode == 2 and "finite number" in r.stderr, r.stderr

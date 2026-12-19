@@ -535,6 +535,10 @@ def cmd_agent(args: argparse.Namespace) -> int:
         os.environ["MENTAT_WORKING_MEMORY"] = "1"  # env, so workers the orchestrator spawns get it too
     if getattr(args, "code_map", False):
         os.environ["MENTAT_CODE_MAP"] = "1"
+    if getattr(args, "temperature", None) is not None:  # env, so workers and the reviewer get it too
+        os.environ["MENTAT_TEMPERATURE"] = str(args.temperature)
+    if getattr(args, "seed", None) is not None:
+        os.environ["MENTAT_SEED"] = str(args.seed)
     from . import hardware
     if getattr(args, "hardware", "auto") != "auto":
         os.environ["MENTAT_HW"] = args.hardware
@@ -556,7 +560,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
         if not tui.trust_check(root):
             return 0
         print("\033[2J\033[H", end="", flush=True)  # the chat starts on a clean screen, like `claude`
-    intro = banner.Intro(__version__) if chat else None  # shows at once on a terminal
+    # piped stdout carries only the answer (#375): the banner goes to stderr
+    intro = banner.Intro(__version__, stream=None if sys.stdout.isatty() else sys.stderr) if chat else None
     rev = None
     try:
         if chat:
@@ -682,6 +687,20 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
 
 CHAT = "agent"  # hidden subcommand name of the chat (see main)
 
+def _sampling(kind):
+    """--temperature / --seed: a finite number, 0 or more (Ollama gets invalid JSON for nan or inf)."""
+    def parse(text: str):
+        import math
+        try:
+            v = kind(text)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"not a number: {text}") from None
+        if not math.isfinite(v) or v < 0:
+            raise argparse.ArgumentTypeError(f"must be a finite number, 0 or more: {text}")
+        return v
+    return parse
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="mentat",
                                 description="Private local-only AI coding: Ollama + open model + VS Code extension.")
@@ -711,6 +730,8 @@ def build_parser() -> argparse.ArgumentParser:
     gq.set_defaults(func=lambda a: gpuqueue.main(["--json"] if a.json else []))
 
     lp = sub.add_parser("loops", help="show open loops: launched jobs and promises not yet collected")
+    lp.add_argument("what", nargs="*", metavar="done TARGET",
+                    help="`done <thread-or-PR>`: exit 0 only if its PRs are merged and its loops are closed")
     lp.add_argument("--collect", metavar="ID", help="mark a finished loop as read")
     lp.add_argument("--dismiss", metavar="ID", help="give up on a loop")
     lp.set_defaults(func=cmd_loops)
@@ -791,6 +812,10 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--no-checks", dest="checks", action="store_false",
                     help="don't run the project's checks (tests, syntax) after edits or repair failures")
     ag.add_argument("--once", action="store_true", help="exit after finishing the first task")
+    ag.add_argument("--temperature", type=_sampling(float), metavar="T",
+                    help="sampling temperature for every model call, e.g. 0 for repeatable scripted runs "
+                         "(same as MENTAT_TEMPERATURE=T)")
+    ag.add_argument("--seed", type=_sampling(int), metavar="N", help="fixed sampling seed (same as MENTAT_SEED=N)")
     ag.add_argument("--resume", action="store_true", help="resume the last saved conversation for this folder")
     ag.add_argument("--orchestrator", action="store_true",
                     help="run in orchestrator + disposable worker mode (same model, two contexts)")
@@ -814,8 +839,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def cmd_loops(args) -> int:
-    from . import loops
+    from . import donegate, loops
     root = Path.cwd()
+    if args.what:
+        if len(args.what) < 2 or args.what[0] != "done":
+            print("usage: mentat loops done <thread-or-PR>")
+            return 2
+        ok, lines = donegate.check(root, " ".join(args.what[1:]))
+        print("\n".join(lines))
+        return 0 if ok else 1
     for lid, fn in ((args.collect, loops.collect), (args.dismiss, loops.dismiss)):
         if lid and not fn(root, lid):
             print(f"no such loop to update: {lid}")

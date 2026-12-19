@@ -23,7 +23,6 @@ import threading
 import time
 from pathlib import Path
 
-from . import outline as outline_mod
 from . import plan as plan_mod
 from . import checks as checks_mod
 from . import churn
@@ -33,10 +32,14 @@ from . import reviewer as reviewer_mod
 from . import switches
 from . import version as version_mod
 from . import memory as memory_mod
+from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
+                     STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer)
 from . import context as context_mod
 from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from . import gpuqueue
+from .repomap import repo_map
+from . import trace as trace_mod, guards
 from . import access as access_mod, ctxguard, llm, mcp, ollama, ssh as ssh_mod, tripwires
 from .approvals import (
     AUTO_PRESETS,
@@ -80,25 +83,6 @@ from .llm import local_only
 REPLY_TYPES = ("approval", "answer", "diagnostics")
 OLLAMA_WAIT_SECONDS = 180  # how long a run waits for Ollama to come back after it drops, before giving up
 MAX_OLLAMA_OUTAGES = 3     # outages one run will ride out
-
-
-MAX_BAD_CALLS = 3  # tool calls Ollama couldn't parse that one run re-asks for
-_BAD_CALL_RX = re.compile(r"invalid arguments in call to tool|repair failed to produce valid JSON|"
-                          r"error parsing tool call|expected '\{' in tool call", re.I)
-BAD_CALL_NOTE = ("Your last tool call could not be read: its arguments were not valid JSON ({err}). Nothing ran. "
-                 "Make the call again with valid JSON arguments; for a big change, use smaller edits.")
-
-
-_REPEAT_RX = re.compile(r"token repeat limit", re.I)
-REPEAT_NOTE = ("Your last reply got stuck repeating the same text, so Ollama stopped it ({err}). Nothing ran. "
-               "Go on with your next tool call, and keep replies short.")
-
-
-def _bad_tool_call(e: BaseException) -> bool:
-    """Ollama couldn't parse the model's tool-call arguments. A fresh sample usually fixes it, so the turn is
-    asked again instead of ending the run (Dec 18, mentat on #10: one malformed replace_in_file ended the worker
-    with 'error: invalid arguments in call to tool ...')."""
-    return bool(_BAD_CALL_RX.search(str(e)))
 
 
 def _ollama_transient(e: BaseException) -> bool:
@@ -403,26 +387,11 @@ _ANNOUNCE_RX = re.compile(
     r"(by\s+)?(\w+ing\b|write|create|read|run|check|update|edit|fix|add|implement|look|open|start|begin|proceed|apply|make|rewrite|search|inspect|test)",
     re.IGNORECASE)
 MAX_NUDGES = 2
-CONTINUE_CUT = "(Automatic note from mentat, not the person.) Your reply was cut off. Continue exactly where you stopped."
-NUDGE = ("(Automatic note from mentat, not the person.) You said what you'd do next but made no tool call, so nothing happened. Do it now with the "
-         "right tool call. If you need information from the person first, call ask_user. If the task "
-         "is actually finished, reply with a short summary.")
-
-
-UNFINISHED_NUDGE = ("(Automatic note from mentat, not the person.) Your edit to {paths} failed and you haven't "
-                    "made it succeed since, so the task is not done. Read the file again and retry the edit with "
-                    "replace_in_file, copying the old text exactly, or with replace_lines. If you can't make it work, say plainly at the "
-                    "start of your reply that the task is NOT finished and what is left.")
-
-
-PLAN_NUDGE = ("(Automatic note from mentat, not the person.) Your plan lists {files}, but you haven't changed "
-              "it. The plan:\n{plan}\nFinish the missing steps now. If a step isn't needed or you can't do it, "
-              "say so plainly at the start of your reply.")
-
-
 # gemma4 sometimes leaks its thinking-channel marker ("<channel|>") into the reply text.
 _CHANNEL_RX = re.compile(r"<\|?channel\|?>")
 
+from .toolfmt import (EMPTY_NOTE, MAX_BAD_CALLS, MAX_EMPTY, _REPEAT_RX, _bad_tool_call,  # noqa: E402,F401
+                      after_stream, retry_empty, text_tool_calls, think_cap as _think_cap, worker_extra)
 
 class ReadBudget:
     """Stops the page-through-the-whole-file loop: a 12B model reads a 3,000-line file 300 lines at a time,
@@ -460,9 +429,7 @@ class ReadBudget:
         self.seen.pop(str(path or ""), None)
 
 
-STEER_CONTINUE = ("(Automatic note from mentat, not the person.) That answers the person's message; they have "
-                  "seen it. The task is not finished: continue it now with your next tool call, and only stop "
-                  "when the original request is done.")
+
 
 
 STEER_ENDS = re.compile(r"\b(?:stop|never ?mind|cancel|abort|that'?s (?:all|enough)|forget it|don'?t (?:do|bother)|"
@@ -610,9 +577,7 @@ class Progress:
                 "prompt_est": self.prompt_est, "gpu": self.gpu})
 
 
-LOOP_NUDGE = ("(Automatic note from mentat, not the person.) You have called {what} several times with the "
-              "same arguments and got the same result, and nothing changed in between. Repeating it won't help. "
-              "Try a different approach, or call ask_user if you're stuck.")
+
 
 
 class LoopGuard:
@@ -715,14 +680,21 @@ class TerminalUI:
     def _c(self, code: str, text: str) -> str:
         return f"\033[{code}m{text}\033[0m" if self.color else text
 
+    def _side(self):  # thinking, notes, prompts: stderr when stdout is piped, so stdout is only the answer (#375)
+        return sys.stdout if sys.stdout.isatty() else sys.stderr
+
+    def _input(self, prompt: str) -> str:
+        print(prompt, end="", flush=True, file=self._side())
+        return input()
+
     def say(self, text: str) -> None:
         print(text, end="", flush=True)
 
     def think(self, text: str) -> None:
-        print(self._c("2", text), end="", flush=True)
+        print(self._c("2", text), end="", flush=True, file=self._side())
 
     def info(self, text: str) -> None:
-        print(self._c("36", text), flush=True)
+        print(self._c("36", text), flush=True, file=self._side())
 
     def progress(self, state: dict) -> None:
         pass
@@ -734,17 +706,17 @@ class TerminalUI:
         if not sys.stdin.isatty():
             self.info("  (not a terminal: refused; use --allow or --auto-edit)")
             return False
-        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+        return self._input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
 
     def approve_edit(self, path: str, diff: str, old: str | None = None, new: str | None = None) -> bool:
         for line in diff.splitlines():
             code = "32" if line.startswith("+") and not line.startswith("+++") else \
                    "31" if line.startswith("-") and not line.startswith("---") else "0"
-            print(self._c(code, line))
+            print(self._c(code, line), file=self._side())
         return self.auto_edit or in_worm(self, path) or self._yes(f"Apply this change to {path}?")
 
     def approve_command(self, command: str) -> bool:
-        print(self._c("33", f"$ {command}"))
+        print(self._c("33", f"$ {command}"), file=self._side())
         self.sandbox = None
         forced = getattr(self, "force_card", False)
         if not forced and (_auto_allowed(self, command) or remembered(self, command)):
@@ -753,7 +725,7 @@ class TerminalUI:
             self.sandbox = auto_zones(self)
             return True
         if getattr(self, "worm", None) and not forced:
-            print(self._c("2", worm_card_why(self, command)))
+            print(self._c("2", worm_card_why(self, command)), file=self._side())
         if not self._yes("Allow this command?"):
             return False
         opts = remember_options(self, command)
@@ -765,9 +737,9 @@ class TerminalUI:
     def ssh_prompt(self, kind: str, host: str, info: dict):
         """ssh asks something: trust a host key (True/False) or a password / sudo password (text or None)."""
         if kind == "hostkey":
-            print(self._c("33", f"{host} ({info.get('address', '')}) is not known yet. Its keys:"))
+            print(self._c("33", f"{host} ({info.get('address', '')}) is not known yet. Its keys:"), file=self._side())
             for f in info.get("fingerprints") or []:
-                print("  " + f)
+                print("  " + f, file=self._side())
             return self._yes(f"Trust {host}?")
         if not sys.stdin.isatty():
             self.info("  (not a terminal: no password)")
@@ -777,7 +749,7 @@ class TerminalUI:
 
     def approve_remote(self, host: str, text: str, remember: dict) -> tuple[bool, str | None]:
         """A card for a command or file on another host: (approved, None | "chat" | "project")."""
-        print(self._c("33", f"{host}$ {text}"))
+        print(self._c("33", f"{host}$ {text}"), file=self._side())
         if remember.get("why"):
             self.info(f"  {remember['why']}")
         if not self._yes(f"Allow on {host}?"):
@@ -791,92 +763,25 @@ class TerminalUI:
         """'once', 'always' or 'no'."""
         if kind != "credentials" and in_worm(self, path):
             return "once"
-        print(self._c("33", ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)))
+        print(self._c("33", ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)), file=self._side())
         if not sys.stdin.isatty():
             self.info("  (not a terminal: refused)")
             return "no"
         opts = "[o]nce" + (" / [a]lways" if "always" in choices else "") + " / [N]o"
-        ans = input(f"{opts} ").strip().lower()
+        ans = self._input(f"{opts} ").strip().lower()
         if ans in ("a", "always") and "always" in choices:
             return "always"
         return "once" if ans in ("o", "once", "y", "yes") else "no"
 
     def ask(self, question: str) -> str:
-        print(self._c("35", f"? {question}"))
-        return input("> ") if sys.stdin.isatty() else "(no answer: not a terminal)"
+        print(self._c("35", f"? {question}"), file=self._side())
+        return self._input("> ") if sys.stdin.isatty() else "(no answer: not a terminal)"
 
 
 # ---------- tools ----------
 
 
 # ---------- the agent loop ----------
-
-_MAP_LATER = {"tests", "test", "bench", "benchmarks", "scripts", "examples", "docs", "fixtures"}
-
-
-def repo_map(root: Path, max_files: int = 40, max_chars: int = 3000, max_scan: int = 5000) -> str:
-    """Code map with line numbers: per source file its length and its classes/functions (start line),
-    methods of classes, and big template regions. Main source first, biggest files first, so the files
-    a small model is most likely to get lost in are always on the map. Tests, bench and scripts come last.
-    The walk stops after `max_scan` files: started in a home folder it used to read all of it (6 s on odin)."""
-    found: list[tuple[int, int, Path]] = []
-    scanned = 0
-    for dirpath, dirs, files in os.walk(root):
-        scanned += len(files)
-        if scanned > max_scan:
-            break
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
-        rel_dir = Path(dirpath).relative_to(root).parts
-        later = 1 if any(part in _MAP_LATER for part in rel_dir) else 0
-        for fname in files:
-            p = Path(dirpath) / fname
-            if p.suffix.lower() not in (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".go", ".rs"):
-                continue
-            try:
-                size = p.stat().st_size
-            except OSError:
-                continue
-            if size > 2_000_000:
-                continue
-            found.append((later, -size, p))
-    found.sort()
-    entries, total = [], 0
-    for later, _, p in found[:max_files]:
-        try:
-            src = p.read_text(errors="ignore")
-            syms, regions = outline_mod.symbols(p.name, src)
-        except (OSError, ValueError, RecursionError):
-            continue
-        n_lines = src.count("\n") + 1
-        big = n_lines > outline_mod.BIG_FILE
-        parts: list[str] = []
-        for s in sorted(syms + regions, key=lambda s: s.start):
-            if s.kind == "region":
-                parts.append(f"{s.name} {s.start}-{s.end}")
-            elif s.depth == 0 and not s.note:
-                kids = [k for k in syms if k.depth == 1 and s.end and s.start < k.start <= s.end and not k.note]
-                label = f"{'class ' if s.kind == 'class' else ''}{s.name}:{s.start}"
-                if kids and (big or len(kids) <= 8):
-                    shown = ", ".join(f"{k.name}:{k.start}" for k in kids[:24])
-                    more = f", +{len(kids) - 24}" if len(kids) > 24 else ""
-                    label += f" [{shown}{more}]"
-                parts.append(label)
-        rel = p.relative_to(root).as_posix()
-        row = f"  {rel} ({n_lines} lines{', BIG' if big else ''}): {', '.join(parts[:30]) or '-'}"
-        if total + len(row) > max_chars:
-            row = row[:max(0, max_chars - total - 4)] + " ..."
-            if len(row) < 60:
-                break
-        entries.append(row)
-        total += len(row) + 1
-        if total >= max_chars:
-            break
-    if not entries:
-        return ""
-    return ("\nCode map (name:start line). For a BIG file, call outline(path) before reading it, then "
-            "read only the range you need. Only edit functions that are on the map or in outline output:\n"
-            + "\n".join(entries))
-
 
 def project_context(root: Path) -> str:
     """What the model sees about the project up front: its own notes, top files, symbols, and git status."""
@@ -1145,6 +1050,8 @@ class Agent:
         self.was_cancelled = False
         self.actions: list[dict] = []    # what the last run actually did (from tool results)
         self.timeline: list[dict] = []   # #138: when each tool call ended (s since run start) and how long it ran
+        self.trace: trace_mod.Trace | None = None   # #384: this run's numbers (turns, tokens, guard trips)
+        self.rereads: churn.RereadGuard | None = None   # this run's; trim() tells it which reads it removed (#382)
         self._t0 = time.monotonic()
         self.steer: list[dict] = []      # messages typed while a run is going, delivered at the next step
         self.steer_lock = threading.Lock()
@@ -1686,6 +1593,10 @@ class Agent:
                                else f"{first_line}\n(old output removed to save space)")
                 size -= len(m["content"]) - len(replacement)
                 m["content"] = replacement
+                if self.trace is not None:
+                    self.trace.trims += 1
+                if self.rereads is not None:
+                    self.rereads.masked(m)
 
     def chat(self) -> dict:
         """One streamed reply from the model: text shown as it arrives, tool calls collected.
@@ -1726,8 +1637,9 @@ class Agent:
         self.fit_context(tools)
         sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
+        extra_opts, extra_body = worker_extra()  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
         body = json.dumps(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
-                                   options=ollama.chat_options(self.context))).encode()
+                                   options={**ollama.chat_options(self.context), **extra_opts}, **extra_body)).encode()
         conn, path = llm.open_stream(hardware.wait(900))
         lines: queue.Queue = queue.Queue()
         socks: list = []
@@ -1758,6 +1670,7 @@ class Agent:
         prog = Progress(self, self.last_prompt_tokens or sum(len(json.dumps(m)) for m in self.messages) // 3)
         threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
+        capped, think_cap = False, _think_cap()
         finished = False  # Ollama's last chunk says done; a stream that just stops means it went away
         while True:
             if self.cancel.is_set() or self.retry.is_set():
@@ -1789,6 +1702,8 @@ class Agent:
             if chunk.get("done"):
                 finished = True
                 done_reason = str(chunk.get("done_reason") or "")
+                if self.trace is not None:
+                    self.trace.model_call(chunk, sent_chars)
                 if chunk.get("prompt_eval_count"):
                     self.last_prompt_tokens = int(chunk["prompt_eval_count"])
                     self.ctx_cal.observe(sent_chars, self.last_prompt_tokens)
@@ -1816,6 +1731,9 @@ class Agent:
                 if pf_ns > 0:
                     self.stats["last_prefill_s"] = round(pf_ns / 1e9, 2)
             msg = chunk.get("message") or {}
+            if msg.get("thinking") and think_cap and len(thinking) > think_cap and not content and not calls:
+                capped = abort() or True  # a reply that only thinks, at length, is stopped; the run asks for an action
+                break
             if msg.get("thinking"):
                 thinking += msg["thinking"]
                 if not quiet:
@@ -1824,7 +1742,7 @@ class Agent:
                 prog.chunk("thinking")
             if msg.get("content"):
                 if thought and msg["content"].strip() and not quiet:
-                    self.ui.say("\n")
+                    self.ui.think("\n")  # a separator for the screen; never part of the answer
                     thought = False
                 content += msg["content"]
                 if not quiet:
@@ -1833,8 +1751,9 @@ class Agent:
             calls += msg.get("tool_calls") or []
         conn.close()
         if content or thinking:
-            self.ui.say("\n")
-        reply = {"role": "assistant", "content": _CHANNEL_RX.sub("", content)}
+            (self.ui.say if content else self.ui.think)("\n")
+        calls, content, more = after_stream(self.ui, content, calls, tools, capped, len(thinking))  # toolfmt, #366
+        reply = {"role": "assistant", "content": _CHANNEL_RX.sub("", content), **more}
         if thinking:
             reply["thinking"] = thinking
         if calls:
@@ -2304,12 +2223,16 @@ class Agent:
             if self.claims_pending:
                 self.runs_pending = max(0, self.runs_pending - 1)
                 self.claims_pending = False
+        end = "error"
         try:
-            return self._run(task, images)
+            out = self._run(task, images)
+            end = trace_mod.end_of(out)
+            return out
         except Cancelled:
-            self.was_cancelled = True
+            self.was_cancelled, end = True, "cancelled"
             return self._after_cancel()
         finally:
+            self._finish_trace(end)
             if self.owns_cancel:
                 self.cancel.clear()
             with self.steer_lock:
@@ -2318,6 +2241,16 @@ class Agent:
             for it in left:
                 if self.steer_spill:
                     self.steer_spill(it)
+
+    def _finish_trace(self, end: str) -> None:
+        """#384: one record per run, on the JSON channel (bench keeps it) and in the traces folder."""
+        if self.trace is None or self.trace.record is not None:
+            return
+        rec = self.trace.finish(end)
+        emit = getattr(self.ui, "emit", None)
+        if callable(emit) and isinstance(self.ui, JsonUI):
+            emit({"type": "trace", "trace": rec})
+        trace_mod.save(rec, self.incognito)
 
     def _run(self, task: str, images: list[str] | None = None) -> str:
         self.stats["turns"] += 1
@@ -2331,16 +2264,23 @@ class Agent:
             user_msg["mid"], self.next_mid = self.next_mid, None
         self.messages.append(user_msg)
         self._task_idx = len(self.messages) - 1
-        self.wm = memory_mod.WorkingMemory(self.ws.root) if self.working_memory else None
+        self.wm = memory_mod.WorkingMemory(self.ws.root) if (self.working_memory or guards.mode("AUTO_NOTES") == "on") else None
         loops = LoopGuard()
         nudges = 0
         failed_nudged = False
+        empty_nudged = False
         reads = ReadBudget()
         searches = churn.SearchGuard()   # #159: the same search again and again, by grep or by search
         scope_guard = churn.ScopeGuard(task)   # #311: edits to files the request doesn't name get one note each
-        rereads = churn.RereadGuard()    # #160: re-reading lines that were masked, until the step cap
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
+        self.trace = trace_mod.Trace(self.model, "worker" if getattr(self.ws, "in_worker", False) else "agent",
+                                     {**sw, **guards.trace_switches(sw["READ_LEDGER"]), "CODE_MAP": bool(self.codemap),
+                                      "WORKING_MEMORY": bool(self.working_memory)}, self.context,
+                                     getattr(self, "trace_parent", ""))
+        trip = self.trace.guard
+        rereads = self.rereads = guards.reread_guard(trip)   # #160 re-reads of masked lines, #382 TRIMMED_REREAD
+        empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
         ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
         self.test_first = switches.TestFirst() if sw["TEST_FIRST"] else None
         swap = switches.StrategySwap() if sw["STRATEGY_SWAP"] else None
@@ -2368,7 +2308,7 @@ class Agent:
         ws_nudged = False
         checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
-        bad_calls = 0
+        bad_calls = empties = 0
         turns = hardware.max_turns(MAX_TURNS)
         for _ in range(turns):
             if self.cancel.is_set():
@@ -2381,7 +2321,9 @@ class Agent:
                 fn = getattr(self.ui, "progress", None)
                 if fn:
                     fn({"phase": "compacting", "tokens": 0, "tok_s": 0, "silent": 0, "elapsed": 0})
+                self.trace.compaction()
                 self.compact(quiet=True)
+                guards.after_compaction(self)   # stale per-message maps; AUTO_NOTES restates its facts (#382)
                 self.ui.info("(compacted the conversation to free up context; still working)")
             self.trim()
             try:
@@ -2393,6 +2335,7 @@ class Agent:
                 if _bad_tool_call(e) and bad_calls < MAX_BAD_CALLS:
                     bad_calls += 1
                     self.ui.info("(the model's tool call had broken arguments; asking it again)")
+                    trip("bad_call")
                     self.messages.append({"role": "user", "content": BAD_CALL_NOTE.format(err=str(e)[:200])})
                     continue
                 if _REPEAT_RX.search(str(e)) and bad_calls < MAX_BAD_CALLS:
@@ -2400,6 +2343,7 @@ class Agent:
                     # mid-plan. Like a broken tool call, a fresh sample usually gets past it.
                     bad_calls += 1
                     self.ui.info("(the model got stuck repeating itself; asking it again)")
+                    trip("repeat_limit")
                     self.messages.append({"role": "user", "content": REPEAT_NOTE.format(err=str(e)[:200])})
                     continue
                 if not _ollama_transient(e) or outages >= MAX_OLLAMA_OUTAGES:
@@ -2408,7 +2352,12 @@ class Agent:
                 self._wait_for_ollama(e)
                 continue
             done_reason = reply.pop("done_reason", "")
+            capped = reply.pop("think_capped", False)
             self.messages.append(reply)
+            if empties < MAX_EMPTY and retry_empty(reply, capped, done_reason):
+                empties += 1  # an empty or think-capped reply: ask once more for an action (#366)
+                self.ui.info("(empty reply; asking for an action)") or self.messages.append({"role": "user", "content": EMPTY_NOTE})
+                continue
             if not reply.get("tool_calls"):
                 if self._take_steer():
                     continue
@@ -2424,24 +2373,42 @@ class Agent:
                     else:
                         self.ui.info(text)
                     self.messages.append({"role": "user", "content": STEER_CONTINUE})
+                    trip("steer_continue")
                     continue
                 steered_at = None
                 cut_off = done_reason == "length"
+                empty = None if (cut_off and nudges < MAX_NUDGES) else empty_answer(reply, asked=empty_nudged)  # #380
+                if empty == "ask":
+                    empty_nudged = True
+                    self.ui.info("(the answer stayed in the thinking; asking for it)")
+                    self.messages.append({"role": "user", "content": EMPTY_REPLY_NOTE})
+                    continue
+                if empty:  # the stream showed only thinking, so print the fallback too (the panel gets `done`)
+                    reply["content"] = empty
+                    if not isinstance(self.ui, JsonUI):
+                        self.ui.say(empty + "\n")
                 if nudges < MAX_NUDGES and (cut_off or (not self.plan and announces_action(reply["content"]))):
                     nudges += 1
                     self.ui.info("(reply was cut off; continuing)" if cut_off else "(continuing: it said what it would do but didn't do it)")
                     self.messages.append({"role": "user", "content": CONTINUE_CUT if cut_off else NUDGE})
+                    trip("cut_continue" if cut_off else "announce_nudge")
                     continue
                 failed = unfinished_edits(self.actions, self.ws.root)
                 if failed and not failed_nudged and not self.plan:
                     failed_nudged = True
                     self.ui.info(f"(continuing: the edit to {', '.join(failed)} failed and wasn't redone)")
                     self.messages.append({"role": "user", "content": UNFINISHED_NUDGE.format(paths=", ".join(failed))})
+                    trip("unfinished_edit")
+                    continue
+                if empty_done.check(str(reply.get("content") or ""), self.actions, len(self.ws.undo), self.trace.tools,
+                                    trip):
+                    self.messages.append({"role": "user", "content": guards.EMPTY_DONE_NOTE})
                     continue
                 left = plan_mod.untouched(self.work_plan, self.actions) if (self.work_plan and self.step is None
                                                                             and not self.plan) else []
                 if left and not plan_nudged:
                     plan_nudged = True
+                    trip("plan_untouched")
                     self.ui.info(f"(continuing: the plan lists {', '.join(left)} but it wasn't changed)")
                     self.messages.append({"role": "user", "content": PLAN_NUDGE.format(
                         files=", ".join(left), plan=self.work_plan.text())})
@@ -2453,6 +2420,7 @@ class Agent:
                 fails: list[tuple[str, str]] = []
                 if changed and not ws_nudged and _is_whitespace_only_diff(self.ws.root):
                     ws_nudged = True
+                    trip("whitespace_diff")
                     self.messages.append({"role": "user", "content": (
                         "(Automatic note from mentat, not the person.) Your git diff is whitespace-only "
                         "(no semantic change). Inspect `git diff` and verify you actually made the intended edit."
@@ -2463,6 +2431,7 @@ class Agent:
                     fails = self._run_checks(changed)
                     if fails and check_tries < checks_mod.MAX_TRIES:
                         check_tries += 1
+                        trip("checks_failed")
                         self.ui.info(f"(checks failed: {', '.join(l for l, _ in fails)}; asking it to fix them, "
                                      f"try {check_tries} of {checks_mod.MAX_TRIES})")
                         self.messages.append({"role": "user", "content": checks_mod.failure_note(
@@ -2480,16 +2449,19 @@ class Agent:
                     note = self.test_first.final(lambda c: self.ws.run_command(c, timeout=300))
                     if note:
                         self.ui.info("(test first: the check still fails; continuing)")
+                        trip("test_first")
                         self.messages.append({"role": "user", "content": note})
                         continue
                 if not done_checked and changed and not self.plan:
                     done_checked = True
+                    trip("before_done")
                     self.messages.append({"role": "user", "content": switches.BEFORE_DONE})
                     continue
                 if not fails and not reviewed and self._review_due():
                     reviewed = True  # once per task: after a repair round there is no second review
                     problems = self._review(task)
                     if problems:
+                        trip("review")
                         self.messages.append({"role": "user", "content": reviewer_mod.note(*problems)})
                         continue
                 self.save_session()
@@ -2517,20 +2489,22 @@ class Agent:
                 canned = searches.check(name, safe_args, len(self.ws.undo))
                 pointer = ledger.check(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args) \
                     if (ledger is not None and name == "read_file") else ""
+                ran = False   # True once the tool really runs; a guard's answer leaves it False (#384)
                 if pointer:
                     result = pointer
+                    trip("read_ledger")
                 elif not edit_checked and name in plan_mod.EDIT_TOOLS and not self.plan:
                     edit_checked = True
                     result = switches.BEFORE_EDIT
+                    trip("before_edit")
                 elif rkey is not None and rkey == last_read_key and ledger is None:
                     result = f"Already read {safe_args.get('path')} above with no changes since — do not re-read it; make your edit or reply now."
-                elif again:
-                    result = again
-                elif paging:
-                    result = paging
-                elif canned:
-                    result = canned
+                    trip("same_read")
+                elif again or paging or canned:
+                    result = again or paging or canned
+                    trip(rereads.kind if again else ("read_paging" if paging else "search_repeat"))
                 else:
+                    ran = rereads.went_through(safe_args)   # shadow TRIMMED_REREAD counts only reads that ran
                     result = self.call(name, safe_args)
                     # Tips go after the output: the result must still start with "exit code N" (#316: a tip in
                     # front made a grep that ran read, and get logged, as a failed command).
@@ -2558,6 +2532,7 @@ class Agent:
                 if len(result) > MAX_TOOL_OUTPUT:
                     result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
                 self.messages.append({"role": "tool", "tool_name": name, "content": result})
+                rereads.bind(self.messages[-1])
                 if self.wm is not None:
                     fact = self.wm.add(name, safe_args, result)
                     if fact:
@@ -2566,6 +2541,7 @@ class Agent:
                 steps_done += 1
                 recent_tools = (recent_tools + [name])[-switches.POSITION_EVERY:]
                 entry = action_entry(name, safe_args, result)
+                self.trace.tool(name, safe_args, entry, ran)
                 if entry:
                     self.actions.append(entry)
                 first = (result or "").split("\n", 1)[0]
@@ -2580,8 +2556,10 @@ class Agent:
                 churned = searches.verdict()
                 if churned == "nudge":
                     self.ui.info(f"({searches.count} searches since the last edit; asking it to act on what it found)")
+                    trip("search_nudge")
                     self.messages.append({"role": "user", "content": searches.note()})
                 elif churned == "stop":
+                    trip("search_stop")
                     msg = (f"Stopped: mentat ran {searches.count} searches since its last edit without changing "
                            "anything. Tell it where to look or what to try next, or say 'continue'.")
                     self.messages.append({"role": "assistant", "content": msg})
@@ -2590,6 +2568,7 @@ class Agent:
             if stuck == "stop" and swap is not None and swaps < 2:
                 stuck, loops.nudged = "nudge", False  # a strategy swap gets two more chances before the stop
             if stuck == "nudge":
+                trip("loop_nudge")
                 self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")
                 if swap is not None:
                     swaps += 1
@@ -2599,12 +2578,15 @@ class Agent:
                 if trails is not None:
                     trails.leave(f"repeated {loops.what} with no change: that path is a dead end")
             elif stuck == "stop":
+                trip("loop_stop")
                 msg = (f"Stopped: {loops.what} kept giving the same result. "
                        "Say what to try next, or 'continue'.")
                 self.messages.append({"role": "assistant", "content": msg})
                 self.save_session()
                 return msg
             for kind, text in tripwires.between_steps(self, sw, task, steps_done, len(reply["tool_calls"]), recent_tools):
+                trip("tripwire_stop" if kind == "stop" else ("position_fix" if "Position fix at step" in text
+                                                             else "tripwire_note"))   # in the trace (#384)
                 self.messages.append({"role": "user" if kind == "note" else "assistant", "content": text})
                 if kind == "stop":  # #296: the watchdog tripped twice
                     self.save_session()
@@ -2707,7 +2689,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                     box.mode = tui.mode_of(agent.plan, ui.auto_edit)  # /plan and /act change it too
                     task = box.read().strip()
                 else:
-                    task = input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
+                    task = agent.ui._input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
