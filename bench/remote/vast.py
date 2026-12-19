@@ -275,7 +275,7 @@ pgrep -x ollama >/dev/null || (env {ollama_env} nohup ollama serve >/root/ollama
 for i in $(seq 60); do curl -s 127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done
 echo PHASE pull
 ollama show {model} >/dev/null 2>&1 || ollama pull {model} >/root/pull.log 2>&1  # a prebuilt image has it already
-for m in {extra}; do ollama show $m >/dev/null 2>&1 || ollama pull $m >>/root/pull.log 2>&1; done  # --pull
+for m in {extra}; do [ -n "$m" ] || continue; ollama show $m >/dev/null 2>&1 || ollama pull $m >>/root/pull.log 2>&1; done  # --pull
 ollama list >/root/models.txt  # digests, kept with the results
 echo PHASE mentat
 [ -d /root/mentat ] || git clone -q {repo} /root/mentat
