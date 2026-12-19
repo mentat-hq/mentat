@@ -21,7 +21,7 @@ from . import llm
 REVIEW_CTX = 16384     # small reviewers stay loaded beside the worker, so keep their cache small
 REVIEW_KEEP_ALIVE = "30m"
 MAX_DIFF = 12000   # characters of diff sent to the reviewer
-MAX_CODE = 16000   # characters of touched functions sent with it (diff + code + prompt stay under REVIEW_CTX)
+MAX_CODE = 16000   # characters of touched functions sent with it (diff + code + prompt stay under REVIEW_CTX, the smallest window used)
 MAX_PLAN = 2000    # characters of plan sent with it
 MAX_REQUEST = 3000  # characters of the request
 NUM_PREDICT = 800  # reply cap: 5 problems of file + check + sentence fit; a longer reply is cut = unparsed
@@ -62,10 +62,17 @@ def family(model: str) -> str:
 
 
 
-def review_ctx() -> int:
-    """REVIEW_CTX, or MENTAT_REVIEW_CTX (the bench sends one num_ctx to every model, #366)."""
+def review_ctx(model: str = "", peers: dict[str, int] | None = None) -> int:
+    """MENTAT_REVIEW_CTX (the bench sends one num_ctx to every model, #366); else, when `model` is also the
+    conductor or worker (`peers`: model -> the num_ctx it runs at), that same num_ctx, because Ollama reloads a
+    loaded model asked for another one (N-G-N would reload nemotron at every conductor/reviewer switch);
+    else REVIEW_CTX."""
     v = os.environ.get("MENTAT_REVIEW_CTX", "")
-    return int(v) if v.isdigit() else REVIEW_CTX
+    if v.isdigit():
+        return int(v)
+    if peers and model in peers:
+        return int(peers[model])
+    return REVIEW_CTX
 
 
 def pick(worker_model: str, installed: list[str], setting: str = "auto") -> str | None:
@@ -200,14 +207,15 @@ def _json_verdict(t: str) -> tuple[bool, list[str]] | None:
 
 
 def ask(api: str, model: str, request: str, plan_text: str, diff: str, timeout: int = 300, code: str = "",
-        full: bool = False):
+        full: bool = False, num_ctx: int | None = None):
     """The reviewer's reply text, or with full=True a dict: text, done_reason and Ollama's counts/durations."""
     from . import ollama as ollama_mod
     plan_text = plan_text[:MAX_PLAN] + ("\n...(plan cut)" if len(plan_text) > MAX_PLAN else "")
     data = llm.chat(llm.body(model, [{"role": "user", "content": PROMPT.format(
         request=request[:MAX_REQUEST], plan=f"\nPLAN:\n{plan_text}\n" if plan_text else "", diff=diff[:MAX_DIFF + 20],
         code=f"\nCODE AROUND THE CHANGES (whole functions, after the change):\n{code[:MAX_CODE + 30]}\n" if code else "")}],
-        review_ctx(), options=ollama_mod.chat_options(review_ctx(), temperature=0, num_predict=NUM_PREDICT),
+        num_ctx or review_ctx(model), options=ollama_mod.chat_options(num_ctx or review_ctx(model), temperature=0,
+                                                                      num_predict=NUM_PREDICT),
         keep_alive=REVIEW_KEEP_ALIVE, format="json", think=False), timeout, api)
     text = str((data.get("message") or {}).get("content") or "")
     if not full:
@@ -292,7 +300,8 @@ class Review:
                 "total_ms": int(r.get("total_duration") or 0) // 1_000_000}
 
 
-def run_review(api: str, model: str, request: str, plan_text: str, diff: str, code: str, wait) -> Review:
+def run_review(api: str, model: str, request: str, plan_text: str, diff: str, code: str, wait,
+               num_ctx: int | None = None) -> Review:
     """Ask in a thread; wait(thread) blocks until it ends (the caller keeps Stop working and may raise).
     A wait that returns with the thread still running is a skipped review: outcome "error"."""
     import threading
@@ -300,7 +309,7 @@ def run_review(api: str, model: str, request: str, plan_text: str, diff: str, co
 
     def call() -> None:
         try:
-            box["got"] = ask(api, model, request, plan_text, diff, code=code, full=True)
+            box["got"] = ask(api, model, request, plan_text, diff, code=code, full=True, num_ctx=num_ctx)
         except Exception as e:  # noqa: BLE001 - recorded as the review's outcome, never breaks the run
             box["err"] = e
 

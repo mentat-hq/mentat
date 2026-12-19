@@ -169,7 +169,11 @@ def early_abort(samples: list[tuple[float, dict]], now: float, ssh_up: float, re
         t1, s1 = pulling[-1]
         t0, s0 = next(((t, s) for t, s in pulling if t1 - t >= window - 1e-6 and t1 - t <= window * 2), pulling[0])
         rate = (s1["bytes"] - s0["bytes"]) / max(1.0, t1 - t0) / 1e6
-        if rate < min_mbps:
+        window_bytes = [s["bytes"] for t, s in pulling if t0 <= t <= t1]
+        # Bytes shrink when a finished Docker Hub download is imported into Ollama and its cache file deleted:
+        # that is progress, not a slow host, so a window with a drop isn't judged.
+        shrank = any(b < a for a, b in zip(window_bytes, window_bytes[1:]))
+        if rate < min_mbps and not shrank:
             return f"model download at {rate:.1f} MB/s (< {min_mbps:.0f}); a faster host is cheaper"
     return ""
 

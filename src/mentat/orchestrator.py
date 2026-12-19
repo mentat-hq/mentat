@@ -35,6 +35,14 @@ _CAL = ctxguard.Calibration()
 FRONT_BEAT_SECONDS = 2.0  # how often a slow front-model call says it is still reading the prompt
 
 
+def conductor_sampling(model: str) -> dict:
+    """Model-card sampling for a conductor whose Modelfile default is off: NVIDIA's tool-calling setting for
+    nemotron (temp 0.6, top_p 0.95; the Ollama build ships temp 1, top_p 1). MENTAT_TEMPERATURE still wins."""
+    if model.lower().startswith("nemotron") and not os.environ.get("MENTAT_TEMPERATURE", "").strip():
+        return {"temperature": 0.6, "top_p": 0.95}
+    return {}
+
+
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
                   num_ctx: int = ollama_mod.DEFAULT_NUM_CTX) -> dict:
     ollama_mod.check_gate()
@@ -45,7 +53,9 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
     # The first request the person made stays word for word, like the agent's task; only the middle is trimmed.
     first = next((i for i, m in enumerate(messages) if m.get("role") == "user"), None)
     ctxguard.fit(messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
-    payload = llm.body(model, messages, num_ctx, tools=tools)
+    payload = llm.body(model, messages, num_ctx, tools=tools,
+                       options=ollama_mod.chat_options(num_ctx, **conductor_sampling(model)),
+                       keep_alive=ollama_mod.KEEP_ALIVE)
     # #429: streamed, so a warm model that goes silent with an idle GPU is asked once more, not waited on for 180 s
     data = silence.once_more(lambda: llm.chat_streamed(payload, hardware.wait(180), base, True,
                                                        silence.gpu_idle(agent_mod._gpu_util)))
@@ -446,6 +456,9 @@ class Orchestrator:
         if getattr(worker, "ws", None) is not None:
             worker.ws.cancel = self.cancel
         worker.owns_cancel = False
+        # Tripwire checks to the conductor's model use its num_ctx, so Ollama doesn't reload it (#366).
+        worker.peer_ctx = {self.front_model: ollama_mod.DEFAULT_NUM_CTX}
+        self.worker_ctx = getattr(worker, "context", ollama_mod.DEFAULT_NUM_CTX)
         ws = getattr(worker, "ws", None)
         if ws is not None:
             ws.in_worker = True  # no bench or nested mentat from a worker (#315)
@@ -1238,9 +1251,12 @@ class Orchestrator:
         if not model or not diff.strip():
             return ""
         self.ui.info(f"→ review: {model}")
+        peers = {self.worker_model: getattr(self, "worker_ctx", ollama.DEFAULT_NUM_CTX),
+                 self.front_model: ollama.DEFAULT_NUM_CTX}  # what _default_chat sends the conductor
         rv = reviewer.run_review(agent_mod.local_only(ollama.API), model, original_request, plan.text(), diff, code,
                                  lambda th: self._wait_reading(
-                                     th, (len(diff) + len(code or "") + len(original_request)) // 3, who="reviewer"))
+                                     th, (len(diff) + len(code or "") + len(original_request)) // 3, who="reviewer"),
+                                 num_ctx=reviewer.review_ctx(model, peers))
         self._trace_review(rv)
         self.actions.append(rv.action())
         if rv.outcome != "flag":

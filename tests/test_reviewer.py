@@ -48,7 +48,7 @@ def test_review_problems_get_exactly_one_repair_round(tmp_path: Path, monkeypatc
     monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     asked = []
 
-    def fake_ask(api, model, request, plan_text, diff, timeout=300, code="", full=False):
+    def fake_ask(api, model, request, plan_text, diff, timeout=300, code="", full=False, num_ctx=None):
         asked.append((model, diff))
         return "PROBLEMS:\n- a.py: should be 3"
 
@@ -271,3 +271,16 @@ def test_a_timed_out_check_alone_does_not_undo_the_fixup(tmp_path: Path, monkeyp
     a.chat = lambda: next(replies)
     a.run("set x")
     assert (tmp_path / "a.py").read_text() == "x = 3\n"   # the normal repair loop got it, nothing undone
+
+
+def test_reviewer_shares_a_peers_num_ctx_so_ollama_does_not_reload(monkeypatch):
+    # #366: Ollama reloads a loaded model asked for another num_ctx; nemotron as conductor (32k) and reviewer
+    # (16k) would reload at every switch. Same model as the conductor or worker = its num_ctx.
+    monkeypatch.delenv("MENTAT_REVIEW_CTX", raising=False)
+    peers = {"nemotron-3-nano:4b": 32768, "gemma4:12b": 24576}
+    assert reviewer.review_ctx("nemotron-3-nano:4b", peers) == 32768
+    assert reviewer.review_ctx("gemma4:12b", peers) == 24576
+    assert reviewer.review_ctx("qwen3:4b", peers) == reviewer.REVIEW_CTX
+    assert reviewer.review_ctx("nemotron-3-nano:4b") == reviewer.REVIEW_CTX
+    monkeypatch.setenv("MENTAT_REVIEW_CTX", "8192")
+    assert reviewer.review_ctx("nemotron-3-nano:4b", peers) == 8192
