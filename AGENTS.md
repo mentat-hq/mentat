@@ -23,14 +23,14 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
 - **Spare the PC:** max 2 real VS Code checks at once; `stop` every `open` sandbox; kill no other job.
 - **Verify before claiming:** say something ran, merged, pushed or was fixed only if command output in
   this task shows it. Say what you didn't check.
-- **Small writes:** replace_in_file; big files in parts.
 - **Commits:** one change each, ending with `Co-Authored-By: <agent> (<model>) <...>` .
-- **Your logs:** `~/.local/share/mentat/sessions/<id>.json` (chat), `<id>.workers/` (worker runs).
+- **Your logs:** `~/.local/share/mentat/sessions/<id>.json`, `<id>.workers/`.
 - **Self-fix PRs** (label `needs-review`): never auto-merge; review first.
 - **Issues:** one problem each, quote the log line. Set Type, Priority, Effort, Agent (sidebar).
 - **User-facing text:** 1-2 plain sentences, then short bullets; no `;` lists.
 - **Local-only:** talk only to 127.0.0.1 / localhost / ::1.
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker`.
+- **Hooks:** per clone `git config core.hooksPath .githooks` (secret scan); no --no-verify.
 - **Privacy:** no personal emails in requests; repo-local git identity; no firewall changes.
 - **GPU:** odin: `mentat gpu` = queue, run as `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Rentals: `vast.py plan --auto`
   if <= $2 and in the $10/week (`vast.py week`); else post the plan, await a yes. Evals: docs/rental-evals.md.
