@@ -1633,7 +1633,8 @@ class Agent:
             sent_chars = self._sent_chars = ctxguard.prompt_chars(req["messages"], None)
             sent_est = ctxguard.estimate(req["messages"], None, self.ctx_cal)
             body = json.dumps(llm.body(self.model, req.pop("messages"), self.context, stream=True,
-                                       options={**ollama.chat_options(self.context), **extra_opts},
+                                       options={**ollama.chat_options(self.context), **extra_opts,
+                                                **schemacall.options(self.messages, self._task_idx)},
                                        **{**extra_body, **req})).encode()
         else:
             self.fit_context(tools)

@@ -58,3 +58,15 @@ def test_new_notes_and_a_rejected_finish_show():
     text = schemacall.view(msgs, 0)[1]["content"]
     assert "2. finish(summary='Done, changed a.py.') -> not accepted yet" in text
     assert "Notes from mentat since then:\nchecks FAILED:\nE assert 1 == 2" in text
+
+
+def test_a_repeated_action_is_called_out_and_sampled_wider():
+    call = {"function": {"name": "search", "arguments": {"pattern": "x", "path": "tests/"}}}
+    msgs = [{"role": "user", "content": "Fix it."}]
+    for _ in range(3):
+        msgs += [{"role": "assistant", "content": "", "tool_calls": [call]},
+                 {"role": "tool", "tool_name": "search", "content": "(no matches)"}]
+    assert schemacall.repeats(msgs, 0) == 2
+    assert "sent that exact action 3 times" in schemacall.view(msgs, 0)[1]["content"]
+    assert schemacall.options(msgs, 0) == {"temperature": schemacall.REPEAT_TEMPERATURE}
+    assert schemacall.options(msgs[:3], 0) == {}

@@ -132,6 +132,13 @@ def _args(call: dict) -> tuple[str, dict]:
     return str(fn.get("name") or ""), args if isinstance(args, dict) else {}
 
 
+def repeats(messages: list[dict], task_idx: int) -> int:
+    """How many earlier steps sent exactly the same action as the newest one (0 = it was new)."""
+    sent = [json.dumps(_args(c), sort_keys=True) for m in messages[task_idx + 1:] if m.get("role") == "assistant"
+            for c in m.get("tool_calls") or []]
+    return sent[:-1].count(sent[-1]) if sent else 0
+
+
 def view(messages: list[dict], task_idx: int, root: Path | None = None) -> list[dict]:
     """The whole request, rebuilt from the agent's messages: system, then one user message."""
     task = str(messages[task_idx].get("content") or "") if 0 <= task_idx < len(messages) else ""
@@ -174,6 +181,10 @@ def view(messages: list[dict], task_idx: int, root: Path | None = None) -> list[
         parts.append(f"Last action: {call}\nIts result:\n{body}")
     if notes:
         parts.append("Notes from mentat since then:\n" + "\n\n".join(notes))
+    again = repeats(messages, task_idx)
+    if last and again:   # the first CPU runs sent the same search 5-9 times in a row
+        parts.append(f"You have now sent that exact action {again + 1} times. It will give the same result. "
+                     "Send a different action: other words, the whole project, or read a file from the map.")
     parts.append("Reply with the next action as JSON." if steps else "Reply with the first action as JSON.")
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": "\n\n".join(parts)}]
 
@@ -199,3 +210,11 @@ def reply(content: str) -> tuple[list[dict], str]:
 def request(messages: list[dict], task_idx: int, tools: list[dict], root: Path | None = None) -> dict:
     """The fields that replace messages/tools in the worker's request body."""
     return {"messages": view(messages, task_idx, root), "format": schema(tools), "think": False}
+
+
+REPEAT_TEMPERATURE = 1.0   # after a repeated action: the view barely changed, so sample wider than usual
+
+
+def options(messages: list[dict], task_idx: int) -> dict:
+    """Extra Ollama options for this step."""
+    return {"temperature": REPEAT_TEMPERATURE} if repeats(messages, task_idx) else {}
