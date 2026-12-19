@@ -20,7 +20,7 @@ on the items where every run agreed. Results: ~/.local/share/mentat/triage/gym/<
 Talks to GitHub through `gh`, to Azure DevOps with the token in ~/.config/mentat/ado-token (never printed),
 and to Ollama only through mentat.
 """
-import argparse, base64, collections, html, json, math, os, re, shlex, subprocess, sys, tempfile, time, urllib.request
+import argparse, base64, collections, html, json, math, os, re, shlex, subprocess, sys, time, urllib.request
 
 HOME = os.path.expanduser("~")
 SETS = os.path.join(HOME, ".cache/mentat/triage-gym")
@@ -126,12 +126,15 @@ def ask(item, spec, mentat, model, temperature, seed):
             f"\n\n{head}: {item['title']}\n\n{item['body']}")
     cmd = [*mentat, "--json", "-m", model, "--plan", "--incognito", "--no-checks", "--reviewer", "off",
            "--temperature", str(temperature), "--seed", str(seed)]
-    with tempfile.TemporaryDirectory(prefix="mentat-gym-") as empty:
-        try:
-            r = subprocess.run([*cmd, "-C", empty], input=json.dumps({"type": "task", "text": task}) + "\n",
-                               capture_output=True, text=True, timeout=600)
-        except subprocess.TimeoutExpired:
-            return None, "timeout"
+    # the folder's path is in mentat's system prompt, so it must be the same every run (a temp name made runs
+    # differ by up to 6 points at temperature 0); it stays empty, and PLAN mode can't write to it
+    empty = os.path.join(SETS, "empty")
+    os.makedirs(empty, exist_ok=True)
+    try:
+        r = subprocess.run([*cmd, "-C", empty], input=json.dumps({"type": "task", "text": task}) + "\n",
+                           capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        return None, "timeout"
     ev = []
     for line in r.stdout.splitlines():
         try:

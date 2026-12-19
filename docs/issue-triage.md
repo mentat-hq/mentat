@@ -60,5 +60,7 @@ real-issue score goes up. No timer and no ticket generation yet (see #403 for th
 | github | Effort | 56% [42-69] | 53% | 92% | 4 pts | 82% / 60% |
 | github | Agent | 12% [6-24] | 57% | | 0 pts | 96% / 13% |
 
-Runs still differ by up to 6 points at temperature 0 with a fixed seed, so the "under 2 points" gate is not
-met yet. Agent is far below the majority baseline, so it should be decided by rules, not the model.
+Runs differed by up to 6 points at temperature 0 with a fixed seed. The cause: each run used a new temp folder,
+and the folder's path is part of mentat's system prompt. The gym and `triage.py` now use one fixed empty folder;
+re-measure before calling the "under 2 points" gate met. `triage.py` now passes `--temperature 0 --seed 1`, so it
+needs a mentat with PR 406 (`mentat update`). Agent is far below the majority baseline, so it should be decided by rules, not the model.
