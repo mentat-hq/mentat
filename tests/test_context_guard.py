@@ -182,6 +182,7 @@ def test_orchestrator_chat_is_fitted_and_never_truncated(fake):
     orchestrator._default_chat("m", msgs, None, num_ctx=8192)
     last = fake.seen[-1]
     assert last["truncate"] is False and not last["refused"] and last["dropped"] == 0
+    assert last["task"], "task dropped after trim"
     assert json.dumps(msgs) == before  # the stored history is untouched; only the copy sent was fitted
 
 

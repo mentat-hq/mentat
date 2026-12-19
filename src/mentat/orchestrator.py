@@ -41,7 +41,9 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
     # The orchestrator's chat only grows: fit a copy into the window (its stored history stays whole), and ask
     # Ollama to refuse rather than silently drop old messages if the estimate is ever wrong.
     messages = copy.deepcopy(messages)
-    ctxguard.fit(messages, num_ctx, tools, cal=_CAL)
+    # The first request the person made stays word for word, like the agent's task; only the middle is trimmed.
+    first = next((i for i, m in enumerate(messages) if m.get("role") == "user"), None)
+    ctxguard.fit(messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
     data = llm.chat(llm.body(model, messages, num_ctx, tools=tools), hardware.wait(180), base)
     pec = int(data.get("prompt_eval_count") or 0)
     _CAL.observe(ctxguard.prompt_chars(messages, tools), pec)
