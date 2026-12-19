@@ -1,6 +1,6 @@
 [project]
 name = "mentat"
-version = "0.1.254"
+dynamic = ["version"]
 description = "Private local-only AI coding agent: Ollama + VS Code extension + CLI, on Linux, WSL and Windows."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -15,8 +15,16 @@ mentat = "mentat.cli:main"
 dev = ["pytest>=8"]
 
 [build-system]
-requires = ["uv_build>=0.13.6,<0.14.0"]
-build-backend = "uv_build"
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+# The version and the bundled VS Code extension are made at build time (hatch_build.py, src/mentat/vsix.py).
+[tool.hatch.metadata.hooks.custom]
+
+[tool.hatch.build.hooks.custom]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mentat"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

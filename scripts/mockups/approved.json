@@ -103,9 +103,14 @@
       "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
     "overview/empty": {
-      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
-      "date": "2026-12-18",
-      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+      "sha": "0e1e3cf564d0290c021622c8852a1ab8e3f7afff",
+      "date": "2026-12-19",
+      "note": "Live status line and Overview back button as on main after 279 and 284 (person tapped Yes, re-approve the 4, Dec 19 00:05 UTC)"
+    },
+    "overview/open": {
+      "sha": "0e1e3cf564d0290c021622c8852a1ab8e3f7afff",
+      "date": "2026-12-19",
+      "note": "Live status line and Overview back button as on main after 279 and 284 (person tapped Yes, re-approve the 4, Dec 19 00:05 UTC)"
     },
     "overview/open": {
       "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",

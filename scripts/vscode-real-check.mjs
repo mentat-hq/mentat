@@ -14,7 +14,7 @@
 // Options:
 //   --ext DIR        extension folder to load (default: this repo's vscode-extension, agent from this repo's src)
 //   --installed      load the installed mentat extension (~/.vscode/extensions), agent = installed `mentat` CLI
-//   --vsix FILE      load a built .vsix (e.g. src/mentat/ext/mentat-agent.vsix), agent from this repo's src
+//   --vsix FILE      load a built .vsix (e.g. dist/mentat-agent.vsix from scripts/build_vsix.py), agent from this repo's src
 //   --theme dark,light   (default dark)      --out DIR  (default /tmp/mentat-real-check)
 //   --size 1280x800  window size in CSS px  --sidebar 300,420  mentat sidebar width(s) in px, each runs (default: VS Code's own, ~298)
 //   --setting k=v    extra VS Code setting, repeatable (JSON values: --setting mentat.railStyle='"dots"')
@@ -292,6 +292,8 @@ async function startSandbox(theme, recipe = {}) {
   // "sshHosts": DIR (scripts/ssh-test-hosts.sh) talks to those throwaway hosts instead, never the real ones.
   if (recipe.sshHosts) env.MENTAT_SSH_DIR = path.resolve(recipe.sshHosts);
   else env.MENTAT_HOSTS = "off";
+  env.MENTAT_HW = env.MENTAT_HW || "full";  // same hardware tier on every machine
+  Object.assign(env, recipe.env || {});  // recipe "env", e.g. MENTAT_HW=cpu
   const args = [work, `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
     `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"]
     .concat(SCALE ? [`--force-device-scale-factor=${SCALE}`] : []).concat(["--disable-gpu", "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust"])
@@ -451,6 +453,11 @@ async function runOne(recipe, theme) {
       else if ("sleep" in step) await sleep(step.sleep);
       else if ("measure" in step) { const name = step.as || step.measure; measures[name] = await measure(c, step.measure); log(`   measure ${name}: ${JSON.stringify(measures[name].map((r) => [r.left, r.top, r.right, r.bottom]))}`); }
       else if ("shot" in step) {
+        // The turn rail is placed by a queued sync; on a slow machine a picture taken right after a card or a
+        // popover appeared caught it a few pixels off (states scored 80 against their own mockup). Ask for one
+        // more sync and let it land, so the same state always draws the same way.
+        try { await c.inPanel("window.dispatchEvent(new Event('resize'))"); } catch {}
+        await sleep(400);
         const r = await shot(c, path.join(outDir, `${tag}-${step.shot}.png`), step.crop, step.pad ?? 8, step.zoom || 0);
         shots.push(...r.files); log(`   shot ${r.files.join(" ")}${r.clip ? ` (crop at ${r.clip.x},${r.clip.y} ${r.clip.width}x${r.clip.height})` : ""}`);
         if (dumpRegions && !step.crop) {

@@ -20,6 +20,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
+from . import hardware
 from . import switches
 from . import version as version_mod
 from . import agent as agent_mod, replytext
@@ -53,7 +54,7 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
         data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=180) as resp:
+    with urllib.request.urlopen(req, timeout=hardware.wait(180)) as resp:
         data = json.loads(resp.read().decode())
     pec = int(data.get("prompt_eval_count") or 0)
     _CAL.observe(ctxguard.prompt_chars(messages, tools), pec)
@@ -1164,6 +1165,7 @@ class Orchestrator:
             return ""
         model = reviewer.pick(self.worker_model, ollama.local_models(), self.reviewer)
         diff = reviewer.diff_from_undo(self.root, self._undo_all)
+        code = reviewer.touched_code(self.root, self._undo_all)
         if not model or not diff.strip():
             return ""
         self.ui.info(f"→ review: {model}")
@@ -1172,7 +1174,7 @@ class Orchestrator:
         def call() -> None:
             try:
                 box["text"] = reviewer.ask(agent_mod.local_only(ollama.API), model, original_request, plan.text(), diff,
-                                           num_ctx=ollama.DEFAULT_NUM_CTX if model == self.worker_model else None)
+                                           code=code)
             except Exception as e:  # noqa: BLE001 - a failed review never breaks the run
                 box["err"] = e
 

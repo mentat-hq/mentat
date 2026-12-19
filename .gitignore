@@ -14,3 +14,6 @@ bench/__pycache__/
 bench/run-*.log
 bench/results*.json
 bench/selfhost/results/
+
+# Built, never committed (hatch_build.py packs it into the wheel)
+src/mentat/ext/

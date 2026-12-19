@@ -10,9 +10,8 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
   pass. Never leave a PR open.
 - **Test before saying done:** `uv run --group dev pytest -q`, `node --check vscode-extension/extension.js`,
   `node scripts/webcheck.mjs vscode-extension/extension.js` (what CI runs). Extension changes: also
-  `python3 scripts/build_vsix.py --bump` (stale .vsix fails CI; bumps mentat's one version in all
-  files) and
   `node scripts/uicheck/run.mjs scripts/uicheck/recipes/<name>.json` (headless, dark and light).
+- **No version bumps, no .vsix:** both are made at build time (commit count), never committed.
 - **Minimal, themed UI:** icons over text, tips of 6 words max, no native controls/title= (webcheck).
   Colours: palette.css tokens only; accents var(--mode-accent) (tested).
 - **UI changes in real VS Code:** `node scripts/vscode-real-check.mjs <recipe.json>` runs it in a sandboxed,
