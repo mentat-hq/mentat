@@ -149,8 +149,13 @@ def test_silent_command_times_out_and_kills_children(tmp_path: Path, monkeypatch
     assert ui.beats and ui.beats[0]["what"] == "command"
     child = int(pidfile.read_text().strip())
     time.sleep(0.3)
-    with pytest.raises(ProcessLookupError):
+    try:
         os.kill(child, 0)
+    except ProcessLookupError:
+        return
+    # Killed but not reaped (a container whose PID 1 does not reap orphans): a zombie is dead too.
+    stat = Path(f"/proc/{child}/stat")
+    assert stat.exists() and stat.read_text().rsplit(")", 1)[1].split()[0] == "Z", "child still running"
 
 
 def test_timeout_is_capped(tmp_path: Path):
