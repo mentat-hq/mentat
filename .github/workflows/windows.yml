@@ -20,6 +20,13 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - name: Setup dry run on native Windows
         run: uv run mentat setup --dry-run --yes
+      - name: Distro choice never waits when nobody can answer
+        shell: pwsh
+        run: |
+          $env:MENTAT_DISTRO = ""
+          $out = ("" | uv run python -c "from mentat import windows; print('PICK=' + windows.choose_install(True))") -join "`n"
+          $out
+          if (-not ($out -match 'PICK=Ubuntu') -or -not ($out -match 'not asking')) { exit 1 }
       - name: install.ps1 parses and finds git and uv
         shell: pwsh
         run: |

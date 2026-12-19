@@ -1,3 +1,4 @@
+import io
 import json
 from pathlib import Path
 
@@ -786,10 +787,30 @@ def test_install_menu_defaults_to_ubuntu_and_offers_alma(monkeypatch, capsys):
     assert windows.choose_install(False) == "AlmaLinux-10"
     monkeypatch.setattr(windows, "read_line", lambda p: None)  # nobody can answer
     assert windows.choose_install(False) == "Ubuntu"
+    capsys.readouterr()
     monkeypatch.setattr(windows, "read_line", lambda p: (_ for _ in ()).throw(AssertionError("must not ask")))
-    assert windows.choose_install(True) == "Ubuntu"  # --yes never asks
+    monkeypatch.setattr(windows.sys, "stdin", io.StringIO(""))  # --yes with nobody there (CI, pipes): Ubuntu, and it says why
+    assert windows.choose_install(True) == "Ubuntu" and "not asking" in capsys.readouterr().out
+    assert windows.choose_install(True, dry_run=True) == "Ubuntu"
     monkeypatch.setenv("MENTAT_DISTRO", "almalinux-10")
     assert windows.choose_install(False) == "AlmaLinux-10"
+
+
+def test_yes_still_shows_the_menu_when_a_person_is_at_the_terminal(monkeypatch, capsys):
+    """A leftover MENTAT_YES=1 in the PowerShell window must not hide the menu (the Dec 19 report)."""
+    class Tty(io.StringIO):
+        def isatty(self):
+            return True
+    monkeypatch.delenv("MENTAT_DISTRO", raising=False)
+    monkeypatch.setattr(windows.sys, "stdin", Tty(""))
+    monkeypatch.setattr(windows, "read_line", lambda p: "2")
+    assert windows.choose_install(True) == "AlmaLinux-10"
+    assert "Which one should it install?" in capsys.readouterr().out
+    monkeypatch.setattr(windows, "read_line", lambda p: None)  # the terminal went away mid-question
+    assert windows.choose_install(True) == "Ubuntu" and "Nobody could answer" in capsys.readouterr().out
+    monkeypatch.setenv("MENTAT_DISTRO", "ubuntu")
+    monkeypatch.setattr(windows, "read_line", lambda p: (_ for _ in ()).throw(AssertionError("must not ask")))
+    assert windows.choose_install(False) == "Ubuntu" and "MENTAT_DISTRO is set" in capsys.readouterr().out
 
 
 def test_alma_install_updates_wsl_once_and_retries_only_when_wsl_works(monkeypatch, capsys):
