@@ -52,14 +52,20 @@ def has_user(distro_users_out: str) -> bool:
 
 # Not networkingMode=mirrored: it changes how localhost services reach WSL and broke a working setup. Try the light keys first.
 WSL_NET_KEYS = {"dnsTunneling": "true"}  # same as the known-working setup; no mirrored, no autoProxy
-NET_TEST = (
-    "getent hosts github.com >/dev/null && python3 -c \""
-    "import urllib.request, urllib.error\n"
-    "for u in ('https://github.com', 'https://registry.ollama.ai/v2/'):\n"
-    " try: urllib.request.urlopen(u, timeout=15)\n"
-    " except urllib.error.HTTPError: pass\n"  # the server answered, so the network works (401/404 are fine)
-    "\""
-)
+NET_PROBE = """\
+import socket, sys, urllib.request, urllib.error
+try:
+    socket.getaddrinfo('github.com', 443)
+except OSError as e:
+    sys.exit('DNS lookup of github.com failed: %s' % e)
+for u in ('https://github.com', 'https://registry.ollama.ai/v2/'):
+    try:
+        urllib.request.urlopen(u, timeout=15)
+    except urllib.error.HTTPError:
+        pass  # the server answered, so the network works (401/404 are fine)
+    except Exception as e:
+        sys.exit('%s: %s' % (u, e))
+"""
 NET_HINTS = (
     "  Still no internet inside WSL. Things to try:\n"
     "  - Behind a proxy: set HTTPS_PROXY (and HTTP_PROXY) inside WSL, e.g. in ~/.bashrc.\n"
@@ -113,8 +119,21 @@ def wslconfig_path() -> Path:
     return Path(os.environ.get("USERPROFILE") or Path.home()) / ".wslconfig"
 
 
+def wsl_probe() -> str:
+    """Empty string when WSL can reach github.com and the model registry, else the one-line reason it cannot."""
+    try:
+        res = subprocess.run(["wsl.exe", "-d", DISTRO, "--", "python3", "-"], input=NET_PROBE.encode(),
+                             capture_output=True, timeout=120, env={**os.environ, "WSL_UTF8": "1"})
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"could not run the check: {e}"
+    if res.returncode == 0:
+        return ""
+    lines = (res.stderr or res.stdout).decode("utf-8", "replace").strip().splitlines()
+    return lines[-1] if lines else f"check exited with {res.returncode}"
+
+
 def wsl_online() -> bool:
-    return _wsl("--", "sh", "-c", NET_TEST, timeout=90).returncode == 0
+    return wsl_probe() == ""
 
 
 def usable_dns(servers: list[str]) -> list[str]:
@@ -215,7 +234,7 @@ def fix_resolv(r: Runner) -> list[str]:
               "cp -n /etc/resolv.conf /etc/resolv.conf.mentat-backup 2>/dev/null; "
               "grep -qs '^generateResolvConf' /etc/wsl.conf || printf '\\n[network]\\ngenerateResolvConf=false\\n' >> /etc/wsl.conf; "
               "rm -f /etc/resolv.conf; cat > /etc/resolv.conf")
-    subprocess.run(["wsl.exe", "-d", DISTRO, "-u", "root", "--", "sh", "-c", script], input=body, text=True,
+    subprocess.run(["wsl.exe", "-d", DISTRO, "-u", "root", "--", "sh", "-c", script], input=body.encode(),
                    env={**os.environ, "WSL_UTF8": "1"})
     return servers
 
@@ -241,6 +260,7 @@ def ensure_network(r: Runner) -> bool:
         print(f"  WSL had no internet; using DNS servers {' '.join(servers)} "
               "(change in /etc/resolv.conf; backups: *.mentat-backup).")
         return True
+    print(f"  WSL still has no internet: {wsl_probe() or 'unknown reason'}")
     print(NET_HINTS)
     return False
 

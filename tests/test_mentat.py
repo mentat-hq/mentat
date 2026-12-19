@@ -411,3 +411,12 @@ def test_vpn_adapter_dns_ranks_above_wifi():
     assert windows.rank_dns(windows.parse_dns_rows(text)) == ["10.9.8.7", "10.9.8.6", "192.168.1.1"]
     # without a VPN adapter the lowest metric wins
     assert windows.rank_dns([("a x", 50, ["1.1.1.1"]), ("b y", 10, ["2.2.2.2"])]) == ["2.2.2.2", "1.1.1.1"]
+
+
+def test_net_probe_is_valid_python_and_reports_a_reason():
+    import subprocess, sys
+    code = compile(windows.NET_PROBE, "probe", "exec")  # syntax check
+    assert code
+    res = subprocess.run([sys.executable, "-c", "import socket; socket.getaddrinfo = lambda *a, **k: (_ for _ in ()).throw(OSError('no dns'))\n" + windows.NET_PROBE],
+                         capture_output=True, text=True)
+    assert res.returncode != 0 and "DNS lookup of github.com failed: no dns" in res.stderr
