@@ -11,6 +11,8 @@ orchestrator starts inherit it) or bench/selfhost/run.py --switch NAME. None of 
   INTENT         worker briefs state goal, done-when and limits (commander's intent), not just the request
   CHECKLISTS     a tiny fixed checklist before the first edit and before saying done
   TRIPWIRES      every 15 tool calls with no saved edit, the reviewer model answers yes/no "circling?"; code acts (#296)
+  FOCUSED_DONE   after an edit, code runs the changed files' tests: pass + progress = "finish now"; the done-gate
+                 deselects failures that fail the same way on base and aren't the task's tests (#430, focused.py)
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ import time
 from pathlib import Path
 
 NAMES = ["READ_LEDGER", "TEST_FIRST", "STRATEGY_SWAP", "POKA_YOKE", "TRAILS", "POSITION_FIX", "INTENT", "CHECKLISTS",
-         "TRIPWIRES"]
+         "TRIPWIRES", "FOCUSED_DONE"]
 NOTE = "(Automatic note from mentat, not the person.) "
 
 

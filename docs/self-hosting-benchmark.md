@@ -279,7 +279,7 @@ Old vs new on the same harness, review off so the switches are what's measured:
 
 ## Harness switches (Dec 18)
 
-Nine experiments in `src/mentat/switches.py`, each off by default, each one env var (`MENTAT_<NAME>=1`, inherited by
+Ten experiments in `src/mentat/switches.py`, each off by default, each one env var (`MENTAT_<NAME>=1`, inherited by
 workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depends on the model.
 
 | switch | what it does | aimed at |
@@ -293,6 +293,7 @@ workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depe
 | `INTENT` | worker briefs become goal (the person's words), done-when and limits, plus "act on the goal when a plan step doesn't fit" | brittle plans |
 | `CHECKLISTS` | the first edit is refused once with a 3-item pre-edit checklist; the first final answer is sent back once with a 3-item pre-done checklist | spec misses, scratch files |
 | `TRIPWIRES` | every 15 tool calls with no saved edit, the reviewer model (nemotron-3-nano:4b) answers 3 fixed yes/no questions about a code-built fact packet; code trips on "repeating itself": first a plan/edit-now note, then a stop (docs/tripwires.md) | circling with no edit (#296, self-fix #8) |
+| `FOCUSED_DONE` | after a turn that saved an edit, code runs the changed files' tests (edittx.nearest_tests). Pass, a non-empty git diff and progress (a test failing on base passes now, or a test file was edited) give a "finish now" note, twice at most. Base = HEAD in a throwaway worktree. In the done-gate, a pytest failure that fails the same way on base, is outside the changed files' tests and isn't named in the task is deselected and the suite re-run; the final reply names it (src/mentat/focused.py). Compare with `pass_on_disk` (always recorded) as well as `pass` | chasing unrelated failures after the fix is in (#430, checks-bash) |
 
 ### Guards (#382, Dec 19)
 
