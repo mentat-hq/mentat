@@ -402,3 +402,12 @@ def test_wslconfig_is_in_the_windows_profile(monkeypatch, tmp_path):
 def test_usable_dns_drops_link_local_and_ipv6_keeps_order():
     got = windows.usable_dns(["10.1.1.1", "fec0:0:0:ffff::1", "169.254.1.2", "10.1.1.1", "8.8.4.4", "fe80::1"])
     assert got == ["10.1.1.1", "8.8.4.4"]
+
+
+def test_vpn_adapter_dns_ranks_above_wifi():
+    text = ("Wi-Fi|35|Intel Wi-Fi 6 AX201|192.168.1.1\n"
+            "Ethernet 2|6|PANGP Virtual Ethernet Adapter|10.9.8.7,10.9.8.6\n"
+            "Loopback|75|Software Loopback|\n")
+    assert windows.rank_dns(windows.parse_dns_rows(text)) == ["10.9.8.7", "10.9.8.6", "192.168.1.1"]
+    # without a VPN adapter the lowest metric wins
+    assert windows.rank_dns([("a x", 50, ["1.1.1.1"]), ("b y", 10, ["2.2.2.2"])]) == ["2.2.2.2", "1.1.1.1"]

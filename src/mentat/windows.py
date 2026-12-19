@@ -121,18 +121,39 @@ def usable_dns(servers: list[str]) -> list[str]:
     return out
 
 
+VPN_WORDS = ("pangp", "globalprotect", "vpn", "anyconnect", "fortinet", "forticlient", "wireguard", "openvpn", "tap-windows",
+             "zscaler", "pulse", "juniper", "sonicwall", "wintun", "tailscale")
+
+
+def rank_dns(rows: list[tuple[str, int, list[str]]]) -> list[str]:
+    """rows = (adapter name + description, interface metric, dns servers). Company DNS usually sits on a VPN
+    adapter that has no default gateway, so VPN adapters come first, then the lowest metric."""
+    ordered = sorted(rows, key=lambda r: (not any(w in r[0].lower() for w in VPN_WORDS), r[1]))
+    return usable_dns([ip for _, _, ips in ordered for ip in ips])
+
+
+def parse_dns_rows(text: str) -> list[tuple[str, int, list[str]]]:
+    rows = []
+    for line in text.splitlines():
+        parts = line.split("|")
+        if len(parts) == 4 and parts[1].strip().lstrip("-").isdigit():
+            rows.append((parts[0] + " " + parts[2], int(parts[1]), parts[3].split(",")))
+    return rows
+
+
 def windows_dns() -> tuple[list[str], str]:
-    """DNS servers (best interface first, VPN and corporate adapters included) and the search suffix."""
-    ps = ("Get-NetIPInterface -AddressFamily IPv4 | Where-Object { $_.ConnectionState -eq 'Connected' } | "
-          "Sort-Object InterfaceMetric | ForEach-Object { "
-          "(Get-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4).ServerAddresses }; "
+    """DNS servers (VPN adapters first, then best metric) and the global search suffix."""
+    ps = ("Get-NetIPInterface -AddressFamily IPv4 | Where-Object { $_.ConnectionState -eq 'Connected' } | ForEach-Object { "
+          "$n = Get-NetAdapter -InterfaceIndex $_.InterfaceIndex -ErrorAction SilentlyContinue; "
+          "$d = (Get-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4).ServerAddresses -join ','; "
+          "\"$($_.InterfaceAlias)|$($_.InterfaceMetric)|$($n.InterfaceDescription)|$d\" }; "
           "'---'; (Get-DnsClientGlobalSetting).SuffixSearchList -join ' '")
     try:
         out = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], capture_output=True, text=True,
                              timeout=30).stdout.split("---")
     except (OSError, subprocess.TimeoutExpired):
         return [], ""
-    servers = usable_dns(out[0].split())
+    servers = rank_dns(parse_dns_rows(out[0]))
     rest = out[1].split() if len(out) > 1 else []
     return servers, rest[0] if rest else ""
 
