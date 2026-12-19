@@ -255,6 +255,41 @@ def test_plan_file_in_a_misspelt_folder_is_sent_back(tmp_path: Path):
     assert ok.startswith("plan accepted")  # a new folder with no near match is fine
 
 
+class _BreakingFixWorker(_EditingStepWorker):
+    """The review fix-up worker edits huge.js and leaves a red check behind."""
+
+    def run(self, brief, images=None):
+        out = super().run(brief, images)
+        if "reviewer model" in brief:
+            self.actions.append({"kind": "command", "what": "check: pytest", "status": "failed", "detail": "1 failed"})
+        return out
+
+
+def test_step_run_review_fixup_that_breaks_checks_is_undone(tmp_path: Path, monkeypatch):
+    """#296: snapshot before the reviewer-driven fix-up; checks red after it -> its edits are undone."""
+    from mentat import ollama, reviewer
+    _StepWorker.briefs = []
+    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(reviewer, "ask", lambda *a, **k: {"text": "PROBLEMS:\n- huge.js: wrong", "eval_count": 9})
+    events: list[dict] = []
+
+    def chat(model, messages, tools):
+        return {"message": {"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]}}
+
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_BreakingFixWorker, chat_fn=chat)
+    orch.ui.emit = events.append
+    orch.ui.next_message = lambda: None
+    out = orch.run("Add an Allowed commands UI")
+    text = (tmp_path / "huge.js").read_text()
+    assert "(review fixes undone)" in out and "pytest" in out
+    assert text.count("// step") == 3, text            # the fix-up's line is gone, the 3 steps stay
+    assert any(a.get("detail") == "REVERTED: review fix-up broke checks" for a in orch.actions)
+    rec = next(e["trace"] for e in events if e.get("type") == "trace" and e["trace"]["role"] == "review")
+    assert rec["version"] == 2 and rec["reviews"][0]["outcome"] == "flag" and rec["reviews"][0]["eval_tokens"] == 9
+    assert rec["parent_id"] == orch.trace_id
+
+
 def test_step_run_unreadable_review_is_not_a_pass(tmp_path: Path, monkeypatch):
     from mentat import ollama, reviewer
     _StepWorker.briefs = []

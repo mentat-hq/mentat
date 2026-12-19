@@ -210,3 +210,64 @@ def test_a_failed_review_call_is_recorded_as_an_error(tmp_path: Path, monkeypatc
     assert rv["status"] == "failed" and "context overflow" in rv["detail"]
     assert reviews[0]["outcome"] == "error" and "context overflow" in reviews[0]["error"]
 
+
+def test_a_review_fixup_that_breaks_checks_is_undone(tmp_path: Path, monkeypatch):
+    """#296: snapshot before the reviewer-driven fix-up, checks after it, undo if they fail."""
+    (tmp_path / "a.py").write_text("x = 1\n")
+    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(reviewer, "ask", lambda *a, **k: "PROBLEMS:\n- a.py: should be 3")
+    a = _agent(tmp_path)
+    a.auto_checks = True
+    a._changed_files = lambda: ["a.py"]
+    runs = []
+
+    def checks(changed):
+        bad = (tmp_path / "a.py").read_text() == "x = 3\n"
+        runs.append(bad)
+        return [("pytest", "1 failed")] if bad else []
+
+    a._run_checks = checks
+    replies = iter([_edit("x = 1", "x = 2"), {"role": "assistant", "content": "Done."},
+                    _edit("x = 2", "x = 3"), {"role": "assistant", "content": "Fixed per review."}])
+    a.chat = lambda: next(replies)
+    out = a.run("set x")
+    assert (tmp_path / "a.py").read_text() == "x = 2\n"
+    assert out.startswith("Undid the review fix-up (a.py): checks failed after it (pytest).") and "pass again" in out
+    assert "Reviewer points not applied" in out and "- a.py: should be 3" in out
+    assert runs == [False, True, False]
+    assert a.trace.record["guards"].get("review_fixup_undone") == 1
+
+
+def test_a_fixup_left_unchecked_by_a_stop_is_checked_and_undone(tmp_path: Path, monkeypatch):
+    """#296: the fix-up round ended by the step limit (no checked "done"): settle_fixup checks it at the end."""
+    (tmp_path / "a.py").write_text("x = 1\n")
+    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(reviewer, "ask", lambda *a, **k: "PROBLEMS:\n- a.py: should be 3")
+    monkeypatch.setattr(agent.hardware, "max_turns", lambda n: 3)
+    a = _agent(tmp_path)
+    a.auto_checks = True
+    a._changed_files = lambda: ["a.py"]
+    a._run_checks = lambda changed: [("pytest", "1 failed")] if (tmp_path / "a.py").read_text() == "x = 3\n" else []
+    replies = iter([_edit("x = 1", "x = 2"), {"role": "assistant", "content": "Done."}, _edit("x = 2", "x = 3")])
+    a.chat = lambda: next(replies)
+    out = a.run("set x")
+    assert (tmp_path / "a.py").read_text() == "x = 2\n" and out.startswith("Undid the review fix-up")
+    assert "Stopped after 3 steps" in out
+
+
+def test_a_timed_out_check_alone_does_not_undo_the_fixup(tmp_path: Path, monkeypatch):
+    (tmp_path / "a.py").write_text("x = 1\n")
+    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(reviewer, "ask", lambda *a, **k: "PROBLEMS:\n- a.py: should be 3")
+    a = _agent(tmp_path)
+    a.auto_checks = True
+    a._changed_files = lambda: ["a.py"]
+    slow = iter([True])
+    a._run_checks = lambda changed: ([("pytest", "TIMED OUT after 300 s")] if (tmp_path / "a.py").read_text() == "x = 3\n"
+                                     and next(slow, False) else [])
+    replies = iter([_edit("x = 1", "x = 2"), {"role": "assistant", "content": "Done."},
+                    _edit("x = 2", "x = 3"), {"role": "assistant", "content": "Fixed."},
+                    {"role": "assistant", "content": "Fixed, checks pass now."}])
+    a.chat = lambda: next(replies)
+    a.run("set x")
+    assert (tmp_path / "a.py").read_text() == "x = 3\n"   # the normal repair loop got it, nothing undone
