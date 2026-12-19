@@ -1,0 +1,37 @@
+name: PR status
+
+# Replaces the hourly Claude "stalled PRs" task: a plain job writes one issue with a table of every open PR
+# (mergeable, checks, age, STALL reasons) so anyone reads live state with one call. Also runs when main moves.
+# SECURITY: main's script and token only; PR code is never checked out or run.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "11 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  checks: read
+
+concurrency:
+  group: pr-status
+  cancel-in-progress: false
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Write the PR status table
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/pr_status.py
