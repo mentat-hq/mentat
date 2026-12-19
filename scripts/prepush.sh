@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Local gate before a push, run by .githooks/pre-push. Same checks as CI's "checks" job, plus the runtime of the
-# suite against main's last green run, so a slow PR shows up here as a number instead of a CI timeout.
+# suite against this machine's baseline, so a slow PR shows up here as a number instead of a CI timeout.
 #   MENTAT_PREPUSH_REAL=1|0   force the real VS Code run on or off (default: on only when the host is odin)
-#   MENTAT_PREPUSH_MAIN_S=N   main's suite time in seconds (skips the gh lookup)
+#   MENTAT_PREPUSH_MAIN_S=N   baseline suite time in seconds, instead of the saved one
 # Never bypass with --no-verify: fix the failure. Warnings are failures.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -21,16 +21,12 @@ node --check vscode-extension/extension.js || fail "extension syntax"
 node scripts/webcheck.mjs vscode-extension/extension.js || fail "webview script syntax"
 node --check scripts/vscode-real-check.mjs || fail "real-check script syntax"
 
-# main's last green "checks" time: env override, else the GitHub run, else the cached local timing.
+# The baseline is this machine's own suite time, so the delta compares like with like (CI's "checks" job runs
+# on other hardware and includes setup). It is seeded by the first run, kept for 7 days (so slow creep shows),
+# and reset with MENTAT_PREPUSH_RESET=1 (do that on a clean main). MENTAT_PREPUSH_MAIN_S=N overrides it.
+BASE="$CACHE/prepush-baseline-s"
 main_s="${MENTAT_PREPUSH_MAIN_S:-}"
-if [ -z "$main_s" ] && command -v gh >/dev/null 2>&1; then
-  rid=$(gh api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id' 2>/dev/null || true)
-  if [ -n "$rid" ]; then
-    main_s=$(gh api "repos/{owner}/{repo}/actions/runs/$rid/jobs" --jq '.jobs[] | select(.name=="checks") | ((.completed_at|fromdateiso8601) - (.started_at|fromdateiso8601))' 2>/dev/null || true)
-  fi
-fi
-[ -n "$main_s" ] && echo "$main_s" >"$CACHE/prepush-main-s"
-[ -z "$main_s" ] && [ -f "$CACHE/prepush-main-s" ] && main_s=$(cat "$CACHE/prepush-main-s")
+[ -z "$main_s" ] && [ -f "$BASE" ] && [ -z "${MENTAT_PREPUSH_RESET:-}" ] && [ -n "$(find "$BASE" -mtime -7)" ] && main_s=$(cat "$BASE")
 
 t0=$(date +%s)
 log=$(mktemp); trap 'rm -f "$log"' EXIT
@@ -42,6 +38,8 @@ if [ $rc -ne 0 ]; then
 fi
 out=$(python3 -I scripts/prepush_lib.py verdict "$secs" "${main_s:-0}" "$TIMEOUT_S"); st=${out%% *}; line=${out#* }
 echo "prepush: $line"
+[ -z "$main_s" ] && [ "$st" = ok ] && echo "$secs" >"$BASE" && echo "prepush: saved $secs s as this machine's baseline"
+[ -n "${MENTAT_PREPUSH_RESET:-}" ] && [ "$st" = ok ] && echo "$secs" >"$BASE"
 case "$st" in fail) fail "$line" ;; esac
 
 if python3 -I -c 'import sys; sys.path.insert(0,"scripts"); import prepush_lib as p; sys.exit(0 if p.ui_changed(sys.stdin.read().split()) else 1)' <<<"$files"; then
