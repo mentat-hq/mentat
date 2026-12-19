@@ -55,7 +55,8 @@ started=()
 for d in ${sshdirs[@]+"${sshdirs[@]}"}; do
   if [ ! -f "$d/ssh_config" ]; then scripts/ssh-test-hosts.sh up "$d"; started+=("$d"); fi
 done
-trap 'for d in ${started[@]+"${started[@]}"}; do scripts/ssh-test-hosts.sh down "$d" || true; done' EXIT
+# MENTAT_KEEP_SSH_HOSTS=1 (CI) leaves them up for the mockup drawing that follows.
+[ -n "${MENTAT_KEEP_SSH_HOSTS:-}" ] || trap 'for d in ${started[@]+"${started[@]}"}; do scripts/ssh-test-hosts.sh down "$d" || true; done' EXIT
 if [ -z "$shard" ]; then
   echo "${#dark[@]} recipes, dark and light"
   node scripts/vscode-real-check.mjs "${dark[@]}" --theme dark,light ${args[@]+"${args[@]}"}

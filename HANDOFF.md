@@ -56,25 +56,53 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 5. After merge: `git switch main && git pull --ff-only`. Only then run Update / `mentat update`
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
-## Where things stand (Dec 18, evening, for agy)
-- Release 0.1.247 (one PR) merged today's finished UI and CLI work: 241 settings gear, header, Overview,
-  version row (carries 237, 246); 253 rail gutter; 256 SSH terminal and live indicator; 249 and 254 CLI
-  banner, folder trust prompt, input box; 260 Context pane; 265 light palette; 267 preset strip; 258 plan
-  coverage. Those PRs were closed as merged via the release.
-- Still open, in this order: the CI speed-up PR (real-vscode CI takes ~35 min; land it first), 268
-  overflow guard (waits on an Ollama check that context is never silently dropped), 236 reviewer tiers
-  (reviewer off by default, CPU timeout; CI red).
-- New issues: #276 UI copy: no trailing period on one-line strings, plus a webcheck rule (many places); #269 bench task plan-checkbox, #270 reviewer approves broken changes, #271 8 GB tier
-  (qwen3.5:4b) passes 3/6, #272 bench set does not discriminate.
-- Findings (Dec 18): no harness switch beat the baseline; compaction stays at 85%; gemma 31b does not beat
-  12b; a used 3090 is the value pick; the reviewer stays off by default.
-- Self-fix queue: runs unattended on odin (systemd scope mentat-selffix.scope; status in
-  `~/.cache/mentat/selffix/status.sh` and STATUS.md). Its PRs are NOT auto-merged: they carry the label
-  `needs-review` and must be reviewed before merging (`gh pr list -R reshdesu/mentat --label needs-review`),
-  starting with PR 273.
-- Rules: a UI change needs the fidelity gate (>= 90) in real VS Code, ending with `--my-profile`; rentals
-  only through `vast.py plan` ids the person approved; odin's GPU is for self-fix runs only; KISS; Dune
-  theme with icons, not text.
+## Where things stand (Dec 18, night, for agy)
+- FIRST next session: restart mentat's self-fix queue on the new main once 275, 236 and 294 have landed.
+  Before that, commit `bench/selfhost/drive.py` (still untracked in the odin worktree
+  `.worktrees/self-fix`) through a PR, make sure nemotron review is on, score each run against the issue's own
+  checks, and write the results into `docs/self-hosting-benchmark.md`. The queue is stopped (Dec 18, 18:48 EST, issue 8 was
+  mid-run with no PR); remove `~/.cache/mentat/selffix/PAUSE` before restarting.
+- SECOND: issue #296, the reviewer as stateless tripwires (P1; the person wants it "sooner than later").
+- Merged today: release 277 (0.1.251; carried 237, 241, 246, 249, 253, 254, 256, 260, 265, 267), 274
+  (real-vscode in 6 shards, about 10 min), 268 (context overflow guard), 279 (status icons follow the mode),
+  281 (SSH terminal resumes), 285 (GPU job memory watch), 286 (PR template + issue-link check).
+- PR queue, in this order, one at a time:
+  1. 275 version at install (version becomes 0.2.N from package.json major.minor + commit count; no committed
+     vsix, no `--bump`). Armed for auto-merge. If it conflicts again: merge main in, keep
+     `dynamic = ["version"]`, package.json version 0.2.0, no vsix, run `uv lock`. After it merges run
+     `mentat update` on odin and check `mentat --version` and
+     `code --list-extensions --show-versions | grep mentat`. That update is still owed.
+  2. 283 theme rule (armed). Its only red was steer-mid-run (#282), fixed in 275: merge main in after 275.
+  3. 236 reviewer tiers: merge main in (take main's version files, no bump). It also holds the reviewer eval
+     (`bench/selfhost/review_eval.py --run/--fixup`, `vast.py run --review-eval`).
+  4. The one-accent UI PR and the single status icon belong to the UI thread; the person wants the status
+     and hardware icons merged into one.
+- Closed without merging: 280 (mentat's fix for #156 left a debug console.log, both checks red; #156 open).
+- Why PRs were slow, and what changed: every extension PR committed a version bump and a vsix, so each merge
+  conflicted with all others (275 ends that); real-vscode took 35 min (274); ten PRs were bundled; several
+  agents pushed to one branch; the gate had timing races (#282, #288, #289; rail settle and covered-region
+  fixes are in 275). Not yet done: `checks` takes 9 min, 8 of them the uicheck step, which is not parallel.
+- Parked: #288 flaky checks, #213, #269, #276, #287 (hatch-vcs instead of our commit-count code), the
+  issue-link check is not yet a required check, a release workflow (GitHub Releases are stale), #5 (reopened:
+  PR 273 only did vision.py), `docs/self-hosting-benchmark.md` still lacks the self-fix results.
+- Reviewer: the person picked nemotron-3-nano:4b (verdict eval: 13/22 broken diffs caught, 2/15 good ones
+  flagged), with qwen3.5:4b (20/22, 10/15) as the swap through the existing setting (`--reviewer NAME` or
+  `mentat.reviewer`); `mentat setup` downloads nemotron. All of that is in 236. Review is on by default
+  from 236 on (the person tests it while stage two runs); `--reviewer off` turns it off. It only advises. Its points go to the worker for one fix-up run (`reviewer.note`). Verdict eval
+  results are in `~/.cache/mentat-bench/results/reveval-a-vast-high` on odin. Stage two (does the worker
+  break good diffs or repair bad ones with the notes) is built in 236 and needs an approved rental plan.
+- odin froze on Dec 18 (RAM: Ollama's prompt cache and context checkpoints). Now: `gpu-run.sh` stops a job
+  under 2 GB free RAM (`~/.cache/mentat/gpu-run.log`), Ollama caches are capped
+  (`/etc/systemd/system/ollama.service.d/mentat-ram.conf`), real-check scratch is on disk.
+- Self-fix queue: stopped for the night; when running it lives in (systemd scope mentat-selffix.scope; `status.sh` and STATUS.md in
+  `~/.cache/mentat/selffix/`). Unaided fixes so far: 0. Its PRs are never auto-merged: review them first.
+- The person's standing rules: PRs merge fast with no check loosened; zero open PRs (finish, or close with an
+  issue labelled agy); every PR says `Closes #N` or `Refs #N` (or has the `no-issue` label); no big bundled
+  PRs; one agent per branch; a UI change needs the fidelity gate (>= 90) in real VS Code, ending with
+  `--my-profile`, and every new UI element follows the mode colour (`var(--mode-accent)`), Dune theme, icons
+  over text; "released" means installed on odin; warnings are fixed, never hidden; never skip git hooks;
+  rentals only through `vast.py plan` ids the person approved (about $48 credit); benchmarks run on rented
+  GPUs, odin's GPU is for self-fix runs; KISS.
 
 ## Current state
 - Dec 18 (reactions mean one thing): the conductor's `react` tool takes only 👀 seen it, looking into it;
@@ -123,10 +151,11 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   prompt files. Menu slimmed (PR 82), dev channel "Try PR" (PR 97). Research issues #83-#87 (agy).
   Open bugs: #91 timer, #92 stall watchdog off during review, #93 stale summary, #94 Node 20 actions.
 - F5 runs the working tree: `git pull` first. A stale checkout looked like "F5 shows an old version".
-- Version: mentat has one version. `vscode-extension/package.json` is the source; `build_vsix.py --bump`
-  (or `--sync`) copies it to pyproject.toml, `__init__.py` and uv.lock, and tests/test_version.py checks it.
-  The model is told its version (src/mentat/version.py); the extension passes its own in MENTAT_EXT_VERSION.
-  On a merge conflict in any of them, take main's and re-run `--bump`. No SHAs here (they go stale).
+- Version: mentat has one version, made at build time and never committed: major.minor from
+  `vscode-extension/package.json` (patch stays 0) + the commit count (src/mentat/vsix.py). The wheel build
+  (hatch_build.py) sets it and packs mentat/ext/mentat-agent.vsix with it, so PRs bump nothing and don't
+  conflict over it. The model is told its version (src/mentat/version.py); the extension passes its own in
+  MENTAT_EXT_VERSION. No SHAs here (they go stale).
 - Built: single-model orchestrator + disposable worker (on by default, setting `mentat.orchestrator`),
   SSH phase 1 (`remote_read`/`remote_write`/`remote_exec` when ~/.ssh/config has hosts, remembered users
   in ~/.config/mentat/ssh_users.json), rules + attribution, remembered approvals, steer/stop/queue,
@@ -201,8 +230,8 @@ and extension id, devchannel.py); prod untouched. Dev Update = back to main.
 - Every change: `uv run --group dev pytest -q`; `node --check vscode-extension/extension.js`;
   `node scripts/webcheck.mjs vscode-extension/extension.js` (evaluates the webview template, catches
   escaping bugs node --check misses). CI runs the same.
-- Extension changes: `python3 scripts/build_vsix.py --bump --install` (the bundled .vsix must match;
-  `test_vsix_in_sync` fails otherwise), then
+- Extension changes: `python3 scripts/build_vsix.py --install` to try it in your VS Code (nothing to
+  commit), then
   `node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json` (headless Chromium, fake Ollama, dark and
   light; PASS/FAIL, exit 1 on failure). Fuzz: `node scripts/uicheck/fuzz.mjs --seed 42 --actions 8
   --theme dark,light`. Pixel baselines: `scripts/uicheck/pngdiff.py`, approve with

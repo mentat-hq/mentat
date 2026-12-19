@@ -92,6 +92,7 @@ jobs:
         env:
           MENTAT_VSCODE: /usr/share/code/code
           MENTAT_REAL_NO_GUARD: "1"
+          MENTAT_KEEP_SSH_HOSTS: "1"  # the mockup step below draws the same SSH recipes; the runner is thrown away
         run: scripts/real-vscode-ci.sh --shard ${{ matrix.shard }}/6 --regions --out "$RUNNER_TEMP/real-vscode"
       # The approved mockup of every state this shard drew (docs/mockups.md); real-vscode scores them all.
       # Fail fast: if the real check failed, the run is red anyway, so don't spend minutes drawing mockups.
