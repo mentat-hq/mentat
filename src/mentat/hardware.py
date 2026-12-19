@@ -1,0 +1,102 @@
+"""Hardware tiers: what mentat runs on this machine's GPU (or CPU), picked from VRAM.
+
+| tier  | VRAM     | model           | reviewer | context | jobs                                  |
+| full  | 12 GB+   | gemma4:12b      | auto     | 32k     | as today                              |
+| small | 6-12 GB  | 9b at 10 GB+, else 4b | off      | 16k     | as today; the checks are the safety net |
+| cpu   | <6 GB    | qwen3.5:4b      | off      | 8k      | short; Edit first; Auto warns it's slow |
+
+The small and cpu models keep vision, because people paste screenshots. Measured on odin:
+docs/self-hosting-benchmark.md "Hardware tiers".
+
+Overrides: MENTAT_HW=full|small|cpu forces a tier, MENTAT_VRAM_GB=N pretends the GPU has N GB (both are how
+the tiers are simulated on a big GPU). The chosen tier exports MENTAT_MAX_CTX (and MENTAT_NUM_GPU=0 for a
+simulated cpu tier) so workers the orchestrator starts follow it too.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import asdict, dataclass
+
+from .system import detect_gpu
+
+
+@dataclass(frozen=True)
+class HwTier:
+    name: str
+    label: str
+    model: str
+    reviewer: str      # "auto" or "off"
+    context: int       # cap on num_ctx
+    max_turns: int     # model steps per worker run
+    mode: str          # the panel's starting mode: "auto" or "edit"
+    vram_gb: float | None = None
+    warning: str = ""
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+MAX_TURNS_FULL = 200
+SLOW = ("No usable GPU: mentat runs on the CPU and is slow (minutes per step). Ask and Edit work best; "
+        "Auto is for short tasks.")
+
+
+def pick(vram_gb: float | None, forced: str | None = None) -> HwTier:
+    name = (forced or "").strip().lower()
+    if name not in ("full", "small", "cpu"):
+        name = "full" if (vram_gb or 0) >= 12 else "small" if (vram_gb or 0) >= 6 else "cpu"
+    if name == "full":
+        return HwTier("full", "GPU", "gemma4:12b", "auto", 32768, MAX_TURNS_FULL, "auto", vram_gb)
+    if name == "small":
+        model = "qwen3.5:9b" if (vram_gb or 0) >= 10 else "qwen3.5:4b"  # 9b at 16k needs ~8.5 GB
+        return HwTier("small", "small GPU", model, "off", 16384, MAX_TURNS_FULL, "auto", vram_gb,
+                      "Small GPU: one model, no second reviewer. The checks still run.")
+    return HwTier("cpu", "CPU", "qwen3.5:4b", "off", 8192, 40, "edit", vram_gb, SLOW)
+
+
+def detect() -> HwTier:
+    forced = os.environ.get("MENTAT_HW")
+    sim = os.environ.get("MENTAT_VRAM_GB")
+    if sim is not None:
+        try:
+            vram: float | None = float(sim)
+        except ValueError:
+            vram = None
+    else:
+        vram = detect_gpu()[1]
+    return pick(vram, forced)
+
+
+def apply_env(tier: HwTier, simulated: bool = False) -> None:
+    """Export the tier's limits so every Agent (front model and workers) and the reviewer follow them."""
+    os.environ["MENTAT_MAX_CTX"] = str(tier.context)
+    os.environ["MENTAT_MAX_TURNS"] = str(tier.max_turns)
+    # On the CPU the first prompt alone can take minutes to read (a rented CPU run timed every task out at the
+    # orchestrator's 180 s), so every Ollama wait is stretched.
+    os.environ["MENTAT_SLOW"] = "6" if tier.name == "cpu" else os.environ.get("MENTAT_SLOW", "")
+    if simulated and tier.name == "cpu":
+        os.environ["MENTAT_NUM_GPU"] = os.environ.get("MENTAT_NUM_GPU") or "0"
+
+
+def max_ctx(num_ctx: int) -> int:
+    try:
+        cap = int(os.environ.get("MENTAT_MAX_CTX") or 0)
+    except ValueError:
+        cap = 0
+    return min(num_ctx, cap) if cap > 0 else num_ctx
+
+
+def wait(seconds: float) -> float:
+    """An Ollama timeout, stretched on a slow tier (MENTAT_SLOW, set by apply_env for the CPU tier)."""
+    try:
+        return seconds * max(1.0, float(os.environ.get("MENTAT_SLOW") or 1))
+    except ValueError:
+        return seconds
+
+
+def max_turns(default: int) -> int:
+    try:
+        return int(os.environ.get("MENTAT_MAX_TURNS") or default)
+    except ValueError:
+        return default

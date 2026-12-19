@@ -22,7 +22,10 @@ DEFAULT_NUM_CTX = 32768
 
 def chat_options(num_ctx: int = DEFAULT_NUM_CTX, **extra) -> dict:
     """Unified Ollama options dict (#84) so identical num_ctx is sent on every call and KV cache is preserved."""
-    opts: dict = {"num_ctx": int(num_ctx or DEFAULT_NUM_CTX)}
+    from .hardware import max_ctx
+    opts: dict = {"num_ctx": max_ctx(int(num_ctx or DEFAULT_NUM_CTX))}
+    if os.environ.get("MENTAT_NUM_GPU", "").isdigit():  # hardware tiers: 0 = simulate a machine without a GPU
+        opts["num_gpu"] = int(os.environ["MENTAT_NUM_GPU"])
     opts.update(extra)
     return opts
 # Tests (scripts/uicheck) point the agent at a scripted fake Ollama. Only this machine is accepted.

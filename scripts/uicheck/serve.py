@@ -84,6 +84,7 @@ class Bridge:
     def __init__(self, args: argparse.Namespace):
         self.args = args
         self.env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+        self.env.setdefault("MENTAT_HW", "full")  # same tier on every machine (CI has no GPU); a recipe's "env" overrides
         # The Context page's store (~/.local/share/mentat/context) goes next to the test workspace, so runs don't mix.
         self.env["XDG_DATA_HOME"] = str(Path(args.dir).resolve()) + "-data"
         if args.ollama:

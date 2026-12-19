@@ -9,7 +9,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, banner, demo, devchannel, dockerhub, gpuqueue, offline, ollama, vscode, windows
+from . import __version__, agent, banner, demo, devchannel, dockerhub, gpuqueue, offline, ollama, reviewer, vscode, windows
 from .models import DOCKER_MIRRORS, HF_MIRRORS, ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 
@@ -178,6 +178,15 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     if model is None:
         return 1
     tier = replace(tier, model=model)
+    # The reviewer model (the person's pick, see reviewer.PREFERRED): small enough to stay loaded beside the
+    # worker on 12 GB or more. Another reviewer (--reviewer NAME) is downloaded when someone switches to it.
+    rev = reviewer.PREFERRED[0]
+    if m.vram_gb >= 12 and reviewer.family(rev) != reviewer.family(tier.model):
+        print(f"  Reviewer model {rev}")
+        if not r.dry_run and ollama.has_model(rev):
+            ok(f"already downloaded: {rev}")
+        elif not ollama.pull(r, rev, check=False):
+            warn(f"could not download {rev}; mentat works without it (no reviewer)")
     if (not r.dry_run and m.vram_gb >= 12 and tier.model != "qwen3.5:9b"
             and "qwen3.5:9b" not in ollama.local_models() and sys.stdin.isatty()):
         ans = input("  Also download lightweight Vision companion qwen3.5:9b (~6.6 GB, 29/30)? [y/N] ").strip().lower()
@@ -538,6 +547,13 @@ def cmd_agent(args: argparse.Namespace) -> int:
         os.environ["MENTAT_WORKING_MEMORY"] = "1"  # env, so workers the orchestrator spawns get it too
     if getattr(args, "code_map", False):
         os.environ["MENTAT_CODE_MAP"] = "1"
+    from . import hardware
+    if getattr(args, "hardware", "auto") != "auto":
+        os.environ["MENTAT_HW"] = args.hardware
+    hw = hardware.detect()
+    hardware.apply_env(hw, simulated=bool(os.environ.get("MENTAT_HW") or os.environ.get("MENTAT_VRAM_GB")))
+    if hw.reviewer == "off" and getattr(args, "reviewer", "auto") == "auto":
+        args.reviewer = "off"
     root = Path(args.dir).expanduser().resolve()
     if not root.is_dir():
         bad(f"not a folder: {root}")
@@ -545,7 +561,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
     profile = "sysops" if getattr(args, "sysops", False) else getattr(args, "profile", "coder")
     sysops = profile == "sysops"
     plan = bool(args.plan or sysops)
-    model = args.model or pick_tier(detect().vram_gb).model
+    model = args.model or hw.model
     chat = not args.json
     if chat and banner.is_tty() and sys.stdin.isatty():
         from . import tui
@@ -572,7 +588,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
             intro.done()
         bad(f"Ollama isn't answering on {ollama.API} (try: sudo systemctl restart ollama)")
         return 1
-    ctx = args.context or _dropin_context()
+    ctx = hardware.max_ctx(args.context or _dropin_context())
     allow = agent.split_allow(args.allow, sysops=sysops)
     for extra in agent.split_allow(getattr(args, "allow_add", None) or "", sysops=sysops):
         if extra not in allow:
@@ -585,6 +601,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                         attribution=getattr(args, "attribution", True),
                         auto_checks=getattr(args, "checks", True),
                         reviewer=getattr(args, "reviewer", "auto"))
+        a.hardware = {**hw.to_dict(), "model": model}
         a.history_days = max(0, int(getattr(args, "history_days", 0) or 0))
         a.prune_history()
         orch = None
@@ -762,6 +779,9 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")
     ag.add_argument("--no-attribution", dest="attribution", action="store_false",
                     help="don't add the mentat Co-Authored-By trailer to commits or the PR footer")
+    # On by default since Dec 18 (the person's choice, to try it while stage two of the eval runs): auto picks
+    # nemotron-3-nano:4b, which caught 13 of 22 planted bugs and flagged 2 of 15 good diffs. It only advises:
+    # its points go to the worker for one fix-up run. Small-GPU and CPU tiers still run without a reviewer.
     ag.add_argument("--reviewer", default="auto", metavar="MODEL",
                     help="model from another family that reviews the diff once per task: auto (default), off, or a name")
     ag.add_argument("--worktrees", action="store_true",
@@ -777,6 +797,9 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--resume", action="store_true", help="resume the last saved conversation for this folder")
     ag.add_argument("--orchestrator", action="store_true",
                     help="run in orchestrator + disposable worker mode (same model, two contexts)")
+    ag.add_argument("--hardware", default="auto", choices=["auto", "full", "small", "cpu"],
+                    help="hardware tier: model, reviewer and limits for this machine (default: auto, from VRAM; "
+                         "MENTAT_VRAM_GB=N simulates a smaller GPU)")
     ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for the VS Code panel)")
     ag.set_defaults(func=cmd_agent)
 

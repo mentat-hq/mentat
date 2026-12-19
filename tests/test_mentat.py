@@ -115,6 +115,8 @@ def test_setup_dry_run_linux(monkeypatch, capsys):
     assert cli.main(["setup", "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "gemma4:12b" in out and "ollama pull gemma4:12b" in out
+    assert "ollama pull nemotron-3-nano:4b" in out  # the reviewer model comes with setup on 12 GB or more
+    assert "qwen3.5:4b" not in out  # the swap is downloaded only when someone switches to it
     assert "mentat-agent.vsix" in out
 
 

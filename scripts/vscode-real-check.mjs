@@ -292,6 +292,8 @@ async function startSandbox(theme, recipe = {}) {
   // "sshHosts": DIR (scripts/ssh-test-hosts.sh) talks to those throwaway hosts instead, never the real ones.
   if (recipe.sshHosts) env.MENTAT_SSH_DIR = path.resolve(recipe.sshHosts);
   else env.MENTAT_HOSTS = "off";
+  env.MENTAT_HW = env.MENTAT_HW || "full";  // same hardware tier on every machine
+  Object.assign(env, recipe.env || {});  // recipe "env", e.g. MENTAT_HW=cpu
   const args = [work, `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
     `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"]
     .concat(SCALE ? [`--force-device-scale-factor=${SCALE}`] : []).concat(["--disable-gpu", "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust"])
