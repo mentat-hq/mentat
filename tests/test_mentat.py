@@ -429,3 +429,12 @@ def test_only_dns_failures_trigger_the_dns_fix(monkeypatch, capsys):
     monkeypatch.setattr(windows, "wslconfig_path", lambda: (_ for _ in ()).throw(AssertionError("must not touch .wslconfig")))
     windows.ensure_network(Runner())
     assert not called and "Setup continues" in capsys.readouterr().out
+
+
+def test_vscode_install_gives_up_after_the_timeout(monkeypatch, capsys):
+    import subprocess
+    def hang(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+    monkeypatch.setattr(windows.subprocess, "run", hang)
+    windows.install_vscode(Runner())
+    assert "code.visualstudio.com/download" in capsys.readouterr().out

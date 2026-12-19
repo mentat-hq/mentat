@@ -304,12 +304,32 @@ def ensure_wsl(r: Runner) -> bool:
     return True
 
 
+VSCODE_INSTALL_TIMEOUT = 600
+VSCODE_URL = "https://code.visualstudio.com/download"
+
+
+def install_vscode(r: Runner) -> None:
+    """winget can hang forever behind a hidden prompt or a slow VPN: give it ten minutes, then say what to do."""
+    cmd = ["winget", "install", "-e", "--id", "Microsoft.VisualStudioCode", "--source", "winget", "--scope", "user",
+           "--silent", "--accept-package-agreements", "--accept-source-agreements"]
+    if r.dry_run:
+        r.run(cmd)
+        return
+    print("  $ " + " ".join(cmd), flush=True)
+    try:
+        subprocess.run(cmd, check=False, timeout=VSCODE_INSTALL_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        print(f"  ! The VS Code install took over {VSCODE_INSTALL_TIMEOUT // 60} minutes, so setup stopped waiting. "
+              f"Install it from {VSCODE_URL} and run setup again.")
+    except OSError as e:
+        print(f"  ! Could not run winget ({e}). Install VS Code from {VSCODE_URL} and run setup again.")
+
+
 def ensure_vscode(r: Runner, ask) -> str | None:
     print("\n[2/4] VS Code")
     code = vscode.find_code("windows")
     if not code:
-        r.run(["winget", "install", "-e", "--id", "Microsoft.VisualStudioCode", "--source", "winget", "--scope", "user", "--silent",
-               "--accept-package-agreements", "--accept-source-agreements"])
+        install_vscode(r)
         code = vscode.find_code("windows")
     elif code:
         vscode.check_version(r, code, "windows", ask)
