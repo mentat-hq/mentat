@@ -1,0 +1,112 @@
+"""#384: every agent run leaves one trace record; its shape is frozen in docs/trace-schema.md."""
+import json
+import re
+from pathlib import Path
+
+from mentat import trace
+
+ROOT = Path(__file__).resolve().parent.parent
+DOC = (ROOT / "docs" / "trace-schema.md").read_text()
+
+
+def _doc_table(heading: str) -> set[str]:
+    part = DOC.split(heading, 1)[1].split("\n## ", 1)[0]
+    return set(re.findall(r"^\| `([a-z_]+)` \|", part, re.M))
+
+
+def test_fields_match_the_doc():
+    assert _doc_table("## Version 1 fields") == set(trace.FIELDS)
+    assert trace.VERSION == 1, "bump the version only with a new section in docs/trace-schema.md"
+
+
+def test_every_guard_trip_in_the_loop_is_documented():
+    src = (ROOT / "src" / "mentat" / "agent.py").read_text()
+    names = {n for call in re.findall(r"\btrip\((.*)\)\s*$", src, re.M) for n in re.findall(r'"([a-z_]+)"', call)}
+    assert names, "the loop records no guard trips"
+    missing = names - _doc_table("## Guard names")
+    assert not missing, f"guard names missing from docs/trace-schema.md: {sorted(missing)}"
+
+
+def test_record_counts_turns_tokens_searches_edits_and_guards(tmp_path, monkeypatch):
+    monkeypatch.setenv("MENTAT_TRACE_SOURCE", "bench")
+    t = trace.Trace("gemma4:12b", "worker", {"READ_LEDGER": False}, context=32768, parent_id="req1")
+    t.model_call({"prompt_eval_count": 900, "prompt_eval_duration": 2_500_000_000, "eval_count": 40,
+                  "eval_duration": 1_000_000_000, "done_reason": "stop"}, prompt_chars=3000)
+    t.compaction()
+    t.model_call({"prompt_eval_count": 50, "eval_count": 10, "done_reason": "length"})
+    t.tool("search", {"pattern": "def run"}, None)
+    t.tool("run_command", {"command": "grep -rn 'def run' ."}, {"kind": "command", "status": "ok"})
+    t.tool("search", {"pattern": "def run"}, None, ran=False)       # a guard answered: not a search that ran
+    t.tool("replace_in_file", {"path": "a.py"}, {"kind": "edit", "what": "a.py", "status": "failed"})
+    t.tool("replace_in_file", {"path": "a.py"}, {"kind": "edit", "what": "a.py", "status": "ok"})
+    t.tool("write_file", {"path": "a.py"}, {"kind": "edit", "what": "a.py", "status": "ok"})
+    t.tool("write_file", {"path": "b.py"}, {"kind": "edit", "what": "b.py", "status": "declined"})
+    t.tool("write_file", {"path": "c.py"}, {"kind": "edit", "what": "c.py", "status": "failed"}, ran=False)
+    t.trims += 3
+    t.guard("loop_nudge")
+    t.guard("loop_nudge")
+    rec = t.finish("done")
+    assert list(rec) == list(trace.FIELDS)
+    assert rec["schema"] == "mentat.trace" and rec["version"] == 1 and rec["role"] == "worker"
+    assert rec["source"] == "bench" and rec["parent_id"] == "req1" and len(rec["run_id"]) == 16
+    assert rec["context"] == 32768
+    assert rec["turns"] == 2 and rec["prompt_tokens"] == [900, 50] and rec["prompt_eval_ms"] == [2500, 0]
+    assert rec["prompt_chars"] == [3000, 0] and rec["done_reasons"] == ["stop", "length"]
+    assert rec["eval_tokens"] == [40, 10] and rec["eval_ms"] == [1000, 0]
+    assert rec["compactions"] == [1] and rec["trims"] == 3
+    assert rec["tool_calls"] == 8 and rec["guarded_calls"] == 2 and rec["tools"]["search"] == 1
+    assert rec["repeated_searches"] == 1          # grep for the same thing counts as the same search
+    assert rec["edits"] == 2 and rec["edit_failures"] == 1 and rec["edits_declined"] == 1
+    assert rec["files_edited"] == 1
+    assert rec["guards"] == {"loop_nudge": 2}
+    t.model_call({"eval_count": 1})
+    assert t.finish("cancelled") == rec and rec["end"] == "done" and rec["turns"] == 2   # closed once, a copy
+    assert rec["eval_tokens"] == [40, 10]
+    json.dumps(rec)                                  # plain JSON
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    p = trace.save(rec)
+    assert p is not None and json.loads(p.read_text().splitlines()[0])["turns"] == 2
+    assert trace.save(rec, incognito=True) is None
+    monkeypatch.setenv("MENTAT_TRACE", "0")
+    assert trace.save(rec) is None
+
+
+def test_end_of_reads_the_stop_messages():
+    assert trace.end_of("Stopped after 200 steps. Say 'continue' to keep going.") == "max_turns"
+    assert trace.end_of("Stopped: mentat ran 12 searches since its last edit") == "search_stop"
+    assert trace.end_of("Stopped: read_file kept giving the same result.") == "loop_stop"
+    assert trace.end_of("Fixed it.") == "done"
+    assert trace.end_of("NOT finished: checks still fail after 3 repair tries") == "unfinished"
+    assert trace.Trace("m", "agent").finish("weird")["end"] == "error"
+
+
+def test_agent_run_emits_one_trace(tmp_path, monkeypatch):
+    """A whole run through Agent.run: one trace event with the turn and the tool call in it."""
+    from mentat import agent as agent_mod
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    (tmp_path / "a.txt").write_text("hello\n")
+    events: list[dict] = []
+    ui = agent_mod.JsonUI(auto_edit=True)
+    ui.emit = events.append
+    a = agent_mod.Agent(tmp_path, "m", ui, incognito=True)
+    a.auto_checks = False
+    replies = iter([
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "read_file", "arguments": {"path": "a.txt"}}}]},
+        {"role": "assistant", "content": "It says hello."},
+    ])
+
+    def fake_chat():
+        a.trace.model_call({"prompt_eval_count": 100, "eval_count": 5})
+        return next(replies)
+
+    monkeypatch.setattr(a, "chat", fake_chat)
+    assert a.run("what does a.txt say?") == "It says hello."
+    recs = [e["trace"] for e in events if e.get("type") == "trace"]
+    assert len(recs) == 1
+    rec = recs[0]
+    assert rec["end"] == "done" and rec["role"] == "agent" and rec["turns"] == 2
+    assert rec["tools"] == {"read_file": 1} and rec["source"] == "use" and rec["parent_id"] == ""
+    assert not (tmp_path / "data" / "mentat" / "traces").exists()   # incognito: nothing on disk
