@@ -308,7 +308,7 @@ def ensure_vscode(r: Runner, ask) -> str | None:
     print("\n[2/4] VS Code")
     code = vscode.find_code("windows")
     if not code:
-        r.run(["winget", "install", "-e", "--id", "Microsoft.VisualStudioCode", "--source", "winget", "--silent",
+        r.run(["winget", "install", "-e", "--id", "Microsoft.VisualStudioCode", "--source", "winget", "--scope", "user", "--silent",
                "--accept-package-agreements", "--accept-source-agreements"])
         code = vscode.find_code("windows")
     elif code:
