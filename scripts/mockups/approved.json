@@ -381,6 +381,21 @@
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
       "date": "2026-12-18",
       "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "worker-chips/after-stop-new-job": {
+      "sha": "2fad8586fca0f0472c865a00d81cb30fa6c01dd2",
+      "date": "2026-12-19",
+      "note": "PR 333 worker live progress; person tapped Ship it 03:13 UTC"
+    },
+    "worker-chips/live-line": {
+      "sha": "2fad8586fca0f0472c865a00d81cb30fa6c01dd2",
+      "date": "2026-12-19",
+      "note": "PR 333 worker live progress; person tapped Ship it 03:13 UTC"
+    },
+    "worker-chips/popover": {
+      "sha": "2fad8586fca0f0472c865a00d81cb30fa6c01dd2",
+      "date": "2026-12-19",
+      "note": "PR 333 worker live progress; person tapped Ship it 03:13 UTC"
     }
   }
 }
