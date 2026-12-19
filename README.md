@@ -10,7 +10,8 @@ Works on Linux, inside WSL, and on Windows (where it sets up WSL for you). macOS
 
 You need [uv](https://docs.astral.sh/uv/) and git (uv fetches mentat from GitHub with it; without git it fails
 with "git executable not found"). Install git first: `sudo apt install git` on Ubuntu/WSL,
-`winget install --id Git.Git -e` on Windows.
+`winget install --id Git.Git -e --source winget` on Windows (without `--source winget`, winget may fail with
+"failed to search msstore"; if winget doesn't work at all, download git from https://git-scm.com/download/win).
 
 **Linux / WSL**
 
