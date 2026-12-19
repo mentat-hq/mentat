@@ -326,96 +326,168 @@
     return wrap;
   }
 
-  // Try a PR: Pick opens the list in place, under the row (no quick pick at the top of the window).
-  // Back to main first, then open PRs with green CI; the one the dev profile runs is marked. Click installs.
+  // Try a PR (Build tab): a git graph, always open. main is the trunk at the bottom; each open PR with green
+  // CI has its own lane that branches off main and points back with a dashed merge arrow. The PR the dev
+  // profile runs has a filled head node. The list loads when the tab shows; the card's refresh icon reloads.
   let prRow = null;
+  const PR_MAX = 6;  // rows past this would make the tab scroll (rule: Settings never scrolls)
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const ago = (iso) => {
+    const s = (Date.now() - Date.parse(iso)) / 1000;
+    if (!(s >= 0)) return "";
+    return s < 3600 ? Math.max(1, Math.round(s / 60)) + "m" : s < 86400 ? Math.round(s / 3600) + "h" : Math.round(s / 86400) + "d";
+  };
   function prs(row) {
     prRow = row;
-    const wrap = h("div", "acts");
+    const box = h("div", "pr-graph");
     const list = h("div", "pr-list");
     list.id = "prList";
     list.setAttribute("role", "listbox");
     list.setAttribute("aria-label", "Pull requests");
-    list.hidden = true;
-    let busy = null;  // the ref being installed
-    const btn = actBtn(row.spec.button || "Pick", row.spec.icon || "branch", () => (list.hidden ? open() : close()));
-    btn.setAttribute("aria-expanded", "false");
-    btn.setAttribute("aria-controls", "prList");
-    const close = () => { list.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+    box.appendChild(list);
+    let busy = null, timer = null, loaded = 0, last = null;
+    const refresh = h("button", "bar-btn mini pr-refresh");
+    refresh.innerHTML = icon("reset");
+    refresh.dataset.tip = "Refresh PRs";
+    refresh.setAttribute("aria-label", "Refresh PRs");
+    refresh.onclick = () => load();
+    row.headerBtn = refresh;
     const note = (t, tip, danger) => {
       const n = h("span", "pr-note" + (danger ? " danger" : ""), t);
       n.setAttribute("role", "status");
       if (tip) n.dataset.tip = tip;
-      list.replaceChildren(n);
+      return n;
     };
-    const setBusy = (ref) => {
-      busy = ref;
-      btn.disabled = Boolean(ref);  // no closing mid-install: the list keeps showing what is happening
-      list.classList.toggle("busy", Boolean(ref));
-      list.setAttribute("aria-busy", String(Boolean(ref)));
-      for (const o of list.querySelectorAll(".pr-opt")) o.setAttribute("aria-disabled", String(Boolean(ref) && o.dataset.ref !== ref));
-    };
-    const open = () => {
-      list.hidden = false;
-      btn.setAttribute("aria-expanded", "true");
+    const load = () => {
+      if (busy) return;
+      loaded = Date.now();
+      refresh.classList.add("spin");
       list.setAttribute("aria-busy", "true");
-      note("Loading PRs");
+      if (!last) { box.querySelector("svg") && box.querySelector("svg").remove(); list.replaceChildren(note("Loading PRs")); }
       send({ type: "pr_list" });
     };
-    row.open = open;
+    // On tab show: load once, then again only when a minute old (a stale list is refused at install anyway).
+    row.shown = () => { if (!busy && Date.now() - loaded > 60000) load(); };
+    row.open = load;
     const CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
+    const tag = (t, tip, cls) => { const e = h("span", "pr-tag" + (cls ? " " + cls : ""), t); if (tip) e.dataset.tip = tip; return e; };
+    const svg = (tagName, attrs) => { const e = document.createElementNS(SVGNS, tagName); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+    // Lanes: row height H, trunk at X0, one LANE per PR; the top row takes the outermost lane.
+    const H = 40, X0 = 14, LANE = 24;
+    function draw(items) {
+      const old = box.querySelector("svg.graph");
+      if (old) old.remove();
+      const N = items.length, mainY = (N - 1) * H + H / 2;
+      const g = svg("svg", { class: "graph", width: X0 + LANE * (N - 1) + 12, height: N * H, "aria-hidden": "true" });
+      g.appendChild(svg("path", { class: "trunk", d: `M${X0} ${mainY + 12}V5` }));
+      g.appendChild(svg("path", { class: "trunk", d: `M${X0 - 4} 10 L${X0} 3 L${X0 + 4} 10` }));
+      items.forEach((it, i) => {
+        if (it.main) return;
+        const x = X0 + LANE * (N - 1 - i), y = i * H + H / 2, my = y - 12;
+        const cls = "lane" + (it.on || it.ref === busy ? " hot" : "") + (it.draft || it.stale ? " draft" : "");
+        g.appendChild(svg("path", { class: cls, d: `M${X0} ${mainY}H${x - 8}Q${x} ${mainY} ${x} ${mainY - 8}V${y}` }));
+        if (!it.stale) {
+          g.appendChild(svg("path", { class: cls + " merge", d: `M${x} ${y - 5}V${my + 6}Q${x} ${my} ${x - 6} ${my}H${X0 + 9}` }));
+          g.appendChild(svg("path", { class: cls + " head-arrow", d: `M${X0 + 13} ${my - 3.5}L${X0 + 8} ${my}L${X0 + 13} ${my + 3.5}` }));
+          g.appendChild(svg("circle", { class: "trunk-node", cx: X0, cy: my, r: 3.5 }));
+        }
+        if (it.ref === busy) g.appendChild(svg("circle", { class: "node installing", cx: x, cy: y, r: 5.5 }));
+        else {
+          g.appendChild(svg("circle", { class: "node" + (it.on ? " on" : "") + (cls.includes("hot") ? " hot" : ""), cx: x, cy: y, r: 4.5 }));
+          if (it.on) g.appendChild(svg("circle", { class: "halo", cx: x, cy: y, r: 7.5 }));
+        }
+      });
+      const base = items[N - 1];
+      g.appendChild(svg("circle", { class: "node base" + (base.on ? " on" : ""), cx: X0, cy: mainY, r: 5 }));
+      box.insertBefore(g, list);
+      list.style.paddingLeft = (X0 + LANE * (N - 1) + 18) + "px";
+    }
     row.fill = (m) => {
-      if (list.hidden) return;
       list.setAttribute("aria-busy", "false");
-      if (m.error) { note("Couldn't list PRs", String(m.error).split("\n").pop().slice(0, 60), true); return; }
+      refresh.classList.remove("spin");
+      if (m.error) {
+        if (box.querySelector("svg.graph")) box.querySelector("svg.graph").remove();
+        list.style.paddingLeft = "";
+        const retry = h("button", "pr-retry", "Retry");
+        retry.onclick = () => load();
+        list.replaceChildren(note("Couldn't list PRs", String(m.error).split("\n").pop().slice(0, 60), true), retry);
+        last = null;
+        return;
+      }
+      last = m;
       const cur = m.current || {};
-      const items = [{ ref: "main", ico: "home", label: "Back to main", on: cur.label === "main" }];
-      for (const p of m.prs || []) items.push({ ref: String(p.number), num: "#" + p.number, label: p.title, on: cur.pr === p.number });
+      const all = m.prs || [];
+      const items = all.slice(0, PR_MAX).map((p) => ({
+        ref: String(p.number), num: "#" + p.number, label: p.title, branch: p.branch || "", age: p.updated ? ago(p.updated) : "",
+        draft: Boolean(p.draft), on: cur.pr === p.number, update: cur.pr === p.number && cur.head && cur.sha && cur.head !== cur.sha,
+      }));
+      // The PR the dev profile runs may be merged, closed or no longer green: keep it in view, marked, not installable.
+      const gone = cur.pr && !all.some((p) => p.number === cur.pr);
+      if (gone) items.push({ ref: String(cur.pr), num: "#" + cur.pr, label: cur.title || cur.label || "", branch: "", age: "", on: true, stale: cur.status || "open" });
+      items.push({ ref: "main", main: true, label: "main", on: !cur.pr, hint: gone && cur.status && cur.status !== "open" });
       list.replaceChildren();
       for (const it of items) {
-        const o = h("button", "pr-opt" + (it.on ? " on" : ""));
+        const o = h("button", "pr-opt" + (it.on ? " on" : "") + (it.main ? " main" : "") + (it.hint ? " hint" : "") + (it.stale ? " stale" : ""));
         o.setAttribute("role", "option");
-        o.setAttribute("aria-selected", String(it.on));
+        o.setAttribute("aria-selected", String(Boolean(it.on)));
         o.dataset.ref = it.ref;
-        if (it.ico) { const i = h("span", "pr-ico"); i.innerHTML = icon(it.ico); o.appendChild(i); }
+        if (it.main) { const i = h("span", "pr-num pr-ico"); i.innerHTML = icon("home"); o.appendChild(i); }
         else o.appendChild(h("span", "pr-num", it.num));
         o.appendChild(h("span", "pr-title", it.label));
-        const tag = h("span", "pr-tag");
-        if (it.on) { tag.innerHTML = CHECK; tag.setAttribute("aria-label", "current"); }
-        o.appendChild(tag);
+        o.appendChild(h("span", "pr-branch", it.main ? "back to main" : it.branch));
+        if (!it.main && !it.stale) { const c = h("span", "pr-ci"); c.innerHTML = CHECK; c.dataset.tip = "CI green"; o.appendChild(c); }
+        if (it.age) o.appendChild(h("span", "pr-age", it.age));
+        if (it.stale) { o.appendChild(tag(it.stale === "open" ? "CI not green" : it.stale, "Go back to main", "warn")); o.setAttribute("aria-disabled", "true"); }
+        else if (it.update) o.appendChild(tag("update", "New commits since you installed"));
+        else if (it.on) o.appendChild(tag("running", "The dev profile runs this"));
         o.onclick = () => {
-          if (busy) return;
-          tag.textContent = "Installing…";
-          tag.removeAttribute("aria-label");
-          setBusy(it.ref);
+          if (busy || it.stale) return;
+          busy = it.ref;
+          const t0 = Date.now();
+          const clock = tag("0:00", "Installing", "clock");
+          for (const x of o.querySelectorAll(".pr-tag")) x.remove();
+          o.append(clock, h("span", "pr-prog"));
+          timer = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); clock.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }, 1000);
+          list.classList.add("busy");
+          list.setAttribute("aria-busy", "true");
+          refresh.disabled = true;
+          for (const x of list.querySelectorAll(".pr-opt")) if (x !== o) x.setAttribute("aria-disabled", "true");
+          o.classList.add("installing");
+          draw(items);
           send({ type: "pr_try", ref: it.ref });
         };
         list.appendChild(o);
       }
-      if (!(m.prs || []).length) list.appendChild(h("span", "pr-note", "No open PRs with green CI"));
-      const on = list.querySelector(".pr-opt.on") || list.querySelector(".pr-opt");
-      if (on) on.focus();
+      if (all.length > PR_MAX) list.appendChild(note("+" + (all.length - PR_MAX) + " more", "Newest " + PR_MAX + " shown"));
+      else if (!all.length) list.appendChild(note("No open PRs with green CI"));
+      draw(items);
     };
     row.done = (m) => {
-      setBusy(null);
+      const ref = busy;
+      busy = null;
+      clearInterval(timer);
+      refresh.disabled = false;
+      list.classList.remove("busy");
       if (m.error) {
-        const t = list.querySelector('.pr-opt[data-ref="' + m.ref + '"] .pr-tag');
-        if (t) { t.textContent = "Failed"; t.classList.add("danger"); }
+        const o = list.querySelector('.pr-opt[data-ref="' + ref + '"]');
+        for (const x of list.querySelectorAll(".pr-opt")) if (!x.classList.contains("stale")) x.removeAttribute("aria-disabled");
+        if (o) {
+          o.classList.remove("installing");
+          for (const x of o.querySelectorAll(".pr-tag, .pr-prog")) x.remove();
+          o.appendChild(tag("Failed", String(m.error).split("\n").pop().slice(0, 60), "danger"));
+        }
+        list.setAttribute("aria-busy", "false");
         return;
       }
-      row.fill({ prs: row.lastPrs, current: m.current });
+      row.fill({ ...last, current: m.current });
     };
-    // Keys as in the model dropdown: arrows move, Escape closes and returns to Pick.
     list.addEventListener("keydown", (e) => {
       const items = Array.from(list.querySelectorAll(".pr-opt"));
       const at = items.indexOf(document.activeElement);
       if (e.key === "ArrowDown" && at < items.length - 1) { e.preventDefault(); items[at + 1].focus(); }
       if (e.key === "ArrowUp" && at > 0) { e.preventDefault(); items[at - 1].focus(); }
-      if (e.key === "Escape" && !busy) { close(); btn.focus(); }
     });
-    row.afterBuild = (el) => el.appendChild(list);
-    wrap.appendChild(btn);
-    return wrap;
+    return box;
   }
 
   // Version (read-only): one mono chip; when the running agent lags the extension, both and an Update button.
@@ -491,6 +563,7 @@
     if (live) info.append(label, h("p", "desc", spec.description || ""));
     else { info.append(label); if (spec.description) name.dataset.tip = spec.description; }
     const control = (CONTROLS[spec.control] || text)(row);
+    if (spec.control === "prs") { el.className = "row graph-row"; el.appendChild(control); row.el = el; return row; }
     if (wide) { info.appendChild(control); el.appendChild(info); }
     else el.append(info, control);
     if (row.afterBuild) row.afterBuild(el);
@@ -526,6 +599,7 @@
           const r = buildRow(spec);
           rows.set(spec.key, r);
           cards.get(name).appendChild(r.el);
+          if (r.headerBtn) { cards.get(name).classList.add("graph-card"); cards.get(name).querySelector("h2").appendChild(r.headerBtn); }
         }
         s.dataset.cards = String(cards.size);
         sectionsEl.appendChild(s);
@@ -577,6 +651,7 @@
       t.tabIndex = on ? 0 : -1;
     }
     vscode.setState({ ...(vscode.getState() || {}), tab: id });
+    if (prRow && prRow.el && prRow.el.closest(".section").id === id) prRow.shown();
   }
 
   // The chat's current mode tints the page like the rail: Ask bene, Edit oasis, Auto spice, Shai-Hulud ibad.
@@ -591,7 +666,7 @@
     else if (m.type === "mode") setMode(m.mode);
     else if (m.type === "models") { models = m.models || []; for (const r of rows.values()) if (r.fillModels) r.fillModels(); }
     else if (m.type === "saved") flashStatus("Saved");
-    else if (m.type === "prs" && prRow) { prRow.lastPrs = m.prs || []; prRow.fill(m); }
+    else if (m.type === "prs" && prRow) prRow.fill(m);
     else if (m.type === "pr_done" && prRow) prRow.done(m);
     else if (m.type === "focus") {
       const r = rows.get(m.key);
@@ -600,7 +675,7 @@
       r.el.scrollIntoView({ block: "nearest" });
       r.el.classList.add("flash");
       setTimeout(() => r.el.classList.remove("flash"), 900);
-      if (r.open) { r.open(); return; }  // Try a PR from the chat menu: the list opens right away
+      if (r.open) return;  // Try a PR from the chat menu: showing the Build tab loads the list
       const inp = r.el.querySelector("input") || r.el.querySelector(".toggle, .seg button");
       if (inp) inp.focus();
     }

@@ -612,10 +612,11 @@ def cmd_try(args: argparse.Namespace) -> int:
     try:
         if args.list:
             prs = devchannel.list_prs()
+            current = devchannel.current_with_status(prs)
             if not args.all:
                 prs = [p for p in prs if p["ci"] == "pass"]
             if emit:
-                emit({"prs": prs, "current": devchannel.load_state()})
+                emit({"prs": prs, "current": current})
             else:
                 for p in prs:
                     print(f"#{p['number']:<5} {p['ci']:<8} {p['title']}")
