@@ -192,6 +192,16 @@
       "date": "2026-12-18",
       "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
+    "report-look/chat": {
+      "sha": "7b74c53d207380f36baf5f2bcb3b1854ed393b07",
+      "date": "2026-12-19",
+      "note": "issue 306: person tapped Ship it on mentat-ui/report-and-done-quiet.png"
+    },
+    "report-look/worker": {
+      "sha": "7b74c53d207380f36baf5f2bcb3b1854ed393b07",
+      "date": "2026-12-19",
+      "note": "issue 306: person tapped Ship it on mentat-ui/report-and-done-quiet.png"
+    },
     "settings-mode-accent/settings-ask": {
       "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
       "date": "2026-12-18",
