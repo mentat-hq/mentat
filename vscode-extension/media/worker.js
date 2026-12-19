@@ -69,7 +69,6 @@
     return Math.floor(sec / 3600) + "h " + String(Math.floor(sec / 60) % 60).padStart(2, "0") + "m";
   }
   function fmtDur(ms) { const s = ms / 1000; return s < 10 ? s.toFixed(1) + "s" : fmtElapsed(Math.round(s)); }
-  function kTok(n) { return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
   function runLabel(kind) {
     if (!kind || kind === "new") return "New request";
     if (kind === "restart") return "Restarted";
@@ -194,7 +193,7 @@
       }
       last.raw = (last.raw + String(ev.text || "")).slice(-20000);
       last.pre.textContent = last.raw;
-      last.b.textContent = "Thinking · " + kTok(Math.max(1, Math.round(last.raw.length / 4))) + " tok";
+      last.b.textContent = "Thinking";  // no token count on a local model (issue 308)
     } else if (t === "tool_start") {
       const name = String(ev.name || "");
       if (name === "checklist") return;
