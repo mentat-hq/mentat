@@ -147,16 +147,19 @@
   const stallText = document.getElementById("stallText");
   let lastEventAt = Date.now();
   let runStart = 0, lastProgress = null, lastProgressAt = 0, curPhase = "", stopping = false;
-  let toolCmd = "", toolName = "", hb = null;
+  let toolCmd = "", toolName = "", hb = null, cmdOpen = false;
   const PHASES = { reading: "Reading context", loading: "Loading model", thinking: "Thinking", writing: "Writing",
     drafting: "Drafting tool call", compacting: "Compacting" };
-  function kTok(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
+  // Command output for the worker's tail: colour codes and control characters go; a lone \r stays, so the tail
+  // shows a progress bar's last state instead of every state glued together (issue 307).
+  function cleanOut(t) { return String(t || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r\n/g, "\n").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, ""); }
   function setDetail(t) { liveLabel.classList.add("detail"); liveLabel.textContent = t; liveLabel.dataset.tip = t; }
+  // A local model costs nothing per token, so no token counts here (issue 308): speed and GPU say whether it is moving.
   function detailFor(p) {
-    if (p.phase === "reading" || p.phase === "loading") return "~" + kTok(p.prompt_est) + " tokens of context";
-    if (p.phase === "thinking") return kTok(p.tokens) + " tok";
-    if (p.phase === "writing") return kTok(p.tokens) + " tok · " + p.tok_s + " tok/s";
-    if (p.phase === "drafting") return "~" + kTok(p.draft_est) + " tokens so far" + (p.gpu !== null && p.gpu !== undefined ? " · GPU " + p.gpu + "%" : "") + " · not streamed by Ollama";
+    const speed = Number(p.tok_s) > 0 ? p.tok_s + " tok/s" : "";
+    const gpu = p.gpu !== null && p.gpu !== undefined ? "GPU " + p.gpu + "%" : "";
+    if (p.phase === "thinking" || p.phase === "writing") return speed;
+    if (p.phase === "drafting") return [gpu, "not streamed by Ollama"].filter(Boolean).join(" · ");
     if (p.phase === "compacting") return "summarizing the chat to free context";
     return "";
   }
@@ -193,12 +196,16 @@
     if (!busy) return;
     liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - (runStart || Date.now())) / 1000)));
     if (stopping) { liveAction.textContent = "Stopping"; setDetail("cancelling the current step"); }
-    else if (lastProgress && curPhase !== "tool" && Date.now() - lastProgressAt < 4000) {
+    // One steady line (issue 310): a model phase keeps its numbers until the phase changes, a tool shows what it
+    // runs. It used to drop back to a quote whenever progress paused for 4 s, then flip back on the next update.
+    else if (lastProgress && curPhase !== "tool" && curPhase !== "person") {
       liveAction.textContent = PHASES[lastProgress.phase] || "Working";
       setDetail(detailFor(lastProgress));
     } else {
       liveAction.textContent = curAction;
-      if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
+      const what = curPhase === "tool" ? firstLine(toolCmd).replace(/^\w+\(|\)$/g, "").slice(0, 120) : "";
+      if (what) setDetail(what);
+      else if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
     }
     // The worker view shows the same live line for its worker, so it never sits still between steps.
     if (splitJob && curJob && curJob.id === splitJob) workerView.live({ act: liveAction.textContent, detail: liveLabel.textContent, time: liveTime.textContent });
@@ -2287,7 +2294,9 @@
         // "→ tool(...)" and "$ cmd" lines duplicate tool_start, which draws the step row; the rest are notes.
         if (/^→ /.test(it)) { curPhase = "tool"; toolName = it.slice(2).split("(")[0]; toolCmd = it.slice(2); }
         else if (/^\$ /.test(it)) { curPhase = "tool"; toolName = "run_command"; toolCmd = it.slice(2); }
-        else if (curPhase === "tool" && /^  /.test(it)) jobEvent(curJob, { type: "tool_output", text: it.slice(2) });
+        // A command's output lines go to its tail, also when a progress event moved curPhase meanwhile: they used
+        // to land as a column of italic note rows in the worker's transcript (issue 307).
+        else if ((curPhase === "tool" || cmdOpen) && /^  /.test(it)) jobEvent(curJob, { type: "tool_output", text: cleanOut(it.slice(2)) });
         else if (it.trim()) jobEvent(ensureJob(), { type: "info", text: it.trim() });
         curAction = curPhase === "tool" && TOOL_LABELS[toolName] ? TOOL_LABELS[toolName] : it.replace(/^[|]$/g, "").slice(0, 60);
         if (workStart) { liveAction.textContent = curAction; liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - workStart) / 1000))); }
@@ -2363,10 +2372,12 @@
       renderLive();
     } else if (ev.type === "tool_start") {
       curPhase = "tool"; toolName = String(ev.name || ""); toolCmd = String(ev.detail || ""); hb = null;
+      cmdOpen = /^(run_command|remote_exec)$/.test(toolName);
       curAction = TOOL_LABELS[toolName] || toolName.replace(/^mcp__/, "MCP ");
       if (busy) jobEvent(ensureJob(), ev);
       renderLive();
     } else if (ev.type === "tool_end") {
+      cmdOpen = false;
       jobEvent(curJob, ev);
     } else if (ev.type === "run_start") {
       if (busy) jobEvent(ensureJob(), ev);
@@ -2376,7 +2387,7 @@
       renderLive();
       stepWaiting(ev.what === "person");
     } else if (ev.type === "tool_output") {
-      const clean = String(ev.text || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
+      const clean = cleanOut(ev.text);
       if (clean) jobEvent(curJob, { type: "tool_output", text: clean });
     } else if (ev.type === "steered") {
       (ev.ids || []).forEach((id) => {

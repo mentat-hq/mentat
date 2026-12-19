@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent
+from mentat import agent, workspace
 from mentat.orchestrator import Orchestrator
 
 
@@ -137,6 +137,7 @@ def test_silent_command_times_out_and_kills_children(tmp_path: Path, monkeypatch
     """The old loop read stdout to EOF before applying the timeout, so a silent command hung forever,
     and only the shell was killed. Now: hard deadline, whole tree killed, typed result."""
     monkeypatch.setattr(agent, "HEARTBEAT_SECONDS", 0.3)
+    monkeypatch.setattr(workspace, "HEARTBEAT_SECONDS", 0.3)  # run_command lives in workspace.py
     ui = _UI()
     ws = agent.Workspace(tmp_path.resolve(), ui)
     pidfile = tmp_path / "child.pid"

@@ -16,7 +16,6 @@ import os
 import re
 import threading
 import time
-import urllib.request
 from pathlib import Path
 from typing import Callable
 
@@ -27,7 +26,7 @@ from . import agent as agent_mod, replytext
 from . import facts as facts_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, ollama as ollama_mod
-from . import ctxguard
+from . import ctxguard, llm
 
 _CAL = ctxguard.Calibration()
 
@@ -43,22 +42,7 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
     # Ollama to refuse rather than silently drop old messages if the estimate is ever wrong.
     messages = copy.deepcopy(messages)
     ctxguard.fit(messages, num_ctx, tools, cal=_CAL)
-    payload: dict = {
-        "model": model,
-        "messages": messages,
-        "stream": False,
-        "options": ollama_mod.chat_options(num_ctx),
-        **ctxguard.NO_SILENT_LOSS,
-    }
-    if tools:
-        payload["tools"] = tools
-    req = urllib.request.Request(
-        f"{base}/api/chat",
-        data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(req, timeout=hardware.wait(180)) as resp:
-        data = json.loads(resp.read().decode())
+    data = llm.chat(llm.body(model, messages, num_ctx, tools=tools), hardware.wait(180), base)
     pec = int(data.get("prompt_eval_count") or 0)
     _CAL.observe(ctxguard.prompt_chars(messages, tools), pec)
     warn = ctxguard.check_counts(ctxguard.estimate(messages, tools, _CAL), pec, int(data.get("eval_count") or 0),

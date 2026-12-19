@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mentat import agent, ollama, reviewer
+from mentat import agent, llm, ollama, reviewer
 from test_agent import FakeUI
 
 
@@ -91,7 +91,7 @@ def test_reviewer_stays_loaded_with_a_small_context_and_json(monkeypatch):
         sent.append(_json.loads(req.data))
         return io.BytesIO(_json.dumps({"message": {"content": '{"verdict": "pass", "problems": []}'}}).encode())
 
-    monkeypatch.setattr(reviewer.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(llm.urllib.request, "urlopen", fake_urlopen)
     out = reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "r", "", "d", code="--- a.py: f\n    1 x")
     (body,) = sent
     assert body["keep_alive"] == reviewer.REVIEW_KEEP_ALIVE and body["format"] == "json"

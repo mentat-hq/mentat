@@ -1,0 +1,574 @@
+{
+ "_doc": "Every message type between the agent, extension.js and the panel scripts, and which sides use it. Edit this first when you add or rename a type; tests/test_events.py checks it. Type names only, not payloads.",
+ "events": {
+  "access": [
+   "agent"
+  ],
+  "action": [
+   "panel"
+  ],
+  "add_read_folder": [
+   "extension"
+  ],
+  "allow_list": [
+   "extension",
+   "panel"
+  ],
+  "answer": [
+   "extension",
+   "panel"
+  ],
+  "approval": [
+   "extension",
+   "panel"
+  ],
+  "approve_access": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "approve_command": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "approve_edit": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "array": [
+   "panel"
+  ],
+  "ask": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "attach_context": [
+   "extension",
+   "panel"
+  ],
+  "attach_diff": [
+   "extension",
+   "panel"
+  ],
+  "attach_image": [
+   "extension",
+   "panel"
+  ],
+  "auto_menu": [
+   "extension",
+   "panel"
+  ],
+  "boolean": [
+   "panel"
+  ],
+  "cancel": [
+   "extension"
+  ],
+  "cancelled": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "check_diagnostics": [
+   "agent",
+   "extension"
+  ],
+  "checklist": [
+   "agent",
+   "panel"
+  ],
+  "checkpoint": [
+   "agent",
+   "panel"
+  ],
+  "clear": [
+   "extension"
+  ],
+  "clear_history": [
+   "extension",
+   "panel"
+  ],
+  "cleared": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "compact": [
+   "extension",
+   "panel"
+  ],
+  "context": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "context_changed": [
+   "agent",
+   "panel"
+  ],
+  "delete_sessions": [
+   "extension",
+   "panel"
+  ],
+  "diagnostics": [
+   "extension"
+  ],
+  "done": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "download_model": [
+   "extension",
+   "panel"
+  ],
+  "edit_confirm": [
+   "agent",
+   "panel"
+  ],
+  "edit_message": [
+   "extension",
+   "panel"
+  ],
+  "end": [
+   "panel"
+  ],
+  "error": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "event": [
+   "extension",
+   "panel"
+  ],
+  "focus": [
+   "panel"
+  ],
+  "get_allow": [
+   "extension"
+  ],
+  "get_starters": [
+   "extension",
+   "panel"
+  ],
+  "gpu_queue": [
+   "extension",
+   "panel"
+  ],
+  "heartbeat": [
+   "agent",
+   "panel"
+  ],
+  "hide_starter": [
+   "extension",
+   "panel"
+  ],
+  "host_disconnect": [
+   "extension",
+   "panel"
+  ],
+  "host_rule": [
+   "extension",
+   "panel"
+  ],
+  "host_stop": [
+   "extension",
+   "panel"
+  ],
+  "host_terminal": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "hosts": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "incognito": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "info": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "insert_input": [
+   "extension",
+   "panel"
+  ],
+  "interrupted": [
+   "agent"
+  ],
+  "job_start": [
+   "agent",
+   "panel"
+  ],
+  "list_models": [
+   "extension",
+   "panel"
+  ],
+  "list_rules": [
+   "extension"
+  ],
+  "list_sessions": [
+   "extension",
+   "panel"
+  ],
+  "load": [
+   "extension",
+   "panel"
+  ],
+  "load_session": [
+   "extension",
+   "panel"
+  ],
+  "mode": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "mode_note": [
+   "agent",
+   "panel"
+  ],
+  "mode_shown": [
+   "extension",
+   "panel"
+  ],
+  "models": [
+   "panel"
+  ],
+  "models_list": [
+   "extension",
+   "panel"
+  ],
+  "open_allow": [
+   "extension",
+   "panel"
+  ],
+  "open_file": [
+   "extension",
+   "panel"
+  ],
+  "open_json": [
+   "panel"
+  ],
+  "open_output": [
+   "extension"
+  ],
+  "open_path": [
+   "agent",
+   "extension"
+  ],
+  "open_preview": [
+   "agent",
+   "extension"
+  ],
+  "open_rules": [
+   "extension"
+  ],
+  "open_settings": [
+   "extension",
+   "panel"
+  ],
+  "open_worker": [
+   "extension",
+   "panel"
+  ],
+  "open_worker_log": [
+   "extension"
+  ],
+  "orch_reply": [
+   "agent",
+   "panel"
+  ],
+  "pick_file": [
+   "extension",
+   "panel"
+  ],
+  "pick_image": [
+   "extension",
+   "panel"
+  ],
+  "plan": [
+   "agent",
+   "panel"
+  ],
+  "progress": [
+   "agent",
+   "panel"
+  ],
+  "rail_style": [
+   "extension",
+   "panel"
+  ],
+  "reaction": [
+   "agent",
+   "panel"
+  ],
+  "ready": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "reload_rules": [
+   "extension"
+  ],
+  "reload_window": [
+   "panel"
+  ],
+  "remove_model_direct": [
+   "extension",
+   "panel"
+  ],
+  "reply": [
+   "panel"
+  ],
+  "repo_hints": [
+   "extension",
+   "panel"
+  ],
+  "reset": [
+   "panel"
+  ],
+  "restore_checkpoint": [
+   "extension",
+   "panel"
+  ],
+  "restored": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "retry": [
+   "extension",
+   "panel"
+  ],
+  "revoke_rule": [
+   "extension"
+  ],
+  "rewound": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "rollback": [
+   "extension"
+  ],
+  "rules": [
+   "agent",
+   "extension"
+  ],
+  "rules_file": [
+   "agent",
+   "extension"
+  ],
+  "run_in_terminal": [
+   "extension",
+   "panel"
+  ],
+  "run_init": [
+   "extension",
+   "panel"
+  ],
+  "run_start": [
+   "agent",
+   "panel"
+  ],
+  "saved": [
+   "panel"
+  ],
+  "say": [
+   "agent",
+   "panel"
+  ],
+  "select_model": [
+   "extension",
+   "panel"
+  ],
+  "server_menu": [
+   "extension"
+  ],
+  "sessions": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "set": [
+   "panel"
+  ],
+  "set_allow": [
+   "extension",
+   "panel"
+  ],
+  "set_auto_preset": [
+   "extension",
+   "panel"
+  ],
+  "set_history_days": [
+   "extension"
+  ],
+  "set_incognito": [
+   "extension",
+   "panel"
+  ],
+  "set_mode": [
+   "extension",
+   "panel"
+  ],
+  "set_plan": [
+   "extension",
+   "panel"
+  ],
+  "set_profile": [
+   "extension"
+  ],
+  "show_diff": [
+   "extension",
+   "panel"
+  ],
+  "show_history": [
+   "extension",
+   "panel"
+  ],
+  "show_rules": [
+   "extension"
+  ],
+  "split_closed": [
+   "extension",
+   "panel"
+  ],
+  "ssh_activity": [
+   "agent",
+   "panel"
+  ],
+  "ssh_job_end": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "ssh_prompt": [
+   "agent",
+   "panel"
+  ],
+  "starters": [
+   "extension",
+   "panel"
+  ],
+  "starters_menu": [
+   "extension",
+   "panel"
+  ],
+  "starters_menu_request": [
+   "extension",
+   "panel"
+  ],
+  "state": [
+   "panel"
+  ],
+  "stats": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "steer": [
+   "extension",
+   "panel"
+  ],
+  "steered": [
+   "agent",
+   "panel"
+  ],
+  "stop": [
+   "extension",
+   "panel"
+  ],
+  "task": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "think": [
+   "agent",
+   "panel"
+  ],
+  "tool_end": [
+   "agent",
+   "panel"
+  ],
+  "tool_output": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "tool_start": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "trust_env": [
+   "extension"
+  ],
+  "undo": [
+   "extension"
+  ],
+  "unload_gpu": [
+   "extension",
+   "panel"
+  ],
+  "unsteer": [
+   "extension",
+   "panel"
+  ],
+  "update": [
+   "extension"
+  ],
+  "usage": [
+   "agent",
+   "panel"
+  ],
+  "webview_ready": [
+   "extension",
+   "panel"
+  ],
+  "worker_event": [
+   "extension",
+   "panel"
+  ],
+  "worker_ready": [
+   "extension",
+   "panel"
+  ],
+  "worker_reply": [
+   "extension",
+   "panel"
+  ],
+  "worker_steer": [
+   "extension",
+   "panel"
+  ],
+  "worktree": [
+   "agent",
+   "panel"
+  ],
+  "worm_add_folder": [
+   "extension",
+   "panel"
+  ],
+  "worm_added": [
+   "extension",
+   "panel"
+  ],
+  "worm_menu": [
+   "extension",
+   "panel"
+  ]
+ }
+}
