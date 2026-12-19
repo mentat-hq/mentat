@@ -158,9 +158,29 @@ def add_profile(user_dir: Path) -> None:
     path.write_text(json.dumps(data, indent=4))
 
 
-def open_window(code: str, folder: str) -> None:
-    subprocess.Popen(vscode.code_cmd(code, *_code_flags(), "--profile", PROFILE, "--new-window", folder),
+def open_window(code: str, folder: str | None = None) -> None:
+    """A new window in the dev profile; with no folder it is an empty window."""
+    subprocess.Popen(vscode.code_cmd(code, *_code_flags(), "--profile", PROFILE, "--new-window", *([folder] if folder else [])),
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def ensure_profile(code: str, user_dir: Path, os_name: str, wait_s: float = 30) -> bool:
+    """Make sure the dev profile exists. Returns True if a window was opened for it.
+
+    A running VS Code owns storage.json, so it has to create the profile itself: open an EMPTY window in
+    it. Never a folder: a folder already open in a prod window just brings that window forward, the
+    profile is never made, and `--install-extension --profile` then fails with "Profile ... not found"."""
+    if profile_exists(user_dir):
+        return False
+    if not vscode.vscode_running(os_name):
+        add_profile(user_dir)
+        return False
+    open_window(code)
+    for _ in range(int(wait_s * 2)):
+        if profile_exists(user_dir):
+            return True
+        time.sleep(0.5)
+    raise RuntimeError(f"VS Code did not create the profile '{PROFILE}'. Create it in VS Code (Profiles > New Profile) and try again")
 
 
 # ---------- build and install ----------
@@ -233,18 +253,7 @@ def install(ref: str, open_dir: str | None = None, os_name: str = "linux", log=p
     if not code:
         raise RuntimeError("VS Code `code` command not found")
     user_dir = code_user_dir(os_name)
-    opened = False
-    if user_dir and not profile_exists(user_dir):
-        if vscode.vscode_running(os_name):
-            # A running VS Code owns storage.json: let it create the profile by opening a window in it.
-            open_window(code, open_dir or str(Path.home()))
-            opened = True
-            for _ in range(40):
-                if profile_exists(user_dir):
-                    break
-                time.sleep(0.5)
-        else:
-            add_profile(user_dir)
+    opened = ensure_profile(code, user_dir, os_name) if user_dir else False
     log(f"Installing {label} into the VS Code profile '{PROFILE}'")
     subprocess.run(vscode.code_cmd(code, *_code_flags(), "--profile", PROFILE, "--install-extension", str(vsix), "--force"),
                    check=True, capture_output=True, text=True)
