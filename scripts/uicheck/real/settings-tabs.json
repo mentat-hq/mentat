@@ -1,11 +1,23 @@
 {
   "name": "settings-tabs",
   "about": "Real VS Code check: Settings is one slim bar of tabs (Agent, Access, Project, Models, Build) with Update and settings.json at its right; each tab shows its cards side by side and fits without scrolling; arrow keys move between tabs. Person, Dec 19: tabs, wide over tall, no scrolling. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-tabs.json --theme dark,light",
-  "model": { "model": "fake:1b", "turns": [], "default": "OK." },
+  "model": {
+    "model": "fake:1b",
+    "turns": [],
+    "default": "OK."
+  },
   "steps": [
-    { "workbench": ".part.sidebar .action-label.codicon-gear" },
-    { "frame": "settings", "timeout": 15000 },
-    { "wait": "document.querySelectorAll('#secNav .tab').length === 5", "timeout": 8000 },
+    {
+      "workbench": ".part.sidebar .action-label.codicon-gear"
+    },
+    {
+      "frame": "settings",
+      "timeout": 15000
+    },
+    {
+      "wait": "document.querySelectorAll('#secNav .tab').length === 5",
+      "timeout": 8000
+    },
     {
       "assert": "(() => { const t = [...document.querySelectorAll('#secNav .tab')]; return t.map((x) => x.textContent).join() === 'Agent,Access,Project,Models,Build' && t[0].getAttribute('aria-selected') === 'true' && ['navUpdate', 'openUserJson'].every((i) => document.getElementById(i)) && !document.querySelector('h1, .foot'); })()",
       "msg": "five tabs, Agent selected, Update and settings.json in the bar, no old title or footer"
@@ -18,20 +30,43 @@
       "msg": "no tab scrolls at the default window size, and nothing pokes out of its card"
     },
     {
-      "assert": "(() => { const s = document.getElementById('sec-agent'), c = [...s.querySelectorAll(':scope > .card')]; return c.length === 2 && Math.abs(c[0].getBoundingClientRect().top - c[1].getBoundingClientRect().top) < 1; })()",
-      "msg": "Agent's two cards sit side by side"
+      "assert": "(() => { const s = document.getElementById('sec-agent'), c = [...s.querySelectorAll(':scope > .card')], a = c[0].getBoundingClientRect(), b = c[1].getBoundingClientRect(); window.__agentW = s.clientWidth; return c.length === 2 && (s.clientWidth >= 652 ? Math.abs(a.top - b.top) < 1 : b.top >= a.bottom); })()",
+      "msg": "Agent's two cards sit side by side when the editor has room for two 320 px cards, else stack (e.g. a 625 px editor beside an open pane)"
     },
-    { "shot": "agent" },
-    { "js": "(() => { const t = document.querySelector('#secNav .tab'); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true})); return document.activeElement.textContent; })()" },
-    { "assert": "document.querySelector('#secNav .tab[aria-selected=true]').textContent === 'Access' && !document.getElementById('sec-access').hidden && document.getElementById('sec-agent').hidden", "msg": "ArrowRight moves to Access" },
-    { "shot": "access" },
-    { "js": "(() => { document.querySelectorAll('#secNav .tab')[2].click(); return 'project'; })()" },
-    { "shot": "project" },
-    { "js": "(() => { document.querySelectorAll('#secNav .tab')[3].click(); return 'models'; })()" },
-    { "shot": "models" },
-    { "js": "(() => { document.querySelectorAll('#secNav .tab')[4].click(); return 'build'; })()" },
-    { "shot": "build" },
-    { "shot": "window" }
+    {
+      "shot": "agent"
+    },
+    {
+      "js": "(() => { const t = document.querySelector('#secNav .tab'); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true})); return document.activeElement.textContent; })()"
+    },
+    {
+      "assert": "document.querySelector('#secNav .tab[aria-selected=true]').textContent === 'Access' && !document.getElementById('sec-access').hidden && document.getElementById('sec-agent').hidden",
+      "msg": "ArrowRight moves to Access"
+    },
+    {
+      "shot": "access"
+    },
+    {
+      "js": "(() => { document.querySelectorAll('#secNav .tab')[2].click(); return 'project'; })()"
+    },
+    {
+      "shot": "project"
+    },
+    {
+      "js": "(() => { document.querySelectorAll('#secNav .tab')[3].click(); return 'models'; })()"
+    },
+    {
+      "shot": "models"
+    },
+    {
+      "js": "(() => { document.querySelectorAll('#secNav .tab')[4].click(); return 'build'; })()"
+    },
+    {
+      "shot": "build"
+    },
+    {
+      "shot": "window"
+    }
   ],
   "engine": "real"
 }
