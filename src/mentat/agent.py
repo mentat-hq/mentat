@@ -3815,6 +3815,7 @@ class Agent:
         failed_nudged = False
         reads = ReadBudget()
         searches = churn.SearchGuard()   # #159: the same search again and again, by grep or by search
+        scope_guard = churn.ScopeGuard(task)   # #311: edits to files the request doesn't name get one note each
         rereads = churn.RereadGuard()    # #160: re-reading lines that were masked, until the step cap
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
@@ -4014,6 +4015,8 @@ class Agent:
                     result = with_tip(result, searches.record(name, safe_args, result, len(self.ws.undo), steps_done + 1))
                     if name == "read_file":
                         rereads.record(safe_args, rpath, result)
+                    if name in plan_mod.EDIT_TOOLS and not result.lower().startswith(("error", "not ")):
+                        result = with_tip(result, scope_guard.check(str(safe_args.get("path") or "")))
                     if name == "run_command" and self.codemap is not None:
                         result = with_tip(result, self.codemap.grep_hint(str(safe_args.get("command") or "")))
                     if name == "run_command" and sw["POKA_YOKE"] and not result.startswith("exit code 0"):

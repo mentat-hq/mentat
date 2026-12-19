@@ -28,10 +28,10 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
   `~/.local/share/mentat/sessions/<id>.json` is the chat; `<id>.workers/<YYYYMMDD-HHMMSS>.json` is one
   worker run. Newest `<id>.json` = current chat.
 - **Self-fix PRs** (label `needs-review`): never auto-merge; review first.
-- **Issues:** one problem each, quote the log line or output that shows it, label `agy`.
+- **Issues:** one problem each, quote the log line. Set Type, Priority, Effort, Agent (sidebar).
 - **User-facing text:** 1-2 plain sentences, then short bullets; no `;` lists.
 - **Local-only:** agent and extension talk only to 127.0.0.1 / localhost / ::1 (Ollama).
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker`.
 - **Privacy:** no personal emails in requests; repo-local git identity; no firewall changes.
 - **GPU:** odin: `mentat gpu` = queue, run as `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Rentals: `vast.py plan --auto`
-  if <= $2 and in the $10/week (`vast.py week`); else post the plan, wait for a yes. Evals: docs/rental-evals.md.
+  if <= $2 and in the $10/week (`vast.py week`); else post the plan, await a yes. Evals: docs/rental-evals.md.
