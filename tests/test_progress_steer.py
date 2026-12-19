@@ -226,3 +226,20 @@ def test_json_repl_cancel_emits_cancelled(tmp_path: Path):
     types = [json.loads(x)["type"] for x in out.getvalue().splitlines()]
     assert "cancelled" in types and "done" not in types
     assert a.messages[-1]["content"].startswith("(Stopped by the person")
+
+
+def test_unsteer_drops_a_steer_that_already_spilled_to_a_task(tmp_path: Path):
+    """#213: a message typed just as a run starts spills into the queue as a task; Stop takes it back."""
+    lines = [json.dumps(m) + "\n" for m in (
+        {"type": "steer", "id": 5, "text": "second"},
+        {"type": "steer", "id": 6, "text": "third"},
+        {"type": "unsteer", "id": 5},
+        {"type": "unsteer", "id": 6},
+        {"type": "steer", "id": 7, "text": "fourth"},
+    )]
+    ui = agent.JsonUI(inp=iter(lines), out=io.StringIO())
+    a = agent.Agent(tmp_path, "m", ui)
+    ui.start_reader(a)
+    msg = ui.next_message()
+    assert msg is not None and msg["steer_id"] == 7 and msg["text"] == "fourth"
+    assert ui.next_message() is None and not ui._unsteered
