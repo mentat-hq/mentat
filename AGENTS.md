@@ -4,7 +4,7 @@ Claude, agy and mentat (gemma4:12b) work here. Read HANDOFF.md first. Keep this
 file under 3000 characters: mentat only reads the first 3000 (`project_context`).
 
 - **MUST gauge before dispatch:** read Effort, pick the tier. S: fast tier. M/L: strong tier.
-  Strongest only after strong failed twice. MUST split L into ordered steps first.
+  Strongest only after strong failed twice. MUST split L into ordered steps first. Tier unclear: ask the person.
 - **Check first:** `git status`, `git log --oneline -5`. Never discard changes you didn't make.
 - **Branches:** main is protected and PR-only (mentat refuses commit/merge/push on main). One branch per
   task, `<agent>/<topic>` from latest origin/main. `git add` only the files you changed. Push, open a PR,
