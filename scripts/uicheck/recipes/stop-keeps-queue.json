@@ -1,6 +1,5 @@
 {
   "name": "stop-keeps-queue",
-  "realSkip": "Send next is missing after stop in real VS Code; issue 213",
   "about": "The original complaint: Stop during a long think used to drop queued messages. Queue must survive, paused, and Send next must work.",
   "model": {
     "model": "fake:1b",

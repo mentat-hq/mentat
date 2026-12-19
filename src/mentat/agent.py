@@ -4256,6 +4256,9 @@ class JsonUI(TerminalUI):
         self._q: queue.Queue | None = None
         self._deferred: list[dict] = []
         self._agent: "Agent | None" = None
+        # Steer ids taken back (Stop, delete, "after this run") once they had already spilled into the queue as
+        # tasks because the run was not busy yet: next_message drops those tasks (#213).
+        self._unsteered: set = set()
         self._out_lock = threading.Lock()
         # Replies to approval/ask cards. The stdin reader files them here by id, so a worker waiting on one
         # never reads the main message queue (#62 made that queue shared, and the two readers stole each
@@ -4319,9 +4322,12 @@ class JsonUI(TerminalUI):
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
                 elif kind == "unsteer":
-                    agent.remove_steer(msg.get("id"))
+                    sid = msg.get("id")
+                    taken = agent.remove_steer(sid)
                     if orchestrator is not None:
-                        orchestrator.remove_steer(msg.get("id"))
+                        taken = orchestrator.remove_steer(sid) or taken
+                    if not taken:
+                        self._unsteered.add(sid)  # it may already sit in the queue as a task: don't run it
                 elif kind == "edit_message":
                     if busy():
                         agent.cancel.set()  # editing a sent message stops the work at once
@@ -4346,7 +4352,13 @@ class JsonUI(TerminalUI):
             return self._deferred.pop(0)
         while True:
             msg = self._q.get()
-            if msg is None or msg.get("type") != "_wake":
+            if msg is None:
+                return msg
+            sid = msg.get("steer_id")
+            if msg.get("type") == "task" and sid is not None and sid in self._unsteered:
+                self._unsteered.discard(sid)  # taken back by the person before it ran (#213)
+                continue
+            if msg.get("type") != "_wake":
                 return msg
 
     def progress(self, state: dict) -> None:

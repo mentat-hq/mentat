@@ -474,12 +474,15 @@ class Orchestrator:
         worker.add_steer(item)
         return True
 
-    def remove_steer(self, item_id) -> None:
+    def remove_steer(self, item_id) -> bool:
         with self.lock:
+            n = len(self.pending_steer)
             self.pending_steer = [it for it in self.pending_steer if it.get("id") != item_id]
+            taken = len(self.pending_steer) < n
             worker = self.active_worker
         if worker is not None and hasattr(worker, "remove_steer"):
-            worker.remove_steer(item_id)
+            taken = bool(worker.remove_steer(item_id)) or taken
+        return taken
 
     def retry_step(self, why: str = "") -> str:
         worker = self.active_worker
