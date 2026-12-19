@@ -120,6 +120,16 @@ def test_setup_dry_run_linux(monkeypatch, capsys):
     assert "mentat-agent.vsix" in out
 
 
+def test_setup_dry_run_linux_without_a_gpu(monkeypatch, capsys):
+    """A laptop with no GPU has vram None; setup must not compare it with a number (TypeError on a real laptop)."""
+    monkeypatch.setattr(cli, "detect", lambda: fake_machine("linux", None))
+    monkeypatch.setattr(ollama, "installed", lambda: False)
+    monkeypatch.setattr(vscode, "find_code", lambda *a: "/usr/bin/code")
+    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
+    assert cli.main(["setup", "--dry-run"]) == 0
+    assert "TypeError" not in capsys.readouterr().out
+
+
 def test_use_sets_the_extensions_model(monkeypatch, tmp_path):
     settings = tmp_path / "settings.json"
     settings.write_text('{"editor.fontSize": 14}')
@@ -376,3 +386,125 @@ def test_cli_imports_without_unix_only_os_calls():
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert out.stdout.strip() == "ok", out.stderr
+
+
+def test_merged_wslconfig_keeps_other_keys():
+    new = windows.merged_wslconfig("[wsl2]\nmemory=4GB\nautoProxy=false\n[experimental]\nsparseVhd=true\n")
+    assert "memory=4GB" in new and "sparseVhd=true" in new
+    assert "autoProxy=false" in new  # keys we do not manage are left alone
+    assert new.index("dnsTunneling=true") < new.index("[experimental]")
+    assert windows.merged_wslconfig("").splitlines()[0] == "[wsl2]"
+    assert windows.merged_wslconfig("[user]\ndefault=Ubuntu\n").count("[wsl2]") == 1
+
+
+def test_resolv_conf_from_windows_dns():
+    assert windows.resolv_conf(["10.1.2.3", "8.8.8.8"], "corp.example") == (
+        "search corp.example\nnameserver 10.1.2.3\nnameserver 8.8.8.8\n")  # no duplicate fallback
+    assert windows.resolv_conf(["1.1.1.1"], "") == "nameserver 1.1.1.1\nnameserver 8.8.8.8\n"
+
+
+def test_wslconfig_is_in_the_windows_profile(monkeypatch, tmp_path):
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "windows-user"))
+    monkeypatch.setenv("USER", "a-different-ubuntu-name")
+    assert windows.wslconfig_path() == tmp_path / "windows-user" / ".wslconfig"
+
+
+def test_usable_dns_drops_link_local_and_ipv6_keeps_order():
+    got = windows.usable_dns(["10.1.1.1", "fec0:0:0:ffff::1", "169.254.1.2", "10.1.1.1", "8.8.4.4", "fe80::1"])
+    assert got == ["10.1.1.1", "8.8.4.4"]
+
+
+def test_vpn_adapter_dns_ranks_above_wifi():
+    text = ("Wi-Fi|35|Intel Wi-Fi 6 AX201|192.168.1.1\n"
+            "Ethernet 2|6|PANGP Virtual Ethernet Adapter|10.9.8.7,10.9.8.6\n"
+            "Loopback|75|Software Loopback|\n")
+    assert windows.rank_dns(windows.parse_dns_rows(text)) == ["10.9.8.7", "10.9.8.6", "192.168.1.1"]
+    # without a VPN adapter the lowest metric wins
+    assert windows.rank_dns([("a x", 50, ["1.1.1.1"]), ("b y", 10, ["2.2.2.2"])]) == ["2.2.2.2", "1.1.1.1"]
+
+
+def test_net_probe_is_valid_python_and_reports_a_reason():
+    import subprocess, sys
+    code = compile(windows.NET_PROBE, "probe", "exec")  # syntax check
+    assert code
+    res = subprocess.run([sys.executable, "-c", "import socket; socket.getaddrinfo = lambda *a, **k: (_ for _ in ()).throw(OSError('no dns'))\n" + windows.NET_PROBE],
+                         capture_output=True, text=True)
+    assert res.returncode != 0 and "DNS lookup of github.com failed: no dns" in res.stderr
+
+
+def test_only_dns_failures_trigger_the_dns_fix(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "wsl_probe", lambda: "https://registry.ollama.ai/v2/: timed out")
+    called = []
+    monkeypatch.setattr(windows, "fix_resolv", lambda r: called.append(1) or [])
+    monkeypatch.setattr(windows, "wslconfig_path", lambda: (_ for _ in ()).throw(AssertionError("must not touch .wslconfig")))
+    windows.ensure_network(Runner())
+    assert not called and "Setup continues" in capsys.readouterr().out
+
+
+def test_vscode_install_gives_up_after_the_timeout(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "run_with_progress", lambda *a, **k: None)
+    windows.install_vscode(Runner())
+    assert "code.visualstudio.com/download" in capsys.readouterr().out
+
+
+def test_run_with_progress_ticks_and_kills(capsys):
+    import sys
+    assert windows.run_with_progress([sys.executable, "-c", "import time; time.sleep(30)"], "waiting", timeout=2, tick=1) is None
+    assert "still waiting... 0m01s" in capsys.readouterr().out
+    assert windows.run_with_progress([sys.executable, "-c", "pass"], "waiting", timeout=5, tick=1) == 0
+
+
+def test_root_steps_go_through_wsl_root_when_started_from_windows(monkeypatch):
+    monkeypatch.delenv("MENTAT_ROOT_VIA_WSL", raising=False)
+    assert system.root_via_wsl() == []
+    monkeypatch.setenv("MENTAT_ROOT_VIA_WSL", "Ubuntu")
+    assert system.sudo_prefix() == ["wsl.exe", "-d", "Ubuntu", "-u", "root", "--"]
+    assert system.sudo_prefix(non_interactive=True) == system.sudo_prefix()  # no stray "-n" after wsl.exe
+    monkeypatch.delenv("MENTAT_ROOT_VIA_WSL")
+    assert system.sudo_prefix(non_interactive=True)[-1:] in (["-n"], [])
+
+
+def test_setup_in_windows_mode_never_shells_out_to_sudo(monkeypatch, tmp_path):
+    """Started from Windows (MENTAT_ROOT_VIA_WSL set), every root step must go through `wsl.exe -u root`."""
+    import subprocess
+    monkeypatch.setenv("MENTAT_ROOT_VIA_WSL", "Ubuntu")
+    seen = []
+    def fake_run(cmd, *a, **k):
+        seen.append(list(cmd) if not isinstance(cmd, str) else [cmd])
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(ollama, "DROPIN", tmp_path / "override.conf")
+    monkeypatch.setattr(ollama, "wait_ready", lambda *a, **k: None)
+    r = Runner()
+    tier = models.get_tier("small", None)
+    ollama.configure(r, tier)
+    r.write(tmp_path / "x" / "f", "data", sudo=True)
+    offline_cmds = [*system.sudo_prefix(), "systemctl", "daemon-reload"]
+    assert offline_cmds[:6] == ["wsl.exe", "-d", "Ubuntu", "-u", "root", "--"]
+    assert seen, "nothing ran"
+    assert not any("sudo" in c for c in seen), seen
+    assert all(c[0] == "wsl.exe" for c in seen), seen
+
+
+def test_wsl_script_probes_root_route_before_switching_to_it(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "detect", lambda: fake_machine("windows", 8.0))
+    monkeypatch.setattr(windows, "distros", lambda: ["Ubuntu"])
+    monkeypatch.setattr(vscode, "find_code", lambda *a: "C:/code.cmd")
+    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
+    assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) == 0
+    out = capsys.readouterr().out
+    assert "-u root -- true" in out and "else ROOT=sudo" in out  # falls back to sudo when interop doesn't work
+    assert out.index("-u root -- true") < out.index("uvx --refresh")
+    assert out.count("export MENTAT_ROOT_VIA_WSL") == 1 and out.index("-u root -- true") < out.index("export MENTAT_ROOT_VIA_WSL")
+
+
+def test_own_source_reads_uv_direct_url(monkeypatch):
+    class Dist:
+        def read_text(self, name):
+            assert name == "direct_url.json"
+            return '{"url": "https://github.com/mentat-hq/mentat", "vcs_info": {"vcs": "git", "commit_id": "abc123"}}'
+    import importlib.metadata as md
+    monkeypatch.setattr(md, "distribution", lambda name: Dist())
+    assert windows.own_source() == "git+https://github.com/mentat-hq/mentat@abc123"
+    monkeypatch.setattr(md, "distribution", lambda name: (_ for _ in ()).throw(md.PackageNotFoundError(name)))
+    assert windows.own_source() is None

@@ -47,8 +47,7 @@ WantedBy=multi-user.target
 def is_on() -> bool:
     nft = shutil.which("nft") or "/usr/sbin/nft"
     try:
-        out = subprocess.run([*sudo_prefix(), "-n", nft, "list", "table", "inet", TABLE]
-                             if sudo_prefix() else [nft, "list", "table", "inet", TABLE],
+        out = subprocess.run([*sudo_prefix(non_interactive=True), nft, "list", "table", "inet", TABLE],
                              capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return False
