@@ -13,7 +13,6 @@ import difflib
 import fnmatch
 import getpass
 import hashlib
-import http.client
 import json
 import os
 import queue
@@ -25,8 +24,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.parse
-import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -47,9 +44,9 @@ from . import codemap as codemap_mod
 from . import gpuqueue
 from . import edittx
 from . import themecheck
-from . import access as access_mod, ctxguard, mcp, ollama, ssh as ssh_mod
+from . import access as access_mod, ctxguard, llm, mcp, ollama, ssh as ssh_mod
+from .llm import local_only
 
-LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
              "dist", "build", ".next", ".cache", ".tox", ".idea", ".vscode"}
 MAX_TOOL_OUTPUT = 8000  # characters of a tool result sent to the model
@@ -712,14 +709,6 @@ class LoopGuard:
         self._nudged_key = worst
         self.calls = []  # start counting afresh after the nudge
         return "nudge"
-
-
-def local_only(url: str) -> str:
-    """Every request the agent makes goes through here: refuse anything that isn't this machine."""
-    host = urllib.parse.urlparse(url).hostname or ""
-    if host not in LOCAL_HOSTS:
-        raise PermissionError(f"refusing to connect to {host!r}: mentat agent only talks to this machine")
-    return url
 
 
 # ---------- the person's side: approvals and output ----------
@@ -3199,17 +3188,15 @@ class Agent:
         self.fit_context(tools)
         sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
-        body = json.dumps({"model": self.model, "messages": self.messages, "tools": tools,
-                           "stream": True, "options": ollama.chat_options(self.context),
-                           **ctxguard.NO_SILENT_LOSS}).encode()
-        url = urllib.parse.urlparse(local_only(ollama.API + "/api/chat"))
-        conn = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=hardware.wait(900))
+        body = json.dumps(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
+                                   options=ollama.chat_options(self.context))).encode()
+        conn, path = llm.open_stream(hardware.wait(900))
         lines: queue.Queue = queue.Queue()
         socks: list = []
 
         def pump() -> None:
             try:
-                conn.request("POST", url.path, body=body, headers={"Content-Type": "application/json"})
+                conn.request("POST", path, body=body, headers={"Content-Type": "application/json"})
                 socks.append(conn.sock)  # getresponse() may hand the socket to the response object
                 resp = conn.getresponse()
                 if resp.status != 200:
@@ -3321,20 +3308,10 @@ class Agent:
     def consult_specialist(self, profile: str, prompt: str) -> str:
         if profile not in PROFILES or profile == "coder":
             return f"error: unknown specialist {profile!r}; choose one of: ux, stats, sysops"
-        body = json.dumps({
-            "model": self.model,
-            "messages": [
-                {"role": "system", "content": PROFILES[profile].strip()},
-                {"role": "user", "content": prompt},
-            ],
-            "stream": False,
-            "options": ollama.chat_options(self.context),
-            **ctxguard.NO_SILENT_LOSS,
-        }).encode()
-        req = urllib.request.Request(local_only(ollama.API + "/api/chat"), data=body,
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=hardware.wait(300)) as resp:
-            data = json.loads(resp.read())
+        data = llm.chat(llm.body(self.model, [
+            {"role": "system", "content": PROFILES[profile].strip()},
+            {"role": "user", "content": prompt},
+        ], self.context), hardware.wait(300))
         return (data.get("message") or {}).get("content", "").strip() or "(empty specialist response)"
 
     def _guard_path(self, args: dict) -> Path | None:
