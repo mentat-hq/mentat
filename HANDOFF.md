@@ -47,9 +47,9 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
    (e.g. `claude/stall-fix`, `agy/ssh-hosts`, `mentat/fix-typo`).
 2. Commit on the branch. Run the checks locally (see "How to test").
 3. `git push -u origin <branch>`, then open a draft PR to main (Claude: GitHub API; agy/mentat without
-   gh: give the person https://github.com/reshdesu/mentat/compare/main...<branch>).
+   gh: give the person https://github.com/mentat-hq/mentat/compare/main...<branch>).
 4. When the PR is ready (not a draft): `gh pr merge <n> --auto --squash` (Claude without porcelain gh:
-   `gh api -X PUT repos/reshdesu/mentat/pulls/<n>/ccr/auto_merge -f merge_method=squash`; agy/mentat
+   `gh api -X PUT repos/mentat-hq/mentat/pulls/<n>/ccr/auto_merge -f merge_method=squash`; agy/mentat
    without gh: ask the person to click "Enable auto-merge"). It merges itself once CI
    (.github/workflows/ci.yml, job "checks", and real-vscode.yml, job "real-vscode") passes. real-vscode
    runs real VS Code on a GitHub runner only when a PR touches UI files (vscode-extension/, src/mentat/ext/,

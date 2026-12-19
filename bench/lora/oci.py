@@ -130,7 +130,7 @@ def push(repo: str, tag: str, src: str, base: str, licence: str) -> str:
                 "config": {"mediaType": "application/vnd.cncf.model.config.v1+json", "digest": blob(config),
                            "size": len(config)},
                 "layers": layers,
-                "annotations": {"org.opencontainers.image.source": "https://github.com/reshdesu/mentat",
+                "annotations": {"org.opencontainers.image.source": "https://github.com/mentat-hq/mentat",
                                 "io.mentat.lora.base": base}}
     r = urllib.request.urlopen(urllib.request.Request(f"{REG}/v2/{repo}/manifests/{tag}", method="PUT",
                                                       data=json.dumps(manifest).encode(),

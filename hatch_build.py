@@ -2,7 +2,7 @@
 
 The version is <major>.<minor> from vscode-extension/package.json plus the commit count (src/mentat/vsix.py),
 and the wheel gets mentat/ext/mentat-agent.vsix packed from vscode-extension/ with that same version. So a
-PR changes neither, and `uv tool install git+https://github.com/reshdesu/mentat` still installs both.
+PR changes neither, and `uv tool install git+https://github.com/mentat-hq/mentat` still installs both.
 """
 
 from __future__ import annotations

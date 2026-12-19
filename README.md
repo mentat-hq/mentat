@@ -14,14 +14,14 @@ You need [uv](https://docs.astral.sh/uv/).
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-uvx --from git+https://github.com/reshdesu/mentat mentat setup
+uvx --from git+https://github.com/mentat-hq/mentat mentat setup
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-uvx --from git+https://github.com/reshdesu/mentat mentat setup
+uvx --from git+https://github.com/mentat-hq/mentat mentat setup
 ```
 
 On Windows this installs WSL with Ubuntu, VS Code and its WSL extension, then runs the Linux setup
@@ -30,7 +30,7 @@ user, then run the same command again.
 
 Setup also installs the `mentat` command (with `uv tool install`), so afterwards `mentat doctor`,
 `mentat demo` and the rest work in a new terminal. To install or update it yourself:
-`uv tool install --force git+https://github.com/reshdesu/mentat`.
+`uv tool install --force git+https://github.com/mentat-hq/mentat`.
 
 > **Always install from this repo's URL.** The name `mentat` on PyPI belongs to a different,
 > unrelated AI coding assistant, so a bare `uvx mentat` or `pip install mentat` installs that one,
@@ -55,7 +55,7 @@ Setup also writes a small demo project with bugs to `~/mentat-demo`.
 mentat demo
 ```
 
-(or `uvx --from git+https://github.com/reshdesu/mentat mentat demo` if you ran setup with uvx)
+(or `uvx --from git+https://github.com/mentat-hq/mentat mentat demo` if you ran setup with uvx)
 
 This opens the demo in VS Code. Click **Trust** if it says Restricted Mode, click the **mentat** icon
 (or right-click it → **Move to Secondary Side Bar** to dock it on the right), and follow `TRY.md`:

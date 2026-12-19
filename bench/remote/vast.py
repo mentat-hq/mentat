@@ -49,7 +49,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guards  # noqa: E402 - sits next to this file
 import plan as plans  # noqa: E402
 
-REPO_URL = "https://github.com/reshdesu/mentat.git"
+REPO_URL = "https://github.com/mentat-hq/mentat.git"
 LABEL = "mentat-bench"
 BASE_IMAGE = "ubuntu:24.04"  # python 3.12, which mentat needs; Ollama brings its own CUDA runtime
 BENCH_IMAGE = "reshdesu/mentat-bench:latest"  # bench/remote/Dockerfile: harness, Ollama, warm package cache
@@ -773,7 +773,7 @@ def post_spend(line: str) -> None:
             if r.returncode:
                 raise RuntimeError(r.stderr.strip()[:200])
             return r.stdout
-        repo = "reshdesu/mentat"
+        repo = "mentat-hq/mentat"
         found = json.loads(gh("issue", "list", "--repo", repo, "--state", "open", "--author", "@me", "--search",
                               f'"{SPEND_TITLE}" in:title', "--json", "number,title"))
         num = next((str(i["number"]) for i in found if i["title"] == SPEND_TITLE), None)

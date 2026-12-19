@@ -1,7 +1,7 @@
 """Labeled dataset for the reviewer tripwires (#296, docs/tripwires.md). No model, no GPU: code only.
 
     python3 bench/selfhost/tripwire_data.py watch --logs ~/.cache/mentat/selffix ~/.local/share/mentat/sessions
-    python3 bench/selfhost/tripwire_data.py diffs --github reshdesu/mentat --limit 400
+    python3 bench/selfhost/tripwire_data.py diffs --github mentat-hq/mentat --limit 400
     python3 bench/selfhost/tripwire_data.py stats
 
 Output goes to --out (default ~/.cache/mentat-bench/tripwires/). Run logs can hold tool output, so the dataset
@@ -128,7 +128,7 @@ def request_text(f: Path, events: list[dict], group: str) -> str:
         n = group.split("-", 1)[1]
         if n not in _ISSUE_TEXT:
             try:
-                iss = json.loads(_gh(f"repos/{os.environ.get('TRIPWIRE_REPO', 'reshdesu/mentat')}/issues/{n}"))
+                iss = json.loads(_gh(f"repos/{os.environ.get('TRIPWIRE_REPO', 'mentat-hq/mentat')}/issues/{n}"))
                 _ISSUE_TEXT[n] = f"{iss.get('title', '')}\n\n{(iss.get('body') or '')[:2500]}"
             except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
                 _ISSUE_TEXT[n] = ""
@@ -463,7 +463,7 @@ def main(argv: list[str] | None = None) -> int:
                                                   str(Path.home() / ".local/share/mentat/sessions")])
     ap.add_argument("--include-bench", action="store_true", help="also use runs of the bench tasks (kept out by "
                     "default so the A/B on those tasks stays clean)")
-    ap.add_argument("--github", default="reshdesu/mentat")
+    ap.add_argument("--github", default="mentat-hq/mentat")
     ap.add_argument("--limit", type=int, default=400, help="closed PRs to scan, newest first")
     ap.add_argument("--max-lines", type=int, default=400, help="skip diffs bigger than this many changed lines")
     ap.add_argument("--seed", type=int, default=296)

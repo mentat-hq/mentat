@@ -54,8 +54,8 @@ from vast import TIERS  # noqa: E402 - sits next to this file; importing it call
 import plan as plans  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-REPO = "reshdesu/mentat"
-OWNER = "reshdesu"  # only the owner's issues and comments can put work (and money) in the queue
+REPO = "mentat-hq/mentat"
+OWNER = "reshdesu"  # approver login, not the repo owner; only the owner's issues and comments can put work (and money) in the queue
 STATE = Path.home() / ".cache" / "mentat-bench" / "evals"
 RESULTS = Path.home() / ".cache" / "mentat-bench" / "results"
 BUDGET = 10.0  # dollars per weekly batch (person's figure, Dec 19)

@@ -27,7 +27,7 @@ from pathlib import Path
 from . import vscode
 from .system import Runner
 
-REPO = "reshdesu/mentat"
+REPO = "mentat-hq/mentat"
 GIT_URL = f"https://github.com/{REPO}"
 PROFILE = "mentat dev"
 DEV_NAME = "mentat-agent-dev"

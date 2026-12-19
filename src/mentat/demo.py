@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 
 DEFAULT_PATH = Path.home() / "mentat-demo"
-SOURCE = "git+https://github.com/reshdesu/mentat"
+SOURCE = "git+https://github.com/mentat-hq/mentat"
 
 FILES = {
     "calc.py": '''def add(a, b):
