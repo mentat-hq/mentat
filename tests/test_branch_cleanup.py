@@ -34,3 +34,7 @@ def test_branch_without_a_pr_goes_only_if_it_is_already_in_main():
 
 def test_the_newest_pr_decides():
     assert bc.decide(b(), [p("open", False, n=9), p(n=1)], None)[0] is False
+
+
+def test_merge_queue_branches_are_left_to_github():
+    assert bc.decide(b("gh-readonly-queue/main/pr-5-abc"), [], 0) == (False, "merge queue branch")
