@@ -158,7 +158,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
                     m["max_gap_s"] = max(m["max_gap_s"], round(gap, 1))
                     if gap > STALL_S:
                         m["stalls"] += 1
-            if review_at is not None and e.get("type") != "heartbeat":
+            if review_at is not None and e.get("type") not in ("heartbeat", "progress"):  # "reading" beats mid-review
                 m["review_s"] = round(m["review_s"] + now - review_at, 1)
                 review_at = None
             txt = str(e.get("text", "") or e.get("detail", ""))
