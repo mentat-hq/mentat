@@ -226,3 +226,40 @@ def test_json_repl_cancel_emits_cancelled(tmp_path: Path):
     types = [json.loads(x)["type"] for x in out.getvalue().splitlines()]
     assert "cancelled" in types and "done" not in types
     assert a.messages[-1]["content"].startswith("(Stopped by the person")
+
+
+def test_unsteer_drops_a_steer_that_already_spilled_to_a_task(tmp_path: Path):
+    """#213: a message typed just as a run starts spills into the queue as a task; Stop takes it back."""
+    lines = [json.dumps(m) + "\n" for m in (
+        {"type": "steer", "id": 5, "text": "second"},
+        {"type": "steer", "id": 6, "text": "third"},
+        {"type": "unsteer", "id": 5},
+        {"type": "unsteer", "id": 6},
+        {"type": "steer", "id": 7, "text": "fourth"},
+    )]
+    ui = agent.JsonUI(inp=iter(lines), out=io.StringIO())
+    a = agent.Agent(tmp_path, "m", ui)
+    ui.start_reader(a)
+    msg = ui.next_message()
+    assert msg is not None and msg["steer_id"] == 7 and msg["text"] == "fourth"
+    assert ui.next_message() is None and not ui._unsteered
+
+
+def test_steer_before_the_run_starts_joins_that_run(tmp_path: Path):
+    """#282: a steer that arrives after its task is queued but before agent.run starts is not a second run."""
+    lines = [json.dumps(m) + "\n" for m in (
+        {"type": "task", "text": "inspect readme"},
+        {"type": "steer", "id": 1, "text": "start with SANDWORM"},
+    )]
+    ui = agent.JsonUI(inp=iter(lines), out=io.StringIO())
+    a = agent.Agent(tmp_path, "m", ui)
+    ui.start_reader(a)
+    task = ui.next_message()
+    assert task is not None and task["text"] == "inspect readme" and task["_counted"]
+    assert ui.next_message() is None  # nothing spilled into the queue
+    assert [it["id"] for it in a.steer] == [1] and a.runs_pending == 1
+    a.chat = lambda: {"role": "assistant", "content": "SANDWORM first."}  # type: ignore[method-assign]
+    a.claims_pending = True  # json_repl sets this for a counted task
+    assert a.run("inspect readme") == "SANDWORM first."
+    assert a.runs_pending == 0 and a.steer == []
+    assert any(m.get("content") == "start with SANDWORM" for m in a.messages)

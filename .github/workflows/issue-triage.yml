@@ -1,0 +1,50 @@
+name: Issue triage
+
+on:
+  issues:
+    types: [opened, edited, reopened, typed, untyped]
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every open issue needs Type, Priority, Effort and Agent
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh label create needs-triage --repo "$REPO" --color FBCA04 \
+            --description "Issue is missing Type, Priority, Effort or Agent" 2>/dev/null || true
+          owner=${REPO%/*}; name=${REPO#*/}
+          gh api graphql --paginate -f owner="$owner" -f name="$name" -f query='
+            query($owner:String!,$name:String!,$endCursor:String){repository(owner:$owner,name:$name){
+              issues(states:OPEN,first:50,after:$endCursor){
+                pageInfo{hasNextPage endCursor}
+                nodes{number labels(first:30){nodes{name}} issueType{name}
+                  issueFieldValues(first:20){nodes{... on IssueFieldSingleSelectValue{field{... on IssueFieldSingleSelect{name}} name}}}}}}}' \
+            --jq '.data.repository.issues.nodes[]' > issues.jsonl
+          jq -c '{n:.number, flagged:([.labels.nodes[].name]|index("needs-triage")!=null),
+            missing:(
+              (if .issueType.name then [] else ["Type"] end)
+              + ([ "Priority","Effort","Agent" ] - [.issueFieldValues.nodes[] | select(.name) | .field.name]))}' issues.jsonl |
+          while read -r row; do
+            n=$(jq -r .n <<<"$row"); flagged=$(jq -r .flagged <<<"$row")
+            missing=$(jq -r '.missing|join(", ")' <<<"$row")
+            if [ -n "$missing" ]; then
+              if [ "$flagged" = false ]; then
+                gh issue edit "$n" --repo "$REPO" --add-label needs-triage
+                gh issue comment "$n" --repo "$REPO" --body "Missing: $missing. Set them in the issue sidebar."
+              fi
+            elif [ "$flagged" = true ]; then
+              gh issue edit "$n" --repo "$REPO" --remove-label needs-triage
+            fi
+          done

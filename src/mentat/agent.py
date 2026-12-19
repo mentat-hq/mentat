@@ -1299,6 +1299,20 @@ def with_tip(result: str, tip: str) -> str:
     return f"{result.rstrip()}\n{tip}" if tip else result
 
 
+_NESTED_RUN = re.compile(r"(?:^|[\s;&|(/])bench/selfhost/run\.py\b|(?:^|&&|\|\||[;|(])\s*(?:uv run\s+)?mentat"
+                         r"(?=\s|$)(?!\s+(?:--version|-V|--help|-h|update|gpu)\b)")
+
+
+def nested_run_reason(command: str) -> str:
+    """Why a worker may not run this: the self-host bench or another mentat, which needs the same model and GPU
+    the worker is using (#315: 4 bench runs took 24 of a worker's 55 minutes, then timed out). '' when fine."""
+    if not _NESTED_RUN.search(command):
+        return ""
+    return ("the bench and a nested mentat need the GPU and model you are using, so they can't run inside a "
+            "worker. Check the task file and its hidden test instead (bench/selfhost/tasks.py), and say in your "
+            "report that the person should run the bench.")
+
+
 def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None) -> list[str] | None:
     """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
     folders, a private TMPDIR and the home caches (npm, uv, pip). Catches what a word check can't see, like a
@@ -2003,6 +2017,9 @@ class Workspace:
             # an approval nobody expects), so read it instead and say why.
             return (f"error: [fix-arg] NOT RUN: {bare} is a file, not a command. Use read_file to read a file and "
                     f"the edit tools to change it. Here it is via read_file:\n" + self.read_file(bare))
+        nested = nested_run_reason(command) if getattr(self, "in_worker", False) else ""
+        if nested:
+            return "error: [fix-arg] NOT RUN: " + nested
         blocked = self.main_git_guard(command)
         if blocked:
             return "error: [fix-arg] " + blocked
@@ -2087,6 +2104,8 @@ class Workspace:
         start = time.monotonic()
         next_beat = start + HEARTBEAT_SECONDS
         beat = getattr(self.ui, "heartbeat", None)
+        # A command inside its own timeout isn't a stall, however quiet (#315): the conductor's watchdog reads this.
+        self.ui.command_deadline = start + limit
         why = ""
         while True:
             try:
@@ -2117,6 +2136,7 @@ class Workspace:
             if beat and now >= next_beat:
                 next_beat = now + HEARTBEAT_SECONDS
                 beat({"what": "command", "elapsed": int(now - start), "limit": limit, "lines": len(chunks)})
+        self.ui.command_deadline = None
         if why:
             _kill_tree(proc)
         try:
@@ -2602,6 +2622,10 @@ class Agent:
         self.steer: list[dict] = []      # messages typed while a run is going, delivered at the next step
         self.steer_lock = threading.Lock()
         self.steer_spill = None          # callable(item): where steer messages go when no run is going
+        # Tasks queued for this agent that haven't started: a steer typed in that gap joins the coming run
+        # instead of becoming a second one (#282). The JSON reader counts them up, run() counts one down.
+        self.runs_pending = 0
+        self.claims_pending = False      # the next run() is one of those counted tasks
         self.next_mid: str | None = None  # the panel's id for the next task's message (edit a sent message)
         self.incognito = incognito
         self.work_plan: plan_mod.Plan | None = None   # accepted plan for the current run (#68)
@@ -3711,7 +3735,7 @@ class Agent:
     def add_steer(self, item: dict) -> None:
         """A message the person sent while mentat works: goes in at the next step boundary."""
         with self.steer_lock:
-            if self.busy or not self.steer_spill:
+            if self.busy or self.runs_pending or not self.steer_spill:
                 self.steer.append(item)
                 return
         self.steer_spill(item)
@@ -3762,6 +3786,9 @@ class Agent:
         self.was_cancelled = False
         with self.steer_lock:
             self.busy = True
+            if self.claims_pending:
+                self.runs_pending = max(0, self.runs_pending - 1)
+                self.claims_pending = False
         try:
             return self._run(task, images)
         except Cancelled:
@@ -3795,6 +3822,7 @@ class Agent:
         failed_nudged = False
         reads = ReadBudget()
         searches = churn.SearchGuard()   # #159: the same search again and again, by grep or by search
+        scope_guard = churn.ScopeGuard(task)   # #311: edits to files the request doesn't name get one note each
         rereads = churn.RereadGuard()    # #160: re-reading lines that were masked, until the step cap
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
@@ -3994,6 +4022,8 @@ class Agent:
                     result = with_tip(result, searches.record(name, safe_args, result, len(self.ws.undo), steps_done + 1))
                     if name == "read_file":
                         rereads.record(safe_args, rpath, result)
+                    if name in plan_mod.EDIT_TOOLS and not result.lower().startswith(("error", "not ")):
+                        result = with_tip(result, scope_guard.check(str(safe_args.get("path") or "")))
                     if name == "run_command" and self.codemap is not None:
                         result = with_tip(result, self.codemap.grep_hint(str(safe_args.get("command") or "")))
                     if name == "run_command" and sw["POKA_YOKE"] and not result.startswith("exit code 0"):
@@ -4256,6 +4286,9 @@ class JsonUI(TerminalUI):
         self._q: queue.Queue | None = None
         self._deferred: list[dict] = []
         self._agent: "Agent | None" = None
+        # Steer ids taken back (Stop, delete, "after this run") once they had already spilled into the queue as
+        # tasks because the run was not busy yet: next_message drops those tasks (#213).
+        self._unsteered: set = set()
         self._out_lock = threading.Lock()
         # Replies to approval/ask cards. The stdin reader files them here by id, so a worker waiting on one
         # never reads the main message queue (#62 made that queue shared, and the two readers stole each
@@ -4274,6 +4307,13 @@ class JsonUI(TerminalUI):
         self._q = queue.Queue()
         src = inp or self._in
         q = self._q
+
+        def queue_task(msg: dict) -> None:
+            if orchestrator is None and (str(msg.get("text") or "").strip() or msg.get("images")):
+                msg["_counted"] = True
+                with agent.steer_lock:
+                    agent.runs_pending += 1  # agent.run takes it; steers typed until then join that run (#282)
+            q.put(msg)
 
         def spill(item: dict) -> None:
             q.put({"type": "task", "text": item.get("text") or "", "images": item.get("images"),
@@ -4319,9 +4359,12 @@ class JsonUI(TerminalUI):
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
                 elif kind == "unsteer":
-                    agent.remove_steer(msg.get("id"))
+                    sid = msg.get("id")
+                    taken = agent.remove_steer(sid)
                     if orchestrator is not None:
-                        orchestrator.remove_steer(msg.get("id"))
+                        taken = orchestrator.remove_steer(sid) or taken
+                    if not taken:
+                        self._unsteered.add(sid)  # it may already sit in the queue as a task: don't run it
                 elif kind == "edit_message":
                     if busy():
                         agent.cancel.set()  # editing a sent message stops the work at once
@@ -4331,6 +4374,8 @@ class JsonUI(TerminalUI):
                     with self._reply_cv:
                         self._replies[msg.get("id")] = msg
                         self._reply_cv.notify_all()
+                elif kind == "task":
+                    queue_task(msg)
                 else:
                     q.put(msg)
             with self._reply_cv:
@@ -4346,7 +4391,13 @@ class JsonUI(TerminalUI):
             return self._deferred.pop(0)
         while True:
             msg = self._q.get()
-            if msg is None or msg.get("type") != "_wake":
+            if msg is None:
+                return msg
+            sid = msg.get("steer_id")
+            if msg.get("type") == "task" and sid is not None and sid in self._unsteered:
+                self._unsteered.discard(sid)  # taken back by the person before it ran (#213)
+                continue
+            if msg.get("type") != "_wake":
                 return msg
 
     def progress(self, state: dict) -> None:
@@ -4618,7 +4669,10 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             if refused:
                 ui.emit({"type": "error", "text": "Shai-Hulud won't take: " + "; ".join(refused)})
             # A mode line in the chat, not a reply: the model learns the folders from its system prompt.
-            if zones:
+            # quiet: the panel re-applying its mode to a restarted agent, which isn't news.
+            if msg.get("quiet"):
+                pass
+            elif zones:
                 ui.emit({"type": "mode_note", "mode": "shai-hulud", "folders": [str(z) for z in zones],
                          "text": f"Shai-Hulud loose in {len(zones)} folder{'s' if len(zones) != 1 else ''}"})
             elif was_worm:
@@ -4824,6 +4878,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                 else:
                     if isinstance(msg.get("mid"), str) and msg["mid"]:
                         agent.next_mid = msg["mid"][:64]
+                    agent.claims_pending = bool(msg.get("_counted"))
                     agent.mark_inflight(text or "Inspect this image.")
                     try:
                         out = agent.run(text or "Inspect this image.", images=images)

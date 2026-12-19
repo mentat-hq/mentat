@@ -100,6 +100,22 @@ def test_mode_note_and_system_prompt(tmp_path: Path):
     assert "SHAI-HULUD MODE" not in a.messages[0]["content"]
 
 
+
+def test_quiet_set_mode_has_no_chat_line(tmp_path: Path):
+    """#299: the panel re-applies Shai-Hulud to a restarted agent with quiet; the mode is on, no second chat line."""
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    out = io.StringIO()
+    ui = agent.JsonUI(allow=[], out=out)
+    a = agent.Agent(proj, "m", ui, enable_mcp=False)
+    lines = [json.dumps({"type": "set_mode", "mode": "shai-hulud", "folders": [str(proj)], "quiet": True}),
+             json.dumps({"type": "quit"})]
+    agent.json_repl(a, inp=io.StringIO("\n".join(lines) + "\n"))
+    assert ui.worm == [proj.resolve()] and ui.auto_edit
+    evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
+    assert [e for e in evs if e.get("type") == "mode"][-1]["mode"] == "shai-hulud"
+    assert not any(e.get("type") == "mode_note" for e in evs)
+
 # Escapes found in the Dec 2026 live test: each one used to run without a card.
 ESCAPES = [
     "command cd && touch decoy", "builtin cd; touch decoy", "if true; then cd; fi; touch decoy",

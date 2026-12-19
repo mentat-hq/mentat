@@ -140,3 +140,23 @@ def test_grep_after_a_few_searches_runs_and_reads_as_passed(tmp_path):
 def test_with_tip_goes_after():
     assert agent.with_tip("exit code 0\nx\n", "(tip: y)\n") == "exit code 0\nx\n(tip: y)"
     assert agent.with_tip("exit code 0\nx\n", "") == "exit code 0\nx\n"
+
+
+def test_scope_guard_notes_edits_outside_the_named_files():
+    g = churn.ScopeGuard("Fix #269: the prompt in bench/selfhost/tasks.py asks for the wrong colour.")
+    assert g.check("bench/selfhost/tasks.py") == "" and g.check("./bench/selfhost/tasks.py") == ""
+    note = g.check("src/mentat/plan.py")
+    assert "names bench/selfhost/tasks.py" in note and "src/mentat/plan.py" in note
+    assert g.check("src/mentat/plan.py") == ""  # once per file
+    assert churn.ScopeGuard("make the dots amber").check("src/x.py") == ""  # no files named: no note
+
+
+def test_agent_adds_the_scope_note_to_an_edit_result(tmp_path):
+    (tmp_path / "a.py").write_text("x = 1\n")
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "b.py").write_text("y = 1\n")
+    a = agent.Agent(tmp_path, "m", FakeUI())
+    _run(a, [_call("write_file", path="a.py", content="x = 2\n"), {"role": "assistant", "content": "done"}],
+         task="change pkg/b.py so y is 2")
+    res = _tool_results(a)[0]
+    assert "doesn't name" in res and "a.py" in res

@@ -142,6 +142,9 @@ class MentatViewProvider {
     this._proc = null;
     this._buf = "";
     this._pendingDiffs = new Map();
+    // The mode picked in this window, Shai-Hulud's folders included. An agent restart (settings picked up before a
+    // send, a crash) puts it back; only a window reload falls back to the saved, safe mode (#299).
+    this._liveMode = null;
     this._outChannel = vscode.window.createOutputChannel ? vscode.window.createOutputChannel("mentat") : null;
   }
 
@@ -370,7 +373,17 @@ class MentatViewProvider {
     }
     await this._context.workspaceState.update("mentat.autoPreset", String(id || "default"));
     await this._context.workspaceState.update("mentat.mode", "auto");
+    this._liveMode = { mode: "auto" };
     this._send({ type: "set_mode", mode: "auto", preset: this._autoPreset() });
+  }
+
+  /** The set_mode message for the mode this window is in: the live pick, else the saved mode (null for edit). */
+  _modeMsg() {
+    const live = this._liveMode;
+    if (live && live.mode === "shai-hulud") return { type: "set_mode", mode: live.mode, folders: live.folders };
+    const m = live ? live.mode : this._context.workspaceState.get("mentat.mode", "edit");
+    if (!m || (!live && m === "edit")) return null;
+    return m === "auto" ? { type: "set_mode", mode: m, preset: this._autoPreset() } : { type: "set_mode", mode: m };
   }
 
   /** Why Shai-Hulud can't have this folder ('' when it can). Mirrors access.py worm_folder_refusal. */
@@ -1061,12 +1074,16 @@ class MentatViewProvider {
     if (ev.type === "ready" && ev.model) {
       this._model = ev.model;
       SettingsPanel.setAgentVersion(ev.version);
-      const savedMode = this._context.workspaceState.get("mentat.mode", "edit");
-      if (savedMode && savedMode !== "edit") {
-        this._send(savedMode === "auto" ? { type: "set_mode", mode: savedMode, preset: this._autoPreset() } : { type: "set_mode", mode: savedMode });
-        ev = { ...ev, mode: savedMode, plan: savedMode === "ask" };
+      // A new agent starts in its default mode: give it this window's mode. quiet: no second "loose in" chat line.
+      const mm = this._modeMsg();
+      if (mm) {
+        this._send({ ...mm, quiet: true });
+        ev = { ...ev, mode: mm.mode, plan: mm.mode === "ask" };
       }
       this._lastReady = ev;
+    }
+    if (ev.type === "mode" && ev.mode && this._lastReady) {
+      this._lastReady = { ...this._lastReady, mode: ev.mode, plan: Boolean(ev.plan) };  // a reloaded panel shows it
     }
     if (ev.type === "restored") {
       this._lastRestored = ev;
@@ -1311,11 +1328,13 @@ class MentatViewProvider {
         });
         if (!folders.length) { this._wormMenu(); return; }
         this._context.workspaceState.update("mentat.wormFolders", folders);
+        this._liveMode = { mode: m, folders };
         this._send({ type: "set_mode", mode: m, folders });
         return;
       }
       this._context.workspaceState.update("mentat.mode", m);
-      this._send(m === "auto" ? { type: "set_mode", mode: m, preset: this._autoPreset() } : { type: "set_mode", mode: m });
+      this._liveMode = { mode: m };
+      this._send(this._modeMsg());
     } else if (msg.type === "mode_shown") {
       SettingsPanel.setMode(msg.mode);
     } else if (msg.type === "auto_menu") {
@@ -1660,7 +1679,8 @@ function activate(context) {
     vscode.workspace.onDidChangeConfiguration((e) => {
       // Settings the agent reads at startup: restart it before the next message (never mid-turn).
       if (AGENT_START_SETTINGS.some((k) => e.affectsConfiguration(`mentat.${k}`))) viewProvider._markRestart();
-      if (e.affectsConfiguration("mentat.autoPresets") && viewProvider._context.workspaceState.get("mentat.mode", "edit") === "auto") {
+      const mm = viewProvider._modeMsg();
+      if (e.affectsConfiguration("mentat.autoPresets") && mm && mm.mode === "auto") {  // never flips Shai-Hulud to Auto
         viewProvider._send({ type: "set_mode", mode: "auto", preset: viewProvider._autoPreset() });
       }
       if (e.affectsConfiguration("mentat.allowCommands")) viewProvider._postAllowList();
