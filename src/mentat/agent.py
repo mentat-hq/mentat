@@ -37,7 +37,7 @@ from . import context as context_mod
 from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from . import gpuqueue
-from . import access as access_mod, ctxguard, llm, mcp, ollama, ssh as ssh_mod
+from . import access as access_mod, ctxguard, llm, mcp, ollama, ssh as ssh_mod, tripwires
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,
@@ -2604,11 +2604,11 @@ class Agent:
                 self.messages.append({"role": "assistant", "content": msg})
                 self.save_session()
                 return msg
-            if sw["POSITION_FIX"] and (steps_done - len(reply["tool_calls"])) // switches.POSITION_EVERY \
-                    < steps_done // switches.POSITION_EVERY:
-                self.messages.append({"role": "user", "content": switches.position_fix(
-                    steps_done, task, self.work_plan.text() if self.work_plan is not None else "", self.actions,
-                    recent_tools)})
+            for kind, text in tripwires.between_steps(self, sw, task, steps_done, len(reply["tool_calls"]), recent_tools):
+                self.messages.append({"role": "user" if kind == "note" else "assistant", "content": text})
+                if kind == "stop":  # #296: the watchdog tripped twice
+                    self.save_session()
+                    return text
             if self._take_steer():
                 steered_at = len(self.messages)  # #121: the next text-only reply may just be answering it
         return f"Stopped after {turns} steps. Say 'continue' to keep going."
