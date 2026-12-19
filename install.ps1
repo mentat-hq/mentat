@@ -1,5 +1,6 @@
 # mentat installer for Windows. Run in PowerShell:
 #   irm https://raw.githubusercontent.com/mentat-hq/mentat/main/install.ps1 | iex
+# Set MENTAT_YES=1 (or pass -Yes) to skip the git question.
 # uv fetches mentat from GitHub with git, so this makes sure git (and uv) exist, then starts setup.
 $ErrorActionPreference = "Stop"
 
@@ -8,7 +9,16 @@ function Update-SessionPath {
 }
 
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-    Write-Host "Installing git (needed to fetch mentat)..."
+    $yes = ($args -contains "-Yes") -or ($env:MENTAT_YES -eq "1")  # `irm | iex` can't take parameters, so MENTAT_YES=1 works too
+    Write-Host "mentat needs git to download itself, and git isn't installed."
+    if (-not $yes) {
+        $answer = Read-Host "Install git now with winget? [Y/n]"
+        if ($answer -match '^(n|no)$') {
+            Write-Host "OK, not installing. Get git from https://git-scm.com/download/win and run this again."
+            return
+        }
+    }
+    Write-Host "Installing git..."
     $ok = $false
     if (Get-Command winget -ErrorAction SilentlyContinue) {
         # --source winget: the default search also hits msstore, which can fail with "failed to search msstore"
