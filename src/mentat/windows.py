@@ -175,7 +175,7 @@ def windows_dns() -> tuple[list[str], str]:
           "'---'; (Get-DnsClientGlobalSetting).SuffixSearchList -join ' '")
     try:
         out = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], capture_output=True, text=True,
-                             timeout=30).stdout.split("---")
+                             encoding="utf-8", errors="replace", timeout=30).stdout.split("---")
     except (OSError, subprocess.TimeoutExpired):
         return [], ""
     servers = rank_dns(parse_dns_rows(out[0]))
@@ -229,40 +229,49 @@ def fix_resolv(r: Runner) -> list[str]:
         servers, suffix = prompt_dns()
     if not servers:
         return []
+    servers = servers[:2]  # glibc reads three nameservers: two of ours plus the fallback
     body = resolv_conf(servers, suffix)
     script = ("cp -n /etc/wsl.conf /etc/wsl.conf.mentat-backup 2>/dev/null; "
               "cp -n /etc/resolv.conf /etc/resolv.conf.mentat-backup 2>/dev/null; "
-              "grep -qs '^generateResolvConf' /etc/wsl.conf || printf '\\n[network]\\ngenerateResolvConf=false\\n' >> /etc/wsl.conf; "
+              "sed -i '/^[[:space:]]*generateResolvConf/d' /etc/wsl.conf 2>/dev/null; "
+              "printf '\\n[network]\\ngenerateResolvConf=false\\n' >> /etc/wsl.conf; "
               "rm -f /etc/resolv.conf; cat > /etc/resolv.conf")
     subprocess.run(["wsl.exe", "-d", DISTRO, "-u", "root", "--", "sh", "-c", script], input=body.encode(),
                    env={**os.environ, "WSL_UTF8": "1"})
     return servers
 
 
-def ensure_network(r: Runner) -> bool:
-    """True when WSL can reach the internet. If not, fix it without asking (setup's "Continue?" is the consent),
-    keep *.mentat-backup copies of what it changes, and print one line saying so."""
-    if r.dry_run or wsl_online():
-        return True
+def ensure_network(r: Runner) -> None:
+    """Fix missing DNS in WSL without asking (setup's "Continue?" is the consent), keep *.mentat-backup copies,
+    and print one line. Any other failure (proxy, blocked site, timeout) is only reported: setup goes on, because
+    rewriting DNS would not help and must not lock anyone out."""
+    if r.dry_run:
+        return
+    why = wsl_probe()
+    if not why:
+        return
+    if not why.startswith("DNS lookup"):
+        print(f"  Note: WSL could not reach the internet ({why}). Setup continues; see the proxy/certificate hints if it fails.")
+        print(NET_HINTS)
+        return
     cfg = wslconfig_path()
-    old = cfg.read_text() if cfg.exists() else ""
+    old = cfg.read_text(encoding="utf-8-sig") if cfg.exists() else ""
     new = merged_wslconfig(old)
     if new != old:
         if old:
-            cfg.with_name(".wslconfig.mentat-backup").write_text(old)
-        cfg.write_text(new)
+            cfg.with_name(".wslconfig.mentat-backup").write_text(old, encoding="utf-8")
+        cfg.write_text(new, encoding="utf-8")
         r.run(["wsl.exe", "--shutdown"], check=False)
     if wsl_online():
-        print("  WSL had no internet; turned on dnsTunneling in .wslconfig (backup: .wslconfig.mentat-backup).")
-        return True
+        print("  WSL had no DNS; turned on dnsTunneling in .wslconfig and restarted WSL (backup: .wslconfig.mentat-backup).")
+        return
     servers = fix_resolv(r)
     if servers and wsl_online():
-        print(f"  WSL had no internet; using DNS servers {' '.join(servers)} "
-              "(change in /etc/resolv.conf; backups: *.mentat-backup).")
-        return True
-    print(f"  WSL still has no internet: {wsl_probe() or 'unknown reason'}")
+        print(f"  WSL had no DNS; using {' '.join(servers)} in /etc/resolv.conf and restarted WSL "
+              "(backups: *.mentat-backup).")
+        return
+    print(f"  Note: WSL still has no internet ({wsl_probe() or 'unknown reason'}). Setup continues.")
     print(NET_HINTS)
-    return False
 
 
 def ensure_wsl(r: Runner) -> bool:
@@ -341,8 +350,7 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
 def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False) -> int:
     if not ensure_wsl(r):
         return 0
-    if not ensure_network(r):
-        return 1
+    ensure_network(r)
     code = ensure_vscode(r, ask)
     rc = run_inside(r, source or DEFAULT_SOURCE, forward)
     if rc != 0:

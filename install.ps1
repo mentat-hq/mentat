@@ -39,5 +39,7 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     $env:Path += ";$HOME\.local\bin"
 }
 
+$rest = @($args | Where-Object { $_ -ne "-Yes" })
+if (($args -contains "-Yes") -or ($env:MENTAT_YES -eq "1")) { $rest += "--yes" }
 $ref = if ($env:MENTAT_REF) { "@$($env:MENTAT_REF)" } else { "" }
-uvx --refresh --from "git+https://github.com/mentat-hq/mentat$ref" mentat setup @args
+uvx --refresh --from "git+https://github.com/mentat-hq/mentat$ref" mentat setup @rest

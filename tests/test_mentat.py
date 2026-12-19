@@ -420,3 +420,12 @@ def test_net_probe_is_valid_python_and_reports_a_reason():
     res = subprocess.run([sys.executable, "-c", "import socket; socket.getaddrinfo = lambda *a, **k: (_ for _ in ()).throw(OSError('no dns'))\n" + windows.NET_PROBE],
                          capture_output=True, text=True)
     assert res.returncode != 0 and "DNS lookup of github.com failed: no dns" in res.stderr
+
+
+def test_only_dns_failures_trigger_the_dns_fix(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "wsl_probe", lambda: "https://registry.ollama.ai/v2/: timed out")
+    called = []
+    monkeypatch.setattr(windows, "fix_resolv", lambda r: called.append(1) or [])
+    monkeypatch.setattr(windows, "wslconfig_path", lambda: (_ for _ in ()).throw(AssertionError("must not touch .wslconfig")))
+    windows.ensure_network(Runner())
+    assert not called and "Setup continues" in capsys.readouterr().out
