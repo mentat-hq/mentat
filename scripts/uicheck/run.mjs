@@ -279,7 +279,9 @@ async function runOne(recipe, theme, browser, width = 0) {
       else if ("clickCard" in step) { if (!(await waitFor(`window.__mentat.clickCard(${JSON.stringify(step.clickCard)})`, ms))) failures.push(`${label}: no card button "${step.clickCard}"`); }
       else if ("host" in step) await evaluate(`window.postMessage(${JSON.stringify(step.host)}, "*")`);
       else if ("type" in step) await evaluate(`(() => { const e = ${QS}(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);
-      else if ("click" in step) await evaluate(`${QS}(${JSON.stringify(step.click)}).click()`);
+      // A real mouse press hides mentat's tooltip and leaves no keyboard focus ring; .click() does neither, so focus
+      // moved by the click (e.g. Overview's back button) armed its tip, which the settle wait then caught on screen.
+      else if ("click" in step) await evaluate(`${QS}(${JSON.stringify(step.click)}).click(); window.__mTip && window.__mTip.hide()`);
       else if ("hover" in step) {
         // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.
         const r = step.hover ? await evaluate(`(() => { const e = ${QS}(${JSON.stringify(step.hover)}); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`) : [1, 1];
