@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shlex
 import subprocess
@@ -11,7 +12,24 @@ from . import vscode
 from .system import Runner
 
 DISTRO = "Ubuntu"
-DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE", "git+https://github.com/mentat-hq/mentat")
+MAIN_SOURCE = "git+https://github.com/mentat-hq/mentat"
+
+
+def own_source() -> str | None:
+    """The git URL and exact commit this mentat was installed from (uv records it in direct_url.json), so the
+    copy that runs inside WSL is the same build, not whatever main is today."""
+    try:
+        from importlib.metadata import distribution
+        info = json.loads(distribution("mentat").read_text("direct_url.json") or "")
+    except Exception:  # not installed from a URL (editable, wheel, tests)
+        return None
+    vcs = info.get("vcs_info") or {}
+    if vcs.get("vcs") != "git" or not info.get("url"):
+        return None
+    return f"git+{info['url']}" + (f"@{vcs['commit_id']}" if vcs.get("commit_id") else "")
+
+
+DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE") or own_source() or MAIN_SOURCE
 
 
 # uv installs mentat from a git URL, so a fresh distro without git fails before setup starts.

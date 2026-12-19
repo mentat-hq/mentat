@@ -496,3 +496,15 @@ def test_wsl_script_probes_root_route_before_switching_to_it(monkeypatch, capsys
     assert "-u root -- true" in out and "else ROOT=sudo" in out  # falls back to sudo when interop doesn't work
     assert out.index("-u root -- true") < out.index("uvx --refresh")
     assert out.count("export MENTAT_ROOT_VIA_WSL") == 1 and out.index("-u root -- true") < out.index("export MENTAT_ROOT_VIA_WSL")
+
+
+def test_own_source_reads_uv_direct_url(monkeypatch):
+    class Dist:
+        def read_text(self, name):
+            assert name == "direct_url.json"
+            return '{"url": "https://github.com/mentat-hq/mentat", "vcs_info": {"vcs": "git", "commit_id": "abc123"}}'
+    import importlib.metadata as md
+    monkeypatch.setattr(md, "distribution", lambda name: Dist())
+    assert windows.own_source() == "git+https://github.com/mentat-hq/mentat@abc123"
+    monkeypatch.setattr(md, "distribution", lambda name: (_ for _ in ()).throw(md.PackageNotFoundError(name)))
+    assert windows.own_source() is None
