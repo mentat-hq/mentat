@@ -23,7 +23,7 @@ from typing import Callable
 from . import hardware
 from . import switches
 from . import version as version_mod
-from . import agent as agent_mod, replytext
+from . import agent as agent_mod, replytext, silence
 from . import facts as facts_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, ollama as ollama_mod
@@ -45,7 +45,10 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
     # The first request the person made stays word for word, like the agent's task; only the middle is trimmed.
     first = next((i for i, m in enumerate(messages) if m.get("role") == "user"), None)
     ctxguard.fit(messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
-    data = llm.chat(llm.body(model, messages, num_ctx, tools=tools), hardware.wait(180), base)
+    payload = llm.body(model, messages, num_ctx, tools=tools)
+    # #429: streamed, so a warm model that goes silent with an idle GPU is asked once more, not waited on for 180 s
+    data = silence.once_more(lambda: llm.chat_streamed(payload, hardware.wait(180), base, True,
+                                                       silence.gpu_idle(agent_mod._gpu_util)))
     pec = int(data.get("prompt_eval_count") or 0)
     _CAL.observe(ctxguard.prompt_chars(messages, tools), pec)
     warn = ctxguard.check_counts(ctxguard.estimate(messages, tools, _CAL), pec, int(data.get("eval_count") or 0),

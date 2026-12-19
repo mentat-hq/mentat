@@ -16,7 +16,6 @@ import queue
 import re
 import shlex
 import shutil
-import socket
 import subprocess
 import sys
 import threading
@@ -40,7 +39,7 @@ from . import codemap as codemap_mod
 from . import gpuqueue
 from .repomap import repo_map
 from . import trace as trace_mod, guards
-from . import access as access_mod, ctxguard, llm, mcp, ollama, ssh as ssh_mod, tripwires
+from . import access as access_mod, ctxguard, llm, mcp, ollama, silence, ssh as ssh_mod, tripwires
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,
@@ -1603,7 +1602,7 @@ class Agent:
         While self.quiet is set the text isn't shown (compaction summaries are bookkeeping, not an answer)."""
         for attempt in range(3):
             try:
-                return self._chat_once()
+                return silence.once_more(self._chat_once, self._silent_note)
             except _ContextExceeded as e:
                 # Our estimate was too low for this text: count more tokens per character and fit again.
                 if attempt == 2:
@@ -1617,6 +1616,11 @@ class Agent:
                     self.ctx_cal.cpt = max(ctxguard.MIN_CHARS_PER_TOKEN, self.ctx_cal.cpt * 0.8)
                 self.ui.info("(the request was too long for the context window; shortening it and asking again)")
         raise AssertionError("unreachable")
+
+    def _silent_note(self, why: str) -> None:
+        if self.trace is not None:
+            self.trace.guard("silent_retry")
+        self.ui.info(f"({why}; asking again)")
 
     def fit_context(self, tools: list | None = None) -> None:
         """The hard guard before every request (ctxguard): never let Ollama drop the system prompt or the task."""
@@ -1658,15 +1662,7 @@ class Agent:
             except Exception as e:  # noqa: BLE001 - handed to the main thread
                 lines.put(("err", e))
 
-        def abort() -> None:
-            for sk in socks or [conn.sock]:
-                try:
-                    if sk:
-                        sk.shutdown(socket.SHUT_RDWR)  # Ollama stops generating when the client goes away
-                except OSError:
-                    pass
-            conn.close()
-
+        silent, early = llm.armed(self.model)  # #429: a warm model, silent this long with an idle GPU, is stuck
         prog = Progress(self, self.last_prompt_tokens or sum(len(json.dumps(m)) for m in self.messages) // 3)
         threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
@@ -1674,7 +1670,7 @@ class Agent:
         finished = False  # Ollama's last chunk says done; a stream that just stops means it went away
         while True:
             if self.cancel.is_set() or self.retry.is_set():
-                abort()
+                llm.abort(conn, socks)
                 if self.cancel.is_set():
                     raise Cancelled()
                 self.retry.clear()
@@ -1683,6 +1679,9 @@ class Agent:
                 kind, val = lines.get(timeout=0.25)
             except queue.Empty:
                 prog.tick()
+                if silent and silence.stuck(prog.first, prog.last, prog.gpu, silent, early):
+                    llm.abort(conn, socks)
+                    raise llm.Silent(f"the model sent nothing for {silent:.0f} s")
                 continue
             if kind == "err":
                 if _context_exceeded(val):
@@ -1732,7 +1731,7 @@ class Agent:
                     self.stats["last_prefill_s"] = round(pf_ns / 1e9, 2)
             msg = chunk.get("message") or {}
             if msg.get("thinking") and think_cap and len(thinking) > think_cap and not content and not calls:
-                capped = abort() or True  # a reply that only thinks, at length, is stopped; the run asks for an action
+                capped = llm.abort(conn, socks) or True  # a reply that only thinks, at length, is stopped; the run asks for an action
                 break
             if msg.get("thinking"):
                 thinking += msg["thinking"]

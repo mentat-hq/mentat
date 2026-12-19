@@ -41,6 +41,12 @@ def test_specialist_and_reviewer_send_through_llm(monkeypatch):
 
 
 def test_orchestrator_sends_through_llm(monkeypatch):
-    sent = _capture(monkeypatch)
+    sent = []
+
+    def fake(payload, timeout, base=None, silent=False, idle=None):
+        sent.append(payload)
+        return {"message": {"content": "ok"}}
+
+    monkeypatch.setattr(llm, "chat_streamed", fake)  # streamed so a silent model is caught (#429)
     orchestrator._default_chat("m", [{"role": "user", "content": "hi"}], None, num_ctx=8192)
-    assert sent[0][1]["stream"] is False and sent[0][1]["shift"] is False
+    assert sent[0]["shift"] is False and sent[0]["truncate"] is False

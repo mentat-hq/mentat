@@ -75,6 +75,7 @@ so version 2 records can hold file names and code words; they are still never wr
 |---|---|
 | `bad_call` | the model's tool call had broken arguments; asked again |
 | `repeat_limit` | Ollama stopped on its token-repeat limit; asked again |
+| `silent_retry` | a warm model sent nothing for 60 s with an idle GPU; aborted and asked once more (#429) |
 | `steer_continue` | a mid-run message got a short answer; the run went on (#121) |
 | `cut_continue` | the reply was cut off at the length limit; asked to continue |
 | `announce_nudge` | the reply said what it would do but did not do it |
