@@ -124,18 +124,21 @@ Any model from [ollama.com/library](https://ollama.com/library) works:
 For a local `.gguf` file, create a `Modelfile` containing `FROM ./my-model.gguf`, run
 `ollama create my-model -f Modelfile`, then `mentat use my-model`.
 
-## Networks that block Ollama's downloads
+## Where models download from
 
-Some company networks block Ollama's download servers. Setup checks first and, if they're blocked,
-gets the model somewhere else:
+mentat gets every model from the first of these sources that works:
 
-1. **Docker Hub** (Docker's official `ai/` models): the same model as on ollama.com. Setup downloads
-   the model file, checks it against Docker Hub's checksum, and installs it into Ollama with Ollama's
-   own settings for that model, so tool calling works the same.
-2. **Hugging Face**, if Docker Hub is blocked too. Not every Hugging Face model calls tools correctly in
-   Ollama, so these are ones that were checked: Qwen3-8B for small, Qwen3-14B for medium and large.
+1. **Docker Hub** (Docker's official `ai/` models): the same weights as on ollama.com, pinned by digest and
+   checked against Docker Hub's checksum, installed into Ollama with Ollama's own settings for that model.
+2. **Ollama library** (ollama.com), if Docker Hub fails or is blocked.
+3. **Hugging Face** GGUF, if both are blocked, with the same Ollama settings applied.
 
-Choose the source yourself with `--models-from ollama|docker|hf`.
+Each model installs under its usual name whatever the source, and must call a tool correctly before setup
+counts it. Fallbacks are printed as warnings.
+
+- `mentat sources` shows the order. `mentat sources off hf` turns one off, `mentat sources on hf` back on.
+- `--models-from docker|ollama|hf` uses only that source for one run.
+- `scripts/model_sources.py` prints which models are available where (run weekly in CI).
 
 ## Network
 

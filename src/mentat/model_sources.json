@@ -1,0 +1,53 @@
+{
+  "_comment": "Where mentat downloads each model it uses. Every model installs under its Ollama name whatever the source. docker = Docker Hub ai/ model pinned by manifest digest (tag@sha256:...); hf = Hugging Face GGUF; modelfile = src/mentat/modelfiles/<name>.Modelfile, Ollama's own renderer/template, applied to docker and hf copies so tool calls parse. ollama: false = not in the Ollama library. Checked weekly by scripts/model_sources.py (.github/workflows/model-sources.yml).",
+  "models": {
+    "qwen3:8b": {
+      "uses": "small tier",
+      "docker": "ai/qwen3:8b-q4_K_M@sha256:977d1540140cd0d5437d2e22ffc6853714bef103bda39754edd0f2d9e2aabb82",
+      "hf": "hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M",
+      "modelfile": "qwen3"
+    },
+    "gemma4:12b": {
+      "uses": "medium tier, vision",
+      "docker": "ai/gemma4:12b-q4_K_M@sha256:0223c5ed72c656e27b8fe18d5f8b2f62ce0c0e664d3b9378b30ef89bba9dd1e2",
+      "hf": "hf.co/unsloth/gemma-4-12b-it-GGUF:Q4_K_M",
+      "modelfile": "gemma4"
+    },
+    "qwen3-coder:30b": {
+      "uses": "large tier",
+      "docker": "ai/qwen3-coder:30b-a3b-q4_K_M@sha256:69e23c1bad6893adf5e80a41b14151d7cb8cdd0bb5498248ca91fb99dfabc68b",
+      "hf": "hf.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q4_K_M",
+      "modelfile": "qwen3-coder"
+    },
+    "qwen3.5:9b": {
+      "uses": "small-tier vision",
+      "docker": "ai/qwen3.5:9b-q4_K_M@sha256:3493c33b5d9cffd4abedb10f22578831443197ff2aaa10924d8ac1ad345a232b",
+      "hf": "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M",
+      "modelfile": "qwen3.5"
+    },
+    "nemotron-3-nano:4b": {
+      "uses": "reviewer, tripwires, triage",
+      "docker": "ai/nemotron-3-nano:4b-q4_K_M@sha256:99412854b7e02b1a985f3ebf5c8f81ebd87e0af13c391559069bb62103b44184",
+      "hf": "hf.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF:Q4_K_M",
+      "modelfile": "nemotron-3-nano"
+    },
+    "qwen3.5:4b": {
+      "uses": "eval candidate (reviewer)",
+      "docker": "ai/qwen3.5:4b-q4_K_M@sha256:2777f639865cf7f8f582ca9e56e669d91040c48b8d6d5443d350f182ce960f3a",
+      "hf": "hf.co/unsloth/Qwen3.5-4B-GGUF:Q4_K_M",
+      "modelfile": "qwen3.5"
+    },
+    "ornith:9b": {
+      "uses": "eval candidate (worker)",
+      "docker": "ai/ornith:9b-q4_K_M@sha256:7e254d4d3ae7ddcf2ed33043b21e88af3f14df266870bbb96500b37ba726b403",
+      "hf": "hf.co/bartowski/deepreinforce-ai_Ornith-1.0-9B-GGUF:Q4_K_M",
+      "modelfile": "ornith"
+    },
+    "nemotron-nano-9b-v2": {
+      "uses": "eval candidate (worker)",
+      "ollama": false,
+      "docker_pending": true,
+      "hf": "hf.co/bartowski/nvidia_NVIDIA-Nemotron-Nano-9B-v2-GGUF:Q4_K_M"
+    }
+  }
+}
