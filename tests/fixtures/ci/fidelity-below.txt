@@ -1,0 +1,15 @@
+2026-12-19T05:42:15.6880376Z shell: /usr/bin/bash -e {0}
+2026-12-19T05:42:15.6880692Z ##[endgroup]
+2026-12-19T05:43:28.5426960Z UI fidelity vs approved mockups: 239/240 states at 90.0+, lowest 75
+2026-12-19T05:43:28.5427625Z 
+2026-12-19T05:43:28.5428142Z | State | Score | Structure | Layout | Style | SSIM | Defects | Worst region |
+2026-12-19T05:43:28.5429198Z |---|---|---|---|---|---|---|---|
+2026-12-19T05:43:28.5430589Z | steer-mid-run-light-steered | **75** | 97 | 86 | 97 | 0.8942 | broken .done-foot, broken .msg, broken .turn-dot, missing .done-foot | `.done-foot` 91.5px dE 0 |
+2026-12-19T05:43:28.5432580Z | cards-and-errors-dark-edit-card | 90 | 100 | 94 | 91 | 0.9932 | broken #ovBtnN, broken .card-actions button | `#ovBtnN` 12px dE 20.1 |
+2026-12-19T05:43:28.5434372Z | cards-and-errors-light-edit-card | 90 | 100 | 94 | 91 | 0.9929 | broken #ovBtnN, broken .card-actions button | `#ovBtnN` 12px dE 21.3 |
+2026-12-19T05:43:28.5436003Z | context-pane-dark-add-note | 90 | 100 | 99 | 94 | 1.0 | broken #cxBarFill, broken #cxNoteIn | `#cxBtn` 3.5px dE 0 |
+2026-12-19T05:43:28.5437555Z | context-pane-light-add-note | 90 | 100 | 99 | 94 | 0.9992 | broken #cxBarFill, broken #cxNoteIn | `#cxBtn` 3.5px dE 0 |
+2026-12-19T05:43:28.5439315Z | overview-dark-open | 90 | 100 | 96 | 100 | 0.9998 | broken #liveAction, broken #liveLabel | `#liveAction` 44.4px dE 0 |
+2026-12-19T05:43:28.5440729Z | reply-to-dark-restored | 90 | 100 | 99 | 94 | 0.9938 | broken .turn-dot | `#cxBtn` 3.5px dE 0 |
+2026-12-19T05:43:28.5442054Z | reply-to-light-restored | 90 | 100 | 99 | 94 | 0.9931 | broken .turn-dot | `#cxBtn` 3.5px dE 0 |
+2026-12-19T05:43:28.5443639Z | ssh-prompts-light-hostkey | 90 | 100 | 99 | 90 | 0.9942 | broken .card-actions button, broken .cmd-label | `#cxBtn` 3.5px dE 0 |

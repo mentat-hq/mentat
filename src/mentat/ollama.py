@@ -28,6 +28,14 @@ def chat_options(num_ctx: int = DEFAULT_NUM_CTX, **extra) -> dict:
         opts["num_gpu"] = int(os.environ["MENTAT_NUM_GPU"])
     if os.environ.get("MENTAT_SEED", "").isdigit():  # bench: a fixed sampling seed (#366)
         opts["seed"] = int(os.environ["MENTAT_SEED"])
+    temp = os.environ.get("MENTAT_TEMPERATURE", "").strip()
+    if temp:  # headless runs that must repeat (#376); unset = the model's own default
+        try:
+            t = float(temp)
+            if 0 <= t < float("inf"):  # nan and inf would make the request invalid JSON
+                opts["temperature"] = t
+        except ValueError:
+            pass
     opts.update(extra)
     return opts
 # Tests (scripts/uicheck) point the agent at a scripted fake Ollama. Only this machine is accepted.
