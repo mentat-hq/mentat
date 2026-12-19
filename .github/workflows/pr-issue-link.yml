@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Require Closes/Refs #N or the no-issue label
+      - name: Require Closes #N, Refs #N with a Left on #N line, or the no-issue label
         env:
           BODY: ${{ github.event.pull_request.body }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
@@ -20,8 +20,16 @@ jobs:
           if [[ ",${LABELS}," == *",no-issue,"* ]]; then
             echo "no-issue label set; skipping"; exit 0
           fi
-          if printf '%s' "$BODY" | grep -Eiq '(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?|related to) +#[0-9]+'; then
-            echo "issue link found"; exit 0
+          if printf '%s' "$BODY" | grep -Eiq '(close[sd]?|fix(e[sd])?|resolve[sd]?) +#[0-9]+'; then
+            echo "closing issue link found"; exit 0
+          fi
+          if printf '%s' "$BODY" | grep -Eiq '(refs?|related to) +#[0-9]+'; then
+            # docs/issue-triage.md#filing: issues stayed open after their work merged because the PR only said Refs.
+            if printf '%s' "$BODY" | grep -Eiq 'left on #[0-9]+'; then
+              echo "issue link found, with what is left"; exit 0
+            fi
+            echo "::error::A 'Refs #N' PR must add a 'Left on #N: ...' line saying what remains, or use 'Closes #N' if this PR finishes it."
+            exit 1
           fi
           echo "::error::Add 'Closes #N' or 'Refs #N' to the PR body, or the no-issue label."
           exit 1
