@@ -157,6 +157,12 @@
       "timeout": 10000
     },
     {
+      "js": "window.dispatchEvent(new Event('resize'))"
+    },
+    {
+      "sleep": 800
+    },
+    {
       "shot": "outside-asks"
     },
     {

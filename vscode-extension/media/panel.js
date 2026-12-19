@@ -134,7 +134,12 @@
   document.body.insertBefore(live.el, document.querySelector(".composer-wrap"));
   const liveStatus = live.el, liveAction = live.act, liveLabel = live.quote, liveTime = live.time;
   liveAction.id = "liveAction"; liveLabel.id = "liveLabel"; liveTime.id = "liveTime";
-  function fmtElapsed(sec) { return sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s"; }
+  // At most 7 characters ("59m 59s", "12h 05m"), so the fixed time slots never wrap.
+  function fmtElapsed(sec) {
+    if (sec < 60) return sec + "s";
+    if (sec < 3600) return Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
+    return Math.floor(sec / 3600) + "h " + String(Math.floor(sec / 60) % 60).padStart(2, "0") + "m";
+  }
   function setQuote(q) { liveLabel.textContent = q; liveLabel.dataset.tip = q; }
   let curAction = "Thinking";
   // ---- live step: phase + detail from the agent's progress events, peek panel, stall watchdog ----
@@ -274,6 +279,7 @@
   }
   vscode.postMessage({ type: "gpu_queue" });
   // ---- SSH hosts (~/.ssh/config): live connections and each host's rule (looks run / read-only / asks) ----
+  const badgeCount = (n) => (n > 9 ? "9+" : n > 0 ? String(n) : "");  // status icon badges stay one glyph wide
   const hostsQ = document.getElementById("hostsQ");
   const hostsQn = document.getElementById("hostsQn");
   const hostsPop = document.getElementById("hostsPop");
@@ -316,8 +322,6 @@
     const live = hostsList.filter((h) => h.connected).length;
     hostsQ.classList.toggle("on", hostsList.length > 0);
     hostsQ.classList.toggle("live", live > 0);
-    hostsQn.textContent = live ? String(live) : "";
-    hostsQ.dataset.tip = live ? live + " connected" : "SSH hosts";
     if (!hostsList.length) hostsPop.classList.remove("open");
     const fresh = typeof ev.activitySeq !== "number" || ev.activitySeq >= sshSeq;
     if (Array.isArray(ev.hosts) && fresh) {
@@ -330,8 +334,9 @@
   function showSshActive() {
     const hosts = [...new Set(sshActive.map((a) => a.host))];
     hostsQ.classList.toggle("running", hosts.length > 0);
+    hostsQn.textContent = badgeCount(hosts.length);  // a number only while something runs; a kept-open connection is a dot
     if (hosts.length) hostsQ.dataset.tip = "Running on " + (hosts.length === 1 ? hosts[0] : hosts.length + " hosts");
-    else { const live = hostsList.filter((h) => h.connected).length; hostsQ.dataset.tip = live ? live + " connected" : "SSH hosts"; }
+    else { const live = hostsList.filter((h) => h.connected).length; hostsQ.dataset.tip = live ? live + " connected, idle" : "SSH hosts"; }
   }
   function onSshActivity(ev) {
     if (typeof ev.seq === "number") { if (ev.seq < sshSeq) return; sshSeq = ev.seq; }
@@ -677,22 +682,27 @@
   const GHOST_SVG = '<svg class="w-sigil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg>';
   let incognito = false;
   const SIGIL_SVG = '<svg class="w-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>';
-  // Ghost chat switch on the new-chat screen, under the tagline. Toggling updates in place (no re-render),
-  // so nothing moves; once the first message is sent the welcome goes away and the choice is locked.
-  function ghostSwitchHtml() {
-    return '<button class="ghost-switch' + (incognito ? ' on' : '') + '" id="ghostSwitch" role="switch" aria-checked="' + incognito + '" data-tip="Ghost chat — saves nothing" aria-label="Ghost chat">'
-      + GHOST_SVG.replace(' class="w-sigil"', ' class="gs-ico"') + '</button>';
-  }
+  // A ghost chat is still mentat: the logo and wordmark stay. A small ghost drifts onto the logo's corner and stays
+  // as a badge (.w-ghost, shown by .welcome.ghost), and the line under the wordmark says what it means.
+  // Ghost chat switch: the ghost in the panel's top right corner (.ghost-bar). It shows on the new-chat screen
+  // (a dim ghost, click to turn on) and stays lit through a ghost chat as its sign; once the first message is
+  // sent the choice is locked. A saved chat has no bar.
+  const ghostSwitch = document.getElementById("ghostSwitch");
+  const GHOST_SUB = "Nothing in this chat is saved.";
+  const welcomeSubText = () => (incognito ? GHOST_SUB : welcomeQuote);
+  ghostSwitch.onclick = (e) => {
+    e.stopPropagation();
+    if (log.querySelector(".welcome")) vscode.postMessage({ type: "set_incognito", on: !incognito });
+  };
   let welcomeQuote = "";
   function showWelcome() {
     // Re-rendering an already shown welcome (e.g. Ghost chat on/off) keeps its quote, so nothing moves.
     const oldSub = log.querySelector(".welcome .welcome-sub");
     welcomeQuote = oldSub && welcomeQuote ? welcomeQuote : pickQuote();
     log.innerHTML = '<div class="welcome' + (incognito ? ' ghost' : '') + '">'
-      + '<span class="w-sigil-slot">' + (incognito ? GHOST_SVG : SIGIL_SVG) + '</span>'
-      + '<div class="welcome-title">' + (incognito ? 'incognito' : 'mentat') + '</div>'
-      + '<div class="welcome-sub">' + escHtml(welcomeQuote) + '</div>'
-      + ghostSwitchHtml()
+      + '<span class="w-sigil-slot">' + SIGIL_SVG + GHOST_SVG.replace(' class="w-sigil"', ' class="w-ghost" aria-hidden="true"') + '</span>'
+      + '<div class="welcome-title">mentat</div>'
+      + '<div class="welcome-sub">' + escHtml(welcomeSubText()) + '</div>'
       + '<div class="chips starters">'
       + getStarters().map(starterHtml).join("")
       + '</div><div class="recent" id="recentChats"></div></div>';
@@ -704,11 +714,8 @@
     const w = log.querySelector(".welcome");
     if (!w) return;
     w.classList.toggle("ghost", incognito);
-    w.querySelector(".w-sigil-slot").innerHTML = incognito ? GHOST_SVG : SIGIL_SVG;
-    w.querySelector(".welcome-title").textContent = incognito ? "incognito" : "mentat";
-    const sw = w.querySelector("#ghostSwitch");
-    sw.classList.toggle("on", incognito);
-    sw.setAttribute("aria-checked", String(incognito));
+    const sub = w.querySelector(".welcome-sub:not(.note)");
+    if (sub) sub.textContent = welcomeSubText();
   }
   showWelcome();
 
@@ -733,7 +740,7 @@
       if (!sub.isConnected) return;
       sub.className = "welcome-sub";
       sub.removeAttribute("role"); delete sub.dataset.tip; sub.style.minHeight = "";
-      sub.textContent = welcomeQuote;
+      sub.textContent = welcomeSubText();
     }, 3500);
   }
 
@@ -777,10 +784,6 @@
     if (fl) {
       e.preventDefault();
       vscode.postMessage({ type: "open_file", path: fl.getAttribute("data-path"), line: Number(fl.getAttribute("data-line") || 1) });
-      return;
-    }
-    if (e.target.closest("#ghostSwitch")) {
-      vscode.postMessage({ type: "set_incognito", on: !incognito });
       return;
     }
     const st = e.target.closest("[data-starter]");
@@ -1512,13 +1515,13 @@
   const ctxMenu = document.getElementById("ctxMenu");
   const modelMenu = document.getElementById("modelMenu");
   const modelList = document.getElementById("modelList");
-  const ghostPill = document.getElementById("ghostPill");
   const composerCardEl = document.getElementById("composerCard");
   const BASE_PLACEHOLDER = input.placeholder;
-  // Ghost or not is picked with the switch on the new-chat screen; the pill above the composer shows it.
+  // Ghost or not is picked with the ghost in the top right corner on the new-chat screen; lit, it is the sign of a ghost chat.
   function setIncognito(on) {
     incognito = on;
-    ghostPill.classList.toggle("on", on);
+    ghostSwitch.classList.toggle("on", on);
+    ghostSwitch.setAttribute("aria-checked", String(on));
     composerCardEl.classList.toggle("ghost", on);
     input.placeholder = on ? "Ghost chat" : BASE_PLACEHOLDER;
     paintWelcomeGhost();
@@ -1795,7 +1798,7 @@
   function ovBadge() {
     const n = ovPending().length || Array.from(jobs.values()).filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
     ovBtn.classList.toggle("needs", n > 0);
-    ovBtnN.textContent = n ? String(n) : "";
+    ovBtnN.textContent = badgeCount(n);
     const run = gpuOn && gpuSnap && gpuSnap.running[0], gw = gpuOn && gpuSnap ? gpuSnap.waiting.length : 0;
     ovBtn.dataset.tip = n ? n + " waiting on you" : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : "Overview";
   }
@@ -1939,7 +1942,7 @@
     pin() {
       quotePin = 0; welcomeQuote = MENTAT_QUOTES[0];
       const sub = log.querySelector(".welcome .welcome-sub:not(.note)");
-      if (sub) sub.textContent = welcomeQuote;
+      if (sub) sub.textContent = welcomeSubText();
       return true;
     },
     state() {

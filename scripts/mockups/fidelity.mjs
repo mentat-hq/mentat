@@ -25,6 +25,17 @@ const argv = process.argv.slice(2);
 const opt = (name, dflt) => { const i = argv.indexOf(name); if (i < 0) return dflt; const v = argv[i + 1]; argv.splice(i, 2); return v; };
 const realDir = path.resolve(opt("--real", ""));
 const outDir = path.resolve(opt("--out", path.join(os.tmpdir(), "mentat-fidelity")));
+// Scratch folders go on disk when /tmp is RAM (tmpfs): on Dec 18 /tmp held 9 GB of RAM when the PC froze.
+function scratchBase() {
+  const t = os.tmpdir();
+  if (process.platform !== "linux" || process.env.TMPDIR) return t;
+  let ram = false;
+  try { ram = fs.readFileSync("/proc/mounts", "utf8").split("\n").some((l) => { const f = l.split(" "); return f[1] === t && f[2] === "tmpfs"; }); } catch {}
+  if (!ram) return t;
+  const d = path.join(os.homedir(), ".cache", "mentat", "tmp");
+  fs.mkdirSync(d, { recursive: true });
+  return d;
+}
 const gate = opt("--gate", "90");
 const engine = opt("--engine", "real");
 const mockIn = opt("--mockups", "");
@@ -95,6 +106,18 @@ for (const s of mockIn ? [] : states) {
 }
 const groupKey = (s) => (engine === "headless" ? `${shaOf(s)}@${s.size.join("x")}` : shaOf(s));
 const worktrees = [];
+// Recipes with "sshHosts" need the throwaway Docker ssh hosts (scripts/ssh-test-hosts.sh) while their mockup is
+// drawn too. The real run (scripts/real-vscode-ci.sh) takes its hosts down when it ends, so without this every
+// ssh state of a PR that touches vscode-extension/ got "no mockup". Started only if not up; taken down after.
+const sshStarted = [];
+const sshUp = (recipes) => {
+  for (const f of recipes) {
+    let dir = ""; try { dir = JSON.parse(fs.readFileSync(f, "utf8")).sshHosts || ""; } catch {}
+    if (!dir || fs.existsSync(path.join(dir, "ssh_config"))) continue;
+    const r = spawnSync(path.join(ROOT, "scripts", "ssh-test-hosts.sh"), ["up", dir], { stdio: ["ignore", "inherit", "inherit"] });
+    if (r.status === 0) sshStarted.push(dir); else console.error(`ssh test hosts did not start in ${dir}: its recipes' mockups will fail`);
+  }
+};
 const mockOf = {};  // state -> { dir, png suffix }
 const sameCode = new Set();
 for (const [key, g] of groups) {
@@ -114,13 +137,14 @@ for (const [key, g] of groups) {
     for (const s of states) if (mine(s)) { mockOf[s.state] = { dir: realDir, png: ".panel.png" }; sameCode.add(s.state); }
     continue;
   }
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "mentat-mockup-"));
+  const root = fs.mkdtempSync(path.join(scratchBase(), "mentat-mockup-"));
   fs.rmSync(root, { recursive: true });
   git("worktree", "add", "--quiet", "--detach", root, sha);
   worktrees.push(root);
   const out = path.join(outDir, "mock", key.replace(/[^\w.@-]/g, "_"));
   const recipes = [...g.recipes].map((n) => recipeFile[n]).filter(Boolean);
   console.log(`mockups from ${sha.slice(0, 7)} (${engine}): ${recipes.length} recipes`);
+  sshUp(recipes);
   const args = engine === "headless"
     ? [path.join(ROOT, "scripts", "uicheck", "run.mjs"), ...recipes, "--theme", [...g.themes].join(","),
       "--width", String(g.size[0]), "--height", String(g.size[1]), "--regions", "--root", root, "--out", out]
@@ -133,6 +157,7 @@ for (const [key, g] of groups) {
   for (const s of states) if (mine(s)) mockOf[s.state] = { dir: out, png: engine === "headless" ? ".png" : ".panel.png" };
 }
 for (const wt of worktrees) { try { git("worktree", "remove", "--force", wt); } catch {} }
+for (const dir of sshStarted) spawnSync(path.join(ROOT, "scripts", "ssh-test-hosts.sh"), ["down", dir], { stdio: "ignore" });
 
 // One folder with every state's mockup, then score.
 const mockAll = mockIn ? path.resolve(mockIn) : path.join(outDir, "mockups");

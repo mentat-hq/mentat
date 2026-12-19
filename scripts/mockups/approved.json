@@ -1,5 +1,171 @@
 {
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved. Dec 18 21:33 UTC: the person approved moving every state to the Dec 18 release commit (PR 277 thread decision card).",
   "default": "03867fcd6a24b828b21b55111e2a1cfdc0641ac2",
-  "states": {}
+  "states": {
+    "allowed-commands/empty": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "allowed-commands/removed": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "allowed-commands/tags": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "attach-menu/menu": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "gpu-queue/overview": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "hosts-view/cards": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "hosts-view/popover": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "hosts-view/running": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "incognito-history/clear-armed": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "incognito-history/ghost-chat": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "incognito-history/ghost-welcome": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "incognito-history/new-chat": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "incognito-history/recent-hover": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "mode-popovers/window": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "model-menu/menu": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "overview/empty": {
+      "sha": "0e1e3cf564d0290c021622c8852a1ab8e3f7afff",
+      "date": "2026-12-19",
+      "note": "Live status line and Overview back button as on main after 279 and 284 (person tapped Yes, re-approve the 4, Dec 19 00:05 UTC)"
+    },
+    "overview/open": {
+      "sha": "0e1e3cf564d0290c021622c8852a1ab8e3f7afff",
+      "date": "2026-12-19",
+      "note": "Live status line and Overview back button as on main after 279 and 284 (person tapped Yes, re-approve the 4, Dec 19 00:05 UTC)"
+    },
+    "own-preset/ask-card": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "settings-unified-menu/window": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "shai-hulud/on": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "shai-hulud/popover": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "shai-hulud/welcome-worm": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "ssh-activity/running": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "ssh-terminal/connected": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "ssh-terminal/terminal": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "starters/ghost-on": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "starters/hidden-one": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "starters/slash-ran": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "starters/welcome": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "status-chips/idle": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "status-chips/live": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "status-cluster/overview": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "status-cluster/window": {
+      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "date": "2026-12-18",
+      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    }
+  }
 }

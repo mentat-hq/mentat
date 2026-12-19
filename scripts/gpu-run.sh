@@ -13,4 +13,25 @@ while free_kb=$(awk '/^MemAvailable/{print $2}' /proc/meminfo); [ "$free_kb" -lt
   [ $(( $(date +%s) - said )) -ge 60 ] && { echo "gpu-run: $name waits, only $((free_kb/1048576)) GB RAM free" >&2; said=$(date +%s); }
   sleep 10
 done
+# Memory watch (Dec 18 freeze): the guard above only looks once, at the start. Ollama's caches then grew by
+# gigabytes mid-job and the PC froze. So a watcher stays beside the job: when free RAM is under GPU_STOP_FREE_GB
+# (default 2) on two samples 5 s apart, it stops the job and unloads the models, and says so in gpu-run.log.
+# The exec below keeps this shell's pid, so $$ is the flock that holds the lock for the job.
+job=$$; stop_kb=$(( ${GPU_STOP_FREE_GB:-2} * 1048576 )); log=~/.cache/mentat/gpu-run.log
+(
+  me=$BASHPID; low=0
+  tree() { local c; for c in $(pgrep -P "$1"); do [ "$c" = "$me" ] || { tree "$c"; echo "$c"; }; done; }
+  # Still the job's child? (kill -0 would also say yes for a finished job nobody has reaped yet.)
+  while sleep "${GPU_WATCH_EVERY:-5}" && [ "$(awk '{print $4}' "/proc/$me/stat" 2>/dev/null)" = "$job" ]; do
+    free_kb=$(awk '/^MemAvailable/{print $2}' /proc/meminfo)
+    if [ "$free_kb" -ge "$stop_kb" ]; then low=0; continue; fi
+    low=$((low + 1)); [ "$low" -ge 2 ] || continue
+    msg="$(date '+%F %T') gpu-run: stopped $name, only $((free_kb / 1024)) MB RAM free (limit ${GPU_STOP_FREE_GB:-2} GB)"
+    echo "$msg" >&2; echo "$msg" >>"$log"
+    pids=$(tree "$job"); [ -n "$pids" ] && kill -TERM $pids 2>/dev/null
+    sleep 5; pids=$(tree "$job"); [ -n "$pids" ] && kill -KILL $pids 2>/dev/null
+    for m in $(timeout 20 ollama ps 2>/dev/null | awk 'NR>1{print $1}'); do timeout 30 ollama stop "$m" >/dev/null 2>&1; done
+    exit 0
+  done
+) </dev/null &
 exec -a "gpu-job:$name" flock ~/.cache/mentat/gpu.lock "$@"

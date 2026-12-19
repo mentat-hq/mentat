@@ -245,6 +245,10 @@
       "sleep": 200
     },
     {
+      "wait": "document.getElementById('liveAction').textContent === 'Thinking'",
+      "timeout": 10000
+    },
+    {
       "shot": "open"
     },
     {

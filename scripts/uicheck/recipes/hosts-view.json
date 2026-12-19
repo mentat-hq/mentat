@@ -39,7 +39,7 @@
       }
     },
     {
-      "wait": "document.getElementById('hostsQ').classList.contains('on') && document.getElementById('hostsQn').textContent === '1'",
+      "wait": "document.getElementById('hostsQ').classList.contains('on') && document.getElementById('hostsQn').textContent === ''",
       "timeout": 8000
     },
     {
