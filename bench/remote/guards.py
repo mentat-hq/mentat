@@ -137,7 +137,8 @@ def expected_cost(o: dict, run_hours: float, interruptible: bool = False, dl_gb:
 # ---------------------------------------------------------------- watching setup
 
 PROBE = ("cat /root/setup.rc 2>/dev/null || echo rc=; echo; grep -o 'PHASE [a-z]*' /root/setup.log | tail -1; "
-         "echo bytes=$(du -s -B1 /root/.ollama/models 2>/dev/null | cut -f1)")
+         "echo bytes=$(du -c -s -B1 /root/.ollama/models /root/.cache/mentat 2>/dev/null | tail -1 | cut -f1)")
+# /root/.cache/mentat: mentat.sources downloads Docker Hub layers there before Ollama imports them (#412)
 
 
 def parse_probe(out: str) -> dict:
