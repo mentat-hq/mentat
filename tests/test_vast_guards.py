@@ -208,3 +208,27 @@ def test_extra_models_and_ollama_env_reach_the_setup(monkeypatch, tmp_path):
     a.pull, a.ollama_env = "qwen3.5:4b,nemotron-3-nano:4b", "OLLAMA_MAX_LOADED_MODELS=1"
     vast.setup(("root@h", 22), a, "a" * 40, 1000.0, {}, lambda where: None, tmp_path)
     assert "for m in qwen3.5:4b nemotron-3-nano:4b; do" in sent[0] and "OLLAMA_MAX_LOADED_MODELS=1" in sent[0]
+
+
+def test_a_box_that_never_came_up_gets_one_more_try_elsewhere(monkeypatch):
+    import argparse
+    calls = []
+
+    def fake_run(a):
+        calls.append(set(getattr(a, "_avoid", None) or ()))
+        if len(calls) == 1:
+            a._start_failed = 777
+            return 1
+        return 0
+
+    monkeypatch.setattr(vast, "run", fake_run)
+    monkeypatch.setattr(vast, "log", lambda m: None)
+    assert vast.run_with_retry(argparse.Namespace()) == 0 and calls == [set(), {777}]
+
+
+def test_rate_limits_are_waited_out(monkeypatch):
+    import subprocess
+    replies = iter(["429 Too Many Requests", "[]"])
+    monkeypatch.setattr(vast.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, next(replies), ""))
+    monkeypatch.setattr(vast.time, "sleep", lambda s: None)
+    assert vast.vast("show", "instances") == []
