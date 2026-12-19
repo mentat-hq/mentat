@@ -305,7 +305,8 @@ cp ~/.local/share/mentat/model-sources.json /root/model-sources.json 2>/dev/null
 ollama list >/root/models.txt  # digests, kept with the results
 # The tasks' regression check runs `uv run` offline in a clone of the task's base commit, whose build backend
 # can differ from main's: fill uv's cache for each base now, while the network is on (Dec 19: every check failed).
-for b in $(python3 -c "import sys; sys.path.insert(0, 'bench/selfhost'); import tasks; print(' '.join(sorted({{t.get('base', tasks.BASE) for t in tasks.TASKS}})))"); do
+# The held-out PR tasks each have their own base, so theirs are filled too.
+for b in $(python3 -c "import sys; sys.path.insert(0, 'bench/selfhost'); import tasks; print(' '.join(sorted({{t.get('base', tasks.BASE) for t in tasks.TASKS + [t for t in tasks.PR_TASKS if t.get('heldout')]}})))"); do
   [ -d /root/warm-$b ] || git worktree add -q -f --detach /root/warm-$b $b
   (cd /root/warm-$b && uv sync -q --group dev)
 done
