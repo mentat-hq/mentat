@@ -51,7 +51,7 @@ def has_user(distro_users_out: str) -> bool:
 
 
 # Not networkingMode=mirrored: it changes how localhost services reach WSL and broke a working setup. Try the light keys first.
-WSL_NET_KEYS = {"dnsTunneling": "true", "autoProxy": "true"}
+WSL_NET_KEYS = {"dnsTunneling": "true"}  # same as the known-working setup; no mirrored, no autoProxy
 NET_TEST = ("getent hosts github.com >/dev/null && "
             "curl -fsS -m 15 -o /dev/null https://github.com && curl -fsS -m 15 -o /dev/null https://registry.ollama.ai/v2/")
 NET_HINTS = (
@@ -120,7 +120,11 @@ def windows_dns() -> tuple[list[str], str]:
     return servers, suffix
 
 
+FALLBACK_DNS = ["8.8.8.8"]  # last in the list, used only if the Windows DNS servers fail
+
+
 def resolv_conf(servers: list[str], suffix: str) -> str:
+    servers = servers + [s for s in FALLBACK_DNS if s not in servers]
     lines = ([f"search {suffix}"] if suffix else []) + [f"nameserver {s}" for s in servers]
     return "\n".join(lines) + "\n"
 
@@ -131,7 +135,7 @@ def fix_resolv(r: Runner, ask) -> bool:
     if not servers:
         return False
     if not ask("Point WSL's DNS at the same servers Windows uses (" + ", ".join(servers) +
-               ") by writing /etc/resolv.conf and setting generateResolvConf=false in /etc/wsl.conf?"):
+               ") plus 8.8.8.8 as a last-resort fallback, by writing /etc/resolv.conf and setting generateResolvConf=false in /etc/wsl.conf?"):
         return False
     body = resolv_conf(servers, suffix)
     script = ("grep -qs '^generateResolvConf' /etc/wsl.conf || printf '\\n[network]\\ngenerateResolvConf=false\\n' >> /etc/wsl.conf; "
@@ -150,7 +154,7 @@ def ensure_network(r: Runner, ask) -> bool:
         return True
     print("  ! WSL cannot reach github.com or the model registry (often a VPN or proxy).")
     cfg = Path.home() / ".wslconfig"
-    if ask(f"Add dnsTunneling=true and autoProxy=true to {cfg} (Windows 11) and restart WSL?"):
+    if ask(f"Add dnsTunneling=true to {cfg} (Windows 11) and restart WSL?"):
         old = cfg.read_text() if cfg.exists() else ""
         if old:
             cfg.with_name(".wslconfig.mentat-backup").write_text(old)
