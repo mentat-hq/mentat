@@ -1186,6 +1186,12 @@ def worm_command_ok(ui, command: str, zones: list[Path] | None = None, _depth: i
     return end_of_command()
 
 
+def with_tip(result: str, tip: str) -> str:
+    """A tool result with a one-line tip after it (never before: callers read the first line for the outcome)."""
+    tip = (tip or "").strip()
+    return f"{result.rstrip()}\n{tip}" if tip else result
+
+
 def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None) -> list[str] | None:
     """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
     folders, a private TMPDIR and the home caches (npm, uv, pip). Catches what a word check can't see, like a
@@ -3870,11 +3876,13 @@ class Agent:
                     result = canned
                 else:
                     result = self.call(name, safe_args)
-                    result = searches.record(name, safe_args, result, len(self.ws.undo), steps_done + 1) + result
+                    # Tips go after the output: the result must still start with "exit code N" (#316: a tip in
+                    # front made a grep that ran read, and get logged, as a failed command).
+                    result = with_tip(result, searches.record(name, safe_args, result, len(self.ws.undo), steps_done + 1))
                     if name == "read_file":
                         rereads.record(safe_args, rpath, result)
                     if name == "run_command" and self.codemap is not None:
-                        result = self.codemap.grep_hint(str(safe_args.get("command") or "")) + result
+                        result = with_tip(result, self.codemap.grep_hint(str(safe_args.get("command") or "")))
                     if name == "run_command" and sw["POKA_YOKE"] and not result.startswith("exit code 0"):
                         result += switches.missing_path_hint(self.ws.root, result)
                     if ledger is not None and name == "read_file":
