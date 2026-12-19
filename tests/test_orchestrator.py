@@ -270,3 +270,11 @@ def test_slow_front_call_says_it_is_still_reading(tmp_path, monkeypatch):
     assert len(seen) >= 2
     assert all(s["phase"] == "reading" and s["who"] == "orchestrator" for s in seen)
     assert seen[-1]["elapsed"] >= seen[0]["elapsed"]
+
+
+def test_the_conductor_model_can_differ_from_the_worker(tmp_path, monkeypatch):
+    monkeypatch.setenv("MENTAT_CONDUCTOR_MODEL", "qwen3.5:4b")
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker, chat_fn=lambda *a, **k: {})
+    assert orch.front_model == "qwen3.5:4b" and orch.worker_model == "gemma4:12b"
+    monkeypatch.delenv("MENTAT_CONDUCTOR_MODEL")
+    assert Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker).front_model == "gemma4:12b"

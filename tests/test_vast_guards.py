@@ -135,7 +135,7 @@ def test_wasted_counts_the_cut_off_tail():
     assert guards.wasted({"cost": 0.3, "rented_s": 900, "tasks_done": 0}) == 0.3
 
 
-def _fake_box(monkeypatch, mbs, rc_at=None):
+def _fake_box(monkeypatch, mbs, rc_at=None, watchdog_log="12:00:00 watchdog: id=42 key=yes deadline=9 stale=1800\n"):
     """A box whose model pull runs at `mbs` MB/s; setup ends with rc 0 at `rc_at` seconds."""
     clock = {"t": 1000.0}
     monkeypatch.setattr(vast.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
@@ -146,6 +146,8 @@ def _fake_box(monkeypatch, mbs, rc_at=None):
         sent.append(cmd)
         if "MENTAT_SETUP_EOF" in cmd:
             return 0, "launched\n"
+        if cmd == "cat /root/watchdog.log":
+            return 0, watchdog_log
         if cmd == guards.PROBE:
             el = clock["t"] - 1000.0
             done = rc_at is not None and el >= rc_at
@@ -180,3 +182,29 @@ def test_setup_on_a_fast_host_finishes(monkeypatch, tmp_path):
     out = vast.setup(("root@h", 22), _args(), "a" * 40, 1000.0, meta, lambda where: None, tmp_path)
     assert out == "setup log\n" and (tmp_path / "setup.log").exists() and "aborted" not in meta
     assert "ollama show" in sent[0] and "PHASE pull" in sent[0]  # a prebuilt image skips the pull
+
+
+def test_setup_starts_the_on_box_watchdog_first(monkeypatch, tmp_path):
+    sent = _fake_box(monkeypatch, mbs=90, rc_at=240)
+    meta = {}
+    vast.setup(("root@h", 22), _args(), "a" * 40, 1000.0, meta, lambda where: None, tmp_path)
+    assert sent[0].index("watchdog.sh") < sent[0].index("setup.sh")  # it guards the setup too
+    assert "CONTAINER_API_KEY" in sent[0] and "key=yes" in meta["watchdog"]
+
+
+def test_a_box_without_an_instance_key_is_given_up(monkeypatch, tmp_path):
+    _fake_box(monkeypatch, mbs=90, rc_at=240, watchdog_log="12:00:00 watchdog: id= key=no deadline=9 stale=1800\n")
+    try:
+        vast.setup(("root@h", 22), _args(), "a" * 40, 1000.0, {}, lambda where: None, tmp_path)
+    except vast.Stop as e:
+        assert "watchdog" in str(e)
+    else:
+        raise AssertionError("a box that can't destroy itself must not run unwatched")
+
+
+def test_extra_models_and_ollama_env_reach_the_setup(monkeypatch, tmp_path):
+    sent = _fake_box(monkeypatch, mbs=90, rc_at=240)
+    a = _args()
+    a.pull, a.ollama_env = "qwen3.5:4b,nemotron-3-nano:4b", "OLLAMA_MAX_LOADED_MODELS=1"
+    vast.setup(("root@h", 22), a, "a" * 40, 1000.0, {}, lambda where: None, tmp_path)
+    assert "for m in qwen3.5:4b nemotron-3-nano:4b; do" in sent[0] and "OLLAMA_MAX_LOADED_MODELS=1" in sent[0]

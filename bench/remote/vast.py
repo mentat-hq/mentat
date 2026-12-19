@@ -203,7 +203,9 @@ def ssh_target(iid: int) -> tuple[str, int] | None:
 def ssh(target: tuple[str, int], cmd: str, timeout: int = 600, quiet: bool = False) -> tuple[int, str]:
     host, port = target
     try:
-        r = subprocess.run(["ssh", "-i", str(KEY), "-p", str(port), *SSH_OPTS, host, cmd],
+        # Every call is a heartbeat for the on-box watchdog (WATCHDOG): if this launcher, its reaper and odin all
+        # die, the box destroys itself once the heartbeat goes stale.
+        r = subprocess.run(["ssh", "-i", str(KEY), "-p", str(port), *SSH_OPTS, host, "touch /root/.hb 2>/dev/null; " + cmd],
                            capture_output=True, text=True, timeout=timeout)
         out = r.stdout + r.stderr
         code = r.returncode
@@ -225,6 +227,28 @@ def pull(target: tuple[str, int], remote: str, dest: Path) -> None:
         log(f"rsync of {remote} timed out; the next sync retries")
 
 
+# On-box watchdog (#366, after the Dec 19 twin box kept billing): destroys the box from inside, through the
+# per-instance key Vast puts in CONTAINER_API_KEY (it can only start, stop or destroy this one instance), past the
+# deadline or when nothing has ssh'd in for STALE seconds. Args: deadline epoch, stale seconds.
+WATCHDOG = r"""
+DEADLINE=$1; STALE=$2
+get() { v=$(printenv "$1"); [ -n "$v" ] || v=$(tr '\0' '\n' </proc/1/environ | sed -n "s/^$1=//p" | head -1); echo "$v"; }
+ID=$(get CONTAINER_ID); KEY=$(get CONTAINER_API_KEY)
+touch /root/.hb
+echo "$(date +%T) watchdog: id=$ID key=$([ -n "$KEY" ] && echo yes || echo no) deadline=$DEADLINE stale=$STALE"
+while sleep 30; do
+  now=$(date +%s); hb=$(stat -c %Y /root/.hb 2>/dev/null || echo 0)
+  if [ "$now" -gt "$DEADLINE" ] || [ $((now - hb)) -gt "$STALE" ]; then
+    echo "$(date +%T) destroying: now=$now deadline=$DEADLINE heartbeat_age=$((now - hb))"
+    command -v curl >/dev/null || apt-get install -y -qq curl >/dev/null 2>&1
+    curl -s -m 60 -X DELETE -H "Authorization: Bearer $KEY" "https://console.vast.ai/api/v0/instances/$ID/"; echo
+    sleep 90
+  fi
+done
+"""
+WATCHDOG_STALE = 1800  # no ssh from the launcher for 30 min: launcher, reaper and odin are all gone
+WATCHDOG_MARGIN = 600  # past the launcher's deadline: the launcher and its reaper act first
+
 SETUP = r"""
 PS4='+ $(date +%T) '
 set -eux
@@ -239,6 +263,8 @@ pgrep -x ollama >/dev/null || (env {ollama_env} nohup ollama serve >/root/ollama
 for i in $(seq 60); do curl -s 127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done
 echo PHASE pull
 ollama show {model} >/dev/null 2>&1 || ollama pull {model} >/root/pull.log 2>&1  # a prebuilt image has it already
+for m in {extra}; do ollama show $m >/dev/null 2>&1 || ollama pull $m >>/root/pull.log 2>&1; done  # --pull
+ollama list >/root/models.txt  # digests, kept with the results
 echo PHASE mentat
 [ -d /root/mentat ] || git clone -q {repo} /root/mentat
 cd /root/mentat && git fetch -q origin && git checkout -q {commit}
@@ -263,13 +289,24 @@ def setup(target: tuple[str, int], a: argparse.Namespace, commit: str, ssh_up: f
           dest: Path) -> str:
     """Run SETUP on the box in the background and watch it: a crawling model download, or a box not ready
     `--ready-within` seconds after ssh came up, is given up on at once (guards.early_abort). Returns the log."""
-    script = SETUP.format(ollama_env=OLLAMA_ENV, model=shlex.quote(a.model), repo=REPO_URL, commit=commit)
-    launch = ("cat > /root/setup.sh <<'MENTAT_SETUP_EOF'\n" + script + "\nMENTAT_SETUP_EOF\n"
+    extra = " ".join(shlex.quote(m) for m in (getattr(a, "pull", "") or "").split(",") if m) or "''"
+    env = OLLAMA_ENV + (" " + a.ollama_env if getattr(a, "ollama_env", "") else "")
+    script = SETUP.format(ollama_env=env, model=shlex.quote(a.model), repo=REPO_URL, commit=commit, extra=extra)
+    wd_deadline = int(getattr(a, "_deadline", time.time() + 86400)) + WATCHDOG_MARGIN
+    wd_stale = int(os.environ.get("MENTAT_WATCHDOG_STALE", WATCHDOG_STALE))  # a smaller one tests it
+    launch = ("cat > /root/watchdog.sh <<'MENTAT_WD_EOF'\n" + WATCHDOG + "\nMENTAT_WD_EOF\n"
+              f"(setsid nohup bash /root/watchdog.sh {wd_deadline} {wd_stale} >>/root/watchdog.log 2>&1 "
+              "</dev/null &); sleep 1; "
+              "cat > /root/setup.sh <<'MENTAT_SETUP_EOF'\n" + script + "\nMENTAT_SETUP_EOF\n"
               "rm -f /root/setup.rc; (setsid nohup bash -c 'bash /root/setup.sh >/root/setup.log 2>&1; "
               "echo rc=$? >/root/setup.rc' </dev/null >/dev/null 2>&1 &); echo launched")
     code, out = ssh(target, launch, timeout=60)
     if code or "launched" not in out:
         raise Stop(f"setup did not start: {out[-300:]}")
+    _, wd = ssh(target, "cat /root/watchdog.log", timeout=60, quiet=True)
+    meta["watchdog"] = wd.strip()[-200:]
+    if "key=yes" not in wd or "id=" not in wd or "id= " in wd:
+        raise Stop(f"on-box watchdog has no instance key, so the box could outlive this launcher: {wd[-200:]}")
     samples: list = []
     st: dict = {}
     while True:
@@ -343,6 +380,7 @@ def run(a: argparse.Namespace) -> int:
     ensure_key()
     credit0 = credit()
     deadline = time.time() + a.hours * 3600
+    a._deadline = deadline  # the on-box watchdog's deadline (plus WATCHDOG_MARGIN)
     rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn)
     if not rows:
         log("no matching offer right now")
@@ -446,6 +484,14 @@ def run(a: argparse.Namespace) -> int:
         bench = ["python3", "bench/selfhost/run.py", "--model", a.model, "--out", f"/root/results/{a.run}", *a.bench]
         if a.only:
             bench += ["--only", a.only]
+        if getattr(a, "cells", None):
+            # Several run.py runs in a row on one box, each into its own folder (role factorial, #366). Each line
+            # of the file: <cell name> <run.py args...>. A finished cell (summary.md) is skipped on a rerun.
+            lines = [ln.split(None, 1) for ln in Path(a.cells).read_text().splitlines() if ln.strip()
+                     and not ln.startswith("#")]
+            steps = [f"[ -f /root/results/{a.run}/{n}/summary.md ] || python3 bench/selfhost/run.py --model "
+                     f"{shlex.quote(a.model)} --out /root/results/{a.run}/{n} {rest}" for n, rest in lines]
+            bench = ["sh", "-c", "; ".join(steps)]
         if a.review_eval:
             # The reviewer eval instead of the task suite: pull the candidates, build the cases, review them.
             models = [m for m in a.review_eval.split(",") if m]
@@ -456,7 +502,10 @@ def run(a: argparse.Namespace) -> int:
                                              + ([f"{ev} --fixup {d} " + " ".join(map(shlex.quote, models))]
                                                 if a.fixup else []))]
         # Peak system RAM, VRAM and Ollama's split, sampled every 10 s next to the results (synced with them).
-        sampler = (f"mkdir -p /root/results/{a.run} && cp /root/probe-toks.txt /root/results/{a.run}/ 2>/dev/null; "
+        sampler = (f"mkdir -p /root/results/{a.run} && cp /root/probe-toks.txt /root/models.txt /root/watchdog.log "
+                   f"/root/results/{a.run}/ 2>/dev/null; "
+                   f"(setsid nohup sh -c 'while sleep 30; do echo \"== $(date +%T)\"; ollama ps | tail -n +2; done "
+                   f">>/root/results/{a.run}/ollama-ps.log' </dev/null >/dev/null 2>&1 &); "
                    f"(setsid nohup sh -c 'while sleep 10; do echo \"$(date +%T) $(free -m | awk \"/Mem:/{{print \\$3}}\") "
                    f"$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits)\"; done "
                    f">>/root/results/{a.run}/mem-vram.log' </dev/null >/dev/null 2>&1 &); ")
@@ -479,7 +528,8 @@ def run(a: argparse.Namespace) -> int:
             # run.py rewrites summary.json after every task, so its mtime marks "a task finished". Exit 0 = still
             # running, 1 = finished (gone or a zombie nobody reaped: PID 1 in a container may not reap); anything
             # else (255 ssh error, 124 timeout) is a hiccup, never "finished"
-            code, out = ssh(target, f'stat -c %Y {summary} 2>/dev/null || echo 0; '
+            code, out = ssh(target, f'stat -c %Y $(ls -t {summary} /root/results/{a.run}/*/summary.json 2>/dev/null '
+                                    f'| head -1) 2>/dev/null || echo 0; '
                                     f's=$(ps -o stat= -p {pid}); [ -n "$s" ] && [ "${{s#Z}}" = "$s" ] || exit 1',
                             timeout=60, quiet=True)
             if code not in (0, 1):
@@ -772,6 +822,10 @@ def main() -> int:
     r.add_argument("--repeat", type=int, default=1, help="with --review-eval: review every case this many times")
     r.add_argument("--fixup", action="store_true", help="with --review-eval: also stage two, the worker's "
                    "fix-up run on each reviewer's notes and the task's check")
+    r.add_argument("--cells", metavar="FILE", help="run several run.py runs in a row, one per line: <name> <args>; "
+                   "each into <run>/<name> (role factorial, #366)")
+    r.add_argument("--pull", default="", metavar="MODELS", help="comma-separated models to pull besides --model")
+    r.add_argument("--ollama-env", default="", help="extra Ollama server env, e.g. 'OLLAMA_MAX_LOADED_MODELS=1'")
     r.add_argument("bench", nargs="*", help="after --: extra run.py arguments")
     sub.add_parser("list")
     sub.add_parser("week", help="this week's spend against the weekly budget")
