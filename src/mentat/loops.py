@@ -4,7 +4,7 @@ One append-only file, `<root>/.mentat/loops.jsonl`. The latest line for an id is
 the records; the model only supplies `why`. Standard library only.
 
     id, kind (tmux|ssh|gpu|ci|worker|promise), opened_at, session, why, probe, on_done, deadline (mandatory),
-    state (open|done|failed|stale|collected), result_path
+    state (open|done|failed|stale|collected), result_path, prs (PR numbers, read by `mentat loops done`)
 
 A probe is a small dict, run by `poll()`:
     {"probe": "file", "path": P}   done when P exists; a file holding a non-zero number means failed
@@ -56,7 +56,8 @@ def load(root: Path) -> dict[str, dict]:
 
 
 def open_loop(root: Path, kind: str, why: str, deadline: float, probe: dict | None = None,
-              on_done: str = "", session: str = "", result_path: str = "", now: float | None = None) -> str:
+              on_done: str = "", session: str = "", result_path: str = "", now: float | None = None,
+              prs: list[int] | None = None) -> str:
     """Record a new loop and return its id. A deadline (epoch seconds, in the future) is mandatory."""
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {KINDS}, not {kind!r}")
@@ -68,7 +69,7 @@ def open_loop(root: Path, kind: str, why: str, deadline: float, probe: dict | No
     lid = secrets.token_hex(4)
     _append(root, {"id": lid, "kind": kind, "opened_at": now, "session": session, "why": why.strip()[:200],
                    "probe": probe, "on_done": on_done, "deadline": deadline, "state": "open",
-                   "result_path": result_path})
+                   "result_path": result_path, "prs": [int(x) for x in prs or []]})
     return lid
 
 
