@@ -503,7 +503,8 @@ def run(a: argparse.Namespace) -> int:
             # of the file: <cell name> <run.py args...>. A finished cell (summary.md) is skipped on a rerun.
             lines = [ln.split(None, 1) for ln in Path(a.cells).read_text().splitlines() if ln.strip()
                      and not ln.startswith("#")]
-            steps = [f"[ -f /root/results/{a.run}/{n}/summary.md ] || python3 bench/selfhost/run.py --model "
+            steps = [f"{n} {rest}" if n == "export" else  # an `export A=1` line sets env for the cells after it
+                     f"[ -f /root/results/{a.run}/{n}/summary.md ] || python3 bench/selfhost/run.py --model "
                      f"{shlex.quote(a.model)} --out /root/results/{a.run}/{n} {rest}" for n, rest in lines]
             bench = ["sh", "-c", "; ".join(steps)]
         if a.review_eval:
