@@ -18,6 +18,11 @@ from .system import Runner, sudo_prefix
 
 API = "http://127.0.0.1:11434"
 DEFAULT_NUM_CTX = 32768
+# Sent with every conductor call (#366): Ollama's 5 min default unloads an idle conductor during a long worker
+# run, and the next handoff reloads it. Each loaded model keeps its own runner and prefix cache, so on 16 GB the
+# conductor, worker and a small reviewer all stay resident. Workers keep Ollama's default, so a big worker model
+# doesn't hold the GPU for long after a session.
+KEEP_ALIVE = "30m"
 
 
 def chat_options(num_ctx: int = DEFAULT_NUM_CTX, **extra) -> dict:

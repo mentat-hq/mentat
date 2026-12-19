@@ -50,3 +50,26 @@ def test_orchestrator_sends_through_llm(monkeypatch):
     monkeypatch.setattr(llm, "chat_streamed", fake)  # streamed so a silent model is caught (#429)
     orchestrator._default_chat("m", [{"role": "user", "content": "hi"}], None, num_ctx=8192)
     assert sent[0]["shift"] is False and sent[0]["truncate"] is False
+
+
+def test_conductor_calls_keep_the_model_loaded(monkeypatch):
+    # #366: without keep_alive Ollama unloads an idle conductor after 5 min of worker run, and reloads it at the
+    # next handoff.
+    from mentat import llm, ollama, orchestrator, silence
+    sent = {}
+    monkeypatch.setattr(ollama, "check_gate", lambda: None)
+    monkeypatch.setattr(silence, "once_more", lambda f: (sent.update(captured=True), {"message": {"content": "ok"}})[1])
+    real = llm.body
+    monkeypatch.setattr(llm, "body", lambda *a, **k: sent.update(real(*a, **k)) or sent)
+    orchestrator._default_chat("nemotron-3-nano:4b", [{"role": "user", "content": "hi"}])
+    assert sent["keep_alive"] == ollama.KEEP_ALIVE and sent["options"]["temperature"] == 0.6
+    assert "keep_alive" not in real("m", [], 8192)  # workers keep Ollama's default
+
+
+def test_nemotron_conductor_gets_the_model_card_sampling(monkeypatch):
+    from mentat import orchestrator
+    monkeypatch.delenv("MENTAT_TEMPERATURE", raising=False)
+    assert orchestrator.conductor_sampling("nemotron-3-nano:4b") == {"temperature": 0.6, "top_p": 0.95}
+    assert orchestrator.conductor_sampling("gemma4:12b") == {}
+    monkeypatch.setenv("MENTAT_TEMPERATURE", "0")
+    assert orchestrator.conductor_sampling("nemotron-3-nano:4b") == {}

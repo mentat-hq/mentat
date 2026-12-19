@@ -209,11 +209,12 @@ def parse_answers(text: str, n: int) -> list[bool | None]:
     return out
 
 
-def ask_yes_no(api: str, model: str, packet: str, questions: list[str], timeout: float = ASK_TIMEOUT) -> tuple[str, dict]:
+def ask_yes_no(api: str, model: str, packet: str, questions: list[str], timeout: float = ASK_TIMEOUT,
+               num_ctx: int | None = None) -> tuple[str, dict]:
     """(raw text, timing fields) of one batched question call. Same num_ctx and keep-alive as the diff reviewer,
     so the small model stays loaded beside the worker and costs no swap."""
     from . import llm, ollama, reviewer
-    ctx = reviewer.review_ctx()
+    ctx = num_ctx or reviewer.review_ctx(model)
     data = llm.chat(llm.body(model, [{"role": "user", "content": prompt(packet, questions)}], ctx,
                              options=ollama.chat_options(ctx, temperature=0, num_predict=60),
                              keep_alive=reviewer.REVIEW_KEEP_ALIVE, format="json", think=False), timeout, api)
@@ -383,8 +384,11 @@ def between_steps(agent, sw: dict, task: str, steps_done: int, n_calls: int, rec
     plan_text = agent.work_plan.text() if agent.work_plan is not None else ""
     f = facts(task, wd.steps, plan_text)
 
+    # The worker's own model (and the conductor's, set by the orchestrator) keep their num_ctx: no reload (#366).
+    ctx = reviewer.review_ctx(model, {**getattr(agent, "peer_ctx", {}), agent.model: agent.context})
+
     def ask(packet: str, questions: list[str]) -> str:
-        return _cancellable(lambda: ask_yes_no(llm.local_only(ollama.API), model, packet, questions)[0],
+        return _cancellable(lambda: ask_yes_no(llm.local_only(ollama.API), model, packet, questions, num_ctx=ctx)[0],
                             agent.cancel, ASK_TIMEOUT + 5)
 
     trips_before = wd.trips
