@@ -462,3 +462,25 @@ def test_root_steps_go_through_wsl_root_when_started_from_windows(monkeypatch):
     assert system.sudo_prefix(non_interactive=True) == system.sudo_prefix()  # no stray "-n" after wsl.exe
     monkeypatch.delenv("MENTAT_ROOT_VIA_WSL")
     assert system.sudo_prefix(non_interactive=True)[-1:] in (["-n"], [])
+
+
+def test_setup_in_windows_mode_never_shells_out_to_sudo(monkeypatch, tmp_path):
+    """Started from Windows (MENTAT_ROOT_VIA_WSL set), every root step must go through `wsl.exe -u root`."""
+    import subprocess
+    monkeypatch.setenv("MENTAT_ROOT_VIA_WSL", "Ubuntu")
+    seen = []
+    def fake_run(cmd, *a, **k):
+        seen.append(list(cmd) if not isinstance(cmd, str) else [cmd])
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(ollama, "DROPIN", tmp_path / "override.conf")
+    monkeypatch.setattr(ollama, "wait_ready", lambda *a, **k: None)
+    r = Runner()
+    tier = models.get_tier("small", None)
+    ollama.configure(r, tier)
+    r.write(tmp_path / "x" / "f", "data", sudo=True)
+    offline_cmds = [*system.sudo_prefix(), "systemctl", "daemon-reload"]
+    assert offline_cmds[:6] == ["wsl.exe", "-d", "Ubuntu", "-u", "root", "--"]
+    assert seen, "nothing ran"
+    assert not any("sudo" in c for c in seen), seen
+    assert all(c[0] == "wsl.exe" for c in seen), seen
