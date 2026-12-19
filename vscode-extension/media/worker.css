@@ -89,6 +89,8 @@
   .wk-steps .ic.live { animation: mentat-pulse 1.4s ease-in-out infinite; }
   .wk-steps .ic.bad { color: var(--vscode-gitDecoration-deletedResourceForeground, var(--m-danger)); }
   .wk-steps .ic.dim { opacity: 0.5; }
+  .wk-steps .tail .tl { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  .wk-steps .tail.quiet .tl { font-family: var(--vscode-font-family); font-style: italic; opacity: 0.7; }
   .wk-steps .tail { margin: 1px 10px 4px 30px; height: 48px; overflow: hidden; padding: 0 6px; white-space: pre;
     font-family: var(--vscode-editor-font-family); font-size: 10.5px; line-height: 16px; color: var(--vscode-descriptionForeground);
     border-left: 2px solid color-mix(in srgb, var(--m-teal) 45%, transparent); }

@@ -147,9 +147,12 @@
   const stallText = document.getElementById("stallText");
   let lastEventAt = Date.now();
   let runStart = 0, lastProgress = null, lastProgressAt = 0, curPhase = "", stopping = false;
-  let toolCmd = "", toolName = "", hb = null;
+  let toolCmd = "", toolName = "", hb = null, cmdOpen = false;
   const PHASES = { reading: "Reading context", loading: "Loading model", thinking: "Thinking", writing: "Writing",
     drafting: "Drafting tool call", compacting: "Compacting" };
+  // Command output for the worker's tail: colour codes and control characters go; a lone \r stays, so the tail
+  // shows a progress bar's last state instead of every state glued together (issue 307).
+  function cleanOut(t) { return String(t || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r\n/g, "\n").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, ""); }
   function kTok(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
   function setDetail(t) { liveLabel.classList.add("detail"); liveLabel.textContent = t; liveLabel.dataset.tip = t; }
   function detailFor(p) {
@@ -2292,7 +2295,9 @@
         // "→ tool(...)" and "$ cmd" lines duplicate tool_start, which draws the step row; the rest are notes.
         if (/^→ /.test(it)) { curPhase = "tool"; toolName = it.slice(2).split("(")[0]; toolCmd = it.slice(2); }
         else if (/^\$ /.test(it)) { curPhase = "tool"; toolName = "run_command"; toolCmd = it.slice(2); }
-        else if (curPhase === "tool" && /^  /.test(it)) jobEvent(curJob, { type: "tool_output", text: it.slice(2) });
+        // A command's output lines go to its tail, also when a progress event moved curPhase meanwhile: they used
+        // to land as a column of italic note rows in the worker's transcript (issue 307).
+        else if ((curPhase === "tool" || cmdOpen) && /^  /.test(it)) jobEvent(curJob, { type: "tool_output", text: cleanOut(it.slice(2)) });
         else if (it.trim()) jobEvent(ensureJob(), { type: "info", text: it.trim() });
         curAction = curPhase === "tool" && TOOL_LABELS[toolName] ? TOOL_LABELS[toolName] : it.replace(/^[|]$/g, "").slice(0, 60);
         if (workStart) { liveAction.textContent = curAction; liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - workStart) / 1000))); }
@@ -2368,10 +2373,12 @@
       renderLive();
     } else if (ev.type === "tool_start") {
       curPhase = "tool"; toolName = String(ev.name || ""); toolCmd = String(ev.detail || ""); hb = null;
+      cmdOpen = /^(run_command|remote_exec)$/.test(toolName);
       curAction = TOOL_LABELS[toolName] || toolName.replace(/^mcp__/, "MCP ");
       if (busy) jobEvent(ensureJob(), ev);
       renderLive();
     } else if (ev.type === "tool_end") {
+      cmdOpen = false;
       jobEvent(curJob, ev);
     } else if (ev.type === "run_start") {
       if (busy) jobEvent(ensureJob(), ev);
@@ -2381,7 +2388,7 @@
       renderLive();
       stepWaiting(ev.what === "person");
     } else if (ev.type === "tool_output") {
-      const clean = String(ev.text || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
+      const clean = cleanOut(ev.text);
       if (clean) jobEvent(curJob, { type: "tool_output", text: clean });
     } else if (ev.type === "steered") {
       (ev.ids || []).forEach((id) => {
