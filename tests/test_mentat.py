@@ -114,8 +114,8 @@ def test_setup_dry_run_linux(monkeypatch, capsys):
     monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
     assert cli.main(["setup", "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "gemma4:12b" in out and "ollama pull gemma4:12b" in out
-    assert "ollama pull nemotron-3-nano:4b" in out  # the reviewer model comes with setup on 12 GB or more
+    assert "gemma4:12b from docker: ai/gemma4:12b-q4_K_M" in out and "ollama create gemma4:12b" in out
+    assert "ollama create nemotron-3-nano:4b" in out  # the reviewer model comes with setup on 12 GB or more
     assert "qwen3.5:4b" not in out  # the swap is downloaded only when someone switches to it
     assert "mentat-agent.vsix" in out
 
@@ -325,107 +325,7 @@ def test_demo_command_no_open(monkeypatch, tmp_path, capsys):
     assert "created" in capsys.readouterr().out
 
 
-# ---------- Hugging Face fallback ----------
-
-def _dl(monkeypatch, *, r2=True, hf_ok=True, pull_ok=True):
-    pulls = []
-    monkeypatch.setattr(ollama, "has_model", lambda n: False)
-    monkeypatch.setattr(ollama, "reachable", lambda url: r2 if url == ollama.PROBE_BLOB else hf_ok)
-
-    def pull(r, name, check=True):
-        pulls.append(name)
-        return pull_ok if name == "lib:model" else True
-    monkeypatch.setattr(ollama, "pull", pull)
-    return pulls
-
-
-def test_download_normal(monkeypatch):
-    pulls = _dl(monkeypatch)
-    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y") == "lib:model"
-    assert pulls == ["lib:model"]
-
-
-def test_download_blocked_uses_hf(monkeypatch):
-    pulls = _dl(monkeypatch, r2=False)
-    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y") == "hf.co/x/y"
-    assert pulls == ["hf.co/x/y"]
-
-
-def test_download_pull_fails_falls_back(monkeypatch):
-    pulls = _dl(monkeypatch, pull_ok=False)
-    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y") == "hf.co/x/y"
-    assert pulls == ["lib:model", "hf.co/x/y"]
-
-
-def test_download_everything_blocked(monkeypatch):
-    _dl(monkeypatch, r2=False, hf_ok=False)
-    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y") is None
-
-
-def test_download_forced_hf_and_existing(monkeypatch):
-    pulls = _dl(monkeypatch)
-    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y", from_hf=True) == "hf.co/x/y"
-    monkeypatch.setattr(ollama, "has_model", lambda n: n == "hf.co/x/y")
-    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y") == "hf.co/x/y"
-    assert pulls == ["hf.co/x/y"]
-
-
-def test_every_tier_has_hf_copy():
-    assert all(t.hf.startswith("hf.co/") for t in models.TIERS.values())
-    assert models.HF_MIRRORS["gemma4:12b"] == models.TIERS["medium"].hf
-
-
-# ---------- Docker Hub fallback ----------
-
-from mentat import dockerhub
-
-
-def test_gguf_layer_picks_weights():
-    man = {"layers": [{"mediaType": "application/vnd.cncf.model.config"},
-                      {"mediaType": "application/vnd.cncf.model.weight.v1.raw", "digest": "sha256:ab", "size": 1,
-                       "annotations": {"org.cncf.model.filepath": "x.gguf"}}]}
-    assert dockerhub.gguf_layer(man)["digest"] == "sha256:ab"
-    with pytest.raises(RuntimeError):
-        dockerhub.gguf_layer({"layers": []})
-
-
-@pytest.mark.parametrize("family", ["gpt-oss", "qwen3", "qwen3-coder"])
-def test_modelfiles_ship_with_package(family, tmp_path):
-    text = dockerhub.modelfile(family, tmp_path / "m.gguf")
-    assert text.startswith(f"FROM {tmp_path / 'm.gguf'}\n")
-    assert ("TEMPLATE" in text) or ("RENDERER" in text and "PARSER" in text)
-    assert "{{" in text or family == "qwen3-coder"
-
-
-def test_every_tier_has_docker_copy():
-    for t in models.TIERS.values():
-        ref, family = t.docker.split("@")
-        assert ref.startswith("ai/") and ":" in ref
-        dockerhub.modelfile(family, Path("x"))  # its settings exist
-
-
-def test_download_blocked_prefers_docker(monkeypatch):
-    pulls = _dl(monkeypatch, r2=False)
-    monkeypatch.setattr(dockerhub, "reachable", lambda: True)
-    installs = []
-    monkeypatch.setattr(dockerhub, "install", lambda r, src, name: installs.append((src, name)))
-    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y", docker="ai/m:t@qwen3") == "lib:model"
-    assert installs == [("ai/m:t@qwen3", "lib:model")] and pulls == []
-
-
-def test_download_docker_blocked_uses_hf(monkeypatch):
-    pulls = _dl(monkeypatch, r2=False)
-    monkeypatch.setattr(dockerhub, "reachable", lambda: False)
-    assert cli.download_model(Runner(), "lib:model", "hf.co/x/y", docker="ai/m:t@qwen3") == "hf.co/x/y"
-    assert pulls == ["hf.co/x/y"]
-
-
-def test_download_forced_docker(monkeypatch):
-    _dl(monkeypatch)
-    installs = []
-    monkeypatch.setattr(dockerhub, "install", lambda r, src, name: installs.append(name))
-    assert cli.download_model(Runner(), "lib:model", "", docker="ai/m:t@qwen3", source="docker") == "lib:model"
-    assert installs == ["lib:model"]
+# Model downloads: tests/test_sources.py
 
 
 def test_install_self(monkeypatch):

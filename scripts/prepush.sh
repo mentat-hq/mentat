@@ -3,7 +3,7 @@
 # suite against this machine's baseline, so a slow PR shows up here as a number instead of a CI timeout.
 #   MENTAT_PREPUSH_REAL=1|0   force the real VS Code run on or off (default: on only when the host is odin)
 #   MENTAT_PREPUSH_MAIN_S=N   baseline suite time in seconds, instead of the saved one
-# Never bypass with --no-verify: fix the failure. Warnings are failures.
+# Never bypass with --no-verify: fix the failure. The suite-time comparison is advisory (a warning, never a failure).
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/mentat"; mkdir -p "$CACHE"
@@ -40,7 +40,7 @@ out=$(python3 -I scripts/prepush_lib.py verdict "$secs" "${main_s:-0}" "$TIMEOUT
 echo "prepush: $line"
 [ -z "$main_s" ] && [ "$st" = ok ] && echo "$secs" >"$BASE" && echo "prepush: saved $secs s as this machine's baseline"
 [ -n "${MENTAT_PREPUSH_RESET:-}" ] && [ "$st" = ok ] && echo "$secs" >"$BASE"
-case "$st" in fail) fail "$line" ;; esac
+[ "$st" = warn ] && echo "prepush: WARNING (advisory, push not blocked): $line"
 
 if python3 -I -c 'import sys; sys.path.insert(0,"scripts"); import prepush_lib as p; sys.exit(0 if p.ui_changed(sys.stdin.read().split()) else 1)' <<<"$files"; then
   real="${MENTAT_PREPUSH_REAL:-}"

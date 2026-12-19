@@ -4,13 +4,15 @@
 Called after a "CI" or "real-vscode" run completes. It reads that run's jobs, annotations and logs through
 the GitHub API (never the PR's code), sorts each failure with scripts/ci_classify.py, and upserts one comment:
 failing job, first error line, kind, whether a retry can help, ~40 log lines, and other open PRs with the same
-error. Infra failures are re-run once per commit, in code; nothing else is retried. After a CI run on main it
-also checks every open PR for a merge conflict, which otherwise stalls auto-merge silently.
+error. Infra failures are re-run once per commit, in code; nothing else is retried. `--scan` (run by
+.github/workflows/conflict-poll.yml on every push to main and every 15 minutes) checks every open PR for a merge
+conflict, labels it `conflict` and comments: a conflicting PR never starts CI, so no workflow_run would ever fire.
 
 A new failure deletes the old comment and posts a fresh one, so whoever watches the PR is notified; anything
 else (green again, same error) edits it in place.
 
   GITHUB_TOKEN=... GITHUB_REPOSITORY=owner/repo python3 scripts/pr_watch.py RUN_ID [--dry-run]
+  GITHUB_TOKEN=... GITHUB_REPOSITORY=owner/repo python3 scripts/pr_watch.py --scan [--dry-run]
 """
 from __future__ import annotations
 
@@ -354,28 +356,71 @@ def handle_pr(api: Api, pr: dict, run: dict, dry: bool) -> None:
             print(f"re-run refused: {e}")
 
 
-def conflict_scan(api: Api, dry: bool) -> None:
-    """After main moves: flag every open PR that now conflicts (auto-merge waits on those without a word)."""
-    prs = [api.get(f"/repos/{api.repo}/pulls/{p['number']}") for p in api.get(f"/repos/{api.repo}/pulls?state=open&per_page=50") or []]
-    if any(pr.get("mergeable") is None for pr in prs):  # GitHub computes mergeable lazily: one wait, one re-read
-        time.sleep(10)
+LABEL = "conflict"
+SLEEP = time.sleep
+
+
+def read_open_prs(api: Api, tries: int = 6, wait: float = 10) -> list[dict]:
+    """Every open PR with `mergeable` filled in. GitHub computes it lazily (null at first), so re-read until it is
+    known, up to tries x wait seconds. A PR still unknown after that is returned with mergeable None."""
+    prs = [api.get(f"/repos/{api.repo}/pulls/{p['number']}") for p in api.get(f"/repos/{api.repo}/pulls?state=open&per_page=100") or []]
+    for _ in range(tries):
+        if not any(pr.get("mergeable") is None for pr in prs):
+            break
+        SLEEP(wait)
         prs = [api.get(f"/repos/{api.repo}/pulls/{pr['number']}") if pr.get("mergeable") is None else pr for pr in prs]
-    for pr in prs:
+    return prs
+
+
+def set_label(api: Api, pr: dict, want: bool, dry: bool) -> None:
+    has = LABEL in {lb.get("name") for lb in pr.get("labels") or []}
+    if has == want or dry:
+        return
+    try:
+        if want:
+            try:
+                api.call("POST", f"/repos/{api.repo}/labels", {"name": LABEL, "color": "d93f0b", "description": "Merge conflict with main: CI will not run"})
+            except urllib.error.HTTPError as e:
+                if e.code != 422:  # 422 = already exists
+                    raise
+            api.call("POST", f"/repos/{api.repo}/issues/{pr['number']}/labels", {"labels": [LABEL]})
+        else:
+            api.call("DELETE", f"/repos/{api.repo}/issues/{pr['number']}/labels/{LABEL}")
+    except urllib.error.HTTPError as e:
+        print(f"label change refused for #{pr['number']}: {e}")
+
+
+def conflict_scan(api: Api, dry: bool) -> None:
+    """Flag every open PR that conflicts with main (a conflicting PR never starts CI, so nothing else would say so).
+    Dirty: `conflict` label and one watch comment. Clean again: both removed. Unknown: left for the next poll."""
+    failed = []
+    for pr in read_open_prs(api):
         if pr.get("mergeable") is None:
+            print(f"PR #{pr['number']}: mergeable still unknown, next poll will retry")
             continue
-        old = find_comment(api, pr["number"], pages=3)
-        prev = parse_state(old["body"]) if old else {}
-        has = "conflict" in prev.get("sections", {})
-        if pr.get("mergeable") is False and not has:
-            r = cc.conflict_result(pr["number"]).to_dict()
-            r["sig"] = cc.signature("conflict", "merge conflict")
-            sections = dict(prev.get("sections", {})) if prev.get("sha") == pr["head"]["sha"] else {}
-            sections["conflict"] = {"results": [r]}
-            state = {"sha": pr["head"]["sha"], "sections": sections, "retried": prev.get("retried", [])}
-            upsert(api, pr["number"], state, old, notify=True, dry=dry)
-        elif pr.get("mergeable") is True and has:
-            prev["sections"].pop("conflict")
-            upsert(api, pr["number"], prev, old, notify=False, dry=dry)
+        dirty = pr.get("mergeable") is False
+        if dirty == (LABEL in {lb.get("name") for lb in pr.get("labels") or []}):
+            continue  # nothing changed since the last poll: no comment reads, no spam, few API calls
+        try:
+            set_label(api, pr, dirty, dry)
+            old = find_comment(api, pr["number"], pages=3)
+            prev = parse_state(old["body"]) if old else {}
+            has = "conflict" in prev.get("sections", {})
+            if dirty and not has:
+                r = cc.conflict_result(pr["number"]).to_dict()
+                r["sig"] = cc.signature("conflict", "merge conflict")
+                sections = dict(prev.get("sections", {})) if prev.get("sha") == pr["head"]["sha"] else {}
+                sections["conflict"] = {"results": [r]}
+                state = {"sha": pr["head"]["sha"], "sections": sections, "retried": prev.get("retried", [])}
+                upsert(api, pr["number"], state, old, notify=True, dry=dry)
+            elif not dirty and has:
+                prev["sections"].pop("conflict")
+                upsert(api, pr["number"], prev, old, notify=False, dry=dry)
+        except (OSError, urllib.error.URLError) as e:  # one PR's failure must not hide the others, or the run
+            print(f"PR #{pr['number']}: {e}")
+            failed.append(pr["number"])
+    if failed:
+        raise SystemExit(f"scan failed for PRs {failed}")  # red run, so a dead watcher is visible
 
 
 def run_watch(api: Api, run_id: int, dry: bool = False) -> None:
@@ -383,11 +428,7 @@ def run_watch(api: Api, run_id: int, dry: bool = False) -> None:
     if run.get("name") not in WATCHED or run.get("path", "").split("@")[0] != WORKFLOW_FILES[run["name"]]:
         print(f"not a watched workflow: {run.get('name')} {run.get('path')}")
         return
-    if run.get("event") == "push" and run.get("head_branch") == run["repository"]["default_branch"]:
-        if run.get("name") == "CI":
-            conflict_scan(api, dry)
-        return
-    if run.get("event") != "pull_request":
+    if run.get("event") != "pull_request":  # conflicts are found by `--scan` (conflict-poll.yml), not here
         return
     for pr in prs_for_run(api, run):
         if pr.get("state") == "open":
@@ -396,14 +437,20 @@ def run_watch(api: Api, run_id: int, dry: bool = False) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("run_id", type=int)
+    ap.add_argument("run_id", type=int, nargs="?")
+    ap.add_argument("--scan", action="store_true", help="scan every open PR for a merge conflict instead of reading one run")
     ap.add_argument("--dry-run", action="store_true", help="print the comment instead of posting it")
     a = ap.parse_args(argv)
     repo, token = os.environ.get("GITHUB_REPOSITORY", ""), os.environ.get("GITHUB_TOKEN", "")
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo) or not token:
         print("set GITHUB_REPOSITORY=owner/repo and GITHUB_TOKEN", file=sys.stderr)
         return 2
-    run_watch(Api(repo, token), a.run_id, a.dry_run)
+    if a.scan:
+        conflict_scan(Api(repo, token), a.dry_run)
+    elif a.run_id:
+        run_watch(Api(repo, token), a.run_id, a.dry_run)
+    else:
+        ap.error("give a RUN_ID or --scan")
     return 0
 
 

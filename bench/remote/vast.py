@@ -273,15 +273,17 @@ command -v uv >/dev/null || (curl -LsSf https://astral.sh/uv/install.sh | sh)
 command -v ollama >/dev/null || (curl -fsSL https://ollama.com/install.sh | sh 2>&1 | grep -v '^#' | tail -20)
 pgrep -x ollama >/dev/null || (env {ollama_env} nohup ollama serve >/root/ollama.log 2>&1 &)
 for i in $(seq 60); do curl -s 127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done
-echo PHASE pull
-ollama show {model} >/dev/null 2>&1 || ollama pull {model} >/root/pull.log 2>&1  # a prebuilt image has it already
-for m in {extra}; do [ -n "$m" ] || continue; ollama show $m >/dev/null 2>&1 || ollama pull $m >>/root/pull.log 2>&1; done  # --pull
-ollama list >/root/models.txt  # digests, kept with the results
 echo PHASE mentat
 [ -d /root/mentat ] || git clone -q {repo} /root/mentat
 cd /root/mentat && git fetch -q origin && git checkout -q {commit}
 export PATH=$HOME/.local/bin:$PATH
 uv sync -q --group dev
+echo PHASE pull
+# The same install path users get (#408): Docker Hub, then the Ollama library, then Hugging Face, each with
+# Ollama's renderer and a tool-call check. A prebuilt image that has the model already skips it.
+for m in {model} {extra}; do [ -n "$m" ] || continue; ollama show $m >/dev/null 2>&1 || uv run -q python -m mentat.sources install $m >>/root/pull.log 2>&1; done
+cp ~/.local/share/mentat/model-sources.json /root/model-sources.json 2>/dev/null || true  # source per model, kept with the results
+ollama list >/root/models.txt  # digests, kept with the results
 # The tasks' regression check runs `uv run` offline in a clone of the task's base commit, whose build backend
 # can differ from main's: fill uv's cache for each base now, while the network is on (Dec 19: every check failed).
 for b in $(python3 -c "import sys; sys.path.insert(0, 'bench/selfhost'); import tasks; print(' '.join(sorted({{t.get('base', tasks.BASE) for t in tasks.TASKS}})))"); do
@@ -520,7 +522,8 @@ def run(a: argparse.Namespace) -> int:
             # The reviewer eval instead of the task suite: pull the candidates, build the cases, review them.
             models = [m for m in a.review_eval.split(",") if m]
             ev, d = "uv run python bench/selfhost/review_eval.py", shlex.quote(f"/root/results/{a.run}")
-            bench = ["sh", "-c", " && ".join([f"ollama pull {shlex.quote(m)} >/dev/null 2>&1" for m in models]
+            bench = ["sh", "-c", " && ".join([f"uv run -q python -m mentat.sources install {shlex.quote(m)} >>/root/pull.log 2>&1"
+                                              for m in models]
                                              + [f"{ev} --build {d}", f"{ev} --run {d} --repeat {int(a.repeat)} "
                                                 + " ".join(map(shlex.quote, models))]
                                              + ([f"{ev} --fixup {d} " + " ".join(map(shlex.quote, models))]

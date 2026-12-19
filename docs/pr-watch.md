@@ -24,3 +24,12 @@ Try the comment without posting: `GITHUB_TOKEN=... GITHUB_REPOSITORY=reshdesu/me
 Security: the workflow runs on `workflow_run` with main's token, so it never checks out or runs PR code. It runs
 main's scripts and reads runs only through the API. Log text and job/step names are PR-controlled and rendered inert
 (fenced, escaped, plain characters). The comment is advisory, never a merge gate.
+
+## Merge conflicts: the poller
+A PR that conflicts with main never starts CI, so no run exists for PR watch to read. `.github/workflows/conflict-poll.yml`
+runs `pr_watch.py --scan` on every push to main and every 15 minutes (and by hand: Actions, "Conflict poll", Run workflow).
+It re-reads every open PR until GitHub's lazy `mergeable` is known, then for a conflicting PR adds the `conflict` label
+and posts the watch comment ("merge conflict with main, CI won't run"); when the PR is clean again it removes both.
+Still unknown after about a minute: left for the next poll. This replaced the scan that ran after CI on main, which
+crashed on every run (the workflow_run payload has no `repository.default_branch`) and so never flagged anything.
+Try it: `GITHUB_TOKEN=... GITHUB_REPOSITORY=reshdesu/mentat python3 scripts/pr_watch.py --scan --dry-run`.
