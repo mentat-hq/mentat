@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 
 from .models import Tier
-from .system import Runner, sudo_prefix
+from .system import Runner, root_via_wsl, sudo_prefix
 
 API = "http://127.0.0.1:11434"
 DEFAULT_NUM_CTX = 32768
@@ -132,7 +132,12 @@ def install(r: Runner) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         script = Path(tmp) / "ollama-install.sh"
         r.run(["curl", "-fsSL", INSTALL_URL, "-o", str(script)])
-        r.run(["sh", str(script)])
+        # started from Windows: run the installer as root via `wsl -u root` so it never asks for a sudo password
+        # wsl.exe does not carry the Linux environment over, so pass proxy settings along explicitly
+        proxy = [f"{k}={os.environ[k]}" for k in ("HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "https_proxy", "http_proxy")
+                 if os.environ.get(k)]
+        via = root_via_wsl()
+        r.run([*via, *(["env", *proxy] if via and proxy else []), "sh", str(script)])
 
 
 def dropin_content(tier: Tier) -> str:

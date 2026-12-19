@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shlex
 import subprocess
@@ -11,15 +12,40 @@ from . import vscode
 from .system import Runner
 
 DISTRO = "Ubuntu"
-DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE", "git+https://github.com/mentat-hq/mentat")
+MAIN_SOURCE = "git+https://github.com/mentat-hq/mentat"
+
+
+def own_source() -> str | None:
+    """The git URL and exact commit this mentat was installed from (uv records it in direct_url.json), so the
+    copy that runs inside WSL is the same build, not whatever main is today."""
+    try:
+        from importlib.metadata import distribution
+        info = json.loads(distribution("mentat").read_text("direct_url.json") or "")
+    except Exception:  # not installed from a URL (editable, wheel, tests)
+        return None
+    vcs = info.get("vcs_info") or {}
+    if vcs.get("vcs") != "git" or not info.get("url"):
+        return None
+    return f"git+{info['url']}" + (f"@{vcs['commit_id']}" if vcs.get("commit_id") else "")
+
+
+DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE") or own_source() or MAIN_SOURCE
 
 
 # uv installs mentat from a git URL, so a fresh distro without git fails before setup starts.
+# Use `wsl -u root` only if it really works from here (interop can be off); otherwise plain sudo and no env switch.
+ROOT_PROBE = (
+    "if wsl.exe -d " + DISTRO + " -u root -- true >/dev/null 2>&1; then "
+    "ROOT=\"wsl.exe -d " + DISTRO + " -u root --\"; export MENTAT_ROOT_VIA_WSL=" + DISTRO + "; else ROOT=sudo; fi; "
+)
+
 GIT_INSTALL = (
+    # root steps run as `wsl -u root` started from Windows (no sudo password); plain sudo if interop is off
+    ROOT_PROBE +
     "command -v git >/dev/null || { echo 'mentat needs git to download itself, and git is not installed in Linux.'; "
     "if [ \"$MENTAT_YES\" != 1 ]; then read -r -p 'Install git now with apt? [Y/n] ' a; "
     "case \"$a\" in n|N|no) echo 'OK, not installing. Run: sudo apt-get install -y git  then run setup again.'; exit 1;; esac; fi; "
-    "sudo apt-get update -qq && sudo apt-get install -y -qq git "
+    "$ROOT apt-get update -qq && $ROOT apt-get install -y -qq git "
     "|| { echo 'Could not install git. Run: sudo apt-get install -y git  and run setup again.'; exit 1; }; }; "
 )
 
@@ -50,14 +76,242 @@ def has_user(distro_users_out: str) -> bool:
     return bool(name) and name != "root"
 
 
+# Not networkingMode=mirrored: it changes how localhost services reach WSL and broke a working setup. Try the light keys first.
+WSL_NET_KEYS = {"dnsTunneling": "true"}  # same as the known-working setup; no mirrored, no autoProxy
+NET_PROBE = """\
+import socket, sys, urllib.request, urllib.error
+try:
+    socket.getaddrinfo('github.com', 443)
+except OSError as e:
+    sys.exit('DNS lookup of github.com failed: %s' % e)
+for u in ('https://github.com', 'https://registry.ollama.ai/v2/'):
+    try:
+        urllib.request.urlopen(u, timeout=15)
+    except urllib.error.HTTPError:
+        pass  # the server answered, so the network works (401/404 are fine)
+    except Exception as e:
+        sys.exit('%s: %s' % (u, e))
+"""
+NET_HINTS = (
+    "  Still no internet inside WSL. Things to try:\n"
+    "  - Behind a proxy: set HTTPS_PROXY (and HTTP_PROXY) inside WSL, e.g. in ~/.bashrc.\n"
+    "  - Company network that inspects traffic: install its root certificate in Ubuntu\n"
+    "    (copy to /usr/local/share/ca-certificates/, then sudo update-ca-certificates).\n"
+    "  - DNS fails: put 'nameserver 1.1.1.1' in /etc/resolv.conf and set generateResolvConf=false under [network] in /etc/wsl.conf.\n"
+    "  - Pages hang on a VPN: lower the MTU (sudo ip link set dev eth0 mtu 1350).\n"
+)
+WSL_BLOCKED = (
+    "\n  Windows would not install WSL. That is usually a company policy or a Windows feature that is switched off.\n"
+    "  Ask your IT team to allow WSL 2 (the 'Windows Subsystem for Linux' and 'Virtual Machine Platform' features),\n"
+    "  or run mentat on a Linux machine. Details: https://learn.microsoft.com/windows/wsl/install\n"
+)
+
+
+def merged_wslconfig(text: str) -> str:
+    """Add the networking keys to the [wsl2] section, keeping every other line and key as it is."""
+    lines = text.splitlines()
+    want = dict(WSL_NET_KEYS)
+    out: list[str] = []
+    in_wsl2 = False
+    seen_section = False
+    def flush() -> None:
+        for k, v in want.items():
+            out.append(f"{k}={v}")
+        want.clear()
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            if in_wsl2:
+                flush()
+            in_wsl2 = stripped.lower() == "[wsl2]"
+            seen_section = seen_section or in_wsl2
+        elif in_wsl2 and "=" in stripped and not stripped.startswith(("#", ";")):
+            key = stripped.split("=", 1)[0].strip()
+            if key in want:
+                out.append(f"{key}={want.pop(key)}")
+                continue
+        out.append(line)
+    if in_wsl2:
+        flush()
+    elif not seen_section:
+        out += ([""] if out else []) + ["[wsl2]"]
+        flush()
+    return "\n".join(out) + "\n"
+
+
+def wslconfig_path() -> Path:
+    """.wslconfig lives in the Windows profile, which can have a different name than the Ubuntu user.
+    This runs in Windows Python, so the profile is %USERPROFILE%, never anything from inside WSL."""
+    return Path(os.environ.get("USERPROFILE") or Path.home()) / ".wslconfig"
+
+
+def wsl_probe() -> str:
+    """Empty string when WSL can reach github.com and the model registry, else the one-line reason it cannot."""
+    try:
+        res = subprocess.run(["wsl.exe", "-d", DISTRO, "--", "python3", "-"], input=NET_PROBE.encode(),
+                             capture_output=True, timeout=120, env={**os.environ, "WSL_UTF8": "1"})
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"could not run the check: {e}"
+    if res.returncode == 0:
+        return ""
+    lines = (res.stderr or res.stdout).decode("utf-8", "replace").strip().splitlines()
+    return lines[-1] if lines else f"check exited with {res.returncode}"
+
+
+def wsl_online() -> bool:
+    return wsl_probe() == ""
+
+
+def usable_dns(servers: list[str]) -> list[str]:
+    """Drop link-local, site-local fec0:: and non-IPv4 entries; keep order, no duplicates."""
+    out: list[str] = []
+    for s in servers:
+        if s.count(".") != 3 or s.startswith(("169.254.", "127.", "0.")) or s in out:
+            continue
+        out.append(s)
+    return out
+
+
+VPN_WORDS = ("pangp", "globalprotect", "vpn", "anyconnect", "fortinet", "forticlient", "wireguard", "openvpn", "tap-windows",
+             "zscaler", "pulse", "juniper", "sonicwall", "wintun", "tailscale")
+
+
+def rank_dns(rows: list[tuple[str, int, list[str]]]) -> list[str]:
+    """rows = (adapter name + description, interface metric, dns servers). Company DNS usually sits on a VPN
+    adapter that has no default gateway, so VPN adapters come first, then the lowest metric."""
+    ordered = sorted(rows, key=lambda r: (not any(w in r[0].lower() for w in VPN_WORDS), r[1]))
+    return usable_dns([ip for _, _, ips in ordered for ip in ips])
+
+
+def parse_dns_rows(text: str) -> list[tuple[str, int, list[str]]]:
+    rows = []
+    for line in text.splitlines():
+        parts = line.split("|")
+        if len(parts) == 4 and parts[1].strip().lstrip("-").isdigit():
+            rows.append((parts[0] + " " + parts[2], int(parts[1]), parts[3].split(",")))
+    return rows
+
+
+def windows_dns() -> tuple[list[str], str]:
+    """DNS servers (VPN adapters first, then best metric) and the global search suffix."""
+    ps = ("Get-NetIPInterface -AddressFamily IPv4 | Where-Object { $_.ConnectionState -eq 'Connected' } | ForEach-Object { "
+          "$n = Get-NetAdapter -InterfaceIndex $_.InterfaceIndex -ErrorAction SilentlyContinue; "
+          "$d = (Get-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4).ServerAddresses -join ','; "
+          "\"$($_.InterfaceAlias)|$($_.InterfaceMetric)|$($n.InterfaceDescription)|$d\" }; "
+          "'---'; (Get-DnsClientGlobalSetting).SuffixSearchList -join ' '")
+    try:
+        out = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=30).stdout.split("---")
+    except (OSError, subprocess.TimeoutExpired):
+        return [], ""
+    servers = rank_dns(parse_dns_rows(out[0]))
+    rest = out[1].split() if len(out) > 1 else []
+    return servers, rest[0] if rest else ""
+
+
+FALLBACK_DNS = ["8.8.8.8"]  # last in the list, used only if the Windows DNS servers fail
+
+
+def resolv_conf(servers: list[str], suffix: str) -> str:
+    servers = servers + [s for s in FALLBACK_DNS if s not in servers]
+    lines = ([f"search {suffix}"] if suffix else []) + [f"nameserver {s}" for s in servers]
+    return "\n".join(lines) + "\n"
+
+
+def read_line(prompt: str) -> str | None:
+    """Read one line from the person. Under `irm | iex` or uv, stdin may not report as a terminal on Windows,
+    so fall back to the console device. None = nobody can answer (CI, pipes)."""
+    import sys
+    if sys.stdin and sys.stdin.isatty():
+        try:
+            return input(prompt)
+        except EOFError:
+            return None
+    if os.name == "nt":
+        try:
+            with open("CONIN$") as con:
+                print(prompt, end="", flush=True)
+                return con.readline().rstrip("\r\n")
+        except OSError:
+            return None
+    return None
+
+
+def prompt_dns() -> tuple[list[str], str]:
+    """Windows would not tell us the DNS servers: ask the person (blank = skip). Nothing is stored anywhere but resolv.conf."""
+    print("  Could not read your DNS servers from Windows. If your network needs its own DNS for WSL, enter it (blank to skip).")
+    ips = (read_line("  DNS server IP(s), space separated, e.g. <company-dns-ip>: ") or "").split()
+    if not ips:
+        return [], ""
+    domain = (read_line("  Search domain, e.g. <company.domain> (blank for none): ") or "").strip()
+    return ips, domain
+
+
+def fix_resolv(r: Runner) -> list[str]:
+    """Write WSL's resolv.conf from Windows' own DNS servers (VPN first) and stop WSL regenerating it.
+    Returns the servers used, or [] if none (then the person is asked once)."""
+    servers, suffix = windows_dns()
+    if not servers:
+        servers, suffix = prompt_dns()
+    if not servers:
+        return []
+    servers = servers[:2]  # glibc reads three nameservers: two of ours plus the fallback
+    body = resolv_conf(servers, suffix)
+    script = ("cp -n /etc/wsl.conf /etc/wsl.conf.mentat-backup 2>/dev/null; "
+              "cp -n /etc/resolv.conf /etc/resolv.conf.mentat-backup 2>/dev/null; "
+              "sed -i '/^[[:space:]]*generateResolvConf/d' /etc/wsl.conf 2>/dev/null; "
+              "printf '\\n[network]\\ngenerateResolvConf=false\\n' >> /etc/wsl.conf; "
+              "rm -f /etc/resolv.conf; cat > /etc/resolv.conf")
+    subprocess.run(["wsl.exe", "-d", DISTRO, "-u", "root", "--", "sh", "-c", script], input=body.encode(),
+                   env={**os.environ, "WSL_UTF8": "1"})
+    return servers
+
+
+def ensure_network(r: Runner) -> None:
+    """Fix missing DNS in WSL without asking (setup's "Continue?" is the consent), keep *.mentat-backup copies,
+    and print one line. Any other failure (proxy, blocked site, timeout) is only reported: setup goes on, because
+    rewriting DNS would not help and must not lock anyone out."""
+    if r.dry_run:
+        return
+    why = wsl_probe()
+    if not why:
+        return
+    if not why.startswith("DNS lookup"):
+        print(f"  Note: WSL could not reach the internet ({why}). Setup continues; see the proxy/certificate hints if it fails.")
+        print(NET_HINTS)
+        return
+    cfg = wslconfig_path()
+    old = cfg.read_text(encoding="utf-8-sig") if cfg.exists() else ""
+    new = merged_wslconfig(old)
+    if new != old:
+        if old:
+            cfg.with_name(".wslconfig.mentat-backup").write_text(old, encoding="utf-8")
+        cfg.write_text(new, encoding="utf-8")
+        r.run(["wsl.exe", "--shutdown"], check=False)
+    if wsl_online():
+        print("  WSL had no DNS; turned on dnsTunneling in .wslconfig and restarted WSL (backup: .wslconfig.mentat-backup).")
+        return
+    servers = fix_resolv(r)
+    if servers and wsl_online():
+        print(f"  WSL had no DNS; using {' '.join(servers)} in /etc/resolv.conf and restarted WSL "
+              "(backups: *.mentat-backup).")
+        return
+    print(f"  Note: WSL still has no internet ({wsl_probe() or 'unknown reason'}). Setup continues.")
+    print(NET_HINTS)
+
+
 def ensure_wsl(r: Runner) -> bool:
     """Returns True when the distro is ready to use; False when the person must finish a step first."""
     if DISTRO not in distros():
         print(f"\n[1/4] Installing WSL with {DISTRO} (Windows may ask for permission)")
-        r.run(["wsl.exe", "--install", "-d", DISTRO])
+        res = r.run(["wsl.exe", "--install", "-d", DISTRO], check=False)
+        if res.returncode != 0:
+            print(WSL_BLOCKED)
+            return False
         print(
             f"\n  {DISTRO} is installed. Windows may need a restart first.\n"
             f"  Then open '{DISTRO}' from the Start menu once to create your Linux username and password,\n"
+            "  (Ubuntu may ask once whether to share usage data; either answer is fine, then type 'exit'),\n"
             "  and run the same mentat setup command again.\n"
         )
         return False
@@ -76,12 +330,53 @@ def ensure_wsl(r: Runner) -> bool:
     return True
 
 
+VSCODE_INSTALL_TIMEOUT = 600
+VSCODE_URL = "https://code.visualstudio.com/download"
+
+
+def run_with_progress(cmd: list[str], what: str, timeout: int, tick: int = 30) -> int | None:
+    """Run a slow command with a "still working" line every `tick` seconds. None = timed out (and killed)."""
+    import time
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    start = time.monotonic()
+    while True:
+        try:
+            return proc.wait(timeout=tick)
+        except subprocess.TimeoutExpired:
+            waited = int(time.monotonic() - start)
+            if waited >= timeout:
+                proc.kill()
+                return None
+            print(f"  still {what}... {waited // 60}m{waited % 60:02d}s", flush=True)
+
+
+def install_vscode(r: Runner) -> None:
+    """winget can hang behind a hidden prompt or a slow VPN: show progress, give it ten minutes, then say what to do."""
+    cmd = ["winget", "install", "-e", "--id", "Microsoft.VisualStudioCode", "--source", "winget", "--scope", "user",
+           "--silent", "--accept-package-agreements", "--accept-source-agreements",
+           # the Inno Setup installer otherwise launches Code at the end and waits for it
+           "--override", "/VERYSILENT /NORESTART /MERGETASKS=!runcode"]
+    if r.dry_run:
+        r.run(cmd)
+        return
+    print("  Installing VS Code (usually 2-5 minutes)...", flush=True)
+    try:
+        rc = run_with_progress(cmd, "installing VS Code", VSCODE_INSTALL_TIMEOUT)
+    except OSError as e:
+        print(f"  ! Could not run winget ({e}). Install VS Code from {VSCODE_URL} and run setup again.")
+        return
+    if rc is None:
+        print(f"  ! The VS Code install took over {VSCODE_INSTALL_TIMEOUT // 60} minutes, so setup stopped waiting. "
+              f"Install it from {VSCODE_URL} and run setup again.")
+    elif rc != 0:
+        print(f"  ! winget exited with code {rc}. Install VS Code from {VSCODE_URL} if it is still missing.")
+
+
 def ensure_vscode(r: Runner, ask) -> str | None:
     print("\n[2/4] VS Code")
     code = vscode.find_code("windows")
     if not code:
-        r.run(["winget", "install", "-e", "--id", "Microsoft.VisualStudioCode", "--source", "winget", "--silent",
-               "--accept-package-agreements", "--accept-source-agreements"])
+        install_vscode(r)
         code = vscode.find_code("windows")
     elif code:
         vscode.check_version(r, code, "windows", ask)
@@ -105,7 +400,7 @@ def inner_source(source: str) -> str:
 
 
 def run_inside(r: Runner, source: str, forward: list[str]) -> int:
-    print(f"\n[3/4] Running setup inside WSL ({DISTRO}); it may ask for your Linux password")
+    print(f"\n[3/4] Running setup inside WSL ({DISTRO})")
     src = inner_source(source) if not r.dry_run else source
     yes = "export MENTAT_YES=1; " if "--yes" in forward else ""
     script = (
@@ -115,13 +410,17 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
         f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows "
         + " ".join(shlex.quote(a) for a in forward)
     )
-    res = r.run(["wsl.exe", "-d", DISTRO, "--cd", "~", "--", "bash", "-lc", script], check=False)
+    user = [] if r.dry_run else ["-u", _wsl("--", "id", "-un").stdout.strip() or "root"]  # the configured user, explicitly
+    if user == ["-u", "root"]:
+        user = []
+    res = r.run(["wsl.exe", "-d", DISTRO, *user, "--cd", "~", "--", "bash", "-lc", script], check=False)
     return res.returncode
 
 
 def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False) -> int:
     if not ensure_wsl(r):
         return 0
+    ensure_network(r)
     code = ensure_vscode(r, ask)
     rc = run_inside(r, source or DEFAULT_SOURCE, forward)
     if rc != 0:
