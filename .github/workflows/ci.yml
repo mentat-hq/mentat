@@ -16,7 +16,7 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15  # suite passed 10 min on Dec 19; watch runtime
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7
