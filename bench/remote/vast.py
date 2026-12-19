@@ -759,30 +759,20 @@ def make_plan(a: argparse.Namespace) -> int:
     return 0
 
 
-SPEND_TITLE = "Rental spend ledger"
+SPEND_ISSUE = os.environ.get("MENTAT_SPEND_ISSUE", "345")  # the one "Rental spend ledger" issue
 
 
 def post_spend(line: str) -> None:
-    """Comment the line and this week's budget on the open "Rental spend ledger" issue (made on first use), so the
-    person sees every pre-approved dollar after the fact. Best effort: a GitHub hiccup never fails a run."""
+    """Comment the line and this week's budget on the "Rental spend ledger" issue (SPEND_ISSUE), so the person sees
+    every pre-approved dollar after the fact. It never creates an issue: a search-based lookup missed after the repo
+    moved and filed 20 duplicates (#345). Best effort: a GitHub hiccup never fails a run."""
     text = line + "\n\n" + plans.week_text(plans.week_spend(time.time()))
     print(text)
     try:
-        def gh(*args: str, stdin: str | None = None) -> str:
-            r = subprocess.run(["gh", *args], input=stdin, capture_output=True, text=True, timeout=60)
-            if r.returncode:
-                raise RuntimeError(r.stderr.strip()[:200])
-            return r.stdout
-        repo = "mentat-hq/mentat"
-        found = json.loads(gh("issue", "list", "--repo", repo, "--state", "open", "--author", "@me", "--search",
-                              f'"{SPEND_TITLE}" in:title', "--json", "number,title"))
-        num = next((str(i["number"]) for i in found if i["title"] == SPEND_TITLE), None)
-        if num is None:
-            body = (f"Every rental is logged here by bench/remote/vast.py. Plans of ${plans.AUTO_CAP:.0f} or less that "
-                    f"fit the ${plans.WEEKLY:.0f}/week budget (Monday 00:00 ET) are pre-approved; anything else waits "
-                    f"for your yes. `vast.py week` shows the same numbers.")
-            num = gh("issue", "create", "--repo", repo, "--title", SPEND_TITLE, "--body", body).strip().split("/")[-1]
-        gh("issue", "comment", num, "--repo", repo, "--body-file", "-", stdin=text)
+        r = subprocess.run(["gh", "issue", "comment", SPEND_ISSUE, "--repo", "mentat-hq/mentat", "--body-file", "-"],
+                           input=text, capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            raise RuntimeError(r.stderr.strip()[:200])
     except Exception as e:  # noqa: BLE001
         log(f"spend note not posted: {e}")
 

@@ -631,3 +631,70 @@ def _no_real_wsl(monkeypatch):
     """Never run the real wsl.exe from a test, and never leak a picked distro name into the next test."""
     monkeypatch.setattr(windows, "wsl_list", lambda: [])
     monkeypatch.setattr(windows, "DISTRO", windows.DISTRO)
+
+
+def _fresh_args(**kw):
+    import argparse
+    base = dict(tier="auto", model=None, yes=True, dry_run=False, vision=False, from_hf=False, source_models="auto",
+                skip_vscode=True, keep_copilot=False, update_vscode=False, source=None, from_windows=False, fresh=True)
+    return argparse.Namespace(**{**base, **kw})
+
+
+def _fresh_env(monkeypatch, os_name="linux", offline_on=False, rc=0):
+    from mentat import cli
+    log = []
+    monkeypatch.setattr(cli, "fresh_reset", lambda r, model: log.append(("reset", model)) or offline_on)
+    monkeypatch.setattr(cli, "setup_linux", lambda *a, **k: log.append("setup") or rc)
+    monkeypatch.setattr(cli.offline, "turn_on", lambda r: log.append("offline-on"))
+    monkeypatch.setattr(cli, "detect", lambda: type("M", (), {"os": os_name, "vram_gb": 16, "ram_gb": 32, "gpu_name": "x"})())
+    return cli, log
+
+
+def test_fresh_needs_the_word_typed_and_yes_does_not_cover_it(monkeypatch):
+    cli, log = _fresh_env(monkeypatch)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False, raising=False)
+    assert cli.cmd_setup(_fresh_args()) == 1 and log == []  # --yes, no terminal: refused
+    assert cli.cmd_setup(_fresh_args(from_windows=True)) == 1 and log == []  # --from-windows is no shortcut
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda *_: "no")
+    assert cli.cmd_setup(_fresh_args()) == 1 and log == []
+    monkeypatch.setattr("builtins.input", lambda *_: "fresh")
+    assert cli.cmd_setup(_fresh_args()) == 0 and log[0][0] == "reset" and "setup" in log
+
+
+def test_fresh_restores_offline_mode_and_reports_a_failed_setup(monkeypatch, capsys):
+    cli, log = _fresh_env(monkeypatch, offline_on=True)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda *_: "fresh")
+    assert cli.cmd_setup(_fresh_args()) == 0 and log[-1] == "offline-on"
+    cli, log = _fresh_env(monkeypatch, offline_on=True, rc=1)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    assert cli.cmd_setup(_fresh_args()) == 1 and "offline-on" not in log
+    cap = capsys.readouterr()
+    assert "without --fresh" in cap.out + cap.err
+
+
+def test_windows_side_only_forwards_fresh(monkeypatch):
+    cli, log = _fresh_env(monkeypatch, os_name="windows")
+    got = []
+    monkeypatch.setattr(cli.windows, "setup", lambda r, source, forward, ask: got.append(forward) or 0)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda *_: "y")
+    assert cli.cmd_setup(_fresh_args()) == 0
+    assert "--fresh" in got[0] and log == []  # nothing removed on the Windows side
+
+
+def test_fresh_removes_only_this_runs_model(monkeypatch):
+    from mentat import cli
+    ran = []
+    class R:
+        dry_run = False
+        def run(self, cmd, **kw):
+            import subprocess
+            ran.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+    monkeypatch.setattr(cli.offline, "is_on", lambda: False)
+    monkeypatch.setattr(cli.ollama, "installed", lambda: True)
+    monkeypatch.setattr(cli.ollama, "local_models", lambda: ["gemma4:12b", "qwen3-coder:30b"])
+    assert cli.fresh_reset(R(), "gemma4:12b") is False
+    assert ran == [["ollama", "rm", "gemma4:12b"]]
