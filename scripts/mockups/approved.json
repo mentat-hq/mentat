@@ -237,6 +237,11 @@
       "date": "2026-12-19",
       "note": "New Model sources row the person asked for (thread: Make Docker Hub the main model source, #414)"
     },
+    "settings-try-pr/window": {
+      "sha": "f41aef22eece1430b7c35ef79bd7eb7d10777c75",
+      "date": "2026-12-19",
+      "note": "PR 492 inline Try a PR list + Update icon; person said \"it looks good\" Dec 19 19:53 UTC"
+    },
     "settings-unified-menu/settings-chat": {
       "sha": "36e3fb0bc1eb1e0f94ab5cea277fafe16fd4ee9d",
       "date": "2026-12-19"

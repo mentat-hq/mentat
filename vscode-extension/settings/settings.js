@@ -27,6 +27,7 @@
     trash: '<path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9"/>',
     download: '<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/>',
     branch: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5 3.8"/>',
+    home: '<path d="M2.5 7.5 8 2.5l5.5 5"/><path d="M4 6.5v7h8v-7"/>',
     play: '<path d="M5 3.2v9.6L12.5 8z"/>',
     stop: '<rect x="4" y="4" width="8" height="8" rx="1"/>',
     reset: '<path d="M3 8a5 5 0 1 0 1.5-3.6"/><path d="M3 2.5V5h2.5"/>',
@@ -325,6 +326,98 @@
     return wrap;
   }
 
+  // Try a PR: Pick opens the list in place, under the row (no quick pick at the top of the window).
+  // Back to main first, then open PRs with green CI; the one the dev profile runs is marked. Click installs.
+  let prRow = null;
+  function prs(row) {
+    prRow = row;
+    const wrap = h("div", "acts");
+    const list = h("div", "pr-list");
+    list.id = "prList";
+    list.setAttribute("role", "listbox");
+    list.setAttribute("aria-label", "Pull requests");
+    list.hidden = true;
+    let busy = null;  // the ref being installed
+    const btn = actBtn(row.spec.button || "Pick", row.spec.icon || "branch", () => (list.hidden ? open() : close()));
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", "prList");
+    const close = () => { list.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+    const note = (t, tip, danger) => {
+      const n = h("span", "pr-note" + (danger ? " danger" : ""), t);
+      n.setAttribute("role", "status");
+      if (tip) n.dataset.tip = tip;
+      list.replaceChildren(n);
+    };
+    const setBusy = (ref) => {
+      busy = ref;
+      btn.disabled = Boolean(ref);  // no closing mid-install: the list keeps showing what is happening
+      list.classList.toggle("busy", Boolean(ref));
+      list.setAttribute("aria-busy", String(Boolean(ref)));
+      for (const o of list.querySelectorAll(".pr-opt")) o.setAttribute("aria-disabled", String(Boolean(ref) && o.dataset.ref !== ref));
+    };
+    const open = () => {
+      list.hidden = false;
+      btn.setAttribute("aria-expanded", "true");
+      list.setAttribute("aria-busy", "true");
+      note("Loading PRs");
+      send({ type: "pr_list" });
+    };
+    row.open = open;
+    const CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
+    row.fill = (m) => {
+      if (list.hidden) return;
+      list.setAttribute("aria-busy", "false");
+      if (m.error) { note("Couldn't list PRs", String(m.error).split("\n").pop().slice(0, 60), true); return; }
+      const cur = m.current || {};
+      const items = [{ ref: "main", ico: "home", label: "Back to main", on: cur.label === "main" }];
+      for (const p of m.prs || []) items.push({ ref: String(p.number), num: "#" + p.number, label: p.title, on: cur.pr === p.number });
+      list.replaceChildren();
+      for (const it of items) {
+        const o = h("button", "pr-opt" + (it.on ? " on" : ""));
+        o.setAttribute("role", "option");
+        o.setAttribute("aria-selected", String(it.on));
+        o.dataset.ref = it.ref;
+        if (it.ico) { const i = h("span", "pr-ico"); i.innerHTML = icon(it.ico); o.appendChild(i); }
+        else o.appendChild(h("span", "pr-num", it.num));
+        o.appendChild(h("span", "pr-title", it.label));
+        const tag = h("span", "pr-tag");
+        if (it.on) { tag.innerHTML = CHECK; tag.setAttribute("aria-label", "current"); }
+        o.appendChild(tag);
+        o.onclick = () => {
+          if (busy) return;
+          tag.textContent = "Installing…";
+          tag.removeAttribute("aria-label");
+          setBusy(it.ref);
+          send({ type: "pr_try", ref: it.ref });
+        };
+        list.appendChild(o);
+      }
+      if (!(m.prs || []).length) list.appendChild(h("span", "pr-note", "No open PRs with green CI"));
+      const on = list.querySelector(".pr-opt.on") || list.querySelector(".pr-opt");
+      if (on) on.focus();
+    };
+    row.done = (m) => {
+      setBusy(null);
+      if (m.error) {
+        const t = list.querySelector('.pr-opt[data-ref="' + m.ref + '"] .pr-tag');
+        if (t) { t.textContent = "Failed"; t.classList.add("danger"); }
+        return;
+      }
+      row.fill({ prs: row.lastPrs, current: m.current });
+    };
+    // Keys as in the model dropdown: arrows move, Escape closes and returns to Pick.
+    list.addEventListener("keydown", (e) => {
+      const items = Array.from(list.querySelectorAll(".pr-opt"));
+      const at = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" && at < items.length - 1) { e.preventDefault(); items[at + 1].focus(); }
+      if (e.key === "ArrowUp" && at > 0) { e.preventDefault(); items[at - 1].focus(); }
+      if (e.key === "Escape" && !busy) { close(); btn.focus(); }
+    });
+    row.afterBuild = (el) => el.appendChild(list);
+    wrap.appendChild(btn);
+    return wrap;
+  }
+
   // Version (read-only): one mono chip; when the running agent lags the extension, both and an Update button.
   function version(row) {
     const wrap = h("div", "acts");
@@ -382,7 +475,7 @@
     return wrap;
   }
 
-  const CONTROLS = { toggle, text, segmented, chips, action, version, service, unload, sources };
+  const CONTROLS = { toggle, text, segmented, chips, action, version, service, unload, sources, prs };
 
   function buildRow(spec) {
     const row = { spec, update: [] };
@@ -397,6 +490,7 @@
     const control = (CONTROLS[spec.control] || text)(row);
     if (wide) { info.appendChild(control); el.appendChild(info); }
     else el.append(info, control);
+    if (row.afterBuild) row.afterBuild(el);
     row.el = el;
     return row;
   }
@@ -421,6 +515,15 @@
         s.appendChild(card);
         sectionsEl.appendChild(s);
       }
+      // Update shortcut at the strip's right end, so updating never needs a scroll to Tools.
+      strip.appendChild(h("span", "nav-gap"));
+      const up = h("button", "nav-btn nav-update");
+      up.id = "navUpdate";
+      up.innerHTML = icon("download");
+      up.dataset.tip = "Update mentat";
+      up.setAttribute("aria-label", "Update mentat");
+      up.onclick = () => send({ type: "action", action: "update" });
+      strip.appendChild(up);
       document.getElementById("openWsJson").style.visibility = state.hasWorkspace ? "visible" : "hidden";
       watchSections();
     }
@@ -436,7 +539,7 @@
 
   // The section strip marks the section at the top of the view (the last one whose title has scrolled past).
   function markNav(id) {
-    for (const b of document.querySelectorAll("#secNav .nav-btn")) b.setAttribute("aria-current", String(b.dataset.sec === id));
+    for (const b of document.querySelectorAll("#secNav .nav-btn[data-sec]")) b.setAttribute("aria-current", String(b.dataset.sec === id));
   }
   function currentSection() {
     const secs = Array.from(document.querySelectorAll(".section"));
@@ -466,12 +569,15 @@
     else if (m.type === "mode") setMode(m.mode);
     else if (m.type === "models") { models = m.models || []; for (const r of rows.values()) if (r.fillModels) r.fillModels(); }
     else if (m.type === "saved") flashStatus("Saved");
+    else if (m.type === "prs" && prRow) { prRow.lastPrs = m.prs || []; prRow.fill(m); }
+    else if (m.type === "pr_done" && prRow) prRow.done(m);
     else if (m.type === "focus") {
       const r = rows.get(m.key);
       if (!r) return;
       r.el.scrollIntoView({ block: "center" });
       r.el.classList.add("flash");
       setTimeout(() => r.el.classList.remove("flash"), 900);
+      if (r.open) { r.open(); return; }  // Try a PR from the chat menu: the list opens right away
       const inp = r.el.querySelector("input") || r.el.querySelector(".toggle, .seg button");
       if (inp) inp.focus();
     }
