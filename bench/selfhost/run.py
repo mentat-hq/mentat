@@ -218,7 +218,27 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
     if m["end"] == "crash" and err_lines:
         m["final"] = "".join(err_lines)[-2000:]
     m["wall_s"] = round(time.time() - t0, 1)
+    m.update(trace_counts(events_path))
     return m
+
+
+def trace_counts(events_path: Path) -> dict:
+    """How often the format fixes fired in one task (#366): tool calls read from text, empty-reply retries,
+    replies stopped for thinking too long, and the characters of thinking."""
+    out = {"think_chars": 0, "text_calls": 0, "empty_retries": 0, "think_capped": 0}
+    try:
+        for ln in events_path.read_text().splitlines():
+            e = json.loads(ln)
+            if e.get("type") == "think":
+                out["think_chars"] += len(str(e.get("text", "")))
+            elif e.get("type") == "info":
+                t = str(e.get("text", ""))
+                out["text_calls"] += "wrote as text" in t
+                out["empty_retries"] += t.startswith("(empty reply")
+                out["think_capped"] += t.startswith("(stopped a reply that only thought")
+    except (OSError, ValueError):
+        pass
+    return out
 
 
 def run_claude(task: dict, clone: Path, model: str | None, limit: int, events_path: Path) -> dict:

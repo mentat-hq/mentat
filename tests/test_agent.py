@@ -1187,3 +1187,57 @@ def test_command_env_drops_mentats_own_src_from_pythonpath(tmp_path, monkeypatch
     monkeypatch.setenv("PYTHONPATH", own)
     r = ws_agent.ws.run_command('python3 -c "import os; print(os.environ.get(\'PYTHONPATH\', \'none\'))"')
     assert r.rstrip().endswith("none"), r
+
+
+TOOLS = [{"function": {"name": n, "parameters": {"properties": p}}} for n, p in (
+    ("search", {"query": {"type": "string"}, "limit": {"type": "integer"}}),
+    ("read_file", {"path": {"type": "string"}}),
+    ("write_file", {"path": {"type": "string"}, "content": {"type": "string"}}))]
+
+
+def test_tool_calls_written_as_text_are_read():
+    import pytest
+    from mentat.toolfmt import CutOffCall, text_tool_calls
+    xml = "Looking.\n<tool_call>\n<function=search>\n<parameter=query>\nturn-dot\n</parameter>\n<parameter=limit>\n5\n</parameter>\n</function>\n</tool_call>"
+    calls, rest = text_tool_calls(xml, TOOLS)
+    assert calls == [{"function": {"name": "search", "arguments": {"query": "turn-dot", "limit": 5}}}] and rest == "Looking."
+    js = '<tool_call>{"name": "read_file", "arguments": "{\\"path\\": \\"a.py\\"}"}</tool_call>'
+    assert text_tool_calls(js, TOOLS)[0][0]["function"]["arguments"] == {"path": "a.py"}
+    # file content keeps its text and newlines, whatever it looks like
+    w = "<function=write_file>\n<parameter=path>\nx.json\n</parameter>\n<parameter=content>\n{\"a\": 1}\n\n</parameter>\n</function>"
+    assert text_tool_calls(w, TOOLS)[0][0]["function"]["arguments"]["content"] == '{"a": 1}\n'
+    for cut in ("<tool_call>\n<function=search>",  # the Dec 19 nemotron replies
+                "<function=write_file>\n<parameter=content>\ndef g():\n    ret",
+                '<TOOLCALL>[{"name": "search", "argu'):
+        with pytest.raises(CutOffCall):
+            text_tool_calls(cut, TOOLS)
+    prose = "The format is `<function=search>` and it works. All done."
+    assert text_tool_calls(prose, TOOLS) == ([], prose)  # a mention is not a call
+    assert text_tool_calls("<function=nope>\n</function>", TOOLS)[0] == []  # a tool it doesn't have stays text
+    assert text_tool_calls("plain answer", TOOLS) == ([], "plain answer")
+
+
+def test_a_think_capped_reply_is_asked_again(tmp_path: Path):
+    a = agent.Agent(tmp_path, "nemotron-3-nano:4b", FakeUI())
+    replies = iter([
+        {"role": "assistant", "content": "", "thinking": "x" * 100, "think_capped": True},
+        {"role": "assistant", "content": "Done."},
+    ])
+    a.chat = lambda: next(replies)  # type: ignore[method-assign]
+    assert a.run("fix it") == "Done."
+    assert sum(1 for m in a.messages if m.get("content") == agent.EMPTY_NOTE) == 1
+    assert not any("think_capped" in m or m.get("thinking") for m in a.messages)
+
+
+def test_think_capped_retries_are_capped(tmp_path: Path):
+    a = agent.Agent(tmp_path, "nemotron-3-nano:4b", FakeUI())
+    a.chat = lambda: {"role": "assistant", "content": "", "thinking": "x", "think_capped": True}  # type: ignore[method-assign]
+    a.run("go")
+    assert sum(1 for m in a.messages if m.get("content") == agent.EMPTY_NOTE) == agent.MAX_EMPTY
+
+
+def test_nemotron_9b_toolcall_lists_are_read():
+    from mentat.agent import text_tool_calls
+    t = 'ok <TOOLCALL>[{"name": "read_file", "arguments": {"path": "a.py"}}, {"name": "search", "arguments": {"query": "x"}}]</TOOLCALL>'
+    calls, rest = text_tool_calls(t, TOOLS)
+    assert [c["function"]["name"] for c in calls] == ["read_file", "search"] and rest == "ok"

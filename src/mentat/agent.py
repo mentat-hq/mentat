@@ -85,21 +85,6 @@ OLLAMA_WAIT_SECONDS = 180  # how long a run waits for Ollama to come back after 
 MAX_OLLAMA_OUTAGES = 3     # outages one run will ride out
 
 
-MAX_BAD_CALLS = 3  # tool calls Ollama couldn't parse that one run re-asks for
-_BAD_CALL_RX = re.compile(r"invalid arguments in call to tool|repair failed to produce valid JSON|"
-                          r"error parsing tool call|expected '\{' in tool call", re.I)
-
-
-_REPEAT_RX = re.compile(r"token repeat limit", re.I)
-
-
-def _bad_tool_call(e: BaseException) -> bool:
-    """Ollama couldn't parse the model's tool-call arguments. A fresh sample usually fixes it, so the turn is
-    asked again instead of ending the run (Dec 18, mentat on #10: one malformed replace_in_file ended the worker
-    with 'error: invalid arguments in call to tool ...')."""
-    return bool(_BAD_CALL_RX.search(str(e)))
-
-
 def _ollama_transient(e: BaseException) -> bool:
     """Ollama went away (crash, restart, model evicted mid-stream), as opposed to a request it rejected."""
     if isinstance(e, OSError):  # refused, reset, timed out, RemoteDisconnected
@@ -405,6 +390,8 @@ MAX_NUDGES = 2
 # gemma4 sometimes leaks its thinking-channel marker ("<channel|>") into the reply text.
 _CHANNEL_RX = re.compile(r"<\|?channel\|?>")
 
+from .toolfmt import (EMPTY_NOTE, MAX_BAD_CALLS, MAX_EMPTY, _REPEAT_RX, _bad_tool_call,  # noqa: E402,F401
+                      after_stream, retry_empty, text_tool_calls, think_cap as _think_cap, worker_extra)
 
 class ReadBudget:
     """Stops the page-through-the-whole-file loop: a 12B model reads a 3,000-line file 300 lines at a time,
@@ -1650,8 +1637,9 @@ class Agent:
         self.fit_context(tools)
         sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
+        extra_opts, extra_body = worker_extra()  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
         body = json.dumps(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
-                                   options=ollama.chat_options(self.context))).encode()
+                                   options={**ollama.chat_options(self.context), **extra_opts}, **extra_body)).encode()
         conn, path = llm.open_stream(hardware.wait(900))
         lines: queue.Queue = queue.Queue()
         socks: list = []
@@ -1682,6 +1670,7 @@ class Agent:
         prog = Progress(self, self.last_prompt_tokens or sum(len(json.dumps(m)) for m in self.messages) // 3)
         threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
+        capped, think_cap = False, _think_cap()
         finished = False  # Ollama's last chunk says done; a stream that just stops means it went away
         while True:
             if self.cancel.is_set() or self.retry.is_set():
@@ -1742,6 +1731,9 @@ class Agent:
                 if pf_ns > 0:
                     self.stats["last_prefill_s"] = round(pf_ns / 1e9, 2)
             msg = chunk.get("message") or {}
+            if msg.get("thinking") and think_cap and len(thinking) > think_cap and not content and not calls:
+                capped = abort() or True  # a reply that only thinks, at length, is stopped; the run asks for an action
+                break
             if msg.get("thinking"):
                 thinking += msg["thinking"]
                 if not quiet:
@@ -1760,7 +1752,8 @@ class Agent:
         conn.close()
         if content or thinking:
             (self.ui.say if content else self.ui.think)("\n")
-        reply = {"role": "assistant", "content": _CHANNEL_RX.sub("", content)}
+        calls, content, more = after_stream(self.ui, content, calls, tools, capped, len(thinking))  # toolfmt, #366
+        reply = {"role": "assistant", "content": _CHANNEL_RX.sub("", content), **more}
         if thinking:
             reply["thinking"] = thinking
         if calls:
@@ -2315,7 +2308,7 @@ class Agent:
         ws_nudged = False
         checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
-        bad_calls = 0
+        bad_calls = empties = 0
         turns = hardware.max_turns(MAX_TURNS)
         for _ in range(turns):
             if self.cancel.is_set():
@@ -2359,7 +2352,12 @@ class Agent:
                 self._wait_for_ollama(e)
                 continue
             done_reason = reply.pop("done_reason", "")
+            capped = reply.pop("think_capped", False)
             self.messages.append(reply)
+            if empties < MAX_EMPTY and retry_empty(reply, capped, done_reason):
+                empties += 1  # an empty or think-capped reply: ask once more for an action (#366)
+                self.ui.info("(empty reply; asking for an action)") or self.messages.append({"role": "user", "content": EMPTY_NOTE})
+                continue
             if not reply.get("tool_calls"):
                 if self._take_steer():
                     continue
