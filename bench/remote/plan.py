@@ -27,7 +27,7 @@ from pathlib import Path
 PLANS = Path.home() / ".cache" / "mentat-bench" / "plans"
 TTL_H = 24  # an unused approval goes stale: credit, prices and the reason change
 BOUND = ("why", "what", "tier", "prefix", "cap", "hours", "boxes", "ceiling", "model", "interruptible", "created")
-BOUND_IF_SET = ("tasks",)  # newer fields: bound when present, so plans made before them keep their ids
+BOUND_IF_SET = ("tasks", "ttl_h")  # newer fields: bound when present, so plans made before them keep their ids
 
 
 def plan_id(p: dict) -> str:
@@ -39,9 +39,10 @@ def plan_id(p: dict) -> str:
 def make_plan(*, why: str, what: str, tier: str, prefix: str, cap: float, hours: float, boxes: int,
               ceiling: float | None, model: str, interruptible: bool, commit: str, credit: float,
               reserve: float, price: float | None, dl_cost: float, now: float, tasks: int | None = None,
-              fit: dict | None = None) -> tuple[dict | None, str]:
+              fit: dict | None = None, ttl_h: float | None = None) -> tuple[dict | None, str]:
     """Returns (plan, "") or (None, reason it can't be proposed). `fit` is guards.check_cap's numbers for
-    `tasks` tasks per box: what past runs say a box needs, so the likely cost is a measured one."""
+    `tasks` tasks per box: what past runs say a box needs, so the likely cost is a measured one. `ttl_h` (bound
+    into the id) keeps the approval open longer than TTL_H, for the weekly eval batch the person approves later."""
     if not why.strip() or not what.strip():
         return None, "say why the run needs money (--why) and what runs (--what)"
     if cap <= 0 or hours <= 0 or boxes < 1:
@@ -54,10 +55,12 @@ def make_plan(*, why: str, what: str, tier: str, prefix: str, cap: float, hours:
                       f"lower --cap/--boxes/--ceiling")
     p = {"why": why.strip(), "what": what.strip(), "tier": tier, "prefix": prefix, "cap": cap, "hours": hours,
          "boxes": boxes, "ceiling": ceiling, "model": model, "interruptible": interruptible,
-         "created": round(now), "expires": round(now + TTL_H * 3600), "commit": commit, "credit": round(credit, 2),
+         "created": round(now), "expires": round(now + (ttl_h or TTL_H) * 3600), "commit": commit, "credit": round(credit, 2),
          "price": price, "likely": None if price is None else round(min(ceiling, (price * hours + dl_cost) * boxes), 2)}
     if tasks:
         p["tasks"] = tasks
+    if ttl_h:
+        p["ttl_h"] = ttl_h
     if fit:
         p["fit"] = fit
         if price is not None:  # measured setup + tasks, no margin: what a box most likely costs
@@ -124,8 +127,9 @@ def check_run(p: dict, *, tier: str, run: str, cap: float, hours: float, model: 
               now: float) -> list[str]:
     """What in this run is outside the approved plan (empty = fine)."""
     bad = []
-    if now > p["expires"]:
-        bad.append(f"plan {p['id']} expired {time.strftime('%b %d %H:%M', time.localtime(p['expires']))}")
+    expires = p["created"] + p["ttl_h"] * 3600 if p.get("ttl_h") else p["expires"]  # a bound ttl wins over edits
+    if now > expires:
+        bad.append(f"plan {p['id']} expired {time.strftime('%b %d %H:%M', time.localtime(expires))}")
     if tier != p["tier"]:
         bad.append(f"tier {tier} is not the plan's {p['tier']}")
     if not run.startswith(p["prefix"]):

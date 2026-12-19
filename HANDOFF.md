@@ -166,6 +166,13 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Ollama on odin has `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0`
   (/etc/systemd/system/ollama.service.d/mentat-tuning.conf).
 
+## Rental evals run themselves (dev tooling)
+Evals that need a rented GPU are issues of Type Eval with an `eval` spec block. Mondays a timer on odin plans them
+within $10 and opens one "Eval batch" issue; the person's 👍 on it is the approval. An hourly timer then runs the
+plans one box at a time through `vast.py run` and comments results on each issue. Score them at check-in; never
+watch runs. Queue at Dec 19: #338 reviewer stage two (runnable), #339 triage model (blocked on the triage bot).
+26B on the odin twin is running outside the queue (#291, PR 317). Details: docs/rental-evals.md.
+
 ## Next tasks (priority order; each should be a GitHub issue)
 - #121 first (mid-run message ends the run), then #122, #123. Then the dots-rail fixes.
 - Self-hosting benchmark (project goal: mentat works on itself, close to Claude on scoped tasks):

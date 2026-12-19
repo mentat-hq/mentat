@@ -580,7 +580,7 @@ def make_plan(a: argparse.Namespace) -> int:
     p, why = plans.make_plan(why=a.why, what=a.what, tier=a.tier, prefix=a.run, cap=a.cap, hours=a.hours,
                              boxes=a.boxes, ceiling=a.ceiling, model=a.model, interruptible=a.interruptible,
                              commit=commit, credit=credit(), reserve=RESERVE, price=price, dl_cost=dl,
-                             now=time.time(), tasks=a.tasks, fit=fit or None)
+                             now=time.time(), tasks=a.tasks, fit=fit or None, ttl_h=a.ttl_hours)
     if p is None:
         log(f"no plan: {why}")
         return 2
@@ -648,6 +648,7 @@ def main() -> int:
     pl.add_argument("--interruptible", action="store_true")
     pl.add_argument("--allow-cn", action="store_true")
     pl.add_argument("--tasks", type=int, help="tasks each box runs; the plan is refused if the cap can't finish them")
+    pl.add_argument("--ttl-hours", type=float, help=f"approval stays open this long (default {plans.TTL_H} h)")
     pl.add_argument("--partial-ok", action="store_true", help="allow a cap that fits only some of --tasks (flagged)")
     r = sub.add_parser("run")
     r.add_argument("--approve", metavar="PLAN_ID",
