@@ -21,7 +21,7 @@ def accents(theme: str) -> dict:
     t = tokens("body")
     if theme == "light":
         t.update(tokens("body.vscode-light"))
-    modes = dict(re.findall(r"body\.m-(\w+)\s*\{\s*--mode-accent:\s*var\((--m-[a-z]+)\)", CSS))
+    modes = dict(re.findall(r"body\.m-(\w+)\s*\{\s*--mode-accent:\s*var\((--m-[a-z]+)\)", PALETTE))
     assert set(modes) == {"ask", "edit", "auto", "worm"}
     return {m: t[v] for m, v in modes.items()}
 

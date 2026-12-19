@@ -203,7 +203,7 @@
       box.el.appendChild(row);
       let tail = null;
       if (name === "run_command" || name === "remote_exec") { tail = el("div", "tail"); box.el.appendChild(tail); }
-      // #138: the model's thinking before a step counts toward it (reads take ~0s, so tool time alone was "0.0s").
+      // Issue 138: the model's thinking before a step counts toward it (reads take ~0s, so tool time alone was "0.0s").
       cur = { row, ic, d, tail, verb: verb.textContent, start: at, think: at && lastEnd ? Math.max(0, at - lastEnd) : 0, out: [] };
     } else if (t === "tool_end") {
       if (String(ev.name || "") === "checklist") return;

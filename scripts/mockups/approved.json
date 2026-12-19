@@ -3,24 +3,44 @@
   "default": "03867fcd6a24b828b21b55111e2a1cfdc0641ac2",
   "states": {
     "allowed-commands/empty": {
-      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
       "date": "2026-12-18",
-      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
     "allowed-commands/removed": {
-      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
       "date": "2026-12-18",
-      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
     "allowed-commands/tags": {
-      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
       "date": "2026-12-18",
-      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
     "attach-menu/menu": {
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
       "date": "2026-12-18",
       "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "cards-and-errors/access-card": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "cards-and-errors/ask-card": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "cards-and-errors/command-card": {
+      "sha": "db5f414d344cb76f3b9d98e08602f2f15e606f78",
+      "date": "2026-12-19",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\"; the command card is in the picture they called \"looks good\" (Dec 18)"
+    },
+    "cards-and-errors/error": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
     "gpu-queue/overview": {
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
@@ -28,9 +48,9 @@
       "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
     },
     "hosts-view/cards": {
-      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
       "date": "2026-12-18",
-      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
     "hosts-view/popover": {
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
@@ -67,6 +87,11 @@
       "date": "2026-12-18",
       "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
     },
+    "mode-accents/window": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
     "mode-popovers/window": {
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
       "date": "2026-12-18",
@@ -77,25 +102,200 @@
       "date": "2026-12-18",
       "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
     },
+    "overview/badge": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
     "overview/empty": {
       "sha": "0e1e3cf564d0290c021622c8852a1ab8e3f7afff",
       "date": "2026-12-19",
       "note": "Live status line and Overview back button as on main after 279 and 284 (person tapped Yes, re-approve the 4, Dec 19 00:05 UTC)"
     },
     "overview/open": {
-      "sha": "0e1e3cf564d0290c021622c8852a1ab8e3f7afff",
-      "date": "2026-12-19",
-      "note": "Live status line and Overview back button as on main after 279 and 284 (person tapped Yes, re-approve the 4, Dec 19 00:05 UTC)"
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
     "own-preset/ask-card": {
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
       "date": "2026-12-18",
       "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
     },
+    "rail-edges/long chat at bottom-dots": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "rail-edges/long chat at bottom-line": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "rail-edges/long chat at bottom-sandworm": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "rail-edges/long chat scrolled up-dots": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "rail-edges/long chat scrolled up-line": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "rail-edges/long chat scrolled up-sandworm": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "rail-end-dot/window": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "rail-narrow/window": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "rail-styles/dots": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "rail-styles/dots-clicked": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "rail-styles/line": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "rail-styles/sandworm": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "reactions/steer-reaction": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "settings-mode-accent/settings-ask": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "settings-mode-accent/settings-auto": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "settings-mode-accent/settings-edit": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "settings-mode-accent/settings-shai-hulud": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
+    "settings-mode-accent/window": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
+    },
     "settings-unified-menu/window": {
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
       "date": "2026-12-18",
       "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "shai-hulud-escapes/case0": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
+    },
+    "shai-hulud-escapes/case1": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
+    },
+    "shai-hulud-escapes/case10": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
+    },
+    "shai-hulud-escapes/case11": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
+    },
+    "shai-hulud-escapes/case12": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
+    },
+    "shai-hulud-escapes/case14": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
+    },
+    "shai-hulud-escapes/case15": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
+    },
+    "shai-hulud-escapes/case16": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
+    },
+    "shai-hulud-escapes/case2": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
+    },
+    "shai-hulud-escapes/case3": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
+    },
+    "shai-hulud-escapes/case4": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
+    },
+    "shai-hulud-escapes/case5": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
+    },
+    "shai-hulud-escapes/case6": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
+    },
+    "shai-hulud-escapes/case7": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
+    },
+    "shai-hulud-escapes/case8": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
+    },
+    "shai-hulud-escapes/case9": {
+      "sha": "7d3a1ef912eee99607ed0a2276749d5dadec5e8c",
+      "date": "2026-12-19",
+      "note": "One accent everywhere (person approved the look, Dec 18): every case shows the recoloured ask card; cases sat at 90 and fell to 85 at random"
     },
     "shai-hulud-sticks/after-first": {
       "sha": "3e4876b46e21f0fe341467cc339be26aa8b6b99f",
@@ -111,6 +311,11 @@
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
       "date": "2026-12-18",
       "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "shai-hulud/outside-asks": {
+      "sha": "cb0ecabe7004ef38dfdeaf348b56dcc516e5dfa4",
+      "date": "2026-12-18",
+      "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
     "shai-hulud/popover": {
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",

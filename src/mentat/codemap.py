@@ -155,7 +155,7 @@ class CodeMap:
         return f"  {where} {d.kind} {d.name}{owner}"
 
     def grep_hint(self, command: str) -> str:
-        """For a plain grep of a code name, a one-line pointer to where it is defined (prepended to the output)."""
+        """For a plain grep of a code name, a one-line pointer to where it is defined (after the output)."""
         m = _GREP_RX.match(command or "")
         if not m:
             return ""
