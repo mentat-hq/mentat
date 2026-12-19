@@ -3,11 +3,8 @@ name: Windows
 # mentat's Windows step runs natively before it hands off to WSL; keep that path importable and runnable.
 on:
   pull_request:
-<<<<<<< HEAD
     paths: ["install.ps1", "src/**", "tests/**", "pyproject.toml", ".github/workflows/windows.yml"]
-=======
     paths: ["src/**", "tests/**", "pyproject.toml", ".github/workflows/windows.yml"]
->>>>>>> origin/main
   workflow_dispatch:
 
 permissions:
@@ -24,7 +21,6 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - name: Setup dry run on native Windows
         run: uv run mentat setup --dry-run --yes
-<<<<<<< HEAD
       - name: install.ps1 parses and finds git and uv
         shell: pwsh
         run: |
@@ -32,5 +28,3 @@ jobs:
           [void][System.Management.Automation.Language.Parser]::ParseFile("install.ps1", [ref]$null, [ref]$errs)
           if ($errs) { $errs; exit 1 }
           git --version
-=======
->>>>>>> origin/main
