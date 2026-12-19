@@ -101,6 +101,12 @@ def merged_wslconfig(text: str) -> str:
     return "\n".join(out) + "\n"
 
 
+def wslconfig_path() -> Path:
+    """.wslconfig lives in the Windows profile, which can have a different name than the Ubuntu user.
+    This runs in Windows Python, so the profile is %USERPROFILE%, never anything from inside WSL."""
+    return Path(os.environ.get("USERPROFILE") or Path.home()) / ".wslconfig"
+
+
 def wsl_online() -> bool:
     return _wsl("--", "sh", "-c", NET_TEST, timeout=90).returncode == 0
 
@@ -168,7 +174,7 @@ def ensure_network(r: Runner, ask) -> bool:
     if wsl_online():
         return True
     print("  ! WSL cannot reach github.com or the model registry (often a VPN or proxy).")
-    cfg = Path.home() / ".wslconfig"
+    cfg = wslconfig_path()
     if ask(f"Add dnsTunneling=true to {cfg} (Windows 11) and restart WSL?"):
         old = cfg.read_text() if cfg.exists() else ""
         if old:

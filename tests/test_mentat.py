@@ -391,3 +391,9 @@ def test_resolv_conf_from_windows_dns():
     assert windows.resolv_conf(["10.1.2.3", "8.8.8.8"], "corp.example") == (
         "search corp.example\nnameserver 10.1.2.3\nnameserver 8.8.8.8\n")  # no duplicate fallback
     assert windows.resolv_conf(["1.1.1.1"], "") == "nameserver 1.1.1.1\nnameserver 8.8.8.8\n"
+
+
+def test_wslconfig_is_in_the_windows_profile(monkeypatch, tmp_path):
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "windows-user"))
+    monkeypatch.setenv("USER", "a-different-ubuntu-name")
+    assert windows.wslconfig_path() == tmp_path / "windows-user" / ".wslconfig"
