@@ -9,3 +9,5 @@ Add `handoff.d/<topic>.md` instead (a new file never conflicts), at most 2000 by
 
 Read everything with `cat handoff.d/*.md`. Whoever finishes the work deletes its file in the same PR.
 Rules and stable how-tos still go in HANDOFF.md/AGENTS.md, but only in a PR whose point is that edit.
+
+Decisions (what we chose and why) live one per file in docs/decisions/ (index: docs/decisions/README.md).
