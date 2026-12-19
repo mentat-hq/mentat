@@ -1629,7 +1629,7 @@ class Agent:
         extra_opts, extra_body = worker_extra()  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
         schema_mode = switches.on("SCHEMA_CALLS") and not quiet  # #479: fresh short context + JSON-schema calls
         if schema_mode:   # the request is the short view, so the size bookkeeping is the view's, not the history's
-            req = schemacall.request(self.messages, self._task_idx, tools)
+            req = schemacall.request(self.messages, self._task_idx, tools, self.ws.root)
             sent_chars = self._sent_chars = ctxguard.prompt_chars(req["messages"], None)
             sent_est = ctxguard.estimate(req["messages"], None, self.ctx_cal)
             body = json.dumps(llm.body(self.model, req.pop("messages"), self.context, stream=True,

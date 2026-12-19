@@ -17,6 +17,8 @@ turned back into an ordinary tool call (or a final answer for "finish") before t
 from __future__ import annotations
 
 import json
+import subprocess
+from pathlib import Path
 
 TOOLS = ("list_files", "search", "read_file", "replace_in_file", "write_file", "run_command")
 FINISH = "finish"
@@ -42,7 +44,39 @@ Tools (paths are relative to the project folder):
 - finish(summary): the task is done; one or two sentences on what you changed
 
 How to work: search for the task's key words, read a small window, make the edit, check it if a test exists,
-then finish. Don't finish before you have made the change the task asks for."""
+then finish. Don't finish before you have made the change the task asks for.
+Never repeat an action listed in "Steps so far": if a search found nothing, search the whole project
+(path ".") with other words, or open a likely file from the project map."""
+
+MAX_MAP_CHARS = 2400   # the project map: folders and their files, names only (~700 tokens)
+
+
+def project_map(root: Path) -> str:
+    """Folders and the files in them, from git (or a walk), cut to MAX_MAP_CHARS: a small worker can't guess
+    where code lives (first CPU run: 9 searches of src/ for text in vscode-extension/)."""
+    try:
+        out = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True, timeout=10).stdout
+        files = [ln for ln in out.splitlines() if ln]
+    except (OSError, subprocess.SubprocessError):
+        files = []
+    if not files:
+        files = [p.relative_to(root).as_posix() for p in sorted(root.rglob("*"))
+                 if p.is_file() and not any(part.startswith(".") or part in ("node_modules", "__pycache__")
+                                            for part in p.relative_to(root).parts)][:400]
+    groups: dict[str, list[str]] = {}
+    for f in files:
+        d, _, name = f.rpartition("/")
+        groups.setdefault(d or ".", []).append(name)
+    lines = []
+    def rank(d: str) -> tuple:   # code folders first, then tests/docs/tooling; hidden folders left out
+        side = d.split("/")[0] in ("docs", "tests", "test", "bench", "scripts", "examples", "handoff.d")
+        return (side, d.count("/"), d)
+    for d in sorted((d for d in groups if not any(p.startswith(".") and p != "." for p in d.split("/"))), key=rank):
+        names = groups[d]
+        shown = ", ".join(names[:12]) + (f", +{len(names) - 12} more" if len(names) > 12 else "")
+        lines.append(f"{d}/: {shown}")
+    text = "\n".join(lines)
+    return text if len(text) <= MAX_MAP_CHARS else text[:MAX_MAP_CHARS].rsplit("\n", 1)[0] + "\n[...]"
 
 
 def _schema_for(tool: dict) -> dict:
@@ -98,7 +132,7 @@ def _args(call: dict) -> tuple[str, dict]:
     return str(fn.get("name") or ""), args if isinstance(args, dict) else {}
 
 
-def view(messages: list[dict], task_idx: int) -> list[dict]:
+def view(messages: list[dict], task_idx: int, root: Path | None = None) -> list[dict]:
     """The whole request, rebuilt from the agent's messages: system, then one user message."""
     task = str(messages[task_idx].get("content") or "") if 0 <= task_idx < len(messages) else ""
     steps: list[str] = []
@@ -123,6 +157,9 @@ def view(messages: list[dict], task_idx: int) -> list[dict]:
     if len(task) > MAX_TASK_CHARS:
         task = task[:MAX_TASK_CHARS] + "\n[...]"
     parts = [f"Task:\n{task}"]
+    pmap = project_map(root) if root is not None else ""
+    if pmap:
+        parts.insert(0, f"Project map (folder/: files):\n{pmap}")
     if steps:
         kept = steps[-MAX_STEPS:]
         first = len(steps) - len(kept) + 1
@@ -159,6 +196,6 @@ def reply(content: str) -> tuple[list[dict], str]:
     return [{"function": {"name": data["tool"], "arguments": args}}], ""
 
 
-def request(messages: list[dict], task_idx: int, tools: list[dict]) -> dict:
+def request(messages: list[dict], task_idx: int, tools: list[dict], root: Path | None = None) -> dict:
     """The fields that replace messages/tools in the worker's request body."""
-    return {"messages": view(messages, task_idx), "format": schema(tools), "think": False}
+    return {"messages": view(messages, task_idx, root), "format": schema(tools), "think": False}
