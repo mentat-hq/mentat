@@ -1,6 +1,6 @@
 {
   "name": "steer-mid-run",
-  "about": "A message sent while the agent is busy defaults to Steer and is delivered at the next step boundary. No picture of the end state: whether the steer lands inside the run or becomes a second run depends on timing (issue 282), so it cannot be a mockup.",
+  "about": "A message sent while the agent is busy defaults to Steer and joins the same run at the next step boundary, also when it is typed before the agent has started the run (issue 282).",
   "model": {
     "model": "fake:1b",
     "turns": [
@@ -34,7 +34,7 @@
         ]
       }
     ],
-    "default": "Missed steer."
+    "default": "Done: README read."
   },
   "steps": [
     {
@@ -57,6 +57,13 @@
     {
       "wait": "!s.busy && s.messages.some((m) => m.text.includes('SANDWORM: steered mid-run'))",
       "timeout": 15000
+    },
+    {
+      "assert": "document.querySelectorAll('.done-foot').length === 1",
+      "msg": "the steer joins the run: one run, one Done"
+    },
+    {
+      "shot": "steered"
     },
     {
       "assert": "s.queue.length === 0",
