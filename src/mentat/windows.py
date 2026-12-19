@@ -111,19 +111,30 @@ def wsl_online() -> bool:
     return _wsl("--", "sh", "-c", NET_TEST, timeout=90).returncode == 0
 
 
+def usable_dns(servers: list[str]) -> list[str]:
+    """Drop link-local, site-local fec0:: and non-IPv4 entries; keep order, no duplicates."""
+    out: list[str] = []
+    for s in servers:
+        if s.count(".") != 3 or s.startswith(("169.254.", "127.", "0.")) or s in out:
+            continue
+        out.append(s)
+    return out
+
+
 def windows_dns() -> tuple[list[str], str]:
-    """DNS servers and search suffix of the Windows adapters that are up (what a company network hands out)."""
-    ps = ("$a = Get-NetIPConfiguration | Where-Object { $_.NetAdapter.Status -eq 'Up' -and $_.IPv4DefaultGateway }; "
-          "($a.DNSServer | Where-Object { $_.AddressFamily -eq 2 }).ServerAddresses -join ' '; "
-          "(Get-DnsClientGlobalSetting).SuffixSearchList -join ' '")
+    """DNS servers (best interface first, VPN and corporate adapters included) and the search suffix."""
+    ps = ("Get-NetIPInterface -AddressFamily IPv4 | Where-Object { $_.ConnectionState -eq 'Connected' } | "
+          "Sort-Object InterfaceMetric | ForEach-Object { "
+          "(Get-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4).ServerAddresses }; "
+          "'---'; (Get-DnsClientGlobalSetting).SuffixSearchList -join ' '")
     try:
         out = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], capture_output=True, text=True,
-                             timeout=30).stdout.splitlines()
+                             timeout=30).stdout.split("---")
     except (OSError, subprocess.TimeoutExpired):
         return [], ""
-    servers = out[0].split() if out else []
-    suffix = out[1].split()[0] if len(out) > 1 and out[1].split() else ""
-    return servers, suffix
+    servers = usable_dns(out[0].split())
+    rest = out[1].split() if len(out) > 1 else []
+    return servers, rest[0] if rest else ""
 
 
 FALLBACK_DNS = ["8.8.8.8"]  # last in the list, used only if the Windows DNS servers fail
@@ -133,6 +144,24 @@ def resolv_conf(servers: list[str], suffix: str) -> str:
     servers = servers + [s for s in FALLBACK_DNS if s not in servers]
     lines = ([f"search {suffix}"] if suffix else []) + [f"nameserver {s}" for s in servers]
     return "\n".join(lines) + "\n"
+
+
+def confirm_dns(servers: list[str], suffix: str) -> tuple[list[str], str]:
+    """Show what we found and let the person accept (Enter), edit, or skip ('n'). Not a terminal: no consent, skip."""
+    import sys
+    if not sys.stdin.isatty():
+        return [], ""
+    if not servers:
+        return prompt_dns()
+    print(f"  Windows DNS servers (best first): {' '.join(servers)}" + (f"   search domain: {suffix}" if suffix else ""))
+    print("  mentat can write these into WSL's /etc/resolv.conf (with 8.8.8.8 as a last resort) and set generateResolvConf=false.")
+    answer = input("  Enter = use these, n = skip, or type DNS IPs separated by spaces: ").strip()
+    if answer.lower() in ("n", "no"):
+        return [], ""
+    if answer:
+        domain = input(f"  Search domain [{suffix or 'none'}]: ").strip()
+        return answer.split(), domain or suffix
+    return servers, suffix
 
 
 def prompt_dns() -> tuple[list[str], str]:
@@ -151,12 +180,8 @@ def prompt_dns() -> tuple[list[str], str]:
 def fix_resolv(r: Runner, ask) -> bool:
     """Write WSL's resolv.conf from Windows' own DNS servers and stop WSL regenerating it."""
     servers, suffix = windows_dns()
+    servers, suffix = confirm_dns(servers, suffix)
     if not servers:
-        servers, suffix = prompt_dns()
-    if not servers:
-        return False
-    if not ask("Point WSL's DNS at the same servers Windows uses (" + ", ".join(servers) +
-               ") plus 8.8.8.8 as a last-resort fallback, by writing /etc/resolv.conf and setting generateResolvConf=false in /etc/wsl.conf?"):
         return False
     body = resolv_conf(servers, suffix)
     script = ("grep -qs '^generateResolvConf' /etc/wsl.conf || printf '\\n[network]\\ngenerateResolvConf=false\\n' >> /etc/wsl.conf; "

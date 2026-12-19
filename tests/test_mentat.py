@@ -397,3 +397,8 @@ def test_wslconfig_is_in_the_windows_profile(monkeypatch, tmp_path):
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "windows-user"))
     monkeypatch.setenv("USER", "a-different-ubuntu-name")
     assert windows.wslconfig_path() == tmp_path / "windows-user" / ".wslconfig"
+
+
+def test_usable_dns_drops_link_local_and_ipv6_keeps_order():
+    got = windows.usable_dns(["10.1.1.1", "fec0:0:0:ffff::1", "169.254.1.2", "10.1.1.1", "8.8.4.4", "fe80::1"])
+    assert got == ["10.1.1.1", "8.8.4.4"]
