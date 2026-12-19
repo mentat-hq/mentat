@@ -1,0 +1,76 @@
+name: Model sources
+
+# Is every model mentat uses on Docker Hub (its first source), the Ollama library and Hugging Face, and does a
+# Docker Hub install really call tools? Weekly, and whenever the catalog or install code changes.
+on:
+  schedule:
+    - cron: "17 6 * * 1"  # Mondays 06:17 UTC
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - src/mentat/model_sources.json
+      - src/mentat/modelfiles/**
+      - src/mentat/sources.py
+      - src/mentat/dockerhub.py
+      - scripts/model_sources.py
+      - .github/workflows/model-sources.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: model-sources-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  availability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Availability matrix (fails if a model is missing from Docker Hub or its tag moved)
+        run: |
+          set -o pipefail
+          python3 scripts/model_sources.py --json model-sources.json --strict | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: model-sources
+          path: model-sources.json
+
+  install:
+    # Installs the way users get it (Docker Hub only) and runs mentat's
+    # tool-call check on the CPU. One model per Modelfile family mentat ships by default, plus eval candidates.
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {model: "nemotron-3-nano:4b", source: docker}
+          - {model: "qwen3.5:4b", source: docker}
+          - {model: "qwen3:8b", source: docker}
+          - {model: "gemma4:12b", source: docker}
+          - {model: "ornith:9b", source: docker}
+          - {model: "nemotron-nano-9b-v2", source: docker}  # re-hosted at reshdesu/ (not on Docker's ai/)
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+      - name: Free disk for the download and Ollama's copy
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Install Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          for i in $(seq 30); do curl -s 127.0.0.1:11434/api/version && break; sleep 2; done
+          ollama --version
+      - name: Install ${{ matrix.model }} from ${{ matrix.source }}
+        env:
+          MENTAT_MODEL_SOURCES: ${{ matrix.source }}
+        run: uv run python -m mentat.sources install "${{ matrix.model }}"
+      - name: What Ollama made of it
+        if: always()
+        run: |
+          ollama show "${{ matrix.model }}" || true
+          ollama show --modelfile "${{ matrix.model }}" | grep -E "^(FROM|RENDERER|PARSER)" || true
