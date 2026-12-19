@@ -178,6 +178,12 @@ RETRY_WORDS = re.compile(r"^\s*(?:please\s+)?(?:retry|try again|redo|do (?:the |
 DONE_CLAIM = re.compile(
     r"\bI(?:'ve| have)?\s+(?:now\s+|successfully\s+|just\s+|also\s+)*(?:updated|pushed|merged|committed|created|"
     r"opened|deleted|removed|edited|fixed|written|wrote|added|renamed|released|cleaned up|finalized)\b", re.I)
+# Mid-run judgement the conductor can't back with facts (#311: "Everything is going well" while the worker
+# was stuck). Such a reply is replaced by the facts from the live worker state.
+HEALTH_CLAIM = re.compile(
+    r"\b(?:going (?:well|smoothly|fine|great)|on track|making (?:good |great |steady )?progress|progressing "
+    r"(?:well|nicely|smoothly)|everything(?:'s| is| looks| seems) (?:fine|good|ok|okay|great|on track)|all good|"
+    r"no (?:issues|problems)(?: so far)?|nearly (?:done|finished)|almost (?:done|finished))\b", re.I)
 ACTION_ASK = re.compile(
     r"^\s*(?:(?:ok|yes|now|please|pls|go ahead and|can you|could you)[,\s]+)*(?:update|commit|push|merge|release|"
     r"open|create|fix|delete|clean ?up|write|add|edit|rename|remove|run|finish|document|implement|continue|"
@@ -610,11 +616,26 @@ class Orchestrator:
         act = getattr(self.ui, "last_activity", None)
         alive = (f" Its last sign of progress was {int(max(0, time.monotonic() - act))}s ago." if act is not None else "")
         tool = getattr(self.ui, "current_tool", None)
+        trouble = self._trouble_line()
         if tool:
             detail = str(tool.get("detail") or "")[:200]
             return (f"{run}Its latest step is {tool.get('name')}: {detail} (started {ago(tool.get('since'))} ago)."
-                    f"{alive}")
-        return f"{run}It is thinking about its next step.{alive}"
+                    f"{alive}{trouble}")
+        return f"{run}It is thinking about its next step.{alive}{trouble}"
+
+    def _trouble_line(self) -> str:
+        """Facts that say a run is not going well: recent failed steps and restarts ('' when there are none)."""
+        worker = self.active_worker
+        recent = list(getattr(worker, "actions", None) or [])[-8:]
+        bad = [a for a in recent if a.get("status") in ("failed", "timed out", "stopped")]
+        out = ""
+        if bad:
+            last = bad[-1]
+            out += (f" {len(bad)} of its last {len(recent)} steps failed or timed out (latest: "
+                    f"{str(last.get('what') or '')[:80]}, {last.get('status')}).")
+        if self.restarts:
+            out += f" This request's worker has been restarted {self.restarts} time{'s' if self.restarts != 1 else ''}."
+        return out
 
     def _front_chat(self, messages: list[dict]) -> dict:
         """Call the front model on a thread so Stop works while it thinks (it can take minutes)."""
@@ -816,8 +837,8 @@ class Orchestrator:
             # #136: "update handoff" got a summary that said it was done, with no worker run. Work is done by
             # workers only, so a reply that claims work, or skips work the person asked for, becomes a dispatch.
             calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]
-        elif not calls and worker_active and DONE_CLAIM.search(content):
-            content = ""  # mid-run the task isn't done yet; say what is really happening instead
+        elif not calls and worker_active and (DONE_CLAIM.search(content) or HEALTH_CLAIM.search(content)):
+            content = ""  # mid-run: no "done" or "going well" the facts don't show; say what is really happening
         if not calls and self.reaction:
             # The emoji is the whole answer. Nothing goes in the conductor's memory: a note like "(reacted 👍)"
             # there gets copied back by gemma as reply text instead of a react call.

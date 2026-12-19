@@ -335,6 +335,28 @@ def test_merge_in_progress_is_not_going_round_in_circles(tmp_path: Path):
     assert not orchestrator.merging(tmp_path / "nope")
 
 
+def test_mid_run_going_well_claim_is_replaced_by_facts(tmp_path: Path, monkeypatch):
+    """#311: the conductor said "Everything is going well" while the worker kept failing. The reply is the facts."""
+    def chat(model, messages, tools):
+        if not any(m.get("role") == "assistant" for m in messages):
+            return _dispatch(model, messages, tools)
+        return {"message": {"role": "assistant", "content": "Everything is going well! The worker is running a benchmark."}}
+
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck"], chat_fn=chat)
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 999)
+    assert _until(lambda: orch.active_worker is not None)
+    orch.active_worker.actions = [
+        {"kind": "command", "what": "python3 bench/selfhost/run.py --only dots-amber", "status": "timed out"},
+        {"kind": "edit", "what": "src/mentat/plan.py", "status": "ok"},
+        {"kind": "command", "what": "uv run pytest -q", "status": "failed"}]
+    orch.ui.tool_start("run_command", "uv run pytest -q")
+    reply, running = orch.submit("how is it going?")
+    assert running and "going well" not in reply and reply.startswith("Still working.")
+    assert "2 of its last 3 steps failed or timed out (latest: uv run pytest -q, failed)" in reply
+    orch.stop_worker()
+    assert _until(lambda: "summary" in done)
+
+
 @pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
 def test_quiet_command_inside_its_timeout_is_not_a_stall(tmp_path: Path, monkeypatch):
     """#315: a command that prints nothing (no heartbeats here either) but is inside its own timeout is left alone."""
