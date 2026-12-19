@@ -106,6 +106,12 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
   rentals only through `vast.py plan` ids the person approved, or `plan --auto` ones (<= $2, inside $10/week); benchmarks run on rented
   GPUs, odin's GPU is for self-fix runs; KISS.
 
+## Role factorial round 1 (#366, Dec 19 overnight)
+- Status, spend and the morning collection steps are in the #366 comment of Dec 19 04:50 ET. Scripts and cell files: `~/.cache/mentat-bench/factorial/` (driver.py, rescore.py, analyze.py, *.cells). Results: `~/.cache/mentat-bench/results/factorial-*`.
+- All boxes self-destroy (on-box watchdog + plan cap). A final `vast.py sweep` runs at 07:45 ET Dec 19. Nothing new launches. Hold batch D and confirmation runs until the noise bar is known (cGGN seeds 42/44/45, cGGG 42/43/44).
+- Nemotron-3-nano:4b as worker is near zero (untuned 2/72 task runs, tuned think-off 0/36). Best-of-N nemotron was skipped. PR 410 (text tool-call recovery) has main merged and auto-merge armed.
+- Bug to file: a Vast rent call that reports "not rented" can still create a box (66760995 on Dec 19). `vast.py sweep` catches it; the launcher should list instances by label after a failed rent.
+
 ## Current state
 - Dec 18 (reactions mean one thing): the conductor's `react` tool takes only 👀 seen it, looking into it;
   👍 got it, working on it; ✅ done, nothing more needed; ✋ stopped, as you asked (`orchestrator.REACTIONS`,
