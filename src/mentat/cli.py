@@ -724,6 +724,8 @@ def build_parser() -> argparse.ArgumentParser:
     gq.set_defaults(func=lambda a: gpuqueue.main(["--json"] if a.json else []))
 
     lp = sub.add_parser("loops", help="show open loops: launched jobs and promises not yet collected")
+    lp.add_argument("what", nargs="*", metavar="done TARGET",
+                    help="`done <thread-or-PR>`: exit 0 only if its PRs are merged and its loops are closed")
     lp.add_argument("--collect", metavar="ID", help="mark a finished loop as read")
     lp.add_argument("--dismiss", metavar="ID", help="give up on a loop")
     lp.set_defaults(func=cmd_loops)
@@ -822,8 +824,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def cmd_loops(args) -> int:
-    from . import loops
+    from . import donegate, loops
     root = Path.cwd()
+    if args.what:
+        if len(args.what) < 2 or args.what[0] != "done":
+            print("usage: mentat loops done <thread-or-PR>")
+            return 2
+        ok, lines = donegate.check(root, " ".join(args.what[1:]))
+        print("\n".join(lines))
+        return 0 if ok else 1
     for lid, fn in ((args.collect, loops.collect), (args.dismiss, loops.dismiss)):
         if lid and not fn(root, lid):
             print(f"no such loop to update: {lid}")
