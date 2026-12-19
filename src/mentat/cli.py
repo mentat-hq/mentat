@@ -723,6 +723,11 @@ def build_parser() -> argparse.ArgumentParser:
     gq.add_argument("--json", action="store_true", help="print JSON instead of text")
     gq.set_defaults(func=lambda a: gpuqueue.main(["--json"] if a.json else []))
 
+    lp = sub.add_parser("loops", help="show open loops: launched jobs and promises not yet collected")
+    lp.add_argument("--collect", metavar="ID", help="mark a finished loop as read")
+    lp.add_argument("--dismiss", metavar="ID", help="give up on a loop")
+    lp.set_defaults(func=cmd_loops)
+
     us = sub.add_parser("use", help="download an Ollama model if needed")
     us.add_argument("model", help="Ollama model name, e.g. qwen3:4b (see ollama.com/library)")
     us.add_argument("--from-hf", action="store_true", help=argparse.SUPPRESS)
@@ -814,6 +819,18 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--dry-run", action="store_true")
     u.set_defaults(func=cmd_uninstall)
     return p
+
+
+def cmd_loops(args) -> int:
+    from . import loops
+    root = Path.cwd()
+    for lid, fn in ((args.collect, loops.collect), (args.dismiss, loops.dismiss)):
+        if lid and not fn(root, lid):
+            print(f"no such loop to update: {lid}")
+            return 1
+    loops.poll(root)
+    print(loops.block(root) or "No open loops.")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
