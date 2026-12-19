@@ -412,6 +412,16 @@
       "date": "2026-12-18",
       "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
     },
+    "steer-mid-run/queued-steer": {
+      "sha": "b75fe4d87ad0f4b2e8c4f9f91f343d2a39ae1837",
+      "date": "2026-12-19",
+      "note": "Mockup drawn after the #282 fix (PR 330); the old default commit could split a steer into a second run, so the mockup itself moved the done footer by run"
+    },
+    "steer-mid-run/steered": {
+      "sha": "b75fe4d87ad0f4b2e8c4f9f91f343d2a39ae1837",
+      "date": "2026-12-19",
+      "note": "Mockup drawn after the #282 fix (PR 330); the old default commit could split a steer into a second run, so the mockup itself moved the done footer by run"
+    },
     "stop-keeps-queue/paused": {
       "sha": "27666428665db8c9466639519a996e64423fa13e",
       "date": "2026-12-19",
