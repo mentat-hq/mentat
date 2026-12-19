@@ -1,0 +1,527 @@
+"""Command approvals: prefix rules, Shai-Hulud (worm) folder checks, auto presets and the sandbox. Moved out of agent.py unchanged (issue 350)."""
+from __future__ import annotations
+
+import os
+import re
+import shlex
+import shutil
+import subprocess
+from pathlib import Path
+from . import access as access_mod
+
+
+def _has_shell_chain(command: str) -> bool:
+    """Detect unquoted shell chaining/redirects, plus command substitution inside double quotes."""
+    if "\n" in command:
+        return True
+    in_sq = in_dq = esc = False
+    unquoted: list[str] = []
+    for i, ch in enumerate(command):
+        if esc:
+            esc = False
+            continue
+        if ch == "\\" and not in_sq:
+            esc = True
+            continue
+        if ch == "'" and not in_dq:
+            in_sq = not in_sq
+            continue
+        if ch == '"' and not in_sq:
+            in_dq = not in_dq
+            continue
+        if in_dq and (ch == "`" or (ch == "$" and i + 1 < len(command) and command[i + 1] == "(")):
+            return True
+        if not in_sq and not in_dq:
+            unquoted.append(ch)
+    s = "".join(unquoted)
+    return any(tok in s for tok in ("&&", "||", ";", "|", "`", "$(", ">", "<"))
+
+def _auto_allowed(ui, command: str, prefixes: list[str] | None = None) -> bool:
+    """Allowlisted prefix, no chaining, no destructive flags, and no paths outside the project,
+    to credentials or to .env files. Anything else goes to the person."""
+    command = command.strip()
+    if _has_shell_chain(command):
+        return False
+    allow = ui.allow if prefixes is None else prefixes
+    if not any(command == a.strip() or command.startswith(a.strip() + " ") for a in allow):
+        return False
+    if not access_mod.auto_run_ok(command):
+        return False
+    acc = getattr(ui, "access", None)
+    return acc is None or acc.command_paths_ok(command)
+
+# Commands that ask every time, even with a remembered approval. (pattern, why)
+_ALWAYS_ASK = [
+    (re.compile(r"\brm\s+(?:-\S+\s+)*-\w*[rRf]"), "deletes files"),
+    (re.compile(r"\bfind\b.*\s-(?:delete|exec|execdir|ok|okdir|fprint\w*)\b"), "find that deletes or runs commands"),
+    (re.compile(r"\bgit\s+push\b.*(?:\s--force(?:-with-lease)?\b|\s-\w*f\b|\s\+\S)"), "force-pushes"),
+    (re.compile(r"\bgit\s+branch\b.*\s-(?:D|d|-delete)\b"), "deletes a branch"),
+    (re.compile(r"\bgit\s+worktree\s+add\b"), "creates a git worktree"),
+    (re.compile(r"\bgit\b.*\s--no-verify\b"), "skips git hooks"),
+    (re.compile(r"\bgit\s+rebase\b"), "rewrites history"),
+    (re.compile(r"\bgit\s+commit\b.*\s--amend\b"), "rewrites the last commit"),
+    (re.compile(r"\bgit\s+stash\s+(?:drop|clear)\b"), "deletes stashed changes"),
+    (re.compile(r"\bgit\s+(?:reset\s+--hard|clean\s+-\w*[fdx]|checkout\s+--\s|restore\s)"), "discards changes"),
+    (re.compile(r"\b(?:mkfs\S*|wipefs|shred)\b|\bdd\s+\S*of="), "can wipe disks"),
+    (re.compile(r"(?:^|[\s;&|(])sudo\b"), "runs as root"),
+    (re.compile(r"\b(?:chmod|chown)\s+-\w*R"), "changes permissions recursively"),
+]
+
+_MULTIWORD = {"git", "npm", "pnpm", "yarn", "cargo", "go", "docker", "kubectl", "make", "pip", "uv", "poetry",
+              "systemctl", "brew", "apt", "dotnet", "mvn", "gradle", "terraform", "helm", "ollama", "gh"}
+
+def always_ask_reason(command: str, access=None) -> str:
+    """Why a command must be approved every time ("" when it can be remembered)."""
+    for rx, why in _ALWAYS_ASK:
+        if rx.search(command):
+            return why
+    if access is not None and access.command_touches_secrets(command):
+        return "reads credentials or secrets"
+    return ""
+
+def command_prefix(command: str) -> str:
+    """The rule an "Always allow" saves for a simple command: npm test, git status, pytest, ssh."""
+    try:
+        w = shlex.split(command)
+    except ValueError:
+        return ""
+    if not w or "=" in w[0]:
+        return ""
+    if len(w) > 2 and w[0] in ("uv", "npx", "pnpm", "poetry") and w[1] in ("run", "exec") and not w[2].startswith("-"):
+        return " ".join(w[:3])
+    if len(w) > 1 and w[0] in _MULTIWORD and not w[1].startswith("-"):
+        return " ".join(w[:2])
+    return w[0]
+
+_HARMLESS_REDIRECT = re.compile(r"[12]?>\s*/dev/null\b|[12]?>&[12]\b")
+
+def split_chain(command: str) -> list[str] | None:
+    """The simple commands of a pipe or &&/||/; chain, or None when the shell text does more than chain
+    simple commands (writes to a file, command substitution, background jobs, a newline). Redirects to
+    /dev/null and 2>&1 are dropped as harmless."""
+    if "\n" in command:
+        return None
+    parts: list[str] = []
+    cur: list[str] = []
+    in_sq = in_dq = esc = False
+    i, n = 0, len(command)
+    while i < n:
+        ch = command[i]
+        if esc:
+            cur.append(ch)
+            esc = False
+        elif ch == "\\" and not in_sq:
+            cur.append(ch)
+            esc = True
+        elif ch == "'" and not in_dq:
+            cur.append(ch)
+            in_sq = not in_sq
+        elif ch == '"' and not in_sq:
+            cur.append(ch)
+            in_dq = not in_dq
+        elif in_sq or (in_dq and ch != "`" and command[i:i + 2] != "$("):
+            cur.append(ch)
+        elif in_dq or ch == "`" or command[i:i + 2] == "$(" or ch == "<":
+            return None
+        elif ch in "12>" and (m := _HARMLESS_REDIRECT.match(command, i)) and (ch == ">" or not cur or cur[-1] in " \t"):
+            i = m.end()
+            continue
+        elif ch == ">":
+            return None
+        elif command[i:i + 2] in ("&&", "||"):
+            parts.append("".join(cur))
+            cur = []
+            i += 2
+            continue
+        elif ch in "|;":
+            parts.append("".join(cur))
+            cur = []
+        elif ch == "&":
+            return None  # background job
+        else:
+            cur.append(ch)
+        i += 1
+    if in_sq or in_dq:
+        return None
+    parts.append("".join(cur))
+    parts = [p.strip() for p in parts]
+    return parts if all(parts) else None
+
+def _chain_prefixes(ui, command: str) -> list[str] | None:
+    """For a pipe/&& chain: the prefix rules that would cover each part the allowlist doesn't already cover,
+    or None when some part can't be covered by a prefix (then only the exact text can be remembered)."""
+    parts = split_chain(command)
+    if not parts or len(parts) < 2:
+        return None
+    need: list[str] = []
+    for p in parts:
+        if _auto_allowed(ui, p):
+            continue
+        prefix = command_prefix(p)
+        if not prefix or not _auto_allowed(ui, p, [prefix]):
+            return None
+        if prefix not in need:
+            need.append(prefix)
+    return need
+
+def remember_options(ui, command: str) -> dict:
+    """What the approval card may offer for this command, so it never offers a rule it won't honor."""
+    cmd = command.strip()
+    acc = getattr(ui, "access", None)
+    why = always_ask_reason(cmd, acc)
+    if why:
+        return {"why": f"Asks every time: {why}"}
+    prefix = command_prefix(cmd)
+    if prefix and _auto_allowed(ui, cmd, [prefix]):
+        return {"chat": True, "project": {"kind": "prefix", "rule": prefix}}
+    need = _chain_prefixes(ui, cmd)
+    if need:  # `ps aux | grep x`: remember `ps`, so the next ps pipe doesn't ask again (grep is already allowed)
+        return {"chat": True, "project": {"kind": "prefix", "rule": ", ".join(need), "parts": need}}
+    return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
+
+_WORM_BLIND = {"cd", "pushd", "popd", "eval", "exec", "source", ".", "sudo", "su", "doas", "xargs", "parallel",
+               "env", "nohup", "timeout", "nice", "watch", "ssh", "scp", "rsync", "sftp", "docker", "kubectl",
+               "chroot", "command", "builtin", "trap", "alias", "setsid", "stdbuf", "ionice", "chrt", "taskset",
+               "flock", "unbuffer", "script", "strace", "ltrace", "gdb", "busybox", "fakeroot", "unshare",
+               "nsenter", "systemd-run", "at", "batch", "crontab", "bwrap", "firejail", "runuser", "pkexec"}
+
+_WORM_INLINE = {"bash", "sh", "zsh", "dash", "fish", "ksh", "python", "python3", "node", "perl", "ruby", "php",
+                "deno", "bun", "pwsh", "powershell"}
+
+# Shell words after which a new command starts (`if cd; then ...`, `! cd`, `{ cd; }`).
+_SHELL_KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "!", "time", "coproc", "{", "}", "fi",
+                   "done", "esac"}
+
+_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
+
+_SYSTEM_BIN = ("/usr/", "/bin/", "/sbin/")
+
+def in_worm(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
+    """True when Shai-Hulud mode is on and the path (relative paths from the project) is inside one of
+    the folders the person picked for it (or inside `zones` when given)."""
+    zones = (getattr(ui, "worm", None) or []) if zones is None else zones
+    if not zones:
+        return False
+    acc = getattr(ui, "access", None)
+    root = acc.root if acc is not None else Path.cwd()
+    try:
+        p = (root / Path(str(path)).expanduser()).resolve()
+    except (OSError, RuntimeError):
+        return False
+    return any(p == z or z in p.parents for z in zones)
+
+def _worm_text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
+    """A quoted string with spaces may be code something else runs (`trap '...'`, `find -exec sh -c '...'`,
+    `echo '...' | sh`, git aliases, awk system()): it must pass the same check as a command."""
+    if depth > 2:
+        return False
+    if worm_command_ok(ui, text, zones, _depth=depth + 1):
+        return True
+    for w in re.findall(r"[^\s'\"(){};|&<>,]+", text):  # not shell-like (a commit message): check path-like words
+        if w.startswith("~") or "/" in w or w.startswith(".."):
+            if not in_worm(ui, w, zones):
+                return False
+    return not re.search(r"(^|[\s;&|({!])(cd|pushd|popd|eval|exec|source|sudo)(\s|;|$)", text)
+
+# The few expansions Shai-Hulud can see through (#302). `$(pwd)`, `$PWD` and `` `pwd` `` are the folder the
+# command runs in. `NAME=$NAME:...` (also with export) only extends a search path the agent already has, so
+# that self-reference is dropped before the check; every other `$` still goes to the card.
+_WORM_PWD = re.compile(r"\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD(?![A-Za-z0-9_])")
+
+_WORM_SELF_REF = re.compile(r"(?P<pre>(?:^|[;&|(])\s*(?:export\s+)?)(?P<name>[A-Za-z_][A-Za-z0-9_]*)="
+                            r"(?P<q>\"?)(?P<val>[^\s;&|()<>'\"`]*)(?P=q)(?=[\s;&|)]|$)")
+
+# `uv run` options that take a value. --directory and --project move where it runs: checked as paths.
+_UV_RUN_VALUE_OPTS = {"--with", "--with-editable", "--with-requirements", "--python", "-p", "--package",
+                      "--extra", "--group", "--only-group", "--env-file", "--index", "--default-index",
+                      "--directory", "--project", "--script", "-w"}
+
+def worm_expand(ui, command: str) -> str:
+    """The command with the expansions Shai-Hulud understands written out (see _WORM_PWD, _WORM_SELF_REF)."""
+    acc = getattr(ui, "access", None)
+    root = str(acc.root if acc is not None else Path.cwd())
+    out = _WORM_PWD.sub(lambda m: shlex.quote(root), command)
+
+    def drop_self(m: re.Match) -> str:
+        name, val = m.group("name"), m.group("val")
+        parts = val.split(":")
+        keep = [x for x in parts if x not in (f"${name}", f"${{{name}}}")]
+        if len(keep) == len(parts):
+            return m.group(0)
+        rest = ":".join(x for x in keep if x)
+        return f"{m.group('pre')}{name}={m.group('q')}{rest}{m.group('q')}"
+    return _WORM_SELF_REF.sub(drop_self, out)
+
+def worm_command_ok(ui, command: str, zones: list[Path] | None = None, _depth: int = 0) -> bool:
+    """Shai-Hulud runs a command without asking only when every argument that could be a path stays in the
+    picked folders (or `zones`). Anything it can't see through ($VARS, `...`, cd, heredocs, {a,b} braces,
+    a shell reading code from a pipe) goes back to the normal card."""
+    return not worm_why(ui, command, zones, _depth)
+
+def _assign_why(ui, val: str, zones: list[Path]) -> str:
+    """Why an assignment's value (X=val, export X=val) reaches outside: each part of a a:b:c path list counts."""
+    if "://" in val:
+        return ""
+    for part in val.split(":"):
+        if part and ("/" in part or part.startswith(("~", "."))) and not in_worm(ui, part, zones):
+            return f"{part} is outside Shai-Hulud's folders"
+    return ""
+
+def worm_card_why(ui, command: str) -> str:
+    """The line on a Shai-Hulud approval card that says why this command still asks (#302)."""
+    return "Shai-Hulud asks: " + worm_why(ui, command)
+
+def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0) -> str:
+    """Why Shai-Hulud can't run this command without a card, in a few plain words ('' when it can)."""
+    zones = (getattr(ui, "worm", None) or []) if zones is None else zones
+    if not zones:
+        return "Shai-Hulud is off"
+    if "\n" in command:
+        return "it spans several lines, which can't be checked"
+    command = worm_expand(ui, command)
+    if "$" in command or "`" in command:
+        return "it uses $VARS or $(...), which can't be checked"
+    try:
+        lex = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        words = list(lex)
+    except ValueError:
+        return "its quoting can't be read"
+    first = True
+    prog = ""
+    inline_file = True  # an interpreter that was given no script reads code from stdin: can't check it
+    uv_run = ""  # "run" right after `uv run`, "opt" when the next word is a uv option's value
+    stdin_code = "it runs code from stdin or inline, which can't be checked"
+
+    def end_of_command() -> bool:
+        return not (prog in _WORM_INLINE and not inline_file)
+
+    redir = ""
+    for w in words:
+        if set(w) <= set("&|;<>()0123456789") and not w.isdigit():
+            if "(" in w or not set(w) & set("<>"):
+                if not end_of_command():
+                    return stdin_code
+                first, uv_run = True, ""  # after a separator the next word starts a new command
+            else:
+                redir = w  # after a redirect it's a path
+            continue
+        if redir:  # the word after a redirect: a file, or here-string text (which an interpreter would run)
+            here, redir = "<<<" in redir, ""
+            if here:
+                if not first and prog in _WORM_INLINE:
+                    return stdin_code
+                continue
+            if not in_worm(ui, re.split(r"[*?\[]", w, maxsplit=1)[0] or ".", zones):
+                return f"it writes or reads {w}, outside Shai-Hulud's folders"
+            continue
+        if "{" in w and ("," in w or ".." in w):
+            return "it uses {a,b} braces, which can't be checked"  # {..,x} or {/tmp,.} expand to unseen paths
+        if any(c.isspace() for c in w) and not _worm_text_ok(ui, w, zones, _depth):
+            return "it has quoted text that may run as code"
+        if uv_run:  # `uv run [options] prog ...`: the program after the options is what runs
+            if uv_run == "opt":
+                uv_run = "run"
+                if ("/" in w or w.startswith(("~", "."))) and not in_worm(ui, w, zones):
+                    return f"{w} is outside Shai-Hulud's folders"
+                continue
+            if w.startswith("-"):
+                if w.split("=", 1)[0] in ("--directory", "--project") and "=" in w:
+                    v = w.split("=", 1)[1]
+                    if not in_worm(ui, v, zones):
+                        return f"{v} is outside Shai-Hulud's folders"
+                elif w in _UV_RUN_VALUE_OPTS:
+                    uv_run = "opt"
+                continue
+            uv_run, first = "", True  # fall through: this word is the program
+        if first:
+            if w in _SHELL_KEYWORDS:
+                continue
+            if _ASSIGN.match(w):  # X=val cmd: the value may be a path, and the command comes next
+                why = _assign_why(ui, w.split("=", 1)[1], zones)
+                if why:
+                    return why
+                continue
+            first = False
+            prog = Path(w).name
+            inline_file = prog not in _WORM_INLINE
+            if prog in _WORM_BLIND:
+                return f"it uses {prog}, which changes where or how it runs"
+            if "/" in w and not w.startswith(_SYSTEM_BIN) and not in_worm(ui, w, zones):
+                return f"it runs {w}, a program outside Shai-Hulud's folders"
+            continue
+        if prog == "uv" and w == "run" and not uv_run:
+            uv_run = "run"
+            continue
+        if prog == "export" and _ASSIGN.match(w):  # export X=a:b: a search path, each part checked
+            why = _assign_why(ui, w.split("=", 1)[1], zones)
+            if why:
+                return why
+            continue
+        if "://" in w:
+            continue
+        if ":" in w:
+            return "it names host:path, another machine"  # scp, rsync
+        if w in ("-c", "-e", "--eval", "--command") and prog in _WORM_INLINE:
+            return stdin_code
+        if w.startswith("-") and "=" not in w:
+            if w == "-" and prog in _WORM_INLINE:
+                return stdin_code  # python3 - : code from stdin
+            # an option with its value attached: -C/tmp, -t/tmp, -C..
+            val = w[2:] if not w.startswith("--") else ("" if not ("/" in w or "~" in w) else w)
+            if val and ("/" in val or val.startswith(("~", "."))) and not in_worm(ui, val, zones):
+                return f"{val} is outside Shai-Hulud's folders"
+            continue
+        val = w.split("=", 1)[1] if w.startswith("-") and "=" in w else w
+        if val.startswith("-") or not val:
+            continue
+        if prog in _WORM_INLINE:
+            inline_file = True
+        base = re.split(r"[*?\[]", val, maxsplit=1)[0] or "."
+        if not in_worm(ui, base, zones):
+            return f"{val} is outside Shai-Hulud's folders"
+    return "" if end_of_command() else stdin_code
+
+def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None) -> list[str] | None:
+    """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
+    folders, a private TMPDIR and the home caches (npm, uv, pip). Catches what a word check can't see, like a
+    script the model just wrote. None when bwrap isn't installed or can't make namespaces here."""
+    exe = shutil.which("bwrap")
+    if not exe or os.name == "nt" or not _bwrap_works(exe):
+        return None
+    home = (home or Path.home())
+    argv = [exe, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+    tmp = _sandbox_tmp()  # TMPDIR is writable; /tmp itself is read-only like the rest, so a write there asks
+    if tmp:
+        argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
+    extra = [home / c for c in (".cache", ".npm")]
+    for z in zones:  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
+        dotgit = Path(z) / ".git"
+        if dotgit.is_file():
+            m = re.match(r"gitdir:\s*(.+)", dotgit.read_text(errors="replace").strip())
+            if m:
+                gd = (Path(z) / m.group(1)).resolve()
+                extra.append(gd.parent.parent if gd.parent.name == "worktrees" else gd)
+    for z in [*zones, *extra]:
+        if Path(z).is_dir():
+            argv += ["--bind", str(z), str(z)]
+    return argv + ["--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c", command]
+
+_BWRAP_OK: dict[str, bool] = {}
+
+_SANDBOX_TMP: list[str] = []
+
+def _sandbox_tmp() -> str:
+    if not _SANDBOX_TMP:
+        try:
+            import tempfile
+            _SANDBOX_TMP.append(tempfile.mkdtemp(prefix="mentat-sandbox-"))
+        except OSError:
+            return ""
+    return _SANDBOX_TMP[0]
+
+def _bwrap_works(exe: str) -> bool:
+    if exe not in _BWRAP_OK:
+        try:
+            _BWRAP_OK[exe] = subprocess.run([exe, "--ro-bind", "/", "/", "--dev", "/dev", "--", "/bin/true"],
+                                            capture_output=True, timeout=10).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            _BWRAP_OK[exe] = False
+    return _BWRAP_OK[exe]
+
+AUTO_PRESETS = {
+    "default": {"name": "default", "label": "Default",
+                "about": "Applies edits in the project and runs the safe allowlist; asks before other commands.",
+                "short": "edits and safe commands run; asks for the rest"},
+    "aggressive": {"name": "aggressive", "label": "Aggressive", "aggressive": True,
+                   "about": "Also runs any command that stays inside the project, without asking. Still asks for: "
+                            "deleting files (rm -r/-f), force-push, history rewrites, discarding changes, sudo, "
+                            "secrets, paths outside the project, $VARS, cd, xargs, ssh, and inline code (bash -c).",
+                   "short": "any command inside the project runs; asks for risky ones"},
+}
+
+def auto_preset(spec) -> dict:
+    """A preset from the panel: a built-in name, or a person's own {name, base, allow, ask}."""
+    if isinstance(spec, str):
+        return dict(AUTO_PRESETS.get(spec.strip().lower(), AUTO_PRESETS["default"]))
+    if not isinstance(spec, dict):
+        return dict(AUTO_PRESETS["default"])
+    base = auto_preset(str(spec.get("base") or "default")) if str(spec.get("name", "")).lower() not in AUTO_PRESETS \
+        else dict(AUTO_PRESETS[str(spec["name"]).lower()])
+    clean = lambda xs: [" ".join(str(x).split()) for x in (xs or []) if str(x).strip()]  # noqa: E731
+    out = dict(base)
+    if str(spec.get("name", "")).lower() not in AUTO_PRESETS:
+        out.update({"name": str(spec.get("name") or "custom")[:40], "label": str(spec.get("name") or "custom")[:40],
+                    "about": str(spec.get("about") or f"Your preset, based on {base['label']}."),
+                    "short": str(spec.get("about") or f"your preset, based on {base['label']}")[:70]})
+    out["allow"] = clean(spec.get("allow"))
+    out["ask"] = clean(spec.get("ask"))
+    return out
+
+def preset_asks(ui, command: str) -> bool:
+    """Auto mode's preset says this command always asks (its `ask` list), even if the safe allowlist would run it."""
+    p = getattr(ui, "auto_preset", None)
+    if not p or not getattr(ui, "auto_edit", False) or not p.get("ask"):
+        return False
+    cmd = command.strip()
+    parts = [x.strip() for x in (split_chain(cmd) or [cmd])] + [cmd]
+    return any(x == a or x.startswith(a + " ") for a in p["ask"] for x in parts)
+
+def preset_runs(ui, command: str) -> bool:
+    """Auto mode's preset lets this command run without a card."""
+    p = getattr(ui, "auto_preset", None)
+    if not p or not getattr(ui, "auto_edit", False):
+        return False
+    cmd = command.strip()
+    parts = split_chain(cmd) or [cmd]
+    if preset_asks(ui, cmd):
+        return False
+    acc = getattr(ui, "access", None)
+    if always_ask_reason(cmd, acc):
+        return False
+    if p.get("allow") and all(_auto_allowed(ui, x) or _auto_allowed(ui, x, p["allow"]) for x in parts):
+        return True
+    if p.get("aggressive") and acc is not None:
+        return worm_command_ok(ui, cmd, [acc.root])
+    return False
+
+def auto_zones(ui) -> list[Path]:
+    """Where a command that ran without a card may write: the Shai-Hulud folders, else the project."""
+    zones = list(getattr(ui, "worm", None) or [])
+    acc = getattr(ui, "access", None)
+    return zones or ([acc.root] if acc is not None else [])
+
+def remembered(ui, command: str) -> bool:
+    """Approved before in this chat or project (exact text, or a prefix rule that still passes the checks)."""
+    cmd = command.strip()
+    acc = getattr(ui, "access", None)
+    if always_ask_reason(cmd, acc):
+        return False
+    rules = list(getattr(ui, "chat_rules", [])) + (acc.command_rules() if acc is not None else [])
+    for r in rules:
+        if r["kind"] == "exact" and r["rule"].strip() == cmd:
+            return True
+        if r["kind"] == "prefix" and _auto_allowed(ui, cmd, [r["rule"]]):
+            return True
+    parts = split_chain(cmd)
+    if parts and len(parts) > 1:  # a chain: every part is allowlisted or covered by a remembered prefix
+        prefixes = [r["rule"] for r in rules if r["kind"] == "prefix"]
+        return all(_auto_allowed(ui, p) or (prefixes and _auto_allowed(ui, p, prefixes)) for p in parts)
+    return False
+
+def remember(ui, choice: str, rule: dict | None) -> str:
+    """Store an approval the person chose on the card; returns a short confirmation."""
+    if not rule or choice not in ("chat", "project"):
+        return ""
+    parts = rule.get("parts") if rule["kind"] == "prefix" else None
+    rules = [{"kind": "prefix", "rule": str(p)} for p in parts] if parts else [{"kind": rule["kind"], "rule": rule["rule"]}]
+    shown = ", ".join(r["rule"] + (" ..." if r["kind"] == "prefix" else "") for r in rules)
+    if choice == "chat":
+        for r in rules:
+            if r not in ui.chat_rules:
+                ui.chat_rules.append(r)
+        return f"Allowed for this chat: {shown}"
+    if ui.access is not None:
+        for r in rules:
+            ui.access.add_command_rule(r["kind"], r["rule"])
+    return f"Always allowed in this project: {shown}"
