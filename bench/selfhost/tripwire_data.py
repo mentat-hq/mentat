@@ -18,8 +18,8 @@ diffs.jsonl  one row per diff: real merged PRs (good, incl. hard goods: test edi
              closed self-fix attempts (broken), and code-made mutations of good diffs (wrong file, half the
              change dropped, debug print left, assertions removed). The 36 bench PR tasks
              (pr_tasks.json) and the 15 selfhost tasks are kept out.
-split.json   frozen split by issue (never by row): 40% of issues held out, chosen by a hash of the issue id, so
-             adding rows later never moves an issue between sides. Score dev while writing prompts; score the
+split.json   frozen split by issue (never by row): about 40% of ROWS held out. Each new group goes, in hash order,
+             to whichever side is short of 40%; a group already in split.json never moves. Score dev while writing prompts; score the
              held-out side once (tripwire_score.py --final).
 """
 from __future__ import annotations
@@ -401,16 +401,37 @@ def _load(p: Path) -> dict:
     return {r["id"]: r for r in (json.loads(ln) for ln in p.read_text().splitlines() if ln.strip())}
 
 
+def assign(rows: list[dict], split: dict[str, str], pct: int = HELDOUT_PCT) -> None:
+    """Give every row its group's side. A group already in `split` keeps its side forever (frozen). New groups
+    go, in hash order, to whichever side is short of `pct`% held-out rows: with few, big groups (one self-fix
+    issue can hold 60 windows) a plain hash split put 84% of the windows on one side."""
+    size: dict[str, int] = {}
+    for r in rows:
+        size[r["group"]] = size.get(r["group"], 0) + 1
+    held = sum(n for g, n in size.items() if split.get(g) == "heldout")
+    total = sum(n for g, n in size.items() if g in split)
+    for g in sorted((g for g in size if g not in split), key=lambda g: hashlib.sha256(g.encode()).hexdigest()):
+        # a held-out share at or under target after adding this group -> held out
+        split[g] = "heldout" if (held + size[g]) * 100 <= pct * (total + size[g]) else "dev"
+        if split[g] == "heldout":
+            held += size[g]
+        total += size[g]
+    for r in rows:
+        r["split"] = split[r["group"]]
+
+
 def _write(p: Path, rows: list[dict]) -> None:
+    """Write rows with frozen sides (split.json), recording any new group."""
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text("".join(json.dumps(r) + "\n" for r in rows))
     sp = p.parent / "split.json"
     split = json.loads(sp.read_text()).get("groups", {}) if sp.exists() else {}
-    for name in ("watch.jsonl", "diffs.jsonl"):
-        for r in _load(p.parent / name).values():
-            split.setdefault(r["group"], r["split"])
-    (p.parent / "split.json").write_text(json.dumps({"heldout_pct": HELDOUT_PCT, "groups": dict(sorted(split.items()))},
-                                                    indent=1))
+    for name in ("watch.jsonl", "diffs.jsonl"):   # the other file's sides, as already written
+        if (p.parent / name) != p:
+            for r in _load(p.parent / name).values():
+                split.setdefault(r["group"], r["split"])
+    assign(rows, split)
+    p.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    sp.write_text(json.dumps({"heldout_pct": HELDOUT_PCT, "groups": dict(sorted(split.items()))}, indent=1))
 
 
 def stats(out: Path) -> int:

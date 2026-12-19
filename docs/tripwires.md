@@ -53,7 +53,9 @@ Stays on the machine (`~/.cache/mentat-bench/tripwires/`): run logs can hold too
 - `diffs`: merged PRs (good; hard goods tagged: test edits, logging, big), closed self-fix PRs (broken), and code
   mutations of good diffs: wrong file, half the change dropped, debug print left, assertions removed. The 36 bench
   PR tasks and the 15 selfhost tasks are kept out. About 60% broken.
-- Split by issue, 40% held out, by a hash of the issue id: adding rows never moves an issue across.
+- Split by issue, about 40% of rows held out: each new issue goes (in hash order) to whichever side is short;
+  `split.json` freezes it, so adding rows never moves an issue across. (A plain hash split put 84% of the watch
+  windows on one side: a single self-fix issue can hold 60 windows.)
 
 ## Scoring (`bench/selfhost/tripwire_score.py`)
 

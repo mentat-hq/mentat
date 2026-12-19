@@ -299,3 +299,16 @@ def test_bench_runs_are_kept_out_and_events_get_their_request(tmp_path, monkeypa
                                        ("/h/selffix/i10-run1.jsonl", "issue-10"), ("/h/selffix/i8.jsonl", "issue-8")])
 def test_selffix_logs_map_to_their_issue(path, want):
     assert td.group_of(" " + path, path) == want
+
+
+def test_assign_balances_rows_with_few_big_groups_and_never_moves_a_group():
+    rows = [{"group": f"issue-{g}"} for g, n in ((212, 66), (10, 41), (122, 26), (9, 20), (161, 12), (5, 18))
+            for _ in range(n)]
+    split: dict = {}
+    td.assign(rows, split)
+    held = sum(r["split"] == "heldout" for r in rows) / len(rows)
+    assert 0.2 <= held <= 0.45, held
+    before = dict(split)
+    more = rows + [{"group": "issue-999"} for _ in range(30)]
+    td.assign(more, split)
+    assert all(split[g] == s for g, s in before.items())
