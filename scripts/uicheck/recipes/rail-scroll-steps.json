@@ -1,0 +1,48 @@
+{
+  "name": "rail-scroll-steps",
+  "about": "Issue 312: scrolling a 32-turn chat from top to bottom in 10px steps moves the rail's active dot one turn at a time, never back and never skipping, from the first turn at the top to the last turn at the bottom.",
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "steps": [
+          {
+            "say": "Reply 0.",
+            "ms": 2
+          }
+        ]
+      },
+      {
+        "steps": [
+          {
+            "say": "Reply 1.",
+            "ms": 2
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "send": "turn 0"
+    },
+    {
+      "wait": "!s.busy && s.messages.length >= 2",
+      "timeout": 10000
+    },
+    {
+      "send": "turn 1"
+    },
+    {
+      "wait": "!s.busy && s.messages.length >= 4",
+      "timeout": 10000
+    },
+    {
+      "assert": "(async () => {\n  const log = document.getElementById('log');\n  const u = 'msg user', a = 'msg assistant';\n  for (let i = 0; i < 30; i++) { const x = document.createElement('div'); x.className = u; x.textContent = 'turn ' + (i + 2);\n    const y = document.createElement('div'); y.className = a; y.textContent = 'reply ' + (i + 2); log.append(x, y); }\n  window.dispatchEvent(new Event('resize'));\n  const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));\n  await frame();\n  const dots = () => [...document.querySelectorAll('#turnDots .turn-dot')];\n  const act = () => dots().findIndex((d) => d.classList.contains('active'));\n  const n = dots().length;\n  const p = [];\n  if (n < 30) p.push('expected one dot per turn, got ' + n);\n  log.scrollTop = 0; log.dispatchEvent(new Event('scroll')); await frame();\n  const seen = [act()];\n  if (seen[0] !== 0) p.push('top: active ' + seen[0] + ' not 0');\n  let guard = 0;\n  while (log.scrollTop + log.clientHeight < log.scrollHeight - 1 && guard++ < 2000) {\n    log.scrollTop += 10; log.dispatchEvent(new Event('scroll')); await frame();\n    const i = act(), prev = seen[seen.length - 1];\n    if (i < prev) p.push('moved back ' + prev + '->' + i + ' at ' + log.scrollTop);\n    if (i > prev + 1) p.push('skipped ' + prev + '->' + i + ' at ' + log.scrollTop);\n    seen.push(i);\n  }\n  const last = seen[seen.length - 1];\n  if (last !== n - 1) p.push('bottom: active ' + last + ' not ' + (n - 1));\n  const distinct = new Set(seen).size;\n  if (distinct !== n) p.push('visited ' + distinct + ' of ' + n + ' turns');\n  if (p.length) throw new Error(p.slice(0, 4).join('; ') + ' (h ' + log.clientHeight + ', scrollH ' + log.scrollHeight + ')');\n  return true;\n})()",
+      "msg": "rail moves one turn per step from first to last while scrolling"
+    },
+    {
+      "shot": "bottom"
+    }
+  ]
+}
