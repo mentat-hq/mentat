@@ -23,6 +23,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: "22"
+      - name: Secret-scan hook present
+        run: test -x .githooks/pre-commit && test -x scripts/secret-scan.sh
       - name: Python compile
         run: python3 -m compileall -q src tests scripts
       - name: Python tests
