@@ -308,8 +308,24 @@ VSCODE_INSTALL_TIMEOUT = 600
 VSCODE_URL = "https://code.visualstudio.com/download"
 
 
+def run_with_progress(cmd: list[str], what: str, timeout: int, tick: int = 30) -> int | None:
+    """Run a slow command with a "still working" line every `tick` seconds. None = timed out (and killed)."""
+    import time
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    start = time.monotonic()
+    while True:
+        try:
+            return proc.wait(timeout=tick)
+        except subprocess.TimeoutExpired:
+            waited = int(time.monotonic() - start)
+            if waited >= timeout:
+                proc.kill()
+                return None
+            print(f"  still {what}... {waited // 60}m{waited % 60:02d}s", flush=True)
+
+
 def install_vscode(r: Runner) -> None:
-    """winget can hang forever behind a hidden prompt or a slow VPN: give it ten minutes, then say what to do."""
+    """winget can hang behind a hidden prompt or a slow VPN: show progress, give it ten minutes, then say what to do."""
     cmd = ["winget", "install", "-e", "--id", "Microsoft.VisualStudioCode", "--source", "winget", "--scope", "user",
            "--silent", "--accept-package-agreements", "--accept-source-agreements",
            # the Inno Setup installer otherwise launches Code at the end and waits for it
@@ -317,14 +333,17 @@ def install_vscode(r: Runner) -> None:
     if r.dry_run:
         r.run(cmd)
         return
-    print("  $ " + " ".join(cmd), flush=True)
+    print("  Installing VS Code (usually 2-5 minutes)...", flush=True)
     try:
-        subprocess.run(cmd, check=False, timeout=VSCODE_INSTALL_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        print(f"  ! The VS Code install took over {VSCODE_INSTALL_TIMEOUT // 60} minutes, so setup stopped waiting. "
-              f"Install it from {VSCODE_URL} and run setup again.")
+        rc = run_with_progress(cmd, "installing VS Code", VSCODE_INSTALL_TIMEOUT)
     except OSError as e:
         print(f"  ! Could not run winget ({e}). Install VS Code from {VSCODE_URL} and run setup again.")
+        return
+    if rc is None:
+        print(f"  ! The VS Code install took over {VSCODE_INSTALL_TIMEOUT // 60} minutes, so setup stopped waiting. "
+              f"Install it from {VSCODE_URL} and run setup again.")
+    elif rc != 0:
+        print(f"  ! winget exited with code {rc}. Install VS Code from {VSCODE_URL} if it is still missing.")
 
 
 def ensure_vscode(r: Runner, ask) -> str | None:

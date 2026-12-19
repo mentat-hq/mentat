@@ -432,9 +432,13 @@ def test_only_dns_failures_trigger_the_dns_fix(monkeypatch, capsys):
 
 
 def test_vscode_install_gives_up_after_the_timeout(monkeypatch, capsys):
-    import subprocess
-    def hang(cmd, **kw):
-        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
-    monkeypatch.setattr(windows.subprocess, "run", hang)
+    monkeypatch.setattr(windows, "run_with_progress", lambda *a, **k: None)
     windows.install_vscode(Runner())
     assert "code.visualstudio.com/download" in capsys.readouterr().out
+
+
+def test_run_with_progress_ticks_and_kills(capsys):
+    import sys
+    assert windows.run_with_progress([sys.executable, "-c", "import time; time.sleep(30)"], "waiting", timeout=2, tick=1) is None
+    assert "still waiting... 0m01s" in capsys.readouterr().out
+    assert windows.run_with_progress([sys.executable, "-c", "pass"], "waiting", timeout=5, tick=1) == 0
