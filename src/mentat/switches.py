@@ -14,6 +14,8 @@ orchestrator starts inherit it) or bench/selfhost/run.py --switch NAME. None of 
                  when done, code-only diff checks (debug left, asserts removed, named file untouched) send one note
   FOCUSED_DONE   after an edit, code runs the changed files' tests: pass + progress = "finish now"; the done-gate
                  deselects failures that fail the same way on base and aren't the task's tests (#430, focused.py)
+  SCHEMA_CALLS   small workers: each request is rebuilt short (task + one line per step + last result), tool
+                 calls are locked to a JSON schema and thinking is off (#479, schemacall.py)
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ import time
 from pathlib import Path
 
 NAMES = ["READ_LEDGER", "TEST_FIRST", "STRATEGY_SWAP", "POKA_YOKE", "TRAILS", "POSITION_FIX", "INTENT", "CHECKLISTS",
-         "TRIPWIRES", "FOCUSED_DONE"]
+         "TRIPWIRES", "FOCUSED_DONE", "SCHEMA_CALLS"]
 NOTE = "(Automatic note from mentat, not the person.) "
 
 

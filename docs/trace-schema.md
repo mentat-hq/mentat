@@ -90,6 +90,7 @@ so version 2 records can hold file names and code words; they are still never wr
 | `review_fixup_undone` | checks failed after the edits made for the reviewer's points; they were undone (#296) |
 | `read_ledger` | READ_LEDGER: a re-read got a pointer back |
 | `same_read` | the same read twice in a row with no change |
+| `bad_call` | SCHEMA_CALLS: the reply was not one JSON action (cut off at the length limit) (#479) |
 | `reread` | lines already read twice got a note instead (#160) |
 | `read_paging` | open-ended paging through a big file got a note |
 | `search_repeat` | the same search again got its earlier result (#159) |

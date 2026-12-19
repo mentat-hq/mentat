@@ -30,6 +30,7 @@ from . import prtext as pr_mod
 from . import hardware
 from . import reviewer as reviewer_mod
 from . import switches
+from . import schemacall
 from . import version as version_mod
 from . import memory as memory_mod
 from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
@@ -1625,12 +1626,22 @@ class Agent:
         if note:
             self.ui.info(note)
         tools = self.tools()
-        self.fit_context(tools)
-        sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
-        sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
         extra_opts, extra_body = worker_extra()  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
-        body = json.dumps(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
-                                   options={**ollama.chat_options(self.context), **extra_opts}, **extra_body)).encode()
+        schema_mode = switches.on("SCHEMA_CALLS") and not quiet  # #479: fresh short context + JSON-schema calls
+        if schema_mode:   # the request is the short view, so the size bookkeeping is the view's, not the history's
+            req = schemacall.request(self.messages, self._task_idx, tools)
+            sent_chars = self._sent_chars = ctxguard.prompt_chars(req["messages"], None)
+            sent_est = ctxguard.estimate(req["messages"], None, self.ctx_cal)
+            body = json.dumps(llm.body(self.model, req.pop("messages"), self.context, stream=True,
+                                       options={**ollama.chat_options(self.context), **extra_opts},
+                                       **{**extra_body, **req})).encode()
+        else:
+            self.fit_context(tools)
+            sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
+            sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
+            body = json.dumps(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
+                                       options={**ollama.chat_options(self.context), **extra_opts},
+                                       **extra_body)).encode()
         conn, path = llm.open_stream(hardware.wait(900))
         lines: queue.Queue = queue.Queue()
         socks: list = []
@@ -1731,13 +1742,19 @@ class Agent:
                     self.ui.think("\n")  # a separator for the screen; never part of the answer
                     thought = False
                 content += msg["content"]
-                if not quiet:
+                if not quiet and not schema_mode:  # schema replies are JSON calls, not text for the person
                     self.ui.say(msg["content"])
                 prog.chunk("writing")
             calls += msg.get("tool_calls") or []
         conn.close()
         if content or thinking:
             (self.ui.say if content else self.ui.think)("\n")
+        if schema_mode and not calls:
+            calls, content = schemacall.reply(content)
+            if content and not calls:
+                self.ui.say(content + "\n")
+            elif calls and calls[0]["function"]["name"] == schemacall.BAD:
+                self.ui.info(f"(the reply was not one JSON action; done_reason={done_reason or '?'})")
         calls, content, more = after_stream(self.ui, content, calls, tools, capped, len(thinking))  # toolfmt, #366
         reply = {"role": "assistant", "content": _CHANNEL_RX.sub("", content), **more}
         if thinking:
@@ -2292,7 +2309,8 @@ class Agent:
             # Compact on what the NEXT request will hold (new tool output included), not only on what the last
             # one held: a few big tool results can jump past the window in one step.
             upcoming = max(self.last_prompt_tokens, ctxguard.estimate(self.messages, self.tools(), self.ctx_cal))
-            if upcoming >= int(self.context * compact_at()) and len(self.messages) > 6:
+            fresh = switches.on("SCHEMA_CALLS")   # #479: each request is rebuilt short; no compaction needed
+            if not fresh and upcoming >= int(self.context * compact_at()) and len(self.messages) > 6:
                 self.ui.info("Compacting...")
                 fn = getattr(self.ui, "progress", None)
                 if fn:
@@ -2476,17 +2494,22 @@ class Agent:
                 pointer = ledger.check(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args) \
                     if (ledger is not None and name == "read_file") else ""
                 ran = False   # True once the tool really runs; a guard's answer leaves it False (#384)
-                if pointer:
+                if name == schemacall.BAD:   # #479: a reply that wasn't one JSON action
+                    result = schemacall.BAD_NOTE
+                    trip("bad_call")
+                elif pointer:
                     result = pointer
                     trip("read_ledger")
                 elif not edit_checked and name in plan_mod.EDIT_TOOLS and not self.plan:
                     edit_checked = True
                     result = switches.BEFORE_EDIT
                     trip("before_edit")
-                elif rkey is not None and rkey == last_read_key and ledger is None:
+                # The guards below point at earlier output; with SCHEMA_CALLS the worker sees only the last
+                # result, so a re-read is how it gets text back (#479).
+                elif not fresh and rkey is not None and rkey == last_read_key and ledger is None:
                     result = f"Already read {safe_args.get('path')} above with no changes since — do not re-read it; make your edit or reply now."
                     trip("same_read")
-                elif again or paging or canned:
+                elif not fresh and (again or paging or canned):
                     result = again or paging or canned
                     trip(rereads.kind if again else ("read_paging" if paging else "search_repeat"))
                 else:
