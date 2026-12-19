@@ -296,6 +296,11 @@ async function startSandbox(theme, recipe = {}) {
   else env.MENTAT_HOSTS = "off";
   env.MENTAT_HW = env.MENTAT_HW || "full";  // same hardware tier on every machine
   Object.assign(env, recipe.env || {});  // recipe "env", e.g. MENTAT_HW=cpu
+  // Recipe "modelEnsureStub": "stub.sh" lets the start-up model check run, with that stub as the agent's python3
+  // (it answers `models ensure`, see scripts/uicheck/real/stubs/model-ensure.sh). Without a stub it stays off.
+  if (recipe.modelEnsureStub && ext.devRoot) {  // the stub is only used with a dev agent (not --installed)
+    env.MENTAT_DEV_PYTHON = path.resolve(ROOT, recipe.modelEnsureStub); delete env.MENTAT_MODEL_ENSURE; }
+  else env.MENTAT_MODEL_ENSURE = "off";
   const args = [work, `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
     `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"]
     .concat(SCALE ? [`--force-device-scale-factor=${SCALE}`] : []).concat(["--disable-gpu", "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust"])

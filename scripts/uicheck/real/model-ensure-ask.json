@@ -1,0 +1,10 @@
+{
+  "name": "model-ensure-ask",
+  "modelEnsureStub": "scripts/uicheck/real/stubs/model-ensure.sh",
+  "env": { "MENTAT_STUB_ENSURE": "ask" },
+  "steps": [
+    {"sleep": 3000},
+    {"workbenchAssert": "[...document.querySelectorAll('.notification-toast')].some((t) => t.textContent.includes(\"llama3.1:405b is set as a mentat model but isn't downloaded. Download it?\") && [...t.querySelectorAll('.monaco-button')].some((b) => b.textContent.trim() === 'Download'))", "msg": "no ask notification with a Download button"},
+    {"shot": "ask"}
+  ]
+}
