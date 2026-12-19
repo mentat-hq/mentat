@@ -55,7 +55,7 @@
       "shot": "queued-steer"
     },
     {
-      "wait": "!s.busy && s.messages.some((m) => m.text.includes('SANDWORM: steered mid-run'))",
+      "wait": "!s.busy && s.queue.length === 0 && s.messages.some((m) => m.text.includes('SANDWORM: steered mid-run')) && s.messages.some((m) => m.text.includes('Done: README read')) && document.querySelectorAll('.done-foot').length === 1",
       "timeout": 15000
     },
     {

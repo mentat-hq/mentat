@@ -457,7 +457,9 @@ async function runOne(recipe, theme) {
         // popover appeared caught it a few pixels off (states scored 80 against their own mockup). Ask for one
         // more sync and let it land, so the same state always draws the same way.
         try { await c.inPanel("window.dispatchEvent(new Event('resize'))"); } catch {}
-        await sleep(400);
+        await sleep(100);
+        // Then wait for the panel itself to be still (and the Overview badge in step with the cards), not a fixed time.
+        if (!(await waitFor("window.__mentat.quiet(400)", 4000))) log("   (panel still changing after 4 s; shooting anyway)");
         const r = await shot(c, path.join(outDir, `${tag}-${step.shot}.png`), step.crop, step.pad ?? 8, step.zoom || 0);
         shots.push(...r.files); log(`   shot ${r.files.join(" ")}${r.clip ? ` (crop at ${r.clip.x},${r.clip.y} ${r.clip.width}x${r.clip.height})` : ""}`);
         if (dumpRegions && !step.crop) {

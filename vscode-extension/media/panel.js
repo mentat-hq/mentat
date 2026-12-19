@@ -1826,6 +1826,17 @@
   ovBody.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.closest(".ov-row[data-act]")) { e.preventDefault(); e.target.click(); } });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ovIsOpen()) ovClose(); });
   setInterval(() => { if (document.hidden) return; ovBadge(); if (ovIsOpen()) ovRender(); }, 1000);
+  // The badge follows the cards the moment they appear or go, not up to a second later (a picture taken in
+  // that second showed the icon lit or not depending on timing). The interval above stays for job changes.
+  let ovBadgeQueued = false;
+  new MutationObserver(() => { if (ovBadgeQueued) return; ovBadgeQueued = true; requestAnimationFrame(() => { ovBadgeQueued = false; ovBadge(); }); })
+    .observe(log, { childList: true, subtree: true });
+  // For tests: when anything last changed in the panel (the ticking live line aside), so a picture is taken
+  // only once the panel has been still, never after a longer sleep. See window.__mentat.quiet().
+  let lastChange = Date.now();
+  new MutationObserver((muts) => {
+    if (muts.some((m) => !(liveStatus && liveStatus.contains(m.target)))) lastChange = Date.now();
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
 
 
   // Context page (stack icon): what the model gets with every message (instructions, pins, notes) and saved
@@ -1944,6 +1955,11 @@
       const sub = log.querySelector(".welcome .welcome-sub:not(.note)");
       if (sub) sub.textContent = welcomeSubText();
       return true;
+    },
+    // True once the panel has been still for ms and the Overview badge matches the cards on screen.
+    quiet(ms) {
+      ovBadge();
+      return Date.now() - lastChange >= (ms || 400);
     },
     state() {
       const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";

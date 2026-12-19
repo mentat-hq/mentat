@@ -306,6 +306,8 @@ async function runOne(recipe, theme, browser, width = 0) {
         await waitFor(`${QS}('#modelBadge').textContent.length > 0`, 8000);
       }
       else if ("shot" in step) {
+        // Same settle as the real-VS-Code driver: still panel, Overview badge in step with the cards.
+        await waitFor("window.__mentat.quiet(400)", 4000);
         const r = await cdp("Page.captureScreenshot", { format: "png" });
         const f = path.join(outDir, `${tag}-${step.shot}.png`);
         fs.writeFileSync(f, Buffer.from(r.result.data, "base64")); shots.push(f);
