@@ -30,7 +30,8 @@
         "checkpoints",
         "worker-split",
         "worker-wide",
-        "worker-chat"
+        "worker-chat",
+        "report-look"
       ]
     },
     {
@@ -123,6 +124,8 @@
     "shai-hulud/outside-asks": "Shai-Hulud asks outside its folders",
     "worker-chips/live-line": "Worker line, running",
     "worker-chips/popover": "Worker steps popover",
+    "report-look/chat": "Long worker report, Full report line",
+    "report-look/worker": "Worker transcript, Done footer",
     "reply-to/late-report": "Late report, replying-to header",
     "edit-message/editing": "Editing a sent message",
     "hosts-view/popover": "Hosts popover",
