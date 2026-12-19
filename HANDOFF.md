@@ -190,6 +190,12 @@ queue is paused: no new panel.js/extension.js changes until the schema lands.
 - Borderline states that dip to 85 by run: `#cxBtn`/`#ovBtn` lit-or-not timing (approval-remembered,
   shai-hulud-escapes, overview `#liveAction`). Make those recipes deterministic before more approvals.
 
+## Dropped and frozen (Dec 19, person)
+- The Oracle dev box ("oracle-arm") plan is dropped: dev tools stay on odin, and rentals cover parallel test runs.
+- The triage gym (`scripts/dev/triage_gym.py`) is not to be expanded. Keep it as is.
+- The pre-push suite-time check is advisory: it prints a warning and never blocks a push (#420).
+- Fix causes, add little: flaky required checks and too many open PRs are what the watchers (pr-watch, stall check, loops ledger) exist to cover.
+
 ## Issue metadata
 Type (Bug/Feature/Task, plus Eval for the rental eval queue), Priority (P1-P3), Effort (S/M/L) and Agent (claude/agy/mentat) are native issue fields, not labels. Only flags stay labels (`no-issue`, `needs-review`, `needs-triage`, `mentat-selffix`). `.github/workflows/issue-triage.yml` flags issues missing a field.
 
