@@ -180,6 +180,9 @@ watch runs. Queue at Dec 19: #338 reviewer stage two (runnable), #339 triage mod
 ## Issue metadata
 Type (Bug/Feature/Task, plus Eval for the rental eval queue), Priority (P1-P3), Effort (S/M/L) and Agent (claude/agy/mentat) are native issue fields, not labels. Only flags stay labels (`no-issue`, `needs-review`, `needs-triage`, `mentat-selffix`). `.github/workflows/issue-triage.yml` flags issues missing a field.
 
+## Issue triage bot (dev tooling)
+Open issues should carry Type, Priority, Effort and Agent. `scripts/dev/triage.py` (systemd user timer, every 30 min, GPU-queue aware) fills missing ones with the local model and logs overrides. How to run, reinstall or remove it: docs/issue-triage.md.
+
 ## Next tasks (priority order; each should be a GitHub issue)
 - #121 first (mid-run message ends the run), then #122, #123. Then the dots-rail fixes.
 - Self-hosting benchmark (project goal: mentat works on itself, close to Claude on scoped tasks):
