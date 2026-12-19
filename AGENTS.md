@@ -30,7 +30,7 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
 - **User-facing text:** 1-2 plain sentences, then short bullets; no `;` lists.
 - **Local-only:** only 127.0.0.1 / localhost / ::1.
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker`.
-- **Hooks:** run `git config core.hooksPath .githooks` in every clone (auto only if the repo existed at Claude Code start); no --no-verify.
+- **Hooks:** per clone `git config core.hooksPath .githooks` (auto if repo pre-exists); no --no-verify.
 - **Privacy:** no personal emails in requests; repo-local git identity; no firewall changes.
 - **GPU:** odin: `mentat gpu` = queue, run as `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Rentals: `vast.py plan --auto`
   if <= $2 and in the $10/week (`vast.py week`); else post the plan, await a yes. Evals: docs/rental-evals.md.
