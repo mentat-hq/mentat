@@ -3,6 +3,7 @@
 One file per decision (date, decision, why, links), newest first. Add `YYYY-MM-DD-slug.md`, then run
 `python3 scripts/decisions_index.py`. Generated below; don't edit by hand.
 
+- 2026-12-19 [Windows installer: one distro, no passwordless sudo, never unregister](2026-12-19-windows-installer-rules.md)
 - 2026-12-19 [Small PRs: cap and size limit](2026-12-19-small-prs.md)
 - 2026-12-19 [Reviews go to the strongest model](2026-12-19-reviews-use-fable.md)
 - 2026-12-19 [Rental cap tonight is $15](2026-12-19-rental-cap-tonight.md)
