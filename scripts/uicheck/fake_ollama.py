@@ -86,7 +86,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         req = json.loads(self.rfile.read(n) or b"{}")
         if self.log_path:
             with LOCK, self.log_path.open("a") as f:
-                f.write(json.dumps({"path": self.path, "messages": req.get("messages", [])[-3:]}) + "\n")
+                f.write(json.dumps({"path": self.path, "messages": req.get("messages", [])[-3:],
+                                    "options": req.get("options") or {}}) + "\n")
         if self.path.startswith("/api/show"):
             return self._json({"model_info": {"general.context_length": 32768}, "capabilities": ["completion", "tools"]})
         if not self.path.startswith("/api/chat"):
