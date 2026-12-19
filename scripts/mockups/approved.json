@@ -227,6 +227,11 @@
       "date": "2026-12-19",
       "note": "PR 346 Settings tidy (#321-323); person tapped Ship it 03:54 UTC"
     },
+    "settings-version/window": {
+      "sha": "4701b6df8e099989235d11864a8697625a8048d5",
+      "date": "2026-12-19",
+      "note": "PR 346 Settings tidy; person tapped Ship it 03:54 UTC"
+    },
     "shai-hulud-escapes/case0": {
       "sha": "ecac2171e668f99def36135b0b9fcb4ca1023d5d",
       "date": "2026-12-19",
