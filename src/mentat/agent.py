@@ -23,7 +23,6 @@ import threading
 import time
 from pathlib import Path
 
-from . import outline as outline_mod
 from . import plan as plan_mod
 from . import checks as checks_mod
 from . import churn
@@ -39,6 +38,8 @@ from . import context as context_mod
 from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from . import gpuqueue
+from .repomap import repo_map
+from . import trace as trace_mod
 from . import access as access_mod, ctxguard, llm, mcp, ollama, ssh as ssh_mod, tripwires
 from .approvals import (
     AUTO_PRESETS,
@@ -795,73 +796,6 @@ class TerminalUI:
 
 # ---------- the agent loop ----------
 
-_MAP_LATER = {"tests", "test", "bench", "benchmarks", "scripts", "examples", "docs", "fixtures"}
-
-
-def repo_map(root: Path, max_files: int = 40, max_chars: int = 3000, max_scan: int = 5000) -> str:
-    """Code map with line numbers: per source file its length and its classes/functions (start line),
-    methods of classes, and big template regions. Main source first, biggest files first, so the files
-    a small model is most likely to get lost in are always on the map. Tests, bench and scripts come last.
-    The walk stops after `max_scan` files: started in a home folder it used to read all of it (6 s on odin)."""
-    found: list[tuple[int, int, Path]] = []
-    scanned = 0
-    for dirpath, dirs, files in os.walk(root):
-        scanned += len(files)
-        if scanned > max_scan:
-            break
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
-        rel_dir = Path(dirpath).relative_to(root).parts
-        later = 1 if any(part in _MAP_LATER for part in rel_dir) else 0
-        for fname in files:
-            p = Path(dirpath) / fname
-            if p.suffix.lower() not in (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".go", ".rs"):
-                continue
-            try:
-                size = p.stat().st_size
-            except OSError:
-                continue
-            if size > 2_000_000:
-                continue
-            found.append((later, -size, p))
-    found.sort()
-    entries, total = [], 0
-    for later, _, p in found[:max_files]:
-        try:
-            src = p.read_text(errors="ignore")
-            syms, regions = outline_mod.symbols(p.name, src)
-        except (OSError, ValueError, RecursionError):
-            continue
-        n_lines = src.count("\n") + 1
-        big = n_lines > outline_mod.BIG_FILE
-        parts: list[str] = []
-        for s in sorted(syms + regions, key=lambda s: s.start):
-            if s.kind == "region":
-                parts.append(f"{s.name} {s.start}-{s.end}")
-            elif s.depth == 0 and not s.note:
-                kids = [k for k in syms if k.depth == 1 and s.end and s.start < k.start <= s.end and not k.note]
-                label = f"{'class ' if s.kind == 'class' else ''}{s.name}:{s.start}"
-                if kids and (big or len(kids) <= 8):
-                    shown = ", ".join(f"{k.name}:{k.start}" for k in kids[:24])
-                    more = f", +{len(kids) - 24}" if len(kids) > 24 else ""
-                    label += f" [{shown}{more}]"
-                parts.append(label)
-        rel = p.relative_to(root).as_posix()
-        row = f"  {rel} ({n_lines} lines{', BIG' if big else ''}): {', '.join(parts[:30]) or '-'}"
-        if total + len(row) > max_chars:
-            row = row[:max(0, max_chars - total - 4)] + " ..."
-            if len(row) < 60:
-                break
-        entries.append(row)
-        total += len(row) + 1
-        if total >= max_chars:
-            break
-    if not entries:
-        return ""
-    return ("\nCode map (name:start line). For a BIG file, call outline(path) before reading it, then "
-            "read only the range you need. Only edit functions that are on the map or in outline output:\n"
-            + "\n".join(entries))
-
-
 def project_context(root: Path) -> str:
     """What the model sees about the project up front: its own notes, top files, symbols, and git status."""
     parts = []
@@ -1129,6 +1063,7 @@ class Agent:
         self.was_cancelled = False
         self.actions: list[dict] = []    # what the last run actually did (from tool results)
         self.timeline: list[dict] = []   # #138: when each tool call ended (s since run start) and how long it ran
+        self.trace: trace_mod.Trace | None = None   # #384: this run's numbers (turns, tokens, guard trips)
         self._t0 = time.monotonic()
         self.steer: list[dict] = []      # messages typed while a run is going, delivered at the next step
         self.steer_lock = threading.Lock()
@@ -1670,6 +1605,8 @@ class Agent:
                                else f"{first_line}\n(old output removed to save space)")
                 size -= len(m["content"]) - len(replacement)
                 m["content"] = replacement
+                if self.trace is not None:
+                    self.trace.trims += 1
 
     def chat(self) -> dict:
         """One streamed reply from the model: text shown as it arrives, tool calls collected.
@@ -1773,6 +1710,8 @@ class Agent:
             if chunk.get("done"):
                 finished = True
                 done_reason = str(chunk.get("done_reason") or "")
+                if self.trace is not None:
+                    self.trace.model_call(chunk, sent_chars)
                 if chunk.get("prompt_eval_count"):
                     self.last_prompt_tokens = int(chunk["prompt_eval_count"])
                     self.ctx_cal.observe(sent_chars, self.last_prompt_tokens)
@@ -2288,12 +2227,16 @@ class Agent:
             if self.claims_pending:
                 self.runs_pending = max(0, self.runs_pending - 1)
                 self.claims_pending = False
+        end = "error"
         try:
-            return self._run(task, images)
+            out = self._run(task, images)
+            end = trace_mod.end_of(out)
+            return out
         except Cancelled:
-            self.was_cancelled = True
+            self.was_cancelled, end = True, "cancelled"
             return self._after_cancel()
         finally:
+            self._finish_trace(end)
             if self.owns_cancel:
                 self.cancel.clear()
             with self.steer_lock:
@@ -2302,6 +2245,16 @@ class Agent:
             for it in left:
                 if self.steer_spill:
                     self.steer_spill(it)
+
+    def _finish_trace(self, end: str) -> None:
+        """#384: one record per run, on the JSON channel (bench keeps it) and in the traces folder."""
+        if self.trace is None or self.trace.record is not None:
+            return
+        rec = self.trace.finish(end)
+        emit = getattr(self.ui, "emit", None)
+        if callable(emit) and isinstance(self.ui, JsonUI):
+            emit({"type": "trace", "trace": rec})
+        trace_mod.save(rec, self.incognito)
 
     def _run(self, task: str, images: list[str] | None = None) -> str:
         self.stats["turns"] += 1
@@ -2326,6 +2279,10 @@ class Agent:
         rereads = churn.RereadGuard()    # #160: re-reading lines that were masked, until the step cap
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
+        self.trace = trace_mod.Trace(self.model, "worker" if getattr(self.ws, "in_worker", False) else "agent",
+                                     {**sw, "WORKING_MEMORY": bool(self.working_memory), "CODE_MAP": bool(self.codemap)},
+                                     self.context, getattr(self, "trace_parent", ""))
+        trip = self.trace.guard
         ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
         self.test_first = switches.TestFirst() if sw["TEST_FIRST"] else None
         swap = switches.StrategySwap() if sw["STRATEGY_SWAP"] else None
@@ -2366,6 +2323,7 @@ class Agent:
                 fn = getattr(self.ui, "progress", None)
                 if fn:
                     fn({"phase": "compacting", "tokens": 0, "tok_s": 0, "silent": 0, "elapsed": 0})
+                self.trace.compaction()
                 self.compact(quiet=True)
                 self.ui.info("(compacted the conversation to free up context; still working)")
             self.trim()
@@ -2378,6 +2336,7 @@ class Agent:
                 if _bad_tool_call(e) and bad_calls < MAX_BAD_CALLS:
                     bad_calls += 1
                     self.ui.info("(the model's tool call had broken arguments; asking it again)")
+                    trip("bad_call")
                     self.messages.append({"role": "user", "content": BAD_CALL_NOTE.format(err=str(e)[:200])})
                     continue
                 if _REPEAT_RX.search(str(e)) and bad_calls < MAX_BAD_CALLS:
@@ -2385,6 +2344,7 @@ class Agent:
                     # mid-plan. Like a broken tool call, a fresh sample usually gets past it.
                     bad_calls += 1
                     self.ui.info("(the model got stuck repeating itself; asking it again)")
+                    trip("repeat_limit")
                     self.messages.append({"role": "user", "content": REPEAT_NOTE.format(err=str(e)[:200])})
                     continue
                 if not _ollama_transient(e) or outages >= MAX_OLLAMA_OUTAGES:
@@ -2409,6 +2369,7 @@ class Agent:
                     else:
                         self.ui.info(text)
                     self.messages.append({"role": "user", "content": STEER_CONTINUE})
+                    trip("steer_continue")
                     continue
                 steered_at = None
                 cut_off = done_reason == "length"
@@ -2426,17 +2387,20 @@ class Agent:
                     nudges += 1
                     self.ui.info("(reply was cut off; continuing)" if cut_off else "(continuing: it said what it would do but didn't do it)")
                     self.messages.append({"role": "user", "content": CONTINUE_CUT if cut_off else NUDGE})
+                    trip("cut_continue" if cut_off else "announce_nudge")
                     continue
                 failed = unfinished_edits(self.actions, self.ws.root)
                 if failed and not failed_nudged and not self.plan:
                     failed_nudged = True
                     self.ui.info(f"(continuing: the edit to {', '.join(failed)} failed and wasn't redone)")
                     self.messages.append({"role": "user", "content": UNFINISHED_NUDGE.format(paths=", ".join(failed))})
+                    trip("unfinished_edit")
                     continue
                 left = plan_mod.untouched(self.work_plan, self.actions) if (self.work_plan and self.step is None
                                                                             and not self.plan) else []
                 if left and not plan_nudged:
                     plan_nudged = True
+                    trip("plan_untouched")
                     self.ui.info(f"(continuing: the plan lists {', '.join(left)} but it wasn't changed)")
                     self.messages.append({"role": "user", "content": PLAN_NUDGE.format(
                         files=", ".join(left), plan=self.work_plan.text())})
@@ -2448,6 +2412,7 @@ class Agent:
                 fails: list[tuple[str, str]] = []
                 if changed and not ws_nudged and _is_whitespace_only_diff(self.ws.root):
                     ws_nudged = True
+                    trip("whitespace_diff")
                     self.messages.append({"role": "user", "content": (
                         "(Automatic note from mentat, not the person.) Your git diff is whitespace-only "
                         "(no semantic change). Inspect `git diff` and verify you actually made the intended edit."
@@ -2458,6 +2423,7 @@ class Agent:
                     fails = self._run_checks(changed)
                     if fails and check_tries < checks_mod.MAX_TRIES:
                         check_tries += 1
+                        trip("checks_failed")
                         self.ui.info(f"(checks failed: {', '.join(l for l, _ in fails)}; asking it to fix them, "
                                      f"try {check_tries} of {checks_mod.MAX_TRIES})")
                         self.messages.append({"role": "user", "content": checks_mod.failure_note(
@@ -2475,16 +2441,19 @@ class Agent:
                     note = self.test_first.final(lambda c: self.ws.run_command(c, timeout=300))
                     if note:
                         self.ui.info("(test first: the check still fails; continuing)")
+                        trip("test_first")
                         self.messages.append({"role": "user", "content": note})
                         continue
                 if not done_checked and changed and not self.plan:
                     done_checked = True
+                    trip("before_done")
                     self.messages.append({"role": "user", "content": switches.BEFORE_DONE})
                     continue
                 if not fails and not reviewed and self._review_due():
                     reviewed = True  # once per task: after a repair round there is no second review
                     problems = self._review(task)
                     if problems:
+                        trip("review")
                         self.messages.append({"role": "user", "content": reviewer_mod.note(*problems)})
                         continue
                 self.save_session()
@@ -2512,20 +2481,22 @@ class Agent:
                 canned = searches.check(name, safe_args, len(self.ws.undo))
                 pointer = ledger.check(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args) \
                     if (ledger is not None and name == "read_file") else ""
+                ran = False   # True once the tool really runs; a guard's answer leaves it False (#384)
                 if pointer:
                     result = pointer
+                    trip("read_ledger")
                 elif not edit_checked and name in plan_mod.EDIT_TOOLS and not self.plan:
                     edit_checked = True
                     result = switches.BEFORE_EDIT
+                    trip("before_edit")
                 elif rkey is not None and rkey == last_read_key and ledger is None:
                     result = f"Already read {safe_args.get('path')} above with no changes since — do not re-read it; make your edit or reply now."
-                elif again:
-                    result = again
-                elif paging:
-                    result = paging
-                elif canned:
-                    result = canned
+                    trip("same_read")
+                elif again or paging or canned:
+                    result = again or paging or canned
+                    trip("reread" if again else ("read_paging" if paging else "search_repeat"))
                 else:
+                    ran = True
                     result = self.call(name, safe_args)
                     # Tips go after the output: the result must still start with "exit code N" (#316: a tip in
                     # front made a grep that ran read, and get logged, as a failed command).
@@ -2561,6 +2532,7 @@ class Agent:
                 steps_done += 1
                 recent_tools = (recent_tools + [name])[-switches.POSITION_EVERY:]
                 entry = action_entry(name, safe_args, result)
+                self.trace.tool(name, safe_args, entry, ran)
                 if entry:
                     self.actions.append(entry)
                 first = (result or "").split("\n", 1)[0]
@@ -2575,8 +2547,10 @@ class Agent:
                 churned = searches.verdict()
                 if churned == "nudge":
                     self.ui.info(f"({searches.count} searches since the last edit; asking it to act on what it found)")
+                    trip("search_nudge")
                     self.messages.append({"role": "user", "content": searches.note()})
                 elif churned == "stop":
+                    trip("search_stop")
                     msg = (f"Stopped: mentat ran {searches.count} searches since its last edit without changing "
                            "anything. Tell it where to look or what to try next, or say 'continue'.")
                     self.messages.append({"role": "assistant", "content": msg})
@@ -2585,6 +2559,7 @@ class Agent:
             if stuck == "stop" and swap is not None and swaps < 2:
                 stuck, loops.nudged = "nudge", False  # a strategy swap gets two more chances before the stop
             if stuck == "nudge":
+                trip("loop_nudge")
                 self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")
                 if swap is not None:
                     swaps += 1
@@ -2594,6 +2569,7 @@ class Agent:
                 if trails is not None:
                     trails.leave(f"repeated {loops.what} with no change: that path is a dead end")
             elif stuck == "stop":
+                trip("loop_stop")
                 msg = (f"Stopped: {loops.what} kept giving the same result. "
                        "Say what to try next, or 'continue'.")
                 self.messages.append({"role": "assistant", "content": msg})
