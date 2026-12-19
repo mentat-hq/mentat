@@ -92,11 +92,31 @@ def test_conductor_retries_then_restarts_a_stuck_worker(tmp_path: Path, monkeypa
 
 
 def test_conductor_gives_up_after_max_restarts(tmp_path: Path, monkeypatch):
+    """#314: past the cap, one fresh worker from the original request (own budget), then a stop by the conductor."""
     orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck"])
-    assert _until(lambda: "summary" in done, 15), out.getvalue()
-    assert len(spawned) == 1 + orchestrator.MAX_RESTARTS
-    assert done["cancelled"] and "Stopped by mentat's conductor" in done["summary"]
+    assert _until(lambda: "summary" in done, 25), out.getvalue()
+    assert len(spawned) == 2 * (1 + orchestrator.MAX_RESTARTS)
+    fresh = spawned[1 + orchestrator.MAX_RESTARTS][0]
+    assert "Start fresh" in fresh.brief and "fix the dots" in fresh.brief and "no progress" not in fresh.brief
+    assert "starting one fresh worker from the original request" in out.getvalue()
+    assert done["cancelled"] and done["summary"].startswith("(Stopped by mentat's conductor:")
+    assert "start fresh" in done["summary"]
+    assert "Stopped by the person" not in done["summary"]  # the conductor stopped it, not the person
     assert not orch.busy
+
+
+def test_tripwire_and_stall_restarts_have_their_own_budgets(tmp_path: Path, monkeypatch):
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck"])
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 999)  # only the calls below restart it
+    assert _until(lambda: orch.active_worker is not None)
+    for _ in range(orchestrator.MAX_RESTARTS):
+        assert orch.restart_worker("tripwire", kind="stuck").startswith("Restarting")
+        assert _until(lambda: orch._restart_note is None and orch.active_worker is not None and not orch.cancel.is_set())
+    assert orch.restart_worker("stall", kind="stall").startswith("Restarting")  # one early tripwire doesn't use it up
+    assert _until(lambda: orch._restart_note is None and not orch.cancel.is_set())
+    orch.stop_worker("asked in chat")
+    assert _until(lambda: "summary" in done)
+    assert done["summary"].startswith("(Stopped, as you asked.)")
 
 
 def test_waiting_on_the_person_is_not_a_stall(tmp_path: Path, monkeypatch):
@@ -335,3 +355,44 @@ def test_mid_run_going_well_claim_is_replaced_by_facts(tmp_path: Path, monkeypat
     assert "2 of its last 3 steps failed or timed out (latest: uv run pytest -q, failed)" in reply
     orch.stop_worker()
     assert _until(lambda: "summary" in done)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+def test_quiet_command_inside_its_timeout_is_not_a_stall(tmp_path: Path, monkeypatch):
+    """#315: a command that prints nothing (no heartbeats here either) but is inside its own timeout is left alone."""
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 0.3)
+    monkeypatch.setattr(agent, "HEARTBEAT_SECONDS", 999)
+    ui = agent.JsonUI(out=io.StringIO())
+    ui.approve_command = lambda c: True
+    res: dict = {}
+
+    def factory(root, model, **kw):
+        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+
+        def run(task, images=None):
+            res["r"] = w.ws.run_command("sleep 2", timeout=30)
+            return "done"
+        w.run = run  # type: ignore[method-assign]
+        return w
+
+    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory, chat_fn=_dispatch)
+    done: dict = {}
+    orch.submit("x", on_done=lambda s, c, a: done.update(summary=s))
+    assert _until(lambda: "summary" in done, 10)
+    assert res["r"].startswith("exit code 0"), res["r"]
+    assert ui.command_deadline is None
+
+
+def test_worker_may_not_run_the_bench_or_a_nested_mentat(tmp_path: Path):
+    ws = agent.Workspace(tmp_path.resolve(), _UI())
+    ws.in_worker = True
+    for cmd in ["python3 bench/selfhost/run.py --only plan-checkbox", "uv run python bench/selfhost/run.py",
+                "cd x && mentat 'fix it'", "uv run mentat --json"]:
+        out = ws.run_command(cmd)
+        assert out.startswith("error: [fix-arg] NOT RUN: the bench") and "bench/selfhost/tasks.py" in out, cmd
+    assert agent.nested_run_reason("mentat --version") == ""
+    assert agent.nested_run_reason("grep -rn mentat src") == ""
+    assert agent.nested_run_reason("ls src/mentat") == ""
+    assert agent.nested_run_reason("uv run pytest -q tests/test_bench.py") == ""
+    ws.in_worker = False  # the person's own chat without a conductor: not refused here
+    assert not ws.run_command("echo bench/selfhost/run.py").startswith("error")
