@@ -22,8 +22,8 @@
       "sleep": 300
     },
     {
-      "assert": "JSON.stringify([...document.querySelectorAll('.section h2')].map((e) => e.textContent.trim())) === JSON.stringify(['Agent', 'Permissions', 'Project', 'Chat', 'Appearance', 'Tools'])",
-      "msg": "six sections, no Other"
+      "assert": "JSON.stringify([...document.querySelectorAll('#secNav .tab')].map((e) => e.textContent.trim())) === JSON.stringify(['Agent', 'Access', 'Project', 'Models', 'Build']) && ![...document.querySelectorAll('.card h2')].some((e) => e.textContent === 'Other')",
+      "msg": "five tabs, no Other card"
     },
     {
       "assert": "(() => { const rows = [...document.querySelectorAll('.row')].map((r) => r.textContent); const need = ['Starters', 'Update mentat', 'Try a PR', 'Model', 'Unload model', 'Remove model', 'Ollama', 'Auto presets', 'Worker worktrees', 'Orchestrator']; const gone = ['Ghost chat', 'Rollback', 'Stats for nerds', 'Worker log']; window.__missing = need.filter((n) => !rows.some((r) => r.includes(n))).concat(gone.filter((n) => rows.some((r) => r.includes(n)))); return !window.__missing.length; })()",
@@ -42,35 +42,35 @@
       "msg": "Tools shows the version"
     },
     {
-      "assert": "document.querySelectorAll('#secNav .nav-btn[data-sec] svg').length === 6 && !!document.querySelector('#navUpdate') && document.querySelector('#secNav .nav-btn[aria-current=\"true\"]').dataset.sec === 'sec-agent'",
-      "msg": "a strip of six section icons plus Update, Agent marked at the top"
+      "assert": "document.querySelectorAll('#secNav .tab svg').length === 5 && !!document.querySelector('#navUpdate') && document.querySelector('#secNav .tab[aria-selected=\"true\"]').dataset.sec === 'sec-agent'",
+      "msg": "five tabs plus Update in the bar, Agent selected"
     },
     {
       "assert": "[...document.querySelectorAll('.act')].every((b) => b.querySelector('svg')) && ![...document.querySelectorAll('.chips')].some((c) => c.getClientRects().length && !c.children.length)",
       "msg": "every row button has an icon; no empty dashed box"
     },
     {
-      "js": "(() => { document.querySelector('#secNav .nav-btn[data-sec=\"sec-chat\"]').click(); return 'chat'; })()"
+      "js": "(() => { document.querySelector('#secNav .tab[data-sec=\"sec-project\"]').click(); return 'project'; })()"
     },
     {
       "sleep": 700
     },
     {
-      "assert": "document.querySelector('#secNav .nav-btn[aria-current=\"true\"]').dataset.sec === 'sec-chat' && Math.abs(document.getElementById('sec-chat').getBoundingClientRect().top - document.querySelector('.sticky').getBoundingClientRect().bottom) < 40",
-      "msg": "the strip scrolls to Chat and marks it"
+      "assert": "document.querySelector('#secNav .tab[aria-selected=\"true\"]').dataset.sec === 'sec-project' && !document.getElementById('sec-project').hidden && document.getElementById('sec-agent').hidden",
+      "msg": "the Project tab (Rules, Chat, Look) shows alone"
     },
     {
       "shot": "settings-chat"
     },
     {
-      "js": "(() => { document.querySelector('#secNav .nav-btn[data-sec=\"sec-tools\"]').click(); return 'tools'; })()"
+      "js": "(() => { document.querySelector('#secNav .tab[data-sec=\"sec-models\"]').click(); return 'models'; })()"
     },
     {
       "sleep": 700
     },
     {
-      "assert": "document.querySelector('#secNav .nav-btn[aria-current=\"true\"]').dataset.sec === 'sec-tools'",
-      "msg": "Tools marked"
+      "assert": "document.querySelector('#secNav .tab[aria-selected=\"true\"]').dataset.sec === 'sec-models'",
+      "msg": "Models tab selected"
     },
     {
       "js": "(() => { const b = document.querySelector('#set-action\\\\:remove_model .act'); window.__rmw = b.getBoundingClientRect().width; b.click(); return b.textContent; })()"

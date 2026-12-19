@@ -12,11 +12,11 @@
   // 16px line icons (stroke = currentColor) for buttons and the section strip.
   const P = {
     agent: '<path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/><rect x="4" y="4" width="8" height="8" rx="2"/>',
-    permissions: '<path d="M8 1.8 13 3.8v4c0 3-2.2 5.2-5 6.4-2.8-1.2-5-3.4-5-6.4v-4z"/>',
     project: '<path d="M2 4.5V12.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3H3a1 1 0 0 0-1 1.5z"/>',
-    chat: '<path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/>',
-    appearance: '<circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11" /><path d="M8 2.5a5.5 5.5 0 0 0 0 11z" fill="currentColor" stroke="none"/>',
-    tools: '<path d="M10.5 2.5a3 3 0 0 0-3.2 4L2.5 11.3l2.2 2.2 4.8-4.8a3 3 0 0 0 4-3.2l-1.8 1.8-1.7-.5-.5-1.7z"/>',
+    access: '<path d="M8 1.8 13 3.8v4c0 3-2.2 5.2-5 6.4-2.8-1.2-5-3.4-5-6.4v-4z"/>',
+    models: '<ellipse cx="8" cy="4" rx="5" ry="2"/><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>',
+    build: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5 3.8"/>',
+    json: '<path d="M5.5 2.5c-1.5 0-2 .7-2 2v1.5c0 1-.5 1.5-1.5 2 1 .5 1.5 1 1.5 2v1.5c0 1.3.5 2 2 2M10.5 2.5c1.5 0 2 .7 2 2v1.5c0 1 .5 1.5 1.5 2-1 .5-1.5 1-1.5 2v1.5c0 1.3-.5 2-2 2"/>',
     list: '<path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><path d="M2.5 4h.5M2.5 8h.5M2.5 12h.5"/>',
     folder: '<path d="M2 4.5V12.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3H3a1 1 0 0 0-1 1.5z"/><path d="M8 7.5v4M6 9.5h4"/>',
     key: '<circle cx="5.5" cy="10.5" r="3"/><path d="M7.7 8.3 13.5 2.5M11.5 4.5l1.5 1.5"/>',
@@ -484,9 +484,12 @@
     el.id = "set-" + spec.key;
     const info = h("div");
     const label = h("div", "label");
-    label.append(h("span", "", spec.label), buildMeta(row));
-    if (spec.description || spec.control === "service") info.append(label, h("p", "desc", spec.description || ""));
-    else info.append(label);
+    const name = h("span", "", spec.label);
+    label.append(name, buildMeta(row));
+    // One line per row: a fixed description is the label's tooltip; live status (Ollama, version) stays visible.
+    const live = spec.control === "service" || spec.control === "version";
+    if (live) info.append(label, h("p", "desc", spec.description || ""));
+    else { info.append(label); if (spec.description) name.dataset.tip = spec.description; }
     const control = (CONTROLS[spec.control] || text)(row);
     if (wide) { info.appendChild(control); el.appendChild(info); }
     else el.append(info, control);
@@ -501,31 +504,58 @@
       const strip = document.getElementById("secNav");
       for (const sec of state.sections) {
         const s = h("section", "section");
-        s.id = "sec-" + (sec.id || sec.title.toLowerCase());
-        s.appendChild(h("h2", "", sec.title));
-        const nb = h("button", "nav-btn");
-        nb.innerHTML = icon(sec.id);
-        nb.dataset.tip = sec.title;
-        nb.dataset.sec = s.id;
-        nb.setAttribute("aria-label", sec.title);
-        nb.onclick = () => { s.scrollIntoView({ block: "start", behavior: "smooth" }); markNav(s.id); };
-        strip.appendChild(nb);
-        const card = h("div", "card");
-        for (const spec of sec.rows) { const r = buildRow(spec); rows.set(spec.key, r); card.appendChild(r.el); }
-        s.appendChild(card);
+        s.id = "sec-" + sec.id;
+        s.setAttribute("role", "tabpanel");
+        const tb = h("button", "tab");
+        tb.innerHTML = icon(sec.id) + "<span></span>";
+        tb.querySelector("span").textContent = sec.title;
+        tb.dataset.sec = s.id;
+        tb.setAttribute("role", "tab");
+        tb.setAttribute("aria-label", sec.title);
+        tb.onclick = () => showTab(s.id);
+        strip.appendChild(tb);
+        const cards = new Map();  // card title -> card element, in first-use order
+        for (const spec of sec.rows) {
+          const name = spec.card || sec.title;
+          if (!cards.has(name)) {
+            const c = h("div", "card");
+            c.appendChild(h("h2", "", name));
+            cards.set(name, c);
+            s.appendChild(c);
+          }
+          const r = buildRow(spec);
+          rows.set(spec.key, r);
+          cards.get(name).appendChild(r.el);
+        }
+        s.dataset.cards = String(cards.size);
         sectionsEl.appendChild(s);
       }
-      // Update shortcut at the strip's right end, so updating never needs a scroll to Tools.
-      strip.appendChild(h("span", "nav-gap"));
-      const up = h("button", "nav-btn nav-update");
-      up.id = "navUpdate";
-      up.innerHTML = icon("download");
-      up.dataset.tip = "Update mentat";
-      up.setAttribute("aria-label", "Update mentat");
-      up.onclick = () => send({ type: "action", action: "update" });
-      strip.appendChild(up);
-      document.getElementById("openWsJson").style.visibility = state.hasWorkspace ? "visible" : "hidden";
-      watchSections();
+      // Right end of the bar: Update (no scroll to Build to update) and the raw settings.json files.
+      const end = document.getElementById("barEnd");
+      const barBtn = (id, ico, tip, onGo) => {
+        const b = h("button", "bar-btn");
+        b.id = id;
+        b.innerHTML = icon(ico);
+        b.dataset.tip = tip;
+        b.setAttribute("aria-label", tip);
+        b.onclick = onGo;
+        end.appendChild(b);
+        return b;
+      };
+      barBtn("openUserJson", "json", "Open user settings.json", () => send({ type: "open_json", scope: "user" }));
+      if (state.hasWorkspace) barBtn("openWsJson", "workspace", "Open workspace settings.json", () => send({ type: "open_json", scope: "workspace" }));
+      barBtn("navUpdate", "download", "Update mentat", () => send({ type: "action", action: "update" })).classList.add("strong");
+      showTab(vscode.getState() && vscode.getState().tab || "sec-agent");
+      strip.addEventListener("keydown", (e) => {
+        const tabs = Array.from(strip.querySelectorAll(".tab"));
+        const at = tabs.findIndex((t) => t.getAttribute("aria-selected") === "true");
+        const next = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : -2;
+        if (next === -2) return;
+        e.preventDefault();
+        const t = tabs[(next + tabs.length) % tabs.length];
+        showTab(t.dataset.sec);
+        t.focus();
+      });
     }
     for (const sec of state.sections) {
       for (const spec of sec.rows) {
@@ -537,24 +567,16 @@
     }
   }
 
-  // The section strip marks the section at the top of the view (the last one whose title has scrolled past).
-  function markNav(id) {
-    for (const b of document.querySelectorAll("#secNav .nav-btn[data-sec]")) b.setAttribute("aria-current", String(b.dataset.sec === id));
-  }
-  function currentSection() {
-    const secs = Array.from(document.querySelectorAll(".section"));
-    const top = (document.querySelector(".sticky").getBoundingClientRect().bottom || 0) + 8;
-    let cur = secs[0];
-    for (const s of secs) if (s.getBoundingClientRect().top <= top + 1) cur = s;
-    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) cur = secs[secs.length - 1];
-    return cur ? cur.id : "";
-  }
-  function watchSections() {
-    let raf = 0;
-    const on = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; markNav(currentSection()); }); };
-    window.addEventListener("scroll", on, { passive: true });
-    window.addEventListener("resize", on);
-    markNav(currentSection());
+  // Tabs: one section shows at a time and the last one is remembered, so a tab never scrolls (person, Dec 19).
+  function showTab(id) {
+    if (!document.getElementById(id)) id = "sec-agent";
+    for (const sec of document.querySelectorAll(".section")) sec.hidden = sec.id !== id;
+    for (const t of document.querySelectorAll("#secNav .tab")) {
+      const on = t.dataset.sec === id;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+    }
+    vscode.setState({ ...(vscode.getState() || {}), tab: id });
   }
 
   // The chat's current mode tints the page like the rail: Ask bene, Edit oasis, Auto spice, Shai-Hulud ibad.
@@ -574,7 +596,8 @@
     else if (m.type === "focus") {
       const r = rows.get(m.key);
       if (!r) return;
-      r.el.scrollIntoView({ block: "center" });
+      showTab(r.el.closest(".section").id);
+      r.el.scrollIntoView({ block: "nearest" });
       r.el.classList.add("flash");
       setTimeout(() => r.el.classList.remove("flash"), 900);
       if (r.open) { r.open(); return; }  // Try a PR from the chat menu: the list opens right away
@@ -583,7 +606,5 @@
     }
   });
 
-  document.getElementById("openUserJson").onclick = () => send({ type: "open_json", scope: "user" });
-  document.getElementById("openWsJson").onclick = () => send({ type: "open_json", scope: "workspace" });
   send({ type: "ready" });
 })();
