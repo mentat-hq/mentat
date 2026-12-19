@@ -29,8 +29,15 @@ irm https://raw.githubusercontent.com/mentat-hq/mentat/main/install.ps1 | iex
 This installs git and uv if they are missing, then runs `mentat setup`.
 
 On Windows this installs WSL with Ubuntu, VS Code and its WSL extension, then runs the Linux setup
-inside WSL. The first run may stop after installing Ubuntu: open Ubuntu once to create your Linux
-user, then run the same command again.
+inside WSL. If Windows asks for a restart after installing WSL, restart and run the same command again.
+
+**Repair or start over.** Running the install command again is the repair: it only fills in what is
+missing and leaves a working network setup, your models and your Linux user alone. To start over, run
+`$env:MENTAT_FRESH=1; irm https://raw.githubusercontent.com/mentat-hq/mentat/main/install.ps1 | iex` in
+PowerShell, or `mentat setup --fresh` inside Ubuntu. It removes the offline rule and the model setup is
+about to download (and downloads it again), then turns offline mode back on if it was on. You have to type
+`fresh` first, and `--yes` does not skip that. It never deletes WSL, your Linux distro, your projects or
+other models.
 
 Setup also installs the `mentat` command (with `uv tool install`), so afterwards `mentat doctor`,
 `mentat demo` and the rest work in a new terminal. To install or update it yourself:

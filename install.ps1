@@ -1,6 +1,8 @@
 # mentat installer for Windows. Run in PowerShell:
 #   irm https://raw.githubusercontent.com/mentat-hq/mentat/main/install.ps1 | iex
 # Set MENTAT_YES=1 (or pass -Yes) to skip the git question.
+# Running it again repairs a setup (it only fills in what is missing). MENTAT_FRESH=1 (or -Fresh) starts over:
+# it removes mentat's settings and downloaded models, then sets up again, and asks you to type "fresh" first.
 # uv fetches mentat from GitHub with git, so this makes sure git (and uv) exist, then starts setup.
 $ErrorActionPreference = "Stop"
 
@@ -39,7 +41,9 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     $env:Path += ";$HOME\.local\bin"
 }
 
-$rest = @($args | Where-Object { $_ -ne "-Yes" })
+$rest = @($args | Where-Object { $_ -ne "-Yes" -and $_ -ne "-Fresh" })
+if (($args -contains "-Fresh") -or ($env:MENTAT_FRESH -eq "1")) { $rest += "--fresh" }
+Remove-Item Env:MENTAT_FRESH -ErrorAction SilentlyContinue  # one run only: a plain rerun afterwards is a repair
 if (($args -contains "-Yes") -or ($env:MENTAT_YES -eq "1")) { $rest += "--yes" }
 $ref = if ($env:MENTAT_REF) { "@$($env:MENTAT_REF)" } else { "" }
 uvx --refresh --from "git+https://github.com/mentat-hq/mentat$ref" mentat setup @rest
