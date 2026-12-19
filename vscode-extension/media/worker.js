@@ -252,8 +252,11 @@
       } else if (last && last.kind === "say") {
         last.el.innerHTML = renderMarkdown(last.raw, false);
       }
-      const e = el("div", "wk-end " + (ev.how === "Done" ? "done" : "bad"));
-      e.innerHTML = "<b>" + escHtml(String(ev.how || "Done")) + "</b>";
+      // Same footer as a finished run in the chat: mark, word, how long it took (issue 306).
+      const how = String(ev.how || "Done");
+      const e = el("div", "wk-end " + (how === "Done" ? "done" : how === "Stopped" ? "stopped" : "bad"));
+      const took = at && meta && meta.start ? fmtElapsed(Math.max(1, Math.round((at - meta.start) / 1000))) : "";
+      e.textContent = how + (took ? " · " + took : "");
       logEl.appendChild(e);
       last = null;
     }

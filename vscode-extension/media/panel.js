@@ -156,7 +156,7 @@
   function kTok(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
   function setDetail(t) { liveLabel.classList.add("detail"); liveLabel.textContent = t; liveLabel.dataset.tip = t; }
   function detailFor(p) {
-    if (p.phase === "reading" || p.phase === "loading") return "~" + kTok(p.prompt_est) + " tokens of context";
+    if (p.phase === "reading" || p.phase === "loading") return "~" + kTok(p.prompt_est) + " tok";
     if (p.phase === "thinking") return kTok(p.tokens) + " tok";
     if (p.phase === "writing") return kTok(p.tokens) + " tok · " + p.tok_s + " tok/s";
     if (p.phase === "drafting") return "~" + kTok(p.draft_est) + " tokens so far" + (p.gpu !== null && p.gpu !== undefined ? " · GPU " + p.gpu + "%" : "") + " · not streamed by Ollama";
@@ -196,13 +196,17 @@
     if (!busy) return;
     liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - (runStart || Date.now())) / 1000)));
     if (stopping) { liveAction.textContent = "Stopping"; setDetail("cancelling the current step"); }
-    else if (lastProgress && curPhase !== "tool" && Date.now() - lastProgressAt < 4000) {
+    // One steady line (issue 310): a model phase keeps its numbers until the phase changes, a tool shows what it
+    // runs. It used to drop back to a quote whenever progress paused for 4 s, then flip back on the next update.
+    else if (lastProgress && curPhase !== "tool" && curPhase !== "person") {
       // Streaming a reply to the person reads "Answering"; a worker streaming its own text is "Writing" (issue 305).
       liveAction.textContent = lastProgress.phase === "writing" && !curJob ? "Answering" : PHASES[lastProgress.phase] || "Working";
       setDetail(detailFor(lastProgress));
     } else {
       liveAction.textContent = curAction;
-      if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
+      const what = curPhase === "tool" ? firstLine(toolCmd).replace(/^\w+\(|\)$/g, "").slice(0, 120) : "";
+      if (what) setDetail(what);
+      else if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
     }
     // The worker view shows the same live line for its worker, so it never sits still between steps.
     if (curJob) { jobTick(curJob); if (popJob === curJob && pop.classList.contains("open")) renderPop(curJob); }

@@ -9,51 +9,48 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-// Layout of the panel. Types, defaults and enum values come from package.json, so this only adds
-// labels and grouping. Keys missing here still show up under "Other".
+// Layout of the panel. Types, defaults and enum values come from package.json, so this only adds labels,
+// grouping and plain descriptions ("description" here wins over package.json's, "" means none). Every
+// mentat.* setting is listed (a test checks), so no raw key ever shows. Settings hold values that persist;
+// one-shot chat actions (ghost chat, rollback, stats, worker log) live in the chat panel, and the
+// Ollama and build commands sit together under Tools (issue 321).
 const SECTIONS = [
-  { title: "Agent", rows: [
-    { key: "model", label: "Model", control: "text", placeholder: "mentat's default", suggest: "models", fixed: [""] },
-    { key: "orchestrator", label: "orchestrator mode", control: "toggle" },
-    { key: "autoEdit", label: "Apply edits without asking", control: "toggle" },
-    { key: "autoChecks", label: "Check after edits", control: "toggle" },
-    { key: "reviewer", label: "Reviewer", control: "text", placeholder: "auto", suggest: "models", fixed: ["auto", "off"] },
-    { key: "attribution", label: "Sign commits", control: "toggle" },
+  { id: "agent", title: "Agent", rows: [
+    { key: "model", label: "Model", control: "text", placeholder: "mentat's default", suggest: "models", fixed: [""], description: "Blank uses mentat's default." },
+    { key: "orchestrator", label: "Orchestrator", control: "toggle", description: "A conductor plans and workers do the steps." },
+    { key: "workerWorktrees", label: "Worker worktrees", control: "toggle", description: "Each worker edits on its own branch, with a checkpoint per step." },
+    { key: "autoEdit", label: "Apply edits without asking", control: "toggle", description: "Skip the diff card." },
+    { key: "autoChecks", label: "Check after edits", control: "toggle", description: "Run the tests after an edit and fix what fails." },
+    { key: "reviewer", label: "Reviewer", control: "text", placeholder: "auto", suggest: "models", fixed: ["auto", "off"], description: "A second model checks each diff." },
+    { key: "attribution", label: "Sign commits", control: "toggle", description: "Add mentat as co-author." },
   ] },
-  { title: "Permissions", rows: [
-    { key: "allowCommands", label: "Allowed commands", control: "chips", placeholder: "e.g. docker compose ps" },
-    { action: "rules", label: "Approved commands", description: "Remembered approvals.", button: "Manage" },
-    { action: "add_folder", label: "Readable folders", description: "Extra reads.", button: "Add folder" },
-    { action: "trust_env", label: ".env values", description: "Masked values.", button: "Choose" },
+  { id: "permissions", title: "Permissions", rows: [
+    { key: "allowCommands", label: "Allowed commands", control: "chips", placeholder: "e.g. docker compose ps", description: "Run without asking." },
+    { action: "rules", label: "Approved commands", description: "What you allowed from a card.", button: "Manage", icon: "list" },
+    { action: "add_folder", label: "Readable folders", description: "Folders outside the project mentat may read.", button: "Add", icon: "folder" },
+    { action: "trust_env", label: ".env values", description: "Values mentat may see unmasked.", button: "Choose", icon: "key" },
+    { action: "auto_presets", setting: "autoPresets", label: "Auto presets", description: "Your own Auto modes, picked from the Auto popover.", button: "Edit", icon: "edit" },
   ] },
-  { title: "Project", rows: [
-    { action: "profile", label: "Profile", description: "Specialist role.", button: "Choose" },
-    { action: "agent_rules", label: "Agent rules", description: "Always followed.", button: "Edit" },
-    { action: "init", label: "Project rules", description: "Generate rules.md.", button: "Generate" },
+  { id: "project", title: "Project", rows: [
+    { action: "profile", label: "Profile", description: "A specialist role for this project.", button: "Choose", icon: "person" },
+    { action: "agent_rules", label: "Agent rules", description: "Rules mentat always follows.", button: "Edit", icon: "edit" },
+    { action: "init", label: "Project rules", description: "Write .mentat/rules.md from the code.", button: "Generate", icon: "spark" },
   ] },
-  { title: "Chat", rows: [
-    { action: "starters", label: "Starters", description: "Add, pin, hide.", button: "Edit" },
-    { action: "incognito", label: "Ghost chat", description: "Nothing saved.", button: "New" },
-    { action: "rollback", label: "Rollback", description: "Undo the last turn.", button: "Undo" },
-    { action: "stats", label: "Stats for nerds", description: "Speed, VRAM.", button: "Show" },
-    { action: "worker_log", label: "Worker log", description: "Last run.", button: "Open" },
+  { id: "chat", title: "Chat", rows: [
+    { action: "starters", label: "Starters", description: "Chips on the new chat screen.", button: "Edit", icon: "edit" },
+    { key: "historyKeep", label: "Keep chats", control: "segmented", description: "" },
   ] },
-  { title: "Ollama", rows: [
-    { action: "unload", label: "Unload GPU", description: "Free VRAM.", button: "Unload" },
-    { action: "remove_model", label: "Remove model", description: "Free disk.", button: "Remove" },
-    { action: "start", label: "Ollama service", description: "Start/stop.", button: "Start", button2: { action: "stop", label: "Stop" } },
+  { id: "appearance", title: "Appearance", rows: [
+    { key: "railStyle", label: "Turn rail", control: "segmented", preview: "rail", description: "" },
   ] },
-  { title: "History", rows: [
-    { key: "historyKeep", label: "Keep chats", control: "segmented" },
-  ] },
-  { title: "Appearance", rows: [
-    { key: "railStyle", label: "Turn rail", control: "segmented", preview: "rail" },
-  ] },
-  { title: "Advanced", rows: [
-    { key: "command", label: "mentat CLI", control: "text", placeholder: "mentat", mono: true },
+  { id: "tools", title: "Tools", rows: [
+    { action: "start", label: "Ollama", control: "service", description: "" },
+    { action: "unload", label: "Unload model", control: "unload", description: "Frees GPU memory; it reloads on the next prompt.", button: "Unload", icon: "eject" },
+    { action: "remove_model", label: "Remove model", description: "Delete a downloaded model to free disk.", button: "Remove", icon: "trash", danger: true },
+    { action: "update", label: "Update mentat", description: "", button: "Update", icon: "download" },
+    { action: "try_pr", label: "Try a PR", description: "Install a pull request's build to test it.", button: "Pick", icon: "branch" },
+    { key: "command", label: "mentat CLI", control: "text", placeholder: "mentat", mono: true, description: "" },
     { info: "version", label: "Version" },
-    { action: "update", label: "Update mentat", description: "Get the latest.", button: "Update" },
-    { action: "try_pr", label: "Try PR", description: "Test a PR build.", button: "Pick" },
   ] },
 ];
 
@@ -72,7 +69,12 @@ function pkgVersion() {
 }
 
 // Actions whose result shows in the chat: bring the chat into view first.
-const CHAT_ACTIONS = new Set(["starters", "incognito", "rollback", "stats", "worker_log"]);
+const CHAT_ACTIONS = new Set(["starters"]);
+
+// package.json descriptions are markdown for VS Code's own settings UI: links, code and bold become plain text.
+function plainText(md) {
+  return String(md || "").replace(/\s*\[[^\]]*\]\([^)]*\)\.?/g, "").replace(/[`*]/g, "").trim();
+}
 
 function controlFor(s) {
   if (s.type === "boolean") return "toggle";
@@ -110,7 +112,9 @@ class SettingsPanel {
       vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("mentat")) this.postState(); }),
       this.panel.onDidDispose(() => this.dispose()),
     ];
+    this.ollama = { known: false, running: false, loaded: [] };
     this.loadModels();
+    this.loadOllama();
   }
 
   /** The chat's mode (ask/edit/auto/shai-hulud): the page takes its accent from it, live. */
@@ -151,7 +155,8 @@ class SettingsPanel {
     const sch = schema();
     const seen = new Set();
     const row = (spec) => {
-      if (spec.action) return { ...spec, control: "action", key: "action:" + spec.action };
+      if (spec.setting) seen.add(spec.setting);  // an action row that edits a setting elsewhere (settings.json)
+      if (spec.action) return { control: "action", ...spec, key: "action:" + spec.action, ollama: this.ollama, model: cfg.get("model") || "" };
       if (spec.info === "version") {
         // One version for the extension and the agent; the running agent can lag until Update.
         const ext = pkgVersion();
@@ -166,7 +171,7 @@ class SettingsPanel {
       return {
         ...spec,
         control: spec.control || controlFor(s),
-        description: (s.markdownDescription || s.description || "").replace(/\s*\[[^\]]*\]\([^)]*\)\.?/g, "").replace(/`/g, "").trim(),
+        description: "description" in spec ? spec.description : plainText(s.markdownDescription || s.description || ""),
         options: Array.isArray(s.enum) ? s.enum.map((v, i) => ({ value: v, about: (s.enumDescriptions || [])[i] || "" })) : undefined,
         value: cfg.get(spec.key),
         defaultValue: info.defaultValue !== undefined ? info.defaultValue : s.default,
@@ -174,9 +179,10 @@ class SettingsPanel {
         workspaceSet: info.workspaceValue !== undefined,
       };
     };
-    const sections = SECTIONS.map((sec) => ({ title: sec.title, rows: sec.rows.map(row).filter(Boolean) }));
+    const sections = SECTIONS.map((sec) => ({ id: sec.id, title: sec.title, rows: sec.rows.map(row).filter(Boolean) }));
+    // A setting added to package.json but not to SECTIONS still shows (under Agent), never silently missing.
     const rest = Object.keys(sch).filter((k) => !seen.has(k)).map((k) => row({ key: k, label: k }));
-    if (rest.length) sections.push({ title: "Other", rows: rest });
+    if (rest.length) sections[0].rows.push(...rest);
     return { type: "state", sections, hasWorkspace: Boolean(vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length), models: this.models };
   }
 
@@ -187,6 +193,17 @@ class SettingsPanel {
       if (err || !out) return;
       this.models = out.split("\n").slice(1).map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
       this.post({ type: "models", models: this.models });
+    });
+  }
+
+  /** Is Ollama up, and which models sit in memory (`ollama ps`, local only): Start or Stop, Unload or nothing. */
+  loadOllama() {
+    cp.execFile("ollama", ["ps"], { encoding: "utf8", timeout: 4000, windowsHide: true }, (err, out) => {
+      const loaded = err || !out ? [] : out.split("\n").slice(1).map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
+      const next = { known: true, running: !err, loaded };
+      if (JSON.stringify(next) === JSON.stringify(this.ollama)) return;
+      this.ollama = next;
+      this.postState();
     });
   }
 
@@ -211,8 +228,14 @@ class SettingsPanel {
       await this.update(cfg, m.key, undefined, target);
       this.post({ type: "saved", key: m.key });
     } else if (m.type === "action" && typeof m.action === "string") {
+      if (m.action === "auto_presets") {
+        // The same place the Auto popover's edit button opens: one way to edit presets.
+        vscode.commands.executeCommand("workbench.action.openSettingsJson", { revealSetting: { key: "mentat.autoPresets", edit: true } });
+        return;
+      }
       if (CHAT_ACTIONS.has(m.action)) await vscode.commands.executeCommand("mentat.chatView.focus").then(undefined, () => {});
       vscode.commands.executeCommand("mentat.menuAction", m.action);
+      if (/^(start|stop|unload)$/.test(m.action)) for (const ms of [1500, 4000, 9000]) setTimeout(() => this.loadOllama(), ms);
     } else if (m.type === "reload_window") {
       vscode.commands.executeCommand("workbench.action.reloadWindow");
     } else if (m.type === "open_json") {

@@ -917,8 +917,11 @@
   .msg.user.re-flash { animation: re-flash 1.8s ease-out; }
   @keyframes re-flash { 0%, 35% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mode-soft) 70%, transparent); } 100% { box-shadow: 0 0 0 2px transparent; } }
   @media (prefers-reduced-motion: reduce) { .msg.user.re-flash { animation: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--mode-soft) 70%, transparent); } }
-  .full-report { display: inline-block; margin-top: 4px; background: none; border: 0; padding: 0; font: inherit; font-size: 11.5px; cursor: pointer;
-    color: var(--mode-soft); text-decoration: underline; text-underline-offset: 2px; }
+  /* Quiet like the Done line under it, not a bright underlined link (issue 306). */
+  .full-report { display: flex; width: fit-content; align-items: center; gap: 3px; margin-top: 4px; background: none; border: 0; padding: 0; font: inherit;
+    font-size: 10.5px; cursor: pointer; color: var(--vscode-descriptionForeground); }
+  .full-report::after { content: "›"; font-size: 12px; line-height: 1; }
+  .full-report:hover, .full-report:focus-visible { color: var(--mode-accent); }
   .wpop { position: fixed; z-index: 50; display: none; padding: 6px 0 4px; border-radius: 8px; font-size: 11.5px;
     background: var(--vscode-editorHoverWidget-background, var(--vscode-editorWidget-background));
     border: 1px solid color-mix(in srgb, var(--mode-soft) 30%, var(--vscode-editorHoverWidget-border, var(--vscode-panel-border)));

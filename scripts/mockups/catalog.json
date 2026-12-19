@@ -31,6 +31,7 @@
         "worker-split",
         "worker-wide",
         "worker-chat",
+        "report-look",
         "worker-terminal"
       ]
     },
@@ -124,6 +125,8 @@
     "shai-hulud/outside-asks": "Shai-Hulud asks outside its folders",
     "worker-chips/live-line": "Worker line, running",
     "worker-chips/popover": "Worker steps popover",
+    "report-look/chat": "Long worker report, Full report line",
+    "report-look/worker": "Worker transcript, Done footer",
     "worker-terminal/tail": "Worker command output tail",
     "reply-to/late-report": "Late report, replying-to header",
     "edit-message/editing": "Editing a sent message",
@@ -132,8 +135,8 @@
     "overview/empty": "Overview, nothing running",
     "overview/badge": "Inbox icon: 1 waiting on you",
     "overview/open": "Overview: waiting, working, queued, done, GPU",
-    "settings-unified-menu/settings-chat": "Settings: Chat section (old menu items)",
-    "settings-unified-menu/settings-advanced": "Settings: Advanced, version, Update and Try PR",
+    "settings-unified-menu/settings-chat": "Settings: section strip at Chat",
+    "settings-unified-menu/settings-tools": "Settings: Tools (Ollama, update, Try a PR, version)",
     "settings-unified-menu/window": "Header icons: new chat, history, undo, settings",
     "settings-mode-accent/settings-edit": "Settings in Edit mode (oasis)",
     "settings-mode-accent/settings-auto": "Settings in Auto mode (spice)",
