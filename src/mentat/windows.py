@@ -311,7 +311,9 @@ VSCODE_URL = "https://code.visualstudio.com/download"
 def install_vscode(r: Runner) -> None:
     """winget can hang forever behind a hidden prompt or a slow VPN: give it ten minutes, then say what to do."""
     cmd = ["winget", "install", "-e", "--id", "Microsoft.VisualStudioCode", "--source", "winget", "--scope", "user",
-           "--silent", "--accept-package-agreements", "--accept-source-agreements"]
+           "--silent", "--accept-package-agreements", "--accept-source-agreements",
+           # the Inno Setup installer otherwise launches Code at the end and waits for it
+           "--override", "/VERYSILENT /NORESTART /MERGETASKS=!runcode"]
     if r.dry_run:
         r.run(cmd)
         return
