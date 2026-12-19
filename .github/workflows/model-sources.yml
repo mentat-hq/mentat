@@ -39,7 +39,7 @@ jobs:
           path: model-sources.json
 
   install:
-    # Installs the way users get it (Docker Hub; Hugging Face for a model not on Docker Hub yet) and runs mentat's
+    # Installs the way users get it (Docker Hub only) and runs mentat's
     # tool-call check on the CPU. One model per Modelfile family mentat ships by default, plus eval candidates.
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -52,7 +52,7 @@ jobs:
           - {model: "qwen3:8b", source: docker}
           - {model: "gemma4:12b", source: docker}
           - {model: "ornith:9b", source: docker}
-          - {model: "nemotron-nano-9b-v2", source: hf}  # to re-host on Docker Hub once this passes
+          - {model: "nemotron-nano-9b-v2", source: docker}  # re-hosted at reshdesu/ (not on Docker's ai/)
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7

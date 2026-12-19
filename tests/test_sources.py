@@ -109,7 +109,7 @@ def test_models_outside_the_catalog_skip_docker():
 
 
 def test_not_in_ollama_library():
-    assert [c.source for c in sources.candidates("nemotron-nano-9b-v2")] == ["hf"]
+    assert [c.source for c in sources.candidates("nemotron-nano-9b-v2")] == ["docker", "hf"]
 
 
 def test_only_forces_one_source(monkeypatch):
