@@ -139,6 +139,14 @@ def test_setup_tier_override(monkeypatch, capsys):
     assert "qwen3-coder:30b" in out and "partly on the CPU" in out
 
 
+def test_wsl_script_installs_git_when_missing(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "distros", lambda: ["Ubuntu"])
+    assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) is not None
+    out = capsys.readouterr().out
+    assert "command -v git" in out and "apt-get install" in out
+    assert out.index("command -v git") < out.index("uvx --refresh")
+
+
 def test_setup_windows_dry_run_forwards_tier(monkeypatch, capsys):
     monkeypatch.setattr(cli, "detect", lambda: fake_machine("windows", 8.0))
     monkeypatch.setattr(windows, "distros", lambda: ["Ubuntu"])

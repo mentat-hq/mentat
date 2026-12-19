@@ -14,6 +14,14 @@ DISTRO = "Ubuntu"
 DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE", "git+https://github.com/mentat-hq/mentat")
 
 
+# uv installs mentat from a git URL, so a fresh distro without git fails before setup starts.
+GIT_INSTALL = (
+    "command -v git >/dev/null || { echo 'Installing git (needed to fetch mentat)...'; "
+    "sudo apt-get update -qq && sudo apt-get install -y -qq git "
+    "|| { echo 'Could not install git. Run: sudo apt-get install -y git  and run setup again.'; exit 1; }; }; "
+)
+
+
 def _wsl(*args: str, user: str | None = None, timeout: int = 120) -> subprocess.CompletedProcess:
     cmd = ["wsl.exe", "-d", DISTRO]
     if user:
@@ -99,6 +107,7 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
     src = inner_source(source) if not r.dry_run else source
     script = (
         "set -e; export PATH=\"$HOME/.local/bin:$PATH\"; "
+        f"{GIT_INSTALL} "
         "command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; "
         f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows "
         + " ".join(shlex.quote(a) for a in forward)
