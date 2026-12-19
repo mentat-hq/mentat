@@ -17,6 +17,11 @@
       "date": "2026-12-18",
       "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
+    "approval-remembered/card": {
+      "sha": "607bd2277f7f0212e3f61cd90ea5d2e00e59c572",
+      "date": "2026-12-19",
+      "note": "Badge now always lit at shot time (PR 356); mockup redrawn after one accent (PR 294, person approved) so the badge colour matches"
+    },
     "attach-menu/menu": {
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
       "date": "2026-12-18",
@@ -391,6 +396,16 @@
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
       "date": "2026-12-18",
       "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "stop-keeps-queue/paused": {
+      "sha": "27666428665db8c9466639519a996e64423fa13e",
+      "date": "2026-12-19",
+      "note": "Mockup drawn after the #213 fix (PR 327); the old default commit still had the race, so the mockup itself showed the bug 1 run in ~8"
+    },
+    "stop-keeps-queue/queued": {
+      "sha": "27666428665db8c9466639519a996e64423fa13e",
+      "date": "2026-12-19",
+      "note": "Mockup drawn after the #213 fix (PR 327); the old default commit still had the race, so the mockup itself showed the bug 1 run in ~8"
     },
     "worker-terminal/tail": {
       "sha": "f1ac9e9f052e1ed4b1b19539954c933021b8f968",
