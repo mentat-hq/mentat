@@ -62,5 +62,14 @@ real-issue score goes up. No timer and no ticket generation yet (see #403 for th
 
 Runs differed by up to 6 points at temperature 0 with a fixed seed. The cause: each run used a new temp folder,
 and the folder's path is part of mentat's system prompt. The gym and `triage.py` now use one fixed empty folder;
-re-measure before calling the "under 2 points" gate met. `triage.py` now passes `--temperature 0 --seed 1`, so it
+re-measured with the fixed folder: 0 points between 3 runs on every field (GitHub Type, ADO area, priority, kind),
+so the "under 2 points" gate is met. `triage.py` now passes `--temperature 0 --seed 1`, so it
 needs a mentat with PR 406 (`mentat update`). Agent is far below the majority baseline, so it should be decided by rules, not the model.
+
+**Prompt v2, Dec 19** (`--prompt v2`: one question per field, definitions, made-up examples that are never gym
+items, and an "unsure" answer): GitHub Type 71% [57-82] (v1 67%), Priority 52% [39-66] (v1 41%), Effort 54%
+[40-67] (v1 56%). Agent has no v2 prompt: a keyword rule only reaches the majority baseline, because the labels
+look like routing history, so it needs redefining first. The model never answered "unsure".
+Type is 71% on the all-runs-agree subset, under the 80% gate, so nothing is written automatically. Bug is
+over-predicted (16 Features and 12 Tasks were called Bugs). Note that at temperature 0 with a fixed folder all
+runs agree, so "3 of 3 agree" says nothing; a real agreement gate needs different seeds or prompt wordings.

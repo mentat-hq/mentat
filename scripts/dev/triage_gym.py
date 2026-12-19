@@ -54,6 +54,43 @@ kind: bug (something is broken), feature (new capability), chore (maintenance, C
 }
 
 
+# Prompt v2 (#403 plan step 5): one question per field, with definitions, made-up examples (never items from
+# a gym set, so nothing leaks) and an "unsure" way out. "unsure" counts as a miss in accuracy, and lowers coverage.
+FIELD_PROMPTS = {
+    "Type": """Classify this GitHub issue for mentat (a local coding agent for VS Code) as exactly one Type.
+Bug: something that exists behaves wrongly: a crash, a wrong result, a race, a broken layout, a regression, a test or CI check that fails.
+Feature: a new capability or a visible change to how mentat looks or behaves for its user (new setting, new panel, new command, a UX redesign).
+Task: work that changes no user-facing behaviour: refactors, cleanup, tooling, CI or hooks, dependencies, docs, benchmarks, evals, experiments, measurements, budgets.
+Examples (made up):
+- "Approve button does nothing after a reload" -> Bug
+- "Worker times out on big repos, run stops" -> Bug
+- "Let people pin a chat to the top" -> Feature
+- "Show the model's speed in the status bar" -> Feature
+- "Move the git helpers out of agent.py" -> Task
+- "Compare qwen and gemma on the bench set" -> Task
+- "Add a lint step to CI" -> Task
+If the issue really fits none, answer unsure.""",
+    "Priority": """Give this GitHub issue for mentat (a local coding agent for VS Code) exactly one Priority.
+P1: do first: the main flow is broken for users, data loss, security, or it blocks other planned work.
+P2: soon: a real annoyance with a workaround, or a planned feature.
+P3: whenever: polish, ideas, research, nice to have.
+Examples (made up):
+- "Every edit is lost when the panel reloads" -> P1
+- "Sidebar flickers when a run starts" -> P2
+- "Try a softer colour for the rail" -> P3
+If you can't tell, answer unsure.""",
+    "Effort": """Estimate the Effort of this GitHub issue for mentat (a local coding agent for VS Code) as exactly one value.
+S: under an hour: one small change in one file.
+M: about half a day: a few files plus tests.
+L: several days, or it needs design first or splits into several PRs.
+Examples (made up):
+- "Typo in the settings label" -> S
+- "Add a retry to the model download, with a test" -> M
+- "Redesign the approvals flow end to end" -> L
+If you can't tell, answer unsure.""",
+}
+
+
 # ---------- frozen sets ----------
 
 def gql(query, **variables):
@@ -117,6 +154,20 @@ def frozen(name, refresh=False):
 
 
 # ---------- asking ----------
+
+def ask_v2(item, spec, mentat, model, temperature, seed, fields):
+    """One CLI question per field. Returns (pick, error); a failed field is None in the pick."""
+    pick, errs = {f: None for f in spec["fields"]}, []
+    for f in fields:
+        values = spec["fields"][f] + ["unsure"]
+        one = {"fields": {f: values}, "rules": FIELD_PROMPTS[f]}
+        p, err = ask(item, one, mentat, model, temperature, seed)
+        if err:
+            errs.append(f"{f}: {err}")
+        else:
+            pick[f] = p[f]
+    return pick, ("; ".join(errs) or None)
+
 
 def ask(item, spec, mentat, model, temperature, seed):
     """One answer through the headless CLI. Returns (pick or None, error or None)."""
@@ -236,6 +287,8 @@ def main():
     ap.add_argument("--mentat", default="mentat", help="command that runs the mentat CLI under test")
     ap.add_argument("--limit", type=int, default=0, help="only the first N items of each set (smoke test)")
     ap.add_argument("--freeze", action="store_true", help="rebuild the frozen sets and exit")
+    ap.add_argument("--prompt", choices=("v1", "v2"), default="v1", help="v2: one question per field, with unsure")
+    ap.add_argument("--fields", help="v2: comma-separated fields to ask (default: those with a v2 prompt)")
     a = ap.parse_args()
     names = a.set or ["ado", "github"]
     if a.freeze:
@@ -243,7 +296,7 @@ def main():
             print(n, len(frozen(n, refresh=True)["items"]), "items frozen in", SETS)
         return 0
     mentat = shlex.split(a.mentat)
-    result = {"at": time.strftime("%F %T"), "model": a.model, "temperature": a.temperature, "seed": a.seed,
+    result = {"at": time.strftime("%F %T"), "prompt": a.prompt, "model": a.model, "temperature": a.temperature, "seed": a.seed,
               "runs": a.runs, "mentat": a.mentat, "sets": {}}
     for name in names:
         spec = ADO if name == "ado" else GITHUB
@@ -253,7 +306,11 @@ def main():
         for r in range(a.runs):
             got = {}
             for i in items:
-                pick, err = ask(i, spec, mentat, a.model, a.temperature, a.seed)
+                if a.prompt == "v2":
+                    fields = [f for f in (a.fields.split(",") if a.fields else spec["fields"]) if f in FIELD_PROMPTS]
+                    pick, err = ask_v2(i, spec, mentat, a.model, a.temperature, a.seed, fields)
+                else:
+                    pick, err = ask(i, spec, mentat, a.model, a.temperature, a.seed)
                 got[i["id"]] = pick
                 if err:
                     errors.append({"run": r, "item": i["id"], "error": err[:300]})

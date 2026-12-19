@@ -25,3 +25,16 @@ def test_wilson_counts_items_not_runs():
     assert gym.wilson(0, 0) == (0.0, 0.0)
     lo, hi = gym.wilson(8, 10)
     assert 0.49 <= lo < 0.8 < hi <= 0.95
+
+
+def test_v2_asks_one_field_at_a_time_and_allows_unsure(monkeypatch):
+    asked = []
+    def fake_ask(item, spec, *rest):
+        (f, values), = spec["fields"].items()
+        asked.append(f)
+        assert values[-1] == "unsure" and spec["rules"] == gym.FIELD_PROMPTS[f]
+        return ({f: "unsure"}, None) if f == "Effort" else ({f: values[0]}, None)
+    monkeypatch.setattr(gym, "ask", fake_ask)
+    pick, err = gym.ask_v2({"id": 1}, gym.GITHUB, ["mentat"], "m", 0, 1, ["Type", "Effort"])
+    assert asked == ["Type", "Effort"] and err is None
+    assert pick == {"Type": "Bug", "Priority": None, "Effort": "unsure", "Agent": None}
