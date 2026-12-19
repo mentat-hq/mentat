@@ -147,16 +147,19 @@
   const stallText = document.getElementById("stallText");
   let lastEventAt = Date.now();
   let runStart = 0, lastProgress = null, lastProgressAt = 0, curPhase = "", stopping = false;
-  let toolCmd = "", toolName = "", hb = null;
+  let toolCmd = "", toolName = "", hb = null, cmdOpen = false;
   const PHASES = { reading: "Reading context", loading: "Loading model", thinking: "Thinking", writing: "Writing",
     drafting: "Drafting tool call", compacting: "Compacting" };
-  function kTok(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
+  // Command output for the worker's tail: colour codes and control characters go; a lone \r stays, so the tail
+  // shows a progress bar's last state instead of every state glued together (issue 307).
+  function cleanOut(t) { return String(t || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r\n/g, "\n").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, ""); }
   function setDetail(t) { liveLabel.classList.add("detail"); liveLabel.textContent = t; liveLabel.dataset.tip = t; }
+  // A local model costs nothing per token, so no token counts here (issue 308): speed and GPU say whether it is moving.
   function detailFor(p) {
-    if (p.phase === "reading" || p.phase === "loading") return "~" + kTok(p.prompt_est) + " tokens of context";
-    if (p.phase === "thinking") return kTok(p.tokens) + " tok";
-    if (p.phase === "writing") return kTok(p.tokens) + " tok · " + p.tok_s + " tok/s";
-    if (p.phase === "drafting") return "~" + kTok(p.draft_est) + " tokens so far" + (p.gpu !== null && p.gpu !== undefined ? " · GPU " + p.gpu + "%" : "") + " · not streamed by Ollama";
+    const speed = Number(p.tok_s) > 0 ? p.tok_s + " tok/s" : "";
+    const gpu = p.gpu !== null && p.gpu !== undefined ? "GPU " + p.gpu + "%" : "";
+    if (p.phase === "thinking" || p.phase === "writing") return speed;
+    if (p.phase === "drafting") return [gpu, "not streamed by Ollama"].filter(Boolean).join(" · ");
     if (p.phase === "compacting") return "summarizing the chat to free context";
     return "";
   }
@@ -193,14 +196,20 @@
     if (!busy) return;
     liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - (runStart || Date.now())) / 1000)));
     if (stopping) { liveAction.textContent = "Stopping"; setDetail("cancelling the current step"); }
-    else if (lastProgress && curPhase !== "tool" && Date.now() - lastProgressAt < 4000) {
-      liveAction.textContent = PHASES[lastProgress.phase] || "Working";
+    // One steady line (issue 310): a model phase keeps its numbers until the phase changes, a tool shows what it
+    // runs. It used to drop back to a quote whenever progress paused for 4 s, then flip back on the next update.
+    else if (lastProgress && curPhase !== "tool" && curPhase !== "person") {
+      // Streaming a reply to the person reads "Answering"; a worker streaming its own text is "Writing" (issue 305).
+      liveAction.textContent = lastProgress.phase === "writing" && !curJob ? "Answering" : PHASES[lastProgress.phase] || "Working";
       setDetail(detailFor(lastProgress));
     } else {
       liveAction.textContent = curAction;
-      if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
+      const what = curPhase === "tool" ? firstLine(toolCmd).replace(/^\w+\(|\)$/g, "").slice(0, 120) : "";
+      if (what) setDetail(what);
+      else if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
     }
     // The worker view shows the same live line for its worker, so it never sits still between steps.
+    if (curJob) { jobTick(curJob); if (popJob === curJob && pop.classList.contains("open")) renderPop(curJob); }
     if (splitJob && curJob && curJob.id === splitJob) workerView.live({ act: liveAction.textContent, detail: liveLabel.textContent, time: liveTime.textContent });
     else if (splitJob) workerView.live(null);
     checkStall();
@@ -932,11 +941,13 @@
     const ind = el("button", "wc-ind");
     ind.setAttribute("aria-label", "Worker steps");
     ind.innerHTML = '<span class="wc-dots"><i></i><i></i><i></i></span><span class="wc-mark"></span>';
-    chip.append(t, ind);
+    // Live progress on the line itself (issues 313, 303): steps done and time, ticking every second while it works.
+    const meta = el("span", "wc-meta");
+    chip.append(t, meta, ind);
     chips.appendChild(chip);
     const asks = log.querySelectorAll(".msg.user");
     const job = { id, title, ask: asks[asks.length - 1] || null, status: "working", steps: [], done: 0, flags: { edit: false, check: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
-      events: [], chip, ind, now: "" };
+      events: [], chip, ind, meta, now: "", stepAt: Date.now(), stepTools: 0 };
     jobs.set(id, job);
     curJob = job;
     t.onclick = () => openSplit(job);
@@ -958,6 +969,7 @@
   function setJobStatus(job, status) {
     if (!job || job.status === status) return;
     job.status = status;
+    jobTick(job);
     job.chip.className = "wchip " + status;
     job.ind.querySelector(".wc-mark").textContent = STATUS_MARK[status] || "";
     job.ind.setAttribute("aria-label", "Worker " + (status === "working" ? "working" : status) + " · steps");
@@ -982,12 +994,14 @@
       if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) job.flags.edit = true;
       if (/^(run_command|review|remote_exec)$/.test(n)) job.flags.check = true;
       if (/^(read_file|remote_read|outline)$/.test(n)) job.flags.read = true;
-      if (n !== "checklist") { job.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60); job.tools = (job.tools || 0) + 1; job.flags.report = false; }
+      if (n !== "checklist") { job.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60); job.tools = (job.tools || 0) + 1; job.stepTools = (job.stepTools || 0) + 1; job.flags.report = false; }
     } else if (ev.type === "say") {
       if (job.tools && String(ev.text || "").trim() && !job.flags.report) { job.flags.report = true; job.now = "Writing the report"; }
     } else if (ev.type === "checklist" || ev.type === "plan") {
       if (Array.isArray(ev.steps) && ev.steps.length) job.steps = ev.steps.map((x) => String(x)).slice(0, 12);
-      job.done = Math.max(0, Number(ev.done) || 0);
+      const done = Math.max(0, Number(ev.done) || 0);
+      if (done !== job.done) { job.stepAt = ev.at; job.stepTools = 0; }  // a new step: its own call count and time (issue 300)
+      job.done = done;
     } else if (ev.type === "worktree") {
       job.branch = String(ev.branch || "");
       job.base = String(ev.base || "");
@@ -999,6 +1013,17 @@
     if (splitJob === job.id) workerView.event(job.id, jobMeta(job), ev);
     if (editorJob === job.id) vscode.postMessage({ type: "worker_event", job: job.id, meta: jobMeta(job), ev });
     if (popJob === job && pop.classList.contains("open")) renderPop(job);
+    jobTick(job);
+  }
+  function since(t) { return fmtElapsed(Math.max(0, Math.round((Date.now() - t) / 1000))); }
+  function calls(n) { return n + (n === 1 ? " call" : " calls"); }
+  // The worker line's live text: "2/6 · 4m 12s" (or just the time before a checklist). Shown only while it works.
+  function jobTick(job) {
+    if (!job || !job.meta) return;
+    if (job.status !== "working" && job.status !== "needs") { job.meta.textContent = ""; return; }
+    const steps = job.steps.length ? jobSteps(job) : [];
+    const done = steps.filter((x) => x.state === "done" || x.state === "skip").length;
+    job.meta.textContent = (steps.length ? done + "/" + steps.length + " · " : "") + since(job.start);
   }
   function jobChanged(job) {
     if (popJob === job && pop.classList.contains("open")) renderPop(job);
@@ -1062,9 +1087,12 @@
     const head = el("div", "wp-head");
     head.append(el("span", "wp-title", job.steps.length ? "Steps" : "Progress"), el("span", "wp-count", done + "/" + steps.length));
     pop.appendChild(head);
+    const live = job.status === "working" || job.status === "needs";
     for (const s of steps) {
       const row = el("div", "wp-step " + s.state);
       row.append(el("span", "wp-ic"), el("span", "wp-tx", s.text));
+      // The current step counts its own calls and time, so a long exploring step visibly moves (issue 300).
+      if (live && s.state === "cur") row.appendChild(el("span", "wp-sub", (job.steps.length ? calls(job.stepTools || 0) + " · " + since(job.stepAt) : calls(job.tools || 0) + " · " + since(job.start))));
       row.dataset.tip = s.text;
       pop.appendChild(row);
     }
@@ -1826,6 +1854,17 @@
   ovBody.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.closest(".ov-row[data-act]")) { e.preventDefault(); e.target.click(); } });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ovIsOpen()) ovClose(); });
   setInterval(() => { if (document.hidden) return; ovBadge(); if (ovIsOpen()) ovRender(); }, 1000);
+  // The badge follows the cards the moment they appear or go, not up to a second later (a picture taken in
+  // that second showed the icon lit or not depending on timing). The interval above stays for job changes.
+  let ovBadgeQueued = false;
+  new MutationObserver(() => { if (ovBadgeQueued) return; ovBadgeQueued = true; requestAnimationFrame(() => { ovBadgeQueued = false; ovBadge(); }); })
+    .observe(log, { childList: true, subtree: true });
+  // For tests: when anything last changed in the panel (the ticking live line aside), so a picture is taken
+  // only once the panel has been still, never after a longer sleep. See window.__mentat.quiet().
+  let lastChange = Date.now();
+  new MutationObserver((muts) => {
+    if (muts.some((m) => !(liveStatus && liveStatus.contains(m.target)))) lastChange = Date.now();
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
 
 
   // Context page (stack icon): what the model gets with every message (instructions, pins, notes) and saved
@@ -1944,6 +1983,11 @@
       const sub = log.querySelector(".welcome .welcome-sub:not(.note)");
       if (sub) sub.textContent = welcomeSubText();
       return true;
+    },
+    // True once the panel has been still for ms and the Overview badge matches the cards on screen.
+    quiet(ms) {
+      ovBadge();
+      return Date.now() - lastChange >= (ms || 400);
     },
     state() {
       const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
@@ -2148,7 +2192,7 @@
         clr.onclick = () => {
           if (clr.classList.contains("armed")) { clearTimeout(armT); vscode.postMessage({ type: "clear_history" }); return; }
           clr.classList.add("armed"); clr.textContent = "Confirm";
-          armT = setTimeout(() => { clr.classList.remove("armed"); clr.textContent = "Clear all"; }, 3000);
+          armT = setTimeout(() => { clr.classList.remove("armed"); clr.textContent = "Clear all"; }, window.__mentat && window.__mentat.armHold ? 120000 : 3000);  // armHold: tests keep it armed while a picture is taken
         };
       }
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
@@ -2271,7 +2315,9 @@
         // "→ tool(...)" and "$ cmd" lines duplicate tool_start, which draws the step row; the rest are notes.
         if (/^→ /.test(it)) { curPhase = "tool"; toolName = it.slice(2).split("(")[0]; toolCmd = it.slice(2); }
         else if (/^\$ /.test(it)) { curPhase = "tool"; toolName = "run_command"; toolCmd = it.slice(2); }
-        else if (curPhase === "tool" && /^  /.test(it)) jobEvent(curJob, { type: "tool_output", text: it.slice(2) });
+        // A command's output lines go to its tail, also when a progress event moved curPhase meanwhile: they used
+        // to land as a column of italic note rows in the worker's transcript (issue 307).
+        else if ((curPhase === "tool" || cmdOpen) && /^  /.test(it)) jobEvent(curJob, { type: "tool_output", text: cleanOut(it.slice(2)) });
         else if (it.trim()) jobEvent(ensureJob(), { type: "info", text: it.trim() });
         curAction = curPhase === "tool" && TOOL_LABELS[toolName] ? TOOL_LABELS[toolName] : it.replace(/^[|]$/g, "").slice(0, 60);
         if (workStart) { liveAction.textContent = curAction; liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - workStart) / 1000))); }
@@ -2347,10 +2393,12 @@
       renderLive();
     } else if (ev.type === "tool_start") {
       curPhase = "tool"; toolName = String(ev.name || ""); toolCmd = String(ev.detail || ""); hb = null;
+      cmdOpen = /^(run_command|remote_exec)$/.test(toolName);
       curAction = TOOL_LABELS[toolName] || toolName.replace(/^mcp__/, "MCP ");
       if (busy) jobEvent(ensureJob(), ev);
       renderLive();
     } else if (ev.type === "tool_end") {
+      cmdOpen = false;
       jobEvent(curJob, ev);
     } else if (ev.type === "run_start") {
       if (busy) jobEvent(ensureJob(), ev);
@@ -2360,7 +2408,7 @@
       renderLive();
       stepWaiting(ev.what === "person");
     } else if (ev.type === "tool_output") {
-      const clean = String(ev.text || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
+      const clean = cleanOut(ev.text);
       if (clean) jobEvent(curJob, { type: "tool_output", text: clean });
     } else if (ev.type === "steered") {
       (ev.ids || []).forEach((id) => {

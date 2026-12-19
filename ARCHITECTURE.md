@@ -138,3 +138,10 @@ sequenceDiagram
     Orch-->>Panel: final summary + actions footer
   end
 ```
+
+## Events contract
+
+`src/mentat/events.json` lists every message `type` between the agent, `extension.js` and the panel scripts,
+and which side uses each. Edit it first when you add or rename a type; `tests/test_events.py` fails if code and
+file disagree. Only the type names are checked, not the payloads. The agent side only sees types it emits (a
+`"type": "x"` literal), so a type the agent only receives lists just `extension` or `panel`.

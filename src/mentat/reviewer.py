@@ -11,10 +11,12 @@ so a small reviewer costs no model swap. One that doesn't fit is evicted by Olla
 from __future__ import annotations
 
 import difflib
+import os
 import json
 import re
-import urllib.request
 from pathlib import Path
+
+from . import llm
 
 REVIEW_CTX = 16384     # small reviewers stay loaded beside the worker, so keep their cache small
 REVIEW_KEEP_ALIVE = "30m"
@@ -55,6 +57,13 @@ def family(model: str) -> str:
     return (m.group(0) if m else base).split("-")[0]
 
 
+
+def review_ctx() -> int:
+    """REVIEW_CTX, or MENTAT_REVIEW_CTX (the bench sends one num_ctx to every model, #366)."""
+    v = os.environ.get("MENTAT_REVIEW_CTX", "")
+    return int(v) if v.isdigit() else REVIEW_CTX
+
+
 def pick(worker_model: str, installed: list[str], setting: str = "auto") -> str | None:
     """The reviewer model, or None (off, or nothing from another family installed)."""
     setting = (setting or "auto").strip()
@@ -62,7 +71,9 @@ def pick(worker_model: str, installed: list[str], setting: str = "auto") -> str 
         return None
     mine = family(worker_model)
     if setting.lower() != "auto":
-        return None if family(setting) == mine else setting
+        # MENTAT_REVIEWER_SAME_FAMILY=1: honour a same-family reviewer named outright (bench role factorial, #366)
+        same_ok = os.environ.get("MENTAT_REVIEWER_SAME_FAMILY") == "1"
+        return None if family(setting) == mine and not same_ok else setting
     usable = [m for m in installed if family(m) != mine and not any(s in m.lower() for s in _SKIP)]
     for want in PREFERRED:
         if want in usable:
@@ -186,17 +197,11 @@ def _json_verdict(t: str) -> tuple[bool, list[str]] | None:
 
 def ask(api: str, model: str, request: str, plan_text: str, diff: str, timeout: int = 300, code: str = "") -> str:
     from . import ollama as ollama_mod
-    body = json.dumps({
-        "model": model, "stream": False, "keep_alive": REVIEW_KEEP_ALIVE, "format": "json", "think": False,
-        "truncate": False, "shift": False,  # never drop silently
-        "options": ollama_mod.chat_options(REVIEW_CTX, temperature=0),
-        "messages": [{"role": "user", "content": PROMPT.format(
-            request=request[:3000], plan=f"\nPLAN:\n{plan_text}\n" if plan_text else "", diff=diff,
-            code=f"\nCODE AROUND THE CHANGES (whole functions, after the change):\n{code}\n" if code else "")}],
-    }).encode()
-    req = urllib.request.Request(api.rstrip("/") + "/api/chat", data=body, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = json.loads(resp.read())
+    data = llm.chat(llm.body(model, [{"role": "user", "content": PROMPT.format(
+        request=request[:3000], plan=f"\nPLAN:\n{plan_text}\n" if plan_text else "", diff=diff,
+        code=f"\nCODE AROUND THE CHANGES (whole functions, after the change):\n{code}\n" if code else "")}],
+        review_ctx(), options=ollama_mod.chat_options(review_ctx(), temperature=0),
+        keep_alive=REVIEW_KEEP_ALIVE, format="json", think=False), timeout, api)
     return str((data.get("message") or {}).get("content") or "")
 
 

@@ -17,7 +17,7 @@
     {"assert": "s.queue.length === 2", "msg": "both messages should be queued"},
     {"shot": "queued"},
     {"stop": true},
-    {"wait": "!s.busy", "timeout": 8000},
+    {"wait": "!s.busy && s.paused && document.querySelectorAll('#queueBar .queue-item').length === 2 && document.querySelector('.done-foot.stopped')", "timeout": 8000},
     {"assert": "s.queue.length === 2 && s.paused", "msg": "Stop must keep the queue, paused"},
     {"shot": "paused"},
     {"press": "Send next"},

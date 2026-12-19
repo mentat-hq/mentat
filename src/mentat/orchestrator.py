@@ -16,7 +16,6 @@ import os
 import re
 import threading
 import time
-import urllib.request
 from pathlib import Path
 from typing import Callable
 
@@ -27,7 +26,7 @@ from . import agent as agent_mod, replytext
 from . import facts as facts_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, ollama as ollama_mod
-from . import ctxguard
+from . import ctxguard, llm
 
 _CAL = ctxguard.Calibration()
 
@@ -42,23 +41,10 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
     # The orchestrator's chat only grows: fit a copy into the window (its stored history stays whole), and ask
     # Ollama to refuse rather than silently drop old messages if the estimate is ever wrong.
     messages = copy.deepcopy(messages)
-    ctxguard.fit(messages, num_ctx, tools, cal=_CAL)
-    payload: dict = {
-        "model": model,
-        "messages": messages,
-        "stream": False,
-        "options": ollama_mod.chat_options(num_ctx),
-        **ctxguard.NO_SILENT_LOSS,
-    }
-    if tools:
-        payload["tools"] = tools
-    req = urllib.request.Request(
-        f"{base}/api/chat",
-        data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(req, timeout=hardware.wait(180)) as resp:
-        data = json.loads(resp.read().decode())
+    # The first request the person made stays word for word, like the agent's task; only the middle is trimmed.
+    first = next((i for i, m in enumerate(messages) if m.get("role") == "user"), None)
+    ctxguard.fit(messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
+    data = llm.chat(llm.body(model, messages, num_ctx, tools=tools), hardware.wait(180), base)
     pec = int(data.get("prompt_eval_count") or 0)
     _CAL.observe(ctxguard.prompt_chars(messages, tools), pec)
     warn = ctxguard.check_counts(ctxguard.estimate(messages, tools, _CAL), pec, int(data.get("eval_count") or 0),
@@ -370,7 +356,8 @@ class Orchestrator:
     ):
         self.root = Path(root).resolve()
         self.worker_model = model
-        self.front_model = front_model or model
+        # MENTAT_CONDUCTOR_MODEL: a different model for the conductor than the worker (bench role factorial, #366)
+        self.front_model = front_model or os.environ.get("MENTAT_CONDUCTOR_MODEL") or model
         self.ui = ui or agent_mod.TerminalUI()
         self.plan_only = plan_only
         self.profile = profile

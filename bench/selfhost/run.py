@@ -382,6 +382,9 @@ def main() -> int:
     ap.add_argument("--no-steer", action="store_true", help="mentat: don't send the mid-run steer probe")
     ap.add_argument("--hang", type=int, default=300, help="mentat: end a task after this many silent seconds")
     ap.add_argument("--reviewer", default="auto", help="mentat: reviewer model, off, or auto (default) (#123 A/B)")
+    ap.add_argument("--conductor", help="mentat: conductor model when it differs from --model (role factorial, #366)")
+    ap.add_argument("--stop-zero", type=int, default=0, metavar="N",
+                    help="score the rest as fails, unrun, once the first N tasks all fail (#366 cap)")
     ap.add_argument("--no-orchestrator", action="store_true", help="mentat: single agent instead of orchestrator")
     ap.add_argument("--working-memory", action="store_true", help="mentat: MENTAT_WORKING_MEMORY=1 (facts + rebuild)")
     ap.add_argument("--code-map", action="store_true", help="mentat: MENTAT_CODE_MAP=1 (find_symbol tool)")
@@ -416,7 +419,8 @@ def main() -> int:
     if a.sweep:
         return sweep(a)
     pick = a.only.split(",") if a.only else (SMOKE if a.smoke else None)
-    tasks = [t for t in ALL_TASKS if t["id"] in pick] if pick else list(PR_TASKS if a.prs else TASKS)
+    by_id = {t["id"]: t for t in ALL_TASKS}  # --only order is run order (--stop-zero reads the first N)
+    tasks = [by_id[i] for i in pick if i in by_id] if pick else list(PR_TASKS if a.prs else TASKS)
     switches = {"MENTAT_WORKING_MEMORY": "1" if a.working_memory else "0", "MENTAT_CODE_MAP": "1" if a.code_map else "0",
                 "MENTAT_EDIT_CHECK": "1" if a.edit_check == "on" else "0"}
     sys.path.insert(0, str(Path(a.harness) / "src"))
@@ -428,6 +432,10 @@ def main() -> int:
     switches.update({f"MENTAT_{n}": "1" if n in want else "0" for n in switches_mod.NAMES})
     if a.compact_at:
         switches["MENTAT_COMPACT_AT"] = str(a.compact_at)
+    if a.conductor:
+        switches["MENTAT_CONDUCTOR_MODEL"] = a.conductor
+    if a.reviewer.lower() not in ("auto", "off", "none", ""):
+        switches["MENTAT_REVIEWER_SAME_FAMILY"] = "1"  # a reviewer named outright runs, same family or not
     if a.summary:
         by_id: dict[str, dict] = {}
         for d in a.summary:
@@ -453,9 +461,16 @@ def main() -> int:
     work = Path(tempfile.mkdtemp(prefix="mentat-bench-"))
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=a.harness, capture_output=True, text=True).stdout.strip()
     meta = {"agent": a.agent, "model": model, "harness": head, "base": BASE, "orchestrator": not a.no_orchestrator,
-            "reviewer": a.reviewer, "switches": switches,
+            "reviewer": a.reviewer, "conductor": a.conductor or model, "switches": switches,
             "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
-    for t in tasks:
+    for n, t in enumerate(tasks):
+        if a.stop_zero and n >= a.stop_zero and not any(r["pass"] for r in meta["results"]):
+            meta["results"].append({"id": t["id"], "kind": t["kind"], "pass": False, "end": "stopped_zero",
+                                    "category": "stopped_zero", "wall_s": 0, "tool_calls": 0,
+                                    "invalid_tool_calls": 0, "stalls": 0, "asks": 0, "changed": [], "overreach": []})
+            (out / "summary.json").write_text(json.dumps(meta, indent=1))
+            print(f"   {t['id']}: not run, the first {a.stop_zero} all failed (scored fail)", flush=True)
+            continue
         if a.agent == "mentat" and not (Path(a.harness) / "src" / "mentat" / "agent.py").is_file():
             print(f"harness {a.harness} has no src/mentat (moved or deleted?); stopping", flush=True)
             break

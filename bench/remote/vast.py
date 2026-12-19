@@ -75,6 +75,7 @@ TIERS = {  # gpu_ram is in GB; a 4090 reports 23.99, so 23.5 means "24 GB"
     "high": "gpu_name in [RTX_4090,RTX_5090] gpu_ram>=23.5",  # a 5090 wins when its cost per run is lower
     "5090": "gpu_name=RTX_5090 gpu_ram>=31",  # 32 GB: room for a ~20 GB model at 32k
     "3090": "gpu_name=RTX_3090 gpu_ram>=23.5",  # the used-card value option against a 5090
+    "4060ti": "gpu_name=RTX_4060_Ti gpu_ram>=15.5 cpu_ram>=30 cpu_ram<=70",  # odin twin: 16 GB card, ~31 GB RAM
     "low": "gpu_name=RTX_3060 gpu_ram>=7.5",  # the 8 GB and 12 GB 3060s; the cheapest wins
 }
 # Relative LLM decode speed (tokens/s on the same model), 4090 = 1. Token generation is memory-bound, and a 5090
@@ -90,7 +91,12 @@ def log(msg: str) -> None:
 
 
 def vast(*args: str, check: bool = True) -> object:
-    r = subprocess.run(["vastai", *args, "--raw"], capture_output=True, text=True, timeout=120)
+    for wait in (5, 15, 45, 90, 0):  # back off when Vast rate-limits (429), as many boxes poll at once
+        r = subprocess.run(["vastai", *args, "--raw"], capture_output=True, text=True, timeout=120)
+        said = (r.stderr + r.stdout)[:2000]
+        if not wait or not ("429" in said or "Too Many Requests" in said):
+            break
+        time.sleep(wait)
     if r.returncode and check:
         raise RuntimeError(f"vastai {' '.join(args[:2])} failed: {(r.stderr or r.stdout).strip()[-400:]}")
     try:
@@ -157,11 +163,13 @@ def spent(inst: dict | None, started: float, dph: float, credit0: float, dl_cost
 
 # ---------------------------------------------------------------- offers
 
-def offers(tier: str, interruptible: bool, hours: float, allow_cn: bool = False, limit: int = 8) -> list[dict]:
+def offers(tier: str, interruptible: bool, hours: float, allow_cn: bool = False, limit: int = 8,
+           avoid: set | None = None) -> list[dict]:
     got = vast("search", "offers", f"{TIERS[tier]} {COMMON}", "-t", "bid" if interruptible else "on-demand",
                "-o", "dph_total", "--limit", "40")
     got = [o for o in (got if isinstance(got, list) else [])
-           if allow_cn or not str(o.get("geolocation") or "").endswith(", CN")]  # GitHub/ollama.com pulls crawl there
+           if (allow_cn or not str(o.get("geolocation") or "").endswith(", CN"))  # GitHub/ollama.com pulls crawl there
+           and o.get("machine_id") not in (avoid or set())]  # a host that just failed to start a box
     for o in got:
         o["_price"] = (o["min_bid"] * 1.2 + o.get("storage_cost", 0) * DISK_GB / 730) if interruptible else o["dph_total"]
         # Cost per run, not per hour: a faster card finishes the same tasks sooner (person's call, Dec 18), and a
@@ -202,7 +210,9 @@ def ssh_target(iid: int) -> tuple[str, int] | None:
 def ssh(target: tuple[str, int], cmd: str, timeout: int = 600, quiet: bool = False) -> tuple[int, str]:
     host, port = target
     try:
-        r = subprocess.run(["ssh", "-i", str(KEY), "-p", str(port), *SSH_OPTS, host, cmd],
+        # Every call is a heartbeat for the on-box watchdog (WATCHDOG): if this launcher, its reaper and odin all
+        # die, the box destroys itself once the heartbeat goes stale.
+        r = subprocess.run(["ssh", "-i", str(KEY), "-p", str(port), *SSH_OPTS, host, "touch /root/.hb 2>/dev/null; " + cmd],
                            capture_output=True, text=True, timeout=timeout)
         out = r.stdout + r.stderr
         code = r.returncode
@@ -224,6 +234,33 @@ def pull(target: tuple[str, int], remote: str, dest: Path) -> None:
         log(f"rsync of {remote} timed out; the next sync retries")
 
 
+# On-box watchdog (#366, after the Dec 19 twin box kept billing): destroys the box from inside, through the
+# per-instance key Vast puts in CONTAINER_API_KEY (it can only start, stop or destroy this one instance), past the
+# deadline or when nothing has ssh'd in for STALE seconds. Args: deadline epoch, stale seconds.
+WATCHDOG = r"""
+LEFT=$1; STALE=$2; IDLE=${3:-2700}
+up() { cut -d. -f1 /proc/uptime; }  # monotonic: a clock change can't move the deadline
+DEADLINE=$(( $(up) + LEFT ))
+# progress: the newest of setup.log and any results summary; nothing new for IDLE s = a stuck box
+prog() { ls -t --time-style=+%s -l /root/setup.log /root/results/*/summary.json /root/results/*/*/summary.json 2>/dev/null | awk 'NR==1{print $6}'; }
+get() { v=$(printenv "$1"); [ -n "$v" ] || v=$(tr '\0' '\n' </proc/1/environ | sed -n "s/^$1=//p" | head -1); echo "$v"; }
+ID=$(get CONTAINER_ID); KEY=$(get CONTAINER_API_KEY)
+touch /root/.hb
+echo "$(date +%T) watchdog: id=$ID key=$([ -n "$KEY" ] && echo yes || echo no) deadline=$DEADLINE stale=$STALE"
+while sleep 30; do
+  now=$(date +%s); hb=$(stat -c %Y /root/.hb 2>/dev/null || echo 0); pg=$(prog); pg=${pg:-$now}
+  if [ "$(up)" -gt "$DEADLINE" ] || [ $((now - hb)) -gt "$STALE" ] || [ $((now - pg)) -gt "$IDLE" ]; then
+    echo "$(date +%T) destroying: uptime=$(up) deadline=$DEADLINE heartbeat_age=$((now - hb)) progress_age=$((now - pg))"
+    command -v curl >/dev/null || apt-get install -y -qq curl >/dev/null 2>&1
+    curl -s -m 60 -X DELETE -H "Authorization: Bearer $KEY" "https://console.vast.ai/api/v0/instances/$ID/"; echo
+    sleep 90
+  fi
+done
+"""
+WATCHDOG_STALE = 1800  # no ssh from the launcher for 30 min: launcher, reaper and odin are all gone
+WATCHDOG_MARGIN = 600  # past the launcher's deadline: the launcher and its reaper act first
+WATCHDOG_IDLE = 2700  # no setup line or finished task for 45 min (a task is capped at 10 min + hang): stuck
+
 SETUP = r"""
 PS4='+ $(date +%T) '
 set -eux
@@ -238,15 +275,25 @@ pgrep -x ollama >/dev/null || (env {ollama_env} nohup ollama serve >/root/ollama
 for i in $(seq 60); do curl -s 127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done
 echo PHASE pull
 ollama show {model} >/dev/null 2>&1 || ollama pull {model} >/root/pull.log 2>&1  # a prebuilt image has it already
+for m in {extra}; do ollama show $m >/dev/null 2>&1 || ollama pull $m >>/root/pull.log 2>&1; done  # --pull
+ollama list >/root/models.txt  # digests, kept with the results
 echo PHASE mentat
 [ -d /root/mentat ] || git clone -q {repo} /root/mentat
 cd /root/mentat && git fetch -q origin && git checkout -q {commit}
 export PATH=$HOME/.local/bin:$PATH
 uv sync -q --group dev
+# The tasks' regression check runs `uv run` offline in a clone of the task's base commit, whose build backend
+# can differ from main's: fill uv's cache for each base now, while the network is on (Dec 19: every check failed).
+for b in $(python3 -c "import sys; sys.path.insert(0, 'bench/selfhost'); import tasks; print(' '.join(sorted({{t.get('base', tasks.BASE) for t in tasks.TASKS}})))"); do
+  [ -d /root/warm-$b ] || git worktree add -q -f --detach /root/warm-$b $b
+  (cd /root/warm-$b && uv sync -q --group dev)
+done
 echo PHASE load
 echo "ready: $(git rev-parse --short HEAD), python $(python3 -V | cut -d' ' -f2), node $(node -v), $(ollama -v | tail -1)"
 ollama run {model} "Say ok." >/dev/null 2>&1 && ollama ps | tail -n +2  # loads it; shows GPU vs CPU split
+{{ echo "ollama ps: $(ollama ps | tail -n +2)"; ollama run --verbose {model} "Count from 1 to 200 separated by commas." 2>&1 >/dev/null | grep -E "eval rate|prompt eval rate"; }} >/root/probe-toks.txt 2>&1 || true  # tok/s on this box
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
+{{ nvidia-smi --query-gpu=pcie.link.gen.max,pcie.link.width.current --format=csv,noheader; grep -m1 'model name' /proc/cpuinfo; nproc; }} >/root/host.txt 2>&1 || true  # host specs: speed numbers are per host
 echo PHASE ready
 """
 
@@ -261,13 +308,24 @@ def setup(target: tuple[str, int], a: argparse.Namespace, commit: str, ssh_up: f
           dest: Path) -> str:
     """Run SETUP on the box in the background and watch it: a crawling model download, or a box not ready
     `--ready-within` seconds after ssh came up, is given up on at once (guards.early_abort). Returns the log."""
-    script = SETUP.format(ollama_env=OLLAMA_ENV, model=shlex.quote(a.model), repo=REPO_URL, commit=commit)
-    launch = ("cat > /root/setup.sh <<'MENTAT_SETUP_EOF'\n" + script + "\nMENTAT_SETUP_EOF\n"
+    extra = " ".join(shlex.quote(m) for m in (getattr(a, "pull", "") or "").split(",") if m) or "''"
+    env = OLLAMA_ENV + (" " + a.ollama_env if getattr(a, "ollama_env", "") else "")
+    script = SETUP.format(ollama_env=env, model=shlex.quote(a.model), repo=REPO_URL, commit=commit, extra=extra)
+    wd_left = int(getattr(a, "_deadline", time.time() + 86400) - time.time()) + WATCHDOG_MARGIN
+    wd_stale = int(os.environ.get("MENTAT_WATCHDOG_STALE", WATCHDOG_STALE))  # a smaller one tests it
+    launch = ("cat > /root/watchdog.sh <<'MENTAT_WD_EOF'\n" + WATCHDOG + "\nMENTAT_WD_EOF\n"
+              f"(setsid nohup bash /root/watchdog.sh {wd_left} {wd_stale} {WATCHDOG_IDLE} >>/root/watchdog.log 2>&1 "
+              "</dev/null &); sleep 1; "
+              "cat > /root/setup.sh <<'MENTAT_SETUP_EOF'\n" + script + "\nMENTAT_SETUP_EOF\n"
               "rm -f /root/setup.rc; (setsid nohup bash -c 'bash /root/setup.sh >/root/setup.log 2>&1; "
               "echo rc=$? >/root/setup.rc' </dev/null >/dev/null 2>&1 &); echo launched")
     code, out = ssh(target, launch, timeout=60)
     if code or "launched" not in out:
         raise Stop(f"setup did not start: {out[-300:]}")
+    _, wd = ssh(target, "cat /root/watchdog.log", timeout=60, quiet=True)
+    meta["watchdog"] = wd.strip()[-200:]
+    if "key=yes" not in wd or "id=" not in wd or "id= " in wd:
+        raise Stop(f"on-box watchdog has no instance key, so the box could outlive this launcher: {wd[-200:]}")
     samples: list = []
     st: dict = {}
     while True:
@@ -341,7 +399,8 @@ def run(a: argparse.Namespace) -> int:
     ensure_key()
     credit0 = credit()
     deadline = time.time() + a.hours * 3600
-    rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn)
+    a._deadline = deadline  # the on-box watchdog's deadline (plus WATCHDOG_MARGIN)
+    rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn, avoid=getattr(a, "_avoid", None))
     if not rows:
         log("no matching offer right now")
         return 3
@@ -368,14 +427,17 @@ def run(a: argparse.Namespace) -> int:
                 log(f"offer {o['id']} at ${o['_price']:.3f}/h could exceed the ${a.cap} cap in {a.hours} h; skipped")
                 continue
             args = ["create", "instance", str(o["id"]), "--image", getattr(a, "image", IMAGE), "--disk", str(DISK_GB), "--ssh", "--direct",
-                    "--label", f"{LABEL}-{a.run}", "--cancel-unavail"]
+                    "--label", f"{LABEL}-{a.run}-{plan['id']}-until{time.strftime('%H%MZ', time.gmtime(deadline))}",
+                    "--cancel-unavail"]
             if a.interruptible:
                 args += ["--bid_price", f"{o['min_bid'] * 1.2:.4f}"]
             r = vast(*args, check=False)
             if isinstance(r, dict) and r.get("new_contract"):
                 iid, started = int(r["new_contract"]), time.time()
                 meta["offer"] = {k: o.get(k) for k in ("id", "gpu_name", "gpu_ram", "_price", "inet_down_cost", "geolocation",
-                                                       "reliability2", "cpu_name", "cuda_max_good", "inet_down", "_est")}
+                                                       "reliability2", "cpu_name", "cuda_max_good", "inet_down", "_est", "machine_id",
+                                                       "pci_gen", "gpu_lanes", "pcie_bw", "cpu_cores_effective",
+                                                       "cpu_ram", "disk_bw")}
                 break
             log(f"offer {o['id']} not rented: {str(r)[:200]}")
         if iid is None:
@@ -405,6 +467,7 @@ def run(a: argparse.Namespace) -> int:
                 inst = seen.get("inst", {})
             cost = spent(inst, started, meta["offer"]["_price"], credit0, meta["dl_cost"])
             meta["cost_so_far"] = cost
+            write_status(dest, meta, where)
             if cost >= lim["hard_cost"]:
                 raise Stop(f"dollar cap: ${cost:.3f} >= {HARD:.0%} of ${a.cap} ({where})")
             if time.time() > lim["hard_time"]:
@@ -444,6 +507,15 @@ def run(a: argparse.Namespace) -> int:
         bench = ["python3", "bench/selfhost/run.py", "--model", a.model, "--out", f"/root/results/{a.run}", *a.bench]
         if a.only:
             bench += ["--only", a.only]
+        if getattr(a, "cells", None):
+            # Several run.py runs in a row on one box, each into its own folder (role factorial, #366). Each line
+            # of the file: <cell name> <run.py args...>. A finished cell (summary.md) is skipped on a rerun.
+            lines = [ln.split(None, 1) for ln in Path(a.cells).read_text().splitlines() if ln.strip()
+                     and not ln.startswith("#")]
+            steps = [f"{n} {rest}" if n == "export" else  # an `export A=1` line sets env for the cells after it
+                     f"[ -f /root/results/{a.run}/{n}/summary.md ] || python3 bench/selfhost/run.py --model "
+                     f"{shlex.quote(a.model)} --out /root/results/{a.run}/{n} {rest}" for n, rest in lines]
+            bench = ["sh", "-c", "; ".join(steps)]
         if a.review_eval:
             # The reviewer eval instead of the task suite: pull the candidates, build the cases, review them.
             models = [m for m in a.review_eval.split(",") if m]
@@ -453,7 +525,21 @@ def run(a: argparse.Namespace) -> int:
                                                 + " ".join(map(shlex.quote, models))]
                                              + ([f"{ev} --fixup {d} " + " ".join(map(shlex.quote, models))]
                                                 if a.fixup else []))]
-        cmd = (f"cd /root/mentat && export PATH=$HOME/.local/bin:$PATH && "
+        # Peak system RAM, VRAM and Ollama's split, sampled every 10 s next to the results (synced with them).
+        # RAM from the container's cgroup (v2 memory.peak/current, v1 max_usage): free shows the whole shared host.
+        cg = ("$(cat /sys/fs/cgroup/memory.peak 2>/dev/null || cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes "
+              "2>/dev/null || echo 0) $(cat /sys/fs/cgroup/memory.current 2>/dev/null || cat "
+              "/sys/fs/cgroup/memory/memory.usage_in_bytes 2>/dev/null || echo 0)")
+        sampler = (f"(setsid nohup sh -c 'while sleep 10; do echo \"$(date +%T) {cg}\"; done "
+                   f">>/root/results/{a.run}/cgroup-mem.log' </dev/null >/dev/null 2>&1 &); ")
+        sampler = (f"mkdir -p /root/results/{a.run} && " + sampler + f"cp /root/probe-toks.txt /root/models.txt /root/watchdog.log /root/host.txt "
+                   f"/root/results/{a.run}/ 2>/dev/null; "
+                   f"(setsid nohup sh -c 'while sleep 30; do echo \"== $(date +%T)\"; ollama ps | tail -n +2; done "
+                   f">>/root/results/{a.run}/ollama-ps.log' </dev/null >/dev/null 2>&1 &); "
+                   f"(setsid nohup sh -c 'while sleep 10; do echo \"$(date +%T) $(free -m | awk \"/Mem:/{{print \\$3}}\") "
+                   f"$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits)\"; done "
+                   f">>/root/results/{a.run}/mem-vram.log' </dev/null >/dev/null 2>&1 &); ")
+        cmd = (f"{sampler}cd /root/mentat && export PATH=$HOME/.local/bin:$PATH && "
                f"(setsid nohup {' '.join(map(shlex.quote, bench))} >/root/results-{a.run}.log 2>&1 </dev/null & echo $!)")
         # The parentheses matter: without them `&` backgrounds the whole `cd && export && nohup` list, and that
         # subshell keeps ssh's stdout open until the bench ends, so any run over 10 min hit the ssh timeout.
@@ -472,7 +558,8 @@ def run(a: argparse.Namespace) -> int:
             # run.py rewrites summary.json after every task, so its mtime marks "a task finished". Exit 0 = still
             # running, 1 = finished (gone or a zombie nobody reaped: PID 1 in a container may not reap); anything
             # else (255 ssh error, 124 timeout) is a hiccup, never "finished"
-            code, out = ssh(target, f'stat -c %Y {summary} 2>/dev/null || echo 0; '
+            code, out = ssh(target, f'stat -c %Y $(ls -t {summary} /root/results/{a.run}/*/summary.json 2>/dev/null '
+                                    f'| head -1) 2>/dev/null || echo 0; '
                                     f's=$(ps -o stat= -p {pid}); [ -n "$s" ] && [ "${{s#Z}}" = "$s" ] || exit 1',
                             timeout=60, quiet=True)
             if code not in (0, 1):
@@ -502,6 +589,8 @@ def run(a: argparse.Namespace) -> int:
     except Stop as e:
         meta["end"] = f"stopped: {e}"
         log(f"stopping: {e}")
+        if "ssh_s" not in meta and meta.get("offer"):  # never got a working box: worth one try on another host
+            a._start_failed = meta["offer"].get("machine_id")
         if iid is not None and "target" in locals():
             try:
                 pull(target, f"/root/results/{a.run}/", dest)
@@ -532,6 +621,7 @@ def run(a: argparse.Namespace) -> int:
             meta["cost"] = round(max(meta["cost_estimate"], meta.get("cost_so_far", 0.0)), 4)
             log(f"cost: ~${meta['cost_estimate']:.3f} by price x time + download; credit ${credit0:.3f} -> "
                 f"${meta.get('credit_after', float('nan')):.3f} so far (Vast may bill the last minutes later)")
+        write_status(dest, meta, "ended")
         row = guards.row(meta, dest)
         meta["tasks_done"], meta["wasted"] = row["tasks_done"], guards.wasted(row)
         (dest / "vast.json").write_text(json.dumps(meta, indent=1))
@@ -557,6 +647,30 @@ def run(a: argparse.Namespace) -> int:
             post_spend(f"Run `{a.run}` (plan {plan['id']}{', pre-approved' if plan.get('auto') else ''}): "
                        f"{meta.get('end')}, ${cost if cost is not None else float('nan'):.2f} of the ${a.cap:.2f} cap "
                        f"on {meta['offer']['gpu_name']}.")
+
+
+def write_status(dest: Path, meta: dict, phase: str) -> None:
+    """status.json next to the results: where the run is, so a morning check reads one small file per run."""
+    try:
+        (dest / "status.json").write_text(json.dumps({
+            "when": time.strftime("%Y-%m-%d %H:%M:%S"), "phase": phase, "run": meta.get("run"),
+            "instance": meta.get("instance"), "cost": round(meta.get("cost_so_far") or 0, 4), "cap": meta.get("cap"),
+            "end": meta.get("end"), "destroyed": meta.get("destroyed"),
+            "cells_done": sorted(p.parent.name for p in dest.glob("*/summary.md"))}, indent=1))
+    except OSError:
+        pass
+
+
+def run_with_retry(a: argparse.Namespace) -> int:
+    """run(), and once more on another host if the first box never came up (Dec 19: a container networking
+    error on the host). The plan's ceiling still bounds both."""
+    rc = run(a)
+    bad = getattr(a, "_start_failed", None)
+    if rc == 1 and bad is not None:
+        log(f"the box never came up on host {bad}; one more try on another host")
+        a._avoid, a._start_failed = {bad}, None
+        rc = run(a)
+    return rc
 
 
 def reap(iid: int, deadline: float, cap: float, credit0: float, started: float, dph: float, dl: float) -> int:
@@ -765,6 +879,10 @@ def main() -> int:
     r.add_argument("--repeat", type=int, default=1, help="with --review-eval: review every case this many times")
     r.add_argument("--fixup", action="store_true", help="with --review-eval: also stage two, the worker's "
                    "fix-up run on each reviewer's notes and the task's check")
+    r.add_argument("--cells", metavar="FILE", help="run several run.py runs in a row, one per line: <name> <args>; "
+                   "each into <run>/<name> (role factorial, #366)")
+    r.add_argument("--pull", default="", metavar="MODELS", help="comma-separated models to pull besides --model")
+    r.add_argument("--ollama-env", default="", help="extra Ollama server env, e.g. 'OLLAMA_MAX_LOADED_MODELS=1'")
     r.add_argument("bench", nargs="*", help="after --: extra run.py arguments")
     sub.add_parser("list")
     sub.add_parser("week", help="this week's spend against the weekly budget")
@@ -784,7 +902,7 @@ def main() -> int:
         show_offers(offers(a.tier, a.interruptible, a.hours, a.allow_cn), a.hours)
         return 0
     if a.cmd == "run":
-        return run(a)
+        return run_with_retry(a)
     if a.cmd == "plan":
         return make_plan(a)
     if a.cmd == "week":
