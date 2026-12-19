@@ -150,13 +150,13 @@
   let toolCmd = "", toolName = "", hb = null;
   const PHASES = { reading: "Reading context", loading: "Loading model", thinking: "Thinking", writing: "Writing",
     drafting: "Drafting tool call", compacting: "Compacting" };
-  function kTok(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
   function setDetail(t) { liveLabel.classList.add("detail"); liveLabel.textContent = t; liveLabel.dataset.tip = t; }
+  // A local model costs nothing per token, so no token counts here (#308): speed and GPU say whether it is moving.
   function detailFor(p) {
-    if (p.phase === "reading" || p.phase === "loading") return "~" + kTok(p.prompt_est) + " tokens of context";
-    if (p.phase === "thinking") return kTok(p.tokens) + " tok";
-    if (p.phase === "writing") return kTok(p.tokens) + " tok · " + p.tok_s + " tok/s";
-    if (p.phase === "drafting") return "~" + kTok(p.draft_est) + " tokens so far" + (p.gpu !== null && p.gpu !== undefined ? " · GPU " + p.gpu + "%" : "") + " · not streamed by Ollama";
+    const speed = Number(p.tok_s) > 0 ? p.tok_s + " tok/s" : "";
+    const gpu = p.gpu !== null && p.gpu !== undefined ? "GPU " + p.gpu + "%" : "";
+    if (p.phase === "thinking" || p.phase === "writing") return speed;
+    if (p.phase === "drafting") return [gpu, "not streamed by Ollama"].filter(Boolean).join(" · ");
     if (p.phase === "compacting") return "summarizing the chat to free context";
     return "";
   }
