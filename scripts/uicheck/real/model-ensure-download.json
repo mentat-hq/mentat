@@ -9,7 +9,7 @@
    "sleep": 7000
   },
   {
-   "workbenchAssert": "[...document.querySelectorAll('.notification-toast')].some((t) => t.textContent.includes('Downloading default model nemotron-3-nano:4b') && /1 of 1 · \\d+%/.test(t.textContent))",
+   "workbenchAssert": "[...document.querySelectorAll('.notification-toast')].some((t) => t.textContent.includes('Downloading default model') && /nemotron-3-nano:4b · 1 of 1 · \\d+%/.test(t.textContent))",
    "msg": "no progress notification with '1 of 1 · NN%'"
   },
   {

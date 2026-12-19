@@ -1732,9 +1732,10 @@ function ensureDefaultModels(viewProvider) {
     }
     if (!missing.length) return;
     vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: `Downloading default model ${missing.join(", ")}`, cancellable: true },
+      { location: vscode.ProgressLocation.Notification, title: "Downloading default model", cancellable: true },
       (progress, token) => new Promise((resolve) => {
         // Own process group, so Cancel also stops the `ollama pull` it starts
+        progress.report({ message: missing.join(", ") });
         const proc = cp.spawn(cmd, pre, { env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
         let last = 0;
         let label = "";
@@ -1748,7 +1749,7 @@ function ensureDefaultModels(viewProvider) {
           if (m) {
             const pct = Math.min(100, parseInt(m[m.length - 1], 10));
             // ollama restarts at 0% per layer and per model: the text follows each, the bar only moves forward
-            progress.report({ increment: pct > last ? pct - last : 0, message: label ? `${label} · ${pct}%` : `${pct}%` });
+            progress.report({ increment: pct > last ? pct - last : 0, message: `${missing.join(", ")}${label ? ` · ${label}` : ""} · ${pct}%` });
             last = pct;
           }
         };
