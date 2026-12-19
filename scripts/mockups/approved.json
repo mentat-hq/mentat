@@ -17,6 +17,11 @@
       "date": "2026-12-18",
       "note": "One accent everywhere: person tapped \"Yes, everything follows the mode\" and said \"looks good\" (Dec 18)"
     },
+    "approval-remembered/card": {
+      "sha": "607bd2277f7f0212e3f61cd90ea5d2e00e59c572",
+      "date": "2026-12-19",
+      "note": "Badge now always lit at shot time (PR 356); mockup redrawn after one accent (PR 294, person approved) so the badge colour matches"
+    },
     "attach-menu/menu": {
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
       "date": "2026-12-18",
