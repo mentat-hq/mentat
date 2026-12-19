@@ -208,55 +208,89 @@
       "note": "issue 306: person tapped Ship it on mentat-ui/report-and-done-quiet.png"
     },
     "settings-mode-accent/settings-ask": {
-      "sha": "cc9b3c509183682dbb3186c229f8a0d9063289c6",
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
       "date": "2026-12-19",
-      "note": "PR 346 Settings tidy (#321-323); person tapped Ship it 03:54 UTC"
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
     },
     "settings-mode-accent/settings-auto": {
-      "sha": "cc9b3c509183682dbb3186c229f8a0d9063289c6",
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
       "date": "2026-12-19",
-      "note": "PR 346 Settings tidy (#321-323); person tapped Ship it 03:54 UTC"
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
     },
     "settings-mode-accent/settings-edit": {
-      "sha": "cc9b3c509183682dbb3186c229f8a0d9063289c6",
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
       "date": "2026-12-19",
-      "note": "PR 346 Settings tidy (#321-323); person tapped Ship it 03:54 UTC"
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
     },
     "settings-mode-accent/settings-shai-hulud": {
-      "sha": "cc9b3c509183682dbb3186c229f8a0d9063289c6",
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
       "date": "2026-12-19",
-      "note": "PR 346 Settings tidy (#321-323); person tapped Ship it 03:54 UTC"
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
     },
     "settings-mode-accent/window": {
-      "sha": "cc9b3c509183682dbb3186c229f8a0d9063289c6",
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
       "date": "2026-12-19",
-      "note": "PR 346 Settings tidy (#321-323); person tapped Ship it 03:54 UTC"
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
     },
     "settings-sources/window": {
-      "sha": "1e3424260c2865f61927d352ae43b4b85198d937",
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
       "date": "2026-12-19",
-      "note": "New Model sources row the person asked for (thread: Make Docker Hub the main model source, #414)"
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+    },
+    "settings-tabs/access": {
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
+      "date": "2026-12-19",
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+    },
+    "settings-tabs/agent": {
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
+      "date": "2026-12-19",
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+    },
+    "settings-tabs/build": {
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
+      "date": "2026-12-19",
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+    },
+    "settings-tabs/models": {
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
+      "date": "2026-12-19",
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+    },
+    "settings-tabs/project": {
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
+      "date": "2026-12-19",
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+    },
+    "settings-tabs/window": {
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
+      "date": "2026-12-19",
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
     },
     "settings-try-pr/window": {
-      "sha": "f41aef22eece1430b7c35ef79bd7eb7d10777c75",
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
       "date": "2026-12-19",
-      "note": "PR 492 inline Try a PR list + Update icon; person said \"it looks good\" Dec 19 19:53 UTC"
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
     },
     "settings-unified-menu/settings-chat": {
-      "sha": "36e3fb0bc1eb1e0f94ab5cea277fafe16fd4ee9d",
-      "date": "2026-12-19"
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
+      "date": "2026-12-19",
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
     },
     "settings-unified-menu/settings-tools": {
-      "sha": "36e3fb0bc1eb1e0f94ab5cea277fafe16fd4ee9d",
-      "date": "2026-12-19"
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
+      "date": "2026-12-19",
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
     },
     "settings-unified-menu/window": {
-      "sha": "36e3fb0bc1eb1e0f94ab5cea277fafe16fd4ee9d",
-      "date": "2026-12-19"
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
+      "date": "2026-12-19",
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
     },
     "settings-version/window": {
-      "sha": "36e3fb0bc1eb1e0f94ab5cea277fafe16fd4ee9d",
-      "date": "2026-12-19"
+      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
+      "date": "2026-12-19",
+      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
     },
     "shai-hulud-escapes/case0": {
       "sha": "18b684cd2d997d6be3be741d0f7c392468743a9d",
