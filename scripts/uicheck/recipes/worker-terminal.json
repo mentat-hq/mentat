@@ -1,0 +1,31 @@
+{
+  "name": "worker-terminal",
+  "about": "A command's output in the worker transcript (issue 307): a fixed three-line tail under the step, one line per row cut with an ellipsis, colour codes gone, a progress bar shown at its last state, and output lines never turned into note rows when a progress event arrives mid-command. Before any output the tail says so.",
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {"when": "run the tests", "steps": [{"think": "Running the tests.", "ms": 20}, {"pause": 30000}, {"say": "never"}]}
+    ],
+    "default": "OK."
+  },
+  "steps": [
+    {"send": "run the tests"},
+    {"wait": "s.busy", "timeout": 5000},
+    {"host": {"type": "tool_start", "name": "run_command", "detail": "uv run --group dev pytest -q"}},
+    {"host": {"type": "info", "text": "$ uv run --group dev pytest -q"}},
+    {"wait": "s.jobs.length === 1", "timeout": 5000},
+    {"click": ".wc-title", "allowShift": true},
+    {"wait": "s.split === 1 && document.querySelector('.wk-steps .tail')", "timeout": 5000},
+    {"assert": "document.querySelector('.wk-steps .tail').textContent === 'No output yet'", "msg": "a silent command says so instead of an empty box"},
+    {"host": {"type": "info", "text": "  \u001b[32mcollecting\u001b[0m 3 tests"}},
+    {"host": {"type": "progress", "phase": "thinking", "tokens": 12, "silent": 0}},
+    {"host": {"type": "info", "text": "  [#   ] 10%\r[##  ] 40%\r[####] 100%"}},
+    {"host": {"type": "tool_output", "text": "tests/test_agent.py::test_a_very_long_name_that_does_not_fit_in_the_narrow_sidebar_at_all PASSED"}},
+    {"host": {"type": "tool_output", "text": "3 passed in 0.42s"}},
+    {"wait": "document.querySelectorAll('.wk-steps .tail .tl').length === 3", "timeout": 5000},
+    {"assert": "[...document.querySelectorAll('.wk-steps .tail .tl')].map((x) => x.textContent).join('|') === '[####] 100%|tests/test_agent.py::test_a_very_long_name_that_does_not_fit_in_the_narrow_sidebar_at_all PASSED|3 passed in 0.42s'", "msg": "last three real lines, progress at its last state"},
+    {"assert": "!document.querySelector('.wk-steps').textContent.includes('\u001b') && !document.querySelector('.wk-steps .st.note')", "msg": "no colour codes, no output lines as note rows"},
+    {"assert": "(() => { const r = document.querySelectorAll('.wk-steps .tail .tl')[1]; return r.scrollWidth > r.clientWidth && getComputedStyle(r).textOverflow === 'ellipsis'; })()", "msg": "a long line is cut with an ellipsis"},
+    {"shot": "tail"}
+  ]
+}

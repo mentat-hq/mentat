@@ -31,6 +31,7 @@
     { "assert": "s.cards.every((c) => c.buttons.length === 0)", "msg": "allow: make should run without a card" },
     { "send": "list it" },
     { "wait": "s.cards.some((c) => c.buttons.some((b) => b.startsWith('Once')))", "timeout": 15000 },
+    {"wait": "document.getElementById('ovBtn').classList.contains('needs')", "timeout": 3000},
     { "shot": "ask-card" },
     { "clickCard": "Decline" },
     { "wait": "!s.busy", "timeout": 15000 }
