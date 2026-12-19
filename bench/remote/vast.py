@@ -539,6 +539,9 @@ def run(a: argparse.Namespace) -> int:
                    f"/root/results/{a.run}/ 2>/dev/null; "
                    f"(setsid nohup sh -c 'while sleep 30; do echo \"== $(date +%T)\"; ollama ps | tail -n +2; done "
                    f">>/root/results/{a.run}/ollama-ps.log' </dev/null >/dev/null 2>&1 &); "
+                   # The server log (model loads/unloads, runner starts) synced with the results, for swap counts.
+                   f"(setsid nohup tail -n +1 -F /root/ollama.log >>/root/results/{a.run}/ollama.log "
+                   f"</dev/null 2>/dev/null &); "
                    f"(setsid nohup sh -c 'while sleep 10; do echo \"$(date +%T) $(free -m | awk \"/Mem:/{{print \\$3}}\") "
                    f"$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits)\"; done "
                    f">>/root/results/{a.run}/mem-vram.log' </dev/null >/dev/null 2>&1 &); ")
