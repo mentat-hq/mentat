@@ -2214,7 +2214,7 @@ class Agent:
                 self.claims_pending = False
         end = "error"
         try:
-            out = self._run(task, images)
+            out = reviewer_mod.settle_fixup(self, self._run(task, images))   # #296: a fix-up the run left unchecked
             end = trace_mod.end_of(out)
             return out
         except Cancelled:
@@ -2293,7 +2293,7 @@ class Agent:
         self.work_plan = self.preset_plan
         plan_nudged = False
         check_tries = 0
-        reviewed = False
+        reviewed, self.review_mark = False, None   # review_mark: undo point before the review fix-up (#296)
         ws_nudged = False
         checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
@@ -2418,6 +2418,12 @@ class Agent:
                 if changed and len(self.ws.undo) != checked_at:
                     checked_at = len(self.ws.undo)
                     fails = self._run_checks(changed)
+                    if self.review_mark is not None and any(not o.startswith("TIMED OUT") for _, o in fails):
+                        reply["content"] = reviewer_mod.undo_fixup(self, self.review_mark, fails, self.review_points) + \
+                            str(reply.get("content") or "")   # #296: the review fix-up broke a check: undo it
+                        fails, self.review_mark, checked_at = [], None, len(self.ws.undo)
+                    elif not fails:
+                        self.review_mark = None   # the fix-up passed its checks
                     if fails and check_tries < checks_mod.MAX_TRIES:
                         check_tries += 1
                         trip("checks_failed")
@@ -2451,6 +2457,7 @@ class Agent:
                     problems = self._review(task)
                     if problems:
                         trip("review")
+                        self.review_mark, self.review_points = len(self.ws.undo), problems[1]
                         self.messages.append({"role": "user", "content": reviewer_mod.note(*problems)})
                         continue
                 self.save_session()

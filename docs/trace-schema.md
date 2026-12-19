@@ -86,6 +86,7 @@ so version 2 records can hold file names and code words; they are still never wr
 | `before_done` | CHECKLISTS: the before-done checklist |
 | `before_edit` | CHECKLISTS: the before-first-edit checklist |
 | `review` | the reviewer found problems |
+| `review_fixup_undone` | checks failed after the edits made for the reviewer's points; they were undone (#296) |
 | `read_ledger` | READ_LEDGER: a re-read got a pointer back |
 | `same_read` | the same read twice in a row with no change |
 | `reread` | lines already read twice got a note instead (#160) |

@@ -321,3 +321,35 @@ def note(model: str, problems: list[str]) -> str:
             "Fix only what you confirmed. If a point is wrong, change nothing for it and say why in one line. "
             "Then reply with your summary. There is no second review.")
 
+
+def undo_fixup(agent, mark: int, fails: list[tuple[str, str]], points: list[str] | None = None) -> str:
+    """#296: checks failed after edits made for the reviewer's points. Put those files back as they were when the
+    checks passed (agent.ws.undo back to `mark`), check again, and return the line that opens the reply. Only
+    edits are undone: a command's changes are not tracked."""
+    undone: list[str] = []
+    while len(agent.ws.undo) > mark:
+        rel = agent.ws.undo_last()
+        if rel:
+            undone.append(rel)
+    files = ", ".join(dict.fromkeys(undone))
+    agent.actions.append({"kind": "edit", "what": files, "status": "ok", "detail": "REVERTED: review fix-up broke checks"})
+    trip = agent.trace.guard if getattr(agent, "trace", None) is not None else (lambda _n: None)
+    trip("review_fixup_undone")
+    again = agent._run_checks(agent._changed_files())
+    why = ", ".join(label for label, _ in fails)
+    left = ("\nReviewer points not applied (check them by hand):\n" + "\n".join(f"- {p}" for p in points)) if points else ""
+    return (("NOT finished: " if again else "") + f"Undid the review fix-up ({files or 'no saved edits'}): checks "
+            f"failed after it ({why}). " + ("Checks pass again with the change as it was before the review."
+                                            if not again else f"Still failing: {', '.join(l for l, _ in again)}.")
+            + left + "\n\n")
+
+
+def settle_fixup(agent, out: str) -> str:
+    """A run that ended some other way than a checked "done" (step limit, loop stop) after a review fix-up:
+    check the fix-up now and undo it if a check fails. No-op without a pending fix-up or with checks off."""
+    mark = getattr(agent, "review_mark", None)
+    agent.review_mark = None
+    if mark is None or len(agent.ws.undo) <= mark or not getattr(agent, "auto_checks", False):
+        return out
+    fails = [f for f in agent._run_checks(agent._changed_files()) if not f[1].startswith("TIMED OUT")]
+    return undo_fixup(agent, mark, fails, getattr(agent, "review_points", None)) + out if fails else out

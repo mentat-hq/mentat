@@ -1246,7 +1246,35 @@ class Orchestrator:
             return ""
         brief = (f"Original request:\n{original_request}\n\nThe accepted plan (all steps done):\n{plan.text(len(plan.steps))}"
                  f"\n\n{reviewer.note(model, rv.problems)}")
+        mark, acts = len(self._undo_all), len(self.actions)
         summary, _ = self._run_worker(brief, plan=plan, step=None, review="off", kind="review", title=original_request)
+        # #296: the fix-up worker's last result for each check; any still red means the fix-up broke something
+        last: dict[str, str] = {}
+        for x in self.actions[acts:]:
+            if x.get("kind") == "command" and str(x.get("what", "")).startswith("check: "):
+                last[x["what"]] = x.get("status", "")
+        red = [w[len("check: "):] for w, st in last.items() if st == "failed"]   # a timeout alone isn't proof
+        from . import trace as trace_mod   # stopped (step limit, loop) with edits and no check result: unverified
+        unchecked = not last and len(self._undo_all) > mark and trace_mod.end_of(summary) not in ("done", "unfinished")
+        if red or unchecked:
+            undone = []
+            for p, old in reversed(self._undo_all[mark:]):
+                try:
+                    p.unlink(missing_ok=True) if old is None else p.write_text(old)
+                    undone.append(str(p.name))
+                except OSError:
+                    pass
+            del self._undo_all[mark:]
+            if self.worktree is not None:   # the run's checkpoint holds the fix-up: commit the undo on top
+                worktree_mod.checkpoint(self.worktree, "undo the review fix-up",
+                                        f"mentat ({self.worker_model}) <mentat@local>" if self.attribution else "")
+            files = ", ".join(dict.fromkeys(reversed(undone)))
+            self.actions.append({"kind": "edit", "what": files, "status": "ok",
+                                 "detail": "REVERTED: review fix-up broke checks"})
+            why = f"checks failed after it ({', '.join(red)})" if red else "it stopped before its checks ran"
+            points = "\n".join(f"- {p}" for p in rv.problems)
+            return (f"(review fixes undone) The review fix-up's edits ({files}) were undone: {why}. The change stands "
+                    f"as it was before the review. Reviewer points not applied (check them by hand):\n{points}")
         return f"(review fixes) {summary}"
 
     def _trace_review(self, rv) -> None:
