@@ -460,8 +460,10 @@ async function runOne(recipe, theme) {
         await sleep(100);
         // Then wait for the panel itself to be still (and the Overview badge in step with the cards), not a fixed time.
         // Older panels (mockups drawn from an approved commit) have no quiet(); their badge timer is 1 s.
-        if (await c.inPanel("typeof window.__mentat.quiet === 'function'")) { if (!(await waitFor("window.__mentat.quiet(400)", 4000))) log("   (panel still changing after 4 s; shooting anyway)"); }
-        else await sleep(1100);
+        // (The Settings tab has no window.__mentat: it keeps the plain wait.)
+        const kind = await c.inPanel("!window.__mentat ? 'none' : typeof window.__mentat.quiet === 'function' ? 'quiet' : 'old'");
+        if (kind === "quiet") { if (!(await waitFor("window.__mentat.quiet(400)", 4000))) log("   (panel still changing after 4 s; shooting anyway)"); }
+        else await sleep(kind === "old" ? 1100 : 400);
         const r = await shot(c, path.join(outDir, `${tag}-${step.shot}.png`), step.crop, step.pad ?? 8, step.zoom || 0);
         shots.push(...r.files); log(`   shot ${r.files.join(" ")}${r.clip ? ` (crop at ${r.clip.x},${r.clip.y} ${r.clip.width}x${r.clip.height})` : ""}`);
         if (dumpRegions && !step.crop) {
