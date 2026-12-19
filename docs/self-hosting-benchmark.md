@@ -294,6 +294,22 @@ workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depe
 | `CHECKLISTS` | the first edit is refused once with a 3-item pre-edit checklist; the first final answer is sent back once with a 3-item pre-done checklist | spec misses, scratch files |
 | `TRIPWIRES` | every 15 tool calls with no saved edit, the reviewer model (nemotron-3-nano:4b) answers 3 fixed yes/no questions about a code-built fact packet; code trips on "repeating itself": first a plan/edit-now note, then a stop (docs/tripwires.md) | circling with no edit (#296, self-fix #8) |
 
+### Guards (#382, Dec 19)
+
+Code guards in `src/mentat/guards.py`, each `MENTAT_<NAME>=off|shadow|on`. Shadow leaves the run unchanged and only
+records a trip in its trace (`<name>_shadow`, docs/trace-schema.md). In the bench, `--switch EMPTY_DONE` (or a
+`--sweep` arm) turns one on; unnamed guards run in shadow (AUTO_NOTES off), so every run records where they would
+have spoken. Test one guard per arm, and compare pass rates on the tasks where the shadow arm tripped (paired):
+trips are rare, so whole-set pass rates hide the effect.
+
+- `EMPTY_DONE` (default shadow): the reply claims a change, but nothing changed in the task (no saved edit, no
+  tool or command that may write, whatever its exit code). It is asked once to make it or say nothing was needed.
+  Not for questions.
+- `TRIMMED_REREAD` (default shadow): a read of lines whose output was removed to save space, file unchanged, gets
+  the saved note first; the same read again gets the text. Off while `READ_LEDGER` is on.
+- `AUTO_NOTES` (default off): working-memory facts replace removed output, and after a compaction the newest 20
+  are added to the task message (trip `auto_notes`). Does nothing while `WORKING_MEMORY` is on.
+
 ### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)
 
 Not switches: they move checks out of the model into the harness, which is what helped so far.
