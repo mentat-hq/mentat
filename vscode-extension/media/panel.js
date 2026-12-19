@@ -2164,7 +2164,7 @@
         clr.onclick = () => {
           if (clr.classList.contains("armed")) { clearTimeout(armT); vscode.postMessage({ type: "clear_history" }); return; }
           clr.classList.add("armed"); clr.textContent = "Confirm";
-          armT = setTimeout(() => { clr.classList.remove("armed"); clr.textContent = "Clear all"; }, 3000);
+          armT = setTimeout(() => { clr.classList.remove("armed"); clr.textContent = "Clear all"; }, window.__mentat && window.__mentat.armHold ? 120000 : 3000);  // armHold: tests keep it armed while a picture is taken
         };
       }
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
