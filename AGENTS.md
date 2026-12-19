@@ -23,10 +23,10 @@ file under 3000 characters: mentat only reads the first 3000 (`project_context`)
   this task shows it. Say what you didn't check.
 - **Small writes:** replace_in_file; big files in parts.
 - **Commits:** one change each, ending with `Co-Authored-By: <agent> (<model>) <...>` .
-- **Your logs:** `~/.local/share/mentat/sessions/<id>.json` (chat), `<id>.workers/<time>.json` (one worker run).
+- **Your logs:** `~/.local/share/mentat/sessions/<id>.json` (chat), `<id>.workers/` (worker runs).
 - **Self-fix PRs** (label `needs-review`): never auto-merge; review first.
 - **Issues:** one problem each, quote the log line. Set Type, Priority, Effort, Agent (sidebar).
-- **Gauge before dispatch:** read the issue's Effort. S: cheap model; M/L: strong; failed twice: strongest. Split L first.
+- **Gauge before dispatch:** read the issue's Effort. S: fast tier. M/L: strong tier (judgement). Strongest only after strong failed twice. Split L into steps first.
 - **User-facing text:** 1-2 plain sentences, then short bullets; no `;` lists.
 - **Local-only:** agent and extension talk only to 127.0.0.1 / localhost / ::1 (Ollama).
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker`.
