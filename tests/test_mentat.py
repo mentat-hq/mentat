@@ -140,8 +140,11 @@ def test_setup_tier_override(monkeypatch, capsys):
 
 
 def test_wsl_script_installs_git_when_missing(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "detect", lambda: fake_machine("windows", 8.0))
     monkeypatch.setattr(windows, "distros", lambda: ["Ubuntu"])
-    assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) is not None
+    monkeypatch.setattr(vscode, "find_code", lambda *a: "C:/code.cmd")
+    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
+    assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) == 0
     out = capsys.readouterr().out
     assert "command -v git" in out and "apt-get install" in out
     assert out.index("command -v git") < out.index("uvx --refresh")
