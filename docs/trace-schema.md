@@ -104,6 +104,9 @@ so version 2 records can hold file names and code words; they are still never wr
 | `position_fix` | POSITION_FIX: the every-8-steps position note |
 | `tripwire_note` | TRIPWIRES: the #296 watchdog's first trip, a note asking for a plan |
 | `tripwire_stop` | TRIPWIRES: the watchdog tripped again and stopped the run |
+| `focused_pass` | FOCUSED_DONE: the changed files' tests pass; told it can finish (#430) |
+| `focused_failed` | FOCUSED_DONE: the changed files' tests fail (apart from pre-existing ones) |
+| `pre_existing_skipped` | FOCUSED_DONE: the done-gate's pytest passed once pre-existing failures were deselected |
 | `auto_notes` | AUTO_NOTES: after a compaction, the code-written facts were added to the task message (#382) |
 
 ## Changing the schema

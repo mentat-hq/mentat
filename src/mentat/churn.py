@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import re
 import shlex
+import subprocess
 from pathlib import Path
 
 # ---------------------------------------------------------------- searches
@@ -331,3 +332,17 @@ class ScopeGuard:
             return ""
         self.warned.add(p)
         return SCOPE_NOTE.format(named=", ".join(self.named[:4]), path=p)
+
+
+def whitespace_only_diff(root: Path) -> bool:
+    """True when a git repo has unstaged edits that vanish under `git diff -w` (#63)."""
+    if not (root / ".git").exists():
+        return False
+    try:
+        raw = subprocess.run(["git", "diff"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
+        if not raw:
+            return False
+        nowsp = subprocess.run(["git", "diff", "-w"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
+        return not nowsp
+    except (OSError, subprocess.TimeoutExpired):
+        return False

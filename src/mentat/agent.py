@@ -24,7 +24,8 @@ from pathlib import Path
 
 from . import plan as plan_mod
 from . import checks as checks_mod
-from . import churn
+from . import churn, focused
+from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
 from . import hardware
 from . import reviewer as reviewer_mod
@@ -865,20 +866,6 @@ def git_status_note(root: Path) -> str:
         return ("\n\n(Current git status:\n" + st[:1000] + ")") if st else ""
     except (OSError, subprocess.TimeoutExpired):
         return ""
-
-
-def _is_whitespace_only_diff(root: Path) -> bool:
-    """True when a git repo has unstaged edits that vanish under `git diff -w` (#63)."""
-    if not (root / ".git").exists():
-        return False
-    try:
-        raw = subprocess.run(["git", "diff"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
-        if not raw:
-            return False
-        nowsp = subprocess.run(["git", "diff", "-w"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
-        return not nowsp
-    except (OSError, subprocess.TimeoutExpired):
-        return False
 
 
 def stats_path() -> Path:
@@ -2271,6 +2258,7 @@ class Agent:
         empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
         ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
         self.test_first = switches.TestFirst() if sw["TEST_FIRST"] else None
+        focus = focused.Focused(task) if sw["FOCUSED_DONE"] else None   # #430
         swap = switches.StrategySwap() if sw["STRATEGY_SWAP"] else None
         swaps = 0
         trails = switches.Trails(self.ws.root, task) if sw["TRAILS"] else None
@@ -2417,6 +2405,7 @@ class Agent:
                 if changed and len(self.ws.undo) != checked_at:
                     checked_at = len(self.ws.undo)
                     fails = self._run_checks(changed)
+                    fails = focus.gate(self, fails, trip) if (fails and focus is not None) else fails
                     if self.review_mark is not None and any(not o.startswith("TIMED OUT") for _, o in fails):
                         reply["content"] = reviewer_mod.undo_fixup(self, self.review_mark, fails, self.review_points) + \
                             str(reply.get("content") or "")   # #296: the review fix-up broke a check: undo it
@@ -2459,6 +2448,8 @@ class Agent:
                         self.review_mark, self.review_points = len(self.ws.undo), problems[1]
                         self.messages.append({"role": "user", "content": reviewer_mod.note(*problems)})
                         continue
+                if focus is not None and focus.skipped:   # #430: name the tests the done-gate left alone
+                    reply["content"] = focus.disclosure() + str(reply.get("content") or "")
                 self.save_session()
                 return reply["content"]
             for c in reply["tool_calls"]:
@@ -2546,6 +2537,9 @@ class Agent:
                                first)
                 if self.cancel.is_set():
                     raise Cancelled()
+            note = focus.after_turn(self, trip) if focus is not None else ""   # #430 focused tests
+            if note:
+                self.messages.append({"role": "user", "content": note})
             stuck = loops.check()
             if not stuck:
                 churned = searches.verdict()

@@ -337,6 +337,9 @@ def table(results: list[dict]) -> str:
     rows.append("")
     rows.append(f"**{ok}/{n} passed** ({100 * ok // max(n, 1)}%). Failures by category: "
                 + (", ".join(f"{k} {v}" for k, v in sorted(cats.items(), key=lambda x: -x[1])) or "none"))
+    disk = sum(bool(r.get("pass_on_disk", r["pass"])) for r in results)
+    if disk != ok:
+        rows.append(f"On-disk diffs that pass the checks, finished or not (timeouts too): {disk}/{n} (#430).")
     walls = sorted(r["wall_s"] for r in results if r["pass"])
     if walls:
         rows.append(f"Median wall time of passing tasks: {walls[len(walls) // 2]} s. Review: "
@@ -518,6 +521,7 @@ def main() -> int:
         (tdir / "check.log").write_text(log)
         r = {"id": t["id"], "kind": t["kind"], **m, "task_ok": ok, "regression_ok": reg,
              "pass": ok and reg and m["end"] == "done",
+             "pass_on_disk": ok and reg and bool(changed),   # #430: the diff left on disk, finished or not
              "changed": changed, "overreach": [f for f in changed if f not in t.get("scope", [])]}
         r["category"] = category(r)
         meta["results"].append(r)
