@@ -6,9 +6,10 @@ Not a mentat feature: it talks to GitHub (through the `gh` login on odin) and on
   triage.py --check    exit 0 if there is work (also records overrides), 1 if not; no model needed
   triage.py --dry-run  say what it would set, set nothing
   triage.py --eval     ask the model about issues that are fully set, print its accuracy per field
+  triage.py --via ollama   ask Ollama directly (default: through the headless `mentat --json` CLI, which tests it)
 Runs under ~/.cache/mentat/gpu-run.sh (see docs/issue-triage.md). Logs: ~/.local/share/mentat/triage/.
 """
-import argparse, json, os, subprocess, sys, time, urllib.request
+import argparse, json, os, re, subprocess, sys, tempfile, time, urllib.request
 
 REPO = ("reshdesu", "mentat")
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
@@ -110,7 +111,46 @@ def missing(issue):
     return [f for f in ("Type", *FIELDS) if f not in issue["values"]]
 
 
-def ask(issue, model):
+def check_pick(p):
+    """The model's answer must name one allowed value per field (the CLI path has no JSON schema to enforce it)."""
+    for f, spec in SCHEMA["properties"].items():
+        if "enum" in spec and p.get(f) not in spec["enum"]:
+            raise ValueError(f"bad {f}: {p.get(f)!r}")
+    p.setdefault("why", ""); p.setdefault("split", "")
+    return p
+
+
+def ask_mentat(issue, model):
+    """Ask through the headless CLI: `mentat --json` in PLAN mode on an empty folder, one task, stdin closed.
+    The last `done` event's text holds the answer. CLI failures are raised so they show in the run log."""
+    task = (RULES + "\nReply with one JSON object only, keys Type, Priority, Effort, Agent, why, split. Do not use tools."
+            f"\n\nIssue #{issue['number']}: {issue['title']}\n\n{issue['body'][:3000]}")
+    with tempfile.TemporaryDirectory(prefix="mentat-triage-") as empty:
+        r = subprocess.run(["mentat", "--json", "-C", empty, "-m", model, "--plan", "--incognito", "--no-checks",
+                            "--reviewer", "off"], input=json.dumps({"type": "task", "text": task}) + "\n",
+                           capture_output=True, text=True, timeout=600)
+    done = [e for e in map(_event, r.stdout.splitlines()) if e.get("type") in ("done", "error")]
+    if r.returncode or not done or done[-1]["type"] == "error":
+        raise RuntimeError(f"mentat rc={r.returncode}: {(done[-1].get('text') if done else r.stderr.strip())!s:.300}")
+    m = re.search(r"\{.*\}", done[-1].get("text") or "", re.S)
+    if not m:
+        raise ValueError(f"no JSON in reply: {done[-1].get('text', '')[:200]!r}")
+    return check_pick(json.loads(m.group(0)))
+
+
+def _event(line):
+    try:
+        return json.loads(line)
+    except ValueError:
+        return {}
+
+
+def ask(issue, model, via="mentat"):
+    if via == "mentat":
+        try:
+            return ask_mentat(issue, model)
+        except ValueError:  # a malformed answer gets one more try; CLI errors do not
+            return ask_mentat(issue, model)
     prompt = f"Issue #{issue['number']}: {issue['title']}\n\n{issue['body'][:3000]}"
     req = {"model": model, "stream": False, "format": SCHEMA, "think": False, "options": {"temperature": 0},
            "messages": [{"role": "system", "content": RULES}, {"role": "user", "content": prompt}]}
@@ -144,6 +184,9 @@ def main():
     ap.add_argument("--check", action="store_true"); ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--eval", action="store_true"); ap.add_argument("--model", default=MODEL)
     ap.add_argument("--limit", type=int, default=10, help="most issues per run")
+    ap.add_argument("--via", choices=("mentat", "ollama"), default="mentat", help="headless mentat CLI or Ollama directly")
+    ap.add_argument("--all", action="store_true", help="with --dry-run: every open issue, not only those missing a field")
+    ap.add_argument("--out", help="with --dry-run: also write the picks as JSON lines here")
     a = ap.parse_args()
     MODEL = a.model
     issues = open_issues()
@@ -153,23 +196,27 @@ def main():
         for i in issues:
             if missing(i):
                 continue
-            p = ask(i, a.model); n += 1
+            p = ask(i, a.model, a.via); n += 1
             for f in right:
                 right[f] += p[f] == i["values"][f]
             print(i["number"], {f: (p[f], i["values"][f]) for f in right if p[f] != i["values"][f]}, flush=True)
         print(a.model, n, "issues", {f: f"{v}/{n}" for f, v in right.items()})
         return 0
-    todo = [i for i in issues if missing(i)]
+    todo = [i for i in issues if missing(i) or (a.all and a.dry_run)]
     if a.check:
         return 0 if todo else 1
     types, fields = load_meta()
     done = 0
     for i in todo[:a.limit]:
         try:
-            pick = ask(i, a.model)
+            pick = ask(i, a.model, a.via)
             miss = missing(i)
             if a.dry_run:
-                print(i["number"], {f: pick[f] for f in miss}, pick["why"]); continue
+                print(i["number"], {f: pick[f] for f in ("Type", *FIELDS)}, "missing:", miss, pick["why"], flush=True)
+                if a.out:
+                    with open(a.out, "a") as f:
+                        f.write(json.dumps({"issue": i["number"], "title": i["title"], "pick": pick, "current": i["values"]}) + "\n")
+                continue
             apply(i, pick, miss, types, fields)
             st.setdefault(str(i["number"]), {}).update({f: pick[f] for f in miss})
             log("runs.jsonl", {"issue": i["number"], "model": a.model, "set": {f: pick[f] for f in miss}, "why": pick["why"]})
