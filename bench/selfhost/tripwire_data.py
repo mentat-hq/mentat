@@ -28,6 +28,7 @@ import argparse
 import hashlib
 import json
 import keyword
+import os
 import random
 import re
 import subprocess
@@ -83,6 +84,8 @@ def traces(paths: list[Path], include_bench: bool = False) -> list[dict]:
         p = p.expanduser()
         files += [p] if p.is_file() else sorted(p.rglob("*.json")) + sorted(p.rglob("*.jsonl"))
     for f in files:
+        if not include_bench and _is_bench(f):
+            continue
         try:
             t = _trace(f)
         except (OSError, ValueError, UnicodeDecodeError):
@@ -96,6 +99,38 @@ def traces(paths: list[Path], include_bench: bool = False) -> list[dict]:
             seen.add(key)
             out.append(t)
     return out
+
+
+def _is_bench(f: Path) -> bool:
+    """A bench run (selfhost tasks, switch screens, rentals): events.jsonl in <run>/<task>/ beside summary.json,
+    or anything under mentat-bench/results. Kept out so the A/B on those tasks stays clean."""
+    return "mentat-bench/results" in f.as_posix() or (f.name == "events.jsonl" and
+                                                        (f.parent.parent / "summary.json").exists())
+
+
+_ISSUE_TEXT: dict[str, str] = {}
+
+
+def request_text(f: Path, events: list[dict], group: str) -> str:
+    """The request for an events log, which doesn't carry it: a task event, a brief file beside the log, else the
+    issue's title and body (gh, cached) when the path names an issue (selffix-i212)."""
+    t = next((str(e.get("text") or "") for e in events if e.get("type") in ("task", "user")), "")
+    if t:
+        return t
+    for name in ("brief.txt", "brief.md", "task.txt", "prompt.txt", "prompt.md", "issue.md"):
+        for d in (f.parent, f.parent.parent):
+            if (d / name).is_file():
+                return (d / name).read_text(errors="replace")[:3000]
+    if group.startswith("issue-") and not os.environ.get("TRIPWIRE_NO_GH"):
+        n = group.split("-", 1)[1]
+        if n not in _ISSUE_TEXT:
+            try:
+                iss = json.loads(_gh(f"repos/{os.environ.get('TRIPWIRE_REPO', 'reshdesu/mentat')}/issues/{n}"))
+                _ISSUE_TEXT[n] = f"{iss.get('title', '')}\n\n{(iss.get('body') or '')[:2500]}"
+            except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
+                _ISSUE_TEXT[n] = ""
+        return _ISSUE_TEXT[n]
+    return ""
 
 
 def _tasks(msgs: list[dict]) -> list[tuple[str, list[dict]]]:
@@ -116,11 +151,12 @@ def _trace(f: Path) -> list[dict] | None:
         events = [json.loads(ln) for ln in f.read_text().splitlines() if ln.strip().startswith("{")]
         if not any(e.get("type") == "tool_start" for e in events):
             return None
-        task = next((str(e.get("text") or "") for e in events if e.get("type") in ("task", "user")), "")
         end = _bench_end(f)
+        group = group_of(next((str(e.get("text") or "") for e in events if e.get("type") in ("task", "user")), "")
+                         + " " + str(f), str(f.parent))
+        task = request_text(f, events, group)
         return [{"src": str(f), "task": task, "steps": tw.steps_from_events(events), "end": end.get("end", ""),
-                 "passed": end.get("pass"), "bench_id": f.parent.name if end else "",
-                 "group": group_of(task + " " + str(f), str(f.parent))}]
+                 "passed": end.get("pass"), "bench_id": f.parent.name if end else "", "group": group}]
     data = json.loads(f.read_text())
     if isinstance(data, dict) and isinstance(data.get("messages"), list):   # worker log (save_worker_log)
         msgs, task = data["messages"], str(data.get("brief") or "")

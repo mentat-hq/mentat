@@ -44,8 +44,9 @@ with a 3-line plan (file, change, check), then do step 1", plus the named files 
 
 Stays on the machine (`~/.cache/mentat-bench/tripwires/`): run logs can hold tool output.
 
-- `watch` windows: every 15 calls of real runs (self-fix and session logs; bench task runs kept out unless
-  `--include-bench`). Weak labels from what the run did next: **circling** = no saved edit in the window, the next
+- `watch` windows: every 15 calls of real runs (self-fix and session logs; bench runs, i.e. anything under
+  `mentat-bench/results` or beside a `summary.json`, kept out unless `--include-bench`). Events logs don't carry
+  the request: it comes from a brief file beside the log, else the issue the path names (`gh`, cached). Weak labels from what the run did next: **circling** = no saved edit in the window, the next
   15 calls or the rest of the run; **progressing** = an edit in the window or within 15 calls (reading before the
   first edit is normal: these are the hard goods); **unsure** = an edit came late. Hand labels (`"hand"`) win and
   survive rebuilds.
@@ -66,7 +67,14 @@ Model arms run on a rented box (project rule: odin's GPU is for self-fix work). 
 default only if its false flags stay low on held-out (false trips cost a gemma retry), then the A/B in the test
 plan (off vs on vs off-vs-off noise arm, 15 tasks x 3) shows net >= +2 with no stable task regressing.
 
-## First code-only numbers (Dec 19, dev side, 265 diffs from PRs 1-375)
+## First code-only numbers
+
+Watchdog, odin logs (Dec 19, before bench runs were filtered: 69 runs, 414 windows, 50 issues; dev 303 = 25
+circling, 172 progressing, 106 unsure): the code-only baseline caught 11/25 circling windows and falsely flagged
+18/172 (10%). Circling is rare in self-fix runs (2 vs 104 progressing); most came from chat sessions. Rebuild after
+this filter before any model arm.
+
+Diffs (dev side, 265 diffs from PRs 1-375):
 
 | check | broken caught | good flagged |
 | --- | --- | --- |

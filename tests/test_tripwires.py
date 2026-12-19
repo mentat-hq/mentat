@@ -275,3 +275,21 @@ def test_watch_dataset_and_code_only_score_end_to_end(tmp_path):
     argv = ["watch", "--out", str(out)] + (["--final"] if split == "heldout" else [])
     assert ts.main(argv) == 0
     assert list((out / "results").glob("watch-*.md"))
+
+
+def test_bench_runs_are_kept_out_and_events_get_their_request(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRIPWIRE_NO_GH", "1")
+    ev = [{"type": "tool_start", "name": "read_file", "detail": "a.py"},
+          {"type": "tool_end", "name": "read_file", "status": "ok", "detail": "x"}] * 15
+    run = tmp_path / "screen4-vast" / "md-fence"
+    run.mkdir(parents=True)
+    (run.parent / "summary.json").write_text('{"results": []}')
+    (run / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in ev))
+    assert td._is_bench(run / "events.jsonl") and td.traces([tmp_path]) == []
+    assert len(td.traces([tmp_path], include_bench=True)) == 1
+    sf = tmp_path / "selffix-i212"
+    sf.mkdir()
+    (sf / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in ev))
+    (sf / "brief.txt").write_text("Fix the rail clip in src/x.py")
+    t = td.traces([sf])
+    assert t[0]["task"] == "Fix the rail clip in src/x.py" and t[0]["group"] == "issue-212"
