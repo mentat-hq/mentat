@@ -558,3 +558,76 @@ def test_linux_username_is_safe(monkeypatch):
     for raw, want in [("Alice Smith", "alicesmith"), ("-rf", "user"), ("9lives", "user"), ("", "user"), ("Root", "user")]:
         monkeypatch.setenv("USERNAME", raw)
         assert windows.linux_username() == want
+
+
+REAL_WSL_LIST = windows.wsl_list
+
+WSL_LV = (
+    "  NAME            STATE           VERSION\n"
+    "* docker-desktop  Running         2\n"
+    "  Ubuntu-22.04    Stopped         2\n"
+    "  Ubuntu-24.04    Running         2\n"
+    "  Legacy          Stopped         1\n"
+)
+
+
+def _fake_wsl_list(monkeypatch, text, rc=0, utf16=True):
+    import subprocess
+    raw = text.encode("utf-16-le") if utf16 else text.encode()
+    monkeypatch.setattr(windows.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a[0], rc, raw, b""))
+
+
+def test_wsl_list_parses_utf16_and_utf8_and_ignores_errors(monkeypatch):
+    for utf16 in (True, False):
+        _fake_wsl_list(monkeypatch, WSL_LV, utf16=utf16)
+        rows = REAL_WSL_LIST()
+        assert ("docker-desktop", True, 2) in rows and ("Legacy", False, 1) in rows and len(rows) == 4
+    _fake_wsl_list(monkeypatch, "Windows Subsystem for Linux has no installed distributions.\n", rc=1)
+    assert REAL_WSL_LIST() == []
+    _fake_wsl_list(monkeypatch, "help text with spaces and no table\nanother line here\n")
+    assert REAL_WSL_LIST() == []
+
+
+def test_pick_distro_prefers_the_default_ubuntu_then_plain_then_newest():
+    pick = windows.pick_distro
+    assert pick([]) == "Ubuntu"
+    assert pick([("docker-desktop", True, 2)]) == "Ubuntu"  # not an Ubuntu: install one
+    assert pick([("Ubuntu-22.04", False, 2), ("Ubuntu-24.04", False, 2)]) == "Ubuntu-24.04"
+    assert pick([("Ubuntu-24.04", False, 2), ("Ubuntu", False, 2)]) == "Ubuntu"
+    assert pick([("Ubuntu", False, 2), ("Ubuntu-22.04", True, 2)]) == "Ubuntu-22.04"  # the person's default wins
+    assert pick([("Ubuntu-24.04", True, 1)]) == "Ubuntu-24.04"  # WSL 1 is still picked: ensure_wsl explains it
+    assert pick([("Ubuntu-9.04", False, 2), ("Ubuntu-24.04", False, 2)]) == "Ubuntu-24.04"
+
+
+def test_setup_uses_the_existing_ubuntu_everywhere(monkeypatch):
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "wsl_list", lambda: [("Ubuntu-24.04", True, 2)])
+    seen = []
+    monkeypatch.setattr(windows, "ensure_wsl", lambda r: seen.append(windows.DISTRO) or False)
+    windows.setup(Runner(dry_run=True), None, [])
+    assert seen == ["Ubuntu-24.04"]
+    assert "Ubuntu-24.04" in windows.git_install() and '"Ubuntu "' not in windows.git_install()
+
+
+def test_wsl1_ubuntu_is_not_used(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu-24.04")
+    monkeypatch.setattr(windows, "wsl_list", lambda: [("Ubuntu-24.04", True, 1)])
+    assert windows.ensure_wsl(Runner(dry_run=True)) is False
+    assert "wsl --set-version Ubuntu-24.04 2" in capsys.readouterr().out
+
+
+def test_wsl_list_survives_bad_bytes_and_a_bom(monkeypatch):
+    import subprocess
+    raw = b"\xff\xfe" + "  NAME  STATE  VERSION\n* Ubuntu  Running  2\n".encode("utf-16-le") + b"\x41"
+    monkeypatch.setattr(windows.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a[0], 0, raw, b""))
+    assert ("Ubuntu", True, 2) in REAL_WSL_LIST()
+
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _no_real_wsl(monkeypatch):
+    """Never run the real wsl.exe from a test, and never leak a picked distro name into the next test."""
+    monkeypatch.setattr(windows, "wsl_list", lambda: [])
+    monkeypatch.setattr(windows, "DISTRO", windows.DISTRO)

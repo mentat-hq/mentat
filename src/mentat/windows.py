@@ -37,14 +37,19 @@ DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE") or own_source() or MAIN_SOURCE
 
 # uv installs mentat from a git URL, so a fresh distro without git fails before setup starts.
 # Use `wsl -u root` only if it really works from here (interop can be off); otherwise plain sudo and no env switch.
-ROOT_PROBE = (
-    "if wsl.exe -d " + DISTRO + " -u root -- true >/dev/null 2>&1; then "
-    "ROOT=\"wsl.exe -d " + DISTRO + " -u root --\"; export MENTAT_ROOT_VIA_WSL=" + DISTRO + "; else ROOT=sudo; fi; "
-)
+def root_probe() -> str:
+    return (
+        "if wsl.exe -d " + DISTRO + " -u root -- true >/dev/null 2>&1; then "
+        "ROOT=\"wsl.exe -d " + DISTRO + " -u root --\"; export MENTAT_ROOT_VIA_WSL=" + DISTRO + "; else ROOT=sudo; fi; "
+    )
 
-GIT_INSTALL = (
+
+def git_install() -> str:
     # root steps run as `wsl -u root` started from Windows (no sudo password); plain sudo if interop is off
-    ROOT_PROBE +
+    return root_probe() + GIT_INSTALL_TAIL
+
+
+GIT_INSTALL_TAIL = (
     "command -v git >/dev/null || { echo 'mentat needs git to download itself, and git is not installed in Linux.'; "
     "if [ \"$MENTAT_YES\" != 1 ]; then read -r -p 'Install git now with apt? [Y/n] ' a; "
     "case \"$a\" in n|N|no) echo 'OK, not installing. Run: sudo apt-get install -y git  then run setup again.'; exit 1;; esac; fi; "
@@ -65,15 +70,48 @@ def _wsl(*args: str, user: str | None = None, timeout: int = 120) -> subprocess.
         return subprocess.CompletedProcess(cmd, 1, "", "timed out")
 
 
-def distros() -> list[str]:
+def _decode(raw: bytes) -> str:
+    return raw.decode("utf-16-le", "replace") if b"\x00" in raw else raw.decode("utf-8", "replace")
+
+
+def wsl_list() -> list[tuple[str, bool, int]]:
+    """Installed distros as (name, is_default, wsl_version), from `wsl -l -v`. [] when WSL answers with an error."""
     try:
-        out = subprocess.run(["wsl.exe", "-l", "-q"], capture_output=True, timeout=60, stdin=subprocess.DEVNULL,
+        out = subprocess.run(["wsl.exe", "-l", "-v"], capture_output=True, timeout=60, stdin=subprocess.DEVNULL,
                              env={**os.environ, "WSL_UTF8": "1"})
     except (OSError, subprocess.TimeoutExpired):
         return []
-    raw = out.stdout
-    text = raw.decode("utf-16-le") if b"\x00" in raw else raw.decode("utf-8", "replace")
-    return [line.strip().strip("\x00") for line in text.splitlines() if line.strip().strip("\x00")]
+    rows = []  # no exit-code check: an error message or the header never looks like a row
+    for line in _decode(out.stdout).replace("\x00", "").splitlines():
+        parts = line.replace("*", " ").split()
+        if len(parts) >= 3 and re.fullmatch(r"[A-Za-z0-9._-]+", parts[0]) and parts[-1] in ("1", "2"):
+            rows.append((parts[0], line.lstrip().startswith("*"), int(parts[-1])))
+    return rows
+
+
+def distros() -> list[str]:
+    return [name for name, _, _ in wsl_list()]
+
+
+def pick_distro(rows: list[tuple[str, bool, int]]) -> str:
+    """The Ubuntu to use: the WSL default if it is an Ubuntu, else plain Ubuntu, else the newest Ubuntu-NN.NN.
+    A WSL 1 Ubuntu is still picked, so ensure_wsl can say how to convert it. With none, "Ubuntu": setup installs it."""
+    ubuntus = [(n, d) for n, d, v in rows if n == "Ubuntu" or n.startswith("Ubuntu-")]
+    for name, is_default in ubuntus:
+        if is_default:
+            return name
+    if any(n == "Ubuntu" for n, _ in ubuntus):
+        return "Ubuntu"
+    versioned = sorted((n for n, _ in ubuntus), key=lambda n: [int(x) if x.isdigit() else 0 for x in re.split(r"\D+", n)],
+                       reverse=True)
+    return versioned[0] if versioned else "Ubuntu"
+
+
+def select_distro() -> str:
+    """Set DISTRO to the Ubuntu already on this machine (see pick_distro) and return it."""
+    global DISTRO
+    DISTRO = pick_distro(wsl_list())
+    return DISTRO
 
 
 def has_user(distro_users_out: str) -> bool:
@@ -354,6 +392,10 @@ def ensure_wsl(r: Runner) -> bool:
     """Returns True when the distro is ready to use; False when the person must finish a step first.
 
     Judged by what exists afterwards (is the distro listed, does it have a user), never by the exit code."""
+    if next((v for n, _, v in wsl_list() if n == DISTRO), 2) == 1:
+        print(f"\n  {DISTRO} runs on WSL 1, which mentat can't use (no systemd). Run: wsl --set-version {DISTRO} 2")
+        print("  then run the same mentat setup command again.\n")
+        return False
     if DISTRO not in distros():
         print(f"\n[1/4] Installing WSL with {DISTRO} (Windows may ask for permission)")
         res = r.run(["wsl.exe", "--install", "-d", DISTRO, "--no-launch"], check=False)  # never opens a Linux shell
@@ -459,7 +501,7 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
     yes = "export MENTAT_YES=1; " if "--yes" in forward else ""
     script = (
         yes + "set -e; export PATH=\"$HOME/.local/bin:$PATH\"; "
-        f"{GIT_INSTALL} "
+        f"{git_install()} "
         "command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; "
         f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows "
         + " ".join(shlex.quote(a) for a in forward)
@@ -472,6 +514,7 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
 
 
 def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False) -> int:
+    select_distro()
     if not ensure_wsl(r):
         return 0
     ensure_network(r)
@@ -480,7 +523,7 @@ def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False
     if rc != 0:
         print("\n  Setup inside WSL failed; see the messages above.")
         return rc
-    print("\n[4/4] Done. Try it: open Ubuntu from the Start menu and run")
+    print(f"\n[4/4] Done. Try it: open {DISTRO} from the Start menu (or run: wsl -d {DISTRO}) and run")
     print(f"  uvx --from {DEFAULT_SOURCE} mentat demo")
     print("  It opens a small project with bugs in VS Code (connected to WSL).")
     print("  Then open the project and follow TRY.md.")
