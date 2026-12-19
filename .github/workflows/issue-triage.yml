@@ -11,6 +11,11 @@ permissions:
   issues: write
   contents: read
 
+# One run at a time: parallel runs each saw an unflagged issue and posted the same "Missing:" comment 3-6 times.
+concurrency:
+  group: issue-triage
+  cancel-in-progress: false
+
 jobs:
   triage:
     runs-on: ubuntu-latest
@@ -42,7 +47,10 @@ jobs:
             if [ -n "$missing" ]; then
               if [ "$flagged" = false ]; then
                 gh issue edit "$n" --repo "$REPO" --add-label needs-triage
-                gh issue comment "$n" --repo "$REPO" --body "Missing: $missing. Set them in the issue sidebar."
+                # One note per issue, ever: the label comes and goes as fields are set, the comment doesn't repeat.
+                if ! gh api "repos/$REPO/issues/$n/comments?per_page=100" --jq '.[].body' | grep -q '^Missing: '; then
+                  gh issue comment "$n" --repo "$REPO" --body "Missing: $missing. Set them in the issue sidebar."
+                fi
               fi
             elif [ "$flagged" = true ]; then
               gh issue edit "$n" --repo "$REPO" --remove-label needs-triage

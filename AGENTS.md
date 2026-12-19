@@ -26,7 +26,7 @@ file under 3000 characters: mentat reads only the first 3000.
 - **Commits:** one change each, ending with `Co-Authored-By: <agent> (<model>) <...>` .
 - **Notes:** add `handoff.d/<topic>.md`, don't edit HANDOFF/AGENTS. Logs: `~/.local/share/mentat/sessions/<id>.json`.
 - **Self-fix PRs** (label `needs-review`): never auto-merge; review first.
-- **Issues:** one problem each, quote the log line. Set Type, Priority, Effort, Agent.
+- **Issues:** one problem, 4 fields set, filing rules: docs/issue-triage.md#filing.
 - **User-facing text:** 1-2 plain sentences, then short bullets; no `;` lists.
 - **Local-only:** only 127.0.0.1 / localhost / ::1.
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker`.
