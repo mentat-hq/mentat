@@ -279,7 +279,7 @@ Old vs new on the same harness, review off so the switches are what's measured:
 
 ## Harness switches (Dec 18)
 
-Eight experiments in `src/mentat/switches.py`, each off by default, each one env var (`MENTAT_<NAME>=1`, inherited by
+Nine experiments in `src/mentat/switches.py`, each off by default, each one env var (`MENTAT_<NAME>=1`, inherited by
 workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depends on the model.
 
 | switch | what it does | aimed at |
@@ -292,6 +292,7 @@ workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depe
 | `POSITION_FIX` | every 8 tool calls the harness adds a 2-line note: goal, plan, files edited, last command result, look-ups vs edits | drift |
 | `INTENT` | worker briefs become goal (the person's words), done-when and limits, plus "act on the goal when a plan step doesn't fit" | brittle plans |
 | `CHECKLISTS` | the first edit is refused once with a 3-item pre-edit checklist; the first final answer is sent back once with a 3-item pre-done checklist | spec misses, scratch files |
+| `TRIPWIRES` | every 15 tool calls with no saved edit, the reviewer model (nemotron-3-nano:4b) answers 3 fixed yes/no questions about a code-built fact packet; code trips on "repeating itself": first a plan/edit-now note, then a stop (docs/tripwires.md) | circling with no edit (#296, self-fix #8) |
 
 ### Guards (#382, Dec 19)
 

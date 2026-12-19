@@ -86,6 +86,9 @@ Not in version 1: the orchestrator's own front-model calls and reviewer calls ar
 | `empty_done_shadow` | EMPTY_DONE shadow: the same, only recorded |
 | `trimmed_reread` | TRIMMED_REREAD on: a read of lines whose output was removed got the saved note (#382) |
 | `trimmed_reread_shadow` | TRIMMED_REREAD shadow: the same, only recorded (the read went on as usual) |
+| `position_fix` | POSITION_FIX: the every-8-steps position note |
+| `tripwire_note` | TRIPWIRES: the #296 watchdog's first trip, a note asking for a plan |
+| `tripwire_stop` | TRIPWIRES: the watchdog tripped again and stopped the run |
 | `auto_notes` | AUTO_NOTES: after a compaction, the code-written facts were added to the task message (#382) |
 
 ## Changing the schema

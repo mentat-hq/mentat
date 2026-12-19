@@ -1,0 +1,65 @@
+"""The automatic notes mentat adds to the chat when the model stops early or answers in the wrong place.
+Each says it comes from mentat, not the person, so the model does not take it as a new request."""
+from __future__ import annotations
+
+import re
+
+CONTINUE_CUT = "(Automatic note from mentat, not the person.) Your reply was cut off. Continue exactly where you stopped."
+NUDGE = ("(Automatic note from mentat, not the person.) You said what you'd do next but made no tool call, so nothing happened. Do it now with the "
+         "right tool call. If you need information from the person first, call ask_user. If the task "
+         "is actually finished, reply with a short summary.")
+
+
+UNFINISHED_NUDGE = ("(Automatic note from mentat, not the person.) Your edit to {paths} failed and you haven't "
+                    "made it succeed since, so the task is not done. Read the file again and retry the edit with "
+                    "replace_in_file, copying the old text exactly, or with replace_lines. If you can't make it work, say plainly at the "
+                    "start of your reply that the task is NOT finished and what is left.")
+
+
+PLAN_NUDGE = ("(Automatic note from mentat, not the person.) Your plan lists {files}, but you haven't changed "
+              "it. The plan:\n{plan}\nFinish the missing steps now. If a step isn't needed or you can't do it, "
+              "say so plainly at the start of your reply.")
+
+
+# #380: small models sometimes put the whole answer in their thinking and reply with nothing.
+EMPTY_REPLY_NOTE = ("(Automatic note from mentat, not the person.) Your reply was empty: your answer stayed in your "
+                    "thinking, which the person does not see. Write your final answer now as the reply itself.")
+EMPTY_REPLY_LEAD = "(mentat: the model wrote no reply, only thinking. The end of its thinking:)"
+
+
+def thinking_tail(thinking: str, limit: int = 1500) -> str:
+    """The last paragraphs of the thinking, up to `limit` characters: where a model that forgot to reply
+    usually wrote its answer."""
+    paras = [p.strip() for p in re.split(r"\n\s*\n", thinking.strip()) if p.strip()]
+    out: list[str] = []
+    for p in reversed(paras):
+        if out and len(p) + sum(map(len, out)) > limit:
+            break
+        out.insert(0, p)
+    return "\n\n".join(out)[-limit:]
+
+
+def empty_answer(reply: dict, asked: bool) -> str | None:
+    """None when the reply has text (or there is no thinking either). Otherwise "ask" the first time, so the
+    agent asks the model once for its answer, and after that the end of the thinking, shown instead of a blank."""
+    if str(reply.get("content") or "").strip() or not reply.get("thinking"):
+        return None
+    return "ask" if not asked else EMPTY_REPLY_LEAD + "\n\n" + thinking_tail(reply["thinking"])
+
+
+BAD_CALL_NOTE = ("Your last tool call could not be read: its arguments were not valid JSON ({err}). Nothing ran. "
+                 "Make the call again with valid JSON arguments; for a big change, use smaller edits.")
+
+
+REPEAT_NOTE = ("Your last reply got stuck repeating the same text, so Ollama stopped it ({err}). Nothing ran. "
+               "Go on with your next tool call, and keep replies short.")
+
+
+STEER_CONTINUE = ("(Automatic note from mentat, not the person.) That answers the person's message; they have "
+                  "seen it. The task is not finished: continue it now with your next tool call, and only stop "
+                  "when the original request is done.")
+
+
+LOOP_NUDGE = ("(Automatic note from mentat, not the person.) You have called {what} several times with the "
+              "same arguments and got the same result, and nothing changed in between. Repeating it won't help. "
+              "Try a different approach, or call ask_user if you're stuck.")
