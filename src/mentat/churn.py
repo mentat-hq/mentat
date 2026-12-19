@@ -190,6 +190,11 @@ REREAD_NOTE = ("NOT READ: you've already read {path} lines {a}-{b} {n} times and
                "more, ask for exactly the same lines again.")
 
 
+TRIMMED_NOTE = ("NOT READ: you read {path} lines {a}-{b} before, the file hasn't changed since, and that output was "
+                "removed to save space. What it held: {what}.\nUse that. If you need the exact text to edit it, ask "
+                "for exactly the same lines again and you'll get them.")
+
+
 class RereadGuard:
     """Remembers every read_file range per file, by file content. The third read of lines already read twice,
     with the file unchanged, gets a note with what they held. Asking again right away goes through, so a
@@ -198,9 +203,16 @@ class RereadGuard:
     LIMIT = 2          # reads of the same lines allowed before the note
     COVER = 0.8        # this much of a new range already read LIMIT times counts as a re-read
 
-    def __init__(self) -> None:
+    def __init__(self, trimmed: str = "off", trip=None) -> None:
         self.files: dict[str, dict] = {}   # path -> {hash, reads: [(a, b, skeleton)]}
         self.pointed: dict[str, tuple[int, int]] = {}
+        # #382 TRIMMED_REREAD (off|shadow|on): lines whose output trim() removed count as read LIMIT times.
+        self.trimmed, self.trip = trimmed, trip
+        self.kind = "reread"                        # which note the last check() gave: reread or trimmed_reread
+        self._last: tuple[str, int, int, str] | None = None   # the read just recorded, until bind() ties it to a message
+        self.by_msg: list[tuple[dict, tuple[str, int, int, str]]] = []   # (tool message, (path, a, b, file hash))
+        self.masked_reads: dict[str, list[tuple[int, int]]] = {}   # path -> removed ranges (cleared on change)
+        self.shadow_hit: dict | None = None   # shadow: args of the read check() would have answered, until it runs
 
     @staticmethod
     def _hash(p: Path | None) -> str:
@@ -223,6 +235,7 @@ class RereadGuard:
         rec = self.files.get(path)
         if rec is None or rec["hash"] != h:
             rec = self.files[path] = {"hash": h, "reads": []}
+            self.masked_reads.pop(path, None)   # new content: old removals don't apply
         return rec
 
     def check(self, args: dict, p: Path | None) -> str:
@@ -235,6 +248,15 @@ class RereadGuard:
         rec = self._rec(path, p)
         if not rec["hash"]:
             return ""
+        masked = self.masked_reads.get(path, []) if self.trimmed != "off" else []
+        if masked and sum(1 for n in range(a, b + 1) if any(x <= n <= y for x, y in masked)) >= self.COVER * (b - a + 1):
+            if self.trimmed == "shadow":
+                self.shadow_hit = args
+            else:
+                what = "; ".join(dict.fromkeys(s for x, y, s in rec["reads"] if s and x <= b and a <= y)) or "see above"
+                self.pointed[path], self.kind = r, "trimmed_reread"
+                return TRIMMED_NOTE.format(path=path, a=a, b=b, what=what[:600])
+        self.kind = "reread"
         covered = sum(1 for n in range(a, b + 1)
                       if sum(1 for x, y, _ in rec["reads"] if x <= n <= y) >= self.LIMIT)
         if covered < self.COVER * (b - a + 1):
@@ -249,7 +271,42 @@ class RereadGuard:
         if r is None or not path or not result or result.startswith(("error", "NOT ", "UNCHANGED", "Already")):
             return
         self.pointed.pop(path, None)
-        self._rec(path, p)["reads"].append((r[0], r[1], skeleton(result)))
+        rec = self._rec(path, p)
+        rec["reads"].append((r[0], r[1], skeleton(result)))
+        self._last = (path, r[0], r[1], rec["hash"])
+        if self.masked_reads.get(path):   # these lines are in view again: no longer "removed"
+            left: list[tuple[int, int]] = []
+            for x, y in self.masked_reads[path]:
+                left += [(lo, hi) for lo, hi in ((x, min(y, r[0] - 1)), (max(x, r[1] + 1), y)) if lo <= hi]
+            self.masked_reads[path] = left
+
+    def went_through(self, args: dict) -> bool:
+        """This tool call ran (no guard answered it). In shadow mode, count the trimmed re-read now. Always True."""
+        if self.shadow_hit is not None and self.shadow_hit is args and self.trip:
+            self.trip("trimmed_reread_shadow")
+        self.shadow_hit = None
+        return True
+
+    def bind(self, msg: dict) -> None:
+        """Tie the read just recorded to the tool message that carries its output."""
+        if self._last is not None:
+            self.by_msg.append((msg, self._last))
+            self._last = None
+
+    def masked(self, msg: dict) -> None:
+        """trim() removed this message's output: its lines are now known only by their skeleton."""
+        for i, (m, (path, a, b, h)) in enumerate(self.by_msg):
+            if m is msg:
+                del self.by_msg[i]
+                rec = self.files.get(path)
+                if rec is not None and rec["hash"] == h:   # an older version's output says nothing about now
+                    self.masked_reads.setdefault(path, []).append((a, b))
+                return
+
+    def forget_messages(self) -> None:
+        """The messages are gone (compaction): what was read stays known, which message held it does not."""
+        self.by_msg.clear()
+        self._last = None
 
 
 _NAMED_PATH = re.compile(r"(?<![\w./-])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]{1,6})(?![\w/])")

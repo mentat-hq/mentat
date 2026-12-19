@@ -48,7 +48,7 @@ A record holds no prompts, file contents, paths or command text: counts, token n
 | `edits_declined` | int | edits the person rejected |
 | `files_edited` | int | distinct files with a saved edit |
 | `guards` | {str: int} | how often each harness guard spoke (names below) |
-| `switches` | {str: bool} | harness switches in force for the run (`switches.NAMES`, guard switches, `WORKING_MEMORY`, `CODE_MAP`) |
+| `switches` | {str: bool} | harness switches in force for the run: `switches.NAMES`, `WORKING_MEMORY`, `CODE_MAP`, and the `guards.py` guards (`NAME` = acts, `NAME_SHADOW` = only records) |
 
 The per-turn lists have one entry per turn, in order: tokens per turn is `eval_tokens[i]`, and leaving out the
 indexes in `compactions` gives the work turns only.
@@ -82,6 +82,11 @@ Not in version 1: the orchestrator's own front-model calls and reviewer calls ar
 | `search_stop` | the search budget ran out; the run stopped |
 | `loop_nudge` | the same call kept giving the same result; asked to try something else |
 | `loop_stop` | the loop guard stopped the run |
+| `empty_done` | EMPTY_DONE on: the reply claimed a change but nothing changed in the task; asked to make it (#382) |
+| `empty_done_shadow` | EMPTY_DONE shadow: the same, only recorded |
+| `trimmed_reread` | TRIMMED_REREAD on: a read of lines whose output was removed got the saved note (#382) |
+| `trimmed_reread_shadow` | TRIMMED_REREAD shadow: the same, only recorded (the read went on as usual) |
+| `auto_notes` | AUTO_NOTES: after a compaction, the code-written facts were added to the task message (#382) |
 
 ## Changing the schema
 

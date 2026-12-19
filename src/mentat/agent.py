@@ -37,7 +37,7 @@ from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from . import gpuqueue
 from .repomap import repo_map
-from . import trace as trace_mod
+from . import trace as trace_mod, guards
 from . import access as access_mod, ctxguard, llm, mcp, ollama, ssh as ssh_mod
 from .approvals import (
     AUTO_PRESETS,
@@ -1080,6 +1080,7 @@ class Agent:
         self.actions: list[dict] = []    # what the last run actually did (from tool results)
         self.timeline: list[dict] = []   # #138: when each tool call ended (s since run start) and how long it ran
         self.trace: trace_mod.Trace | None = None   # #384: this run's numbers (turns, tokens, guard trips)
+        self.rereads: churn.RereadGuard | None = None   # this run's; trim() tells it which reads it removed (#382)
         self._t0 = time.monotonic()
         self.steer: list[dict] = []      # messages typed while a run is going, delivered at the next step
         self.steer_lock = threading.Lock()
@@ -1623,6 +1624,8 @@ class Agent:
                 m["content"] = replacement
                 if self.trace is not None:
                     self.trace.trims += 1
+                if self.rereads is not None:
+                    self.rereads.masked(m)
 
     def chat(self) -> dict:
         """One streamed reply from the model: text shown as it arrives, tool calls collected.
@@ -2284,20 +2287,22 @@ class Agent:
             user_msg["mid"], self.next_mid = self.next_mid, None
         self.messages.append(user_msg)
         self._task_idx = len(self.messages) - 1
-        self.wm = memory_mod.WorkingMemory(self.ws.root) if self.working_memory else None
+        self.wm = memory_mod.WorkingMemory(self.ws.root) if (self.working_memory or guards.mode("AUTO_NOTES") == "on") else None
         loops = LoopGuard()
         nudges = 0
         failed_nudged = False
         reads = ReadBudget()
         searches = churn.SearchGuard()   # #159: the same search again and again, by grep or by search
         scope_guard = churn.ScopeGuard(task)   # #311: edits to files the request doesn't name get one note each
-        rereads = churn.RereadGuard()    # #160: re-reading lines that were masked, until the step cap
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
         self.trace = trace_mod.Trace(self.model, "worker" if getattr(self.ws, "in_worker", False) else "agent",
-                                     {**sw, "WORKING_MEMORY": bool(self.working_memory), "CODE_MAP": bool(self.codemap)},
-                                     self.context, getattr(self, "trace_parent", ""))
+                                     {**sw, **guards.trace_switches(sw["READ_LEDGER"]), "CODE_MAP": bool(self.codemap),
+                                      "WORKING_MEMORY": bool(self.working_memory)}, self.context,
+                                     getattr(self, "trace_parent", ""))
         trip = self.trace.guard
+        rereads = self.rereads = guards.reread_guard(trip)   # #160 re-reads of masked lines, #382 TRIMMED_REREAD
+        empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
         ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
         self.test_first = switches.TestFirst() if sw["TEST_FIRST"] else None
         swap = switches.StrategySwap() if sw["STRATEGY_SWAP"] else None
@@ -2340,6 +2345,7 @@ class Agent:
                     fn({"phase": "compacting", "tokens": 0, "tok_s": 0, "silent": 0, "elapsed": 0})
                 self.trace.compaction()
                 self.compact(quiet=True)
+                guards.after_compaction(self)   # stale per-message maps; AUTO_NOTES restates its facts (#382)
                 self.ui.info("(compacted the conversation to free up context; still working)")
             self.trim()
             try:
@@ -2400,6 +2406,10 @@ class Agent:
                     self.ui.info(f"(continuing: the edit to {', '.join(failed)} failed and wasn't redone)")
                     self.messages.append({"role": "user", "content": UNFINISHED_NUDGE.format(paths=", ".join(failed))})
                     trip("unfinished_edit")
+                    continue
+                if empty_done.check(str(reply.get("content") or ""), self.actions, len(self.ws.undo), self.trace.tools,
+                                    trip):
+                    self.messages.append({"role": "user", "content": guards.EMPTY_DONE_NOTE})
                     continue
                 left = plan_mod.untouched(self.work_plan, self.actions) if (self.work_plan and self.step is None
                                                                             and not self.plan) else []
@@ -2499,9 +2509,9 @@ class Agent:
                     trip("same_read")
                 elif again or paging or canned:
                     result = again or paging or canned
-                    trip("reread" if again else ("read_paging" if paging else "search_repeat"))
+                    trip(rereads.kind if again else ("read_paging" if paging else "search_repeat"))
                 else:
-                    ran = True
+                    ran = rereads.went_through(safe_args)   # shadow TRIMMED_REREAD counts only reads that ran
                     result = self.call(name, safe_args)
                     # Tips go after the output: the result must still start with "exit code N" (#316: a tip in
                     # front made a grep that ran read, and get logged, as a failed command).
@@ -2529,6 +2539,7 @@ class Agent:
                 if len(result) > MAX_TOOL_OUTPUT:
                     result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
                 self.messages.append({"role": "tool", "tool_name": name, "content": result})
+                rereads.bind(self.messages[-1])
                 if self.wm is not None:
                     fact = self.wm.add(name, safe_args, result)
                     if fact:
