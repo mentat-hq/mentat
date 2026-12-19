@@ -71,10 +71,11 @@ plan (off vs on vs off-vs-off noise arm, 15 tasks x 3) shows net >= +2 with no s
 
 ## First code-only numbers
 
-Watchdog, odin logs (Dec 19, before bench runs were filtered: 69 runs, 414 windows, 50 issues; dev 303 = 25
-circling, 172 progressing, 106 unsure): the code-only baseline caught 11/25 circling windows and falsely flagged
-18/172 (10%). Circling is rare in self-fix runs (2 vs 104 progressing); most came from chat sessions. Rebuild after
-this filter before any model arm.
+Watchdog, odin logs (Dec 19, bench runs kept out): 38 runs, 240 windows, 23 issues. Dev 151 (30 circling, 65
+progressing, 56 unsure; code would ask the model on 106), held-out 89 (7 circling, 60 progressing). The code-only
+baseline caught 10/30 circling windows and falsely flagged 5/65 (8%; group bootstrap 0-13%). Only 7 held-out
+circling rows: that interval will be wide until more runs (or hand labels) come in. 28 session windows still have
+no request text.
 
 Diffs (dev side, 265 diffs from PRs 1-375):
 
