@@ -391,6 +391,11 @@
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
       "date": "2026-12-18",
       "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+    },
+    "worker-terminal/tail": {
+      "sha": "f1ac9e9f052e1ed4b1b19539954c933021b8f968",
+      "date": "2026-12-19",
+      "note": "issue 307: person tapped Ship it on mentat-ui/worker-terminal-tail.png"
     }
   }
 }
