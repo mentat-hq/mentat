@@ -522,15 +522,15 @@
   function modelIcon(n) {
     const low = String(n || "").toLowerCase();
     if (low.includes("gemma") || low.includes("gemini")) {
-      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z" fill="#60a5fa"/></svg>';
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z" fill="currentColor"/></svg>';
     }
     if (low.includes("qwen")) {
-      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z" stroke="#a78bfa" stroke-width="2" fill="rgba(167,139,250,0.18)"/><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z" fill="#c4b5fd"/></svg>';
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z" fill="currentColor"/></svg>';
     }
     if (low.includes("gpt")) {
       return '<svg class="m-ico" viewBox="0 0 24 24" fill="none" stroke="var(--m-teal)" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2" opacity="0.85"/><circle cx="12" cy="12" r="2.6" fill="var(--vscode-editor-background)"/></svg>';
     }
-    return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="#9ca3af"/></svg>';
+    return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="currentColor" opacity="0.6"/></svg>';
   }
   modelIconEl.innerHTML = modelIcon(modelBadge.textContent);
   let pendingImages = [];
@@ -2467,7 +2467,7 @@
       const resolve = (approved) => {
         actions.innerHTML = approved
           ? '<span style="font-size:11px;color:var(--m-teal);">&#10003; Accepted</span>'
-          : '<span style="font-size:11px;color:#f48771;">&#10005; Rejected</span>';
+          : '<span style="font-size:11px;color:var(--m-danger);">&#10005; Rejected</span>';
         personAnswered();
         vscode.postMessage({ type: "approval", id: ev.id, approved });
       };
