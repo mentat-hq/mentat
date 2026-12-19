@@ -15,6 +15,13 @@
       "timeout": 15000
     },
     {
+      "wait": "!!document.getElementById('set-info:sources')",
+      "timeout": 8000
+    },
+    {
+      "js": "(() => { const id = document.getElementById('set-info:sources').closest('.section').id; document.querySelector('#secNav .tab[data-sec=\"' + id + '\"]').click(); return 'tab ' + id; })()"
+    },
+    {
       "wait": "document.querySelectorAll('#set-info\\\\:sources .pills button').length === 3",
       "timeout": 8000
     },

@@ -56,46 +56,44 @@ function sourcesOn() {
 // Layout of the panel. Types, defaults and enum values come from package.json, so this only adds labels,
 // grouping and plain descriptions ("description" here wins over package.json's, "" means none). Every
 // mentat.* setting is listed (a test checks), so no raw key ever shows. Settings hold values that persist;
-// one-shot chat actions (ghost chat, rollback, stats, worker log) live in the chat panel, and the
-// Ollama and build commands sit together under Tools (issue 321).
+// one-shot chat actions (ghost chat, rollback, stats, worker log) live in the chat panel. Each section is a tab and
+// each row names its card; a tab shows its cards side by side so no tab scrolls (person, Dec 19).
 const SECTIONS = [
   { id: "agent", title: "Agent", rows: [
-    { key: "model", label: "Model", control: "text", placeholder: "mentat's default", suggest: "models", fixed: [""], description: "Blank uses mentat's default" },
-    { key: "orchestrator", label: "Orchestrator", control: "toggle", description: "A conductor plans and workers do the steps" },
-    { key: "workerWorktrees", label: "Worker worktrees", control: "toggle", description: "Each worker edits on its own branch, with a checkpoint per step" },
-    { key: "autoEdit", label: "Apply edits without asking", control: "toggle", description: "Skip the diff card" },
-    { key: "autoChecks", label: "Check after edits", control: "toggle", description: "Run the tests after an edit and fix what fails" },
-    { key: "reviewer", label: "Reviewer", control: "text", placeholder: "auto", suggest: "models", fixed: ["auto", "off"], description: "A second model checks each diff" },
-    { key: "attribution", label: "Sign commits", control: "toggle", description: "Add mentat as co-author" },
+    { card: "Who works", key: "model", label: "Model", control: "text", placeholder: "mentat's default", suggest: "models", fixed: [""], description: "Blank uses mentat's default" },
+    { card: "Who works", key: "reviewer", label: "Reviewer", control: "text", placeholder: "auto", suggest: "models", fixed: ["auto", "off"], description: "A second model checks each diff" },
+    { card: "Who works", key: "orchestrator", label: "Orchestrator", control: "toggle", description: "A conductor plans, workers do steps" },
+    { card: "Who works", key: "workerWorktrees", label: "Worker worktrees", control: "toggle", description: "Each worker on its own branch" },
+    { card: "How it edits", key: "autoEdit", label: "Apply edits without asking", control: "toggle", description: "Skip the diff card" },
+    { card: "How it edits", key: "autoChecks", label: "Check after edits", control: "toggle", description: "Run tests after edits, fix failures" },
+    { card: "How it edits", key: "attribution", label: "Sign commits", control: "toggle", description: "Add mentat as co-author" },
   ] },
-  { id: "permissions", title: "Permissions", rows: [
-    { key: "allowCommands", label: "Allowed commands", control: "chips", placeholder: "e.g. docker compose ps", description: "Run without asking" },
-    { action: "rules", label: "Approved commands", description: "What you allowed from a card", button: "Manage", icon: "list" },
-    { action: "add_folder", label: "Readable folders", description: "Folders outside the project mentat may read", button: "Add", icon: "folder" },
-    { action: "trust_env", label: ".env values", description: "Values mentat may see unmasked", button: "Choose", icon: "key" },
-    { action: "auto_presets", setting: "autoPresets", label: "Auto presets", description: "Your own Auto modes, picked from the Auto popover", button: "Edit", icon: "edit" },
+  { id: "access", title: "Access", rows: [
+    { card: "Commands", key: "allowCommands", label: "Allowed commands", control: "chips", placeholder: "e.g. docker compose ps", description: "Run without asking" },
+    { card: "Commands", action: "rules", label: "Approved commands", description: "What you allowed from a card", button: "Manage", icon: "list" },
+    { card: "Reach", action: "add_folder", label: "Readable folders", description: "Folders outside the project to read", button: "Add", icon: "folder" },
+    { card: "Reach", action: "trust_env", label: ".env values", description: "Values mentat may see unmasked", button: "Choose", icon: "key" },
+    { card: "Reach", action: "auto_presets", setting: "autoPresets", label: "Auto presets", description: "Your own Auto modes", button: "Edit", icon: "edit" },
   ] },
   { id: "project", title: "Project", rows: [
-    { action: "profile", label: "Profile", description: "A specialist role for this project", button: "Choose", icon: "person" },
-    { action: "agent_rules", label: "Agent rules", description: "Rules mentat always follows", button: "Edit", icon: "edit" },
-    { action: "init", label: "Project rules", description: "Write .mentat/rules.md from the code", button: "Generate", icon: "spark" },
+    { card: "Rules", action: "profile", label: "Profile", description: "A specialist role for this project", button: "Choose", icon: "person" },
+    { card: "Rules", action: "agent_rules", label: "Agent rules", description: "Rules mentat always follows", button: "Edit", icon: "edit" },
+    { card: "Rules", action: "init", label: "Project rules", description: "Write .mentat/rules.md from the code", button: "Generate", icon: "spark" },
+    { card: "Chat", action: "starters", label: "Starters", description: "Chips on the new chat screen", button: "Edit", icon: "edit" },
+    { card: "Chat", key: "historyKeep", label: "Keep chats", control: "segmented", description: "" },
+    { card: "Look", key: "railStyle", label: "Turn rail", control: "segmented", preview: "rail", description: "" },
   ] },
-  { id: "chat", title: "Chat", rows: [
-    { action: "starters", label: "Starters", description: "Chips on the new chat screen", button: "Edit", icon: "edit" },
-    { key: "historyKeep", label: "Keep chats", control: "segmented", description: "" },
+  { id: "models", title: "Models", rows: [
+    { card: "Ollama", action: "start", label: "Ollama", control: "service", description: "" },
+    { card: "Ollama", action: "unload", label: "Unload model", control: "unload", description: "Free GPU memory until next prompt", button: "Unload", icon: "eject" },
+    { card: "Ollama", action: "remove_model", label: "Remove model", description: "Delete a model to free disk", button: "Remove", icon: "trash", danger: true },
+    { card: "Sources", info: "sources", label: "Model sources", description: "Tried left to right" },
   ] },
-  { id: "appearance", title: "Appearance", rows: [
-    { key: "railStyle", label: "Turn rail", control: "segmented", preview: "rail", description: "" },
-  ] },
-  { id: "tools", title: "Tools", rows: [
-    { action: "start", label: "Ollama", control: "service", description: "" },
-    { action: "unload", label: "Unload model", control: "unload", description: "Frees GPU memory; it reloads on the next prompt", button: "Unload", icon: "eject" },
-    { info: "sources", label: "Model sources", description: "Tried left to right" },
-    { action: "remove_model", label: "Remove model", description: "Delete a downloaded model to free disk", button: "Remove", icon: "trash", danger: true },
-    { action: "update", label: "Update mentat", description: "", button: "Update", icon: "download" },
-    { action: "try_pr", label: "Try a PR", control: "prs", description: "Install a pull request's build to test it", button: "Pick", icon: "branch" },
-    { key: "command", label: "mentat CLI", control: "text", placeholder: "mentat", mono: true, description: "" },
-    { info: "version", label: "Version" },
+  { id: "build", title: "Build", rows: [
+    { card: "Try a PR", action: "try_pr", label: "Try a PR", control: "prs", description: "Install a PR's build to test", button: "Pick", icon: "branch" },
+    { card: "mentat", action: "update", label: "Update mentat", description: "", button: "Update", icon: "download" },
+    { card: "mentat", key: "command", label: "mentat CLI", control: "text", placeholder: "mentat", mono: true, description: "" },
+    { card: "mentat", info: "version", label: "Version" },
   ] },
 ];
 
@@ -232,7 +230,7 @@ class SettingsPanel {
     };
     const sections = SECTIONS.map((sec) => ({ id: sec.id, title: sec.title, rows: sec.rows.map(row).filter(Boolean) }));
     // A setting added to package.json but not to SECTIONS still shows (under Agent), never silently missing.
-    const rest = Object.keys(sch).filter((k) => !seen.has(k)).map((k) => row({ key: k, label: k }));
+    const rest = Object.keys(sch).filter((k) => !seen.has(k)).map((k) => row({ key: k, label: k, card: "Other" }));
     if (rest.length) sections[0].rows.push(...rest);
     return { type: "state", sections, hasWorkspace: Boolean(vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length), models: this.models };
   }
