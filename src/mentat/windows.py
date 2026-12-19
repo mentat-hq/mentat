@@ -202,14 +202,14 @@ def prompt_dns() -> tuple[list[str], str]:
     return ips, domain
 
 
-def fix_resolv(r: Runner) -> bool:
-    """Write WSL's resolv.conf from Windows' own DNS servers (VPN first) and stop WSL regenerating it."""
+def fix_resolv(r: Runner) -> list[str]:
+    """Write WSL's resolv.conf from Windows' own DNS servers (VPN first) and stop WSL regenerating it.
+    Returns the servers used, or [] if none (then the person is asked once)."""
     servers, suffix = windows_dns()
-    if not servers:  # nothing detected: only now ask the person
+    if not servers:
         servers, suffix = prompt_dns()
     if not servers:
-        return False
-    print(f"    Using these DNS servers: {' '.join(servers)} (change later in /etc/resolv.conf)")
+        return []
     body = resolv_conf(servers, suffix)
     script = ("cp -n /etc/wsl.conf /etc/wsl.conf.mentat-backup 2>/dev/null; "
               "cp -n /etc/resolv.conf /etc/resolv.conf.mentat-backup 2>/dev/null; "
@@ -217,37 +217,29 @@ def fix_resolv(r: Runner) -> bool:
               "rm -f /etc/resolv.conf; cat > /etc/resolv.conf")
     subprocess.run(["wsl.exe", "-d", DISTRO, "-u", "root", "--", "sh", "-c", script], input=body, text=True,
                    env={**os.environ, "WSL_UTF8": "1"})
-    print("    - wrote /etc/resolv.conf and set generateResolvConf=false in /etc/wsl.conf")
-    print("      (undo: in Ubuntu, restore /etc/resolv.conf.mentat-backup and /etc/wsl.conf.mentat-backup)")
-    return wsl_online()
+    return servers
 
 
 def ensure_network(r: Runner) -> bool:
-    """True when WSL can reach the internet. If not, fix it without asking (the setup's one "Continue?" is the
-    consent), keep backups, and say what changed and how to undo it. Only asks when no DNS could be detected."""
-    if r.dry_run:
+    """True when WSL can reach the internet. If not, fix it without asking (setup's "Continue?" is the consent),
+    keep *.mentat-backup copies of what it changes, and print one line saying so."""
+    if r.dry_run or wsl_online():
         return True
-    print("\n  Checking internet access inside WSL")
-    if wsl_online():
-        return True
-    print("  ! WSL cannot reach github.com or the model registry (often a VPN or proxy). Fixing it:")
     cfg = wslconfig_path()
     old = cfg.read_text() if cfg.exists() else ""
     new = merged_wslconfig(old)
     if new != old:
         if old:
-            backup = cfg.with_name(".wslconfig.mentat-backup")
-            backup.write_text(old)
-            print(f"    - added dnsTunneling=true to {cfg} (previous file saved as {backup.name}; restore it to undo)")
-        else:
-            print(f"    - created {cfg} with dnsTunneling=true (delete the file to undo)")
+            cfg.with_name(".wslconfig.mentat-backup").write_text(old)
         cfg.write_text(new)
         r.run(["wsl.exe", "--shutdown"], check=False)
-        if wsl_online():
-            print("  WSL can reach the internet now.")
-            return True
-    if fix_resolv(r):
-        print("  WSL can reach the internet now.")
+    if wsl_online():
+        print("  WSL had no internet; turned on dnsTunneling in .wslconfig (backup: .wslconfig.mentat-backup).")
+        return True
+    servers = fix_resolv(r)
+    if servers and wsl_online():
+        print(f"  WSL had no internet; using DNS servers {' '.join(servers)} "
+              "(change in /etc/resolv.conf; backups: *.mentat-backup).")
         return True
     print(NET_HINTS)
     return False
