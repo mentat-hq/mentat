@@ -29,6 +29,8 @@ the merged PRs. Edit it with small replace_in_file changes. Never paste read_fil
 The full rule list the agent itself follows is DEFAULT_RULES in src/mentat/agent.py.
 
 ## Continuous handoff
+Status notes for your PR go in a new file `handoff.d/<topic>.md` (see handoff.d/README.md), not in this file: shared lines
+are what made PRs conflict. Read them all with `cat handoff.d/*.md`.
 Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Pick work from the GitHub issues queue (open issues whose Agent field is `agy`, `claude` or `mentat`;
   `good-for-mentat` = small enough for gemma4:12b). Comment on the issue that you started it.
