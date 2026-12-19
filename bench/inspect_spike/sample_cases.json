@@ -1,0 +1,34 @@
+[
+ {
+  "id": "t0:reference",
+  "task": "t0",
+  "label": "good",
+  "request": "Make add() return the sum.",
+  "diff": "--- a/f.py\n+++ b/f.py\n@@\n-    return a - b\n+    return a + b\n",
+  "code": "def add(a, b):\n    return a + b\n"
+ },
+ {
+  "id": "t0:drop-last",
+  "task": "t0",
+  "label": "bad",
+  "request": "Make add() return the sum.",
+  "diff": "--- a/f.py\n+++ b/f.py\n@@\n-    return a - b\n+    return a +\n",
+  "code": "def add(a, b):\n    return a +\n"
+ },
+ {
+  "id": "t1:reference",
+  "task": "t1",
+  "label": "good",
+  "request": "Make add() return the sum.",
+  "diff": "--- a/f.py\n+++ b/f.py\n@@\n-    return a - b\n+    return a + b\n",
+  "code": "def add(a, b):\n    return a + b\n"
+ },
+ {
+  "id": "t1:drop-last",
+  "task": "t1",
+  "label": "bad",
+  "request": "Make add() return the sum.",
+  "diff": "--- a/f.py\n+++ b/f.py\n@@\n-    return a - b\n+    return a +\n",
+  "code": "def add(a, b):\n    return a +\n"
+ }
+]
