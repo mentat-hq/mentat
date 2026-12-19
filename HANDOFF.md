@@ -177,6 +177,17 @@ person's 👍. An hourly timer runs them one box at a time through `vast.py run`
 watch runs. Queue at Dec 19: #338 reviewer stage two (runnable), #339 triage model (blocked on the triage bot).
 26B on the odin twin is running outside the queue (#291, PR 317). Details: docs/rental-evals.md.
 
+## Panel bug queue (paused Dec 19 for the refactor)
+The person put the agent.py refactor and the agent<->panel events schema first (Dec 19 04:12 UTC). The panel
+queue is paused: no new panel.js/extension.js changes until the schema lands.
+- Merged Dec 19: 294 one accent, 327 (#213 Stop keeps queue), 330 (#282 steer before run), 337 (#307 worker tail).
+- In flight, armed: 333 (#313/#303/#300/#305 live worker line), 343 (#306/#310 report line, steady live bar),
+  346 (#321-323 Settings sections/icons/plain words), 347 (#312 rail moves one turn per scroll step).
+- Paused, in order: #288 (soak real-vscode 10x on main via workflow_dispatch, close if all green; 1 run started),
+  #156 rail edge cases, #293 single status icon, #295 pasted-text chip, #301 worker pane = main chat, #320.
+- Borderline states that dip to 85 by run: `#cxBtn`/`#ovBtn` lit-or-not timing (approval-remembered,
+  shai-hulud-escapes, overview `#liveAction`). Make those recipes deterministic before more approvals.
+
 ## Issue metadata
 Type (Bug/Feature/Task, plus Eval for the rental eval queue), Priority (P1-P3), Effort (S/M/L) and Agent (claude/agy/mentat) are native issue fields, not labels. Only flags stay labels (`no-issue`, `needs-review`, `needs-triage`, `mentat-selffix`). `.github/workflows/issue-triage.yml` flags issues missing a field.
 
