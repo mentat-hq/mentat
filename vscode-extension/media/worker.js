@@ -185,7 +185,7 @@
       }
       last.raw = (last.raw + String(ev.text || "")).slice(-20000);
       last.pre.textContent = last.raw;
-      last.b.textContent = "Thinking";  // no token count on a local model (#308)
+      last.b.textContent = "Thinking";  // no token count on a local model (issue 308)
     } else if (t === "tool_start") {
       const name = String(ev.name || "");
       if (name === "checklist") return;

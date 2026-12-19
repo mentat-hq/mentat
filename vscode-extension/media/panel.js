@@ -151,7 +151,7 @@
   const PHASES = { reading: "Reading context", loading: "Loading model", thinking: "Thinking", writing: "Writing",
     drafting: "Drafting tool call", compacting: "Compacting" };
   function setDetail(t) { liveLabel.classList.add("detail"); liveLabel.textContent = t; liveLabel.dataset.tip = t; }
-  // A local model costs nothing per token, so no token counts here (#308): speed and GPU say whether it is moving.
+  // A local model costs nothing per token, so no token counts here (issue 308): speed and GPU say whether it is moving.
   function detailFor(p) {
     const speed = Number(p.tok_s) > 0 ? p.tok_s + " tok/s" : "";
     const gpu = p.gpu !== null && p.gpu !== undefined ? "GPU " + p.gpu + "%" : "";
