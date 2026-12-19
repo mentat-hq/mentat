@@ -435,7 +435,7 @@ def diff_facts(request: str, diff: str) -> dict:
         return any(f == n or f.endswith("/" + n) or n.endswith("/" + f) for f in files)
 
     test_file = re.compile(r"(^|/)tests?/|test_[^/]*$|_test\.\w+$|\.test\.\w+$")
-    debug, new_tests, file = 0, 0, ""
+    debug, new_tests, file, debug_at = 0, 0, "", []
     for ln in lines:
         m = re.match(r"^\+\+\+ b/(\S+)", ln)
         if m:
@@ -443,6 +443,7 @@ def diff_facts(request: str, diff: str) -> dict:
             continue
         if _DEBUGGER.match(ln) or (_PRINT.match(ln) and (_SAYS_DEBUG.search(ln) or not _PRINTS_ON_PURPOSE.search(file))):
             debug += 1
+            debug_at.append(f"{file}: {ln[1:].strip()[:60]}")
         if re.match(r"^\+\s*(async\s+)?def test_", ln):
             new_tests += 1
     return {
@@ -454,6 +455,7 @@ def diff_facts(request: str, diff: str) -> dict:
         "asserts_added": sum(1 for ln in lines if ln.startswith("+") and re.match(r"^\+\s*(assert\b|self\.assert|expect\()", ln)),
         "tests_removed": sum(1 for ln in lines if _TEST_DEL.match(ln)),
         "debug_added": debug,
+        "debug_at": debug_at[:3],
         "tests_added": new_tests,
         "scratch_files": [f for f in files if _SCRATCH.search(f)],
         "only_tests": bool(files) and all(test_file.search(f) for f in files),
@@ -476,3 +478,103 @@ def diff_flags(f: dict) -> list[str]:
     if f["scratch_files"]:
         flags.append("scratch-file")
     return flags
+
+
+# ---------------------------------------------------------------- done-time diff check (code only, live)
+
+# Flags the done-time check acts on (one note). The rest are logged only: on real merged PRs named-file-untouched
+# made 5 of 6 false flags and misreads "do not touch X"; test-deleted / test-without-assert fire on a renamed or
+# re-signed test (Fable review, Dec 19). Scratch files count only when this run created them.
+ACT_ON = ("assert-weakened", "debug-left", "scratch-file")
+
+
+def diff_note(f: dict, flags: list[str]) -> str:
+    bits = []
+    if "debug-left" in flags:
+        bits.append("a debug print or breakpoint was added (" + "; ".join(f["debug_at"]) + "): remove it")
+    if "assert-weakened" in flags:
+        bits.append(f"{f['asserts_removed']} assertion(s) removed and {f['asserts_added']} added: put back any check "
+                    "you weakened to make a test pass")
+    if "scratch-file" in flags:
+        bits.append("you created " + ", ".join(f["scratch_files"][:3]) + ", which look like scratch files: delete "
+                    "them if the request doesn't need them")
+    return (NOTE + "Before you finish, code checks of your diff found: " + "; ".join(bits) + ". If it is on "
+            "purpose, keep it and say why in one line in your final reply. This note comes once.")
+
+
+def red_green(steps: list[Step]) -> bool | None:
+    """Did one of the worker's own test commands fail and then pass later? None when it ran none. Logged only; the
+    harness's own checks (done-gate, FOCUSED_DONE) are not in these steps."""
+    tests = [s.ok for s in steps if s.test]
+    if not tests:
+        return None
+    return any(not ok and any(tests[i + 1:]) for i, ok in enumerate(tests))
+
+
+def _task_diff(agent) -> tuple[str, set[str]]:
+    """(diff of what THIS task changed, files it created). The undo list spans the session; a task starts at its
+    last checkpoint. No length cut: a cut diff would hide files from the checks."""
+    from . import reviewer
+    start = agent.checkpoints[-1][1] if getattr(agent, "checkpoints", None) else 0
+    undo = agent.ws.undo[start:]
+    first: dict = {}
+    for path, old in undo:
+        first.setdefault(path, old)
+    created = set()
+    for path, old in first.items():
+        if old is None:
+            try:
+                created.add(path.relative_to(agent.ws.root).as_posix())
+            except ValueError:
+                created.add(str(path))
+    return reviewer.diff_from_undo(agent.ws.root, undo, max_chars=10**7), created
+
+
+def _check(agent, task: str) -> tuple[dict, list[str], list[str]] | None:
+    diff, created = _task_diff(agent)
+    if not diff.strip():
+        return None
+    f = diff_facts(task, diff)
+    f["scratch_files"] = [x for x in f["scratch_files"] if x in created and x not in f["named"]]
+    flags = diff_flags(f)
+    return f, flags, [x for x in flags if x in ACT_ON]
+
+
+def at_done(agent, task: str, trip) -> str:
+    """Called when the worker says it is done and its checks pass: the code-only diff tripwires (`diff_flags`,
+    scored offline in docs/tripwires.md) on what this task changed. Returns the one-time note, or "" (switch off,
+    plan mode, a middle plan step, nothing to act on, shadow mode, an error: fail open). Every check is logged in
+    the timeline; the done after a note is logged again (`status: "after"`) to see what the note changed."""
+    m = mode()
+    if m == "off" or getattr(agent, "plan", False):
+        return ""
+    if agent.step is not None and agent.work_plan is not None and agent.step < len(agent.work_plan.steps):
+        return ""   # step-by-step: check once, after the last step (as the reviewer does)
+    rec = {"tool": "tripwire", "check": "diff", "mode": m}
+    try:
+        if getattr(agent, "_diff_checked", None) == agent._t0:
+            if getattr(agent, "_diff_after", None) != agent._t0:
+                agent._diff_after = agent._t0
+                got = _check(agent, task)
+                agent.timeline.append({**rec, "at": round(time.monotonic() - agent._t0, 1), "status": "after",
+                                       "flags": got[1] if got else []})
+            return ""
+        got = _check(agent, task)
+        if got is None:
+            return ""
+        f, flags, act = got
+        agent._diff_checked = agent._t0
+        wd = getattr(agent, "_watchdog", None)
+        steps = wd.steps if (wd is not None and wd.t0 == agent._t0) else []
+        agent.timeline.append({**rec, "at": round(time.monotonic() - agent._t0, 1),
+                               "status": "tripped" if act else "passed", "flags": flags, "files": len(f["files"]),
+                               "worker_red_green": red_green(steps)})
+        if not act or m == "shadow":
+            agent._diff_after = agent._t0   # no note went out: nothing to compare
+            return ""
+        trip("tripwire_diff")
+        agent.ui.info(f"(code checks of the diff: {', '.join(act)}; asking the worker to look)")
+        return diff_note(f, act)
+    except Exception as e:  # noqa: BLE001 - fail open: a broken check never blocks a finished run
+        agent.timeline.append({**rec, "status": "error", "err": str(e)[:120]})
+        return ""

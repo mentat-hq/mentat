@@ -210,6 +210,77 @@ def test_diff_flags_catch_the_269_shape_and_leftovers():
     assert tw.diff_flags(good) == []
 
 
+def _done_run(tmp_path, monkeypatch, mode_: str | None, task: str = "fix src/x.py"):
+    if mode_ is None:
+        monkeypatch.delenv("MENTAT_TRIPWIRES", raising=False)
+    else:
+        monkeypatch.setenv("MENTAT_TRIPWIRES", mode_)
+    monkeypatch.setattr(tw, "ask_yes_no", lambda *a, **k: pytest.fail("the diff check asks no model"))
+    a = agent.Agent(tmp_path, "gemma4:12b", FakeUI())
+    a.auto_checks, a.reviewer = False, "off"
+    calls = [_call("write_file", path="src/x.py", content="def f():\n    print('debug here')\n    return 1\n"),
+             {"role": "assistant", "content": "done"}, {"role": "assistant", "content": "done, kept on purpose"}]
+    out, _ = _run(a, calls, task=task)
+    notes = [m["content"] for m in a.messages if m.get("role") == "user" and "code checks of your diff" in str(m["content"])]
+    return a, out, notes
+
+
+def test_done_diff_check_sends_one_note_then_lets_done_through(tmp_path, monkeypatch):
+    a, out, notes = _done_run(tmp_path, monkeypatch, "1", task="fix src/x.py and src/y.py")
+    assert out == "done, kept on purpose" and len(notes) == 1
+    assert "src/x.py: print('debug here')" in notes[0] and "remove it" in notes[0] and "assertion" not in notes[0]
+    rec = [t for t in a.timeline if t.get("check") == "diff"]
+    assert [r["status"] for r in rec] == ["tripped", "after"] and rec[0]["flags"] == ["debug-left"]
+    assert rec[1]["flags"] == ["debug-left"] and a.trace.guards["tripwire_diff"] == 1
+
+
+def test_named_file_untouched_is_logged_not_sent(tmp_path, monkeypatch):
+    """5 of 6 false flags on merged PRs, and "do not touch X" reads as "change X": log only."""
+    a, _out, notes = _done_run(tmp_path, monkeypatch, "1", task="change bench/selfhost/tasks.py")
+    assert "bench/selfhost/tasks.py" not in notes[0]
+    assert "named-file-untouched" in [t for t in a.timeline if t.get("check") == "diff"][0]["flags"]
+
+
+def test_done_diff_check_sees_only_this_task_and_created_scratch(tmp_path, monkeypatch):
+    monkeypatch.setenv("MENTAT_TRIPWIRES", "1")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "debug_toolbar.py").write_text("x = 1\n")
+    a = agent.Agent(tmp_path, "gemma4:12b", FakeUI())
+    a.auto_checks, a.reviewer = False, "off"
+    _run(a, [_call("write_file", path="src/x.py", content="print('debug')\n"), {"role": "assistant", "content": "a"},
+             {"role": "assistant", "content": "b"}])
+    out, _ = _run(a, [_call("write_file", path="src/debug_toolbar.py", content="x = 2\n"),
+                      _call("write_file", path="tmp/scratch.py", content="y = 1\n"),
+                      {"role": "assistant", "content": "c"}, {"role": "assistant", "content": "d"}],
+                  task="explain src/x.py, then bump the toolbar")
+    notes = [m["content"] for m in a.messages[a._task_idx:] if "code checks of your diff" in str(m.get("content"))]
+    # task 1's debug print is not this task's; the edited (not created) debug_toolbar.py is no scratch file
+    assert out == "d" and len(notes) == 1 and "tmp/scratch.py" in notes[0] and "debug_toolbar" not in notes[0]
+    assert "debug print" not in notes[0]
+
+
+def test_done_diff_check_fails_open(tmp_path, monkeypatch):
+    monkeypatch.setattr(tw, "diff_facts", lambda *a: 1 / 0)
+    a, out, notes = _done_run(tmp_path, monkeypatch, "1")
+    assert out == "done" and notes == []
+    assert [t["status"] for t in a.timeline if t.get("check") == "diff"][0] == "error"
+
+
+@pytest.mark.parametrize("mode_", [None, "shadow"])
+def test_done_diff_check_off_and_shadow_send_nothing(tmp_path, monkeypatch, mode_):
+    a, out, notes = _done_run(tmp_path, monkeypatch, mode_)
+    assert out == "done" and notes == []
+    rec = [t for t in a.timeline if t.get("check") == "diff"]
+    assert (rec == []) if mode_ is None else ([r["status"] for r in rec] == ["tripped"] and rec[0]["mode"] == "shadow")
+
+
+def test_red_green():
+    t = lambda ok: tw.Step("run_command", "uv run pytest -q", ok)  # noqa: E731
+    assert tw.red_green([]) is None
+    assert tw.red_green([t(False), tw.Step("read_file", "a"), t(True)]) is True
+    assert tw.red_green([t(True), t(False)]) is False and tw.red_green([t(True)]) is False
+
+
 # ---------------------------------------------------------------- dataset + scoring
 
 def test_split_is_by_group_and_fixed():
