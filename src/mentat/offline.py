@@ -56,7 +56,8 @@ def is_on() -> bool:
 
 def turn_on(r: Runner) -> None:
     if not shutil.which("nft") and not Path("/usr/sbin/nft").exists():
-        r.run([*sudo_prefix(), "apt-get", "install", "-y", "nftables"])
+        pm = ["dnf", "install", "-y"] if not shutil.which("apt-get") and shutil.which("dnf") else ["apt-get", "install", "-y"]
+        r.run([*sudo_prefix(), *pm, "nftables"])
     r.write(RULES_PATH, rules(), sudo=True)
     r.write(UNIT_PATH, UNIT, sudo=True)
     r.run([*sudo_prefix(), "systemctl", "daemon-reload"])

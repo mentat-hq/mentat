@@ -50,11 +50,14 @@ def git_install() -> str:
 
 
 GIT_INSTALL_TAIL = (
-    "command -v git >/dev/null || { echo 'mentat needs git to download itself, and git is not installed in Linux.'; "
-    "if [ \"$MENTAT_YES\" != 1 ]; then read -r -p 'Install git now with apt? [Y/n] ' a; "
-    "case \"$a\" in n|N|no) echo 'OK, not installing. Run: sudo apt-get install -y git  then run setup again.'; exit 1;; esac; fi; "
-    "$ROOT apt-get update -qq && $ROOT apt-get install -y -qq git "
-    "|| { echo 'Could not install git. Run: sudo apt-get install -y git  and run setup again.'; exit 1; }; }; "
+    "command -v git >/dev/null && command -v tar >/dev/null && command -v curl >/dev/null || { "
+    "echo 'mentat needs git, tar and curl, and one of them is not installed in Linux.'; "
+    "if command -v apt-get >/dev/null; then PM='apt-get install -y git tar curl'; PRE=\"$ROOT apt-get update -qq\"; "
+    "else PM='dnf install -y git-core tar curl'; PRE=true; fi; "
+    "if [ \"$MENTAT_YES\" != 1 ]; then read -r -p \"Install them now with ${PM%% *}? [Y/n] \" a || a=n; "
+    "case \"$a\" in n|N|no) echo \"OK, not installing. Run: sudo $PM  then run setup again.\"; exit 1;; esac; fi; "
+    "$PRE && $ROOT $PM "
+    "|| { echo \"Could not install git. Run: sudo $PM  and run setup again. (Red Hat: register first with sudo subscription-manager register.)\"; exit 1; }; }; "
 )
 
 
@@ -93,18 +96,31 @@ def distros() -> list[str]:
     return [name for name, _, _ in wsl_list()]
 
 
-def pick_distro(rows: list[tuple[str, bool, int]]) -> str:
-    """The Ubuntu to use: the WSL default if it is an Ubuntu, else plain Ubuntu, else the newest Ubuntu-NN.NN.
-    A WSL 1 Ubuntu is still picked, so ensure_wsl can say how to convert it. With none, "Ubuntu": setup installs it."""
-    ubuntus = [(n, d) for n, d, v in rows if n == "Ubuntu" or n.startswith("Ubuntu-")]
-    for name, is_default in ubuntus:
+RHEL_FAMILY = re.compile(r"(AlmaLinux|RLCPlus|Rocky|OracleLinux|RedHat|RHEL|CentOS)", re.I)
+EL7 = re.compile(r"(^|[^0-9])7([^0-9]|$)")  # OracleLinux_7_9, CentOS7: no dnf, too old
+
+
+def _best(cands: list[tuple[str, bool]]) -> str | None:
+    """The default one if it is among them, else the highest version number in the name, else the first."""
+    for name, is_default in cands:
         if is_default:
             return name
-    if any(n == "Ubuntu" for n, _ in ubuntus):
-        return "Ubuntu"
-    versioned = sorted((n for n, _ in ubuntus), key=lambda n: [int(x) if x.isdigit() else 0 for x in re.split(r"\D+", n)],
-                       reverse=True)
-    return versioned[0] if versioned else "Ubuntu"
+    ordered = sorted((n for n, _ in cands), key=lambda n: [int(x) for x in re.findall(r"\d+", n)], reverse=True)
+    return ordered[0] if ordered else None
+
+
+def pick_distro(rows: list[tuple[str, bool, int]]) -> str:
+    """The distro to use: an Ubuntu (plain "Ubuntu" first, else the newest Ubuntu-NN.NN), else a Red Hat family
+    distro (AlmaLinux, Rocky, Oracle Linux, RHEL), and in both cases the WSL default wins if it is one of them.
+    A WSL 1 distro is still picked, so ensure_wsl can say how to convert it. With none, "Ubuntu": setup installs it."""
+    ubuntus = [(n, d) for n, d, v in rows if n == "Ubuntu" or n.startswith("Ubuntu-")]
+    reds = [(n, d) for n, d, v in rows if RHEL_FAMILY.match(n) and not EL7.search(n)]
+    for group in (ubuntus, reds):
+        if group:
+            if any(n == "Ubuntu" for n, _ in group) and not any(d for _, d in group):
+                return "Ubuntu"
+            return _best(group) or "Ubuntu"
+    return "Ubuntu"
 
 
 def select_distro() -> str:
@@ -123,24 +139,19 @@ def has_user(distro_users_out: str) -> bool:
 # Not networkingMode=mirrored: it changes how localhost services reach WSL and broke a working setup. Try the light keys first.
 WSL_NET_KEYS = {"dnsTunneling": "true"}  # same as the known-working setup; no mirrored, no autoProxy
 NET_PROBE = """\
-import socket, sys, urllib.request, urllib.error
-try:
-    socket.getaddrinfo('github.com', 443)
-except OSError as e:
-    sys.exit('DNS lookup of github.com failed: %s' % e)
-for u in ('https://github.com', 'https://registry.ollama.ai/v2/'):
-    try:
-        urllib.request.urlopen(u, timeout=15)
-    except urllib.error.HTTPError:
-        pass  # the server answered, so the network works (401/404 are fine)
-    except Exception as e:
-        sys.exit('%s: %s' % (u, e))
+getent hosts github.com >/dev/null 2>&1 || { echo "DNS lookup of github.com failed" >&2; exit 1; }
+command -v curl >/dev/null 2>&1 || exit 0  # cannot check without curl: not the same as offline
+for u in https://github.com https://registry.ollama.ai/v2/; do
+  # no -f: an HTTP 401/404 still means the server answered, so the network works
+  err=$(curl -sS -o /dev/null --max-time 15 "$u" 2>&1) || { echo "$u: $(echo "$err" | tail -n1)" >&2; exit 1; }
+done
 """
 NET_HINTS = (
     "  Still no internet inside WSL. Things to try:\n"
     "  - Behind a proxy: set HTTPS_PROXY (and HTTP_PROXY) inside WSL, e.g. in ~/.bashrc.\n"
-    "  - Company network that inspects traffic: install its root certificate in Ubuntu\n"
-    "    (copy to /usr/local/share/ca-certificates/, then sudo update-ca-certificates).\n"
+    "  - Company network that inspects traffic: install its root certificate inside WSL\n"
+    "    (Ubuntu: copy to /usr/local/share/ca-certificates/, then sudo update-ca-certificates;\n"
+    "    Red Hat family: copy to /etc/pki/ca-trust/source/anchors/, then sudo update-ca-trust).\n"
     "  - DNS fails: put 'nameserver 1.1.1.1' in /etc/resolv.conf and set generateResolvConf=false under [network] in /etc/wsl.conf.\n"
     "  - Pages hang on a VPN: lower the MTU (sudo ip link set dev eth0 mtu 1350).\n"
 )
@@ -192,7 +203,7 @@ def wslconfig_path() -> Path:
 def wsl_probe() -> str:
     """Empty string when WSL can reach github.com and the model registry, else the one-line reason it cannot."""
     try:
-        res = subprocess.run(["wsl.exe", "-d", DISTRO, "--", "python3", "-"], input=NET_PROBE.encode(),
+        res = subprocess.run(["wsl.exe", "-d", DISTRO, "--", "sh", "-s"], input=NET_PROBE.encode(),
                              capture_output=True, timeout=120, env={**os.environ, "WSL_UTF8": "1"})
     except (OSError, subprocess.TimeoutExpired) as e:
         return f"could not run the check: {e}"
@@ -357,11 +368,17 @@ def create_user(r: Runner) -> bool:
     """Make the Linux user without opening a Linux shell: useradd as root, then passwd asks for the password here."""
     name = linux_username()
     root = ["wsl.exe", "-d", DISTRO, "-u", "root", "--"]
-    # An existing name is only reused when it is a normal account (uid 1000 or more), never a system one.
-    r.run(root + ["sh", "-c", f"u=$(id -u {name} 2>/dev/null) && [ \"$u\" -ge 1000 ] && usermod -aG sudo {name} || "
-                  f"useradd -m -s /bin/bash -G sudo -- {name}"], check=False)
+    # No $ in anything handed to wsl.exe: the default shell inside WSL may expand it before the script runs.
+    g = "sudo" if _wsl("--", "getent", "group", "sudo", user="root").stdout.strip() else "wheel"  # Red Hat family: wheel
+    uid = _wsl("--", "id", "-u", name, user="root").stdout.strip()
+    if uid.isdigit() and int(uid) >= 1000:  # an existing name is only reused when it is a normal account
+        r.run(root + ["usermod", "-aG", g, name], check=False)
+    elif not uid.isdigit():
+        r.run(root + ["useradd", "-m", "-s", "/bin/bash", "-G", g, "--", name], check=False)
     if _wsl("--", "id", "-u", name, user="root").stdout.strip() in ("", "0"):
         return False
+    if not _wsl("--", "sh", "-c", "command -v passwd", user="root").stdout.strip():
+        r.run(root + ["dnf", "install", "-y", "passwd"], check=False)  # minimal Red Hat images may lack it
     if not sys.stdin.isatty():
         print("  Setup needs a terminal to ask for the Linux password. Run the same command again in a terminal window.")
         return False
@@ -509,7 +526,8 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
     user = [] if r.dry_run else ["-u", _wsl("--", "id", "-un").stdout.strip() or "root"]  # the configured user, explicitly
     if user == ["-u", "root"]:
         user = []
-    res = r.run(["wsl.exe", "-d", DISTRO, *user, "--cd", "~", "--", "bash", "-lc", script], check=False)
+    res = r.run(["wsl.exe", "-d", DISTRO, *user, "--cd", "~", "--exec", "bash", "-lc", script]  # --exec: no outer shell expands the $ in the script
+, check=False)
     return res.returncode
 
 
