@@ -279,12 +279,14 @@
     let armed = null;
     b.onclick = () => {
       if (danger && !armed) {
+        // Keep the button's width while it asks, so the row doesn't shift ("Sure?" is shorter than most labels).
+        b.style.minWidth = b.getBoundingClientRect().width + "px";
         txt.textContent = "Sure?";
         b.classList.add("armed");
-        armed = setTimeout(() => { armed = null; txt.textContent = label; b.classList.remove("armed"); }, 3000);
+        armed = setTimeout(() => { armed = null; txt.textContent = label; b.classList.remove("armed"); b.style.minWidth = ""; }, 3000);
         return;
       }
-      if (armed) { clearTimeout(armed); armed = null; txt.textContent = label; b.classList.remove("armed"); }
+      if (armed) { clearTimeout(armed); armed = null; txt.textContent = label; b.classList.remove("armed"); b.style.minWidth = ""; }
       onGo();
     };
     return b;
