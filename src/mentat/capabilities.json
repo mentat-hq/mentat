@@ -556,6 +556,15 @@
    ],
    "exempt": "ui-only",
    "reason": "how the panel's progress rail looks; a terminal has no rail"
+  },
+  {
+   "id": "sources",
+   "cli": [
+    "sources"
+   ],
+   "ui": [],
+   "exempt": "backlog",
+   "reason": "model download sources on/off has no VS Code setting yet (#433)"
   }
  ]
 }

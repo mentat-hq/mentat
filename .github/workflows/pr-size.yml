@@ -1,0 +1,36 @@
+name: PR size
+
+# Claude PRs (branch claude/*) fail over 400 changed lines or 15 files unless the owner adds `size-exempt`.
+# Everyone else never sees a red check: one friendly, in-place comment, and `needs-maintainer-look` over 1,000 lines.
+#
+# SECURITY: pull_request_target gives main's token to fork PRs, so this NEVER checks out or runs PR code. It checks
+# out main, runs main's scripts/pr_size.py, and reads the PR only through the API.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: pr-size-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Measure the PR
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: python3 scripts/pr_size.py "$PR"
