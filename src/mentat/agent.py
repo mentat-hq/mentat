@@ -1427,7 +1427,7 @@ class Agent:
         self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode,
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe() + ssh_mod.format_ssh_users(),
-                                                    rules=engineering_rules(), version_note=version_mod.version_note(),
+                                                    rules=self.ws.rules_for(engineering_rules()), version_note=version_mod.version_note(),
                                                     attribution=pr_mod.PR_HINT + (" Your git commits get a Co-Authored-By "
                                                                                   "trailer added automatically."
                                                                                   if self.attribution else ""),
@@ -1796,7 +1796,7 @@ class Agent:
             return self.checklist(args)
         if name in plan_mod.EDIT_TOOLS and self.work_plan is None and not self.plan:
             target = self.ws.raw_path(str(args.get("path") or ""))
-            if plan_mod.needs_plan(target):
+            if plan_mod.needs_plan(target, name, args):
                 return (f"NOT WRITTEN: {args.get('path')} is a big file. First call outline(path) to see its real "
                         "functions, then submit_plan(files, symbols, steps). Edits are allowed once the plan is accepted.")
         if name == "gpu_status":
