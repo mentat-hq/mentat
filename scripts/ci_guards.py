@@ -132,7 +132,7 @@ def check_commit_emails(base_ref: str, cwd: Path = ROOT) -> list[str]:
     for ln in raw.splitlines():
         parts = ln.strip().split(None, 1)
         if len(parts) == 2 and not ALLOWED_EMAIL_RE.search(parts[1]):
-            errs.append(f"Commit {parts[0][:8]} uses personal email {parts[1]!r}; use repo-local noreply identity")
+            errs.append(f"Commit {parts[0][:8]} uses personal email {parts[1]!r}; use repo-local noreply identity (e.g. <user>@users.noreply.github.com or mentat@mentat.local)")
     return errs
 
 

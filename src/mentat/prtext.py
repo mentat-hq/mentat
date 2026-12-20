@@ -474,6 +474,10 @@ def _extract_labels(keep: list[str]) -> set[str]:
     return labels
 
 
+OWN_BODY_FILES: set[str] = set()  # harness-owned temp files created by rewrite_gh_create (trusted by approvals)
+_BAD_ISSUE_FLAGS = {"--close", "--closes", "--fix", "--fixes", "--issue"}
+
+
 def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "", attribution: str = "",
                       lenient: bool = False, *, reviewer_verdict: str = "",
                       require_issue: bool = False) -> tuple[str, str, str]:
@@ -492,7 +496,7 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
         words = shlex.split(seg)
     except ValueError as e:
         return command, "", f"the command doesn't parse ({e}).\n" + EXAMPLE
-    raw_title, body, keep, i = "", None, [], 3
+    raw_title, body, keep, flag_closes, i = "", None, [], [], 3
     while i < len(words):
         w = words[i]
         key, _, val = w.partition("=")
@@ -508,6 +512,12 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
                 body = (Path(nxt) if Path(nxt).is_absolute() else root / nxt).read_text(errors="replace")
             except OSError:
                 return command, "", f"can't read the body file {nxt}.\n" + EXAMPLE
+        elif key in _BAD_ISSUE_FLAGS:
+            # gh pr create has no --close/--fix/--issue flag: harvest issue numbers into Closes #N and drop the flag.
+            if not has_val and nxt.startswith("-"):
+                step = 1
+            else:
+                flag_closes.extend(int(m) for m in re.findall(r"\d+", nxt))
         elif key in ("--fill", "-f", "--fill-first", "--fill-verbose", "--web", "-w"):
             step = 1  # the harness writes the text: drop these
         else:
@@ -532,7 +542,7 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
     facts = diff_facts(root)
     closes, refs, left_on = extract_issue_meta(raw_title, body or "", task_hint,
                                                facts["branch"].replace("-", " "), *facts["commits"])
-    issues = sorted(set(parts["closes"]) | set(closes))
+    issues = sorted(set(parts["closes"]) | set(closes) | set(flag_closes))
     labels = _extract_labels(keep)
     if require_issue and "no-issue" not in labels:
         if not issues and not refs:
@@ -549,6 +559,7 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
     fd, path = tempfile.mkstemp(prefix="mentat-pr-", suffix=".md")
     with open(fd, "w") as fh:
         fh.write(text)
+    OWN_BODY_FILES.add(path)
     new = " ".join(["gh", "pr", "create", "--title", shlex.quote(title), "--body-file", shlex.quote(path)]
                    + [shlex.quote(w) for w in keep])
     return head + new + tail, text, ""

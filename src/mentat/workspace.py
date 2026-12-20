@@ -1096,13 +1096,18 @@ class Workspace:
 
 _OWN_SRC = Path(__file__).resolve().parent.parent  # the src/ folder this mentat runs from
 
+_GIT_LOCAL_VARS = {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX", "GIT_QUARANTINE_PATH"}
+
+
 def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
-    """The environment for a command mentat runs, minus mentat's own src/ in PYTHONPATH and MENTAT_* runtime vars.
+    """The environment for a command mentat runs, minus mentat's own src/ in PYTHONPATH, MENTAT_* runtime vars,
+    and git hook/worktree pointer vars (GIT_DIR etc.) that would redirect subprocess git calls to the wrong repo.
 
     The dev window (F5) and the benchmark start mentat with PYTHONPATH=<checkout>/src and MENTAT_* switch/tier
     vars. Commands inherit those, so `pytest` in a worker's worktree or a benchmark clone imported the harness's
     mentat or ran with the parent's switches (e.g. MENTAT_STRATEGY_SWAP=1 breaking LoopGuard tests)."""
-    env = {k: v for k, v in (os.environ if base is None else base).items() if not k.startswith("MENTAT_")}
+    env = {k: v for k, v in (os.environ if base is None else base).items()
+           if not k.startswith("MENTAT_") and k not in _GIT_LOCAL_VARS}
     parts = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]
     keep = [x for x in parts if Path(x).resolve() != _OWN_SRC]
     if len(keep) != len(parts):

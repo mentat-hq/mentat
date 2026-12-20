@@ -23,12 +23,12 @@ def _same_hardware_tier_everywhere(monkeypatch):
 
     keep = {"MENTAT_SSH_HOSTS"}
     for k in list(os.environ):
-        if (k.startswith("MENTAT_") or k.startswith("OLLAMA_")) and k not in keep:
+        if (k.startswith(("MENTAT_", "OLLAMA_", "GIT_"))) and k not in keep:
             monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("MENTAT_HW", "full")
     monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")
     monkeypatch.setenv("MENTAT_TRACE", "0")
     yield
     for k in list(os.environ):
-        if (k.startswith("MENTAT_") or k.startswith("OLLAMA_")) and k not in keep:
+        if (k.startswith(("MENTAT_", "OLLAMA_", "GIT_"))) and k not in keep:
             os.environ.pop(k, None)

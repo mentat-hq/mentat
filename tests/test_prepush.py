@@ -1,6 +1,9 @@
+import os
 import subprocess
 import sys
 from pathlib import Path
+
+from mentat import workspace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import prepush_lib as p  # noqa: E402
@@ -33,3 +36,14 @@ def test_hook_skips_branch_deletes():
     r = subprocess.run([str(ROOT / ".githooks/pre-push")], input="(delete) " + "0" * 40 + " refs/heads/x " + "1" * 40 + "\n",
                        text=True, capture_output=True)
     assert r.returncode == 0 and not r.stdout
+
+
+def test_git_env_cleared_in_prepush_workspace_and_conftest():
+    prepush = (ROOT / "scripts/prepush.sh").read_text()
+    assert "unset" in prepush and "git rev-parse --local-env-vars" in prepush and "GIT_DIR" in prepush
+
+    env = workspace.command_env({"GIT_DIR": "/repo/.git/worktrees/x", "GIT_WORK_TREE": "/repo", "PATH": "/usr/bin"})
+    assert "GIT_DIR" not in env and "GIT_WORK_TREE" not in env
+    assert env["PATH"] == "/usr/bin"
+
+    assert "GIT_DIR" not in os.environ

@@ -343,3 +343,30 @@ def test_pr_create_on_mentat_branch_emits_new_chat_boundary(tmp_path, monkeypatc
     out2 = a.ws.run_command(_gh_cmd())
     assert "start a New chat" not in out2
     assert not any("start a New chat" in x for x in infos)
+
+
+def test_rewrite_strips_hallucinated_close_flag_and_tracks_own_body_file(tmp_path):
+    root = _repo(tmp_path)
+    cmd = (
+        "gh pr create --title 'Fix: skip install' "
+        "--body 'Skip install when present.\n- src/mentat/windows.py: skip install' "
+        "--close '#534' --label needs-review"
+    )
+    new, body, err = prtext.rewrite_gh_create(cmd, root, {"pytest": (True, "2 passed")}, lenient=True)
+    assert not err
+    assert "--close" not in new and "#534" not in new
+    assert "--label needs-review" in new
+    assert "Closes #534." in body
+    body_file = new.split("--body-file ")[1].split()[0]
+    assert body_file in prtext.OWN_BODY_FILES
+
+    # Boolean-style --close drops --close without eating --label
+    cmd_bool = (
+        "gh pr create --title 'Fix: skip install' "
+        "--body 'Skip install when present.\n- src/mentat/windows.py: skip install' "
+        "--close --label needs-review"
+    )
+    new_bool, _, err_bool = prtext.rewrite_gh_create(cmd_bool, root, {"pytest": (True, "2 passed")}, lenient=True)
+    assert not err_bool
+    assert "--close" not in new_bool
+    assert "--label needs-review" in new_bool

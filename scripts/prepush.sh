@@ -5,6 +5,10 @@
 #   MENTAT_PREPUSH_MAIN_S=N   baseline suite time in seconds, instead of the saved one
 # Never bypass with --no-verify: fix the failure. The suite-time comparison is advisory (a warning, never a failure).
 set -uo pipefail
+# Clear git hook env vars (GIT_DIR, GIT_WORK_TREE, etc.) before running pytest/subprocess git commands:
+# inside a git worktree `git push` exports an absolute GIT_DIR, which otherwise causes pytest's tmp_path
+# `git init`/`git commit` fixtures to corrupt the real worktree and .git/config.
+unset $(git rev-parse --local-env-vars 2>/dev/null) GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_QUARANTINE_PATH 2>/dev/null || true
 cd "$(git rev-parse --show-toplevel)"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/mentat"; mkdir -p "$CACHE"
 TIMEOUT_S=900  # ci.yml "checks" timeout-minutes: 15
