@@ -276,7 +276,6 @@ def resolv_conf(servers: list[str], suffix: str) -> str:
 def read_line(prompt: str) -> str | None:
     """Read one line from the person. Under `irm | iex` or uv, stdin may not report as a terminal on Windows,
     so fall back to the console device. None = nobody can answer (CI, pipes)."""
-    import sys
     if sys.stdin and sys.stdin.isatty():
         try:
             return input(prompt)
@@ -409,34 +408,41 @@ INSTALLABLE = ["Ubuntu", "AlmaLinux-10"]
 INSTALL_MENU = (
     "\nmentat needs Ubuntu or a Red Hat compatible Linux in WSL and found neither. Which one should it install?\n"
     "  1) Ubuntu (default)\n"
-    "  2) AlmaLinux 10 (Red Hat compatible, free)\n"
+    "  2) RHEL (AlmaLinux 10, free and compatible)\n"
 )
 ALMA_WORDS = {"2", "alma", "almalinux", "almalinux10", "almalinux-10", "redhat", "red hat", "rhel"}
 UBUNTU_WORDS = {"", "1", "ubuntu"}
 
 
 def choose_install(assume_yes: bool, dry_run: bool = False) -> str:
-    """Which distro to install when none is there: MENTAT_DISTRO, else ask (Enter = Ubuntu); Ubuntu when nobody can answer."""
+    """Which distro to install when none is there: MENTAT_DISTRO, else ask (Enter = Ubuntu). --yes does not skip the
+    question while a person is at the terminal (MENTAT_YES=1 often lingers in a PowerShell window); Ubuntu only when
+    nobody can answer. Every path that does not ask prints why, so a skipped menu is never a mystery."""
     wanted = os.environ.get("MENTAT_DISTRO", "").strip().lower().replace(" ", "")
     if wanted:
-        if wanted in ALMA_WORDS:
-            return INSTALLABLE[1]
-        if wanted in UBUNTU_WORDS:
-            return INSTALLABLE[0]
+        if wanted in ALMA_WORDS or wanted in UBUNTU_WORDS:
+            pick = INSTALLABLE[1] if wanted in ALMA_WORDS else INSTALLABLE[0]
+            print(f"\n  MENTAT_DISTRO is set, so not asking: installing {pick}.")
+            return pick
         print(f"  MENTAT_DISTRO={wanted} is not recognised (use Ubuntu or AlmaLinux-10); ignoring it.")
-    if assume_yes or dry_run:
+    if dry_run:
+        return INSTALLABLE[0]
+    if assume_yes and not (sys.stdin and sys.stdin.isatty()):  # unattended: never wait on a console nobody watches
+        print("\n  --yes without a terminal, so not asking which Linux to install: Ubuntu. (MENTAT_DISTRO=AlmaLinux-10 picks the other.)")
         return INSTALLABLE[0]
     print(INSTALL_MENU, end="")
     for _ in range(3):
         answer = read_line("Choice [1]: ")
         if answer is None:
-            break  # nobody can answer
+            print("\n  Nobody could answer here (no terminal), so installing Ubuntu. (MENTAT_DISTRO=AlmaLinux-10 picks the other.)")
+            return INSTALLABLE[0]
         answer = answer.strip().lower()
         if answer in ALMA_WORDS:
             return INSTALLABLE[1]
         if answer in UBUNTU_WORDS:
             return INSTALLABLE[0]
-        print("  Type 1 for Ubuntu or 2 for AlmaLinux 10.")
+        print("  Type 1 for Ubuntu or 2 for RHEL (AlmaLinux 10).")
+    print("  No valid choice after three tries, so installing Ubuntu.")
     return INSTALLABLE[0]
 
 

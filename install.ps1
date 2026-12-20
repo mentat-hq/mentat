@@ -6,6 +6,12 @@
 # uv fetches mentat from GitHub with git, so this makes sure git (and uv) exist, then starts setup.
 $ErrorActionPreference = "Stop"
 
+# These variables stay set for as long as the PowerShell window is open, so a value from an earlier run still
+# applies now. Say so up front: a stale one looks like "the installer ignored the fix" or "it never asked".
+if ($env:MENTAT_REF) { Write-Host "Note: MENTAT_REF=$($env:MENTAT_REF) is set in this window, so this installs that branch, not main. To go back to main: Remove-Item Env:MENTAT_REF" }
+if ($env:MENTAT_YES -eq "1") { Write-Host "Note: MENTAT_YES=1 is set in this window, so setup starts without asking. To be asked again: Remove-Item Env:MENTAT_YES" }
+if ($env:MENTAT_DISTRO) { Write-Host "Note: MENTAT_DISTRO=$($env:MENTAT_DISTRO) is set in this window, so a new Linux install uses it without asking. To get the menu: Remove-Item Env:MENTAT_DISTRO" }
+
 function Update-SessionPath {
     $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
 }
