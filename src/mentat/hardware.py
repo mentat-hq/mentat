@@ -52,7 +52,7 @@ def pick(vram_gb: float | None, forced: str | None = None) -> HwTier:
         model = "qwen3.5:9b" if (vram_gb or 0) >= 10 else "qwen3.5:4b"  # 9b at 16k needs ~8.5 GB
         return HwTier("small", "small GPU", model, "off", 16384, MAX_TURNS_FULL, "auto", vram_gb,
                       "Small GPU: one model, no second reviewer. The checks still run.")
-    return HwTier("cpu", "CPU", "qwen3.5:4b", "off", 8192, 40, "edit", vram_gb, SLOW)
+    return HwTier("cpu", "CPU", "qwen3.5:4b", "off", int(os.environ.get("MENTAT_CPU_CTX") or 8192), 40, "edit", vram_gb, SLOW)
 
 
 def detect() -> HwTier:
