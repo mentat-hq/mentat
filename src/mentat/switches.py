@@ -14,6 +14,7 @@ orchestrator starts inherit it) or bench/selfhost/run.py --switch NAME. None of 
                  when done, code-only diff checks (debug left, asserts removed, named file untouched) send one note
   FOCUSED_DONE   after an edit, code runs the changed files' tests: pass + progress = "finish now"; the done-gate
                  deselects failures that fail the same way on base and aren't the task's tests (#430, focused.py)
+  SLIM_TOOLS     trims worker tool schemas to core coding tools, loading SSH and gpu_status only when named (#483)
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ import time
 from pathlib import Path
 
 NAMES = ["READ_LEDGER", "TEST_FIRST", "STRATEGY_SWAP", "POKA_YOKE", "TRAILS", "POSITION_FIX", "INTENT", "CHECKLISTS",
-         "TRIPWIRES", "FOCUSED_DONE"]
+         "TRIPWIRES", "FOCUSED_DONE", "SLIM_TOOLS"]
 NOTE = "(Automatic note from mentat, not the person.) "
 
 
@@ -366,3 +367,25 @@ BEFORE_EDIT = ("NOT WRITTEN yet: pre-edit checklist (once per task). 1) You read
 BEFORE_DONE = (NOTE + "Before you say done (once per task): 1) run `git status` and delete scratch files you created; "
                "2) run the check and see it pass; 3) every exact string from the request is in your change. If all "
                "three hold, give your final answer again.")
+
+
+# ---------------------------------------------------------------- 11. slim worker tool schemas (#483)
+
+CORE_WORKER_TOOLS = frozenset({
+    "list_files", "read_file", "outline", "search", "find_symbol",
+    "replace_in_file", "replace_lines", "write_file", "append_file",
+    "run_command", "ask_user", "submit_plan", "checklist", "set_check",
+})
+_GPU_HINT = re.compile(r"\b(gpu|vram|ollama|nvidia-smi|gpu_status|rental|vast)\b", re.I)
+
+
+def filter_worker_tools(tools: list[dict], task: str = "", ssh_named: bool = False) -> list[dict]:
+    """When SLIM_TOOLS is on for a worker, keep only core coding tools (plus SSH/GPU if the task names them)."""
+    if not on("SLIM_TOOLS"):
+        return tools
+    keep = set(CORE_WORKER_TOOLS)
+    if ssh_named:
+        keep |= {"remote_read", "remote_exec", "remote_write", "remote_job_start", "remote_job_status"}
+    if _GPU_HINT.search(task or ""):
+        keep.add("gpu_status")
+    return [t for t in tools if (t.get("function") or {}).get("name") in keep]
