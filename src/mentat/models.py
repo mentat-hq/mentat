@@ -17,8 +17,9 @@ class Tier:
 
 TIERS: dict[str, Tier] = {
     # Same model and context as hardware.py's cpu tier, so setup downloads what the agent will actually run (#493).
+    # 16k: at 8k a worker cannot start (#517).
     "cpu": Tier(
-        "cpu", "qwen3.5:4b", 3.4, 0, 8192,
+        "cpu", "qwen3.5:4b", 3.4, 0, 16384,
         "No GPU, or one under 6 GB. Slow without a GPU (minutes per step); short edits and questions.",
     ),
     "small": Tier(

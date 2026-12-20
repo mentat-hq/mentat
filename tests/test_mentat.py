@@ -26,7 +26,7 @@ def test_get_tier_override_and_auto():
 
 
 def test_setup_downloads_the_model_the_agent_runs_on_this_hardware():
-    """#493: setup picked qwen3:8b on a 16 GB laptop with no GPU while the agent's cpu tier runs qwen3.5:4b at 8k."""
+    """#493: setup picked qwen3:8b on a 16 GB laptop with no GPU while the agent's cpu tier runs qwen3.5:4b."""
     from mentat import hardware
     for vram in (None, 0, 4, 5.9):
         hw, tier = hardware.pick(vram), models.get_tier("auto", vram)
