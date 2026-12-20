@@ -1858,7 +1858,7 @@ class Agent:
     def _run_checks(self, changed: list[str]) -> list[tuple[str, str]]:
         """Run the detected checks; record each in the action log. Returns the failures (label, output)."""
         fails: list[tuple[str, str]] = []
-        for label, cmd in checks_mod.detect(self.ws.root, changed):
+        for label, cmd in checks_mod.detect(self.ws.root, changed, scoped=not (self.ws.root / ".git").exists()):
             if self.cancel.is_set():
                 raise Cancelled()
             self.ui.info(f"→ check: {label}")
@@ -2255,7 +2255,7 @@ class Agent:
         empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
         ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
         self.test_first = switches.TestFirst() if sw["TEST_FIRST"] else None
-        focus = focused.Focused(task) if sw["FOCUSED_DONE"] else None   # #430
+        focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
         swap = switches.StrategySwap() if sw["STRATEGY_SWAP"] else None
         swaps = 0
         trails = switches.Trails(self.ws.root, task) if sw["TRAILS"] else None
@@ -2534,7 +2534,7 @@ class Agent:
                                first)
                 if self.cancel.is_set():
                     raise Cancelled()
-            note = focus.after_turn(self, trip) if focus is not None else ""   # #430 focused tests
+            note = focus.after_turn(self, trip) if sw["FOCUSED_DONE"] else ""   # #430 focused tests
             if note:
                 self.messages.append({"role": "user", "content": note})
             stuck = loops.check()

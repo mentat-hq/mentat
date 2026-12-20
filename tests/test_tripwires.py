@@ -60,9 +60,21 @@ def test_facts_count_calls_since_edit_and_repeats():
 
 def test_code_decides_progress_without_the_model():
     edit = tw.steps_from_messages(_msgs([("write_file", {"path": "a.py", "content": "x"}, "created a.py")]))
+    test_step = tw.steps_from_messages(_msgs([("run_command", {"command": "pytest tests/test_a.py"}, "exit code 0")]))
     assert tw.code_watch(tw.facts("t", _reads(14) + edit)) == "progressing"
+    assert tw.code_watch(tw.facts("t", edit + _reads(20) + test_step)) == "progressing"  # #537: testing own edits
     assert tw.code_watch(tw.facts("t", _reads(10))) == "progressing"   # too few calls to judge
     assert tw.code_watch(tw.facts("t", _reads(15))) == "ask"
+
+
+def test_watchdog_never_stops_after_edits_are_saved():
+    edit = tw.steps_from_messages(_msgs([("write_file", {"path": "a.py", "content": "x"}, "created a.py")]))
+    f = tw.facts("fix a.py", edit + _reads(35))
+    wd = tw.Watchdog()
+    kind1, text1 = wd.step(f, lambda p, q: '{"1": "yes", "2": "yes", "3": "no"}')
+    kind2, text2 = wd.step(f, lambda p, q: '{"1": "yes", "2": "yes", "3": "no"}')
+    assert kind1 == "note" and kind2 == "note"
+    assert "already saved" in text1 and "stops and asks" not in text1 and "stops and asks" not in text2
 
 
 @pytest.mark.parametrize("text,want", [
