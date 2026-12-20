@@ -1,6 +1,6 @@
 # Lessons from mentat's own logged mistakes
 
-Each rule comes from a real failure in mentat's session logs or benchmark (issue number in brackets).
+Each rule comes from a real failure in mentat's logs or benchmark (issue in brackets).
 Keep it under 3000 characters (mentat reads no more). Add a lesson only with an issue or log behind it.
 
 1. Do only what was asked. A request to change a colour is not a request to restyle the rail, icons or
@@ -20,8 +20,7 @@ Keep it under 3000 characters (mentat reads no more). Add a lesson only with an 
    on. Stop only when the person says stop. [#121]
 10. Before you say done, run the checks in AGENTS.md and quote the result.
 11. CSS: never add global rules or `!important` to fix one widget; scope the rule to that widget. [#134]
-12. A UI fix is done only when `node scripts/vscode-real-check.mjs <recipe.json>` passes, then again with
-    `--my-profile`. Quote both PASS/FAIL lines and the measurements. [PR 163]
+12. Never edit `scripts/mockups/approved.json`. New UI looks go in `scripts/mockups/proposals/` first; UI fixes must pass `vscode-real-check.mjs <recipe.json>` and `--my-profile` (quote both). [PR 163]
 13. UI is minimal and themed: icons, tips of 6 words max, no native controls, no period on one-line
     text. No hex/rgb colours outside palette.css; accents: var(--mode-accent).
 14. Real VS Code checks are heavy: one at a time, `stop` every `open` sandbox, never relaunch in a loop

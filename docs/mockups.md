@@ -10,6 +10,13 @@ Every state of the chat panel has a mockup: a picture of it drawn from the real 
 3. **A place to try ideas before building them.** A proposal is a recipe that draws a new idea over the real
    panel and shows up in the gallery marked "proposal".
 
+## Workflow & Roles
+
+1. **Mid/Strong (`Sonnet` / `Neon`)** builds the proposal mockup (`scripts/mockups/proposals/<name>.{json,css,js}`).
+2. **Frontier (`Fable` / `Carbon`)** reviews visuals and diffs — never writes implementation code.
+3. **User** approves the rendered proposal before `vscode-extension/` edits.
+4. **`mentat` (local 12B)** fixes bugs inside existing approved mockups or submits proposal-only draft PRs (`needs-review`), and is blocked by CI from editing `scripts/mockups/approved.json`.
+
 ## A state
 
 A state is one `{"shot": "name"}` step of a recipe in `scripts/uicheck/recipes/` or `scripts/uicheck/real/`

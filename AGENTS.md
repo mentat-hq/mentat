@@ -3,11 +3,10 @@
 Claude, agy and mentat (gemma4:12b) work here. Read HANDOFF.md first. Keep this
 file under 3000 characters: mentat reads only the first 3000.
 
-- **Gauge before dispatch:** S fast (Haiku/Hydrogen), M/L strong (Sonnet/Neon). Reviews & UI/harness
-  pre-commit MUST use Fable / Carbon Low (High for deep reviews), else only if strong fails 2x. Split L.
+- **Gauge & roles:** S/tests fast (Haiku/Hydrogen), recon/logs (Helium), M/L & UI mockups/code strong (Sonnet/Neon). Fable/Carbon advises & reviews ONLY (Low pre-commit on UI/harness, High deep reviews), never implements unless strong fails 2x. Split L.
 - **Check first:** `git status`, `git log --oneline -5`. Never discard others' work.
 - **Branches:** main is protected and PR-only (mentat refuses commit/merge/push on main). One branch per
-  task, `<agent>/<topic>` from latest origin/main. `git add` only the files you changed. Push, open a PR,
+  task, `<agent>/<topic>` from latest origin/main. `git add` only changed files. Push, open a PR,
   then `gh pr merge <n> --auto --squash`: merges when "checks" and "real-vscode"
   pass. Never leave a PR open.
 - **Test before done:** `uv run --group dev pytest -q`, `node --check vscode-extension/extension.js`,
@@ -16,13 +15,10 @@ file under 3000 characters: mentat reads only the first 3000.
 - **No version bumps, no .vsix:** both are made at build time (commit count), never committed.
 - **Minimal, themed UI:** icons over text, tips of 6 words max, no native controls/title= (webcheck).
   Colours: palette.css tokens only; accents var(--mode-accent) (tested).
-- **UI changes in real VS Code:** `node scripts/vscode-real-check.mjs <recipe.json>` runs it in a sandboxed,
-  headless VS Code at 1x and prints PASS/FAIL, measurements, screenshots. See
-  docs/real-vscode-testing.md. A UI PR
-  is done only after a final run with `--my-profile` passes; quote its second output line. CI real-vscode also scores each state vs its approved mockup, gate 90 (docs/mockups.md).
+- **UI flow (mockup-first):** New/changed UI states need a `scripts/mockups/proposals/` mockup by strong, Fable/Carbon review & user approval BEFORE `vscode-extension/` edits. Pass `node scripts/vscode-real-check.mjs <recipe.json>` + `--my-profile` (quote line 2); CI gate 90 (docs/mockups.md). mentat: bugfixes inside existing mockups only (draft + `needs-review`).
 - **Spare the PC:** max 2 real VS Code checks at once; `stop` each sandbox; kill no other job.
-- **Verify before claiming:** say something ran, merged, pushed or was fixed only if command output in
-  this task shows it. Say what you didn't check.
+- **Verify before claiming:** say something ran, merged, pushed or was fixed only if command output
+  shows it. Say what you didn't check.
 - **Commits:** one change each, ending with `Co-Authored-By: <agent> (<model>) <...>` .
 - **Notes:** add `handoff.d/<topic>.md`, don't edit HANDOFF/AGENTS. Logs: `~/.local/share/mentat/sessions/<id>.json`.
 - **Self-fix PRs** (label `needs-review`): never auto-merge; review first.
