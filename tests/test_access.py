@@ -236,11 +236,13 @@ def test_fake_direnv_env_is_used_for_commands_and_masked(dirs, monkeypatch):
     bindir = home / "bin"
     bindir.mkdir()
     fake = bindir / "direnv"
-    fake.write_text("#!/bin/sh\n# direnv exec DIR env -0\nshift 2\nexport FAKE_DIRENV_SECRET=pa55-from-envrc\nexec \"$@\"\n")
+    fake.write_text("#!/bin/sh\n# direnv exec DIR env -0\nshift 2\n"
+                    "export FAKE_DIRENV_SECRET=pa55-from-envrc\n"
+                    "export MENTAT_FAKE_DIRENV=mentat-from-envrc\nexec \"$@\"\n")
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
-    (proj / ".envrc").write_text("export FAKE_DIRENV_SECRET=pa55-from-envrc\n")
+    (proj / ".envrc").write_text("export FAKE_DIRENV_SECRET=pa55-from-envrc\nexport MENTAT_FAKE_DIRENV=mentat-from-envrc\n")
     a = _agent(proj, UI(approve_cmds=True))
-    out = a.ws.run_command("echo got=$FAKE_DIRENV_SECRET")
-    assert "got=pa55-from-envrc" in out
-    assert a.access.mask(out).endswith("got=••••")
+    out = a.ws.run_command("echo got=$FAKE_DIRENV_SECRET m=$MENTAT_FAKE_DIRENV")
+    assert "got=pa55-from-envrc m=mentat-from-envrc" in out
+    assert a.access.mask(out).endswith("got=•••• m=••••")

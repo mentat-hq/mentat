@@ -2024,11 +2024,8 @@ class Agent:
         self.reset()
         self.last_prompt_tokens = 0
         if task is not None:
-            # Mid-run: the task survives compaction word for word (like Codex keeping user messages); only the
-            # work done on it is summarized. It stays protected from the context guard.
-            task["content"] = (f"{task.get('content') or ''}\n\n(Context was compacted. Summary of your work on this "
-                               f"task so far; it may be stale, verify git/files for the current state:)\n"
-                               f"{summary or '(no summary)'}\n\nContinue the task.")
+            # Mid-run: keep the original task word for word, replacing any prior compaction/notes suffix.
+            task["content"] = guards.compacted_task(task.get("content") or "", summary)
             task.pop("mid", None)
             self.messages.append(task)
             self._task_idx = len(self.messages) - 1

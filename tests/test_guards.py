@@ -172,6 +172,11 @@ def test_after_compaction_adds_notes_to_the_task_and_forgets_messages(tmp_path, 
     guards.after_compaction(a)
     assert "- searched parse: no matches" in a.messages[-1]["content"]
     assert a.wm.by_msg == {} and a.rereads.by_msg == [] and a.trace.guards == {"auto_notes": 1}
+    a.wm.facts = {"k2": "read parse.py: lines 1-20"}
+    guards.after_compaction(a)
+    assert a.messages[-1]["content"].count("(Notes mentat wrote from your tool results before the compaction.") == 1
+    assert "- read parse.py: lines 1-20" in a.messages[-1]["content"]
+    assert "- searched parse: no matches" not in a.messages[-1]["content"]
     a.working_memory = True                                   # WORKING_MEMORY already uses the facts
     a.messages[-1]["content"] = "fix parse()"
     guards.after_compaction(a)

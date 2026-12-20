@@ -180,13 +180,24 @@ class EmptyDone:
 
 # ---------------------------------------------------------------- AUTO_NOTES
 
+COMPACT_HEAD = ("\n\n(Context was compacted. Summary of your work on this task so far; "
+                "it may be stale, verify git/files for the current state:)\n")
+AUTO_NOTES_HEAD = ("\n\n(Notes mentat wrote from your tool results before the compaction. "
+                   "Use them to avoid searching or reading again; check a file before editing it.)\n")
+
+
+def compacted_task(content: str, summary: str) -> str:
+    """Attach the latest compaction summary to the protected task message, replacing any prior compaction/notes."""
+    orig = content.split(COMPACT_HEAD, 1)[0].split(AUTO_NOTES_HEAD, 1)[0]
+    return f"{orig}{COMPACT_HEAD}{summary or '(no summary)'}\n\nContinue the task."
+
+
 def auto_note(wm) -> str:
     """The newest facts the code wrote, as one paragraph for after a compaction ("" when there are none)."""
     facts = list(getattr(wm, "facts", {}).values())[-AUTO_NOTES_MAX:]
     if not facts:
         return ""
-    return ("(Notes mentat wrote from your tool results before the compaction. Use them to avoid searching or "
-            "reading again; check a file before editing it.)\n" + "\n".join(f"- {f}" for f in facts))
+    return AUTO_NOTES_HEAD.lstrip("\n") + "\n".join(f"- {f}" for f in facts)
 
 
 def after_compaction(agent) -> None:
@@ -202,7 +213,8 @@ def after_compaction(agent) -> None:
     note = "" if getattr(agent, "working_memory", False) else auto_note(wm)
     last = agent.messages[-1] if agent.messages else {}
     if note and last.get("role") == "user":
-        last["content"] = f"{last.get('content') or ''}\n\n{note}"
+        base = (last.get("content") or "").split(AUTO_NOTES_HEAD, 1)[0]
+        last["content"] = f"{base}\n\n{note}"
         trip = agent.trace.guard if getattr(agent, "trace", None) is not None else (lambda _n: None)
         trip("auto_notes")
 

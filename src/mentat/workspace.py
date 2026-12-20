@@ -774,7 +774,12 @@ class Workspace:
             limit = 120
         chunks: list[str] = []
         try:
-            env = command_env(self.access.direnv_env() if self.access else None)
+            direnv = self.access.direnv_env() if self.access else None
+            env = command_env(direnv)
+            if direnv:
+                for k, v in direnv.items():
+                    if k.startswith("MENTAT_") and os.environ.get(k) != v:
+                        env[k] = v
             zones = None if _ask else getattr(self.ui, "sandbox", None)
             argv = sandbox_argv(command, zones, self.root) if zones else None
             proc = subprocess.Popen(
@@ -957,12 +962,12 @@ class Workspace:
 _OWN_SRC = Path(__file__).resolve().parent.parent  # the src/ folder this mentat runs from
 
 def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
-    """The environment for a command mentat runs, minus mentat's own src/ in PYTHONPATH.
+    """The environment for a command mentat runs, minus mentat's own src/ in PYTHONPATH and MENTAT_* runtime vars.
 
-    The dev window (F5) and the benchmark start mentat with PYTHONPATH=<checkout>/src. Commands inherit that,
-    so `pytest` in a worker's worktree or a benchmark clone imported the harness's mentat instead of the code
-    being edited, and mentat chased failures that weren't in its change (Dec 18, issue #10 run)."""
-    env = dict(os.environ if base is None else base)
+    The dev window (F5) and the benchmark start mentat with PYTHONPATH=<checkout>/src and MENTAT_* switch/tier
+    vars. Commands inherit those, so `pytest` in a worker's worktree or a benchmark clone imported the harness's
+    mentat or ran with the parent's switches (e.g. MENTAT_STRATEGY_SWAP=1 breaking LoopGuard tests)."""
+    env = {k: v for k, v in (os.environ if base is None else base).items() if not k.startswith("MENTAT_")}
     parts = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]
     keep = [x for x in parts if Path(x).resolve() != _OWN_SRC]
     if len(keep) != len(parts):
