@@ -215,13 +215,19 @@ def test_pushed_claim_is_checked_against_git(repo, tmp_path):
 
 
 def test_merge_waits_for_a_passing_test_run_after_the_last_edit(ws):
+    import sys
+
     ws.use_worktree = False
     ws.write_file("a.py", "x = 2\n")
+    (ws.root / "test_ok.py").write_text("def test_ok():\n    assert True\n")
+    (ws.root / "test_fail.py").write_text("def test_fail():\n    assert False\n")
     out = ws.run_command("gh pr merge 207 --auto --squash")
     assert out.startswith("error: [fix-arg] NOT RUN: run the project's tests first")
-    assert ws.run_command("false # pytest -q").startswith("FAILED")  # a failing test run doesn't count
+    fail_cmd = f"{sys.executable} -m pytest -q -p no:cacheprovider test_fail.py"
+    pass_cmd = f"{sys.executable} -m pytest -q -p no:cacheprovider test_ok.py"
+    assert ws.run_command(fail_cmd).startswith("FAILED")  # a failing test run doesn't count
     assert ws.run_command("echo gh pr merge 207 --auto").startswith("error: [fix-arg] NOT RUN")
-    assert ws.run_command("true # pytest -q").startswith("exit code 0")
+    assert ws.run_command(pass_cmd).startswith("exit code 0")
     assert ws.run_command("echo gh pr merge 207 --auto").startswith("exit code 0")
     ws.write_file("a.py", "x = 3\n")
     assert ws.run_command("gh pr merge 207 --auto --squash").startswith("error: [fix-arg] NOT RUN")
@@ -236,7 +242,7 @@ def test_scratch_files_include_ones_a_checkpoint_already_committed(tmp_path):
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "test_a.py").write_text("")
     g("add", "-A"); g("commit", "-qm", "base")
-    base = sp.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, capture_output=True, text=True).stdout.strip()
+    base = sp.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()
     (tmp_path / "test_fix.py").write_text("x\n")
     g("add", "-A"); g("commit", "-qm", "checkpoint")
     (tmp_path / "scratch.sh").write_text("x\n")
