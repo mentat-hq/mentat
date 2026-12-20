@@ -145,6 +145,24 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
                     m["stalls"] += 1
                 m["max_gap_s"] = max(m["max_gap_s"], round(now - last, 1))
                 send({"type": "cancel"})
+                drain_until = time.time() + 10.0
+                while time.time() < drain_until:
+                    try:
+                        dline = q.get(timeout=0.5)
+                    except queue.Empty:
+                        continue
+                    if dline is None:
+                        break
+                    try:
+                        de = json.loads(dline)
+                    except json.JSONDecodeError:
+                        continue
+                    ev.write(json.dumps({"t": round(time.time() - t0, 2), **de}) + "\n")
+                    ev.flush()
+                    if de.get("type") == "trace" and isinstance(de.get("trace"), dict):
+                        m["traces"].append(de["trace"])
+                    if de.get("type") in ("cancelled", "done", "error"):
+                        break
                 break
             try:
                 line = q.get(timeout=1)

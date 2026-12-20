@@ -1912,7 +1912,7 @@ class Agent:
                     return
                 th.join(0.2)
 
-        rv = reviewer_mod.run_review(local_only(ollama.API), model, task, plan_text, diff, code, wait)
+        rv = reviewer_mod.run_review(local_only(ollama.API), model, task, plan_text, diff, code, wait, num_ctx=reviewer_mod.review_ctx(model, getattr(self, "peer_ctx", None)))
         if self.trace is not None:
             self.trace.reviews.append(rv.record())
         self.actions.append(rv.action())

@@ -308,3 +308,23 @@ def test_reviewer_overflow_ends_as_error_not_pass(monkeypatch):
     })
     got = reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "fix it", "", "+x=1", num_ctx=16384, full=True)
     assert reviewer.verdict(got["text"], got["done_reason"]) == ("pass", [])
+
+
+def test_agent_review_passes_peer_ctx_to_avoid_ollama_reload(tmp_path, monkeypatch):
+    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "nemotron-3-nano:4b"])
+    seen: list[int | None] = []
+
+    def fake_run_review(api, model, task, plan_text, diff, code, wait, num_ctx=None):
+        seen.append(num_ctx)
+        rv = reviewer.Review(model)
+        rv.finish({"text": '{"verdict": "pass", "problems": []}', "done_reason": "stop"}, None)
+        return rv
+
+    monkeypatch.setattr(reviewer, "run_review", fake_run_review)
+    a = _agent(tmp_path)
+    a.reviewer = "nemotron-3-nano:4b"
+    a.peer_ctx = {"nemotron-3-nano:4b": 32768}
+    a.ws.undo = [(tmp_path / "a.py", "x = 1\n")]
+    (tmp_path / "a.py").write_text("x = 2\n")
+    assert a._review("set x to 2") is None
+    assert seen == [32768]
