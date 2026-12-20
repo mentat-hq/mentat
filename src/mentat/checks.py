@@ -48,7 +48,8 @@ def detect(root: Path, changed: list[str], scoped: bool = False) -> list[tuple[s
         for f in js[:10]:
             checks.append((f"node --check {Path(f).name}", f"node --check {shlex.quote(f)}"))
     if py and _has_pytest(root):
-        if (root / "uv.lock").is_file() and shutil.which("uv"):
+        use_uv = (root / "uv.lock").is_file() and bool(shutil.which("uv"))
+        if use_uv:
             dev = " --group dev" if "[dependency-groups]" in _read(root / "pyproject.toml") else ""
             base = f"uv run{dev} pytest -q -x"
         else:
@@ -57,6 +58,8 @@ def detect(root: Path, changed: list[str], scoped: bool = False) -> list[tuple[s
         if scoped:
             from . import focused
             targets = focused.test_files(root, py)
+        if use_uv and (not targets or len(targets) > 1) and _has_xdist(root):
+            base += " -n auto --dist worksteal"
         checks.append(("pytest", f"{base} {_q(targets)}" if targets else base))
     if (js or ts) and (root / "package.json").is_file() and shutil.which("npm"):
         try:
@@ -75,6 +78,10 @@ def _read(p: Path) -> str:
         return p.read_text(errors="replace")
     except OSError:
         return ""
+
+
+def _has_xdist(root: Path) -> bool:
+    return 'name = "pytest-xdist"' in _read(root / "uv.lock") and "pytest-xdist" in _read(root / "pyproject.toml")
 
 
 def _has_pytest(root: Path) -> bool:

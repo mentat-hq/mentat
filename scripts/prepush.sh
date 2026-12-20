@@ -30,7 +30,7 @@ main_s="${MENTAT_PREPUSH_MAIN_S:-}"
 
 t0=$(date +%s)
 log=$(mktemp); trap 'rm -f "$log"' EXIT
-uv run --group dev pytest -q >"$log" 2>&1; rc=$?
+uv run --group dev pytest -q -n auto --dist worksteal >"$log" 2>&1; rc=$?
 secs=$(( $(date +%s) - t0 ))
 tail -n 5 "$log"
 if [ $rc -ne 0 ]; then

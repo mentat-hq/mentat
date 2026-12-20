@@ -12,7 +12,7 @@ dependencies = [
 mentat = "mentat.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pytest-xdist>=3.6"]
 
 [build-system]
 requires = ["hatchling>=1.27"]

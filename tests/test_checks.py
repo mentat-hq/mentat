@@ -89,3 +89,20 @@ def test_detect_scoped_narrows_pytest_to_nearest_tests(tmp_path: Path):
     assert scoped["pytest"] == "python3 -m pytest -q -x tests/test_a.py"
     fallback = dict(checks.detect(tmp_path, ["b.py"], scoped=True))
     assert fallback["pytest"] == "python3 -m pytest -q -x"
+
+
+def test_detect_uses_xdist_only_for_multifile_when_declared(tmp_path: Path):
+    (tmp_path / "pyproject.toml").write_text('[dependency-groups]\ndev = ["pytest>=8", "pytest-xdist>=3.6"]\n')
+    (tmp_path / "a.py").write_text("x = 1\n")
+    (tmp_path / "b.py").write_text("y = 2\n")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_a.py").write_text("def test_a(): assert True\n")
+    (tmp_path / "tests" / "test_b.py").write_text("def test_b(): assert True\n")
+    # Without uv.lock, bare python3 -m pytest must not pass -n auto
+    assert "-n auto" not in dict(checks.detect(tmp_path, ["a.py"]))["pytest"]
+    # With uv.lock locking pytest-xdist, multi-file and full runs parallelize; single-file stays sequential
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "pytest-xdist"\n')
+    if checks.shutil.which("uv"):
+        assert "-n auto --dist worksteal" in dict(checks.detect(tmp_path, ["a.py"]))["pytest"]
+        assert "-n auto" not in dict(checks.detect(tmp_path, ["a.py"], scoped=True))["pytest"]
+        assert "-n auto --dist worksteal" in dict(checks.detect(tmp_path, ["a.py", "b.py"], scoped=True))["pytest"]
