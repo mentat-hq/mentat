@@ -240,6 +240,8 @@ def classify_run(api: Api, run: dict) -> list[dict]:
         step = failed_step(j)
         if j.get("name") == "real-vscode" and step == "Every shard passed" and len(bad) > 1:
             continue  # only echoes a failed draw job, which is reported itself
+        if j.get("name") == "checks" and step == "Verify required checks passed" and len(bad) > 1:
+            continue  # only echoes a failed python-and-syntax / uicheck / changes job
         notes = [a.get("message", "") for a in api.get(f"/repos/{api.repo}/check-runs/{j['id']}/annotations") or []]
         log = api.log(j["id"])
         if "fidelity" in step.lower() and main_states is None:

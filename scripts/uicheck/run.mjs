@@ -48,6 +48,8 @@ const widthOpt = opt("--width", "");
 const widths = widthOpt ? widthOpt.split(",").map(Number) : [0];
 const pageHeight = Number(opt("--height", "720"));
 const dumpRegions = flag("--regions");
+const jobsOpt = opt("--jobs", "");
+const shardOpt = opt("--shard", "");
 const rootOpt = opt("--root", "");
 if (rootOpt) process.env.MENTAT_UICHECK_ROOT = path.resolve(rootOpt);
 const { regionsJS } = await import(path.join(HERE, "..", "mockups", "regions.mjs"));
@@ -84,6 +86,7 @@ async function launchChrome() {
     return { port, chromeProc, prof };
   } catch (e) {
     try { chromeProc.kill("SIGKILL"); } catch {}
+    try { fs.rmSync(prof, { recursive: true, force: true }); } catch {}
     throw new Error(`${e.message}${chromeErr ? "\nchrome stderr: " + chromeErr.trim() : ""}`);
   }
 }
@@ -96,26 +99,32 @@ async function openBrowser() {
     launched = await launchChrome();
   }
   const { port, chromeProc, prof } = launched;
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-  const page = targets.find((t) => t.type === "page");
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
-  let id = 0; const pend = new Map(); const events = [];
-  ws.onmessage = (e) => {
-    const d = JSON.parse(e.data);
-    if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); }
-    else if (d.method) events.push(d);
-  };
-  const cdp = (method, params = {}) => new Promise((r) => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-  const evaluate = async (expr) => {
-    const r = await cdp("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true });
-    if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || "evaluate failed");
-    return r.result?.result?.value;
-  };
-  await cdp("Runtime.enable"); await cdp("Page.enable"); await cdp("Log.enable");
-  await cdp("Emulation.setDeviceMetricsOverride", { width: 300, height: 720, deviceScaleFactor: 1, mobile: false });
-  const close = async () => { try { await cdp("Browser.close"); } catch {} try { ws.close(); } catch {} try { fs.rmSync(prof, { recursive: true, force: true }); } catch {} };
-  return { cdp, evaluate, events, close };
+  try {
+    const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+    const page = targets.find((t) => t.type === "page");
+    const ws = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+    let id = 0; const pend = new Map(); const events = [];
+    ws.onmessage = (e) => {
+      const d = JSON.parse(e.data);
+      if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); }
+      else if (d.method) events.push(d);
+    };
+    const cdp = (method, params = {}) => new Promise((r) => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+    const evaluate = async (expr) => {
+      const r = await cdp("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true });
+      if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || "evaluate failed");
+      return r.result?.result?.value;
+    };
+    await cdp("Runtime.enable"); await cdp("Page.enable"); await cdp("Log.enable");
+    await cdp("Emulation.setDeviceMetricsOverride", { width: 300, height: 720, deviceScaleFactor: 1, mobile: false });
+    const close = async () => { try { await Promise.race([cdp("Browser.close"), sleep(500)]); } catch {} try { ws.close(); } catch {} try { chromeProc.kill("SIGKILL"); } catch {} try { fs.rmSync(prof, { recursive: true, force: true }); } catch {} };
+    return { cdp, evaluate, events, close };
+  } catch (e) {
+    try { chromeProc.kill("SIGKILL"); } catch {}
+    try { fs.rmSync(prof, { recursive: true, force: true }); } catch {}
+    throw e;
+  }
 }
 
 function pageErrors(events) {
@@ -244,7 +253,7 @@ async function runOne(recipe, theme, browser, width = 0) {
   const panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work,
     "--model", (recipe.model && recipe.model.model) || "fake:1b", "--ollama", ollamaUrl]
     .concat(recipe.orchestrator ? ["--orchestrator"] : []).concat(recipe.worktrees ? ["--worktrees"] : []),
-    { env: { ...process.env, ...(recipe.env || {}) } });  // recipe "env": e.g. MENTAT_HW=cpu to show a hardware tier
+    { env: { ...process.env, ...(recipe.real ? {} : { MENTAT_NO_GPU_PROBE: "1" }), ...(recipe.env || {}) } });  // recipe "env": e.g. MENTAT_HW=cpu to show a hardware tier
   const pageUrl = `http://127.0.0.1:${wport}/?theme=${theme}` + (panelW !== 300 ? "&wide=1" : "");
   await waitHttp(pageUrl);
   const { cdp, evaluate, events } = browser;
@@ -338,22 +347,48 @@ async function runOne(recipe, theme, browser, width = 0) {
 }
 
 // ---------- main ----------
-const results = [];
-const browser = await openBrowser();
+const queue = [];
+for (const file of recipes) {
+  const recipe = JSON.parse(fs.readFileSync(file, "utf8"));
+  recipe.name = recipe.name || path.basename(file, ".json");
+  recipe.__dir = path.dirname(path.resolve(file));
+  for (const theme of recipe.themes || themes) for (const w of recipe.width ? [recipe.width] : widths) {
+    queue.push({ recipe, theme, w, idx: queue.length });
+  }
+}
+// Start slow recipes first (longest-job-first) so they overlap with fast ones instead of tail-dragging.
+queue.sort((a, b) => (b.recipe.slowSeconds || 0) - (a.recipe.slowSeconds || 0) || a.idx - b.idx);
+let runQueue = queue;
+if (shardOpt) {
+  const m = /^(\d+)\/(\d+)$/.exec(shardOpt);
+  if (!m || Number(m[1]) < 1 || Number(m[1]) > Number(m[2])) {
+    console.error(`invalid --shard ${shardOpt} (expected K/N with 1 <= K <= N)`);
+    process.exit(2);
+  }
+  const [k, n] = [Number(m[1]), Number(m[2])];
+  runQueue = queue.filter((_, pos) => pos % n === k - 1).map((item, pos) => ({ ...item, idx: pos }));
+}
+const defaultJobs = Math.max(1, Math.min(os.cpus().length, 6));
+const requestedJobs = Number.parseInt(jobsOpt, 10);
+const workers = Math.min(runQueue.length, Math.max(1, requestedJobs > 0 ? requestedJobs : defaultJobs));
+const results = new Array(runQueue.length);
+const browsers = [];
+let nextIdx = 0;
 try {
-  for (const file of recipes) {
-    const recipe = JSON.parse(fs.readFileSync(file, "utf8"));
-    recipe.name = recipe.name || path.basename(file, ".json");
-    recipe.__dir = path.dirname(path.resolve(file));
-    for (const theme of recipe.themes || themes) for (const w of recipe.width ? [recipe.width] : widths) {
+  for (let i = 0; i < workers; i++) browsers.push(await openBrowser());
+  await Promise.all(browsers.map(async (browser) => {
+    while (true) {
+      const q = runQueue[nextIdx++];
+      if (!q) break;
+      const { recipe, theme, w, idx } = q;
       const r = await runOne(recipe, theme, browser, w);
-      results.push(r);
+      results[idx] = r;
       console.log(`${r.ok ? "PASS" : "FAIL"} ${r.recipe} (${theme}${widthOpt ? `, ${r.width} px` : ""})`);
       for (const f of r.failures) console.log("   - " + f);
     }
-  }
+  }));
 } finally {
-  await browser.close();
+  await Promise.all(browsers.map((b) => b.close()));
   for (const c of children) { try { c.kill(); } catch {} }
 }
 fs.writeFileSync(path.join(outDir, "report.json"), JSON.stringify(results, null, 1));
