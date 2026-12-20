@@ -3,7 +3,7 @@
 | tier  | VRAM     | model           | reviewer | context | jobs                                  |
 | full  | 12 GB+   | gemma4:12b      | auto     | 32k     | as today                              |
 | small | 6-12 GB  | 9b at 10 GB+, else 4b | off      | 16k     | as today; the checks are the safety net |
-| cpu   | <6 GB    | qwen3.5:4b      | off      | 8k      | short; Edit first; Auto warns it's slow |
+| cpu   | <6 GB    | qwen3.5:4b      | off      | 16k     | short; Edit first; Auto warns it's slow |
 
 The small and cpu models keep vision, because people paste screenshots. Measured on odin:
 docs/self-hosting-benchmark.md "Hardware tiers".
@@ -52,7 +52,10 @@ def pick(vram_gb: float | None, forced: str | None = None) -> HwTier:
         model = "qwen3.5:9b" if (vram_gb or 0) >= 10 else "qwen3.5:4b"  # 9b at 16k needs ~8.5 GB
         return HwTier("small", "small GPU", model, "off", 16384, MAX_TURNS_FULL, "auto", vram_gb,
                       "Small GPU: one model, no second reviewer. The checks still run.")
-    return HwTier("cpu", "CPU", "qwen3.5:4b", "off", 8192, 40, "edit", vram_gb, SLOW)
+    # 16k, not 8k: the worker's prompt and task alone need ~7.3k tokens, so at 8k no worker could start (#517).
+    # Measured at 16k on a 4 vCPU box with a 12 GB cap: qwen3.5:4b plus the small reviewer peaked at 8.8 GB; this tier runs no reviewer.
+    # Not gated on RAM: inside WSL only about half the laptop's memory is visible, and 8 GB machines are unmeasured.
+    return HwTier("cpu", "CPU", "qwen3.5:4b", "off", 16384, 40, "edit", vram_gb, SLOW)
 
 
 def detect() -> HwTier:

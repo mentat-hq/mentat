@@ -11,7 +11,7 @@ from mentat.system import Runner
 # ---------- tiers ----------
 
 @pytest.mark.parametrize("vram,expected", [
-    (None, "small"), (4, "small"), (8, "small"), (12, "medium"),
+    (None, "cpu"), (4, "cpu"), (5.9, "cpu"), (6, "small"), (8, "small"), (12, "medium"),
     (14, "medium"), (16, "medium"), (21.9, "medium"), (22, "large"), (80, "large"),
 ])
 def test_pick_tier(vram, expected):
@@ -23,6 +23,17 @@ def test_get_tier_override_and_auto():
     assert models.get_tier("auto", 16).name == "medium"
     with pytest.raises(ValueError):
         models.get_tier("huge", 16)
+
+
+def test_setup_downloads_the_model_the_agent_runs_on_this_hardware():
+    """#493: setup picked qwen3:8b on a 16 GB laptop with no GPU while the agent's cpu tier runs qwen3.5:4b."""
+    from mentat import hardware
+    for vram in (None, 0, 4, 5.9):
+        hw, tier = hardware.pick(vram), models.get_tier("auto", vram)
+        assert hw.name == tier.name == "cpu" and (tier.model, tier.context) == (hw.model, hw.context)
+    assert models.get_tier("cpu", None, vision=True).model == hardware.pick(None).model  # the cpu model reads images
+    for vram in (6, 12, 24):  # where cpu ends agrees too (the models for 6-12 GB GPUs still differ: follow-up)
+        assert (hardware.pick(vram).name == "cpu") == (models.pick_tier(vram).name == "cpu")
 
 
 def test_tiers_ordered_by_size():

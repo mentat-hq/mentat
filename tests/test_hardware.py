@@ -14,6 +14,7 @@ def test_tiers_by_vram():
     cpu = hardware.pick(None)
     assert cpu.name == "cpu" and cpu.mode == "edit" and cpu.max_turns < 200 and "slow" in cpu.warning
     assert hardware.pick(4).name == "cpu"
+    assert cpu.context == 16384  # #517: 8k cannot hold the worker prompt (~7.3k tokens)
     assert hardware.pick(16, "cpu").name == "cpu"
 
 
@@ -30,7 +31,7 @@ def test_caps_reach_every_request(monkeypatch):
         monkeypatch.setenv(k, "")  # registers a restore, since apply_env writes os.environ
     assert ollama.chat_options(32768) == {"num_ctx": 32768}
     hardware.apply_env(hardware.pick(None, "cpu"), simulated=True)
-    assert ollama.chat_options(32768) == {"num_ctx": 8192, "num_gpu": 0}
+    assert ollama.chat_options(32768) == {"num_ctx": 16384, "num_gpu": 0}
     assert hardware.max_turns(200) == 40
 
 

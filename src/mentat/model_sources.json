@@ -32,7 +32,7 @@
       "modelfile": "nemotron-3-nano"
     },
     "qwen3.5:4b": {
-      "uses": "eval candidate (reviewer)",
+      "uses": "cpu tier (no GPU); eval candidate (reviewer)",
       "docker": "ai/qwen3.5:4b-q4_K_M@sha256:2777f639865cf7f8f582ca9e56e669d91040c48b8d6d5443d350f182ce960f3a",
       "hf": "hf.co/unsloth/Qwen3.5-4B-GGUF:Q4_K_M",
       "modelfile": "qwen3.5"

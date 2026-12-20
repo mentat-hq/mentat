@@ -16,9 +16,15 @@ class Tier:
 
 
 TIERS: dict[str, Tier] = {
+    # Same model and context as hardware.py's cpu tier, so setup downloads what the agent will actually run (#493).
+    # 16k: at 8k a worker cannot start (#517).
+    "cpu": Tier(
+        "cpu", "qwen3.5:4b", 3.4, 0, 16384,
+        "No GPU, or one under 6 GB. Slow without a GPU (minutes per step); short edits and questions.",
+    ),
     "small": Tier(
         "small", "qwen3:8b", 5.2, 6, 16384,
-        "6-12 GB GPUs or CPU only. Quick edits and questions; weak at long multi-step tasks.",
+        "6-12 GB GPUs. Quick edits and questions; weak at long multi-step tasks.",
     ),
     "medium": Tier(
         "medium", "gemma4:12b", 9.6, 12, 32768,
@@ -30,10 +36,11 @@ TIERS: dict[str, Tier] = {
     ),
 }
 
-ORDER = ["small", "medium", "large"]
+ORDER = ["cpu", "small", "medium", "large"]
 
 # Models that can also read images (screenshots, diagrams) and call tools, per tier.
 VISION: dict[str, tuple[str, float]] = {
+    "cpu": ("qwen3.5:4b", 3.4),  # already reads images
     "small": ("qwen3.5:9b", 6.6),
     "medium": ("gemma4:12b", 9.6),
     "large": ("gemma4:12b", 9.6),
@@ -41,8 +48,8 @@ VISION: dict[str, tuple[str, float]] = {
 
 
 def pick_tier(vram_gb: float | None) -> Tier:
-    """Largest tier whose model fits entirely in GPU memory; small without a GPU."""
-    best = TIERS["small"]
+    """Largest tier whose model fits entirely in GPU memory; cpu without a GPU or under 6 GB (as hardware.pick)."""
+    best = TIERS["cpu"]
     if vram_gb is None:
         return best
     for name in ORDER:
