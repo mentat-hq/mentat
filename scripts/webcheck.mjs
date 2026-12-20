@@ -26,18 +26,22 @@ for (const s of scripts) { try { new Function(s); } catch (e) { ok = false; cons
 // Minimal, themed UI (.mentat/rules.md): no native form controls or stock VS Code buttons in the webviews.
 // Native checkboxes, radios, selects and sliders ignore mentat's theme; draw a themed control instead.
 const media = path.join(extDir, "media");
-for (const f of fs.readdirSync(media).filter((n) => /\.(js|html|css)$/.test(n))) {
-  const t = fs.readFileSync(path.join(media, f), "utf8");
-  t.split("\n").forEach((line, i) => {
-    const at = `${f}:${i + 1}`;
-    if (/type\s*=\s*["'](checkbox|radio|range|color|date)["']|\.type\s*=\s*["'](checkbox|radio|range|color|date)["']|<select\b|createElement\(["']select["']\)/.test(line)) {
-      ok = false; console.log(`FAILED: ${at} native form control; use a themed one (see .mode-pop .mp-check)`);
-    }
-    if (f.endsWith(".css") && /accent-color\s*:/.test(line)) { ok = false; console.log(`FAILED: ${at} accent-color styles a native control; use a themed one`); }
-    if (f.endsWith(".css") && /--vscode-button-(background|foreground|hoverBackground|secondary)/.test(line)) {
-      ok = false; console.log(`FAILED: ${at} stock VS Code button colour; use mentat's sand, spice or the mode colour`);
-    }
-  });
+const settingsDir = path.join(extDir, "settings");
+for (const [dir, abs] of [["media", media], ["settings", settingsDir]]) {
+  if (!fs.existsSync(abs)) continue;
+  for (const f of fs.readdirSync(abs).filter((n) => /\.(js|html|css)$/.test(n) && !(dir === "settings" && n === "panel.js"))) {
+    const t = fs.readFileSync(path.join(abs, f), "utf8");
+    t.split("\n").forEach((line, i) => {
+      const at = `${dir}/${f}:${i + 1}`;
+      if (/type\s*=\s*["'](checkbox|radio|range|color|date)["']|\.type\s*=\s*["'](checkbox|radio|range|color|date)["']|<select\b|createElement\(["']select["']\)/.test(line)) {
+        ok = false; console.log(`FAILED: ${at} native form control; use a themed one (see .mode-pop .mp-check)`);
+      }
+      if (f.endsWith(".css") && /accent-color\s*:/.test(line)) { ok = false; console.log(`FAILED: ${at} accent-color styles a native control; use a themed one`); }
+      if (f.endsWith(".css") && /--vscode-button-(background|foreground|hoverBackground|secondary)/.test(line)) {
+        ok = false; console.log(`FAILED: ${at} stock VS Code button colour; use mentat's sand, spice or the mode colour`);
+      }
+    });
+  }
 }
 // Tooltips are mentat's themed one (data-tip, shown by rail.js), never the native title attribute: that is the OS's
 // grey box, unthemed and invisible in screenshots. Any title= or .title = / setAttribute("title") on an element in a

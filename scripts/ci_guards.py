@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Fast deterministic repo/PR guards that mechanicalize recurring review catches (<0.3s).
+
+Checks:
+1. mentat/* self-fix branch lock (cannot edit approved.json, catalog.json, workflows, AGENTS.md, rules.md, size caps)
+2. UI mockup approval lock (editing approved.json or growing catalog.json exempt requires `ui-approved` label in CI)
+3. Monotonic ratchets vs base (.mentat/agent-size.json max_lines never grows)
+4. Default-OFF switch invariant (all switches.NAMES default to False with clean env)
+5. Empty-string env-parse AST guard (flags int/float(os.environ.get(...)) without `or` fallback in src/ and bench/)
+6. Personal-email privacy check on commits in base..HEAD
+"""
+from __future__ import annotations
+
+import ast
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MENTAT_LOCKED = (
+    "scripts/mockups/approved.json",
+    "scripts/mockups/catalog.json",
+    ".gitleaks.toml",
+    "AGENTS.md",
+    ".mentat/rules.md",
+)
+MENTAT_LOCKED_PREFIXES = (".github/workflows/",)
+ALLOWED_EMAIL_RE = re.compile(
+    r"(@users\.noreply\.github\.com$|@google\.com$|@anthropic\.com$|@local$|@mentat\.local$|@example\.com$)",
+    re.I,
+)
+
+
+def _git(*args: str, cwd: Path = ROOT) -> str:
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def check_mentat_branch_lock(branch: str, changed: list[str]) -> list[str]:
+    if not branch.startswith("mentat/"):
+        return []
+    bad = [
+        f for f in changed
+        if f in MENTAT_LOCKED
+        or any(f.startswith(p) for p in MENTAT_LOCKED_PREFIXES)
+        or (f.startswith(".mentat/") and f.endswith("-size.json"))
+    ]
+    if not bad:
+        return []
+    return [
+        "REJECTED: mentat/* branch cannot edit protected governance/mockup files: "
+        + ", ".join(bad)
+        + ". Keep UI fidelity >= 90 against approved.json, or put new UI designs in scripts/mockups/proposals/."
+    ]
+
+
+def check_monotonic_ratchets(base_ref: str, changed: list[str], labels: set[str] | None = None,
+                             cwd: Path = ROOT) -> list[str]:
+    errs: list[str] = []
+    if ".mentat/agent-size.json" in changed:
+        old_raw = _git("show", f"{base_ref}:.mentat/agent-size.json", cwd=cwd)
+        new_path = cwd / ".mentat/agent-size.json"
+        if old_raw and new_path.is_file():
+            old_max = int(json.loads(old_raw).get("max_lines", 0))
+            new_max = int(json.loads(new_path.read_text()).get("max_lines", 0))
+            if new_max > old_max:
+                errs.append(f".mentat/agent-size.json max_lines grew ({old_max} -> {new_max}); ratchets may only shrink")
+    if labels is not None:
+        needs_ui_label = False
+        if "scripts/mockups/approved.json" in changed:
+            needs_ui_label = True
+        if "scripts/mockups/catalog.json" in changed:
+            old_raw = _git("show", f"{base_ref}:scripts/mockups/catalog.json", cwd=cwd)
+            new_path = cwd / "scripts/mockups/catalog.json"
+            if old_raw and new_path.is_file():
+                old_ex = len((json.loads(old_raw).get("exempt") or {}))
+                new_ex = len((json.loads(new_path.read_text()).get("exempt") or {}))
+                if new_ex > old_ex:
+                    needs_ui_label = True
+        if needs_ui_label and "ui-approved" not in labels:
+            errs.append("Editing approved.json or growing catalog.json exempt requires the `ui-approved` PR label")
+    return errs
+
+
+def check_switches_default_off() -> list[str]:
+    sys.path.insert(0, str(ROOT / "src"))
+    from mentat import switches
+    errs: list[str] = []
+    saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("MENTAT_")}
+    try:
+        for name in switches.NAMES:
+            if switches.on(name):
+                errs.append(f"Switch {name} defaults to ON; new/unproven switches must default OFF")
+    finally:
+        os.environ.update(saved)
+    return errs
+
+
+def check_empty_env_parse(paths: list[Path]) -> list[str]:
+    """Flag int(os.environ.get(...)) / float(os.environ.get(...)) without an `or` fallback."""
+    errs: list[str] = []
+    for p in paths:
+        if not p.is_file() or p.suffix != ".py":
+            continue
+        try:
+            tree = ast.parse(p.read_text(errors="replace"), filename=str(p))
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            if not (isinstance(node.func, ast.Name) and node.func.id in ("int", "float") and node.args):
+                continue
+            arg0 = node.args[0]
+            if isinstance(arg0, ast.Call) and isinstance(arg0.func, ast.Attribute) and arg0.func.attr == "get":
+                src = ast.unparse(arg0.func.value)
+                if src in ("os.environ", "environ", "env"):
+                    rel = p.relative_to(ROOT) if p.is_relative_to(ROOT) else p
+                    errs.append(f"{rel}:{node.lineno}: {node.func.id}({src}.get(...)) crashes on empty env var; use `or` fallback")
+    return errs
+
+
+def check_commit_emails(base_ref: str, cwd: Path = ROOT) -> list[str]:
+    if not base_ref:
+        return []
+    raw = _git("log", "--no-merges", "--format=%H %ae", f"{base_ref}..HEAD", cwd=cwd)
+    errs: list[str] = []
+    for ln in raw.splitlines():
+        parts = ln.strip().split(None, 1)
+        if len(parts) == 2 and not ALLOWED_EMAIL_RE.search(parts[1]):
+            errs.append(f"Commit {parts[0][:8]} uses personal email {parts[1]!r}; use repo-local noreply identity")
+    return errs
+
+
+def main() -> int:
+    branch = os.environ.get("GITHUB_HEAD_REF") or _git("rev-parse", "--abbrev-ref", "HEAD")
+    raw_base = os.environ.get("CI_BASE_REF") or "origin/main"
+    base_ref = _git("merge-base", raw_base, "HEAD") or (raw_base if os.environ.get("CI_BASE_REF") else "")
+    changed = _git("diff", "--name-only", base_ref, "HEAD").splitlines() if base_ref else []
+    pr_labels_raw = os.environ.get("PR_LABELS")
+    labels = {x.strip() for x in pr_labels_raw.split(",") if x.strip()} if pr_labels_raw is not None else None
+
+    errs: list[str] = []
+    errs.extend(check_mentat_branch_lock(branch, changed))
+    if base_ref:
+        errs.extend(check_monotonic_ratchets(base_ref, changed, labels=labels))
+        errs.extend(check_commit_emails(base_ref))
+    errs.extend(check_switches_default_off())
+    py_changed = [ROOT / f for f in changed if f.endswith(".py") and (f.startswith("src/") or f.startswith("bench/"))]
+    errs.extend(check_empty_env_parse(py_changed))
+
+    if errs:
+        for e in errs:
+            print(f"ci_guards: FAIL: {e}", file=sys.stderr)
+        return 1
+    print("ci_guards: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
