@@ -25,10 +25,14 @@ def test_junit_ids(tmp_path: Path):
 
 
 def test_reviewed_pr_tasks_are_complete():
-    from tasks import PR_TASKS
+    from tasks import ALL_TASKS, HINGE, PR_TASKS
     for t in PR_TASKS:
         assert t["base"] and t["reference_commit"] and t["check"] and t["hidden_tests"] and t["scope"], t["id"]
         assert t["prompt"] != t.get("draft_prompt"), f"{t['id']}: reviewed but prompt not rewritten"
+    by_id = {t["id"]: t for t in ALL_TASKS}
+    assert len(HINGE) == 10
+    for tid in HINGE:
+        assert tid in by_id and not by_id[tid].get("heldout"), f"bad HINGE task: {tid}"
 
 
 def test_rules_stay_in_budget(tmp_path: Path, monkeypatch):

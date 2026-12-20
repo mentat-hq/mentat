@@ -28,7 +28,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
-from tasks import ALL_TASKS, BASE, PR_TASKS, SMOKE, TASKS  # noqa: E402
+from tasks import ALL_TASKS, BASE, HINGE, PR_TASKS, SMOKE, TASKS  # noqa: E402
 
 SUFFIX = ("\n\n(Benchmark run: I'm away, so decide for yourself and finish. Don't bump versions, rebuild the "
           ".vsix, commit or push. Just make the change and check it.)")
@@ -456,6 +456,8 @@ def main() -> int:
                     help="mentat: simulate a hardware tier (src/mentat/hardware.py); the model defaults to the tier's")
     ap.add_argument("--vram-gb", type=float, help="mentat: pretend the GPU has this many GB (with --hardware)")
     ap.add_argument("--smoke", action="store_true", help=f"only the smoke set: {', '.join(SMOKE)}")
+    ap.add_argument("--hinge", action="store_true",
+                    help=f"10 non-heldout hinge tasks for DOE screening: {', '.join(HINGE)}")
     ap.add_argument("--out", help="results folder (default bench/selfhost/results/<agent>-<time>)")
     ap.add_argument("--keep", action="store_true", help="keep the task clones")
     ap.add_argument("--selftest", action="store_true", help="check every task's check against its reference fix")
@@ -472,7 +474,7 @@ def main() -> int:
                                   *(["--only", a.only] if a.only else [])])
     if a.sweep:
         return sweep(a)
-    pick = a.only.split(",") if a.only else (SMOKE if a.smoke else None)
+    pick = a.only.split(",") if a.only else (HINGE if a.hinge else (SMOKE if a.smoke else None))
     by_id = {t["id"]: t for t in ALL_TASKS}  # --only order is run order (--stop-zero reads the first N)
     if pick:
         tasks = [by_id[i] for i in pick if i in by_id]
