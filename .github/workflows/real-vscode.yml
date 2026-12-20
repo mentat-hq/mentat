@@ -3,8 +3,8 @@ name: real-vscode
 # The real VS Code check (scripts/vscode-real-check.mjs, docs/real-vscode-testing.md) on a GitHub runner:
 # real VS Code, headless, with the fake model (scripts/uicheck/fake_ollama.py). Required on main.
 # A PR that changes no UI file passes in a few seconds, so only UI PRs wait for it.
-# A UI run draws ALL recipes and scores ALL states, split across 6 parallel "draw i/6" jobs (each runs every
-# 6th recipe in real VS Code, then draws those states' approved mockups). The job named "real-vscode" (the
+# A UI run draws ALL recipes and scores ALL states, split across 12 parallel "draw i/12" jobs (each runs every
+# 12th recipe in real VS Code, then draws those states' approved mockups). The job named "real-vscode" (the
 # required check) merges their folders, scores every state against its mockup (gate 90) and checks coverage,
 # exactly as one job would, and fails if any shard failed or did not finish.
 
@@ -42,7 +42,7 @@ jobs:
           else echo "UI files changed:"; echo "$changed"; echo "ui=true" >> "$GITHUB_OUTPUT"; fi
 
   draw:
-    name: draw ${{ matrix.shard }}/6
+    name: draw ${{ matrix.shard }}/12
     needs: changes
     if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       # Full history, so the approved mockup commits (scripts/mockups/approved.json) are already here: a later
       # `git fetch` of them failed during a github.com outage and left whole shards with no mockups.
@@ -84,8 +84,10 @@ jobs:
           fi
           [ -f "$deb" ] || { echo "No VS Code .deb (download failed and nothing cached)"; exit 1; }
           echo "Installing VS Code $(cat ~/vscode-deb/version)"
-          sudo apt-get update -q || true
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$deb" python3-pil  # Pillow: the -x8.png zoom copies
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$deb" python3-pil || {
+            sudo apt-get update -q || true
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$deb" python3-pil
+          }  # Pillow: the -x8.png zoom copies
           /usr/share/code/code --version || true
       - name: Real VS Code check (dark and light), this shard's recipes
         id: real
@@ -94,7 +96,13 @@ jobs:
           MENTAT_VSCODE: /usr/share/code/code
           MENTAT_REAL_NO_GUARD: "1"
           MENTAT_KEEP_SSH_HOSTS: "1"  # the mockup step below draws the same SSH recipes; the runner is thrown away
-        run: scripts/real-vscode-ci.sh --shard ${{ matrix.shard }}/6 --regions --out "$RUNNER_TEMP/real-vscode"
+        run: scripts/real-vscode-ci.sh --shard ${{ matrix.shard }}/12 --regions --out "$RUNNER_TEMP/real-vscode"
+      - uses: actions/cache@v4
+        id: mock-cache
+        if: steps.real.outcome == 'success'
+        with:
+          path: ~/.cache/mentat-mockups-drawn
+          key: mockups-v1-${{ steps.vsc.outputs.version }}-s${{ matrix.shard }}-12-${{ hashFiles('scripts/mockups/approved.json', 'scripts/mockups/regions.mjs', 'scripts/mockups/fidelity.mjs', 'scripts/vscode-real-check.mjs', 'scripts/uicheck/recipes/**', 'scripts/uicheck/real/**') }}
       # The approved mockup of every state this shard drew (docs/mockups.md); real-vscode scores them all.
       # Fail fast: if the real check failed, the run is red anyway, so don't spend minutes drawing mockups.
       # The upload below still keeps that shard's screenshots and report.json.
@@ -107,8 +115,23 @@ jobs:
           MENTAT_REAL_NO_GUARD: "1"
         run: |
           [ -f "$RUNNER_TEMP/real-vscode/report.json" ] || { echo "no recipes in this shard"; exit 0; }
+          if [ "${{ steps.mock-cache.outputs.cache-hit }}" = "true" ] && [ -d ~/.cache/mentat-mockups-drawn ] && [ -n "$(ls -A ~/.cache/mentat-mockups-drawn 2>/dev/null)" ]; then
+            echo "Using cached approved mockups for shard ${{ matrix.shard }}/12"
+            cp -a ~/.cache/mentat-mockups-drawn "$RUNNER_TEMP/real-vscode/mockups-drawn"
+            exit 0
+          fi
           node scripts/mockups/fidelity.mjs --real "$RUNNER_TEMP/real-vscode" --out "$RUNNER_TEMP/fid" --draw-only
           mv "$RUNNER_TEMP/fid/mockups" "$RUNNER_TEMP/real-vscode/mockups-drawn"
+          rm -rf ~/.cache/mentat-mockups-drawn && cp -a "$RUNNER_TEMP/real-vscode/mockups-drawn" ~/.cache/mentat-mockups-drawn
+          python3 -c '
+          import glob, json, os
+          for p in glob.glob(os.path.expanduser("~/.cache/mentat-mockups-drawn/meta-*.json")):
+              with open(p) as f:
+                  d = json.load(f)
+              d["sameCode"] = []
+              with open(p, "w") as f:
+                  json.dump(d, f)
+          '
       - uses: actions/upload-artifact@v4
         with:
           name: shard-${{ matrix.shard }}
