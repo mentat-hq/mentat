@@ -26,11 +26,14 @@
       "js": "(() => { const id = document.getElementById('set-info:version').closest('.section').id; document.querySelector('#secNav .tab[data-sec=\"' + id + '\"]').click(); return 'tab ' + id; })()"
     },
     {
+<<<<<<< HEAD
       "wait": "!!document.querySelector('#set-action\\\\:try_pr .pr-note.danger, #set-action\\\\:try_pr .pr-opt')",
       "timeout": 25000,
       "msg": "the PR graph on the same tab has settled (no try CLI here, so it shows its error) before rows are measured"
     },
     {
+=======
+>>>>>>> origin/main
       "wait": "!!document.querySelector('#set-info\\\\:version .ver') && document.querySelector('#set-info\\\\:version .ver').textContent.length > 0",
       "timeout": 8000
     },
@@ -61,7 +64,7 @@
       "sleep": 200
     },
     {
-      "assert": "(() => { const r = document.getElementById('set-info:version'), c = r.querySelector('.ver'), u = r.querySelector('.act'); const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((n) => /^color\\(/.test(v) ? Number(n) * 255 : Number(n)); const L = (v) => { const [a, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * a + 0.7152 * g + 0.0722 * b; }; const x = L(getComputedStyle(c).color), y = L(getComputedStyle(document.body).backgroundColor); window.__vcr = (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); return /^ext .* · agent 0\\.1\\.200$/.test(c.textContent) && c.classList.contains('off') && !u.hidden && r.querySelector('.desc').textContent === 'Agent differs' && window.__vcr >= 4.5; })()",
+      "assert": "(() => { const r = document.getElementById('set-info:version'), c = r.querySelector('.ver'), u = r.querySelector('.act'); const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((n) => /^color\\(/.test(v) ? Number(n) * 255 : Number(n)); const L = (v) => { const [a, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * a + 0.7152 * g + 0.0722 * b; }; const x = L(getComputedStyle(c).color), y = L(getComputedStyle(document.body).backgroundColor); window.__vcr = (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); return /^ext .* \u00b7 agent 0\\.1\\.200$/.test(c.textContent) && c.classList.contains('off') && !u.hidden && r.querySelector('.desc').textContent === 'Agent differs' && window.__vcr >= 4.5; })()",
       "msg": "lagging agent: both versions in ember (4.5:1), Update shown"
     },
     {
