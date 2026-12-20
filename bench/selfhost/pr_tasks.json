@@ -206,6 +206,241 @@
   "heldout": true
  },
  {
+  "id": "pr255",
+  "kind": "pr",
+  "author": "claude",
+  "pr": 255,
+  "title": "Workers' scratch files are removed before the report",
+  "base": "01b6611d72a0f0ae6447e0f20fc74463a4e98988",
+  "reference_commit": "a5c08b0e079358f93446e57fbe59ca56953e52dc",
+  "scope": [
+   "src/mentat/orchestrator.py",
+   "src/mentat/worktree.py"
+  ],
+  "hidden_tests": [
+   "tests/test_orchestrator.py",
+   "tests/test_worktrees.py"
+  ],
+  "new_names": [
+   "remove_scratch",
+   "scratch_files"
+  ],
+  "check": [
+   "uv run --group dev pytest -q -p no:cacheprovider tests/test_orchestrator.py::test_scratch_files_a_worker_leaves_are_removed tests/test_worktrees.py::test_scratch_files_include_ones_a_checkpoint_already_committed"
+  ],
+  "fail_to_pass": [
+   "tests/test_orchestrator.py::test_scratch_files_a_worker_leaves_are_removed",
+   "tests/test_worktrees.py::test_scratch_files_include_ones_a_checkpoint_already_committed"
+  ],
+  "prompt": "Workers leave scratch files behind (a benchmark run left test_bash.py, test_debug_detect.py and test_detect_manual*.py at the project root). After each worker run the conductor must delete files the worker made only to try something out: files at the project's top level, new since before the run, named `test_*.py`, `debug_*.py`, `scratch*` or `tmp*`, and only when the project keeps its tests in a `tests/` folder. Files that were there before the run (even untracked), real tests under `tests/`, and other new files such as app.py stay. The report the orchestrator returns then includes the line `Removed scratch files the worker left: debug_detect.py, test_bash.py.` (sorted, comma separated). In a git repo a scratch file may already be in a checkpoint commit, so add `worktree.scratch_files(root, base=None)` returning the sorted scratch names that were committed since `base` or are untracked (with no base, only untracked ones), and `worktree.remove_scratch(root, base=None, keep=set())` which deletes them except names in keep and returns the list removed.",
+  "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
+  "reviewed": true,
+  "heldout": true
+ },
+ {
+  "id": "pr250",
+  "kind": "pr",
+  "author": "claude",
+  "pr": 250,
+  "title": "Conductor restarts a worker going round in circles on one file",
+  "base": "37cceb5ca08576222b051cbbe64751aabad61f44",
+  "reference_commit": "232f150368ca035be9ba2cf15630ff11bcb8b4b9",
+  "scope": [
+   "src/mentat/orchestrator.py"
+  ],
+  "hidden_tests": [
+   "tests/test_conductor_hangs.py"
+  ],
+  "new_names": [
+   "STUCK_EDITS",
+   "stuck_on_file"
+  ],
+  "check": [
+   "uv run --group dev pytest -q -p no:cacheprovider tests/test_conductor_hangs.py::test_stuck_on_one_file_counts_edits_since_the_last_passing_check tests/test_conductor_hangs.py::test_worker_going_round_in_circles_on_one_file_is_restarted"
+  ],
+  "fail_to_pass": [
+   "tests/test_conductor_hangs.py::test_stuck_on_one_file_counts_edits_since_the_last_passing_check",
+   "tests/test_conductor_hangs.py::test_worker_going_round_in_circles_on_one_file_is_restarted"
+  ],
+  "prompt": "A worker can go round in circles on one file until the time limit (about 20 edits to agent.py and never a passing test). Make the conductor notice and restart it with a fresh worker, using the same MAX_RESTARTS budget as a stall. Add `orchestrator.STUCK_EDITS = 10` and `orchestrator.stuck_on_file(actions)`. Over a worker's action list (dicts with kind, what, status, detail) it counts edits to one file since the last passing command and returns `(file, count, last_failure)` once one file has STUCK_EDITS edits, else None. A command with status ok resets the count; a failed command doesn't. last_failure is the last failed command as `what + ': ' + detail` (for example `uv run --group dev pytest -q: exit code 1`). Many files with one edit each is just work: None. The fresh worker's brief says `10 edits to src/agent.py and no check passed` (with the real count and file) and tells it to start from `git diff src/agent.py` and make one targeted change at a time, running the tests after each.",
+  "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
+  "reviewed": true,
+  "heldout": true
+ },
+ {
+  "id": "pr248",
+  "kind": "pr",
+  "author": "claude",
+  "pr": 248,
+  "title": "Plan check: a plan must carry every point the person listed",
+  "base": "9d803a13f5bc92e91539b9ab4122c4eb33cb2444",
+  "reference_commit": "2ad5223410f53a75ed8cbf57bb17a1c2378cb248",
+  "scope": [
+   "src/mentat/agent.py",
+   "src/mentat/plan.py"
+  ],
+  "hidden_tests": [
+   "tests/test_plan.py"
+  ],
+  "new_names": [],
+  "check": [
+   "uv run --group dev pytest -q -p no:cacheprovider tests/test_plan.py::test_an_addition_left_out_again_is_sent_back tests/test_plan.py::test_coverage_gives_up_after_two_sends tests/test_plan.py::test_person_can_reject_plan_in_edit_mode tests/test_plan.py::test_plan_must_cover_every_numbered_point_of_the_request"
+  ],
+  "fail_to_pass": [
+   "tests/test_plan.py::test_an_addition_left_out_again_is_sent_back",
+   "tests/test_plan.py::test_coverage_gives_up_after_two_sends",
+   "tests/test_plan.py::test_person_can_reject_plan_in_edit_mode",
+   "tests/test_plan.py::test_plan_must_cover_every_numbered_point_of_the_request"
+  ],
+  "prompt": "submit_plan lets through plans that leave out things the person asked for. Make it send a plan back, at most twice for the same plan (the third send is accepted), with a result that starts `NOT ACCEPTED: the plan leaves out` and then lists only the missing points, when:\n1) The worker's task_hint has an `Original request:` part (it ends where `Orchestrator notes:` begins) with numbered points like `1) ... 2) ...`, and a point isn't carried by the plan's steps. Judge a point as carried by its distinctive words appearing in the steps (for a point `Make it set mentat.model in the VS Code user settings` the step `cmd_use sets mentat.model in the VS Code user settings` carries it). Points the plan already carries must not be named in the message. Numbering inside the orchestrator notes doesn't count. If the task_hint has no `Original request:` marker, the whole hint is the request.\n2) In edit mode, the person answered the plan `no, also X` or `yes, and also X`: X must show up in the plan. A `no, also X` answer returns a result that starts `NOT ACCEPTED` and contains X. If the next plan still lacks X, even when the person now says `yes`, the result starts `NOT ACCEPTED: the plan leaves out` and contains X's distinctive words (a plan with a step `update the tests for f` carries `also update the tests`). `yes, and also X` first returns `NOT ACCEPTED YET` and X, then the check above applies to the next plan.",
+  "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
+  "reviewed": true,
+  "heldout": true
+ },
+ {
+  "id": "pr230",
+  "kind": "pr",
+  "author": "claude",
+  "pr": 230,
+  "title": "Edit guards: no in-place sed/perl on project files; short line numbers dropped",
+  "base": "779c4c2b73250b451bf94a7f5edb74431a4912cf",
+  "reference_commit": "4305975ab1539070dd0a80f57e3f5eb9baf8793a",
+  "scope": [
+   "src/mentat/agent.py"
+  ],
+  "hidden_tests": [
+   "tests/test_git_guard.py",
+   "tests/test_outline.py"
+  ],
+  "new_names": [
+   "_inplace_files"
+  ],
+  "check": [
+   "uv run --group dev pytest -q -p no:cacheprovider 'tests/test_git_guard.py::test_inplace_rewrite_of_a_project_file_is_refused[cd . && sed -i.bak '\"'\"'s/a/b/'\"'\"' src/app.py]' 'tests/test_git_guard.py::test_inplace_rewrite_of_a_project_file_is_refused[perl -pi -e '\"'\"'s/a/b/'\"'\"' src/app.py]' 'tests/test_git_guard.py::test_inplace_rewrite_of_a_project_file_is_refused[sed --in-place '\"'\"'s/x/y/'\"'\"' src/app.py]' 'tests/test_git_guard.py::test_inplace_rewrite_of_a_project_file_is_refused[sed -i '\"'\"'1,200d'\"'\"' src/app.py]' tests/test_git_guard.py::test_sed_without_in_place_is_not_refused"
+  ],
+  "fail_to_pass": [
+   "tests/test_git_guard.py::test_inplace_rewrite_of_a_project_file_is_refused[cd . && sed -i.bak 's/a/b/' src/app.py]",
+   "tests/test_git_guard.py::test_inplace_rewrite_of_a_project_file_is_refused[perl -pi -e 's/a/b/' src/app.py]",
+   "tests/test_git_guard.py::test_inplace_rewrite_of_a_project_file_is_refused[sed --in-place 's/x/y/' src/app.py]",
+   "tests/test_git_guard.py::test_inplace_rewrite_of_a_project_file_is_refused[sed -i '1,200d' src/app.py]",
+   "tests/test_git_guard.py::test_sed_without_in_place_is_not_refused"
+  ],
+  "prompt": "Workers sometimes rewrite a project file with `sed -i` or `perl -pi`: `sed -i '1,200d' src/mentat/agent.py` deleted the top 200 lines of the file with no diff shown and nothing to undo. Make `run_command` refuse in-place rewrites of project files done by sed or perl (also `sed -i.bak ...`, `sed --in-place ...`, `perl -pi -e ...`, and after `cd . &&`): don't run it, leave the file untouched, and return text that starts `error: [fix-arg] NOT RUN: this rewrites src/app.py in place` (with the file's path as given) and tells the model to use replace_lines or replace_in_file. `sed -n '1,5p' app.py` (no -i) is fine, and `sed -i` on a path outside the project is fine. Put the detection in `Workspace._inplace_files(command)`, which returns the list of project files that would be rewritten (empty when none).",
+  "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
+  "reviewed": true,
+  "heldout": true
+ },
+ {
+  "id": "pr210",
+  "kind": "pr",
+  "author": "claude",
+  "pr": 210,
+  "title": "Merging waits for passing tests after the last edit; \"pushed\" is checked against git",
+  "base": "8097e1080fbc610312c7a742bf8b8dbdb80ff31d",
+  "reference_commit": "ab5379ab9fa1a9631fcf4dfcbf2c1a8dbd7ac388",
+  "scope": [
+   "src/mentat/agent.py",
+   "src/mentat/orchestrator.py",
+   "src/mentat/worktree.py"
+  ],
+  "hidden_tests": [
+   "tests/test_worktrees.py"
+  ],
+  "new_names": [
+   "unpushed"
+  ],
+  "check": [
+   "uv run --group dev pytest -q -p no:cacheprovider tests/test_worktrees.py::test_merge_waits_for_a_passing_test_run_after_the_last_edit tests/test_worktrees.py::test_pushed_claim_is_checked_against_git"
+  ],
+  "fail_to_pass": [
+   "tests/test_worktrees.py::test_merge_waits_for_a_passing_test_run_after_the_last_edit",
+   "tests/test_worktrees.py::test_pushed_claim_is_checked_against_git"
+  ],
+  "prompt": "Two problems seen when mentat updated its own PR 207: it ran `gh pr merge 207 --auto --squash` before its tests passed on the final edit, and its summary said `The changes have been pushed` while the last fix was a local commit only.\n1) `run_command` must refuse any command containing `gh pr merge` (with or without --auto, even inside `echo ...`) after an edit until a test run has passed since that last edit: return text that starts `error: [fix-arg] NOT RUN: run the project's tests first`. A test run is a command mentioning `pytest` that ended with exit code 0 (`true # pytest -q` counts; `false # pytest -q` returns `FAILED...` and doesn't count). A later edit makes it necessary again.\n2) Add `worktree.unpushed(wt)`: the number of commits on the worktree's branch that its upstream doesn't have (0 right after pushing with -u, 1 after one more checkpoint commit). And give `orchestrator.check_claims(summary, actions, unpushed)` a third argument: when the summary claims a push (`The changes have been pushed.`) and unpushed is above 0 its note contains `1 commit on this branch is not pushed yet` (the count and plural as needed); with 0 it returns an empty string. Make the orchestrator pass the number.",
+  "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
+  "reviewed": true,
+  "heldout": true
+ },
+ {
+  "id": "pr206",
+  "kind": "pr",
+  "author": "claude",
+  "pr": 206,
+  "title": "Plan approval: \"yes, and also X\" adds X to the plan instead of dropping it",
+  "base": "44be3d544524dbffa3910f9981e73240963a1248",
+  "reference_commit": "15c857d1edbeb82a6e88fde6115e1f1e7324ff34",
+  "scope": [
+   "src/mentat/agent.py"
+  ],
+  "hidden_tests": [
+   "tests/test_plan.py"
+  ],
+  "new_names": [],
+  "check": [
+   "uv run --group dev pytest -q -p no:cacheprovider tests/test_plan.py::test_yes_with_an_addition_is_not_a_plain_yes"
+  ],
+  "fail_to_pass": [
+   "tests/test_plan.py::test_yes_with_an_addition_is_not_a_plain_yes"
+  ],
+  "prompt": "In edit mode mentat shows its plan and the person answers. If they answer `Yes, and also add a test for both.`, submit_plan treats it as a plain yes and returns `plan accepted`, so the addition is lost and the model never sees it. A yes that carries an addition must not be a plain yes: submit_plan returns text that starts with `NOT ACCEPTED YET` and contains the person's addition (`add a test for both`) so the model revises the plan. A plain `Yes, go.` still gets `plan accepted`.",
+  "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
+  "reviewed": true,
+  "heldout": true
+ },
+ {
+  "id": "pr204",
+  "kind": "pr",
+  "author": "claude",
+  "pr": 204,
+  "title": "A failed edit to a missing file no longer stops a step-by-step plan",
+  "base": "74ed4ba20961939137d21a1b87cc6a632f03d1f4",
+  "reference_commit": "e8d9ce75d9c6dfc6793db8b66abd6fa1eefcca2c",
+  "scope": [
+   "src/mentat/agent.py",
+   "src/mentat/orchestrator.py"
+  ],
+  "hidden_tests": [
+   "tests/test_stop_orchestrator.py"
+  ],
+  "new_names": [],
+  "check": [
+   "uv run --group dev pytest -q -p no:cacheprovider tests/test_stop_orchestrator.py::test_failed_edit_to_a_missing_file_is_not_unfinished"
+  ],
+  "fail_to_pass": [
+   "tests/test_stop_orchestrator.py::test_failed_edit_to_a_missing_file_is_not_unfinished"
+  ],
+  "prompt": "A worker's failed edit to a file that doesn't exist (a typo path like `src/mentant/cli.py`) later corrected by editing the right path still shows up as an unfinished edit, and the step-by-step runner stops the plan with `NOT finished`. Fix it: `agent.unfinished_edits(actions)` keeps working as before (given failed edits to `a.js` and `src/mentant/cli.py` it returns both), but with a project root as second argument, `agent.unfinished_edits(actions, root)`, a failed edit whose file doesn't exist under root is not listed (here only `a.js`, which exists). Make the orchestrator's step runner pass the root.",
+  "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
+  "reviewed": true,
+  "heldout": true
+ },
+ {
+  "id": "pr201",
+  "kind": "pr",
+  "author": "claude",
+  "pr": 201,
+  "title": "Plan steps: a comma inside a step no longer splits it",
+  "base": "0cd076506831f59235c9e5c15811a9ae8250bc60",
+  "reference_commit": "4720dc2f43b37a2896c64b427759094645a55577",
+  "scope": [
+   "src/mentat/plan.py"
+  ],
+  "hidden_tests": [
+   "tests/test_plan.py"
+  ],
+  "new_names": [],
+  "check": [
+   "uv run --group dev pytest -q -p no:cacheprovider tests/test_plan.py::test_commas_inside_a_step_do_not_split_it"
+  ],
+  "fail_to_pass": [
+   "tests/test_plan.py::test_commas_inside_a_step_do_not_split_it"
+  ],
+  "prompt": "Plan steps get cut up at commas. When the model submits one line like `1. Modify src/mentat/vscode.py: remove Cline-related docstrings, constants, comments, and functions. 2. Modify src/mentat/cli.py: remove Cline logic from cmd_models, cmd_use, and setup_linux. 3. Modify src/mentat/ollama.py: remove the Cline mention.` mentat shows 8 steps, not 3, because plan.parse splits on commas. A comma inside a step must stay in the step: that example is 3 steps and the first ends with `comments, and functions.`. Don't break the rest: the `files` and `symbols` arguments are still comma lists (`a, b` is two items); numbered lines still work (`1. a, b\\n2. c` gives `a, b` and `c`); a step list passed as a list stays as given (`['a, b', 'c']` is two steps); and a plain sentence without numbers splits on semicolons only (`do a, then b; then c` gives `do a, then b` and `then c`).",
+  "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
+  "reviewed": true,
+  "heldout": true
+ },
+ {
   "id": "pr191",
   "kind": "pr",
   "author": "claude",
