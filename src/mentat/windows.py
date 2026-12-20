@@ -1,0 +1,600 @@
+"""Windows side: get WSL + VS Code ready, then run the Linux setup inside WSL."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from . import vscode
+from .system import Runner
+
+DISTRO = "Ubuntu"
+MAIN_SOURCE = "git+https://github.com/mentat-hq/mentat"
+
+
+def own_source() -> str | None:
+    """The git URL and exact commit this mentat was installed from (uv records it in direct_url.json), so the
+    copy that runs inside WSL is the same build, not whatever main is today."""
+    try:
+        from importlib.metadata import distribution
+        info = json.loads(distribution("mentat").read_text("direct_url.json") or "")
+    except Exception:  # not installed from a URL (editable, wheel, tests)
+        return None
+    vcs = info.get("vcs_info") or {}
+    if vcs.get("vcs") != "git" or not info.get("url"):
+        return None
+    return f"git+{info['url']}" + (f"@{vcs['commit_id']}" if vcs.get("commit_id") else "")
+
+
+DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE") or own_source() or MAIN_SOURCE
+
+
+# uv installs mentat from a git URL, so a fresh distro without git fails before setup starts.
+# Use `wsl -u root` only if it really works from here (interop can be off); otherwise plain sudo and no env switch.
+def root_probe() -> str:
+    return (
+        "if wsl.exe -d " + DISTRO + " -u root -- true >/dev/null 2>&1; then "
+        "ROOT=\"wsl.exe -d " + DISTRO + " -u root --\"; export MENTAT_ROOT_VIA_WSL=" + DISTRO + "; else ROOT=sudo; fi; "
+    )
+
+
+def git_install() -> str:
+    # root steps run as `wsl -u root` started from Windows (no sudo password); plain sudo if interop is off
+    return root_probe() + GIT_INSTALL_TAIL
+
+
+GIT_INSTALL_TAIL = (
+    "command -v git >/dev/null && command -v tar >/dev/null && command -v curl >/dev/null || { "
+    "echo 'mentat needs git, tar and curl, and one of them is not installed in Linux.'; "
+    "if command -v apt-get >/dev/null; then PM='apt-get install -y git tar curl'; PRE=\"$ROOT apt-get update -qq\"; "
+    "else PM='dnf install -y git-core tar curl'; PRE=true; fi; "
+    "if [ \"$MENTAT_YES\" != 1 ]; then read -r -p \"Install them now with ${PM%% *}? [Y/n] \" a || a=n; "
+    "case \"$a\" in n|N|no) echo \"OK, not installing. Run: sudo $PM  then run setup again.\"; exit 1;; esac; fi; "
+    "$PRE && $ROOT $PM "
+    "|| { echo \"Could not install git. Run: sudo $PM  and run setup again. (Red Hat: register first with sudo subscription-manager register.)\"; exit 1; }; }; "
+)
+
+
+def _wsl(*args: str, user: str | None = None, timeout: int = 120) -> subprocess.CompletedProcess:
+    cmd = ["wsl.exe", "-d", DISTRO]
+    if user:
+        cmd += ["-u", user]
+    cmd += list(args)
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL,
+                              env={**os.environ, "WSL_UTF8": "1"})
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(cmd, 1, "", "timed out")
+
+
+def _decode(raw: bytes) -> str:
+    return raw.decode("utf-16-le", "replace") if b"\x00" in raw else raw.decode("utf-8", "replace")
+
+
+def wsl_list() -> list[tuple[str, bool, int]]:
+    """Installed distros as (name, is_default, wsl_version), from `wsl -l -v`. [] when WSL answers with an error."""
+    try:
+        out = subprocess.run(["wsl.exe", "-l", "-v"], capture_output=True, timeout=60, stdin=subprocess.DEVNULL,
+                             env={**os.environ, "WSL_UTF8": "1"})
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    rows = []  # no exit-code check: an error message or the header never looks like a row
+    for line in _decode(out.stdout).replace("\x00", "").splitlines():
+        parts = line.replace("*", " ").split()
+        if len(parts) >= 3 and re.fullmatch(r"[A-Za-z0-9._-]+", parts[0]) and parts[-1] in ("1", "2"):
+            rows.append((parts[0], line.lstrip().startswith("*"), int(parts[-1])))
+    return rows
+
+
+def distros() -> list[str]:
+    return [name for name, _, _ in wsl_list()]
+
+
+RHEL_FAMILY = re.compile(r"(AlmaLinux|RLCPlus|Rocky|OracleLinux|RedHat|RHEL|CentOS)", re.I)
+EL7 = re.compile(r"(^|[^0-9])7([^0-9]|$)")  # OracleLinux_7_9, CentOS7: no dnf, too old
+
+
+def _best(cands: list[tuple[str, bool]]) -> str | None:
+    """The default one if it is among them, else the highest version number in the name, else the first."""
+    for name, is_default in cands:
+        if is_default:
+            return name
+    ordered = sorted((n for n, _ in cands), key=lambda n: [int(x) for x in re.findall(r"\d+", n)], reverse=True)
+    return ordered[0] if ordered else None
+
+
+def pick_distro(rows: list[tuple[str, bool, int]]) -> str:
+    """The distro to use: an Ubuntu (plain "Ubuntu" first, else the newest Ubuntu-NN.NN), else a Red Hat family
+    distro (AlmaLinux, Rocky, Oracle Linux, RHEL), and in both cases the WSL default wins if it is one of them.
+    A WSL 1 distro is still picked, so ensure_wsl can say how to convert it. With none, "Ubuntu": setup installs it."""
+    ubuntus = [(n, d) for n, d, v in rows if n == "Ubuntu" or n.startswith("Ubuntu-")]
+    reds = [(n, d) for n, d, v in rows if RHEL_FAMILY.match(n) and not EL7.search(n)]
+    for group in (ubuntus, reds):
+        if group:
+            if any(n == "Ubuntu" for n, _ in group) and not any(d for _, d in group):
+                return "Ubuntu"
+            return _best(group) or "Ubuntu"
+    return "Ubuntu"
+
+
+def select_distro() -> str:
+    """Set DISTRO to the Ubuntu already on this machine (see pick_distro) and return it."""
+    global DISTRO
+    DISTRO = pick_distro(wsl_list())
+    return DISTRO
+
+
+def has_user(distro_users_out: str) -> bool:
+    """True if `id -un` in the distro returns a normal user (Ubuntu's first-run setup is done)."""
+    name = distro_users_out.strip()
+    return bool(name) and name != "root"
+
+
+# Not networkingMode=mirrored: it changes how localhost services reach WSL and broke a working setup. Try the light keys first.
+WSL_NET_KEYS = {"dnsTunneling": "true"}  # same as the known-working setup; no mirrored, no autoProxy
+NET_PROBE = """\
+getent hosts github.com >/dev/null 2>&1 || { echo "DNS lookup of github.com failed" >&2; exit 1; }
+command -v curl >/dev/null 2>&1 || exit 0  # cannot check without curl: not the same as offline
+for u in https://github.com https://registry.ollama.ai/v2/; do
+  # no -f: an HTTP 401/404 still means the server answered, so the network works
+  err=$(curl -sS -o /dev/null --max-time 15 "$u" 2>&1) || { echo "$u: $(echo "$err" | tail -n1)" >&2; exit 1; }
+done
+"""
+NET_HINTS = (
+    "  Still no internet inside WSL. Things to try:\n"
+    "  - Behind a proxy: set HTTPS_PROXY (and HTTP_PROXY) inside WSL, e.g. in ~/.bashrc.\n"
+    "  - Company network that inspects traffic: install its root certificate inside WSL\n"
+    "    (Ubuntu: copy to /usr/local/share/ca-certificates/, then sudo update-ca-certificates;\n"
+    "    Red Hat family: copy to /etc/pki/ca-trust/source/anchors/, then sudo update-ca-trust).\n"
+    "  - DNS fails: put 'nameserver 1.1.1.1' in /etc/resolv.conf and set generateResolvConf=false under [network] in /etc/wsl.conf.\n"
+    "  - Pages hang on a VPN: lower the MTU (sudo ip link set dev eth0 mtu 1350).\n"
+)
+WSL_BLOCKED = (
+    "\n  If Windows asked for a restart, restart and run the same command again. Otherwise Windows would not install WSL. That is usually a company policy or a Windows feature that is switched off.\n"
+    "  Ask your IT team to allow WSL 2 (the 'Windows Subsystem for Linux' and 'Virtual Machine Platform' features),\n"
+    "  or run mentat on a Linux machine. Details: https://learn.microsoft.com/windows/wsl/install\n"
+)
+
+
+def merged_wslconfig(text: str) -> str:
+    """Add the networking keys to the [wsl2] section, keeping every other line and key as it is."""
+    lines = text.splitlines()
+    want = dict(WSL_NET_KEYS)
+    out: list[str] = []
+    in_wsl2 = False
+    seen_section = False
+    def flush() -> None:
+        for k, v in want.items():
+            out.append(f"{k}={v}")
+        want.clear()
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            if in_wsl2:
+                flush()
+            in_wsl2 = stripped.lower() == "[wsl2]"
+            seen_section = seen_section or in_wsl2
+        elif in_wsl2 and "=" in stripped and not stripped.startswith(("#", ";")):
+            key = stripped.split("=", 1)[0].strip()
+            if key in want:
+                out.append(f"{key}={want.pop(key)}")
+                continue
+        out.append(line)
+    if in_wsl2:
+        flush()
+    elif not seen_section:
+        out += ([""] if out else []) + ["[wsl2]"]
+        flush()
+    return "\n".join(out) + "\n"
+
+
+def wslconfig_path() -> Path:
+    """.wslconfig lives in the Windows profile, which can have a different name than the Ubuntu user.
+    This runs in Windows Python, so the profile is %USERPROFILE%, never anything from inside WSL."""
+    return Path(os.environ.get("USERPROFILE") or Path.home()) / ".wslconfig"
+
+
+def wsl_probe() -> str:
+    """Empty string when WSL can reach github.com and the model registry, else the one-line reason it cannot."""
+    try:
+        res = subprocess.run(["wsl.exe", "-d", DISTRO, "--", "sh", "-s"], input=NET_PROBE.encode(),
+                             capture_output=True, timeout=120, env={**os.environ, "WSL_UTF8": "1"})
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"could not run the check: {e}"
+    if res.returncode == 0:
+        return ""
+    lines = (res.stderr or res.stdout).decode("utf-8", "replace").strip().splitlines()
+    return lines[-1] if lines else f"check exited with {res.returncode}"
+
+
+def wsl_online() -> bool:
+    return wsl_probe() == ""
+
+
+def usable_dns(servers: list[str]) -> list[str]:
+    """Drop link-local, site-local fec0:: and non-IPv4 entries; keep order, no duplicates."""
+    out: list[str] = []
+    for s in servers:
+        if s.count(".") != 3 or s.startswith(("169.254.", "127.", "0.")) or s in out:
+            continue
+        out.append(s)
+    return out
+
+
+VPN_WORDS = ("pangp", "globalprotect", "vpn", "anyconnect", "fortinet", "forticlient", "wireguard", "openvpn", "tap-windows",
+             "zscaler", "pulse", "juniper", "sonicwall", "wintun", "tailscale")
+
+
+def rank_dns(rows: list[tuple[str, int, list[str]]]) -> list[str]:
+    """rows = (adapter name + description, interface metric, dns servers). Company DNS usually sits on a VPN
+    adapter that has no default gateway, so VPN adapters come first, then the lowest metric."""
+    ordered = sorted(rows, key=lambda r: (not any(w in r[0].lower() for w in VPN_WORDS), r[1]))
+    return usable_dns([ip for _, _, ips in ordered for ip in ips])
+
+
+def parse_dns_rows(text: str) -> list[tuple[str, int, list[str]]]:
+    rows = []
+    for line in text.splitlines():
+        parts = line.split("|")
+        if len(parts) == 4 and parts[1].strip().lstrip("-").isdigit():
+            rows.append((parts[0] + " " + parts[2], int(parts[1]), parts[3].split(",")))
+    return rows
+
+
+def windows_dns() -> tuple[list[str], str]:
+    """DNS servers (VPN adapters first, then best metric) and the global search suffix."""
+    ps = ("Get-NetIPInterface -AddressFamily IPv4 | Where-Object { $_.ConnectionState -eq 'Connected' } | ForEach-Object { "
+          "$n = Get-NetAdapter -InterfaceIndex $_.InterfaceIndex -ErrorAction SilentlyContinue; "
+          "$d = (Get-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4).ServerAddresses -join ','; "
+          "\"$($_.InterfaceAlias)|$($_.InterfaceMetric)|$($n.InterfaceDescription)|$d\" }; "
+          "'---'; (Get-DnsClientGlobalSetting).SuffixSearchList -join ' '")
+    try:
+        out = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=30).stdout.split("---")
+    except (OSError, subprocess.TimeoutExpired):
+        return [], ""
+    servers = rank_dns(parse_dns_rows(out[0]))
+    rest = out[1].split() if len(out) > 1 else []
+    return servers, rest[0] if rest else ""
+
+
+FALLBACK_DNS = ["8.8.8.8"]  # last in the list, used only if the Windows DNS servers fail
+
+
+def resolv_conf(servers: list[str], suffix: str) -> str:
+    servers = servers + [s for s in FALLBACK_DNS if s not in servers]
+    lines = ([f"search {suffix}"] if suffix else []) + [f"nameserver {s}" for s in servers]
+    return "\n".join(lines) + "\n"
+
+
+def read_line(prompt: str) -> str | None:
+    """Read one line from the person. Under `irm | iex` or uv, stdin may not report as a terminal on Windows,
+    so fall back to the console device. None = nobody can answer (CI, pipes)."""
+    if sys.stdin and sys.stdin.isatty():
+        try:
+            return input(prompt)
+        except EOFError:
+            return None
+    if os.name == "nt":
+        try:
+            with open("CONIN$") as con:
+                print(prompt, end="", flush=True)
+                return con.readline().rstrip("\r\n")
+        except OSError:
+            return None
+    return None
+
+
+def prompt_dns() -> tuple[list[str], str]:
+    """Windows would not tell us the DNS servers: ask the person (blank = skip). Nothing is stored anywhere but resolv.conf."""
+    print("  Could not read your DNS servers from Windows. If your network needs its own DNS for WSL, enter it (blank to skip).")
+    ips = (read_line("  DNS server IP(s), space separated, e.g. <company-dns-ip>: ") or "").split()
+    if not ips:
+        return [], ""
+    domain = (read_line("  Search domain, e.g. <company.domain> (blank for none): ") or "").strip()
+    return ips, domain
+
+
+def fix_resolv(r: Runner) -> list[str]:
+    """Write WSL's resolv.conf from Windows' own DNS servers (VPN first) and stop WSL regenerating it.
+    Returns the servers used, or [] if none (then the person is asked once)."""
+    servers, suffix = windows_dns()
+    if not servers:
+        servers, suffix = prompt_dns()
+    if not servers:
+        return []
+    servers = servers[:2]  # glibc reads three nameservers: two of ours plus the fallback
+    body = resolv_conf(servers, suffix)
+    script = ("cp -n /etc/wsl.conf /etc/wsl.conf.mentat-backup 2>/dev/null; "
+              "cp -n /etc/resolv.conf /etc/resolv.conf.mentat-backup 2>/dev/null; "
+              "sed -i '/^[[:space:]]*generateResolvConf/d' /etc/wsl.conf 2>/dev/null; "
+              "grep -q '^\\[network\\]' /etc/wsl.conf 2>/dev/null || printf '\\n[network]\\n' >> /etc/wsl.conf; "
+              "sed -i '/^\\[network\\]/a generateResolvConf=false' /etc/wsl.conf; "
+              "rm -f /etc/resolv.conf; cat > /etc/resolv.conf")
+    subprocess.run(["wsl.exe", "-d", DISTRO, "-u", "root", "--", "sh", "-c", script], input=body.encode(),
+                   env={**os.environ, "WSL_UTF8": "1"})
+    return servers
+
+
+def ensure_network(r: Runner) -> None:
+    """Fix missing DNS in WSL without asking (setup's "Continue?" is the consent), keep *.mentat-backup copies,
+    and print one line. Any other failure (proxy, blocked site, timeout) is only reported: setup goes on, because
+    rewriting DNS would not help and must not lock anyone out."""
+    if r.dry_run:
+        return
+    why = wsl_probe()
+    if not why:
+        return
+    if not why.startswith("DNS lookup"):
+        print(f"  Note: WSL could not reach the internet ({why}). Setup continues; see the proxy/certificate hints if it fails.")
+        print(NET_HINTS)
+        return
+    cfg = wslconfig_path()
+    old = cfg.read_text(encoding="utf-8-sig") if cfg.exists() else ""
+    new = merged_wslconfig(old)
+    if new != old:
+        if old:
+            cfg.with_name(".wslconfig.mentat-backup").write_text(old, encoding="utf-8")
+        cfg.write_text(new, encoding="utf-8")
+        r.run(["wsl.exe", "--shutdown"], check=False)
+    if wsl_online():
+        print("  WSL had no DNS; turned on dnsTunneling in .wslconfig and restarted WSL (backup: .wslconfig.mentat-backup).")
+        return
+    servers = fix_resolv(r)
+    if servers and wsl_online():
+        print(f"  WSL had no DNS; using {' '.join(servers)} in /etc/resolv.conf and restarted WSL "
+              "(backups: *.mentat-backup).")
+        return
+    print(f"  Note: WSL still has no internet ({wsl_probe() or 'unknown reason'}). Setup continues.")
+    print(NET_HINTS)
+
+
+def linux_username() -> str:
+    """A Linux login name from the Windows one; 'user' when nothing valid is left."""
+    name = re.sub(r"[^a-z0-9_-]", "", os.environ.get("USERNAME", "").lower())[:32]
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", name) or name in {"root", "user"}:
+        return "user"
+    return name
+
+
+def create_user(r: Runner) -> bool:
+    """Make the Linux user without opening a Linux shell: useradd as root, then passwd asks for the password here."""
+    name = linux_username()
+    root = ["wsl.exe", "-d", DISTRO, "-u", "root", "--"]
+    # No $ in anything handed to wsl.exe: the default shell inside WSL may expand it before the script runs.
+    g = "sudo" if _wsl("--", "getent", "group", "sudo", user="root").stdout.strip() else "wheel"  # Red Hat family: wheel
+    uid = _wsl("--", "id", "-u", name, user="root").stdout.strip()
+    if uid.isdigit() and int(uid) >= 1000:  # an existing name is only reused when it is a normal account
+        r.run(root + ["usermod", "-aG", g, name], check=False)
+    elif not uid.isdigit():
+        r.run(root + ["useradd", "-m", "-s", "/bin/bash", "-G", g, "--", name], check=False)
+    if _wsl("--", "id", "-u", name, user="root").stdout.strip() in ("", "0"):
+        return False
+    if not _wsl("--", "sh", "-c", "command -v passwd", user="root").stdout.strip():
+        r.run(root + ["dnf", "install", "-y", "passwd"], check=False)  # minimal Red Hat images may lack it
+    if not sys.stdin.isatty():
+        print("  Setup needs a terminal to ask for the Linux password. Run the same command again in a terminal window.")
+        return False
+    print(f"  Creating Linux user '{name}'. Choose a password for it (typing is hidden).")
+    for _ in range(3):  # passwd reads the password on this console; retry a typo
+        if r.run(root + ["passwd", "--", name], check=False).returncode == 0:
+            break
+    else:
+        return False  # no password set: do not make this the default user, a rerun asks again
+    r.run(root + ["sh", "-c", "sed -i '/^default=/d' /etc/wsl.conf 2>/dev/null; grep -qs '^\\[user\\]' /etc/wsl.conf || "
+                  f"printf '\\n[user]\\n' >> /etc/wsl.conf; sed -i '/^\\[user\\]/a default={name}' /etc/wsl.conf"], check=False)
+    r.run(["wsl.exe", "--terminate", DISTRO], check=False)
+    return has_user(_wsl("--", "id", "-un").stdout)
+
+
+def register_with_launcher() -> None:
+    """Older WSL only installs the package; the launcher registers it. install --root never prompts."""
+    exe = shutil.which("ubuntu.exe")
+    if not exe:
+        return
+    try:
+        subprocess.run([exe, "install", "--root"], stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+INSTALLABLE = ["Ubuntu", "AlmaLinux-10"]
+INSTALL_MENU = (
+    "\nmentat needs Ubuntu or a Red Hat compatible Linux in WSL and found neither. Which one should it install?\n"
+    "  1) Ubuntu (default)\n"
+    "  2) RHEL (AlmaLinux 10, free and compatible)\n"
+)
+ALMA_WORDS = {"2", "alma", "almalinux", "almalinux10", "almalinux-10", "redhat", "red hat", "rhel"}
+UBUNTU_WORDS = {"", "1", "ubuntu"}
+
+
+def choose_install(assume_yes: bool, dry_run: bool = False) -> str:
+    """Which distro to install when none is there: MENTAT_DISTRO, else ask (Enter = Ubuntu). --yes does not skip the
+    question while a person is at the terminal (MENTAT_YES=1 often lingers in a PowerShell window); Ubuntu only when
+    nobody can answer. Every path that does not ask prints why, so a skipped menu is never a mystery."""
+    wanted = os.environ.get("MENTAT_DISTRO", "").strip().lower().replace(" ", "")
+    if wanted:
+        if wanted in ALMA_WORDS or wanted in UBUNTU_WORDS:
+            pick = INSTALLABLE[1] if wanted in ALMA_WORDS else INSTALLABLE[0]
+            print(f"\n  MENTAT_DISTRO is set, so not asking: installing {pick}.")
+            return pick
+        print(f"  MENTAT_DISTRO={wanted} is not recognised (use Ubuntu or AlmaLinux-10); ignoring it.")
+    if dry_run:
+        return INSTALLABLE[0]
+    if assume_yes and not (sys.stdin and sys.stdin.isatty()):  # unattended: never wait on a console nobody watches
+        print("\n  --yes without a terminal, so not asking which Linux to install: Ubuntu. (MENTAT_DISTRO=AlmaLinux-10 picks the other.)")
+        return INSTALLABLE[0]
+    print(INSTALL_MENU, end="")
+    for _ in range(3):
+        answer = read_line("Choice [1]: ")
+        if answer is None:
+            print("\n  Nobody could answer here (no terminal), so installing Ubuntu. (MENTAT_DISTRO=AlmaLinux-10 picks the other.)")
+            return INSTALLABLE[0]
+        answer = answer.strip().lower()
+        if answer in ALMA_WORDS:
+            return INSTALLABLE[1]
+        if answer in UBUNTU_WORDS:
+            return INSTALLABLE[0]
+        print("  Type 1 for Ubuntu or 2 for RHEL (AlmaLinux 10).")
+    print("  No valid choice after three tries, so installing Ubuntu.")
+    return INSTALLABLE[0]
+
+
+def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
+    """Returns True when the distro is ready to use; False when the person must finish a step first.
+
+    Judged by what exists afterwards (is the distro listed, does it have a user), never by the exit code."""
+    global DISTRO
+    if DISTRO not in distros():
+        DISTRO = choose_install(assume_yes, r.dry_run)
+        print(f"\n[1/4] Installing WSL with {DISTRO} (Windows may ask for permission)")
+        res = r.run(["wsl.exe", "--install", "-d", DISTRO, "--no-launch"], check=False)  # never opens a Linux shell
+        if r.dry_run:
+            return True
+        if DISTRO not in distros() and DISTRO != "Ubuntu" and res.returncode != 0 and wsl_list():
+            # WSL already works but may be too old for this image: update it once and retry (this stops running distros)
+            print("  Updating WSL (AlmaLinux 10 needs a newer one; this stops any running WSL distro)")
+            r.run(["wsl.exe", "--update"], check=False)
+            res = r.run(["wsl.exe", "--install", "-d", DISTRO, "--no-launch"], check=False)
+        if DISTRO not in distros() and DISTRO == "Ubuntu":
+            register_with_launcher()
+        if DISTRO not in distros():
+            if res.returncode == 0:
+                print(f"\n  {DISTRO} is installed, but Windows needs a restart first. Restart, then run the same mentat setup command again.\n")
+            elif DISTRO == "Ubuntu":
+                print(WSL_BLOCKED)
+            else:
+                print(f"\n  Could not install {DISTRO}. If Windows asked for a restart, restart and run the same command again.\n"
+                      "  Otherwise run 'wsl --update' in PowerShell and try again, or run again and press Enter for Ubuntu.\n")
+            return False
+    if next((v for n, _, v in wsl_list() if n == DISTRO), 2) == 1:  # covers an existing distro and the one just installed
+        print(f"\n  {DISTRO} runs on WSL 1, which mentat can't use (no systemd). Run: wsl --set-version {DISTRO} 2")
+        print("  then run the same mentat setup command again.\n")
+        return False
+    if r.dry_run:
+        return True
+    if not has_user(_wsl("--", "id", "-un").stdout):
+        if not create_user(r):
+            print("\n  Could not set up the Linux user. Run the same mentat setup command again.\n")
+            return False
+        print(f"  {DISTRO} is ready.")
+    # Ollama runs as a systemd service, so WSL needs systemd on.
+    check = _wsl("--", "sh", "-c", "grep -qs '^systemd=true' /etc/wsl.conf && echo yes", user="root")
+    if "yes" not in check.stdout:
+        print("\n[1/4] Turning on systemd in WSL")
+        r.run(["wsl.exe", "-d", DISTRO, "-u", "root", "--", "sh", "-c",
+               "printf '\\n[boot]\\nsystemd=true\\n' >> /etc/wsl.conf"])
+        r.run(["wsl.exe", "--terminate", DISTRO])
+    return True
+
+
+VSCODE_INSTALL_TIMEOUT = 600
+VSCODE_URL = "https://code.visualstudio.com/download"
+
+
+def run_with_progress(cmd: list[str], what: str, timeout: int, tick: int = 30) -> int | None:
+    """Run a slow command with a "still working" line every `tick` seconds. None = timed out (and killed)."""
+    import time
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    start = time.monotonic()
+    while True:
+        try:
+            return proc.wait(timeout=tick)
+        except subprocess.TimeoutExpired:
+            waited = int(time.monotonic() - start)
+            if waited >= timeout:
+                proc.kill()
+                return None
+            print(f"  still {what}... {waited // 60}m{waited % 60:02d}s", flush=True)
+
+
+def install_vscode(r: Runner) -> None:
+    """winget can hang behind a hidden prompt or a slow VPN: show progress, give it ten minutes, then say what to do."""
+    cmd = ["winget", "install", "-e", "--id", "Microsoft.VisualStudioCode", "--source", "winget", "--scope", "user",
+           "--silent", "--accept-package-agreements", "--accept-source-agreements",
+           # the Inno Setup installer otherwise launches Code at the end and waits for it
+           "--override", "/VERYSILENT /NORESTART /MERGETASKS=!runcode"]
+    if r.dry_run:
+        r.run(cmd)
+        return
+    print("  Installing VS Code (usually 2-5 minutes)...", flush=True)
+    try:
+        rc = run_with_progress(cmd, "installing VS Code", VSCODE_INSTALL_TIMEOUT)
+    except OSError as e:
+        print(f"  ! Could not run winget ({e}). Install VS Code from {VSCODE_URL} and run setup again.")
+        return
+    if rc is None:
+        print(f"  ! The VS Code install took over {VSCODE_INSTALL_TIMEOUT // 60} minutes, so setup stopped waiting. "
+              f"Install it from {VSCODE_URL} and run setup again.")
+    elif rc != 0:
+        print(f"  ! winget exited with code {rc}. Install VS Code from {VSCODE_URL} if it is still missing.")
+
+
+def ensure_vscode(r: Runner, ask) -> str | None:
+    print("\n[2/4] VS Code")
+    code = vscode.find_code("windows")
+    if not code:
+        install_vscode(r)
+        code = vscode.find_code("windows")
+    elif code:
+        vscode.check_version(r, code, "windows", ask)
+    if code:
+        if r.dry_run or (not r.dry_run and vscode.REMOTE_WSL not in vscode.extensions(code)):
+            vscode.install_extension(r, code, vscode.REMOTE_WSL)
+        settings = vscode.user_settings_path("windows")
+        if settings:
+            vscode.merge_json_file(settings, vscode.PRIVACY_SETTINGS, r)
+    elif not r.dry_run:
+        print("  ! VS Code was not found after install; open a new terminal and run setup again.")
+    return code
+
+
+def inner_source(source: str) -> str:
+    """A local Windows path must be turned into a WSL path; other sources pass through."""
+    p = Path(source)
+    if p.exists():
+        out = _wsl("--", "wslpath", "-a", str(p.resolve()).replace("\\", "/"))
+        return out.stdout.strip() or source
+    return source
+
+
+def run_inside(r: Runner, source: str, forward: list[str]) -> int:
+    print(f"\n[3/4] Running setup inside WSL ({DISTRO})")
+    src = inner_source(source) if not r.dry_run else source
+    yes = "export MENTAT_YES=1; " if "--yes" in forward else ""
+    script = (
+        yes + "set -e; export PATH=\"$HOME/.local/bin:$PATH\"; "
+        f"{git_install()} "
+        "command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; "
+        f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows "
+        + " ".join(shlex.quote(a) for a in forward)
+    )
+    user = [] if r.dry_run else ["-u", _wsl("--", "id", "-un").stdout.strip() or "root"]  # the configured user, explicitly
+    if user == ["-u", "root"]:
+        user = []
+    res = r.run(["wsl.exe", "-d", DISTRO, *user, "--cd", "~", "--exec", "bash", "-lc", script]  # --exec: no outer shell expands the $ in the script
+, check=False)
+    return res.returncode
+
+
+def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False, assume_yes: bool = False) -> int:
+    select_distro()
+    if not ensure_wsl(r, assume_yes):
+        return 0
+    ensure_network(r)
+    ensure_vscode(r, ask)
+    rc = run_inside(r, source or DEFAULT_SOURCE, forward)
+    if rc != 0:
+        print("\n  Setup inside WSL failed; see the messages above.")
+        return rc
+    print(f"\n[4/4] Done. Try it: open {DISTRO} from the Start menu (or run: wsl -d {DISTRO}) and run")
+    print(f"  uvx --from {DEFAULT_SOURCE} mentat demo")
+    print("  It opens a small project with bugs in VS Code (connected to WSL).")
+    print("  Then open the project and follow TRY.md.")
+    return 0
