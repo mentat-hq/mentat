@@ -62,3 +62,28 @@ def test_write_file_refuses_to_overwrite_existing_file_over_50_lines(tmp_path: P
     # Small existing files (<=50 lines) and brand-new files still work
     assert ws.write_file("small.py", "a = 2\n").startswith("updated small.py")
     assert ws.write_file("brand_new.py", "".join(f"y_{i} = {i}\n" for i in range(80))).startswith("created brand_new.py")
+
+
+def test_dotted_config_key_does_not_decoy_and_keeps_snake_case_tail(tmp_path: Path):
+    (tmp_path / "src" / "mentat").mkdir(parents=True)
+    (tmp_path / "vscode-extension").mkdir(parents=True)
+    (tmp_path / "src" / "mentat" / "cli.py").write_text("reviewer = 'default'\n")
+    (tmp_path / "vscode-extension" / "package.json").write_text('{"mentat.reviewer": {"type": "string"}}\n')
+
+    # Plain lowercase tail `reviewer` is not split out of `mentat.reviewer`, so cli.py is not decoyed.
+    assert localise._extract_symbols("Update `mentat.reviewer` description", []) == ["mentat.reviewer"]
+    loc_sym_only = localise.locate(tmp_path, "Update `mentat.reviewer` description")
+    assert "src/mentat/cli.py" not in loc_sym_only
+
+    # When vscode-extension/package.json is named, locate finds it and still does not decoy to cli.py.
+    loc_with_path = localise.locate(tmp_path, "Update `mentat.reviewer` in vscode-extension/package.json")
+    assert "vscode-extension/package.json (1 lines)" in loc_with_path
+    assert 'L1: {"mentat.reviewer": {"type": "string"}}' in loc_with_path
+    assert "src/mentat/cli.py" not in loc_with_path
+
+    # snake_case tail is still extracted from dotted keys.
+    assert localise._extract_symbols("Inspect `ctxguard.check_counts`", []) == [
+        "ctxguard.check_counts",
+        "check_counts",
+    ]
+
