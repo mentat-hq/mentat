@@ -679,8 +679,19 @@ class Workspace:
                      "replace_in_file for changes, or write_file the first ~150 lines and append_file the rest.")
         return content, note
 
+    EXISTING_WRITE_MAX_LINES = 50  # refuse whole-file write_file overwrites on existing files larger than this
+
     def write_file(self, path: str, content: str | None = None) -> str:
         p = self.path(path, write=True)
+        if p.is_file():
+            try:
+                existing_lines = len(p.read_text(errors="replace").splitlines())
+            except OSError:
+                existing_lines = 0
+            if existing_lines > self.EXISTING_WRITE_MAX_LINES:
+                self.stash = None
+                return (f"NOT WRITTEN: {self.rel(p)} already exists ({existing_lines} lines). "
+                        "Use replace_in_file or replace_lines to edit it (or append_file to add tests at the end).")
         content, note = self._content(content)
         return self._write(p, content) + note
 
