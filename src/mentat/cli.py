@@ -457,10 +457,20 @@ def _doctor_mcp(root: Path) -> None:
             print(f"  [info] {line}: {e['state']}" + (f" ({e['error']})" if e["error"] else ""))
 
 
+def is_loopback(host_port: str) -> bool:
+    """Check if the Ollama host is a loopback address."""
+    if not host_port:
+        return True
+    hosts = ("127.0.0.1", "localhost", "::1")
+    return any(host_port.startswith(h) for h in hosts)
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     m = detect()
     problems = 0
     print(f"Machine: {describe(m)}\n")
+    ollama_host = os.environ.get("OLLAMA_HOST", "")
+    if not is_loopback(ollama_host):
+        warn("Ollama has no login and to keep it on 127.0.0.1.")
     if m.os == "windows":
         windows.select_distro()
         dist = windows.distros()
