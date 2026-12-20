@@ -371,11 +371,19 @@ class Workspace:
     on_worktree: object = None  # called with the new Worktree as soon as it exists (the chat remembers it at once)
     # Checks run in this task ({command: (passed, result line)}), for the PR's "How it was tested" (prtext).
     checks_seen: dict = field(default_factory=dict)
-    tests_ok_at: int | None = None  # len(undo) when a test run last passed: auto-merge waits for one after the last edit
+    checks_epoch: dict = field(default_factory=dict)  # {command: len(undo)} so PR body shows final-epoch checks only
+    reviewer_verdict: str = ""
+    tests_ok_at: int | None = None  # len(undo) when a test run last passed: PR create/merge waits for one after edits
     pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
     # Edit transactions (edittx): each edit is compiled/imported/tested on save and undone if it broke what worked.
     edit_check: "edittx.EditCheck | None" = None
     edit_reverts: list = field(default_factory=list)  # [{path, why}] edits the harness undid in this task
+
+    def final_checks(self) -> dict:
+        """Only checks from the current edit epoch (plus any checks injected without an epoch)."""
+        epoch = len(self.undo)
+        return {k: v for k, v in self.checks_seen.items()
+                if k not in self.checks_epoch or self.checks_epoch[k] == epoch}
 
     def adopt_worktree(self, wt: "worktree_mod.Worktree") -> None:
         """Work in an existing worktree (an earlier worker's) from the start."""
@@ -475,7 +483,7 @@ class Workspace:
         _, head = self._git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
         protected = {"main", "master"} | ({head.split("/", 1)[1]} if head.startswith("origin/") else set())
         why = ("main only changes through a pull request: commit on a branch (git switch -c mentat/<topic>), "
-               "push the branch, open a PR, then `gh pr merge <n> --auto --squash`")
+               "push the branch, and open a PR for review")
         for seg in re.split(r"&&|\|\||;|\||\n", command):
             try:
                 words = shlex.split(seg)
@@ -831,13 +839,26 @@ class Workspace:
             why = worktree_mod.branch_switch_blocked(command)
             if why:
                 return why
-        if pr_mod.is_pr_create(command):
+        is_create = pr_mod.is_pr_create(command)
+        if is_create:
+            if self.undo and self.tests_ok_at != len(self.undo):
+                return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
+                        "pytest -q`): no test run has passed since your last edit. Push any fix, then open the PR.")
+            st_code, st_out = self._git("status", "--porcelain", "--untracked-files=no")
+            if st_code == 0 and st_out:
+                return ("error: [fix-arg] NOT RUN: working tree has uncommitted changes. Commit and push your "
+                        "changes before opening a PR.")
+            bad_debug = pr_mod.debug_artifacts(self.root)
+            if bad_debug:
+                return (f"error: [fix-arg] NOT RUN: diff adds debug statements ({', '.join(bad_debug[:4])}). "
+                        "Remove them, commit, re-run tests, and try again.")
             # The harness writes the PR text: the model's summary and bullets in a fixed template, plus the
             # diff stat, the checks seen in this task and the issues it closes. Walls of text go back once.
             m = re.match(r"mentat \((.+)\) <", self.attribution or "")
             command, _, err = pr_mod.rewrite_gh_create(
-                command, self.root, self.checks_seen, self.task_hint,
-                f"Generated with mentat · {m.group(1)} · offline" if m else "", lenient=self.pr_rejects > 0)
+                command, self.root, self.final_checks(), self.task_hint,
+                f"Generated with mentat · {m.group(1)} · offline" if m else "", lenient=self.pr_rejects > 0,
+                reviewer_verdict=self.reviewer_verdict, require_issue=True)
             if err:
                 self.pr_rejects += 1
                 return "error: [fix-arg] " + err
@@ -969,12 +990,21 @@ class Workspace:
             return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
         if check:
             self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
+            self.checks_epoch[check] = len(self.undo)
             if re.search(r"test", check, re.I):
                 self.tests_ok_at = len(self.undo) if rc == 0 else None
         out += warning_note(out)
         out += worktree_note + uv_note
         if rc != 0:
             return f"FAILED (exit code {rc})\n{out}"
+        if is_create and os.environ.get("MENTAT_SELFFIX") != "1":
+            br_code, br = self._git("rev-parse", "--abbrev-ref", "HEAD")
+            if br_code == 0 and br.startswith("mentat/"):
+                m_pr = re.search(r"/pull/(\d+)\b", out)
+                pr_label = f"PR #{m_pr.group(1)}" if m_pr else "PR"
+                boundary = f"{pr_label} opened on {br} — start a New chat before picking up another issue."
+                self.ui.info(boundary)
+                out = (out + "\n" + boundary).strip()
         uh = ssh_mod.extract_ssh_user_host(command)
         if uh:
             ssh_mod.remember_ssh_user(uh[1], uh[0])

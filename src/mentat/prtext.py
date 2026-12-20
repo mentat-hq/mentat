@@ -14,6 +14,7 @@ was checked with real results, and "Closes #N". So the harness owns the layout a
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
 import subprocess
@@ -43,11 +44,14 @@ PR_HINT = ("\nPull requests: `gh pr create --title \"<the specific change, under
 _BULLET = re.compile(r"^\s*(?:[-*•+]|\d+[.)])\s+(.*\S)\s*$")
 _HEADING = re.compile(r"^\s*(?:#{1,6}\s+|\*\*[^*]+\*\*:?\s*$|[A-Z][A-Za-z /]{2,30}:\s*$)")
 _CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s*((?:#\d+[,\s]*(?:and\s+)?)+)", re.I)
+_REFS = re.compile(r"\b(?:refs?|related\s+to)\s*:?\s*((?:#\d+[,\s]*(?:and\s+)?)+)", re.I)
+_LEFT_ON = re.compile(r"\bleft\s+on\s+#(\d+)\s*:\s*([^\n]+)", re.I)
 _ATTRIB = re.compile(r"^\s*(?:_?Generated with mentat.*|🤖.*|Co-Authored-By:.*)$", re.I)
 _TEST_HEAD = re.compile(r"\b(test(?:s|ed|ing)?|checks?|verif\w*|how .*(?:tested|checked))\b", re.I)
 _FILLER = re.compile(r"^(?:this|the)\s+(?:pr|pull request|change|commit)\s+(\w+)\s+", re.I)
 _VAGUE_TITLES = {"update", "updates", "fix", "fixes", "changes", "update files", "fix bug", "wip", "misc",
                  "improvements", "fix issue", "update code"}
+_GENERIC_STEMS = {"init", "__init__", "main", "test", "tests", "index", "config", "utils", "helpers", "types"}
 
 
 def _sentences(text: str) -> int:
@@ -67,7 +71,9 @@ def split_body(body: str) -> dict:
         line = raw.rstrip()
         for m in _CLOSES.finditer(line):
             closes += [int(n) for n in re.findall(r"\d+", m.group(1))]
-        if _CLOSES.fullmatch(line.strip().rstrip(".")) or _ATTRIB.match(line):
+        stripped_line = line.strip().rstrip(".")
+        if (_CLOSES.fullmatch(stripped_line) or _REFS.fullmatch(stripped_line)
+                or _LEFT_ON.fullmatch(line.strip()) or _ATTRIB.match(line)):
             continue
         if _HEADING.match(line):
             in_tests = bool(_TEST_HEAD.search(line))
@@ -137,8 +143,57 @@ def base_ref(root: Path, base: str = "") -> str:
     return ""
 
 
+_HUNK_SYM = re.compile(r"(?:async\s+)?(?:def|class|function)\s+([A-Za-z_]\w*)|(?:const|let|var)\s+([A-Za-z_]\w*)\s*=")
+_DEBUG_ADD = re.compile(r"\b(?:console\.log|breakpoint)\s*\(")
+
+
+def _diff_symbols(diff_text: str) -> dict[str, list[str]]:
+    """Extract modified symbol names per file from `git diff -U0` hunk headers."""
+    syms: dict[str, list[str]] = {}
+    cur = ""
+    for ln in diff_text.splitlines():
+        if ln.startswith("+++ b/"):
+            cur = ln[6:].strip()
+        elif ln.startswith("@@") and cur:
+            parts = ln.split("@@", 2)
+            ctx = parts[2].strip() if len(parts) >= 3 else ""
+            if not ctx:
+                continue
+            m = _HUNK_SYM.search(ctx)
+            if m:
+                name = m.group(1) or m.group(2)
+                lst = syms.setdefault(cur, [])
+                if name and name not in lst and len(lst) < 4:
+                    lst.append(name)
+    return syms
+
+
+def debug_artifacts(root: Path, base: str = "") -> list[str]:
+    """Return `path: marker` entries for added `console.log(` or `breakpoint(` in non-test source files."""
+    ref = base_ref(root, base)
+    rng = f"{ref}...HEAD" if ref else "HEAD~1..HEAD"
+    diff_text = _git(root, "diff", "-U0", rng)
+    found: list[str] = []
+    cur = ""
+    for ln in diff_text.splitlines():
+        if ln.startswith("+++ b/"):
+            cur = ln[6:].strip()
+            continue
+        if not cur or not ln.startswith("+") or ln.startswith("+++"):
+            continue
+        low = cur.lower()
+        if low.startswith("tests/") or "/tests/" in low or Path(cur).name.startswith("test_") or low.endswith((".md", ".json")):
+            continue
+        m = _DEBUG_ADD.search(ln[1:])
+        if m:
+            entry = f"{cur}: {m.group(0).strip()}"
+            if entry not in found:
+                found.append(entry)
+    return found
+
+
 def diff_facts(root: Path, base: str = "") -> dict:
-    """{files: [(path, added, removed)], added, removed, commits: [subject], branch} for HEAD against the base."""
+    """{files: [(path, added, removed)], added, removed, commits: [subject], branch, symbols} for HEAD against base."""
     ref = base_ref(root, base)
     rng = f"{ref}...HEAD" if ref else "HEAD~1..HEAD"
     files = []
@@ -146,9 +201,11 @@ def diff_facts(root: Path, base: str = "") -> dict:
         a, r, p = (ln.split("\t", 2) + ["", "", ""])[:3]
         files.append((p, int(a) if a.isdigit() else 0, int(r) if r.isdigit() else 0))
     log_rng = f"{ref}..HEAD" if ref else "HEAD~1..HEAD"
+    symbols = _diff_symbols(_git(root, "diff", "-U0", rng))
     return {"files": files, "added": sum(f[1] for f in files), "removed": sum(f[2] for f in files),
             "commits": [c for c in _git(root, "log", "--format=%s%n%b", log_rng).splitlines() if c.strip()],
-            "branch": _git(root, "rev-parse", "--abbrev-ref", "HEAD")}
+            "branch": _git(root, "rev-parse", "--abbrev-ref", "HEAD"),
+            "symbols": symbols}
 
 
 def issue_refs(*texts: str) -> list[int]:
@@ -160,23 +217,73 @@ def issue_refs(*texts: str) -> list[int]:
     return sorted(found)
 
 
-# Test/check commands whose results go into "How it was tested" (matched on the command the model ran).
-_CHECK_CMD = re.compile(r"\b(pytest|unittest|npm (?:run )?(?:test|lint|typecheck|build)|yarn test|pnpm test|"
-                        r"node --check|webcheck|vscode-real-check|uicheck|go test|cargo test|cargo check|ruff|"
-                        r"mypy|tsc|eslint|compileall|py_compile|make (?:test|check))\b")
+def extract_issue_meta(*texts: str) -> tuple[list[int], list[int], dict[int, str]]:
+    """Extract (closes, refs_only, left_on_by_issue) across title, body, task_hint, branch and commits."""
+    closes: set[int] = set()
+    refs: set[int] = set()
+    left_on: dict[int, str] = {}
+    for t in texts:
+        s = (t or "").replace("\\n", "\n")
+        for m in _CLOSES.finditer(s):
+            closes |= {int(n) for n in re.findall(r"\d+", m.group(1))}
+        for m in _REFS.finditer(s):
+            refs |= {int(n) for n in re.findall(r"\d+", m.group(1))}
+        for m in _LEFT_ON.finditer(s):
+            n = int(m.group(1))
+            val = m.group(2).strip().rstrip(".")
+            if val:
+                left_on[n] = val
+    return sorted(closes), sorted(refs - closes), left_on
+
+
+def strip_issue_links(text: str) -> str:
+    """Remove `Closes/Fixes/Resolves/Refs #N` and `Left on #N: ...` fragments (e.g. leaked into a PR title)."""
+    s = _LEFT_ON.sub("", text or "")
+    s = re.sub(r"\(\s*" + _CLOSES.pattern + r"\s*\)", "", s, flags=re.I)
+    s = re.sub(r"\(\s*" + _REFS.pattern + r"\s*\)", "", s, flags=re.I)
+    s = _CLOSES.sub("", s)
+    s = _REFS.sub("", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    s = s.strip(" .:-–—;,")
+    while (s.endswith("(") and s.count("(") > s.count(")")) or (s.endswith("[") and s.count("[") > s.count("]")):
+        s = s[:-1].rstrip(" .:-–—;,")
+    return s
+
+
+# Test/check commands whose results go into "How it was tested" (anchored to executable verbs).
+_NON_CHECK_VERBS = {
+    "grep", "egrep", "fgrep", "rg", "ag", "ls", "find", "cat", "head", "tail", "git",
+    "echo", "printf", "sed", "awk", "wc", "stat", "file", "which", "type", "gh",
+}
+_ANCHORED_CHECK = re.compile(
+    r"^(?:(?:[A-Z_][A-Z0-9_]*=\S+\s+)*)"
+    r"(?:(?:timeout\s+(?:-\S+\s+)*\S+\s+)*)"
+    r"(?:(?:(?:\S*/)?uv\s+run\s+(?:--\S+(?:\s+\S+)?\s+)*|(?:\S*/)?python(?:\d+(?:\.\d+)*)?\s+-m\s+|(?:\S*/)?npx\s+)*)"
+    r"(?:(?:\S*/)?(?:pytest|unittest|ruff|mypy|tsc|eslint|webcheck|vscode-real-check|uicheck)|"
+    r"npm\s+(?:run\s+)?(?:test|lint|typecheck|build)|yarn\s+test|pnpm\s+test|"
+    r"(?:\S*/)?node\s+(?:--check|\S*(?:webcheck|vscode-real-check|uicheck)\S*)|"
+    r"go\s+test|cargo\s+(?:test|check)|compileall|py_compile|"
+    r"make\s+(?:test|check)|(?:bash\s+|sh\s+|\./)?scripts/prepush\.sh)\b"
+)
 _RESULT_LINE = re.compile(r"(\d+ (?:passed|failed|error)[^\n]*|PASS[^\n]*|FAIL[^\n]*|\d+/\d+ passed[^\n]*|"
-                          r"All checks passed[^\n]*|ok\b[^\n]*)", re.I)
+                          r"All checks passed[^\n]*|(?:^|(?<=\s))ok(?:\s|$)(?![\"'|])[^\n]*)", re.I)
 
 
 def check_label(command: str) -> str:
-    """The check a command runs, '' if it isn't one. Used as the key so a re-run replaces the older result."""
+    """The check a command runs, '' if it isn't one. Anchored to executable verbs (excludes grep/ls/git/etc.)."""
     c = re.sub(r"\s+", " ", command.strip())
-    m = _CHECK_CMD.search(c)
-    if not m or "gh pr" in c:
+    if not c or "gh pr" in c:
         return ""
-    seg = next((s.strip() for s in re.split(r"&&|;|\|\|", c) if _CHECK_CMD.search(s)), c)
-    seg = re.sub(r"^(?:cd \S+ )", "", seg).split(" | ")[0].split(" 2>")[0].strip()
-    return seg[:90]
+    for raw_seg in re.split(r"&&|;|\|\|", c):
+        seg = re.sub(r"^(?:cd \S+ )", "", raw_seg.strip()).split(" | ")[0].split(" 2>")[0].strip()
+        if not seg:
+            continue
+        verb = Path(seg.split()[0]).name
+        if verb in _NON_CHECK_VERBS:
+            continue
+        if _ANCHORED_CHECK.match(seg):
+            return seg[:90]
+    return ""
 
 
 def check_result(output: str) -> tuple[bool, str]:
@@ -202,34 +309,66 @@ def why_text(summary: str) -> str:
     return " ".join(sents[:WHY_SENTENCES])
 
 
-def _mentions(bullet: str, path: str) -> bool:
+def _is_dotpath(path: str) -> bool:
+    return any(part.startswith(".") for part in Path(path).parts)
+
+
+def _mentions_exact(bullet: str, path: str) -> bool:
     p = Path(path)
     low = bullet.lower()
-    return path.lower() in low or p.name.lower() in low or (len(p.stem) > 3 and re.search(
-        rf"(?<![\w-]){re.escape(p.stem.lower())}(?![\w-])", low) is not None)
+    if path.lower() in low:
+        return True
+    if _is_dotpath(path):
+        return False
+    return p.name.lower() in low
 
 
-def changed_bullets(bullets: list[str], files: list) -> list[str]:
+def _mentions_stem(bullet: str, path: str) -> bool:
+    if _is_dotpath(path):
+        return False
+    p = Path(path)
+    stem = p.stem.lower()
+    if len(stem) <= 3 or stem in _GENERIC_STEMS:
+        return False
+    return re.search(rf"(?<![\w-]){re.escape(stem)}(?![\w-])", bullet.lower()) is not None
+
+
+def changed_bullets(bullets: list[str], files: list, symbols: dict | None = None) -> list[str]:
     """"What changed" from the diff: one line per changed file (git's numbers), with the model's bullets that
-    name that file nested under it. With one file, every bullet is about it. Bullets that name no changed file
-    are dropped: the list is the diff, not the model's account of it."""
-    out = []
+    name that file nested under it (two-pass: full path/filename before stems; dotfiles never match by stem)."""
+    shown = files[:8]
+    by_idx: list[list[int]] = [[] for _ in shown]
     used: set[int] = set()
-    for path, a, r in files[:8]:
-        notes = [i for i, b in enumerate(bullets) if i not in used and (len(files) == 1 or _mentions(b, path))]
-        used.update(notes)
-        out.append(f"`{path}` (+{a} −{r})" + "".join(f"\n  - {bullets[i]}" for i in notes[:3]))
+    if len(shown) == 1:
+        by_idx[0] = list(range(len(bullets)))
+        used.update(by_idx[0])
+    else:
+        for fi, (path, _, _) in enumerate(shown):
+            notes = [i for i, b in enumerate(bullets) if i not in used and _mentions_exact(b, path)]
+            by_idx[fi].extend(notes)
+            used.update(notes)
+        for fi, (path, _, _) in enumerate(shown):
+            notes = [i for i, b in enumerate(bullets) if i not in used and _mentions_stem(b, path)]
+            by_idx[fi].extend(notes)
+            used.update(notes)
+    out = []
+    for fi, (path, a, r) in enumerate(shown):
+        syms = (symbols or {}).get(path) or []
+        sym_str = " (" + ", ".join(f"`{s}`" for s in syms[:4]) + ")" if syms else ""
+        out.append(f"`{path}` (+{a} −{r}){sym_str}" + "".join(f"\n  - {bullets[i]}" for i in by_idx[fi][:3]))
     if len(files) > 8:
         out.append(f"and {len(files) - 8} more files")
     return out
 
 
-def compose(title: str, parts: dict, facts: dict, checks: dict, issues: list[int], attribution: str = "") -> str:
+def compose(title: str, parts: dict, facts: dict, checks: dict, issues: list[int], attribution: str = "", *,
+            refs: list[int] | None = None, left_on: dict[int, str] | None = None,
+            reviewer_verdict: str = "", not_run: list[str] | None = None) -> str:
     """The PR body. checks: {command label: (passed, result line)}. The model's text is only the why and notes
     on the changed files; what changed and how it was tested come from git and the checks that really ran."""
     out = [why_text(parts["summary"]) or parts["summary"].strip()]
     files = facts.get("files") or []
-    bullets = changed_bullets(parts["bullets"], files) if files else parts["bullets"]
+    bullets = changed_bullets(parts["bullets"], files, facts.get("symbols")) if files else parts["bullets"]
     out += ["", "## What changed"] + [f"- {b}" for b in bullets]
     if files:
         out.append(f"- Total: {len(files)} file{'s' if len(files) != 1 else ''} "
@@ -239,41 +378,113 @@ def compose(title: str, parts: dict, facts: dict, checks: dict, issues: list[int
         out += [f"- `{cmd}`: {line if ok else 'FAILED: ' + line}" for cmd, (ok, line) in checks.items()]
     else:
         out.append("- Not tested: no tests or checks ran in this task.")
+    if reviewer_verdict:
+        out.append(f"- Reviewer: {reviewer_verdict}")
+    if not_run:
+        out.append(f"- Not run: {', '.join(not_run)}")
+    issue_lines: list[str] = []
     if issues:
-        out += ["", " ".join(f"Closes #{n}." for n in issues)]
+        issue_lines.append(" ".join(f"Closes #{n}." for n in issues))
+    closed_set = set(issues)
+    ref_only = [n for n in (refs or []) if n not in closed_set]
+    if ref_only:
+        issue_lines.append(" ".join(f"Refs #{n}." for n in ref_only))
+    for n, txt in sorted((left_on or {}).items()):
+        if n not in closed_set:
+            issue_lines.append(f"Left on #{n}: {txt}")
+    if issue_lines:
+        out += ["", "## Issue"] + issue_lines
     if attribution:
         out += ["", attribution]
     return "\n".join(out).strip() + "\n"
 
 
 def tidy_title(title: str) -> str:
-    t = re.sub(r"\s+", " ", (title or "").strip().strip("\"'")).rstrip(".")
+    t = strip_issue_links(title or "")
+    t = re.sub(r"\s+", " ", t.strip().strip("\"'")).rstrip(".")
     t = _FILLER.sub(lambda m: m.group(1)[:1].upper() + m.group(1)[1:] + " ", t)
     return t[:1].upper() + t[1:]
 
 
 # ---------- applying it to `gh pr create` ----------
 
-_GH_CREATE = re.compile(r"\bgh\s+pr\s+create\b")
+def _gh_create_span(command: str) -> tuple[int, int] | None:
+    """Locate an unquoted `gh pr create` shell segment as (start, end), ignoring quoted strings like commit messages."""
+    spans: list[tuple[int, int]] = []
+    n = len(command)
+    seg_start = 0
+    in_s = in_d = esc = False
+    i = 0
+    while i < n:
+        ch = command[i]
+        if esc:
+            esc = False
+        elif ch == "\\" and not in_s:
+            esc = True
+        elif ch == "'" and not in_d:
+            in_s = not in_s
+        elif ch == '"' and not in_s:
+            in_d = not in_d
+        elif not in_s and not in_d:
+            if command[i:i + 2] in ("&&", "||"):
+                spans.append((seg_start, i))
+                i += 2
+                seg_start = i
+                continue
+            if ch in (";", "|", "\n"):
+                spans.append((seg_start, i))
+                i += 1
+                seg_start = i
+                continue
+        i += 1
+    spans.append((seg_start, n))
+    for s, e in spans:
+        raw = command[s:e]
+        stripped = raw.lstrip()
+        if not stripped:
+            continue
+        lead = len(raw) - len(stripped)
+        try:
+            words = shlex.split(stripped)
+        except ValueError:
+            words = stripped.split()
+        idx = 0
+        while idx < len(words) and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[idx]):
+            idx += 1
+        if words[idx:idx + 3] == ["gh", "pr", "create"]:
+            return s + lead, e
+    return None
 
 
 def is_pr_create(command: str) -> bool:
-    return bool(_GH_CREATE.search(command))
+    return _gh_create_span(command) is not None
+
+
+def _extract_labels(keep: list[str]) -> set[str]:
+    labels: set[str] = set()
+    i = 0
+    while i < len(keep):
+        w = keep[i]
+        if w.startswith(("--label=", "-l=")):
+            labels |= {x.strip().lower() for x in w.split("=", 1)[1].split(",") if x.strip()}
+        elif w in ("--label", "-l") and i + 1 < len(keep):
+            labels |= {x.strip().lower() for x in keep[i + 1].split(",") if x.strip()}
+            i += 1
+        i += 1
+    return labels
 
 
 def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "", attribution: str = "",
-                      lenient: bool = False) -> tuple[str, str, str]:
+                      lenient: bool = False, *, reviewer_verdict: str = "",
+                      require_issue: bool = False) -> tuple[str, str, str]:
     """(new command, body, error). error is a fix-it message for the model when the text is a wall or too thin
     (unless lenient: then it is cleaned up as well as possible). The body goes in a temp file (--body-file),
     so no shell quoting can break it."""
-    m = _GH_CREATE.search(command)
-    if not m:
+    span = _gh_create_span(command)
+    if not span:
         return command, "", ""
-    start = command.rfind("&&", 0, m.start())
-    head = command[:start + 2] + " " if start >= 0 else command[:m.start()]
-    rest_end = min([i for i in (command.find("&&", m.end()), command.find(";", m.end()),
-                                command.find("|", m.end())) if i >= 0] or [len(command)])
-    seg, tail = command[m.start():rest_end], command[rest_end:]
+    seg_start, seg_end = span
+    head, seg, tail = command[:seg_start], command[seg_start:seg_end], command[seg_end:]
     if "$(" in seg or "<<" in seg or "`" in seg:
         return command, "", ("pass the title and body as plain quoted strings (no $(...), heredoc or backticks).\n"
                              + EXAMPLE)
@@ -281,7 +492,7 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
         words = shlex.split(seg)
     except ValueError as e:
         return command, "", f"the command doesn't parse ({e}).\n" + EXAMPLE
-    title, body, keep, i = "", None, [], 3
+    raw_title, body, keep, i = "", None, [], 3
     while i < len(words):
         w = words[i]
         key, _, val = w.partition("=")
@@ -289,7 +500,7 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
         nxt = val if has_val else (words[i + 1] if i + 1 < len(words) else "")
         step = 1 if has_val else 2
         if key in ("--title", "-t"):
-            title = nxt
+            raw_title = nxt
         elif key in ("--body", "-b"):
             body = nxt
         elif key in ("--body-file", "-F"):
@@ -304,7 +515,7 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
             step = 1
         i += step
     parts = split_body(body or "")
-    title = tidy_title(title)
+    title = tidy_title(raw_title)
     problems = wall_problems(title, parts)
     if problems and not lenient:
         return command, "", ("PR NOT OPENED: " + "; ".join(problems) + ".\n" + EXAMPLE)
@@ -319,9 +530,22 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
         if not parts["summary"]:
             parts["summary"] = title + "."
     facts = diff_facts(root)
-    issues = sorted(set(parts["closes"]) | set(issue_refs(task_hint, facts["branch"].replace("-", " "),
-                                                          *facts["commits"])))
-    text = compose(title, parts, facts, checks, issues, attribution)
+    closes, refs, left_on = extract_issue_meta(raw_title, body or "", task_hint,
+                                               facts["branch"].replace("-", " "), *facts["commits"])
+    issues = sorted(set(parts["closes"]) | set(closes))
+    labels = _extract_labels(keep)
+    if require_issue and "no-issue" not in labels:
+        if not issues and not refs:
+            return command, "", ("PR NOT OPENED: missing issue link. Add 'Closes #N' or 'Refs #N' (with "
+                                 "'Left on #N: ...') to the body, or pass --label no-issue.")
+        if not issues and refs and not any(n in left_on for n in refs):
+            return command, "", ("PR NOT OPENED: a 'Refs #N' PR must include a 'Left on #N: ...' line "
+                                 "describing what remains.")
+    if (facts.get("branch", "").startswith("mentat/") or os.environ.get("MENTAT_SELFFIX") == "1") and (
+            "needs-review" not in labels):
+        keep += ["--label", "needs-review"]
+    text = compose(title, parts, facts, checks, issues, attribution,
+                   refs=refs, left_on=left_on, reviewer_verdict=reviewer_verdict)
     fd, path = tempfile.mkstemp(prefix="mentat-pr-", suffix=".md")
     with open(fd, "w") as fh:
         fh.write(text)
