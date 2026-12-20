@@ -1189,6 +1189,47 @@ def test_command_env_drops_mentats_own_src_from_pythonpath(tmp_path, monkeypatch
     assert r.rstrip().endswith("none"), r
 
 
+def test_command_env_strips_mentat_runtime_vars(monkeypatch):
+    monkeypatch.setenv("MENTAT_STRATEGY_SWAP", "1")
+    monkeypatch.setenv("MENTAT_TRIPWIRES", "on")
+    monkeypatch.setenv("MENTAT_MAX_CTX", "8192")
+    monkeypatch.setenv("KEEP_ME", "yes")
+    env = agent.command_env()
+    assert not any(k.startswith("MENTAT_") for k in env)
+    assert env["KEEP_ME"] == "yes"
+    assert agent.command_env({"MENTAT_FOCUSED_DONE": "1", "A": "1"}) == {"A": "1"}
+
+
+def test_compact_quiet_replaces_prior_summary_instead_of_snowballing(tmp_path, monkeypatch):
+    from mentat import guards, memory
+
+    monkeypatch.setenv("MENTAT_AUTO_NOTES", "on")
+    a = agent.Agent(tmp_path, "fake:x", ui=FakeUI(), enable_mcp=False, auto_checks=False, reviewer="off")
+    a.wm = memory.WorkingMemory(tmp_path)
+    a.messages.append({"role": "user", "content": "Original task text."})
+    a._task_idx = len(a.messages) - 1
+    summaries = iter(["- first summary", "- second summary"])
+    monkeypatch.setattr(a, "chat", lambda: {"content": next(summaries)})
+
+    a.wm.facts = {"k1": "fact one"}
+    a.messages.append({"role": "assistant", "content": "step 1"})
+    a.compact(quiet=True)
+    guards.after_compaction(a)
+    assert "- first summary" in a.messages[a._task_idx]["content"]
+    assert "- fact one" in a.messages[a._task_idx]["content"]
+
+    a.wm.facts = {"k2": "fact two"}
+    a.messages.append({"role": "assistant", "content": "step 2"})
+    a.compact(quiet=True)
+    guards.after_compaction(a)
+    text = a.messages[a._task_idx]["content"]
+    assert text.startswith("Original task text.\n\n(Context was compacted.")
+    assert "- second summary" in text and "- fact two" in text
+    assert "- first summary" not in text and "- fact one" not in text
+    assert text.count("(Context was compacted.") == 1
+    assert text.count("(Notes mentat wrote from your tool results before the compaction.") == 1
+
+
 TOOLS = [{"function": {"name": n, "parameters": {"properties": p}}} for n, p in (
     ("search", {"query": {"type": "string"}, "limit": {"type": "integer"}}),
     ("read_file", {"path": {"type": "string"}}),

@@ -60,6 +60,14 @@ class _FakeOllama(http.server.BaseHTTPRequestHandler):
         pass
 
 
+@pytest.fixture(autouse=True)
+def _isolate_host(monkeypatch, tmp_path):
+    monkeypatch.setenv("MENTAT_SSH_DIR", str(tmp_path / "no-ssh"))
+    monkeypatch.setattr(agent.ssh_mod, "DEFAULT_SSH_USERS_PATH", tmp_path / "no-ssh-users.json")
+    monkeypatch.setattr(agent.gpuqueue, "available", lambda: False)
+    monkeypatch.setattr(agent, "user_rules_path", lambda: tmp_path / "no-user-rules.md")
+
+
 @pytest.fixture
 def fake(monkeypatch):
     _FakeOllama.seen = []
