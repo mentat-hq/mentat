@@ -70,10 +70,18 @@ def test_local_only_refuses_non_localhost(url: str):
 
 
 def test_agent_source_has_no_non_localhost_urls():
-    src = Path(agent.__file__).read_text()
-    urls = re.findall(r"https?://[^\s'\"`)]+", src)
-    for url in urls:
-        agent.local_only(url)
+    # Installer/download/docs modules allowed to name external URLs; core runtime modules must stay localhost-only.
+    allow_external = {
+        "sources.py", "vscode.py", "windows.py", "devchannel.py", "demo.py", "vsix.py",
+        "ollama.py", "model_sources.py", "models.py", "dockerhub.py", "facts.py", "cli.py", "doctor.py", "setup.py",
+    }
+    src_dir = Path(agent.__file__).resolve().parent
+    for py in sorted(src_dir.glob("*.py")):
+        if py.name in allow_external:
+            continue
+        urls = re.findall(r"https?://[^\s'\"`)]+", py.read_text(errors="replace"))
+        for url in urls:
+            agent.local_only(url)
 
 
 # ---------- path confinement ----------
