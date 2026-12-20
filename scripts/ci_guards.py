@@ -11,6 +11,7 @@ Checks:
 """
 from __future__ import annotations
 
+import argparse
 import ast
 import json
 import os
@@ -135,15 +136,49 @@ def check_commit_emails(base_ref: str, cwd: Path = ROOT) -> list[str]:
     return errs
 
 
-def main() -> int:
+CLOSES_ISSUE_RE = re.compile(r"(close[sd]?|fix(e[sd])?|resolve[sd]?) +#[0-9]+", re.I)
+REFS_ISSUE_RE = re.compile(r"(refs?|related to) +#[0-9]+", re.I)
+LEFT_ON_ISSUE_RE = re.compile(r"left on #[0-9]+", re.I)
+
+
+def check_pr_body(body: str, labels: set[str] | None = None) -> list[str]:
+    """Validate PR body against .github/workflows/pr-issue-link.yml rules locally (<0.1s)."""
+    if labels and "no-issue" in labels:
+        return []
+    if CLOSES_ISSUE_RE.search(body):
+        return []
+    if REFS_ISSUE_RE.search(body):
+        if LEFT_ON_ISSUE_RE.search(body):
+            return []
+        return [
+            "A 'Refs #N' PR must add a 'Left on #N: ...' line saying what remains, "
+            "or use 'Closes #N' if this PR finishes it."
+        ]
+    return ["Add 'Closes #N' or 'Refs #N' to the PR body, or the no-issue label."]
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--pr-body", default=None, help="PR body text (or '-' for stdin) to validate issue-link rules")
+    ap.add_argument("--label", action="append", default=[], help="PR label(s), repeatable or comma-separated")
+    args = ap.parse_args(argv)
+
     branch = os.environ.get("GITHUB_HEAD_REF") or _git("rev-parse", "--abbrev-ref", "HEAD")
     raw_base = os.environ.get("CI_BASE_REF") or "origin/main"
     base_ref = _git("merge-base", raw_base, "HEAD") or (raw_base if os.environ.get("CI_BASE_REF") else "")
     changed = _git("diff", "--name-only", base_ref, "HEAD").splitlines() if base_ref else []
     pr_labels_raw = os.environ.get("PR_LABELS")
-    labels = {x.strip() for x in pr_labels_raw.split(",") if x.strip()} if pr_labels_raw is not None else None
+    labels: set[str] | None = (
+        {x.strip() for x in pr_labels_raw.split(",") if x.strip()} if pr_labels_raw is not None else None
+    )
+    if args.label:
+        cli_labels = {x.strip() for item in args.label for x in item.split(",") if x.strip()}
+        labels = (labels or set()) | cli_labels
 
     errs: list[str] = []
+    if args.pr_body is not None:
+        body = sys.stdin.read() if args.pr_body == "-" else args.pr_body
+        errs.extend(check_pr_body(body, labels=labels))
     errs.extend(check_mentat_branch_lock(branch, changed))
     if base_ref:
         errs.extend(check_monotonic_ratchets(base_ref, changed, labels=labels))

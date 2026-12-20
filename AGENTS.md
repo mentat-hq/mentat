@@ -5,10 +5,7 @@ file under 3000 characters: mentat reads only the first 3000.
 
 - **Gauge & roles:** S/tests fast (Haiku/Hydrogen), recon/logs (Helium), M/L & UI mockups/code strong (Sonnet/Neon). Fable/Carbon advises & reviews ONLY (Low pre-commit on UI/harness, High deep reviews), never implements unless strong fails 2x. Split L.
 - **Check first:** `git status`, `git log --oneline -5`. Never discard others' work.
-- **Branches:** main is protected and PR-only (mentat refuses commit/merge/push on main). One branch per
-  task, `<agent>/<topic>` from latest origin/main. `git add` only changed files. Push, open a PR,
-  then `gh pr merge <n> --auto --squash`: merges when "checks" and "real-vscode"
-  pass. Never leave a PR open.
+- **Branches & 10m PR SLA:** main is PR-only (`<agent>/<topic>` from origin/main, `git add` changed files, max 1 open PR/agent). Keep WIP on branches (no draft PRs). Pre-verify (`prepush.sh` + PR body link), open PR, arm `gh pr merge <n> --auto --squash` at once. Red/conflict/un-armed >10m: fix or close + update issue.
 - **Test before done:** `uv run --group dev pytest -q`, `node --check vscode-extension/extension.js`,
   `node scripts/webcheck.mjs vscode-extension/extension.js` (what CI runs). Extension changes: also
   `node scripts/uicheck/run.mjs scripts/uicheck/recipes/<name>.json` (headless, dark and light).

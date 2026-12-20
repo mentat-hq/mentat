@@ -16,7 +16,8 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write  # comments and labels on PRs
+  checks: read          # read latest check-runs for 10m PR SLA backstop
+  pull-requests: write  # comments, labels, and SLA auto-close on PRs
   issues: write         # labels and comments go through the issues API
 
 concurrency:
