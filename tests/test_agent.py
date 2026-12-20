@@ -155,18 +155,18 @@ def test_rejected_edit_leaves_file_unchanged(tmp_path: Path):
 
 def test_undo_reverts_edit_and_creation(tmp_path: Path):
     f = tmp_path / "a.py"
-    f.write_text("old\n")
+    f.write_text('x = "old"\n')
     ws = agent.Workspace(tmp_path.resolve(), FakeUI(approve_edits=True))
 
-    ws.replace_in_file("a.py", "old", "new")
-    ws.write_file("b.py", "created\n")
+    ws.replace_in_file("a.py", '"old"', '"new"')
+    ws.write_file("b.py", 'y = "created"\n')
     assert (tmp_path / "b.py").exists()
 
     assert ws.undo_last() == "b.py"
     assert not (tmp_path / "b.py").exists()
 
     assert ws.undo_last() == "a.py"
-    assert f.read_text() == "old\n"
+    assert f.read_text() == 'x = "old"\n'
 
 
 # ---------- plan mode ----------
