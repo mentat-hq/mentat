@@ -82,3 +82,41 @@ def test_allowed_email_re_accepts_allowed_domains(email: str) -> None:
 
 def test_allowed_email_re_rejects_personal_email() -> None:
     assert ci_guards.ALLOWED_EMAIL_RE.search("person@gmail.com") is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Closes #12",
+        "Fixes #12",
+        "Resolves #12",
+        "Refs #12\nLeft on #12: follow-up tests",
+    ],
+)
+def test_check_pr_body_accepts_valid_links(body: str) -> None:
+    assert ci_guards.check_pr_body(body) == []
+
+
+def test_check_pr_body_accepts_no_issue_label() -> None:
+    assert ci_guards.check_pr_body("", labels={"no-issue"}) == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Refs #12",
+        "",
+        "Just a summary without issue reference",
+    ],
+)
+def test_check_pr_body_rejects_missing_or_incomplete_links(body: str) -> None:
+    assert len(ci_guards.check_pr_body(body)) == 1
+
+
+def test_main_pr_body_exit_codes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PR_LABELS", raising=False)
+    monkeypatch.setenv("GITHUB_HEAD_REF", "agy/test")
+    monkeypatch.setattr(ci_guards, "_git", lambda *a, **k: "")
+    assert ci_guards.main(["--pr-body", "Closes #12"]) == 0
+    assert ci_guards.main(["--pr-body", "no link"]) == 1
+    assert ci_guards.main(["--pr-body", "no link", "--label", "no-issue"]) == 0

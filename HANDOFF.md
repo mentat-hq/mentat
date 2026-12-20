@@ -34,21 +34,19 @@ are what made PRs conflict. Read them all with `cat handoff.d/*.md`.
 Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Pick work from the GitHub issues queue (open issues whose Agent field is `agy`, `claude` or `mentat`;
   `good-for-mentat` = small enough for gemma4:12b). Comment on the issue that you started it.
-- Open a **draft PR** right after the first push, with `Closes #N` in the body.
-- Keep a progress block at the top of the PR description, updated on every push:
-  `Done:` what works and how you checked it. `Next:` the exact next step. `Tried and failed:` dead ends.
-- Taking over someone's branch: read its PR notes, `git switch <branch> && git pull`, carry on there.
-  Don't start a second branch for the same issue.
-- When done: run all checks, mark the PR ready, turn on auto-merge, tell the person.
+- Keep WIP on your pushed `<agent>/<topic>` branch — **no draft PRs** (max 1 open PR per agent).
+- Pre-verify locally (`scripts/prepush.sh` + `python3 scripts/ci_guards.py --pr-body "$BODY"`) before opening a PR.
+- Open a ready PR with `Closes #N` (or `Refs #N` + `Left on #N: ...`) and arm `gh pr merge <n> --auto --squash` in the same step.
+- **10-minute PR SLA:** If a PR is draft, un-armed (without `needs-review`), conflicting, or red >10 min after open, fix it in one verified push or close it (`gh pr close <n>`) and record leftovers on the issue. Armed PRs with active green CI / merge-queue runs wait normally.
+- Taking over someone's branch: `git switch <branch> && git pull`, carry on there; don't start a second branch for the same issue.
 - New work you discover goes into a new issue, not into this file's task list.
 
 ## Branch and PR flow
 1. `git fetch && git switch main && git pull --ff-only`, then `git switch -c <agent>/<short-topic>`
    (e.g. `claude/stall-fix`, `agy/ssh-hosts`, `mentat/fix-typo`).
 2. Commit on the branch. Run the checks locally (see "How to test").
-3. `git push -u origin <branch>`, then open a draft PR to main (Claude: GitHub API; agy/mentat without
-   gh: give the person https://github.com/mentat-hq/mentat/compare/main...<branch>).
-4. When the PR is ready (not a draft): `gh pr merge <n> --auto --squash` (Claude without porcelain gh:
+3. `git push -u origin <branch>` (after `scripts/prepush.sh` + `ci_guards.py --pr-body` pass), then open a ready PR to main (no draft PRs; agy/mentat without gh: give the person https://github.com/mentat-hq/mentat/compare/main...<branch>).
+4. Immediately arm auto-merge in the same step: `gh pr merge <n> --auto --squash` (Claude without porcelain gh:
    `gh api -X PUT repos/mentat-hq/mentat/pulls/<n>/ccr/auto_merge -f merge_method=squash`; agy/mentat
    without gh: ask the person to click "Enable auto-merge"). It merges itself once CI
    (.github/workflows/ci.yml, job "checks", and real-vscode.yml, job "real-vscode") passes. real-vscode
@@ -328,6 +326,6 @@ and extension id, devchannel.py); prod untouched. Dev Update = back to main.
 ## Secret scan
 - gitleaks scans every PR (CI job `gitleaks`) and, locally, every commit via `.githooks/pre-commit`.
 - Claude Code enables it via `.claude/settings.json` SessionStart, but not when the repo is attached/cloned after the session started (cloud threads): run the command yourself. Other clones: `git config core.hooksPath .githooks` (needs `gitleaks` on PATH, see scripts/secret-scan.sh).
-- `.githooks/pre-push` runs `scripts/prepush.sh`: CI's "checks" locally, prints the suite time against this machine's own baseline (first run, kept 7 days, `MENTAT_PREPUSH_RESET=1` on a clean main; warn +20%, fail +50% or near CI's 15-min timeout), and on odin the real VS Code check for UI pushes (`MENTAT_PREPUSH_REAL=1|0` forces it). Docs-only pushes skip tests.
+- `.githooks/pre-push` runs `scripts/prepush.sh`: CI's "checks" locally, prints the suite time against this machine's own baseline (first run, kept 7 days, `MENTAT_PREPUSH_RESET=1` on a clean main; warn +20%, fail +50% or near CI's 15-min timeout), and on odin the real VS Code check for UI pushes (`MENTAT_PREPUSH_REAL=1|0` forces it). Docs-only pushes run `ci_guards.py` and the fast docs governance tests (`<1s`).
 - Done means merged: before saying a thread is done, run `mentat loops done <thread-or-PR>` (exit 0 only if its PRs are merged and its loops closed). Record PRs on a loop with `open_loop(..., prs=[n])`.
 - Allowlist entries live in `.gitleaks.toml` and need a written reason. Never --no-verify.

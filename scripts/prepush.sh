@@ -13,7 +13,9 @@ files=$( [ -n "$base" ] && git diff --name-only "$base" HEAD || git ls-files )
 fail() { echo "prepush: FAIL: $*" >&2; exit 1; }
 
 if python3 -I -c 'import sys; sys.path.insert(0,"scripts"); import prepush_lib as p; sys.exit(0 if p.docs_only(sys.stdin.read().split()) else 1)' <<<"$files"; then
-  echo "prepush: docs-only push, skipping tests"; exit 0
+  python3 scripts/ci_guards.py || fail "ci_guards"
+  uv run --group dev pytest -q tests/test_handoff_fragments.py tests/test_agent.py -k "test_every_fragment or test_agents_md_fits_what_mentat_reads or test_lessons_file_fits_and_is_loaded" || fail "docs governance tests"
+  echo "prepush: docs-only push, governance checks ok"; exit 0
 fi
 
 python3 -m compileall -q -f src tests scripts >/dev/null || fail "python compile"

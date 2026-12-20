@@ -359,7 +359,12 @@ def handle_pr(api: Api, pr: dict, run: dict, dry: bool) -> None:
 
 
 LABEL = "conflict"
+SLA_GRACE_MIN = 15.0  # 10m agent SLA + 5m grace
+SLA_FAIL_GRACE_MIN = 10.0  # grace after a check actually fails before auto-close
+SLA_EXEMPT_LABELS = {"needs-review"}
+FAIL_CONCLUSIONS = {"failure", "timed_out", "action_required"}
 SLEEP = time.sleep
+NOW = lambda: datetime.now(timezone.utc)  # noqa: E731
 
 
 def read_open_prs(api: Api, tries: int = 6, wait: float = 10) -> list[dict]:
@@ -392,11 +397,98 @@ def set_label(api: Api, pr: dict, want: bool, dry: bool) -> None:
         print(f"label change refused for #{pr['number']}: {e}")
 
 
+def _age_minutes(iso_ts: str | None, now: datetime | None = None) -> float | None:
+    if not iso_ts:
+        return None
+    try:
+        ts = datetime.fromisoformat(iso_ts.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return ((now or NOW()) - ts).total_seconds() / 60.0
+
+
+def sla_age_minutes(pr: dict, now: datetime | None = None) -> float | None:
+    return _age_minutes(pr.get("created_at"), now=now)
+
+
+def _latest_check_runs(runs: list[dict]) -> list[dict]:
+    """Keep only the latest check-run per (app_id, name) so retried infra jobs never trigger false closes."""
+    latest: dict[tuple[object, str], dict] = {}
+    for r in runs:
+        key = ((r.get("app") or {}).get("id"), str(r.get("name") or ""))
+        prev = latest.get(key)
+        if prev is None or int(r.get("id") or 0) >= int(prev.get("id") or 0):
+            latest[key] = r
+    return list(latest.values())
+
+
+def stale_sla_reason(api: Api, pr: dict, now: datetime | None = None,
+                     grace_min: float = SLA_GRACE_MIN,
+                     fail_grace_min: float = SLA_FAIL_GRACE_MIN) -> str | None:
+    """Return a close reason when a non-exempt open PR violates the 10m PR SLA (+5m grace), else None.
+    Armed non-draft PRs with active green/in-progress CI are exempted so healthy runs never thrash-close."""
+    labels = {lb.get("name") for lb in pr.get("labels") or []}
+    if labels & SLA_EXEMPT_LABELS:
+        return None
+    cur = now or NOW()
+    age = sla_age_minutes(pr, now=cur)
+    if age is None or age < grace_min:
+        return None
+    if pr.get("draft"):
+        return f"draft PR open {int(age)}m (>15m SLA; keep WIP on branches, not draft PRs)"
+    if pr.get("auto_merge") is None:
+        return f"auto-merge not armed after {int(age)}m (>15m SLA; arm `gh pr merge --auto --squash` on open)"
+    if pr.get("mergeable") is False:
+        return f"merge conflict unresolved after {int(age)}m (>15m SLA)"
+    sha = (pr.get("head") or {}).get("sha") or ""
+    if sha:
+        res = api.get(f"/repos/{api.repo}/commits/{sha}/check-runs?per_page=100&filter=latest")
+        raw_runs = (res.get("check_runs") if isinstance(res, dict) else None) or []
+        failing = []
+        for r in _latest_check_runs(raw_runs):
+            if r.get("status") != "completed" or r.get("conclusion") not in FAIL_CONCLUSIONS:
+                continue
+            fail_age = _age_minutes(r.get("completed_at"), now=cur)
+            if fail_age is None or fail_age >= fail_grace_min:
+                failing.append(r.get("name", "?"))
+        if failing:
+            names = ", ".join(failing[:4])
+            return f"failing check(s) unresolved after {int(age)}m ({names})"
+    return None
+
+
+def enforce_sla(api: Api, pr: dict, dry: bool, now: datetime | None = None) -> bool:
+    """Auto-close a PR that breached the 15m backstop SLA; returns True if closed (or would close in dry-run)."""
+    reason = stale_sla_reason(api, pr, now=now)
+    if not reason:
+        return False
+    n = pr["number"]
+    branch = (pr.get("head") or {}).get("ref") or "?"
+    sha = ((pr.get("head") or {}).get("sha") or "")[:7]
+    note = (
+        f"Auto-closed by `pr-watch` (10m PR SLA + 5m grace): {reason}.\n"
+        f"Branch `{branch}` (`{sha}`) is preserved — fix locally, pre-verify with `scripts/prepush.sh`, and re-open when ready."
+    )
+    if dry:
+        print(f"[dry-run] close PR #{n}: {reason}")
+        return True
+    api.call("POST", f"/repos/{api.repo}/issues/{n}/comments", {"body": note})
+    api.call("PATCH", f"/repos/{api.repo}/pulls/{n}", {"state": "closed"})
+    print(f"PR #{n}: auto-closed ({reason})")
+    return True
+
+
 def conflict_scan(api: Api, dry: bool) -> None:
-    """Flag every open PR that conflicts with main (a conflicting PR never starts CI, so nothing else would say so).
-    Dirty: `conflict` label and one watch comment. Clean again: both removed. Unknown: left for the next poll."""
+    """Flag every open PR that conflicts with main and auto-close PRs breaching the 15m SLA backstop."""
     failed = []
     for pr in read_open_prs(api):
+        try:
+            if enforce_sla(api, pr, dry):
+                continue
+        except (OSError, urllib.error.URLError) as e:
+            print(f"PR #{pr['number']} SLA check: {e}")
+            failed.append(pr["number"])
+            continue
         if pr.get("mergeable") is None:
             print(f"PR #{pr['number']}: mergeable still unknown, next poll will retry")
             continue
