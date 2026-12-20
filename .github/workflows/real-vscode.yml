@@ -123,7 +123,15 @@ jobs:
           node scripts/mockups/fidelity.mjs --real "$RUNNER_TEMP/real-vscode" --out "$RUNNER_TEMP/fid" --draw-only
           mv "$RUNNER_TEMP/fid/mockups" "$RUNNER_TEMP/real-vscode/mockups-drawn"
           rm -rf ~/.cache/mentat-mockups-drawn && cp -a "$RUNNER_TEMP/real-vscode/mockups-drawn" ~/.cache/mentat-mockups-drawn
-          python3 -c 'import glob,json,os; [open(p,"w").write(json.dumps({**json.load(open(p)),"sameCode":[]})) for p in glob.glob(os.path.expanduser("~/.cache/mentat-mockups-drawn/meta-*.json"))]'
+          python3 -c '
+          import glob, json, os
+          for p in glob.glob(os.path.expanduser("~/.cache/mentat-mockups-drawn/meta-*.json")):
+              with open(p) as f:
+                  d = json.load(f)
+              d["sameCode"] = []
+              with open(p, "w") as f:
+                  json.dump(d, f)
+          '
       - uses: actions/upload-artifact@v4
         with:
           name: shard-${{ matrix.shard }}
