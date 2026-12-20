@@ -1,3 +1,4 @@
+import io
 import json
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from mentat.system import Runner
 # ---------- tiers ----------
 
 @pytest.mark.parametrize("vram,expected", [
-    (None, "small"), (4, "small"), (8, "small"), (12, "medium"),
+    (None, "cpu"), (4, "cpu"), (5.9, "cpu"), (6, "small"), (8, "small"), (12, "medium"),
     (14, "medium"), (16, "medium"), (21.9, "medium"), (22, "large"), (80, "large"),
 ])
 def test_pick_tier(vram, expected):
@@ -22,6 +23,17 @@ def test_get_tier_override_and_auto():
     assert models.get_tier("auto", 16).name == "medium"
     with pytest.raises(ValueError):
         models.get_tier("huge", 16)
+
+
+def test_setup_downloads_the_model_the_agent_runs_on_this_hardware():
+    """#493: setup picked qwen3:8b on a 16 GB laptop with no GPU while the agent's cpu tier runs qwen3.5:4b."""
+    from mentat import hardware
+    for vram in (None, 0, 4, 5.9):
+        hw, tier = hardware.pick(vram), models.get_tier("auto", vram)
+        assert hw.name == tier.name == "cpu" and (tier.model, tier.context) == (hw.model, hw.context)
+    assert models.get_tier("cpu", None, vision=True).model == hardware.pick(None).model  # the cpu model reads images
+    for vram in (6, 12, 24):  # where cpu ends agrees too (the models for 6-12 GB GPUs still differ: follow-up)
+        assert (hardware.pick(vram).name == "cpu") == (models.pick_tier(vram).name == "cpu")
 
 
 def test_tiers_ordered_by_size():
@@ -423,13 +435,28 @@ def test_vpn_adapter_dns_ranks_above_wifi():
     assert windows.rank_dns([("a x", 50, ["1.1.1.1"]), ("b y", 10, ["2.2.2.2"])]) == ["2.2.2.2", "1.1.1.1"]
 
 
-def test_net_probe_is_valid_python_and_reports_a_reason():
-    import subprocess, sys
-    code = compile(windows.NET_PROBE, "probe", "exec")  # syntax check
-    assert code
-    res = subprocess.run([sys.executable, "-c", "import socket; socket.getaddrinfo = lambda *a, **k: (_ for _ in ()).throw(OSError('no dns'))\n" + windows.NET_PROBE],
-                         capture_output=True, text=True)
-    assert res.returncode != 0 and "DNS lookup of github.com failed: no dns" in res.stderr
+def _probe(tmp_path, getent_ok=True, curl="ok"):
+    """Run NET_PROBE with fake getent and curl on PATH. curl: ok, fail, missing."""
+    import os, subprocess
+    bin_ = tmp_path / "bin"
+    bin_.mkdir(exist_ok=True)
+    (bin_ / "getent").write_text(f"#!/bin/sh\nexit {0 if getent_ok else 2}\n")
+    (bin_ / "curl").unlink(missing_ok=True)
+    if curl != "missing":
+        (bin_ / "curl").write_text("#!/bin/sh\n" + ("exit 0\n" if curl == "ok" else "echo 'Connection timed out' >&2; exit 28\n"))
+    for f in bin_.iterdir():
+        f.chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_}:/usr/bin:/bin" if curl != "missing" else str(bin_) + ":/nonexistent"}
+    return subprocess.run(["/bin/sh", "-s"], input=windows.NET_PROBE, capture_output=True, text=True, env=env)
+
+
+def test_net_probe_is_a_shell_script_that_needs_no_python(tmp_path):
+    assert _probe(tmp_path).returncode == 0
+    res = _probe(tmp_path, getent_ok=False)
+    assert res.returncode != 0 and res.stderr.startswith("DNS lookup of github.com failed")  # ensure_network keys on this
+    res = _probe(tmp_path, curl="fail")
+    assert res.returncode != 0 and "Connection timed out" in res.stderr
+    assert _probe(tmp_path, curl="missing").returncode == 0  # cannot check is not "offline"
 
 
 def test_only_dns_failures_trigger_the_dns_fix(monkeypatch, capsys):
@@ -510,13 +537,26 @@ def test_own_source_reads_uv_direct_url(monkeypatch):
     assert windows.own_source() is None
 
 
-def _fake_wsl(monkeypatch, listed, users, rc=0):
-    """distros() answers from `listed` in turn; id -un answers from `users`; every command returns rc."""
+def _fake_wsl(monkeypatch, listed, users, rc=0, group="sudo:x:27:", uids=("", "1000")):
+    """distros() answers from `listed` in turn; id -un from `users`; id -u NAME from `uids` in turn; every command returns rc."""
     import subprocess
     calls = []
+    uids = list(uids)
     monkeypatch.setattr(windows, "distros", lambda: listed.pop(0) if len(listed) > 1 else listed[0])
     monkeypatch.setattr(windows.sys.stdin, "isatty", lambda: True, raising=False)
-    monkeypatch.setattr(windows, "_wsl", lambda *a, **k: type("O", (), {"stdout": "1000\n" if "-u" in a else (users.pop(0) if len(users) > 1 else users[0])}))
+
+    def fake(*a, **k):
+        if "getent" in a:
+            out = group
+        elif "command" in " ".join(a):
+            out = "/usr/bin/passwd"
+        elif "-u" in a:
+            out = uids.pop(0) if len(uids) > 1 else uids[0]
+        else:
+            out = users.pop(0) if len(users) > 1 else users[0]
+        return type("O", (), {"stdout": out + "\n"})
+    monkeypatch.setattr(windows, "_wsl", fake)
+
     class R(Runner):
         def run(self, cmd, **kw):
             calls.append(cmd)
@@ -529,7 +569,7 @@ def test_fresh_install_never_opens_a_linux_shell_and_creates_the_user(monkeypatc
     r, calls = _fake_wsl(monkeypatch, [[], ["Ubuntu"]], ["", "alice\n"])
     assert windows.ensure_wsl(r) is True
     assert ["wsl.exe", "--install", "-d", "Ubuntu", "--no-launch"] in calls
-    assert any("useradd" in " ".join(c) and "alice" in " ".join(c) for c in calls)
+    assert any("useradd" in c and "alice" in c and "sudo" in c for c in calls)
     assert any(c[-3:] == ["passwd", "--", "alice"] for c in calls)
     assert "exit" not in capsys.readouterr().out
 
@@ -558,3 +598,265 @@ def test_linux_username_is_safe(monkeypatch):
     for raw, want in [("Alice Smith", "alicesmith"), ("-rf", "user"), ("9lives", "user"), ("", "user"), ("Root", "user")]:
         monkeypatch.setenv("USERNAME", raw)
         assert windows.linux_username() == want
+
+
+REAL_WSL_LIST = windows.wsl_list
+
+WSL_LV = (
+    "  NAME            STATE           VERSION\n"
+    "* docker-desktop  Running         2\n"
+    "  Ubuntu-22.04    Stopped         2\n"
+    "  Ubuntu-24.04    Running         2\n"
+    "  Legacy          Stopped         1\n"
+)
+
+
+def _fake_wsl_list(monkeypatch, text, rc=0, utf16=True):
+    import subprocess
+    raw = text.encode("utf-16-le") if utf16 else text.encode()
+    monkeypatch.setattr(windows.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a[0], rc, raw, b""))
+
+
+def test_wsl_list_parses_utf16_and_utf8_and_ignores_errors(monkeypatch):
+    for utf16 in (True, False):
+        _fake_wsl_list(monkeypatch, WSL_LV, utf16=utf16)
+        rows = REAL_WSL_LIST()
+        assert ("docker-desktop", True, 2) in rows and ("Legacy", False, 1) in rows and len(rows) == 4
+    _fake_wsl_list(monkeypatch, "Windows Subsystem for Linux has no installed distributions.\n", rc=1)
+    assert REAL_WSL_LIST() == []
+    _fake_wsl_list(monkeypatch, "help text with spaces and no table\nanother line here\n")
+    assert REAL_WSL_LIST() == []
+
+
+def test_pick_distro_prefers_the_default_ubuntu_then_plain_then_newest():
+    pick = windows.pick_distro
+    assert pick([]) == "Ubuntu"
+    assert pick([("docker-desktop", True, 2)]) == "Ubuntu"  # not an Ubuntu: install one
+    assert pick([("Ubuntu-22.04", False, 2), ("Ubuntu-24.04", False, 2)]) == "Ubuntu-24.04"
+    assert pick([("Ubuntu-24.04", False, 2), ("Ubuntu", False, 2)]) == "Ubuntu"
+    assert pick([("Ubuntu", False, 2), ("Ubuntu-22.04", True, 2)]) == "Ubuntu-22.04"  # the person's default wins
+    assert pick([("Ubuntu-24.04", True, 1)]) == "Ubuntu-24.04"  # WSL 1 is still picked: ensure_wsl explains it
+    assert pick([("Ubuntu-9.04", False, 2), ("Ubuntu-24.04", False, 2)]) == "Ubuntu-24.04"
+
+
+def test_setup_uses_the_existing_ubuntu_everywhere(monkeypatch):
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "wsl_list", lambda: [("Ubuntu-24.04", True, 2)])
+    seen = []
+    monkeypatch.setattr(windows, "ensure_wsl", lambda r, *a: seen.append(windows.DISTRO) or False)
+    windows.setup(Runner(dry_run=True), None, [])
+    assert seen == ["Ubuntu-24.04"]
+    assert "Ubuntu-24.04" in windows.git_install() and '"Ubuntu "' not in windows.git_install()
+
+
+def test_wsl1_ubuntu_is_not_used(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu-24.04")
+    monkeypatch.setattr(windows, "wsl_list", lambda: [("Ubuntu-24.04", True, 1)])
+    assert windows.ensure_wsl(Runner(dry_run=True)) is False
+    assert "wsl --set-version Ubuntu-24.04 2" in capsys.readouterr().out
+
+
+def test_wsl_list_survives_bad_bytes_and_a_bom(monkeypatch):
+    import subprocess
+    raw = b"\xff\xfe" + "  NAME  STATE  VERSION\n* Ubuntu  Running  2\n".encode("utf-16-le") + b"\x41"
+    monkeypatch.setattr(windows.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a[0], 0, raw, b""))
+    assert ("Ubuntu", True, 2) in REAL_WSL_LIST()
+
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _no_real_wsl(monkeypatch):
+    """Never run the real wsl.exe from a test, and never leak a picked distro name into the next test."""
+    monkeypatch.setattr(windows, "wsl_list", lambda: [])
+    monkeypatch.setattr(windows, "read_line", lambda prompt: None)  # nobody answers menus in tests
+    monkeypatch.setattr(windows, "DISTRO", windows.DISTRO)
+
+
+def _fresh_args(**kw):
+    import argparse
+    base = dict(tier="auto", model=None, yes=True, dry_run=False, vision=False, from_hf=False, source_models="auto",
+                skip_vscode=True, keep_copilot=False, update_vscode=False, source=None, from_windows=False, fresh=True)
+    return argparse.Namespace(**{**base, **kw})
+
+
+def _fresh_env(monkeypatch, os_name="linux", offline_on=False, rc=0):
+    from mentat import cli
+    log = []
+    monkeypatch.setattr(cli, "fresh_reset", lambda r, model: log.append(("reset", model)) or offline_on)
+    monkeypatch.setattr(cli, "setup_linux", lambda *a, **k: log.append("setup") or rc)
+    monkeypatch.setattr(cli.offline, "turn_on", lambda r: log.append("offline-on"))
+    monkeypatch.setattr(cli, "detect", lambda: type("M", (), {"os": os_name, "vram_gb": 16, "ram_gb": 32, "gpu_name": "x"})())
+    return cli, log
+
+
+def test_fresh_needs_the_word_typed_and_yes_does_not_cover_it(monkeypatch):
+    cli, log = _fresh_env(monkeypatch)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False, raising=False)
+    assert cli.cmd_setup(_fresh_args()) == 1 and log == []  # --yes, no terminal: refused
+    assert cli.cmd_setup(_fresh_args(from_windows=True)) == 1 and log == []  # --from-windows is no shortcut
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda *_: "no")
+    assert cli.cmd_setup(_fresh_args()) == 1 and log == []
+    monkeypatch.setattr("builtins.input", lambda *_: "fresh")
+    assert cli.cmd_setup(_fresh_args()) == 0 and log[0][0] == "reset" and "setup" in log
+
+
+def test_fresh_restores_offline_mode_and_reports_a_failed_setup(monkeypatch, capsys):
+    cli, log = _fresh_env(monkeypatch, offline_on=True)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda *_: "fresh")
+    assert cli.cmd_setup(_fresh_args()) == 0 and log[-1] == "offline-on"
+    cli, log = _fresh_env(monkeypatch, offline_on=True, rc=1)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    assert cli.cmd_setup(_fresh_args()) == 1 and "offline-on" not in log
+    cap = capsys.readouterr()
+    assert "without --fresh" in cap.out + cap.err
+
+
+def test_windows_side_only_forwards_fresh(monkeypatch):
+    cli, log = _fresh_env(monkeypatch, os_name="windows")
+    got = []
+    monkeypatch.setattr(cli.windows, "setup", lambda r, source, forward, ask, **kw: got.append(forward) or 0)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda *_: "y")
+    assert cli.cmd_setup(_fresh_args()) == 0
+    assert "--fresh" in got[0] and log == []  # nothing removed on the Windows side
+
+
+def test_fresh_removes_only_this_runs_model(monkeypatch):
+    from mentat import cli
+    ran = []
+    class R:
+        dry_run = False
+        def run(self, cmd, **kw):
+            import subprocess
+            ran.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+    monkeypatch.setattr(cli.offline, "is_on", lambda: False)
+    monkeypatch.setattr(cli.ollama, "installed", lambda: True)
+    monkeypatch.setattr(cli.ollama, "local_models", lambda: ["gemma4:12b", "qwen3-coder:30b"])
+    assert cli.fresh_reset(R(), "gemma4:12b") is False
+    assert ran == [["ollama", "rm", "gemma4:12b"]]
+
+
+def test_git_install_script_is_valid_and_handles_apt_and_dnf():
+    import subprocess
+    script = windows.git_install() + "echo done"
+    assert subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True).returncode == 0
+    assert "apt-get install -y git tar curl" in script and "dnf install -y git-core tar curl" in script
+
+
+def test_pick_distro_reuses_a_red_hat_family_distro_after_ubuntu():
+    pick = windows.pick_distro
+    assert pick([("AlmaLinux-10", False, 2)]) == "AlmaLinux-10"
+    assert pick([("AlmaLinux-9", False, 2), ("AlmaLinux-10", False, 2)]) == "AlmaLinux-10"
+    assert pick([("RHEL", False, 2), ("docker-desktop", True, 2)]) == "RHEL"
+    assert pick([("AlmaLinux-10", True, 2), ("Ubuntu", False, 2)]) == "Ubuntu"  # Ubuntu first, even if Alma is the default
+    assert pick([("OracleLinux_9_5", False, 2)]) == "OracleLinux_9_5"
+    assert pick([("Debian", True, 2)]) == "Ubuntu"  # not in the plan: install Ubuntu
+
+
+def test_new_user_group_is_sudo_or_wheel(monkeypatch):
+    monkeypatch.setenv("USERNAME", "Alice")
+    for group, want in (("sudo:x:27:", "sudo"), ("", "wheel")):
+        r, calls = _fake_wsl(monkeypatch, [["Ubuntu"]], [""], group=group)
+        windows.create_user(r)
+        add = next(c for c in calls if "useradd" in c)
+        assert add[add.index("-G") + 1] == want
+        assert not any("$" in " ".join(c) for c in calls)  # nothing for an outer shell to expand
+
+
+def test_existing_normal_user_is_reused_and_system_account_is_not(monkeypatch):
+    monkeypatch.setenv("USERNAME", "Alice")
+    r, calls = _fake_wsl(monkeypatch, [["Ubuntu"]], [""], uids=("1001",))
+    windows.create_user(r)
+    assert any("usermod" in c for c in calls) and not any("useradd" in c for c in calls)
+    r, calls = _fake_wsl(monkeypatch, [["Ubuntu"]], [""], uids=("0",))
+    assert windows.create_user(r) is False and not any("passwd" in c for c in calls)
+
+
+def test_inner_setup_runs_with_exec_so_no_outer_shell_expands_the_script(monkeypatch):
+    calls = []
+    class R(Runner):
+        def run(self, cmd, **kw):
+            import subprocess
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+    windows.run_inside(R(dry_run=True), "git+https://example/x", ["--yes"])
+    cmd = calls[-1]
+    assert cmd[cmd.index("--exec") + 1:cmd.index("--exec") + 3] == ["bash", "-lc"] and "--" not in cmd[:cmd.index("--exec")]
+
+
+def test_install_menu_defaults_to_ubuntu_and_offers_alma(monkeypatch, capsys):
+    monkeypatch.delenv("MENTAT_DISTRO", raising=False)
+    monkeypatch.setattr(windows, "read_line", lambda p: "")  # Enter
+    assert windows.choose_install(False) == "Ubuntu"
+    assert "AlmaLinux 10" in capsys.readouterr().out
+    monkeypatch.setattr(windows, "read_line", lambda p: "2")
+    assert windows.choose_install(False) == "AlmaLinux-10"
+    monkeypatch.setattr(windows, "read_line", lambda p: None)  # nobody can answer
+    assert windows.choose_install(False) == "Ubuntu"
+    capsys.readouterr()
+    monkeypatch.setattr(windows, "read_line", lambda p: (_ for _ in ()).throw(AssertionError("must not ask")))
+    monkeypatch.setattr(windows.sys, "stdin", io.StringIO(""))  # --yes with nobody there (CI, pipes): Ubuntu, and it says why
+    assert windows.choose_install(True) == "Ubuntu" and "not asking" in capsys.readouterr().out
+    assert windows.choose_install(True, dry_run=True) == "Ubuntu"
+    monkeypatch.setenv("MENTAT_DISTRO", "almalinux-10")
+    assert windows.choose_install(False) == "AlmaLinux-10"
+
+
+def test_yes_still_shows_the_menu_when_a_person_is_at_the_terminal(monkeypatch, capsys):
+    """A leftover MENTAT_YES=1 in the PowerShell window must not hide the menu."""
+    class Tty(io.StringIO):
+        def isatty(self):
+            return True
+    monkeypatch.delenv("MENTAT_DISTRO", raising=False)
+    monkeypatch.setattr(windows.sys, "stdin", Tty(""))
+    monkeypatch.setattr(windows, "read_line", lambda p: "2")
+    assert windows.choose_install(True) == "AlmaLinux-10"
+    assert "Which one should it install?" in capsys.readouterr().out
+    monkeypatch.setattr(windows, "read_line", lambda p: None)  # the terminal went away mid-question
+    assert windows.choose_install(True) == "Ubuntu" and "Nobody could answer" in capsys.readouterr().out
+    monkeypatch.setenv("MENTAT_DISTRO", "ubuntu")
+    monkeypatch.setattr(windows, "read_line", lambda p: (_ for _ in ()).throw(AssertionError("must not ask")))
+    assert windows.choose_install(False) == "Ubuntu" and "MENTAT_DISTRO is set" in capsys.readouterr().out
+
+
+def test_alma_install_updates_wsl_once_and_retries_only_when_wsl_works(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "choose_install", lambda *a: "AlmaLinux-10")
+    monkeypatch.setattr(windows, "wsl_list", lambda: [("Debian", True, 2)])  # WSL itself works
+    r, calls = _fake_wsl(monkeypatch, [[], [], ["AlmaLinux-10"]], ["alice\n"], rc=1)
+    assert windows.ensure_wsl(r) is True
+    assert ["wsl.exe", "--update"] in calls
+    assert calls.count(["wsl.exe", "--install", "-d", "AlmaLinux-10", "--no-launch"]) == 2
+    # WSL not working yet (just enabled, restart needed): no update, and the Alma-specific message, not the policy text
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "wsl_list", lambda: [])
+    r, calls = _fake_wsl(monkeypatch, [[]], [""], rc=1)
+    assert windows.ensure_wsl(r) is False
+    assert ["wsl.exe", "--update"] not in calls
+    out = capsys.readouterr().out
+    assert "Could not install AlmaLinux-10" in out and "company policy" not in out
+
+
+def test_menu_reprompts_on_unknown_answers_and_env_accepts_aliases(monkeypatch, capsys):
+    monkeypatch.delenv("MENTAT_DISTRO", raising=False)
+    answers = iter(["q", "alma"])
+    monkeypatch.setattr(windows, "read_line", lambda p: next(answers))
+    assert windows.choose_install(False) == "AlmaLinux-10"
+    assert "Type 1 for Ubuntu or 2" in capsys.readouterr().out
+    monkeypatch.setenv("MENTAT_DISTRO", "AlmaLinux 10")
+    assert windows.choose_install(True) == "AlmaLinux-10"
+    monkeypatch.setenv("MENTAT_DISTRO", "debian")
+    assert windows.choose_install(True) == "Ubuntu" and "not recognised" in capsys.readouterr().out
+
+
+def test_wsl1_guard_also_covers_a_freshly_installed_distro(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "choose_install", lambda *a: "Ubuntu")
+    monkeypatch.setattr(windows, "wsl_list", lambda: [("Ubuntu", True, 1)])
+    r, _ = _fake_wsl(monkeypatch, [[], ["Ubuntu"]], ["alice\n"])
+    assert windows.ensure_wsl(r) is False and "wsl --set-version Ubuntu 2" in capsys.readouterr().out

@@ -77,12 +77,13 @@ def cmd_models(args: argparse.Namespace) -> int:
     for name in ORDER:
         t = TIERS[name]
         mark = "  <- fits this machine" if t.name == fit.name else ""
-        print(f"  {t.name:<7} {t.model:<17} {t.download_gb:>4g} GB download, needs {t.min_vram_gb:g} GB+ VRAM, "
+        needs = f"needs {t.min_vram_gb:g} GB+ VRAM" if t.min_vram_gb else "no GPU needed"
+        print(f"  {t.name:<7} {t.model:<17} {t.download_gb:>4g} GB download, {needs}, "
               f"{t.context // 1024}k context{mark}")
         print(f"          {t.summary}")
         vm, vgb = VISION[name]
         print(f"          with --vision: {vm} ({vgb:g} GB), also reads images")
-    print("\nPick one with: mentat setup --tier small|medium|large [--vision]  (default: auto)")
+    print("\nPick one with: mentat setup --tier cpu|small|medium|large [--vision]  (default: auto)")
     have = ollama.local_models()
     if have:
         print("\nDownloaded:")
@@ -388,10 +389,14 @@ def cmd_setup(args: argparse.Namespace) -> int:
         warn(f"{tier.name} wants {tier.min_vram_gb:g} GB of GPU memory; you have {m.vram_gb:g} GB. "
              "It will run partly on the CPU (slower).")
     if m.os == "windows":
-        print("Plan:    WSL + Ubuntu, VS Code + WSL extension, then Ollama, the model inside WSL")
+        print("Plan:    WSL + Linux (Ubuntu unless you pick another), VS Code + WSL extension, then Ollama, the model inside WSL")
     else:
         print("Plan:    Ollama (needs sudo), the model, VS Code, privacy settings")
-    if not args.from_windows and not confirm("\nContinue?", args.yes or args.dry_run):
+    fresh_here = args.fresh and m.os != "windows"  # the word is typed where the removal happens, even from WSL
+    if fresh_here:
+        if not confirm_fresh(tier.model, args.dry_run):
+            return 1
+    elif not args.from_windows and not confirm("\nContinue?", args.yes or args.dry_run):
         return 1
 
     try:
@@ -399,9 +404,17 @@ def cmd_setup(args: argparse.Namespace) -> int:
             forward = ["--tier", tier.name, "--yes"] + (["--model", args.model] if args.model else [])
             forward += (["--skip-vscode"] if args.skip_vscode else []) + (["--vision"] if args.vision else [])
             forward += (["--models-from", args.source_models] if args.source_models != "auto" else [])
-            forward += (["--from-hf"] if args.from_hf else [])
-            return windows.setup(r, args.source, forward, make_ask(args))
-        return setup_linux(r, tier, m, args)
+            forward += (["--from-hf"] if args.from_hf else []) + (["--fresh"] if args.fresh else [])
+            return windows.setup(r, args.source, forward, make_ask(args), assume_yes=args.yes)
+        was_offline = fresh_reset(r, tier.model) if fresh_here else False
+        rc = setup_linux(r, tier, m, args)
+        if was_offline and rc == 0:
+            offline.turn_on(r)  # fresh start must not leave the privacy rule off
+        elif fresh_here and rc != 0:
+            warn(f"setup stopped after removing {tier.model}"
+                 + ("; offline mode is off, turn it back on with 'mentat offline on'" if was_offline else "")
+                 + ". Run the same command again without --fresh to finish.")
+        return rc
     except Exception as e:  # show a plain message instead of a traceback
         bad(f"{type(e).__name__}: {e}")
         return 1
@@ -450,6 +463,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     problems = 0
     print(f"Machine: {describe(m)}\n")
     if m.os == "windows":
+        windows.select_distro()
         dist = windows.distros()
         (ok if windows.DISTRO in dist else bad)(f"WSL distro {windows.DISTRO}: {'found' if windows.DISTRO in dist else 'missing'}")
         code = vscode.find_code()
@@ -798,6 +812,34 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
     return 0
 
 
+def confirm_fresh(model: str, dry_run: bool) -> bool:
+    """--fresh deletes the downloaded model, so it needs the word typed in a terminal. --yes does not cover it."""
+    if dry_run:
+        print(f"\n(dry run) Fresh start would remove the offline rule and the downloaded model {model}, then set up again.")
+        return True
+    print(f"\nFresh start: mentat's offline rule and the downloaded model {model} are removed, then setup runs again.")
+    print("Ollama, VS Code, WSL, your projects, your Linux user and every other model stay as they are.")
+    if not sys.stdin.isatty():
+        print("  Not a terminal: --fresh needs you to type the word, so run it in a terminal window.")
+        return False
+    return input("Type 'fresh' to go ahead: ").strip().lower() == "fresh"
+
+
+def fresh_reset(r: Runner, model: str) -> bool:
+    """Remove the offline rule and this run's model so setup downloads it again. True if offline mode was on."""
+    was_on = offline.is_on()
+    if was_on:
+        offline.turn_off(r)  # downloads need the network
+    if ollama.installed() and (r.dry_run or model in ollama.local_models()):
+        if r.run(["ollama", "rm", model], check=False).returncode == 0:
+            print(f"  removed {model}")
+        else:
+            warn(f"could not remove {model}")
+    else:
+        print(f"  no downloaded {model} to remove")
+    return was_on
+
+
 # ---------- entry ----------
 
 CHAT = "agent"  # hidden subcommand name of the chat (see main)
@@ -835,6 +877,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--keep-copilot", action="store_true", help="leave VS Code Copilot / built-in AI features enabled")
     s.add_argument("--update-vscode", action="store_true",
                    help="update VS Code without asking if it's too old for the extensions")
+    s.add_argument("--fresh", action="store_true",
+                   help="remove mentat's settings and downloaded models first, then set up again (asks you to type 'fresh')")
     s.add_argument("--source", help="(Windows) where WSL installs mentat from: git URL or local path")
     s.add_argument("--from-windows", action="store_true", help=argparse.SUPPRESS)
     s.set_defaults(func=cmd_setup)

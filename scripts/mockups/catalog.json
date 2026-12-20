@@ -98,7 +98,8 @@
         "settings-mode-accent",
         "settings-version",
         "settings-sources",
-        "settings-try-pr"
+        "settings-try-pr",
+        "settings-tabs"
       ]
     },
     {
@@ -137,8 +138,8 @@
     "overview/empty": "Overview, nothing running",
     "overview/badge": "Inbox icon: 1 waiting on you",
     "overview/open": "Overview: waiting, working, queued, done, GPU",
-    "settings-unified-menu/settings-chat": "Settings: section strip at Chat",
-    "settings-unified-menu/settings-tools": "Settings: Tools (Ollama, update, Try a PR, version)",
+    "settings-unified-menu/settings-chat": "Settings: Project tab",
+    "settings-unified-menu/settings-tools": "Settings: Models tab (Ollama, remove armed)",
     "settings-unified-menu/window": "Header icons: new chat, history, undo, settings",
     "settings-mode-accent/settings-edit": "Settings in Edit mode (oasis)",
     "settings-mode-accent/settings-auto": "Settings in Auto mode (spice)",
@@ -150,6 +151,12 @@
     "settings-try-pr/pr-list": "Settings: Try a PR list open in place (Back to main current)",
     "settings-try-pr/pr-installed": "Settings: Try a PR after installing #482",
     "settings-try-pr/window": "Settings: Try a PR list closed again",
+    "settings-tabs/agent": "Settings tabs: Agent",
+    "settings-tabs/access": "Settings tabs: Access",
+    "settings-tabs/project": "Settings tabs: Project (Rules, Chat, Look)",
+    "settings-tabs/models": "Settings tabs: Models",
+    "settings-tabs/build": "Settings tabs: Build",
+    "settings-tabs/window": "Settings tabs beside the chat",
     "hosts-view/running": "Hosts popover, a command running",
     "ssh-activity/running": "SSH icon and row while a command runs",
     "ssh-terminal/terminal": "Host terminal beside the open file",

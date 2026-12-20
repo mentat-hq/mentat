@@ -275,7 +275,8 @@ TASKS = [
         "id": "plan-checkbox", "kind": "feature", "scope": ["src/mentat/plan.py"],
         "prompt": "Models often write plan steps as markdown checkboxes: `- [ ] read file`, `- [x] edit it`. "
                   "Make plan parsing (_split in plan.py) strip the checkbox too, so the step is just `read file`. "
-                  "Don't touch brackets in the middle of a step.",
+                  "_split also gets a list of items, and a step may have no dash (`[ ] read file`, `[x] edit it`): "
+                  "strip the checkbox there too. Don't touch brackets in the middle of a step.",
         "hidden": {"tests/test_bench_plan_checkbox.py": _HIDDEN_PLAN_CHECKBOX},
         "check": ["uv run --group dev pytest -q tests/test_bench_plan_checkbox.py"],
         "reference": [("src/mentat/plan.py", 'it = re.sub(r"^\\s*(?:[-*•]|\\d+[.)])\\s*", "", it).strip().strip("`\'\\"")',
