@@ -284,3 +284,27 @@ def test_reviewer_shares_a_peers_num_ctx_so_ollama_does_not_reload(monkeypatch):
     assert reviewer.review_ctx("nemotron-3-nano:4b") == reviewer.REVIEW_CTX
     monkeypatch.setenv("MENTAT_REVIEW_CTX", "8192")
     assert reviewer.review_ctx("nemotron-3-nano:4b", peers) == 8192
+
+
+def test_reviewer_overflow_ends_as_error_not_pass(monkeypatch):
+    # #485: a reply whose prompt_eval_count shows context overflow must raise ContextOverflow (review ends as error).
+    import pytest
+    from mentat import ctxguard
+
+    monkeypatch.setattr(llm, "chat", lambda *a, **k: {
+        "message": {"content": '{"verdict": "pass", "problems": []}'},
+        "prompt_eval_count": 16380, "eval_count": 10, "done_reason": "stop",
+    })
+    with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
+        reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "fix it", "", "+x=1", num_ctx=16384, full=True)
+    rv = reviewer.run_review("http://127.0.0.1:11434", "qwen3:4b", "fix it", "", "+x=1", "", lambda th: th.join(),
+                             num_ctx=16384)
+    assert rv.outcome == "error" and "ContextOverflow" in rv.error
+
+    # Normal reply with counts well inside num_ctx still passes.
+    monkeypatch.setattr(llm, "chat", lambda *a, **k: {
+        "message": {"content": '{"verdict": "pass", "problems": []}'},
+        "prompt_eval_count": 400, "eval_count": 12, "done_reason": "stop",
+    })
+    got = reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "fix it", "", "+x=1", num_ctx=16384, full=True)
+    assert reviewer.verdict(got["text"], got["done_reason"]) == ("pass", [])
