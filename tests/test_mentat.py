@@ -797,7 +797,7 @@ def test_install_menu_defaults_to_ubuntu_and_offers_alma(monkeypatch, capsys):
 
 
 def test_yes_still_shows_the_menu_when_a_person_is_at_the_terminal(monkeypatch, capsys):
-    """A leftover MENTAT_YES=1 in the PowerShell window must not hide the menu (the Dec 19 report)."""
+    """A leftover MENTAT_YES=1 in the PowerShell window must not hide the menu."""
     class Tty(io.StringIO):
         def isatty(self):
             return True

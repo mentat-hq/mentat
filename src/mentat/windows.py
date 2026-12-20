@@ -408,7 +408,7 @@ INSTALLABLE = ["Ubuntu", "AlmaLinux-10"]
 INSTALL_MENU = (
     "\nmentat needs Ubuntu or a Red Hat compatible Linux in WSL and found neither. Which one should it install?\n"
     "  1) Ubuntu (default)\n"
-    "  2) AlmaLinux 10 (Red Hat compatible, free)\n"
+    "  2) RHEL (AlmaLinux 10, free and compatible)\n"
 )
 ALMA_WORDS = {"2", "alma", "almalinux", "almalinux10", "almalinux-10", "redhat", "red hat", "rhel"}
 UBUNTU_WORDS = {"", "1", "ubuntu"}
@@ -441,7 +441,7 @@ def choose_install(assume_yes: bool, dry_run: bool = False) -> str:
             return INSTALLABLE[1]
         if answer in UBUNTU_WORDS:
             return INSTALLABLE[0]
-        print("  Type 1 for Ubuntu or 2 for AlmaLinux 10.")
+        print("  Type 1 for Ubuntu or 2 for RHEL (AlmaLinux 10).")
     print("  No valid choice after three tries, so installing Ubuntu.")
     return INSTALLABLE[0]
 
