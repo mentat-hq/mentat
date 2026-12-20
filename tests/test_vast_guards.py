@@ -242,3 +242,38 @@ def test_an_import_that_frees_the_download_cache_is_not_a_slow_host():
     assert guards.early_abort(samples, 120, 0) == ""
     slow = [(t, pull(t * 1e6)) for t in (0, 30, 60, 90, 120)]  # 1 MB/s, no drop
     assert "MB/s" in guards.early_abort(slow, 120, 0)
+
+
+def test_row_and_report_count_tasks_inside_cell_subfolders(tmp_path):
+    d = _result(tmp_path, "hb5-s1", tier="5090", setup_s=900, rented_s=9900, tasks=0, cost=1.20, plan="p538")
+    for cell, ids in (("baseline", ["pr342", "pr201", "pr204"]), ("full", ["pr342", "pr206"])):
+        (d / cell).mkdir()
+        (d / cell / "summary.json").write_text(json.dumps({
+            "results": [{"id": tid, "wall_s": 600} for tid in ids]
+        }))
+    rows = guards.history(tmp_path)
+    assert len(rows) == 1
+    assert rows[0]["tasks_done"] == 5 and rows[0]["task_wall_s"] == 3000 and rows[0]["suite"] == "heldout"
+    text, facts = guards.report({"id": "p538", "prefix": "hb5-", "likely": 1.2, "tasks": 5}, rows)
+    assert facts["tasks_done"] == 5 and facts["wasted"] < 1.2
+    assert "Tasks finished: 5 of 5" in text
+
+
+def test_measured_separates_heldout_and_repo_suites(tmp_path):
+    _result(tmp_path, "repo1", tier="5090", setup_s=600, rented_s=1200, tasks=10)  # 60s/task fast repo run
+    rows = guards.history(tmp_path)
+    # Without heldout history, heldout uses its own prior rather than pooling fast 60s repo tasks.
+    m_prior = guards.measured(rows, "5090", suite="heldout")
+    assert m_prior["source"] == "prior" and m_prior["task_s"] == 480 and m_prior["setup_s"] == 600
+    assert guards.measured(rows, "5090", suite="repo")["task_s"] == 60
+
+    # Once a heldout run exists (in a cell folder), heldout calibration measures only heldout runs.
+    d = _result(tmp_path, "hb1", tier="5090", setup_s=800, rented_s=5800, tasks=0)
+    (d / "baseline").mkdir()
+    (d / "baseline" / "summary.json").write_text(json.dumps({
+        "results": [{"id": f"pr{200 + i}", "wall_s": 500} for i in range(10)]
+    }))
+    rows = guards.history(tmp_path)
+    m_ho = guards.measured(rows, "5090", suite="heldout")
+    assert m_ho["source"] == "measured" and m_ho["task_s"] == 500
+    assert guards.measured(rows, "5090", suite="repo")["task_s"] == 60
