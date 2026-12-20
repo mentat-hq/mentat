@@ -206,6 +206,9 @@ def after_compaction(agent) -> None:
     rr = getattr(agent, "rereads", None)
     if rr is not None:
         rr.forget_messages()
+    rd = getattr(agent, "reads", None)
+    if rd is not None:
+        rd.forget_messages()
     wm = getattr(agent, "wm", None)
     if wm is None:
         return

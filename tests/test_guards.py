@@ -143,7 +143,8 @@ def test_trimmed_reread_off_keeps_the_old_rule(tmp_path):
     _, msg = _read(g, p, 1, 40)
     g.masked(msg)
     assert _read(g, p, 1, 40)[0] == ""
-    assert _read(g, p, 1, 40)[0].startswith("NOT READ") and g.kind == "reread"   # 3rd read, as before
+    assert _read(g, p, 1, 40)[0] == ""
+    assert _read(g, p, 1, 40)[0].startswith("NOT READ") and g.kind == "reread"   # 3rd unmasked read
     g.forget_messages()
     assert got == [] and g.by_msg == []
 

@@ -188,9 +188,30 @@ HEALTH_CLAIM = re.compile(
     r"(?:well|nicely|smoothly)|everything(?:'s| is| looks| seems) (?:fine|good|ok|okay|great|on track)|all good|"
     r"no (?:issues|problems)(?: so far)?|nearly (?:done|finished)|almost (?:done|finished))\b", re.I)
 ACTION_ASK = re.compile(
-    r"^\s*(?:(?:ok|yes|now|please|pls|go ahead and|can you|could you)[,\s]+)*(?:update|commit|push|merge|release|"
-    r"open|create|fix|delete|clean ?up|write|add|edit|rename|remove|run|finish|document|implement|continue|"
-    r"\(started a worker\))\b", re.I)
+    r"^\s*(?:(?:ok|yes|now|please|pls|go ahead and|can you|could you)[,\s]+)*"
+    r"(?:update|commit|push|merge|release|open|create|fix|delete|clean ?up|write|add|edit|rename|remove|run|"
+    r"finish|document|implement|continue|change|modify|refactor|replace|move|revert|patch|"
+    r"\(started a worker\))\b(?!\s+(?:question|time|of\b|on\b|me\s+through|version|notes?\b))", re.I)
+_WORK_PROMISE = re.compile(
+    r"\b(?:Looking into|I'll (?:start|check|look|fix|update|add|edit|write|run|investigate)|"
+    r"Let me (?:check|look|fix|update|add|edit|write|run|investigate))\b", re.I)
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+_CAN_YOU = re.compile(r"^\s*(?:can|could)\s+you\b", re.I)
+
+
+def _needs_dispatch(user_text: str, content: str) -> bool:
+    """True when the front model answered with 0 tool calls even though a worker is needed (#136)."""
+    if DONE_CLAIM.search(content) or "(started a worker" in content or _WORK_PROMISE.search(content):
+        return True
+    for sentence in _SENTENCE_SPLIT.split(user_text or ""):
+        s = sentence.strip()
+        if not s:
+            continue
+        if s.endswith("?") and not _CAN_YOU.match(s):
+            continue
+        if ACTION_ASK.match(s):
+            return True
+    return False
 _CLAIM_CHECKS = [
     # (claimed verb, command that must have succeeded, what to say when it didn't)
     (re.compile(r"\bpushed\b", re.I), re.compile(r"\bgit\s+push\b"), "no `git push` succeeded in this task"),
@@ -800,7 +821,7 @@ class Orchestrator:
         resp = self._front_chat(self.messages)
         content, calls = self._read_front(resp, self.messages)
 
-        if not calls and not self.active_worker and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text) or "(started a worker" in content or re.search(r"Looking into|I'll start", content, re.I)):
+        if not calls and not self.active_worker and _needs_dispatch(user_text, content):
             # #136: "update handoff" got a summary that said it was done, with no worker run. Work is done by
             # workers only, so a reply that claims work, or skips work the person asked for, becomes a dispatch.
             calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]
@@ -892,7 +913,7 @@ class Orchestrator:
         finally:
             self._finish_conductor_trace(cond_end)
 
-        if not calls and not worker_active and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text) or "(started a worker" in content or re.search(r"Looking into|I'll start", content, re.I)):
+        if not calls and not worker_active and _needs_dispatch(user_text, content):
             # #136: "update handoff" got a summary that said it was done, with no worker run. Work is done by
             # workers only, so a reply that claims work, or skips work the person asked for, becomes a dispatch.
             calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]

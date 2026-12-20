@@ -393,40 +393,7 @@ _CHANNEL_RX = re.compile(r"<\|?channel\|?>")
 from .toolfmt import (EMPTY_NOTE, MAX_BAD_CALLS, MAX_EMPTY, _REPEAT_RX, _bad_tool_call,  # noqa: E402,F401
                       after_stream, retry_empty, text_tool_calls, think_cap as _think_cap, worker_extra)
 
-class ReadBudget:
-    """Stops the page-through-the-whole-file loop: a 12B model reads a 3,000-line file 300 lines at a time,
-    the pages fill the context, compaction forgets them, and it starts again from line 1, forever.
-    Small explicit ranges are always allowed; open-ended paging stops after PAGE_LIMIT lines per file."""
-
-    PAGE_LIMIT = 900
-    SMALL = 150
-
-    def __init__(self) -> None:
-        self.seen: dict[str, int] = {}
-
-    def check(self, args: dict) -> str:
-        path = str(args.get("path") or "")
-        try:
-            start = int(args.get("start") or 1)
-            end = int(args["end"]) if args.get("end") is not None else None
-        except (TypeError, ValueError):
-            return ""
-        if end is not None and end - start <= self.SMALL:
-            return ""
-        if self.seen.get(path, 0) < self.PAGE_LIMIT:
-            return ""
-        return (f"NOT READ: you've already paged through {self.seen[path]} lines of {path} in this task. The whole "
-                "file won't fit in your memory, so reading on just makes you forget the start. Use "
-                f"outline(path='{path}') to see its functions with line numbers, or search(pattern, path='{path}') to find the exact function or text you need, then read_file with "
-                f"start and end at most {self.SMALL} lines apart, and make the edit.")
-
-    def record(self, args: dict, result: str) -> None:
-        path = str(args.get("path") or "")
-        n = sum(1 for ln in (result or "").splitlines() if re.match(r"^\s*\d+ ", ln))
-        self.seen[path] = self.seen.get(path, 0) + n
-
-    def edited(self, path) -> None:
-        self.seen.pop(str(path or ""), None)
+ReadBudget = churn.ReadBudget
 
 
 
@@ -1040,6 +1007,7 @@ class Agent:
         self.timeline: list[dict] = []   # #138: when each tool call ended (s since run start) and how long it ran
         self.trace: trace_mod.Trace | None = None   # #384: this run's numbers (turns, tokens, guard trips)
         self.rereads: churn.RereadGuard | None = None   # this run's; trim() tells it which reads it removed (#382)
+        self.reads: ReadBudget | None = None            # this run's; trim() evicts masked reads from paging budget
         self._t0 = time.monotonic()
         self.steer: list[dict] = []      # messages typed while a run is going, delivered at the next step
         self.steer_lock = threading.Lock()
@@ -1563,8 +1531,16 @@ class Agent:
                 plan = f"you are doing step {self.step} of this plan\n{plan}"
             prog = ("your checklist: " + "; ".join(steps)) if steps else ""
             note = self.wm.note(str(self.messages[self._task_idx].get("content") or ""), plan, prog)
-            before = len(self.messages)
-            self.messages = memory_mod.rebuild(self.messages, self._task_idx, note)
+            old_msgs = self.messages
+            before = len(old_msgs)
+            self.messages = memory_mod.rebuild(old_msgs, self._task_idx, note)
+            kept = {id(m) for m in self.messages}
+            for m in old_msgs:
+                if id(m) not in kept and m.get("role") == "tool":
+                    if self.rereads is not None:
+                        self.rereads.masked(m)
+                    if self.reads is not None:
+                        self.reads.masked(m)
             self.ui.info(f"(working memory: folded {before - len(self.messages) + 1} old messages into "
                          f"{len(self.wm.facts)} facts)")
             size = sum(len(json.dumps(m)) for m in self.messages)
@@ -1587,6 +1563,8 @@ class Agent:
                     self.trace.trims += 1
                 if self.rereads is not None:
                     self.rereads.masked(m)
+                if self.reads is not None:
+                    self.reads.masked(m)
 
     def chat(self) -> dict:
         """One streamed reply from the model: text shown as it arrives, tool calls collected.
@@ -1862,6 +1840,7 @@ class Agent:
     def _run_checks(self, changed: list[str]) -> list[tuple[str, str]]:
         """Run the detected checks; record each in the action log. Returns the failures (label, output)."""
         fails: list[tuple[str, str]] = []
+        # #542: non-git dirs can't run focused.on_base(), so scope pytest there; git repos run full suite + focus.gate()
         for label, cmd in checks_mod.detect(self.ws.root, changed, scoped=not (self.ws.root / ".git").exists()):
             if self.cancel.is_set():
                 raise Cancelled()
@@ -2244,7 +2223,7 @@ class Agent:
         nudges = 0
         failed_nudged = False
         empty_nudged = False
-        reads = ReadBudget()
+        reads = self.reads = ReadBudget()
         searches = churn.SearchGuard()   # #159: the same search again and again, by grep or by search
         scope_guard = churn.ScopeGuard(task)   # #311: edits to files the request doesn't name get one note each
         last_read_key = None
@@ -2519,6 +2498,7 @@ class Agent:
                     result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
                 self.messages.append({"role": "tool", "tool_name": name, "content": result})
                 rereads.bind(self.messages[-1])
+                reads.bind(self.messages[-1])
                 if self.wm is not None:
                     fact = self.wm.add(name, safe_args, result)
                     if fact:
