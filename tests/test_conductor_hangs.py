@@ -83,7 +83,7 @@ def test_conductor_retries_then_restarts_a_stuck_worker(tmp_path: Path, monkeypa
     assert _until(lambda: "summary" in done, 10), out.getvalue()
     assert done == {"summary": "done fine", "cancelled": False}
     assert len(spawned) == 2
-    first, second = spawned[0][0], spawned[1][0]
+    second = spawned[1][0]
     assert "stopped and restarted because: no progress" in second.brief and "fix the dots" in second.brief
     log = out.getvalue()
     assert "conductor: no progress" in log and "retrying the stuck step" in log

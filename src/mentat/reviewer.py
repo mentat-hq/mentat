@@ -147,7 +147,7 @@ def touched_code(root: Path, undo: list[tuple[Path, str | None]], max_chars: int
             continue
         flat: list = []
 
-        def walk(xs):
+        def walk(xs, flat=flat):
             for x in xs:
                 flat.append(x)
                 walk(x.children)

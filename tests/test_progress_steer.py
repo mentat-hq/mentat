@@ -200,7 +200,6 @@ def test_chat_reports_drafting_and_stop_closes_connection(tmp_path: Path, monkey
 
 
 def test_json_repl_cancel_emits_cancelled(tmp_path: Path):
-    r, w = io.StringIO(), None  # placeholder for type checkers
     import os
     rfd, wfd = os.pipe()
     inp = os.fdopen(rfd, "r")

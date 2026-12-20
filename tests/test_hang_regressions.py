@@ -6,8 +6,6 @@ swallowed by the main loop (worker waits forever) and the person's "what's going
 import io
 import json
 import os
-import subprocess
-import sys
 import threading
 import time
 from pathlib import Path
@@ -97,10 +95,10 @@ def test_approval_never_lost_to_main_loop(tmp_path: Path):
     for _ in range(5):
         feed, out, result, th = _setup(tmp_path)
         _send(feed, {"type": "task", "text": "do the thing"})
-        assert _wait_for(lambda: any(e["type"] == "approve_command" for e in _events(out)))
+        assert _wait_for(lambda out=out: any(e["type"] == "approve_command" for e in _events(out)))
         appr = [e for e in _events(out) if e["type"] == "approve_command"][0]
         _send(feed, {"type": "approval", "id": appr["id"], "approved": True})
-        assert _wait_for(lambda: any(e["type"] == "done" for e in _events(out)), 3), _events(out)
+        assert _wait_for(lambda out=out: any(e["type"] == "done" for e in _events(out)), 3), _events(out)
         _send(feed, {"type": "quit"})
         th.join(3)
 

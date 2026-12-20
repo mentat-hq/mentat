@@ -386,7 +386,7 @@ def test_setup_waits_when_vscode_open(monkeypatch):
 
 def test_cli_imports_without_unix_only_os_calls():
     """Native Windows has no os.sysconf/geteuid/uname; importing the CLI must not need them."""
-    import os, subprocess, sys
+    import subprocess, sys
     src = Path(__file__).parent.parent / "src"
     code = (
         "import os, sys\n"

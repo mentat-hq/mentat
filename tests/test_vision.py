@@ -1,7 +1,5 @@
 """Tests for vision-based UI quality assurance."""
 
-import json
-import pytest
 from mentat.vision import ask_marks
 
 def test_ask_marks_yes(tmp_path):
