@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -34,7 +35,7 @@ from tasks import TASKS  # noqa: E402
 from mentat import reviewer  # noqa: E402
 
 API = "http://127.0.0.1:11434"
-WORKER = "gemma4:12b"
+WORKER = os.environ.get("REVIEW_EVAL_WORKER") or "gemma4:12b"
 
 
 def _mutations(old: str, new: str) -> list[tuple[str, str]]:
@@ -71,7 +72,13 @@ def _case(task: dict, clone: Path, rev: str, edits, label: str, kind: str) -> di
     if label == "bad" and ok:
         return None  # the mutation didn't break the task: not a known-bad diff
     if label == "good" and not ok:
+        if os.environ.get("REVIEW_EVAL_KEEP_GOOD"):  # reference fix whose check can't run here (env)
+            return {"unverified": True, **_case_body(task, clone, before, edits, label, kind)}
         return None
+    return _case_body(task, clone, before, edits, label, kind)
+
+
+def _case_body(task, clone, before, edits, label, kind):
     undo = [(clone / p, t) for p, t in before.items()]
     return {"id": f"{task['id']}:{kind}", "task": task["id"], "label": label, "request": task["prompt"],
             "edits": [list(e) for e in edits],
@@ -117,7 +124,7 @@ def run(out: Path, models: list[str], repeat: int = 1) -> int:
     rows = []
     for m, rep in [(m, r) for m in models for r in range(1, repeat + 1)]:
         _post("/api/generate", {"model": WORKER, "prompt": "OK", "stream": False, "keep_alive": "30m",
-                                "think": False, "options": {"num_ctx": 32768, "num_predict": 1}})
+                                "think": False, "options": {"num_ctx": int(os.environ.get("REVIEW_EVAL_CTX") or 32768), "num_predict": 1}})
         res, swaps = [], 0
         for c in cases:
             t = time.time()
@@ -170,7 +177,9 @@ def fixup(out: Path, models: list[str], limit: int = 600) -> int:
         if src is None:
             print(f"{m}: no --run results in {out}", flush=True)
             continue
-        flagged = [r for r in json.loads(src.read_text()) if not r["passed"] and r["problems"] and "edits" in by_id[r["id"]]]
+        flagged = [r for r in json.loads(src.read_text())
+                   if not r["passed"] and r["problems"] and "edits" in by_id[r["id"]]
+                   and not by_id[r["id"]].get("unverified")]
         res = []
         for r in flagged:
             c, t = by_id[r["id"]], tasks[by_id[r["id"]]["task"]]
