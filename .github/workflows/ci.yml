@@ -3,44 +3,105 @@ name: CI
 on:
   pull_request:
   merge_group:  # GitHub merge queue (docs/merge-queue.md): required checks must also run here
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  checks:
+  changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 15  # suite passed 10 min on Dec 19; watch runtime
+    timeout-minutes: 3
+    outputs:
+      run_uicheck: ${{ steps.filter.outputs.run_uicheck }}
+    steps:
+      - uses: actions/checkout@v6
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run_uicheck=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          base="origin/${{ github.base_ref }}"
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}" 2>/dev/null || true
+          if git diff --name-only "$base...HEAD" | grep -qE '^(src/mentat/|vscode-extension/|scripts/uicheck/|scripts/mockups/|scripts/webcheck\.mjs|\.github/workflows/ci\.yml)'; then
+            echo "run_uicheck=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_uicheck=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  python-and-syntax:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
       - uses: actions/setup-node@v6
         with:
           node-version: "22"
       - name: Python compile
         run: python3 -m compileall -q src tests scripts
       - name: Python tests
-        run: uv run --group dev pytest -q
+        run: |
+          xdist=""
+          if grep -q 'name = "pytest-xdist"' uv.lock 2>/dev/null; then
+            xdist="-n auto --dist worksteal"
+          fi
+          uv run --group dev pytest -q $xdist
       - name: Extension syntax
         run: node --check vscode-extension/extension.js
       - name: Webview script syntax
         run: node scripts/webcheck.mjs vscode-extension/extension.js
       - name: Real VS Code check script syntax
         run: node --check scripts/vscode-real-check.mjs
-      - name: UI self-test (uicheck)
+
+  uicheck:
+    needs: changes
+    if: needs.changes.outputs.run_uicheck == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: UI self-test (uicheck shard ${{ matrix.shard }}/2)
         run: |
           if command -v google-chrome >/dev/null 2>&1 || command -v chromium >/dev/null 2>&1 || command -v chromium-browser >/dev/null 2>&1; then
-            node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json
+            node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json --shard ${{ matrix.shard }}/2
           else
             echo "Skipping uicheck: no Chromium/Chrome binary found"
           fi
+
+  checks:
+    needs: [changes, python-and-syntax, uicheck]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify required checks passed
+        run: |
+          echo "changes=${{ needs.changes.result }} python-and-syntax=${{ needs.python-and-syntax.result }} uicheck=${{ needs.uicheck.result }}"
+          if [ "${{ needs.changes.result }}" != "success" ]; then exit 1; fi
+          if [ "${{ needs.python-and-syntax.result }}" != "success" ]; then exit 1; fi
+          if [ "${{ needs.uicheck.result }}" != "success" ] && [ "${{ needs.uicheck.result }}" != "skipped" ]; then exit 1; fi
 
   # mentat's SSH module against throwaway Docker sshd hosts (scripts/ssh-test-hosts.sh): real ssh,
   # ControlMaster, read-only rules, password and sudo prompts, tmux jobs. Never a real machine.
@@ -50,6 +111,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
       - name: Start test hosts
         run: scripts/ssh-test-hosts.sh up /tmp/mentat-ssh-hosts
       - name: Live SSH tests

@@ -486,6 +486,8 @@ class RetryStep(Exception):
 
 def _gpu_util() -> int | None:
     """GPU utilization in percent (busiest GPU), or None when nvidia-smi isn't there."""
+    if os.environ.get("MENTAT_NO_GPU_PROBE") == "1":
+        return None
     exe = shutil.which("nvidia-smi")
     if not exe:
         return None

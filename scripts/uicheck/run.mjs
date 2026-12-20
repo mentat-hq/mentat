@@ -49,6 +49,7 @@ const widths = widthOpt ? widthOpt.split(",").map(Number) : [0];
 const pageHeight = Number(opt("--height", "720"));
 const dumpRegions = flag("--regions");
 const jobsOpt = opt("--jobs", "");
+const shardOpt = opt("--shard", "");
 const rootOpt = opt("--root", "");
 if (rootOpt) process.env.MENTAT_UICHECK_ROOT = path.resolve(rootOpt);
 const { regionsJS } = await import(path.join(HERE, "..", "mockups", "regions.mjs"));
@@ -252,7 +253,7 @@ async function runOne(recipe, theme, browser, width = 0) {
   const panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work,
     "--model", (recipe.model && recipe.model.model) || "fake:1b", "--ollama", ollamaUrl]
     .concat(recipe.orchestrator ? ["--orchestrator"] : []).concat(recipe.worktrees ? ["--worktrees"] : []),
-    { env: { ...process.env, ...(recipe.env || {}) } });  // recipe "env": e.g. MENTAT_HW=cpu to show a hardware tier
+    { env: { ...process.env, ...(recipe.real ? {} : { MENTAT_NO_GPU_PROBE: "1" }), ...(recipe.env || {}) } });  // recipe "env": e.g. MENTAT_HW=cpu to show a hardware tier
   const pageUrl = `http://127.0.0.1:${wport}/?theme=${theme}` + (panelW !== 300 ? "&wide=1" : "");
   await waitHttp(pageUrl);
   const { cdp, evaluate, events } = browser;
@@ -357,17 +358,27 @@ for (const file of recipes) {
 }
 // Start slow recipes first (longest-job-first) so they overlap with fast ones instead of tail-dragging.
 queue.sort((a, b) => (b.recipe.slowSeconds || 0) - (a.recipe.slowSeconds || 0) || a.idx - b.idx);
+let runQueue = queue;
+if (shardOpt) {
+  const m = /^(\d+)\/(\d+)$/.exec(shardOpt);
+  if (!m || Number(m[1]) < 1 || Number(m[1]) > Number(m[2])) {
+    console.error(`invalid --shard ${shardOpt} (expected K/N with 1 <= K <= N)`);
+    process.exit(2);
+  }
+  const [k, n] = [Number(m[1]), Number(m[2])];
+  runQueue = queue.filter((_, pos) => pos % n === k - 1).map((item, pos) => ({ ...item, idx: pos }));
+}
 const defaultJobs = Math.max(1, Math.min(os.cpus().length, 6));
 const requestedJobs = Number.parseInt(jobsOpt, 10);
-const workers = Math.max(1, Math.min(queue.length, requestedJobs > 0 ? requestedJobs : defaultJobs));
-const results = new Array(queue.length);
+const workers = Math.min(runQueue.length, Math.max(1, requestedJobs > 0 ? requestedJobs : defaultJobs));
+const results = new Array(runQueue.length);
 const browsers = [];
 let nextIdx = 0;
 try {
   for (let i = 0; i < workers; i++) browsers.push(await openBrowser());
   await Promise.all(browsers.map(async (browser) => {
     while (true) {
-      const q = queue[nextIdx++];
+      const q = runQueue[nextIdx++];
       if (!q) break;
       const { recipe, theme, w, idx } = q;
       const r = await runOne(recipe, theme, browser, w);

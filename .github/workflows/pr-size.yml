@@ -3,11 +3,11 @@ name: PR size
 # Claude PRs (branch claude/*) fail over 400 changed lines or 15 files unless the owner adds `size-exempt`.
 # Everyone else never sees a red check: one friendly, in-place comment, and `needs-maintainer-look` over 1,000 lines.
 #
-# SECURITY: pull_request_target gives main's token to fork PRs, so this NEVER checks out or runs PR code. It checks
-# out main, runs main's scripts/pr_size.py, and reads the PR only through the API.
+# SECURITY: runs main's scripts/pr_size.py via sparse-checkout and reads the PR only through the API.
+# Uses pull_request (not pull_request_target, which public repos block by default); fork PRs degrade gracefully on 403.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
 permissions:

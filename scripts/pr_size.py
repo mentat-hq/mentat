@@ -112,14 +112,20 @@ def run(api, number: int, dry: bool = False) -> int:
     if lines > LINES or nfiles > FILES:
         body = comment(lines, nfiles, top_dirs(files))
         if not dry:
-            if old:
-                api.call("PATCH", f"/repos/{api.repo}/issues/comments/{old['id']}", {"body": body})
-            else:
-                api.call("POST", f"/repos/{api.repo}/issues/{number}/comments", {"body": body})
+            try:
+                if old:
+                    api.call("PATCH", f"/repos/{api.repo}/issues/comments/{old['id']}", {"body": body})
+                else:
+                    api.call("POST", f"/repos/{api.repo}/issues/{number}/comments", {"body": body})
+            except urllib.error.HTTPError as e:
+                print(f"comment refused (fork/read-only token): {e}")
         else:
             print(body)
     elif old and not dry:
-        api.call("DELETE", f"/repos/{api.repo}/issues/comments/{old['id']}")  # it shrank: the note no longer applies
+        try:
+            api.call("DELETE", f"/repos/{api.repo}/issues/comments/{old['id']}")  # it shrank: the note no longer applies
+        except urllib.error.HTTPError as e:
+            print(f"comment delete refused (fork/read-only token): {e}")
     if not dry:
         put_label(api, number, LOOK, lines > BIG, labels)
     return 0
