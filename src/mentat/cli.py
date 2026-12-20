@@ -77,12 +77,13 @@ def cmd_models(args: argparse.Namespace) -> int:
     for name in ORDER:
         t = TIERS[name]
         mark = "  <- fits this machine" if t.name == fit.name else ""
-        print(f"  {t.name:<7} {t.model:<17} {t.download_gb:>4g} GB download, needs {t.min_vram_gb:g} GB+ VRAM, "
+        needs = f"needs {t.min_vram_gb:g} GB+ VRAM" if t.min_vram_gb else "no GPU needed"
+        print(f"  {t.name:<7} {t.model:<17} {t.download_gb:>4g} GB download, {needs}, "
               f"{t.context // 1024}k context{mark}")
         print(f"          {t.summary}")
         vm, vgb = VISION[name]
         print(f"          with --vision: {vm} ({vgb:g} GB), also reads images")
-    print("\nPick one with: mentat setup --tier small|medium|large [--vision]  (default: auto)")
+    print("\nPick one with: mentat setup --tier cpu|small|medium|large [--vision]  (default: auto)")
     have = ollama.local_models()
     if have:
         print("\nDownloaded:")

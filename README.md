@@ -112,7 +112,7 @@ On WSL, `wsl --shutdown` from Windows stops everything.
 
 ```
 mentat [--dir PATH] [--model NAME] [--plan] [--sysops] [--auto-edit] [--once] [TASK]   chat in this folder
-mentat setup [--tier auto|small|medium|large] [--vision] [--model NAME] [--models-from SOURCE] [--dry-run] [--yes]
+mentat setup [--tier auto|cpu|small|medium|large] [--vision] [--model NAME] [--models-from SOURCE] [--dry-run] [--yes]
                  [--update-vscode] [--skip-vscode]
 mentat update [--ext-only] update CLI + reinstall bundled VS Code extension
 mentat models              tiers, what fits, what's downloaded
