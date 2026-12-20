@@ -31,8 +31,148 @@ from typing import Callable
 
 IMPORT_TIMEOUT = 60
 TEST_TIMEOUT = 180
+RUFF_TIMEOUT = 5
 ERROR_LINES = 12      # lines of the failure shown to the model
 JS_SUFFIXES = (".js", ".mjs", ".cjs")
+EDIT_TOOLS = ("replace_in_file", "replace_lines", "write_file", "append_file")
+# Runtime-crash pyflakes/syntax codes hard-revert; softer F codes (e.g. F401/F841) warn in last_warning.
+RUFF_HARD_CODES = {"F821", "F822", "F823", "F701", "F702", "F704", "F706", "F707"}
+
+
+def ruff_enabled() -> bool:
+    return os.environ.get("MENTAT_EDITTX_RUFF", "").strip().lower() not in ("0", "off", "false", "no")
+
+
+def error_rewind_enabled() -> bool:
+    return os.environ.get("MENTAT_ERROR_REWIND", "").strip().lower() not in ("0", "off", "false", "no")
+
+
+def ruff_bin(root: Path) -> str | None:
+    """Locate ruff binary directly (no `uv run` overhead, stays <20ms). Fail-open None if missing."""
+    for base in (root, root.parent.parent):
+        for rel in (".venv/bin/ruff", ".venv/Scripts/ruff.exe"):
+            cand = base / rel
+            if cand.is_file():
+                return str(cand)
+    sib = Path(sys.executable).resolve().parent / ("ruff.exe" if os.name == "nt" else "ruff")
+    if sib.is_file():
+        return str(sib)
+    return shutil.which("ruff")
+
+
+def ruff_findings(root: Path, path: Path, content: str) -> list[tuple[str, str, int]]:
+    """Run <20ms `ruff check --select F,E9` on Python content via stdin; returns [(code, msg, line)]."""
+    if path.suffix != ".py" or not ruff_enabled():
+        return []
+    exe = ruff_bin(root)
+    if not exe:
+        return []
+    try:
+        r = subprocess.run(
+            [exe, "check", "--select", "F,E9", "--output-format", "json", "--no-cache",
+             "--stdin-filename", str(path), "-"],
+            input=content, capture_output=True, text=True, timeout=RUFF_TIMEOUT,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if not r.stdout.strip():
+        return []
+    try:
+        items = json.loads(r.stdout)
+    except json.JSONDecodeError:
+        return []
+    out: list[tuple[str, str, int]] = []
+    for it in items if isinstance(items, list) else []:
+        code = str(it.get("code") or "")
+        msg = str(it.get("message") or "")
+        line = int(((it.get("location") or {}).get("row")) or 0)
+        if code:
+            out.append((code, msg, line))
+    return out
+
+
+def missing_exports(path: Path, content: str) -> set[str]:
+    """Pure-AST (<1ms) check: names listed in a static top-level `__all__` that are neither defined nor imported."""
+    if path.suffix != ".py":
+        return set()
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return set()
+    declared: list[str] | None = None
+    defined: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if node.name == "__getattr__":
+                return set()  # dynamic module exports
+            defined.add(node.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                defined.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if alias.name == "*":
+                    return set()  # star import can satisfy __all__
+                defined.add(alias.asname or alias.name)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for t in targets:
+                if isinstance(t, ast.Name):
+                    defined.add(t.id)
+                    if t.id == "__all__" and isinstance(node.value, (ast.List, ast.Tuple)):
+                        vals = [e.value for e in node.value.elts
+                                if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+                        if len(vals) == len(node.value.elts):
+                            declared = vals
+        elif isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name) and node.target.id == "__all__":
+            return set()  # dynamic __all__ += ...
+    if declared is None:
+        return set()
+    return {name for name in declared if name not in defined}
+
+
+def splice_failed_edit_turns(messages: list[dict], min_idx: int,
+                             checkpoints: list[tuple[int, int]] | None = None,
+                             wm=None, rereads=None, reads=None) -> int:
+    """#395 Ephemeral error rewind: once a clean edit succeeds, splice superseded failed/reverted
+    single-edit (assistant, tool) retry pairs out of `messages[min_idx : cur_asst_idx]`.
+    Never splices before `min_idx` (protecting messages[0], task, and prior checkpoints) and never
+    splices the current clean edit turn, so the worker never loses sight of its active error or fix."""
+    # Find the assistant message owning the just-appended clean edit tool result.
+    cur_asst = len(messages) - 1
+    while cur_asst > min_idx and messages[cur_asst].get("role") != "assistant":
+        cur_asst -= 1
+    if cur_asst <= min_idx:
+        return 0
+    drop: set[int] = set()
+    i = max(1, min_idx)
+    while i + 1 < cur_asst:
+        m_asst, m_tool = messages[i], messages[i + 1]
+        tcalls = m_asst.get("tool_calls") or []
+        if (m_asst.get("role") == "assistant" and len(tcalls) == 1
+                and m_tool.get("role") == "tool" and m_tool.get("tool_name") in EDIT_TOOLS):
+            text = str(m_tool.get("content") or "").lstrip()
+            if text.startswith("REVERTED:") or text.lower().startswith("error:"):
+                drop.add(i)
+                drop.add(i + 1)
+                i += 2
+                continue
+        i += 1
+    if not drop:
+        return 0
+    for idx in sorted(drop, reverse=True):
+        removed = messages.pop(idx)
+        if wm is not None:
+            wm.by_msg.pop(id(removed), None)
+        if rereads is not None:
+            rereads.masked(removed)
+        if reads is not None:
+            reads.masked(removed)
+        if checkpoints:
+            for ci, (m_idx, u_idx) in enumerate(checkpoints):
+                if m_idx > idx:
+                    checkpoints[ci] = (m_idx - 1, u_idx)
+    return len(drop) // 2
 
 
 def enabled() -> bool:
@@ -278,6 +418,8 @@ class EditCheck:
         state: dict = {"compile": compile_error(path, old) if old is not None else "",
                        "import": import_check(self.root, path) if old is not None else self._new_module(path),
                        "asserts": _count_asserts(old) if (old is not None and is_test_file(path)) else None,
+                       "ruff": {(c, m) for c, m, _ in ruff_findings(self.root, path, old)} if old is not None else set(),
+                       "exports": missing_exports(path, old) if old is not None else set(),
                        "tests": None, "test_file": None}
         tf = nearest_tests(self.root, path)   # for an existing test file: itself (does it still collect?)
         if tf is not None:
@@ -286,8 +428,9 @@ class EditCheck:
         return state
 
     def after(self, path: Path, new: str, state: dict) -> str:
-        """'' when the edit is kept (any failing unit tests go into `self.last_warning`), else the facts of
-        what it broke (syntax, import, collection error, or deleted test assertions) so the caller undoes it."""
+        """'' when the edit is kept (any failing unit tests or soft ruff warnings go into `self.last_warning`),
+        else the facts of what it broke (syntax, import, ruff hard error, missing export, collection error, or
+        deleted test assertions) so the caller undoes it."""
         self.last_warning = ""
         rel = path.relative_to(self.root).as_posix() if self.root in path.parents else path.name
         err = compile_error(path, new)
@@ -303,6 +446,20 @@ class EditCheck:
             now = import_check(self.root, path)
             if now.ok is False:
                 return f"`import {module_name(self.root, path)[0]}` worked before and fails now:\n{now.error}"
+        if not err and path.suffix == ".py":
+            new_missing = missing_exports(path, new) - set(state.get("exports") or set())
+            if new_missing:
+                names = ", ".join(sorted(new_missing)[:5])
+                return f"{rel} lists undefined name(s) in `__all__`: {names}"
+            base_ruff = set(state.get("ruff") or set())
+            new_ruff = [(c, m, ln) for c, m, ln in ruff_findings(self.root, path, new) if (c, m) not in base_ruff]
+            hard = [(c, m, ln) for c, m, ln in new_ruff if c.startswith("E9") or c in RUFF_HARD_CODES]
+            if hard:
+                detail = "\n".join(f"  line {ln}: {c} {m}" for c, m, ln in hard[:4])
+                return f"{rel} introduced ruff error(s):\n{detail}"
+            if new_ruff:
+                detail = "; ".join(f"line {ln}: {c} {m}" for c, m, ln in new_ruff[:3])
+                self.last_warning = f"\nRuff warning ({rel}): {detail}"
         tf = state["test_file"] if path.suffix == ".py" else None
         if tf is None and is_test_file(path) and path.is_file():
             tf = path    # a new test file: it must at least collect
@@ -319,7 +476,7 @@ class EditCheck:
                     if broke:
                         names = ", ".join(t.split("::")[-1] for t in broke[:5]) + (f" and {len(broke) - 5} more"
                                                                                   if len(broke) > 5 else "")
-                        self.last_warning = (
+                        self.last_warning += (
                             f"\nTests failing after edit ({trel}): {names}\n{now.failed[broke[0]]}\n"
                             "Fix the code or update obsolete test mocks.")
                         kept_base = Result(ok=now.ok, error=now.error, passed=now.passed | set(broke),
