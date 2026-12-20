@@ -286,7 +286,7 @@ def test_step_run_review_fixup_that_breaks_checks_is_undone(tmp_path: Path, monk
     assert text.count("// step") == 3, text            # the fix-up's line is gone, the 3 steps stay
     assert any(a.get("detail") == "REVERTED: review fix-up broke checks" for a in orch.actions)
     rec = next(e["trace"] for e in events if e.get("type") == "trace" and e["trace"]["role"] == "review")
-    assert rec["version"] == 2 and rec["reviews"][0]["outcome"] == "flag" and rec["reviews"][0]["eval_tokens"] == 9
+    assert rec["version"] == 3 and rec["reviews"][0]["outcome"] == "flag" and rec["reviews"][0]["eval_tokens"] == 9
     assert rec["parent_id"] == orch.trace_id
 
 

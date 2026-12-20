@@ -20,7 +20,7 @@ names. From version 2, `reviews[].raw` and `reviews[].error` hold the reviewer's
 | field | type | meaning |
 |---|---|---|
 | `schema` | str | always `mentat.trace` |
-| `version` | int | schema version, `1` or `2` |
+| `version` | int | schema version, `1`, `2`, or `3` |
 | `run_id` | str | random id of this run |
 | `parent_id` | str | for a worker: the id of the orchestrator request that started it (all workers of one request share it); empty for a direct chat |
 | `source` | str | `MENTAT_TRACE_SOURCE`, default `use`; the selfhost bench sets `bench` (filter these out of real-use data, e.g. for QLoRA) |
@@ -68,6 +68,24 @@ Version 2 adds one field and one `role` value. Every version 1 field is unchange
 `role` may also be `review`: the orchestrator's one review of a whole step-by-step run is its own record, with
 `parent_id` set to the request, `model` = the reviewer, no turns, `wall_s` about 0, and the review in `reviews`. A `raw` reply is model text about the diff,
 so version 2 records can hold file names and code words; they are still never written in incognito chats.
+
+## Version 3 (Dec 20): task link, outcome, error class, approvals, conductor (#509)
+
+Version 3 adds four fields and one `role` value (`conductor`). Every version 1 and 2 field is unchanged.
+
+| field | type | meaning |
+|---|---|---|
+| `task_id` | str | task or issue id from `MENTAT_TASK_ID` (empty in normal interactive use) |
+| `outcome` | str | `pass`, `fail`, or empty (stamped by bench or self-fix runner after hidden checks finish) |
+| `error_class` | str | short fixed class (`ollama_http`, `bad_tool_call`, `tool_crash`, `timeout`, `context_overflow`, `cancelled`, `unknown`, or empty); never exception message text |
+| `approvals` | [obj] | one row per approval prompt: `kind` (`edit`, `command`, `outside_folder`, `ssh`, `mcp`) and `decision` (`once`, `always`, `deny`); no paths or command text |
+
+`role` may also be `conductor`: one record per orchestrator request (`parent_id` matches its workers) recording front-model calls in the standard per-turn arrays. Bench runs also append stamped records to `~/.cache/mentat-bench/traces/YYYY-MM-DD.jsonl` (`MENTAT_BENCH_TRACES`), keeping incognito interactive chats off disk.
+
+### Querying locally (#510)
+
+- **Zero-dep CLI:** `python3 scripts/trace_report.py` summarizes recent JSONL traces (use `--bench` for bench traces or pass paths directly).
+- **DuckDB views:** `duckdb -init bench/analysis/views.sql` exposes `runs`, `turns`, `reviews`, and `bench_tasks` over the JSONL/JSON files (no database shipped with mentat).
 
 ## Guard names
 

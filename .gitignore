@@ -17,3 +17,5 @@ bench/selfhost/results/
 
 # Built, never committed (hatch_build.py packs it into the wheel)
 src/mentat/ext/
+*.duckdb
+*.duckdb.wal

@@ -15,8 +15,8 @@ def _doc_table(heading: str) -> set[str]:
 
 
 def test_fields_match_the_doc():
-    assert _doc_table("## Version 1 fields") | _doc_table("## Version 2") == set(trace.FIELDS)
-    assert trace.VERSION == 2, "bump the version only with a new section in docs/trace-schema.md"
+    assert _doc_table("## Version 1 fields") | _doc_table("## Version 2") | _doc_table("## Version 3") == set(trace.FIELDS)
+    assert trace.VERSION == 3, "bump the version only with a new section in docs/trace-schema.md"
 
 
 def test_every_guard_trip_in_the_loop_is_documented():
@@ -48,7 +48,7 @@ def test_record_counts_turns_tokens_searches_edits_and_guards(tmp_path, monkeypa
     t.guard("loop_nudge")
     rec = t.finish("done")
     assert list(rec) == list(trace.FIELDS)
-    assert rec["schema"] == "mentat.trace" and rec["version"] == 2 and rec["role"] == "worker"
+    assert rec["schema"] == "mentat.trace" and rec["version"] == 3 and rec["role"] == "worker"
     assert rec["source"] == "bench" and rec["parent_id"] == "req1" and len(rec["run_id"]) == 16
     assert rec["context"] == 32768
     assert rec["turns"] == 2 and rec["prompt_tokens"] == [900, 50] and rec["prompt_eval_ms"] == [2500, 0]
@@ -112,3 +112,47 @@ def test_agent_run_emits_one_trace(tmp_path, monkeypatch):
     assert rec["end"] == "done" and rec["role"] == "agent" and rec["turns"] == 2
     assert rec["tools"] == {"read_file": 1} and rec["source"] == "use" and rec["parent_id"] == ""
     assert not (tmp_path / "data" / "mentat" / "traces").exists()   # incognito: nothing on disk
+
+
+def test_v3_fields_bench_sink_and_trace_report(tmp_path, monkeypatch):
+    import importlib.util
+    from mentat import ctxguard
+
+    monkeypatch.setenv("MENTAT_TASK_ID", "issue-495")
+    t = trace.Trace("gemma4:12b", "worker", context=16384, parent_id="req9")
+    t.approval("command", "once")
+    t.approval("edit", "always")
+    t.approval("bad_kind", "deny")  # ignored
+    t.fail(trace.classify_error(ctxguard.ContextOverflow("too big")))
+    rec = t.finish("error")
+    assert rec["version"] == 3 and rec["task_id"] == "issue-495" and rec["outcome"] == ""
+    assert rec["error_class"] == "context_overflow"
+    assert rec["approvals"] == [{"kind": "command", "decision": "once"}, {"kind": "edit", "decision": "always"}]
+
+    p = trace.save_bench([rec], task_id="pr342", outcome="pass", folder=tmp_path)
+    assert p is not None and p.is_file()
+    saved = json.loads(p.read_text().splitlines()[0])
+    assert saved["task_id"] == "pr342" and saved["outcome"] == "pass"
+
+    spec = importlib.util.spec_from_file_location("trace_report", ROOT / "scripts" / "trace_report.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    table = mod.render_table(mod.load_records([p]))
+    assert "pr342" in table and "pass" in table and "context_overfl" in table
+
+
+def test_orchestrator_emits_conductor_trace_record(tmp_path, monkeypatch):
+    from mentat import agent as agent_mod, orchestrator
+
+    events: list[dict] = []
+    ui = agent_mod.JsonUI(auto_edit=True)
+    ui.emit = events.append
+    orch = orchestrator.Orchestrator(tmp_path, "nemotron-3-nano:4b", ui=ui, transcript_dir=None)
+    orch._chat_fn = lambda model, msgs, tools: {
+        "message": {"role": "assistant", "content": "Hello!"},
+        "prompt_eval_count": 120, "eval_count": 8, "done_reason": "stop",
+    }
+    assert orch.run("hi") == "Hello!"
+    cond = [e["trace"] for e in events if e.get("type") == "trace" and e["trace"]["role"] == "conductor"]
+    assert len(cond) == 1
+    assert cond[0]["model"] == "nemotron-3-nano:4b" and cond[0]["turns"] == 1 and cond[0]["end"] == "done"
