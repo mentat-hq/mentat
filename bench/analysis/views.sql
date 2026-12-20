@@ -78,3 +78,12 @@ FROM read_json_auto(
     union_by_name = true,
     ignore_errors = true
 );
+
+CREATE OR REPLACE VIEW milestones AS
+SELECT *
+FROM read_json_auto(
+    'bench/milestones.jsonl',
+    format = 'newline_delimited',
+    union_by_name = true,
+    ignore_errors = true
+);

@@ -6,6 +6,8 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -100,3 +102,64 @@ def test_switches_parsing_laptop_suite_and_unequal_compare(tmp_path: Path):
     assert "unpaired: A-only=1, B-only=0" in cmp_txt
     assert "LOSS (-50pp)" in cmp_txt
     assert "t2" not in cmp_txt
+
+
+def test_promote_milestone_and_min_seeds(tmp_path: Path):
+    exp = _load_exp()
+    rdir = tmp_path / "results"
+    reg = tmp_path / "experiments.jsonl"
+    milestones = tmp_path / "milestones.jsonl"
+
+    for seed in (1, 2, 3):
+        _write_cell(
+            rdir / f"m0-s{seed}",
+            [
+                {"id": "t1", "pass": True, "wall_s": 50, "tool_calls": 5, "end": "done"},
+                {"id": "t2", "pass": False, "wall_s": 70, "tool_calls": 9, "end": "fail"},
+            ],
+            commit="111aaaa",
+            finished="2026-12-20 11:00:00",
+        )
+
+    rows = exp.sync_registry(rdir, reg)
+
+    with pytest.raises(ValueError):
+        exp.promote_milestone(rows[:2], "m0-", "M0", milestones_path=milestones)
+
+    r0 = exp.promote_milestone(rows, "m0-", "M0", milestones_path=milestones)
+    lines = milestones.read_text().splitlines()
+    assert len(lines) == 1
+    row0 = json.loads(lines[0])
+    assert row0["milestone"] == "M0"
+    assert row0["pass_rate"] == 50.0
+    assert row0["seeds"] == 3
+    assert row0["delta_pp_vs_prev"] == 0.0
+
+    # Idempotent re-run does not duplicate the row
+    exp.promote_milestone(rows, "m0-", "M0", milestones_path=milestones)
+    assert len(milestones.read_text().splitlines()) == 1
+    assert "baseline" in exp.render_milestone_md(r0)
+
+    for seed in (1, 2, 3):
+        _write_cell(
+            rdir / f"m1-s{seed}",
+            [
+                {"id": "t1", "pass": True, "wall_s": 40, "tool_calls": 4, "end": "done"},
+                {"id": "t2", "pass": True, "wall_s": 60, "tool_calls": 6, "end": "done"},
+            ],
+            commit="222bbbb",
+            finished="2026-12-21 11:00:00",
+        )
+
+    rows = exp.sync_registry(rdir, reg)
+    r1 = exp.promote_milestone(rows, "m1-", "M1", milestones_path=milestones)
+    lines = milestones.read_text().splitlines()
+    assert len(lines) == 2
+    assert r1["pass_rate"] == 100.0
+    assert r1["delta_pp_vs_prev"] == 50.0
+
+    md = exp.render_milestone_md(r1)
+    assert "| Milestone | Version | Model | Held-out Pass | Wall / Tools | Delta |" in md
+    assert "| M1 |" in md
+    assert "100.0%, 3 seeds" in md
+    assert "+50.0 pp" in md

@@ -17,7 +17,11 @@ import html as html_mod
 import json
 import os
 import statistics
+import subprocess
 from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_MILESTONES = REPO_ROOT / "bench" / "milestones.jsonl"
 
 
 def bench_dir() -> Path:
@@ -370,6 +374,98 @@ def render_html(rows: list[dict]) -> str:
     )
 
 
+def _build_version_for_commit(commit: str, repo_root: Path = REPO_ROOT) -> str:
+    pkg = repo_root / "vscode-extension" / "package.json"
+    major_minor = "0.2"
+    if pkg.is_file():
+        try:
+            parts = str(json.loads(pkg.read_text()).get("version") or "0.2.0").split(".")
+            if len(parts) >= 2:
+                major_minor = f"{parts[0]}.{parts[1]}"
+        except (OSError, json.JSONDecodeError):
+            pass
+    if commit:
+        r = subprocess.run(["git", "rev-list", "--count", commit], cwd=repo_root, capture_output=True, text=True)
+        if r.returncode == 0 and r.stdout.strip().isdigit():
+            return f"{major_minor}.{r.stdout.strip()}"
+    return f"{major_minor}.0"
+
+
+def promote_milestone(rows: list[dict], pattern: str, milestone: str, *, suite_ver: str = "v1",
+                      milestones_path: Path = DEFAULT_MILESTONES, min_seeds: int = 3,
+                      repo_root: Path = REPO_ROOT) -> dict:
+    """Aggregate confirmed >=min_seeds runs matching `pattern` and append/update one row in bench/milestones.jsonl."""
+    matched = [r for r in rows if pattern in str(r.get("exp_id") or "")]
+    if len(matched) < min_seeds:
+        raise ValueError(f"Pattern {pattern!r} matched {len(matched)} cell(s); need >= {min_seeds} seeds to promote")
+    agg = _agg_group(matched)
+    sample = sorted(matched, key=lambda r: (r.get("ts") or "", r.get("exp_id") or ""))[-1]
+    commit = str(sample.get("commit") or "")
+    agent = str(sample.get("agent") or "mentat")
+    model = str(sample.get("model") or "")
+    reviewer = str(sample.get("reviewer") or "off")
+    suite = str(sample.get("suite") or "heldout")
+    ts = str(sample.get("ts") or "")[:10]
+
+    existing: list[dict] = []
+    if milestones_path.is_file():
+        for ln in milestones_path.read_text(errors="replace").splitlines():
+            if ln.strip():
+                try:
+                    existing.append(json.loads(ln))
+                except json.JSONDecodeError:
+                    continue
+
+    # Compute delta vs previous row for same (suite_ver, agent, model)
+    prev = next((
+        e for e in reversed(existing)
+        if e.get("suite_ver") == suite_ver and e.get("agent") == agent and e.get("model") == model
+        and not (e.get("milestone") == milestone and e.get("commit") == commit)
+    ), None)
+    net_flips = round(agg["pass_rate"] - float(prev["pass_rate"]), 1) if prev else 0.0
+
+    row = {
+        "ts": ts,
+        "milestone": milestone,
+        "version": _build_version_for_commit(commit, repo_root=repo_root),
+        "commit": commit,
+        "suite": suite,
+        "suite_ver": suite_ver,
+        "agent": agent,
+        "model": model,
+        "reviewer": reviewer,
+        "seeds": agg["runs"],
+        "n_tasks": agg["n"],
+        "passed": agg["passed"],
+        "pass_rate": agg["pass_rate"],
+        "median_wall_s": agg["wall_s"],
+        "median_tools": agg["tools"],
+        "delta_pp_vs_prev": net_flips,
+    }
+    replaced = False
+    for i, e in enumerate(existing):
+        if e.get("milestone") == milestone and e.get("commit") == commit and e.get("model") == model:
+            existing[i] = row
+            replaced = True
+            break
+    if not replaced:
+        existing.append(row)
+    milestones_path.parent.mkdir(parents=True, exist_ok=True)
+    milestones_path.write_text("".join(json.dumps(e, separators=(",", ":")) + "\n" for e in existing))
+    return row
+
+
+def render_milestone_md(row: dict) -> str:
+    delta = f"{row['delta_pp_vs_prev']:+.1f} pp" if row.get("delta_pp_vs_prev") else "baseline"
+    return (
+        "| Milestone | Version | Model | Held-out Pass | Wall / Tools | Delta |\n"
+        "| :--- | :--- | :--- | :--- | :--- | :--- |\n"
+        f"| {row['milestone']} | `{row['version']}` (`{row['commit']}`) | `{row['model']}` "
+        f"| **{row['passed']}/{row['n_tasks']} ({row['pass_rate']}%, {row['seeds']} seeds)** "
+        f"| {row['median_wall_s']}s / {row['median_tools']} tools | {delta} |"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Local ML experiment tracker for mentat bench runs.")
     ap.add_argument("--results", type=Path, default=None, help="results dir (default: ~/.cache/mentat-bench/results)")
@@ -385,6 +481,13 @@ def main(argv: list[str] | None = None) -> int:
     cp.add_argument("b", help="substring/prefix matching candidate experiment(s)")
     ht = sub.add_parser("html", help="generate self-contained local HTML dashboard")
     ht.add_argument("--out", type=Path, default=None)
+    pr = sub.add_parser("promote", help="append a confirmed >=3-seed milestone row to bench/milestones.jsonl")
+    pr.add_argument("pattern", help="substring matching confirmed experiment cells")
+    pr.add_argument("--milestone", required=True, help="milestone label, e.g. M0, M1")
+    pr.add_argument("--suite-ver", default="v1")
+    pr.add_argument("--min-seeds", type=int, default=3)
+    pr.add_argument("--milestones", type=Path, default=DEFAULT_MILESTONES)
+    pr.add_argument("--markdown", action="store_true", help="also print Markdown summary row")
     args = ap.parse_args(argv)
     if args.cmd == "sync":
         rows = sync_registry(args.results, args.registry)
@@ -402,6 +505,12 @@ def main(argv: list[str] | None = None) -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(render_html(rows))
         print(f"Wrote {out} ({len(rows)} experiments)")
+    elif args.cmd == "promote":
+        row = promote_milestone(rows, args.pattern, args.milestone, suite_ver=args.suite_ver,
+                                milestones_path=args.milestones, min_seeds=args.min_seeds)
+        print(f"Promoted {row['milestone']} ({row['version']}) -> {args.milestones}")
+        if args.markdown:
+            print("\n" + render_milestone_md(row))
     return 0
 
 
