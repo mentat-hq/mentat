@@ -69,3 +69,12 @@ FROM read_json_auto(
     filename = true,
     ignore_errors = true
 );
+
+CREATE OR REPLACE VIEW experiments AS
+SELECT *
+FROM read_json_auto(
+    coalesce(nullif(getenv('MENTAT_BENCH_DIR'), ''), getenv('HOME') || '/.cache/mentat-bench') || '/experiments.jsonl',
+    format = 'newline_delimited',
+    union_by_name = true,
+    ignore_errors = true
+);
