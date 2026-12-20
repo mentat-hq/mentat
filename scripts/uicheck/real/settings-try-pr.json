@@ -53,8 +53,8 @@
       "msg": "a long title stays on one line (ellipsis when too long) inside its row"
     },
     {
-      "assert": "(() => { const s = document.getElementById('sec-build'), c = s.querySelectorAll(':scope > .card'); return document.scrollingElement.scrollHeight <= innerHeight + 1 && document.scrollingElement.scrollWidth <= innerWidth + 1 && c.length === 2 && c[0].getBoundingClientRect().width > c[1].getBoundingClientRect().width && Math.abs(c[0].getBoundingClientRect().top - c[1].getBoundingClientRect().top) < 2 && document.querySelector('#set-command .label').getBoundingClientRect().height <= 22; })()",
-      "msg": "Build tab does not scroll; the graph card is the wide one, mentat sits beside it; the mentat card keeps each label on one line"
+      "assert": "(() => { const s = document.getElementById('sec-build'), c = s.querySelectorAll(':scope > .card'); return document.scrollingElement.scrollHeight <= innerHeight + 1 && document.scrollingElement.scrollWidth <= innerWidth + 1 && c.length === 2 && (innerWidth > 720 ? c[0].getBoundingClientRect().width > c[1].getBoundingClientRect().width && Math.abs(c[0].getBoundingClientRect().top - c[1].getBoundingClientRect().top) < 2 : c[1].getBoundingClientRect().top >= c[0].getBoundingClientRect().bottom) && document.querySelector('#set-command .label').getBoundingClientRect().height <= 22; })()",
+      "msg": "Build tab does not scroll; above 720 px the graph card is the wide one with mentat beside it, narrower they stack; the mentat card keeps each label on one line"
     },
     {
       "shot": "pr-graph",
