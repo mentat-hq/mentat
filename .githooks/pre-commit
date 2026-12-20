@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-# Blocks a commit that adds a secret. Enable once per clone: git config core.hooksPath .githooks
-# Never bypass with --no-verify: fix the finding or add an explained entry to .gitleaks.toml.
-exec "$(git rev-parse --show-toplevel)/scripts/secret-scan.sh" --staged

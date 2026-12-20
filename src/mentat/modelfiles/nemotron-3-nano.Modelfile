@@ -1,7 +1,0 @@
-# Ollama's own settings for this model (renderer, parser and parameters, from `ollama show --modelfile`), so a
-# copy of the weights from another source behaves like the one from ollama.com. FROM is added at install time.
-TEMPLATE {{ .Prompt }}
-RENDERER nemotron-3-nano
-PARSER nemotron-3-nano
-PARAMETER temperature 1
-PARAMETER top_p 1
