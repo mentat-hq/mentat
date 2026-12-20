@@ -26,14 +26,11 @@
       "js": "(() => { const id = document.getElementById('set-info:version').closest('.section').id; document.querySelector('#secNav .tab[data-sec=\"' + id + '\"]').click(); return 'tab ' + id; })()"
     },
     {
-<<<<<<< HEAD
       "wait": "!!document.querySelector('#set-action\\\\:try_pr .pr-note.danger, #set-action\\\\:try_pr .pr-opt')",
       "timeout": 25000,
       "msg": "the PR graph on the same tab has settled (no try CLI here, so it shows its error) before rows are measured"
     },
     {
-=======
->>>>>>> origin/main
       "wait": "!!document.querySelector('#set-info\\\\:version .ver') && document.querySelector('#set-info\\\\:version .ver').textContent.length > 0",
       "timeout": 8000
     },
