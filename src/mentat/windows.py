@@ -545,7 +545,8 @@ def ensure_vscode(r: Runner, ask) -> str | None:
     elif code:
         vscode.check_version(r, code, "windows", ask)
     if code:
-        vscode.install_extension(r, code, vscode.REMOTE_WSL)
+        if r.dry_run or (not r.dry_run and vscode.REMOTE_WSL not in vscode.extensions(code)):
+            vscode.install_extension(r, code, vscode.REMOTE_WSL)
         settings = vscode.user_settings_path("windows")
         if settings:
             vscode.merge_json_file(settings, vscode.PRIVACY_SETTINGS, r)

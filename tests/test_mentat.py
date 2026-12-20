@@ -860,3 +860,39 @@ def test_wsl1_guard_also_covers_a_freshly_installed_distro(monkeypatch, capsys):
     monkeypatch.setattr(windows, "wsl_list", lambda: [("Ubuntu", True, 1)])
     r, _ = _fake_wsl(monkeypatch, [[], ["Ubuntu"]], ["alice\n"])
     assert windows.ensure_wsl(r) is False and "wsl --set-version Ubuntu 2" in capsys.readouterr().out
+
+def test_ensure_vscode_skips_if_already_installed(monkeypatch):
+    """Ensure that REMOTE_WSL is not installed if it's already present in extensions."""
+    monkeypatch.setattr(vscode, "find_code", lambda *a: "C:/code.cmd")
+    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
+    monkeypatch.setattr(vscode, "extensions", lambda code: [vscode.REMOTE_WSL])
+    
+    install_calls = []
+    monkeypatch.setattr(vscode, "install_extension", lambda r, code, ext: install_calls.append(ext))
+    
+    windows.ensure_vscode(Runner(dry_run=False), None)
+    assert len(install_calls) == 0
+
+def test_ensure_vscode_installs_if_missing(monkeypatch):
+    """Ensure that REMOTE_WSL is installed if it's missing from extensions."""
+    monkeypatch.setattr(vscode, "find_code", lambda *a: "C:/code.cmd")
+    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
+    monkeypatch.setattr(vscode, "extensions", lambda code: [])
+    
+    install_calls = []
+    monkeypatch.setattr(vscode, "install_extension", lambda r, code, ext: install_calls.append(ext))
+    
+    windows.ensure_vscode(Runner(dry_run=False), None)
+    assert vscode.REMOTE_WSL in install_calls
+
+def test_ensure_vscode_installs_on_dry_run(monkeypatch):
+    """Ensure that REMOTE_WSL is installed during dry_run regardless of extensions."""
+    monkeypatch.setattr(vscode, "find_code", lambda *a: "C:/code.cmd")
+    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
+    monkeypatch.setattr(vscode, "extensions", lambda code: [])
+    
+    install_calls = []
+    monkeypatch.setattr(vscode, "install_extension", lambda r, code, ext: install_calls.append(ext))
+    
+    windows.ensure_vscode(Runner(dry_run=True), None)
+    assert vscode.REMOTE_WSL in install_calls
