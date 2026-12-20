@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from mentat import access as access_mod
-from mentat import agent
+from mentat import agent, prtext
 
 
 def _ui(tmp_path: Path, zones=("proj", "dl")) -> agent.TerminalUI:
@@ -245,3 +245,37 @@ def test_bare_python_becomes_uv_run_in_uv_projects(tmp_path: Path):
     for cmd, want in cases.items():
         assert agent.uv_python(cmd, tmp_path) == want, cmd
     assert agent.uv_python("python3 x.py", tmp_path / "missing") == "python3 x.py"  # not a uv project
+
+
+def test_pr_create_colon_and_pytest_nodeid_approvals(tmp_path: Path, monkeypatch):
+    ui = _ui(tmp_path)
+    owned = "/tmp/mentat-pr-owned.md"
+    monkeypatch.setattr(prtext, "OWN_BODY_FILES", {owned})
+
+    assert agent.worm_why(
+        ui, f"gh pr create --title 'Fix: skip install for REMOTE_WSL' --body-file {owned} --label needs-review"
+    ) == ""
+    assert "outside Shai-Hulud's folders" in agent.worm_why(
+        ui, "gh pr create --title 'Fix: ok' --body-file /tmp/untrusted.md"
+    )
+
+    assert agent.worm_why(ui, "git commit -m 'Fix: login bug'") == ""
+    assert agent.worm_why(ui, "uv run pytest tests/test_x.py::test_one") == ""
+
+    for bad in [
+        "uv run pytest ../outside/test_x.py::test_one",
+        "git clone host:repo",
+    ]:
+        assert agent.worm_why(ui, bad), bad
+
+
+def test_space_and_alias_escapes_still_ask(tmp_path: Path):
+    ui = _ui(tmp_path)
+    (tmp_path / "proj" / "my link").symlink_to(tmp_path / "other")
+    for bad in [
+        "git -c alias.x='!scp a host:b' x",
+        "uv run --with 'rich >= 13' sudo id",
+        "rm -rf 'my link'",
+        "cat 'my link/secret'",
+    ]:
+        assert agent.worm_why(ui, bad), bad

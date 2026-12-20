@@ -215,13 +215,13 @@ def _worm_text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
     `echo '...' | sh`, git aliases, awk system()): it must pass the same check as a command."""
     if depth > 2:
         return False
-    if worm_command_ok(ui, text, zones, _depth=depth + 1):
-        return True
-    for w in re.findall(r"[^\s'\"(){};|&<>,]+", text):  # not shell-like (a commit message): check path-like words
+    if re.search(r"(^|[\s;&|({!])(cd|pushd|popd|eval|exec|source|sudo|scp|rsync|sftp|ssh)(\s|;|$)", text):
+        return False
+    for w in re.findall(r"[^\s'\"(){};|&<>,]+", text):  # check path-like words before command parse (catches ' ..')
         if w.startswith("~") or "/" in w or w.startswith(".."):
             if not in_worm(ui, w, zones):
                 return False
-    return not re.search(r"(^|[\s;&|({!])(cd|pushd|popd|eval|exec|source|sudo)(\s|;|$)", text)
+    return True
 
 # The few expansions Shai-Hulud can see through (#302). `$(pwd)`, `$PWD` and `` `pwd` `` are the folder the
 # command runs in. `NAME=$NAME:...` (also with export) only extends a search path the agent already has, so
@@ -360,8 +360,10 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
             continue
         if "://" in w:
             continue
-        if ":" in w:
-            return "it names host:path, another machine"  # scp, rsync
+        if "::" not in w and ":" in w and not any(c.isspace() for c in w) and prog in ("git", "tar"):
+            left, _, right = w.partition(":")
+            if left and right:
+                return "it names host:path, another machine"  # git/tar SSH host:path
         if w in ("-c", "-e", "--eval", "--command") and prog in _WORM_INLINE:
             return stdin_code
         if w.startswith("-") and "=" not in w:
@@ -375,9 +377,14 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
         val = w.split("=", 1)[1] if w.startswith("-") and "=" in w else w
         if val.startswith("-") or not val:
             continue
+        if prog == "gh":
+            from . import prtext as _prtext
+            if val in _prtext.OWN_BODY_FILES:
+                continue
         if prog in _WORM_INLINE:
             inline_file = True
-        base = re.split(r"[*?\[]", val, maxsplit=1)[0] or "."
+        path_part = val.split("::", 1)[0] if "::" in val else val
+        base = re.split(r"[*?\[]", path_part, maxsplit=1)[0] or "."
         if not in_worm(ui, base, zones):
             return f"{val} is outside Shai-Hulud's folders"
     return "" if end_of_command() else stdin_code
