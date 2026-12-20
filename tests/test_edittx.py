@@ -81,15 +81,28 @@ def test_bad_indent_is_undone_and_the_next_good_edit_is_kept(tmp_path):
     assert "def mul" in (root / "pkg" / "calc.py").read_text() and "      return" not in (root / "pkg" / "calc.py").read_text()
 
 
-def test_edit_that_breaks_a_passing_test_is_undone_and_names_it(tmp_path):
-    # bench pr107: a broad rewrite broke 23 tests, then dozens of re-reads instead of an undo.
+def test_edit_that_breaks_a_passing_test_is_kept_and_warns(tmp_path):
+    # Failing unit tests after a code edit warn instead of hard-reverting (so TDD/mock updates aren't thrashed).
     root = _project(tmp_path)
     a = _agent(root)
-    tools = _run(a, [_edit("pkg/calc.py", "    return a + b", "    return a - b")])
-    assert tools[0].startswith("REVERTED")
-    assert "test_add" in tools[0] and "test_sub" not in tools[0].split("\n", 1)[0]
-    assert "change that test first" in tools[0]
-    assert (root / "pkg" / "calc.py").read_text() == CALC
+    tools = _run(a, [
+        _edit("pkg/calc.py", "    return a + b", "    return a - b"),
+        _edit("pkg/calc.py", "def sub(a, b):", "# still broken\ndef sub(a, b):"),
+    ])
+    assert tools[0].startswith("updated pkg/calc.py")
+    assert "Tests failing after edit" in tools[0] and "test_add" in tools[0]
+    assert "Tests failing after edit" in tools[1] and "test_add" in tools[1]  # keeps warning until fixed
+    assert "return a - b" in (root / "pkg" / "calc.py").read_text()
+    assert not a.ws.edit_reverts
+
+
+def test_deleting_assertions_in_test_file_is_undone(tmp_path):
+    # Deleting existing test assertions (like #485 dropping 13 assertions) is still reverted immediately.
+    root = _project(tmp_path)
+    a = _agent(root)
+    tools = _run(a, [_edit("tests/test_calc.py", "    assert add(2, 3) == 5", "    pass")])
+    assert tools[0].startswith("REVERTED") and "dropped 1 existing assertion" in tools[0]
+    assert (root / "tests" / "test_calc.py").read_text() == TESTS
 
 
 def test_new_red_test_is_kept_then_the_fix_turns_it_green(tmp_path):

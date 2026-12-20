@@ -573,6 +573,8 @@ class Workspace:
                 self.ui.info(f"(edit check: undid the edit to {self.rel(p)}: {broke.splitlines()[0][:120]})")
                 return msg
         note = self._syntax_note(p, new)
+        if tx is not None and tx.last_warning:
+            note += tx.last_warning
         note += themecheck.edit_note(self.root, p, old, new)   # a hard-coded colour in themed UI code: say so now
         from .agent import JsonUI  # agent imports this module, so import it here, not at the top
         if isinstance(self.ui, JsonUI):

@@ -17,6 +17,7 @@ smaller, correct edit. MENTAT_EDIT_CHECK=0 turns it off (bench A/B).
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -226,6 +227,25 @@ def run_tests(root: Path, test_file: Path) -> Result:
 
 # ---------------------------------------------------------------- the transaction
 
+def _count_asserts(text: str) -> int | None:
+    """Count assert statements, pytest.raises, and unittest assert* calls in a Python test file."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return None
+    n = 0
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assert):
+            n += 1
+        elif isinstance(node, ast.Call):
+            fn = node.func
+            if (isinstance(fn, ast.Attribute) and (fn.attr == "raises" or fn.attr.startswith("assert"))) or (
+                isinstance(fn, ast.Name) and fn.id == "raises"
+            ):
+                n += 1
+    return n
+
+
 class EditCheck:
     """Baselines per file and test file, kept between edits of one run. `generation` is bumped by every kept
     edit, so a baseline is reused only while nothing else changed."""
@@ -237,6 +257,7 @@ class EditCheck:
         self._tests: dict[Path, tuple[int, Result]] = {}
         self.reverted: list[dict] = []   # {path, why} for the summary's facts
         self.kept = 0
+        self.last_warning = ""           # non-fatal test failure note attached to the kept edit result
 
     def _baseline_tests(self, tf: Path) -> Result:
         hit = self._tests.get(tf)
@@ -257,6 +278,7 @@ class EditCheck:
         """Measure the file as it is now, before the write."""
         state: dict = {"compile": compile_error(path, old) if old is not None else "",
                        "import": import_check(self.root, path) if old is not None else self._new_module(path),
+                       "asserts": _count_asserts(old) if (old is not None and is_test_file(path)) else None,
                        "tests": None, "test_file": None}
         tf = nearest_tests(self.root, path)   # for an existing test file: itself (does it still collect?)
         if tf is not None:
@@ -265,11 +287,19 @@ class EditCheck:
         return state
 
     def after(self, path: Path, new: str, state: dict) -> str:
-        """'' when the edit is kept, else the facts of what it broke (the caller undoes it)."""
+        """'' when the edit is kept (any failing unit tests go into `self.last_warning`), else the facts of
+        what it broke (syntax, import, collection error, or deleted test assertions) so the caller undoes it."""
+        self.last_warning = ""
         rel = path.relative_to(self.root).as_posix() if self.root in path.parents else path.name
         err = compile_error(path, new)
         if err and not state["compile"]:
             return f"{rel} no longer compiles: {err}"
+        if state.get("asserts") is not None and not err:
+            now_asserts = _count_asserts(new)
+            if now_asserts is not None and now_asserts < state["asserts"]:
+                dropped = state["asserts"] - now_asserts
+                return (f"{rel} dropped {dropped} existing assertion{'s' if dropped > 1 else ''} "
+                        f"({state['asserts']} -> {now_asserts}); keep existing test coverage intact")
         if state["import"].ok and not err:
             now = import_check(self.root, path)
             if now.ok is False:
@@ -290,9 +320,17 @@ class EditCheck:
                     if broke:
                         names = ", ".join(t.split("::")[-1] for t in broke[:5]) + (f" and {len(broke) - 5} more"
                                                                                   if len(broke) > 5 else "")
-                        return (f"{len(broke)} test{'s' if len(broke) > 1 else ''} in {trel} passed before this edit "
-                                f"and fail{'' if len(broke) > 1 else 's'} now: {names}\n{now.failed[broke[0]]}")
-                self._tests[tf] = (self.generation + 1, now)
+                        self.last_warning = (
+                            f"\nTests failing after edit ({trel}): {names}\n{now.failed[broke[0]]}\n"
+                            "Fix the code or update obsolete test mocks.")
+                        kept_base = Result(ok=now.ok, error=now.error, passed=now.passed | set(broke),
+                                           failed={k: v for k, v in now.failed.items() if k not in broke},
+                                           collect_error=now.collect_error)
+                        self._tests[tf] = (self.generation + 1, kept_base)
+                    else:
+                        self._tests[tf] = (self.generation + 1, now)
+                else:
+                    self._tests[tf] = (self.generation + 1, now)
         self.generation += 1
         self.kept += 1
         return ""
@@ -302,5 +340,4 @@ class EditCheck:
         short = lines[0].rstrip(":") + (f" ({lines[-1]})" if len(lines) > 1 else "")
         self.reverted.append({"path": rel, "why": short[:200]})
         return (f"REVERTED: mentat undid this edit to {rel}, because {why}\n"
-                f"The file is back exactly as it was before the edit. Make a smaller edit that keeps it working. "
-                f"If a test asserts the old behaviour on purpose, change that test first, then redo the edit.")
+                f"The file is back exactly as it was before the edit. Make a smaller edit that keeps it working.")
