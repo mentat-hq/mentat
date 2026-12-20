@@ -185,7 +185,7 @@ def test_every_switch_is_documented(name):
 
 
 def test_slim_tools_keeps_core_coding_tools_and_loads_ssh_or_gpu_only_when_named(tmp_path, monkeypatch):
-    monkeypatch.setenv("MENTAT_SLIM_TOOLS", "1")
+    # Default ON after slim-solo-1 confirmation; no env var needed.
     monkeypatch.setattr(agent.gpuqueue, "available", lambda: True)
     cfg = tmp_path / "ssh_config"
     cfg.write_text("Host box1\n  HostName 10.0.0.2\n")
@@ -200,6 +200,10 @@ def test_slim_tools_keeps_core_coding_tools_and_loads_ssh_or_gpu_only_when_named
     a.messages[a._task_idx]["content"] = "check gpu_status and ollama VRAM on box1"
     names2 = {t["function"]["name"] for t in a.tools()}
     assert {"gpu_status", "remote_exec", "remote_write"}.issubset(names2)
+    # Opt-out via MENTAT_SLIM_TOOLS=0 restores the full toolset for workers.
+    monkeypatch.setenv("MENTAT_SLIM_TOOLS", "0")
+    assert "ask_specialist" in {t["function"]["name"] for t in a.tools()}
+    monkeypatch.delenv("MENTAT_SLIM_TOOLS", raising=False)
     # Direct chat (no role_note) keeps the full toolset.
     a.role_note = ""
     assert "ask_specialist" in {t["function"]["name"] for t in a.tools()}
