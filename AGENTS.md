@@ -3,8 +3,8 @@
 Claude, agy and mentat (gemma4:12b) work here. Read HANDOFF.md first. Keep this
 file under 3000 characters: mentat reads only the first 3000.
 
-- **Gauge before dispatch:** Effort S fast, M/L strong. Reviews & UI/harness pre-commit pass MUST use
-  strongest (Claude Fable, agy Gemini 4 Carbon High), else only if strong fails 2x. Split L. Unclear: ask.
+- **Gauge before dispatch:** S fast (Haiku/Hydrogen), M/L strong (Sonnet/Neon). Reviews & UI/harness
+  pre-commit MUST use Fable / Carbon Low (High for deep reviews), else only if strong fails 2x. Split L.
 - **Check first:** `git status`, `git log --oneline -5`. Never discard others' work.
 - **Branches:** main is protected and PR-only (mentat refuses commit/merge/push on main). One branch per
   task, `<agent>/<topic>` from latest origin/main. `git add` only the files you changed. Push, open a PR,
