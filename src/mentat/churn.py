@@ -196,6 +196,75 @@ TRIMMED_NOTE = ("NOT READ: you read {path} lines {a}-{b} before, the file hasn't
                 "for exactly the same lines again and you'll get them.")
 
 
+class ReadBudget:
+    """Stops the page-through-the-whole-file loop: a 12B model reads a 3,000-line file 300 lines at a time,
+    the pages fill the context, compaction forgets them, and it starts again from line 1, forever.
+    Small explicit ranges are always allowed; open-ended paging stops after PAGE_LIMIT lines per file."""
+
+    PAGE_LIMIT = 900
+    SMALL = 150
+
+    def __init__(self) -> None:
+        self.seen: dict[str, int] = {}
+        self._last: tuple[str, int] | None = None
+        self.by_msg: list[tuple[dict, tuple[str, int]]] = []
+
+    def check(self, args: dict) -> str:
+        path = str(args.get("path") or "")
+        try:
+            start = int(args.get("start") or 1)
+            end = int(args["end"]) if args.get("end") is not None else None
+        except (TypeError, ValueError):
+            return ""
+        if end is not None and end - start <= self.SMALL:
+            return ""
+        if self.seen.get(path, 0) < self.PAGE_LIMIT:
+            return ""
+        return (f"NOT READ: you've already paged through {self.seen[path]} lines of {path} in this task. The whole "
+                "file won't fit in your memory, so reading on just makes you forget the start. Use "
+                f"outline(path='{path}') to see its functions with line numbers, or search(pattern, path='{path}') to find the exact function or text you need, then read_file with "
+                f"start and end at most {self.SMALL} lines apart, and make the edit.")
+
+    def record(self, args: dict, result: str) -> None:
+        path = str(args.get("path") or "")
+        n = sum(1 for ln in (result or "").splitlines() if re.match(r"^\s*\d+ ", ln))
+        if path and n > 0:
+            self.seen[path] = self.seen.get(path, 0) + n
+            self._last = (path, n)
+        else:
+            self._last = None
+
+    def bind(self, msg: dict) -> None:
+        """Tie the read just recorded to the tool message that carries its output."""
+        if self._last is not None:
+            self.by_msg.append((msg, self._last))
+            self._last = None
+
+    def masked(self, msg: dict) -> None:
+        """trim() removed this message's output: evict its lines from the paging budget."""
+        for i, (m, (path, n)) in enumerate(self.by_msg):
+            if m is msg:
+                del self.by_msg[i]
+                left = self.seen.get(path, 0) - n
+                if left > 0:
+                    self.seen[path] = left
+                else:
+                    self.seen.pop(path, None)
+                return
+
+    def forget_messages(self) -> None:
+        """Compaction dropped messages: clear bindings but keep `seen` so post-compaction re-paging stays capped."""
+        self.by_msg.clear()
+        self._last = None
+
+    def edited(self, path) -> None:
+        key = str(path or "")
+        self.seen.pop(key, None)
+        self.by_msg = [(m, info) for m, info in self.by_msg if info[0] != key]
+        if self._last is not None and self._last[0] == key:
+            self._last = None
+
+
 class RereadGuard:
     """Remembers every read_file range per file, by file content. The third read of lines already read twice,
     with the file unchanged, gets a note with what they held. Asking again right away goes through, so a
@@ -213,6 +282,7 @@ class RereadGuard:
         self._last: tuple[str, int, int, str] | None = None   # the read just recorded, until bind() ties it to a message
         self.by_msg: list[tuple[dict, tuple[str, int, int, str]]] = []   # (tool message, (path, a, b, file hash))
         self.masked_reads: dict[str, list[tuple[int, int]]] = {}   # path -> removed ranges (cleared on change)
+        self._masked_skeletons: dict[str, list[tuple[int, int, str]]] = {}   # path -> (a, b, skeleton) evicted by trim()
         self.shadow_hit: dict | None = None   # shadow: args of the read check() would have answered, until it runs
 
     @staticmethod
@@ -237,6 +307,7 @@ class RereadGuard:
         if rec is None or rec["hash"] != h:
             rec = self.files[path] = {"hash": h, "reads": []}
             self.masked_reads.pop(path, None)   # new content: old removals don't apply
+            self._masked_skeletons.pop(path, None)
         return rec
 
     def check(self, args: dict, p: Path | None) -> str:
@@ -254,7 +325,8 @@ class RereadGuard:
             if self.trimmed == "shadow":
                 self.shadow_hit = args
             else:
-                what = "; ".join(dict.fromkeys(s for x, y, s in rec["reads"] if s and x <= b and a <= y)) or "see above"
+                sources = rec["reads"] + self._masked_skeletons.get(path, [])
+                what = "; ".join(dict.fromkeys(s for x, y, s in sources if s and x <= b and a <= y)) or "see above"
                 self.pointed[path], self.kind = r, "trimmed_reread"
                 return TRIMMED_NOTE.format(path=path, a=a, b=b, what=what[:600])
         self.kind = "reread"
@@ -295,12 +367,18 @@ class RereadGuard:
             self._last = None
 
     def masked(self, msg: dict) -> None:
-        """trim() removed this message's output: its lines are now known only by their skeleton."""
+        """trim() removed this message's output: evict its range from in-context reads and record it as masked."""
         for i, (m, (path, a, b, h)) in enumerate(self.by_msg):
             if m is msg:
                 del self.by_msg[i]
                 rec = self.files.get(path)
                 if rec is not None and rec["hash"] == h:   # an older version's output says nothing about now
+                    for j, (x, y, skel) in enumerate(rec["reads"]):
+                        if x == a and y == b:
+                            del rec["reads"][j]
+                            if skel:
+                                self._masked_skeletons.setdefault(path, []).append((a, b, skel))
+                            break
                     self.masked_reads.setdefault(path, []).append((a, b))
                 return
 

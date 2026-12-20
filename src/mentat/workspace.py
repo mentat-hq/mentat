@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import ast
 import difflib
-import fnmatch
 import getpass
 import json
 import os
@@ -40,6 +39,82 @@ MAX_TOOL_OUTPUT = 8000  # characters of a tool result sent to the model
 MAX_COMMAND_SECONDS = 1800  # hard ceiling on any run_command timeout, whatever the model asks for
 
 HEARTBEAT_SECONDS = 5  # how often a long tool run or a wait on the person tells the panel it's alive
+
+
+def _expand_braces(pat: str, limit: int = 32) -> list[str]:
+    """Expand simple {a,b} brace groups in a glob pattern."""
+    m = re.search(r"\{([^{}]+)\}", pat)
+    if not m or "," not in m.group(1):
+        return [pat]
+    out: list[str] = []
+    pre, post = pat[:m.start()], pat[m.end():]
+    for opt in m.group(1).split(","):
+        for sub in _expand_braces(pre + opt + post, limit - len(out)):
+            out.append(sub)
+            if len(out) >= limit:
+                return out
+    return out
+
+
+def _glob_to_regex(pat: str) -> re.Pattern[str]:
+    """Translate a POSIX glob (supporting **, *, ?, [abc], [!abc]) into a compiled regex."""
+    out: list[str] = ["^"]
+    i, n = 0, len(pat)
+    while i < n:
+        if pat[i:i + 3] == "**/":
+            out.append("(?:.*/)?")
+            i += 3
+        elif pat[i:i + 2] == "**":
+            out.append(".*")
+            i += 2
+        elif pat[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pat[i] == "?":
+            out.append("[^/]")
+            i += 1
+        elif pat[i] == "[":
+            j = i + 1
+            if j < n and pat[j] in ("!", "^"):
+                j += 1
+            if j < n and pat[j] == "]":
+                j += 1
+            while j < n and pat[j] != "]":
+                j += 1
+            if j >= n:
+                out.append(r"\[")
+                i += 1
+            else:
+                body = pat[i + 1:j]
+                if body.startswith("!"):
+                    body = "^" + body[1:]
+                out.append("[" + body.replace("\\", r"\\") + "]")
+                i = j + 1
+        else:
+            out.append(re.escape(pat[i]))
+            i += 1
+    out.append("$")
+    return re.compile("".join(out))
+
+
+def _compile_glob(glob: str):
+    """Compile an rg-style -g glob for the non-rg search() fallback (paths, **, !negation, {a,b})."""
+    neg = glob.startswith("!")
+    raw = (glob[1:] if neg else glob).replace("\\", "/")
+    if raw.startswith("./"):
+        raw = raw[2:]
+    raw = raw.lstrip("/")
+    has_slash = "/" in raw
+    rxs = [_glob_to_regex(p) for p in _expand_braces(raw)]
+
+    def _match(name: str, rel_start: str, rel_root: str) -> bool:
+        if has_slash:
+            hit = any(rx.match(rel_start) or rx.match(rel_root) for rx in rxs)
+        else:
+            hit = any(rx.match(name) for rx in rxs)
+        return (not hit) if neg else hit
+
+    return _match
 
 def _kill_tree(proc: subprocess.Popen) -> None:
     """Kill a command and everything it started (it runs in its own session/process group)."""
@@ -485,10 +560,20 @@ class Workspace:
             out = subprocess.run(cmd, capture_output=True, text=True, timeout=60).stdout
             return out.replace(str(self.root) + os.sep, "")[:MAX_TOOL_OUTPUT] or "(no matches)"
         rx, hits = re.compile(pattern), []
+        glob_match = _compile_glob(glob) if glob else None
         files = [start] if start.is_file() else self.walk(start)
         for f in files:
-            if glob and not fnmatch.fnmatch(f.name, glob):
-                continue
+            if glob_match is not None:
+                rel_root = self.rel(f).replace(os.sep, "/")
+                if start.is_dir():
+                    try:
+                        rel_start = f.relative_to(start).as_posix()
+                    except ValueError:
+                        rel_start = rel_root
+                else:
+                    rel_start = f.name
+                if not glob_match(f.name, rel_start, rel_root):
+                    continue
             try:
                 for n, line in enumerate(f.read_text(errors="ignore").splitlines(), 1):
                     if rx.search(line):
