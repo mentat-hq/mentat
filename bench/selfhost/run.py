@@ -113,7 +113,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
     cmd = [sys.executable, "-m", "mentat", "--json", "--dir", str(clone), "--model", model,
            "--auto-edit", "--incognito", "--reviewer", reviewer] + (["--orchestrator"] if orchestrator else [])
     env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1",
-           "MENTAT_TRACE_SOURCE": "bench", **(switches or {})}
+           "MENTAT_TRACE_SOURCE": "bench", "MENTAT_TASK_ID": task["id"], **(switches or {})}
     p = subprocess.Popen(cmd, cwd=clone, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, env=env, bufsize=1)
     q: queue.Queue = queue.Queue()
@@ -541,6 +541,13 @@ def main() -> int:
              "changed": changed, "overreach": [f for f in changed if f not in t.get("scope", [])]}
         r["category"] = category(r)
         meta["results"].append(r)
+        if m.get("traces"):
+            try:
+                sys.path.insert(0, str(Path(a.harness) / "src"))
+                from mentat import trace as trace_mod
+                trace_mod.save_bench(m["traces"], task_id=t["id"], outcome="pass" if r["pass"] else "fail")
+            except Exception:  # noqa: BLE001 - never fail a bench run on telemetry write
+                pass
         (out / "summary.json").write_text(json.dumps(meta, indent=1))
         print(f"   {'PASS' if r['pass'] else 'fail'} ({r['category']}) {r['wall_s']}s tools={r['tool_calls']} "
               f"invalid={r['invalid_tool_calls']} stalls={r['stalls']} changed={changed}", flush=True)

@@ -22,12 +22,36 @@ from pathlib import Path
 from . import churn
 
 SCHEMA = "mentat.trace"
-VERSION = 2   # 2: + reviews, role "review" (#296)
+VERSION = 3   # 3: + task_id, outcome, error_class, approvals, role "conductor" (#509)
 FIELDS = ("schema", "version", "run_id", "parent_id", "source", "mentat", "model", "context", "role", "started",
           "wall_s", "end", "turns", "prompt_chars", "prompt_tokens", "prompt_eval_ms", "eval_tokens", "eval_ms",
           "done_reasons", "compactions", "trims", "tool_calls", "tools", "guarded_calls", "repeated_searches",
-          "edits", "edit_failures", "edits_declined", "files_edited", "guards", "switches", "reviews")
+          "edits", "edit_failures", "edits_declined", "files_edited", "guards", "switches", "reviews",
+          "task_id", "outcome", "error_class", "approvals")
 ENDS = ("done", "unfinished", "max_turns", "loop_stop", "search_stop", "cancelled", "error")
+ERROR_CLASSES = ("", "ollama_http", "bad_tool_call", "tool_crash", "timeout", "context_overflow", "cancelled",
+                 "unknown")
+APPROVAL_KINDS = ("edit", "command", "outside_folder", "ssh", "mcp")
+APPROVAL_DECISIONS = ("once", "always", "deny")
+
+
+def classify_error(exc: BaseException | None) -> str:
+    """Short fixed error class name for a trace record (never stores message text)."""
+    if exc is None:
+        return ""
+    name = type(exc).__name__.lower()
+    msg = str(exc).lower()
+    if "cancel" in name:
+        return "cancelled"
+    if "overflow" in name:
+        return "context_overflow"
+    if "invalid arguments in call to tool" in msg or "error parsing tool call" in msg or "expected '{' in tool call" in msg:
+        return "bad_tool_call"
+    if isinstance(exc, TimeoutError) or "timeout" in name or name == "silent" or "timed out" in msg:
+        return "timeout"
+    if "http" in name or "url" in name or "connection" in name or "ollama" in msg or "http " in msg or isinstance(exc, OSError):
+        return "ollama_http"
+    return "unknown"
 
 
 def traces_dir() -> Path:
@@ -83,6 +107,10 @@ class Trace:
         self.files: set[str] = set()
         self.guards: Counter = Counter()
         self.reviews: list[dict] = []   # reviewer.Review.record() for each review in the run
+        self.task_id = os.environ.get("MENTAT_TASK_ID", "").strip()[:80]
+        self.outcome = ""
+        self.error_class = ""
+        self.approvals: list[dict] = []
         self.record: dict | None = None
 
     def model_call(self, done_chunk: dict, prompt_chars: int = 0) -> None:
@@ -125,6 +153,15 @@ class Trace:
         """A harness guard spoke (a nudge, a refusal, a stop). Names are listed in docs/trace-schema.md."""
         self.guards[name] += 1
 
+    def fail(self, error_class: str) -> None:
+        """Record a short error class name (no exception text)."""
+        self.error_class = error_class if error_class in ERROR_CLASSES else "unknown"
+
+    def approval(self, kind: str, decision: str) -> None:
+        """Record one approval prompt (kind + decision only, never paths or command text)."""
+        if kind in APPROVAL_KINDS and decision in APPROVAL_DECISIONS:
+            self.approvals.append({"kind": kind, "decision": decision})
+
     def to_dict(self) -> dict:
         d = {
             "schema": SCHEMA, "version": VERSION, "mentat": _version(), "model": self.model, "role": self.role,
@@ -141,15 +178,50 @@ class Trace:
             "files_edited": len(self.files - {""}),
             "guards": dict(sorted(self.guards.items())), "switches": dict(self.switches),
             "reviews": [dict(r) for r in self.reviews],
+            "task_id": self.task_id, "outcome": self.outcome, "error_class": self.error_class,
+            "approvals": [dict(a) for a in self.approvals],
         }
         return {k: d[k] for k in FIELDS}
 
-    def finish(self, end: str) -> dict:
+    def finish(self, end: str, exc: BaseException | None = None) -> dict:
         """Close the record once; later calls return the same record."""
         if self.record is None:
+            if exc is not None and not self.error_class:
+                self.fail(classify_error(exc))
             self.record = self.to_dict()
             self.record["end"] = end if end in ENDS else "error"
+            if self.record["end"] == "cancelled" and not self.record["error_class"]:
+                self.record["error_class"] = "cancelled"
         return self.record
+
+
+def bench_traces_dir() -> Path:
+    env = os.environ.get("MENTAT_BENCH_TRACES", "").strip()
+    if env:
+        return Path(env)
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "mentat-bench" / "traces"
+
+
+def save_bench(records: list[dict], task_id: str = "", outcome: str = "", folder: Path | None = None) -> Path | None:
+    """Stamp task_id + outcome onto bench trace records and append them to the bench JSONL sink (#509)."""
+    if not records:
+        return None
+    try:
+        d = folder or bench_traces_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        p = d / f"{time.strftime('%Y-%m-%d')}.jsonl"
+        with p.open("a") as f:
+            for rec in records:
+                row = dict(rec)
+                if task_id:
+                    row["task_id"] = task_id
+                if outcome in ("pass", "fail"):
+                    row["outcome"] = outcome
+                f.write(json.dumps(row, separators=(",", ":")) + "\n")
+        return p
+    except OSError:
+        return None
 
 
 def save(record: dict, incognito: bool = False) -> Path | None:

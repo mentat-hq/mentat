@@ -106,7 +106,7 @@ def _is_activity(event: dict) -> bool:
         return False  # reading / loading: counted by the watchdog's own limit
     if kind == "info" and str(event.get("text") or "").startswith(("(conductor", "(retrying this step")):
         return False  # the watchdog's own actions aren't progress
-    return kind not in ("usage", "stats", "sessions")
+    return kind not in ("usage", "stats", "sessions", "trace")
 
 
 MAX_TURNS = 200
@@ -2204,7 +2204,7 @@ class Agent:
             self.was_cancelled, end = True, "cancelled"
             return self._after_cancel()
         finally:
-            self._finish_trace(end)
+            self._finish_trace(end, sys.exc_info()[1])
             if self.owns_cancel:
                 self.cancel.clear()
             with self.steer_lock:
@@ -2214,11 +2214,10 @@ class Agent:
                 if self.steer_spill:
                     self.steer_spill(it)
 
-    def _finish_trace(self, end: str) -> None:
-        """#384: one record per run, on the JSON channel (bench keeps it) and in the traces folder."""
+    def _finish_trace(self, end: str, exc: BaseException | None = None) -> None:
         if self.trace is None or self.trace.record is not None:
             return
-        rec = self.trace.finish(end)
+        rec = self.trace.finish(end, exc)
         emit = getattr(self.ui, "emit", None)
         if callable(emit) and isinstance(self.ui, JsonUI):
             emit({"type": "trace", "trace": rec})

@@ -124,7 +124,7 @@ def test_waiting_on_the_person_is_not_a_stall(tmp_path: Path, monkeypatch):
     assert _until(lambda: orch.active_worker is not None)
     orch.ui.waiting = {"kind": "approval", "what": "approve the command: ls", "since": time.time()}
     time.sleep(1.2)
-    assert len(spawned) == 1 and "conductor" not in out.getvalue()
+    assert len(spawned) == 1 and "(conductor:" not in out.getvalue()
     orch.ui.waiting = None
     orch.stop_worker("test over")
     assert _until(lambda: "summary" in done)

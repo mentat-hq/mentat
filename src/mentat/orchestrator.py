@@ -680,7 +680,11 @@ class Orchestrator:
             raise agent_mod.Cancelled()
         if "err" in box:
             raise box["err"]
-        return box.get("resp") or {}
+        resp = box.get("resp") or {}
+        ct = getattr(self, "_conductor_trace", None)
+        if ct is not None and isinstance(resp, dict):
+            ct.model_call(resp, prompt_chars=sum(len(json.dumps(m)) for m in messages))
+        return resp
 
     def _read_front(self, resp: dict, messages: list[dict]) -> tuple[str, list[dict]]:
         """The front model's reply text and tool calls, with react calls taken off into self.reaction.
@@ -744,20 +748,30 @@ class Orchestrator:
         self.cancel.clear()
         self.was_cancelled = False
         self.trace_id = uuid.uuid4().hex[:16]  # #384: parent_id in every worker trace for this request
+        from . import trace as trace_mod
+        self._conductor_trace = trace_mod.Trace(self.front_model, "conductor", context=ollama_mod.DEFAULT_NUM_CTX,
+                                                parent_id=self.trace_id)
         self.actions = []
         self.last_plan = None
         self._undo_all = []
         self._edit_reverts = []
         with self.lock:
             self.busy = True
+        cond_end = "error"
         try:
-            return self._run(user_text, images)
+            out = self._run(user_text, images)
+            cond_end = "done"
+            return out
         except agent_mod.Cancelled:
-            self.was_cancelled = True
+            self.was_cancelled, cond_end = True, "cancelled"
             reply = "(Stopped by the person before finishing.)"
             self.messages.append({"role": "assistant", "content": self._memory_note(reply)})
             return reply
+        except Exception as e:
+            self._conductor_trace.fail(trace_mod.classify_error(e))
+            raise
         finally:
+            self._finish_conductor_trace(cond_end)
             self.cancel.clear()
             with self.lock:
                 self.busy = False
@@ -847,15 +861,27 @@ class Orchestrator:
             # The front model can only answer "what's going on?" from what it is told.
             snapshot.insert(len(snapshot) - 1, {"role": "system", "content": f"Live worker status: {status}"})
 
+        if not worker_active:
+            self.trace_id = uuid.uuid4().hex[:16]
+        from . import trace as trace_mod
+        self._conductor_trace = trace_mod.Trace(self.front_model, "conductor", context=ollama_mod.DEFAULT_NUM_CTX,
+                                                parent_id=self.trace_id)
+        cond_end = "error"
         try:
-            resp = self._front_chat(snapshot)
-        except agent_mod.Cancelled:
-            raise
-        except Exception:  # noqa: BLE001 - mid-run, a status line beats silence
-            if not worker_active:
+            try:
+                resp = self._front_chat(snapshot)
+            except agent_mod.Cancelled:
+                cond_end = "cancelled"
                 raise
-            resp = {}
-        content, calls = self._read_front(resp, snapshot)
+            except Exception as e:  # noqa: BLE001 - mid-run, a status line beats silence
+                self._conductor_trace.fail(trace_mod.classify_error(e))
+                if not worker_active:
+                    raise
+                resp = {}
+            content, calls = self._read_front(resp, snapshot)
+            cond_end = "done"
+        finally:
+            self._finish_conductor_trace(cond_end)
 
         if not calls and not worker_active and (DONE_CLAIM.search(content) or ACTION_ASK.match(user_text) or "(started a worker" in content or re.search(r"Looking into|I'll start", content, re.I)):
             # #136: "update handoff" got a summary that said it was done, with no worker run. Work is done by
@@ -1295,6 +1321,18 @@ class Orchestrator:
             return (f"(review fixes undone) The review fix-up's edits ({files}) were undone: {why}. The change stands "
                     f"as it was before the review. Reviewer points not applied (check them by hand):\n{points}")
         return f"(review fixes) {summary}"
+
+    def _finish_conductor_trace(self, end: str) -> None:
+        ct = getattr(self, "_conductor_trace", None)
+        self._conductor_trace = None
+        if ct is None or not (ct.eval_tokens or ct.error_class):
+            return
+        from . import trace as trace_mod
+        rec = ct.finish(end)
+        emit = getattr(self.ui, "emit", None)
+        if callable(emit) and hasattr(self.ui, "next_message"):
+            emit({"type": "trace", "trace": rec})
+        trace_mod.save(rec, self.transcript_dir is None)
 
     def _trace_review(self, rv) -> None:
         """#296: the step-by-step review is its own trace record (role "review", schema v2)."""
