@@ -711,10 +711,11 @@ class Orchestrator:
         return "", []
 
     @staticmethod
-    def build_worker_brief(original_request: str, notes: str = "", history: str = "") -> str:
+    def build_worker_brief(original_request: str, notes: str = "", history: str = "", root: Path | None = None) -> str:
         """Always pass the user's original request verbatim so edge-case requirements are never lost.
         history: the last few turns, so "continue" or "fix that" means something to a fresh worker."""
         notes = (notes or "").strip()
+        raw_request = original_request
         if switches.on("INTENT"):  # commander's intent: goal, done-when and limits instead of the bare request
             original_request = switches.intent_brief(original_request)
         parts = []
@@ -723,11 +724,19 @@ class Orchestrator:
                          "marked STOPPED, unless the request below asks for it):\n" + history)
         if not notes or notes == original_request.strip():
             if not parts:
-                return original_request
-            parts.append(f"Original request:\n{original_request}")
+                brief = original_request
+            else:
+                parts.append(f"Original request:\n{original_request}")
+                brief = "\n\n".join(parts)
         else:
             parts.append(f"Original request:\n{original_request}\n\nOrchestrator notes:\n{notes}")
-        return "\n\n".join(parts)
+            brief = "\n\n".join(parts)
+        if root is not None:
+            from . import localise
+            loc = localise.locate(root, raw_request)
+            if loc:
+                brief = f"{brief}\n\nLocated code & tests (verified on disk before Turn 1):\n{loc}"
+        return brief
 
     def recent_history(self, turns: int = 4, chars: int = 700) -> str:
         """The last few user/assistant messages before the current one, trimmed."""
@@ -818,7 +827,7 @@ class Orchestrator:
 
         # Default tool path: dispatch_worker (fresh disposable context)
         notes = str(args.get("notes") or "").strip()
-        brief = self.build_worker_brief(user_text, notes, self.recent_history())
+        brief = self.build_worker_brief(user_text, notes, self.recent_history(), root=self._work_root())
         self._start_job(args, user_text, content)
         summary, plan = self._run_worker(brief, images=images, take_early=True, title=user_text)
         if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
@@ -937,7 +946,7 @@ class Orchestrator:
             return "", True
 
         notes = str(args.get("notes") or "").strip()
-        brief = self.build_worker_brief(user_text, notes, self.recent_history())
+        brief = self.build_worker_brief(user_text, notes, self.recent_history(), root=self._work_root())
         self._start_job(args, user_text, content)
 
         def _bg() -> None:
