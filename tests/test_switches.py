@@ -182,3 +182,24 @@ def test_checklists_before_first_edit_and_before_done(tmp_path, monkeypatch):
 def test_every_switch_is_documented(name):
     doc = (Path(__file__).resolve().parent.parent / "docs" / "self-hosting-benchmark.md").read_text()
     assert f"`{name}`" in doc
+
+
+def test_slim_tools_keeps_core_coding_tools_and_loads_ssh_or_gpu_only_when_named(tmp_path, monkeypatch):
+    monkeypatch.setenv("MENTAT_SLIM_TOOLS", "1")
+    monkeypatch.setattr(agent.gpuqueue, "available", lambda: True)
+    cfg = tmp_path / "ssh_config"
+    cfg.write_text("Host box1\n  HostName 10.0.0.2\n")
+    a = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False)
+    a.ssh = agent.ssh_mod.SSHManager(config_path=cfg)
+    a.role_note = agent.WORKER_ROLE
+    a.messages.append({"role": "user", "content": "fix a bug in calc.py"})
+    a._task_idx = len(a.messages) - 1
+    names = {t["function"]["name"] for t in a.tools()}
+    assert {"read_file", "replace_in_file", "run_command", "checklist"}.issubset(names)
+    assert not (names & {"ask_specialist", "open_preview", "note", "save_item", "read_saved", "gpu_status", "remote_exec"})
+    a.messages[a._task_idx]["content"] = "check gpu_status and ollama VRAM on box1"
+    names2 = {t["function"]["name"] for t in a.tools()}
+    assert {"gpu_status", "remote_exec", "remote_write"}.issubset(names2)
+    # Direct chat (no role_note) keeps the full toolset.
+    a.role_note = ""
+    assert "ask_specialist" in {t["function"]["name"] for t in a.tools()}

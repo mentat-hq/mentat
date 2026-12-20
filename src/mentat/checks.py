@@ -25,8 +25,10 @@ def _q(paths: list[str]) -> str:
     return " ".join(shlex.quote(p) for p in paths)
 
 
-def detect(root: Path, changed: list[str]) -> list[tuple[str, str]]:
-    """(label, command) pairs to run for these changed files (paths relative to root)."""
+def detect(root: Path, changed: list[str], scoped: bool = False) -> list[tuple[str, str]]:
+    """(label, command) pairs to run for these changed files (paths relative to root).
+    When scoped=True, narrow pytest to the nearest test files for `changed` (falling back to the full suite
+    when none match) so unrelated failures elsewhere in the repo don't trap a worker at done (#528)."""
     custom = root / ".mentat" / "checks"
     if custom.is_file():
         out = []
@@ -48,9 +50,14 @@ def detect(root: Path, changed: list[str]) -> list[tuple[str, str]]:
     if py and _has_pytest(root):
         if (root / "uv.lock").is_file() and shutil.which("uv"):
             dev = " --group dev" if "[dependency-groups]" in _read(root / "pyproject.toml") else ""
-            checks.append(("pytest", f"uv run{dev} pytest -q -x"))
+            base = f"uv run{dev} pytest -q -x"
         else:
-            checks.append(("pytest", "python3 -m pytest -q -x"))
+            base = "python3 -m pytest -q -x"
+        targets: list[str] = []
+        if scoped:
+            from . import focused
+            targets = focused.test_files(root, py)
+        checks.append(("pytest", f"{base} {_q(targets)}" if targets else base))
     if (js or ts) and (root / "package.json").is_file() and shutil.which("npm"):
         try:
             scripts = json.loads(_read(root / "package.json") or "{}").get("scripts") or {}

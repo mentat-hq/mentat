@@ -141,6 +141,7 @@ def facts(task: str, steps: list[Step], plan: str = "") -> dict:
         "calls_since_edit": len(since),
         "looks_since_edit": sum(1 for s in since if s.tool in LOOK_TOOLS or (s.tool == "run_command" and not s.test)),
         "window_edits_ok": sum(1 for s in window if s.edit and s.ok),
+        "window_tests": sum(1 for s in window if s.test),
         "window_repeats": sum(n - 1 for n in seen.values() if n > 1),
         "files_read": len(reads),
         "most_read": max(reads.items(), key=lambda kv: kv[1]) if reads else ("", 0),
@@ -235,7 +236,7 @@ class Verdict:
 
 def code_watch(f: dict) -> str:
     """'progressing' when code alone can tell, else 'ask'. Also the code-only arm of the offline ablation."""
-    if f["window_edits_ok"] or f["calls_since_edit"] < WATCH_EVERY:
+    if f["window_edits_ok"] or (f["edits_ok"] and f.get("window_tests")) or f["calls_since_edit"] < WATCH_EVERY:
         return "progressing"
     return "ask"
 
@@ -265,14 +266,16 @@ def watch_note(f: dict, answers: list[bool | None], trips: int) -> str:
     off_topic = len(answers) > 2 and answers[2] is True
     named = ", ".join(f["named_files"][:3])
     head = NOTE + f"Watchdog: {f['calls_since_edit']} tool calls since the last saved edit, and the recent ones repeat. "
-    if can_edit:
+    if f["edits_ok"]:
+        body = "Your edits are already saved: run the targeted test for your change and finish."
+    elif can_edit:
         body = "You have read enough: make the edit now, then run the check."
     else:
         body = ("Stop looking around. In your next reply, write a 3-line plan (the file, the exact change, the "
                 "check that proves it) AND make the tool call for step 1 in that same reply.")
     if off_topic and named:
         body += f" The request names {named}: start there."
-    tail = "" if trips < MAX_TRIPS - 1 else " If this trips again, the run stops and asks the person."
+    tail = "" if (f["edits_ok"] or trips < MAX_TRIPS - 1) else " If this trips again, the run stops and asks the person."
     return head + body + tail
 
 
@@ -313,7 +316,7 @@ class Watchdog:
             return "", ""
         self.trips += 1
         self.edits_at_trip = f["edits_ok"]
-        if self.trips >= MAX_TRIPS:
+        if self.trips >= MAX_TRIPS and not f["edits_ok"]:
             return "stop", STOP_MSG.format(n=f["calls_since_edit"])
         return "note", watch_note(f, answers, self.trips)
 
@@ -403,7 +406,7 @@ def between_steps(agent, sw: dict, task: str, steps_done: int, n_calls: int, rec
         return out
     if kind:
         agent.ui.info(f"(watchdog: {f['calls_since_edit']} calls with no saved edit; "
-                      f"{'stopping' if kind == 'stop' else 'asking for a plan'})")
+                      f"{'stopping' if kind == 'stop' else ('nudging to finish' if f['edits_ok'] else 'asking for a plan')})")
         out.append((kind, text))
     return out
 

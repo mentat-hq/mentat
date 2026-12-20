@@ -728,7 +728,9 @@ def make_plan(a: argparse.Namespace) -> int:
     dl = float(rows[0].get("inet_down_cost") or 0) * DOWNLOAD_GB if rows else 0.0
     fit = None
     if a.tasks:  # what past runs say this many tasks need (guards.measured), so the cap can finish them
-        m = guards.measured(guards.history(RESULTS), a.tier)
+        what_l = (a.what or "").lower()
+        suite = a.suite or ("heldout" if ("heldout" in what_l or "held-out" in what_l) else "repo")
+        m = guards.measured(guards.history(RESULTS), a.tier, suite=suite)
         bad, fit = guards.check_cap(price=price, dl_cost=dl, cap=a.cap, hours=a.hours, tasks=a.tasks, m=m,
                                     partial_ok=a.partial_ok)
         if bad:
@@ -867,6 +869,8 @@ def main() -> int:
     pl.add_argument("--interruptible", action="store_true")
     pl.add_argument("--allow-cn", action="store_true")
     pl.add_argument("--tasks", type=int, help="tasks each box runs; the plan is refused if the cap can't finish them")
+    pl.add_argument("--suite", choices=("repo", "heldout"), default=None,
+                    help="task suite for per-task timing (default: inferred from --what if heldout is mentioned)")
     pl.add_argument("--auto", action="store_true", help=f"pre-approved: refused unless the ceiling is "
                     f"${plans.AUTO_CAP:.0f} or less and fits this week's ${plans.WEEKLY:.0f} budget")
     pl.add_argument("--ttl-hours", type=float, help=f"approval stays open this long (default {plans.TTL_H} h)")

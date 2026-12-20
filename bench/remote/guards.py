@@ -23,6 +23,7 @@ from pathlib import Path
 
 # Until a tier has measured runs. Setup = rent to first task (boot, apt, Ollama, model pull, uv sync, load).
 PRIOR = {"setup_s": 900.0, "task_s": 600.0}
+PRIOR_SUITE = {"repo": 600.0, "heldout": 480.0}  # held-out PR tasks take ~5-15 min each; don't pool with fast repo runs
 MARGIN = 1.25  # a plan's cap covers the measured cost plus this much; run times vary task to task
 DERATE = 0.35  # real pull speed / advertised inet_down: Vast's figure is a peak, ollama.com pulls see far less
 BOOT_S = 150  # rent to ssh, typical
@@ -33,14 +34,31 @@ READY_WITHIN = 720  # seconds from ssh up to ready for tasks (a good host needs 
 
 # ---------------------------------------------------------------- what past runs cost
 
+def _summary_files(folder: Path) -> list[Path]:
+    """summary.json at folder root, or one level down for --cells / --sweep runs."""
+    root = folder / "summary.json"
+    if root.exists():
+        return [root]
+    return sorted(folder.glob("*/summary.json"))
+
+
+def _infer_suite(meta: dict, task_ids: list[str]) -> str:
+    if meta.get("suite") in ("heldout", "repo"):
+        return str(meta["suite"])
+    if any(tid.startswith("pr") and tid[2:].isdigit() for tid in task_ids):
+        return "heldout"
+    return "repo"
+
+
 def row(meta: dict, folder: Path) -> dict:
-    """One rented run as the guards see it: its vast.json plus the tasks its summary.json says finished."""
-    done, bench_s = 0, 0.0
-    summary = folder / "summary.json"
-    if summary.exists():
+    """One rented run as the guards see it: its vast.json plus the tasks its summary.json(s) say finished."""
+    done, bench_s, task_ids = 0, 0.0, []
+    for summary in _summary_files(folder):
         try:
-            res = json.loads(summary.read_text()).get("results", [])
-            done, bench_s = len(res), sum(float(r.get("wall_s") or 0) for r in res)
+            res = [r for r in json.loads(summary.read_text()).get("results", []) if r.get("end") != "stopped_zero"]
+            done += len(res)
+            bench_s += sum(float(r.get("wall_s") or 0) for r in res)
+            task_ids.extend(str(r.get("id") or "") for r in res)
         except (OSError, json.JSONDecodeError):
             pass
     offer = meta.get("offer") or {}
@@ -48,7 +66,7 @@ def row(meta: dict, folder: Path) -> dict:
             "price": offer.get("_price"), "inet_down": offer.get("inet_down"), "setup_s": meta.get("setup_s"),
             "rented_s": meta.get("rented_s"), "cost": meta.get("cost"), "end": meta.get("end"),
             "tasks_done": done, "task_wall_s": round(bench_s), "aborted": meta.get("aborted"),
-            "pull_mbs": meta.get("pull_mbs")}
+            "pull_mbs": meta.get("pull_mbs"), "suite": _infer_suite(meta, task_ids)}
 
 
 def history(results: Path) -> list[dict]:
@@ -69,15 +87,20 @@ def _p75(xs: list[float]) -> float:
     return xs[min(len(xs) - 1, int(0.75 * len(xs)))]
 
 
-def measured(rows: list[dict], tier: str) -> dict:
+def measured(rows: list[dict], tier: str, suite: str | None = None) -> dict:
     """Setup seconds (75th percentile: plan for a slowish box) and seconds per task (whole bench time over
-    tasks finished, so clone and check time count) for a tier, from past runs; the prior where there are none."""
+    tasks finished, so clone and check time count) for a tier (and optional suite), from past runs; the prior
+    where there are none."""
     mine = [r for r in rows if r.get("tier") == tier]
     setups = [float(r["setup_s"]) for r in mine if r.get("setup_s")]
-    timed = [r for r in mine if r.get("setup_s") and r.get("rented_s") and r.get("tasks_done")]
-    out = {"setup_s": PRIOR["setup_s"], "task_s": PRIOR["task_s"], "runs": len(mine), "source": "prior"}
+    timed = [r for r in mine if r.get("setup_s") and r.get("rented_s") and r.get("tasks_done")
+             and (suite is None or r.get("suite", "repo") == suite)]
+    task_prior = PRIOR_SUITE.get(suite, PRIOR["task_s"]) if suite else PRIOR["task_s"]
+    out = {"setup_s": PRIOR["setup_s"], "task_s": task_prior, "runs": len(mine), "source": "prior"}
     if setups:
-        out["setup_s"], out["source"] = _p75(setups), "measured"
+        out["setup_s"] = _p75(setups)
+        if suite is None:
+            out["source"] = "measured"
     if timed:
         out["task_s"] = sum(float(r["rented_s"]) - float(r["setup_s"]) for r in timed) / sum(
             int(r["tasks_done"]) for r in timed)

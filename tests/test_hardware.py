@@ -29,6 +29,7 @@ def test_env_overrides(monkeypatch):
 def test_caps_reach_every_request(monkeypatch):
     for k in ("MENTAT_MAX_CTX", "MENTAT_MAX_TURNS", "MENTAT_NUM_GPU"):
         monkeypatch.setenv(k, "")  # registers a restore, since apply_env writes os.environ
+    monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
     assert ollama.chat_options(32768) == {"num_ctx": 32768}
     hardware.apply_env(hardware.pick(None, "cpu"), simulated=True)
     assert ollama.chat_options(32768) == {"num_ctx": 16384, "num_gpu": 0}

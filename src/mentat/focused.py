@@ -178,21 +178,28 @@ class Focused:
             return False
         diff = diff_files(agent.ws.root)
         mine = set(test_files(agent.ws.root, diff)) | {f for f in diff if edittx.is_test_file(Path(f))}
-        if any(t.partition("::")[0] in mine or t.split("::")[-1].split("[")[0] in self.task for t in now.failed):
-            return False
-        agent.ui.info(f"→ check on base: {len(now.failed)} failing test(s)")
-        base = on_base(agent.ws.root, list(now.failed))
-        if any(base.failed.get(t) != m for t, m in now.failed.items()):
-            return False   # passes on base, or fails differently: the change touched it
-        skip = sorted(set(self.skipped) | set(now.failed))
-        agent.ui.info(f"→ check: pytest without {len(skip)} pre-existing failure(s)")
-        if pytest(agent.ws.root, [x for t in skip for x in ("--deselect", t)]).ok is not True:
-            return False
-        self.skipped = skip
-        trip("pre_existing_skipped")
-        agent.actions.append({"kind": "command", "what": "check: pytest", "status": "ok",
-                              "detail": f"passes apart from pre-existing: {', '.join(skip)}"[:80]})
-        return True
+        skip = set(self.skipped)
+        new_fails = dict(now.failed)
+        for _ in range(3):   # -x in _run_checks stops at the first failure; deselecting it may uncover more
+            if any(t.partition("::")[0] in mine or t.split("::")[-1].split("[")[0] in self.task for t in new_fails):
+                return False
+            agent.ui.info(f"→ check on base: {len(new_fails)} failing test(s)")
+            base = on_base(agent.ws.root, list(new_fails))
+            if any(base.failed.get(t) != m for t, m in new_fails.items()):
+                return False   # passes on base, or fails differently: the change touched it
+            skip |= set(new_fails)
+            agent.ui.info(f"→ check: pytest without {len(skip)} pre-existing failure(s)")
+            rest = pytest(agent.ws.root, [x for t in sorted(skip) for x in ("--deselect", t)])
+            if rest.ok is True:
+                self.skipped = sorted(skip)
+                trip("pre_existing_skipped")
+                agent.actions.append({"kind": "command", "what": "check: pytest", "status": "ok",
+                                      "detail": f"passes apart from pre-existing: {', '.join(self.skipped)}"[:80]})
+                return True
+            new_fails = {t: m for t, m in rest.failed.items() if t not in skip}
+            if rest.ok is None or not new_fails:
+                return False
+        return False
 
     def disclosure(self) -> str:
         if not self.skipped:

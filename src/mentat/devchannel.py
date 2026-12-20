@@ -21,6 +21,7 @@ import subprocess
 import time
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -78,23 +79,52 @@ def ci_state(sha: str) -> str:
 
 
 def list_prs(with_ci: bool = True) -> list[dict]:
-    prs = []
-    for p in _api(f"repos/{REPO}/pulls?state=open&per_page=50") or []:
+    """Open PRs, newest first, with branch, commit count, last update and CI (asked for in parallel:
+    one call per PR in a row made the Settings list hang on "Loading PRs")."""
+    pulls = _api(f"repos/{REPO}/pulls?state=open&per_page=50") or []
+
+    def one(p: dict) -> dict:
         sha = p["head"]["sha"]
-        prs.append({
+        return {
             "number": p["number"], "title": p["title"], "sha": sha, "branch": p["head"]["ref"],
-            "draft": bool(p.get("draft")), "ci": ci_state(sha) if with_ci else "unknown",
-        })
-    return prs
+            "draft": bool(p.get("draft")), "updated": p.get("updated_at") or "",
+            "ci": ci_state(sha) if with_ci else "unknown",
+        }
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return list(pool.map(one, pulls))
+
+
+def pr_status(n: int) -> dict:
+    """open / merged / closed and the head sha of one PR (the dev profile's PR may have moved on)."""
+    p = _api(f"repos/{REPO}/pulls/{n}")
+    state = "merged" if p.get("merged_at") else p.get("state", "open")
+    return {"status": state, "head": p["head"]["sha"]}
+
+
+def current_with_status(prs: list[dict]) -> dict:
+    """What the dev profile runs, plus whether its PR is still open and has new commits ("head")."""
+    cur = load_state()
+    n = cur.get("pr")
+    if not n:
+        return cur
+    hit = next((p for p in prs if p["number"] == n), None)
+    try:
+        info = {"status": "open", "head": hit["sha"]} if hit else pr_status(n)
+    except Exception:  # noqa: BLE001 - offline: show what we know
+        return cur
+    return {**cur, **info}
 
 
 def resolve(ref: str) -> dict:
-    """'main' or a PR number -> {ref, pr, title, sha}."""
+    """'main' or a PR number -> {ref, pr, title, sha}. A merged or closed PR is refused: the list may be stale."""
     if ref in ("main", "back"):
         sha = _api(f"repos/{REPO}/commits/main")["sha"]
         return {"ref": "main", "pr": None, "title": "main", "sha": sha}
     n = int(str(ref).lstrip("#"))
     p = _api(f"repos/{REPO}/pulls/{n}")
+    if p.get("state") != "open":
+        raise RuntimeError(f"PR {n} is {'merged' if p.get('merged_at') else 'closed'}, refresh the list")
     return {"ref": f"pr{n}", "pr": n, "title": p["title"], "sha": p["head"]["sha"]}
 
 

@@ -106,7 +106,7 @@ def _is_activity(event: dict) -> bool:
         return False  # reading / loading: counted by the watchdog's own limit
     if kind == "info" and str(event.get("text") or "").startswith(("(conductor", "(retrying this step")):
         return False  # the watchdog's own actions aren't progress
-    return kind not in ("usage", "stats", "sessions")
+    return kind not in ("usage", "stats", "sessions", "trace")
 
 
 MAX_TURNS = 200
@@ -1427,7 +1427,7 @@ class Agent:
         self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode,
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe() + ssh_mod.format_ssh_users(),
-                                                    rules=engineering_rules(), version_note=version_mod.version_note(),
+                                                    rules=self.ws.rules_for(engineering_rules()), version_note=version_mod.version_note(),
                                                     attribution=pr_mod.PR_HINT + (" Your git commits get a Co-Authored-By "
                                                                                   "trailer added automatically."
                                                                                   if self.attribution else ""),
@@ -1538,10 +1538,12 @@ class Agent:
             if note:
                 self.ui.info(note)
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
-        return READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
+        all_tools = READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
             ([] if (self.plan or self.incognito) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
             ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else []) + \
             ([switches.SET_CHECK_TOOL] if (self.test_first is not None and not self.plan) else [])
+        task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
+        return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if (getattr(self, "role_note", "") and switches.on("SLIM_TOOLS")) else all_tools
 
     def trim(self) -> None:
         """Chunked masking of old tool output (#85): only mask when over 75% budget, and drop to 55%
@@ -1796,7 +1798,7 @@ class Agent:
             return self.checklist(args)
         if name in plan_mod.EDIT_TOOLS and self.work_plan is None and not self.plan:
             target = self.ws.raw_path(str(args.get("path") or ""))
-            if plan_mod.needs_plan(target):
+            if plan_mod.needs_plan(target, name, args):
                 return (f"NOT WRITTEN: {args.get('path')} is a big file. First call outline(path) to see its real "
                         "functions, then submit_plan(files, symbols, steps). Edits are allowed once the plan is accepted.")
         if name == "gpu_status":
@@ -1858,7 +1860,7 @@ class Agent:
     def _run_checks(self, changed: list[str]) -> list[tuple[str, str]]:
         """Run the detected checks; record each in the action log. Returns the failures (label, output)."""
         fails: list[tuple[str, str]] = []
-        for label, cmd in checks_mod.detect(self.ws.root, changed):
+        for label, cmd in checks_mod.detect(self.ws.root, changed, scoped=not (self.ws.root / ".git").exists()):
             if self.cancel.is_set():
                 raise Cancelled()
             self.ui.info(f"→ check: {label}")
@@ -2024,11 +2026,8 @@ class Agent:
         self.reset()
         self.last_prompt_tokens = 0
         if task is not None:
-            # Mid-run: the task survives compaction word for word (like Codex keeping user messages); only the
-            # work done on it is summarized. It stays protected from the context guard.
-            task["content"] = (f"{task.get('content') or ''}\n\n(Context was compacted. Summary of your work on this "
-                               f"task so far; it may be stale, verify git/files for the current state:)\n"
-                               f"{summary or '(no summary)'}\n\nContinue the task.")
+            # Mid-run: keep the original task word for word, replacing any prior compaction/notes suffix.
+            task["content"] = guards.compacted_task(task.get("content") or "", summary)
             task.pop("mid", None)
             self.messages.append(task)
             self._task_idx = len(self.messages) - 1
@@ -2207,7 +2206,7 @@ class Agent:
             self.was_cancelled, end = True, "cancelled"
             return self._after_cancel()
         finally:
-            self._finish_trace(end)
+            self._finish_trace(end, sys.exc_info()[1])
             if self.owns_cancel:
                 self.cancel.clear()
             with self.steer_lock:
@@ -2217,11 +2216,10 @@ class Agent:
                 if self.steer_spill:
                     self.steer_spill(it)
 
-    def _finish_trace(self, end: str) -> None:
-        """#384: one record per run, on the JSON channel (bench keeps it) and in the traces folder."""
+    def _finish_trace(self, end: str, exc: BaseException | None = None) -> None:
         if self.trace is None or self.trace.record is not None:
             return
-        rec = self.trace.finish(end)
+        rec = self.trace.finish(end, exc)
         emit = getattr(self.ui, "emit", None)
         if callable(emit) and isinstance(self.ui, JsonUI):
             emit({"type": "trace", "trace": rec})
@@ -2258,7 +2256,7 @@ class Agent:
         empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
         ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
         self.test_first = switches.TestFirst() if sw["TEST_FIRST"] else None
-        focus = focused.Focused(task) if sw["FOCUSED_DONE"] else None   # #430
+        focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
         swap = switches.StrategySwap() if sw["STRATEGY_SWAP"] else None
         swaps = 0
         trails = switches.Trails(self.ws.root, task) if sw["TRAILS"] else None
@@ -2537,7 +2535,7 @@ class Agent:
                                first)
                 if self.cancel.is_set():
                     raise Cancelled()
-            note = focus.after_turn(self, trip) if focus is not None else ""   # #430 focused tests
+            note = focus.after_turn(self, trip) if sw["FOCUSED_DONE"] else ""   # #430 focused tests
             if note:
                 self.messages.append({"role": "user", "content": note})
             stuck = loops.check()

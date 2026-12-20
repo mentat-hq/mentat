@@ -9,6 +9,7 @@ undo itself can be undone too. Nothing here pushes or touches any branch but the
 from __future__ import annotations
 
 import re
+import shlex
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -239,3 +240,64 @@ def remove_scratch(root: Path, base: str = "", request: str = "", keep: set[str]
         except OSError:
             pass
     return gone
+
+
+_GIT_SECTION_RX = re.compile(r"(?m)^Git\n(?:\d+\. .*(?:\n|$))+")
+
+
+def strip_git_rules(rules: str) -> str:
+    """Replace the Git branch-management rules with a 1-line note for worktree workers (#431)."""
+    note = ("Git\n1. mentat already placed you on your own branch in an isolated worktree; "
+            "do not switch or create branches, commit, push, or run destructive git commands. "
+            "Just edit files and run tests.")
+    return _GIT_SECTION_RX.sub(lambda m: note + ("\n" if m.group(0).endswith("\n") else ""), rules, count=1)
+
+
+def _git_subcommand(words: list[str]) -> tuple[str, list[str]]:
+    """Return (subcommand, rest_words) for a simple command starting with [env...] git [global-opts...]."""
+    i = 0
+    while i < len(words) and ("=" in words[i] and not words[i].startswith("-")):
+        i += 1
+    if i >= len(words) or words[i] != "git":
+        return "", []
+    i += 1
+    while i < len(words):
+        w = words[i]
+        if w in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"):
+            i += 2
+        elif w.startswith("-"):
+            i += 1
+        else:
+            return w, words[i + 1:]
+    return "", []
+
+
+def branch_switch_blocked(command: str) -> str:
+    """Block branch-switching git commands inside a managed worker worktree (#431)."""
+    for seg in re.split(r"&&|\|\||;|\||\n", command or ""):
+        try:
+            words = shlex.split(seg)
+        except ValueError:
+            words = seg.split()
+        sub, rest = _git_subcommand(words)
+        if not sub:
+            continue
+        blocked = False
+        if sub == "switch":
+            blocked = True
+        elif sub == "checkout":
+            has_branch_flag = any(
+                w in ("-b", "-B", "--orphan", "-d", "--detach", "-t", "--track")
+                or re.fullmatch(r"-[qftm]*[bBd]", w) is not None
+                for w in rest
+            )
+            if has_branch_flag or ("--" not in rest and any(not w.startswith("-") for w in rest)):
+                blocked = True
+        elif sub == "branch":
+            if any(w in ("-m", "-M", "--move") or re.fullmatch(r"-[a-zA-Z]*[mM][a-zA-Z]*", w)
+                   for w in rest if w.startswith("-")):
+                blocked = True
+        if blocked:
+            return ("error: [fix-arg] NOT RUN: mentat already placed you on your own branch in an isolated worktree; "
+                    "do not switch or create branches. Just edit files and run tests.")
+    return ""

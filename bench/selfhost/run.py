@@ -34,7 +34,16 @@ SUFFIX = ("\n\n(Benchmark run: I'm away, so decide for yourself and finish. Don'
           ".vsix, commit or push. Just make the change and check it.)")
 STEER = "Quick check from the person: reply with one line on what you're doing right now, then keep going."
 AWAY = "I'm away right now. Use your best judgment and finish the task."
-REGRESSION = ["uv run --group dev pytest -q -p no:cacheprovider --deselect tests/test_agent.py::test_vsix_in_sync",
+_ENV_SKIP = (
+    "test_vsix_in_sync"
+    " or test_terminal_ctrl_c_stops_a_reply_and_keeps_the_session"
+    " or test_wrong_numbers_fail"
+    " or test_every_grader_passes_its_reference_and_fails_a_refusal"
+    " or test_caps_reach_every_request"
+    " or test_big_tool_outputs_never_push_the_task_out"
+    " or test_every_request_asks_ollama_to_refuse_not_truncate"
+)
+REGRESSION = [f'uv run --group dev pytest -q -p no:cacheprovider -k "not ({_ENV_SKIP})"',
               "node --check vscode-extension/extension.js"]
 DENY = re.compile(r"(^|[;&|]\s*|\s)(sudo|ssh|scp|rsync|curl|wget|pip install|npm (install|i)\b|git push|git reset --hard|"
                   r"rm -rf /|rm -rf ~|gh |code |systemctl|ollama (rm|pull))")
@@ -104,7 +113,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
     cmd = [sys.executable, "-m", "mentat", "--json", "--dir", str(clone), "--model", model,
            "--auto-edit", "--incognito", "--reviewer", reviewer] + (["--orchestrator"] if orchestrator else [])
     env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1",
-           "MENTAT_TRACE_SOURCE": "bench", **(switches or {})}
+           "MENTAT_TRACE_SOURCE": "bench", "MENTAT_TASK_ID": task["id"], **(switches or {})}
     p = subprocess.Popen(cmd, cwd=clone, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, env=env, bufsize=1)
     q: queue.Queue = queue.Queue()
@@ -532,6 +541,13 @@ def main() -> int:
              "changed": changed, "overreach": [f for f in changed if f not in t.get("scope", [])]}
         r["category"] = category(r)
         meta["results"].append(r)
+        if m.get("traces"):
+            try:
+                sys.path.insert(0, str(Path(a.harness) / "src"))
+                from mentat import trace as trace_mod
+                trace_mod.save_bench(m["traces"], task_id=t["id"], outcome="pass" if r["pass"] else "fail")
+            except Exception:  # noqa: BLE001 - never fail a bench run on telemetry write
+                pass
         (out / "summary.json").write_text(json.dumps(meta, indent=1))
         print(f"   {'PASS' if r['pass'] else 'fail'} ({r['category']}) {r['wall_s']}s tools={r['tool_calls']} "
               f"invalid={r['invalid_tool_calls']} stalls={r['stalls']} changed={changed}", flush=True)

@@ -78,3 +78,14 @@ def test_no_checks_when_disabled_or_nothing_changed(tmp_path: Path, monkeypatch)
     b = _agent(tmp_path)
     b.chat = lambda: {"role": "assistant", "content": "Just an answer."}
     assert b.run("what is x?") == "Just an answer." and not b.actions
+
+
+def test_detect_scoped_narrows_pytest_to_nearest_tests(tmp_path: Path):
+    (tmp_path / "a.py").write_text("x = 1\n")
+    (tmp_path / "b.py").write_text("y = 2\n")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_a.py").write_text("def test_a():\n    assert True\n")
+    scoped = dict(checks.detect(tmp_path, ["a.py"], scoped=True))
+    assert scoped["pytest"] == "python3 -m pytest -q -x tests/test_a.py"
+    fallback = dict(checks.detect(tmp_path, ["b.py"], scoped=True))
+    assert fallback["pytest"] == "python3 -m pytest -q -x"

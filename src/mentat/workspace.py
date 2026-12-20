@@ -573,6 +573,8 @@ class Workspace:
                 self.ui.info(f"(edit check: undid the edit to {self.rel(p)}: {broke.splitlines()[0][:120]})")
                 return msg
         note = self._syntax_note(p, new)
+        if tx is not None and tx.last_warning:
+            note += tx.last_warning
         note += themecheck.edit_note(self.root, p, old, new)   # a hard-coded colour in themed UI code: say so now
         from .agent import JsonUI  # agent imports this module, so import it here, not at the top
         if isinstance(self.ui, JsonUI):
@@ -679,8 +681,19 @@ class Workspace:
                      "replace_in_file for changes, or write_file the first ~150 lines and append_file the rest.")
         return content, note
 
+    EXISTING_WRITE_MAX_LINES = 50  # refuse whole-file write_file overwrites on existing files larger than this
+
     def write_file(self, path: str, content: str | None = None) -> str:
         p = self.path(path, write=True)
+        if p.is_file():
+            try:
+                existing_lines = len(p.read_text(errors="replace").splitlines())
+            except OSError:
+                existing_lines = 0
+            if existing_lines > self.EXISTING_WRITE_MAX_LINES:
+                self.stash = None
+                return (f"NOT WRITTEN: {self.rel(p)} already exists ({existing_lines} lines). "
+                        "Use replace_in_file or replace_lines to edit it (or append_file to add tests at the end).")
         content, note = self._content(content)
         return self._write(p, content) + note
 
@@ -729,6 +742,10 @@ class Workspace:
             return (f"error: [fix-arg] NOT RUN: {', '.join(marked)} still has merge conflict markers (lines starting "
                     "<<<<<<< or >>>>>>>). Resolve each conflict, keep both sides' code where both are needed, "
                     "then commit.")
+        if self.use_worktree:
+            why = worktree_mod.branch_switch_blocked(command)
+            if why:
+                return why
         if pr_mod.is_pr_create(command):
             # The harness writes the PR text: the model's summary and bullets in a fixed template, plus the
             # diff stat, the checks seen in this task and the issues it closes. Walls of text go back once.
@@ -774,7 +791,12 @@ class Workspace:
             limit = 120
         chunks: list[str] = []
         try:
-            env = command_env(self.access.direnv_env() if self.access else None)
+            direnv = self.access.direnv_env() if self.access else None
+            env = command_env(direnv)
+            if direnv:
+                for k, v in direnv.items():
+                    if k.startswith("MENTAT_") and os.environ.get(k) != v:
+                        env[k] = v
             zones = None if _ask else getattr(self.ui, "sandbox", None)
             argv = sandbox_argv(command, zones, self.root) if zones else None
             proc = subprocess.Popen(
@@ -944,6 +966,9 @@ class Workspace:
             self.edit_check = edittx.EditCheck(self.root, info=self.ui.info)
         return self.edit_check
 
+    def rules_for(self, rules: str) -> str:
+        return worktree_mod.strip_git_rules(rules) if self.use_worktree else rules
+
     def undo_last(self) -> str | None:
         if not self.undo:
             return None
@@ -957,12 +982,12 @@ class Workspace:
 _OWN_SRC = Path(__file__).resolve().parent.parent  # the src/ folder this mentat runs from
 
 def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
-    """The environment for a command mentat runs, minus mentat's own src/ in PYTHONPATH.
+    """The environment for a command mentat runs, minus mentat's own src/ in PYTHONPATH and MENTAT_* runtime vars.
 
-    The dev window (F5) and the benchmark start mentat with PYTHONPATH=<checkout>/src. Commands inherit that,
-    so `pytest` in a worker's worktree or a benchmark clone imported the harness's mentat instead of the code
-    being edited, and mentat chased failures that weren't in its change (Dec 18, issue #10 run)."""
-    env = dict(os.environ if base is None else base)
+    The dev window (F5) and the benchmark start mentat with PYTHONPATH=<checkout>/src and MENTAT_* switch/tier
+    vars. Commands inherit those, so `pytest` in a worker's worktree or a benchmark clone imported the harness's
+    mentat or ran with the parent's switches (e.g. MENTAT_STRATEGY_SWAP=1 breaking LoopGuard tests)."""
+    env = {k: v for k, v in (os.environ if base is None else base).items() if not k.startswith("MENTAT_")}
     parts = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]
     keep = [x for x in parts if Path(x).resolve() != _OWN_SRC]
     if len(keep) != len(parts):

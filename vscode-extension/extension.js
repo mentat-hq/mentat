@@ -879,17 +879,19 @@ class MentatViewProvider {
 
   /* Run the prod CLI's `mentat try ... --json` and resolve with its one JSON line. A title shows a
      notification while it runs; without one it runs quietly (the Settings page shows its own state). */
-  _mentatTry(args, title) {
+  _mentatTry(args, title, timeout = 600000) {
     const run = () => new Promise((resolve) => {
-      cp.execFile(prodMentat(), ["try", ...args, "--json"], { timeout: 600000, windowsHide: true }, (err, stdout, stderr) => {
+      const child = cp.execFile(prodMentat(), ["try", ...args, "--json"], { timeout, windowsHide: true }, (err, stdout, stderr) => {
         let res = null;
         try { res = JSON.parse(String(stdout || "").trim().split("\n").pop()); } catch (_) { res = null; }
         if (!res) {
           const detail = String(stderr || (err && err.message) || "no output").trim();
-          res = { error: /invalid choice/.test(detail) ? "update mentat first" : detail.slice(-300) };
+          res = { error: err && err.killed ? "GitHub took too long, try again" : /invalid choice/.test(detail) ? "update mentat first" : detail.slice(-300) };
         }
         resolve(res);
       });
+      // Nothing reads stdin: an open pipe let a `gh` prompt wait forever ("Loading PRs" never ended)
+      if (child.stdin) child.stdin.end();
     });
     return title ? vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, run) : run();
   }
@@ -900,9 +902,9 @@ class MentatViewProvider {
     vscode.commands.executeCommand("mentat.openSettings", "action:try_pr");
   }
 
-  /** Open PRs with green CI and what the dev profile runs now: {prs, current} or {error}. */
+  /** Open PRs with green CI and what the dev profile runs now: {prs, current} or {error}, within 20 s. */
   _tryPrList() {
-    return this._mentatTry(["--list"]);
+    return this._mentatTry(["--list"], undefined, 20000);
   }
 
   /** Install a PR (or "main") into the "mentat dev" profile. From prod, a dev window opens; inside the
