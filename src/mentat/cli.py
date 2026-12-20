@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
 from dataclasses import replace
@@ -1025,6 +1026,14 @@ def cmd_loops(args) -> int:
     return 0
 
 
+class _Terminated(BaseException):
+    pass
+
+
+def _on_sigterm(_signum, _frame):
+    raise _Terminated()
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     p = build_parser()
@@ -1040,11 +1049,23 @@ def main(argv: list[str] | None = None) -> int:
     if not argv or (argv[0] not in commands and argv[0] != "--version"):
         argv = [CHAT, *argv]  # bare `mentat`, `mentat "fix the test"`, `mentat --json ...` open the chat
     args = p.parse_args(argv)
+    prev_term = None
+    if hasattr(signal, "SIGTERM"):
+        try:
+            prev_term = signal.signal(signal.SIGTERM, _on_sigterm)
+        except ValueError:  # not main thread (e.g. unit test)
+            pass
     try:
         return args.func(args)
+    except _Terminated:
+        return 0 if getattr(args, "json", False) else 143
     except KeyboardInterrupt:
-        print("\nStopped.")
+        if not getattr(args, "json", False):
+            print("\nStopped.")
         return 130
+    finally:
+        if prev_term is not None:
+            signal.signal(signal.SIGTERM, prev_term)
 
 
 if __name__ == "__main__":
