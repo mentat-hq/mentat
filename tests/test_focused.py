@@ -96,3 +96,20 @@ def test_off_by_default_runs_no_focused_tests(tmp_path: Path, monkeypatch):
     a.chat = lambda: next(replies)
     a.run("fix add")
     assert not any("Focused tests" in str(m.get("content")) for m in a.messages)
+
+
+def test_gate_exempts_multiple_pre_existing_failures_by_default(tmp_path: Path, monkeypatch):
+    """Even with MENTAT_FOCUSED_DONE off, the done-gate exempts 2+ unrelated pre-existing failures (#528)."""
+    monkeypatch.delenv("MENTAT_FOCUSED_DONE", raising=False)
+    _repo(tmp_path)
+    (tmp_path / "tests" / "test_other.py").write_text(
+        "def test_old1():\n    assert False, 'old1'\n\ndef test_old2():\n    assert False, 'old2'\n")
+    subprocess.run(["git", "commit", "-qam", "two pre-existing failures"], cwd=tmp_path, check=True)
+    a = _agent(tmp_path)
+    a.reviewer = "off"
+    replies = iter([_edit("mod.py", "return a - b", "return a + b"), {"role": "assistant", "content": "Fixed add."}])
+    a.chat = lambda: next(replies)
+    out = a.run("add() subtracts; make it add")
+    assert out.startswith("Note: the full test suite passes apart from 2 test(s)")
+    assert "tests/test_other.py::test_old1" in out and "tests/test_other.py::test_old2" in out
+    assert out.endswith("Fixed add.")
