@@ -15,7 +15,7 @@ from . import edittx
 _PATH_RX = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]{1,6})(?![\w/])")
 _BACKTICK_RX = re.compile(r"`([A-Za-z_][A-Za-z0-9_.]{2,60})`")
 _IDENT_RX = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*_[A-Za-z0-9_]+|[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]+)\b")
-_CODE_EXTS = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".css", ".html"}
+_CODE_EXTS = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".css", ".html", ".json"}
 _SKIP_DIRS = {".git", ".mentat", ".venv", "venv", "node_modules", "__pycache__", ".worktrees", "dist", "build"}
 _MAX_FILE_BYTES = 512_000
 
@@ -37,8 +37,14 @@ def _extract_symbols(request: str, paths: list[str]) -> list[str]:
             raw = m.group(1).strip(".")
             if not raw or raw in path_set or raw.endswith(tuple(_CODE_EXTS)):
                 continue
-            # Also keep the trailing identifier for dotted names like ctxguard.check_counts -> check_counts
-            for cand in (raw, raw.rsplit(".", 1)[-1]) if "." in raw else (raw,):
+            # Keep trailing segment only when it's a specific code identifier (snake_case or camelCase),
+            # never a plain lowercase word from a dotted config key like `mentat.reviewer`.
+            cands = [raw]
+            if "." in raw:
+                tail = raw.rsplit(".", 1)[-1]
+                if "_" in tail or any(c.isupper() for c in tail):
+                    cands.append(tail)
+            for cand in cands:
                 if len(cand) >= 3 and cand not in seen and not cand.isdigit():
                     seen.append(cand)
     return seen[:8]
@@ -125,7 +131,11 @@ def locate(root: Path, request: str, max_lines: int = 60) -> str:
     if remaining:
         files = _iter_code_files(root)
         for sym in remaining:
-            def_rx = re.compile(rf"^\s*(?:def|class|async\s+def|function)\s+{re.escape(sym)}\b|^\s*{re.escape(sym)}\s*=")
+            def_rx = re.compile(
+                rf'^\s*(?:def|class|async\s+def|function)\s+{re.escape(sym)}\b'
+                rf'|^\s*{re.escape(sym)}\s*='
+                rf'|^\s*"{re.escape(sym)}"\s*:'
+            )
             matches: list[str] = []
             for fp in files:
                 try:
