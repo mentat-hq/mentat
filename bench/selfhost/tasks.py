@@ -354,3 +354,9 @@ ALL_TASKS = TASKS + EXTRA_TASKS + PR_TASKS
 # Quick old-vs-new set for harness changes: the tasks mentat failed in the Dec 17 runs plus the replay.
 SMOKE = ["reviewer-family", "env-local", "checks-bash", "always-allow"]
 
+# 10 non-heldout "hinge" tasks (15%-75% pass rate) for DOE screening without ceiling saturation.
+HINGE = [
+    "dots-no-shift", "md-fence", "reviewer-family", "checks-bash", "plan-checkbox",
+    "always-allow", "pr146", "pr150", "pr109", "pr49",
+]
+
