@@ -17,7 +17,6 @@ import html as html_mod
 import json
 import os
 import statistics
-import sys
 from pathlib import Path
 
 

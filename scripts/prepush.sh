@@ -17,6 +17,7 @@ if python3 -I -c 'import sys; sys.path.insert(0,"scripts"); import prepush_lib a
 fi
 
 python3 -m compileall -q -f src tests scripts >/dev/null || fail "python compile"
+uv run --group dev ruff check --select F,E9,B006,B011,B018,B023 src tests scripts || fail "ruff lint"
 node --check vscode-extension/extension.js || fail "extension syntax"
 node scripts/webcheck.mjs vscode-extension/extension.js || fail "webview script syntax"
 node --check scripts/vscode-real-check.mjs || fail "real-check script syntax"

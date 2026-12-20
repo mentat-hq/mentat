@@ -7,7 +7,6 @@ and bridges acquireVsCodeApi() to a live `mentat --json` process over SSE/POST.
 from __future__ import annotations
 
 import http.server
-import json
 import queue
 import re
 import subprocess

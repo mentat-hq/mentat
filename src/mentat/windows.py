@@ -587,7 +587,7 @@ def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False
     if not ensure_wsl(r, assume_yes):
         return 0
     ensure_network(r)
-    code = ensure_vscode(r, ask)
+    ensure_vscode(r, ask)
     rc = run_inside(r, source or DEFAULT_SOURCE, forward)
     if rc != 0:
         print("\n  Setup inside WSL failed; see the messages above.")

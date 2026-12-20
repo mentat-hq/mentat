@@ -1,6 +1,5 @@
 """Vision testing for UI quality assurance."""
 
-import json
 import base64
 from typing import List, Dict, Any, Optional, Callable
 from . import ollama
