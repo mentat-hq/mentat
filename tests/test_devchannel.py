@@ -4,6 +4,8 @@ import json
 import zipfile
 from pathlib import Path
 
+import pytest
+
 from mentat import devchannel, vscode
 
 
@@ -67,3 +69,43 @@ def test_closed_vscode_registers_profile_directly(tmp_path, monkeypatch):
     monkeypatch.setattr(devchannel, "open_window", lambda code, folder=None: (_ for _ in ()).throw(AssertionError("no window")))
     assert devchannel.ensure_profile("code", tmp_path / "User", "linux") is False
     assert devchannel.profile_exists(tmp_path / "User")
+
+
+def _fake_api(pulls, single=None, ci="pass"):
+    def api(path):
+        if path.startswith(f"repos/{devchannel.REPO}/pulls?"):
+            return pulls
+        if "/check-runs" in path:
+            return {"check_runs": [{"status": "completed", "conclusion": "success" if ci == "pass" else "failure", "started_at": "x"}]}
+        if "/pulls/" in path:
+            return single
+        raise AssertionError(path)
+    return api
+
+
+PULL = {"number": 7, "title": "T", "head": {"sha": "abc", "ref": "claude/t"}, "draft": False, "updated_at": "2026-12-19T10:00:00Z"}
+
+
+def test_list_prs_gives_branch_update_time_and_ci(monkeypatch):
+    monkeypatch.setattr(devchannel, "_api", _fake_api([PULL]))
+    assert devchannel.list_prs() == [{"number": 7, "title": "T", "sha": "abc", "branch": "claude/t", "draft": False,
+                                      "updated": "2026-12-19T10:00:00Z", "ci": "pass"}]
+
+
+def test_merged_or_closed_pr_is_refused_at_install(monkeypatch):
+    monkeypatch.setattr(devchannel, "_api", _fake_api([], {**PULL, "state": "closed", "merged_at": "2026-12-19"}))
+    with pytest.raises(RuntimeError, match="PR 7 is merged"):
+        devchannel.resolve("7")
+    monkeypatch.setattr(devchannel, "_api", _fake_api([], {**PULL, "state": "closed", "merged_at": None}))
+    with pytest.raises(RuntimeError, match="PR 7 is closed"):
+        devchannel.resolve("7")
+
+
+def test_current_pr_reports_merged_and_new_commits(monkeypatch):
+    monkeypatch.setattr(devchannel, "load_state", lambda: {"label": "PR 7", "pr": 7, "sha": "old"})
+    monkeypatch.setattr(devchannel, "_api", _fake_api([], {**PULL, "state": "closed", "merged_at": "x"}))
+    assert devchannel.current_with_status([])["status"] == "merged"
+    cur = devchannel.current_with_status([{"number": 7, "sha": "new"}])
+    assert (cur["status"], cur["head"], cur["sha"]) == ("open", "new", "old")
+    monkeypatch.setattr(devchannel, "load_state", lambda: {"label": "main"})
+    assert devchannel.current_with_status([]) == {"label": "main"}

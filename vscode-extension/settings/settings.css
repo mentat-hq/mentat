@@ -241,22 +241,61 @@ body:not(.vscode-light) .ver.off { color: #d9773a; } /* ember lifted to 4.5:1 on
 .act[hidden] { display: none; }
 .act[aria-expanded="true"] { color: var(--mode-ink); border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); background: color-mix(in srgb, var(--mode-accent) 10%, transparent); }
 
-/* Try a PR: the list opens in place under its row, full width */
-.pr-list { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 1px; padding: 4px; border-radius: 8px;
-  max-height: 240px; overflow-y: auto; scrollbar-width: none;
-  border: 1px solid color-mix(in srgb, var(--mode-soft) 35%, transparent); }
-.pr-list[hidden] { display: none; }
-.pr-opt { display: flex; align-items: center; gap: 10px; height: 26px; padding: 0 8px; border: 0; border-radius: 5px;
+/* Try a PR (Build tab): a git graph. main is the trunk; each PR a lane with a dashed merge arrow back to it */
+#sec-build { grid-template-columns: minmax(0, 3fr) minmax(380px, 2fr); }
+@media (max-width: 720px) { #sec-build { grid-template-columns: minmax(0, 1fr); } }
+#sec-build .text { width: 130px; }
+.graph-card h2 { display: flex; align-items: center; justify-content: space-between; padding-top: 6px; padding-bottom: 0; }
+.bar-btn.mini { width: 24px; height: 24px; }
+.bar-btn.mini svg { width: 13px; height: 13px; }
+.bar-btn.spin svg { animation: pr-spin 0.9s linear infinite; }
+@keyframes pr-spin { to { transform: rotate(360deg); } }
+.row.graph-row { display: block; padding: 2px 6px 6px; }
+.pr-graph { position: relative; }
+.pr-graph svg.graph { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.graph .trunk { fill: none; stroke: var(--mode-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.graph .lane { fill: none; stroke: var(--mode-soft); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.graph .lane.hot { stroke: var(--mode-accent); stroke-width: 2; }
+.graph .lane.draft { stroke-dasharray: 4 3; }
+.graph .lane.merge { stroke-dasharray: 3 3; }
+.graph .trunk-node { fill: var(--vscode-editor-background); stroke: var(--mode-accent); stroke-width: 1.5; }
+.graph .node { fill: var(--vscode-editor-background); stroke: var(--mode-soft); stroke-width: 1.5; }
+.graph .node.hot { stroke: var(--mode-accent); stroke-width: 2; }
+.graph .node.on { fill: var(--mode-accent); stroke: var(--mode-accent); }
+.graph .node.base { stroke: var(--mode-accent); stroke-width: 2; }
+.graph .node.base.on { fill: var(--mode-accent); }
+.graph .halo { fill: none; stroke: var(--mode-accent); stroke-opacity: 0.3; stroke-width: 3; }
+.graph .node.installing { fill: none; stroke: var(--mode-accent); stroke-width: 2; stroke-dasharray: 7 4; }
+.pr-list { display: flex; flex-direction: column; }
+.pr-opt { position: relative; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px 0 0; border: 0; border-radius: 6px;
   background: transparent; text-align: left; font-size: 12.5px; color: var(--vscode-foreground); min-width: 0; }
-.pr-opt:hover, .pr-opt:focus-visible { background: color-mix(in srgb, var(--mode-accent) 12%, transparent); outline: none; }
-.pr-opt.on { color: var(--mode-ink); font-weight: 600; }
+.pr-opt:hover, .pr-opt:focus-visible { background: color-mix(in srgb, var(--mode-accent) 8%, transparent); outline: none; }
+.pr-opt:focus-visible { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mode-accent) 55%, transparent); }
+.pr-opt.on, .pr-opt.installing { background: color-mix(in srgb, var(--mode-accent) 14%, transparent); }
+.pr-opt.on .pr-title { font-weight: 600; color: var(--mode-ink); }
+.pr-opt.hint { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mode-accent) 55%, transparent); }
 .pr-list.busy .pr-opt { cursor: progress; }
-.pr-opt[aria-disabled="true"] { opacity: 0.45; }
-.pr-ico { display: inline-flex; width: 38px; flex-shrink: 0; color: var(--mode-soft); }
-.pr-ico svg { width: 14px; height: 14px; }
-.pr-num { width: 38px; flex-shrink: 0; font-family: var(--vscode-editor-font-family, monospace); font-size: 11.5px; color: var(--mode-soft); }
+.pr-opt[aria-disabled="true"] { opacity: 0.5; }
+.pr-opt.stale { cursor: default; }
+.pr-opt.stale[aria-disabled="true"] { opacity: 1; }
+.pr-opt.stale .pr-title { font-weight: 400; color: var(--mode-soft); }
+.pr-ico svg { width: 14px; height: 14px; color: var(--mode-soft); }
+.pr-num { width: 36px; flex-shrink: 0; display: inline-flex; font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--mode-ink); }
 .pr-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pr-tag { flex-shrink: 0; display: inline-flex; font-size: 11px; font-weight: 400; color: var(--mode-soft); }
-.pr-tag svg { width: 14px; height: 14px; color: var(--mode-accent); }
-.pr-tag.danger, .pr-note.danger { color: var(--m-danger); }
-.pr-note { padding: 4px 8px; font-size: 12px; color: var(--vscode-descriptionForeground); }
+.pr-branch { flex-shrink: 1; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; color: var(--mode-soft); }
+.pr-ci { display: inline-flex; flex-shrink: 0; color: var(--mode-accent); }
+.pr-ci svg { width: 14px; height: 14px; }
+.pr-age { width: 24px; flex-shrink: 0; text-align: right; font-size: 11px; color: var(--vscode-descriptionForeground); }
+.pr-tag { flex-shrink: 0; font-size: 10.5px; font-weight: 400; padding: 1px 7px; border-radius: 9px; color: var(--mode-ink);
+  border: 1px solid color-mix(in srgb, var(--mode-accent) 50%, transparent); }
+.pr-tag.clock { font-variant-numeric: tabular-nums; }
+.pr-tag.warn { color: var(--m-warn); border-color: color-mix(in srgb, var(--m-warn) 50%, transparent); }
+.pr-tag.danger, .pr-note.danger { color: var(--m-danger); border-color: color-mix(in srgb, var(--m-danger) 50%, transparent); }
+.pr-prog { position: absolute; left: 0; right: 0; bottom: 2px; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--mode-accent) 40%, transparent 70%); background-size: 200% 100%; animation: pr-run 1.4s linear infinite; }
+@keyframes pr-run { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.pr-note { padding: 10px 8px; font-size: 12px; color: var(--vscode-descriptionForeground); }
+.pr-retry { align-self: flex-start; margin: 0 8px 8px; height: 24px; padding: 0 10px; border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer;
+  background: transparent; color: var(--vscode-foreground); border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); }
+.pr-retry:hover { border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); }
