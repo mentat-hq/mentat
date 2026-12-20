@@ -144,13 +144,42 @@ def check(plan: Plan, resolve) -> tuple[bool, str]:
     return True, "plan accepted"
 
 
-def needs_plan(path: Path) -> bool:
-    """Edits to an existing file over BIG_FILE lines need an accepted plan first."""
+SMALL_HUNK = 40  # localized edits up to this many lines skip submit_plan on 500-1500 line files (#431)
+
+
+def _is_small_hunk(tool: str, args: dict | None) -> bool:
+    if not tool or not isinstance(args, dict):
+        return False
+    if tool == "replace_in_file":
+        old = str(args.get("old") or "").splitlines()
+        new = str(args.get("new") or "").splitlines()
+        return max(len(old), len(new)) <= SMALL_HUNK
+    if tool == "replace_lines":
+        try:
+            start, end = int(args.get("start", 0)), int(args.get("end", 0))
+            span = end - start + 1
+        except (TypeError, ValueError):
+            return False
+        new = str(args.get("new") or "").splitlines()
+        return start >= 1 and 0 <= span <= SMALL_HUNK and len(new) <= SMALL_HUNK
+    if tool == "append_file":
+        return len(str(args.get("content") or "").splitlines()) <= SMALL_HUNK
+    return False
+
+
+def needs_plan(path: Path, tool: str = "", args: dict | None = None) -> bool:
+    """Edits to an existing file over BIG_FILE lines need an accepted plan first, except small localized
+    hunks on files up to HUGE_FILE lines (so a 1-line edit to a 527-line file doesn't require submit_plan)."""
     try:
         if not path.is_file():
             return False
         with path.open("rb") as fh:
-            return sum(1 for _ in fh) > outline_mod.BIG_FILE
+            lines = sum(1 for _ in fh)
+        if lines <= outline_mod.BIG_FILE:
+            return False
+        if lines <= HUGE_FILE and _is_small_hunk(tool, args):
+            return False
+        return True
     except OSError:
         return False
 

@@ -243,3 +243,22 @@ def test_scratch_files_include_ones_a_checkpoint_already_committed(tmp_path):
     assert worktree.scratch_files(tmp_path, base) == ["scratch.sh", "test_fix.py"]
     assert worktree.scratch_files(tmp_path) == ["scratch.sh"]  # no base: only untracked ones
     assert worktree.remove_scratch(tmp_path, base, keep={"scratch.sh"}) == ["test_fix.py"]
+
+
+def test_worktree_strips_git_rules_and_blocks_branch_switch(ws):
+    from mentat import agent
+
+    ws.use_worktree = True
+    stripped = ws.rules_for(agent.DEFAULT_RULES)
+    assert "Never work directly on main" not in stripped
+    assert "isolated worktree" in stripped
+    assert "Warnings and errors" in stripped
+    out = ws.run_command("git fetch && git checkout -b mentat/hijack origin/main")
+    assert out.startswith("error: [fix-arg] NOT RUN:") and "isolated worktree" in out
+    assert worktree.branch_switch_blocked("git switch -c other")
+    assert worktree.branch_switch_blocked("git checkout origin/main")
+    assert worktree.branch_switch_blocked("git checkout -q -b foo")
+    assert worktree.branch_switch_blocked("git branch --move renamed")
+    assert not worktree.branch_switch_blocked('echo "do not run git switch -c foo"')
+    assert not worktree.branch_switch_blocked('git commit -m "block git switch in worktrees"')
+    assert not worktree.branch_switch_blocked("git checkout -- a.py")

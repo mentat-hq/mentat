@@ -731,6 +731,10 @@ class Workspace:
             return (f"error: [fix-arg] NOT RUN: {', '.join(marked)} still has merge conflict markers (lines starting "
                     "<<<<<<< or >>>>>>>). Resolve each conflict, keep both sides' code where both are needed, "
                     "then commit.")
+        if self.use_worktree:
+            why = worktree_mod.branch_switch_blocked(command)
+            if why:
+                return why
         if pr_mod.is_pr_create(command):
             # The harness writes the PR text: the model's summary and bullets in a fixed template, plus the
             # diff stat, the checks seen in this task and the issues it closes. Walls of text go back once.
@@ -950,6 +954,9 @@ class Workspace:
         if self.edit_check is None or self.edit_check.root != self.root:
             self.edit_check = edittx.EditCheck(self.root, info=self.ui.info)
         return self.edit_check
+
+    def rules_for(self, rules: str) -> str:
+        return worktree_mod.strip_git_rules(rules) if self.use_worktree else rules
 
     def undo_last(self) -> str | None:
         if not self.undo:

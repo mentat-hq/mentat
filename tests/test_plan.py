@@ -35,13 +35,23 @@ def test_plan_rejects_made_up_symbols(tmp_path: Path):
 
 def test_big_file_edit_needs_plan(tmp_path: Path):
     (tmp_path / "ext.js").write_text(BIG_JS)
+    (tmp_path / "huge.js").write_text(BIG_JS + "".join(f"// h{i}\n" for i in range(1000)))
     (tmp_path / "small.py").write_text("x = 1\n")
     a = _agent(tmp_path)
-    refused = a.call("replace_in_file", {"path": "ext.js", "old": "return 1;", "new": "return 2;"})
+    # Whole-file write_file on a >500-line file and any edit on a >1500-line file still require submit_plan.
+    refused = a.call("write_file", {"path": "ext.js", "content": BIG_JS + "// x\n"})
     assert refused.startswith("NOT WRITTEN") and "submit_plan" in refused
-    assert a.call("replace_in_file", {"path": "small.py", "old": "x = 1", "new": "x = 2"}).startswith("updated")
-    a.call("submit_plan", {"files": "ext.js", "symbols": "_onWebviewMessage", "steps": "1. return 2"})
+    refused_huge = a.call("replace_in_file", {"path": "huge.js", "old": "return 1;", "new": "return 2;"})
+    assert refused_huge.startswith("NOT WRITTEN") and "submit_plan" in refused_huge
+    # Small localized hunk (<=40 lines) on a 500-1500 line file skips submit_plan (#431); >40-line hunk does not.
+    big_old = "".join(f"// {i}\n" for i in range(45))
+    assert a.call("replace_in_file", {"path": "ext.js", "old": big_old, "new": big_old}).startswith("NOT WRITTEN")
     assert a.call("replace_in_file", {"path": "ext.js", "old": "return 1;", "new": "return 2;"}).startswith("updated")
+    assert a.call("replace_lines", {"path": "ext.js", "start": 2, "end": 1, "first_line": "  _onWebviewMessage(msg) {",
+                                    "new": "// inserted"}).startswith("updated")
+    assert a.call("replace_in_file", {"path": "small.py", "old": "x = 1", "new": "x = 2"}).startswith("updated")
+    a.call("submit_plan", {"files": "huge.js", "symbols": "_onWebviewMessage", "steps": "1. return 2"})
+    assert a.call("replace_in_file", {"path": "huge.js", "old": "return 1;", "new": "return 2;"}).startswith("updated")
 
 
 def test_person_can_reject_plan_in_edit_mode(tmp_path: Path):
