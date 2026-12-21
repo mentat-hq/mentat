@@ -1003,16 +1003,18 @@ class Orchestrator:
                         self.ui.last_activity = time.monotonic()
                     done = "; ".join(f"{a.get('kind')} {a.get('what')} ({a.get('status')})"
                                      for a in self.actions[-12:]) or "nothing yet"
+                    base_hint = (f" and `git diff {self.worktree.base}..HEAD`"
+                                 if self.worktree is not None and self.worktree.base else "")
                     if note == FRESH_NOTE:  # the brief is the request, not the failure that used up the restarts
                         again = (f"Original request:\n{user_text}\n\nEarlier workers on this request got stuck and "
                                  "were stopped. Their file edits are kept. Start fresh: read the request again, check "
-                                 "`git status` and `git diff`, decide what is still needed to finish it, then do that "
-                                 "in small steps, running the checks after each.")
+                                 f"`git status`, `git diff`{base_hint}, decide what is still needed to finish it, then "
+                                 "do that in small steps, running the checks after each.")
                     else:
                         again = (f"Original request:\n{user_text}\n\nA previous worker on this request was stopped and "
                                  f"restarted because: {note}\nWhat it had done: {done}\n\nIts file edits are kept. "
-                                 "Check the current files, then finish the request. Don't repeat the step that got "
-                                 "it stuck.")
+                                 f"Check `git status`, `git diff`{base_hint}, and the current files, then finish the "
+                                 "request. Don't repeat the step that got it stuck.")
                     summary, plan = self._run_worker(again, images=images, kind="restart", title=user_text)
                 if self.was_cancelled and self.stop_reason:
                     # The worker only saw a Stop; the conductor pressed it, so its line names the conductor (#314).
@@ -1181,11 +1183,12 @@ class Orchestrator:
         self._announce_run(kind, title or brief)
         if self.cancel.is_set():
             raise agent_mod.Cancelled()
-        summary, used_plan = "", None
+        summary, used_plan, worker_ok = "", None, False
         if review is not None and hasattr(worker, "reviewer"):
             worker.reviewer = review
         try:
             summary = worker.run(brief, images=images)
+            worker_ok = True
             self.was_cancelled = bool(getattr(worker, "was_cancelled", False))
             used_plan = getattr(worker, "work_plan", None)
         finally:
@@ -1208,12 +1211,26 @@ class Orchestrator:
                 summary = f"{summary}\n\nRemoved scratch files the worker left: {', '.join(gone)}."
                 self.actions.append({"kind": "edit", "what": ", ".join(gone), "status": "ok",
                                      "detail": "removed scratch files"})
-            if getattr(ws, "worktree", None) is not None:
+            cancelled = bool(getattr(worker, "was_cancelled", False)) or self.cancel.is_set()
+            restarting = self._restart_note is not None
+            conductor_killed = bool(cancelled and self.stop_reason and self.stop_reason != "asked in chat")
+            errored = (not worker_ok) or str(summary or "").startswith(("error:", "NOT finished:"))
+            # #575: never checkpoint watchdog-killed, restarted, or errored/unfinished workers; keep their edits
+            # uncommitted so a restarted/retry worker sees them in `git status` and `git diff`.
+            if getattr(ws, "worktree", None) is not None and not (restarting or conductor_killed or errored):
                 first = next((ln.strip() for ln in str(title or brief).splitlines() if ln.strip()), "")
                 ws.checkpoint(f"{kind}: {first[:80]}")  # whatever the run left unsaved is one more undo point
             with self.lock:
                 self.active_worker = None
-            saved = agent_mod.save_worker_log(self.transcript_dir, worker, brief, summary)
+            log_summary = summary
+            if cancelled and restarting:
+                why = "starting fresh from the original request" if self._restart_note == FRESH_NOTE else self._restart_note
+                rest = str(summary or "").replace(PERSON_STOP, "").strip()
+                log_summary = f"(Restarted by mentat's conductor: {why}.)" + (f"\n\n{rest}" if rest else "")
+            elif cancelled and self.stop_reason:
+                rest = str(summary or "").replace(PERSON_STOP, "").strip()
+                log_summary = self._stop_line() + (f"\n\n{rest}" if rest else "")
+            saved = agent_mod.save_worker_log(self.transcript_dir, worker, brief, log_summary)
             if saved:
                 self.last_worker_log = saved
             del worker  # disposable context

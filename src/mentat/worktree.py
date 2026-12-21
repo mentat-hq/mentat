@@ -211,7 +211,9 @@ def unpushed(wt: "Worktree") -> int:
 
 
 # ---------- scratch files (#122) ----------
-_SCRATCH_RX = re.compile(r"^(?:test_\w*|\w+_test|debug\w*|scratch\w*|tmp\w*|temp\w*)\.(?:py|sh|js|mjs|txt|log)$")
+_SCRATCH_RX = re.compile(
+    r"^(?:test_\w*|\w+_test|check_\w*|repro\w*|debug\w*|scratch\w*|tmp\w*|temp\w*)\.(?:py|sh|js|mjs|txt|log)$"
+)
 
 
 def scratch_files(root: Path, base: str = "", request: str = "") -> list[str]:
