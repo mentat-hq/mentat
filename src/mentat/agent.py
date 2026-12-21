@@ -600,15 +600,16 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
     """One line of the per-reply action log, built from the real tool results."""
     first = (result or "").split("\n", 1)[0]
     if name == "run_command":
-        cmd = str(args.get("command", "")).split("\n", 1)[0][:100]
+        raw = str(args.get("command", ""))
+        cmd = " ".join(raw.split())[:500]
         ok = first.startswith("exit code 0")
         status = "ok" if ok else ("declined" if first.startswith("NOT RUN") else
                                   "timed out" if first.startswith("TIMED OUT") else
                                   "stopped" if first.startswith("STOPPED") else "failed")
         entry = {"kind": "command", "what": cmd, "status": status, "detail": first[:80]}
-        if pr_mod.check_label(cmd):
-            entry["result"] = pr_mod.check_result(result)[1]  # "12 passed in 3s": the report states it as a fact
-        if ok and pr_mod.is_pr_create(cmd):
+        if lbl := pr_mod.check_label(raw):
+            entry.update(check=lbl, result=pr_mod.check_result(result)[1])  # "12 passed in 3s": stated as a fact
+        if ok and pr_mod.is_pr_create(raw):
             from .facts import pr_url
             entry["url"] = pr_url(result)  # the report links the PR gh really opened
         return entry

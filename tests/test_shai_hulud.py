@@ -279,3 +279,99 @@ def test_space_and_alias_escapes_still_ask(tmp_path: Path):
         "cat 'my link/secret'",
     ]:
         assert agent.worm_why(ui, bad), bad
+
+
+def test_multiline_safe_and_bypass_commands(tmp_path: Path):
+    ui = _ui(tmp_path)
+    safe = [
+        'git commit -m "Fix #590\n\nCloses #534\n\nCo-Authored-By: mentat (gemma4:12b) <mentat@mentat.local>"',
+        "git commit -m 'Fix #590\n\nCloses #534\n\nCo-Authored-By: mentat (gemma4:12b) <mentat@mentat.local>'",
+        'git add src/a.py\ngit commit -m "Fix\n\nCloses #534"\ngit push -u origin agy/fix',
+        "export PYTHONPATH=$PYTHONPATH:$(pwd)/src\nuv run pytest -q",
+        "# comment\ngit status",
+    ]
+    for cmd in safe:
+        assert agent.worm_why(ui, cmd) == "", cmd
+
+    unsafe = [
+        "git status\nrm -rf /",
+        "echo ok\nsudo id",
+        "echo ok # comment\nsudo id",
+        "echo ok\r\nsudo id",
+        "echo ok\npython -c 'import os'",
+        "echo ok\nuv run python -c 'import os'",
+        "c\\\nd /tmp",
+        "python -c 'print(1)'",
+        "python3 -c'import os' foo",
+        "python3 -uc 'import os'",
+        "python3.12 -c 'import os'",
+        "bash -ec 'rm -rf /'",
+        "cat <<EOF > x\nhi\nEOF",
+        "cat <<'EOF'\nhi\nEOF",
+        "ls >\nsudo id",
+        "ls > ; sudo id",
+    ]
+    for cmd in unsafe:
+        assert agent.worm_why(ui, cmd), cmd
+
+
+def test_vscode_extension_install_uninstall_asks(tmp_path: Path):
+    ui = _ui(tmp_path)
+    for bad in [
+        "code --install-extension mentat.vsix",
+        "code --uninstall-extension mentat.mentat",
+        "code-insiders --install-extension=mentat.vsix",
+        "/usr/bin/code --install-extension mentat.vsix",
+        "echo ok\ncode --install-extension mentat.vsix",
+    ]:
+        assert agent.worm_why(ui, bad), bad
+    assert agent.worm_why(ui, "code --list-extensions") == ""
+
+
+def test_carbon_review_bypass_regressions(tmp_path: Path):
+    ui = _ui(tmp_path)
+    rejected = [
+        # Quoted operator spoofing
+        'rm -rf "<<<" /',
+        'rm -rf "<<<" ~/.ssh',
+        'code ";" --install-extension evil.vsix',
+        'python3 -Xutf8=1 -W ";" -c "print(99*1000)"',
+        # POSIX /bin/sh differentials
+        "echo ok \\\r\nsudo id",
+        "echo hi\r#; sudo id",
+        "echo \\\n# '\npython3 -c \"print(42*1000)\"\n# '",
+        # Stdin / option-value / inline flags
+        'echo "print(77*1000)" | python3 -Xutf8=1',
+        'echo "print(1)" | python3 -W ignore',
+        'echo "id" | bash -o pipefail',
+        '<<< "id" bash -O extglob',
+        'zsh -Xc "id"',
+        'node -p "1+1"',
+        "node --input-type=module",
+        'perl -E "say 1"',
+        'php -r "echo 1;"',
+        'deno eval "1"',
+        'bun eval "1"',
+        'pwsh -Command "ls"',
+        'echo "echo pwn" | sh -s x',
+        'echo "echo pwn" | bash -es x',
+        'echo "echo pwn" | bash --stdin x',
+        'echo "echo pwn" | bash -euo pipefail',
+        'echo "print(1)" | python3 -uW ignore',
+        'bash +c "echo pwn"',
+        'echo "echo pwn" | bash +e',
+        'echo "echo pwn" | bash +s x',
+    ]
+    for cmd in rejected:
+        assert agent.worm_why(ui, cmd), cmd
+
+    for ok_cmd in [
+        "python3 -I scripts/prepush_lib.py",
+        "python3 -W ignore scripts/prepush_lib.py",
+        "python3 -Xutf8=1 scripts/prepush_lib.py",
+        "bash -o pipefail run.sh",
+        "bash -euo pipefail run.sh",
+        "bash +e run.sh",
+        "python3 -uW ignore scripts/prepush_lib.py",
+    ]:
+        assert agent.worm_why(ui, ok_cmd) == "", ok_cmd

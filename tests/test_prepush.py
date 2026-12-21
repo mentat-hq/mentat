@@ -47,3 +47,48 @@ def test_git_env_cleared_in_prepush_workspace_and_conftest():
     assert env["PATH"] == "/usr/bin"
 
     assert "GIT_DIR" not in os.environ
+
+
+def test_prepush_failure_reports_failed_lines_and_rerun_hint(tmp_path: Path):
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    sh = repo / "scripts" / "prepush.sh"
+    sh.write_text((ROOT / "scripts" / "prepush.sh").read_text())
+    sh.chmod(0o755)
+
+    for args in (
+        ["init", "-q"],
+        ["add", "scripts/prepush.sh"],
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"],
+    ):
+        subprocess.run(["git", *args], cwd=repo, check=True)
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    shims = {
+        "python3": '#!/bin/sh\nif printf "%s" "$*" | grep -q "docs_only"; then exit 1; fi\nexit 0\n',
+        "node": "#!/bin/sh\nexit 0\n",
+        "uv": (
+            '#!/bin/sh\n'
+            'if printf "%s" "$*" | grep -q "pytest"; then\n'
+            '  echo "FAILED tests/test_a.py::test_x - assert 1 == 2"\n'
+            '  echo "ERROR tests/test_b.py"\n'
+            '  echo "2 failed in 0.01s"\n'
+            '  exit 1\n'
+            'fi\n'
+            'exit 0\n'
+        ),
+    }
+    for name, body in shims.items():
+        p_bin = bin_dir / name
+        p_bin.write_text(body)
+        p_bin.chmod(0o755)
+
+    env = os.environ.copy()
+    env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    env["XDG_CACHE_HOME"] = str(tmp_path / "cache")
+    r = subprocess.run([str(sh)], cwd=repo, env=env, text=True, capture_output=True)
+    assert r.returncode == 1
+    assert "FAILED tests/test_a.py::test_x" in r.stderr
+    assert "ERROR tests/test_b.py" in r.stderr
+    assert "uv run --group dev pytest -q -n auto" in r.stderr

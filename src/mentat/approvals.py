@@ -65,6 +65,8 @@ _ALWAYS_ASK = [
     (re.compile(r"\b(?:mkfs\S*|wipefs|shred)\b|\bdd\s+\S*of="), "can wipe disks"),
     (re.compile(r"(?:^|[\s;&|(])sudo\b"), "runs as root"),
     (re.compile(r"\b(?:chmod|chown)\s+-\w*R"), "changes permissions recursively"),
+    (re.compile(r"\bcode(?:-insiders)?\b(?:[^\n;&|'\"]|'[^']*'|\"(?:\\.|[^\"])*\")*\s--(?:un)?install-extension\b"),
+     "installs or removes a VS Code extension"),
 ]
 
 _MULTIWORD = {"git", "npm", "pnpm", "yarn", "cargo", "go", "docker", "kubectl", "make", "pip", "uv", "poetry",
@@ -72,8 +74,9 @@ _MULTIWORD = {"git", "npm", "pnpm", "yarn", "cargo", "go", "docker", "kubectl", 
 
 def always_ask_reason(command: str, access=None) -> str:
     """Why a command must be approved every time ("" when it can be remembered)."""
+    norm = command.replace("\\\n", " ")
     for rx, why in _ALWAYS_ASK:
-        if rx.search(command):
+        if rx.search(norm):
             return why
     if access is not None and access.command_touches_secrets(command):
         return "reads credentials or secrets"
@@ -228,7 +231,7 @@ def _worm_text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
 # that self-reference is dropped before the check; every other `$` still goes to the card.
 _WORM_PWD = re.compile(r"\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD(?![A-Za-z0-9_])")
 
-_WORM_SELF_REF = re.compile(r"(?P<pre>(?:^|[;&|(])\s*(?:export\s+)?)(?P<name>[A-Za-z_][A-Za-z0-9_]*)="
+_WORM_SELF_REF = re.compile(r"(?P<pre>(?:^|[;&|(\n])\s*(?:export\s+)?)(?P<name>[A-Za-z_][A-Za-z0-9_]*)="
                             r"(?P<q>\"?)(?P<val>[^\s;&|()<>'\"`]*)(?P=q)(?=[\s;&|)]|$)")
 
 # `uv run` options that take a value. --directory and --project move where it runs: checked as paths.
@@ -271,45 +274,220 @@ def worm_card_why(ui, command: str) -> str:
     """The line on a Shai-Hulud approval card that says why this command still asks (#302)."""
     return "Shai-Hulud asks: " + worm_why(ui, command)
 
+# Per-interpreter options taking a separate non-script value (so the next token must NOT satisfy inline_file).
+_INLINE_VALUE_OPTS: dict[str, set[str]] = {
+    "python": {"-W", "-X", "--check-hash-based-pycs"},
+    "shell": {"-o", "+o", "-O", "+O", "--rcfile", "--init-file"},
+    "node": {"-r", "--require", "--import", "--loader", "--conditions", "-C", "--input-type", "--title"},
+    "perl": {"-I", "-M", "-m"},
+    "ruby": {"-I", "-r", "-C", "-K", "-E"},
+    "php": {"-d", "-c", "-z"},
+}
+
+
+_WORM_SHELLS = ("bash", "sh", "zsh", "dash", "fish", "ksh")
+
+
+def _inline_value_opts(prog: str) -> set[str]:
+    if prog.startswith("python"):
+        return _INLINE_VALUE_OPTS["python"]
+    if prog in _WORM_SHELLS:
+        return _INLINE_VALUE_OPTS["shell"]
+    return _INLINE_VALUE_OPTS.get(prog, set())
+
+
+def _takes_inline_value(prog: str, w: str) -> bool:
+    opts = _inline_value_opts(prog)
+    if w in opts:
+        return True
+    if len(w) > 2 and w[0] in "-+" and w[1] != w[0] and "=" not in w:
+        pfx = w[0]
+        for idx, ch in enumerate(w[1:], 1):
+            if f"{pfx}{ch}" in opts:
+                return idx == len(w) - 1
+    return False
+
+
+def _is_worm_inline(prog: str) -> bool:
+    return prog in _WORM_INLINE or bool(re.match(r"^python\d+(?:\.\d+)*$", prog))
+
+
+def _is_inline_code_flag(prog: str, w: str) -> bool:
+    if not _is_worm_inline(prog):
+        return False
+    if prog in ("deno", "bun") and w == "eval":
+        return True
+    if prog in _WORM_SHELLS and len(w) > 1 and w[0] in "-+" and w[1] != w[0] and ("c" in w[1:] or "s" in w[1:]):
+        return True
+    if not w.startswith("-") or w == "-":
+        return False
+    opt = w.split("=", 1)[0]
+    if prog in ("pwsh", "powershell"):
+        return opt.lower() in ("-c", "-command", "-e", "-ec", "-enc", "-encodedcommand")
+    if prog in _WORM_SHELLS and opt == "--stdin":
+        return True
+    if opt in ("-c", "-e", "--eval", "--command"):
+        return True
+    if prog == "node" and opt in ("-p", "--print"):
+        return True
+    if prog == "perl" and opt == "-E":
+        return True
+    if prog == "php" and opt in ("-r", "--run"):
+        return True
+    if not w.startswith("--"):
+        if prog.startswith("python"):
+            if w.startswith("-c") or (w[1] not in "WX" and "c" in w[1:]):
+                return True
+        elif w.startswith("-c") or "c" in w[1:]:
+            return True
+        if prog == "node" and (w.startswith(("-e", "-p")) or "e" in w[1:] or "p" in w[1:]):
+            return True
+        if prog == "perl" and (w.startswith(("-e", "-E")) or "e" in w[1:] or "E" in w[1:]):
+            return True
+        if prog in ("ruby", "deno", "bun") and (w.startswith("-e") or "e" in w[1:]):
+            return True
+        if prog == "php" and (w.startswith(("-r", "-R", "-B", "-E", "-F")) or "r" in w[1:]):
+            return True
+    return False
+
+
+def _worm_tokenize(command: str) -> list[tuple[str, bool]]:
+    """POSIX-style shell tokenizer returning (token, is_op) pairs, where is_op=True ONLY for unquoted
+    shell operators/separators (;&|<>()\\n). Raises ValueError on unclosed quotes or dangling backslash."""
+    tokens: list[tuple[str, bool]] = []
+    buf: list[str] = []
+    in_word = False
+    in_sq = in_dq = False
+    i, n = 0, len(command)
+    op_chars = ";&|<>()\n"
+    while i < n:
+        ch = command[i]
+        if in_sq:
+            if ch == "'":
+                in_sq = False
+            else:
+                buf.append(ch)
+            i += 1
+            continue
+        if in_dq:
+            if ch == "\\":
+                if i + 1 >= n:
+                    raise ValueError("trailing backslash in double quotes")
+                nxt = command[i + 1]
+                if nxt == "\n":
+                    i += 2  # POSIX line continuation inside double quotes
+                    continue
+                if nxt in ('"', "\\", "$", "`"):
+                    buf.append(nxt)
+                else:
+                    buf.append("\\")
+                    buf.append(nxt)
+                i += 2
+                continue
+            if ch == '"':
+                in_dq = False
+            else:
+                buf.append(ch)
+            i += 1
+            continue
+        if ch == "\\":
+            if i + 1 >= n:
+                raise ValueError("trailing backslash")
+            if command[i + 1] == "\n":
+                # POSIX line continuation: deleted before token recognition (preserves in_word state).
+                i += 2
+                continue
+            in_word = True
+            buf.append(command[i + 1])
+            i += 2
+            continue
+        if ch == "'":
+            in_sq = True
+            in_word = True
+            i += 1
+            continue
+        if ch == '"':
+            in_dq = True
+            in_word = True
+            i += 1
+            continue
+        if ch in " \t":
+            if in_word:
+                tokens.append(("".join(buf), False))
+                buf, in_word = [], False
+            i += 1
+            continue
+        if ch == "#" and not in_word:
+            # Comment runs up to (not including) '\n', leaving '\n' as an unquoted command separator.
+            while i < n and command[i] != "\n":
+                i += 1
+            continue
+        if ch in op_chars:
+            if in_word:
+                tokens.append(("".join(buf), False))
+                buf, in_word = [], False
+            if ch == "\n":
+                tokens.append(("\n", True))
+                i += 1
+                continue
+            j = i
+            while j < n and command[j] in ";&|<>()":
+                j += 1
+            tokens.append((command[i:j], True))
+            i = j
+            continue
+        in_word = True
+        buf.append(ch)
+        i += 1
+    if in_sq or in_dq:
+        raise ValueError("unclosed quote")
+    if in_word:
+        tokens.append(("".join(buf), False))
+    return tokens
+
+
 def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0) -> str:
     """Why Shai-Hulud can't run this command without a card, in a few plain words ('' when it can)."""
     zones = (getattr(ui, "worm", None) or []) if zones is None else zones
     if not zones:
         return "Shai-Hulud is off"
-    if "\n" in command:
-        return "it spans several lines, which can't be checked"
     command = worm_expand(ui, command)
     if "$" in command or "`" in command:
         return "it uses $VARS or $(...), which can't be checked"
     try:
-        lex = shlex.shlex(command, posix=True, punctuation_chars=True)
-        lex.whitespace_split = True
-        words = list(lex)
+        tokens = _worm_tokenize(command)
     except ValueError:
         return "its quoting can't be read"
     first = True
     prog = ""
     inline_file = True  # an interpreter that was given no script reads code from stdin: can't check it
+    inline_opt_val = False  # next token is the value of an interpreter option (e.g. python3 -W ignore)
+    saw_herestring = False  # <<< seen anywhere in the current simple command (even before prog)
     uv_run = ""  # "run" right after `uv run`, "opt" when the next word is a uv option's value
     stdin_code = "it runs code from stdin or inline, which can't be checked"
 
     def end_of_command() -> bool:
-        return not (prog in _WORM_INLINE and not inline_file)
+        return not (_is_worm_inline(prog) and (not inline_file or saw_herestring))
 
     redir = ""
-    for w in words:
-        if set(w) <= set("&|;<>()0123456789") and not w.isdigit():
+    for w, is_op in tokens:
+        if is_op:
+            if "<<" in w and "<<<" not in w:
+                return "it uses a heredoc, which can't be checked"
+            if redir:
+                return "its redirect syntax can't be checked"
             if "(" in w or not set(w) & set("<>"):
                 if not end_of_command():
                     return stdin_code
-                first, uv_run = True, ""  # after a separator the next word starts a new command
+                first, uv_run, prog, inline_file, inline_opt_val, saw_herestring = True, "", "", True, False, False
             else:
                 redir = w  # after a redirect it's a path
             continue
         if redir:  # the word after a redirect: a file, or here-string text (which an interpreter would run)
             here, redir = "<<<" in redir, ""
             if here:
-                if not first and prog in _WORM_INLINE:
+                saw_herestring = True
+                if not first and _is_worm_inline(prog):
                     return stdin_code
                 continue
             if not in_worm(ui, re.split(r"[*?\[]", w, maxsplit=1)[0] or ".", zones):
@@ -344,7 +522,9 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
                 continue
             first = False
             prog = Path(w).name
-            inline_file = prog not in _WORM_INLINE
+            inline_file = not _is_worm_inline(prog)
+            if _is_worm_inline(prog) and saw_herestring:
+                return stdin_code
             if prog in _WORM_BLIND:
                 return f"it uses {prog}, which changes where or how it runs"
             if "/" in w and not w.startswith(_SYSTEM_BIN) and not in_worm(ui, w, zones):
@@ -364,29 +544,39 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
             left, _, right = w.partition(":")
             if left and right:
                 return "it names host:path, another machine"  # git/tar SSH host:path
-        if w in ("-c", "-e", "--eval", "--command") and prog in _WORM_INLINE:
+        if prog in ("code", "code-insiders") and w.split("=", 1)[0] in ("--install-extension", "--uninstall-extension"):
+            return "it installs or removes a VS Code extension"
+        if _is_inline_code_flag(prog, w):
             return stdin_code
-        if w.startswith("-") and "=" not in w:
-            if w == "-" and prog in _WORM_INLINE:
+        if _is_worm_inline(prog) and not inline_file and _takes_inline_value(prog, w):
+            inline_opt_val = True
+            continue
+        is_opt = w.startswith("-") or (prog in _WORM_SHELLS and w.startswith("+"))
+        if is_opt and "=" not in w:
+            if w == "-" and _is_worm_inline(prog):
                 return stdin_code  # python3 - : code from stdin
             # an option with its value attached: -C/tmp, -t/tmp, -C..
-            val = w[2:] if not w.startswith("--") else ("" if not ("/" in w or "~" in w) else w)
+            val = w[2:] if not w.startswith(("--", "++")) else ("" if not ("/" in w or "~" in w) else w)
             if val and ("/" in val or val.startswith(("~", "."))) and not in_worm(ui, val, zones):
                 return f"{val} is outside Shai-Hulud's folders"
             continue
-        val = w.split("=", 1)[1] if w.startswith("-") and "=" in w else w
+        val = w.split("=", 1)[1] if is_opt and "=" in w else w
         if val.startswith("-") or not val:
             continue
         if prog == "gh":
             from . import prtext as _prtext
             if val in _prtext.OWN_BODY_FILES:
                 continue
-        if prog in _WORM_INLINE:
+        if inline_opt_val:
+            inline_opt_val = False
+        elif not is_opt and _is_worm_inline(prog):
             inline_file = True
         path_part = val.split("::", 1)[0] if "::" in val else val
         base = re.split(r"[*?\[]", path_part, maxsplit=1)[0] or "."
         if not in_worm(ui, base, zones):
             return f"{val} is outside Shai-Hulud's folders"
+    if redir:
+        return "its redirect syntax can't be checked"
     return "" if end_of_command() else stdin_code
 
 def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None) -> list[str] | None:

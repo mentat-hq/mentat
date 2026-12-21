@@ -155,3 +155,18 @@ def test_chain_with_a_file_write_stays_exact(tmp_path: Path):
     ui = _ui(tmp_path)
     cmd = "git log -p x | grep y > out.txt"
     assert agent.remember_options(ui, cmd)["project"] == {"kind": "exact", "rule": cmd}
+
+
+def test_vscode_extension_commands_always_ask(tmp_path: Path):
+    ui = _ui(tmp_path)
+    for cmd in [
+        "code --install-extension foo.vsix",
+        "code --uninstall-extension mentat.mentat",
+        "code-insiders --install-extension=foo.vsix",
+        'code ";" --install-extension evil.vsix',
+        "code \\\n --install-extension foo.vsix",
+    ]:
+        assert agent.always_ask_reason(cmd), cmd
+        opts = agent.remember_options(ui, cmd)
+        assert "why" in opts and "project" not in opts, cmd
+    assert agent.always_ask_reason("code --list-extensions") == ""

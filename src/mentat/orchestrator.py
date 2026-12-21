@@ -162,7 +162,7 @@ def stuck_on_file(actions: list[dict]) -> tuple[str, int, str] | None:
     counts: dict[str, int] = {}
     failure = ""
     for a in actions:
-        if a.get("kind") == "command" and pr_mod.check_label(str(a.get("what", ""))):
+        if a.get("kind") == "command" and (a.get("check") or pr_mod.check_label(str(a.get("what", "")))):
             if a.get("status") == "ok":
                 counts, failure = {}, ""
             elif a.get("status") == "failed":
@@ -1005,14 +1005,15 @@ class Orchestrator:
                                      for a in self.actions[-12:]) or "nothing yet"
                     base_hint = (f" and `git diff {self.worktree.base}..HEAD`"
                                  if self.worktree is not None and self.worktree.base else "")
+                    where = self._where_stopped()
                     if note == FRESH_NOTE:  # the brief is the request, not the failure that used up the restarts
                         again = (f"Original request:\n{user_text}\n\nEarlier workers on this request got stuck and "
-                                 "were stopped. Their file edits are kept. Start fresh: read the request again, check "
+                                 f"were stopped. Their file edits are kept.\n{where}Start fresh: read the request again, check "
                                  f"`git status`, `git diff`{base_hint}, decide what is still needed to finish it, then "
                                  "do that in small steps, running the checks after each.")
                     else:
                         again = (f"Original request:\n{user_text}\n\nA previous worker on this request was stopped and "
-                                 f"restarted because: {note}\nWhat it had done: {done}\n\nIts file edits are kept. "
+                                 f"restarted because: {note}\nWhat it had done: {done}\n{where}\nIts file edits are kept. "
                                  f"Check `git status`, `git diff`{base_hint}, and the current files, then finish the "
                                  "request. Don't repeat the step that got it stuck.")
                     summary, plan = self._run_worker(again, images=images, kind="restart", title=user_text)
@@ -1145,11 +1146,22 @@ class Orchestrator:
         plan, done = getattr(self, "last_plan", None) or (None, 0)
         if plan is not None:
             out.append("Where it stopped (accepted plan, [x] done):\n" + plan.text(done))
+        root = self._work_root()
+        base = self.worktree.base if self.worktree is not None and self.worktree.base else ""
+        merged: dict[str, tuple[int, int]] = {}
         try:
-            files = pr_mod.diff_facts(self._work_root()).get("files") or []
+            for p, a, r in (pr_mod.diff_facts(root, base).get("files") or []):
+                merged[p] = (a, r)
         except Exception:  # noqa: BLE001 - no git, no base: just leave the line out
-            files = []
-        if files:
+            pass
+        if getattr(self, "_undo_all", None):
+            try:
+                for f in facts_mod.gather(root, [], self._undo_all).get("files") or []:
+                    merged[f["path"]] = (int(f["added"]), int(f["removed"]))
+            except Exception:  # noqa: BLE001 - best-effort live diff stats
+                pass
+        if merged:
+            files = [(p, a, r) for p, (a, r) in merged.items()]
             out.append("Changed so far: " + ", ".join(f"{p} (+{a} −{r})" for p, a, r in files[:12]))
         return "".join(x + "\n" for x in out)
 

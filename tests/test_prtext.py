@@ -428,3 +428,41 @@ def test_prepush_failure_blocks_pr_create_and_merge_even_after_narrow_pytest(tmp
     assert "1 passed" in a.ws.run_command("pytest -q")
     assert a.ws.tests_ok_at == len(a.ws.undo)
     assert "https://github.com/org/repo/pull/42" in a.ws.run_command(_gh_cmd())
+
+
+def test_long_worktree_check_label_and_action_entry():
+    cmd = (
+        "uv run pytest -q "
+        ".mentat/worktrees/dogfood-unblocker-590-very-long-worktree-slug/tests/test_shai_hulud.py "
+        "tests/test_command_rules.py"
+    )
+    assert 120 < len(cmd) <= 300
+    assert prtext.check_label(cmd) == cmd
+
+    entry = agent.action_entry("run_command", {"command": cmd}, "exit code 0\n12 passed in 0.5s")
+    assert entry["result"] == "12 passed in 0.5s"
+    assert 100 < len(entry["what"]) <= 500
+
+    pr_cmd = "git add src/a.py\ngh pr create --title 'Fix' --body-file /tmp/b.md"
+    pr_entry = agent.action_entry("run_command", {"command": pr_cmd}, "exit code 0\nhttps://github.com/o/r/pull/42")
+    assert pr_entry["url"] == "https://github.com/o/r/pull/42"
+
+
+def test_multiline_check_label_and_action_entry():
+    cases = [
+        ("export PYTHONPATH=$PYTHONPATH:$(pwd)/src\nuv run pytest -q", "uv run pytest -q"),
+        ("# comment\nuv run --group dev pytest -q -n auto", "uv run --group dev pytest -q -n auto"),
+        ("git status\nscripts/prepush.sh", "scripts/prepush.sh"),
+        ("# don't skip\nuv run pytest -q", "uv run pytest -q"),
+        ("# don't skip\nscripts/prepush.sh", "scripts/prepush.sh"),
+        ('git commit -m "Fix\n\nuv run pytest -q"', ""),
+    ]
+    for cmd, want in cases:
+        assert prtext.check_label(cmd) == want, cmd
+
+    entry = agent.action_entry(
+        "run_command",
+        {"command": "export PYTHONPATH=$PYTHONPATH:$(pwd)/src\nuv run pytest -q"},
+        "exit code 0\n5 passed in 0.2s",
+    )
+    assert entry["check"] == "uv run pytest -q"
