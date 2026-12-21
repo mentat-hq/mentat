@@ -238,6 +238,30 @@ def test_locate_resolves_dotted_module_symbol(tmp_path: Path):
     assert localise.extract_module_refs("Ignore `os.path`, `self.foo`, and `alpha.py`") == []
 
 
+def test_locate_assignment_ref_and_missing_top_level_export_note(tmp_path: Path):
+    assert localise.extract_module_refs("Set `orchestrator.STUCK_EDITS = 10` and `pkg.mod.FLAG=True`") == [
+        (None, "orchestrator", "STUCK_EDITS"),
+        ("pkg", "mod", "FLAG"),
+    ]
+    assert localise.extract_module_refs("Check `mod.x == 1` and `mod.x != 1`") == []
+
+    (tmp_path / "src" / "pkg").mkdir(parents=True)
+    (tmp_path / "src" / "pkg" / "alpha.py").write_text("def existing():\n    pass\n")
+
+    loc_missing = localise.locate(tmp_path, "Add `alpha.STUCK_EDITS = 10` and `alpha.helper_fn(x)`")
+    note_lines = [line for line in loc_missing.splitlines() if "not in" in line and "yet" in line]
+    assert len(note_lines) == 1
+    assert "`STUCK_EDITS`" in note_lines[0]
+    assert "`helper_fn`" in note_lines[0]
+    assert "module top level" in note_lines[0]
+
+    loc_existing = localise.locate(tmp_path, "Update `alpha.existing()`")
+    assert not any("not in" in line and "yet" in line for line in loc_existing.splitlines())
+
+    loc_negated = localise.locate(tmp_path, "Do not add `alpha.nope()`")
+    assert not any("not in" in line and "yet" in line for line in loc_negated.splitlines())
+
+
 def test_locate_flat_layout_and_json_config_key_guard(tmp_path: Path):
     # Flat-layout <root>/mypkg/alpha.py alongside <root>/tests/test_alpha.py must be discovered.
     (tmp_path / "mypkg").mkdir()

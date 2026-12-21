@@ -64,6 +64,9 @@ def detect(root: Path, changed: list[str], scoped: bool = False) -> list[tuple[s
             targets = focused.test_files(root, py)
         if use_uv and (not targets or len(targets) > 1) and _has_xdist(root):
             base += " -n auto --dist worksteal"
+        if not targets and not any(Path(c).name in ("cli.py", "test_cli.py", "test_cli_e2e.py") for c in existing):
+            for node in _non_tty_deselect_nodes(root):
+                base += f" --deselect {shlex.quote(node)}"
         checks.append(("pytest", f"{base} {_q(targets)}" if targets else base))
     if (js or ts) and (root / "package.json").is_file() and shutil.which("npm"):
         try:
@@ -82,6 +85,19 @@ def _read(p: Path) -> str:
         return p.read_text(errors="replace")
     except OSError:
         return ""
+
+
+_NON_TTY_DESELECT = "test_terminal_ctrl_c_stops_a_reply_and_keeps_the_session"
+
+
+def _non_tty_deselect_nodes(root: Path) -> list[str]:
+    """Interactive Ctrl-C pty test node ids present in root that fail under non-TTY subprocesses."""
+    nodes: list[str] = []
+    for name in ("test_cli.py", "test_cli_e2e.py"):
+        fp = root / "tests" / name
+        if fp.is_file() and _NON_TTY_DESELECT in _read(fp):
+            nodes.append(f"tests/{name}::{_NON_TTY_DESELECT}")
+    return nodes
 
 
 def _has_xdist(root: Path) -> bool:

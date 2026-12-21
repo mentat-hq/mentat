@@ -108,6 +108,28 @@ def test_detect_uses_xdist_only_for_multifile_when_declared(tmp_path: Path):
         assert "-n auto --dist worksteal" in dict(checks.detect(tmp_path, ["a.py", "b.py"], scoped=True))["pytest"]
 
 
+def test_detect_deselects_non_tty_ctrl_c_on_full_suite_only(tmp_path: Path):
+    (tmp_path / "a.py").write_text("x = 1\n")
+    (tmp_path / "cli.py").write_text("y = 2\n")
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_a.py").write_text("def test_a(): assert True\n")
+    (tests_dir / "test_cli.py").write_text(
+        "def test_terminal_ctrl_c_stops_a_reply_and_keeps_the_session():\n    assert True\n"
+    )
+    deselect = "--deselect tests/test_cli.py::test_terminal_ctrl_c_stops_a_reply_and_keeps_the_session"
+
+    full = dict(checks.detect(tmp_path, ["a.py"]))["pytest"]
+    assert deselect in full
+
+    assert deselect not in dict(checks.detect(tmp_path, ["cli.py"]))["pytest"]
+    assert deselect not in dict(checks.detect(tmp_path, ["tests/test_cli.py"]))["pytest"]
+
+    scoped = dict(checks.detect(tmp_path, ["a.py"], scoped=True))["pytest"]
+    assert "tests/test_a.py" in scoped
+    assert deselect not in scoped
+
+
 def _git_init_commit(root: Path) -> None:
     import subprocess
 
@@ -139,6 +161,13 @@ def test_verify_exports_catches_class_method_and_prefixed_misplacement(tmp_path:
     assert len(fails) == 1
     assert fails[0][0] == "module exports"
     assert "found on class Foo instead" in fails[0][1]
+
+    # Misplaced class constant on a class instead of module top-level.
+    foo.write_text("class Foo:\n    STUCK_EDITS = 10\n")
+    fails_const = checks.verify_exports(tmp_path, "Add `foo.STUCK_EDITS = 10`", ["src/pkg/foo.py"])
+    assert len(fails_const) == 1
+    assert fails_const[0][0] == "module exports"
+    assert "found on class Foo instead" in fails_const[0][1]
 
     # Misplaced as prefixed `foo_bar` instead of `bar`.
     foo.write_text("def foo_bar(x):\n    return x\n")
@@ -289,5 +318,86 @@ def test_verify_exports_worktree_checkpoint_undo_brief_and_type_checking(tmp_pat
     fails_tc = checks.verify_exports(tmp_path, "Export `foo.bar`", ["src/pkg/foo.py"], agent=a)
     assert len(fails_tc) == 1
     assert "TYPE_CHECKING" in fails_tc[0][1]
+
+
+def test_done_gate_short_circuits_verify_exports_before_run_checks(tmp_path: Path, monkeypatch):
+    pkg = tmp_path / "src" / "pkg"
+    pkg.mkdir(parents=True)
+    (pkg / "foo.py").write_text("x = 1\n")
+    _git_init_commit(tmp_path)
+
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
+    monkeypatch.setenv("MENTAT_FOCUSED_DONE", "0")
+    a = _agent(tmp_path)
+    a.reviewer = "off"
+
+    run_checks_calls: list[list[str]] = []
+
+    def _fake_run_checks(changed: list[str]) -> list[tuple[str, str]]:
+        run_checks_calls.append(list(changed))
+        return []
+
+    a._run_checks = _fake_run_checks
+
+    bad_src = "class Foo:\n    def bar(self):\n        return 1\n"
+    good_src = "def bar():\n    return 1\n"
+    replies = iter([
+        _edit("src/pkg/foo.py", "x = 1\n", bad_src),
+        {"role": "assistant", "content": "Done."},
+        _edit("src/pkg/foo.py", bad_src, good_src),
+        {"role": "assistant", "content": "Fixed."},
+    ])
+    a.chat = lambda: next(replies)
+
+    out = a.run("Add `foo.bar()` helper")
+    assert out == "Fixed."
+    assert len(run_checks_calls) == 1
+    export_actions = [x["status"] for x in a.actions if x["what"] == "check: module exports"]
+    assert export_actions == ["failed", "ok"]
+
+
+def test_done_gate_no_edit_after_export_fail_still_runs_checks(tmp_path: Path, monkeypatch):
+    pkg = tmp_path / "src" / "pkg"
+    pkg.mkdir(parents=True)
+    (pkg / "foo.py").write_text("x = 1\n")
+    _git_init_commit(tmp_path)
+
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
+    monkeypatch.setenv("MENTAT_FOCUSED_DONE", "0")
+    a = _agent(tmp_path)
+    a.reviewer = "off"
+
+    run_checks_calls: list[list[str]] = []
+
+    def _fake_run_checks(changed: list[str]) -> list[tuple[str, str]]:
+        run_checks_calls.append(list(changed))
+        return []
+
+    a._run_checks = _fake_run_checks
+
+    bad_src = "class Foo:\n    def bar(self):\n        return 1\n"
+    replies = [
+        _edit("src/pkg/foo.py", "x = 1\n", bad_src),
+        {"role": "assistant", "content": "Done."},
+        {"role": "assistant", "content": "Done anyway."},
+    ]
+    turn = 0
+
+    def _chat() -> dict:
+        nonlocal turn
+        if turn == 2:
+            assert run_checks_calls == []
+        reply = replies[turn]
+        turn += 1
+        return reply
+
+    a.chat = _chat
+
+    out = a.run("Add `foo.bar()` helper")
+    assert out == "Done anyway."
+    assert len(run_checks_calls) == 1
+    export_actions = [x["status"] for x in a.actions if x["what"] == "check: module exports"]
+    assert export_actions == ["failed"]
+
 
 

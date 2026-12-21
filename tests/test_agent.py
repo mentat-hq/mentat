@@ -1379,6 +1379,39 @@ def test_loop_guard_per_tool_nudges_and_edit_reset():
     assert lg2.check() == "" and lg2.nudged is False          # cleared!
 
 
+def test_loop_guard_preserves_exact_nudged_hash_across_edits():
+    lg = agent.LoopGuard()
+    for _ in range(3):
+        lg.record("run_command", {"command": "agent --help"}, "usage: agent", edits=0)
+    assert lg.check() == "nudge" and lg.nudged is True
+
+    # Advancing edits clears lg.nudged, but repeating the exact nudged call+output twice stops.
+    lg.record("write_file", {"path": "a.py"}, "ok", edits=1)
+    assert lg.check() == "" and lg.nudged is False
+
+    lg.record("run_command", {"command": "agent --help"}, "usage: agent", edits=1)
+    assert lg.check() == ""
+    lg.record("run_command", {"command": "agent --help"}, "usage: agent", edits=1)
+    assert lg.check() == "stop" and lg.what == "`run_command`"
+
+    # A different run_command (or same args with new output) at edits=1 still gets "nudge".
+    lg2 = agent.LoopGuard()
+    for _ in range(3):
+        lg2.record("run_command", {"command": "agent --help"}, "usage: agent", edits=0)
+    assert lg2.check() == "nudge"
+    lg2.record("write_file", {"path": "a.py"}, "ok", edits=1)
+    assert lg2.check() == ""
+    for _ in range(3):
+        lg2.record("run_command", {"command": "agent --version"}, "1.0", edits=1)
+    assert lg2.check() == "nudge"
+
+    # Explicitly setting lg.nudged = False clears _nudged_keys too.
+    lg.nudged = False
+    for _ in range(3):
+        lg.record("run_command", {"command": "agent --help"}, "usage: agent", edits=1)
+    assert lg.check() == "nudge"
+
+
 def test_post_compaction_resets_last_read_key_and_loop_guard(tmp_path: Path, monkeypatch):
     """#605: after self.compact(quiet=True), same_read must not block re-reading the file that
     compaction just erased, and LoopGuard state starts fresh."""

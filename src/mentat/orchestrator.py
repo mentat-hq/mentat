@@ -166,12 +166,14 @@ def stuck_on_file(actions: list[dict]) -> tuple[str, int, str] | None:
     counts: dict[str, int] = {}
     failure = ""
     for a in actions:
-        if a.get("kind") == "command" and (a.get("check") or pr_mod.check_label(str(a.get("what", "")))):
-            if a.get("status") == "ok":
+        if a.get("kind") == "command":
+            what = str(a.get("what", ""))
+            is_check = bool(a.get("check") or pr_mod.check_label(what.removeprefix("check: ")))
+            if is_check and a.get("status") == "ok":
                 counts, failure = {}, ""
-            elif a.get("status") == "failed":
-                failure = f"{a.get('what')}: {a.get('detail') or 'failed'}"
-        elif a.get("kind") == "edit" and a.get("status") != "declined":
+            elif (is_check or what.startswith("check: ")) and a.get("status") in ("failed", "timed out"):
+                failure = f"{what}: {a.get('detail') or 'failed'}"
+        elif a.get("kind") == "edit" and a.get("status") == "ok":
             path = str(a.get("what", ""))
             counts[path] = counts.get(path, 0) + 1
             if counts[path] >= STUCK_EDITS:

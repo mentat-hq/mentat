@@ -3,6 +3,7 @@ worktree) are left alone only when they are not the task's tests."""
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -113,3 +114,87 @@ def test_gate_exempts_multiple_pre_existing_failures_by_default(tmp_path: Path, 
     assert out.startswith("Note: the full test suite passes apart from 2 test(s)")
     assert "tests/test_other.py::test_old1" in out and "tests/test_other.py::test_old2" in out
     assert out.endswith("Fixed add.")
+
+
+def test_focused_pytest_xdist_and_non_tty_deselection(tmp_path: Path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text('[dependency-groups]\ndev = ["pytest>=8", "pytest-xdist>=3.6"]\n')
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "pytest-xdist"\n')
+    venv_py = tmp_path / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    venv_py.parent.mkdir(parents=True)
+    venv_py.write_text("")
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    test_cli = tests_dir / "test_cli.py"
+    ctrl_c_node = "tests/test_cli.py::test_terminal_ctrl_c_stops_a_reply_and_keeps_the_session"
+    test_cli.write_text("def test_terminal_ctrl_c_stops_a_reply_and_keeps_the_session(): pass\n")
+
+    captured: list[tuple[list[str], dict]] = []
+
+    def _fake_run(cmd, **kwargs):
+        captured.append((list(cmd), dict(kwargs)))
+        return subprocess.CompletedProcess(
+            cmd,
+            returncode=0,
+            stdout="PASSED tests/test_a.py::test_ok\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(focused.subprocess, "run", _fake_run)
+
+    def _run(args: list[str], *, skip_non_tty: bool = True) -> list[str]:
+        captured.clear()
+        res = focused.pytest(tmp_path, args, skip_non_tty=skip_non_tty)
+        assert res.ok is True
+        assert len(captured) == 1
+        cmd, kwargs = captured[0]
+        assert kwargs.get("stdin") is subprocess.DEVNULL
+        return cmd
+
+    def _deselected(cmd: list[str]) -> list[str]:
+        return [cmd[i + 1] for i, tok in enumerate(cmd[:-1]) if tok == "--deselect"]
+
+    # Full-suite run adds xdist flags and non-TTY ctrl-c deselection.
+    cmd_full = _run(["--deselect", "tests/test_other.py::test_old"])
+    assert ["-n", "auto", "--dist", "worksteal"] == cmd_full[cmd_full.index("-n"):cmd_full.index("-n") + 4]
+    assert ctrl_c_node in _deselected(cmd_full)
+    assert "tests/test_other.py::test_old" in _deselected(cmd_full)
+
+    # Already-present ctrl-c node in args is not duplicated.
+    cmd_already = _run(["--deselect", ctrl_c_node])
+    assert cmd_already.count(ctrl_c_node) == 1
+    assert _deselected(cmd_already) == [ctrl_c_node]
+
+    # Multi-file run adds xdist flags but does not add the non-TTY --deselect node.
+    cmd_multi = _run(["tests/test_a.py", "tests/test_b.py"])
+    assert ["-n", "auto", "--dist", "worksteal"] == cmd_multi[cmd_multi.index("-n"):cmd_multi.index("-n") + 4]
+    assert ctrl_c_node not in cmd_multi
+
+    # Single-file run and node-id runs do not add -n or the non-TTY --deselect node.
+    cmd_single = _run(["tests/test_a.py"])
+    assert "-n" not in cmd_single and ctrl_c_node not in cmd_single
+
+    cmd_nodes = _run(["tests/test_a.py::test_1", "tests/test_b.py::test_2"])
+    assert "-n" not in cmd_nodes and ctrl_c_node not in cmd_nodes
+
+    # skip_non_tty=False suppresses the non-TTY --deselect node while keeping xdist.
+    cmd_tty_opt_out = _run(["--deselect", "tests/test_other.py::test_old"], skip_non_tty=False)
+    assert "-n" in cmd_tty_opt_out and ctrl_c_node not in cmd_tty_opt_out
+
+    # Explicit -n in args suppresses the extra -n / --dist worksteal while keeping non-TTY deselection.
+    cmd_explicit_n = _run(["-n", "2"])
+    assert cmd_explicit_n.count("-n") == 1
+    assert cmd_explicit_n[cmd_explicit_n.index("-n") + 1] == "2"
+    assert "--dist" not in cmd_explicit_n
+    assert ctrl_c_node in _deselected(cmd_explicit_n)
+
+    # Missing non-TTY test in tests/ suppresses the --deselect node.
+    test_cli.write_text("def test_other(): pass\n")
+    cmd_no_ctrl_c = _run(["--deselect", "tests/test_other.py::test_old"])
+    assert "-n" in cmd_no_ctrl_c and ctrl_c_node not in cmd_no_ctrl_c
+
+    # Without pytest-xdist declared in uv.lock / pyproject.toml, -n is not added.
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "pytest"\n')
+    (tmp_path / "pyproject.toml").write_text('[dependency-groups]\ndev = ["pytest>=8"]\n')
+    cmd_no_xdist = _run(["tests/test_a.py", "tests/test_b.py"])
+    assert "-n" not in cmd_no_xdist and "--dist" not in cmd_no_xdist
+

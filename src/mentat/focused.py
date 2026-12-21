@@ -22,6 +22,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -80,15 +81,57 @@ def diff_files(root: Path) -> list[str]:
     return [n for n in names if n and not n.startswith(".mentat/")]
 
 
-def pytest(root: Path, args: list[str], code_root: Path | None = None) -> Run:
+_TWO_ARG_FLAGS = frozenset({
+    "--deselect", "-k", "-m", "-n", "--dist", "-p", "-c", "-o", "--rootdir", "--junitxml", "--basetemp",
+})
+_NON_TTY_DESELECT = "test_terminal_ctrl_c_stops_a_reply_and_keeps_the_session"
+
+
+def _positional_targets(args: list[str]) -> list[str]:
+    targets: list[str] = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in _TWO_ARG_FLAGS:
+            i += 2
+            continue
+        if a.startswith("-"):
+            i += 1
+            continue
+        targets.append(a)
+        i += 1
+    return targets
+
+
+def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_non_tty: bool = True) -> Run:
     """pytest with the project's python, in code_root (default root)."""
+    from . import checks as checks_mod
     env = edittx._env()
     if code_root is not None:   # the worktree's code wins over an editable install of the real tree
         extra = [str(code_root / "src"), str(code_root)] if (code_root / "src").is_dir() else [str(code_root)]
         env["PYTHONPATH"] = os.pathsep.join(extra + [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x])
-    cmd = [*edittx.python_cmd(root), "-m", "pytest", "-q", "-rA", "-p", "no:cacheprovider", *args]
+    py = edittx.python_cmd(root)
+    targets = _positional_targets(args)
+    extra_args: list[str] = []
+    has_project_py = (
+        py[0] == "uv"
+        or py[0] != sys.executable
+        or (root / ".venv").is_dir()
+        or (root.parent.name == ".worktrees" and (root.parent.parent / ".venv").is_dir())
+    )
+    if ((not targets or (len(targets) > 1 and not any("::" in t for t in targets)))
+            and not any(a == "-n" or a.startswith("-n") for a in args)
+            and checks_mod._has_xdist(code_root or root)
+            and has_project_py):
+        extra_args += ["-n", "auto", "--dist", "worksteal"]
+    if skip_non_tty and not targets:
+        for node in checks_mod._non_tty_deselect_nodes(code_root or root):
+            if node not in args:
+                extra_args += ["--deselect", node]
+    cmd = [*py, "-m", "pytest", "-q", "-rA", "-p", "no:cacheprovider", *extra_args, *args]
     try:
-        r = subprocess.run(cmd, cwd=code_root or root, capture_output=True, text=True, timeout=TIMEOUT, env=env)
+        r = subprocess.run(cmd, cwd=code_root or root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           timeout=TIMEOUT, env=env)
     except (OSError, subprocess.SubprocessError):
         return Run(ok=None)
     return parse(f"exit code {r.returncode}\n{r.stdout}{r.stderr}")
@@ -189,7 +232,11 @@ class Focused:
                 return False   # passes on base, or fails differently: the change touched it
             skip |= set(new_fails)
             agent.ui.info(f"→ check: pytest without {len(skip)} pre-existing failure(s)")
-            rest = pytest(agent.ws.root, [x for t in sorted(skip) for x in ("--deselect", t)])
+            skip_non_tty = (
+                _NON_TTY_DESELECT not in self.task
+                and not any(Path(f).name in ("test_cli.py", "test_cli_e2e.py") for f in mine)
+            )
+            rest = pytest(agent.ws.root, [x for t in sorted(skip) for x in ("--deselect", t)], skip_non_tty=skip_non_tty)
             if rest.ok is True:
                 self.skipped = sorted(skip)
                 trip("pre_existing_skipped")
