@@ -14,6 +14,7 @@ orchestrator starts inherit it) or bench/selfhost/run.py --switch NAME. None of 
                  when done, code-only diff checks (debug left, asserts removed, named file untouched) send one note
   FOCUSED_DONE   after an edit, code runs the changed files' tests: pass + progress = "finish now"; the done-gate
                  deselects failures that fail the same way on base and aren't the task's tests (#430, focused.py)
+  REPOMAP        deterministic BM25 + import-graph repo map merged into pre-Turn-1 localisation (#432, repomap.py)
   (Graduated to default ON: SLIM_TOOLS — trims worker tool schemas to core coding tools, loading SSH and
    gpu_status only when named (#483); MENTAT_SLIM_TOOLS=0 opts out.)
 """
@@ -32,7 +33,7 @@ import time
 from pathlib import Path
 
 NAMES = ["READ_LEDGER", "TEST_FIRST", "STRATEGY_SWAP", "POKA_YOKE", "TRAILS", "POSITION_FIX", "INTENT", "CHECKLISTS",
-         "TRIPWIRES", "FOCUSED_DONE"]
+         "TRIPWIRES", "FOCUSED_DONE", "REPOMAP"]
 NOTE = "(Automatic note from mentat, not the person.) "
 
 

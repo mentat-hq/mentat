@@ -10,9 +10,12 @@ import os
 import re
 from pathlib import Path
 
-from . import edittx
+from . import edittx, repomap, switches
 
 _PATH_RX = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]{1,6})(?![\w/])")
+_BARE_FILE_RX = re.compile(
+    r"(?<![\w/.-])([A-Za-z0-9_-]+\.(?:py|js|mjs|cjs|ts|tsx|jsx|css|html|json))(?![\w/.-])"
+)
 _BACKTICK_RX = re.compile(r"`([A-Za-z_][A-Za-z0-9_.]{2,60})`")
 _IDENT_RX = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*_[A-Za-z0-9_]+|[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]+)\b")
 _CODE_EXTS = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".css", ".html", ".json"}
@@ -92,18 +95,81 @@ def _grep_lines(path: Path, sym: str, limit: int = 3) -> list[tuple[int, str]]:
     return hits
 
 
-def locate(root: Path, request: str, max_lines: int = 60) -> str:
+def _extract_bare_files(request: str, explicit_paths: list[str]) -> list[str]:
+    explicit_names = {Path(p).name for p in explicit_paths}
+    seen: list[str] = []
+    for m in _BARE_FILE_RX.finditer(request or ""):
+        name = m.group(1)
+        if name not in explicit_names and name not in seen:
+            seen.append(name)
+    return seen[:6]
+
+
+def _resolve_bare_files(root: Path, bare_names: list[str], files: list[Path] | None = None) -> list[str]:
+    """Resolve bare filenames like `agent.py` -> `src/mentat/agent.py`, preferring `src/` over `tests/`."""
+    if not bare_names:
+        return []
+    candidates = files if files is not None else _iter_code_files(root)
+    by_name: dict[str, list[str]] = {}
+    for fp in candidates:
+        try:
+            rp = fp.resolve()
+        except OSError:
+            continue
+        if root not in rp.parents or not rp.is_file():
+            continue
+        rel = fp.relative_to(root).as_posix()
+        by_name.setdefault(fp.name, []).append(rel)
+
+    def _pref(rel: str) -> tuple[int, int, str]:
+        top = rel.split("/", 1)[0]
+        if top == "src":
+            tier = 0
+        elif top == "tests":
+            tier = 2
+        else:
+            tier = 1
+        return (tier, rel.count("/"), rel)
+
+    resolved: list[str] = []
+    for name in bare_names:
+        hits = by_name.get(name)
+        if not hits:
+            continue
+        best = min(hits, key=_pref)
+        if best not in resolved:
+            resolved.append(best)
+    return resolved
+
+
+def locate(root: Path, request: str, max_lines: int = 60, *, use_repomap: bool | None = None) -> str:
     """Resolve named files, symbols, and nearest test files into a compact pre-Turn-1 reference block."""
     if not root or not (request or "").strip():
         return ""
     root = Path(root).resolve()
     if not root.is_dir():
         return ""
+    want_repomap = switches.on("REPOMAP") if use_repomap is None else bool(use_repomap)
     paths = _extract_paths(request)
+    bare_names = _extract_bare_files(request, paths)
+    code_files: list[Path] | None = None
+    if bare_names:
+        code_files = _iter_code_files(root)
+        for rel in _resolve_bare_files(root, bare_names, code_files):
+            if rel not in paths:
+                paths.append(rel)
     symbols = _extract_symbols(request, paths)
     out: list[str] = []
     found_syms: set[str] = set()
+    listed_rels: list[str] = []
     test_hints: list[str] = []
+
+    def _add_test_hint(fp: Path) -> str:
+        tf = edittx.nearest_tests(root, fp)
+        tf_rel = tf.relative_to(root).as_posix() if (tf and tf != fp and root in tf.parents) else ""
+        if tf_rel and tf_rel not in test_hints:
+            test_hints.append(tf_rel)
+        return tf_rel
 
     for rel in paths[:4]:
         p = (root / rel).resolve()
@@ -115,10 +181,8 @@ def locate(root: Path, request: str, max_lines: int = 60) -> str:
             nlines = len(p.read_text(errors="replace").splitlines())
         except OSError:
             continue
-        tf = edittx.nearest_tests(root, p)
-        tf_rel = tf.relative_to(root).as_posix() if (tf and tf != p and root in tf.parents) else ""
-        if tf_rel and tf_rel not in test_hints:
-            test_hints.append(tf_rel)
+        tf_rel = _add_test_hint(p)
+        listed_rels.append(rel)
         out.append(f"- {rel} ({nlines} lines)" + (f" [nearest test: {tf_rel}]" if tf_rel else ""))
         for sym in symbols:
             hits = _grep_lines(p, sym, limit=2)
@@ -129,7 +193,7 @@ def locate(root: Path, request: str, max_lines: int = 60) -> str:
 
     remaining = [s for s in symbols if s not in found_syms][:4]
     if remaining:
-        files = _iter_code_files(root)
+        files = code_files if code_files is not None else _iter_code_files(root)
         for sym in remaining:
             def_rx = re.compile(
                 rf'^\s*(?:def|class|async\s+def|function)\s+{re.escape(sym)}\b'
@@ -146,11 +210,9 @@ def locate(root: Path, request: str, max_lines: int = 60) -> str:
                     if def_rx.search(ln):
                         rel = fp.relative_to(root).as_posix()
                         matches.append(f"{rel}:L{idx}: {ln.strip()[:100]}")
-                        tf = edittx.nearest_tests(root, fp)
-                        if tf and tf != fp and root in tf.parents:
-                            trel = tf.relative_to(root).as_posix()
-                            if trel not in test_hints:
-                                test_hints.append(trel)
+                        if rel not in listed_rels:
+                            listed_rels.append(rel)
+                        _add_test_hint(fp)
                         break
                 if len(matches) >= 3:
                     break
@@ -159,6 +221,27 @@ def locate(root: Path, request: str, max_lines: int = 60) -> str:
                 for m in matches:
                     out.append(f"    {m}")
 
+    if want_repomap:
+        ranked = repomap.rank(root, request, top_k=6)
+        graph = repomap.build(root) if ranked else None
+        extra_lines: list[str] = []
+        for rel, _score in ranked:
+            if rel in listed_rels:
+                continue
+            p = (root / rel).resolve()
+            if not p.is_file() or (root not in p.parents):
+                continue
+            listed_rels.append(rel)
+            tf_rel = _add_test_hint(p)
+            node = graph.nodes.get(rel) if graph else None
+            nlines = node.nlines if node else 0
+            top_syms = [f"{s.name} L{s.start}" for s in (node.symbols if node else []) if s.depth == 0][:6]
+            sym_note = f" — {', '.join(top_syms)}" if top_syms else ""
+            test_note = f" [nearest test: {tf_rel}]" if tf_rel else ""
+            extra_lines.append(f"- {rel} ({nlines} lines){test_note}{sym_note}")
+        if extra_lines:
+            out.extend(extra_lines)
+
     if test_hints:
-        out.append(f"- related test files: {', '.join(test_hints[:4])}")
+        out.append(f"- related test files: {', '.join(test_hints[:6])}")
     return "\n".join(out[:max_lines])
