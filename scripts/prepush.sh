@@ -42,7 +42,8 @@ uv run --group dev pytest -q -n auto --dist worksteal >"$log" 2>&1; rc=$?
 secs=$(( $(date +%s) - t0 ))
 tail -n 5 "$log"
 if [ $rc -ne 0 ]; then
-  fail "tests failed ($(grep -cE '^(FAILED|ERROR)' "$log") failing, ${secs} s); log: re-run 'uv run --group dev pytest -q'"
+  grep -E '^(FAILED|ERROR)' "$log" | head -n 50 >&2 || true
+  fail "tests failed ($(grep -cE '^(FAILED|ERROR)' "$log") failing, ${secs} s); log: re-run 'uv run --group dev pytest -q -n auto'"
 fi
 out=$(python3 -I scripts/prepush_lib.py verdict "$secs" "${main_s:-0}" "$TIMEOUT_S"); st=${out%% *}; line=${out#* }
 echo "prepush: $line"

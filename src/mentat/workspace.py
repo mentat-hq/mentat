@@ -848,7 +848,7 @@ class Workspace:
                 return prepush_err
             if self.undo and self.tests_ok_at != len(self.undo):
                 return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
-                        "pytest -q`): no test run has passed since your last edit. Push any fix, then open the PR.")
+                        "pytest -q -n auto`): no test run has passed since your last edit. Push any fix, then open the PR.")
             st_code, st_out = self._git("status", "--porcelain", "--untracked-files=no")
             if st_code == 0 and st_out:
                 return ("error: [fix-arg] NOT RUN: working tree has uncommitted changes. Commit and push your "
@@ -874,7 +874,7 @@ class Workspace:
                 # #208: on PR 207 mentat armed auto-merge, then ran the tests for the first time; they failed and its
                 # fix never got pushed. Merging (or arming it) waits for a passing test run after the last edit.
                 return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
-                        "pytest -q`): no test run has passed since your last edit. Push any fix, then merge.")
+                        "pytest -q -n auto`): no test run has passed since your last edit. Push any fix, then merge.")
         check = pr_mod.check_label(command)
         worktree_note = ""
         if self.use_worktree and self.worktree is None and not _auto_allowed(self.ui, command):
