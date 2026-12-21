@@ -1,12 +1,13 @@
 """Dev channel (`mentat try`): repacked vsix, VS Code profile registration, dev CLI settings."""
 
 import json
+import threading
 import zipfile
 from pathlib import Path
 
 import pytest
 
-from mentat import devchannel, vscode
+from mentat import devchannel, vscode, vsix
 
 
 def test_repack_vsix_gives_dev_identity_and_channel(tmp_path):
@@ -109,3 +110,41 @@ def test_current_pr_reports_merged_and_new_commits(monkeypatch):
     assert (cur["status"], cur["head"], cur["sha"]) == ("open", "new", "old")
     monkeypatch.setattr(devchannel, "load_state", lambda: {"label": "main"})
     assert devchannel.current_with_status([]) == {"label": "main"}
+
+
+def test_vsix_build_is_atomic_under_concurrent_readers(tmp_path):
+    ext_dir = Path(vscode.__file__).parents[2] / "vscode-extension"
+    out = tmp_path / "mentat-agent.vsix"
+    vsix.build(ext_dir, out, "0.1.0")
+
+    errors: list[BaseException] = []
+    barrier = threading.Barrier(8)
+
+    def writer():
+        try:
+            barrier.wait(timeout=10)
+            for i in range(20):
+                vsix.build(ext_dir, out, f"0.1.{i}")
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    def reader():
+        try:
+            barrier.wait(timeout=10)
+            for _ in range(20):
+                with zipfile.ZipFile(out) as zf:
+                    assert zf.testzip() is None
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=writer) for _ in range(4)] + [
+        threading.Thread(target=reader) for _ in range(4)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+        assert not t.is_alive()
+
+    assert errors == []
+    assert [p.name for p in tmp_path.iterdir()] == ["mentat-agent.vsix"]
