@@ -1190,7 +1190,9 @@ def test_command_env_drops_mentats_own_src_from_pythonpath(tmp_path, monkeypatch
     assert agent.command_env()["PYTHONPATH"] == "/other/lib"
     monkeypatch.setenv("PYTHONPATH", own)
     assert "PYTHONPATH" not in agent.command_env()
-    assert agent.command_env({"PYTHONPATH": "/x", "A": "1"}) == {"PYTHONPATH": "/x", "A": "1"}
+    stripped = agent.command_env({"PYTHONPATH": "/x", "A": "1"})
+    stripped.pop("PYTEST_XDIST_AUTO_NUM_WORKERS", None)
+    assert stripped == {"PYTHONPATH": "/x", "A": "1"}
     ws_agent = agent.Agent(tmp_path, "fake:x", ui=agent.JsonUI(out=io.StringIO(), allow=["python3"]), enable_mcp=False)
     monkeypatch.setenv("PYTHONPATH", own)
     r = ws_agent.ws.run_command('python3 -c "import os; print(os.environ.get(\'PYTHONPATH\', \'none\'))"')
@@ -1205,7 +1207,51 @@ def test_command_env_strips_mentat_runtime_vars(monkeypatch):
     env = agent.command_env()
     assert not any(k.startswith("MENTAT_") for k in env)
     assert env["KEEP_ME"] == "yes"
-    assert agent.command_env({"MENTAT_FOCUSED_DONE": "1", "A": "1"}) == {"A": "1"}
+    stripped = agent.command_env({"MENTAT_FOCUSED_DONE": "1", "A": "1"})
+    stripped.pop("PYTEST_XDIST_AUTO_NUM_WORKERS", None)
+    assert stripped == {"A": "1"}
+
+
+def test_command_env_caps_xdist_workers_by_ram(monkeypatch):
+    from mentat import workspace
+
+    def _mock_meminfo(avail_gb: float, cpus: int):
+        kb = int(avail_gb * 1024 * 1024)
+        real_read_text = Path.read_text
+
+        def fake_read_text(self, *args, **kwargs):
+            if str(self) == "/proc/meminfo":
+                return f"MemTotal:       {kb * 2} kB\nMemAvailable:   {kb} kB\n"
+            return real_read_text(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "read_text", fake_read_text)
+        monkeypatch.setattr(os, "cpu_count", lambda: cpus)
+
+    # Low RAM (2 GB on 16-core host) -> caps to 1
+    _mock_meminfo(2, 16)
+    assert workspace.command_env({"A": "1"})["PYTEST_XDIST_AUTO_NUM_WORKERS"] == "1"
+
+    # Medium RAM (12 GB on 24-core host) -> caps to 8
+    _mock_meminfo(12, 24)
+    assert workspace.command_env({"A": "1"})["PYTEST_XDIST_AUTO_NUM_WORKERS"] == "8"
+
+    # High RAM (64 GB on 8-core host) -> caps to 8 (CPU count)
+    _mock_meminfo(64, 8)
+    assert workspace.command_env({"A": "1"})["PYTEST_XDIST_AUTO_NUM_WORKERS"] == "8"
+
+    # Explicit PYTEST_XDIST_AUTO_NUM_WORKERS already in env -> preserved unchanged
+    assert workspace.command_env({"PYTEST_XDIST_AUTO_NUM_WORKERS": "4"})["PYTEST_XDIST_AUTO_NUM_WORKERS"] == "4"
+
+    # Missing /proc/meminfo -> does not crash, leaves env unset
+    real_read_text = Path.read_text
+
+    def missing_read_text(self, *args, **kwargs):
+        if str(self) == "/proc/meminfo":
+            raise FileNotFoundError("/proc/meminfo")
+        return real_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", missing_read_text)
+    assert "PYTEST_XDIST_AUTO_NUM_WORKERS" not in workspace.command_env({"A": "1"})
 
 
 def test_compact_quiet_replaces_prior_summary_instead_of_snowballing(tmp_path, monkeypatch):
