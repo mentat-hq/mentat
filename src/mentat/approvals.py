@@ -48,6 +48,8 @@ def _auto_allowed(ui, command: str, prefixes: list[str] | None = None) -> bool:
     if not access_mod.auto_run_ok(command):
         return False
     acc = getattr(ui, "access", None)
+    if always_ask_reason(command, acc):
+        return False
     return acc is None or acc.command_paths_ok(command)
 
 # Commands that ask every time, even with a remembered approval. (pattern, why)
@@ -64,17 +66,56 @@ _ALWAYS_ASK = [
     (re.compile(r"\bgit\s+(?:reset\s+--hard|clean\s+-\w*[fdx]|checkout\s+--\s|restore\s)"), "discards changes"),
     (re.compile(r"\b(?:mkfs\S*|wipefs|shred)\b|\bdd\s+\S*of="), "can wipe disks"),
     (re.compile(r"(?:^|[\s;&|(])sudo\b"), "runs as root"),
+    (re.compile(r"(?:^|[\s;&|('\"`/\\])(?:wsl|wslg|bash|powershell|pwsh|cmd)\.exe\b", re.IGNORECASE),
+     "runs a Windows or WSL interop command"),
+    (re.compile(r"(?:^|[\s;&|('\"`/\\])wsl\b(?:[^\n;&|'\"`]|'[^']*'|\"(?:\\.|[^\"\\])*\")*\s"
+                r"(?:-(?!-)[a-zA-Z]*u|--user(?:=|\s|$)|--system\b)",
+                re.IGNORECASE),
+     "runs as another WSL user"),
     (re.compile(r"\b(?:chmod|chown)\s+-\w*R"), "changes permissions recursively"),
-    (re.compile(r"\bcode(?:-insiders)?\b(?:[^\n;&|'\"]|'[^']*'|\"(?:\\.|[^\"])*\")*\s--(?:un)?install-extension\b"),
+    (re.compile(r"\bcode(?:-insiders)?\b(?:[^\n;&|'\"]|'[^']*'|\"(?:\\.|[^\"\\])*\")*\s--(?:un)?install-extension\b"),
      "installs or removes a VS Code extension"),
 ]
 
 _MULTIWORD = {"git", "npm", "pnpm", "yarn", "cargo", "go", "docker", "kubectl", "make", "pip", "uv", "poetry",
               "systemctl", "brew", "apt", "dotnet", "mvn", "gradle", "terraform", "helm", "ollama", "gh"}
 
+_INTEROP_EXES = frozenset({"wsl.exe", "wslg.exe", "bash.exe", "powershell.exe", "pwsh.exe", "cmd.exe"})
+
 def always_ask_reason(command: str, access=None) -> str:
     """Why a command must be approved every time ("" when it can be remembered)."""
-    norm = command.replace("\\\n", " ")
+    try:
+        tokens = _worm_tokenize(command)
+    except ValueError:
+        tokens = []
+    saw_wsl = False
+    for w, is_op in tokens:
+        if is_op:
+            if "(" in w or not set(w) & set("<>"):
+                saw_wsl = False
+            continue
+        base = Path(w).name.lower()
+        if base in _INTEROP_EXES:
+            return "runs a Windows or WSL interop command"
+        if base == "sudo":
+            return "runs as root"
+        if base == "wsl":
+            saw_wsl = True
+            continue
+        if saw_wsl:
+            wl = w.lower()
+            if (
+                re.match(r"-(?!-)[a-z]*u", wl)
+                or wl == "--user"
+                or wl.startswith("--user=")
+                or wl == "--system"
+            ):
+                return "runs as another WSL user"
+    norm = re.sub(
+        r"(\\*)\r?\n",
+        lambda m: m.group(1)[:-1] if not m.group(0).endswith("\r\n") and len(m.group(1)) % 2 == 1 else m.group(1) + "\n",
+        command,
+    )
     for rx, why in _ALWAYS_ASK:
         if rx.search(norm):
             return why
@@ -186,7 +227,8 @@ _WORM_BLIND = {"cd", "pushd", "popd", "eval", "exec", "source", ".", "sudo", "su
                "env", "nohup", "timeout", "nice", "watch", "ssh", "scp", "rsync", "sftp", "docker", "kubectl",
                "chroot", "command", "builtin", "trap", "alias", "setsid", "stdbuf", "ionice", "chrt", "taskset",
                "flock", "unbuffer", "script", "strace", "ltrace", "gdb", "busybox", "fakeroot", "unshare",
-               "nsenter", "systemd-run", "at", "batch", "crontab", "bwrap", "firejail", "runuser", "pkexec"}
+               "nsenter", "systemd-run", "at", "batch", "crontab", "bwrap", "firejail", "runuser", "pkexec",
+               "wsl", "wsl.exe", "powershell.exe", "pwsh.exe", "cmd.exe"}
 
 _WORM_INLINE = {"bash", "sh", "zsh", "dash", "fish", "ksh", "python", "python3", "node", "perl", "ruby", "php",
                 "deno", "bun", "pwsh", "powershell"}
@@ -218,7 +260,11 @@ def _worm_text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
     `echo '...' | sh`, git aliases, awk system()): it must pass the same check as a command."""
     if depth > 2:
         return False
-    if re.search(r"(^|[\s;&|({!])(cd|pushd|popd|eval|exec|source|sudo|scp|rsync|sftp|ssh)(\s|;|$)", text):
+    if re.search(
+        r"(^|[\s;&|({!'\"`])(cd|pushd|popd|eval|exec|source|sudo|scp|rsync|sftp|ssh|"
+        r"(?i:wsl|[a-z0-9_.-]+\.exe))([\s;&|)}\"'`]|$)",
+        text,
+    ):
         return False
     for w in re.findall(r"[^\s'\"(){};|&<>,]+", text):  # check path-like words before command parse (catches ' ..')
         if w.startswith("~") or "/" in w or w.startswith(".."):
@@ -495,7 +541,7 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
             continue
         if "{" in w and ("," in w or ".." in w):
             return "it uses {a,b} braces, which can't be checked"  # {..,x} or {/tmp,.} expand to unseen paths
-        if any(c.isspace() for c in w) and not _worm_text_ok(ui, w, zones, _depth):
+        if (any(c.isspace() for c in w) or any(c in w for c in "!;()\"'`")) and not _worm_text_ok(ui, w, zones, _depth):
             return "it has quoted text that may run as code"
         if uv_run:  # `uv run [options] prog ...`: the program after the options is what runs
             if uv_run == "opt":
@@ -525,7 +571,7 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
             inline_file = not _is_worm_inline(prog)
             if _is_worm_inline(prog) and saw_herestring:
                 return stdin_code
-            if prog in _WORM_BLIND:
+            if prog.lower() in _WORM_BLIND or prog.lower().endswith(".exe"):
                 return f"it uses {prog}, which changes where or how it runs"
             if "/" in w and not w.startswith(_SYSTEM_BIN) and not in_worm(ui, w, zones):
                 return f"it runs {w}, a program outside Shai-Hulud's folders"
@@ -546,6 +592,8 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
                 return "it names host:path, another machine"  # git/tar SSH host:path
         if prog in ("code", "code-insiders") and w.split("=", 1)[0] in ("--install-extension", "--uninstall-extension"):
             return "it installs or removes a VS Code extension"
+        if prog == "find" and w in ("-exec", "-execdir", "-ok", "-okdir"):
+            return "find runs a command, which can't be checked"
         if _is_inline_code_flag(prog, w):
             return stdin_code
         if _is_worm_inline(prog) and not inline_file and _takes_inline_value(prog, w):
