@@ -71,11 +71,22 @@ def replace(root: Path, edits) -> None:
 
 def prepare(task: dict, src: Path, work: Path) -> tuple[Path, str]:
     clone = work / task["id"]
+    branch = f"bench/{task['id']}"
     subprocess.run(["git", "clone", "-q", "--shared", str(src), str(clone)], check=True)
-    subprocess.run(["git", "checkout", "-q", "-B", f"bench/{task['id']}", task.get("base", BASE)], cwd=clone, check=True)
+    subprocess.run(["git", "checkout", "-q", "-B", branch, task.get("base", BASE)], cwd=clone, check=True)
     if task.get("setup"):
         replace(clone, task["setup"])
         subprocess.run(["git", *GIT_ID, "commit", "-qam", "bench setup"], cwd=clone, check=True)
+    subprocess.run(["git", "remote", "remove", "origin"], cwd=clone, check=False, capture_output=True)
+    keep_ref = f"refs/heads/{branch}"
+    refs = subprocess.run(
+        ["git", "for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags", "refs/remotes"],
+        cwd=clone, capture_output=True, text=True, check=True,
+    ).stdout.splitlines()
+    for ref in refs:
+        if ref != keep_ref:
+            subprocess.run(["git", "update-ref", "-d", ref], cwd=clone, check=True)
+    subprocess.run(["git", "reflog", "expire", "--expire=now", "--all"], cwd=clone, check=False, capture_output=True)
     rev = subprocess.run(["git", "rev-parse", "HEAD"], cwd=clone, capture_output=True, text=True).stdout.strip()
     return clone, rev
 
@@ -100,6 +111,8 @@ def check(task: dict, clone: Path, rev: str) -> tuple[bool, bool, str]:
 
 
 def changed_files(clone: Path, rev: str) -> list[str]:
+    if not clone.is_dir() or not (clone / ".git").exists():
+        return []
     subprocess.run(["git", "add", "-A", "-N"], cwd=clone)
     out = subprocess.run(["git", "diff", "--name-only", rev], cwd=clone, capture_output=True, text=True).stdout
     return [f for f in out.split() if f]
@@ -570,9 +583,15 @@ def main() -> int:
                            Path(a.harness), not a.no_steer, a.reviewer, switches)
         else:
             m = run_claude(t, clone, model, a.limit, tdir / "events.jsonl")
-        changed = [f for f in changed_files(clone, rev) if not f.startswith(".mentat/")]
-        subprocess.run(["git", "diff", rev], cwd=clone, stdout=(tdir / "diff.patch").open("w"))
-        ok, reg, log = check(t, clone, rev)
+        if not clone.is_dir() or not (clone / ".git").exists():
+            changed = []
+            (tdir / "diff.patch").write_text("")
+            ok, reg, log = False, False, f"clone missing or corrupted: {clone}\n"
+        else:
+            changed = [f for f in changed_files(clone, rev) if not f.startswith(".mentat/")]
+            with (tdir / "diff.patch").open("w") as df:
+                subprocess.run(["git", "diff", rev], cwd=clone, stdout=df, check=False)
+            ok, reg, log = check(t, clone, rev)
         (tdir / "check.log").write_text(log)
         r = {"id": t["id"], "kind": t["kind"], **m, "task_ok": ok, "regression_ok": reg,
              "pass": ok and reg and m["end"] == "done",
