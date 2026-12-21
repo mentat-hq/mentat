@@ -497,7 +497,8 @@ def test_agent_compact_resets_messages_with_summary(tmp_path: Path):
     assert "Summary of earlier work" in a.messages[1]["content"]
 
 
-def test_auto_compact_triggers_at_85_percent(tmp_path: Path):
+def test_auto_compact_triggers_at_85_percent(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("MENTAT_SWA_TRIM", "0")  # legacy mid-run compact() path (opt-out of #397 SWA trim)
     a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI(), context=1000)
     for i in range(6):
         a.messages.append({"role": "user" if i % 2 == 0 else "assistant", "content": f"msg {i}"})

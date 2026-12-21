@@ -22,6 +22,8 @@ low (over-counts) and is only ever lowered further by what a real reply reports 
 from __future__ import annotations
 
 import json
+import os
+from typing import Callable
 
 NO_SILENT_LOSS = {"truncate": False, "shift": False}
 CHARS_PER_TOKEN = 3.0      # conservative start: code/JSON measures ~3.2-4 on gemma, prose ~4
@@ -30,7 +32,11 @@ RESERVE_OUTPUT = 4096      # tokens kept free for the reply (a BIG_WRITE is ~4k 
 MARGIN = 0.05              # plus 5% of the window for estimate error
 IMAGE_TOKENS = 1024        # Ollama counts 768 per clip image; round up
 MASK_NOTE = "(old output removed to fit the context window)"
+TRIM_NOTE = "(old output removed to save space)"
 CUT_NOTE = "\n...(cut to fit the context window; ask for a smaller part)...\n"
+SWA_HIGH_RATIO = 0.75       # trigger batch masking above 75% of num_ctx
+SWA_TARGET_RATIO = 0.45     # drop to 45% in one block so KV prefix stays stable across turns
+SWA_KEEP_RECENT_TOOLS = 5   # keep last N=5 tool outputs verbatim for gemma4:12b's 2,048-token SWA window
 
 
 class ContextOverflow(RuntimeError):
@@ -56,16 +62,57 @@ def message_chars(m: dict) -> int:
     return len(json.dumps(m, ensure_ascii=False))
 
 
+def _last_user_idx(messages: list[dict]) -> int:
+    for i in range(len(messages) - 1, -1, -1):
+        if messages[i].get("role") == "user":
+            return i
+    return -1
+
+
+def _pop_thinking(m: dict) -> int:
+    """Remove `thinking` from an assistant message in place; return characters saved."""
+    if m.get("role") != "assistant" or "thinking" not in m:
+        return 0
+    before = message_chars(m)
+    m.pop("thinking", None)
+    return max(0, before - message_chars(m))
+
+
+def strip_dead_thinking(messages: list[dict]) -> int:
+    """Drop `thinking` on assistant messages before the latest `user` turn.
+    Ollama's chat templates omit older thinking from the rendered prompt, so keeping it
+    in `messages` bloats ctxguard.estimate() and triggers false-positive compactions."""
+    last_user = _last_user_idx(messages)
+    if last_user <= 0:
+        return 0
+    stripped = 0
+    for i in range(last_user):
+        if _pop_thinking(messages[i]):
+            stripped += 1
+    return stripped
+
+
+def _active_message_chars(messages: list[dict]) -> int:
+    last_user = _last_user_idx(messages)
+    total = 0
+    for i, m in enumerate(messages):
+        if i < last_user and m.get("role") == "assistant" and "thinking" in m:
+            total += message_chars({k: v for k, v in m.items() if k != "thinking"})
+        else:
+            total += message_chars(m)
+    return total
+
+
 def estimate(messages: list[dict], tools: list | None = None, cal: Calibration | None = None) -> int:
     """Estimated prompt tokens for messages + tool schemas (the tool list is part of the prompt too)."""
     cpt = (cal or Calibration()).cpt
-    chars = sum(message_chars(m) for m in messages) + (len(json.dumps(tools)) if tools else 0)
+    chars = _active_message_chars(messages) + (len(json.dumps(tools)) if tools else 0)
     images = sum(len(m.get("images") or []) for m in messages)
     return int(chars / cpt) + images * IMAGE_TOKENS + 8 * len(messages)  # + per-message template tokens
 
 
 def prompt_chars(messages: list[dict], tools: list | None = None) -> int:
-    return sum(message_chars(m) for m in messages) + (len(json.dumps(tools)) if tools else 0)
+    return _active_message_chars(messages) + (len(json.dumps(tools)) if tools else 0)
 
 
 def budget(num_ctx: int, reserve: int = RESERVE_OUTPUT) -> int:
@@ -89,6 +136,7 @@ def fit(messages: list[dict], num_ctx: int, tools: list | None = None, protect: 
     line), [] if nothing was needed. Never touches message 0 (system), protected indexes or the last message.
     Step 4 can delete messages, so callers find their protected messages again by identity afterwards.
     Raises ContextOverflow if even the untouchable parts don't fit."""
+    strip_dead_thinking(messages)
     cal = cal or Calibration()
     limit = budget(num_ctx, reserve)
     est = estimate(messages, tools, cal)
@@ -108,7 +156,7 @@ def fit(messages: list[dict], num_ctx: int, tools: list | None = None, protect: 
         if over() <= 0:
             break
         c = str(messages[i].get("content") or "")
-        if len(c) > 200 and MASK_NOTE not in c:
+        if len(c) > 200 and not _is_masked(c):
             messages[i]["content"] = c.splitlines()[0][:80] + "\n" + MASK_NOTE if c else MASK_NOTE
             masked += 1
     if masked:
@@ -126,8 +174,15 @@ def fit(messages: list[dict], num_ctx: int, tools: list | None = None, protect: 
         if keep_chars < len(c):
             m["content"] = _cut(c, keep_chars)
             done.append(f"cut a {len(c)}-character tool output to {len(m['content'])}")
-    # 3. Cut old chat text (assistant/user turns between the protected ones), oldest first.
+    # 3. Drop remaining old thinking and cut old chat text (assistant/user turns between the protected ones).
     cut = 0
+    for i, m in enumerate(messages):
+        if over() <= 0:
+            break
+        if i in keep or m.get("role") == "system":
+            continue
+        if _pop_thinking(m):
+            cut += 1
     for i, m in enumerate(messages):
         if over() <= 0:
             break
@@ -148,22 +203,25 @@ def fit(messages: list[dict], num_ctx: int, tools: list | None = None, protect: 
     if over() > 0:
         protected_ids = {id(messages[i]) for i in keep if 0 <= i < len(messages)}
         removed = 0
-        note_at = None
+        note_msg: dict | None = None
         i = 1
         while over() > 0 and i < len(messages) - 1:
             m = messages[i]
-            if id(m) in protected_ids or m.get("role") == "system" or m.get("_fit_note"):
+            if id(m) in protected_ids or m is note_msg or m.get("role") == "system":
                 i += 1
                 continue
             del messages[i]
             removed += 1
-            if note_at is None:
-                note_at = i
-                messages.insert(i, {"role": "user", "_fit_note": True, "content": ""})
+            text = f"({removed} earlier messages were removed to fit the context window)"
+            if note_msg is None:
+                note_msg = {"role": "user", "content": text}
+                messages.insert(i, note_msg)
                 i += 1
-        if note_at is not None:
-            messages[note_at]["content"] = f"({removed} earlier messages were removed to fit the context window)"
-            messages[note_at].pop("_fit_note", None)
+            else:
+                note_msg["content"] = text
+        if note_msg is not None:
+            if over() > 0:
+                del messages[next(j for j, x in enumerate(messages) if x is note_msg)]
             done.append(f"removed {removed} old messages")
     # 5. Last resort for the tail: tool output that is also the last message.
     excess = over()
@@ -196,3 +254,159 @@ def check_counts(sent_estimate: int, prompt_eval_count: int, eval_count: int, nu
         return (f"CONTEXT OVERFLOW: sent ~{sent_estimate} tokens but Ollama read {prompt_eval_count} "
                 f"(window {num_ctx}); it may have dropped old messages. This is a mentat bug, please report it.")
     return ""
+
+
+def swa_trim_enabled() -> bool:
+    """Default-ON opt-out for #397 prefix cache freeze + SWA block masking (MENTAT_SWA_TRIM=0 disables for A/B)."""
+    return os.environ.get("MENTAT_SWA_TRIM", "").strip().lower() not in ("0", "off", "false", "no")
+
+
+def _is_masked(content: str) -> bool:
+    """True only when `content` is already a 1-2 line observation-mask stub (never triggers on read_file of ctxguard.py)."""
+    lines = content.splitlines()
+    return bool(lines) and len(lines) <= 2 and (
+        lines[-1] == MASK_NOTE
+        or (lines[-1].startswith(TRIM_NOTE[:-1]) and lines[-1].endswith(")"))
+    )
+
+
+def swa_high_tokens(num_ctx: int, high_ratio: float = SWA_HIGH_RATIO) -> int:
+    """SWA trim trigger in tokens, clamped strictly below budget(num_ctx) so 16k/8k contexts mask before compact()."""
+    return min(int(num_ctx * high_ratio), max(1, budget(num_ctx) - 1))
+
+
+def _mask_tool_msg(m: dict, fact_fn: Callable[[dict], str] | None = None,
+                   on_mask: Callable[[dict], None] | None = None) -> int:
+    """Mask one tool message in place; return characters saved (0 if already masked or too short)."""
+    content = str(m.get("content") or "")
+    if len(content) <= 200 or _is_masked(content):
+        return 0
+    first_line = content.splitlines()[0][:80]
+    fact = " ".join((fact_fn(m) if fact_fn else "").split())[:160]
+    replacement = (f"{first_line}\n(old output removed to save space; it showed: {fact})" if fact
+                   else f"{first_line}\n{TRIM_NOTE}")
+    if len(replacement) >= len(content):
+        return 0
+    before_chars = message_chars(m)
+    m["content"] = replacement
+    saved = max(0, before_chars - message_chars(m))
+    if on_mask is not None:
+        on_mask(m)
+    return saved
+
+
+def swa_block_mask(messages: list[dict], num_ctx: int, tools: list | None = None,
+                   cal: Calibration | None = None, *,
+                   high_ratio: float = SWA_HIGH_RATIO,
+                   target_ratio: float = SWA_TARGET_RATIO,
+                   keep_tools: int = SWA_KEEP_RECENT_TOOLS,
+                   fact_fn: Callable[[dict], str] | None = None,
+                   on_mask: Callable[[dict], None] | None = None) -> int:
+    """Batch-mask old thinking and tool outputs once estimated prompt tokens exceed swa_high_tokens(num_ctx),
+    dropping to target_ratio * num_ctx while keeping the last `keep_tools` tool outputs verbatim.
+    If still above high after pass 1 (e.g. <5 huge stale tool outputs or long recent thinking),
+    drops remaining older thinking and masks older tools before the last 6 messages as a safety valve."""
+    strip_dead_thinking(messages)
+    est = estimate(messages, tools, cal)
+    high = swa_high_tokens(num_ctx, high_ratio)
+    if est <= high:
+        return 0
+    target = min(int(num_ctx * target_ratio), high)
+    cpt = (cal or Calibration()).cpt
+    tool_idxs = [i for i, m in enumerate(messages) if i > 0 and m.get("role") == "tool"]
+    protected = set(tool_idxs[-keep_tools:]) if keep_tools > 0 else set()
+    if protected:
+        first_kept = min(protected)
+        keep_asst_from = max((i for i in range(1, first_kept) if messages[i].get("role") == "assistant"),
+                             default=first_kept)
+    elif keep_tools > 0:
+        keep_asst_from = max((i for i in range(1, len(messages)) if messages[i].get("role") == "assistant"),
+                             default=len(messages))
+    else:
+        keep_asst_from = max(1, len(messages) - 1)
+    masked = 0
+    for i in range(1, keep_asst_from):
+        if est <= target:
+            break
+        saved = _pop_thinking(messages[i])
+        if saved:
+            est -= max(1, int(saved / cpt))
+            masked += 1
+    est = estimate(messages, tools, cal)
+    for i in tool_idxs:
+        if est <= target:
+            break
+        if i in protected:
+            continue
+        saved = _mask_tool_msg(messages[i], fact_fn=fact_fn, on_mask=on_mask)
+        if saved:
+            est -= max(1, int(saved / cpt))
+            masked += 1
+    est = estimate(messages, tools, cal)
+    if est > high:
+        for i in range(1, max(1, len(messages) - 1)):
+            if est <= target:
+                break
+            saved = _pop_thinking(messages[i])
+            if saved:
+                est -= max(1, int(saved / cpt))
+                masked += 1
+        est = estimate(messages, tools, cal)
+    if est > high:
+        cutoff = max(1, len(messages) - 6)
+        for i in tool_idxs:
+            if est <= target or i >= cutoff:
+                break
+            saved = _mask_tool_msg(messages[i], fact_fn=fact_fn, on_mask=on_mask)
+            if saved:
+                est -= max(1, int(saved / cpt))
+                masked += 1
+    return masked
+
+
+def legacy_trim(messages: list[dict], num_ctx: int, *,
+                fact_fn: Callable[[dict], str] | None = None,
+                on_mask: Callable[[dict], None] | None = None) -> int:
+    """Pre-#397 raw-char chunked trim (used only when MENTAT_SWA_TRIM=0)."""
+    strip_dead_thinking(messages)
+    size = sum(len(json.dumps(m)) for m in messages)
+    target = int(num_ctx * 0.55) * 3
+    masked = 0
+    for m in messages[1:-6]:
+        if size <= target:
+            break
+        if m.get("role") == "tool":
+            saved = _mask_tool_msg(m, fact_fn=fact_fn, on_mask=on_mask)
+            if saved:
+                size -= saved
+                masked += 1
+    return masked
+
+
+def mask_old_tools(messages: list[dict], num_ctx: int, tools: list | None, cal: Calibration | None, swa: bool, *,
+                   fact_fn: Callable[[dict], str] | None = None,
+                   on_mask: Callable[[dict], None] | None = None) -> int:
+    """Dispatch old tool masking to SWA block mask or legacy raw-char trim."""
+    if swa:
+        return swa_block_mask(messages, num_ctx, tools=tools, cal=cal, fact_fn=fact_fn, on_mask=on_mask)
+    return legacy_trim(messages, num_ctx, fact_fn=fact_fn, on_mask=on_mask)
+
+
+def is_over_high(messages: list[dict], num_ctx: int, tools: list | None = None,
+                 cal: Calibration | None = None, swa: bool = True) -> bool:
+    """True when messages exceed the trim trigger (clamped below budget() under SWA, raw-char under legacy)."""
+    if swa:
+        return estimate(messages, tools, cal) > swa_high_tokens(num_ctx)
+    return sum(len(json.dumps(m)) for m in messages) > int(num_ctx * 0.75) * 3
+
+
+def needs_compact(messages: list[dict], num_ctx: int, tools: list | None, cal: Calibration | None,
+                  last_prompt_tokens: int, compact_ratio: float, swa: bool) -> bool:
+    """Under SWA, compact only as an emergency fallback when post-trim estimate still hits budget();
+    under legacy, compact once upcoming tokens reach compact_ratio * num_ctx."""
+    if len(messages) <= 6:
+        return False
+    est = estimate(messages, tools, cal)
+    if swa:
+        return est >= budget(num_ctx)
+    return max(last_prompt_tokens, est) >= int(num_ctx * compact_ratio)

@@ -963,7 +963,7 @@ class Agent:
                    read_dirs: list[str] | None = None, incognito: bool = False, attribution: bool = True,
                    auto_checks: bool = True, reviewer: str = "auto"):
         self.ws = Workspace(root.resolve(), ui)
-        self.ws.on_reroot = lambda: self._system() if getattr(self, "messages", None) else None
+        self.ws.on_reroot = self._on_reroot
         self.attribution = attribution
         if attribution:
             self.ws.attribution = f"mentat ({model}) <mentat@local>"
@@ -1516,16 +1516,28 @@ class Agent:
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
         return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if (getattr(self, "role_note", "") and switches.slim_tools_enabled()) else all_tools
 
+    def _on_reroot(self) -> None:
+        if getattr(self, "messages", None) and (len(self.messages) <= 1 or not ctxguard.swa_trim_enabled()):
+            self._system()
+
+    def _mask_fact(self, m: dict) -> str:
+        fact = self.wm.by_msg.get(id(m), "") if self.wm is not None else ""
+        return fact or (churn.skeleton(str(m.get("content") or "")) if m.get("tool_name") == "read_file" else "")
+
+    def _on_tool_masked(self, m: dict) -> None:
+        if self.trace is not None:
+            self.trace.trims += 1
+        for g in (self.rereads, self.reads):
+            if g is not None:
+                g.masked(m)
+
     def trim(self) -> None:
-        """Chunked masking of old tool output (#85): only mask when over 75% budget, and drop to 55%
-        in one chunk so the KV-cached prefix isn't invalidated on every single turn."""
-        high = int(self.context * 0.75) * 3  # ~3 characters per token, conservatively
-        size = sum(len(json.dumps(m)) for m in self.messages)
-        if size <= high:
+        """Chunked masking of old tool output (#85, #397): SWA batch-mask 75% -> 45% keeping last N=5 tools."""
+        swa = ctxguard.swa_trim_enabled()
+        tools = self.tools() if swa else None
+        if not ctxguard.is_over_high(self.messages, self.context, tools, self.ctx_cal, swa):
             return
         if self.working_memory and self.wm is not None and 0 < self._task_idx < len(self.messages) - 1:
-            # Rebuild instead of trimming: prefix (system, history, task) untouched, then one working-memory note
-            # with every fact learned so far, then the last few steps verbatim.
             steps = getattr(self, "check_steps", []) or []
             plan = self.work_plan.text() if self.work_plan is not None else ""
             if plan and self.step is not None:
@@ -1538,34 +1550,15 @@ class Agent:
             kept = {id(m) for m in self.messages}
             for m in old_msgs:
                 if id(m) not in kept and m.get("role") == "tool":
-                    if self.rereads is not None:
-                        self.rereads.masked(m)
-                    if self.reads is not None:
-                        self.reads.masked(m)
+                    for g in (self.rereads, self.reads):
+                        if g is not None:
+                            g.masked(m)
             self.ui.info(f"(working memory: folded {before - len(self.messages) + 1} old messages into "
                          f"{len(self.wm.facts)} facts)")
-            size = sum(len(json.dumps(m)) for m in self.messages)
-            if size <= high:
+            if not ctxguard.is_over_high(self.messages, self.context, tools, self.ctx_cal, swa):
                 return
-        target = int(self.context * 0.55) * 3
-        for m in self.messages[1:-6]:
-            if size <= target:
-                break
-            if m.get("role") == "tool" and len(m["content"]) > 200:
-                first_line = m["content"].splitlines()[0][:80]
-                fact = self.wm.by_msg.get(id(m), "") if self.wm is not None else ""
-                if not fact and m.get("tool_name") == "read_file":
-                    fact = churn.skeleton(m["content"])  # #160: remember which lines it was and what they held
-                replacement = (f"{first_line}\n(old output removed to save space; it showed: {fact})" if fact
-                               else f"{first_line}\n(old output removed to save space)")
-                size -= len(m["content"]) - len(replacement)
-                m["content"] = replacement
-                if self.trace is not None:
-                    self.trace.trims += 1
-                if self.rereads is not None:
-                    self.rereads.masked(m)
-                if self.reads is not None:
-                    self.reads.masked(m)
+        ctxguard.mask_old_tools(self.messages, self.context, tools, self.ctx_cal, swa,
+                                fact_fn=self._mask_fact, on_mask=self._on_tool_masked)
 
     def chat(self) -> dict:
         """One streamed reply from the model: text shown as it arrives, tool calls collected.
@@ -2277,10 +2270,12 @@ class Agent:
         for _ in range(turns):
             if self.cancel.is_set():
                 raise Cancelled()
-            # Compact on what the NEXT request will hold (new tool output included), not only on what the last
-            # one held: a few big tool results can jump past the window in one step.
-            upcoming = max(self.last_prompt_tokens, ctxguard.estimate(self.messages, self.tools(), self.ctx_cal))
-            if upcoming >= int(self.context * compact_at()) and len(self.messages) > 6:
+            ctxguard.strip_dead_thinking(self.messages)
+            swa = ctxguard.swa_trim_enabled()
+            if swa:
+                self.trim()
+            if ctxguard.needs_compact(self.messages, self.context, self.tools(), self.ctx_cal,
+                                      self.last_prompt_tokens, compact_at(), swa):
                 self.ui.info("Compacting...")
                 fn = getattr(self.ui, "progress", None)
                 if fn:
@@ -2289,7 +2284,8 @@ class Agent:
                 self.compact(quiet=True)
                 guards.after_compaction(self)   # stale per-message maps; AUTO_NOTES restates its facts (#382)
                 self.ui.info("(compacted the conversation to free up context; still working)")
-            self.trim()
+            if not swa:
+                self.trim()
             try:
                 reply = self.chat()
             except RetryStep:
