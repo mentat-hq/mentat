@@ -109,12 +109,17 @@ def _best(cands: list[tuple[str, bool]]) -> str | None:
     return ordered[0] if ordered else None
 
 
+def _supported_groups(rows: list[tuple[str, bool, int]]) -> tuple[list[tuple[str, bool]], list[tuple[str, bool]]]:
+    ubuntus = [(n, d) for n, d, _ in rows if n == "Ubuntu" or n.startswith("Ubuntu-")]
+    reds = [(n, d) for n, d, _ in rows if RHEL_FAMILY.match(n) and not EL7.search(n)]
+    return ubuntus, reds
+
+
 def pick_distro(rows: list[tuple[str, bool, int]]) -> str:
     """The distro to use: an Ubuntu (plain "Ubuntu" first, else the newest Ubuntu-NN.NN), else a Red Hat family
     distro (AlmaLinux, Rocky, Oracle Linux, RHEL), and in both cases the WSL default wins if it is one of them.
     A WSL 1 distro is still picked, so ensure_wsl can say how to convert it. With none, "Ubuntu": setup installs it."""
-    ubuntus = [(n, d) for n, d, v in rows if n == "Ubuntu" or n.startswith("Ubuntu-")]
-    reds = [(n, d) for n, d, v in rows if RHEL_FAMILY.match(n) and not EL7.search(n)]
+    ubuntus, reds = _supported_groups(rows)
     for group in (ubuntus, reds):
         if group:
             if any(n == "Ubuntu" for n, _ in group) and not any(d for _, d in group):
@@ -412,8 +417,12 @@ INSTALL_MENU = (
     "  1) Ubuntu (default)\n"
     "  2) RHEL (AlmaLinux 10, free and compatible)\n"
 )
-ALMA_WORDS = {"2", "alma", "almalinux", "almalinux10", "almalinux-10", "almalinux10-rhel", "redhat", "red hat", "rhel"}
-UBUNTU_WORDS = {"", "1", "ubuntu"}
+ALMA10_NAMES = {"almalinux10", "almalinux-10", "almalinux10-rhel"}
+ALMA_NAMES = {"alma", "almalinux"} | ALMA10_NAMES
+RHEL_NAMES = ALMA_NAMES | {"redhat", "red hat", "rhel"}
+ALMA_WORDS = {"2"} | RHEL_NAMES
+UBUNTU_NAMES = {"ubuntu"}
+UBUNTU_WORDS = {"", "1"} | UBUNTU_NAMES
 
 
 def wsl_supports_name() -> bool:
@@ -465,13 +474,114 @@ def choose_install(assume_yes: bool, dry_run: bool = False) -> str:
     return INSTALLABLE[0]
 
 
+def choose_distro(rows: list[tuple[str, bool, int]], assume_yes: bool, dry_run: bool = False) -> tuple[str, bool]:
+    """Always let the person choose the WSL distro, defaulting to what they already have (Enter keeps it),
+    while still offering to install RHEL (AlmaLinux 10) or Ubuntu if not yet installed.
+    Returns (target_name_or_image, needs_install)."""
+    ubuntus, reds = _supported_groups(rows)
+    existing = [n for n, _ in ubuntus + reds]
+    if not existing:
+        return choose_install(assume_yes, dry_run), True
+    default = pick_distro(rows)
+    choices: list[tuple[str, bool, str]] = [(default, False, f"{default} (installed, default)")]
+    for n in existing:
+        if n != default:
+            choices.append((n, False, f"{n} (installed)"))
+    if not ubuntus:
+        choices.append((INSTALLABLE[0], True, "Install Ubuntu"))
+    if not reds:
+        choices.append((INSTALLABLE[1], True, "Install RHEL (AlmaLinux 10, free and compatible)"))
+
+    raw_wanted = os.environ.get("MENTAT_DISTRO", "").strip()
+    wanted = raw_wanted.lower().replace(" ", "")
+    if wanted:
+        by_name = {n.lower(): n for n in existing}
+        if raw_wanted.lower() in by_name:
+            pick = by_name[raw_wanted.lower()]
+            print(f"\n  MENTAT_DISTRO is set, so not asking: using {pick}.")
+            return pick, False
+        if wanted in ALMA10_NAMES:
+            alma_existing = next((n for n, _ in reds if n.lower() in {"almalinux10-rhel", "almalinux-10"}), None)
+            if alma_existing:
+                print(f"\n  MENTAT_DISTRO is set, so not asking: using {alma_existing}.")
+                return alma_existing, False
+            print("\n  MENTAT_DISTRO is set, so not asking: installing AlmaLinux-10.")
+            return INSTALLABLE[1], True
+        if wanted in ALMA_NAMES:
+            almas = [(n, d) for n, d in reds if n.lower().startswith("alma")]
+            if almas:
+                pick = _best(almas) or almas[0][0]
+                print(f"\n  MENTAT_DISTRO is set, so not asking: using {pick}.")
+                return pick, False
+            print("\n  MENTAT_DISTRO is set, so not asking: installing AlmaLinux-10.")
+            return INSTALLABLE[1], True
+        if wanted in {w.replace(" ", "") for w in RHEL_NAMES}:
+            if reds:
+                pick = _best(reds) or reds[0][0]
+                print(f"\n  MENTAT_DISTRO is set, so not asking: using {pick}.")
+                return pick, False
+            print("\n  MENTAT_DISTRO is set, so not asking: installing AlmaLinux-10.")
+            return INSTALLABLE[1], True
+        if wanted in UBUNTU_NAMES:
+            if ubuntus:
+                pick = "Ubuntu" if any(n == "Ubuntu" for n, _ in ubuntus) and not any(d for _, d in ubuntus) else (_best(ubuntus) or ubuntus[0][0])
+                print(f"\n  MENTAT_DISTRO is set, so not asking: using {pick}.")
+                return pick, False
+            print("\n  MENTAT_DISTRO is set, so not asking: installing Ubuntu.")
+            return INSTALLABLE[0], True
+        valid = ", ".join(t for t, _, _ in choices)
+        print(f"  MENTAT_DISTRO={raw_wanted} is not recognised (use {valid}); ignoring it.")
+
+    if dry_run:
+        return default, False
+    if assume_yes and not (sys.stdin and sys.stdin.isatty()):
+        print(f"\n  --yes without a terminal, so not asking which WSL Linux to use: {default}. (MENTAT_DISTRO=AlmaLinux-10 picks another.)")
+        return default, False
+    print("\nWhich WSL Linux should mentat use?")
+    for i, (_, _, label) in enumerate(choices, 1):
+        print(f"  {i}) {label}")
+    rhel_compact = {w.replace(" ", "") for w in RHEL_NAMES}
+    for _ in range(3):
+        answer = read_line("Choice [1]: ")
+        if answer is None:
+            print(f"\n  Nobody could answer here (no terminal), so using {default}. (MENTAT_DISTRO=AlmaLinux-10 picks another.)")
+            return default, False
+        ans = answer.strip().lower()
+        if ans == "":
+            return choices[0][0], choices[0][1]
+        if ans.isdigit() and 1 <= int(ans) <= len(choices):
+            t, inst, _ = choices[int(ans) - 1]
+            return t, inst
+        compact = ans.replace(" ", "")
+        for t, inst, _ in choices:
+            if ans == t.lower() or compact == t.lower().replace(" ", ""):
+                return t, inst
+        if compact in rhel_compact:
+            for t, inst, _ in choices:
+                if t == INSTALLABLE[1] or RHEL_FAMILY.match(t):
+                    return t, inst
+        if compact in UBUNTU_NAMES:
+            for t, inst, _ in choices:
+                if t == INSTALLABLE[0] or t.startswith("Ubuntu-"):
+                    return t, inst
+        print(f"  Type 1-{len(choices)} (or Enter for {default}).")
+    print(f"  No valid choice after three tries, so using {default}.")
+    return default, False
+
+
 def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
     """Returns True when the distro is ready to use; False when the person must finish a step first.
 
     Judged by what exists afterwards (is the distro listed, does it have a user), never by the exit code."""
     global DISTRO
-    if DISTRO not in distros():
-        image = choose_install(assume_yes, r.dry_run)
+    installed = distros()
+    installed_set = set(installed)
+    rows = [row for row in wsl_list() if row[0] in installed_set] or [(n, n == DISTRO, 2) for n in installed]
+    target, needs_install = choose_distro(rows, assume_yes, r.dry_run)
+    if not needs_install:
+        DISTRO = target
+    if needs_install:
+        image = target
         use_name = image in DISTRO_NAMES and wsl_supports_name()
         DISTRO = DISTRO_NAMES[image] if use_name else image
         install_cmd = ["wsl.exe", "--install", "-d", image, *(["--name", DISTRO] if use_name else []), "--no-launch"]

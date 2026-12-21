@@ -28,9 +28,10 @@ irm https://raw.githubusercontent.com/mentat-hq/mentat/main/install.ps1 | iex
 
 This installs git and uv if they are missing, then runs `mentat setup`.
 
-On Windows this installs WSL with Ubuntu, VS Code and its WSL extension, then runs the Linux setup
-inside WSL. If you have no WSL distro yet it asks which to install (Enter picks Ubuntu; the RHEL choice installs AlmaLinux 10,
-which is free and RHEL compatible), and an Ubuntu or AlmaLinux you already have is reused (`MENTAT_DISTRO=AlmaLinux-10` picks the install without asking; `--yes` only skips the question when there is no terminal). If Windows asks for a restart after installing WSL, restart and run the same command again.
+On Windows this sets up WSL, VS Code and its WSL extension, then runs the Linux setup
+inside WSL. Setup always asks which WSL distro to use, defaulting to an Ubuntu or RHEL-family distro you already have
+(Enter keeps it), while still letting you install RHEL (AlmaLinux 10, free and compatible) or Ubuntu alongside it
+(`MENTAT_DISTRO=AlmaLinux-10` or an installed distro name picks without asking; `--yes` only skips the question when there is no terminal). If Windows asks for a restart after installing WSL, restart and run the same command again.
 
 **Repair or start over.** Running the install command again is the repair: it only fills in what is
 missing and leaves a working network setup, your models and your Linux user alone. To start over, run
@@ -185,13 +186,13 @@ Copy `dist/mentat-offline.tar.gz` to the offline machine, unpack, and run `./ins
 ## Architecture, decisions & references
 
 <!-- decisions:start -->
-Latest 5 of 14 architectural decisions ([all decisions](docs/decisions/README.md) · [open-source & paper references](docs/references.md) · [architecture](ARCHITECTURE.md)):
+Latest 5 of 15 architectural decisions ([all decisions](docs/decisions/README.md) · [open-source & paper references](docs/references.md) · [architecture](ARCHITECTURE.md)):
 
+- 2026-12-21 [Windows installer: always prompt to choose WSL distro, defaulting to existing](docs/decisions/2026-12-21-always-prompt-wsl-distro.md)
 - 2026-12-20 [Harness switches ship default-OFF and earn ON via paired runs](docs/decisions/2026-12-20-switches-default-off.md)
 - 2026-12-20 [Graduate SLIM_TOOLS to default ON and cap bench screens at 600s](docs/decisions/2026-12-20-slim-tools-default-on.md)
 - 2026-12-20 [KiroCrew architecture review: adopt five local-fit patterns, skip gateway machinery](docs/decisions/2026-12-20-kirocrew-architecture-review.md)
 - 2026-12-19 [Windows installer: one distro, no passwordless sudo, never unregister](docs/decisions/2026-12-19-windows-installer-rules.md)
-- 2026-12-19 [Small PRs: cap and size limit](docs/decisions/2026-12-19-small-prs.md)
 <!-- decisions:end -->
 
 ## Development
