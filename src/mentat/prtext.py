@@ -14,6 +14,7 @@ was checked with real results, and "Closes #N". So the harness owns the layout a
 
 from __future__ import annotations
 
+import atexit
 import os
 import re
 import shlex
@@ -521,6 +522,22 @@ def _extract_labels(keep: list[str]) -> set[str]:
 
 OWN_BODY_FILES: set[str] = set()  # harness-owned temp files created by rewrite_gh_create (trusted by approvals)
 _BAD_ISSUE_FLAGS = {"--close", "--closes", "--fix", "--fixes", "--issue"}
+_ATEXIT_REGISTERED = False
+
+
+def cleanup_body_file(path: str) -> None:
+    """Unlink a harness-owned PR body temp file and drop it from OWN_BODY_FILES."""
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+    OWN_BODY_FILES.discard(path)
+
+
+def _cleanup_body_files() -> None:
+    """Remove any harness-owned PR body temp files still tracked in OWN_BODY_FILES."""
+    for path in list(OWN_BODY_FILES):
+        cleanup_body_file(path)
 
 
 def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "", attribution: str = "",
@@ -601,10 +618,14 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
         keep += ["--label", "needs-review"]
     text = compose(title, parts, facts, checks, issues, attribution,
                    refs=refs, left_on=left_on, reviewer_verdict=reviewer_verdict)
+    global _ATEXIT_REGISTERED
     fd, path = tempfile.mkstemp(prefix="mentat-pr-", suffix=".md")
     with open(fd, "w") as fh:
         fh.write(text)
     OWN_BODY_FILES.add(path)
+    if not _ATEXIT_REGISTERED:
+        atexit.register(_cleanup_body_files)
+        _ATEXIT_REGISTERED = True
     new = " ".join(["gh", "pr", "create", "--title", shlex.quote(title), "--body-file", shlex.quote(path)]
                    + [shlex.quote(w) for w in keep])
     return head + new + tail, text, ""

@@ -10,6 +10,9 @@ set -uo pipefail
 # `git init`/`git commit` fixtures to corrupt the real worktree and .git/config.
 unset $(git rev-parse --local-env-vars 2>/dev/null) GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_QUARANTINE_PATH 2>/dev/null || true
 cd "$(git rev-parse --show-toplevel)"
+for d in /tmp "${TMPDIR:-/tmp}" "$HOME/snap/chromium/common"; do
+  [ -d "$d" ] && find "$d" -mindepth 1 -maxdepth 1 -user "$(id -u)" \( -name 'mentat-sandbox-*' -o -name 'mentat-uicheck-*' -o -name 'mentat-pr-*.md' -o -name 'mentat-vsix-*' \) -mmin +1440 -exec rm -rf {} + 2>/dev/null || true
+done
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/mentat"; mkdir -p "$CACHE"
 TIMEOUT_S=900  # ci.yml "checks" timeout-minutes: 15
 base=$(git merge-base origin/main HEAD 2>/dev/null || echo "")
