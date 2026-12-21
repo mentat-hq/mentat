@@ -183,6 +183,54 @@ def test_setup_windows_dry_run_forwards_tier(monkeypatch, capsys):
     assert "mentat setup --from-windows --tier small --yes" in out
 
 
+def test_ensure_vscode_skips_wsl_extension_when_installed(monkeypatch, capsys):
+    install_calls = []
+    monkeypatch.setattr(vscode, "find_code", lambda *a: "C:/code.cmd")
+    monkeypatch.setattr(vscode, "check_version", lambda *a: None)
+    monkeypatch.setattr(vscode, "extensions", lambda code: [vscode.REMOTE_WSL])
+    monkeypatch.setattr(vscode, "install_extension", lambda *a: install_calls.append(a))
+    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
+    assert windows.ensure_vscode(Runner(), lambda q: True) == "C:/code.cmd"
+    assert install_calls == []
+    assert "WSL extension already installed" in capsys.readouterr().out
+
+
+def test_ensure_vscode_installs_wsl_extension_when_missing(monkeypatch):
+    install_calls = []
+    monkeypatch.setattr(vscode, "find_code", lambda *a: "C:/code.cmd")
+    monkeypatch.setattr(vscode, "check_version", lambda *a: None)
+    monkeypatch.setattr(vscode, "extensions", lambda code: [])
+    monkeypatch.setattr(vscode, "install_extension", lambda *a: install_calls.append(a))
+    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
+    r = Runner()
+    assert windows.ensure_vscode(r, lambda q: True) == "C:/code.cmd"
+    assert install_calls == [(r, "C:/code.cmd", vscode.REMOTE_WSL)]
+
+
+def test_vscode_extensions_parses_mixed_case_and_handles_errors(monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        vscode.subprocess,
+        "run",
+        lambda *a, **kw: SimpleNamespace(stdout="MS-VSCode-Remote.Remote-WSL\n\n  Some.Other  \n"),
+    )
+    assert vscode.extensions("code") == ["ms-vscode-remote.remote-wsl", "some.other"]
+
+    def raise_oserror(*a, **kw):
+        raise OSError("missing")
+
+    monkeypatch.setattr(vscode.subprocess, "run", raise_oserror)
+    assert vscode.extensions("code") == []
+
+    def raise_timeout(*a, **kw):
+        raise subprocess.TimeoutExpired(["code"], 180)
+
+    monkeypatch.setattr(vscode.subprocess, "run", raise_timeout)
+    assert vscode.extensions("code") == []
+
+
 def test_setup_rejects_macos(monkeypatch):
     monkeypatch.setattr(cli, "detect", lambda: fake_machine("macos"))
     assert cli.main(["setup", "--dry-run"]) == 1

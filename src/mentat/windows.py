@@ -545,7 +545,10 @@ def ensure_vscode(r: Runner, ask) -> str | None:
     elif code:
         vscode.check_version(r, code, "windows", ask)
     if code:
-        vscode.install_extension(r, code, vscode.REMOTE_WSL)
+        if not r.dry_run and vscode.REMOTE_WSL in vscode.extensions(code):
+            print("  [ok]   WSL extension already installed")
+        else:
+            vscode.install_extension(r, code, vscode.REMOTE_WSL)
         settings = vscode.user_settings_path("windows")
         if settings:
             vscode.merge_json_file(settings, vscode.PRIVACY_SETTINGS, r)
