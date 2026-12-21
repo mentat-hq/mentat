@@ -63,7 +63,18 @@ if python3 -I -c 'import sys; sys.path.insert(0,"scripts"); import prepush_lib a
     echo "prepush: no Chromium here, skipped uicheck"
   fi
   if [ "$real" = 1 ]; then
-    node scripts/vscode-real-check.mjs --regions scripts/uicheck/real/*.json || fail "real VS Code check"
+    mapfile -t real_list < <(python3 -I scripts/prepush_lib.py real-recipes scripts/uicheck/real/*.json)
+    if [ ${#real_list[@]} -gt 0 ]; then
+      mapfile -t sshdirs < <(python3 -I scripts/prepush_lib.py ssh-hosts "${real_list[@]}")
+      started=()
+      for d in ${sshdirs[@]+"${sshdirs[@]}"}; do
+        if [ ! -f "$d/ssh_config" ]; then scripts/ssh-test-hosts.sh up "$d" || fail "ssh test hosts"; started+=("$d"); fi
+      done
+      real_rc=0
+      node scripts/vscode-real-check.mjs --regions "${real_list[@]}" || real_rc=$?
+      for d in ${started[@]+"${started[@]}"}; do scripts/ssh-test-hosts.sh down "$d" || true; done
+      [ $real_rc -eq 0 ] || fail "real VS Code check"
+    fi
   else
     echo "prepush: real VS Code check skipped (not odin; set MENTAT_PREPUSH_REAL=1 to run it). CI real-vscode still runs."
   fi

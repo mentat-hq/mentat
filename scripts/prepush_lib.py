@@ -1,4 +1,6 @@
 """Pure helpers for scripts/prepush.sh (kept apart so tests can import them). Standard library only."""
+import json
+from pathlib import Path
 import re
 import sys
 
@@ -33,8 +35,36 @@ def verdict(secs: float, main_secs: float | None, timeout_s: float) -> tuple[str
     return "ok", line
 
 
-if __name__ == "__main__":  # prepush_lib.py verdict SECS MAIN_SECS TIMEOUT_S -> prints 'status line'
-    if sys.argv[1] == "verdict":
+def real_recipes(paths: list[str]) -> list[str]:
+    """Filter real-VS-Code recipes to those runnable with the fake model (matches real-vscode-ci.sh)."""
+    keep: list[str] = []
+    for path in paths:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        if data.get("real") or data.get("realSkip"):
+            continue
+        keep.append(path)
+    return keep
+
+
+def ssh_host_dirs(paths: list[str]) -> list[str]:
+    """Unique `sshHosts` directories referenced by the given recipe files, in first-seen order."""
+    seen: list[str] = []
+    for path in paths:
+        d = json.loads(Path(path).read_text(encoding="utf-8")).get("sshHosts")
+        if d and d not in seen:
+            seen.append(d)
+    return seen
+
+
+if __name__ == "__main__":  # CLI helpers used by scripts/prepush.sh
+    cmd = sys.argv[1]
+    if cmd == "verdict":
         s, m, t = float(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4])
         st, line = verdict(s, m or None, t)
         print(f"{st} {line}")
+    elif cmd == "real-recipes":
+        for path in real_recipes(sys.argv[2:]):
+            print(path)
+    elif cmd == "ssh-hosts":
+        for d in ssh_host_dirs(sys.argv[2:]):
+            print(d)
