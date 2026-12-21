@@ -11,7 +11,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, banner, demo, devchannel, gpuqueue, offline, ollama, reviewer, sources, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, gpuqueue, offline, ollama, reviewer, sources, vscode, windows
 from .models import ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 
@@ -536,15 +536,16 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 # ---------- update ----------
 
 def _installed_commit() -> str | None:
-    try:
-        import importlib.metadata
-        raw = importlib.metadata.distribution("mentat").read_text("direct_url.json")
-        if raw:
-            info = json.loads(raw)
-            return (info.get("vcs_info") or {}).get("commit_id")
-    except Exception:
-        pass
-    return None
+    return daemons.installed_commit()
+
+
+def _warn_stale_daemons(*, write_stamp: bool) -> None:
+    build = daemons.current_build()
+    if write_stamp:
+        daemons.write_installed_stamp(build)
+    stale = daemons.stale_daemons(build)
+    if stale:
+        warn(daemons.format_stale_warning(stale))
 
 
 def _remote_commit() -> str | None:
@@ -575,6 +576,7 @@ def cmd_update(args: argparse.Namespace) -> int:
             cur, latest = _installed_commit(), _remote_commit()
             if cur and latest and cur == latest:
                 ok("mentat is already up to date.")
+                _warn_stale_daemons(write_stamp=False)
                 if ollama.running():
                     ensure_defaults(r)
                 return 0
@@ -594,16 +596,20 @@ def cmd_update(args: argparse.Namespace) -> int:
         return 1
     if not code:
         warn("VS Code not found; updated CLI only")
-        if not r.dry_run and ollama.running():
-            ensure_defaults(r)  # terminal-only machines get the default models too
+        if not r.dry_run:
+            _warn_stale_daemons(write_stamp=True)
+            if ollama.running():
+                ensure_defaults(r)  # terminal-only machines get the default models too
         return 0
     vscode.install_extension(r, code, str(vsix))
     settings = vscode.user_settings_path(os_name)
     if settings:
         vscode.merge_json_file(settings, vscode.PRIVACY_SETTINGS, r)
     ok("Mentat updated (CLI + VS Code extension). Reload VS Code: Ctrl+Shift+P > Developer: Reload Window.")
-    if not r.dry_run and ollama.running():
-        ensure_defaults(r)  # a release can change the defaults; a failure here doesn't fail the update
+    if not r.dry_run:
+        _warn_stale_daemons(write_stamp=True)
+        if ollama.running():
+            ensure_defaults(r)  # a release can change the defaults; a failure here doesn't fail the update
     return 0
 
 
