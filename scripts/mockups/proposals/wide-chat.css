@@ -1,0 +1,141 @@
+/* Proposal: Wide-Screen Chat Redesign (issue 526)
+   Below 640px (or 640px..1279px while split worker view halves #log): zero visual change.
+   When the chat pane is 640px+ (640px+ full panel, or 1280px+ with body.wv-open):
+   720px reading column with full-bleed #log scroll hit-area, centered composer & mode strip,
+   proportional welcome screen, and grouped turns. */
+
+@media (min-width: 640px) {
+  body:not(.wv-open) {
+    --m-col-max: 720px;
+    --m-gutter: max(24px, calc((100% - var(--m-col-max)) / 2));
+  }
+
+  /* Full-bleed scroll hit-area preserved: mousewheel works anywhere in the margins. */
+  body:not(.wv-open) #log {
+    width: 100%;
+    padding-left: calc(var(--m-gutter) + 14px);
+    padding-right: var(--m-gutter);
+  }
+
+  /* Center the welcome screen symmetrically when no turn rail is shown. */
+  body:not(.wv-open) #log:has(> .welcome) {
+    padding-left: var(--m-gutter);
+    padding-right: var(--m-gutter);
+  }
+
+  /* Composer, mode strip, queue bar, stall bar, and live status align to the reading column. */
+  body:not(.wv-open) .composer-wrap,
+  body:not(.wv-open) .live-status {
+    width: 100%;
+    max-width: calc(var(--m-col-max) + 28px);
+    margin: 0 auto;
+    padding-inline: 12px;
+  }
+
+  /* Welcome screen scaling and AA-safe muted text (no stacked opacity < 1). */
+  body:not(.wv-open) .welcome {
+    opacity: 1;
+  }
+
+  body:not(.wv-open) .welcome-sub:not(.note) {
+    color: var(--vscode-descriptionForeground);
+    opacity: 1;
+  }
+
+  body:not(.wv-open) .chips.starters {
+    width: min(520px, 100%);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  body:not(.wv-open) .recent {
+    width: min(520px, 100%);
+  }
+
+  body:not(.wv-open) .recent-head > span:first-child,
+  body:not(.wv-open) .recent-row .r-when {
+    color: var(--vscode-descriptionForeground);
+    opacity: 1;
+  }
+
+  /* Conversational turn grouping inside the 720px reading column. */
+  body:not(.wv-open) .msg.user {
+    max-width: min(78%, 520px);
+    background: color-mix(in srgb, var(--mode-soft) 7%, var(--vscode-input-background));
+    border-color: color-mix(in srgb, var(--mode-soft) 24%, var(--vscode-panel-border));
+  }
+
+  body:not(.wv-open) .msg.user.editing {
+    width: min(78%, 520px);
+  }
+
+  body:not(.wv-open) .msg.user:not(:first-child) {
+    margin-top: 8px;
+  }
+}
+
+/* Split worker pane halves the panel; enable wide-column rules once the chat half is >= 640px. */
+@media (min-width: 1280px) {
+  body.wv-open {
+    --m-col-max: 720px;
+    --m-gutter: max(24px, calc((100% - var(--m-col-max)) / 2));
+  }
+
+  body.wv-open #log {
+    width: 100%;
+    padding-left: calc(var(--m-gutter) + 14px);
+    padding-right: var(--m-gutter);
+  }
+
+  body.wv-open #log:has(> .welcome) {
+    padding-left: var(--m-gutter);
+    padding-right: var(--m-gutter);
+  }
+
+  body.wv-open .composer-wrap,
+  body.wv-open .live-status {
+    width: 100%;
+    max-width: calc(var(--m-col-max) + 28px);
+    margin: 0 auto;
+    padding-inline: 12px;
+  }
+
+  body.wv-open .welcome {
+    opacity: 1;
+  }
+
+  body.wv-open .welcome-sub:not(.note) {
+    color: var(--vscode-descriptionForeground);
+    opacity: 1;
+  }
+
+  body.wv-open .chips.starters {
+    width: min(520px, 100%);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  body.wv-open .recent {
+    width: min(520px, 100%);
+  }
+
+  body.wv-open .recent-head > span:first-child,
+  body.wv-open .recent-row .r-when {
+    color: var(--vscode-descriptionForeground);
+    opacity: 1;
+  }
+
+  body.wv-open .msg.user {
+    max-width: min(78%, 520px);
+    background: color-mix(in srgb, var(--mode-soft) 7%, var(--vscode-input-background));
+    border-color: color-mix(in srgb, var(--mode-soft) 24%, var(--vscode-panel-border));
+  }
+
+  body.wv-open .msg.user.editing {
+    width: min(78%, 520px);
+  }
+
+  body.wv-open .msg.user:not(:first-child) {
+    margin-top: 8px;
+  }
+}

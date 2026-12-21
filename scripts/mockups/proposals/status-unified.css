@@ -1,0 +1,431 @@
+/* Proposal mockup: Single Status Icon + Unified Overview Page (issue 293)
+   Mode palette tokens only; WCAG AA >= 4.5:1 in dark and light ("linen"). */
+
+/* ---- 1. Mode Strip Status Cluster: single #ovBtn + #ctxUsage ring ---- */
+#hostsQ,
+#cxBtn {
+  display: none !important;
+}
+
+.status-cluster {
+  gap: 3px;
+}
+
+#ovBtn {
+  display: inline-flex;
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  --st-idle: color-mix(in srgb, var(--mode-accent) 50%, var(--vscode-descriptionForeground));
+  color: var(--st-idle);
+  opacity: 1;
+}
+
+#ovBtn:hover,
+#ovBtn.open {
+  background: var(--vscode-toolbar-hoverBackground, color-mix(in srgb, var(--vscode-foreground) 12%, transparent));
+}
+
+/* State 2: Active background work (worker running or active SSH command) */
+#ovBtn.working {
+  color: var(--mode-accent);
+  opacity: 1;
+}
+
+#ovBtn.working:not(.needs)::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  pointer-events: none;
+  border: 1.5px solid var(--mode-accent);
+  animation: hostsRun 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ovBtn.working:not(.needs)::after {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+/* State 3: Waiting on user (actionable approval / ask / SSH prompt cards) */
+#ovBtn.needs {
+  color: var(--mode-accent);
+  opacity: 1;
+}
+
+#ovBtn.needs .st-n {
+  background: var(--mode-accent);
+  color: var(--vscode-sideBar-background);
+}
+
+body.vscode-light #ovBtn.needs .st-n {
+  color: var(--m-on-accent);
+}
+
+/* ---- 2. Unified #overview Page Header & Light-Theme Contrast ---- */
+#overview .ov-head {
+  height: 36px;
+}
+
+body.vscode-light #overview .ov-title,
+body.vscode-light #cxPage .ov-title {
+  color: var(--mode-ink);
+}
+
+.ov-build-pill {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: var(--mode-ink);
+  background: color-mix(in srgb, var(--mode-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--mode-accent) 36%, transparent);
+}
+
+/* Compact 1-line status row when nothing is waiting or running but lower sections exist */
+.ov-quiet-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  color: var(--vscode-descriptionForeground);
+  opacity: 1;
+}
+
+.ov-quiet-row svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--mode-soft);
+}
+
+body.vscode-light .ov-quiet-row svg {
+  color: var(--mode-ink);
+}
+
+.ov-quiet-row span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Section headers keep crisp AA contrast with zero stacked opacity */
+#overview .ov-sh {
+  height: 24px;
+  color: var(--vscode-descriptionForeground);
+  opacity: 1;
+}
+
+#overview .ov-sh:hover,
+#overview .ov-sh:focus-visible {
+  color: var(--vscode-foreground);
+}
+
+#overview .ov-sh .ov-n {
+  color: inherit;
+  opacity: 1;
+}
+
+/* ---- 3. Inline SSH Hosts Section (#ovHosts) ---- */
+.ov-hosts .ov-row.ov-host-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
+  cursor: default;
+}
+
+.ov-hosts .ov-row.ov-host-row:hover {
+  background: color-mix(in srgb, var(--mode-soft) 8%, transparent);
+}
+
+.ov-hd-slot {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ov-hd {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  border: 1.3px solid var(--mode-soft);
+  background: transparent;
+}
+
+.ov-host-row.live .ov-hd {
+  background: var(--mode-accent);
+  border-color: var(--mode-accent);
+}
+
+.ov-host-row.busy .ov-hd {
+  background: var(--mode-accent);
+  border-color: var(--mode-accent);
+  animation: hostsRun 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-host-row.busy .ov-hd {
+    animation: none;
+  }
+}
+
+.ov-host-info {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+}
+
+.ov-host-name {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 15px;
+  color: var(--vscode-foreground);
+  opacity: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov-host-sub {
+  font-size: 10.5px;
+  line-height: 13px;
+  color: var(--vscode-descriptionForeground);
+  opacity: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov-host-sub.run {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--vscode-editor-font-family, monospace);
+  color: var(--mode-ink);
+  opacity: 1;
+}
+
+.ov-host-sub.run svg {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+}
+
+.ov-host-sub.run span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov-host-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ov-hm {
+  display: inline-flex;
+  flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--mode-soft) 36%, var(--vscode-panel-border));
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.ov-hm button,
+.ov-ht,
+.ov-hx {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 18px;
+  cursor: pointer;
+  color: var(--vscode-descriptionForeground);
+  opacity: 1;
+}
+
+.ov-hm button + button {
+  border-left: 1px solid color-mix(in srgb, var(--mode-soft) 36%, var(--vscode-panel-border));
+}
+
+.ov-hm button:hover,
+.ov-hm button:focus-visible,
+.ov-ht:hover,
+.ov-ht:focus-visible,
+.ov-hx:hover,
+.ov-hx:focus-visible {
+  color: var(--vscode-foreground);
+  background: var(--vscode-toolbar-hoverBackground, color-mix(in srgb, var(--vscode-foreground) 12%, transparent));
+}
+
+.ov-hm button:focus-visible,
+.ov-ht:focus-visible,
+.ov-hx:focus-visible {
+  outline: 1px solid var(--mode-accent);
+  outline-offset: -1px;
+}
+
+.ov-hm button.on {
+  background: var(--mode-soft);
+  color: var(--vscode-editor-background);
+}
+
+.ov-hm button.on.ask {
+  background: var(--mode-accent);
+  color: var(--vscode-editor-background);
+}
+
+body.vscode-light .ov-hm button.on,
+body.vscode-light .ov-hm button.on.ask {
+  color: var(--m-on-accent);
+}
+
+.ov-hm svg,
+.ov-ht svg,
+.ov-hx svg {
+  width: 12px;
+  height: 12px;
+  display: block;
+}
+
+.ov-ht {
+  border-radius: 4px;
+  color: var(--mode-ink);
+  flex-shrink: 0;
+}
+
+.ov-hx {
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.ov-host-row:not(.live):not(.busy) .ov-hx {
+  visibility: hidden;
+}
+
+.ov-host-row.busy .ov-hx {
+  visibility: visible;
+  color: var(--mode-ink);
+}
+
+/* ---- 4. Context Summary Row (#ovContext) ---- */
+.ov-ctx .ov-row.ov-ctx-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: center;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+
+.ov-ctx .ov-ico {
+  margin-top: 0;
+  color: var(--mode-soft);
+}
+
+body.vscode-light .ov-ctx .ov-ico {
+  color: var(--mode-ink);
+}
+
+.ov-ctx-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ov-ctx-bar {
+  display: inline-block;
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--vscode-descriptionForeground) 28%, transparent);
+}
+
+.ov-ctx-bar i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  background: var(--mode-soft);
+}
+
+.ov-ctx-row.over .ov-ctx-bar i {
+  background: var(--m-ember);
+}
+
+.ov-ctx-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  color: var(--vscode-descriptionForeground);
+  opacity: 1;
+}
+
+.ov-ctx-chev svg {
+  width: 12px;
+  height: 12px;
+  display: block;
+}
+
+/* ---- 5. Hardware Tier Section (#ovHw) ---- */
+.ov-hw .ov-row.ov-hw-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 10px;
+  cursor: default;
+}
+
+.ov-hw .ov-ico {
+  margin-top: 0;
+  color: var(--mode-soft);
+}
+
+body.vscode-light .ov-hw .ov-ico {
+  color: var(--mode-ink);
+}
+
+@media (max-width: 220px) {
+  .ov-hosts .ov-row.ov-host-row,
+  .ov-ctx .ov-row.ov-ctx-row,
+  .ov-hw .ov-row.ov-hw-row,
+  .ov-quiet-row {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}

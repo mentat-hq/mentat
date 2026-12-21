@@ -1,0 +1,364 @@
+{
+  "name": "active-turn",
+  "proposal": {
+    "title": "Unified Active Turn Card",
+    "about": "Proposal (#570 + #530 + #529): replaces static 'On it.' with a quiet user-bubble reaction (👍 -> ✅), unifies the worker line and done footer into a single Active Turn Card with a tapered Dune sandworm wave, inline code pills, a live breadcrumb row, and an inline steady provenance drawer with causal step ordering and checkpoints."
+  },
+  "orchestrator": true,
+  "worktrees": true,
+  "git": true,
+  "fixed": [
+    "#composerCard"
+  ],
+  "inject": [
+    "active-turn.css",
+    "active-turn.js"
+  ],
+  "files": {
+    "app.py": "RETRIES = 1\nTIMEOUT = 10\n"
+  },
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "when": "^update retry config in app\\.py$",
+        "steps": [
+          {
+            "say": "On it."
+          },
+          {
+            "tool": {
+              "name": "dispatch_worker",
+              "arguments": {
+                "notes": "retry-notes",
+                "title": "Update `app.py` retry logic"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "retry-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "steps": "Add retry config to `app.py`\nTune timeout in `app.py`\nRun verification checks"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "retry-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "read_file",
+              "arguments": {
+                "path": "app.py"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "retry-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "write_file",
+              "arguments": {
+                "path": "app.py",
+                "content": "RETRIES = 2\nTIMEOUT = 10\n"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "retry-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "done": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "retry-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "write_file",
+              "arguments": {
+                "path": "app.py",
+                "content": "RETRIES = 3\nTIMEOUT = 15\n"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "retry-notes",
+        "steps": [
+          {
+            "pause": 5500
+          },
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "done": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "retry-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "run_command",
+              "arguments": {
+                "command": "git status --short"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "retry-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "done": 3
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "retry-notes",
+        "steps": [
+          {
+            "say": "Updated `app.py` with `RETRIES = 3` and `TIMEOUT = 15`.\n\nAll verification checks passed.",
+            "ms": 10
+          }
+        ]
+      },
+      {
+        "when": "^add logging to app\\.py$",
+        "steps": [
+          {
+            "say": "On it."
+          },
+          {
+            "tool": {
+              "name": "dispatch_worker",
+              "arguments": {
+                "notes": "log-notes",
+                "title": "Add logging to `app.py`"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "log-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "read_file",
+              "arguments": {
+                "path": "app.py"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "log-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "run_command",
+              "arguments": {
+                "command": "git status --short"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "log-notes",
+        "steps": [
+          {
+            "pause": 30000
+          },
+          {
+            "say": "never"
+          }
+        ]
+      }
+    ],
+    "default": "OK."
+  },
+  "steps": [
+    {
+      "click": "#autoModeBtn"
+    },
+    {
+      "wait": "s.mode === 'auto'",
+      "timeout": 5000
+    },
+    {
+      "send": "update retry config in app.py"
+    },
+    {
+      "wait": "s.jobs.length === 1 && s.jobs[0].cps.length >= 1 && !!document.querySelector('.turn-card.is-live .tc-bc-target') && document.querySelector('.turn-card.is-live .tc-bc-target').textContent.includes('app.py')",
+      "timeout": 15000
+    },
+    {
+      "assert": "(() => { const a = document.querySelector('.ack'); return !a || getComputedStyle(a).display === 'none'; })()",
+      "msg": "static On it. ack is hidden"
+    },
+    {
+      "assert": "(() => { const r = document.querySelector('.msg.user .msg-react'); return !!r && r.textContent === '👍' && r.dataset.tip === 'Working on it' && !r.hasAttribute('title'); })()",
+      "msg": "user bubble has quiet 👍 pill with data-tip Working on it"
+    },
+    {
+      "assert": "(() => { const w = document.querySelector('.turn-card.is-live .wc-worm'); return !!w && w.querySelectorAll('i:not(.wc-worm-head)').length === 5 && !!w.querySelector('.wc-worm-head'); })()",
+      "msg": "sandworm wave has 5 tapered segments and 1 open ring-mouth head"
+    },
+    {
+      "assert": "(() => { const c = document.querySelector('.turn-card.is-live .wc-title code'); return !!c && c.textContent === 'app.py'; })()",
+      "msg": "title parses backtick span into inline code pill"
+    },
+    {
+      "assert": "(() => { const l2 = document.querySelector('.turn-card.is-live .tc-line2'); return !!l2 && Math.round(l2.getBoundingClientRect().height) === 18 && l2.textContent.includes('Editing') && l2.textContent.includes('app.py'); })()",
+      "msg": "Line 2 live breadcrumb is 18px high with Editing app.py"
+    },
+    {
+      "shot": "live-breadcrumb"
+    },
+    {
+      "click": ".turn-card.is-live .tc-chev-btn"
+    },
+    {
+      "wait": "!!document.querySelector('.turn-card.is-live.expanded .wp-step.cur .wp-ic')",
+      "timeout": 3000
+    },
+    {
+      "js": "window.__spinNode = document.querySelector('.turn-card.is-live.expanded .wp-step.cur .wp-ic')"
+    },
+    {
+      "sleep": 1200
+    },
+    {
+      "assert": "document.querySelector('.turn-card.is-live.expanded .wp-step.cur .wp-ic') === window.__spinNode",
+      "msg": "current step spinner DOM node stays identical across 1s ticks (#529)"
+    },
+    {
+      "assert": "(() => { const rows = [...document.querySelectorAll('.turn-card.is-live.expanded .wp-step')]; return rows.length === 3 && rows[0].classList.contains('done') && rows[1].classList.contains('cur') && rows[2].classList.contains('todo') && !rows.some((r) => r.classList.contains('skip')); })()",
+      "msg": "drawer shows Step 1 done, Step 2 cur, Step 3 todo with no false skip"
+    },
+    {
+      "shot": "drawer-steady"
+    },
+    {
+      "wait": "!s.busy && s.jobs.length === 1 && s.jobs[0].status === 'done'",
+      "timeout": 20000
+    },
+    {
+      "assert": "(() => { const r = document.querySelector('.msg.user .msg-react'); return !!r && r.textContent === '✅' && r.dataset.tip === 'Done'; })()",
+      "msg": "user bubble reaction morphs to ✅ on done"
+    },
+    {
+      "assert": "(() => { const f = document.querySelector('.done-foot'); return !f || getComputedStyle(f).display === 'none'; })()",
+      "msg": "redundant bottom .done-foot is hidden"
+    },
+    {
+      "assert": "(() => { const c = document.querySelector('.turn-card.is-done'); const m = c && c.querySelector('.tc-done-meta'); return !!c && !c.classList.contains('expanded') && Math.round(c.getBoundingClientRect().height) === 26 && !!m && m.textContent.includes('1 file') && m.textContent.includes('2 checkpoints'); })()",
+      "msg": "done provenance bar is compact 26px with file and checkpoint counts"
+    },
+    {
+      "assert": "(() => { const b = document.querySelector('.turn-card.is-done .tc-split-btn'); return !!b && b.dataset.tip === 'Open transcript' && !b.hasAttribute('title'); })()",
+      "msg": "right split-pane icon has data-tip Open transcript"
+    },
+    {
+      "shot": "provenance-done"
+    },
+    {
+      "click": ".turn-card.is-done .tc-head-btn"
+    },
+    {
+      "wait": "!!document.querySelector('.turn-card.is-done.expanded .tc-sec-cps.has .tc-undo')",
+      "timeout": 3000
+    },
+    {
+      "assert": "(() => { const c = document.querySelector('.turn-card.is-done.expanded'); const br = c.querySelector('.tc-branch'); const undos = c.querySelectorAll('.tc-undo'); return !!br && br.textContent.startsWith('mentat/') && undos.length >= 2 && [...undos].every((u) => getComputedStyle(u).visibility !== 'hidden' && !u.disabled); })()",
+      "msg": "expanded provenance drawer lists branch badge and visible Undo to here buttons"
+    },
+    {
+      "shot": "provenance-expanded"
+    },
+    {
+      "click": ".turn-card.is-done .tc-head-btn"
+    },
+    {
+      "click": "#wormModeBtn"
+    },
+    {
+      "wait": "document.querySelector('#modePop.open .mp-go:not(:disabled)')",
+      "timeout": 5000
+    },
+    {
+      "click": "#modePop .mp-go"
+    },
+    {
+      "wait": "s.mode === 'shai-hulud'",
+      "timeout": 8000
+    },
+    {
+      "send": "add logging to app.py"
+    },
+    {
+      "wait": "s.jobs.length === 2 && !!document.querySelector('.turn-card[data-job=\"2\"].is-live .tc-bc-target') && document.querySelector('.turn-card[data-job=\"2\"].is-live .tc-bc-target').textContent.includes('git status')",
+      "timeout": 15000
+    },
+    {
+      "click": ".turn-card[data-job=\"2\"] .tc-chev-btn"
+    },
+    {
+      "wait": "!!document.querySelector('.turn-card[data-job=\"2\"].expanded .wp-step')",
+      "timeout": 3000
+    },
+    {
+      "assert": "(() => { const rows = [...document.querySelectorAll('.turn-card[data-job=\"2\"].expanded .wp-step')]; return rows.length === 4 && rows[0].classList.contains('cur') && rows[1].classList.contains('todo') && !rows[1].classList.contains('skip') && !getComputedStyle(rows[1].querySelector('.wp-tx')).textDecorationLine.includes('line-through'); })()",
+      "msg": "causal phase ordering keeps unreached Step 2 as todo (no false strikethrough) after pre-edit command"
+    },
+    {
+      "assert": "(() => { const card = document.querySelector('.turn-card[data-job=\"2\"]'); const r = card.getBoundingClientRect(); const badTitle = card.querySelector('[title]'); return r.right <= innerWidth + 1 && !badTitle; })()",
+      "msg": "Shai-Hulud turn card fits viewport with no title attributes"
+    },
+    {
+      "shot": "shai-hulud-causal"
+    },
+    {
+      "stop": true
+    },
+    {
+      "wait": "!s.busy",
+      "timeout": 10000
+    }
+  ]
+}

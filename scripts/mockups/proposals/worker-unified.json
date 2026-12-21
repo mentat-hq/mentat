@@ -1,0 +1,281 @@
+{
+  "name": "worker-unified",
+  "proposal": {
+    "title": "Split Worker Transcript Pane = Main Chat (#301)",
+    "about": "Proposal (#301): Unifies the split worker transcript pane with main chat — essential 36px mode-accent header, compact 26px progress strip with non-shifting overlay, task prompt .msg.user bubble, quiet borderless inline .wk-trace groups with single folded Thought header and 20px tool rows, standard .msg.assistant markdown without duplicate .wk-end footer, .mode-note.worm parity in Shai-Hulud mode, single deduplicated live status line, and identical mode-accent composer chrome."
+  },
+  "width": 1100,
+  "orchestrator": true,
+  "fixed": [
+    "#composerCard"
+  ],
+  "inject": [
+    "worker-unified.css",
+    "worker-unified.js"
+  ],
+  "files": {
+    "vscode-extension/media/rail.css": ".turn-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--vscode-descriptionForeground); }\n.turn-dot.active { background: var(--mode-accent); }\n",
+    "vscode-extension/media/palette.css": "body { --m-warn: #e8b85a; --m-teal: #4ec9b0; }\nbody.vscode-light { --m-warn: #8a5a00; --m-teal: #0f7462; }\n",
+    "vscode-extension/media/rail.js": "'use strict';\nfunction shapeDots(nodes) { return nodes.length; }\n"
+  },
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "when": "^Make the rail dots amber",
+        "steps": [
+          {
+            "say": "On it — updating the turn-rail dot tokens for dark and light themes."
+          },
+          {
+            "tool": {
+              "name": "dispatch_worker",
+              "arguments": {
+                "notes": "amber-rail-dots",
+                "title": "Make the rail dots amber"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-rail-dots",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "steps": "Find turn-rail dot styles\nSwitch active dot color to amber\nVerify dark and light contrast"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-rail-dots",
+        "steps": [
+          {
+            "say": "Looking up the turn-rail styles and palette tokens first.",
+            "ms": 8
+          },
+          {
+            "think": "Let me locate the turn-rail dot selectors in vscode-extension/media first. The active dot currently inherits var(--mode-accent), while inactive dots use var(--vscode-descriptionForeground). I should inspect both rail.css and palette.css to confirm the amber token definitions in dark and light linen themes before modifying anything.",
+            "ms": 6
+          },
+          {
+            "tool": {
+              "name": "search",
+              "arguments": {
+                "pattern": "turn-dot",
+                "path": "vscode-extension/media"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-rail-dots",
+        "steps": [
+          {
+            "think": "Found the turn-dot rules in vscode-extension/media/rail.css. Reading rail.css and palette.css next so the amber token keeps clean WCAG AA contrast in both dark and light linen themes without introducing any hardcoded colors or stacked opacity.",
+            "ms": 6
+          },
+          {
+            "tool": {
+              "name": "read_file",
+              "arguments": {
+                "path": "vscode-extension/media/rail.css"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-rail-dots",
+        "steps": [
+          {
+            "tool": {
+              "name": "read_file",
+              "arguments": {
+                "path": "vscode-extension/media/palette.css"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-rail-dots",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "done": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-rail-dots",
+        "steps": [
+          {
+            "tool": {
+              "name": "write_file",
+              "arguments": {
+                "path": "vscode-extension/media/rail.css",
+                "content": ".turn-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--vscode-descriptionForeground); }\n.turn-dot.active { background: var(--m-warn); }\n"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-rail-dots",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "done": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-rail-dots",
+        "steps": [
+          {
+            "think": "Updated rail.css to use var(--m-warn) for active dots. Running node --check on rail.js next to verify syntax before finishing.",
+            "ms": 5
+          },
+          {
+            "pause": 7000
+          },
+          {
+            "tool": {
+              "name": "run_command",
+              "arguments": {
+                "command": "node --check vscode-extension/media/rail.js"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-rail-dots",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "done": 3
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "amber-rail-dots",
+        "steps": [
+          {
+            "say": "Switched `.turn-dot.active` in `vscode-extension/media/rail.css` to `var(--m-warn)` for both dark and light linen themes.",
+            "ms": 8
+          }
+        ]
+      }
+    ],
+    "default": "OK."
+  },
+  "steps": [
+    {
+      "click": "#wormModeBtn"
+    },
+    {
+      "wait": "document.querySelector('#modePop.open .mp-go:not(:disabled)')",
+      "timeout": 5000
+    },
+    {
+      "click": "#modePop .mp-go"
+    },
+    {
+      "wait": "s.mode === 'shai-hulud'",
+      "timeout": 8000
+    },
+    {
+      "send": "Make the rail dots amber and check dark and light styles"
+    },
+    {
+      "wait": "s.jobs.length === 1 && s.jobs[0].events >= 10",
+      "timeout": 15000
+    },
+    {
+      "click": ".wc-title",
+      "allowShift": true
+    },
+    {
+      "wait": "s.split === 1 && s.worker && document.querySelectorAll('#workerView .wk-trow').length >= 4 && document.querySelector('#workerView .mode-note.worm') && s.worker.live.includes('Drafting tool call')",
+      "timeout": 15000
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "(() => { const wv = document.getElementById('workerView').getBoundingClientRect(); const lr = document.getElementById('log').getBoundingClientRect(); const head = document.querySelector('#workerView .wk-head'); const prog = document.querySelector('#workerView .wk-prog'); const mainLive = document.getElementById('liveStatus'); const wkLive = document.querySelector('#workerView > .wk > .live-status'); const mc = document.getElementById('composerCard'); const wc = document.querySelector('#workerView .composer-card'); const sendBtn = document.querySelector('#workerView .wk-send'); const popBtn = document.querySelector('#workerView .wk-pop'); const closeBtn = document.querySelector('#workerView .wk-close'); const task = document.querySelector('#workerView .wk-log > .msg.user.wk-task'); const traces = document.querySelectorAll('#workerView .wk-trace'); const thoughts = document.querySelectorAll('#workerView .wk-trace-think'); const ttLabel = document.querySelector('#workerView .wk-tt-label'); const note = document.querySelector('#workerView .wk-log .mode-note.worm'); return Math.round(wv.left) === 550 && Math.round(wv.width) === 550 && Math.round(lr.left + lr.width) <= 551 && head.offsetHeight === 36 && prog.offsetHeight === 26 && /2\\/3/.test(prog.textContent) && getComputedStyle(mainLive).display === 'none' && getComputedStyle(wkLive).display === 'flex' && Math.abs(mc.getBoundingClientRect().height - wc.getBoundingClientRect().height) <= 1 && wc.classList.contains('worm-mode') && sendBtn.dataset.tip === 'Applies at next step' && popBtn.dataset.tip === 'Open in editor' && closeBtn.dataset.tip === 'Close worker view' && !!task && task.textContent.includes('Make the rail dots amber') && traces.length >= 1 && thoughts.length >= 1 && !!ttLabel && ttLabel.textContent === 'Thought' && !!note && !note.dataset.tip && !!note.querySelector('svg'); })()",
+      "msg": "split-live matches unified 550+550 layout, 36px header, 26px progress strip, single live bar, matching worm-mode composer, task bubble, folded thought, trace rows, and worm mode note"
+    },
+    {
+      "shot": "split-live"
+    },
+    {
+      "js": "window.__wkScrollTop = document.querySelector('#workerView .wk-log').scrollTop, window.__wkLogTop = document.querySelector('#workerView .wk-log').getBoundingClientRect().top, 1"
+    },
+    {
+      "click": "#workerView .wk-prog"
+    },
+    {
+      "wait": "s.worker && s.worker.progOpen",
+      "timeout": 3000
+    },
+    {
+      "assert": "document.querySelector('#workerView .wk-check').offsetHeight > 40 && document.querySelector('#workerView .wk-log').getBoundingClientRect().top === window.__wkLogTop && document.querySelector('#workerView .wk-log').scrollTop === window.__wkScrollTop",
+      "msg": "progress overlay opens without shifting .wk-log or scroll"
+    },
+    {
+      "click": "#workerView .wk-prog"
+    },
+    {
+      "wait": "s.worker && !s.worker.progOpen",
+      "timeout": 3000
+    },
+    {
+      "click": "#workerView .wk-trace-think > button"
+    },
+    {
+      "assert": "document.querySelector('#workerView .wk-trace-think').classList.contains('open')",
+      "msg": "clicking folded Thought header expands thought text"
+    },
+    {
+      "click": "#workerView .wk-trace-think > button"
+    },
+    {
+      "assert": "!document.querySelector('#workerView .wk-trace-think').classList.contains('open')",
+      "msg": "clicking folded Thought header again collapses thought text"
+    },
+    {
+      "wait": "!s.busy && s.worker && s.worker.status === 'done' && s.messages.some((m) => m.text.includes('var(--m-warn)'))",
+      "timeout": 25000
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "(() => { const wk = document.querySelector('#workerView .wk'); const prog = document.querySelector('#workerView .wk-prog'); const end = document.querySelector('#workerView .wk-end'); const msgs = [...document.querySelectorAll('#workerView .wk-log .msg.assistant')]; const report = msgs[msgs.length - 1]; const mainLive = document.getElementById('liveStatus'); const wkLive = document.querySelector('#workerView > .wk > .live-status'); return wk.classList.contains('st-done') && /3\\/3/.test(prog.textContent) && (!end || getComputedStyle(end).display === 'none') && !!report && report.textContent.includes('var(--m-warn)') && getComputedStyle(report).fontSize === '12.5px' && getComputedStyle(mainLive).display === 'none' && getComputedStyle(wkLive).display === 'none'; })()",
+      "msg": "split-done renders final report as .msg.assistant matching main chat, drops redundant .wk-end footer, shows 3/3 done, and hides both live status bars"
+    },
+    {
+      "shot": "split-done"
+    }
+  ]
+}

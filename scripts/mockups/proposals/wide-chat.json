@@ -1,0 +1,118 @@
+{
+  "name": "wide-chat",
+  "proposal": {
+    "title": "Wide-Screen Chat Redesign (#526)",
+    "about": "Proposal (#526): At 640px and wider, constrains chat reading measure to 720px while keeping #log full-bleed for scrolling, centers the composer and mode strip to match, scales welcome starters and recent chats to 520px, caps and groups user turns, and docks #turnRail beside the reading column. Zero change below 640px."
+  },
+  "inject": [
+    "wide-chat.css",
+    "wide-chat.js"
+  ],
+  "fixed": [
+    "#composerCard"
+  ],
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "when": "session loader",
+        "steps": [
+          {
+            "say": "The chat layout lives in `vscode-extension/media/panel.css`. `#log` spans the full width with `flex: 1`, and `#turnRail` sits fixed at `left: 5px`.\n\nBelow `640px`, keeping the compact sidebar padding preserves every control without crowding.",
+            "ms": 5
+          }
+        ]
+      },
+      {
+        "when": "720px target",
+        "steps": [
+          {
+            "say": "At `640px` and above, capping the reading column keeps prose near 70ch while preserving full-bleed scrolling on `#log`:\n\n| Width | Gutter | Column | Rail |\n| --- | --- | --- | --- |\n| 420px | compact | full | `5px` |\n| 640px | `24px` | `578px` | `20px` |\n| 1100px | `190px` | `706px` | `186px` |\n\n```css\n@media (min-width: 640px) {\n  body { --m-col-max: 720px; }\n  #log { padding-left: calc(var(--m-gutter) + 14px); }\n}\n```",
+            "ms": 5
+          }
+        ]
+      },
+      {
+        "when": "dock the turn rail",
+        "steps": [
+          {
+            "say": "Ready to apply the wide-column tokens and dock `#turnRail` 18px left of the reading column.",
+            "ms": 5
+          }
+        ]
+      }
+    ],
+    "default": "Done."
+  },
+  "steps": [
+    {
+      "wait": "document.querySelectorAll('.chips.starters [data-starter]').length >= 6"
+    },
+    {
+      "sleep": 500
+    },
+    {
+      "js": "(() => { const now = Math.floor(Date.now() / 1000); window.postMessage({ type: 'sessions', sessions: [{ id: 's1', title: 'Audit wide-screen panel layout and turn rail', turns: 6, ts: now - 900 }, { id: 's2', title: 'Fix linen theme contrast on muted timestamps', turns: 4, ts: now - 7200 }, { id: 's3', title: 'Add keyboard shortcut for Shai-Hulud mode', turns: 9, ts: now - 86400 }] }, '*'); })()"
+    },
+    {
+      "wait": "document.querySelectorAll('#recentChats.has .recent-row').length === 3"
+    },
+    {
+      "assert": "(() => { const w = window.innerWidth; const st = document.querySelector('.chips.starters').getBoundingClientRect(); const rc = document.getElementById('recentChats').getBoundingClientRect(); const cc = document.getElementById('composerCard').getBoundingClientRect(); if (w < 640) return st.width <= 342 && rc.width <= 332; return st.width > 480 && st.width <= 522 && rc.width > 480 && rc.width <= 522 && cc.width <= 726 && Math.abs((cc.left + cc.right) / 2 - w / 2) <= 2; })()",
+      "msg": "welcome screen scales starters and recent chats to 520px and centers composer at >= 640px while staying compact below 640px"
+    },
+    {
+      "shot": "welcome-wide"
+    },
+    {
+      "send": "Check the session loader and where wide layouts get constrained."
+    },
+    {
+      "wait": "!s.busy && s.messages.some((m) => m.text.includes('compact sidebar padding'))",
+      "timeout": 15000
+    },
+    {
+      "send": "Compare the current sidebar measure against the 720px target and show the CSS tokens."
+    },
+    {
+      "wait": "!s.busy && s.messages.some((m) => m.text.includes('--m-col-max'))",
+      "timeout": 15000
+    },
+    {
+      "click": "#autoModeBtn"
+    },
+    {
+      "wait": "s.mode === 'auto'",
+      "timeout": 8000
+    },
+    {
+      "send": "Apply the wide-column rules to panel.css and dock the turn rail."
+    },
+    {
+      "wait": "!s.busy && s.messages.some((m) => m.text.includes('18px left'))",
+      "timeout": 15000
+    },
+    {
+      "host": {
+        "type": "approve_edit",
+        "id": "e1",
+        "path": "vscode-extension/media/panel.css",
+        "diff": "@@ -60,2 +60,5 @@\n #log, .chat-log { flex: 1; overflow-y: auto; }\n+@media (min-width: 640px) {\n+  #log { padding-left: calc(var(--m-gutter) + 14px); }\n+}"
+      }
+    },
+    {
+      "wait": "s.cards.some((c) => c.buttons.includes('Accept')) && document.querySelectorAll('#turnDots .turn-dot').length === 3",
+      "timeout": 8000
+    },
+    {
+      "sleep": 250
+    },
+    {
+      "assert": "(() => { const w = window.innerWidth; const log = document.getElementById('log'); const lr = log.getBoundingClientRect(); const padL = parseFloat(getComputedStyle(log).paddingLeft) || 0; const rail = document.getElementById('turnRail').getBoundingClientRect(); const cc = document.getElementById('composerCard').getBoundingClientRect(); const users = [...document.querySelectorAll('.msg.user')]; const maxU = Math.max(...users.map((u) => u.getBoundingClientRect().width)); const noOverflow = document.documentElement.scrollWidth <= w + 1; if (!noOverflow) return false; if (w < 640) return Math.round(rail.left) === Math.round(lr.left + 5) && Math.round(padL) === 22; const colLeft = lr.left + padL; const expectedRail = Math.max(6, Math.round(colLeft - 18)); return Math.round(lr.width) === w && Math.abs(Math.round(rail.left) - expectedRail) <= 1 && maxU <= 521 && cc.width <= 726 && Math.abs((cc.left + cc.right) / 2 - w / 2) <= 2; })()",
+      "msg": "wide layout preserves full-bleed #log, 720px column, centered composer, capped user bubbles, and column-docked #turnRail"
+    },
+    {
+      "shot": "conversation-wide"
+    }
+  ]
+}

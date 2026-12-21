@@ -1,0 +1,386 @@
+{
+  "name": "status-unified",
+  "proposal": {
+    "title": "Single Status Icon & Unified Overview (#293)",
+    "about": "Proposal (#293): Consolidates the mode-strip status cluster into one #ovBtn beside the #ctxUsage ring (hiding #hostsQ and #cxBtn) with idle, breathing active-work, and actionable-wait badge states, and unifies Work, inline SSH hosts, Context drill-down, GPU queue, and Hardware tier into #overview."
+  },
+  "inject": [
+    "status-unified.css",
+    "status-unified.js"
+  ],
+  "fixed": [
+    "#composerCard"
+  ],
+  "files": {
+    "README.md": "# mentat\nLocal coding assistant.\n",
+    "src/status.py": "def format_badge(n: int) -> str:\n    return '9+' if n > 9 else (str(n) if n > 0 else '')\n",
+    "docs/architecture.md": "# Architecture\nUnified Overview and SSH multiplexing.\n"
+  },
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "when": "^audit status cluster$",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "steps": "Inspect status cluster markup\nUnify SSH and Context into Overview\nVerify light and dark contrast"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "status cluster",
+        "steps": [
+          {
+            "tool": {
+              "name": "read_file",
+              "arguments": {
+                "path": "src/status.py"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "status cluster",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "done": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "status cluster",
+        "steps": [
+          {
+            "think": "Checking unified Overview layout and SSH controls.",
+            "ms": 20
+          },
+          {
+            "pause": 60000
+          },
+          {
+            "say": "Done."
+          }
+        ]
+      }
+    ],
+    "default": "Done."
+  },
+  "steps": [
+    {
+      "wait": "!!document.getElementById('ovBtn') && !!window.__statusUnified",
+      "timeout": 5000
+    },
+    {
+      "click": "#autoModeBtn"
+    },
+    {
+      "wait": "s.mode === 'auto'",
+      "timeout": 8000
+    },
+    {
+      "host": {
+        "type": "usage",
+        "prompt_tokens": 5800,
+        "context": 32768
+      }
+    },
+    {
+      "host": {
+        "type": "status_unified_meta",
+        "hw": "cpu",
+        "buildPill": "PR #482"
+      }
+    },
+    {
+      "host": {
+        "type": "hosts",
+        "hosts": [
+          {
+            "alias": "oracle",
+            "hostname": "10.0.4.12",
+            "user": "ubuntu",
+            "port": 22,
+            "mode": "normal",
+            "connected": true
+          },
+          {
+            "alias": "loki",
+            "hostname": "10.0.4.18",
+            "user": "mentat",
+            "port": 22,
+            "mode": "read-only",
+            "connected": true
+          },
+          {
+            "alias": "nas",
+            "hostname": "nas.local",
+            "user": "admin",
+            "port": 22,
+            "mode": "ask",
+            "connected": false
+          }
+        ]
+      }
+    },
+    {
+      "host": {
+        "type": "context",
+        "context": {
+          "tokens": 3400,
+          "window": 32768,
+          "budget": 4000,
+          "rules": [
+            {
+              "label": "AGENTS.md",
+              "sub": "Project instructions",
+              "rules": 14,
+              "tokens": 680
+            }
+          ],
+          "pins": [
+            {
+              "kind": "file",
+              "path": "src/status.py",
+              "how": "whole",
+              "tokens": 1120
+            },
+            {
+              "kind": "file",
+              "path": "docs/architecture.md",
+              "how": "outline",
+              "tokens": 1240
+            }
+          ],
+          "notes": [
+            {
+              "text": "Keep Overview sections collapsible at 300px",
+              "by": "you",
+              "at": 1797565200
+            }
+          ],
+          "saved": [
+            {
+              "kind": "plan",
+              "name": "status-unified.md",
+              "title": "Unified Overview plan",
+              "by": "mentat",
+              "at": 1797567000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "wait": "document.getElementById('ovBtn').dataset.tip === 'Overview · CPU only'",
+      "timeout": 5000
+    },
+    {
+      "assert": "getComputedStyle(document.getElementById('hostsQ')).display === 'none' && getComputedStyle(document.getElementById('cxBtn')).display === 'none'",
+      "msg": "#hostsQ and #cxBtn are hidden in .status-cluster"
+    },
+    {
+      "assert": "!document.getElementById('ovBtn').classList.contains('working') && !document.getElementById('ovBtn').classList.contains('needs') && document.getElementById('ovBtnN').textContent === ''",
+      "msg": "idle SSH ControlMaster keeps #ovBtn idle with no badge"
+    },
+    {
+      "send": "audit status cluster"
+    },
+    {
+      "wait": "s.jobs.length === 1 && s.jobs[0].status === 'working' && s.jobs[0].steps.some((x) => x.startsWith('cur:Unify'))",
+      "timeout": 15000
+    },
+    {
+      "host": {
+        "type": "ssh_activity",
+        "active": [
+          {
+            "id": "ssh01",
+            "host": "oracle",
+            "what": "journalctl -u mentat -n 40 --no-pager",
+            "kind": "cmd",
+            "since": 1797600000
+          }
+        ]
+      }
+    },
+    {
+      "wait": "document.getElementById('ovBtn').classList.contains('working') && !document.getElementById('ovBtn').classList.contains('needs') && document.getElementById('ovBtnN').textContent === '' && document.getElementById('ovBtn').dataset.tip === 'Running on oracle'",
+      "timeout": 5000
+    },
+    {
+      "assert": "(() => { const r = document.getElementById('ovBtn').getBoundingClientRect(); return Math.round(r.width) === 22 && Math.round(r.height) === 22; })()",
+      "msg": "#ovBtn stays 22x22 in breathing active state"
+    },
+    {
+      "sleep": 250
+    },
+    {
+      "shot": "strip-breathing"
+    },
+    {
+      "host": {
+        "type": "approve_edit",
+        "id": "e1",
+        "path": "src/status.py",
+        "diff": "@@ -1,2 +1,3 @@\n def format_badge(n: int) -> str:\n+    if n <= 0: return ''\n     return '9+' if n > 9 else str(n)\n"
+      }
+    },
+    {
+      "host": {
+        "type": "gpu_queue",
+        "available": true,
+        "snap": {
+          "time": 1797568800,
+          "host": "odin",
+          "gpu": {
+            "name": "NVIDIA GeForce RTX 4060 Ti",
+            "used_mb": 10600,
+            "total_mb": 16380,
+            "util": 94
+          },
+          "ollama": {
+            "up": true,
+            "models": [
+              {
+                "name": "gemma4:12b",
+                "vram_mb": 8400
+              }
+            ]
+          },
+          "running": [
+            {
+              "name": "bench status-unified",
+              "where": "mentat",
+              "pid": 2530280,
+              "seconds": 920
+            }
+          ],
+          "waiting": [
+            {
+              "name": "eval gemma4:12b",
+              "where": "tiers",
+              "pid": 2496772,
+              "on": "idle",
+              "seconds": 410
+            },
+            {
+              "name": "selffix #293",
+              "where": "selffix",
+              "pid": 2635647,
+              "on": "lock",
+              "seconds": 180
+            }
+          ]
+        }
+      }
+    },
+    {
+      "wait": "document.getElementById('ovBtn').classList.contains('needs') && document.getElementById('ovBtnN').textContent === '1' && document.getElementById('ovBtn').dataset.tip === '1 waiting on you'",
+      "timeout": 5000
+    },
+    {
+      "assert": "(() => { const u = window.__statusUnified; const wBefore = Math.round(document.getElementById('ovBtn').getBoundingClientRect().width); u.setWaitOverride(12); const b12 = document.getElementById('ovBtnN').textContent; const w12 = Math.round(document.getElementById('ovBtn').getBoundingClientRect().width); u.setWaitOverride(null); return u.formatBadge(0) === '' && u.formatBadge(9) === '9' && u.formatBadge(10) === '9+' && b12 === '9+' && wBefore === 22 && w12 === 22 && document.getElementById('ovBtnN').textContent === '1'; })()",
+      "msg": "badge formats 1-9 and 9+ with zero #ovBtn width shift"
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "shot": "strip-needs-badge"
+    },
+    {
+      "click": "#ovBtn"
+    },
+    {
+      "wait": "document.body.classList.contains('ov-open') && !!document.getElementById('ovWait') && !!document.getElementById('ovWork') && !!document.getElementById('ovHosts') && !!document.getElementById('ovContext') && !!document.getElementById('ovGpu') && !!document.getElementById('ovHw')",
+      "timeout": 5000
+    },
+    {
+      "assert": "(() => { const r = document.getElementById('overview').getBoundingClientRect(); return Math.round(r.left) === 0 && Math.round(r.top) === 0 && Math.round(r.right) === window.innerWidth; })()",
+      "msg": "#overview covers the full panel"
+    },
+    {
+      "assert": "document.getElementById('ovBuildPill').textContent === 'PR #482'",
+      "msg": "optional dev build pill shows in header"
+    },
+    {
+      "assert": "(() => { const rows = [...document.querySelectorAll('#ovHosts .ov-host-row')]; const xs = rows.map((li) => li.querySelector('.ov-hm').getBoundingClientRect().left); const oracleRun = document.querySelector('#ovHosts .ov-host-row[data-alias=\"oracle\"] .ov-host-sub.run'); const nasHide = getComputedStyle(document.querySelector('#ovHosts .ov-host-row[data-alias=\"nas\"] .ov-hx')).visibility === 'hidden'; const lokiVis = getComputedStyle(document.querySelector('#ovHosts .ov-host-row[data-alias=\"loki\"] .ov-hx')).visibility === 'visible'; return rows.length === 3 && xs.every((x) => Math.abs(x - xs[0]) < 1) && !!oracleRun && oracleRun.textContent.includes('journalctl') && nasHide && lokiVis; })()",
+      "msg": "SSH hosts inline rows align cleanly with live oracle command and rule switches"
+    },
+    {
+      "assert": "(() => { const t = document.querySelector('#ovContext .ov-t').textContent; const sub = document.querySelector('#ovContext .ov-s').textContent; const bar = document.querySelector('#ovContext .ov-ctx-bar').getBoundingClientRect(); const hwT = document.querySelector('#ovHw .ov-t').textContent; const hwS = document.querySelector('#ovHw .ov-s').textContent; return t === '2 pinned · 1 note' && sub === '3.4k / 32k tokens' && Math.round(bar.width) === 40 && Math.round(bar.height) === 4 && hwT === 'CPU only' && hwS === 'Slow, keep tasks short'; })()",
+      "msg": "Context summary row and Hardware tier row match micro-spec"
+    },
+    {
+      "assert": "!document.querySelector('#overview input, #overview select') && !document.querySelector('#overview [title]')",
+      "msg": "zero native controls and zero native title attributes in #overview"
+    },
+    {
+      "assert": "(() => { const nodes = [...document.querySelectorAll('#overview .ov-t, #overview .ov-s, #overview .ov-host-name, #overview .ov-host-sub')]; return nodes.every((n) => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).textOverflow === 'ellipsis'); })()",
+      "msg": "no clipped text in #overview"
+    },
+    {
+      "assert": "(() => { const tips = [document.getElementById('ovBtn'), ...document.querySelectorAll('#overview [data-tip]')].map((el) => el.dataset.tip).filter(Boolean); const words = (l) => l.split(/\\s+/).filter((w) => w && !/[\\/~]/.test(w) && /[A-Za-z]/.test(w)).length; return tips.every((t) => t.split('\\n').every((l) => words(l) <= 6) && !t.trim().endsWith('.')); })()",
+      "msg": "every data-tip is <= 6 words per line with no trailing period"
+    },
+    {
+      "assert": "(() => { const xs = ['#ovWait .ov-t', '#ovWork .ov-t', '#ovHosts .ov-host-name', '#ovContext .ov-t', '#ovGpu .ov-t', '#ovHw .ov-t'].map((q) => document.querySelector(q).getBoundingClientRect().left); return xs.every((x) => Math.abs(x - xs[0]) <= 1); })()",
+      "msg": "all unified Overview section titles align on the same vertical grid rail"
+    },
+    {
+      "assert": "(() => { const parse = (s) => { const m = /rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/.exec(s || ''); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; }; const lum = ([r, g, b]) => { const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); }; const blend = (fg, bg) => [fg[0] * fg[3] + bg[0] * (1 - fg[3]), fg[1] * fg[3] + bg[1] * (1 - fg[3]), fg[2] * fg[3] + bg[2] * (1 - fg[3]), 1]; const effBg = (el) => { const layers = []; let cur = el; while (cur && cur.nodeType === 1) { const c = parse(getComputedStyle(cur).backgroundColor); if (c && c[3] > 0) layers.push(c); cur = cur.parentElement; } let base = document.body.classList.contains('vscode-light') ? [255, 255, 255, 1] : [30, 30, 30, 1]; for (let i = layers.length - 1; i >= 0; i--) base = blend(layers[i], base); return base; }; const sels = ['#overview .ov-title', '#ovBuildPill', '#overview .ov-sh', '#overview .ov-t', '#overview .ov-s', '#ovHosts .ov-host-name', '#ovHosts .ov-host-sub']; return sels.every((q) => [...document.querySelectorAll(q)].every((el) => { const fg = parse(getComputedStyle(el).color); if (!fg) return true; const bg = effBg(el); const l1 = lum(blend(fg, bg)), l2 = lum(bg); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05) >= 4.5; })); })()",
+      "msg": "all Overview text passes WCAG AA >= 4.5:1 contrast in dark and light"
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "shot": "overview-all-sections"
+    },
+    {
+      "click": "#ovHosts .ov-host-row[data-alias=\"nas\"] button[data-mode=\"normal\"]"
+    },
+    {
+      "wait": "document.querySelector('#ovHosts .ov-host-row[data-alias=\"nas\"] button[data-mode=\"normal\"]').getAttribute('aria-checked') === 'true'",
+      "timeout": 3000
+    },
+    {
+      "click": "#ovContext .ov-ctx-row"
+    },
+    {
+      "wait": "document.body.classList.contains('cx-open') && !document.body.classList.contains('ov-open') && document.getElementById('cxBack').dataset.tip === 'Back to Overview' && document.getElementById('cxTok').textContent === '3.4k / 32k'",
+      "timeout": 5000
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "shot": "context-drilldown"
+    },
+    {
+      "click": "#cxBack"
+    },
+    {
+      "wait": "document.body.classList.contains('ov-open') && !document.body.classList.contains('cx-open') && !!document.getElementById('ovHosts') && !!document.getElementById('ovContext') && !!document.getElementById('ovHw')",
+      "timeout": 5000
+    },
+    {
+      "click": "#ovBack"
+    },
+    {
+      "wait": "!document.body.classList.contains('ov-open')",
+      "timeout": 3000
+    }
+  ]
+}
