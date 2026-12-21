@@ -154,22 +154,25 @@ def fit(messages: list[dict], num_ctx: int, tools: list | None = None, protect: 
     if over() > 0:
         protected_ids = {id(messages[i]) for i in keep if 0 <= i < len(messages)}
         removed = 0
-        note_at = None
+        note_msg: dict | None = None
         i = 1
         while over() > 0 and i < len(messages) - 1:
             m = messages[i]
-            if id(m) in protected_ids or m.get("role") == "system" or m.get("_fit_note"):
+            if id(m) in protected_ids or m is note_msg or m.get("role") == "system":
                 i += 1
                 continue
             del messages[i]
             removed += 1
-            if note_at is None:
-                note_at = i
-                messages.insert(i, {"role": "user", "_fit_note": True, "content": ""})
+            text = f"({removed} earlier messages were removed to fit the context window)"
+            if note_msg is None:
+                note_msg = {"role": "user", "content": text}
+                messages.insert(i, note_msg)
                 i += 1
-        if note_at is not None:
-            messages[note_at]["content"] = f"({removed} earlier messages were removed to fit the context window)"
-            messages[note_at].pop("_fit_note", None)
+            else:
+                note_msg["content"] = text
+        if note_msg is not None:
+            if over() > 0:
+                messages.remove(note_msg)
             done.append(f"removed {removed} old messages")
     # 5. Last resort for the tail: tool output that is also the last message.
     excess = over()

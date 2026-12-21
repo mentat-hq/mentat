@@ -165,10 +165,10 @@ def test_swa_trim_keys_off_ctxguard_estimate_including_tools(tmp_path):
 def test_swa_trim_skips_mid_run_llm_compact(tmp_path, monkeypatch):
     """With default MENTAT_SWA_TRIM on, run() skips mid-run compact() even when
     last_prompt_tokens >= compact_at() * context and len(messages) > 6."""
-    a = _make_agent(tmp_path, context=1000)
+    a = _make_agent(tmp_path, context=32768)
     for i in range(6):
         a.messages.append({"role": "user" if i % 2 == 0 else "assistant", "content": f"prior {i}"})
-    a.last_prompt_tokens = 900
+    a.last_prompt_tokens = int(32768 * 0.9)
 
     compact_calls: list[bool] = []
     monkeypatch.setattr(a, "compact", lambda quiet=False: compact_calls.append(quiet) or "compacted")
@@ -186,3 +186,101 @@ def test_swa_trim_skips_mid_run_llm_compact(tmp_path, monkeypatch):
     assert out == "direct reply"
     assert chat_calls == 1
     assert compact_calls == []
+
+
+def test_fit_step4_note_sizing_and_drop_boundary():
+    """fit() step 4 accounts for the removal note inside the loop (so filling in the note
+    doesn't push estimate ~10-15 tokens over budget), and drops note_msg if removing all
+    removable messages only fits without the note."""
+    num_ctx = 1000
+    limit = ctxguard.budget(num_ctx)
+    cal = ctxguard.Calibration()
+
+    # Case 1: deleting m1 leaves empty-note estimate <= limit, but the real note (+14 tokens)
+    # pushes estimate ~14 tokens over limit unless m2 is also removed.
+    sys_msg = {"role": "system", "content": "sys"}
+    last_msg = {"role": "user", "content": "task " + ("z" * 1650)}
+    m1 = {"role": "user", "content": "old-1 " + ("a" * 300)}
+    m2 = {"role": "assistant", "content": "old-2 " + ("b" * 185)}
+    msgs1 = [sys_msg, m1, m2, last_msg]
+
+    # Verify boundary: [sys, m2, last] + empty_note <= limit < [sys, m2, last] + real_note
+    empty_note = {"role": "user", "_fit_note": True, "content": ""}
+    real_note = {"role": "user", "content": "(1 earlier messages were removed to fit the context window)"}
+    assert ctxguard.estimate([sys_msg, empty_note, m2, last_msg], cal=cal) <= limit
+    over_with_note = ctxguard.estimate([sys_msg, real_note, m2, last_msg], cal=cal) - limit
+    assert 5 <= over_with_note <= 25
+
+    done1 = ctxguard.fit(msgs1, num_ctx, cal=cal)
+    assert done1
+    assert ctxguard.estimate(msgs1, cal=cal) <= limit
+    assert msgs1[0] == sys_msg and msgs1[-1] == last_msg
+
+    # Case 2: removing all removable messages leaves estimate <= limit only if note_msg is dropped.
+    sys_msg2 = {"role": "system", "content": "sys"}
+    last_msg2 = {"role": "user", "content": "task " + ("w" * 1900)}
+    m_only = {"role": "user", "content": "removable " + ("c" * 300)}
+    msgs2 = [sys_msg2, m_only, last_msg2]
+
+    assert ctxguard.estimate(msgs2, cal=cal) > limit
+    assert ctxguard.estimate([sys_msg2, last_msg2], cal=cal) <= limit
+    assert ctxguard.estimate([sys_msg2, real_note, last_msg2], cal=cal) > limit
+
+    done2 = ctxguard.fit(msgs2, num_ctx, cal=cal)
+    assert done2
+    assert msgs2 == [sys_msg2, last_msg2]
+    assert ctxguard.estimate(msgs2, cal=cal) <= limit
+
+
+def test_swa_emergency_compact_fallback(tmp_path, monkeypatch):
+    """With SWA enabled, run() calls compact(quiet=True) as an emergency fallback when
+    post-trim() history still >= budget(context), and skips compact() when trim() brings
+    it below budget(context)."""
+    # Part 1: post-trim() history still >= budget -> emergency compact(quiet=True) is called.
+    (tmp_path / "r1").mkdir()
+    a1 = _make_agent(tmp_path / "r1", context=8192)
+    # Fill with assistant tool_calls + already-masked tool stubs so trim() cannot shrink it further.
+    for i in range(45):
+        a1.messages.append({
+            "role": "assistant",
+            "content": f"step {i}",
+            "tool_calls": [{"function": {"name": "read_file", "arguments": {"path": f"file_{i}_" + ("x" * 200)}}}],
+        })
+        a1.messages.append({
+            "role": "tool",
+            "tool_name": "read_file",
+            "content": f"first line\n{ctxguard.TRIM_NOTE}",
+        })
+
+    assert ctxguard.estimate(a1.messages, a1.tools(), a1.ctx_cal) >= ctxguard.budget(a1.context)
+
+    compact_calls1: list[bool] = []
+    monkeypatch.setattr(a1, "compact", lambda quiet=False: compact_calls1.append(quiet) or "compacted")
+    monkeypatch.setattr(a1, "chat", lambda: {"role": "assistant", "content": "done", "done_reason": "stop"})
+
+    out1 = a1.run("continue")
+    assert out1 == "done"
+    assert compact_calls1 == [True]
+
+    # Part 2: pre-trim() history >= budget, but trim() masks old tool outputs below budget -> no compact().
+    (tmp_path / "r2").mkdir()
+    a2 = _make_agent(tmp_path / "r2", context=8192)
+    for i in range(8):
+        a2.messages.append({"role": "assistant", "content": f"step {i}"})
+        reps = 140 if i < 3 else 15
+        a2.messages.append({
+            "role": "tool",
+            "tool_name": "read_file",
+            "content": f"chunk-{i}: " + ("line of tool output " * reps),
+        })
+
+    assert ctxguard.estimate(a2.messages, a2.tools(), a2.ctx_cal) >= ctxguard.budget(a2.context)
+
+    compact_calls2: list[bool] = []
+    monkeypatch.setattr(a2, "compact", lambda quiet=False: compact_calls2.append(quiet) or "compacted")
+    monkeypatch.setattr(a2, "chat", lambda: {"role": "assistant", "content": "done", "done_reason": "stop"})
+
+    out2 = a2.run("continue")
+    assert out2 == "done"
+    assert compact_calls2 == []
+    assert ctxguard.estimate(a2.messages, a2.tools(), a2.ctx_cal) < ctxguard.budget(a2.context)

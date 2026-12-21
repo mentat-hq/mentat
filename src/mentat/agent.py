@@ -2285,20 +2285,30 @@ class Agent:
         for _ in range(turns):
             if self.cancel.is_set():
                 raise Cancelled()
-            # #397: when SWA block masking is on, skip disruptive mid-run LLM compact() and rely on
-            # batch masking (75% -> 45%) + ctxguard.fit() so KV prefix stays warm and exact lines aren't lost.
-            if not ctxguard.swa_trim_enabled():
+            # #397: when SWA block masking is on, skip routine mid-run LLM compact() so KV prefix stays warm
+            # and exact lines aren't lost; keep compact() as an emergency fallback if post-SWA history still
+            # exceeds ctxguard.budget() (e.g. long runs where assistant tool-call JSON + masked stubs fill ctx).
+            swa = ctxguard.swa_trim_enabled()
+            if swa:
+                self.trim()
+                needs_compact = (
+                    ctxguard.estimate(self.messages, self.tools(), self.ctx_cal) >= ctxguard.budget(self.context)
+                    and len(self.messages) > 6
+                )
+            else:
                 upcoming = max(self.last_prompt_tokens, ctxguard.estimate(self.messages, self.tools(), self.ctx_cal))
-                if upcoming >= int(self.context * compact_at()) and len(self.messages) > 6:
-                    self.ui.info("Compacting...")
-                    fn = getattr(self.ui, "progress", None)
-                    if fn:
-                        fn({"phase": "compacting", "tokens": 0, "tok_s": 0, "silent": 0, "elapsed": 0})
-                    self.trace.compaction()
-                    self.compact(quiet=True)
-                    guards.after_compaction(self)   # stale per-message maps; AUTO_NOTES restates its facts (#382)
-                    self.ui.info("(compacted the conversation to free up context; still working)")
-            self.trim()
+                needs_compact = upcoming >= int(self.context * compact_at()) and len(self.messages) > 6
+            if needs_compact:
+                self.ui.info("Compacting...")
+                fn = getattr(self.ui, "progress", None)
+                if fn:
+                    fn({"phase": "compacting", "tokens": 0, "tok_s": 0, "silent": 0, "elapsed": 0})
+                self.trace.compaction()
+                self.compact(quiet=True)
+                guards.after_compaction(self)   # stale per-message maps; AUTO_NOTES restates its facts (#382)
+                self.ui.info("(compacted the conversation to free up context; still working)")
+            if not swa:
+                self.trim()
             try:
                 reply = self.chat()
             except RetryStep:
