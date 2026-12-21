@@ -844,10 +844,14 @@ def test_wsl_list_survives_bad_bytes_and_a_bom(monkeypatch):
 import pytest
 
 
+REAL_WSL_SUPPORTS_NAME = windows.wsl_supports_name
+
+
 @pytest.fixture(autouse=True)
 def _no_real_wsl(monkeypatch):
     """Never run the real wsl.exe from a test, and never leak a picked distro name into the next test."""
     monkeypatch.setattr(windows, "wsl_list", lambda: [])
+    monkeypatch.setattr(windows, "wsl_supports_name", lambda: False)
     monkeypatch.setattr(windows, "read_line", lambda prompt: None)  # nobody answers menus in tests
     monkeypatch.setattr(windows, "DISTRO", windows.DISTRO)
 
@@ -1005,9 +1009,11 @@ def test_yes_still_shows_the_menu_when_a_person_is_at_the_terminal(monkeypatch, 
 def test_alma_install_updates_wsl_once_and_retries_only_when_wsl_works(monkeypatch, capsys):
     monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
     monkeypatch.setattr(windows, "choose_install", lambda *a: "AlmaLinux-10")
+    monkeypatch.setattr(windows, "wsl_supports_name", lambda: False)
     monkeypatch.setattr(windows, "wsl_list", lambda: [("Debian", True, 2)])  # WSL itself works
     r, calls = _fake_wsl(monkeypatch, [[], [], ["AlmaLinux-10"]], ["alice\n"], rc=1)
     assert windows.ensure_wsl(r) is True
+    assert windows.DISTRO == "AlmaLinux-10"
     assert ["wsl.exe", "--update"] in calls
     assert calls.count(["wsl.exe", "--install", "-d", "AlmaLinux-10", "--no-launch"]) == 2
     # WSL not working yet (just enabled, restart needed): no update, and the Alma-specific message, not the policy text
@@ -1030,6 +1036,68 @@ def test_menu_reprompts_on_unknown_answers_and_env_accepts_aliases(monkeypatch, 
     assert windows.choose_install(True) == "AlmaLinux-10"
     monkeypatch.setenv("MENTAT_DISTRO", "debian")
     assert windows.choose_install(True) == "Ubuntu" and "not recognised" in capsys.readouterr().out
+
+
+def test_wsl_supports_name_decoding_and_errors(monkeypatch):
+    import subprocess
+    new_help = (
+        "    --install [Distro] [Options...]\n"
+        "        Options:\n"
+        "            --no-launch, -n\n"
+        "            --name <Name>\n"
+        "    --mount <Disk>\n"
+        "            --name <Name>\n"
+    ).encode("utf-16-le")
+    old_help = (
+        "    --install [Distro] [Options...]\n"
+        "        Options:\n"
+        "            --no-launch, -n\n"
+        "            --web-download\n"
+        "    --mount <Disk>\n"
+        "            --name <Name>\n"
+    ).encode("utf-16-le")
+    monkeypatch.setattr(windows.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a[0], 0, new_help, b""))
+    assert REAL_WSL_SUPPORTS_NAME() is True
+    monkeypatch.setattr(windows.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a[0], 0, old_help, b""))
+    assert REAL_WSL_SUPPORTS_NAME() is False
+    def fail(*a, **k):
+        raise OSError("missing")
+    monkeypatch.setattr(windows.subprocess, "run", fail)
+    assert REAL_WSL_SUPPORTS_NAME() is False
+
+
+def test_alma_install_uses_almalinux10_rhel_name_when_supported(monkeypatch):
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "choose_install", lambda *a: "AlmaLinux-10")
+    monkeypatch.setattr(windows, "wsl_supports_name", lambda: True)
+    r, calls = _fake_wsl(monkeypatch, [[], ["almalinux10-rhel"]], ["alice\n"])
+    assert windows.ensure_wsl(r) is True
+    assert windows.DISTRO == "almalinux10-rhel"
+    assert ["wsl.exe", "--install", "-d", "AlmaLinux-10", "--name", "almalinux10-rhel", "--no-launch"] in calls
+    # Re-checks wsl_supports_name() after wsl --update retry
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "wsl_list", lambda: [("Debian", True, 2)])
+    support = iter([False, True])
+    monkeypatch.setattr(windows, "wsl_supports_name", lambda: next(support))
+    r, calls = _fake_wsl(monkeypatch, [[], [], ["almalinux10-rhel"]], ["alice\n"], rc=1)
+    assert windows.ensure_wsl(r) is True
+    assert windows.DISTRO == "almalinux10-rhel"
+    assert ["wsl.exe", "--install", "-d", "AlmaLinux-10", "--no-launch"] in calls
+    assert ["wsl.exe", "--install", "-d", "AlmaLinux-10", "--name", "almalinux10-rhel", "--no-launch"] in calls
+
+
+def test_pick_distro_and_setup_note_for_almalinux10_rhel(monkeypatch, capsys):
+    assert windows.pick_distro([("almalinux10-rhel", False, 2)]) == "almalinux10-rhel"
+    monkeypatch.setattr(windows, "DISTRO", "almalinux10-rhel")
+    monkeypatch.setattr(windows, "select_distro", lambda: "almalinux10-rhel")
+    monkeypatch.setattr(windows, "ensure_wsl", lambda *a: True)
+    monkeypatch.setattr(windows, "ensure_network", lambda *a: None)
+    monkeypatch.setattr(windows, "ensure_vscode", lambda *a: None)
+    monkeypatch.setattr(windows, "run_inside", lambda *a: 0)
+    assert windows.setup(Runner(dry_run=True), None, []) == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert lines[-1] == windows.ALMA_NOTE
+
 
 
 def test_wsl1_guard_also_covers_a_freshly_installed_distro(monkeypatch, capsys):

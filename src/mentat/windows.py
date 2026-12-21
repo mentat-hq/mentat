@@ -405,13 +405,32 @@ def register_with_launcher() -> None:
 
 
 INSTALLABLE = ["Ubuntu", "AlmaLinux-10"]
+DISTRO_NAMES = {"AlmaLinux-10": "almalinux10-rhel"}
+ALMA_NOTE = "Installed AlmaLinux 10 as almalinux10-rhel: a free rebuild of Red Hat Enterprise Linux 10, same packages and dnf, no Red Hat account needed"
 INSTALL_MENU = (
     "\nmentat needs Ubuntu or a Red Hat compatible Linux in WSL and found neither. Which one should it install?\n"
     "  1) Ubuntu (default)\n"
     "  2) RHEL (AlmaLinux 10, free and compatible)\n"
 )
-ALMA_WORDS = {"2", "alma", "almalinux", "almalinux10", "almalinux-10", "redhat", "red hat", "rhel"}
+ALMA_WORDS = {"2", "alma", "almalinux", "almalinux10", "almalinux-10", "almalinux10-rhel", "redhat", "red hat", "rhel"}
 UBUNTU_WORDS = {"", "1", "ubuntu"}
+
+
+def wsl_supports_name() -> bool:
+    """True if this wsl.exe supports `wsl --install --name`."""
+    try:
+        out = subprocess.run(
+            ["wsl.exe", "--help"],
+            capture_output=True,
+            timeout=30,
+            stdin=subprocess.DEVNULL,
+            env={**os.environ, "WSL_UTF8": "1"},
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    text = _decode(out.stdout or b"") + _decode(out.stderr or b"")
+    m = re.search(r"(?ms)^    --install\b.*?(?=^    --|\Z)", text)
+    return bool(m and re.search(r"(?m)^\s+--name\b", m.group(0)))
 
 
 def choose_install(assume_yes: bool, dry_run: bool = False) -> str:
@@ -452,17 +471,23 @@ def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
     Judged by what exists afterwards (is the distro listed, does it have a user), never by the exit code."""
     global DISTRO
     if DISTRO not in distros():
-        DISTRO = choose_install(assume_yes, r.dry_run)
+        image = choose_install(assume_yes, r.dry_run)
+        use_name = image in DISTRO_NAMES and wsl_supports_name()
+        DISTRO = DISTRO_NAMES[image] if use_name else image
+        install_cmd = ["wsl.exe", "--install", "-d", image, *(["--name", DISTRO] if use_name else []), "--no-launch"]
         print(f"\n[1/4] Installing WSL with {DISTRO} (Windows may ask for permission)")
-        res = r.run(["wsl.exe", "--install", "-d", DISTRO, "--no-launch"], check=False)  # never opens a Linux shell
+        res = r.run(install_cmd, check=False)  # never opens a Linux shell
         if r.dry_run:
             return True
-        if DISTRO not in distros() and DISTRO != "Ubuntu" and res.returncode != 0 and wsl_list():
+        if DISTRO not in distros() and image != "Ubuntu" and res.returncode != 0 and wsl_list():
             # WSL already works but may be too old for this image: update it once and retry (this stops running distros)
             print("  Updating WSL (AlmaLinux 10 needs a newer one; this stops any running WSL distro)")
             r.run(["wsl.exe", "--update"], check=False)
-            res = r.run(["wsl.exe", "--install", "-d", DISTRO, "--no-launch"], check=False)
-        if DISTRO not in distros() and DISTRO == "Ubuntu":
+            use_name = image in DISTRO_NAMES and wsl_supports_name()
+            DISTRO = DISTRO_NAMES[image] if use_name else image
+            install_cmd = ["wsl.exe", "--install", "-d", image, *(["--name", DISTRO] if use_name else []), "--no-launch"]
+            res = r.run(install_cmd, check=False)
+        if DISTRO not in distros() and image == "Ubuntu":
             register_with_launcher()
         if DISTRO not in distros():
             if res.returncode == 0:
@@ -600,4 +625,6 @@ def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False
     print("  mentat demo")
     print("  It opens a small project with bugs in VS Code (connected to WSL).")
     print("  Then open the project and follow TRY.md.")
+    if DISTRO == "almalinux10-rhel":
+        print(ALMA_NOTE)
     return 0
