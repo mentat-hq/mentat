@@ -24,6 +24,28 @@ def test_junit_ids(tmp_path: Path):
                                  "tests/test_a.py::TestK::test_m": "skip", "tests/test_b.py": "broken"}
 
 
+def test_split_files_keeps_uicheck_out_of_scope():
+    files = ["vscode-extension/media/panel.css", "scripts/uicheck/recipes/wide-chat.json", "scripts/uicheck/run.mjs",
+             "scripts/mockups/approved.json", "tests/test_panel.py", "docs/mockups.md", "gone.py"]
+    present = set(files) - {"gone.py"}
+    tests, recipes, infra, scope = from_prs.split_files(files, present, ui=True)
+    assert tests == ["tests/test_panel.py"]
+    assert recipes == ["scripts/uicheck/recipes/wide-chat.json"]
+    assert infra == ["scripts/uicheck/run.mjs"]
+    assert scope == ["vscode-extension/media/panel.css"]
+    # without --ui a recipe is neither a check nor scope
+    assert from_prs.split_files(files, present, ui=False)[1:3] == ([], [])
+
+
+def test_ui_tasks_are_skipped_without_chromium(monkeypatch):
+    import run
+    monkeypatch.setenv("MENTAT_UICHECK_CHROME", "/nonexistent/chrome")
+    monkeypatch.setattr(run.Path, "exists", lambda self: str(self) == "/usr/bin/chromium")
+    assert run.has_chromium()
+    monkeypatch.setattr(run.Path, "exists", lambda self: False)
+    assert not run.has_chromium()
+
+
 def test_reviewed_pr_tasks_are_complete():
     from tasks import ALL_TASKS, HINGE, PR_TASKS
     for t in PR_TASKS:

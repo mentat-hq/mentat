@@ -455,6 +455,13 @@ def sweep(a: argparse.Namespace) -> int:
     return 0
 
 
+def has_chromium() -> bool:
+    """Same lookup as scripts/uicheck/run.mjs."""
+    cands = [os.environ.get("MENTAT_UICHECK_CHROME", ""), "/snap/bin/chromium", "/usr/bin/chromium",
+             "/usr/bin/chromium-browser", "/usr/bin/google-chrome", "/usr/bin/microsoft-edge"]
+    return any(c and Path(c).exists() for c in cands)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--agent", default="mentat", choices=["mentat", "claude"])
@@ -514,6 +521,11 @@ def main() -> int:
         tasks = [t for t in PR_TASKS if t.get("heldout")]
     else:
         tasks = list(PR_TASKS if a.prs else TASKS)
+    if not has_chromium():   # uicheck tasks (from_prs.py --ui) can't be checked here: skip, don't score a fail
+        skipped = [t["id"] for t in tasks if "chromium" in (t.get("needs") or [])]
+        if skipped:
+            print(f"skipping {len(skipped)} task(s) that need Chromium (none found): {', '.join(skipped)}")
+            tasks = [t for t in tasks if t["id"] not in skipped]
     switches = {"MENTAT_WORKING_MEMORY": "1" if a.working_memory else "0", "MENTAT_CODE_MAP": "1" if a.code_map else "0",
                 "MENTAT_EDIT_CHECK": "1" if a.edit_check == "on" else "0"}
     sys.path.insert(0, str(Path(a.harness) / "src"))
