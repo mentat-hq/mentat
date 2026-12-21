@@ -529,3 +529,65 @@ def test_watchdog_stop_and_errored_workers_skip_checkpoint_and_log_conductor_sto
     assert logged_summaries[-1].startswith("(Stopped by mentat's conductor:")
     assert "(Stopped by the person before finishing.)" not in logged_summaries[-1]
     assert all("\x00" not in s for s in logged_summaries)
+
+
+def test_watchdog_restart_and_fresh_briefs_include_where_stopped(tmp_path: Path, monkeypatch):
+    """#590: normal watchdog restart and FRESH_NOTE restart briefs include _where_stopped() plan and diff summary."""
+    import subprocess
+    from mentat import plan as plan_mod
+
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    subprocess.run(["git", "checkout", "-q", "-b", "work"], cwd=repo, check=True, capture_output=True)
+    (repo / "a.py").write_text("x = 2\ny = 3\n")
+    subprocess.run(["git", "commit", "-qam", "step 1"], cwd=repo, check=True, capture_output=True)
+
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 0.25)
+    monkeypatch.setattr(orchestrator, "MAX_RESTARTS", 1)
+
+    spawned: list = []
+
+    def factory(root, model, **kw):
+        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        idx = len(spawned)
+        spawned.append(w)
+
+        def run(task, images=None):
+            w.brief = task
+            if idx == 0:
+                w.ws.write_file("b.py", "def b():\n    return 2\n")
+                w.work_plan = plan_mod.Plan(files=["a.py"], symbols=[], steps=["set x to 2", "add y", "test it"])
+                w.check_done = 2
+            if idx < 2:
+                while not w.cancel.is_set():
+                    time.sleep(0.02)
+                w.was_cancelled = True
+                return "(Stopped by the person before finishing.)"
+            return "done fine"
+
+        w.run = run  # type: ignore[method-assign]
+        return w
+
+    out = io.StringIO()
+    ui = agent.JsonUI(out=out)
+    ui.approve_edit = lambda *a, **k: True
+    ui.check_diagnostics = lambda *a, **k: []
+    orch = Orchestrator(repo, "m", ui=ui, enable_mcp=False,
+                        worker_factory=factory, chat_fn=_dispatch)
+    done: dict = {}
+    orch.submit("fix a.py", on_done=lambda s, c, a: done.update(summary=s, cancelled=c))
+    assert _until(lambda: "summary" in done, 15), out.getvalue()
+    assert done["summary"].startswith("done fine") and not done["cancelled"]
+    assert len(spawned) == 3
+
+    normal_brief = spawned[1].brief
+    assert "stopped and restarted because: no progress" in normal_brief
+    assert "Where it stopped (accepted plan, [x] done):" in normal_brief
+    assert "[x] 2. add y" in normal_brief and "[ ] 3. test it" in normal_brief
+    assert "Changed so far: a.py (+2 −1), b.py (+2 −0)" in normal_brief
+
+    fresh_brief = spawned[2].brief
+    assert "Start fresh:" in fresh_brief
+    assert "Where it stopped (accepted plan, [x] done):" in fresh_brief
+    assert "[x] 2. add y" in fresh_brief and "[ ] 3. test it" in fresh_brief
+    assert "Changed so far: a.py (+2 −1), b.py (+2 −0)" in fresh_brief
