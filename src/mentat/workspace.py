@@ -1115,4 +1115,14 @@ def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
             env["PYTHONPATH"] = os.pathsep.join(keep)
         else:
             env.pop("PYTHONPATH", None)
+    if "PYTEST_XDIST_AUTO_NUM_WORKERS" not in env:
+        try:
+            for line in Path("/proc/meminfo").read_text().splitlines():
+                if line.startswith("MemAvailable:"):
+                    avail_gb = int(line.split()[1]) / (1024 * 1024)
+                    cap = max(1, min(os.cpu_count() or 1, int(avail_gb * 0.5 / 0.75)))
+                    env["PYTEST_XDIST_AUTO_NUM_WORKERS"] = str(cap)
+                    break
+        except (OSError, ValueError, IndexError):
+            pass
     return env
