@@ -1537,15 +1537,10 @@ class Agent:
             self.reads.masked(m)
 
     def trim(self) -> None:
-        """Chunked masking of old tool output (#85, #397): key off ctxguard.estimate (including tool schemas),
-        keep the last N=5 tool outputs verbatim for SWA attention, and batch-mask 75% -> 45%."""
+        """Chunked masking of old tool output (#85, #397): SWA batch-mask 75% -> 45% keeping last N=5 tools."""
         swa = ctxguard.swa_trim_enabled()
         tools = self.tools() if swa else None
-        over_high = (
-            (lambda: ctxguard.estimate(self.messages, tools, self.ctx_cal) > int(self.context * ctxguard.SWA_HIGH_RATIO))
-            if swa else (lambda: sum(len(json.dumps(m)) for m in self.messages) > int(self.context * 0.75) * 3)
-        )
-        if not over_high():
+        if not ctxguard.is_over_high(self.messages, self.context, tools, self.ctx_cal, swa):
             return
         if self.working_memory and self.wm is not None and 0 < self._task_idx < len(self.messages) - 1:
             steps = getattr(self, "check_steps", []) or []
@@ -1566,7 +1561,7 @@ class Agent:
                         self.reads.masked(m)
             self.ui.info(f"(working memory: folded {before - len(self.messages) + 1} old messages into "
                          f"{len(self.wm.facts)} facts)")
-            if not over_high():
+            if not ctxguard.is_over_high(self.messages, self.context, tools, self.ctx_cal, swa):
                 return
         if swa:
             ctxguard.swa_block_mask(self.messages, self.context, tools=tools, cal=self.ctx_cal,
@@ -2285,20 +2280,11 @@ class Agent:
         for _ in range(turns):
             if self.cancel.is_set():
                 raise Cancelled()
-            # #397: when SWA block masking is on, skip routine mid-run LLM compact() so KV prefix stays warm
-            # and exact lines aren't lost; keep compact() as an emergency fallback if post-SWA history still
-            # exceeds ctxguard.budget() (e.g. long runs where assistant tool-call JSON + masked stubs fill ctx).
             swa = ctxguard.swa_trim_enabled()
             if swa:
                 self.trim()
-                needs_compact = (
-                    ctxguard.estimate(self.messages, self.tools(), self.ctx_cal) >= ctxguard.budget(self.context)
-                    and len(self.messages) > 6
-                )
-            else:
-                upcoming = max(self.last_prompt_tokens, ctxguard.estimate(self.messages, self.tools(), self.ctx_cal))
-                needs_compact = upcoming >= int(self.context * compact_at()) and len(self.messages) > 6
-            if needs_compact:
+            if ctxguard.needs_compact(self.messages, self.context, self.tools(), self.ctx_cal,
+                                      self.last_prompt_tokens, compact_at(), swa):
                 self.ui.info("Compacting...")
                 fn = getattr(self.ui, "progress", None)
                 if fn:

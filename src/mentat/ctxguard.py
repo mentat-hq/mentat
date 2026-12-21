@@ -288,3 +288,23 @@ def legacy_trim(messages: list[dict], num_ctx: int, *,
                 size -= saved
                 masked += 1
     return masked
+
+
+def is_over_high(messages: list[dict], num_ctx: int, tools: list | None = None,
+                 cal: Calibration | None = None, swa: bool = True) -> bool:
+    """True when messages exceed the 75% trim trigger (token-based under SWA, raw-char under legacy)."""
+    if swa:
+        return estimate(messages, tools, cal) > int(num_ctx * SWA_HIGH_RATIO)
+    return sum(len(json.dumps(m)) for m in messages) > int(num_ctx * 0.75) * 3
+
+
+def needs_compact(messages: list[dict], num_ctx: int, tools: list | None, cal: Calibration | None,
+                  last_prompt_tokens: int, compact_ratio: float, swa: bool) -> bool:
+    """Under SWA, compact only as an emergency fallback when post-trim estimate still hits budget();
+    under legacy, compact once upcoming tokens reach compact_ratio * num_ctx."""
+    if len(messages) <= 6:
+        return False
+    est = estimate(messages, tools, cal)
+    if swa:
+        return est >= budget(num_ctx)
+    return max(last_prompt_tokens, est) >= int(num_ctx * compact_ratio)
