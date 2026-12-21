@@ -1129,3 +1129,128 @@ def test_install_ps1_isolates_uv_config_and_uses_system_certs():
     assert re.search(no_cfg, modern_help) and re.search(no_cfg, legacy_help) and not re.search(no_cfg, false_help)
     assert re.search(sys_certs, modern_help) and not re.search(sys_certs, legacy_help) and not re.search(sys_certs, false_help)
     assert re.search(native_tls, legacy_help) and not re.search(native_tls, modern_help) and not re.search(native_tls, false_help)
+
+
+def test_choose_distro_always_prompts_defaults_to_existing_and_allows_adding_rhel(monkeypatch, capsys):
+    monkeypatch.delenv("MENTAT_DISTRO", raising=False)
+    ubuntu_only = [("Ubuntu", True, 2)]
+    # Enter keeps existing Ubuntu
+    monkeypatch.setattr(windows, "read_line", lambda p: "")
+    assert windows.choose_distro(ubuntu_only, False) == ("Ubuntu", False)
+    out = capsys.readouterr().out
+    assert "1) Ubuntu (installed, default)" in out
+    assert "2) Install RHEL (AlmaLinux 10, free and compatible)" in out
+    # Choosing 2 or typing rhel installs AlmaLinux-10 even when Ubuntu exists
+    monkeypatch.setattr(windows, "read_line", lambda p: "2")
+    assert windows.choose_distro(ubuntu_only, False) == ("AlmaLinux-10", True)
+    monkeypatch.setattr(windows, "read_line", lambda p: "rhel")
+    assert windows.choose_distro(ubuntu_only, False) == ("AlmaLinux-10", True)
+    # Existing RHEL-only defaults to it and offers Install Ubuntu
+    rhel_only = [("almalinux10-rhel", True, 2)]
+    monkeypatch.setattr(windows, "read_line", lambda p: "")
+    assert windows.choose_distro(rhel_only, False) == ("almalinux10-rhel", False)
+    out = capsys.readouterr().out
+    assert "1) almalinux10-rhel (installed, default)" in out and "2) Install Ubuntu" in out
+    monkeypatch.setattr(windows, "read_line", lambda p: "2")
+    assert windows.choose_distro(rhel_only, False) == ("Ubuntu", True)
+    capsys.readouterr()
+    # Both installed: lists both, no duplicate install options
+    both = [("Ubuntu", True, 2), ("almalinux10-rhel", False, 2)]
+    monkeypatch.setattr(windows, "read_line", lambda p: "2")
+    assert windows.choose_distro(both, False) == ("almalinux10-rhel", False)
+    out = capsys.readouterr().out
+    assert "1) Ubuntu (installed, default)" in out and "2) almalinux10-rhel (installed)" in out
+    assert "Install " not in out
+
+
+def test_choose_distro_env_override_and_non_interactive_fallbacks(monkeypatch, capsys):
+    ubuntu_only = [("Ubuntu", True, 2)]
+    # MENTAT_DISTRO=AlmaLinux-10 installs RHEL even when Ubuntu is present
+    monkeypatch.setenv("MENTAT_DISTRO", "AlmaLinux-10")
+    monkeypatch.setattr(windows, "read_line", lambda p: (_ for _ in ()).throw(AssertionError("must not ask")))
+    assert windows.choose_distro(ubuntu_only, False) == ("AlmaLinux-10", True)
+    assert "installing AlmaLinux-10" in capsys.readouterr().out
+    # MENTAT_DISTRO matching an installed distro picks it without asking
+    both = [("Ubuntu", True, 2), ("Ubuntu-24.04", False, 2)]
+    monkeypatch.setenv("MENTAT_DISTRO", "Ubuntu-24.04")
+    assert windows.choose_distro(both, False) == ("Ubuntu-24.04", False)
+    assert "using Ubuntu-24.04" in capsys.readouterr().out
+    # --yes with a tty still asks; --yes without a tty keeps the existing default
+    monkeypatch.delenv("MENTAT_DISTRO", raising=False)
+    class Tty(io.StringIO):
+        def isatty(self):
+            return True
+    monkeypatch.setattr(windows.sys, "stdin", Tty(""))
+    monkeypatch.setattr(windows, "read_line", lambda p: "2")
+    assert windows.choose_distro(ubuntu_only, True) == ("AlmaLinux-10", True)
+    monkeypatch.setattr(windows.sys, "stdin", io.StringIO(""))
+    monkeypatch.setattr(windows, "read_line", lambda p: (_ for _ in ()).throw(AssertionError("must not ask")))
+    assert windows.choose_distro(ubuntu_only, True) == ("Ubuntu", False)
+    assert "not asking" in capsys.readouterr().out
+    assert windows.choose_distro(ubuntu_only, True, dry_run=True) == ("Ubuntu", False)
+
+
+def test_ensure_wsl_installs_rhel_when_user_picks_it_over_existing_ubuntu(monkeypatch):
+    monkeypatch.delenv("MENTAT_DISTRO", raising=False)
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "wsl_supports_name", lambda: True)
+    monkeypatch.setattr(windows, "wsl_list", lambda: [("Ubuntu", True, 2)])
+    monkeypatch.setattr(windows, "read_line", lambda p: "2")
+    r, calls = _fake_wsl(monkeypatch, [["Ubuntu"], ["Ubuntu", "almalinux10-rhel"]], ["alice\n"])
+    assert windows.ensure_wsl(r) is True
+    assert windows.DISTRO == "almalinux10-rhel"
+    assert ["wsl.exe", "--install", "-d", "AlmaLinux-10", "--name", "almalinux10-rhel", "--no-launch"] in calls
+
+
+def test_choose_distro_rhel_variants_and_reprompt_fallbacks(monkeypatch, capsys):
+    rocky = [("Rocky-9", True, 2)]
+    monkeypatch.setenv("MENTAT_DISTRO", "rhel")
+    assert windows.choose_distro(rocky, False) == ("Rocky-9", False)
+    monkeypatch.setenv("MENTAT_DISTRO", "AlmaLinux-10")
+    assert windows.choose_distro(rocky, False) == ("AlmaLinux-10", True)
+    alma9 = [("AlmaLinux-9", True, 2)]
+    monkeypatch.setenv("MENTAT_DISTRO", "almalinux")
+    assert windows.choose_distro(alma9, False) == ("AlmaLinux-9", False)
+    monkeypatch.delenv("MENTAT_DISTRO", raising=False)
+    ubuntu_only = [("Ubuntu", True, 2)]
+    monkeypatch.setattr(windows, "read_line", lambda p: None)
+    assert windows.choose_distro(ubuntu_only, False) == ("Ubuntu", False)
+    assert "Nobody could answer" in capsys.readouterr().out
+    bad = iter(["x", "y", "z"])
+    monkeypatch.setattr(windows, "read_line", lambda p: next(bad))
+    assert windows.choose_distro(ubuntu_only, False) == ("Ubuntu", False)
+    assert "No valid choice after three tries" in capsys.readouterr().out
+
+
+def test_ensure_wsl_handles_wsl1_ubuntu_switch_to_rhel_and_stale_distro(monkeypatch, capsys):
+    monkeypatch.delenv("MENTAT_DISTRO", raising=False)
+    # Existing Ubuntu on WSL 1: picking 2 installs RHEL on WSL 2 and succeeds
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "wsl_supports_name", lambda: True)
+    monkeypatch.setattr(windows, "wsl_list", lambda: [("Ubuntu", True, 1)])
+    monkeypatch.setattr(windows, "read_line", lambda p: "2")
+    r, calls = _fake_wsl(monkeypatch, [["Ubuntu"], ["Ubuntu", "almalinux10-rhel"]], ["alice\n"])
+    assert windows.ensure_wsl(r) is True
+    assert windows.DISTRO == "almalinux10-rhel"
+    # Picking Enter keeps WSL 1 Ubuntu and hits the WSL 1 guard
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "read_line", lambda p: "")
+    r, _ = _fake_wsl(monkeypatch, [["Ubuntu"]], ["alice\n"])
+    assert windows.ensure_wsl(r) is False
+    assert "wsl --set-version Ubuntu 2" in capsys.readouterr().out
+    # Stale DISTRO="Ubuntu" when only Ubuntu-24.04 is installed still finds Ubuntu-24.04 via choose_distro
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "wsl_list", lambda: [("Ubuntu-24.04", True, 2)])
+    monkeypatch.setattr(windows, "read_line", lambda p: "")
+    r, calls = _fake_wsl(monkeypatch, [["Ubuntu-24.04"]], ["alice\n"])
+    assert windows.ensure_wsl(r) is True
+    assert windows.DISTRO == "Ubuntu-24.04"
+    assert not any("--install" in c for c in calls)
+    # Both Ubuntu and almalinux10-rhel installed: picking 2 switches DISTRO without reinstalling
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "wsl_list", lambda: [("Ubuntu", True, 2), ("almalinux10-rhel", False, 2)])
+    monkeypatch.setattr(windows, "read_line", lambda p: "2")
+    r, calls = _fake_wsl(monkeypatch, [["Ubuntu", "almalinux10-rhel"]], ["alice\n"])
+    assert windows.ensure_wsl(r) is True
+    assert windows.DISTRO == "almalinux10-rhel"
+    assert not any("--install" in c for c in calls)
