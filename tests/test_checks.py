@@ -106,3 +106,188 @@ def test_detect_uses_xdist_only_for_multifile_when_declared(tmp_path: Path):
         assert "-n auto --dist worksteal" in dict(checks.detect(tmp_path, ["a.py"]))["pytest"]
         assert "-n auto" not in dict(checks.detect(tmp_path, ["a.py"], scoped=True))["pytest"]
         assert "-n auto --dist worksteal" in dict(checks.detect(tmp_path, ["a.py", "b.py"], scoped=True))["pytest"]
+
+
+def _git_init_commit(root: Path) -> None:
+    import subprocess
+
+    def _run(*args: str) -> None:
+        subprocess.run(
+            ["git", *args],
+            cwd=root,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+    _run("init")
+    _run("config", "user.name", "Test User")
+    _run("config", "user.email", "test@example.com")
+    _run("add", ".")
+    _run("commit", "-m", "init")
+
+
+def test_verify_exports_catches_class_method_and_prefixed_misplacement(tmp_path: Path):
+    pkg = tmp_path / "src" / "pkg"
+    pkg.mkdir(parents=True)
+    foo = pkg / "foo.py"
+    (pkg / "other.py").write_text("def bar(x):\n    return x\n")
+
+    # Misplaced on a class instead of module top-level.
+    foo.write_text("class Foo:\n    def bar(self, x):\n        return x\n")
+    fails = checks.verify_exports(tmp_path, "Add `foo.bar(x)` helper", ["src/pkg/foo.py"])
+    assert len(fails) == 1
+    assert fails[0][0] == "module exports"
+    assert "found on class Foo instead" in fails[0][1]
+
+    # Misplaced as prefixed `foo_bar` instead of `bar`.
+    foo.write_text("def foo_bar(x):\n    return x\n")
+    fails2 = checks.verify_exports(tmp_path, "Add `foo.bar(x)` helper", ["src/pkg/foo.py"])
+    assert len(fails2) == 1
+    assert "found `foo_bar` instead" in fails2[0][1]
+
+    # Passes when defined at module top-level or re-exported via import.
+    foo.write_text("def bar(x):\n    return x\n")
+    assert checks.verify_exports(tmp_path, "Add `foo.bar(x)` helper", ["src/pkg/foo.py"]) == []
+
+    foo.write_text("from .other import bar\n")
+    assert checks.verify_exports(tmp_path, "Add `foo.bar(x)` helper", ["src/pkg/foo.py"]) == []
+
+
+def test_verify_exports_skips_existing_class_method_in_git_head(tmp_path: Path):
+    pkg = tmp_path / "src" / "pkg"
+    pkg.mkdir(parents=True)
+    foo = pkg / "foo.py"
+    foo.write_text("class Foo:\n    def existing(self):\n        return 1\n")
+    _git_init_commit(tmp_path)
+
+    # Edit foo.py; referring to an existing class method committed at HEAD must not trigger.
+    foo.write_text("class Foo:\n    def existing(self):\n        return 2\n")
+    assert checks.verify_exports(tmp_path, "Update `foo.existing()` behavior", ["src/pkg/foo.py"]) == []
+
+
+def test_verify_exports_skips_when_nothing_changed_or_stdlib_ref(tmp_path: Path):
+    pkg = tmp_path / "src" / "pkg"
+    pkg.mkdir(parents=True)
+    (pkg / "foo.py").write_text("x = 1\n")
+
+    assert checks.verify_exports(tmp_path, "Add `foo.bar(x)`", []) == []
+    assert checks.verify_exports(
+        tmp_path,
+        "Use `os.path`, `self.foo`, and edit `foo.py`",
+        ["src/pkg/foo.py"],
+    ) == []
+
+
+def test_verify_exports_catches_missing_reexport_on_other_module(tmp_path: Path):
+    pkg = tmp_path / "src" / "pkg"
+    pkg.mkdir(parents=True)
+    (pkg / "foo.py").write_text("x = 1\n")
+    (pkg / "other.py").write_text("y = 1\n")
+    _git_init_commit(tmp_path)
+
+    # Worker only edits other.py and forgets to export `foo.new_fn` (not in HEAD:src/pkg/foo.py).
+    (pkg / "other.py").write_text("def new_fn():\n    return 2\n")
+    fails = checks.verify_exports(tmp_path, "Expose `foo.new_fn`", ["src/pkg/other.py"])
+    assert len(fails) == 1
+    assert fails[0][0] == "module exports"
+    assert "src/pkg/foo.py" in fails[0][1]
+    assert "`new_fn`" in fails[0][1]
+
+
+def test_verify_exports_false_positive_guards(tmp_path: Path):
+    pkg = tmp_path / "src" / "pkg"
+    pkg.mkdir(parents=True)
+    (pkg / "facts.py").write_text("x = 1\n")
+    (pkg / "agent.py").write_text("class Agent:\n    def run(self):\n        return self.peer_ctx\n")
+    (pkg / "worktree.py").write_text(
+        "from dataclasses import dataclass\n\n@dataclass\nclass Worktree:\n    name: str\n"
+    )
+    (pkg / "foo.py").write_text("def old_fn():\n    return 1\n")
+    _git_init_commit(tmp_path)
+
+    # 1. External/dict/attribute refs without misplacement evidence must not trigger.
+    (pkg / "facts.py").write_text("x = 2\n")
+    (pkg / "agent.py").write_text("class Agent:\n    def run(self):\n        return self.peer_ctx\n\n    def step(self):\n        return 1\n")
+    assert checks.verify_exports(
+        tmp_path,
+        "Use `vscode.commands`, `facts.get`, and `agent.peer_ctx`",
+        ["src/pkg/facts.py", "src/pkg/agent.py"],
+    ) == []
+
+    # 2. Removed symbol and negated symbol must not trigger, while affirmative refs in the same
+    #    sentence ("replace it with `foo.new_fn`", "Remove unused imports and add `foo.bar`",
+    #    "Never mutate ... when implementing `foo.bar`", "Add `foo.bar`. Do not call `foo.bar` ...") survive.
+    (pkg / "foo.py").write_text("class Foo:\n    def bar(self):\n        return 1\n")
+    assert checks.verify_exports(
+        tmp_path,
+        "Remove `foo.old_fn` and do not add `foo.bar`",
+        ["src/pkg/foo.py"],
+    ) == []
+    assert checks._extract_affirmative_refs("Remove `foo.old_fn` and replace it with `foo.new_fn`.") == [
+        (None, "foo", "new_fn")
+    ]
+    assert checks._extract_affirmative_refs("Remove unused imports and add `foo.bar(x)`.") == [
+        (None, "foo", "bar")
+    ]
+    assert checks._extract_affirmative_refs("Never mutate state in place when implementing `foo.bar()`.") == [
+        (None, "foo", "bar")
+    ]
+    assert checks._extract_affirmative_refs("Add `foo.bar(x)`. Do not call `foo.bar(x)` on empty input.") == [
+        (None, "foo", "bar")
+    ]
+
+    # 3. Lowercase @dataclass AnnAssign field must not trigger.
+    (pkg / "worktree.py").write_text(
+        "from dataclasses import dataclass\n\n@dataclass\nclass Worktree:\n    name: str\n    locked: bool = False\n"
+    )
+    assert checks.verify_exports(
+        tmp_path,
+        "Track `worktree.locked` flag",
+        ["src/pkg/worktree.py"],
+    ) == []
+
+
+def test_verify_exports_worktree_checkpoint_undo_brief_and_type_checking(tmp_path: Path):
+    import subprocess
+
+    pkg = tmp_path / "src" / "pkg"
+    pkg.mkdir(parents=True)
+    foo = pkg / "foo.py"
+    other = pkg / "other.py"
+    orig_foo = "x = 1\n"
+    foo.write_text(orig_foo)
+    other.write_text("def bar():\n    return 1\n")
+    _git_init_commit(tmp_path)
+
+    # Simulate worktree checkpoint: buggy class method is ALREADY committed to HEAD,
+    # while agent.ws.undo still holds pre-task source.
+    foo.write_text("class Foo:\n    def bar(self):\n        return 1\n")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "checkpoint"], cwd=tmp_path, check=True, capture_output=True)
+
+    a = _agent(tmp_path)
+    a.checkpoints.append((1, 0))
+    a.ws.undo.append((foo, orig_foo))
+    fails = checks.verify_exports(tmp_path, "Add `foo.bar()` helper", ["src/pkg/foo.py"], agent=a)
+    assert len(fails) == 1
+    assert "found on class Foo instead" in fails[0][1]
+    assert [x["status"] for x in a.actions if x["what"] == "check: module exports"] == ["failed"]
+
+    # Orchestrator brief mentioning `foo.bar` only in notes/located block must be ignored,
+    # and passing after a previous failure records status="ok" in agent.actions.
+    brief = (
+        "Original request:\nClean up formatting\n\n"
+        "Orchestrator notes:\nDo check `foo.bar()`\n\n"
+        "Located code & tests (verified on disk before Turn 1):\n- symbol `foo.bar`:"
+    )
+    assert checks.verify_exports(tmp_path, brief, ["src/pkg/foo.py"], agent=a) == []
+    assert [x["status"] for x in a.actions if x["what"] == "check: module exports"] == ["failed", "ok"]
+
+    # `if TYPE_CHECKING: from .other import bar` must still fail as missing runtime export.
+    foo.write_text("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from .other import bar\n")
+    fails_tc = checks.verify_exports(tmp_path, "Export `foo.bar`", ["src/pkg/foo.py"], agent=a)
+    assert len(fails_tc) == 1
+    assert "TYPE_CHECKING" in fails_tc[0][1]
+
+

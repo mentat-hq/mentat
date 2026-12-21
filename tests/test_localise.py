@@ -213,3 +213,53 @@ def test_repomap_heldout_recall_gate():
     assert all_hits + partial_hits >= 13
 
 
+def test_locate_resolves_dotted_module_symbol(tmp_path: Path):
+    (tmp_path / "src" / "pkg").mkdir(parents=True)
+    (tmp_path / "src" / "other").mkdir(parents=True)
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "src" / "pkg" / "alpha.py").write_text("def merging(root):\n    return root\n")
+    (tmp_path / "src" / "pkg" / "util.py").write_text("x = 1\n")
+    (tmp_path / "src" / "other" / "util.py").write_text("x = 2\n")
+    (tmp_path / "tests" / "test_alpha.py").write_text("def test_merging():\n    assert True\n")
+
+    # Resolves dotted module.symbol including plain lowercase call and brand-new symbol.
+    loc = localise.locate(tmp_path, "Update `alpha.merging(root)` and add `alpha.helper_fn(x)`")
+    assert "src/pkg/alpha.py (2 lines)" in loc
+    assert "nearest test: tests/test_alpha.py" in loc
+    assert "L1: def merging(root):" in loc
+
+    # Resolves 3-part <pkg>.<mod>.<sym> and <pkg>.<mod> module references.
+    loc_pkg_mod = localise.locate(tmp_path, "Inspect `pkg.alpha` module")
+    assert "src/pkg/alpha.py (2 lines)" in loc_pkg_mod
+    assert localise.resolve_module_file(tmp_path, "pkg", "util") == "src/pkg/util.py"
+
+    # Ambiguous bare module name returns None (never guesses).
+    assert localise.resolve_module_file(tmp_path, None, "util") is None
+    assert localise.extract_module_refs("Ignore `os.path`, `self.foo`, and `alpha.py`") == []
+
+
+def test_locate_flat_layout_and_json_config_key_guard(tmp_path: Path):
+    # Flat-layout <root>/mypkg/alpha.py alongside <root>/tests/test_alpha.py must be discovered.
+    (tmp_path / "mypkg").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "mypkg" / "alpha.py").write_text("def fn(x):\n    return x\n")
+    (tmp_path / "tests" / "test_alpha.py").write_text("def test_fn():\n    assert True\n")
+    loc = localise.locate(tmp_path, "Update `alpha.fn(x)`")
+    assert "mypkg/alpha.py (2 lines)" in loc
+    assert "L1: def fn(x):" in loc
+
+    # JSON config key "mentat.reviewer" in package.json must NOT decoy to src/mentat/reviewer.py.
+    (tmp_path / "src" / "mentat").mkdir(parents=True)
+    (tmp_path / "vscode-extension").mkdir()
+    (tmp_path / "src" / "mentat" / "reviewer.py").write_text("def review():\n    return True\n")
+    (tmp_path / "vscode-extension" / "package.json").write_text(
+        '{\n  "contributes": {\n    "configuration": {\n      "properties": {\n'
+        '        "mentat.reviewer": {"type": "string"}\n      }\n    }\n  }\n}\n'
+    )
+    loc_cfg = localise.locate(tmp_path, "Update `mentat.reviewer` description", use_repomap=False)
+    assert "src/mentat/reviewer.py" not in loc_cfg
+    assert "vscode-extension/package.json" in loc_cfg
+
+
+
+

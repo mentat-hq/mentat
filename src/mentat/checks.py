@@ -8,9 +8,13 @@ that mentat already runs without asking.
 
 from __future__ import annotations
 
+import ast
+from dataclasses import dataclass, field
 import json
+import re
 import shlex
 import shutil
+import subprocess
 from pathlib import Path
 
 MAX_TRIES = 3          # repair rounds before giving up
@@ -106,3 +110,463 @@ def failure_note(failures: list[tuple[str, str]], tries_left: int) -> str:
     parts.append("Fix the cause (not the test, unless the test is wrong), then reply again. "
                  f"mentat re-runs the checks; {tries_left} more tr{'y' if tries_left == 1 else 'ies'} before it stops.")
     return "\n".join(parts)
+
+
+_LOWER_MOD_RX = re.compile(r"^[a-z_][a-z0-9_]*$")
+_TYPE_ALIAS = getattr(ast, "TypeAlias", None)
+_MATCH = getattr(ast, "Match", None)
+_TRY_STAR = getattr(ast, "TryStar", ast.Try)
+_BRIEF_STOP_RX = re.compile(
+    r"\n\n(?:Orchestrator notes:|Located code & tests \(verified on disk before Turn 1\):"
+    r"|The accepted plan|A previous worker|Previous worker left failing checks:"
+    r"|Earlier workers on this request|\(Automatic note from mentat)"
+)
+_LOCATED_TAIL_RX = re.compile(
+    r"\n\nLocated code & tests \(verified on disk before Turn 1\):.*",
+    re.DOTALL,
+)
+_NEGATION_END_RX = re.compile(
+    r"(?:\b(?:remov(?:e|ing|ed)|delet(?:e|ing|ed)|drop(?:ping|ped)?|inlin(?:e|ing|ed)"
+    r"|renam(?:e|ing|ed)|replac(?:e|ing|ed)|without|instead\s+of)"
+    r"|\b(?:do\s+not|don't|never|avoid)(?:\s+(?:add(?:ing)?|expos(?:e|ing)|export(?:ing)?|creat(?:e|ing)|defin(?:e|ing)|implement(?:ing)?|us(?:e|ing)|call(?:ing)?))?)"
+    r"(?:\s+(?:the|a|an|any|old|legacy|deprecated|unused|existing|module|function|helper|method|symbol|constant|export))*\s*$",
+    re.IGNORECASE,
+)
+
+
+@dataclass
+class _ModuleSymbols:
+    top_level: set[str] = field(default_factory=set)
+    class_methods: dict[str, list[str]] = field(default_factory=dict)
+    dataclass_fields: set[tuple[str, str]] = field(default_factory=set)
+    nested_defs: dict[str, list[str]] = field(default_factory=dict)
+    type_checking_syms: set[str] = field(default_factory=set)
+
+
+def _extract_user_request(request: str) -> str:
+    """Strip orchestrator brief / located-code framing so only the original user request is scanned."""
+    marker = "Original request:\n"
+    if marker in request:
+        body = request.split(marker, 1)[1]
+        m = _BRIEF_STOP_RX.search(body)
+        return body[: m.start()] if m else body
+    return _LOCATED_TAIL_RX.sub("", request)
+
+
+def _extract_affirmative_refs(user_req: str) -> list[tuple[str | None, str, str]]:
+    """Extract module refs from user_req, skipping refs preceded by removal/negation phrases."""
+    from . import localise
+
+    valid = set(localise.extract_module_refs(user_req))
+    if not valid:
+        return []
+    affirmative: set[tuple[str | None, str, str]] = set()
+    ordered: list[tuple[str | None, str, str]] = []
+    for m in localise._MOD_REF_RX.finditer(user_req):
+        ref = (m.group(1), m.group(2), m.group(3))
+        if ref not in valid:
+            continue
+        if ref not in ordered:
+            ordered.append(ref)
+        prefix = user_req[max(0, m.start() - 60) : m.start()]
+        clause = re.split(r"[.!?;,\n`]", prefix)[-1]
+        if not _NEGATION_END_RX.search(clause):
+            affirmative.add(ref)
+    return [ref for ref in ordered if ref in affirmative]
+
+
+def _target_names(node: ast.AST) -> list[str]:
+    if isinstance(node, ast.Name):
+        return [node.id]
+    if isinstance(node, (ast.Tuple, ast.List)):
+        out: list[str] = []
+        for elt in node.elts:
+            out.extend(_target_names(elt))
+        return out
+    if isinstance(node, ast.Starred):
+        return _target_names(node.value)
+    return []
+
+
+def _all_string_literals(value: ast.AST | None) -> list[str]:
+    if isinstance(value, (ast.List, ast.Tuple, ast.Set)):
+        return [elt.value for elt in value.elts if isinstance(elt, ast.Constant) and isinstance(elt.value, str)]
+    if isinstance(value, ast.BinOp) and isinstance(value.op, ast.Add):
+        return _all_string_literals(value.left) + _all_string_literals(value.right)
+    return []
+
+
+def _is_type_checking_guard(test: ast.expr) -> bool:
+    if isinstance(test, ast.Name) and test.id == "TYPE_CHECKING":
+        return True
+    if isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING":
+        return True
+    return False
+
+
+def _is_dataclass(node: ast.ClassDef) -> bool:
+    for dec in node.decorator_list:
+        fn = dec.func if isinstance(dec, ast.Call) else dec
+        if (isinstance(fn, ast.Name) and fn.id == "dataclass") or (
+            isinstance(fn, ast.Attribute) and fn.attr == "dataclass"
+        ):
+            return True
+    return False
+
+
+def _collect_nested_defs(fn_node: ast.FunctionDef | ast.AsyncFunctionDef, nested: dict[str, list[str]]) -> None:
+    for node in ast.walk(fn_node):
+        if node is fn_node:
+            continue
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            owners = nested.setdefault(node.name, [])
+            if fn_node.name not in owners:
+                owners.append(fn_node.name)
+
+
+def _collect_binding_names(stmts: list[ast.stmt], target: set[str]) -> None:
+    """Collect symbol names bound in a statement block (used for TYPE_CHECKING blocks)."""
+    for stmt in stmts:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            target.add(stmt.name)
+        elif isinstance(stmt, ast.Assign):
+            for tgt in stmt.targets:
+                target.update(_target_names(tgt))
+        elif isinstance(stmt, (ast.AnnAssign, ast.AugAssign)) and isinstance(stmt.target, ast.Name):
+            target.add(stmt.target.id)
+        elif _TYPE_ALIAS is not None and isinstance(stmt, _TYPE_ALIAS) and isinstance(stmt.name, ast.Name):
+            target.add(stmt.name.id)
+        elif isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                target.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(stmt, ast.ImportFrom):
+            for alias in stmt.names:
+                if alias.name != "*":
+                    target.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(stmt, ast.If):
+            _collect_binding_names(stmt.body, target)
+            _collect_binding_names(stmt.orelse, target)
+        elif isinstance(stmt, (ast.Try, _TRY_STAR)):
+            _collect_binding_names(stmt.body, target)
+            for handler in stmt.handlers:
+                _collect_binding_names(handler.body, target)
+            _collect_binding_names(stmt.orelse, target)
+            _collect_binding_names(stmt.finalbody, target)
+
+
+def _ast_symbols(tree: ast.Module) -> _ModuleSymbols:
+    """Collect module top-level exports, direct class members, dataclass fields, and nested defs."""
+    syms = _ModuleSymbols()
+
+    def _record_cls(name: str, cls_name: str) -> None:
+        owners = syms.class_methods.setdefault(name, [])
+        if cls_name not in owners:
+            owners.append(cls_name)
+
+    def _collect(stmts: list[ast.stmt]) -> None:
+        for stmt in stmts:
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                syms.top_level.add(stmt.name)
+                if stmt.name == "__getattr__":
+                    syms.top_level.add("*")
+                _collect_nested_defs(stmt, syms.nested_defs)
+            elif isinstance(stmt, ast.ClassDef):
+                syms.top_level.add(stmt.name)
+                dc = _is_dataclass(stmt)
+                for member in stmt.body:
+                    if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        _record_cls(member.name, stmt.name)
+                    elif isinstance(member, ast.Assign):
+                        for tgt in member.targets:
+                            for name in _target_names(tgt):
+                                _record_cls(name, stmt.name)
+                    elif isinstance(member, ast.AnnAssign) and isinstance(member.target, ast.Name):
+                        name = member.target.id
+                        _record_cls(name, stmt.name)
+                        if dc and name.islower():
+                            syms.dataclass_fields.add((name, stmt.name))
+                    elif _TYPE_ALIAS is not None and isinstance(member, _TYPE_ALIAS) and isinstance(member.name, ast.Name):
+                        _record_cls(member.name.id, stmt.name)
+            elif isinstance(stmt, ast.Assign):
+                for tgt in stmt.targets:
+                    for name in _target_names(tgt):
+                        syms.top_level.add(name)
+                    if isinstance(tgt, ast.Name) and tgt.id == "__all__":
+                        syms.top_level.update(_all_string_literals(stmt.value))
+            elif isinstance(stmt, ast.AugAssign) and isinstance(stmt.target, ast.Name):
+                syms.top_level.add(stmt.target.id)
+                if stmt.target.id == "__all__":
+                    syms.top_level.update(_all_string_literals(stmt.value))
+            elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                syms.top_level.add(stmt.target.id)
+                if stmt.target.id == "__all__":
+                    syms.top_level.update(_all_string_literals(stmt.value))
+            elif _TYPE_ALIAS is not None and isinstance(stmt, _TYPE_ALIAS) and isinstance(stmt.name, ast.Name):
+                syms.top_level.add(stmt.name.id)
+            elif isinstance(stmt, ast.Import):
+                for alias in stmt.names:
+                    syms.top_level.add(alias.asname or alias.name.split(".")[0])
+            elif isinstance(stmt, ast.ImportFrom):
+                for alias in stmt.names:
+                    syms.top_level.add("*" if alias.name == "*" else (alias.asname or alias.name.split(".")[0]))
+            elif isinstance(stmt, ast.If):
+                if _is_type_checking_guard(stmt.test):
+                    _collect_binding_names(stmt.body, syms.type_checking_syms)
+                    _collect(stmt.orelse)
+                elif (
+                    isinstance(stmt.test, ast.UnaryOp)
+                    and isinstance(stmt.test.op, ast.Not)
+                    and _is_type_checking_guard(stmt.test.operand)
+                ):
+                    _collect(stmt.body)
+                    _collect_binding_names(stmt.orelse, syms.type_checking_syms)
+                else:
+                    _collect(stmt.body)
+                    _collect(stmt.orelse)
+            elif isinstance(stmt, (ast.Try, _TRY_STAR)):
+                _collect(stmt.body)
+                for handler in stmt.handlers:
+                    _collect(handler.body)
+                _collect(stmt.orelse)
+                _collect(stmt.finalbody)
+            elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+                _collect(stmt.body)
+            elif isinstance(stmt, (ast.For, ast.AsyncFor, ast.While)):
+                _collect(stmt.body)
+                _collect(stmt.orelse)
+            elif _MATCH is not None and isinstance(stmt, _MATCH):
+                for case in stmt.cases:
+                    _collect(case.body)
+
+    _collect(tree.body)
+    return syms
+
+
+def _head_class_attrs(tree: ast.Module) -> set[str]:
+    """All class members plus any self/cls/super() attribute references across all ClassDef nodes."""
+    attrs: set[str] = set()
+    for cls_node in ast.walk(tree):
+        if not isinstance(cls_node, ast.ClassDef):
+            continue
+        for member in cls_node.body:
+            if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                attrs.add(member.name)
+            elif isinstance(member, ast.Assign):
+                for tgt in member.targets:
+                    attrs.update(_target_names(tgt))
+            elif isinstance(member, ast.AnnAssign) and isinstance(member.target, ast.Name):
+                attrs.add(member.target.id)
+            elif _TYPE_ALIAS is not None and isinstance(member, _TYPE_ALIAS) and isinstance(member.name, ast.Name):
+                attrs.add(member.name.id)
+        for node in ast.walk(cls_node):
+            if not isinstance(node, ast.Attribute):
+                continue
+            val = node.value
+            if isinstance(val, ast.Name) and val.id in {"self", "cls"}:
+                attrs.add(node.attr)
+            elif isinstance(val, ast.Call) and isinstance(val.func, ast.Name) and val.func.id == "super":
+                attrs.add(node.attr)
+    return attrs
+
+
+def _git_base_text(root: Path, base_ref: str, rel: str) -> str | None:
+    try:
+        proc = subprocess.run(
+            ["git", "show", f"{base_ref}:./{rel}"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def _record_export_action(agent: object | None, problems: list[str]) -> None:
+    if agent is None:
+        return
+    actions = getattr(agent, "actions", None)
+    if not isinstance(actions, list):
+        return
+    if problems:
+        actions.append({
+            "kind": "command",
+            "what": "check: module exports",
+            "status": "failed",
+            "detail": problems[0][:80],
+        })
+        return
+    last_st = next(
+        (x.get("status") for x in reversed(actions) if isinstance(x, dict) and x.get("what") == "check: module exports"),
+        None,
+    )
+    if last_st == "failed":
+        actions.append({
+            "kind": "command",
+            "what": "check: module exports",
+            "status": "ok",
+            "detail": "ok",
+        })
+
+
+def verify_exports(
+    root: Path,
+    request: str,
+    changed: list[str],
+    agent: object | None = None,
+) -> list[tuple[str, str]]:
+    """Verify top-level module exports referenced as ``<mod>.<sym>`` in the request (#606)."""
+    if not changed or not request:
+        return []
+    from . import localise
+
+    user_req = _extract_user_request(request)
+    refs = _extract_affirmative_refs(user_req)
+    if not refs:
+        _record_export_action(agent, [])
+        return []
+
+    root = Path(root).resolve()
+    py_rel_files = [fp.relative_to(root).as_posix() for fp in localise._iter_py_files(root)]
+    changed_norm = [c.replace("\\", "/").removeprefix("./") for c in changed]
+    changed_py = list(dict.fromkeys(c for c in changed_norm if c.endswith(".py")))
+
+    undo_base: dict[str, str | None] = {}
+    if agent is not None:
+        ws = getattr(agent, "ws", None)
+        undo = getattr(ws, "undo", None) or []
+        cps = getattr(agent, "checkpoints", None) or []
+        start = cps[-1][1] if cps else 0
+        for item in undo[start:]:
+            try:
+                p, old = item
+                rel_p = Path(p).resolve().relative_to(root).as_posix()
+            except (TypeError, ValueError, OSError):
+                continue
+            if rel_p not in undo_base:
+                undo_base[rel_p] = old
+
+    wt = getattr(getattr(agent, "ws", None), "worktree", None) if agent is not None else None
+    base_ref = wt.base if (wt is not None and getattr(wt, "base", None)) else "HEAD"
+
+    cur_cache: dict[str, _ModuleSymbols | None] = {}
+    base_cache: dict[str, tuple[_ModuleSymbols, set[str]]] = {}
+
+    resolved_root = root.resolve()
+
+    def _parse_cur(rel: str) -> _ModuleSymbols | None:
+        if rel not in cur_cache:
+            fp = root / rel
+            if not fp.is_file() or fp.is_symlink() or resolved_root not in fp.resolve().parents:
+                cur_cache[rel] = None
+            else:
+                try:
+                    cur_cache[rel] = _ast_symbols(ast.parse(fp.read_text(errors="replace"), filename=rel))
+                except (OSError, SyntaxError):
+                    cur_cache[rel] = None
+        return cur_cache[rel]
+
+    def _parse_base(rel: str) -> tuple[_ModuleSymbols, set[str]]:
+        if rel not in base_cache:
+            if rel in undo_base:
+                base_src = undo_base[rel]
+            else:
+                base_src = _git_base_text(root, base_ref, rel)
+            if base_src is not None:
+                try:
+                    tree = ast.parse(base_src, filename=rel)
+                    base_cache[rel] = (_ast_symbols(tree), _head_class_attrs(tree))
+                except SyntaxError:
+                    base_cache[rel] = (_ModuleSymbols(), set())
+            else:
+                base_cache[rel] = (_ModuleSymbols(), set())
+        return base_cache[rel]
+
+    problems: list[str] = []
+    for pkg, mod, sym in refs:
+        if pkg is None and _LOWER_MOD_RX.match(sym) and localise.resolve_module_file(root, mod, sym, py_rel_files):
+            continue
+        rel = localise.resolve_module_file(root, pkg, mod, py_rel_files)
+        if not rel:
+            continue
+        cur = _parse_cur(rel)
+        if cur is None:
+            continue
+        if sym in cur.top_level or "*" in cur.top_level:
+            continue
+        base_syms, base_cls_attrs = _parse_base(rel)
+        if sym in (base_syms.top_level | base_cls_attrs):
+            continue
+
+        ref_name = f"{pkg}.{mod}.{sym}" if pkg else f"{mod}.{sym}"
+
+        # 1. Newly added on a class in rel (excluding lowercase dataclass fields & explicit <Cls>.<sym>).
+        cls_owners = [
+            cls_name
+            for cls_name in cur.class_methods.get(sym, ())
+            if (sym, cls_name) not in cur.dataclass_fields
+            and not re.search(rf"\b{re.escape(cls_name)}\.{re.escape(sym)}\b", user_req)
+        ]
+        if cls_owners:
+            problems.append(
+                f"Module {rel} has no top-level `{sym}` (found on class {', '.join(cls_owners)} instead); "
+                f"the request specifies `{ref_name}` at module level."
+            )
+            continue
+
+        # 2. Newly added prefixed (<mod>_<sym>) or private (_<sym>) at top-level in rel.
+        prefixed = f"{mod}_{sym}"
+        private = f"_{sym}" if not sym.startswith("_") else ""
+        if prefixed in cur.top_level and prefixed not in base_syms.top_level:
+            problems.append(
+                f"Module {rel} has no top-level `{sym}` (found `{prefixed}` instead); "
+                f"the request specifies `{ref_name}`."
+            )
+            continue
+        if private and private in cur.top_level and private not in base_syms.top_level:
+            problems.append(
+                f"Module {rel} has no top-level `{sym}` (found `{private}` instead); "
+                f"the request specifies `{ref_name}`."
+            )
+            continue
+
+        # 3. Newly defined as a nested def/class inside a top-level function in rel.
+        nested_owners = cur.nested_defs.get(sym, ())
+        if nested_owners and sym not in base_syms.nested_defs:
+            problems.append(
+                f"Module {rel} has no top-level `{sym}` (found nested inside `{', '.join(nested_owners)}` instead); "
+                f"the request specifies `{ref_name}` at module level."
+            )
+            continue
+
+        # 4. Newly imported/defined only under `if TYPE_CHECKING:` in rel (missing runtime export).
+        if sym in cur.type_checking_syms and sym not in base_syms.type_checking_syms:
+            problems.append(
+                f"Module {rel} has no runtime top-level `{sym}` (only defined under `if TYPE_CHECKING:`); "
+                f"the request specifies `{ref_name}`."
+            )
+            continue
+
+        # 5. Missing re-export: newly defined in another changed .py file.
+        for other_rel in changed_py:
+            if other_rel == rel:
+                continue
+            other_cur = _parse_cur(other_rel)
+            if other_cur is None:
+                continue
+            other_base_syms, other_base_cls = _parse_base(other_rel)
+            other_new = (other_cur.top_level | set(other_cur.class_methods)) - (
+                other_base_syms.top_level | other_base_cls
+            )
+            if sym in other_new or prefixed in other_new:
+                found_name = sym if sym in other_new else prefixed
+                problems.append(
+                    f"Module {rel} has no top-level `{sym}` (newly defined as `{found_name}` in {other_rel}); "
+                    f"the request specifies `{ref_name}`."
+                )
+                break
+
+    _record_export_action(agent, problems)
+    return [("module exports", "\n".join(problems))] if problems else []
