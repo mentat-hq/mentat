@@ -47,24 +47,21 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
                   num_ctx: int = ollama_mod.DEFAULT_NUM_CTX) -> dict:
     ollama_mod.check_gate()
     base = (os.environ.get("MENTAT_OLLAMA_API") or ollama_mod.API).rstrip("/")
+    opts = ollama_mod.chat_options(num_ctx, **conductor_sampling(model))
+    num_ctx = opts["num_ctx"]
     # The orchestrator's chat only grows: fit a copy into the window (its stored history stays whole), and ask
     # Ollama to refuse rather than silently drop old messages if the estimate is ever wrong.
     messages = copy.deepcopy(messages)
     # The first request the person made stays word for word, like the agent's task; only the middle is trimmed.
     first = next((i for i, m in enumerate(messages) if m.get("role") == "user"), None)
-    ctxguard.fit(messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
-    payload = llm.body(model, messages, num_ctx, tools=tools,
-                       options=ollama_mod.chat_options(num_ctx, **conductor_sampling(model)),
-                       keep_alive=ollama_mod.KEEP_ALIVE)
+    _, sent_chars, sent_est = ctxguard.prepare(
+        messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
+    payload = llm.body(model, messages, num_ctx, tools=tools, options=opts, keep_alive=ollama_mod.KEEP_ALIVE)
     # #429: streamed, so a warm model that goes silent with an idle GPU is asked once more, not waited on for 180 s
     data = silence.once_more(lambda: llm.chat_streamed(payload, hardware.wait(180), base, True,
                                                        silence.gpu_idle(agent_mod._gpu_util)))
-    pec = int(data.get("prompt_eval_count") or 0)
-    _CAL.observe(ctxguard.prompt_chars(messages, tools), pec)
-    warn = ctxguard.check_counts(ctxguard.estimate(messages, tools, _CAL), pec, int(data.get("eval_count") or 0),
-                                 num_ctx, str(data.get("done_reason") or ""))
-    if warn:
-        agent_mod._log_overflow("orchestrator: " + warn)
+    ctxguard.verify_reply(sent_chars, sent_est, data, num_ctx, _CAL,
+                          lambda w: agent_mod._log_overflow("orchestrator: " + w))
     return data
 
 ORCHESTRATOR_SYSTEM = """You are mentat, the fast orchestrator for a local coding agent working in {root}.
@@ -478,8 +475,8 @@ class Orchestrator:
             worker.ws.cancel = self.cancel
         worker.owns_cancel = False
         # Tripwire checks to the conductor's model use its num_ctx, so Ollama doesn't reload it (#366).
-        worker.peer_ctx = {self.front_model: ollama_mod.DEFAULT_NUM_CTX}
-        self.worker_ctx = getattr(worker, "context", ollama_mod.DEFAULT_NUM_CTX)
+        worker.peer_ctx = {self.front_model: hardware.max_ctx(ollama_mod.DEFAULT_NUM_CTX)}
+        self.worker_ctx = getattr(worker, "context", hardware.max_ctx(ollama_mod.DEFAULT_NUM_CTX))
         ws = getattr(worker, "ws", None)
         if ws is not None:
             ws.in_worker = True  # no bench or nested mentat from a worker (#315)
@@ -779,7 +776,8 @@ class Orchestrator:
         self.was_cancelled = False
         self.trace_id = uuid.uuid4().hex[:16]  # #384: parent_id in every worker trace for this request
         from . import trace as trace_mod
-        self._conductor_trace = trace_mod.Trace(self.front_model, "conductor", context=ollama_mod.DEFAULT_NUM_CTX,
+        self._conductor_trace = trace_mod.Trace(self.front_model, "conductor",
+                                                context=hardware.max_ctx(ollama_mod.DEFAULT_NUM_CTX),
                                                 parent_id=self.trace_id)
         self.actions = []
         self.last_plan = None
@@ -812,14 +810,25 @@ class Orchestrator:
                 if spill:
                     spill(it)
 
+    def _drop_msg(self, msg: dict) -> None:
+        idx = next((i for i in range(len(self.messages) - 1, -1, -1) if self.messages[i] is msg), None)
+        if idx is not None:
+            del self.messages[idx]
+
     def _run(self, user_text: str, images: list[str] | None = None) -> str:
         msg: dict = {"role": "user", "content": user_text}
         if images:
             msg["images"] = images
         self.messages.append(msg)
 
-        resp = self._front_chat(self.messages)
-        content, calls = self._read_front(resp, self.messages)
+        try:
+            resp = self._front_chat(self.messages)
+            content, calls = self._read_front(resp, self.messages)
+        except agent_mod.Cancelled:
+            raise
+        except Exception:
+            self._drop_msg(msg)
+            raise
 
         if not calls and not self.active_worker and _needs_dispatch(user_text, content):
             # #136: "update handoff" got a summary that said it was done, with no worker run. Work is done by
@@ -894,22 +903,30 @@ class Orchestrator:
         if not worker_active:
             self.trace_id = uuid.uuid4().hex[:16]
         from . import trace as trace_mod
-        self._conductor_trace = trace_mod.Trace(self.front_model, "conductor", context=ollama_mod.DEFAULT_NUM_CTX,
+        self._conductor_trace = trace_mod.Trace(self.front_model, "conductor",
+                                                context=hardware.max_ctx(ollama_mod.DEFAULT_NUM_CTX),
                                                 parent_id=self.trace_id)
         cond_end = "error"
         try:
             try:
                 resp = self._front_chat(snapshot)
+                content, calls = self._read_front(resp, snapshot)
+                cond_end = "done"
             except agent_mod.Cancelled:
                 cond_end = "cancelled"
+                raise
+            except ctxguard.ContextOverflow as e:
+                self._conductor_trace.fail(trace_mod.classify_error(e))
+                with self.lock:
+                    self._drop_msg(msg)
                 raise
             except Exception as e:  # noqa: BLE001 - mid-run, a status line beats silence
                 self._conductor_trace.fail(trace_mod.classify_error(e))
                 if not worker_active:
+                    with self.lock:
+                        self._drop_msg(msg)
                     raise
-                resp = {}
-            content, calls = self._read_front(resp, snapshot)
-            cond_end = "done"
+                content, calls = "", []
         finally:
             self._finish_conductor_trace(cond_end)
 
@@ -1336,8 +1353,8 @@ class Orchestrator:
         if not model or not diff.strip():
             return ""
         self.ui.info(f"→ review: {model}")
-        peers = {self.worker_model: getattr(self, "worker_ctx", ollama.DEFAULT_NUM_CTX),
-                 self.front_model: ollama.DEFAULT_NUM_CTX}  # what _default_chat sends the conductor
+        peers = {self.worker_model: getattr(self, "worker_ctx", hardware.max_ctx(ollama.DEFAULT_NUM_CTX)),
+                 self.front_model: hardware.max_ctx(ollama.DEFAULT_NUM_CTX)}  # what _default_chat sends the conductor
         rv = reviewer.run_review(agent_mod.local_only(ollama.API), model, original_request, plan.text(), diff, code,
                                  lambda th: self._wait_reading(
                                      th, (len(diff) + len(code or "") + len(original_request)) // 3, who="reviewer"),

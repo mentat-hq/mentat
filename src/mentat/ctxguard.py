@@ -143,6 +143,13 @@ def fit(messages: list[dict], num_ctx: int, tools: list | None = None, protect: 
     if est <= limit:
         return []
     keep = {0, len(messages) - 1} | set(protect or ())
+    untouchable = [m for i, m in enumerate(messages)
+                   if (i in keep or m.get("role") == "system") and m.get("role") != "tool"]
+    if estimate(untouchable, tools, cal) > limit:
+        raise ContextOverflow(
+            f"the system prompt, the task and the newest message alone need ~{estimate(untouchable, tools, cal)} "
+            f"tokens, more than the {limit} that fit in a {num_ctx}-token window. Start a new chat or shorten "
+            "the request.")
     done: list[str] = []
 
     def over() -> int:
@@ -254,6 +261,31 @@ def check_counts(sent_estimate: int, prompt_eval_count: int, eval_count: int, nu
         return (f"CONTEXT OVERFLOW: sent ~{sent_estimate} tokens but Ollama read {prompt_eval_count} "
                 f"(window {num_ctx}); it may have dropped old messages. This is a mentat bug, please report it.")
     return ""
+
+
+def prepare(messages: list[dict], num_ctx: int, tools: list | None = None,
+            protect: set[int] | None = None, cal: Calibration | None = None,
+            reserve: int = RESERVE_OUTPUT) -> tuple[list[str], int, int]:
+    """Fit messages into budget(num_ctx) in place and return (actions, sent_chars, sent_estimate)."""
+    done = fit(messages, num_ctx, tools, protect=protect, cal=cal, reserve=reserve)
+    return done, prompt_chars(messages, tools), estimate(messages, tools, cal)
+
+
+def verify_reply(sent_chars: int, sent_estimate: int, data: dict, num_ctx: int,
+                 cal: Calibration | None = None,
+                 on_warn: Callable[[str], None] | None = None) -> int:
+    """Calibrate from Ollama's token counts and refuse (raise ContextOverflow) on overflow or truncation."""
+    pec = int(data.get("prompt_eval_count") or 0)
+    ec = int(data.get("eval_count") or 0)
+    done_reason = str(data.get("done_reason") or "")
+    if cal is not None and pec > 0:
+        cal.observe(sent_chars, pec)
+    warn = check_counts(sent_estimate, pec, ec, num_ctx, done_reason)
+    if warn:
+        if on_warn is not None:
+            on_warn(warn)
+        raise ContextOverflow(warn)
+    return pec
 
 
 def swa_trim_enabled() -> bool:

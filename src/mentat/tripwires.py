@@ -26,6 +26,10 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from . import ctxguard
+
+_CAL = ctxguard.Calibration()
+
 WATCH_EVERY = 15          # tool calls between watchdog checks
 WINDOW = 15               # tool calls shown in the packet
 ASK_TIMEOUT = 60          # seconds; a slow or failed answer is "no trip" (fail open)
@@ -216,9 +220,13 @@ def ask_yes_no(api: str, model: str, packet: str, questions: list[str], timeout:
     so the small model stays loaded beside the worker and costs no swap."""
     from . import llm, ollama, reviewer
     ctx = num_ctx or reviewer.review_ctx(model)
-    data = llm.chat(llm.body(model, [{"role": "user", "content": prompt(packet, questions)}], ctx,
-                             options=ollama.chat_options(ctx, temperature=0, num_predict=60),
+    opts = ollama.chat_options(ctx, temperature=0, num_predict=60)
+    ctx = opts["num_ctx"]
+    messages = [{"role": "user", "content": prompt(packet, questions)}]
+    _, sent_chars, sent_est = ctxguard.prepare(messages, ctx, cal=_CAL, reserve=60)
+    data = llm.chat(llm.body(model, messages, ctx, options=opts,
                              keep_alive=reviewer.REVIEW_KEEP_ALIVE, format="json", think=False), timeout, api)
+    ctxguard.verify_reply(sent_chars, sent_est, data, ctx, _CAL)
     timing = {k: data.get(k) for k in ("load_duration", "prompt_eval_count", "prompt_eval_duration",
                                        "eval_count", "eval_duration", "total_duration")}
     return str((data.get("message") or {}).get("content") or ""), timing

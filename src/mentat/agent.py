@@ -396,9 +396,6 @@ from .toolfmt import (EMPTY_NOTE, MAX_BAD_CALLS, MAX_EMPTY, _REPEAT_RX, _bad_too
 ReadBudget = churn.ReadBudget
 
 
-
-
-
 STEER_ENDS = re.compile(r"\b(?:stop|never ?mind|cancel|abort|that'?s (?:all|enough)|forget it|don'?t (?:do|bother)|"
                         r"no need|leave it|skip it|halt)\b", re.I)
 
@@ -544,9 +541,6 @@ class Progress:
                 "silent": round(silent, 1), "elapsed": round(now - self.t0, 1),
                 "draft_est": int(silent * self.rate) if phase == "drafting" else 0,
                 "prompt_est": self.prompt_est, "gpu": self.gpu})
-
-
-
 
 
 class LoopGuard:
@@ -1668,15 +1662,11 @@ class Agent:
                     self.trace.model_call(chunk, sent_chars)
                 if chunk.get("prompt_eval_count"):
                     self.last_prompt_tokens = int(chunk["prompt_eval_count"])
-                    self.ctx_cal.observe(sent_chars, self.last_prompt_tokens)
-                    warn = ctxguard.check_counts(sent_est, self.last_prompt_tokens,
-                                                 int(chunk.get("eval_count") or 0), self.context, done_reason)
-                    if warn:
-                        self.ui.info(warn)
-                        _log_overflow(warn)
                     if isinstance(self.ui, JsonUI):
                         self.ui.emit({"type": "usage", "prompt_tokens": self.last_prompt_tokens,
                                       "context": self.context})
+                    ctxguard.verify_reply(sent_chars, sent_est, chunk, self.context, self.ctx_cal,
+                                          lambda w: (conn.close(), self.ui.info(w), _log_overflow(w)))
                 ev_cnt = int(chunk.get("eval_count") or 0)
                 ev_ns = int(chunk.get("eval_duration") or 0)
                 pf_ns = int(chunk.get("prompt_eval_duration") or 0)
@@ -1727,10 +1717,11 @@ class Agent:
     def consult_specialist(self, profile: str, prompt: str) -> str:
         if profile not in PROFILES or profile == "coder":
             return f"error: unknown specialist {profile!r}; choose one of: ux, stats, sysops"
-        data = llm.chat(llm.body(self.model, [
-            {"role": "system", "content": PROFILES[profile].strip()},
-            {"role": "user", "content": prompt},
-        ], self.context), hardware.wait(300))
+        msgs = [{"role": "system", "content": PROFILES[profile].strip()}, {"role": "user", "content": prompt}]
+        _, sent_chars, sent_est = ctxguard.prepare(msgs, self.context, cal=self.ctx_cal)
+        data = llm.chat(llm.body(self.model, msgs, self.context), hardware.wait(300))
+        ctxguard.verify_reply(sent_chars, sent_est, data, self.context, self.ctx_cal,
+                              lambda w: _log_overflow("specialist: " + w))
         return (data.get("message") or {}).get("content", "").strip() or "(empty specialist response)"
 
     def _guard_path(self, args: dict) -> Path | None:
@@ -1982,17 +1973,20 @@ class Agent:
         quiet (mid-run): keep the summary out of the chat, where it reads like a finished answer."""
         if len(self.messages) <= 2:
             return "nothing to compact"
-        self.messages.append({
-            "role": "user",
-            "content": ("Summarize our work so far in 5-10 concise bullet points: files changed, decisions, remaining "
-                        "steps. Keep every exact fact needed to continue: hostnames and IPs, usernames, paths, "
-                        "commands that worked, and what failed and why (never secret values). Do not call any tools."),
-        })
+        prompt = {"role": "user", "content": (
+            "Summarize our work so far in 5-10 concise bullet points: files changed, decisions, remaining "
+            "steps. Keep every exact fact needed to continue: hostnames and IPs, usernames, paths, "
+            "commands that worked, and what failed and why (never secret values). Do not call any tools.")}
+        self.messages.append(prompt)
         saved_plan = self.plan
         self.plan = True
         self.quiet = quiet
         try:
             reply = self.chat()
+        except BaseException:
+            if self.messages and self.messages[-1] is prompt:
+                self.messages.pop()
+            raise
         finally:
             self.plan = saved_plan
             self.quiet = False
@@ -3317,8 +3311,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                         user_entry["images"] = images
                     if isinstance(msg.get("mid"), str) and msg["mid"]:
                         user_entry["mid"] = msg["mid"][:64]
-                    cp = rewind_mod.code_mark(orchestrator)
-                    if cp is not None:
+                    if (cp := rewind_mod.code_mark(orchestrator)) is not None:
                         user_entry["cp"] = cp  # the code as it was: editing this message rolls back to here
                     agent.messages.append(user_entry)
                     if not orchestrator.busy:
@@ -3341,7 +3334,14 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                         else:
                             ui.emit({"type": "done", "text": summary, "actions": worker_actions})
 
-                    reply, worker_running = orchestrator.submit(req_text, images=images, on_done=_on_worker_done)
+                    try:
+                        reply, worker_running = orchestrator.submit(req_text, images=images, on_done=_on_worker_done)
+                    except Exception:
+                        agent.messages[:] = [m for m in agent.messages if m is not user_entry]
+                        if not orchestrator.busy:
+                            agent.clear_inflight()
+                            agent.save_session()
+                        raise
                     emoji = getattr(orchestrator, "reaction", None)
                     if isinstance(emoji, str) and emoji:
                         user_entry["reaction"] = emoji  # kept in the session JSON, shown under the bubble
