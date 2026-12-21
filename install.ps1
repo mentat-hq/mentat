@@ -52,4 +52,24 @@ if (($args -contains "-Fresh") -or ($env:MENTAT_FRESH -eq "1")) { $rest += "--fr
 Remove-Item Env:MENTAT_FRESH -ErrorAction SilentlyContinue  # one run only: a plain rerun afterwards is a repair
 if (($args -contains "-Yes") -or ($env:MENTAT_YES -eq "1")) { $rest += "--yes" }
 $ref = if ($env:MENTAT_REF) { "@$($env:MENTAT_REF)" } else { "" }
-uvx --refresh --from "git+https://github.com/mentat-hq/mentat$ref" mentat setup @rest
+if (Get-Command uvx -ErrorAction SilentlyContinue) {
+    $uvCmd = "uvx"
+    $uvPrefix = @()
+} else {
+    $uvCmd = "uv"
+    $uvPrefix = @("tool", "run")
+}
+$uvArgs = $uvPrefix + @("--refresh")
+$uvHelpArgs = $uvPrefix + @("--help")
+try { $uvHelp = (& $uvCmd @uvHelpArgs | Out-String) } catch { $uvHelp = "" }
+# Ignore user uv.toml (e.g. a private index returning 401) unless the caller explicitly configured uv.
+if (-not $env:UV_CONFIG_FILE -and -not $env:UV_NO_CONFIG -and ($uvHelp -match '(?m)(?:^|\s|,)--no-config(?:\s|,|=|$)')) {
+    $uvArgs += "--no-config"
+}
+# Use the Windows certificate store for corporate TLS inspection without leaking env vars into this shell.
+if (-not $env:UV_SYSTEM_CERTS -and -not $env:UV_NATIVE_TLS) {
+    if ($uvHelp -match '(?m)(?:^|\s|,)--system-certs(?:\s|,|=|$)') { $uvArgs += "--system-certs" }
+    elseif ($uvHelp -match '(?m)(?:^|\s|,)--native-tls(?:\s|,|=|$)') { $uvArgs += "--native-tls" }
+}
+$uvArgs += @("--from", "git+https://github.com/mentat-hq/mentat$ref", "mentat", "setup") + $rest
+& $uvCmd @uvArgs
