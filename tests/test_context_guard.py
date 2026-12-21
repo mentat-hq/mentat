@@ -168,12 +168,29 @@ def test_fit_masks_oldest_first_and_spares_system_and_task():
     assert ctxguard.MASK_NOTE not in msgs[-2]["content"]     # newest kept (maybe cut, never masked)
 
 
-def test_calibration_only_gets_more_careful():
+def test_calibration_ema_adapts_both_ways_and_clamps():
     cal = ctxguard.Calibration()
-    cal.observe(30000, 5000)   # 6 chars/token: ignored, we keep over-counting
-    assert cal.cpt == ctxguard.CHARS_PER_TOKEN
-    cal.observe(30000, 15000)  # 2 chars/token: taken
-    assert cal.cpt < 2.0
+    # Lighter text moves cpt up smoothly, capped at 3.8.
+    cal.observe(30000, 5000)   # seen = 6 * 0.95 = 5.7 -> 0.7*3.0 + 0.3*5.7 = 3.81 -> clamped 3.8
+    assert cal.cpt == pytest.approx(3.8)
+    # Denser text pulls cpt downward smoothly (not permanently locked to a single spike).
+    cal2 = ctxguard.Calibration()
+    cal2.observe(30000, 15000)  # seen = 2 * 0.95 = 1.9 -> 0.7*3.0 + 0.3*1.9 = 2.67
+    assert cal2.cpt == pytest.approx(2.67)
+    # Subsequent lighter text recovers upward instead of staying ratcheted down.
+    prev = cal2.cpt
+    cal2.observe(30000, 7500)   # seen = 4 * 0.95 = 3.8
+    assert cal2.cpt > prev
+    # Extreme dense input clamps at MIN_CHARS_PER_TOKEN.
+    cal3 = ctxguard.Calibration(cpt=1.6)
+    cal3.observe(30000, 60000)  # seen = 0.475 -> 0.7*1.6 + 0.3*0.475 = 1.2625 -> clamped 1.5
+    assert cal3.cpt == ctxguard.MIN_CHARS_PER_TOKEN
+    # Incremental prefix-cache-hit delta (chars / tokens > 8.0) is ignored so cpt does not jump to 3.8.
+    cal4 = ctxguard.Calibration(cpt=2.4)
+    cal4.observe(30000, 200)    # 150 chars/token cache-hit delta -> ignored
+    assert cal4.cpt == pytest.approx(2.4)
+    cal4.observe(30000, 3500)   # 8.57 > 8.0 -> ignored
+    assert cal4.cpt == pytest.approx(2.4)
 
 
 def test_full_window_is_reported_loudly():
@@ -181,6 +198,20 @@ def test_full_window_is_reported_loudly():
     assert "CONTEXT OVERFLOW" in ctxguard.check_counts(90000, 30000, 100, 32768)
     assert ctxguard.check_counts(10000, 9800, 300, 32768) == ""
     assert ctxguard.check_counts(10000, 200, 300, 32768) == ""  # prefix cache: few new tokens is fine
+    # #605: output-length cut (done_reason='length') with room in prompt is NOT silent prompt truncation;
+    # returning '' lets cut_continue recover cleanly instead of raising ContextOverflow.
+    assert ctxguard.check_counts(15000, 15000, 17768, 32768, done_reason="length") == ""
+
+
+def test_worker_options_caps_num_predict_unless_explicit():
+    opts = ctxguard.worker_options({"num_ctx": 32768}, {}, 32768, sent_est=10000)
+    assert opts["num_predict"] == 9600
+    tight = ctxguard.worker_options({"num_ctx": 8192}, {}, 8192, sent_est=7000)
+    assert tight["num_predict"] == 8192 - 7000 - 256
+    floor = ctxguard.worker_options({"num_ctx": 8192}, {}, 8192, sent_est=8100)
+    assert floor["num_predict"] == 512
+    explicit = ctxguard.worker_options({"num_ctx": 32768}, {"num_predict": 2048}, 32768, sent_est=10000)
+    assert explicit["num_predict"] == 2048
 
 
 def test_orchestrator_chat_is_fitted_and_never_truncated(fake):
@@ -206,25 +237,35 @@ def test_real_ollama_refusal_is_recognised():
 
 
 def test_worker_chat_once_refuses_post_call_overflow(tmp_path, fake, monkeypatch):
-    """#485: worker _chat_once must raise ContextOverflow (not just log) when Ollama counts show overflow."""
+    """#485/#605: worker _chat_once raises ContextOverflow on genuine prompt overflow, while allowing
+    done_reason='length' output cuts to return normally so cut_continue can recover."""
     logged: list[str] = []
     monkeypatch.setattr(agent, "_log_overflow", logged.append)
     a = _agent(tmp_path, ctx=8192)
     a.messages.append({"role": "user", "content": "hi"})
-    fake.reply_override = {"prompt_eval_count": 8180, "eval_count": 12, "done_reason": "stop"}
+    fake.reply_override = {"prompt_eval_count": 8184, "eval_count": 8, "done_reason": "stop"}
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
         a.chat()
     assert len(logged) == 1 and "CONTEXT OVERFLOW" in logged[0]
     assert any("CONTEXT OVERFLOW" in m for m in a.ui.messages)
 
-    # done_reason == "length" at >=95% of window is also refused.
+    # Genuine prompt overflow with done_reason == "length" (prompt filled window) is refused.
     logged.clear()
     a2 = _agent(tmp_path, ctx=8192)
     a2.messages.append({"role": "user", "content": "hi"})
-    fake.reply_override = {"prompt_eval_count": 7800, "eval_count": 50, "done_reason": "length"}
+    fake.reply_override = {"prompt_eval_count": 8185, "eval_count": 7, "done_reason": "length"}
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
         a2.chat()
     assert len(logged) == 1
+
+    # Output-length cut with plenty of prompt headroom returns normally (does NOT raise ContextOverflow).
+    logged.clear()
+    a3 = _agent(tmp_path, ctx=32768)
+    a3.messages.append({"role": "user", "content": "hi"})
+    fake.reply_override = {"prompt_eval_count": 15000, "eval_count": 17768, "done_reason": "length"}
+    reply = a3.chat()
+    assert reply["done_reason"] == "length"
+    assert logged == []
 
 
 def test_compact_refuses_overflow_and_rolls_back_prompt(tmp_path, fake):
@@ -330,7 +371,7 @@ def test_conductor_default_chat_uses_precall_estimate_and_refuses_overflow(monke
     monkeypatch.setattr(ctxguard, "check_counts", real_check)
     monkeypatch.setattr(llm, "chat_streamed", lambda *a, **k: {
         "message": {"content": "ok"},
-        "prompt_eval_count": 7850, "eval_count": 20, "done_reason": "length",
+        "prompt_eval_count": 8184, "eval_count": 8, "done_reason": "length",
     })
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
         orchestrator._default_chat("m", [{"role": "user", "content": "hi"}], None, num_ctx=8192)
@@ -346,10 +387,10 @@ def test_reviewer_preflight_fit_and_post_call_overflow_refused(monkeypatch):
         reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "fix", "", "+" + "x" * 10000, num_ctx=2048)
     assert called == []
 
-    # Post-call overflow with done_reason="length" >= 95% of window.
+    # Post-call prompt overflow (prompt_eval_count >= num_ctx - 8).
     monkeypatch.setattr(llm, "chat", lambda *a, **k: {
         "message": {"content": '{"verdict": "pass", "problems": []}'},
-        "prompt_eval_count": 15600, "eval_count": 100, "done_reason": "length",
+        "prompt_eval_count": 16376, "eval_count": 8, "done_reason": "length",
     })
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
         reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "fix", "", "+x=1", num_ctx=16384)

@@ -13,6 +13,7 @@ read of the same, unchanged lines gets that skeleton instead of the text.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import shlex
 import subprocess
@@ -427,3 +428,69 @@ def whitespace_only_diff(root: Path) -> bool:
         return not nowsp
     except (OSError, subprocess.TimeoutExpired):
         return False
+
+
+class LoopGuard:
+    """Spots a stuck model: the same tool call with the same arguments AND the same result, 3 times,
+    with no file edit in between (so re-running tests after a fix or re-reading after an edit is fine).
+    Also catches A,B,A,B,A,B cycles. Tracks nudges per tool name and clears nudges whenever edits advance."""
+
+    WINDOW = 12
+    LIMIT = 3
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int]] = []   # (key, edits counter when it ran)
+        self._nudged_tools: set[str] = set()
+        self._nudged_keys: dict[str, str] = {}
+        self._last_edits: int | None = None
+        self.what = ""
+        self._names: dict[str, str] = {}
+
+    @property
+    def nudged(self) -> bool:
+        return bool(self._nudged_tools)
+
+    @nudged.setter
+    def nudged(self, val: bool) -> None:
+        if not val:
+            self._nudged_tools.clear()
+            self._nudged_keys.clear()
+        elif not self._nudged_tools:
+            self._nudged_tools.add("*")
+
+    def record(self, name: str, args: dict, result: str, edits: int) -> None:
+        key = hashlib.sha256(json.dumps([name, args, result], sort_keys=True, default=str).encode()).hexdigest()
+        self._names[key] = name
+        self.calls.append((key, edits))
+        del self.calls[:-self.WINDOW]
+
+    def check(self) -> str:
+        """'' when fine, 'nudge' the first time a tool looks stuck, 'stop' if it is still stuck after a nudge."""
+        if not self.calls:
+            return ""
+        edits_now = self.calls[-1][1]
+        if self._last_edits is None or edits_now < self._last_edits:
+            self._last_edits = edits_now
+        elif edits_now > self._last_edits:
+            self._nudged_tools.clear()
+            self._nudged_keys.clear()
+            self._last_edits = edits_now
+        recent = [k for k, e in self.calls if e == edits_now]  # only calls since the last file edit
+        counts: dict[str, int] = {}
+        for k in recent:
+            counts[k] = counts.get(k, 0) + 1
+        for tool, nkey in self._nudged_keys.items():
+            if tool in self._nudged_tools and counts.get(nkey, 0) >= 2:
+                self.what = f"`{tool}`"
+                return "stop"  # still doing the exact same thing after being told it doesn't help
+        worst = max(counts, key=lambda k: counts[k])
+        if counts[worst] < self.LIMIT:
+            return ""
+        tool = self._names.get(worst, "a tool")
+        self.what = f"`{tool}`"
+        if tool in self._nudged_tools or "*" in self._nudged_tools:
+            return "stop"
+        self._nudged_tools.add(tool)
+        self._nudged_keys[tool] = worst
+        self.calls = []  # start counting afresh after the nudge
+        return "nudge"

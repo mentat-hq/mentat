@@ -484,6 +484,7 @@ def test_post_edit_syntax_warning_and_replace_hint_and_repo_map(tmp_path: Path, 
     f.write_text("def add(a, b):\n    return a + b\n")
     miss = ws.replace_in_file("calc.py", "def add(x, y):", "def add(a, b):")
     assert "Closest matching lines" in miss
+    assert "Use replace_lines(path, start, end, first_line, new) around line(s) [1], or read_file that exact range first." in miss
 
 
 def test_agent_compact_resets_messages_with_summary(tmp_path: Path):
@@ -1337,3 +1338,138 @@ def test_nemotron_9b_toolcall_lists_are_read():
     t = 'ok <TOOLCALL>[{"name": "read_file", "arguments": {"path": "a.py"}}, {"name": "search", "arguments": {"query": "x"}}]</TOOLCALL>'
     calls, rest = text_tool_calls(t, TOOLS)
     assert [c["function"]["name"] for c in calls] == ["read_file", "search"] and rest == "ok"
+
+
+def test_loop_guard_per_tool_nudges_and_edit_reset():
+    lg = agent.LoopGuard()
+    # 3 identical read_file calls -> nudge for read_file.
+    for _ in range(3):
+        lg.record("read_file", {"path": "a.py"}, "content", edits=0)
+    assert lg.check() == "nudge" and lg.nudged is True
+
+    # Getting stuck on a DIFFERENT tool (replace_in_file) still gets its own nudge instead of instant stop.
+    for _ in range(3):
+        lg.record("replace_in_file", {"path": "a.py", "old": "x", "new": "y"}, "error: 0 times", edits=0)
+    assert lg.check() == "nudge" and lg.what == "`replace_in_file`"
+
+    # Repeating that nudged tool twice more stops.
+    for _ in range(2):
+        lg.record("replace_in_file", {"path": "a.py", "old": "x", "new": "y"}, "error: 0 times", edits=0)
+    assert lg.check() == "stop"
+
+    # Once a file edit lands (edits increases), nudged tools reset so future loops get a fresh nudge.
+    lg.record("write_file", {"path": "a.py"}, "updated a.py", edits=1)
+    assert lg.check() == "" and lg.nudged is False
+    for _ in range(3):
+        lg.record("read_file", {"path": "a.py"}, "new content", edits=1)
+    assert lg.check() == "nudge"
+
+    # Setter remains backwards-compatible with strategy-swap reset (`loops.nudged = False`).
+    lg.nudged = False
+    assert lg.nudged is False
+
+    # Undo lowers edits count -> _last_edits syncs down so the next real edit still clears nudges.
+    lg2 = agent.LoopGuard()
+    for _ in range(3):
+        lg2.record("read_file", {"path": "a.py"}, "v2", edits=2)
+    assert lg2.check() == "nudge" and lg2.nudged is True
+    lg2.record("read_file", {"path": "b.py"}, "v1", edits=1)  # undo dropped edits from 2 -> 1
+    assert lg2.check() == "" and lg2.nudged is True           # undo alone does not clear nudges
+    lg2.record("write_file", {"path": "a.py"}, "ok", edits=2)  # new edit raises 1 -> 2
+    assert lg2.check() == "" and lg2.nudged is False          # cleared!
+
+
+def test_post_compaction_resets_last_read_key_and_loop_guard(tmp_path: Path, monkeypatch):
+    """#605: after self.compact(quiet=True), same_read must not block re-reading the file that
+    compaction just erased, and LoopGuard state starts fresh."""
+    (tmp_path / "f.py").write_text("x = 1\n")
+    monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False,
+                    reviewer="off")
+    a.ws.branch_guard = False
+    # Seed >6 messages so needs_compact triggers on turn 2 once last_prompt_tokens >= 85% of context.
+    for i in range(6):
+        a.messages.append({"role": "user" if i % 2 == 0 else "assistant", "content": f"old {i}"})
+
+    read_call = _call("read_file", path="f.py")
+    turn = 0
+
+    def fake_chat():
+        nonlocal turn
+        turn += 1
+        if turn == 1:
+            a.last_prompt_tokens = 90000  # triggers compact() at start of turn 2 (after turn 1's read_file)
+            return read_call
+        if turn == 2:
+            return read_call  # exact same read_file right after compaction must NOT hit same_read!
+        return {"role": "assistant", "content": "done"}
+
+    compacts = []
+
+    def fake_compact(quiet=False):
+        compacts.append((quiet, turn))
+        a.messages = [a.messages[0], {"role": "user", "content": "compacted summary"}]
+        a._task_idx = 1
+        a.last_prompt_tokens = 100
+        return "compacted"
+
+    monkeypatch.setattr(a, "chat", fake_chat)
+    monkeypatch.setattr(a, "compact", fake_compact)
+
+    out = a.run("inspect f.py")
+    assert out == "done"
+    assert compacts == [(True, 1)]  # compacted right after turn 1's read_file, before turn 2
+    tool_outputs = [m["content"] for m in a.messages if m.get("role") == "tool"]
+    assert len(tool_outputs) == 1
+    assert "Already read" not in tool_outputs[0]
+    assert "x = 1" in tool_outputs[0]
+
+
+def test_chat_once_caps_num_predict_and_think_cap_triggers_with_partial_content(tmp_path: Path, monkeypatch):
+    """#605: _chat_once sends capped num_predict and aborts runaway thinking even if partial content streamed."""
+    import http.server
+    import threading
+
+    seen_bodies: list[dict] = []
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            seen_bodies.append(body)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.end_headers()
+            chunks = [
+                {"message": {"role": "assistant", "content": "Hmm, "}, "done": False},
+                {"message": {"role": "assistant", "thinking": "t" * 60}, "done": False},
+                {"message": {"role": "assistant", "thinking": "t" * 60}, "done": False},
+                {"message": {"role": "assistant", "content": "never reached"}, "done": True, "done_reason": "stop"},
+            ]
+            for ch in chunks:
+                try:
+                    self.wfile.write((json.dumps(ch) + "\n").encode())
+                    self.wfile.flush()
+                except OSError:
+                    break
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{srv.server_port}"
+        monkeypatch.setattr(agent.ollama, "API", url)
+        monkeypatch.setenv("MENTAT_OLLAMA_API", url)
+        monkeypatch.setattr(agent.ollama, "running", lambda: True)
+        monkeypatch.setattr(agent, "_gpu_util", lambda: None)
+        monkeypatch.setenv("MENTAT_THINK_CAP", "50")
+        monkeypatch.delenv("MENTAT_WORKER_OPTIONS", raising=False)
+
+        a = agent.Agent(tmp_path, "m", FakeUI(), context=32768, enable_mcp=False, auto_checks=False, reviewer="off")
+        a.messages.append({"role": "user", "content": "hi"})
+        reply = a._chat_once()
+        assert reply.get("think_capped") is True
+        assert seen_bodies and seen_bodies[0]["options"]["num_predict"] == 9600
+    finally:
+        srv.shutdown()

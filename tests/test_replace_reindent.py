@@ -190,6 +190,103 @@ def test_reindent_same_first_line_indent_preserves_new(tmp_path: Path) -> None:
     assert p.read_text() == "def foo():\n    return 2\n"
 
 
+# ---------------------------------------------------------------- replace_lines re-indentation
+
+def test_replace_lines_reindents_when_first_line_missing_leading_spaces(tmp_path: Path) -> None:
+    initial = "def fn(cond, bar, baz, qux):\n    if cond:\n        bar()\n"
+    ws, p = _ws(tmp_path, initial, with_edittx=True)
+
+    res = ws.replace_lines(
+        "mod.py",
+        2,
+        3,
+        "if cond:",
+        "if cond:\n    baz()\n\n    qux()",
+    )
+
+    assert res.startswith("updated mod.py"), res
+    out = p.read_text()
+    assert out == "def fn(cond, bar, baz, qux):\n    if cond:\n        baz()\n\n        qux()\n"
+    assert "\n    \n" not in out
+    assert ws.edit_reverts == []
+
+
+def test_replace_lines_already_indented_new_not_double_indented(tmp_path: Path) -> None:
+    initial = "def fn(cond, bar, baz):\n    if cond:\n        bar()\n"
+    ws, p = _ws(tmp_path, initial)
+
+    res = ws.replace_lines(
+        "mod.py",
+        2,
+        3,
+        "if cond:",
+        "    if cond:\n        baz()",
+    )
+
+    assert res.startswith("updated mod.py"), res
+    assert p.read_text() == "def fn(cond, bar, baz):\n    if cond:\n        baz()\n"
+
+
+def test_replace_lines_reindents_tabs_and_dedents(tmp_path: Path) -> None:
+    initial = "def fn():\n\tx = 1\n\treturn x\n"
+    ws, p = _ws(tmp_path, initial)
+    res = ws.replace_lines("mod.py", 2, 3, "    x = 1", "    x = 2\n    return x")
+    assert res.startswith("updated mod.py"), res
+    assert p.read_text() == "def fn():\n\tx = 2\n\treturn x\n"
+
+    # Over-indented first_line + new gets dedented to match target indent.
+    initial2 = "def fn():\n    x = 1\n    return x\n"
+    p.write_text(initial2)
+    res2 = ws.replace_lines("mod.py", 2, 3, "        x = 1", "        x = 3\n        return x")
+    assert res2.startswith("updated mod.py"), res2
+    assert p.read_text() == "def fn():\n    x = 3\n    return x\n"
+
+
+def test_replace_lines_blank_line_number_and_pure_insertion_skip_reindent(tmp_path: Path) -> None:
+    """(a) Bare line-number prefix on a blank line and pure insertion (end == start - 1) skip re-indent."""
+    initial = "def fn():\n    a = 1\n\n    b = 2\n"
+    ws, p = _ws(tmp_path, initial)
+
+    # Replacing blank line 3 with bare read_file line number "   3" keeps new verbatim.
+    res = ws.replace_lines("mod.py", 3, 3, "   3", "    mid = 0")
+    assert res.startswith("updated mod.py"), res
+    assert p.read_text() == "def fn():\n    a = 1\n    mid = 0\n    b = 2\n"
+
+    # Pure insertion before line 2 (end == start - 1) keeps new's indentation verbatim (e.g. col 0 comment).
+    res2 = ws.replace_lines("mod.py", 2, 1, "a = 1", "# note\n    pre = 0")
+    assert res2.startswith("updated mod.py"), res2
+    assert p.read_text() == "def fn():\n# note\n    pre = 0\n    a = 1\n    mid = 0\n    b = 2\n"
+
+
+def test_replace_lines_new_at_file_indent_with_dedented_else_or_def_not_double_indented(tmp_path: Path) -> None:
+    """(b) When n0 == m0 != o0, new already matches file indent even if later lines dedent (else: / def)."""
+    initial = "def fn(cond):\n    if cond:\n        a = 1\n    else:\n        a = 2\n"
+    ws, p = _ws(tmp_path, initial)
+
+    res = ws.replace_lines(
+        "mod.py",
+        3,
+        5,
+        "a = 1",
+        "        a = 10\n    else:\n        a = 20\n\ndef helper():\n    return 0",
+    )
+    assert res.startswith("updated mod.py"), res
+    assert p.read_text() == (
+        "def fn(cond):\n    if cond:\n        a = 10\n    else:\n        a = 20\n\ndef helper():\n    return 0\n"
+    )
+
+
+def test_replace_lines_line_number_prefix_with_extra_space_and_col0_new(tmp_path: Path) -> None:
+    """(c) first_line='123  foo' (o0=' ') against m0='    ' shifts col-0 new by full m0, not m0-o0."""
+    initial = "def fn(bar, baz):\n    foo()\n"
+    ws, p = _ws(tmp_path, initial, with_edittx=True)
+
+    res = ws.replace_lines("mod.py", 2, 2, "123  foo()", "if bar:\n    baz()")
+    assert res.startswith("updated mod.py"), res
+    assert p.read_text() == "def fn(bar, baz):\n    if bar:\n        baz()\n"
+    assert ws.edit_reverts == []
+
+
 # ---------------------------------------------------------------- bench/selfhost/run.py category()
 
 def _result(**overrides) -> dict:

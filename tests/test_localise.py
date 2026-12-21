@@ -45,23 +45,36 @@ def test_build_worker_brief_appends_located_block_when_root_passed(tmp_path: Pat
     assert "L1: def check_counts():" in brief
 
 
-def test_write_file_refuses_to_overwrite_existing_file_over_50_lines(tmp_path: Path):
+def test_write_file_refuses_to_overwrite_existing_file_over_50_lines(tmp_path: Path, monkeypatch):
     big = tmp_path / "big.py"
     big.write_text("".join(f"x_{i} = {i}\n" for i in range(60)))
+    huge = tmp_path / "huge.py"
+    huge.write_text("".join(f"h_{i} = {i}\n" for i in range(210)))
     small = tmp_path / "small.py"
     small.write_text("a = 1\n")
     ws = agent.Workspace(tmp_path, FakeUI())
     ws.ui.auto_edit = True
     ws.ensure_branch = lambda: (True, "")  # type: ignore[method-assign]
 
+    # With edittx off, threshold is 50 lines: refuses 60-line existing file.
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
     res = ws.write_file("big.py", "replaced = 1\n")
     assert res.startswith("NOT WRITTEN: big.py already exists (60 lines)")
     assert "replace_in_file" in res
     assert "x_59 = 59" in big.read_text()
 
-    # Small existing files (<=50 lines) and brand-new files still work
+    # With edittx on, threshold rises to 200 lines: 60-line file allowed, 210-line existing file refused.
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "1")
+    res_huge = ws.write_file("huge.py", "replaced = 1\n")
+    assert res_huge.startswith("NOT WRITTEN: huge.py already exists (210 lines)")
+    assert ws.write_file("big.py", "replaced = 1\n").startswith("updated big.py")
+
+    # Small existing files (<=50 lines) and brand-new files still work, and a >200-line file created
+    # earlier in the same session can be overwritten freely (even when edittx is off).
     assert ws.write_file("small.py", "a = 2\n").startswith("updated small.py")
-    assert ws.write_file("brand_new.py", "".join(f"y_{i} = {i}\n" for i in range(80))).startswith("created brand_new.py")
+    assert ws.write_file("brand_new.py", "".join(f"y_{i} = {i}\n" for i in range(220))).startswith("created brand_new.py")
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
+    assert ws.write_file("brand_new.py", "y_0 = 99\n").startswith("updated brand_new.py")
 
 
 def test_dotted_config_key_does_not_decoy_and_keeps_snake_case_tail(tmp_path: Path):

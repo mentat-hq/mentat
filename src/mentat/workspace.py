@@ -185,7 +185,7 @@ def _reindent_replacement(matched_lines: list[str], old_lines: list[str], new: s
     if first_new is None:
         return new
     n0 = _lead_ws(new_lines[first_new])
-    if n0 == m0 and (len(m0) <= len(o0) or all(_lead_ws(ln).startswith(m0) for ln in new_lines if ln.strip())):
+    if n0 == m0:
         return new
     rest_new = [ln for ln in new_lines[first_new + 1:] if ln.strip()]
     if (len(pairs) >= 2 and all(_lead_ws(ml) == _lead_ws(ol) for ml, ol in pairs[1:])
@@ -194,6 +194,10 @@ def _reindent_replacement(matched_lines: list[str], old_lines: list[str], new: s
         out[first_new] = _shift_line(out[first_new], o0, m0)
         return "".join(out)
     if o0.startswith(m0) and not n0.startswith(o0[len(m0):]):
+        if m0.startswith(n0):
+            return "".join(_shift_line(ln, n0, m0) for ln in new_lines)
+        return new
+    if m0.startswith(o0) and not n0.startswith(o0):
         if m0.startswith(n0):
             return "".join(_shift_line(ln, n0, m0) for ln in new_lines)
         return new
@@ -766,7 +770,9 @@ class Workspace:
             close = difflib.get_close_matches(first, [ln.strip() for ln in lines], n=2, cutoff=0.5)
             if close:
                 nums = [i + 1 for i, ln in enumerate(lines) if ln.strip() in close][:3]
-                hint = f" Closest matching lines in {path}: {nums}."
+                hint = (f" Closest matching lines in {path}: {nums}."
+                        f" Use replace_lines(path, start, end, first_line, new) around line(s) {nums},"
+                        " or read_file that exact range first.")
             gone = outline_mod.missing_symbols(old, text)
             if gone:
                 hint += (f" Note: {', '.join(gone)} does not exist anywhere in {path}, so this edit can never match. "
@@ -797,11 +803,14 @@ class Workspace:
                      " Re-read the range with read_file and retry with the current text.")
             return (f"error: nothing written. Line {start} of {path} is {have[:120]!r}, not {want[:120]!r}, so your "
                     f"line numbers are stale.{moved}")
+        first_raw = str(first_line).splitlines()[0] if str(first_line).splitlines() else ""
+        if first_raw.strip() != have and re.sub(r"^ *\d+(?: |$)", "", first_raw).strip() == have:
+            first_raw = re.sub(r"^ *\d+(?: |$)", "", first_raw, count=1)
         new, _ = strip_line_numbers(str(new))
         new = _strip_short_numbers(new, start)
-        repl = new
+        repl = _reindent_replacement([lines[start - 1]], [first_raw], new) if (have and end >= start) else new
         if repl and not repl.endswith("\n") and (end < len(lines) or text.endswith("\n")):
-            repl += "\n"
+            repl += "\r\n" if lines[start - 1].endswith("\r\n") else "\n"
         result = self._write(p, "".join(lines[:start - 1]) + repl + "".join(lines[end:]))
         if not result.startswith(("created", "updated")):
             return result
@@ -829,16 +838,19 @@ class Workspace:
                      "replace_in_file for changes, or write_file the first ~150 lines and append_file the rest.")
         return content, note
 
-    EXISTING_WRITE_MAX_LINES = 50  # refuse whole-file write_file overwrites on existing files larger than this
+    EXISTING_WRITE_MAX_LINES = 50       # refuse whole-file write_file overwrites on existing files larger than this (edittx off)
+    EXISTING_WRITE_MAX_LINES_TX = 200   # higher threshold when edittx.enabled() guards against broken rewrites
 
     def write_file(self, path: str, content: str | None = None) -> str:
         p = self.path(path, write=True)
-        if p.is_file():
+        created_here = any(up == p and old is None for up, old in self.undo)
+        if p.is_file() and not created_here:
             try:
                 existing_lines = len(p.read_text(errors="replace").splitlines())
             except OSError:
                 existing_lines = 0
-            if existing_lines > self.EXISTING_WRITE_MAX_LINES:
+            limit = self.EXISTING_WRITE_MAX_LINES_TX if edittx.enabled() else self.EXISTING_WRITE_MAX_LINES
+            if existing_lines > limit:
                 self.stash = None
                 return (f"NOT WRITTEN: {self.rel(p)} already exists ({existing_lines} lines). "
                         "Use replace_in_file or replace_lines to edit it (or append_file to add tests at the end).")

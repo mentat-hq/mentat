@@ -44,18 +44,17 @@ class ContextOverflow(RuntimeError):
 
 
 class Calibration:
-    """Characters per token, learned from Ollama's prompt_eval_count. Only ever moves toward over-counting:
-    a reading lower than the current value is taken (with 5% slack), a higher one is ignored."""
+    """Characters per token, learned from Ollama's prompt_eval_count via a bounded EMA so a single dense
+    turn never permanently locks the guard into over-counting."""
 
     def __init__(self, cpt: float = CHARS_PER_TOKEN):
         self.cpt = cpt
 
     def observe(self, chars: int, tokens: int) -> None:
-        if chars < 2000 or tokens <= 0:
-            return  # too small to say anything
-        seen = chars / tokens * 0.95
-        if seen < self.cpt:
-            self.cpt = max(MIN_CHARS_PER_TOKEN, seen)
+        if chars < 2000 or tokens <= 0 or chars / tokens > 8.0:
+            return  # too small to say anything, or an incremental prefix-cache-hit delta
+        seen = (chars / tokens) * 0.95
+        self.cpt = max(MIN_CHARS_PER_TOKEN, min(3.8, 0.7 * self.cpt + 0.3 * seen))
 
 
 def message_chars(m: dict) -> int:
@@ -81,7 +80,9 @@ def _pop_thinking(m: dict) -> int:
 def strip_dead_thinking(messages: list[dict]) -> int:
     """Drop `thinking` on assistant messages before the latest `user` turn.
     Ollama's chat templates omit older thinking from the rendered prompt, so keeping it
-    in `messages` bloats ctxguard.estimate() and triggers false-positive compactions."""
+    in `messages` bloats ctxguard.estimate() and triggers false-positive compactions;
+    thinking after the latest `user` turn is rendered (KV cache prefix) and only stripped
+    in batch by swa_block_mask() / legacy_trim() when context grows."""
     last_user = _last_user_idx(messages)
     if last_user <= 0:
         return 0
@@ -247,16 +248,27 @@ def fit(messages: list[dict], num_ctx: int, tools: list | None = None, protect: 
     return done
 
 
+WORKER_MAX_PREDICT = 9600  # cap worker output tokens so one reply cannot eat the whole context window
+
+
+def worker_options(base_opts: dict, extra_opts: dict, num_ctx: int, sent_est: int) -> dict:
+    """Merge Ollama options for a worker call, capping num_predict when not explicitly set."""
+    opts = {**base_opts, **extra_opts}
+    if "num_predict" not in opts:
+        opts["num_predict"] = min(WORKER_MAX_PREDICT, max(512, num_ctx - sent_est - 256))
+    return opts
+
+
 def check_counts(sent_estimate: int, prompt_eval_count: int, eval_count: int, num_ctx: int,
                  done_reason: str = "") -> str:
-    """After a reply: a loud one-line warning if Ollama may have lost context, else ''. With truncate/shift
-    off this should never fire; if it does, it's a bug (or an Ollama that ignores those fields)."""
+    """After a reply: a loud one-line warning if Ollama may have lost prompt context, else ''.
+    Under NO_SILENT_LOSS (truncate=False, shift=False), hitting done_reason='length' with room left in the
+    prompt is a recoverable output-length cut (handled by cut_continue), not silent prompt truncation."""
     if prompt_eval_count <= 0:
         return ""
-    if prompt_eval_count + eval_count >= num_ctx - 8 or (done_reason == "length" and
-                                                          prompt_eval_count + eval_count >= num_ctx * 0.95):
-        return (f"CONTEXT OVERFLOW: Ollama used {prompt_eval_count}+{eval_count} of {num_ctx} tokens; the window "
-                "was full, so the reply may have lost context. This is a mentat bug, please report it.")
+    if prompt_eval_count >= num_ctx - 8:
+        return (f"CONTEXT OVERFLOW: Ollama used {prompt_eval_count}+{eval_count} of {num_ctx} tokens; the prompt "
+                "filled the window, so the reply may have lost context. This is a mentat bug, please report it.")
     if sent_estimate >= 2000 and prompt_eval_count < sent_estimate * 0.4 and prompt_eval_count >= num_ctx * 0.8:
         return (f"CONTEXT OVERFLOW: sent ~{sent_estimate} tokens but Ollama read {prompt_eval_count} "
                 f"(window {num_ctx}); it may have dropped old messages. This is a mentat bug, please report it.")
@@ -393,7 +405,49 @@ def swa_block_mask(messages: list[dict], num_ctx: int, tools: list | None = None
             if saved:
                 est -= max(1, int(saved / cpt))
                 masked += 1
+        est = estimate(messages, tools, cal)
+        if est > high:
+            for i in range(1, cutoff):
+                if est <= target:
+                    break
+                saved = _trim_tool_call_args(messages[i])
+                if saved:
+                    est -= max(1, int(saved / cpt))
+                    masked += 1
     return masked
+
+
+def _trim_tool_call_args(m: dict, max_len: int = 300) -> int:
+    """Truncate oversized string payloads ('content', 'old', 'new') in old assistant tool_calls in place."""
+    if m.get("role") != "assistant":
+        return 0
+    calls = m.get("tool_calls")
+    if not isinstance(calls, list) or not calls:
+        return 0
+    changed = False
+    new_calls = []
+    for c in calls:
+        fn = c.get("function") if isinstance(c, dict) else None
+        args = fn.get("arguments") if isinstance(fn, dict) else None
+        if isinstance(args, dict):
+            new_args = dict(args)
+            call_changed = False
+            for k in ("content", "old", "new"):
+                val = new_args.get(k)
+                if isinstance(val, str) and len(val) > max_len:
+                    new_args[k] = f"[{len(val)} chars trimmed]"
+                    call_changed = True
+            if call_changed:
+                new_fn = dict(fn, arguments=new_args)
+                new_calls.append(dict(c, function=new_fn))
+                changed = True
+                continue
+        new_calls.append(c)
+    if not changed:
+        return 0
+    before = message_chars(m)
+    m["tool_calls"] = new_calls
+    return max(0, before - message_chars(m))
 
 
 def legacy_trim(messages: list[dict], num_ctx: int, *,
@@ -407,6 +461,12 @@ def legacy_trim(messages: list[dict], num_ctx: int, *,
     for m in messages[1:-6]:
         if size <= target:
             break
+        saved = _pop_thinking(m)
+        if saved:
+            size -= saved
+            masked += 1
+            if size <= target:
+                break
         if m.get("role") == "tool":
             saved = _mask_tool_msg(m, fact_fn=fact_fn, on_mask=on_mask)
             if saved:
