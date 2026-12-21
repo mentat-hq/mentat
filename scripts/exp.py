@@ -15,7 +15,9 @@ from __future__ import annotations
 import argparse
 import html as html_mod
 import json
+import math
 import os
+import re
 import statistics
 import subprocess
 from pathlib import Path
@@ -339,7 +341,74 @@ def render_compare(rows: list[dict], pat_a: str, pat_b: str) -> str:
         lines.append(f"\n  Net task flips (B - A): {net_flips:+d}")
     else:
         lines.append(f"\n  Net paired delta (B - A): {net_rate:+.2f} task-eq")
+    lines.append(_render_mcnemar(ga_rows, gb_rows))
     return "\n".join(lines)
+
+
+_SEED_RX = re.compile(r"(?:^|[-/_])s(\d+)(?=$|[-/_])")
+
+
+def _seed_of(exp_id: str) -> str:
+    found = _SEED_RX.findall(exp_id or "")
+    return found[-1] if found else ""
+
+
+def _task_passes(row: dict) -> list[tuple[str, bool]]:
+    raw = row.get("tasks") or []
+    items = raw.items() if isinstance(raw, dict) else ((str(t.get("id") or ""), t) for t in raw)
+    return [(tid, bool(td.get("pass"))) for tid, td in items if tid]
+
+
+def paired_flips(ga_rows: list[dict], gb_rows: list[dict]) -> tuple[int, int, int, str]:
+    """Pair task runs of A and B and count discordant pairs: (B-only passes, A-only passes, pairs, how).
+
+    Runs pair by (task, seed) when both sides carry the same seed in their exp_id (s42 ...); otherwise the
+    i-th run of a task in A pairs with its i-th run in B (exp_id order)."""
+    def keyed(rows: list[dict]) -> dict[tuple[str, str], bool]:
+        out: dict[tuple[str, str], bool] = {}
+        for r in rows:
+            seed = _seed_of(str(r.get("exp_id") or ""))
+            for tid, ok in _task_passes(r):
+                out.setdefault((tid, seed), ok)
+        return out
+
+    ka, kb = keyed(ga_rows), keyed(gb_rows)
+    common = [k for k in ka if k in kb and k[1]]
+    if common:
+        pairs = [(ka[k], kb[k]) for k in common]
+        how = "seed-paired"
+    else:
+        def runs(rows: list[dict]) -> dict[str, list[bool]]:
+            out: dict[str, list[bool]] = {}
+            for r in sorted(rows, key=lambda r: str(r.get("exp_id") or "")):
+                for tid, ok in _task_passes(r):
+                    out.setdefault(tid, []).append(ok)
+            return out
+        ra, rb = runs(ga_rows), runs(gb_rows)
+        pairs = [p for tid in ra if tid in rb for p in zip(ra[tid], rb[tid])]
+        how = "index-paired, seeds differ"
+    b_only = sum(1 for a, b in pairs if b and not a)
+    a_only = sum(1 for a, b in pairs if a and not b)
+    return b_only, a_only, len(pairs), how
+
+
+def mcnemar_p(b_only: int, a_only: int) -> float:
+    """Exact two-sided McNemar p-value (binomial test on the discordant pairs)."""
+    n = b_only + a_only
+    if n == 0:
+        return 1.0
+    tail = sum(math.comb(n, k) for k in range(min(b_only, a_only) + 1)) / 2 ** n
+    return min(1.0, 2 * tail)
+
+
+def _render_mcnemar(ga_rows: list[dict], gb_rows: list[dict]) -> str:
+    b_only, a_only, n, how = paired_flips(ga_rows, gb_rows)
+    if not n:
+        return "  Paired flips: no paired task runs"
+    p = mcnemar_p(b_only, a_only)
+    verdict = "significant at 0.05" if p < 0.05 else "not significant at 0.05"
+    return (f"  Paired flips ({how}, {n} pairs): B-only pass {b_only}, A-only pass {a_only}, "
+            f"McNemar exact p={p:.3f} ({verdict})")
 
 
 def render_html(rows: list[dict]) -> str:
