@@ -97,3 +97,88 @@ def test_review_note_tells_the_worker_to_check_before_acting():
     n = reviewer.note("qwen3:4b", ["a.py: wrong"])
     assert "- a.py: wrong" in n and "Check each point against the code or the tests before" in n
     assert "Fix only what you confirmed" in n
+
+
+def test_prepare_strips_origin_and_future_refs(tmp_path: Path):
+    import subprocess
+
+    import run as bench_run
+
+    src = tmp_path / "src"
+    src.mkdir()
+
+    def git(*args: str, cwd: Path = src, check: bool = True) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=check)
+
+    git("init", "-b", "main")
+    git("config", "user.email", "t@example.com")
+    git("config", "user.name", "T")
+    (src / "a.py").write_text("old\n")
+    git("add", "a.py")
+    git("commit", "-m", "base")
+    sha_a = git("rev-parse", "HEAD").stdout.strip()
+
+    (src / "a.py").write_text("fixed\n")
+    git("commit", "-am", "future fix")
+    git("tag", "v1")
+    sha_b = git("rev-parse", "HEAD").stdout.strip()
+
+    clone, rev = bench_run.prepare({"id": "t1", "base": sha_a, "scope": ["a.py"]}, src, tmp_path / "work")
+    assert rev == sha_a
+    assert git("remote", cwd=clone).stdout.strip() == ""
+    refs = git("for-each-ref", "--format=%(refname)", cwd=clone).stdout.splitlines()
+    assert refs == ["refs/heads/bench/t1"]
+    for bad_ref in ("origin/main", "main", "v1"):
+        assert git("rev-parse", "--verify", bad_ref, cwd=clone, check=False).returncode != 0
+    assert git("fetch", "origin", cwd=clone, check=False).returncode != 0
+    git("fetch", cwd=clone, check=False)
+    assert git("for-each-ref", "--format=%(refname)", cwd=clone).stdout.splitlines() == ["refs/heads/bench/t1"]
+    assert sha_b[:7] not in git("reflog", cwd=clone).stdout
+    git("checkout", "-q", sha_b, "--", "a.py", cwd=clone)
+    assert (clone / "a.py").read_text() == "fixed\n"
+
+
+def test_main_survives_deleted_clone(tmp_path: Path, monkeypatch):
+    import json
+    import shutil
+    import sys
+
+    import run as bench_run
+
+    assert bench_run.changed_files(tmp_path / "missing", "HEAD") == []
+
+    tasks = [
+        {"id": "t1", "kind": "bug", "scope": ["a.py"]},
+        {"id": "t2", "kind": "bug", "scope": ["a.py"]},
+    ]
+    monkeypatch.setattr(bench_run, "ALL_TASKS", tasks)
+    monkeypatch.setattr(bench_run, "TASKS", tasks)
+
+    def fake_prepare(task, src, work):
+        clone = work / task["id"]
+        (clone / ".git").mkdir(parents=True)
+        return clone, "HEAD"
+
+    def fake_run_mentat(task, clone, *args, **kwargs):
+        if task["id"] == "t1":
+            shutil.rmtree(clone)
+        return {"end": "done", "wall_s": 1.0, "tool_calls": 1, "invalid_tool_calls": 0, "stalls": 0, "asks": 0}
+
+    monkeypatch.setattr(bench_run, "prepare", fake_prepare)
+    monkeypatch.setattr(bench_run, "run_mentat", fake_run_mentat)
+    monkeypatch.setattr(bench_run, "changed_files", lambda clone, rev: ["a.py"])
+    monkeypatch.setattr(bench_run, "check", lambda task, clone, rev: (True, True, "ok\n"))
+    monkeypatch.setattr("subprocess.run", lambda *a, **k: type("R", (), {"stdout": "", "returncode": 0})())
+
+    out_dir = tmp_path / "out"
+    monkeypatch.setattr(sys, "argv", ["run.py", "--out", str(out_dir)])
+    assert bench_run.main() == 0
+
+    summary = json.loads((out_dir / "summary.json").read_text())
+    by_id = {r["id"]: r for r in summary["results"]}
+    assert list(by_id) == ["t1", "t2"]
+    assert by_id["t1"]["pass"] is False
+    assert by_id["t1"]["changed"] == []
+    assert "clone missing or corrupted" in (out_dir / "t1" / "check.log").read_text()
+    assert by_id["t2"]["pass"] is True
+    assert by_id["t2"]["changed"] == ["a.py"]
