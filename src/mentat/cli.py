@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -323,8 +324,9 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
         warn("part of the model runs on the CPU (slower). A smaller tier would fit fully: mentat models")
     if not args.skip_vscode and demo.create():
         ok(f"demo project written to {demo.DEFAULT_PATH}")
-    install_self(r)
-    me = demo.self_cmd()
+    if not install_self(r, source=getattr(args, "source", None)):
+        return 1
+    me = "mentat" if not r.dry_run else demo.self_cmd()
     print("\nDone. Try it:")
     print(f"  {me} demo")
     print("  That opens a small project with bugs in VS Code. Then:")
@@ -336,16 +338,73 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     return 0
 
 
-def install_self(r: Runner) -> None:
+def _is_ephemeral_uvx(path: str | Path) -> bool:
+    """True when *path* lives inside an ephemeral uvx cache environment."""
+    raw = Path(path)
+    uv_cache = os.environ.get("UV_CACHE_DIR")
+    cache_path = Path(uv_cache).resolve() if uv_cache else None
+    for candidate in (raw, raw.resolve()):
+        posix = candidate.as_posix()
+        if "/archive-" in posix or "/.cache/uv/" in posix or "/uv/cache/" in posix:
+            return True
+        if cache_path and (candidate == cache_path or candidate.is_relative_to(cache_path)):
+            return True
+    return False
+
+
+def _tool_bin_dir() -> Path:
+    return Path(os.environ.get("UV_TOOL_BIN_DIR") or os.environ.get("XDG_BIN_HOME") or Path.home() / ".local" / "bin")
+
+
+def _installed_mentat() -> Path | None:
+    """Locate a persistent installed `mentat` binary, ignoring ephemeral uvx paths."""
+    cand = _tool_bin_dir() / "mentat"
+    if cand.is_file() and os.access(cand, os.X_OK) and not _is_ephemeral_uvx(cand):
+        return cand
+    which = shutil.which("mentat")
+    if which and not _is_ephemeral_uvx(which):
+        return Path(which)
+    return None
+
+
+def install_self(r: Runner, source: str | None = None) -> bool:
     """Run with uvx, the `mentat` command disappears afterwards; install it so `mentat doctor`,
     `mentat demo` and the rest work in any new terminal."""
-    import shutil
-    if shutil.which("mentat") or not shutil.which("uv"):
-        return
-    r.run(["uv", "tool", "install", "--force", "--quiet", "--link-mode=copy", demo.SOURCE], check=False)
-    r.run(["uv", "tool", "update-shell"], check=False)  # puts ~/.local/bin on PATH if it isn't
-    if shutil.which("mentat") is None:
+    if not source and _installed_mentat() is not None:
+        return True
+    src = source or windows.own_source() or demo.SOURCE
+    uv_bin = shutil.which("uv")
+    if not uv_bin:
+        warn("uv not found; cannot install mentat.")
+        return False
+    res = r.run(["uv", "tool", "install", "--force", "--quiet", "--link-mode=copy", src], check=False)
+    bin_dir = _tool_bin_dir().resolve()
+    stripped = os.pathsep.join(
+        p for p in os.environ.get("PATH", "").split(os.pathsep)
+        if p and Path(p).resolve() != bin_dir
+    )
+    r.run([uv_bin, "tool", "update-shell"], check=False, env={"PATH": stripped})
+    if r.dry_run:
+        return True
+    rc = 0 if res is None else res.returncode
+    if rc != 0:
+        warn(f"uv tool install failed (exit {rc}); run: uv tool install --force {src}")
+        return False
+    bin_path = _installed_mentat()
+    if bin_path is None:
+        warn(f"mentat did not install cleanly; try: uv tool install --force {src}")
+        return False
+    try:
+        ver = subprocess.run([str(bin_path), "--version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        ver = None
+    if ver is None or ver.returncode != 0:
+        warn(f"mentat did not install cleanly; try: uv tool install --force {src}")
+        return False
+    which = shutil.which("mentat")
+    if which is None or _is_ephemeral_uvx(which):
         print("  The 'mentat' command is installed; open a new terminal to use it.")
+    return True
 
 
 def cmd_demo(args: argparse.Namespace) -> int:

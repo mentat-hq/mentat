@@ -571,11 +571,12 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
     src = inner_source(source) if not r.dry_run else source
     yes = "export MENTAT_YES=1; " if "--yes" in forward else ""
     script = (
-        yes + "set -e; export PATH=\"$HOME/.local/bin:$PATH\"; "
+        yes + "set -e; "
         f"{git_install()} "
-        "command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; "
+        "(command -v uv >/dev/null || [ -x \"$HOME/.local/bin/uv\" ]) || curl -LsSf https://astral.sh/uv/install.sh | sh; "
+        "export PATH=\"$HOME/.local/bin:$PATH\"; "
         f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows "
-        + " ".join(shlex.quote(a) for a in forward)
+        + " ".join(shlex.quote(a) for a in [*forward, "--source", src])
     )
     user = [] if r.dry_run else ["-u", _wsl("--", "id", "-un").stdout.strip() or "root"]  # the configured user, explicitly
     if user == ["-u", "root"]:
@@ -596,7 +597,7 @@ def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False
         print("\n  Setup inside WSL failed; see the messages above.")
         return rc
     print(f"\n[4/4] Done. Try it: open {DISTRO} from the Start menu (or run: wsl -d {DISTRO}) and run")
-    print(f"  uvx --from {DEFAULT_SOURCE} mentat demo")
+    print("  mentat demo")
     print("  It opens a small project with bugs in VS Code (connected to WSL).")
     print("  Then open the project and follow TRY.md.")
     return 0

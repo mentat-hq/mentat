@@ -443,10 +443,12 @@ def test_demo_try_md_explicit_tier_override(monkeypatch, tmp_path):
 # Model downloads: tests/test_sources.py
 
 
-def test_install_self(monkeypatch):
+def test_install_self(monkeypatch, tmp_path):
     import shutil
     calls = []
     r = Runner()
+    monkeypatch.setenv("XDG_BIN_HOME", str(tmp_path))
+    monkeypatch.setattr(windows, "own_source", lambda: None)
     monkeypatch.setattr(r, "run", lambda cmd, **kw: calls.append(cmd))
     monkeypatch.setattr(shutil, "which", lambda n: "/usr/bin/uv" if n == "uv" else None)
     cli.install_self(r)
@@ -455,6 +457,100 @@ def test_install_self(monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda n: "/x/" + n)  # already installed
     cli.install_self(r)
     assert calls == []
+
+
+def test_install_self_ignores_ephemeral_uvx_and_verifies_version(monkeypatch, tmp_path):
+    import os, shutil, subprocess
+    calls = []
+    update_envs = []
+    verified = []
+    r = Runner()
+    monkeypatch.setenv("XDG_BIN_HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}/usr/bin")
+    monkeypatch.setattr(windows, "own_source", lambda: "git+https://example.invalid/own@123")
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        if len(cmd) >= 3 and cmd[1:3] == ["tool", "update-shell"]:
+            update_envs.append(kw.get("env"))
+        if cmd[:3] == ["uv", "tool", "install"]:
+            bin_path = tmp_path / "mentat"
+            bin_path.write_text("#!/bin/sh\n")
+            bin_path.chmod(0o755)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(r, "run", fake_run)
+    monkeypatch.setattr(shutil, "which", lambda n: "/usr/bin/uv" if n == "uv" else "/home/u/.cache/uv/archive-v0/abc/bin/mentat")
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: verified.append(cmd) or subprocess.CompletedProcess(cmd, 0, "0.1.0", ""))
+
+    assert cli.install_self(r) is True
+    assert calls[0] == ["uv", "tool", "install", "--force", "--quiet", "--link-mode=copy", "git+https://example.invalid/own@123"]
+    assert calls[1] == ["/usr/bin/uv", "tool", "update-shell"]
+    assert str(tmp_path) not in (update_envs[0] or {}).get("PATH", "").split(os.pathsep)
+    assert verified == [[str(tmp_path / "mentat"), "--version"]]
+
+
+def test_install_self_source_precedence(monkeypatch, tmp_path):
+    import shutil, subprocess
+    calls = []
+    r = Runner()
+    monkeypatch.setenv("XDG_BIN_HOME", str(tmp_path))
+    bin_path = tmp_path / "mentat"
+    bin_path.write_text("#!/bin/sh\n")
+    bin_path.chmod(0o755)
+    monkeypatch.setattr(r, "run", lambda cmd, **kw: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0))
+    monkeypatch.setattr(shutil, "which", lambda n: "/usr/bin/uv" if n == "uv" else None)
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "0.1.0", ""))
+
+    monkeypatch.setattr(windows, "own_source", lambda: "git+https://example.invalid/own")
+    assert cli.install_self(r, source="git+https://example.invalid/explicit") is True
+    assert calls[0][-1] == "git+https://example.invalid/explicit"
+
+    calls.clear()
+    bin_path.unlink()
+    assert cli.install_self(r) is False  # binary missing after install
+    assert calls[0][-1] == "git+https://example.invalid/own"
+
+    calls.clear()
+    monkeypatch.setattr(windows, "own_source", lambda: None)
+    cli.install_self(r)
+    assert calls[0][-1] == demo.SOURCE
+
+
+def test_install_self_failure_stops_setup_linux(monkeypatch, tmp_path, capsys):
+    import argparse, shutil, subprocess
+    monkeypatch.setenv("XDG_BIN_HOME", str(tmp_path))
+    monkeypatch.setattr(windows, "own_source", lambda: None)
+    monkeypatch.setattr(shutil, "which", lambda n: "/usr/bin/uv" if n == "uv" else None)
+    r = Runner()
+
+    # 1. uv tool install fails
+    monkeypatch.setattr(r, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1))
+    assert cli.install_self(r) is False
+
+    # 2. uv tool install succeeds, but mentat --version fails
+    def fake_run_ok(cmd, **kw):
+        if cmd[:3] == ["uv", "tool", "install"]:
+            bin_path = tmp_path / "mentat"
+            bin_path.write_text("#!/bin/sh\n")
+            bin_path.chmod(0o755)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(r, "run", fake_run_ok)
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "broken"))
+    assert cli.install_self(r) is False
+
+    # 3. setup_linux returns 1 without printing "Done. Try it:"
+    monkeypatch.setattr(cli.ollama, "installed", lambda: True)
+    monkeypatch.setattr(cli.ollama, "configure", lambda *a: None)
+    monkeypatch.setattr(cli, "download_model", lambda r, m, *a: m)
+    monkeypatch.setattr(cli.ollama, "warm_check", lambda m: {"tokens_per_sec": 50, "gpu_percent": 100})
+    args = argparse.Namespace(skip_vscode=True, from_hf=False, source_models="auto", from_windows=True, source=None)
+    capsys.readouterr()
+    rc = cli.setup_linux(r, cli.TIERS["small"], fake_machine("wsl", 8.0), args)
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "Done. Try it:" not in out
 
 
 def test_setup_waits_when_vscode_open(monkeypatch):
