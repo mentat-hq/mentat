@@ -72,12 +72,13 @@ def test_made_up_import_is_undone_with_the_import_error(tmp_path):
 
 def test_bad_indent_is_undone_and_the_next_good_edit_is_kept(tmp_path):
     # bench pr107/pr49: a bad indent made the file unparseable; every later step worked on a broken file.
+    # With #395 Ephemeral Error Rewind, the superseded failed turn is spliced once the good edit succeeds.
     root = _project(tmp_path)
     a = _agent(root)
     tools = _run(a, [_edit("pkg/calc.py", "    return a + b", "      return a + b\n    pass"),
                      _edit("pkg/calc.py", "def sub(a, b):", "def mul(a, b):\n    return a * b\n\n\ndef sub(a, b):")])
-    assert tools[0].startswith("REVERTED") and "IndentationError" in tools[0]
-    assert tools[1].startswith("updated pkg/calc.py")
+    assert any("IndentationError" in r["why"] for r in a.ws.edit_reverts)
+    assert len(tools) == 1 and tools[0].startswith("updated pkg/calc.py")
     assert "def mul" in (root / "pkg" / "calc.py").read_text() and "      return" not in (root / "pkg" / "calc.py").read_text()
 
 

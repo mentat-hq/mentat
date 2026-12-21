@@ -324,6 +324,22 @@ def run_claude(task: dict, clone: Path, model: str | None, limit: int, events_pa
 
 # ---------------------------------------------------------------- categories and report
 
+def _stop_kind(r: dict) -> str:
+    traces = [t for t in (r.get("traces") or ()) if isinstance(t, dict)]
+    worker_traces = [t for t in traces if t.get("role") not in ("conductor", "review")]
+    if worker_traces and worker_traces[-1].get("end"):
+        end = str(worker_traces[-1]["end"])
+        return end if end in ("loop_stop", "search_stop", "max_turns") else ""
+    final = str(r.get("final") or "").lstrip()
+    if final.startswith("Stopped after "):
+        return "max_turns"
+    if final.startswith("Stopped: mentat ran "):
+        return "search_stop"
+    if final.startswith("Stopped:"):
+        return "loop_stop"
+    return ""
+
+
 def category(r: dict) -> str:
     if r["pass"]:
         return "pass"
@@ -332,6 +348,9 @@ def category(r: dict) -> str:
     if r["end"] in ("crash", "error"):
         return "crash"
     if not r["changed"]:
+        stop_kind = _stop_kind(r)
+        if stop_kind:
+            return stop_kind
         if r.get("steered_at_s") is not None and r.get("done_at_s") is not None \
                 and r["done_at_s"] - r["steered_at_s"] < 30:
             return "steer_ends_run"  # answered the mid-run status question as if it were the final reply

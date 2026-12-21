@@ -40,7 +40,7 @@ from . import codemap as codemap_mod
 from . import gpuqueue
 from .repomap import repo_map
 from . import trace as trace_mod, guards
-from . import access as access_mod, ctxguard, daemons, llm, mcp, ollama, silence, ssh as ssh_mod, tripwires
+from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, ollama, silence, ssh as ssh_mod, tripwires
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,
@@ -2520,6 +2520,11 @@ class Agent:
                                       "status": entry["status"] if entry else ("failed" if first.lower().startswith("error") else "ok")})
                 self._tool_end(name, entry["status"] if entry else ("failed" if first.lower().startswith("error") else "ok"),
                                first)
+                if (name in edittx.EDIT_TOOLS and edittx.error_rewind_enabled()
+                        and entry and entry["status"] == "ok"):
+                    min_idx = max(self._task_idx + 1, self.checkpoints[-1][0] if self.checkpoints else 1)
+                    edittx.splice_failed_edit_turns(self.messages, min_idx, self.checkpoints, self.wm, rereads, reads,
+                                                    keep_paths=set(unfinished_edits(self.actions, self.ws.root)))
                 if self.cancel.is_set():
                     raise Cancelled()
             note = focus.after_turn(self, trip) if sw["FOCUSED_DONE"] else ""   # #430 focused tests
