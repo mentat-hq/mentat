@@ -396,3 +396,136 @@ def test_worker_may_not_run_the_bench_or_a_nested_mentat(tmp_path: Path):
     assert agent.nested_run_reason("uv run pytest -q tests/test_bench.py") == ""
     ws.in_worker = False  # the person's own chat without a conductor: not refused here
     assert not ws.run_command("echo bench/selfhost/run.py").startswith("error")
+
+
+def _init_git_repo(root: Path):
+    import subprocess
+    root.mkdir(parents=True, exist_ok=True)
+    for args in (["init", "-q", "-b", "main"], ["config", "user.name", "t"], ["config", "user.email", "t@t"]):
+        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+    (root / "a.py").write_text("x = 1\n")
+    subprocess.run(["git", "add", "a.py"], cwd=root, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=root, check=True, capture_output=True)
+
+
+def test_watchdog_restart_keeps_edits_uncommitted_and_logs_conductor_line(tmp_path: Path, monkeypatch):
+    """#575: restarted workers keep uncommitted edits, get `git diff <base>..HEAD`, and log conductor line."""
+    import subprocess
+    from mentat import worktree
+
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 0.3)
+
+    logged_summaries: list[str] = []
+    orig_save = agent.save_worker_log
+
+    def spy_save(log_dir, worker, brief, summary, **kw):
+        logged_summaries.append(summary)
+        return orig_save(log_dir, worker, brief, summary, **kw)
+
+    monkeypatch.setattr(agent, "save_worker_log", spy_save)
+
+    seen_on_restart: dict = {}
+    spawned: list = []
+
+    def factory(root, model, **kw):
+        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        first = not spawned
+        spawned.append(w)
+
+        def run(task, images=None):
+            w.brief = task
+            if first:
+                w.ws.write_file("a.py", "x = 2\n")
+                while not w.cancel.is_set():
+                    time.sleep(0.02)
+                w.was_cancelled = True
+                return "(Stopped by the person before finishing.)"
+            seen_on_restart["status"] = subprocess.run(
+                ["git", "status", "--porcelain"], cwd=w.ws.root, check=True, capture_output=True, text=True
+            ).stdout.strip()
+            seen_on_restart["checkpoints"] = len(worktree.list_checkpoints(orch.worktree))
+            return "done fine"
+
+        w.run = run  # type: ignore[method-assign]
+        return w
+
+    ui = agent.JsonUI(out=io.StringIO())
+    ui.approve_edit = lambda *a, **k: True
+    ui.check_diagnostics = lambda *a, **k: []
+    orch = Orchestrator(repo, "m", ui=ui, enable_mcp=False, worker_factory=factory,
+                        chat_fn=_dispatch, worktrees=True, transcript_dir=tmp_path / "logs")
+    done: dict = {}
+    orch.submit("fix a.py", on_done=lambda s, c, a: done.update(summary=s, cancelled=c))
+    assert _until(lambda: "summary" in done, 10)
+    assert done["summary"].startswith("done fine") and not done["cancelled"]
+    assert len(spawned) == 2
+    assert seen_on_restart["checkpoints"] == 0
+    assert "M a.py" in seen_on_restart["status"]
+    assert orch.worktree is not None and orch.worktree.base
+    assert f"git diff {orch.worktree.base}..HEAD" in spawned[1].brief
+    assert logged_summaries[0].startswith("(Restarted by mentat's conductor:")
+    assert "(Stopped by the person before finishing.)" not in logged_summaries[0]
+
+
+def test_watchdog_stop_and_errored_workers_skip_checkpoint_and_log_conductor_stop(tmp_path: Path, monkeypatch):
+    """#575: errored workers don't checkpoint, and conductor-stopped workers log the conductor stop line."""
+    import subprocess
+    from mentat import worktree
+
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 0.3)
+
+    logged_summaries: list[str] = []
+    orig_save = agent.save_worker_log
+
+    def spy_save(log_dir, worker, brief, summary, **kw):
+        logged_summaries.append(summary)
+        return orig_save(log_dir, worker, brief, summary, **kw)
+
+    monkeypatch.setattr(agent, "save_worker_log", spy_save)
+
+    # 1. Errored worker (returns "error: ...") skips checkpoint
+    def err_factory(root, model, **kw):
+        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        w.run = lambda task, images=None: (w.ws.write_file("a.py", "x = 9\n"), "error: boom")[1]  # type: ignore[method-assign]
+        return w
+
+    orch = Orchestrator(repo, "m", ui=_UI(), enable_mcp=False,
+                        worker_factory=err_factory, chat_fn=_dispatch, worktrees=True,
+                        transcript_dir=tmp_path / "logs1")
+    out = orch.run("fix a.py")
+    assert out.startswith("error: boom")
+    assert orch.worktree is not None
+    assert worktree.list_checkpoints(orch.worktree) == []
+    st = subprocess.run(["git", "status", "--porcelain"], cwd=orch.worktree.path,
+                        check=True, capture_output=True, text=True).stdout.strip()
+    assert "M a.py" in st
+
+    # 2. Conductor-stopped worker (past MAX_RESTARTS) logs "(Stopped by mentat's conductor: ...)"
+    logged_summaries.clear()
+    monkeypatch.setattr(orchestrator, "MAX_RESTARTS", 1)
+
+    def stuck_factory(root, model, **kw):
+        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+
+        def run(task, images=None):
+            while not w.cancel.is_set():
+                time.sleep(0.02)
+            w.was_cancelled = True
+            return "(Stopped by the person before finishing.)"
+
+        w.run = run  # type: ignore[method-assign]
+        return w
+
+    orch2 = Orchestrator(repo, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False,
+                         worker_factory=stuck_factory, chat_fn=_dispatch, worktrees=True,
+                         transcript_dir=tmp_path / "logs2")
+    done: dict = {}
+    orch2.submit("fix a.py", on_done=lambda s, c, a: done.update(summary=s, cancelled=c))
+    assert _until(lambda: "summary" in done, 15)
+    assert logged_summaries[-1].startswith("(Stopped by mentat's conductor:")
+    assert "(Stopped by the person before finishing.)" not in logged_summaries[-1]
+    assert all("\x00" not in s for s in logged_summaries)

@@ -251,6 +251,18 @@ def test_scratch_files_include_ones_a_checkpoint_already_committed(tmp_path):
     assert worktree.remove_scratch(tmp_path, base, keep={"scratch.sh"}) == ["test_fix.py"]
 
 
+def test_scratch_files_catch_check_and_repro_unless_requested(tmp_path):
+    import subprocess as sp
+    sp.run(["git", "init", "-q"], cwd=tmp_path, check=True, capture_output=True)
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_a.py").write_text("")
+    (tmp_path / "check_extensions.py").write_text("x\n")
+    (tmp_path / "repro_bug.py").write_text("x\n")
+    assert worktree.scratch_files(tmp_path) == ["check_extensions.py", "repro_bug.py"]
+    assert worktree.scratch_files(tmp_path, request="keep check_extensions.py and repro_bug.py") == []
+    assert worktree.scratch_files(tmp_path, request="only keep check_extensions.py") == ["repro_bug.py"]
+
+
 def test_worktree_strips_git_rules_and_blocks_branch_switch(ws):
     from mentat import agent
 
