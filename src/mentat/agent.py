@@ -40,7 +40,7 @@ from . import codemap as codemap_mod
 from . import gpuqueue
 from .repomap import repo_map
 from . import trace as trace_mod, guards
-from . import access as access_mod, ctxguard, llm, mcp, ollama, silence, ssh as ssh_mod, tripwires
+from . import access as access_mod, ctxguard, daemons, llm, mcp, ollama, silence, ssh as ssh_mod, tripwires
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,
@@ -2859,12 +2859,15 @@ class JsonUI(TerminalUI):
 
         threading.Thread(target=read, daemon=True).start()
 
-    def next_message(self) -> dict | None:
+    def next_message(self, timeout: float | None = None) -> dict | None:
         assert self._q is not None
         if self._deferred:
             return self._deferred.pop(0)
         while True:
-            msg = self._q.get()
+            try:
+                msg = self._q.get(timeout=timeout)
+            except queue.Empty:
+                return daemons.IDLE  # type: ignore[return-value]
             if msg is None:
                 return msg
             sid = msg.get("steer_id")
@@ -3083,9 +3086,11 @@ def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
     if code == "ask":
         p = rewind_mod.plan(orchestrator, entry)
         if p["risks"]:
+            ui.edit_pending = True
             ui.emit({"type": "edit_confirm", "mid": mid, "index": index, "text": text, "risks": p["risks"],
                      "keep_only": bool(p.get("keep_only"))})
             return
+    ui.edit_pending = False
     ok, note = rewind_mod.rewind(agent, orchestrator, i, "keep" if code == "keep" else "rollback")
     if not ok:
         ui.emit({"type": "error", "text": f"Couldn't roll the files back, nothing changed: {note}"})
@@ -3110,13 +3115,17 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     if interrupted:
         ui.emit({"type": "interrupted", "text": interrupted})
     ui.start_reader(agent, inp, orchestrator=orchestrator)
-    while True:
-        msg = ui.next_message()
-        if msg is None:
-            break
+    my_build, poll_s = daemons.current_build(), daemons.poll_interval()
+    daemons.register(agent.ws.root, my_build)
+    while (msg := ui.next_message(timeout=poll_s)) is not None:
+        if msg is daemons.IDLE:
+            if daemons.should_exit_for_update(my_build, agent, ui, orchestrator):
+                ui.emit({"type": "info", "text": "(mentat updated on disk; restarting idle backend)"})
+                break
+            continue
         kind = msg.get("type")
         if kind == "quit":
-            return 0
+            break
         if kind == "set_plan":
             agent.set_plan(bool(msg.get("plan")))
             ui.emit({"type": "mode", "plan": agent.plan})
@@ -3367,6 +3376,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                              "unfinished": unfinished_edits(actions, _edit_root(agent))})
             except (OSError, RuntimeError) as e:
                 ui.emit({"type": "error", "text": f"error talking to Ollama: {e}"})
+    daemons.unregister()
     return 0
 
 
