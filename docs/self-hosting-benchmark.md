@@ -479,3 +479,13 @@ containers), not because of a task.
 
 Dec 19: the repo task `plan-checkbox` now says `_split` also gets a list and bare `[ ] step` items count (#269); its hidden
 test always checked that, so every model failed it. Scores on that task before this change are not comparable.
+
+## Offline localisation bench (Dec 21, #622)
+
+`bench/selfhost/loc_eval.py` costs $0 and needs no model. It checks out each PR task's base commit and runs the harness's
+pre-Turn-1 localisers on the bench prompt. Then it scores the files they list against the task's `scope`: recall, hit@1,
+full recall and precision, split dev vs heldout. The default set (21 reviewed tasks) takes about 17 s; `--all` (51) about
+36 s. Screen localise, RepoMap and prompt ideas here before renting a GPU. Held-out tasks print aggregate scores only.
+
+Dec 21 on main 9fca99a (`--all`): RepoMap recall 90% on heldout but 49% on the 36 dev tasks. On the M1 heldout runs the
+agent touched every scope file in nearly all failing runs, so heldout misses are wrong logic and timeouts, not file finding.
