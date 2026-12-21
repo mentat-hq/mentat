@@ -5,6 +5,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+from . import hardware
+
 DEFAULT_PATH = Path.home() / "mentat-demo"
 SOURCE = "git+https://github.com/mentat-hq/mentat"
 
@@ -71,11 +73,28 @@ def self_cmd() -> str:
     return "mentat" if shutil.which("mentat") else f"uvx --from {SOURCE} mentat"
 
 
-def create(path: Path = DEFAULT_PATH, reset: bool = False) -> bool:
+_GPU_WATCH = "Everything runs on your own computer: watch the GPU with `nvidia-smi` while it works."
+_CPU_WATCH = (
+    "Everything runs on your own computer in CPU mode (expect slower replies — Ask and Edit work best). "
+    "Watch it with `htop` or Task Manager while it works."
+)
+
+
+def try_md(tier: hardware.HwTier | None = None) -> str:
+    """Return TRY.md tailored to the active hardware tier."""
+    active = tier or hardware.detect()
+    text = FILES["TRY.md"]
+    if active.name == "cpu":
+        return text.replace(_GPU_WATCH, _CPU_WATCH)
+    return text
+
+
+def create(path: Path = DEFAULT_PATH, reset: bool = False, tier: hardware.HwTier | None = None) -> bool:
     """Write the demo files. Leaves an existing folder alone unless reset. Returns True if written."""
     if path.exists() and any(path.iterdir()) and not reset:
         return False
     path.mkdir(parents=True, exist_ok=True)
     for name, text in FILES.items():
-        (path / name).write_text(text)
+        content = try_md(tier) if name == "TRY.md" else text
+        (path / name).write_text(content)
     return True

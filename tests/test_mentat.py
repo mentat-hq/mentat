@@ -358,6 +358,40 @@ def test_demo_command_no_open(monkeypatch, tmp_path, capsys):
     assert "created" in capsys.readouterr().out
 
 
+def test_demo_try_md_cpu_tier(monkeypatch, tmp_path):
+    monkeypatch.setenv("MENTAT_HW", "cpu")
+    p = tmp_path / "cpu-demo"
+    assert demo.create(p)
+    text = (p / "TRY.md").read_text()
+    assert "nvidia-smi" not in text
+    assert "CPU mode" in text
+
+
+@pytest.mark.parametrize("hw", ["full", "small"])
+def test_demo_try_md_gpu_tiers(monkeypatch, tmp_path, hw):
+    monkeypatch.setenv("MENTAT_HW", hw)
+    p = tmp_path / f"{hw}-demo"
+    assert demo.create(p)
+    text = (p / "TRY.md").read_text()
+    assert "nvidia-smi" in text
+
+
+def test_demo_try_md_explicit_tier_override(monkeypatch, tmp_path):
+    from mentat import hardware
+
+    monkeypatch.setenv("MENTAT_HW", "full")
+    p_cpu = tmp_path / "override-cpu"
+    assert demo.create(p_cpu, tier=hardware.pick(0, "cpu"))
+    cpu_text = (p_cpu / "TRY.md").read_text()
+    assert "nvidia-smi" not in cpu_text
+    assert "CPU mode" in cpu_text
+
+    monkeypatch.setenv("MENTAT_HW", "cpu")
+    p_gpu = tmp_path / "override-gpu"
+    assert demo.create(p_gpu, tier=hardware.pick(16, "full"))
+    assert "nvidia-smi" in (p_gpu / "TRY.md").read_text()
+
+
 # Model downloads: tests/test_sources.py
 
 
