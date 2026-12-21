@@ -179,6 +179,18 @@ python3 scripts/build_offline_bundle.py
 
 Copy `dist/mentat-offline.tar.gz` to the offline machine, unpack, and run `./install.sh` (or `.\install.ps1` on Windows).
 
+## Architecture, decisions & references
+
+<!-- decisions:start -->
+Latest 5 of 14 architectural decisions ([all decisions](docs/decisions/README.md) · [open-source & paper references](docs/references.md) · [architecture](ARCHITECTURE.md)):
+
+- 2026-12-20 [Harness switches ship default-OFF and earn ON via paired runs](docs/decisions/2026-12-20-switches-default-off.md)
+- 2026-12-20 [Graduate SLIM_TOOLS to default ON and cap bench screens at 600s](docs/decisions/2026-12-20-slim-tools-default-on.md)
+- 2026-12-20 [KiroCrew architecture review: adopt five local-fit patterns, skip gateway machinery](docs/decisions/2026-12-20-kirocrew-architecture-review.md)
+- 2026-12-19 [Windows installer: one distro, no passwordless sudo, never unregister](docs/decisions/2026-12-19-windows-installer-rules.md)
+- 2026-12-19 [Small PRs: cap and size limit](docs/decisions/2026-12-19-small-prs.md)
+<!-- decisions:end -->
+
 ## Development
 
 ```bash
