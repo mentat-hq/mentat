@@ -1,4 +1,5 @@
 """Remembered command approvals: the card only offers what will be honored, and it is honored."""
+import time
 from pathlib import Path
 
 from mentat import access as access_mod
@@ -170,3 +171,74 @@ def test_vscode_extension_commands_always_ask(tmp_path: Path):
         opts = agent.remember_options(ui, cmd)
         assert "why" in opts and "project" not in opts, cmd
     assert agent.always_ask_reason("code --list-extensions") == ""
+
+
+def test_wsl_and_windows_interop_always_ask(tmp_path: Path):
+    ui = _ui(tmp_path)
+    for cmd in [
+        "wsl.exe",
+        "wsl.exe -u root id",
+        "wsl -u root id",
+        "wsl -d Ubuntu -u root -- whoami",
+        "wsl -du root id",
+        "wsl --user=root id",
+        "wsl --user root id",
+        "powershell.exe -c whoami",
+        "pwsh.exe -c whoami",
+        "cmd.exe /c whoami",
+        "WSL.EXE",
+        "PowerShell.EXE",
+        "CMD.EXE",
+        "/mnt/c/Windows/System32/cmd.exe /c dir",
+        '"/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"',
+        "FOO=1 wsl.exe",
+        "echo ok; powershell.exe -c 1",
+        "echo ok \\\nwsl -u root id",
+        "echo ok \\\r\nwsl -u root id",
+        "wsl --user  root id",
+        'wsl --user="root" id',
+        'wsl --user "root" id',
+        "wsl --user 'root' id",
+        "wsl -uroot id",
+        "wsl --system",
+        "bash.exe -c whoami",
+        "wslg.exe -u root id",
+        "powershell.\\\nexe -c whoami",
+        "cmd.\\\nexe /c whoami",
+        "wsl -\\\nu root id",
+        "wsl --\\\nuser root id",
+        'wsl "-u" root id',
+        "wsl '-u' root id",
+        r"wsl \-u root id",
+        r"\wsl.exe -u root id",
+        "w's'l.exe",
+        "echo \\\\\nw's'l.exe",
+        "</dev/null w's'l.exe",
+        '</dev/null wsl "-u" root id',
+        "exec w's'l.exe",
+        'command wsl "-u" root id',
+        'env wsl "-u" root id',
+        'wsl "--USER=root" id',
+        'wsl "--SYSTEM"',
+    ]:
+        assert agent.always_ask_reason(cmd), cmd
+        opts = agent.remember_options(ui, cmd)
+        assert "project" not in opts and "chat" not in opts, cmd
+        assert opts["why"].startswith("Asks every time"), cmd
+        agent.remember(ui, "chat", {"kind": "exact", "rule": cmd})
+        assert not agent.remembered(ui, cmd), cmd
+    for safe_cmd in ["wsl --list", "wsl --status", "echo mycmd.exe", "env -u FOO wsl --list"]:
+        assert agent.always_ask_reason(safe_cmd) == "", safe_cmd
+
+
+def test_always_ask_redos_and_auto_allowed(tmp_path: Path):
+    from mentat import approvals
+    t0 = time.monotonic()
+    assert approvals.always_ask_reason('wsl "' + "\\" * 45) == ""
+    assert approvals.always_ask_reason('code "' + "\\" * 45) == ""
+    assert time.monotonic() - t0 < 0.1
+
+    ui = _ui(tmp_path)
+    ui.allow = [*ui.allow, "wsl", "wsl.exe", "sudo"]
+    for cmd in ["wsl -u root id", "wsl.exe -u root id", "sudo rm -rf build"]:
+        assert not approvals._auto_allowed(ui, cmd), cmd

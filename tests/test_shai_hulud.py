@@ -375,3 +375,33 @@ def test_carbon_review_bypass_regressions(tmp_path: Path):
         "python3 -uW ignore scripts/prepush_lib.py",
     ]:
         assert agent.worm_why(ui, ok_cmd) == "", ok_cmd
+
+
+def test_wsl_and_windows_interop_rejected_in_worm(tmp_path: Path):
+    ui = _ui(tmp_path)
+    for bad in [
+        "wsl.exe -u root id",
+        "WSL.EXE",
+        "/mnt/c/Windows/System32/cmd.exe /c dir",
+        "powershell.exe -c 1",
+        "pwsh.exe -c 1",
+        "wsl -u root id",
+        "wsl --list",
+        'sh -c "powershell.exe -c 1"',
+        "echo ok; cmd.exe /c dir",
+        "bash.exe -c whoami",
+        "cscript.exe evil.js",
+        "rundll32.exe",
+        """awk 'BEGIN{system("wsl.exe -u root id")}'""",
+        """awk 'BEGIN{system("powershell.exe")}'""",
+        """git -c alias.x='!"wsl.exe" -u root id' x""",
+        "git -c alias.x='!wsl.exe' x",
+        """sed -i '1e "wsl.exe" -u root id' f""",
+        "vim -c '!wsl.exe' x",
+        r"find . -exec wsl.exe -u root id \;",
+        "find . -execdir powershell.exe -c whoami +",
+        r"find . -ok cmd.exe /c dir \;",
+    ]:
+        assert agent.worm_why(ui, bad), bad
+    assert agent.worm_why(ui, "echo mycmd.exe") == ""
+    assert agent.worm_why(ui, "find . -name '*.o' -delete") == ""
