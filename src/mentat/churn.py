@@ -433,7 +433,8 @@ def whitespace_only_diff(root: Path) -> bool:
 class LoopGuard:
     """Spots a stuck model: the same tool call with the same arguments AND the same result, 3 times,
     with no file edit in between (so re-running tests after a fix or re-reading after an edit is fine).
-    Also catches A,B,A,B,A,B cycles. Tracks nudges per tool name and clears nudges whenever edits advance."""
+    Also catches A,B,A,B,A,B cycles. Tracks nudges per tool name (cleared on edit) while preserving
+    already-nudged exact call/result hashes across edits so repeating the same no-op loop stops."""
 
     WINDOW = 12
     LIMIT = 3
@@ -441,7 +442,7 @@ class LoopGuard:
     def __init__(self) -> None:
         self.calls: list[tuple[str, int]] = []   # (key, edits counter when it ran)
         self._nudged_tools: set[str] = set()
-        self._nudged_keys: dict[str, str] = {}
+        self._nudged_keys: dict[str, str] = {}   # exact (name, args, result) hash -> tool name
         self._last_edits: int | None = None
         self.what = ""
         self._names: dict[str, str] = {}
@@ -473,14 +474,13 @@ class LoopGuard:
             self._last_edits = edits_now
         elif edits_now > self._last_edits:
             self._nudged_tools.clear()
-            self._nudged_keys.clear()
             self._last_edits = edits_now
         recent = [k for k, e in self.calls if e == edits_now]  # only calls since the last file edit
         counts: dict[str, int] = {}
         for k in recent:
             counts[k] = counts.get(k, 0) + 1
-        for tool, nkey in self._nudged_keys.items():
-            if tool in self._nudged_tools and counts.get(nkey, 0) >= 2:
+        for nkey, tool in self._nudged_keys.items():
+            if counts.get(nkey, 0) >= 2:
                 self.what = f"`{tool}`"
                 return "stop"  # still doing the exact same thing after being told it doesn't help
         worst = max(counts, key=lambda k: counts[k])
@@ -491,6 +491,6 @@ class LoopGuard:
         if tool in self._nudged_tools or "*" in self._nudged_tools:
             return "stop"
         self._nudged_tools.add(tool)
-        self._nudged_keys[tool] = worst
+        self._nudged_keys[worst] = tool
         self.calls = []  # start counting afresh after the nudge
         return "nudge"

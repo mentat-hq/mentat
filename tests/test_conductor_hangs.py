@@ -280,6 +280,38 @@ def test_stuck_on_one_file_counts_edits_since_the_last_passing_check():
     assert orchestrator.stuck_on_file(other) is None  # many files, one edit each, is just work
 
 
+def test_stuck_on_file_resets_on_done_gate_check_and_ignores_failed_edits():
+    ok_edit = {"kind": "edit", "what": "src/a.py", "status": "ok"}
+    failed_edit = {"kind": "edit", "what": "src/a.py", "status": "failed"}
+    declined_edit = {"kind": "edit", "what": "src/a.py", "status": "declined"}
+    pytest_ok = {"kind": "command", "what": "check: pytest", "status": "ok", "detail": "exit code 0"}
+    pytest_fail = {"kind": "command", "what": "check: pytest", "status": "failed", "detail": "exit code 1"}
+    syntax_ok = {"kind": "command", "what": "check: python syntax", "status": "ok"}
+    exports_ok = {"kind": "command", "what": "check: module exports", "status": "ok"}
+    exports_fail = {"kind": "command", "what": "check: module exports", "status": "failed", "detail": "missing foo"}
+
+    n = orchestrator.STUCK_EDITS
+    # Done-gate check ("check: pytest" ok) resets counts and failure.
+    assert orchestrator.stuck_on_file([ok_edit] * (n - 1) + [pytest_fail, pytest_ok] + [ok_edit] * (n - 1)) is None
+
+    # Non-done-gate checks ("check: python syntax", "check: module exports") do NOT reset counts.
+    assert orchestrator.stuck_on_file([ok_edit] * (n - 1) + [syntax_ok, ok_edit]) == ("src/a.py", n, "")
+    assert orchestrator.stuck_on_file([ok_edit] * (n - 1) + [exports_ok, ok_edit]) == ("src/a.py", n, "")
+
+    # Failed checks record failure in the returned tuple.
+    assert orchestrator.stuck_on_file([ok_edit] * (n - 1) + [exports_fail, ok_edit]) == (
+        "src/a.py", n, "check: module exports: missing foo"
+    )
+    assert orchestrator.stuck_on_file([ok_edit] * (n - 1) + [pytest_fail, ok_edit]) == (
+        "src/a.py", n, "check: pytest: exit code 1"
+    )
+
+    # Failed / declined edits do NOT count toward STUCK_EDITS.
+    non_counting = [ok_edit] * (n - 1) + [failed_edit] * 5 + [declined_edit] * 2
+    assert orchestrator.stuck_on_file(non_counting) is None
+    assert orchestrator.stuck_on_file(non_counting + [ok_edit]) == ("src/a.py", n, "")
+
+
 def test_worker_going_round_in_circles_on_one_file_is_restarted(tmp_path: Path, monkeypatch):
     # Dec 18, PR 215 review: ~20 edits to agent.py, never a passing test, until the 45-minute limit.
     monkeypatch.setattr(orchestrator, "STALL_SECONDS", 600)  # it is busy, not stalled

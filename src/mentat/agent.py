@@ -2217,7 +2217,7 @@ class Agent:
         check_tries = 0
         reviewed, self.review_mark = False, None   # review_mark: undo point before the review fix-up (#296)
         ws_nudged = False
-        checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
+        checked_at = exports_checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
         bad_calls = empties = 0
         turns = hardware.max_turns(MAX_TURNS)
@@ -2339,13 +2339,23 @@ class Agent:
                     self.messages.append({"role": "user", "content": churn.WHITESPACE_NOTE})
                     continue
                 if changed and len(self.ws.undo) != checked_at:
-                    checked_at = len(self.ws.undo)
-                    fails = self._run_checks(changed) + checks_mod.verify_exports(self.ws.root, task, changed, agent=self)
+                    export_fails = (
+                        checks_mod.verify_exports(self.ws.root, task, changed, agent=self)
+                        if len(self.ws.undo) != exports_checked_at
+                        else []
+                    )
+                    exports_checked_at = len(self.ws.undo)
+                    if export_fails:
+                        fails = export_fails
+                    else:
+                        checked_at = len(self.ws.undo)
+                        fails = self._run_checks(changed)
                     fails = focus.gate(self, fails, trip) if (fails and focus is not None) else fails
                     if self.review_mark is not None and any(not o.startswith("TIMED OUT") for _, o in fails):
                         reply["content"] = reviewer_mod.undo_fixup(self, self.review_mark, fails, self.review_points) + \
                             str(reply.get("content") or "")   # #296: the review fix-up broke a check: undo it
                         fails, self.review_mark, checked_at = [], None, len(self.ws.undo)
+                        exports_checked_at = checked_at
                     elif not fails:
                         self.review_mark = None   # the fix-up passed its checks
                     if fails and check_tries < checks_mod.MAX_TRIES:

@@ -19,7 +19,7 @@ _BARE_FILE_RX = re.compile(
 _BACKTICK_RX = re.compile(r"`([A-Za-z_][A-Za-z0-9_.]{2,60})`")
 _IDENT_RX = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*_[A-Za-z0-9_]+|[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]+)\b")
 _MOD_REF_RX = re.compile(
-    r"(?<!`)`(?:([a-z_][a-z0-9_]*)\.)?([a-z_][a-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)(?:\([^`\n]*\))?`(?!`)"
+    r"(?<!`)`(?:([a-z_][a-z0-9_]*)\.)?([a-z_][a-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)(?:\([^`\n]*\)|\s*=(?!=)\s*[^`\n]+)?`(?!`)"
 )
 _LOWER_IDENT_RX = re.compile(r"^[a-z_][a-z0-9_]*$")
 _NON_MODULE_PREFIXES = frozenset({
@@ -320,16 +320,28 @@ def locate(root: Path, request: str, max_lines: int = 60, *, use_repomap: bool |
         tf_rel = _add_test_hint(p)
         listed_rels.append(rel)
         out.append(f"- {rel} ({nlines} lines)" + (f" [nearest test: {tf_rel}]" if tf_rel else ""))
+        mod_syms = mod_syms_by_rel.get(rel, ())
+        mod_syms_set = set(mod_syms)
         file_syms = list(symbols)
-        for sym in mod_syms_by_rel.get(rel, ()):
+        for sym in mod_syms:
             if sym not in file_syms:
                 file_syms.append(sym)
+        missing_mod_syms: list[str] = []
         for sym in file_syms:
             hits = _grep_lines(p, sym, limit=2)
             if hits:
                 found_syms.add(sym)
                 for lno, text in hits:
                     out.append(f"    L{lno}: {text}")
+            elif sym in mod_syms_set:
+                missing_mod_syms.append(sym)
+        if missing_mod_syms:
+            from . import checks as checks_mod
+            aff_syms = {sym for _p, _m, sym in checks_mod._extract_affirmative_refs(request)}
+            missing_mod_syms = [s for s in missing_mod_syms if s in aff_syms]
+        if missing_mod_syms:
+            names = ", ".join(f"`{s}`" for s in missing_mod_syms[:4])
+            out.append(f"    note: {names} not in {rel} yet — if adding, define at module top level (not on a class)")
 
     remaining = [s for s in symbols if s not in found_syms][:4]
     if remaining:
