@@ -909,6 +909,7 @@ class Workspace:
         prepush_err = ("error: [fix-arg] NOT RUN: scripts/prepush.sh failed since your last edit — "
                        "fix the failure and re-run scripts/prepush.sh until it exits 0 before opening/merging the PR.")
         is_create = pr_mod.is_pr_create(command)
+        pr_body_file = ""
         if is_create:
             if self.prepush_failed_at == len(self.undo):
                 return prepush_err
@@ -933,6 +934,14 @@ class Workspace:
             if err:
                 self.pr_rejects += 1
                 return "error: [fix-arg] " + err
+            try:
+                toks = shlex.split(command)
+                for i, tok in enumerate(toks[:-1]):
+                    if tok == "--body-file" and toks[i + 1] in pr_mod.OWN_BODY_FILES:
+                        pr_body_file = toks[i + 1]
+                        break
+            except ValueError:
+                pass
         if re.search(r"\bgh\s+pr\s+merge\b", command):
             if self.prepush_failed_at == len(self.undo):
                 return prepush_err
@@ -941,152 +950,156 @@ class Workspace:
                 # fix never got pushed. Merging (or arming it) waits for a passing test run after the last edit.
                 return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
                         "pytest -q -n auto`): no test run has passed since your last edit. Push any fix, then merge.")
-        check = pr_mod.check_label(command)
-        worktree_note = ""
-        if self.use_worktree and self.worktree is None and not _auto_allowed(self.ui, command):
-            _, worktree_note = self.ensure_worktree()  # a command may change files: move off the checkout first
-        if self.worktree is not None and self.home is not None:
-            # A path into the person's checkout, seen before the move, runs in the worktree instead.
-            command = re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)",
-                             lambda m: str(self.root), command)
-        command = ssh_batch_mode(command)
-        uv_cmd = uv_python(command, self.root)
-        uv_note = ("\n(mentat ran python as `uv run python`: this is a uv project, so its code and packages "
-                   "import without PYTHONPATH.)") if uv_cmd != command else ""
-        command = uv_cmd
-        if self.attribution:
-            command = add_commit_trailer(command, self.attribution)
-        self.ui.force_card = _ask
         try:
-            approved = self.ui.approve_command(command)
+            check = pr_mod.check_label(command)
+            worktree_note = ""
+            if self.use_worktree and self.worktree is None and not _auto_allowed(self.ui, command):
+                _, worktree_note = self.ensure_worktree()  # a command may change files: move off the checkout first
+            if self.worktree is not None and self.home is not None:
+                # A path into the person's checkout, seen before the move, runs in the worktree instead.
+                command = re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)",
+                                 lambda m: str(self.root), command)
+            command = ssh_batch_mode(command)
+            uv_cmd = uv_python(command, self.root)
+            uv_note = ("\n(mentat ran python as `uv run python`: this is a uv project, so its code and packages "
+                       "import without PYTHONPATH.)") if uv_cmd != command else ""
+            command = uv_cmd
+            if self.attribution:
+                command = add_commit_trailer(command, self.attribution)
+            self.ui.force_card = _ask
+            try:
+                approved = self.ui.approve_command(command)
+            finally:
+                self.ui.force_card = False
+            if not approved:
+                if self.cancel is not None and self.cancel.is_set():
+                    return "STOPPED by the person before the command ran. Nothing happened."
+                return "NOT RUN: the person declined this command. Nothing happened."
+            try:
+                limit = max(1, min(int(timeout or 120), MAX_COMMAND_SECONDS))
+            except (TypeError, ValueError):
+                limit = 120
+            chunks: list[str] = []
+            try:
+                direnv = self.access.direnv_env() if self.access else None
+                env = command_env(direnv)
+                if direnv:
+                    for k, v in direnv.items():
+                        if k.startswith("MENTAT_") and os.environ.get(k) != v:
+                            env[k] = v
+                zones = None if _ask else getattr(self.ui, "sandbox", None)
+                argv = sandbox_argv(command, zones, self.root) if zones else None
+                proc = subprocess.Popen(
+                    argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
+                )
+            except OSError as e:
+                return f"error: [retry] could not start the command: {e}"
+            assert proc.stdout
+            lines: queue.Queue = queue.Queue()
+
+            def pump() -> None:  # read on a thread so the deadline holds even when the command prints nothing
+                try:
+                    for ln in proc.stdout:
+                        lines.put(ln)
+                except (OSError, ValueError):
+                    pass
+                lines.put(None)
+
+            threading.Thread(target=pump, daemon=True).start()
+            start = time.monotonic()
+            next_beat = start + HEARTBEAT_SECONDS
+            beat = getattr(self.ui, "heartbeat", None)
+            # A command inside its own timeout isn't a stall, however quiet (#315): the conductor's watchdog reads this.
+            self.ui.command_deadline = start + limit
+            why = ""
+            while True:
+                try:
+                    line = lines.get(timeout=0.25)
+                except queue.Empty:
+                    line = ""
+                if line is None:
+                    break
+                if line:
+                    chunks.append(line)
+                    stripped = line.rstrip()
+                    if stripped and len(chunks) <= 40:
+                        shown = self.access.mask(stripped) if self.access else stripped
+                        self.ui.info("  " + shown[:140])
+                    elif stripped and len(chunks) <= 5000 and hasattr(self.ui, "tool_output"):
+                        self.ui.tool_output((self.access.mask(stripped) if self.access else stripped)[:300])
+                now = time.monotonic()
+                if self.cancel is not None and self.cancel.is_set():
+                    why = "stopped"
+                    break
+                if self.retry is not None and self.retry.is_set():
+                    self.retry.clear()
+                    why = "retry"
+                    break
+                if now - start > limit:
+                    why = "timeout"
+                    break
+                if beat and now >= next_beat:
+                    next_beat = now + HEARTBEAT_SECONDS
+                    beat({"what": "command", "elapsed": int(now - start), "limit": limit, "lines": len(chunks)})
+            self.ui.command_deadline = None
+            if why:
+                _kill_tree(proc)
+            try:
+                rc = proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                rc = -9
+            if why == "retry":
+                tail = "".join(chunks).strip()[-1500:]
+                return (f"INTERRUPTED after {int(time.monotonic() - start)} seconds: the step was retried because it "
+                        f"made no progress, and mentat killed the command. Don't run it the same way again; try "
+                        f"another approach." + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
+            if why == "timeout":
+                tail = "".join(chunks).strip()[-2000:]
+                return (f"TIMED OUT after {limit} seconds: mentat killed the command and every process it started. "
+                        f"It may not have finished. If it is a server or watcher, don't run it in the foreground; "
+                        f"if it is just slow, pass a larger timeout." + (f"\nLast output:\n{tail}" if tail else
+                                                                         "\nIt printed nothing."))
+            out = "".join(chunks).strip()
+            if argv and rc != 0 and "Read-only file system" in out:
+                # Outside the allowed folders always asks, even when the words of the command looked inside.
+                self.ui.info("This command tried to write outside the allowed folders. Asking before running it again.")
+                again = self.run_command(orig, timeout, _ask=True)
+                return (f"The command tried to write outside the allowed folders, so the sandbox stopped that write "
+                        f"(exit code {rc}) and mentat asked the person before running it again.\n"
+                        f"First run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
+            if len(out) > MAX_TOOL_OUTPUT:  # keep the end: that's where test failures and errors are
+                out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
+            if self.cancel is not None and self.cancel.is_set():
+                return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
+            if check:
+                self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
+                self.checks_epoch[check] = len(self.undo)
+                if re.search(r"test", check, re.I):
+                    self.tests_ok_at = len(self.undo) if rc == 0 else None
+                if re.search(r"prepush\.sh\b", check, re.I):
+                    self.prepush_failed_at = None if rc == 0 else len(self.undo)
+                    if rc == 0:
+                        self.tests_ok_at = len(self.undo)
+            out += warning_note(out)
+            out += worktree_note + uv_note
+            if rc != 0:
+                return f"FAILED (exit code {rc})\n{out}"
+            if is_create and os.environ.get("MENTAT_SELFFIX") != "1":
+                br_code, br = self._git("rev-parse", "--abbrev-ref", "HEAD")
+                if br_code == 0 and br.startswith("mentat/"):
+                    m_pr = re.search(r"/pull/(\d+)\b", out)
+                    pr_label = f"PR #{m_pr.group(1)}" if m_pr else "PR"
+                    boundary = f"{pr_label} opened on {br} — start a New chat before picking up another issue."
+                    self.ui.info(boundary)
+                    out = (out + "\n" + boundary).strip()
+            uh = ssh_mod.extract_ssh_user_host(command)
+            if uh:
+                ssh_mod.remember_ssh_user(uh[1], uh[0])
+            return f"exit code 0\n{out}"
         finally:
-            self.ui.force_card = False
-        if not approved:
-            if self.cancel is not None and self.cancel.is_set():
-                return "STOPPED by the person before the command ran. Nothing happened."
-            return "NOT RUN: the person declined this command. Nothing happened."
-        try:
-            limit = max(1, min(int(timeout or 120), MAX_COMMAND_SECONDS))
-        except (TypeError, ValueError):
-            limit = 120
-        chunks: list[str] = []
-        try:
-            direnv = self.access.direnv_env() if self.access else None
-            env = command_env(direnv)
-            if direnv:
-                for k, v in direnv.items():
-                    if k.startswith("MENTAT_") and os.environ.get(k) != v:
-                        env[k] = v
-            zones = None if _ask else getattr(self.ui, "sandbox", None)
-            argv = sandbox_argv(command, zones, self.root) if zones else None
-            proc = subprocess.Popen(
-                argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
-            )
-        except OSError as e:
-            return f"error: [retry] could not start the command: {e}"
-        assert proc.stdout
-        lines: queue.Queue = queue.Queue()
-
-        def pump() -> None:  # read on a thread so the deadline holds even when the command prints nothing
-            try:
-                for ln in proc.stdout:
-                    lines.put(ln)
-            except (OSError, ValueError):
-                pass
-            lines.put(None)
-
-        threading.Thread(target=pump, daemon=True).start()
-        start = time.monotonic()
-        next_beat = start + HEARTBEAT_SECONDS
-        beat = getattr(self.ui, "heartbeat", None)
-        # A command inside its own timeout isn't a stall, however quiet (#315): the conductor's watchdog reads this.
-        self.ui.command_deadline = start + limit
-        why = ""
-        while True:
-            try:
-                line = lines.get(timeout=0.25)
-            except queue.Empty:
-                line = ""
-            if line is None:
-                break
-            if line:
-                chunks.append(line)
-                stripped = line.rstrip()
-                if stripped and len(chunks) <= 40:
-                    shown = self.access.mask(stripped) if self.access else stripped
-                    self.ui.info("  " + shown[:140])
-                elif stripped and len(chunks) <= 5000 and hasattr(self.ui, "tool_output"):
-                    self.ui.tool_output((self.access.mask(stripped) if self.access else stripped)[:300])
-            now = time.monotonic()
-            if self.cancel is not None and self.cancel.is_set():
-                why = "stopped"
-                break
-            if self.retry is not None and self.retry.is_set():
-                self.retry.clear()
-                why = "retry"
-                break
-            if now - start > limit:
-                why = "timeout"
-                break
-            if beat and now >= next_beat:
-                next_beat = now + HEARTBEAT_SECONDS
-                beat({"what": "command", "elapsed": int(now - start), "limit": limit, "lines": len(chunks)})
-        self.ui.command_deadline = None
-        if why:
-            _kill_tree(proc)
-        try:
-            rc = proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            rc = -9
-        if why == "retry":
-            tail = "".join(chunks).strip()[-1500:]
-            return (f"INTERRUPTED after {int(time.monotonic() - start)} seconds: the step was retried because it "
-                    f"made no progress, and mentat killed the command. Don't run it the same way again; try "
-                    f"another approach." + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
-        if why == "timeout":
-            tail = "".join(chunks).strip()[-2000:]
-            return (f"TIMED OUT after {limit} seconds: mentat killed the command and every process it started. "
-                    f"It may not have finished. If it is a server or watcher, don't run it in the foreground; "
-                    f"if it is just slow, pass a larger timeout." + (f"\nLast output:\n{tail}" if tail else
-                                                                     "\nIt printed nothing."))
-        out = "".join(chunks).strip()
-        if argv and rc != 0 and "Read-only file system" in out:
-            # Outside the allowed folders always asks, even when the words of the command looked inside.
-            self.ui.info("This command tried to write outside the allowed folders. Asking before running it again.")
-            again = self.run_command(orig, timeout, _ask=True)
-            return (f"The command tried to write outside the allowed folders, so the sandbox stopped that write "
-                    f"(exit code {rc}) and mentat asked the person before running it again.\n"
-                    f"First run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
-        if len(out) > MAX_TOOL_OUTPUT:  # keep the end: that's where test failures and errors are
-            out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
-        if self.cancel is not None and self.cancel.is_set():
-            return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
-        if check:
-            self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
-            self.checks_epoch[check] = len(self.undo)
-            if re.search(r"test", check, re.I):
-                self.tests_ok_at = len(self.undo) if rc == 0 else None
-            if re.search(r"prepush\.sh\b", check, re.I):
-                self.prepush_failed_at = None if rc == 0 else len(self.undo)
-                if rc == 0:
-                    self.tests_ok_at = len(self.undo)
-        out += warning_note(out)
-        out += worktree_note + uv_note
-        if rc != 0:
-            return f"FAILED (exit code {rc})\n{out}"
-        if is_create and os.environ.get("MENTAT_SELFFIX") != "1":
-            br_code, br = self._git("rev-parse", "--abbrev-ref", "HEAD")
-            if br_code == 0 and br.startswith("mentat/"):
-                m_pr = re.search(r"/pull/(\d+)\b", out)
-                pr_label = f"PR #{m_pr.group(1)}" if m_pr else "PR"
-                boundary = f"{pr_label} opened on {br} — start a New chat before picking up another issue."
-                self.ui.info(boundary)
-                out = (out + "\n" + boundary).strip()
-        uh = ssh_mod.extract_ssh_user_host(command)
-        if uh:
-            ssh_mod.remember_ssh_user(uh[1], uh[0])
-        return f"exit code 0\n{out}"
+            if pr_body_file:
+                pr_mod.cleanup_body_file(pr_body_file)
 
     _COMMIT_RX = re.compile(r"(?:^|&&|\|\||;)\s*git\s+(?:-\S+\s+)*commit\b")
     _MARKER_RX = re.compile(r"^(?:<{7}|>{7})(?: |$)", re.M)
