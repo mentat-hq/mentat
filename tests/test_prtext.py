@@ -370,3 +370,61 @@ def test_rewrite_strips_hallucinated_close_flag_and_tracks_own_body_file(tmp_pat
     assert not err_bool
     assert "--close" not in new_bool
     assert "--label needs-review" in new_bool
+
+
+def test_prepush_failure_blocks_pr_create_and_merge_even_after_narrow_pytest(tmp_path, monkeypatch):
+    root = _repo(tmp_path)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, body in (
+        ("gh", "#!/bin/sh\necho 'https://github.com/org/repo/pull/42'\n"),
+        ("pytest", "#!/bin/sh\necho '1 passed'\n"),
+    ):
+        p = bin_dir / name
+        p.write_text(body)
+        p.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+
+    scripts = root / "scripts"
+    scripts.mkdir()
+    prepush = scripts / "prepush.sh"
+    prepush.write_text("#!/bin/sh\nexit 1\n")
+    prepush.chmod(0o755)
+    subprocess.run(["git", "add", "scripts/prepush.sh"], cwd=root, check=True)
+    subprocess.run(["git", "commit", "-qm", "add prepush"], cwd=root, check=True)
+
+    ui = agent.JsonUI(out=io.StringIO(), allow=["gh"])
+    ui.approve_command = lambda c: True
+    a = agent.Agent(root, "gemma4:12b", ui=ui, enable_mcp=False)
+
+    # 1. prepush.sh fails -> narrow pytest passes -> gh pr create & merge are STILL blocked
+    out = a.ws.run_command("./scripts/prepush.sh")
+    assert out.startswith("FAILED (exit code 1)")
+    assert a.ws.prepush_failed_at == len(a.ws.undo)
+
+    assert "1 passed" in a.ws.run_command("pytest -q")
+    assert a.ws.tests_ok_at == len(a.ws.undo)
+
+    blocked_create = a.ws.run_command(_gh_cmd())
+    assert "scripts/prepush.sh failed since your last edit" in blocked_create
+    blocked_merge = a.ws.run_command("gh pr merge 42 --auto --squash")
+    assert "scripts/prepush.sh failed since your last edit" in blocked_merge
+
+    # 2. prepush.sh passes -> clears prepush_failed_at, sets tests_ok_at, allows gh pr create
+    prepush.write_text("#!/bin/sh\necho 'All checks passed'\n")
+    subprocess.run(["git", "commit", "-qam", "fix prepush"], cwd=root, check=True)
+    assert "All checks passed" in a.ws.run_command("./scripts/prepush.sh")
+    assert a.ws.prepush_failed_at is None
+    assert a.ws.tests_ok_at == len(a.ws.undo)
+    assert "https://github.com/org/repo/pull/42" in a.ws.run_command(_gh_cmd())
+
+    # 3. prepush.sh fails -> new edit advances len(undo) -> narrow pytest passes -> old prepush_failed_at no longer blocks
+    prepush.write_text("#!/bin/sh\nexit 1\n")
+    subprocess.run(["git", "commit", "-qam", "break prepush again"], cwd=root, check=True)
+    assert a.ws.run_command("./scripts/prepush.sh").startswith("FAILED (exit code 1)")
+    assert a.ws.prepush_failed_at == len(a.ws.undo)
+
+    a.ws.undo.append(("edit", "panel.css"))
+    assert "1 passed" in a.ws.run_command("pytest -q")
+    assert a.ws.tests_ok_at == len(a.ws.undo)
+    assert "https://github.com/org/repo/pull/42" in a.ws.run_command(_gh_cmd())
