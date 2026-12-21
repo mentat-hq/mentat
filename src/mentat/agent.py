@@ -543,48 +543,7 @@ class Progress:
                 "prompt_est": self.prompt_est, "gpu": self.gpu})
 
 
-class LoopGuard:
-    """Spots a stuck model: the same tool call with the same arguments AND the same result, 3 times,
-    with no file edit in between (so re-running tests after a fix or re-reading after an edit is fine).
-    Also catches A,B,A,B,A,B cycles. First a nudge; if it keeps repeating after that, stop the turn."""
-
-    WINDOW = 12
-    LIMIT = 3
-
-    def __init__(self) -> None:
-        self.calls: list[tuple[str, int]] = []   # (key, edits counter when it ran)
-        self.nudged = False
-        self._nudged_key = ""
-        self.what = ""
-        self._names: dict[str, str] = {}
-
-    def record(self, name: str, args: dict, result: str, edits: int) -> None:
-        key = hashlib.sha256(json.dumps([name, args, result], sort_keys=True, default=str).encode()).hexdigest()
-        self._names[key] = name
-        self.calls.append((key, edits))
-        del self.calls[:-self.WINDOW]
-
-    def check(self) -> str:
-        """'' when fine, 'nudge' the first time it looks stuck, 'stop' if it is still stuck after a nudge."""
-        if not self.calls:
-            return ""
-        edits_now = self.calls[-1][1]
-        recent = [k for k, e in self.calls if e == edits_now]  # only calls since the last file edit
-        counts: dict[str, int] = {}
-        for k in recent:
-            counts[k] = counts.get(k, 0) + 1
-        if self.nudged and counts.get(self._nudged_key, 0) >= 2:
-            return "stop"  # still doing the exact same thing after being told it doesn't help
-        worst = max(counts, key=lambda k: counts[k])
-        if counts[worst] < self.LIMIT:
-            return ""
-        self.what = f"`{self._names.get(worst, 'a tool')}`"
-        if self.nudged:
-            return "stop"
-        self.nudged = True
-        self._nudged_key = worst
-        self.calls = []  # start counting afresh after the nudge
-        return "nudge"
+LoopGuard = churn.LoopGuard
 
 
 # ---------- the person's side: approvals and output ----------
@@ -1599,8 +1558,9 @@ class Agent:
         sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
         extra_opts, extra_body = worker_extra()  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
+        opts = ctxguard.worker_options(ollama.chat_options(self.context), extra_opts, self.context, sent_est)
         body = json.dumps(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
-                                   options={**ollama.chat_options(self.context), **extra_opts}, **extra_body)).encode()
+                                   options=opts, **extra_body)).encode()
         conn, path = llm.open_stream(hardware.wait(900))
         lines: queue.Queue = queue.Queue()
         socks: list = []
@@ -1683,7 +1643,7 @@ class Agent:
                 if pf_ns > 0:
                     self.stats["last_prefill_s"] = round(pf_ns / 1e9, 2)
             msg = chunk.get("message") or {}
-            if msg.get("thinking") and think_cap and len(thinking) > think_cap and not content and not calls:
+            if msg.get("thinking") and think_cap and len(thinking) > think_cap and not calls:
                 capped = llm.abort(conn, socks) or True  # a reply that only thinks, at length, is stopped; the run asks for an action
                 break
             if msg.get("thinking"):
@@ -2276,6 +2236,7 @@ class Agent:
                     fn({"phase": "compacting", "tokens": 0, "tok_s": 0, "silent": 0, "elapsed": 0})
                 self.trace.compaction()
                 self.compact(quiet=True)
+                last_read_key, loops = None, LoopGuard()
                 guards.after_compaction(self)   # stale per-message maps; AUTO_NOTES restates its facts (#382)
                 self.ui.info("(compacted the conversation to free up context; still working)")
             if not swa:

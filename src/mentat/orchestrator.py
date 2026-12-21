@@ -14,6 +14,7 @@ import copy
 import json
 import os
 import re
+import subprocess
 import threading
 import time
 import uuid
@@ -33,6 +34,12 @@ _CAL = ctxguard.Calibration()
 
 
 FRONT_BEAT_SECONDS = 2.0  # how often a slow front-model call says it is still reading the prompt
+
+
+def _dirty_stop(summary: str, worker) -> bool:
+    """True when a worker stopped (loop/search/step limit) after making file edits."""
+    return (str(summary or "").startswith(("Stopped:", "Stopped after "))
+            and bool(getattr(getattr(worker, "ws", None), "undo", None)))
 
 
 def conductor_sampling(model: str) -> dict:
@@ -427,6 +434,7 @@ class Orchestrator:
         self.restart_counts: dict[str, int] = {}  # restarts per kind for this request (#314: one budget each)
         self.fresh_started = False
         self.stop_reason = ""
+        self._last_worker_dirty = False
         self.bg_thread: threading.Thread | None = None
         self.reaction: str | None = None  # emoji the conductor put on the latest message (react tool)
         smap = agent_mod.repo_map(self.root)
@@ -871,6 +879,11 @@ class Orchestrator:
                 "Inspect the current diff/files and fix the remaining failure cleanly."
             )
             summary, _ = self._run_worker(retry_brief, images=images, kind="retry", title=user_text)
+        elif self._last_worker_dirty and not self.was_cancelled:
+            # #605: worker stopped mid-edit before running final checks; retry once with diff
+            self.ui.info("(starting one fresh worker to finish uncommitted edits and run checks)")
+            summary, _ = self._run_worker(self._dirty_retry_brief(user_text, str(summary)),
+                                          images=images, kind="retry", title=user_text)
         summary = self._factual(summary)
         summary = replytext.tidy(summary)
         if self.worktree_line():
@@ -1048,6 +1061,10 @@ class Orchestrator:
                         "Inspect the current diff/files and fix the remaining failure cleanly."
                     )
                     summary, _ = self._run_worker(retry_brief, images=images, kind="retry", title=user_text)
+                elif self._last_worker_dirty and not self.was_cancelled:
+                    self.ui.info("(starting one fresh worker to finish uncommitted edits and run checks)")
+                    summary, _ = self._run_worker(self._dirty_retry_brief(user_text, str(summary)),
+                                                  images=images, kind="retry", title=user_text)
                 summary = self._factual(summary)
             except agent_mod.Cancelled:
                 self.was_cancelled = True
@@ -1189,10 +1206,35 @@ class Orchestrator:
             first = next((ln.strip() for ln in str(title or "").splitlines() if ln.strip()), "")
             emit({"type": "run_start", "run": self.worker_runs, "kind": kind, "title": first[:120]})
 
+    def _dirty_retry_brief(self, user_text: str, summary: str) -> str:
+        """Build a #87-style fresh-worker retry brief when a worker stopped mid-edit with uncommitted changes."""
+        diff = ""
+        try:
+            r = subprocess.run(["git", "diff"], cwd=self._work_root(), capture_output=True, text=True, timeout=10)
+            if r.returncode == 0 and r.stdout.strip():
+                diff = r.stdout.strip()
+        except Exception:  # noqa: BLE001 - non-git workspace or git unavailable
+            pass
+        if not diff and self._undo_all:
+            try:
+                from . import reviewer
+                diff = reviewer.diff_from_undo(self._work_root(), self._undo_all).strip()
+            except Exception:  # noqa: BLE001
+                pass
+        diff_block = f"\n\nCurrent `git diff`:\n```diff\n{diff[:4000]}\n```" if diff else ""
+        return (
+            f"Original request:\n{user_text}\n\n"
+            f"Previous worker stopped mid-edit before running final checks:\n{summary[:1500]}"
+            f"{diff_block}\n\n"
+            "Inspect `git status`, `git diff`, and the edited files, finish the changes cleanly, "
+            "and run the final checks."
+        )
+
     def _run_worker(self, brief: str, images=None, take_early: bool = False, plan=None, step=None, review=None,
                     kind: str = "new", title: str = ""):
         """One disposable worker run. Returns (summary, the plan it worked to).
         kind/title label the run in the panel: new, restart, retry, step N, review."""
+        self._last_worker_dirty = False
         root_before = self._work_root()
         scratch_before = set(worktree_mod.scratch_files(root_before))  # the person's own files stay
         worker = self._spawn_worker()
@@ -1243,7 +1285,9 @@ class Orchestrator:
             cancelled = bool(getattr(worker, "was_cancelled", False)) or self.cancel.is_set()
             restarting = self._restart_note is not None
             conductor_killed = bool(cancelled and self.stop_reason and self.stop_reason != "asked in chat")
-            errored = (not worker_ok) or str(summary or "").startswith(("error:", "NOT finished:"))
+            dirty_stop = _dirty_stop(str(summary or ""), worker)
+            self._last_worker_dirty = dirty_stop
+            errored = (not worker_ok) or dirty_stop or str(summary or "").startswith(("error:", "NOT finished:"))
             # #575: never checkpoint watchdog-killed, restarted, or errored/unfinished workers; keep their edits
             # uncommitted so a restarted/retry worker sees them in `git status` and `git diff`.
             if getattr(ws, "worktree", None) is not None and not (restarting or conductor_killed or errored):
