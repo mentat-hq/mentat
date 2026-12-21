@@ -138,3 +138,44 @@ def test_auto_merge_is_not_reported_as_merged():
     assert "auto-merge was only armed" in out
     assert "- PR: https://github.com/o/r/pull/5 (auto-merge armed, merges when CI passes)" in out
     assert "- Git: 1 commit on `b`, pushed" in out
+
+
+def test_long_worktree_pytest_command_is_recorded_in_facts(tmp_path):
+    """#590: >120-char worktree pytest command is preserved by action_entry and recorded by facts.gather."""
+    from mentat import facts
+
+    slug = "fix-dogfood-unblocker-590-very-long-worktree-slug-that-pushes-pytest-past-100-chars"
+    cmd = f".mentat/worktrees/{slug}/.venv/bin/python3 -m pytest -q -p no:cacheprovider tests"
+    assert len(cmd) > 120
+    entry = agent.action_entry(
+        "run_command",
+        {"command": cmd},
+        "exit code 0\n3 passed in 0.42s\n",
+    )
+    assert entry is not None
+    assert entry["status"] == "ok"
+    assert "pytest" in entry["what"]
+    assert entry.get("result") == "3 passed in 0.42s"
+
+    gathered = facts.gather(tmp_path, [entry])
+    assert gathered["checks"] == {cmd: (True, "3 passed in 0.42s")}
+
+
+def test_multiline_check_command_is_recorded_in_facts(tmp_path):
+    """#590: multi-line check command keeps its check label via entry['check'] even when entry['what'] flattens newlines."""
+    from mentat import facts
+
+    cmd = "export PYTHONPATH=$PYTHONPATH:$(pwd)/src\nuv run pytest -q"
+    entry = agent.action_entry(
+        "run_command",
+        {"command": cmd},
+        "exit code 0\n5 passed in 0.12s\n",
+    )
+    assert entry is not None
+    assert entry["status"] == "ok"
+    assert "\n" not in entry["what"]
+    assert entry.get("check") == "uv run pytest -q"
+    assert entry.get("result") == "5 passed in 0.12s"
+
+    gathered = facts.gather(tmp_path, [entry])
+    assert gathered["checks"] == {"uv run pytest -q": (True, "5 passed in 0.12s")}

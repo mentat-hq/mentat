@@ -269,20 +269,61 @@ _RESULT_LINE = re.compile(r"(\d+ (?:passed|failed|error)[^\n]*|PASS[^\n]*|FAIL[^
                           r"All checks passed[^\n]*|(?:^|(?<=\s))ok(?:\s|$)(?![\"'|])[^\n]*)", re.I)
 
 
+def _split_check_segments(command: str) -> list[str]:
+    """Split a shell command on unquoted &&, ||, ;, and newlines (ignoring quoted text like commit messages)."""
+    segs: list[str] = []
+    n = len(command)
+    seg_start = 0
+    in_s = in_d = esc = False
+    i = 0
+    while i < n:
+        ch = command[i]
+        if esc:
+            esc = False
+        elif not in_s and not in_d and ch == "#" and (i == 0 or command[i - 1] in " \t\n;&|<>()"):
+            while i < n and command[i] != "\n":
+                i += 1
+            continue
+        elif ch == "\\" and not in_s:
+            esc = True
+        elif ch == "'" and not in_d:
+            in_s = not in_s
+        elif ch == '"' and not in_s:
+            in_d = not in_d
+        elif not in_s and not in_d:
+            if command[i:i + 2] in ("&&", "||"):
+                segs.append(command[seg_start:i])
+                i += 2
+                seg_start = i
+                continue
+            if ch in (";", "\n"):
+                segs.append(command[seg_start:i])
+                i += 1
+                seg_start = i
+                continue
+        i += 1
+    segs.append(command[seg_start:n])
+    return segs
+
+
 def check_label(command: str) -> str:
     """The check a command runs, '' if it isn't one. Anchored to executable verbs (excludes grep/ls/git/etc.)."""
-    c = re.sub(r"\s+", " ", command.strip())
-    if not c or "gh pr" in c:
+    raw = (command or "").strip()
+    if not raw or "gh pr" in raw:
         return ""
-    for raw_seg in re.split(r"&&|;|\|\|", c):
-        seg = re.sub(r"^(?:cd \S+ )", "", raw_seg.strip()).split(" | ")[0].split(" 2>")[0].strip()
+    for raw_seg in _split_check_segments(raw):
+        stripped = raw_seg.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        norm = re.sub(r"\s+", " ", stripped.replace("\\\n", " ")).strip()
+        seg = re.sub(r"^(?:cd \S+ )", "", norm).split(" | ")[0].split(" 2>")[0].strip()
         if not seg:
             continue
         verb = Path(seg.split()[0]).name
         if verb in _NON_CHECK_VERBS:
             continue
         if _ANCHORED_CHECK.match(seg):
-            return seg[:90]
+            return seg[:300]
     return ""
 
 
@@ -419,6 +460,10 @@ def _gh_create_span(command: str) -> tuple[int, int] | None:
         ch = command[i]
         if esc:
             esc = False
+        elif not in_s and not in_d and ch == "#" and (i == 0 or command[i - 1] in " \t\n;&|<>()"):
+            while i < n and command[i] != "\n":
+                i += 1
+            continue
         elif ch == "\\" and not in_s:
             esc = True
         elif ch == "'" and not in_d:

@@ -95,7 +95,8 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
         if a.get("kind") != "command":
             continue
         what = str(a.get("what", ""))
-        label = what[len("check: "):] if what.startswith("check: ") else prtext.check_label(what)
+        label = (what[len("check: "):] if what.startswith("check: ")
+                 else (str(a.get("check") or "") or prtext.check_label(what)))
         if label and a.get("status") in ("ok", "failed", "timed out"):
             checks[label] = (a.get("status") == "ok", str(a.get("result") or a.get("detail", "")))
     git = {"commits": len(_ok(actions, r"\bgit\s+commit\b")), "pushes": len(_ok(actions, r"\bgit\s+push\b")),
