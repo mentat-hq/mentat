@@ -1050,7 +1050,7 @@
     workerView.load({ meta: jobMeta(job), events: job.events });
     document.body.classList.add("wv-open");
     updatePlanBtn();
-    requestAnimationFrame(() => workerView.sync());
+    requestAnimationFrame(() => { workerView.sync(); chat.sync(); });
     renderLive();
     log.querySelectorAll(".wchip.viewing").forEach((c) => c.classList.remove("viewing"));
     job.chip.classList.add("viewing");
@@ -1060,6 +1060,7 @@
     const j = jobs.get(splitJob);
     if (j) j.chip.classList.remove("viewing");
     splitJob = 0;
+    chat.syncSoon();
     input.focus();
   }
   // The step popover: one element, positioned over the chat under the mark. Hover shows it, click pins it.

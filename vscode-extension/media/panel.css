@@ -1061,3 +1061,100 @@
   .cx-enter { color: var(--mode-soft); }
   .cx-empty { padding: 4px 10px 8px 34px; font-size: 11px; color: var(--vscode-descriptionForeground); }
   @media (max-width: 220px) { .cx-shb { padding-left: 6px; } .cx-empty { padding-left: 28px; } }
+  /* Wide-screen chat layout (issue 526): below 640px (or 640px..1279px while split worker view halves #log), zero visual
+     change. Once the chat pane is 640px+ (640px+ full panel, or 1280px+ with body.wv-open), cap the reading column
+     at 720px with full-bleed #log scroll hit-area, centered composer/live status, scaled welcome, and grouped turns. */
+  @media (min-width: 640px) {
+    body:not(.wv-open) {
+      --m-col-max: 720px;
+      --m-gutter: max(24px, calc((100% - var(--m-col-max)) / 2));
+    }
+    body:not(.wv-open) #log {
+      width: 100%;
+      padding-left: calc(var(--m-gutter) + 14px);
+      padding-right: var(--m-gutter);
+    }
+    body:not(.wv-open) #log:has(> .welcome) {
+      padding-left: var(--m-gutter);
+      padding-right: var(--m-gutter);
+    }
+    body:not(.wv-open) > .composer-wrap,
+    body:not(.wv-open) > .live-status {
+      width: 100%;
+      max-width: calc(var(--m-col-max) + 28px);
+      margin: 0 auto;
+      padding-inline: 12px;
+    }
+    body:not(.wv-open) .welcome { opacity: 1; }
+    body:not(.wv-open) .welcome-sub:not(.note) {
+      color: var(--vscode-descriptionForeground);
+      opacity: 1;
+    }
+    body:not(.wv-open) .chips.starters {
+      width: min(520px, 100%);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+    }
+    body:not(.wv-open) .recent { width: min(520px, 100%); }
+    body:not(.wv-open) .recent-head > span:first-child,
+    body:not(.wv-open) .recent-row .r-when {
+      color: var(--vscode-descriptionForeground);
+      opacity: 1;
+    }
+    body:not(.wv-open) #log .msg.user { max-width: min(78%, 520px); }
+    body:not(.wv-open) #log .msg.user:not(.img-only) {
+      background: color-mix(in srgb, var(--mode-soft) 7%, var(--vscode-input-background));
+    }
+    body:not(.wv-open) #log .msg.user:not(.img-only):not(.editing) {
+      border-color: color-mix(in srgb, var(--mode-soft) 24%, var(--vscode-panel-border));
+    }
+    body:not(.wv-open) #log .msg.user.editing { width: min(78%, 520px); }
+    body:not(.wv-open) #log .msg.user:not(:first-child) { margin-top: 8px; }
+  }
+  @media (min-width: 1280px) {
+    body.wv-open {
+      --m-col-max: 720px;
+      --m-gutter: max(24px, calc((100% - var(--m-col-max)) / 2));
+    }
+    body.wv-open #log {
+      width: 100%;
+      padding-left: calc(var(--m-gutter) + 14px);
+      padding-right: var(--m-gutter);
+    }
+    body.wv-open #log:has(> .welcome) {
+      padding-left: var(--m-gutter);
+      padding-right: var(--m-gutter);
+    }
+    body.wv-open > .composer-wrap,
+    body.wv-open > .live-status {
+      width: 100%;
+      max-width: calc(var(--m-col-max) + 28px);
+      margin: 0 auto;
+      padding-inline: 12px;
+    }
+    body.wv-open .welcome { opacity: 1; }
+    body.wv-open .welcome-sub:not(.note) {
+      color: var(--vscode-descriptionForeground);
+      opacity: 1;
+    }
+    body.wv-open .chips.starters {
+      width: min(520px, 100%);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+    }
+    body.wv-open .recent { width: min(520px, 100%); }
+    body.wv-open .recent-head > span:first-child,
+    body.wv-open .recent-row .r-when {
+      color: var(--vscode-descriptionForeground);
+      opacity: 1;
+    }
+    body.wv-open #log .msg.user { max-width: min(78%, 520px); }
+    body.wv-open #log .msg.user:not(.img-only) {
+      background: color-mix(in srgb, var(--mode-soft) 7%, var(--vscode-input-background));
+    }
+    body.wv-open #log .msg.user:not(.img-only):not(.editing) {
+      border-color: color-mix(in srgb, var(--mode-soft) 24%, var(--vscode-panel-border));
+    }
+    body.wv-open #log .msg.user.editing { width: min(78%, 520px); }
+    body.wv-open #log .msg.user:not(:first-child) { margin-top: 8px; }
+  }

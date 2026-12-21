@@ -19,7 +19,8 @@
         "stop-keeps-queue",
         "restore-at-bottom",
         "edit-message",
-        "pasted-image"
+        "pasted-image",
+        "wide-chat"
       ]
     },
     {
@@ -133,6 +134,8 @@
     "worker-terminal/tail": "Worker command output tail",
     "reply-to/late-report": "Late report, replying-to header",
     "edit-message/editing": "Editing a sent message",
+    "wide-chat/welcome-wide": "Wide-screen welcome layout",
+    "wide-chat/conversation-wide": "Wide-screen conversation and column-docked rail",
     "hosts-view/popover": "Hosts popover",
     "gpu-queue/overview": "GPU queue in the Overview",
     "overview/empty": "Overview, nothing running",
