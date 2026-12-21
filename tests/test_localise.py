@@ -87,3 +87,116 @@ def test_dotted_config_key_does_not_decoy_and_keeps_snake_case_tail(tmp_path: Pa
         "check_counts",
     ]
 
+
+def test_repomap_build_rank_render_and_guards(tmp_path: Path):
+    from mentat import repomap
+
+    (tmp_path / "src" / "pkg").mkdir(parents=True)
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "src" / "pkg" / "__init__.py").write_text("")
+    (tmp_path / "src" / "pkg" / "helper.py").write_text(
+        '"""Format tool calls."""\ndef parse_tool_calls(text):\n    return []\n'
+    )
+    (tmp_path / "src" / "pkg" / "runner.py").write_text(
+        'from . import helper\n\ndef execute_turn():\n    return helper.parse_tool_calls("")\n'
+    )
+    (tmp_path / "src" / "pkg" / "ui.js").write_text(
+        'import { fmt } from "./util";\nexport function renderPanel() { return fmt(); }\n'
+    )
+    (tmp_path / "src" / "pkg" / "util.js").write_text('export function fmt() { return "ok"; }\n')
+    (tmp_path / "tests" / "test_helper.py").write_text("from pkg import helper\ndef test_parse(): pass\n")
+
+    # Symlink outside root and >512KB file must both be skipped.
+    outside = tmp_path.parent / "repomap_outside.py"
+    outside.write_text("def secret_leak():\n    return 1\n")
+    (tmp_path / "src" / "pkg" / "badlink.py").symlink_to(outside)
+    (tmp_path / "src" / "pkg" / "huge.py").write_text("# " + ("x" * 520_000) + "\ndef giant(): pass\n")
+
+    g1 = repomap.build(tmp_path)
+    assert "src/pkg/badlink.py" not in g1.nodes
+    assert "src/pkg/huge.py" not in g1.nodes
+    assert "src/pkg/helper.py" in g1.nodes["src/pkg/runner.py"].imports
+    assert "src/pkg/runner.py" in g1.nodes["src/pkg/helper.py"].imported_by
+    assert "src/pkg/util.js" in g1.nodes["src/pkg/ui.js"].imports
+    assert "src/pkg/ui.js" in g1.nodes["src/pkg/util.js"].imported_by
+
+    # Cache hit returns identical object; modifying a file invalidates cache.
+    assert repomap.build(tmp_path) is g1
+    (tmp_path / "src" / "pkg" / "helper.py").write_text(
+        '"""Format tool calls."""\ndef parse_tool_calls(text):\n    return [1]\n'
+    )
+    g2 = repomap.build(tmp_path)
+    assert g2 is not g1
+
+    # Querying helper symbol surfaces both helper.py and its importer runner.py.
+    ranked = repomap.rank(tmp_path, "parse_tool_calls formatting", top_k=4)
+    ranked_paths = [p for p, _ in ranked]
+    assert "src/pkg/helper.py" in ranked_paths
+    assert "src/pkg/runner.py" in ranked_paths
+    # Deterministic across repeated calls.
+    assert repomap.rank(tmp_path, "parse_tool_calls formatting", top_k=4) == ranked
+
+    rendered = repomap.render(tmp_path, "parse_tool_calls formatting", max_chars=240, top_k=4)
+    assert len(rendered) <= 240
+    assert "src/pkg/helper.py" in rendered
+    assert "parse_tool_calls" in rendered
+    assert repomap.rank(tmp_path, "fix it") == []
+
+
+def test_bare_filename_resolution_and_repomap_agent_hook(tmp_path: Path, monkeypatch):
+    (tmp_path / "src" / "pkg").mkdir(parents=True)
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "src" / "pkg" / "worker.py").write_text("def run_step():\n    return 1\n")
+    (tmp_path / "tests" / "worker.py").write_text("def helper():\n    return 2\n")
+    (tmp_path / "tests" / "test_worker.py").write_text("def test_run_step():\n    assert True\n")
+
+    # Bare filename prefers src/ over tests/.
+    loc = localise.locate(tmp_path, "Update worker.py to handle retries", use_repomap=True)
+    assert "src/pkg/worker.py (2 lines)" in loc
+    assert "nearest test: tests/test_worker.py" in loc
+    assert localise.locate(tmp_path, "fix it", use_repomap=True) == ""
+
+    # Turn-1 hook appends to user message when REPOMAP=1, never mutates messages[0], and does not duplicate.
+    monkeypatch.setenv("MENTAT_REPOMAP", "1")
+    a = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False)
+    sys_before = a.messages[0]["content"]
+    a.chat = lambda: {"role": "assistant", "content": "done"}  # type: ignore[method-assign]
+    a.run("Fix run_step in worker.py")
+    assert a.messages[0]["content"] == sys_before
+    user_msg = a.messages[a._task_idx]["content"]
+    assert "Located code & tests (verified on disk before Turn 1):" in user_msg
+    assert "src/pkg/worker.py" in user_msg
+    assert user_msg.count("Located code & tests (verified on disk before Turn 1):") == 1
+
+    # Already-located brief from orchestrator is not duplicated.
+    a2 = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False)
+    a2.chat = lambda: {"role": "assistant", "content": "done"}  # type: ignore[method-assign]
+    brief = Orchestrator.build_worker_brief("Fix run_step in worker.py", root=tmp_path)
+    a2.run(brief)
+    user_msg2 = a2.messages[a2._task_idx]["content"]
+    assert user_msg2.count("Located code & tests (verified on disk before Turn 1):") == 1
+
+
+def test_repomap_heldout_recall_gate():
+    import json
+
+    root = Path(__file__).resolve().parent.parent
+    tasks = [t for t in json.loads((root / "bench" / "selfhost" / "pr_tasks.json").read_text()) if t.get("heldout")]
+    assert len(tasks) == 15
+
+    all_hits = partial_hits = empty = 0
+    for t in tasks:
+        loc = localise.locate(root, t["prompt"], use_repomap=True)
+        if not loc.strip():
+            empty += 1
+            continue
+        hits = sum(1 for s in t["scope"] if s in loc)
+        if hits == len(t["scope"]):
+            all_hits += 1
+        elif hits > 0:
+            partial_hits += 1
+    assert empty == 0
+    assert all_hits >= 10
+    assert all_hits + partial_hits >= 13
+
+
