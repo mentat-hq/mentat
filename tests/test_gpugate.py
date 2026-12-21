@@ -127,13 +127,22 @@ def test_refuses_non_loopback():
 def test_caller_that_gives_up_leaves_the_queue(gate):
     port, tmp, env = gate
     holder = subprocess.Popen(["flock", env["MENTAT_GPU_LOCK"], "sleep", "4"])
-    time.sleep(0.2)
-    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/generate", data=b"{}", method="POST")
-    with pytest.raises(OSError):
-        urllib.request.urlopen(req, timeout=1)
-    time.sleep(1.5)
-    assert json.loads((tmp / "gate.json").read_text())["waiting"] == []
-    holder.kill()
+    try:
+        time.sleep(0.2)
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/generate", data=b"{}", method="POST")
+        with pytest.raises(OSError):
+            urllib.request.urlopen(req, timeout=1)
+        deadline = time.monotonic() + 5.0
+        waiting = None
+        while time.monotonic() < deadline:
+            waiting = json.loads((tmp / "gate.json").read_text())["waiting"]
+            if waiting == []:
+                break
+            time.sleep(0.05)
+        assert waiting == []
+    finally:
+        holder.kill()
+        holder.wait(timeout=2)
 
 
 def test_health_is_answered_by_the_gate_itself(gate):

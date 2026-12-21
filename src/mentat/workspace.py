@@ -374,6 +374,7 @@ class Workspace:
     checks_epoch: dict = field(default_factory=dict)  # {command: len(undo)} so PR body shows final-epoch checks only
     reviewer_verdict: str = ""
     tests_ok_at: int | None = None  # len(undo) when a test run last passed: PR create/merge waits for one after edits
+    prepush_failed_at: int | None = None  # len(undo) when scripts/prepush.sh failed: blocks PR create/merge until fixed
     pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
     # Edit transactions (edittx): each edit is compiled/imported/tested on save and undone if it broke what worked.
     edit_check: "edittx.EditCheck | None" = None
@@ -839,8 +840,12 @@ class Workspace:
             why = worktree_mod.branch_switch_blocked(command)
             if why:
                 return why
+        prepush_err = ("error: [fix-arg] NOT RUN: scripts/prepush.sh failed since your last edit — "
+                       "fix the failure and re-run scripts/prepush.sh until it exits 0 before opening/merging the PR.")
         is_create = pr_mod.is_pr_create(command)
         if is_create:
+            if self.prepush_failed_at == len(self.undo):
+                return prepush_err
             if self.undo and self.tests_ok_at != len(self.undo):
                 return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
                         "pytest -q`): no test run has passed since your last edit. Push any fix, then open the PR.")
@@ -862,11 +867,14 @@ class Workspace:
             if err:
                 self.pr_rejects += 1
                 return "error: [fix-arg] " + err
-        if re.search(r"\bgh\s+pr\s+merge\b", command) and self.undo and self.tests_ok_at != len(self.undo):
-            # #208: on PR 207 mentat armed auto-merge, then ran the tests for the first time; they failed and its
-            # fix never got pushed. Merging (or arming it) waits for a passing test run after the last edit.
-            return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
-                    "pytest -q`): no test run has passed since your last edit. Push any fix, then merge.")
+        if re.search(r"\bgh\s+pr\s+merge\b", command):
+            if self.prepush_failed_at == len(self.undo):
+                return prepush_err
+            if self.undo and self.tests_ok_at != len(self.undo):
+                # #208: on PR 207 mentat armed auto-merge, then ran the tests for the first time; they failed and its
+                # fix never got pushed. Merging (or arming it) waits for a passing test run after the last edit.
+                return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
+                        "pytest -q`): no test run has passed since your last edit. Push any fix, then merge.")
         check = pr_mod.check_label(command)
         worktree_note = ""
         if self.use_worktree and self.worktree is None and not _auto_allowed(self.ui, command):
@@ -993,6 +1001,10 @@ class Workspace:
             self.checks_epoch[check] = len(self.undo)
             if re.search(r"test", check, re.I):
                 self.tests_ok_at = len(self.undo) if rc == 0 else None
+            if re.search(r"prepush\.sh\b", check, re.I):
+                self.prepush_failed_at = None if rc == 0 else len(self.undo)
+                if rc == 0:
+                    self.tests_ok_at = len(self.undo)
         out += warning_note(out)
         out += worktree_note + uv_note
         if rc != 0:
