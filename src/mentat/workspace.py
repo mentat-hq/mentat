@@ -150,6 +150,56 @@ _LINE_NO_RX = re.compile(r"^ *\d+(?: |$)")
 
 _SHOWING_RX = re.compile(r"^\.\.\.\(showing lines \d+-\d+ of \d+")
 
+def _lead_ws(line: str) -> str:
+    return line[:len(line) - len(line.lstrip(" \t"))]
+
+
+def _shift_line(line: str, old_lead: str, matched_lead: str) -> str:
+    if not line.strip() or old_lead == matched_lead:
+        return line
+    if matched_lead.startswith(old_lead):
+        return matched_lead[len(old_lead):] + line
+    if old_lead.startswith(matched_lead):
+        cut = old_lead[len(matched_lead):]
+        if line.startswith(cut):
+            return line[len(cut):]
+        ws = _lead_ws(line)
+        return line[min(len(ws), len(cut)):]
+    if line.startswith(old_lead):
+        return matched_lead + line[len(old_lead):]
+    return line
+
+
+def _reindent_replacement(matched_lines: list[str], old_lines: list[str], new: str) -> str:
+    """Shift `new`'s indentation by the leading-whitespace delta between `matched_lines` and `old_lines`."""
+    if not new:
+        return new
+    pairs = [(ml, ol) for ml, ol in zip(matched_lines, old_lines) if ol.strip()]
+    if not pairs:
+        return new
+    m0, o0 = _lead_ws(pairs[0][0]), _lead_ws(pairs[0][1])
+    if m0 == o0:
+        return new
+    new_lines = new.splitlines(keepends=True)
+    first_new = next((i for i, ln in enumerate(new_lines) if ln.strip()), None)
+    if first_new is None:
+        return new
+    n0 = _lead_ws(new_lines[first_new])
+    if n0 == m0 and (len(m0) <= len(o0) or all(_lead_ws(ln).startswith(m0) for ln in new_lines if ln.strip())):
+        return new
+    rest_new = [ln for ln in new_lines[first_new + 1:] if ln.strip()]
+    if (len(pairs) >= 2 and all(_lead_ws(ml) == _lead_ws(ol) for ml, ol in pairs[1:])
+            and n0 == o0 and (not rest_new or _lead_ws(rest_new[0]) == _lead_ws(pairs[1][0]))):
+        out = list(new_lines)
+        out[first_new] = _shift_line(out[first_new], o0, m0)
+        return "".join(out)
+    if o0.startswith(m0) and not n0.startswith(o0[len(m0):]):
+        if m0.startswith(n0):
+            return "".join(_shift_line(ln, n0, m0) for ln in new_lines)
+        return new
+    return "".join(_shift_line(ln, o0, m0) for ln in new_lines)
+
+
 def strip_line_numbers(text: str) -> tuple[str, bool]:
     """Undo read_file's "{n:5} " prefixes when a model pastes them back into file content.
     Only when nearly every line has one and the numbers count up by one."""
@@ -695,15 +745,19 @@ class Workspace:
         if n == 0 and old.strip():
             # Whitespace-trimmed line fallback for local models that slip on indentation/trailing spaces
             src_lines = text.splitlines(keepends=True)
-            old_norm = [ln.strip() for ln in old.splitlines()]
+            old_lines = old.splitlines()
+            old_norm = [ln.strip() for ln in old_lines]
             hits = [
                 i for i in range(len(src_lines) - len(old_norm) + 1)
                 if [src_lines[i + j].strip() for j in range(len(old_norm))] == old_norm
             ]
             if len(hits) == 1:
                 i = hits[0]
-                matched = "".join(src_lines[i:i + len(old_norm)])
-                repl = new + ("\n" if matched.endswith("\n") and not new.endswith("\n") else "")
+                matched_lines = src_lines[i:i + len(old_norm)]
+                matched = "".join(matched_lines)
+                repl = _reindent_replacement(matched_lines, old_lines, new)
+                if matched.endswith("\n") and repl and not repl.endswith("\n"):
+                    repl += "\r\n" if matched.endswith("\r\n") else "\n"
                 return self._write(p, "".join(src_lines[:i]) + repl + "".join(src_lines[i + len(old_norm):]))
         hint = ""
         if n == 0 and old.strip():
