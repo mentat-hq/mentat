@@ -1106,3 +1106,26 @@ def test_wsl1_guard_also_covers_a_freshly_installed_distro(monkeypatch, capsys):
     monkeypatch.setattr(windows, "wsl_list", lambda: [("Ubuntu", True, 1)])
     r, _ = _fake_wsl(monkeypatch, [[], ["Ubuntu"]], ["alice\n"])
     assert windows.ensure_wsl(r) is False and "wsl --set-version Ubuntu 2" in capsys.readouterr().out
+
+
+def test_install_ps1_isolates_uv_config_and_uses_system_certs():
+    import re
+    ps1 = (Path(__file__).resolve().parents[1] / "install.ps1").read_text(encoding="utf-8")
+    assert "Get-Command uvx" in ps1 and '"tool", "run"' in ps1
+    assert "$env:UV_CONFIG_FILE" in ps1 and "$env:UV_NO_CONFIG" in ps1
+    assert "$env:UV_SYSTEM_CERTS" in ps1 and "$env:UV_NATIVE_TLS" in ps1
+    # Never leak UV_* overrides into the caller's PowerShell session.
+    assert "$env:UV_NO_CONFIG =" not in ps1
+    assert "$env:UV_SYSTEM_CERTS =" not in ps1
+    assert "$env:UV_NATIVE_TLS =" not in ps1
+    assert "& $uvCmd @uvHelpArgs" in ps1
+    assert "& $uvCmd @uvArgs" in ps1
+    patterns = re.findall(r"\$uvHelp\s+-match\s+'([^']+)'", ps1)
+    assert len(patterns) == 3
+    modern_help = "      --system-certs\n      --no-config\n"
+    legacy_help = "      --native-tls\n      --no-config\n"
+    false_help = "      --no-config-file\n      --no-system-certs\n      --system-certs-dir\n      --native-tls-strict\n"
+    no_cfg, sys_certs, native_tls = patterns
+    assert re.search(no_cfg, modern_help) and re.search(no_cfg, legacy_help) and not re.search(no_cfg, false_help)
+    assert re.search(sys_certs, modern_help) and not re.search(sys_certs, legacy_help) and not re.search(sys_certs, false_help)
+    assert re.search(native_tls, legacy_help) and not re.search(native_tls, modern_help) and not re.search(native_tls, false_help)
