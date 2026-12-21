@@ -4,6 +4,8 @@ One file per decision (date, decision, why, links), newest first. Add `YYYY-MM-D
 `python3 scripts/decisions_index.py`. Generated below; don't edit by hand.
 
 - 2026-12-20 [Harness switches ship default-OFF and earn ON via paired runs](2026-12-20-switches-default-off.md)
+- 2026-12-20 [Graduate SLIM_TOOLS to default ON and cap bench screens at 600s](2026-12-20-slim-tools-default-on.md)
+- 2026-12-20 [KiroCrew architecture review: adopt five local-fit patterns, skip gateway machinery](2026-12-20-kirocrew-architecture-review.md)
 - 2026-12-19 [Windows installer: one distro, no passwordless sudo, never unregister](2026-12-19-windows-installer-rules.md)
 - 2026-12-19 [Small PRs: cap and size limit](2026-12-19-small-prs.md)
 - 2026-12-19 [Reviews go to the strongest model](2026-12-19-reviews-use-fable.md)

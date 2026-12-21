@@ -98,6 +98,7 @@ Data flow for one turn: person types → webview → host → orchestrator (stdi
 - **Compact repo map:** `repo_map()` in `src/mentat/agent.py` injects file paths and top symbols into `project_context()` up front (~500 tokens) to save exploratory turns.
 - **Append-only `.jsonl` local stats:** lightweight local event log (zero locks, zero dependencies) for Stats for Nerds and productivity tracking.
 - **Lowercase naming:** stylize `mentat`, `orchestrator`, and `worker` in lowercase across UI, docs, and code. Worker run cards are labelled `fedaykin` (Dune flavour for the worker); older docs say Mentat/Fedaykin for orchestrator/worker.
+- **Decisions and external references:** architectural rulings live in [docs/decisions/](docs/decisions/README.md) and clean-room open-source / paper patterns (adopted and skipped) live in [docs/references.md](docs/references.md).
 
 ## System Integration Flow
 
