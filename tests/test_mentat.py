@@ -715,8 +715,9 @@ def test_own_source_reads_uv_direct_url(monkeypatch):
     assert windows.own_source() is None
 
 
-def _fake_wsl(monkeypatch, listed, users, rc=0, group="sudo:x:27:", uids=("", "1000")):
-    """distros() answers from `listed` in turn; id -un from `users`; id -u NAME from `uids` in turn; every command returns rc."""
+def _fake_wsl(monkeypatch, listed, users, rc=0, group="sudo:x:27:", uids=("", "1000"), uid1000=""):
+    """distros() answers from `listed` in turn; id -un from `users`; id -u NAME from `uids` in turn; getent passwd 1000
+    from `uid1000` (exit 2 when empty, like getent); every command returns rc."""
     import subprocess
     calls = []
     uids = list(uids)
@@ -724,7 +725,9 @@ def _fake_wsl(monkeypatch, listed, users, rc=0, group="sudo:x:27:", uids=("", "1
     monkeypatch.setattr(windows.sys.stdin, "isatty", lambda: True, raising=False)
 
     def fake(*a, **k):
-        if "getent" in a:
+        if "getent" in a and "passwd" in a:
+            out = uid1000
+        elif "getent" in a:
             out = group
         elif "command" in " ".join(a):
             out = "/usr/bin/passwd"
@@ -732,7 +735,7 @@ def _fake_wsl(monkeypatch, listed, users, rc=0, group="sudo:x:27:", uids=("", "1
             out = uids.pop(0) if len(uids) > 1 else uids[0]
         else:
             out = users.pop(0) if len(users) > 1 else users[0]
-        return type("O", (), {"stdout": out + "\n"})
+        return type("O", (), {"stdout": out + "\n", "returncode": 0 if out.strip() else 2})
     monkeypatch.setattr(windows, "_wsl", fake)
 
     class R(Runner):
@@ -845,6 +848,7 @@ import pytest
 
 
 REAL_WSL_SUPPORTS_NAME = windows.wsl_supports_name
+REAL_FINISH_FIRST_RUN = windows.finish_first_run
 
 
 @pytest.fixture(autouse=True)
@@ -852,6 +856,7 @@ def _no_real_wsl(monkeypatch):
     """Never run the real wsl.exe from a test, and never leak a picked distro name into the next test."""
     monkeypatch.setattr(windows, "wsl_list", lambda: [])
     monkeypatch.setattr(windows, "wsl_supports_name", lambda: False)
+    monkeypatch.setattr(windows, "finish_first_run", lambda r: None)
     monkeypatch.setattr(windows, "read_line", lambda prompt: None)  # nobody answers menus in tests
     monkeypatch.setattr(windows, "DISTRO", windows.DISTRO)
 
@@ -948,6 +953,52 @@ def test_new_user_group_is_sudo_or_wheel(monkeypatch):
         add = next(c for c in calls if "useradd" in c)
         assert add[add.index("-G") + 1] == want
         assert not any("$" in " ".join(c) for c in calls)  # nothing for an outer shell to expand
+
+
+def test_new_user_gets_uid_1000_and_the_first_run_is_done_quietly(monkeypatch, capsys):
+    import subprocess
+    monkeypatch.setenv("USERNAME", "Alice")
+    first = []
+    monkeypatch.setattr(windows, "finish_first_run", lambda r: first.append(windows.DISTRO))
+    monkeypatch.setattr(windows, "DISTRO", "almalinux10-rhel")
+
+    def useradd(calls):
+        add = next(c for c in calls if "useradd" in c)
+        return add[add.index("useradd"):]  # after `wsl.exe -d X -u root --`
+
+    r, calls = _fake_wsl(monkeypatch, [["almalinux10-rhel"]], ["alice\n"], group="")  # UID 1000 free
+    assert windows.create_user(r) is True
+    add = useradd(calls)
+    assert add[add.index("-u") + 1] == "1000" and add[-2:] == ["--", "alice"]
+    assert first == ["almalinux10-rhel"]
+    # UID 1000 taken by another account: useradd picks the UID itself
+    r, calls = _fake_wsl(monkeypatch, [["almalinux10-rhel"]], ["alice\n"], group="", uid1000="bob:x:1000:1000::/home/bob:/bin/bash")
+    assert windows.create_user(r) is True and "-u" not in useradd(calls)
+    # user not confirmed after the restart: no first launch
+    first.clear()
+    r, _ = _fake_wsl(monkeypatch, [["almalinux10-rhel"]], [""], group="")
+    assert windows.create_user(r) is False and first == []
+
+    # the quiet first launch: a plain `wsl -d X` (only that runs the OOBE), empty stdin, only when UID 1000 exists
+    ran = []
+    monkeypatch.setattr(windows.subprocess, "run", lambda cmd, **kw: ran.append((cmd, kw)) or subprocess.CompletedProcess(cmd, 0, b"", b""))
+    monkeypatch.setattr(windows, "_wsl", lambda *a, **k: type("O", (), {"stdout": "alice:x:1000:1000::/home/alice:/bin/bash\n"}))
+    REAL_FINISH_FIRST_RUN(Runner())
+    assert ran[0][0] == ["wsl.exe", "-d", "almalinux10-rhel"]
+    assert ran[0][1]["stdin"] == subprocess.DEVNULL and ran[0][1]["timeout"]
+    ran.clear()
+    monkeypatch.setattr(windows, "_wsl", lambda *a, **k: type("O", (), {"stdout": ""}))
+    REAL_FINISH_FIRST_RUN(Runner())
+    assert ran == []  # no UID 1000: never start the OOBE, it would ask for a user
+    # dry run only prints; a hang or a missing wsl.exe never stops setup
+    monkeypatch.setattr(windows, "_wsl", lambda *a, **k: (_ for _ in ()).throw(AssertionError("dry run must not probe")))
+    REAL_FINISH_FIRST_RUN(Runner(dry_run=True))
+    assert ran == [] and "$ wsl.exe -d almalinux10-rhel" in capsys.readouterr().out
+    monkeypatch.setattr(windows, "_wsl", lambda *a, **k: type("O", (), {"stdout": "alice:x:1000:1000::/home/alice:/bin/bash\n"}))
+    for err in (subprocess.TimeoutExpired("wsl.exe", 30), OSError("no wsl.exe")):
+        monkeypatch.setattr(windows.subprocess, "run", lambda cmd, err=err, **kw: (_ for _ in ()).throw(err))
+        REAL_FINISH_FIRST_RUN(Runner())
+    assert "took over 30 s" in capsys.readouterr().out
 
 
 def test_existing_normal_user_is_reused_and_system_account_is_not(monkeypatch):
