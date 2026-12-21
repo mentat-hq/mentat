@@ -2340,7 +2340,7 @@ class Agent:
                     continue
                 if changed and len(self.ws.undo) != checked_at:
                     checked_at = len(self.ws.undo)
-                    fails = self._run_checks(changed)
+                    fails = self._run_checks(changed) + checks_mod.verify_exports(self.ws.root, task, changed, agent=self)
                     fails = focus.gate(self, fails, trip) if (fails and focus is not None) else fails
                     if self.review_mark is not None and any(not o.startswith("TIMED OUT") for _, o in fails):
                         reply["content"] = reviewer_mod.undo_fixup(self, self.review_mark, fails, self.review_points) + \
