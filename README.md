@@ -50,8 +50,8 @@ Setup also installs the `mentat` command (with `uv tool install`), so afterwards
 
 ## What setup does
 
-1. Installs Ollama (asks for sudo) and sets it to listen on localhost only, with a 32k context window.
-2. Picks the best Vision-capable model that fits your GPU (`gemma4:12b` on 12–20 GB GPUs) and downloads it.
+1. Installs Ollama (asks for sudo) and sets it to listen on localhost only, with a `32k` context window on 12 GB+ GPUs (`16k` on smaller/CPU tiers).
+2. Picks the best model that fits your GPU (`gemma4:12b` with Vision on 12–20 GB GPUs; on 12 GB+ GPUs setup also downloads the cross-family diff reviewer `nemotron-3-nano:4b`) and downloads it.
 3. Installs VS Code if needed (Linux), checks it's new enough, and installs Mentat's bundled local-only
    VS Code extension from disk (zero network calls).
 4. Privacy and safety defaults: VS Code telemetry, experiments, update checks, and extension auto-updates
@@ -77,10 +77,11 @@ ask `mentat` to run the tests and fix the bugs. `mentat demo --reset` puts the f
 
 - **100% local-only** — Zero runtime dependencies, zero telemetry, zero outbound network calls.
 - **Vision-first** — Paste screenshots directly (`Ctrl+V`) or attach images; powered by `gemma4:12b` (30/30 on our coding benchmark, 72.5 tok/s) and `qwen3.5:9b` (29/30).
-- **Three clear modes (`Shift+Tab`, remembered per workspace):**
+- **Four permission modes** (`Shift+Tab` cycles **Ask / Edit / Auto**, remembered per workspace; **Shai-Hulud** resets on reload):
   - **Ask** — Read-only analysis, code review, and planning.
   - **Edit** — Safe default: asks before editing files or running commands.
-  - **Auto** — Auto-applies workspace file edits & safe test/lint commands; still asks before arbitrary shell commands.
+  - **Auto** — Applies project edits and runs allowlisted commands; click **Auto** again for presets (**Default**, **Aggressive** for in-project commands, or custom `mentat.autoPresets`).
+  - **Shai-Hulud** — Acts without asking inside folders you pick (never `$HOME` or system dirs; sandboxed with `bwrap` on Linux when available; still asks on `$VARS`, `cd`, inline code, VS Code extension installs, or outside paths).
 - **Safety & workflow** — Side-by-side diff previews, 1-click **Undo**, per-turn **Rollback**, **Chat History**, **Prompt queuing**, **Git diff** context attach, `.mentat/rules.md` / `AGENTS.md` auto-load, and local stdio **MCP** discovery.
 - **Stats for Nerds** — Circular context ring gauge, live `tok/s` sparkline, GPU/VRAM status, and all-time local history.
 - **1-click updates** — Type `/update` (or **mentat menu → Update mentat**) to update and auto-reload VS Code.
@@ -100,11 +101,12 @@ On WSL, `wsl --shutdown` from Windows stops everything.
 
 ## Model tiers
 
-| Tier | Model | Download | GPU memory | Benchmark (30 runs) |
-|---|---|---|---|---|
-| small | `qwen3.5:9b` (Vision) | 6.6 GB | 8–12 GB (or `qwen3.5:4b` on 6 GB) | 29/30 (96.7%, 42 tok/s) |
-| medium | `gemma4:12b` (Vision) | 9.6 GB | 12–20 GB *(default)* | 30/30 (100%, 72.5 tok/s) |
-| large | `qwen3-coder:30b` | 19 GB | 22 GB+ | — |
+| Tier | Model | Download | GPU memory | Context | Benchmark (30 runs) |
+|---|---|---|---|---|---|
+| cpu | `qwen3.5:4b` (Vision) | 3.4 GB | 0–6 GB / CPU | 16k | — |
+| small | `qwen3:8b` (`--vision`: `qwen3.5:9b`, 6.6 GB) | 5.2 GB | 6–12 GB | 16k | `qwen3.5:9b`: 29/30 (96.7%, 42 tok/s) |
+| medium | `gemma4:12b` (Vision) | 9.6 GB | 12–20 GB *(default)* | 32k | 30/30 (100%, 72.5 tok/s) |
+| large | `qwen3-coder:30b` (`--vision`: `gemma4:12b`, 9.6 GB) | 19 GB | 22 GB+ | 32k | — |
 
 `auto` (the default) picks the largest tier that fits your GPU. `mentat models` shows what fits your machine and what's downloaded. You can also download, switch, or remove models directly from the **Model · Local** popover in VS Code.
 
@@ -113,9 +115,10 @@ On WSL, `wsl --shutdown` from Windows stops everything.
 ```
 mentat [--dir PATH] [--model NAME] [--plan] [--sysops] [--auto-edit] [--once] [TASK]   chat in this folder
 mentat setup [--tier auto|cpu|small|medium|large] [--vision] [--model NAME] [--models-from SOURCE] [--dry-run] [--yes]
-                 [--update-vscode] [--skip-vscode]
+                 [--fresh] [--keep-copilot] [--update-vscode] [--skip-vscode]
 mentat update [--ext-only] update CLI + reinstall bundled VS Code extension
 mentat models              tiers, what fits, what's downloaded
+mentat sources [on|off SOURCE]   show or toggle model download sources
 mentat demo [--reset]      open a small project with bugs to try the agent on
 mentat use MODEL           download any Ollama model and switch mentat to it
 mentat doctor [--speed]    check everything
@@ -166,7 +169,7 @@ It should print JSON starting with `{"schemaVersion":2`.
 ## Status
 
 Tested end-to-end on Linux (Ubuntu, RTX 4060 Ti 16 GB) and Windows 11 + WSL2 (RTX A4000 16 GB).
-105 automated tests (`uv run --group dev pytest -q`).
+1100+ automated tests (`uv run --group dev pytest -q`).
 
 ## Offline / air-gapped install
 
