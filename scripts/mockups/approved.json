@@ -492,6 +492,16 @@
       "date": "2026-12-19",
       "note": "Mockup drawn after the #213 fix (PR 327); the old default commit still had the race, so the mockup itself showed the bug 1 run in ~8"
     },
+    "wide-chat/conversation-wide": {
+      "sha": "62ad3514363c65487863c87ee6dddaa0df2ce6b4",
+      "date": "2026-12-21",
+      "note": "User-approved Wide-Screen Chat Redesign (#526)"
+    },
+    "wide-chat/welcome-wide": {
+      "sha": "62ad3514363c65487863c87ee6dddaa0df2ce6b4",
+      "date": "2026-12-21",
+      "note": "User-approved Wide-Screen Chat Redesign (#526)"
+    },
     "worker-chips/after-stop-new-job": {
       "sha": "2fad8586fca0f0472c865a00d81cb30fa6c01dd2",
       "date": "2026-12-19",
