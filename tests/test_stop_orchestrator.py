@@ -196,6 +196,27 @@ def test_worker_brief_carries_recent_turns(tmp_path: Path):
     assert briefs[1].rstrip().endswith("continue")
 
 
+def test_build_worker_brief_bare_continuation_header():
+    history = "Person: fix make.h\nmentat: found symbol at line 443"
+    carry = Orchestrator.build_worker_brief("next", history=history)
+    assert carry.startswith(
+        "Earlier in this chat (the request below means: carry on with the latest unfinished "
+        "request here from where it stopped; reuse the files, paths and findings named here, "
+        "do not start over):\n"
+    )
+    assert "do NOT redo" not in carry
+
+    punct = Orchestrator.build_worker_brief("  Next! ", history=history)
+    assert "carry on with the latest unfinished request here" in punct
+    assert "do NOT redo" not in punct
+
+    assert Orchestrator.build_worker_brief("next") == "next"
+
+    normal = Orchestrator.build_worker_brief("fix something else", history=history)
+    assert "do NOT redo or resume" in normal
+    assert "carry on with the latest unfinished request" not in normal
+
+
 def test_stopped_request_is_marked_and_its_actions_carried(tmp_path: Path):
     """After Stop, the next worker was handed the stopped request as plain history and redid it (Dec 17)."""
     briefs = []
