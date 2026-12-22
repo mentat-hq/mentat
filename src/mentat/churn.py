@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -505,3 +506,142 @@ class LoopGuard:
         self._nudged_keys[worst] = tool
         self.calls = []  # start counting afresh after the nudge
         return "nudge"
+
+
+# ---------------------------------------------------------------- FAT32 disk-image guard (#632)
+
+_FAT_TYPES = frozenset({"vfat", "msdos", "exfat"})
+_FAT_PREFIXES = frozenset({"sudo", "env", "nohup", "nice", "command"})
+_SUDO_VAL_OPTS = frozenset({"-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U"})
+_FALLOCATE_VAL_OPTS = frozenset({"-l", "--length", "-o", "--offset"})
+_TRUNCATE_VAL_OPTS = frozenset({"-s", "--size", "-r", "--reference"})
+_QEMU_CREATE_VAL_OPTS = frozenset({"-f", "-b", "-F", "-o", "--backing-format", "--object", "--image-opts"})
+FAT_TARGET_NOTE = (
+    "NOT RUN: {dir} is FAT (no sparse files, 4 GB file limit), so this would hang until timeout. "
+    "Use qemu-img create -f qcow2 on an ext4 location, or reformat the target as ext4 if the person allowed it."
+)
+
+
+def _shell_segments(command: str) -> list[list[str]]:
+    try:
+        lex = shlex.shlex(command or "", posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        toks = list(lex)
+    except ValueError:
+        return [(command or "").split()]
+    segs, cur = [], []
+    for t in toks:
+        if t in ("&&", "||", ";", "|", "&", "|&"):
+            if cur:
+                segs.append(cur)
+            cur = []
+        else:
+            cur.append(t)
+    if cur:
+        segs.append(cur)
+    return segs
+
+
+def _skip_prefixes(toks: list[str]) -> list[str]:
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if "=" in t and not t.startswith("-"):
+            i += 1
+        elif t == "sudo":
+            i += 1
+            while i < len(toks) and toks[i].startswith("-"):
+                i += 2 if toks[i] in _SUDO_VAL_OPTS else 1
+        elif t == "timeout":
+            i += 1
+            while i < len(toks) and toks[i].startswith("-"):
+                i += 2 if toks[i] in ("-k", "-s", "--kill-after", "--signal") else 1
+            if i < len(toks):
+                i += 1
+        elif t in _FAT_PREFIXES:
+            i += 1
+        else:
+            break
+    return toks[i:]
+
+
+def _positionals(args: list[str], val_opts: frozenset[str], limit: int | None = None) -> list[str]:
+    out, i, end_opts = [], 0, False
+    while i < len(args):
+        t = args[i]
+        if not end_opts and t == "--":
+            end_opts = True
+            i += 1
+            continue
+        if not end_opts and t.startswith("-") and t != "-":
+            i += 2 if t in val_opts else 1
+            continue
+        out.append(t)
+        if limit is not None and len(out) >= limit:
+            break
+        i += 1
+    return out
+
+
+def _fat_paths(command: str, root: Path | None) -> list[Path]:
+    paths: list[Path] = []
+    cwd = root
+    for seg in _shell_segments(command):
+        toks = _skip_prefixes(seg)
+        if not toks:
+            continue
+        if toks[0] == "cd" and len(toks) > 1:
+            dest = Path(os.path.expanduser(toks[1]))
+            cwd = dest if (dest.is_absolute() or cwd is None) else cwd / dest
+            continue
+        cmd = os.path.basename(toks[0])
+        args = toks[1:]
+        targets: list[str] = []
+        if cmd == "fallocate":
+            targets = _positionals(args, _FALLOCATE_VAL_OPTS)
+        elif cmd == "truncate":
+            before_dd = args[:args.index("--")] if "--" in args else args
+            has_size = any(
+                t in ("-s", "--size") or t.startswith("--size=") or (t.startswith("-s") and len(t) > 2)
+                for t in before_dd
+            )
+            if has_size:
+                targets = _positionals(args, _TRUNCATE_VAL_OPTS)
+        elif cmd == "qemu-img":
+            sub_pos = _positionals(args, frozenset(), limit=1)
+            if sub_pos == ["create"]:
+                targets = _positionals(args[args.index("create") + 1:], _QEMU_CREATE_VAL_OPTS, limit=1)
+        elif cmd == "dd":
+            targets = [t[3:] for t in args if t.startswith("of=") and t[3:]]
+        for raw in targets:
+            p = Path(os.path.expanduser(raw))
+            if not p.is_absolute() and cwd is not None:
+                p = cwd / p
+            paths.append(p)
+    return paths
+
+
+def _fs_type(directory: Path) -> str:
+    try:
+        proc = subprocess.run(["stat", "-f", "-c", "%T", str(directory)],
+                              capture_output=True, text=True, timeout=3)
+        return proc.stdout.strip().lower() if proc.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def fat_target_note(command: str, root: Path | None = None, fstype_fn=None) -> str:
+    """Return FAT_TARGET_NOTE if command writes a disk image onto FAT (vfat/msdos/exfat), else ''."""
+    if not any(w in (command or "") for w in ("fallocate", "truncate", "qemu-img", "dd")):
+        return ""
+    fn = fstype_fn or _fs_type
+    for p in _fat_paths(command, root):
+        if fstype_fn is None:
+            d = p if p.is_dir() else p.parent
+            while not d.exists() and d != d.parent:
+                d = d.parent
+        else:
+            d = p.parent
+        if fn(d) in _FAT_TYPES:
+            return FAT_TARGET_NOTE.format(dir=d)
+    return ""

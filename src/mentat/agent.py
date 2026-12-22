@@ -2422,6 +2422,7 @@ class Agent:
                 rpath = self._guard_path(safe_args) if name == "read_file" else None
                 again = rereads.check(safe_args, rpath) if (name == "read_file" and ledger is None) else ""
                 canned = searches.check(name, safe_args, len(self.ws.undo))
+                fat = churn.fat_target_note(str(safe_args.get("command") or ""), self.ws.root) if name == "run_command" else ""
                 pointer = ledger.check(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args) \
                     if (ledger is not None and name == "read_file") else ""
                 ran = False   # True once the tool really runs; a guard's answer leaves it False (#384)
@@ -2441,6 +2442,9 @@ class Agent:
                 elif again or paging or canned:
                     result = again or paging or canned
                     trip(rereads.kind if again else ("read_paging" if paging else "search_repeat"))
+                elif fat:
+                    result = fat
+                    trip("fat_target")
                 else:
                     ran = rereads.went_through(safe_args)   # shadow TRIMMED_REREAD counts only reads that ran
                     result = self.call(name, safe_args)
