@@ -1,8 +1,11 @@
 """Bench tooling: PR-to-task (from_prs.py) and rules from the gap (gap_rules.py)."""
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bench" / "selfhost"))
 
@@ -71,7 +74,6 @@ def test_rules_stay_in_budget(tmp_path: Path, monkeypatch):
 
 
 def test_review_eval_repeat_reviews_every_case_each_time(tmp_path, monkeypatch, capsys):
-    import json
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bench" / "selfhost"))
     import review_eval
@@ -90,7 +92,6 @@ def test_review_eval_repeat_reviews_every_case_each_time(tmp_path, monkeypatch, 
 
 
 def test_review_eval_fixup_counts_harm_and_repairs(tmp_path, monkeypatch, capsys):
-    import json
     import review_eval
     from mentat import reviewer
     task = review_eval.TASKS[0]["id"]
@@ -183,7 +184,6 @@ def test_regression_ignores_reference_only_tests(tmp_path: Path, monkeypatch):
 
 
 def test_main_survives_deleted_clone(tmp_path: Path, monkeypatch):
-    import json
     import shutil
     import sys
 
@@ -228,8 +228,26 @@ def test_main_survives_deleted_clone(tmp_path: Path, monkeypatch):
     assert by_id["t2"]["changed"] == ["a.py"]
 
 
+def test_switch_flag_sets_the_default_on_slim_tools(tmp_path: Path, monkeypatch):
+    import run as bench_run
+
+    monkeypatch.setattr(bench_run, "TASKS", [])
+
+    def slim(name: str, *argv: str) -> str:
+        monkeypatch.setattr(sys, "argv", ["run.py", "--out", str(tmp_path / name), *argv])
+        assert bench_run.main() == 0
+        return json.loads((tmp_path / name / "summary.json").read_text())["switches"]["MENTAT_SLIM_TOOLS"]
+
+    monkeypatch.delenv("MENTAT_SLIM_TOOLS", raising=False)
+    assert slim("default") == "1"
+    assert slim("off", "--switch", "NO_SLIM_TOOLS,INTENT") == "0"
+    monkeypatch.setenv("MENTAT_SLIM_TOOLS", "0")
+    assert slim("env") == "0" and slim("named", "--switch", "SLIM_TOOLS") == "1"
+    with pytest.raises(SystemExit):
+        slim("both", "--switch", "SLIM_TOOLS,NO_SLIM_TOOLS")
+
+
 def test_pr_task_splits():
-    import json
     tasks = json.loads(from_prs.OUT.read_text())
     m1 = {f"pr{n}" for n in (201, 204, 206, 210, 230, 248, 250, 255, 257, 261, 264, 326, 332, 342, 410)}
     assert {t["split"] for t in tasks} == {"dev-pr", "blind-heldout-v2"}

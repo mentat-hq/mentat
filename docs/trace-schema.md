@@ -49,7 +49,7 @@ names. From version 2, `reviews[].raw` and `reviews[].error` hold the reviewer's
 | `edits_declined` | int | edits the person rejected |
 | `files_edited` | int | distinct files with a saved edit |
 | `guards` | {str: int} | how often each harness guard spoke (names below) |
-| `switches` | {str: bool} | harness switches in force for the run: `switches.NAMES`, `WORKING_MEMORY`, `CODE_MAP`, and the `guards.py` guards (`NAME` = acts, `NAME_SHADOW` = only records) |
+| `switches` | {str: bool} | harness switches in force for the run: `switches.NAMES`, `WORKING_MEMORY`, `CODE_MAP`, `SLIM_TOOLS` (on by default, workers only; records before Dec 22 lack it), and the `guards.py` guards (`NAME` = acts, `NAME_SHADOW` = only records) |
 
 The per-turn lists have one entry per turn, in order: tokens per turn is `eval_tokens[i]`, and leaving out the
 indexes in `compactions` gives the work turns only.
@@ -102,6 +102,16 @@ Version 3 adds four fields and one `role` value (`conductor`). Every version 1 a
 | `whitespace_diff` | it stopped with a whitespace-only diff |
 | `checks_failed` | checks failed after its edits; asked to fix them |
 | `test_first` | TEST_FIRST: its named check still fails |
+| `test_first_gate` | TEST_FIRST: a code edit was refused, no failing check named yet |
+| `test_first_set` | TEST_FIRST: the worker named a check that fails now |
+| `test_first_waived` | TEST_FIRST: the worker said the task can't be tested |
+| `poka_yoke` | POKA_YOKE: an edit that would break the file's syntax was refused |
+| `poka_yoke_path` | POKA_YOKE: a failed command on a missing path got the closest real path (counted even if a long output is cut before it) |
+| `approach_ask` | APPROACH: a command was held back until the worker states its approach |
+| `approach_set` | APPROACH: the worker stated an approach (asked or not) and it was accepted |
+| `approach_reject` | APPROACH: the stated approach did not match the request's method or version |
+| `intent` | INTENT: the run's brief was in the goal / done-when / limits form (once per run) |
+| `slim_tools` | SLIM_TOOLS: the run got the trimmed tool list (once per run) |
 | `before_done` | CHECKLISTS: the before-done checklist |
 | `before_edit` | CHECKLISTS: the before-first-edit checklist |
 | `review` | the reviewer found problems |
