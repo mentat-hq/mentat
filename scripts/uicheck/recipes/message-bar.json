@@ -1,0 +1,40 @@
+{
+  "name": "message-bar",
+  "about": "Hovering a message shows its bar (time, quote, copy, and edit on a sent one). Quote puts the text above the input, and it goes out as > lines before what is typed.",
+  "orchestrator": true,
+  "fixed": [],
+  "files": { "README.md": "line one\n" },
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      { "when": "^hello there$", "steps": [{ "say": "Hi. The export writes **one row** per order." }] },
+      { "when": "^> Hi\\. The export writes[^\\n]*\\n\\nwhy one row\\?$", "steps": [{ "say": "Each order is one line in the file." }] }
+    ]
+  },
+  "steps": [
+    { "send": "hello there" },
+    { "wait": "!s.busy && s.messages.some((m) => m.text.includes('per order'))", "timeout": 15000 },
+    { "sleep": 300 },
+    { "msg": "bars are hidden, and their time and buttons are not part of the text", "assert": "Array.from(document.querySelectorAll('.msg-bar')).every((b) => getComputedStyle(b).opacity === '0') && s.messages[0].text === 'hello there'" },
+    { "hover": ".msg.user" },
+    { "sleep": 300 },
+    { "msg": "the first message's bar is fully inside the chat", "assert": "(() => { const r = document.querySelector('.msg.user .msg-bar').getBoundingClientRect(), l = document.getElementById('log').getBoundingClientRect(); return r.top >= l.top && r.left >= l.left && r.right <= l.right; })()" },
+    { "shot": "sent-bar" },
+    { "hover": ".msg.assistant" },
+    { "sleep": 300 },
+    { "msg": "a reply has quote and copy, no edit, and its live time", "assert": "(() => { const b = document.querySelector('.msg.assistant > .msg-bar'); return getComputedStyle(b).opacity === '1' && b.dataset.ago === 'now' && Array.from(b.children).map((x) => x.dataset.act).join() === 'quote,copy'; })()" },
+    { "shot": "reply-bar" },
+    { "click": ".msg.assistant .msg-quote" },
+    { "sleep": 300 },
+    { "msg": "the quote waits above the input, which has focus", "assert": "document.querySelector('#quoteBar .md-quote').textContent === 'Hi. The export writes **one row** per order.' && document.activeElement.id === 'input'" },
+    { "shot": "quote-waiting" },
+    { "click": "#quoteBar button" },
+    { "msg": "the quote can be removed", "assert": "!document.querySelector('#quoteBar').classList.contains('has')" },
+    { "click": ".msg.assistant .msg-quote" },
+    { "send": "why one row?" },
+    { "wait": "!s.busy && s.messages.some((m) => m.text.includes('one line in the file'))", "timeout": 15000 },
+    { "sleep": 300 },
+    { "msg": "the sent bubble shows the quote as a quote and the input is clear", "assert": "(() => { const u = document.querySelectorAll('.msg.user')[1]; return u.querySelector('.md-quote strong').textContent === 'one row'  && !document.querySelector('#quoteBar').classList.contains('has'); })()" },
+    { "shot": "quote-sent" }
+  ]
+}

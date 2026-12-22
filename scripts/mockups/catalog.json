@@ -19,6 +19,7 @@
         "stop-keeps-queue",
         "restore-at-bottom",
         "edit-message",
+        "message-bar",
         "pasted-image",
         "wide-chat"
       ]
@@ -134,6 +135,10 @@
     "worker-terminal/tail": "Worker command output tail",
     "reply-to/late-report": "Late report, replying-to header",
     "edit-message/editing": "Editing a sent message",
+    "message-bar/sent-bar": "Bar on a sent message",
+    "message-bar/reply-bar": "Bar on a reply",
+    "message-bar/quote-waiting": "Quote waiting above the input",
+    "message-bar/quote-sent": "Quote in a sent message",
     "wide-chat/welcome-wide": "Wide-screen welcome layout",
     "wide-chat/conversation-wide": "Wide-screen conversation and column-docked rail",
     "hosts-view/popover": "Hosts popover",

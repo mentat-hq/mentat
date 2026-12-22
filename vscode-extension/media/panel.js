@@ -901,7 +901,10 @@
   }
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function firstLine(t) { return (String(t || "").split("\n").map((x) => x.trim()).find(Boolean) || "").slice(0, 120); }
-  function lastUserText() { const u = log.querySelectorAll(".msg.user"); return u.length ? u[u.length - 1].textContent : ""; }
+  function lastUserText() {  // without what it quotes: the ask is the person's own words
+    const u = Array.from(log.querySelectorAll(".msg.user")).pop();
+    return u ? Array.from(u.childNodes).filter((n) => !(n.classList && n.classList.contains("md-quote"))).map((n) => n.textContent).join("") : "";
+  }
   function shortTitle(t) {
     t = firstLine(t).replace(/^\/\S+\s*/, "") || "Work on the request";
     if (t.length > 60) t = t.slice(0, 60).replace(/\s+\S*$/, "") + "…";
@@ -1274,15 +1277,7 @@
     const el = addMsg("user", text || "");
     msgText.set(el, text || "");
     if (mid) el.dataset.mid = mid;
-    if (text) {
-      const pen = document.createElement("button");
-      pen.className = "msg-edit";
-      pen.dataset.tip = "Edit and rerun";
-      pen.setAttribute("aria-label", "Edit and rerun");
-      pen.innerHTML = Q_EDIT_SVG;
-      pen.onclick = (e) => { e.stopPropagation(); startEdit(el); };
-      el.appendChild(pen);
-    }
+    if (text) addBar(el, text);
     if (images && images.length) {
       const box = document.createElement("div");
       box.className = "msg-imgs";
@@ -1330,6 +1325,86 @@
   const msgText = new WeakMap();  // bubble -> the text as sent (the bubble itself holds rendered markdown)
   let editing = null;  // {el, html, ta} while a bubble is open for editing
   function newMid() { return "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  // ---- Message bar (issue 674): time, quote, copy and, on the person's own messages, edit. Clicks are handled on the
+  // log, because editing a bubble rebuilds what is in it. The time is drawn by CSS, so it is never part of the text.
+  const BAR_ACTS = {
+    quote: ["Quote in your message", '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5 2.8 7.2l3.7 3.7M3 7.2h6.2a4 4 0 0 1 4 4v1"/></svg>'],
+    copy: ["Copy message", COPY_SVG],
+    edit: ["Edit and rerun", Q_EDIT_SVG],
+  };
+  function addBar(el, raw) {
+    const ack = el.querySelector(":scope > .ack");
+    raw = [ack ? ack.textContent.trim() : "", String(raw || "").trim()].filter(Boolean).join("\n\n");
+    if (!raw) return;
+    msgText.set(el, raw);
+    const sent = el.classList.contains("user");
+    const bar = document.createElement("div");
+    bar.className = "msg-bar";
+    bar.innerHTML = (sent ? ["quote", "copy", "edit"] : ["quote", "copy"]).map((k) =>
+      '<button class="msg-' + k + '" data-act="' + k + '" data-tip="' + BAR_ACTS[k][0] + '" aria-label="' + BAR_ACTS[k][0] + '">' + BAR_ACTS[k][1] + "</button>").join("");
+    el.appendChild(bar);
+  }
+  // A sent message's id starts with when it was sent, so its time survives a reload. Replies know theirs only live.
+  function addLiveBar(el, raw) { el.dataset.at = Date.now(); addBar(el, raw); }
+  function sentAt(el) {
+    const t = el.dataset.mid ? parseInt(el.dataset.mid.slice(1, 9), 36) : Number(el.dataset.at);
+    return t > 1.6e12 && t <= Date.now() + 60000 ? t : 0;
+  }
+  function ago(t) {
+    const m = Math.max(0, Math.floor((Date.now() - t) / 60000));
+    return m < 1 ? "now" : m < 60 ? m + "m" : m < 1440 ? Math.floor(m / 60) + "h" : Math.floor(m / 1440) + "d";
+  }
+  function stampBar(e) {
+    const el = e.target.closest && e.target.closest(".msg");
+    const bar = el && el.querySelector(":scope > .msg-bar"), t = bar ? sentAt(el) : 0;
+    if (t && bar.dataset.ago !== ago(t)) bar.dataset.ago = ago(t);
+  }
+  log.addEventListener("pointerover", stampBar);
+  log.addEventListener("focusin", stampBar);
+  log.addEventListener("click", (e) => {
+    const btn = e.target.closest(".msg-bar button");
+    if (!btn) return;
+    const el = btn.closest(".msg"), raw = msgText.get(el) || "";
+    if (btn.dataset.act === "edit") startEdit(el);
+    else if (btn.dataset.act === "quote") setReplyQuote(pickedIn(el) || raw);
+    else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(raw).then(() => {
+        btn.innerHTML = CHECK_SVG;
+        setTimeout(() => { btn.innerHTML = COPY_SVG; }, 1200);
+      });
+    }
+  });
+  // Text selected inside this message is quoted instead of the whole message.
+  function pickedIn(el) {
+    const s = window.getSelection();
+    return s && !s.isCollapsed && el.contains(s.anchorNode) && el.contains(s.focusNode) ? s.toString().trim() : "";
+  }
+  // The quote waits above the input and goes out as "> " lines before the typed text.
+  const MAX_QUOTE = 600;
+  const quoteBar = document.getElementById("quoteBar");
+  let quote = "";
+  function setReplyQuote(text) {
+    const own = String(text || "").replace(/^>.*\n*/gm, "").trim();  // a quote inside the quoted message is left out
+    quote = own.length > MAX_QUOTE ? own.slice(0, MAX_QUOTE).trimEnd() + "\u2026" : own;
+    quoteBar.classList.toggle("has", Boolean(quote));
+    quoteBar.innerHTML = "";
+    if (!quote) return;
+    const t = document.createElement("div");
+    t.className = "md-quote";
+    t.textContent = quote.replace(/\s+/g, " ");
+    const rm = document.createElement("button");
+    rm.dataset.tip = "Remove quote"; rm.setAttribute("aria-label", "Remove quote");
+    rm.innerHTML = Q_DEL_SVG;
+    rm.onclick = () => { setReplyQuote(""); input.focus(); };
+    quoteBar.append(t, rm);
+    input.focus();
+  }
+  function takeQuote(text) {
+    if (!quote || !text) return text;
+    const out = quote.split("\n").map((l) => ("> " + l).trimEnd()).join("\n") + "\n\n" + text;
+    setReplyQuote("");
+    return out;
+  }
   function userIndex(el) { return [...log.querySelectorAll(".msg.user")].indexOf(el); }
   function startEdit(el) {
     if (editing) cancelEdit();
@@ -1373,8 +1448,6 @@
     editing = null;
     el.classList.remove("editing", "edit-wait");
     el.innerHTML = html;
-    const pen = el.querySelector(":scope > .msg-edit");
-    if (pen) pen.onclick = (e) => { e.stopPropagation(); startEdit(el); };
     el.querySelectorAll(".msg-img").forEach((im) => { im.onclick = () => openLightbox(im.src); });
     log.querySelectorAll(".edit-card").forEach((c) => c.remove());
   }
@@ -1448,6 +1521,7 @@
         const head = m.re && !(prev && prev.matches(".msg.user")) ? addReHead(String(m.re), null) : null;
         const el = addMsg("assistant", "");
         el.innerHTML = renderMarkdown(m.content, false);
+        addBar(el, m.content);
         if (head) { const ask = findAsk(head, m.re_ask); head.onclick = () => jumpToAsk(ask); }
       }
     }
@@ -1526,19 +1600,20 @@
       }
     }
     if (text) { promptHistory.push(text); histIdx = promptHistory.length; }
+    const out = takeQuote(text);
     const imgs = pendingImages.slice();
     pendingImages = [];
     renderImgBar();
     input.value = "";
     syncSendState();
     if (busy && !hasOrchestrator) {
-      const t = { id: ++qSeq, text, images: imgs, mode: "steer", sent: false };
+      const t = { id: ++qSeq, text: out, images: imgs, mode: "steer", sent: false };
       queuedTasks.push(t);
       if (!stopping) postSteer(t);
       renderQueue();
       return;
     }
-    submitTask(text, imgs, ctx);
+    submitTask(out, imgs, ctx);
   }
   function submitTask(text, imgs, ctx) {
     const mid = newMid();
@@ -2082,6 +2157,7 @@
     } else if (ev.type === "orch_reply" && ev.text) {
       const el = addMsg("assistant", "");
       el.innerHTML = renderMarkdown(ev.text, false);
+      addLiveBar(el, ev.text);
       scroll();
       isPlan = curMode === "ask";
       updatePlanBtn();
@@ -2433,7 +2509,7 @@
         const i = queuedTasks.findIndex((t) => t.id === id);
         if (i < 0) return;
         const t = queuedTasks.splice(i, 1)[0];
-        if (curBody && curRaw.trim()) curBody.innerHTML = renderMarkdown(curRaw.trim(), false);
+        if (curBody && curRaw.trim()) { curBody.innerHTML = renderMarkdown(curRaw.trim(), false); addLiveBar(curAssistant, curRaw); }
         const keepStart = runStart;
         resetAssistant();
         addUserMsg(t.text, t.images);
@@ -2443,7 +2519,7 @@
       renderQueue();
     } else if (ev.type === "cancelled") {
       if (ev.idle && !busy) return;
-      if (curBody && curRaw.trim()) curBody.innerHTML = renderMarkdown(curRaw.trim(), false);
+      if (curBody && curRaw.trim()) { curBody.innerHTML = renderMarkdown(curRaw.trim(), false); addLiveBar(curAssistant, curRaw); }
       log.querySelectorAll(".card-actions").forEach((a) => {
         if (a.querySelector("button")) a.innerHTML = '<span style="font-size:11px;opacity:0.6;">Cancelled by Stop</span>';
       });
@@ -2476,19 +2552,22 @@
       const job = curJob;
       if (job && finalTxt && curAssistant && userAfter(curAssistant)) {
         // The person wrote again while the worker ran: the report goes to the bottom, tied to its ask by a header.
-        if (curBody) { const out = curRaw.trim(); curBody.innerHTML = out ? renderMarkdown(out, false) : ""; curBody.dataset.shown = ""; }
+        if (curBody) { const out = curRaw.trim(); curBody.innerHTML = out ? renderMarkdown(out, false) : ""; curBody.dataset.shown = ""; addLiveBar(curAssistant, out); }
         addReHead(job.title, job.ask);
         const el = addMsg("assistant", "");
         el.innerHTML = reportHtml(finalTxt, job);
+        addLiveBar(el, finalTxt);
         scroll();
       } else if (curBody) {
         let out = curRaw.trim();
         if (finalTxt && !out.endsWith(finalTxt)) out = (out ? out + "\n\n" : "") + finalTxt;
         curBody.innerHTML = reportHtml(out, job);
         curBody.dataset.shown = "";
+        addLiveBar(curAssistant, out);
       } else if (finalTxt) {
         const el = addMsg("assistant", "");
         el.innerHTML = reportHtml(finalTxt, job);
+        addLiveBar(el, finalTxt);
       }
       const unfinished0 = (Array.isArray(ev.unfinished) && ev.unfinished.length) || /^(\*\*)?not finished/i.test(finalTxt);
       if (job) { finishJob(job, unfinished0 ? "unfinished" : "done"); jobEvent(job, { type: "end", how: unfinished0 ? "Not finished" : "Done", text: finalTxt }); }

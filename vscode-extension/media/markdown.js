@@ -47,6 +47,7 @@
         return '<div class="table-wrap"><table><thead>' + head + "</thead><tbody>" + body + "</tbody></table></div>";
       });
       s = s
+        .replace(/(?:^&gt;.*(?:\n|$))+\n?/gm, (q) => '<div class="md-quote">' + q.trim().replace(/^&gt; ?/gm, "") + "</div>")
         .replace(/^ {0,3}(#{1,6}) +(.+?)[ #]*$/gm, (_, h, t) => "<h" + h.length + ">" + t + "</h" + h.length + ">")
         .replace(/<\/h([1-6])>\n+/g, "</h$1>")
         .replace(/^ {0,3}([-*_])(?: *\1){2,} *$/gm, "\x00HR\x00")
