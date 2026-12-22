@@ -384,7 +384,9 @@ def test_checks_within_30_seconds_share_one_listing(monkeypatch):
 def test_backoff_is_shared_and_doubles_to_a_ceiling(monkeypatch):
     clock, api = _clock(monkeypatch), _api(monkeypatch)
     api["limited"] = True
-    for n, wait in enumerate((30, 60, 120, 240, 300, 300), 1):
+    ranges, picks = [], iter([30, 60, 31, 45])
+    monkeypatch.setattr(vast.random, "uniform", lambda lo, hi: ranges.append((lo, hi)) or next(picks))
+    for n, wait in enumerate((30, 60, 31, 45), 1):
         with pytest.raises(vast.RateLimited):
             vast.listing()
         clock["t"] += wait - 1
@@ -392,8 +394,28 @@ def test_backoff_is_shared_and_doubles_to_a_ceiling(monkeypatch):
             vast.listing()  # still backing off: no call
         assert len(api["calls"]) == n
         clock["t"] += 1
+    assert ranges == [(30, 30), (30, 60), (30, 60), (30, 60)]
     api["limited"] = False
     assert vast.listing() == [] and json.loads(vast.CACHE.read_text())["backoff"] == 0
+
+
+def test_an_older_launchers_five_minute_wait_is_not_honoured(monkeypatch):
+    clock = _clock(monkeypatch)
+    _api(monkeypatch, BOX)
+    vast._write_cache({"limited_until": clock["t"] + 300, "backoff": 300})
+    assert vast.listing() == [BOX]
+
+
+def test_a_rejected_ssh_address_check_holds_the_listing_back_too(monkeypatch):
+    _clock(monkeypatch)
+    api = _api(monkeypatch, BOX)
+    api["limited"] = True
+    for _ in range(3):
+        with pytest.raises(vast.RateLimited):
+            vast.ssh_target(42)
+        with pytest.raises(vast.RateLimited):
+            vast.listing()
+    assert len(api["calls"]) == 1
 
 
 def test_a_box_missing_from_the_cache_is_asked_for_again_before_it_is_gone(monkeypatch):
@@ -410,7 +432,7 @@ def test_a_box_missing_from_the_cache_is_asked_for_again_before_it_is_gone(monke
 
 def test_destroy_asks_directly_even_during_the_backoff(monkeypatch):
     clock, api = _clock(monkeypatch), _api(monkeypatch)
-    vast._write_cache({"at": clock["t"], "rows": [], "limited_until": clock["t"] + 300})
+    vast._write_cache({"at": clock["t"], "rows": [], "limited_until": clock["t"] + vast.BACKOFF_MAX})
     api["rows"] = [BOX]  # the fresh cache says gone, Vast says not yet
     assert vast.destroy(42) is False
     api["rows"], ok, hung = [], vast.subprocess.run, iter([_hangs])
