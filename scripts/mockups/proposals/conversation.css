@@ -1,7 +1,0 @@
-/* Proposal mockup (conversation.json): not part of the extension. mentat's updates are plain chat text, not cards. */
-.cv-opts { display: flex; gap: 6px; margin: 6px 0 2px; }
-.cv-opts button { font-size: 11.5px; line-height: 1; padding: 6px 11px; border-radius: 999px; opacity: 1;
-  color: var(--mode-accent); border: 1px solid color-mix(in srgb, var(--mode-accent) 45%, transparent); }
-/* The pinned bar is the only live line: task, steps, what it is doing now, time. */
-.live-status .live-act.cv { opacity: 1; max-width: 60%; }
-.live-status .live-quote.cv-needs { color: var(--mode-accent); font-style: normal; font-weight: 500; }

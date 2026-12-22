@@ -49,6 +49,21 @@ as a private claude.ai artifact, https://claude.ai/artifact/BiizciY6yCt3ktBbS8KG
 are not tested in CI and have no fidelity score. Once the person approves one and it is built, delete the
 proposal and add a real recipe for it.
 
+**What each side shows.** Today is what is shipped. Proposed starts from the approved designs below, also the ones not
+built yet, and adds the new idea on top (add their files to `inject`). Never take an approved design out of Proposed to
+make the two sides match: on Dec 22 2026 that hid the slim input the person had already chosen.
+
+### Approved, not built yet
+
+An entry goes in when the person approves a design and comes out in the PR that ships it.
+
+| Design | Issue | Recipe in `scripts/mockups/proposals/` |
+|---|---|---|
+| Slim input, model name under the box | #660 | `slim-composer-below.json` |
+| Active turn card | #570 | not pushed yet: on odin, branch `claude/recovered-ui-mockups` |
+| One status icon | #293 | not pushed yet: same branch |
+| Worker view that matches the chat | #301 | not pushed yet: same branch |
+
 ## The fidelity gate
 
 `scripts/real-vscode-ci.sh --regions` saves, at every shot, the panel picture and its **named regions**: every
