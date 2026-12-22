@@ -30,7 +30,8 @@ jobs:
           # A REST create with labels: ["bug"] silently re-creates the label, so the list showed a bug label beside
           # the Bug type. Delete such labels (this also removes them from every issue); flags like parked stay.
           gh api "repos/$REPO/labels?per_page=100" --jq '.[].name' |
-          grep -ixE 'bug|enhancement|feature|task|eval|docs|documentation|chore|P[0-3]|(effort:)?[SML]|effort:.*|claude|agy|mentat' |
+          { grep -ixE 'bug|enhancement|feature|task|eval|docs|documentation|chore|P[0-3]|(effort:)?[SML]|effort:.*|claude|agy|mentat' ||
+              [ $? -eq 1 ]; } |  # 1 = no such label, the normal case; a real grep error still fails
           while read -r l; do
             gh api -X DELETE "repos/$REPO/labels/$(jq -rn --arg l "$l" '$l|@uri')" && echo "deleted label $l"
           done
