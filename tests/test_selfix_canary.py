@@ -75,3 +75,24 @@ def test_find_pr_picks_newest_since(monkeypatch):
                         {"number": 2, "createdAt": "2026-02-01T00:00:00Z"}])
     assert sc.find_pr("2026-01-15T00:00:00Z")["number"] == 2
     assert sc.find_pr("2027-01-01T00:00:00Z") is None
+
+
+def test_score_uses_last_agent_commit_not_first_seen(monkeypatch):
+    commits = [{"oid": "a1", "messageBody": "Co-Authored-By: mentat <x>"},
+               {"oid": "a2", "messageHeadline": "fix", "messageBody": "co-authored-by: mentat (gemma4:12b)"}]
+    _view(monkeypatch, {"state": "MERGED", "headRefOid": "a2", "commits": commits,
+                        "statusCheckRollup": [{"conclusion": "SUCCESS"}]})
+    r = sc.score_pr(sc.attempt_row("t", "a", {"number": 7, "headRefOid": "a1"}))
+    assert r["agent_head"] == "a2" and r["zero_edit_merge"]
+
+
+def test_score_human_commit_after_agent(monkeypatch):
+    commits = [{"oid": "a1", "messageBody": "Co-Authored-By: mentat"}, {"oid": "h1", "messageBody": "tweak"}]
+    _view(monkeypatch, {"state": "MERGED", "headRefOid": "h1", "commits": commits,
+                        "statusCheckRollup": [{"conclusion": "SUCCESS"}]})
+    r = sc.score_pr(sc.attempt_row("t", "a", {"number": 7, "headRefOid": "a1"}))
+    assert r["agent_head"] == "a1" and not r["zero_edit_merge"]
+
+
+def test_no_worktree_fallback():
+    assert sc.DRIVE == sc.REPO / "bench/selfhost/drive.py"
