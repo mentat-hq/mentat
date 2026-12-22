@@ -202,6 +202,15 @@ def test_a_box_without_an_instance_key_is_given_up(monkeypatch, tmp_path):
         raise AssertionError("a box that can't destroy itself must not run unwatched")
 
 
+def test_sources_choice_reaches_the_setup(monkeypatch, tmp_path):
+    for pick, line in (("", ""), ("ollama", "export MENTAT_MODEL_SOURCES=ollama")):
+        sent = _fake_box(monkeypatch, mbs=90, rc_at=240)
+        a = _args()
+        a.sources = pick
+        vast.setup(("root@h", 22), a, "a" * 40, 1000.0, {}, lambda where: None, tmp_path)
+        assert f"echo PHASE pull\n{line}\n" in sent[0]
+
+
 def test_extra_models_and_ollama_env_reach_the_setup(monkeypatch, tmp_path):
     sent = _fake_box(monkeypatch, mbs=90, rc_at=240)
     a = _args()

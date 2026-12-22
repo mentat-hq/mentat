@@ -1,5 +1,5 @@
 {
-  "_comment": "Where mentat downloads each model it uses. Every model installs under its Ollama name whatever the source. docker = Docker Hub model pinned by manifest digest (tag@sha256:...): Docker's official ai/ copy, or reshdesu/<model> re-hosted by scripts/publish_docker_model.py when ai/ lacks it (README in the image names the source); hf = Hugging Face GGUF; modelfile = src/mentat/modelfiles/<name>.Modelfile, Ollama's own renderer/template, applied to docker and hf copies so tool calls parse. ollama: false = not in the Ollama library. Checked weekly by scripts/model_sources.py (.github/workflows/model-sources.yml).",
+  "_comment": "Where mentat downloads each model it uses. Every model installs under its Ollama name whatever the source. docker = Docker Hub model pinned by manifest digest (tag@sha256:...): Docker's official ai/ copy, or reshdesu/<model> re-hosted by scripts/publish_docker_model.py when ai/ lacks it (README in the image names the source); hf = Hugging Face GGUF; modelfile = src/mentat/modelfiles/<name>.Modelfile, Ollama's own renderer/template, applied to docker and hf copies so tool calls parse. ollama: false = not in the Ollama library; text_only = an hf copy is installed without its vision projector, to save VRAM. Checked weekly by scripts/model_sources.py (.github/workflows/model-sources.yml).",
   "models": {
     "qwen3:8b": {
       "uses": "small tier",
@@ -49,6 +49,14 @@
       "docker": "reshdesu/nemotron-nano-9b-v2:9b-q4_K_M-20261219@sha256:3630e9e98ab943e44123d3a23a1a22ec01251671539aa01022c75fe7c051e998",
       "hf": "hf.co/bartowski/nvidia_NVIDIA-Nemotron-Nano-9B-v2-GGUF:Q4_K_M",
       "modelfile": "nemotron-3-nano"
+    },
+    "qwen3.8:27b-q3": {
+      "uses": "eval candidate (worker, 16 GB GPU)",
+      "ollama": false,
+      "docker_pending": true,
+      "hf": "hf.co/unsloth/Qwen3.8-27B-GGUF:UD-Q3_K_XL",
+      "text_only": true,
+      "modelfile": "qwen3.8"
     }
   }
 }
