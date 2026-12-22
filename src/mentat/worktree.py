@@ -36,10 +36,11 @@ def slug(text: str, words: int = 5) -> str:
 @dataclass
 class Worktree:
     path: Path          # the worktree's top folder
-    branch: str         # mentat/<slug>
+    branch: str         # mentat/<slug>, or the target branch name (detached when checked out elsewhere)
     base: str           # the commit it started from (checkpoints are the commits after it)
     home: Path          # the person's checkout (its top folder)
     prefix: str = ""    # the project folder inside the repo, '' when the project is the repo's top folder
+    detached: bool = False  # True when `branch` is checked out elsewhere; push with HEAD:<branch>
     checkpoints: list[dict] = field(default_factory=list)
 
     @property
@@ -48,8 +49,11 @@ class Worktree:
         return (self.path / self.prefix).resolve() if self.prefix else self.path.resolve()
 
     def to_dict(self) -> dict:
-        return {"path": str(self.path), "branch": self.branch, "base": self.base, "home": str(self.home),
-                "prefix": self.prefix}
+        d = {"path": str(self.path), "branch": self.branch, "base": self.base, "home": str(self.home),
+             "prefix": self.prefix}
+        if self.detached:
+            d["detached"] = True
+        return d
 
 
 def toplevel(root: Path) -> Path | None:
@@ -77,19 +81,49 @@ def _exclude(top: Path) -> None:
         pass
 
 
-def create(root: Path, hint: str) -> tuple[Worktree | None, str]:
+def _checked_out_branches(top: Path) -> set[str]:
+    """Local branches currently checked out in any git worktree."""
+    code, out = git(top, "worktree", "list", "--porcelain")
+    if code != 0:
+        return set()
+    return {ln[len("branch refs/heads/"):].strip()
+            for ln in out.splitlines() if ln.startswith("branch refs/heads/")}
+
+
+def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree | None, str]:
     """A new worktree and branch for this task, starting from the checkout's HEAD plus its uncommitted changes to
-    tracked files (untracked files stay behind). (worktree, '') or (None, why)."""
+    tracked files (untracked files stay behind). With `branch`, use that existing branch (or a detached worktree at
+    its tip if it is already checked out elsewhere). (worktree, '') or (None, why)."""
     root = Path(root).resolve()
     top = toplevel(root)
     if top is None:
         return None, "not a git repository"
     if inside_worktree_dir(root):
         return None, "already inside a mentat worktree"
+    prefix = root.relative_to(top).as_posix() if root != top else ""
+    target = (branch or "").strip().removeprefix("refs/heads/")
+    if target:
+        code, tip = git(top, "rev-parse", "--verify", "--quiet", f"refs/heads/{target}")
+        if code != 0 or not tip:
+            code, tip = git(top, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{target}")
+        if code != 0 or not tip:
+            return None, f"branch '{target}' not found"
+        detached = target in _checked_out_branches(top)
+        base_name = slug(hint or target)
+        name, n = base_name, 2
+        while (top / DIR / name).exists():
+            name, n = f"{base_name}-{n}", n + 1
+        path = top / DIR / name
+        _exclude(top)
+        cmd = ["worktree", "add", "-q", *(["--detach"] if detached else []), str(path), target]
+        code, out = git(top, *cmd, timeout=120)
+        if code != 0:
+            return None, f"git worktree add failed: {out[:200]}"
+        return Worktree(path=path.resolve(), branch=target, base=tip.strip(), home=top, prefix=prefix,
+                        detached=detached), ""
     code, head = git(top, "rev-parse", "--verify", "--quiet", "HEAD")
     if code != 0 or not head:
         return None, "the repository has no commits yet"
-    prefix = root.relative_to(top).as_posix() if root != top else ""
     # `git stash create` snapshots tracked changes as a commit without touching the person's files.
     _, snap = git(top, "stash", "create", "mentat: uncommitted changes carried into the worktree")
     start = snap.strip() or head.strip()
@@ -117,7 +151,8 @@ def adopt(info: dict) -> Worktree | None:
     """A Worktree from to_dict(), if it still exists on disk."""
     try:
         wt = Worktree(path=Path(info["path"]), branch=str(info["branch"]), base=str(info["base"]),
-                      home=Path(info["home"]), prefix=str(info.get("prefix") or ""))
+                      home=Path(info["home"]), prefix=str(info.get("prefix") or ""),
+                      detached=bool(info.get("detached")))
     except (KeyError, TypeError):
         return None
     if not (wt.path / ".git").exists():
@@ -191,7 +226,7 @@ def remove(wt: Worktree, delete_branch: bool = False) -> tuple[bool, str]:
     code, out = git(wt.home, "worktree", "remove", "--force", str(wt.path), timeout=60)
     if code != 0:
         return False, out[:200]
-    if delete_branch:
+    if delete_branch and not wt.detached:
         git(wt.home, "branch", "-D", wt.branch)
     return True, ""
 
