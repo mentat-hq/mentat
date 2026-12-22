@@ -3,7 +3,7 @@ name: Windows
 # mentat's Windows step runs natively before it hands off to WSL; keep that path importable and runnable.
 on:
   pull_request:
-    paths: ["install.ps1", "src/**", "tests/**", "pyproject.toml", ".github/workflows/windows.yml"]
+    paths: ["install.ps1", "scripts/test_install_ps1.ps1", "src/**", "tests/**", "pyproject.toml", ".github/workflows/windows.yml"]
   workflow_dispatch:
 
 permissions:
@@ -34,3 +34,6 @@ jobs:
           [void][System.Management.Automation.Language.Parser]::ParseFile("install.ps1", [ref]$null, [ref]$errs)
           if ($errs) { $errs; exit 1 }
           git --version
+      - name: install.ps1 picks the release wheel, or git without one
+        shell: powershell  # Windows PowerShell 5.1, what a fresh PC has
+        run: ./scripts/test_install_ps1.ps1
