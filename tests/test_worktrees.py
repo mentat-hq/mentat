@@ -280,3 +280,124 @@ def test_worktree_strips_git_rules_and_blocks_branch_switch(ws):
     assert not worktree.branch_switch_blocked('echo "do not run git switch -c foo"')
     assert not worktree.branch_switch_blocked('git commit -m "block git switch in worktrees"')
     assert not worktree.branch_switch_blocked("git checkout -- a.py")
+
+
+def test_create_with_branch_not_checked_out(repo):
+    _git(repo, "checkout", "-q", "-b", "pr/feat")
+    (repo / "pr.txt").write_text("from pr\n")
+    _git(repo, "add", "pr.txt")
+    _git(repo, "commit", "-q", "-m", "pr commit")
+    tip = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "main")
+
+    wt, why = worktree.create(repo, "fix pr feat", branch="pr/feat")
+    assert why == "" and wt is not None
+    assert wt.branch == "pr/feat" and not wt.detached and wt.base == tip
+    assert _git(wt.path, "rev-parse", "--abbrev-ref", "HEAD") == "pr/feat"
+    assert (wt.path / "pr.txt").read_text() == "from pr\n"
+    assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
+
+    missing, err = worktree.create(repo, "missing", branch="pr/does-not-exist")
+    assert missing is None and "not found" in err
+
+
+def test_create_with_branch_checked_out_uses_detached_worktree(ws, repo):
+    _git(repo, "checkout", "-q", "-b", "pr/active")
+    (repo / "active.txt").write_text("active\n")
+    _git(repo, "add", "active.txt")
+    _git(repo, "commit", "-q", "-m", "active commit")
+    tip = _git(repo, "rev-parse", "HEAD")
+
+    ws.target_branch = "pr/active"
+    out = ws.write_file("b.py", "y = 1\n")
+    wt = ws.worktree
+    assert wt is not None and wt.detached is True and wt.branch == "pr/active" and wt.base == tip
+    assert _git(wt.path, "rev-parse", "--abbrev-ref", "HEAD") == "HEAD"
+    assert _git(wt.path, "rev-parse", "HEAD") == tip
+    assert (wt.path / "active.txt").read_text() == "active\n"
+    assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "pr/active"
+    assert "detached" in out and "HEAD:pr/active" in out
+    assert worktree.adopt(wt.to_dict()).detached is True
+    # note is shown only once (when the worktree is created)
+    out2 = ws.write_file("c.py", "z = 1\n")
+    assert "HEAD:pr/active" not in out2
+
+
+def test_already_checked_out_hint_appended(repo, tmp_path):
+    import sys
+
+    other_wt = tmp_path / "other-wt"
+    _git(repo, "worktree", "add", "-q", "-b", "pr/busy", str(other_wt))
+    ws = agent.Workspace(repo, UI())
+    ws.use_worktree = False
+
+    out = ws.run_command("git checkout pr/busy")
+    assert out.startswith("FAILED")
+    assert "checked out in another worktree" in out
+    assert "don't retry checkout/switch" in out
+    assert "git push origin HEAD:pr/busy" in out
+
+    # Also cover git's alternate phrasing ("is already checked out at").
+    out2 = ws.run_command(
+        f"{sys.executable} -c \"import sys; print(\\\"fatal: 'pr/alt' is already checked out at '/x'\\\"); sys.exit(128)\""
+    )
+    assert out2.startswith("FAILED")
+    assert "checked out in another worktree" in out2
+    assert "git push origin HEAD:pr/alt" in out2
+
+
+def test_orchestrator_dispatch_branch_reaches_create(repo, tmp_path):
+    from mentat.orchestrator import ORCHESTRATOR_SYSTEM, ORCHESTRATOR_TOOLS, Orchestrator
+
+    dispatch = next(t for t in ORCHESTRATOR_TOOLS if t["function"]["name"] == "dispatch_worker")["function"]
+    assert "branch" in dispatch["parameters"]["properties"]
+    assert "branch" not in dispatch["parameters"]["required"]
+    assert "branch=" in ORCHESTRATOR_SYSTEM
+
+    # 1) PR branch checked out in main -> detached worktree and HEAD:<branch> note.
+    _git(repo, "checkout", "-q", "-b", "pr/627")
+    seen = []
+
+    class W:
+        def __init__(self, root, model, ui=None, **kw):
+            self.ws = agent.Workspace(Path(root), ui)
+            self.actions = []
+
+        def run(self, brief, images=None):
+            seen.append(self.ws.target_branch)
+            self.ws.write_file("fix.txt", "ok\n")
+            return "Done"
+
+    o = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=tmp_path / "logs",
+                     chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [
+                         {"function": {"name": "dispatch_worker",
+                                       "arguments": {"notes": "fix conflict", "branch": "pr/627"}}}]}})
+    out = o.run("fix PR 627")
+    assert seen == ["pr/627"]
+    assert o.worktree is not None and o.worktree.branch == "pr/627" and o.worktree.detached is True
+    assert "HEAD:pr/627" in out
+    assert _git(o.worktree.path, "rev-parse", "--abbrev-ref", "HEAD") == "HEAD"
+    assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "pr/627"
+
+    # 2) Unused worktree on a non-mentat branch: clear() must not delete that branch.
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "branch", "pr/idle")
+
+    class IdleW:
+        def __init__(self, root, model, ui=None, **kw):
+            self.ws = agent.Workspace(Path(root), ui)
+            self.actions = []
+
+        def run(self, brief, images=None):
+            self.ws.ensure_worktree()
+            return "Done"
+
+    o2 = Orchestrator(repo, "m", ui=UI(), worker_factory=IdleW, worktrees=True, transcript_dir=tmp_path / "logs2",
+                      chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [
+                          {"function": {"name": "dispatch_worker",
+                                        "arguments": {"notes": "check PR", "branch": "pr/idle"}}}]}})
+    o2.run("check PR idle")
+    assert o2.worktree is not None and o2.worktree.branch == "pr/idle" and not o2.worktree.detached
+    o2.clear()
+    assert o2.worktree is None
+    assert _git(repo, "rev-parse", "--verify", "refs/heads/pr/idle")
