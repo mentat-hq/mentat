@@ -196,27 +196,29 @@
     write_file: "Writing file", append_file: "Appending to file", replace_in_file: "Editing file", ask_specialist: "Asking specialist" };
   function waitingOnPerson() { curPhase = "person"; curAction = "Needs you"; stepWaiting(true); renderLive(); }
   function personAnswered() { if (curPhase === "person") { curPhase = "tool"; curAction = TOOL_LABELS[toolName] || "Working"; stepWaiting(false); } }
+  // An open card keeps its job on "needs", also when a late progress event has moved the phase on.
+  const needsPerson = () => curPhase === "person" || Boolean(curJob && curJob.status === "needs");
   const STALE_STEP_MS = 180000;  // no new step for this long: the line says so, in place
   function staleNote() {
-    if (!curJob || curPhase === "person") return "";
+    if (!curJob || needsPerson()) return "";
     const quiet = Date.now() - Math.max(curJob.start, curJob.toolAt || 0);
     return quiet >= STALE_STEP_MS ? "no new step for " + Math.floor(quiet / 60000) + "m" : "";
   }
   function renderLive() {
     if (!busy) return;
     if (!turnLive.isConnected) { log.appendChild(turnLive); scroll(); }  // a restored chat replaced the log's content
-    turnLive.classList.toggle("needs", curPhase === "person" && !stopping);
+    turnLive.classList.toggle("needs", needsPerson() && !stopping);
     liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - (runStart || Date.now())) / 1000)));
     if (stopping) { liveAction.textContent = "Stopping"; setDetail("cancelling the current step"); }
     // One steady line (issue 310): a model phase keeps its numbers until the phase changes, a tool shows what it
     // runs. It used to drop back to a quote whenever progress paused for 4 s, then flip back on the next update.
-    else if (lastProgress && curPhase !== "tool" && curPhase !== "person") {
+    else if (lastProgress && curPhase !== "tool" && !needsPerson()) {
       // Streaming a reply to the person reads "Answering"; a worker streaming its own text is "Writing" (issue 305).
       liveAction.textContent = lastProgress.phase === "writing" && !curJob ? "Answering" : PHASES[lastProgress.phase] || "Working";
       setDetail(detailFor(lastProgress));
     } else {
-      liveAction.textContent = curAction;
-      const what = curPhase === "tool" ? firstLine(toolCmd).replace(/^\w+\(|\)$/g, "").slice(0, 120) : "";
+      liveAction.textContent = needsPerson() ? "Needs you" : curAction;
+      const what = curPhase === "tool" && !needsPerson() ? firstLine(toolCmd).replace(/^\w+\(|\)$/g, "").slice(0, 120) : "";
       if (what) setDetail(what);
       else if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
     }

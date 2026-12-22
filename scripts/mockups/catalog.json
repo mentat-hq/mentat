@@ -141,6 +141,7 @@
     "worker-terminal/tail": "Worker command output tail",
     "reply-to/late-report": "Late report, replying-to header",
     "edit-message/editing": "Editing a sent message",
+    "worker-chips/needs-you": "Live line waiting on you",
     "message-bar/sent-bar": "Bar on a sent message",
     "message-bar/reply-bar": "Bar on a reply",
     "message-bar/quote-waiting": "Quote waiting above the input",
