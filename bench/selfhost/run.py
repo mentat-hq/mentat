@@ -28,6 +28,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
+import harnesses  # noqa: E402
 from tasks import ALL_TASKS, BASE, HINGE, PR_TASKS, SMOKE, TASKS  # noqa: E402
 
 SUFFIX = ("\n\n(Benchmark run: I'm away, so decide for yourself and finish. Don't bump versions, rebuild the "
@@ -477,7 +478,8 @@ def has_chromium() -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--agent", default="mentat", choices=["mentat", "claude"])
+    ap.add_argument("--agent", default="mentat", choices=["mentat", "claude", *harnesses.AGENTS],
+                    help="mentat, or another harness on the same tasks (harnesses.py)")
     ap.add_argument("--model", help="mentat: Ollama model (default gemma4:12b); claude: model alias (default: CLI default)")
     ap.add_argument("--only", help="comma-separated task ids")
     ap.add_argument("--repo", default=str(REPO), help="git repo to clone tasks from (needs the BASE commit)")
@@ -581,7 +583,7 @@ def main() -> int:
         from mentat import hardware
         tier = hardware.pick(a.vram_gb, a.hardware)
         a.model = a.model or tier.model
-    model = a.model or ("gemma4:12b" if a.agent == "mentat" else None)
+    model = a.model or ("gemma4:12b" if a.agent != "claude" else None)
     out = Path(a.out or HERE / "results" / f"{a.agent}-{(model or 'default').replace(':', '_')}-{time.strftime('%Y%m%d-%H%M')}")
     out.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="mentat-bench-"))
@@ -589,6 +591,9 @@ def main() -> int:
     meta = {"agent": a.agent, "model": model, "harness": head, "base": BASE, "orchestrator": not a.no_orchestrator,
             "reviewer": a.reviewer, "conductor": a.conductor or model, "switches": switches,
             "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
+    tool = harnesses.prepare(a.agent) if a.agent in harnesses.AGENTS else {}
+    if tool:
+        meta.update(tool=tool, orchestrator=False, reviewer="off", switches={}, seed=os.environ.get("MENTAT_SEED"))
     for n, t in enumerate(tasks):
         if a.stop_zero and n >= a.stop_zero and not any(r["pass"] for r in meta["results"]):
             meta["results"].append({"id": t["id"], "kind": t["kind"], "pass": False, "end": "stopped_zero",
@@ -607,6 +612,8 @@ def main() -> int:
         if a.agent == "mentat":
             m = run_mentat(t, clone, model, a.limit, tdir / "events.jsonl", not a.no_orchestrator, a.hang,
                            Path(a.harness), not a.no_steer, a.reviewer, switches)
+        elif tool:
+            m = harnesses.run(a.agent, tool, t["prompt"] + SUFFIX, clone, model, a.limit, a.hang, tdir / "events.jsonl")
         else:
             m = run_claude(t, clone, model, a.limit, tdir / "events.jsonl")
         if not clone.is_dir() or not (clone / ".git").exists():
