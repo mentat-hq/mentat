@@ -8,7 +8,8 @@ the merged PRs. Edit it with small replace_in_file changes. Never paste read_fil
 ## Rules (read first)
 1. Before any change: `git fetch`, `git status`, `git log --oneline -5`. If files you didn't change are
    modified, commit them as "WIP from <agent>" on a branch or ask. Never discard someone else's work.
-2. Never work on main. One branch per task, from the latest origin/main. No git worktrees unless the
+2. Never work on main. One branch per task, from the latest origin/main. Never switch branches in the main
+   checkout on odin: Claude threads there use `.worktrees/<name>`. Otherwise no worktrees unless the
    person asks.
 3. Push your own branch as often as you like (after every meaningful step). Never push to main (it is
    protected and rejects it). Merge only through auto-merge (`gh pr merge <n> --auto --squash`), which
@@ -26,15 +27,16 @@ the merged PRs. Edit it with small replace_in_file changes. Never paste read_fil
    reserved slots, overlays.
 9. Never put the person's email in external requests. Git identity is repo-local.
 10. Tests are headless only: never open windows on the person's display.
+11. KISS. One agent per branch. PRs merge fast with no check loosened. "Released" means installed on odin.
 The full rule list the agent itself follows is DEFAULT_RULES in src/mentat/agent.py.
 
 ## Continuous handoff
-Status notes for your PR go in a new file `handoff.d/<topic>.md` (see handoff.d/README.md), not in this file: shared lines
-are what made PRs conflict. Read them all with `cat handoff.d/*.md`.
+Wind-down and per-PR notes go in `handoff.d/<topic>.md` (see handoff.d/README.md). Change this file only in a PR
+whose point is that edit: shared lines are what made PRs conflict. Read the notes with `cat handoff.d/*.md`.
 Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Pick work from the GitHub issues queue (open issues whose Agent field is `agy`, `claude` or `mentat`;
   `good-for-mentat` = small enough for gemma4:12b). Comment on the issue that you started it.
-- Keep WIP on your pushed `<agent>/<topic>` branch — **no draft PRs** (max 1 open PR per agent).
+- Keep WIP on your pushed `<agent>/<topic>` branch — **no draft PRs** (open PRs: agy and mentat 1 each; Claude 3, 1 per area; size limits in docs/decisions/2026-12-19-small-prs.md).
 - Pre-verify locally (`scripts/prepush.sh` + `python3 scripts/ci_guards.py --pr-body "$BODY"`) before opening a PR.
 - Open a ready PR with `Closes #N` (or `Refs #N` + `Left on #N: ...`) and arm `gh pr merge <n> --auto --squash` in the same step.
 - **10-minute PR SLA:** If a PR is draft, un-armed (without `needs-review`), conflicting, or red >10 min after open, fix it in one verified push or close it (`gh pr close <n>`) and record leftovers on the issue. Armed PRs with active green CI / merge-queue runs wait normally.
@@ -44,6 +46,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 ## Branch and PR flow
 1. `git fetch && git switch main && git pull --ff-only`, then `git switch -c <agent>/<short-topic>`
    (e.g. `claude/stall-fix`, `agy/ssh-hosts`, `mentat/fix-typo`).
+   Claude threads on odin instead: `git fetch && git worktree add .worktrees/<name> -b claude/<topic> origin/main`.
 2. Commit on the branch. Run the checks locally (see "How to test").
 3. `git push -u origin <branch>` (after `scripts/prepush.sh` + `ci_guards.py --pr-body` pass), then open a ready PR to main (no draft PRs; agy/mentat without gh: give the person https://github.com/mentat-hq/mentat/compare/main...<branch>).
 4. Immediately arm auto-merge in the same step: `gh pr merge <n> --auto --squash` (Claude without porcelain gh:
@@ -53,62 +56,16 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
    runs real VS Code on a GitHub runner only when a PR touches UI files (vscode-extension/, src/mentat/ext/,
    scripts/uicheck/, the real-check scripts); other PRs pass it in seconds. No review approval is needed. A red check blocks
    it: fix and push. The branch is deleted on merge. Repo setting allow_auto_merge is on (Dec 17).
-5. After merge: `git switch main && git pull --ff-only`. Only then run Update / `mentat update`
+5. After merge: `git switch main && git pull --ff-only` (from a worktree: `git worktree remove` it and pull in
+   the main checkout). Only then run Update / `mentat update`
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
-## Where things stand (Dec 18, night, for agy)
-- FIRST next session: restart mentat's self-fix queue on the new main once 275, 236 and 294 have landed.
-  Before that, commit `bench/selfhost/drive.py` (still untracked in the odin worktree
-  `.worktrees/self-fix`) through a PR, make sure nemotron review is on, score each run against the issue's own
-  checks, and write the results into `docs/self-hosting-benchmark.md`. The queue is stopped (Dec 18, 18:48 EST, issue 8 was
-  mid-run with no PR); remove `~/.cache/mentat/selffix/PAUSE` before restarting.
-- SECOND: issue #296, the reviewer as stateless tripwires (P1; the person wants it "sooner than later").
-- Merged today: release 277 (0.1.251; carried 237, 241, 246, 249, 253, 254, 256, 260, 265, 267), 274
-  (real-vscode in 6 shards, about 10 min), 268 (context overflow guard), 279 (status icons follow the mode),
-  281 (SSH terminal resumes), 285 (GPU job memory watch), 286 (PR template + issue-link check).
-- PR queue, in this order, one at a time:
-  1. 275 version at install (version becomes 0.2.N from package.json major.minor + commit count; no committed
-     vsix, no `--bump`). Armed for auto-merge. If it conflicts again: merge main in, keep
-     `dynamic = ["version"]`, package.json version 0.2.0, no vsix, run `uv lock`. After it merges run
-     `mentat update` on odin and check `mentat --version` and
-     `code --list-extensions --show-versions | grep mentat`. That update is still owed.
-  2. 283 theme rule (armed). Its only red was steer-mid-run (#282), fixed in 275: merge main in after 275.
-  3. 236 reviewer tiers: merge main in (take main's version files, no bump). It also holds the reviewer eval
-     (`bench/selfhost/review_eval.py --run/--fixup`, `vast.py run --review-eval`).
-  4. The one-accent UI PR and the single status icon belong to the UI thread; the person wants the status
-     and hardware icons merged into one.
-- Closed without merging: 280 (mentat's fix for #156 left a debug console.log, both checks red; #156 open).
-- Why PRs were slow, and what changed: every extension PR committed a version bump and a vsix, so each merge
-  conflicted with all others (275 ends that); real-vscode took 35 min (274); ten PRs were bundled; several
-  agents pushed to one branch; the gate had timing races (#282, #288, #289; rail settle and covered-region
-  fixes are in 275). Not yet done: `checks` takes 9 min, 8 of them the uicheck step, which is not parallel.
-- Parked: #288 flaky checks, #213, #269, #276, #287 (hatch-vcs instead of our commit-count code), the
-  issue-link check is not yet a required check, a release workflow (GitHub Releases are stale), #5 (reopened:
-  PR 273 only did vision.py), `docs/self-hosting-benchmark.md` still lacks the self-fix results.
-- Reviewer: the person picked nemotron-3-nano:4b (verdict eval: 13/22 broken diffs caught, 2/15 good ones
-  flagged), with qwen3.5:4b (20/22, 10/15) as the swap through the existing setting (`--reviewer NAME` or
-  `mentat.reviewer`); `mentat setup` downloads nemotron. All of that is in 236. Review is on by default
-  from 236 on (the person tests it while stage two runs); `--reviewer off` turns it off. It only advises. Its points go to the worker for one fix-up run (`reviewer.note`). Verdict eval
-  results are in `~/.cache/mentat-bench/results/reveval-a-vast-high` on odin. Stage two (does the worker
-  break good diffs or repair bad ones with the notes) is built in 236 and needs an approved rental plan.
-- odin froze on Dec 18 (RAM: Ollama's prompt cache and context checkpoints). Now: `gpu-run.sh` stops a job
-  under 2 GB free RAM (`~/.cache/mentat/gpu-run.log`), Ollama caches are capped
-  (`/etc/systemd/system/ollama.service.d/mentat-ram.conf`), real-check scratch is on disk.
-- Self-fix queue: stopped for the night; when running it lives in (systemd scope mentat-selffix.scope; `status.sh` and STATUS.md in
-  `~/.cache/mentat/selffix/`). Unaided fixes so far: 0. Its PRs are never auto-merged: review them first.
-- The person's standing rules: PRs merge fast with no check loosened; zero open PRs (finish, or close with an
-  issue with Agent agy); every PR says `Closes #N` or `Refs #N` (or has the `no-issue` label); no big bundled
-  PRs; one agent per branch; a UI change needs the fidelity gate (>= 90) in real VS Code, ending with
-  `--my-profile`, and every new UI element follows the mode colour (`var(--mode-accent)`), Dune theme, icons
-  over text; "released" means installed on odin; warnings are fixed, never hidden; never skip git hooks;
-  rentals only through `vast.py plan` ids the person approved, or `plan --auto` ones (<= $2, inside $10/week); benchmarks run on rented
-  GPUs, odin's GPU is for self-fix runs; KISS.
-
-## Role factorial round 1 (#366, Dec 19 overnight)
-- Status, spend and the morning collection steps are in the #366 comment of Dec 19 04:50 ET. Scripts and cell files: `~/.cache/mentat-bench/factorial/` (driver.py, rescore.py, analyze.py, *.cells). Results: `~/.cache/mentat-bench/results/factorial-*`.
-- All boxes self-destroy (on-box watchdog + plan cap). A final `vast.py sweep` runs at 07:45 ET Dec 19. Nothing new launches. Hold batch D and confirmation runs until the noise bar is known (cGGN seeds 42/44/45, cGGG 42/43/44).
-- Nemotron-3-nano:4b as worker is near zero (untuned 2/72 task runs, tuned think-off 0/36). Best-of-N nemotron was skipped. PR 410 (text tool-call recovery) has main merged and auto-merge armed.
-- Bug to file: a Vast rent call that reports "not rented" can still create a box (66760995 on Dec 19). `vast.py sweep` catches it; the launcher should list instances by label after a failed rent.
+## Where things stand (Dec 22)
+- Recently merged: #648-#651 (bench scoring, timeouts, the NEW_TEST check, blind-task prompt review).
+- M1 gate failed (30.1%, target 35%), so agy's UI and feature freeze still holds
+  (`handoff.d/m1-baseline.md`, `handoff.d/dec20-agy-sprint.md`).
+- Open work is the GitHub issues queue.
+- Per-topic notes: `cat handoff.d/*.md`. Old status from this file: `handoff.d/history/` (history, not orders).
 
 ## Current state
 - Dec 18 (reactions mean one thing): the conductor's `react` tool takes only 👀 seen it, looking into it;
@@ -165,7 +122,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Built: single-model orchestrator + disposable worker (on by default, setting `mentat.orchestrator`),
   SSH phase 1 (`remote_read`/`remote_write`/`remote_exec` when ~/.ssh/config has hosts, remembered users
   in ~/.config/mentat/ssh_users.json), rules + attribution, remembered approvals, steer/stop/queue,
-  pasted images (persisted), worker lines with a step popover and a split-view transcript (see "Where things stand"), Stats popover, uicheck phases 1-3.
+  pasted images (persisted), worker lines with a step popover and a split-view transcript, Stats popover, uicheck phases 1-3.
 - Run control (0.1.171): Stop reaches the worker; failed edit gets one nudge; ReadBudget caps paging at
   900 lines; first edit on main/master moves to a `mentat/<task>` branch (MENTAT_ALLOW_MAIN=1 opts out).
 - Tests: `uv run --group dev pytest -q` = 279 tests (Dec 17). uicheck runs in CI when Chromium is present.
@@ -176,29 +133,16 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 Weekly rental budget (person, Dec 19; ledger starts Dec 18 22:15 ET, first period to Mon Dec 28, then the person
 reviews it): plans of $2 or less inside $10/week (Monday 00:00 ET) are pre-approved
 (`vast.py plan --auto`, `vast.py week`); bigger ones still need their yes. Every run is posted to the "Rental spend
-ledger" issue. Vast auto top-up is on ($10 at $5), so the hourly `vast.py watch` flags a second top-up in a week,
-outside spend or foreign boxes there too. Evals that need a rented GPU are issues of Type Eval with an `eval` spec block. Mondays a timer on
+ledger" issue. Vast auto top-up is OFF (since Dec 19 06:12 UTC). The hourly `vast.py watch` still flags a second top-up in
+a week, outside spend or foreign boxes there. Evals that need a rented GPU are issues of Type Eval with an `eval` spec block. Mondays a timer on
 odin plans them within $10 and opens one "Eval batch" issue: small plans run pre-approved, the rest after the
 person's 👍. An hourly timer runs them one box at a time through `vast.py run` and comments results on each issue. Score them at check-in; never
 watch runs. Queue at Dec 19: #338 reviewer stage two (runnable), #339 triage model (blocked on the triage bot).
 26B on the odin twin is running outside the queue (#291, PR 317). Details: docs/rental-evals.md.
 
-## Panel bug queue (paused Dec 19 for the refactor)
-The person put the agent.py refactor and the agent<->panel events schema first (Dec 19 04:12 UTC). The panel
-queue is paused: no new panel.js/extension.js changes until the schema lands.
-- Merged Dec 19: 294 one accent, 327 (#213 Stop keeps queue), 330 (#282 steer before run), 337 (#307 worker tail).
-- In flight, armed: 333 (#313/#303/#300/#305 live worker line), 343 (#306/#310 report line, steady live bar),
-  346 (#321-323 Settings sections/icons/plain words), 347 (#312 rail moves one turn per scroll step).
-- Paused, in order: #288 (soak real-vscode 10x on main via workflow_dispatch, close if all green; run 1 of 10 RED:
-  stop-keeps-queue-light-paused 40, actual missing .done-foot/#turnRail, i.e. Stop landed before the first turn
-  finished; also scored 40 once on PR 347; make that recipe wait for the first turn before Stop),
-  #156 rail edge cases, #293 single status icon, #295 pasted-text chip, #301 worker pane = main chat, #320.
-- Borderline states that dip to 85 by run: `#cxBtn`/`#ovBtn` lit-or-not timing (approval-remembered,
-  shai-hulud-escapes, overview `#liveAction`). Make those recipes deterministic before more approvals.
-
 ## Dropped and frozen (Dec 19, person)
 - The Oracle dev box ("oracle-arm") plan is dropped: dev tools stay on odin, and rentals cover parallel test runs.
-- The triage gym (`scripts/dev/triage_gym.py`) is not to be expanded, with one exception the person approved on Dec 19: a frozen local test set from public repos (see the triage bot section).
+- The triage gym (`scripts/dev/triage_gym.py`) is not to be expanded, with one exception the person approved on Dec 19: a frozen local test set from public repos (see `handoff.d/history/`).
 - The pre-push suite-time check is advisory: it prints a warning and never blocks a push (#420).
 - Fix causes, add little: flaky required checks and too many open PRs are what the watchers (pr-watch, stall check, loops ledger) exist to cover.
 
@@ -208,38 +152,7 @@ Type (Bug/Feature/Task, plus Eval for the rental eval queue), Priority (P1-P3), 
 ## Issue triage bot (dev tooling)
 Open issues should carry Type, Priority, Effort and Agent. `scripts/dev/triage.py` fills missing ones with the local model through the headless `mentat --json` CLI and logs overrides. How to run, reinstall or remove it: docs/issue-triage.md.
 
-**State (Dec 19, end of night):**
-- Merged: PR 379 (triage through the CLI), 406 (CLI fixes #375/#376/#380: piped stdout carries only the answer, an answer left in thinking is recovered, `--temperature`/`--seed`), 411 (triage gym + fixed folder: run spread 0 pts), 427 (prompt v2, one question per field with unsure).
-- Gym scores, nemotron-3-nano:4b, 49 hand-labelled GitHub issues: Type 71% (majority 45%), Priority 52%, Effort 54%, Agent 12% (a keyword rule only reaches the 57% majority). ADO: area 85%, priority 55%, kind 84%.
-- **Timer stays OFF.** Nothing is written automatically: Type is under the 80% gate (Fable review). Priority and Effort are suggest-only. Writes would get a `triage:auto` tag and never overwrite a person's value. `triage.py` passes `--temperature 0 --seed 1`, so it needs a mentat with PR 406 (`mentat update`).
-- Issue fields on the 31 issues opened Dec 19 were set by Claude by hand (the person approved). #382 was merged into #394, #398 into #431, #418 into #403, and #402 was closed as done.
-
-**Next (in order):**
-1. Public-repo test set (approved, not started): kubernetes, rust, TypeScript, flutter, vscode, dotnet. Use Fable's plan on #403: authenticated read-only fetch with PRs filtered out, title and body only (strip `/kind` and other bot commands and template headers), Type everywhere, Priority only for k8s, flutter and rust, Effort from TypeScript's Effort labels or linked PR size, a reject class from state_reason. Eval only from issues created after Jan 2026 (nemotron 4B's pretraining cutoff is Sep 2024), with older issues for future training. About 400-500 eval items, frozen on odin in `~/.cache/mentat/triage-data/` with a manifest. Report the 49 mentat issues separately as the gold set. Skip Jira for now. Label names were checked Dec 19 (k8s `kind/*` and `priority/*`, rust `C-*` and `P-*`, TS `Bug`/`Suggestion`/`Effort: *`, flutter `c: *` and `P0-P3`, vscode `bug`/`feature-request`/`debt`, dotnet `bug`/`api-suggestion`).
-2. Fable's Nemotron A/Bs, one change at a time on the gym: instructions after the issue text, a per-field enum `format` schema (test think on/off with /api/chat vs /api/generate), 3-5 few-shot examples per confused class, field order type then effort then priority, logprob scoring, and think on at temperature 1.0 vs off at 0.
-3. Agent needs redefining: have a second person re-label about 30 issues before using it.
-
-## Next tasks (priority order; each should be a GitHub issue)
-- #121 first (mid-run message ends the run), then #122, #123. Then the dots-rail fixes.
-- Self-hosting benchmark (project goal: mentat works on itself, close to Claude on scoped tasks):
-  design and status in docs/self-hosting-benchmark.md. Code in bench/selfhost/.
-0. Redo #70 (split webview out of extension.js) from main, then #83-#87 (cache-friendly prompt, fixed num_ctx, chunked masking,
-   typed tool errors, fresh-worker retry).
-1. Async worker + queue-free orchestrator chat (#62). Today `orchestrator.run()` calls `worker.run()` on the
-   json_repl thread, so messages typed while a worker runs are queued as Steer instead of reaching the
-   orchestrator. Run the worker on a background thread (`OLLAMA_NUM_PARALLEL=2` so both gemma4:12b
-   contexts are served), drop the queue in orchestrator mode, let the orchestrator answer at once or
-   call `steer_worker` live.
-2. Harness checks from the homelab gemma4:12b postmortem (#63): observe before editing, validate after
-   edits, flag whitespace-only diffs, remember cross-node deploys.
-3. UI self-test leftovers (#5): assert-first habit and narrow set-of-marks vision checks for gemma4.
-4. Remove the dead Cline code (#10): `vscode.py` still has a Cline config section and `CLINE` id,
-   `cli.py` `mentat use` calls `vscode.cline_model()`, `ollama.py` docstring. pyproject is clean.
-5. README sections for rules, attribution, PR-only main (#12).
-6. SSH phase 2 (#8): password/sudo/host-key prompts as panel cards, tmux long jobs, Hosts panel.
-7. Model catalog (#9): models.json per VRAM tier (8/12/16/24 GB), one-click Try it with local bench,
-   confirm and Undo. Never download or switch silently.
-8. Not done yet: offline trial on the work PC, Windows end-to-end.
+The timer is off (Dec 19): nothing is written automatically.
 
 ## Code map
 - `src/mentat/agent.py`: Agent.run/_run loop (MAX_TURNS 200, auto-compact at 85%), chat() streaming
