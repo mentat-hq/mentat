@@ -343,6 +343,32 @@ def test_429_elsewhere_in_a_reply_is_not_a_rate_limit(out, err):
     assert not vast.rate_limited(subprocess.CompletedProcess([], 0, out, err))
 
 
+@pytest.mark.parametrize("err, down", [
+    ('{"error": true, "status_code": 502, "msg": "(no detail message supplied)"}', True),
+    ("Traceback\n  line 9\nrequests.exceptions.ConnectionError: refused", True), ("hang", True),
+    ('{"error": true, "status_code": 401, "msg": "bad key, tried 502 times"}', False),
+    ("Traceback\n  line 502\nKeyError: 'id'", False)])
+def test_an_outage_backs_off_but_a_real_refusal_is_a_failure(monkeypatch, err, down):
+    clock, calls = _clock(monkeypatch), []
+
+    def run(cmd, **_):
+        calls.append(cmd)
+        if err == "hang":
+            _hangs()
+        return subprocess.CompletedProcess(cmd, int(err.startswith("Trace")), "", err)
+
+    monkeypatch.setattr(vast.subprocess, "run", run)
+    for _ in range(2):
+        with pytest.raises(RuntimeError) as e:
+            vast.instance(42)
+        assert isinstance(e.value, vast.NoAnswer) == down
+    if down and err != "hang":
+        with pytest.raises(vast.NoAnswer):
+            vast.vast("ssh-url", "42", check=False)
+        calls.pop()
+    assert len(calls) == (1 if down else 2) and clock["t"] == 100_000.0  # shared backoff, no waiting in the check
+
+
 def test_checks_within_30_seconds_share_one_listing(monkeypatch):
     clock, api = _clock(monkeypatch), _api(monkeypatch, {**BOX, "ssh_host": "secret"})
     assert vast.listing() == [BOX]
@@ -404,14 +430,14 @@ def test_while_another_process_asks_only_a_recent_enough_listing_is_used(monkeyp
     assert api["calls"] == []
 
 
-def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0, boot=600):
+def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0, boot=600, create=None):
     """The real run() up to its boot loops, on a fake account; returns (exit code, the run's vast.json)."""
     _clock(monkeypatch)
     for name, fake in (("gate", lambda a: ({"id": "p1"}, "")), ("credit", lambda patient=True: 200.0),
                        ("ensure_key", lambda: None), ("show_offers", lambda *a: None), ("instance", instance),
                        ("offers", lambda *a, **k: [{"id": 9, "_price": 0.5, "gpu_name": "4090", "geolocation": "X",
                                                     "inet_down_cost": 0}]),
-                       ("vast", lambda *a, **k: {"new_contract": 42}), ("listing", lambda since=None: []),
+                       ("vast", create or (lambda *a, **k: {"new_contract": 42})), ("listing", lambda since=None: []),
                        ("ssh_target", ssh_target), ("destroy", lambda iid: True), ("plan_report", lambda p: ""),
                        ("post_spend", lambda line: None), ("default_image", lambda: "img"),
                        ("RESULTS", tmp_path / "results"), ("LEDGER", tmp_path / "ledger.jsonl")):
@@ -434,11 +460,12 @@ def _hangs(*a, **k):
     raise subprocess.TimeoutExpired("vastai", 120)
 
 
-ERRORS = {"429": vast.RateLimited("slow down"), "err": RuntimeError("boom"), "stop": vast.Stop("signal 15")}
+ERRORS = {"429": vast.RateLimited("slow down"), "err": RuntimeError("boom"), "down": vast.NoAnswer("502"), "stop": vast.Stop("signal 15")}
 
 
 @pytest.mark.parametrize("checks, end, warnings", [
     (["stop"], "signal 15", 0),  # SIGTERM during a check ends the run, it is not a failed check
+    (["down"] * 12, "disappeared", 1),  # an outage never counts either
     (["429"] * 12, "disappeared", 1),  # never counts, and the streak is logged once
     (["429", "429", "ok", "429"], "disappeared", 2),
     (["err"] * 10, "unreachable for 10", 0),
@@ -462,7 +489,7 @@ def test_only_real_failures_give_up_the_box(monkeypatch, tmp_path, checks, end, 
     (lambda i: {}, None, 5.0, 600, "not running after"),
     (lambda i: BOX, lambda i: None, 5.0, 600, "no ssh address"),
     (lambda i: BOX, _limited, 5.0, 600, "no ssh address after 1800s"),
-    (lambda i: BOX, _hangs, 5.0, 600, "no ssh address after 600s"),
+    (lambda i: BOX, _hangs, 5.0, 600, "no ssh address after 1800s"),
     (_limited, None, 5.0, 600, "not running after 1800s"),  # three times as long
     (_limited, None, 5.0, 9000, "wall-clock"),
     (_limited, None, 1.0, 9000, "dollar cap"),  # reached at 6984 s, before the clock limit at 7020 s
@@ -470,6 +497,26 @@ def test_only_real_failures_give_up_the_box(monkeypatch, tmp_path, checks, end, 
 def test_limits_during_boot(monkeypatch, tmp_path, check, address, cap, boot, end):
     rc, meta = _boot(monkeypatch, tmp_path, check, address or (lambda i: None), cap=cap, boot=boot)
     assert rc == 1 and end in meta["end"], meta["end"]
+
+
+@pytest.mark.parametrize("fail", [_hangs, lambda *a, **k: (_ for _ in ()).throw(vast.NoAnswer("502"))])
+def test_an_unanswered_rent_is_not_repeated_and_its_box_is_destroyed(monkeypatch, tmp_path, fail):
+    asked, gone, listings = [], [], iter([_hangs, lambda: [{"id": 7, "label": asked[0]}, {"id": 8, "label": "other"}]])
+
+    def create(*a, **k):
+        asked.append(a[a.index("--label") + 1])
+        fail()
+
+    monkeypatch.setattr(vast, "instances", lambda: next(listings)())
+    real = vast.drop_unanswered
+
+    def drop(label):  # _boot fakes destroy(); record it here
+        monkeypatch.setattr(vast, "destroy", lambda iid: not gone.append(iid))
+        return real(label)
+
+    monkeypatch.setattr(vast, "drop_unanswered", drop)
+    rc, meta = _boot(monkeypatch, tmp_path, None, create=create)
+    assert rc == 1 and len(asked) == 1 and gone == [7] and "no box is left" in meta["end"]
 
 
 @pytest.mark.parametrize("cap, deadline, due, why", [(1.0, 36_000, 7200, "cap"), (99.0, 600, 600, "past deadline")])
