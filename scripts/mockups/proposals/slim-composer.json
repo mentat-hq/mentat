@@ -1,8 +1,8 @@
 {
   "name": "slim-composer-mockup",
   "proposal": {
-    "title": "Slim composer",
-    "about": "Proposal: the composer is one row (add, text, model, send) while the text fits on one line. When it wraps, the text takes the full width above the controls and grows a line at a time, up to 8 lines or 40% of the panel, then scrolls. Pasted images also open the two-row layout. Under 420 px the one-row model pill shows only its icon. Drawn over the real panel by slim-composer.js."
+    "title": "Slim composer, model in the mode strip",
+    "about": "Proposal: the composer is one row (add, text, send) while the text fits on one line. When it wraps, the text takes the full width above the buttons and grows a line at a time, up to 8 lines or 40% of the panel, then scrolls. Pasted images also open the two-row layout. The model picker sits in the mode strip, left of the status icons; under 410 px it shows only its icon."
   },
   "inject": [
     "slim-composer.css",
@@ -10,7 +10,7 @@
   ],
   "fixed": [],
   "model": {
-    "model": "fake:1b",
+    "model": "gemma4:12b",
     "turns": [],
     "default": "Done. The rail colour now follows the mode accent."
   },
@@ -31,6 +31,13 @@
     {
       "assert": "document.getElementById('composerCard').classList.contains('slim') && document.getElementById('composerCard').offsetHeight <= 42",
       "msg": "empty: one row"
+    },
+    {
+      "assert": "document.getElementById('serverBtn').parentElement.classList.contains('mode-strip') && (() => { const p = document.getElementById('serverBtn').getBoundingClientRect(), m = document.querySelector('.mode-seg').getBoundingClientRect(), c = document.querySelector('.status-cluster').getBoundingClientRect(), n = document.getElementById('modelBadge'); return p.left >= m.right && p.right <= c.left && c.right <= innerWidth - 10 && n.scrollWidth <= n.clientWidth; })()",
+      "msg": "the model pill fits in its place"
+    },
+    {
+      "js": "window.__pillAt = [document.getElementById('serverBtn').getBoundingClientRect().left, document.getElementById('serverBtn').getBoundingClientRect().top - document.querySelector('.mode-strip').getBoundingClientRect().top].join()"
     },
     {
       "shot": "empty"
@@ -67,8 +74,12 @@
       "sleep": 300
     },
     {
-      "assert": "!document.getElementById('composerCard').classList.contains('slim') && document.getElementById('input').scrollHeight <= document.getElementById('input').clientHeight + 1",
-      "msg": "long: two rows, all text visible"
+      "assert": "!document.getElementById('composerCard').classList.contains('slim') && (document.getElementById('input').scrollHeight <= document.getElementById('input').clientHeight + 1 || document.getElementById('input').clientHeight >= Math.floor(innerHeight * 0.4))",
+      "msg": "long: two rows, all text visible or at the 40% cap"
+    },
+    {
+      "assert": "window.__pillAt === [document.getElementById('serverBtn').getBoundingClientRect().left, document.getElementById('serverBtn').getBoundingClientRect().top - document.querySelector('.mode-strip').getBoundingClientRect().top].join()",
+      "msg": "the model pill has not moved"
     },
     {
       "shot": "long"
