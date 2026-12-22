@@ -15,7 +15,7 @@ file under 3000 characters: mentat reads only the first 3000.
 - **UI flow (mockup-first):** New/changed UI states need a `scripts/mockups/proposals/` mockup by Opus/Neon, Fable/Carbon review & user approval BEFORE `vscode-extension/` edits. Pass `node scripts/vscode-real-check.mjs <recipe.json>` + `--my-profile` (quote both); CI gate 90 (docs/mockups.md). mentat: bugfixes inside existing mockups only (`needs-review`, unarmed).
 - **Spare the PC:** max 2 real VS Code checks at once; `stop` each sandbox; kill no other job.
 - **Verify before claiming:** say something ran, merged, pushed or was fixed only if command output
-  shows it. Say what you did not.
+  shows it. Say what is unchecked.
 - **Commits:** one change each, ending with `Co-Authored-By: <agent> (<model>) <...>`.
 - **Notes/wind-down:** write `handoff.d/<topic>.md`, not HANDOFF/AGENTS. Logs: `~/.local/share/mentat/sessions/<id>.json`.
 - **Self-fix PRs** (label `needs-review`): never auto-merge; review first.
