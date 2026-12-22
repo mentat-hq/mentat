@@ -116,6 +116,34 @@
   @keyframes ghost-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .welcome.ghost .w-sigil-slot svg.w-ghost { animation: none; } }
   .w-sigil-slot svg { width: 28px; height: 28px; opacity: 0.9; color: var(--mode-accent); }
+  /* The logo plays (panel.js playLogo, issue 679): its tails trim to < and >, a slash makes it </>, and a half turn lands on
+     the same logo, since the mark looks the same upside down. At rest none of this applies. */
+  .w-sigil .lg-turn { transform-origin: 12px 12px; }
+  .w-sigil .lg-slash, .w-sigil .lg-code { opacity: 0; }
+  .w-sigil[data-play="turn"] .lg-turn { animation: logo-turn 0.85s; }
+  .w-sigil[data-play="turn"] .lg-a { animation: logo-a 0.85s; }
+  .w-sigil[data-play="turn"] .lg-b { animation: logo-b 0.85s; }
+  .w-sigil[data-play="turn"] .lg-slash { animation: logo-slash 0.85s; }
+  .w-sigil[data-play="turn-hover"] .lg-turn { animation: logo-turn-hover 1.1s; }
+  .w-sigil[data-play="turn-hover"] .lg-a { animation: logo-a-hover 1.1s; }
+  .w-sigil[data-play="turn-hover"] .lg-b { animation: logo-b-hover 1.1s; }
+  .w-sigil[data-play="turn-hover"] .lg-slash { animation: logo-slash-hover 1.1s; }
+  .w-sigil[data-play="fade"] .lg-turn { animation: logo-fade-in 0.6s ease-in-out; }
+  .w-sigil[data-play="fade"] .lg-code { animation: logo-fade-out 0.6s ease-in-out; }
+  .w-sigil[data-play="fade-hover"] .lg-turn { animation: logo-dip 1.4s ease-in-out; }
+  .w-sigil[data-play="fade-hover"] .lg-code { animation: logo-show 1.4s ease-in-out; }
+  @keyframes logo-turn { 0%, 16% { transform: rotate(-180deg); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { transform: none; } }
+  @keyframes logo-a { 0%, 16% { stroke-dasharray: 0 7.4 14 40; transform: translate(-2.1px, -2.1px); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { stroke-dasharray: 0 0 24 40; transform: none; } }
+  @keyframes logo-b { 0%, 16% { stroke-dasharray: 0 7.4 14 40; transform: translate(2.1px, 2.1px); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { stroke-dasharray: 0 0 24 40; transform: none; } }
+  @keyframes logo-slash { 0%, 16% { opacity: 1; stroke-dasharray: 0 0 1 2; } 36% { opacity: 1; stroke-dasharray: 0 0.5 0 2; } 37%, to { opacity: 0; stroke-dasharray: 0 0.5 0 2; } }
+  @keyframes logo-turn-hover { 0%, 42% { transform: rotate(-180deg); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { transform: none; } }
+  @keyframes logo-a-hover { 0% { stroke-dasharray: 0 0 24 40; transform: none; } 28%, 42% { stroke-dasharray: 0 7.4 14 40; transform: translate(-2.1px, -2.1px); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { stroke-dasharray: 0 0 24 40; transform: none; } }
+  @keyframes logo-b-hover { 0% { stroke-dasharray: 0 0 24 40; transform: none; } 28%, 42% { stroke-dasharray: 0 7.4 14 40; transform: translate(2.1px, 2.1px); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { stroke-dasharray: 0 0 24 40; transform: none; } }
+  @keyframes logo-slash-hover { 0%, 9% { opacity: 0; stroke-dasharray: 0 0.5 0 2; } 10% { opacity: 1; stroke-dasharray: 0 0.5 0 2; } 28%, 42% { opacity: 1; stroke-dasharray: 0 0 1 2; } 56% { opacity: 1; stroke-dasharray: 0 0.5 0 2; } 57%, to { opacity: 0; stroke-dasharray: 0 0.5 0 2; } }
+  @keyframes logo-fade-in { 0%, 20% { opacity: 0; } to { opacity: 1; } }
+  @keyframes logo-fade-out { 0%, 20% { opacity: 1; } to { opacity: 0; } }
+  @keyframes logo-dip { 0%, to { opacity: 1; } 35%, 60% { opacity: 0; } }
+  @keyframes logo-show { 0%, to { opacity: 0; } 35%, 60% { opacity: 1; } }
   .welcome.ghost .recent { visibility: hidden; }
   /* The sigil and wordmark take the mode's accent, like the composer and the Settings tab: Ask bene, Edit oasis,
      Shai-Hulud ibad. Auto keeps the spice-sand-ember gradient, which is its own colour. */
