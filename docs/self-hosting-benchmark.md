@@ -297,6 +297,7 @@ workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depe
 | `SLIM_TOOLS` | trims worker Turn-0 tool schemas to core coding tools (`read_file`, `outline`, `search`, `find_symbol`, `replace_in_file`, `replace_lines`, `write_file`, `append_file`, `run_command`, `ask_user`, `submit_plan`), loading SSH and `gpu_status` tools only when the task mentions them | Turn-0 prompt bloat on 8k–16k contexts and diluted 12B attention (#483) |
 | `REPOMAP` | merges a deterministic, offline BM25 + import-graph repository map (`src/mentat/repomap.py`) into pre-Turn-1 localisation (`src/mentat/localise.py`) in the Turn-1 user message, never mutating `messages[0]` | exploratory SLR tool-call bloat and multi-file localisation misses (#432) |
 | `APPROACH` | before the first non-read-only `run_command` (with no edit or plan yet), asks the worker once to state its one-line approach via `submit_plan(files=[], steps=[...])`, checking method words (`OBTAIN` vs `BUILD`) and version numbers against the request (rejects at most once) | wrong-method setup runs like building from source when asked to fetch (#634) |
+| `NEW_TEST` | at done, when the task's diff adds a public function or class in a non-test `.py` file and no test file gained a test or assert, asks once for one test that fails without the change, called the way the request says; never blocks, skipped near `MENTAT_DEADLINE`; `shadow` logs only (src/mentat/newtest.py) | wrong_fix: wrong contract, wrong module, set on one object and called on another (#650) |
 
 ### Guards (#382, Dec 19)
 

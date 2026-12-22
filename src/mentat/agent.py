@@ -42,7 +42,7 @@ from . import codemap as codemap_mod
 from . import gpuqueue
 from .repomap import repo_map
 from . import trace as trace_mod, guards
-from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, ollama, silence, ssh as ssh_mod, tripwires
+from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, ollama, silence, ssh as ssh_mod, tripwires, newtest
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,
@@ -2401,7 +2401,7 @@ class Agent:
                         trip("test_first")
                         self.messages.append({"role": "user", "content": note})
                         continue
-                if not fails and (note := tripwires.at_done(self, task, trip)):   # #296 code-only diff checks
+                if not fails and (note := tripwires.at_done(self, task, trip) or newtest.at_done(self, task, trip, run_t0)):
                     self.messages.append({"role": "user", "content": note})
                     continue
                 if not done_checked and changed and not self.plan:
