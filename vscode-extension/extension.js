@@ -112,14 +112,16 @@ const CHANNEL = readChannel();
 function reloadOnNewBuild(context) {
   if (!CHANNEL || !CHANNEL.cli) return;
   const file = path.resolve(CHANNEL.cli, "..", "..", "..", "..", "state.json");  // DEV_DIR/<sha>/venv/bin/mentat
-  context.subscriptions.push(vscode.window.onDidChangeWindowState(async (w) => {
-    if (!w.focused) return;
+  const check = async () => {
+    if (!vscode.window.state.focused) return;
     let sha = "";
     try { sha = JSON.parse(fs.readFileSync(file, "utf8")).sha || ""; } catch (_) { return; }
     if (!sha || sha === CHANNEL.sha || context.workspaceState.get("mentat.devReloadedFor") === sha) return;
     await context.workspaceState.update("mentat.devReloadedFor", sha);
     vscode.commands.executeCommand("workbench.action.reloadWindow");
-  }));
+  };
+  context.subscriptions.push(vscode.window.onDidChangeWindowState(check));
+  check();
 }
 
 /* The prod CLI runs `mentat try`: a PR's own CLI may predate it. */
