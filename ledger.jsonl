@@ -5,3 +5,4 @@
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 51191826390, "sha": "1e9c28f12b71ad4d3bde4ef85e25bb354b595a30", "ts": "2026-12-22T22:57:22Z", "workflow": "CI"}
 {"attempt": 1, "event": "push", "pr": [], "result": "pass", "run": 51192125642, "sha": "1e9c28f12b71ad4d3bde4ef85e25bb354b595a30", "ts": "2026-12-22T22:58:24Z", "workflow": "real-vscode"}
 {"attempt": 1, "event": "pull_request", "pr": [695], "result": "pass", "run": 51193278140, "sha": "a784f1e31c4d87c044eb5d338fae6c26120f2f3f", "ts": "2026-12-22T23:04:19Z", "workflow": "real-vscode"}
+{"attempt": 1, "error": "FAIL model-menu (dark)", "event": "pull_request", "job": "uicheck (3)", "kind": "test-fail", "pr": [695], "result": "fail", "run": 51193278117, "sha": "a784f1e31c4d87c044eb5d338fae6c26120f2f3f", "sig": "test-fail:fail model-menu (dark)", "step": "UI self-test (uicheck shard 3/4)", "ts": "2026-12-22T23:07:22Z", "workflow": "CI"}
