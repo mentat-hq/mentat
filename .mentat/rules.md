@@ -27,7 +27,7 @@ Keep it under 3000 characters (mentat reads no more). Add a lesson only with an 
     (117 launches in an hour froze the PC). [Dec 17 freeze]
 15. Before a benchmark or long GPU job, call gpu_status. Start it only as
     `~/.cache/mentat/gpu-run.sh <name> <cmd>`, which waits its turn. Never stop another job. [GPU queue]
-16. Text the person reads (replies, status, PR text): 1-3 plain sentences, then 2-5 short bullets, no
+16. Text the person reads (replies, status, PR text): 1-2 plain sentences, then 2-5 short bullets, no
     `;` lists (replytext.py checks). mentat adds PR tests/files/issues. [PR 126, 173]
 17. mentat undoes an edit that breaks compiling, importing or tests. On REVERTED, make a smaller edit.
     For a wanted behaviour change, edit its test first. [edittx]

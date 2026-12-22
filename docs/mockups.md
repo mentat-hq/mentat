@@ -12,10 +12,10 @@ Every state of the chat panel has a mockup: a picture of it drawn from the real 
 
 ## Workflow & Roles
 
-1. **Mid/Strong (`Sonnet` / `Neon`)** builds the proposal mockup (`scripts/mockups/proposals/<name>.{json,css,js}`).
-2. **Frontier (`Fable` / `Carbon`)** reviews visuals and diffs — never writes implementation code.
+1. **Core tier (`Opus` / `Neon High`)** builds the proposal mockup (`scripts/mockups/proposals/<name>.{json,css,js}`).
+2. **Frontier (`Fable` / `Carbon`)** reviews the mockup. The built UI is checked by the real VS Code run and the fidelity gate.
 3. **User** approves the rendered proposal before `vscode-extension/` edits.
-4. **`mentat` (local 12B)** fixes bugs inside existing approved mockups or submits proposal-only draft PRs (`needs-review`), and is blocked by CI from editing `scripts/mockups/approved.json`.
+4. **`mentat` (local 12B)** fixes bugs inside existing approved mockups or submits proposal-only PRs (`needs-review`, auto-merge not armed), and is blocked by CI from editing `scripts/mockups/approved.json`.
 
 ## A state
 

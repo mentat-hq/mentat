@@ -25,6 +25,10 @@ Security: the workflow runs on `workflow_run` with main's token, so it never che
 main's scripts and reads runs only through the API. Log text and job/step names are PR-controlled and rendered inert
 (fenced, escaped, plain characters). The comment is advisory, never a merge gate.
 
+## Auto-close
+The conflict poll (next section) also closes any PR open 15 minutes that is a draft, has no auto-merge armed, conflicts
+with main, or has a check that failed over 10 minutes ago. The branch is kept. The `needs-review` label exempts a PR.
+
 ## Merge conflicts: the poller
 A PR that conflicts with main never starts CI, so no run exists for PR watch to read. `.github/workflows/conflict-poll.yml`
 runs `pr_watch.py --scan` on every push to main and every 15 minutes (and by hand: Actions, "Conflict poll", Run workflow).

@@ -80,14 +80,15 @@ The backlog grew from ~40 to 96 open issues in two days (Dec 17-19), mostly idea
 plus 20 duplicates from a script. These rules keep the open list to scheduled work.
 
 - **One problem per issue**, quote the log line, and set Type, Priority, Effort and Agent as issue fields, never as
-  labels or body text: `gh api -X PATCH repos/mentat-hq/mentat/issues/N -f type=Bug` (Bug, Feature, Task; evals are
-  Task), then `gh api -X POST repos/mentat-hq/mentat/issues/N/issue-field-values --input -` with
+  labels or body text: `gh api -X PATCH repos/mentat-hq/mentat/issues/N -f type=Bug` (Bug, Feature, Task; Eval only for
+  a rental with an `eval` spec block, docs/rental-evals.md), then `gh api -X POST repos/mentat-hq/mentat/issues/N/issue-field-values --input -` with
   `{"issue_field_values":[{"field_id":51634423,"value":"P2"},{"field_id":51634426,"value":"S"},{"field_id":51642352,"value":"claude"}]}`
   (Priority, Effort, Agent). `issue-triage.yml` deletes labels named like a type, priority, effort or agent.
 - **Search open and closed issues first** (`gh api repos/mentat-hq/mentat/issues?state=all`); comment on a match instead of filing.
 - **Ideas not scheduled this week** are parked: label `parked`, close as not planned. `is:issue label:parked` is the
   list; reopening one schedules it.
-- **Eval proposals** are a line in #366 until a spend plan is approved; then they become sub-issues of #366.
+- **Eval ideas** are a line in #366. Once one has an `eval` spec block, file it as a Type Eval sub-issue of #366
+  (docs/rental-evals.md).
 - **Scripts never file issues.** They comment on a fixed issue number (the rental ledger is #345, `MENTAT_SPEND_ISSUE`).
 - **The PR that finishes an issue says `Closes #N`.** A `Refs #N` PR adds a `Left on #N:` line saying what remains
   (checked by `pr-issue-link.yml`).

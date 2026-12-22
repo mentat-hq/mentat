@@ -1,6 +1,6 @@
 ---
 name: review-high
-description: Deep review and specs. Reviews the person asks for, specs for L or unclear M work when asked, pre-commit review of agent core, steering prompts, CI, security and any diff over 150 lines, needs-review and self-fix PRs, eval or DOE validity, bench failure autopsies, diagnosis before a rescuer run.
+description: Deep review and specs. Reviews the person asks for, specs for L or unclear M work when asked, UI mockups, pre-commit review of agent core, steering prompts, CI, security and any diff over 150 lines, needs-review and self-fix PRs, eval or DOE validity, bench failure autopsies, diagnosis before a rescuer run.
 model: fable
 effort: high
 tools: Read, Grep, Glob, Bash
