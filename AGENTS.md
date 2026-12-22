@@ -26,4 +26,4 @@ file under 3000 characters: mentat reads only the first 3000.
 - **Hooks:** per clone `git config core.hooksPath .githooks` (auto if repo pre-exists); no --no-verify.
 - **Privacy:** no personal emails in requests; repo-local git identity; no firewall changes.
 - **GPU:** odin: `mentat gpu` = queue, run as `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Rentals: `vast.py plan --auto`
-  if <= $2 and in the $10/week (`vast.py week`); else post the plan, await a yes. Evals: docs/rental-evals.md.
+  if <= $5 total; else post the plan, await a yes. Evals: docs/rental-evals.md.

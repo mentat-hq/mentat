@@ -186,13 +186,13 @@ Copy `dist/mentat-offline.tar.gz` to the offline machine, unpack, and run `./ins
 ## Architecture, decisions & references
 
 <!-- decisions:start -->
-Latest 5 of 15 architectural decisions ([all decisions](docs/decisions/README.md) · [open-source & paper references](docs/references.md) · [architecture](ARCHITECTURE.md)):
+Latest 5 of 16 architectural decisions ([all decisions](docs/decisions/README.md) · [open-source & paper references](docs/references.md) · [architecture](ARCHITECTURE.md)):
 
+- 2026-12-22 [Rentals of $5 or less run without asking, no weekly cap](docs/decisions/2026-12-22-rental-five-dollars-each.md)
 - 2026-12-21 [Windows installer: always prompt to choose WSL distro, defaulting to existing](docs/decisions/2026-12-21-always-prompt-wsl-distro.md)
 - 2026-12-20 [Harness switches ship default-OFF and earn ON via paired runs](docs/decisions/2026-12-20-switches-default-off.md)
 - 2026-12-20 [Graduate SLIM_TOOLS to default ON and cap bench screens at 600s](docs/decisions/2026-12-20-slim-tools-default-on.md)
 - 2026-12-20 [KiroCrew architecture review: adopt five local-fit patterns, skip gateway machinery](docs/decisions/2026-12-20-kirocrew-architecture-review.md)
-- 2026-12-19 [Windows installer: one distro, no passwordless sudo, never unregister](docs/decisions/2026-12-19-windows-installer-rules.md)
 <!-- decisions:end -->
 
 ## Development
