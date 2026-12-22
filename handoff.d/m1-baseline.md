@@ -22,7 +22,7 @@ Per task across seeds (from `m1d-r2-s4*/s*/summary.json`):
 | pr326 | 5 | 4 | 0 | 0 | 0 | 1 | 0 |
 | pr342 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 
-Localisation is mostly not the problem. `loc_eval.py --replay` shows that in 57 of 73 runs the agent edited every target file. The exceptions are pr248 (0 of 5 runs located, all timeout or steer) and pr326 (partial edits but still 4/5 pass).
+Localisation is mostly not the problem. `loc_eval.py --replay` shows that in 58 of 73 runs the agent edited every target file. The exceptions are pr248 (0 of 5 runs located, all timeout or steer) and pr326 (partial edits but still 4/5 pass).
 - Always-timeout: pr210 (5/5), pr248, pr257, pr410 (4/5 each). Look at loops and budget, not search.
 - Mostly wrong_fix: pr230, pr255, pr332 (4/5 each). Right files, wrong edit.
 - Turn-1 localiser (offline, 21 reviewed tasks): repomap recall 92.9%, MRR 0.89. locate recall 62.7%, MRR 0.74.
