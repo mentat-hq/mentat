@@ -1,6 +1,6 @@
 # Chat that feels like a conversation (Dec 22 2026, claude)
 
-Status: mockup approved by the person, spec in issue #681. Not built. Their words: "vs one sided things like on it and stay
+Status: slice 2 and the message bar (#674) are built, see the status comment on #681. Their words: "vs one sided things like on it and stay
 there 1 hour". Mockup: `scripts/mockups/proposals/conversation.json`. Fable reviewed it.
 
 ## Rules for when mentat speaks
@@ -15,7 +15,7 @@ there 1 hour". Mockup: `scripts/mockups/proposals/conversation.json`. Fable revi
 | # | Change | Where | CLI |
 |---|---|---|---|
 | 1 | Watchdog and retry notes shown in the chat (today: worker transcript only) | event + UI; the model sees nothing new | print the line |
-| 2 | The #570 card is the only live line: task, steps, now, time. The pinned bar goes | UI | status line |
+| 2 | BUILT: the live line sits in the chat, the pinned bar is gone | UI | status line |
 | 3 | The input answers an open question; options are buttons; card says "Needs you"; a default when unanswered | UI + harness | numbered options |
 | 4 | One plan sentence instead of "On it." | agent core (prompt) | same text |
 | 5 | Optional one-sentence `found` on the checklist tool, posted to the chat and kept by the harness | agent core | print the line |
@@ -23,4 +23,3 @@ there 1 hour". Mockup: `scripts/mockups/proposals/conversation.json`. Fable revi
 
 4 to 6 wait for the Dec 22 eval readout and each need a before/after benchmark. 1 and 3 touch `src/mentat`, so they
 also merge after the readout. gemma often skips the checklist tool: measure `found` use first.
-Not drawn yet: the finish state, and the card while it is working.

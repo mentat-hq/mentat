@@ -15,7 +15,9 @@
       {"when": "dots-notes", "steps": [{"think": "Now I will think for a long time.", "ms": 20}, {"pause": 30000}, {"say": "never"}]},
       {"when": "^fix the hang first$", "steps": [{"tool": {"name": "dispatch_worker", "arguments": {"notes": "hang-notes", "title": "Fix the command hang"}}}]},
       {"when": "hang-notes", "steps": [{"tool": {"name": "run_command", "arguments": {"command": "cat notes.txt"}}}]},
-      {"when": "hang-notes", "steps": [{"say": "Fixed the hang.\n\nIt now **times out** after 5 minutes.", "ms": 20}]}
+      {"when": "hang-notes", "steps": [{"say": "Fixed the hang.\n\nIt now **times out** after 5 minutes.", "ms": 20}]},
+      {"when": "^clear this one$", "steps": [{"tool": {"name": "dispatch_worker", "arguments": {"notes": "clear-notes", "title": "Clear me"}}}]},
+      {"when": "clear-notes", "steps": [{"pause": 30000}, {"say": "never"}]}
     ],
     "default": "OK."
   },
@@ -43,6 +45,18 @@
     {"wait": "!s.busy && s.messages.some((m) => m.text.includes('Fixed the hang'))", "timeout": 20000},
     {"assert": "s.jobs.length === 2 && s.jobs[1].status === 'done' && s.jobs[1].title === 'Fix the command hang'", "msg": "the next request gets its own line, marked done"},
     {"assert": "s.jobs[0].status === 'stopped'", "msg": "the first line keeps its stopped mark"},
-    {"shot": "after-stop-new-job"}
+    {"shot": "after-stop-new-job"},
+    {"send": "clear this one"},
+    {"wait": "s.busy && document.querySelector('.turn-live .wchip')", "timeout": 10000},
+    {"js": "window.__now = Date.now; Date.now = () => window.__now.call(Date) + 200000"},
+    {"sleep": 1200},
+    {"assert": "document.getElementById('liveStatus').textContent.includes('no new step for 3m')", "msg": "after 3 quiet minutes the line says so in place"},
+    {"js": "Date.now = window.__now"},
+    {"host": {"type": "ask", "id": "q1", "question": "Should I handle line breaks too?"}, "allowShift": true},
+    {"sleep": 1200},
+    {"assert": "document.getElementById('liveAction').textContent === 'Needs you' && getComputedStyle(document.querySelector('.turn-live .wc-mark')).display === 'none'", "msg": "an open question shows Needs you once, under the worker line"},
+    {"shot": "needs-you"},
+    {"host": {"type": "cleared"}, "allowShift": true},
+    {"assert": "!document.querySelector('.wchip') && !document.querySelector('.turn-live')", "msg": "clearing the chat mid-run leaves no worker line behind"}
   ]
 }
