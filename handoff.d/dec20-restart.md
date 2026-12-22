@@ -14,7 +14,7 @@ Next, in order:
 6. #297 self-fix pilot. 7. #318. 8. #415. 9. re-slice 494, then #486.
 Rules: harness switches ship OFF and earn ON in a paired run (docs/decisions/2026-12-20-switches-default-off.md,
 replacing tonight's "ships on"); every model verdict says which harness it ran under.
-For mentat itself (self-fix pilot data, leave the result as it is): #463, CLI half only.
+#463 was mentat's to try (PR 527, closed as pilot data); done directly on Dec 22, see cli-small-issues.md.
 Not filed yet (ask the person): hardware profile line + tier icons (mentat-ui/tier-icons in project
 files), CLI sandworm progress bar mockup, three harness nets (read-before-edit, checklist from plan,
 warning count in report).
