@@ -20,7 +20,7 @@ def test_run_dry_run_touches_nothing(tmp_path, no_net, capsys):
     reg = tmp_path / "e.jsonl"
     assert sc.main(["--registry", str(reg), "run", "--dry-run", "--task", "fix issue #5"]) == 0
     out = capsys.readouterr().out
-    assert "gpu-run.sh selfix-canary" in out and "fix issue #5" in out
+    assert "gpu-run.sh selfix-canary" in out and "fix issue #5" in out and "--new-chat" in out
     assert not reg.exists()
 
 
@@ -96,3 +96,37 @@ def test_score_human_commit_after_agent(monkeypatch):
 
 def test_no_worktree_fallback():
     assert sc.DRIVE == sc.REPO / "bench/selfhost/drive.py"
+
+
+def test_task_text_carries_issue_and_pr_ask():
+    t = sc.task_text(463, "Ollama listens beyond localhost", "OLLAMA_HOST is 0.0.0.0 on odin.")
+    assert t.startswith("Fix issue #463: Ollama listens beyond localhost\n")
+    assert "OLLAMA_HOST is 0.0.0.0 on odin." in t
+    assert "gh pr create" in t and "Closes #463" in t and "Do not merge" in t
+
+
+def test_task_text_caps_long_body():
+    t = sc.task_text(1, "t", "x" * (sc.ISSUE_TEXT_MAX + 500))
+    assert "x" * sc.ISSUE_TEXT_MAX + "\n[issue text cut]" in t and "x" * (sc.ISSUE_TEXT_MAX + 1) not in t
+
+
+def test_issue_task_reads_title_and_body(monkeypatch):
+    seen = []
+    monkeypatch.setattr(sc, "gh_json", lambda args: seen.append(args) or {"title": "T", "body": "B"})
+    t = sc.issue_task(652)
+    assert seen == [["issue", "view", "652", "--json", "title,body"]]
+    assert t.startswith("Fix issue #652: T\n\nB\n")
+
+
+def test_run_uses_issue_text_and_records_first_line(tmp_path, monkeypatch):
+    reg = tmp_path / "e.jsonl"
+    sent = {}
+    monkeypatch.setattr(sc, "gh_json", lambda args: {"title": "T", "body": "B"})
+    monkeypatch.setattr(sc, "find_drive", lambda: Path("drive.py"))
+    monkeypatch.setattr(sc, "find_pr", lambda since: None)
+    monkeypatch.setattr(sc.exp, "bench_dir", lambda: tmp_path)
+    monkeypatch.setattr(sc.subprocess, "run", lambda cmd, **k: sent.setdefault("cmd", cmd))
+    assert sc.main(["--registry", str(reg), "run", "--issue", "9"]) == 0
+    task = sent["cmd"][sent["cmd"].index("--task") + 1]
+    assert task.startswith("Fix issue #9: T\n\nB\n") and "Closes #9" in task
+    assert json.loads(reg.read_text().splitlines()[-1])["task"] == "Fix issue #9: T"
