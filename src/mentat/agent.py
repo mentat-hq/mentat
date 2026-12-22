@@ -2433,7 +2433,10 @@ class Agent:
                     result = switches.BEFORE_EDIT
                     trip("before_edit")
                 elif rkey is not None and rkey == last_read_key and ledger is None:
-                    result = f"Already read {safe_args.get('path')} above with no changes since — do not re-read it; make your edit or reply now."
+                    result = (f"Already read {safe_args.get('path')} above with no changes since. "
+                              "If what you need was past where the output was cut, use "
+                              f"search(pattern, path='{safe_args.get('path')}') or read_file with start and end; "
+                              "otherwise make your edit or reply now.")
                     trip("same_read")
                 elif again or paging or canned:
                     result = again or paging or canned

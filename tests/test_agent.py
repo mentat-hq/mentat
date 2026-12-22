@@ -1458,6 +1458,27 @@ def test_post_compaction_resets_last_read_key_and_loop_guard(tmp_path: Path, mon
     assert "x = 1" in tool_outputs[0]
 
 
+def test_same_read_suggests_search_and_range(tmp_path: Path, monkeypatch):
+    (tmp_path / "f.py").write_text("x = 1\n")
+    monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False,
+                    reviewer="off")
+    a.ws.branch_guard = False
+    read_call = _call("read_file", path="f.py")
+    replies = iter([read_call, read_call, {"role": "assistant", "content": "done"}])
+    monkeypatch.setattr(a, "chat", lambda: next(replies))
+
+    assert a.run("inspect f.py") == "done"
+    tool_outputs = [m["content"] for m in a.messages if m.get("role") == "tool"]
+    assert len(tool_outputs) == 2
+    assert tool_outputs[1] == (
+        "Already read f.py above with no changes since. "
+        "If what you need was past where the output was cut, use "
+        "search(pattern, path='f.py') or read_file with start and end; "
+        "otherwise make your edit or reply now."
+    )
+
+
 def test_chat_once_caps_num_predict_and_think_cap_triggers_with_partial_content(tmp_path: Path, monkeypatch):
     """#605: _chat_once sends capped num_predict and aborts runaway thinking even if partial content streamed."""
     import http.server
