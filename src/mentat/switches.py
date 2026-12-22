@@ -34,7 +34,7 @@ import time
 from pathlib import Path
 
 NAMES = ["READ_LEDGER", "TEST_FIRST", "STRATEGY_SWAP", "POKA_YOKE", "TRAILS", "POSITION_FIX", "INTENT", "CHECKLISTS",
-         "TRIPWIRES", "FOCUSED_DONE", "REPOMAP", "APPROACH"]
+         "TRIPWIRES", "FOCUSED_DONE", "REPOMAP", "APPROACH", "NEW_TEST"]
 NOTE = "(Automatic note from mentat, not the person.) "
 
 
