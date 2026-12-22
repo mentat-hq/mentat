@@ -3,7 +3,7 @@
 // built from these, so they cannot drift apart: a fix here shows in both.
 //   scroller(log, opts): the scroll area. No scrollbar, sticks to the bottom unless the person scrolls up, the turn
 //     rail (one dot per turn, rail.js shapes them) with the jump-to-latest arrow at its end.
-//   live(): the one-line live status (sigil, what it is doing, detail, elapsed time) above the composer.
+//   live(): the one-line live status (sigil, what it is doing, detail, elapsed time).
 //   composer(opts): the composer card (textarea, bar, send button) in its .composer-wrap.
 //   msg(cls, text): a chat message element (.msg.user / .msg.assistant).
 (function () {

@@ -860,6 +860,21 @@
   .live-status { position: relative; }
   .live-status .live-caret { display: none; }
   .live-status .live-quote.detail { font-style: normal; font-variant-numeric: tabular-nums; opacity: 1; }
+  /* The live turn, last in the chat (issue 681): the running worker's line, then what it is doing now. The rows have
+     fixed heights, so nothing moves as they tick. */
+  .turn-live { order: 1; flex-shrink: 0; min-width: 0; }
+  .wchips:empty { margin: 0; }
+  /* Right under its own ack the line sits where it will stay once the work ends, so finishing moves nothing. */
+  #log:has(> .msg.assistant:last-child > .wchips:empty) > .turn-live { margin: -12px 2px 0; }
+  .turn-live .live-status { padding: 0 2px; background: none; }
+  .turn-live .wchip + .live-status { height: 18px; padding-left: 21px; }
+  .turn-live .wchip + .live-status .work-icon, .turn-live .wchip + .live-status .live-time,
+  .turn-live .wchip + .live-status .live-quote:not(.detail) { display: none; }
+  .turn-live .wchip + .live-status .live-act { font-weight: 400; color: inherit; opacity: 1; }
+  .turn-live.needs .live-status .live-act { font-weight: 500; color: var(--mode-accent); }
+  .turn-live.needs .wchip .wc-mark { display: none; }  /* the row below says it */
+  .turn-live.needs .wchip .wc-dots { display: inline-flex; }
+  .turn-live.needs .wchip .wc-dots i { animation: none; opacity: 0.4; }
   /* Worker line: one fixed 22px row per worker job (hook, title, status mark). Nothing here grows while it runs;
      the steps are an overlay (.wpop) and the transcript opens beside the chat (worker.html). */
   .ack { margin-bottom: 2px; }
@@ -1078,8 +1093,7 @@
       padding-left: var(--m-gutter);
       padding-right: var(--m-gutter);
     }
-    body:not(.wv-open) > .composer-wrap,
-    body:not(.wv-open) > .live-status {
+    body:not(.wv-open) > .composer-wrap {
       width: 100%;
       max-width: calc(var(--m-col-max) + 28px);
       margin: 0 auto;
@@ -1125,8 +1139,7 @@
       padding-left: var(--m-gutter);
       padding-right: var(--m-gutter);
     }
-    body.wv-open > .composer-wrap,
-    body.wv-open > .live-status {
+    body.wv-open > .composer-wrap {
       width: 100%;
       max-width: calc(var(--m-col-max) + 28px);
       margin: 0 auto;

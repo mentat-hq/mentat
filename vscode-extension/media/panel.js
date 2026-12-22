@@ -129,9 +129,13 @@
   const sendBtn = document.getElementById("sendBtn");
   const stopBtn = document.getElementById("stopBtn");
   // The live status line is a shared chat part (chatview.js); the worker view shows the same line for its worker.
+  // Here it is the last thing in the chat (issue 681), inside #turnLive: the running worker's line, then what it is
+  // doing now. CSS keeps #turnLive last however late a message is added.
   const live = window.mentatChat.live();
   live.el.id = "liveStatus";
-  document.body.insertBefore(live.el, document.querySelector(".composer-wrap"));
+  const turnLive = document.createElement("div");
+  turnLive.id = "turnLive"; turnLive.className = "turn-live";
+  turnLive.appendChild(live.el);
   const liveStatus = live.el, liveAction = live.act, liveLabel = live.quote, liveTime = live.time;
   liveAction.id = "liveAction"; liveLabel.id = "liveLabel"; liveTime.id = "liveTime";
   // At most 7 characters ("59m 59s", "12h 05m"), so the fixed time slots never wrap.
@@ -190,10 +194,18 @@
   document.getElementById("stallStop").onclick = () => stopBtn.click();
   const TOOL_LABELS = { run_command: "Running command", read_file: "Reading file", list_files: "Listing files", search: "Searching",
     write_file: "Writing file", append_file: "Appending to file", replace_in_file: "Editing file", ask_specialist: "Asking specialist" };
-  function waitingOnPerson() { curPhase = "person"; curAction = "Waiting for you"; stepWaiting(true); renderLive(); }
+  function waitingOnPerson() { curPhase = "person"; curAction = "Needs you"; stepWaiting(true); renderLive(); }
   function personAnswered() { if (curPhase === "person") { curPhase = "tool"; curAction = TOOL_LABELS[toolName] || "Working"; stepWaiting(false); } }
+  const STALE_STEP_MS = 180000;  // no new step for this long: the line says so, in place
+  function staleNote() {
+    if (!curJob || curPhase === "person") return "";
+    const quiet = Date.now() - Math.max(curJob.start, curJob.toolAt || 0);
+    return quiet >= STALE_STEP_MS ? "no new step for " + Math.floor(quiet / 60000) + "m" : "";
+  }
   function renderLive() {
     if (!busy) return;
+    if (!turnLive.isConnected) log.appendChild(turnLive);  // a restored chat replaced the log's content
+    turnLive.classList.toggle("needs", curPhase === "person" && !stopping);
     liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - (runStart || Date.now())) / 1000)));
     if (stopping) { liveAction.textContent = "Stopping"; setDetail("cancelling the current step"); }
     // One steady line (issue 310): a model phase keeps its numbers until the phase changes, a tool shows what it
@@ -208,6 +220,8 @@
       if (what) setDetail(what);
       else if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
     }
+    const stale = stopping ? "" : staleNote();
+    if (stale) setDetail([liveLabel.classList.contains("detail") ? liveLabel.textContent : "", stale].filter(Boolean).join(" · "));
     // The worker view shows the same live line for its worker, so it never sits still between steps.
     if (curJob) { jobTick(curJob); if (popJob === curJob && pop.classList.contains("open")) renderPop(curJob); }
     if (splitJob && curJob && curJob.id === splitJob) workerView.live({ act: liveAction.textContent, detail: liveLabel.textContent, time: liveTime.textContent });
@@ -624,6 +638,7 @@
     sendBtn.style.display = on ? "none" : "inline-flex";
     stopBtn.style.display = on ? "inline-flex" : "none";
     liveStatus.classList.toggle("on", on);
+    if (on) { turnLive.classList.remove("needs"); log.appendChild(turnLive); } else turnLive.remove();
     if (on) {
       setQuote(pickQuote()); liveLabel.classList.remove("detail"); liveAction.textContent = "Thinking"; liveTime.textContent = "";
       runStart = Date.now(); lastEventAt = Date.now(); lastProgress = null; lastProgressAt = 0; curPhase = ""; toolCmd = "";
@@ -931,6 +946,7 @@
       if (!a) { a = el("div", "ack"); box.insertBefore(a, box.firstChild); }
       a.innerHTML = renderMarkdown(ack, false);
     }
+    // While it runs the line sits in #turnLive, last in the chat; finishJob puts it back under its ack.
     let chips = box.querySelector(":scope > .wchips");
     if (!chips) { chips = el("div", "wchips"); box.insertBefore(chips, curBody); }
     const chip = el("div", "wchip working");
@@ -944,10 +960,10 @@
     // Live progress on the line itself (issues 313, 303): steps done and time, ticking every second while it works.
     const meta = el("span", "wc-meta");
     chip.append(t, meta, ind);
-    chips.appendChild(chip);
+    turnLive.insertBefore(chip, live.el);
     const asks = log.querySelectorAll(".msg.user");
     const job = { id, title, ask: asks[asks.length - 1] || null, status: "working", steps: [], done: 0, flags: { edit: false, check: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
-      events: [], chip, ind, meta, now: "", stepAt: Date.now(), stepTools: 0 };
+      events: [], chip, home: chips, ind, meta, now: "", stepAt: Date.now(), stepTools: 0 };
     jobs.set(id, job);
     curJob = job;
     t.onclick = () => openSplit(job);
@@ -979,6 +995,7 @@
     if (!job) return;
     job.end = job.end || Date.now();
     job.now = "";
+    job.home.appendChild(job.chip);
     setJobStatus(job, status);
     if (curJob === job) curJob = null;
   }
@@ -994,7 +1011,7 @@
       if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) job.flags.edit = true;
       if (/^(run_command|review|remote_exec)$/.test(n)) job.flags.check = true;
       if (/^(read_file|remote_read|outline)$/.test(n)) job.flags.read = true;
-      if (n !== "checklist") { job.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60); job.tools = (job.tools || 0) + 1; job.stepTools = (job.stepTools || 0) + 1; job.flags.report = false; }
+      if (n !== "checklist") { job.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60); job.tools = (job.tools || 0) + 1; job.stepTools = (job.stepTools || 0) + 1; job.flags.report = false; job.toolAt = ev.at; }
     } else if (ev.type === "say") {
       if (job.tools && String(ev.text || "").trim() && !job.flags.report) { job.flags.report = true; job.now = "Writing the report"; }
     } else if (ev.type === "checklist" || ev.type === "plan") {
@@ -1864,7 +1881,7 @@
   // only once the panel has been still, never after a longer sleep. See window.__mentat.quiet().
   let lastChange = Date.now();
   new MutationObserver((muts) => {
-    if (muts.some((m) => !(liveStatus && liveStatus.contains(m.target)))) lastChange = Date.now();
+    if (muts.some((m) => !turnLive.contains(m.target))) lastChange = Date.now();
   }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
 
 
@@ -2003,7 +2020,7 @@
         jobs: Array.from(jobs.values()).map((j) => ({ id: j.id, title: j.title, status: j.status,
           chip: j.chip.isConnected ? j.chip.textContent.replace(/\s+/g, " ").trim() : "",
           h: Math.round(j.chip.getBoundingClientRect().height), steps: jobSteps(j).map((x) => x.state + ":" + x.text),
-          events: j.events.length, branch: j.branch || "", cps: (j.cps || []).map((c) => c.label), ack: ((j.chip.closest(".msg") || document).querySelector(".ack") || {}).textContent || "" })),
+          events: j.events.length, branch: j.branch || "", cps: (j.cps || []).map((c) => c.label), ack: ((j.home.closest(".msg") || document).querySelector(".ack") || {}).textContent || "" })),
         pop: pop.classList.contains("open") ? pop.textContent.replace(/\s+/g, " ").trim() : "",
         split: splitJob, editorJob,
         context: document.body.classList.contains("cx-open") ? Array.from(cxBody.querySelectorAll(".ov-sec")).map((x) => x.id + ":" + x.querySelectorAll(".cx-row:not(.cx-new)").length).join(",") : "",
