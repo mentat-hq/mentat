@@ -1,0 +1,128 @@
+{
+  "name": "conversation-mockup",
+  "proposal": {
+    "title": "Chat as a conversation",
+    "about": "Proposal: while a worker runs, the chat gets a short message when something changes (what it found, a retry, a question), and answers what the person types. The pinned bar is the only live line: task, steps, what it is doing now, time. The active turn card (issue 570) appears only when the run ends. The chat text is example data."
+  },
+  "inject": [
+    "conversation.css",
+    "conversation.js"
+  ],
+  "orchestrator": true,
+  "fixed": [],
+  "files": {
+    "export.py": "import csv\n",
+    "README.md": "x\n"
+  },
+  "model": {
+    "model": "gemma4:12b",
+    "turns": [
+      {
+        "when": "^Rows with commas",
+        "steps": [
+          {
+            "say": "On it."
+          },
+          {
+            "tool": {
+              "name": "dispatch_worker",
+              "arguments": {
+                "notes": "csv-notes",
+                "title": "Fix CSV rows with commas"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "csv-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "steps": "Find the cause\nFix the export\nAdd a test\nRun the checks"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "csv-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "read_file",
+              "arguments": {
+                "path": "export.py"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "csv-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "done": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "csv-notes",
+        "steps": [
+          {
+            "think": "Checking.",
+            "ms": 20
+          },
+          {
+            "pause": 30000
+          },
+          {
+            "say": "never"
+          }
+        ]
+      }
+    ],
+    "default": "OK."
+  },
+  "steps": [
+    {
+      "js": "window.__mentat.pin()"
+    },
+    {
+      "send": "Rows with commas break in the CSV export. Can you fix it?"
+    },
+    {
+      "wait": "s.jobs.length === 1 && s.jobs[0].steps.some((x) => x.startsWith('cur:Add'))",
+      "timeout": 15000
+    },
+    {
+      "js": "(() => { const n = Date.now.bind(Date); Date.now = () => n() + 44 * 60000; })()"
+    },
+    {
+      "sleep": 1300
+    },
+    {
+      "js": "window.__conversation()"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "document.getElementById('log').scrollHeight <= document.getElementById('log').clientHeight + 1",
+      "msg": "the whole exchange fits without scrolling"
+    },
+    {
+      "shot": "chat"
+    },
+    {
+      "stop": true
+    }
+  ]
+}
