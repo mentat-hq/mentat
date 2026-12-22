@@ -59,6 +59,7 @@
       "assert": "(() => { const r = document.getElementById('turnRail').getBoundingClientRect(); return [...document.querySelectorAll('#log .msg')].every(m => m.getBoundingClientRect().left >= r.right + 4); })()",
       "msg": "message text runs under the turn rail (no gutter)"
     },
+    { "assert": "(() => { const i = document.getElementById('input'); return i.offsetHeight === i.clientHeight; })()", "msg": "no scrollbar over the one-row input" },
     {
       "shot": "window"
     },
