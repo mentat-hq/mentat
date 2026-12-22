@@ -419,6 +419,7 @@ class Workspace:
     # person's checkout is never switched or half-edited. home = the person's project folder once moved.
     use_worktree: bool = False
     branch_hint: str = ""  # names the worktree's branch (the job title); else task_hint
+    target_branch: str = ""  # existing branch to work on (e.g. a PR head branch)
     worktree: "worktree_mod.Worktree | None" = None
     home: Path | None = None
     on_reroot: object = None  # called with no args after the root moves into the worktree
@@ -453,7 +454,8 @@ class Workspace:
         fall back to editing here, with the main-branch guard. (ok, note for the model)."""
         if not self.use_worktree or self.worktree is not None:
             return True, ""
-        wt, why = worktree_mod.create(self.root, self.branch_hint or self.task_hint)
+        wt, why = worktree_mod.create(self.root, self.branch_hint or self.task_hint,
+                                      branch=self.target_branch or None)
         if wt is None:
             self.use_worktree = False
             if why != "not a git repository":
@@ -462,9 +464,15 @@ class Workspace:
         self.adopt_worktree(wt)
         if callable(self.on_worktree):
             self.on_worktree(wt)
-        note = (f"Working in a separate git worktree, {wt.path}, on branch {wt.branch}, so the person's checkout "
-                "stays as it was. Paths relative to the project work the same; mentat commits a checkpoint after "
-                "each finished step.")
+        if wt.detached:
+            note = (f"Working in a detached git worktree, {wt.path}, at branch {wt.branch}'s tip "
+                    f"(that branch is checked out in another worktree; don't check it out here or touch that "
+                    f"checkout). Commit here and push with `git push origin HEAD:{wt.branch}`; mentat commits "
+                    "a checkpoint after each finished step.")
+        else:
+            note = (f"Working in a separate git worktree, {wt.path}, on branch {wt.branch}, so the person's checkout "
+                    "stays as it was. Paths relative to the project work the same; mentat commits a checkpoint after "
+                    "each finished step.")
         self.ui.info("(" + note + ")")
         emit = getattr(self.ui, "emit", None)
         if callable(emit):
@@ -1090,6 +1098,12 @@ class Workspace:
             out += warning_note(out)
             out += worktree_note + uv_note
             if rc != 0:
+                if "is already checked out at" in out or "is already used by worktree" in out:
+                    m = re.search(r"'([^']+)' is already (?:checked out at|used by worktree)", out)
+                    br = (m.group(1) if m else self.target_branch
+                          or (self.worktree.branch if self.worktree is not None else "") or "<branch>")
+                    out += (f"\nnote: branch {br} is checked out in another worktree; don't retry checkout/switch. "
+                            f"Commit here and push with `git push origin HEAD:{br}`.")
                 return f"FAILED (exit code {rc})\n{out}"
             if is_create and os.environ.get("MENTAT_SELFFIX") != "1":
                 br_code, br = self._git("rev-parse", "--abbrev-ref", "HEAD")

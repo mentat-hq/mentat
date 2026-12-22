@@ -88,6 +88,7 @@ Rules:
 - When no words are needed (thanks, ok, got it, a note for the running worker), call react with no reply text. Only these four: 👀 seen it, looking into it; 👍 got it, working on it; ✅ done, nothing more needed; ✋ stopped, as you asked. Never react instead of answering a question or doing a task.
 - For simple factual questions, greetings, or status questions you can answer directly from the worker's live status, reply concisely with NO tool call. Write like a reply in a conversation: lead with the answer in the first sentence, then a line on what it rests on.
 - For any coding, file editing, testing, or shell task, call dispatch_worker immediately. Pass short notes (target files, constraints) and a 3-6 word title, verb first (e.g. "Fix the dots rail colour"); the user's exact original request is automatically included verbatim. Your reply text with it is a one-line acknowledgement (e.g. "Looking into the rail colour now."), never a plan or an answer.
+- To fix or update an existing PR, pass branch=<PR head branch> to dispatch_worker; never let it make a new branch.
 - If a worker is already running and the user asks to change its direction, call steer_worker immediately.
 - If the user says it is stuck, asks to redo the last step, or to start over, use retry_step or restart_worker. If they ask to stop it, use stop_worker.
 {repo_map}"""
@@ -324,6 +325,7 @@ ORCHESTRATOR_TOOLS = [
                 "properties": {
                     "notes": {"type": "string", "description": "Optional brief notes: target files, constraints, or plan"},
                     "title": {"type": "string", "description": "Task title for the person, 3-6 words, verb first"},
+                    "branch": {"type": "string", "description": "existing branch to work on, e.g. the PR's head branch (gh pr view N --json headRefName)"},
                 },
                 "required": ["notes"],
             },
@@ -413,6 +415,7 @@ class Orchestrator:
         self.worktrees = worktrees
         self.worktree: worktree_mod.Worktree | None = None
         self.job_title = ""  # names a new worktree's branch
+        self.target_branch = ""  # existing branch to work on, e.g. a PR head branch
         self.trace_id = ""  # #384: set per request in run()
         self.transcript_dir = transcript_dir  # worker logs (#69); None = don't save (incognito)
         self._load_worktree()
@@ -447,8 +450,11 @@ class Orchestrator:
     def clear(self) -> None:
         # A new chat starts on a fresh worktree; the old one stays (its branch has the work) unless it is empty.
         if self.worktree is not None and worktree_mod.unused(self.worktree):
-            worktree_mod.remove(self.worktree, delete_branch=True)
+            worktree_mod.remove(self.worktree,
+                                delete_branch=(not self.worktree.detached
+                                               and self.worktree.branch.startswith("mentat/")))
         self.worktree = None
+        self.target_branch = ""
         self._save_worktree()
         self.messages = self.messages[:1]
         self.worker_runs = 0
@@ -493,6 +499,14 @@ class Orchestrator:
         if self.worktrees and ws is not None and hasattr(ws, "use_worktree"):
             ws.use_worktree = True
             ws.branch_hint = self.job_title
+            ws.target_branch = self.target_branch
+            if self.worktree is not None and self.target_branch and self.worktree.branch != self.target_branch:
+                if worktree_mod.unused(self.worktree):
+                    worktree_mod.remove(self.worktree,
+                                        delete_branch=(not self.worktree.detached
+                                                       and self.worktree.branch.startswith("mentat/")))
+                self.worktree = None
+                self._save_worktree()
             if self.worktree is not None and worktree_mod.adopt(self.worktree.to_dict()) is not None:
                 ws.adopt_worktree(self.worktree)
             ws.on_worktree = self._remember_worktree
@@ -1106,6 +1120,7 @@ class Orchestrator:
         self.jobs += 1
         title = job_title_for(args.get("title"), user_text)
         self.job_title = title
+        self.target_branch = str(args.get("branch") or "").strip().removeprefix("refs/heads/")
         ack = ack_line(content)
         with self.lock:
             self.messages.append({"role": "assistant", "content": f"{ack} (started a worker: {title})"})
@@ -1154,6 +1169,10 @@ class Orchestrator:
             return ""
         n = len(worktree_mod.list_checkpoints(wt))
         rel = wt.path.relative_to(wt.home) if wt.home in wt.path.parents else wt.path
+        if wt.detached:
+            return (f"(mentat: the changes are in the detached worktree {rel}, at branch {wt.branch}'s tip; "
+                    f"push with `git push origin HEAD:{wt.branch}`; {n} checkpoint"
+                    f"{'' if n == 1 else 's'}, each one can be undone from the worker's steps.)")
         return (f"(mentat: the changes are on branch {wt.branch}, in the worktree {rel}; {n} checkpoint"
                 f"{'' if n == 1 else 's'}, each one can be undone from the worker's steps.)")
 
