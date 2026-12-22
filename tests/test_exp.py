@@ -62,7 +62,7 @@ def test_sync_list_compare_and_html(tmp_path: Path):
 
     cmp_txt = exp.render_compare(rows, "before-", "after-")
     assert "WIN (+1)" in cmp_txt and "Net task flips (B - A): +1" in cmp_txt
-    assert "Paired flips (seed-paired, 2 pairs): B-only pass 1, A-only pass 0" in cmp_txt
+    assert "Paired flips (seed-paired, 2 pairs): fail→pass 1, pass→fail 0" in cmp_txt
 
     html_doc = exp.render_html(rows)
     assert "ab-vast-high/after-s42" in html_doc and "SLIM_TOOLS" in html_doc

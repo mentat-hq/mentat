@@ -204,3 +204,34 @@ def test_main_survives_deleted_clone(tmp_path: Path, monkeypatch):
     assert "clone missing or corrupted" in (out_dir / "t1" / "check.log").read_text()
     assert by_id["t2"]["pass"] is True
     assert by_id["t2"]["changed"] == ["a.py"]
+
+
+def test_pr_task_splits():
+    import json
+    tasks = json.loads(from_prs.OUT.read_text())
+    m1 = {f"pr{n}" for n in (201, 204, 206, 210, 230, 248, 250, 255, 257, 261, 264, 326, 332, 342, 410)}
+    assert {t["split"] for t in tasks} == {"dev-pr", "blind-heldout-v2"}
+    for t in tasks:
+        assert bool(t.get("heldout")) == (t["split"] == "blind-heldout-v2"), t["id"]
+        if t["id"] in m1 or t.get("reviewed"):
+            assert t["split"] == "dev-pr", t["id"]
+
+
+def test_extension_pr_task(monkeypatch):
+    present = {"vscode-extension/extension.js", "scripts/uicheck/recipes/chat-dots.json",
+               "scripts/uicheck/recipes/plan-panel.json"}
+    monkeypatch.setattr(from_prs, "draft_prompt", lambda pr: ("Dots jump.", "pr title"))
+    pr = {"number": 7, "title": "t", "headRefName": "agy/fix-dots"}
+    t, _ = from_prs.ext_task(pr, "b", "m", ["vscode-extension/extension.js"], present)
+    assert t["check"] == ["node scripts/uicheck/run.mjs scripts/uicheck/recipes/chat-dots.json --theme dark"]
+    assert t["split"] == "blind-heldout-v2" and t["heldout"] and t["needs"] == ["chromium"]
+    t, _ = from_prs.ext_task({**pr, "headRefName": "claude/zzz"}, "b", "m", ["vscode-extension/x.js"], present)
+    assert t["check"] == from_prs.EXT_STATIC and "needs" not in t
+
+
+def test_mcnemar_exact():
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    import exp
+    assert exp.mcnemar_p(0, 0) == 1.0
+    assert abs(exp.mcnemar_p(6, 0) - 2 / 64) < 1e-12
+    assert exp.mcnemar_p(3, 3) == 1.0

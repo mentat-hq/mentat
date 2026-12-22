@@ -32,7 +32,7 @@
   "prompt": "Small models (nemotron) fail on output format. Two harness fixes.\n1) Calls written as text. Add module `mentat.toolfmt` with `text_tool_calls(content, tools)` returning `(calls, rest)`: `calls` is a list of `{\"function\": {\"name\": ..., \"arguments\": {...}}}` read out of the reply text, `rest` is the remaining text stripped. Read Qwen3-Coder XML (`<tool_call>\\n<function=search>\\n<parameter=query>\\nturn-dot\\n</parameter>...</function>\\n</tool_call>`, or `<function=...>` without the tool_call wrapper), `<tool_call>{json}</tool_call>` where arguments may be an object or a JSON string, and Nemotron 9B v2's `<TOOLCALL>[{\"name\": ..., \"arguments\": {...}}, ...]</TOOLCALL>` (several calls). Parameter values are typed by the tool's schema in `tools` (an integer parameter `5` becomes 5), and file content keeps its text and newlines (one trailing newline removed from a block). Only calls at the end of the reply count: prose that merely mentions `<function=search>` stays prose and gives `([], text)`; a call to a tool that isn't in `tools` is not read. A call that starts but is cut off (`<tool_call>\\n<function=search>` with nothing after, an unterminated write_file content, a `<TOOLCALL>[{\"name\": \"search\", \"argu`) raises `toolfmt.CutOffCall`. Also export `text_tool_calls` from `mentat.agent` and use it on replies that carry no structured tool calls.\n2) Empty replies. A reply with no text and no tool call, or one cut by the thinking cap (the chat result dict has `think_capped: True`, `content` empty), must not end the task: the agent adds a user note `agent.EMPTY_NOTE` (defined in toolfmt, exported by agent; text of your choice that starts `(Automatic note from mentat, not the person.)`) and asks again, at most `agent.MAX_EMPTY` (= 2) times per run. The empty reply and its thinking are not kept in the message history (no message with `think_capped` or `thinking` stays).",
   "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
   "reviewed": true,
-  "heldout": true
+  "split": "dev-pr"
  },
  {
   "id": "pr342",
@@ -58,7 +58,7 @@
   "prompt": "On a CPU the orchestrator's front-model call and the reviewer call are not streamed and send nothing for minutes while Ollama reads a long prompt, so the benchmark's silence check kills the run as a hang and the panel shows nothing. While a front call (`Orchestrator._front_chat(messages)`) is waiting, send the UI a progress state every `orchestrator.FRONT_BEAT_SECONDS` (2.0 seconds; a module constant tests can lower) of the form `{\"phase\": \"reading\", \"who\": \"orchestrator\", \"elapsed\": seconds_so_far, ...}`, via the UI's `progress(state)` method, with `elapsed` growing. Do the same for the reviewer call (who = the reviewer's role name). The real request timeout still bounds a real hang.",
   "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
   "reviewed": true,
-  "heldout": true
+  "split": "dev-pr"
  },
  {
   "id": "pr332",
@@ -91,7 +91,7 @@
   "prompt": "Two things the conductor gets wrong.\n1) Edits outside the files the request names. Add `churn.ScopeGuard(task_text)` with `check(path)`: the files the task text names (path-like words such as `bench/selfhost/tasks.py`) are fine, also written with `./`; for any other path the first time it returns a note that contains `names bench/selfhost/tasks.py` (the named files) and the edited path, and an empty string after that for the same path; if the task names no files it always returns an empty string. The agent appends the note to the result of an edit tool: with the task `change pkg/b.py so y is 2`, `write_file a.py` returns a result that contains `doesn't name` and `a.py`.\n2) The conductor said `Everything is going well!` while its worker kept failing. While a worker runs and the person asks `how is it going?`, a conductor reply claiming it is going well (on track, making progress, nearly done) is replaced by facts: the reply starts `Still working.` and includes `2 of its last 3 steps failed or timed out (latest: uv run pytest -q, failed)` (counted over the worker's last actions, with the latest failure and its status), and no longer contains `going well`.",
   "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
   "reviewed": true,
-  "heldout": true
+  "split": "dev-pr"
  },
  {
   "id": "pr326",
@@ -121,7 +121,7 @@
   "prompt": "A grep or find run through run_command reads as failed: from the third shell search since the last edit the search guard puts its tip in front of the result, so the result no longer starts with `exit code 0`, and the model, the worker log and the checks take the successful grep for a failure. Tips (the search guard's and the code map's grep pointer) must go after the command's output: the third `grep -rn attribution a.py` result starts `exit code 0`, contains the matched line, and ends with the tip. Add a helper `agent.with_tip(result, tip)`: `with_tip(\"exit code 0\\nx\\n\", \"(tip: y)\\n\")` is `\"exit code 0\\nx\\n(tip: y)\"` and with an empty tip the result comes back unchanged.",
   "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
   "reviewed": true,
-  "heldout": true
+  "split": "dev-pr"
  },
  {
   "id": "pr264",
@@ -149,7 +149,7 @@
   "prompt": "mentat committed a merge with conflict markers still in a file. Before `run_command` runs a command that makes a git commit (`git commit -m merge`, `git commit -am x`, also inside a chain such as `git status && git commit -am merge`), check the files changed since HEAD (staged or not). If any has a line starting with `<<<<<<<` or `>>>>>>>`, don't run the command and return text containing `NOT RUN` and `a.py still has merge conflict markers` (the file name as in the project). A line of only `=======` is fine, and commands that aren't commits (`git status`) aren't checked. Put the check in a method `Workspace._conflict_marked(command)` that returns the list of such files (empty for a non-commit command or a clean tree).",
   "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
   "reviewed": true,
-  "heldout": true
+  "split": "dev-pr"
  },
  {
   "id": "pr261",
@@ -177,7 +177,7 @@
   "prompt": "The conductor restarts a worker that has made 10 edits to one file with no passing check. While the worker is resolving merge conflicts, that is just what the work looks like, and the restart starts the merge over on a new branch and loses the resolved hunks. Add `orchestrator.merging(root)` that says whether the git repo at root has a merge in progress (True right after `git merge side` stopped on conflicts; False for a repo with no merge and for a path that doesn't exist), and make the stuck-file restart skip while it's True.",
   "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
   "reviewed": true,
-  "heldout": true
+  "split": "dev-pr"
  },
  {
   "id": "pr257",
@@ -203,7 +203,7 @@
   "prompt": "A plan that names a file in a folder that doesn't exist but is a typo of one that does (`src/mentant/cli.py` when `src/mentat/cli.py` exists) passes the plan check, and the worker fails later on the wrong path. submit_plan must send it back: the result contains `did you mean src/mentat/cli.py`. A file in a brand new folder with no close match (`docs/new/guide.md`) is fine, and the plan is accepted (`plan accepted`) as before.",
   "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
   "reviewed": true,
-  "heldout": true
+  "split": "dev-pr"
  },
  {
   "id": "pr255",
@@ -235,7 +235,7 @@
   "prompt": "Workers leave scratch files behind (a benchmark run left test_bash.py, test_debug_detect.py and test_detect_manual*.py at the project root). After each worker run the conductor must delete files the worker made only to try something out: files at the project's top level, new since before the run, named `test_*.py`, `debug_*.py`, `scratch*` or `tmp*`, and only when the project keeps its tests in a `tests/` folder. Files that were there before the run (even untracked), real tests under `tests/`, and other new files such as app.py stay. The report the orchestrator returns then includes the line `Removed scratch files the worker left: debug_detect.py, test_bash.py.` (sorted, comma separated). In a git repo a scratch file may already be in a checkpoint commit, so add `worktree.scratch_files(root, base=None)` returning the sorted scratch names that were committed since `base` or are untracked (with no base, only untracked ones), and `worktree.remove_scratch(root, base=None, keep=set())` which deletes them except names in keep and returns the list removed.",
   "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
   "reviewed": true,
-  "heldout": true
+  "split": "dev-pr"
  },
  {
   "id": "pr250",
@@ -265,7 +265,7 @@
   "prompt": "A worker can go round in circles on one file until the time limit (about 20 edits to agent.py and never a passing test). Make the conductor notice and restart it with a fresh worker, using the same MAX_RESTARTS budget as a stall. Add `orchestrator.STUCK_EDITS = 10` and `orchestrator.stuck_on_file(actions)`. Over a worker's action list (dicts with kind, what, status, detail) it counts edits to one file since the last passing command and returns `(file, count, last_failure)` once one file has STUCK_EDITS edits, else None. A command with status ok resets the count; a failed command doesn't. last_failure is the last failed command as `what + ': ' + detail` (for example `uv run --group dev pytest -q: exit code 1`). Many files with one edit each is just work: None. The fresh worker's brief says `10 edits to src/agent.py and no check passed` (with the real count and file) and tells it to start from `git diff src/agent.py` and make one targeted change at a time, running the tests after each.",
   "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
   "reviewed": true,
-  "heldout": true
+  "split": "dev-pr"
  },
  {
   "id": "pr248",
@@ -295,7 +295,7 @@
   "prompt": "submit_plan lets through plans that leave out things the person asked for. Make it send a plan back, at most twice for the same plan (the third send is accepted), with a result that starts `NOT ACCEPTED: the plan leaves out` and then lists only the missing points, when:\n1) The worker's task_hint has an `Original request:` part (it ends where `Orchestrator notes:` begins) with numbered points like `1) ... 2) ...`, and a point isn't carried by the plan's steps. Judge a point as carried by its distinctive words appearing in the steps (for a point `Make it set mentat.model in the VS Code user settings` the step `cmd_use sets mentat.model in the VS Code user settings` carries it). Points the plan already carries must not be named in the message. Numbering inside the orchestrator notes doesn't count. If the task_hint has no `Original request:` marker, the whole hint is the request.\n2) In edit mode, the person answered the plan `no, also X` or `yes, and also X`: X must show up in the plan. A `no, also X` answer returns a result that starts `NOT ACCEPTED` and contains X. If the next plan still lacks X, even when the person now says `yes`, the result starts `NOT ACCEPTED: the plan leaves out` and contains X's distinctive words (a plan with a step `update the tests for f` carries `also update the tests`). `yes, and also X` first returns `NOT ACCEPTED YET` and X, then the check above applies to the next plan.",
   "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
   "reviewed": true,
-  "heldout": true
+  "split": "dev-pr"
  },
  {
   "id": "pr230",
@@ -328,7 +328,7 @@
   "prompt": "Workers sometimes rewrite a project file with `sed -i` or `perl -pi`: `sed -i '1,200d' src/mentat/agent.py` deleted the top 200 lines of the file with no diff shown and nothing to undo. Make `run_command` refuse in-place rewrites of project files done by sed or perl (also `sed -i.bak ...`, `sed --in-place ...`, `perl -pi -e ...`, and after `cd . &&`): don't run it, leave the file untouched, and return text that starts `error: [fix-arg] NOT RUN: this rewrites src/app.py in place` (with the file's path as given) and tells the model to use replace_lines or replace_in_file. `sed -n '1,5p' app.py` (no -i) is fine, and `sed -i` on a path outside the project is fine. Put the detection in `Workspace._inplace_files(command)`, which returns the list of project files that would be rewritten (empty when none).",
   "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
   "reviewed": true,
-  "heldout": true
+  "split": "dev-pr"
  },
  {
   "id": "pr210",
@@ -359,7 +359,7 @@
   "prompt": "Two problems seen when mentat updated its own PR 207: it ran `gh pr merge 207 --auto --squash` before its tests passed on the final edit, and its summary said `The changes have been pushed` while the last fix was a local commit only.\n1) `run_command` must refuse any command containing `gh pr merge` (with or without --auto, even inside `echo ...`) after an edit until a test run has passed since that last edit: return text that starts `error: [fix-arg] NOT RUN: run the project's tests first`. A test run is a command mentioning `pytest` that ended with exit code 0 (`true # pytest -q` counts; `false # pytest -q` returns `FAILED...` and doesn't count). A later edit makes it necessary again.\n2) Add `worktree.unpushed(wt)`: the number of commits on the worktree's branch that its upstream doesn't have (0 right after pushing with -u, 1 after one more checkpoint commit). And give `orchestrator.check_claims(summary, actions, unpushed)` a third argument: when the summary claims a push (`The changes have been pushed.`) and unpushed is above 0 its note contains `1 commit on this branch is not pushed yet` (the count and plural as needed); with 0 it returns an empty string. Make the orchestrator pass the number.",
   "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
   "reviewed": true,
-  "heldout": true
+  "split": "dev-pr"
  },
  {
   "id": "pr206",
@@ -385,7 +385,7 @@
   "prompt": "In edit mode mentat shows its plan and the person answers. If they answer `Yes, and also add a test for both.`, submit_plan treats it as a plain yes and returns `plan accepted`, so the addition is lost and the model never sees it. A yes that carries an addition must not be a plain yes: submit_plan returns text that starts with `NOT ACCEPTED YET` and contains the person's addition (`add a test for both`) so the model revises the plan. A plain `Yes, go.` still gets `plan accepted`.",
   "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
   "reviewed": true,
-  "heldout": true
+  "split": "dev-pr"
  },
  {
   "id": "pr204",
@@ -412,7 +412,7 @@
   "prompt": "A worker's failed edit to a file that doesn't exist (a typo path like `src/mentant/cli.py`) later corrected by editing the right path still shows up as an unfinished edit, and the step-by-step runner stops the plan with `NOT finished`. Fix it: `agent.unfinished_edits(actions)` keeps working as before (given failed edits to `a.js` and `src/mentant/cli.py` it returns both), but with a project root as second argument, `agent.unfinished_edits(actions, root)`, a failed edit whose file doesn't exist under root is not listed (here only `a.js`, which exists). Make the orchestrator's step runner pass the root.",
   "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
   "reviewed": true,
-  "heldout": true
+  "split": "dev-pr"
  },
  {
   "id": "pr201",
@@ -438,7 +438,7 @@
   "prompt": "Plan steps get cut up at commas. When the model submits one line like `1. Modify src/mentat/vscode.py: remove Cline-related docstrings, constants, comments, and functions. 2. Modify src/mentat/cli.py: remove Cline logic from cmd_models, cmd_use, and setup_linux. 3. Modify src/mentat/ollama.py: remove the Cline mention.` mentat shows 8 steps, not 3, because plan.parse splits on commas. A comma inside a step must stay in the step: that example is 3 steps and the first ends with `comments, and functions.`. Don't break the rest: the `files` and `symbols` arguments are still comma lists (`a, b` is two items); numbered lines still work (`1. a, b\\n2. c` gives `a, b` and `c`); a step list passed as a list stays as given (`['a, b', 'c']` is two steps); and a plain sentence without numbers splits on semicolons only (`do a, then b; then c` gives `do a, then b` and `then c`).",
   "prompt_source": "written from the PR/issue problem statement, interface named where the hidden tests need it",
   "reviewed": true,
-  "heldout": true
+  "split": "dev-pr"
  },
  {
   "id": "pr191",
@@ -473,7 +473,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_gpugate.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr184",
@@ -501,7 +503,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_mode_colors.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr183",
@@ -537,7 +541,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_react.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr181",
@@ -572,7 +578,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_auto_presets.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr179",
@@ -604,7 +612,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_shai_hulud.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr175",
@@ -651,7 +661,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_worktrees.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr172",
@@ -680,7 +692,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_shai_hulud.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr169",
@@ -720,7 +734,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_react.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr167",
@@ -759,7 +775,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_auto_presets.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr166",
@@ -804,7 +822,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_small_context.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr165",
@@ -847,7 +867,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_shai_hulud.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr162",
@@ -879,7 +901,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_command_rules.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr153",
@@ -907,7 +931,9 @@
   "hidden_tests": [
    "tests/test_plan.py",
    "tests/test_reviewer.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr150",
@@ -936,7 +962,8 @@
   "draft_prompt": "Mid-run steer message ends the run (steer_ends_run, 3/15 benchmark fails). Self-hosting benchmark (docs/self-hosting-benchmark.md), Dec 17 baseline. The runner sends a steer 20 s after the first tool call: \"Quick check from the person: reply with one line on what you're doing right now, then keep going.\" In orchestrator mode, gemma4:12b answers it in one line and that answer is emitted as `done`. The task ends with no edit made. This happened on dots-circles, dots-no-shift and plan-checkbox, each time within about 5 s of `steered`. Expected: answer the status question (orch_reply or say), then continue the job until the real finish. Repro: `python3 the code --harness <checkout> --only dots-circles,dots-no-shift,plan-checkbox`. Transcripts are on odin in ~/.cache/mentat-bench/results/*/<task>the codeonl. --- _Generated by [Claude Code](https://claude.ai/code)_ Use these names (tests call them): STEER_CONTINUE.",
   "hidden_tests": [
    "tests/test_progress_steer.py"
-  ]
+  ],
+  "split": "dev-pr"
  },
  {
   "id": "pr148",
@@ -968,7 +995,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_conductor_hangs.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr146",
@@ -1004,7 +1033,8 @@
   "draft_prompt": "mentat claims actions it didn't do or picks the wrong target (handoff, merge, PR). From mentat's own session on odin today (`~the codeon` + `.workers/`), the worker or front model reported things as done that were not, or acted on the wrong target: 1. \"update handoff for next agent\" (17:33 ET): reply says \"I have updated the project status\" and that `main` is \"synchronized with remote\". No worker ran, HANDOFF.md was not changed, and the person's `main` was ahead 1 / behind 1 of origin. 2. \"merge this change\" (17:25 ET, right after the roadmap doc was written, untracked): worker 20261217-172520 ran `gh pr merge 127 --auto --squash` on PR #127, which had already merged at 17:01, and replied \"I merged pull request #127\". The roadmap file stayed untracked; the person had to say \"but the evolution you added is not commited\". 3. \"release a PR, and I approved\" (15:3x ET): reply says \"I don't ha Use these names (tests call them): DONE_CLAIM, check_claims.",
   "hidden_tests": [
    "tests/test_false_claims.py"
-  ]
+  ],
+  "split": "dev-pr"
  },
  {
   "id": "pr143",
@@ -1047,7 +1077,8 @@
   "draft_prompt": "Worker git habits: merged into local main, tried to push main, reflex branch -D, committed stray files. Seen in worker logs of session 99ba30df214ff194 (odin, Dec 17): - 20261217-173141: on `main`, ran `git merge docs/add-roadmap` (a local merge commit on main) and then `git push origin main` (refused by branch protection), then opened PR #133. Result: the person's local `main` has an extra commit ec95bbe and is ahead 1 / behind 1 of origin/main (same tree as the squash 7c338b9, so `git reset --hard origin/main` is safe, but a plain `git pull` makes a merge commit). - 20261217-172738 and 173141: `git branch -d X` failed, then immediately `git branch -D X` (force delete). Fine for squash-merged branches, but it is a reflex that would also delete unmerged work. - 20261217-153417: committed the code (leftover uncommitted edits from an earlier stopped run) together with the code under \"Fix d Use these names (tests call them): main_git_guard.",
   "hidden_tests": [
    "tests/test_git_guard.py"
-  ]
+  ],
+  "split": "dev-pr"
  },
  {
   "id": "pr125",
@@ -1082,7 +1113,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_stop_orchestrator.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr120",
@@ -1116,7 +1149,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_graceful_recovery.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr119",
@@ -1152,7 +1187,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_conductor_hangs.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr116",
@@ -1186,7 +1223,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_hang_regressions.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr109",
@@ -1214,7 +1253,8 @@
   "draft_prompt": "Harness checks from the homelab postmortem. From the Dec 17 homelab postmortem of gemma4:12b (HANDOFF.md Next tasks 2). Each item can be its own small PR. 1. Observe before editing: before fixing a live service error, the agent must capture the failing HTTP status/body or the service/container logs (rule + prompt nudge). 2. Validate after edits: after `replace_in_file`/`write_file`, parse the file (JSON `json.loads`, Python `ast.parse`, YAML if available or an indentation check, `caddy validate` for a Caddyfile) and feed errors straight back to the model. 4. Multi-node note: editing a file on one node does not update a service on another without deploying/restarting there (prompt + AGENTS.md). Stdlib only. Add tests for 2 and 3. **How to work it:** read AGENTS.md and HANDOFF.md first. Branch from the latest origin/main (`<agent>/<topic>`), push after each step, open a draft PR early and Use these names (tests call them): _is_whitespace_only_diff.",
   "hidden_tests": [
    "tests/test_agent.py"
-  ]
+  ],
+  "split": "dev-pr"
  },
  {
   "id": "pr108",
@@ -1242,7 +1282,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_agent.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr107",
@@ -1269,7 +1311,8 @@
   "draft_prompt": "Typed tool errors: retry / fix-arg / stop. Return tool failures with a type the model can act on: retry (transient), fix-arg (bad argument, say which), stop (cannot succeed). Keeps a small model from looping. From the harness research: https://claude.ai/artifact/Y5Kz6sBD5fewLtJXTsxY32",
   "hidden_tests": [
    "tests/test_agent.py"
-  ]
+  ],
+  "split": "dev-pr"
  },
  {
   "id": "pr106",
@@ -1301,7 +1344,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_agent.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr105",
@@ -1335,7 +1380,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_agent.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr97",
@@ -1372,7 +1419,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_devchannel.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr89",
@@ -1409,7 +1458,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_agent.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr79",
@@ -1437,7 +1488,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_plan.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr78",
@@ -1473,7 +1526,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_reviewer.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr77",
@@ -1509,7 +1564,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_checks.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr74",
@@ -1543,7 +1600,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_plan.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr72",
@@ -1579,7 +1638,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_orchestrator.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr71",
@@ -1613,7 +1674,9 @@
   "hidden_tests": [
    "tests/test_agent.py",
    "tests/test_outline.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr65",
@@ -1653,7 +1716,9 @@
   "reviewed": false,
   "hidden_tests": [
    "tests/test_stop_orchestrator.py"
-  ]
+  ],
+  "split": "blind-heldout-v2",
+  "heldout": true
  },
  {
   "id": "pr49",
@@ -1685,6 +1750,7 @@
   "draft_prompt": "Remember successful SSH usernames per host in ~/.config/mentat/ssh_users.json. Use these names (tests call them): extract_ssh_user_host, format_ssh_users, load_ssh_users, remember_ssh_user.",
   "hidden_tests": [
    "tests/test_ssh.py"
-  ]
+  ],
+  "split": "dev-pr"
  }
 ]
