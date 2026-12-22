@@ -1792,8 +1792,9 @@ class Agent:
     def _run_checks(self, changed: list[str]) -> list[tuple[str, str]]:
         """Run the detected checks; record each in the action log. Returns the failures (label, output)."""
         fails: list[tuple[str, str]] = []
-        # #542: non-git dirs can't run focused.on_base(), so scope pytest there; git repos run full suite + focus.gate()
-        for label, cmd in checks_mod.detect(self.ws.root, changed, scoped=not (self.ws.root / ".git").exists()):
+        # #649: scope pytest to the changed code's test files in git repos too: the full suite after every step
+        # and reply cost 30-64 s each and ran M1 tasks into the wall. No matching test file -> full suite.
+        for label, cmd in checks_mod.detect(self.ws.root, changed, scoped=True):
             if self.cancel.is_set():
                 raise Cancelled()
             self.ui.info(f"→ check: {label}")
