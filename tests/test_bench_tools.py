@@ -160,6 +160,28 @@ def test_prepare_strips_origin_and_future_refs(tmp_path: Path):
     assert (clone / "a.py").read_text() == "fixed\n"
 
 
+def test_regression_ignores_reference_only_tests(tmp_path: Path, monkeypatch):
+    """#648: hidden reference test files are in place for the task check only, not for REGRESSION."""
+    import run as bench_run
+
+    clone = tmp_path / "c"
+    (clone / "tests").mkdir(parents=True)
+    (clone / "tests/test_old.py").write_text("agent version\n")
+    seen: list[tuple[str, str, bool]] = []
+
+    def fake_sh(cmd: str, cwd: Path, **k):
+        seen.append((cmd, (cwd / "tests/test_old.py").read_text(), (cwd / "tests/test_new.py").exists()))
+        return 0, ""
+
+    monkeypatch.setattr(bench_run, "sh", fake_sh)
+    monkeypatch.setattr(bench_run, "REGRESSION", ["regression"])
+    task = {"check": ["taskcheck"], "hidden": {"tests/test_old.py": "reference\n",
+                                                "tests/test_new.py": lambda: "reference only\n"}}
+    ok, reg, _ = bench_run.check(task, clone, "rev")
+    assert ok and reg
+    assert seen == [("taskcheck", "reference\n", True), ("regression", "agent version\n", False)]
+
+
 def test_main_survives_deleted_clone(tmp_path: Path, monkeypatch):
     import json
     import shutil

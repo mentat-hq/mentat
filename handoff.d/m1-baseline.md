@@ -28,3 +28,5 @@ Localisation is mostly not the problem. `loc_eval.py --replay` shows that in 58 
 - Turn-1 localiser (offline, 21 reviewed tasks): repomap recall 92.9%, MRR 0.89. locate recall 62.7%, MRR 0.74.
 
 Reproduce: `python3 bench/selfhost/loc_eval.py --replay ~/.cache/mentat-bench/results/m1d-r2-s4*/s*/summary.json`.
+
+Scoring note (#648): M1's 30.1% used the old REGRESSION rule, which ran the reference PR's full test files, including tests for parts the prompt never asked for (pr230 s44 failed only that way). REGRESSION now runs on the agent's own tree. Rescore before comparing new runs with M1.
