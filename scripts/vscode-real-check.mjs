@@ -225,7 +225,10 @@ async function connect(port) {
     return top(`(() => { const sz = ${JSON.stringify(sz)}; const fs = [...document.querySelectorAll('iframe.webview')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); if (!fs.length) return null; const d = (r) => sz ? Math.abs(r.width - sz[0]) + Math.abs(r.height - sz[1]) : 0; const f = fs.sort((a, b) => d(a) - d(b))[0]; return [f.left, f.top, f.width, f.height]; })()`);
   };
   const mouse = async (x, y) => { for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
-  const key = async (k) => { for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: { Escape: 27, Enter: 13, Tab: 9, F1: 112 }[k] || 0 }); };
+  const key = async (k, shift) => {
+    const modifiers = shift ? 8 : 0;
+    for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: k, code: k, modifiers, windowsVirtualKeyCode: { Escape: 27, Enter: 13, Tab: 9, F1: 112, ArrowUp: 38, ArrowDown: 40 }[k] || 0 });
+  };
   return { cdp, ev, top, inPanel, findPanel, useFrame, panelOffset, mouse, key, errors, close: () => { try { ws.close(); } catch {} } };
 }
 
@@ -446,7 +449,7 @@ async function runOne(recipe, theme) {
           await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 });
         } }
       }
-      else if ("key" in step) await c.key(step.key);
+      else if ("key" in step) await c.key(step.key, step.shift);
       else if ("frame" in step) await c.useFrame(step.frame, ms);
       else if ("workbench" in step) {
         // A real click on a workbench element (outside the webviews), e.g. a view title action.
