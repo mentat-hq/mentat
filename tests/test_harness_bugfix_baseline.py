@@ -199,6 +199,44 @@ def test_read_budget_bind_masked_unblocks_and_edited_drops_by_msg():
     assert rb.seen["big.py"] == 300
 
 
+def test_read_budget_blocks_third_open_ended_read_after_mask_and_forget():
+    rb = churn.ReadBudget()
+    args = {"path": "make.h"}
+
+    # Non-line output (e.g. error or empty) must not increment open_reads.
+    rb.record(args, "error: not found")
+    rb.record(args, "")
+    assert rb.open_reads == {}
+
+    m1 = {"role": "tool", "content": "r1"}
+    assert rb.check(args) == ""
+    rb.record(args, _paged_output(1, 172))
+    rb.bind(m1)
+    rb.masked(m1)
+
+    m2 = {"role": "tool", "content": "r2"}
+    assert rb.check(args) == ""
+    rb.record(args, _paged_output(1, 172))
+    rb.bind(m2)
+    rb.masked(m2)
+    rb.forget_messages()
+
+    assert rb.seen == {}
+    assert rb.open_reads == {"make.h": 2}
+    note = rb.check(args)
+    assert note.startswith("NOT READ:")
+    assert "longer than one read shows" in note
+    assert "search(pattern, path='make.h')" in note
+    assert "outline" in note
+    assert f"at most {rb.SMALL} lines apart" in note
+    # Explicit small range stays allowed even after open-ended reads hit the cap.
+    assert rb.check({"path": "make.h", "start": 400, "end": 480}) == ""
+
+    rb.edited("make.h")
+    assert rb.open_reads == {}
+    assert rb.check(args) == ""
+
+
 def test_reread_guard_masked_evicts_reads_while_preserving_trimmed_skeleton(tmp_path: Path):
     p = tmp_path / "f.py"
     p.write_text("\n".join(f"def fn_{i}(): pass" for i in range(1, 60)))

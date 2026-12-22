@@ -168,9 +168,9 @@ def test_read_budget_stops_paging_whole_file(tmp_path: Path):
     rb = agent.ReadBudget()
     start = 1
     for _ in range(3):
-        args = {"path": "big.js", "start": start}
+        args = {"path": "big.js", "start": start, "end": start + 299}
         assert rb.check(args) == ""
-        rb.record(args, ws.read_file("big.js", start))
+        rb.record(args, ws.read_file("big.js", start, start + 299))
         start += 300
     assert rb.check({"path": "big.js", "start": start}).startswith("NOT READ")
     assert rb.check({"path": "big.js", "start": 2000, "end": 2100}) == ""  # a targeted range is fine

@@ -200,13 +200,16 @@ TRIMMED_NOTE = ("NOT READ: you read {path} lines {a}-{b} before, the file hasn't
 class ReadBudget:
     """Stops the page-through-the-whole-file loop: a 12B model reads a 3,000-line file 300 lines at a time,
     the pages fill the context, compaction forgets them, and it starts again from line 1, forever.
-    Small explicit ranges are always allowed; open-ended paging stops after PAGE_LIMIT lines per file."""
+    Small explicit ranges are always allowed; open-ended paging stops after PAGE_LIMIT lines per file,
+    and open-ended reads (without `end`) stop after OPEN_LIMIT calls per file even if trim() masks them."""
 
     PAGE_LIMIT = 900
     SMALL = 150
+    OPEN_LIMIT = 2
 
     def __init__(self) -> None:
         self.seen: dict[str, int] = {}
+        self.open_reads: dict[str, int] = {}
         self._last: tuple[str, int] | None = None
         self.by_msg: list[tuple[dict, tuple[str, int]]] = []
 
@@ -219,6 +222,11 @@ class ReadBudget:
             return ""
         if end is not None and end - start <= self.SMALL:
             return ""
+        if end is None and self.open_reads.get(path, 0) >= self.OPEN_LIMIT:
+            return (f"NOT READ: you've already made {self.open_reads[path]} open-ended reads of {path} without an end "
+                    "line; the file is longer than one read shows. Use "
+                    f"search(pattern, path='{path}') or outline(path='{path}') to find what you need, then "
+                    f"read_file with start and end at most {self.SMALL} lines apart.")
         if self.seen.get(path, 0) < self.PAGE_LIMIT:
             return ""
         return (f"NOT READ: you've already paged through {self.seen[path]} lines of {path} in this task. The whole "
@@ -231,6 +239,8 @@ class ReadBudget:
         n = sum(1 for ln in (result or "").splitlines() if re.match(r"^\s*\d+ ", ln))
         if path and n > 0:
             self.seen[path] = self.seen.get(path, 0) + n
+            if args.get("end") is None:
+                self.open_reads[path] = self.open_reads.get(path, 0) + 1
             self._last = (path, n)
         else:
             self._last = None
@@ -261,6 +271,7 @@ class ReadBudget:
     def edited(self, path) -> None:
         key = str(path or "")
         self.seen.pop(key, None)
+        self.open_reads.pop(key, None)
         self.by_msg = [(m, info) for m, info in self.by_msg if info[0] != key]
         if self._last is not None and self._last[0] == key:
             self._last = None
