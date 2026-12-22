@@ -8,10 +8,8 @@ Works on Linux, inside WSL, and on Windows (where it sets up WSL for you). macOS
 
 ## Install and run
 
-You need [uv](https://docs.astral.sh/uv/) and git (uv fetches mentat from GitHub with it; without git it fails
-with "git executable not found"). Install git first: `sudo apt install git` on Ubuntu/WSL,
-`winget install --id Git.Git -e --source winget` on Windows (without `--source winget`, winget may fail with
-"failed to search msstore"; if winget doesn't work at all, download git from https://git-scm.com/download/win).
+On Linux and WSL you need [uv](https://docs.astral.sh/uv/) and git (uv fetches mentat from GitHub with it; without git it fails
+with "git executable not found"). Install git first: `sudo apt install git` on Ubuntu/WSL.
 
 **Linux / WSL**
 
@@ -26,7 +24,10 @@ uvx --from git+https://github.com/mentat-hq/mentat mentat setup
 irm https://raw.githubusercontent.com/mentat-hq/mentat/main/install.ps1 | iex
 ```
 
-This installs git and uv if they are missing, then runs `mentat setup`.
+This installs uv if it is missing, then runs `mentat setup` from the latest release. It asks to install git on
+Windows only if that release has no wheel or can't be read, or if you picked a branch with `MENTAT_REF`. If winget can't
+install git, download it from https://git-scm.com/download/win. Setup still installs git, tar and curl inside WSL if
+they are missing.
 
 On Windows this sets up WSL, VS Code and its WSL extension, then runs the Linux setup
 inside WSL. Setup always asks which WSL distro to use, defaulting to an Ubuntu or RHEL-family distro you already have

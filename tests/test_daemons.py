@@ -269,3 +269,16 @@ def test_json_repl_exits_cleanly_when_updated_while_idle(tmp_path: Path, monkeyp
         for e in events
     )
     assert not (tmp_path / "daemons" / f"{os.getpid()}.json").exists()
+
+
+def test_a_release_wheel_restarts_after_an_update_like_a_git_install(monkeypatch):
+    from mentat import windows
+    monkeypatch.delenv("MENTAT_DEV_ROOT", raising=False)
+    monkeypatch.setattr(daemons, "installed_commit", lambda: None)
+    monkeypatch.setattr(daemons, "__version__", "0.2.9")
+    monkeypatch.setattr(windows, "own_source", lambda: windows.RELEASES + "v0.2.9/mentat-0.2.9-py3-none-any.whl")
+    build = daemons.current_build()
+    assert build["channel"] == "prod"
+    assert daemons.is_stale(build, {"version": "0.2.10", "commit": "bbb", "channel": "prod"})
+    monkeypatch.setattr(windows, "own_source", lambda: None)
+    assert daemons.current_build()["channel"] == "editable"

@@ -1,5 +1,6 @@
 import io
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -711,8 +712,32 @@ def test_own_source_reads_uv_direct_url(monkeypatch):
     import importlib.metadata as md
     monkeypatch.setattr(md, "distribution", lambda name: Dist())
     assert windows.own_source() == "git+https://github.com/mentat-hq/mentat@abc123"
+    wheel = windows.RELEASES + "v0.2.9/mentat-0.2.9-py3-none-any.whl"
+    monkeypatch.setattr(Dist, "read_text", lambda self, name: '{"url": "%s", "archive_info": {}}' % wheel)
+    assert windows.own_source() == wheel
+    wheel = "file:///home/me/mentat-0.2.9-py3-none-any.whl"  # the offline bundle: no such path in another system
+    assert windows.own_source() is None
     monkeypatch.setattr(md, "distribution", lambda name: (_ for _ in ()).throw(md.PackageNotFoundError(name)))
     assert windows.own_source() is None
+
+
+@pytest.mark.skipif(not shutil.which("bash"), reason="runs the Linux side's shell")
+@pytest.mark.parametrize("have, runs", [("0.2.10", "kept"), ("0.2.9", "uvx"), ("0.2.8", "uvx"), ("", "uvx")])
+def test_release_wheel_never_replaces_a_newer_mentat_in_linux(tmp_path, have, runs):
+    import subprocess
+    bin_dir = tmp_path / ".local" / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "uvx").write_text('#!/bin/sh\necho "uvx $*"\n')
+    if have:
+        (bin_dir / "mentat").write_text(f'#!/bin/sh\n[ "$1" = --version ] && echo {have} || echo "kept $*"\n')
+    for f in bin_dir.iterdir():
+        f.chmod(0o755)
+    wheel = windows.RELEASES + "v0.2.9/mentat-0.2.9-py3-none-any.whl"
+    out = subprocess.run(["bash", "-c", "set -e; " + windows.setup_command(wheel, ["--yes"])], capture_output=True, text=True,
+                         env={"HOME": str(tmp_path), "PATH": f"{bin_dir}:/usr/bin:/bin"}, check=True).stdout
+    last = out.splitlines()[-1]
+    assert last.startswith(runs) and "setup --from-windows --yes" in last
+    assert (f"--source {wheel}" in last) == (runs == "uvx")
 
 
 def _fake_wsl(monkeypatch, listed, users, rc=0, group="sudo:x:27:", uids=("", "1000"), uid1000=""):
