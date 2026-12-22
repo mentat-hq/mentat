@@ -298,6 +298,7 @@ cd /root/mentat && git fetch -q origin && git checkout -q {commit}
 export PATH=$HOME/.local/bin:$PATH
 uv sync -q --group dev
 echo PHASE pull
+{sources}
 # The same install path users get (#408): Docker Hub, then the Ollama library, then Hugging Face, each with
 # Ollama's renderer and a tool-call check. A prebuilt image that has the model already skips it.
 for m in {model} {extra}; do [ -n "$m" ] || continue; ollama show $m >/dev/null 2>&1 || {{ uv run -q python -m mentat.sources install $m >>/root/pull.log 2>&1 || ollama pull $m >>/root/pull.log 2>&1; }}; done
@@ -332,9 +333,11 @@ def setup(target: tuple[str, int], a: argparse.Namespace, commit: str, ssh_up: f
     `--ready-within` seconds after ssh came up, is given up on at once (guards.early_abort). Returns the log."""
     extra = " ".join(shlex.quote(m) for m in (getattr(a, "pull", "") or "").split(",") if m) or "''"
     env = OLLAMA_ENV + (" " + a.ollama_env if getattr(a, "ollama_env", "") else "")
-    script = SETUP.format(ollama_env=env, model=shlex.quote(a.model), repo=REPO_URL, commit=commit, extra=extra)
+    pick = getattr(a, "sources", "") or ""
+    script = SETUP.format(sources=f"export MENTAT_MODEL_SOURCES={shlex.quote(pick)}" if pick else "",
+                          ollama_env=env, model=shlex.quote(a.model), repo=REPO_URL, commit=commit, extra=extra)
     wd_left = int(getattr(a, "_deadline", time.time() + 86400) - time.time()) + WATCHDOG_MARGIN
-    wd_stale = int(os.environ.get("MENTAT_WATCHDOG_STALE", WATCHDOG_STALE))  # a smaller one tests it
+    wd_stale = int(os.environ.get("MENTAT_WATCHDOG_STALE") or WATCHDOG_STALE)  # a smaller one tests it
     launch = ("cat > /root/watchdog.sh <<'MENTAT_WD_EOF'\n" + WATCHDOG + "\nMENTAT_WD_EOF\n"
               f"(setsid nohup bash /root/watchdog.sh {wd_left} {wd_stale} {WATCHDOG_IDLE} >>/root/watchdog.log 2>&1 "
               "</dev/null &); sleep 1; "
@@ -903,6 +906,8 @@ def main() -> int:
     r.add_argument("--cells", metavar="FILE", help="run several run.py runs in a row, one per line: <name> <args>; "
                    "each into <run>/<name> (role factorial, #366)")
     r.add_argument("--pull", default="", metavar="MODELS", help="comma-separated models to pull besides --model")
+    r.add_argument("--sources", default="", help="model sources on the box, e.g. 'ollama': the Docker Hub and Ollama "
+                   "library builds of one model can differ in speed (default: mentat's order, Docker Hub first)")
     r.add_argument("--ollama-env", default="", help="extra Ollama server env, e.g. 'OLLAMA_MAX_LOADED_MODELS=1'")
     r.add_argument("bench", nargs="*", help="after --: extra run.py arguments")
     sub.add_parser("list")
