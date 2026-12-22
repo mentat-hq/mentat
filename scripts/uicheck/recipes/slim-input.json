@@ -140,8 +140,8 @@
    "msg": "a long model name stays on one line, inside the panel, with its tag whole"
   },
   {
-   "assert": "innerWidth > 320 || /^Qwen.*[^…]…:Q4_K_M$/.test(document.getElementById('modelBadge').textContent)",
-   "msg": "narrow: the registry and owner go first, then the middle"
+   "assert": "innerWidth > 320 || (/^Qwen[^/…]*…?:Q4_K_M$/.test(document.getElementById('modelBadge').textContent) && (() => { const t = document.querySelector('.mn-stem'), r = document.createRange(); r.selectNodeContents(t); return r.getBoundingClientRect().width <= t.getBoundingClientRect().width + 0.05; })())",
+   "msg": "narrow: the registry and owner go first, then the middle, with no gap before the tag"
   },
   {
    "shot": "long-model"
