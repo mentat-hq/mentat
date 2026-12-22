@@ -162,12 +162,14 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("arms", nargs="+", metavar="NAME=GLOB")
     ap.add_argument("--json", help="also write the numbers here")
+    ap.add_argument("--exclude", default="", help="comma-separated tasks to leave out, e.g. ones whose check is broken")
     a = ap.parse_args()
     globs = {n: g for n, _, g in (x.partition("=") for x in a.arms)}
-    c = compare({n: load(g) for n, g in globs.items()}, {n: boxes(g) for n, g in globs.items()})
+    out = set(a.exclude.split(","))
+    c = compare({n: {k: r for k, r in load(g).items() if k[0] not in out} for n, g in globs.items()}, {n: boxes(g) for n, g in globs.items()})
     if a.json:
         Path(a.json).write_text(json.dumps(c, indent=1))
-    print(table(c))
+    print(table(c) + (f"\nLeft out: {a.exclude}" if a.exclude else ""))
     return 1 if len(c["dropped"]) > MAX_DROPPED or not c["tasks"] else 0
 
 
