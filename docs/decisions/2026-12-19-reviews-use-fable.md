@@ -2,13 +2,13 @@
 
 Date: 2026-12-19
 
-**Decision:** Every review (requested or rule-required, including `needs-review` PRs) MUST use the strongest model family — never review on a weaker tier. UI and harness changes MUST also get one strongest-family feedback pass before commit.
+**Decision:** Every review (requested or rule-required, including `needs-review` PRs) MUST use the strongest model family — never review on a weaker tier. UI and harness changes MUST also get one High (`Carbon High` / `review-high`) feedback pass before commit.
 
 Tier mapping across agents:
 - **Fast (Effort S):** Claude Haiku / agy Gemini 4 Hydrogen
 - **Strong (Effort M/L):** Claude Sonnet / agy Gemini 4 Neon
-- **Strongest (Reviews, pre-commit passes, or after strong fails 2x):** Claude Fable / agy Gemini 4 Carbon (`Low` for routine and pre-commit reviews, `High` for deep and strategic reviews)
+- **Strongest (Advises & reviews ONLY — never implements):** Claude Fable / agy Gemini 4 Carbon (`High` for UI/harness pre-commit, deep, and strategic reviews; `Low` only for docs, scripts, and mechanical diffs)
 
-**Why:** Reviews are where a weaker model's blind spots cost most, while Carbon Low gives fast pre-commit turnaround and Carbon High covers deep architectural reviews.
+**Why:** Reviews are where a weaker model's blind spots cost most, so UI/harness pre-commit and deep reviews go to High (`Carbon High` / `review-high`), while `Low` is reserved for docs, scripts, and mechanical diffs.
 
 **Links:** AGENTS.md, Project instructions
