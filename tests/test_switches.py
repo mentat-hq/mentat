@@ -160,6 +160,60 @@ def test_intent_brief(monkeypatch):
     assert b.startswith("Goal (the person's words):\nmake the dots amber") and "Limits:" in b
 
 
+def test_fire_counts_reach_the_trace(tmp_path, monkeypatch):
+    for n in ("TEST_FIRST", "POKA_YOKE", "APPROACH", "INTENT"):
+        monkeypatch.setenv(f"MENTAT_{n}", "1")
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
+    _git(tmp_path)
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    a = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False)
+    a.ui.auto_edit = True
+    a.role_note = agent.WORKER_ROLE
+    a.ws.ensure_branch = lambda: (True, "")  # type: ignore[method-assign]
+    edit = {"path": "src/calc.py", "old": "    return a - b"}
+    _run(a, [
+        _call("replace_in_file", **edit, new="    return a + b"),          # test first: refused
+        _call("run_command", command="touch x.txt"),                       # approach: held back
+        _call("submit_plan", files=[], steps=["build it from source"]),    # approach: wrong method
+        _call("submit_plan", files=[], steps=["fetch it"]),
+        _call("set_check", none="nothing to test"),
+        _call("set_check", command="false"),
+        _call("replace_in_file", **edit, new="  return (a"),               # poka yoke: broken syntax
+        _call("run_command", command="cat calc.py"),                       # poka yoke: wrong path
+        _call("replace_in_file", **edit, new="    return a + b"),
+        *[{"role": "assistant", "content": "done"}] * 3], task=switches.intent_brief("fetch the file"))
+    rec = a.trace.finish("done")
+    want = {"test_first_gate", "test_first_waived", "test_first_set", "approach_ask", "approach_set",
+            "approach_reject", "poka_yoke",
+            "poka_yoke_path", "intent", "slim_tools"}
+    assert {k: v for k, v in rec["guards"].items() if k in want} == dict.fromkeys(want, 1)
+    assert rec["switches"]["SLIM_TOOLS"] is True
+
+
+@pytest.mark.parametrize("worker,env,slim", [(False, "", False), (True, "", True), (True, "0", False)])
+def test_no_fire_counts_with_the_switches_off(tmp_path, monkeypatch, worker, env, slim):
+    for n in switches.NAMES:
+        monkeypatch.delenv(f"MENTAT_{n}", raising=False)
+    monkeypatch.setenv("MENTAT_SLIM_TOOLS", env)
+    a = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False)
+    a.role_note = agent.WORKER_ROLE if worker else ""
+    _run(a, [_call("run_command", command="cat nope.py"), {"role": "assistant", "content": "done"}],
+         task=switches.intent_brief("say hi"))
+    rec = a.trace.finish("done")
+    assert rec["switches"]["SLIM_TOOLS"] is slim
+    assert set(rec["guards"]) & ({n for n, _, _ in switches.FIRED} | {"intent", "slim_tools", "poka_yoke_path"}) \
+        == ({"slim_tools"} if slim else set())
+
+
+def test_fired_is_silent_for_ordinary_results():
+    assert switches.fired("set_check", "OK: check set; it fails now as expected.") == "test_first_set"
+    assert switches.fired("read_file", "NOT WRITTEN: test first. quoted in a file") == ""
+    assert switches.fired("submit_plan", "NOT ACCEPTED: the plan leaves out what the person asked for:") == ""
+    assert switches.fired("run_command", "exit code 0") == ""
+
+
 def test_checklists_before_first_edit_and_before_done(tmp_path, monkeypatch):
     monkeypatch.setenv("MENTAT_CHECKLISTS", "1")
     (tmp_path / "a.txt").write_text("x\n")

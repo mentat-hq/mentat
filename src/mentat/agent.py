@@ -1460,7 +1460,7 @@ class Agent:
             ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else []) + \
             ([switches.SET_CHECK_TOOL] if (self.test_first is not None and not self.plan) else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
-        return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if (getattr(self, "role_note", "") and switches.slim_tools_enabled()) else all_tools
+        return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
 
     def _on_reroot(self) -> None:
         if getattr(self, "messages", None) and (len(self.messages) <= 1 or not ctxguard.swa_trim_enabled()):
@@ -2189,9 +2189,9 @@ class Agent:
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
         self.trace = trace_mod.Trace(self.model, "worker" if getattr(self.ws, "in_worker", False) else "agent",
                                      {**sw, **guards.trace_switches(sw["READ_LEDGER"]), "CODE_MAP": bool(self.codemap),
-                                      "WORKING_MEMORY": bool(self.working_memory)}, self.context,
+                                      "SLIM_TOOLS": switches.slim_for(self), "WORKING_MEMORY": bool(self.working_memory)}, self.context,
                                      getattr(self, "trace_parent", ""))
-        trip = self.trace.guard
+        trip = switches.count_start(self.trace, task)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard(trip)   # #160 re-reads of masked lines, #382 TRIMMED_REREAD
         empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
         ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
@@ -2467,7 +2467,7 @@ class Agent:
                     trip("fat_target")
                 else:
                     ran = rereads.went_through(safe_args)   # shadow TRIMMED_REREAD counts only reads that ran
-                    result = self.call(name, safe_args)
+                    result = switches.count(name, self.call(name, safe_args), trip)
                     bnote = build_repeat.check(str(safe_args.get("command") or ""), result) if name == "run_command" else ""
                     # Tips go after the output: the result must still start with "exit code N" (#316: a tip in
                     # front made a grep that ran read, and get logged, as a failed command).
@@ -2479,7 +2479,7 @@ class Agent:
                     if name == "run_command" and self.codemap is not None:
                         result = with_tip(result, self.codemap.grep_hint(str(safe_args.get("command") or "")))
                     if name == "run_command" and sw["POKA_YOKE"] and not result.startswith("exit code 0"):
-                        result += switches.missing_path_hint(self.ws.root, result)
+                        result += switches.missing_path_hint(self.ws.root, result, trip)
                     if ledger is not None and name == "read_file":
                         ledger.record(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args, result, steps_done + 1)
                     if trails is not None:

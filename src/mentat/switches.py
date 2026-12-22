@@ -35,11 +35,49 @@ from pathlib import Path
 
 NAMES = ["READ_LEDGER", "TEST_FIRST", "STRATEGY_SWAP", "POKA_YOKE", "TRAILS", "POSITION_FIX", "INTENT", "CHECKLISTS",
          "TRIPWIRES", "FOCUSED_DONE", "REPOMAP", "APPROACH", "NEW_TEST"]
+DEFAULT_ON = ["SLIM_TOOLS"]   # graduated: MENTAT_<NAME>=0 (run.py --switch NO_<NAME>) turns one off for an A/B
 NOTE = "(Automatic note from mentat, not the person.) "
 
 
 def on(name: str) -> bool:
     return os.environ.get(f"MENTAT_{name}", "").strip().lower() in ("1", "on", "true", "yes")
+
+
+# ---------------------------------------------------------------- fire counts (#366)
+
+_EDITS = ("replace_in_file", "replace_lines", "write_file", "append_file")
+FIRED = [  # (trace guard name, the tools it answers, how that answer starts)
+    ("poka_yoke", _EDITS, "NOT WRITTEN: this edit would break "),
+    ("test_first_gate", _EDITS, "NOT WRITTEN: test first."),
+    ("test_first_set", ("set_check",), "OK: check set;"),
+    ("test_first_waived", ("set_check",), "OK: no check for this task."),
+    ("approach_ask", ("run_command",), "NOT RUN: state your approach "),
+    ("approach_set", ("submit_plan",), "approach accepted."),
+    ("approach_reject", ("submit_plan",), "NOT ACCEPTED: The request "),
+]
+
+
+def fired(tool: str, result: str) -> str:
+    """The trace guard name when `result` is a switch's own answer to `tool`, else ''. Counting only: a switch
+    that never spoke in a run can't be judged by that run's pass or fail."""
+    return next((n for n, tools, head in FIRED if tool in tools and (result or "").startswith(head)), "")
+
+
+def count(tool: str, result: str, trip) -> str:
+    """`result` unchanged, after counting the switch that gave it, if one did."""
+    if name := fired(tool, result):
+        trip(name)
+    return result
+
+
+def count_start(trace, task: str):
+    """The trace's guard function, after counting the switches that act once, before the first turn."""
+    trip = trace.guard
+    if trace.switches.get("INTENT") and INTENT_HEAD in task:
+        trip("intent")
+    if trace.switches.get("SLIM_TOOLS"):
+        trip("slim_tools")
+    return trip
 
 
 # ---------------------------------------------------------------- 3. read ledger
@@ -259,12 +297,13 @@ _MISSING = re.compile(r"(?:No such file or directory|can't open file|cannot acce
                       r"['\"`]?([\w./-]+\.\w+)['\"`]?|['\"`]?([\w./-]+\.\w+)['\"`]?: No such file")
 
 
-def missing_path_hint(root: Path, output: str) -> str:
+def missing_path_hint(root: Path, output: str, trip=lambda name: None) -> str:
     for m in _MISSING.finditer(output or ""):
         path = m.group(1) or m.group(2)
         if path and not (root / path).exists():
             near = closest_paths(root, path)
             if near:
+                trip("poka_yoke_path")
                 return f"\n(mentat: {path} doesn't exist. Did you mean {' or '.join(near)}?)"
     return ""
 
@@ -355,8 +394,11 @@ def position_fix(step: int, task: str, plan_text: str, actions: list[dict], rece
 
 # ---------------------------------------------------------------- 9. commander's intent
 
+INTENT_HEAD = "Goal (the person's words):\n"
+
+
 def intent_brief(request: str) -> str:
-    return ("Goal (the person's words):\n" + request.strip() + "\n\nDone when: the goal is met in the code and the "
+    return (INTENT_HEAD + request.strip() + "\n\nDone when: the goal is met in the code and the "
             "project's checks pass.\nLimits: change only what the goal needs; no commits, merges or pushes on main; "
             "don't ask the person unless you're blocked.\nIf a plan step doesn't fit the code, act on the goal, not "
             "the step.")
@@ -386,6 +428,11 @@ def slim_tools_enabled() -> bool:
     """Default ON after slim-solo-1 confirmation (+12.5pp overall, 0 regressions, -10s median wall).
     Set MENTAT_SLIM_TOOLS=0 to opt out for A/B testing."""
     return os.environ.get("MENTAT_SLIM_TOOLS", "").strip().lower() not in ("0", "off", "false", "no")
+
+
+def slim_for(agent) -> bool:
+    """Does this agent get the trimmed tool list? Workers only; a direct chat keeps every tool."""
+    return bool(getattr(agent, "role_note", "")) and slim_tools_enabled()
 
 
 def filter_worker_tools(tools: list[dict], task: str = "", ssh_named: bool = False) -> list[dict]:
