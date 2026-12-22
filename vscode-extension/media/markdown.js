@@ -9,7 +9,28 @@
   const COPY_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"/></svg>';
   const CHECK_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="var(--m-teal)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
 
+  // Splits text into quoted ("> ") and plain stretches, so a quote is drawn on its own: a list or a code block inside
+  // it can't reach the text after it. Lines in a plain code block are never quotes.
+  function splitQuotes(text) {
+    const out = [];
+    let fence = false;
+    for (const ln of String(text || "").split("\n")) {
+      const quote = !fence && /^>(?: |$)/.test(ln);
+      if (!quote && ln.startsWith("```")) fence = !fence;
+      const last = out[out.length - 1];
+      const t = quote ? ln.replace(/^> ?/, "") : ln;
+      if (last && last.quote === quote) last.text += "\n" + t; else out.push({ quote, text: t });
+    }
+    return out;
+  }
+  const ownWords = (text) => splitQuotes(text).filter((p) => !p.quote).map((p) => p.text).join("\n").trim();
+
   function renderMarkdown(md, streaming) {
+    const stretches = splitQuotes(md);
+    if (stretches.some((p) => p.quote)) {
+      return stretches.map((p) => p.quote ? '<div class="md-quote">' + renderMarkdown(p.text.trim(), false) + "</div>"
+        : renderMarkdown(p.text.replace(/^\n+|\n+$/g, ""), streaming)).join("");
+    }
     let text = md.replace(/^\n+/, "");
     if (streaming) {
       // Hold back an incomplete trailing pipe-table header/row until complete
@@ -47,7 +68,6 @@
         return '<div class="table-wrap"><table><thead>' + head + "</thead><tbody>" + body + "</tbody></table></div>";
       });
       s = s
-        .replace(/(?:^&gt;.*(?:\n|$))+\n?/gm, (q) => '<div class="md-quote">' + q.trim().replace(/^&gt; ?/gm, "") + "</div>")
         .replace(/^ {0,3}(#{1,6}) +(.+?)[ #]*$/gm, (_, h, t) => "<h" + h.length + ">" + t + "</h" + h.length + ">")
         .replace(/<\/h([1-6])>\n+/g, "</h$1>")
         .replace(/^ {0,3}([-*_])(?: *\1){2,} *$/gm, "\x00HR\x00")
@@ -65,5 +85,5 @@
     }).join("");
   }
 
-  window.mentatMd = { escHtml, renderMarkdown, COPY_SVG, CHECK_SVG };
+  window.mentatMd = { escHtml, renderMarkdown, ownWords, COPY_SVG, CHECK_SVG };
 })();

@@ -8,6 +8,7 @@
     "model": "fake:1b",
     "turns": [
       { "when": "^hello there$", "steps": [{ "say": "Hi. The export writes **one row** per order." }] },
+      { "when": "^list it$", "steps": [{ "say": "Steps:\n\n1. build\n2. deploy\n\n```sh\nls -la\n```\n\n>= 2 runs is fine" }] },
       { "when": "^> Hi\\. The export writes[^\\n]*\\n\\nwhy one row\\?$", "steps": [{ "say": "Each order is one line in the file." }] }
     ]
   },
@@ -35,6 +36,15 @@
     { "wait": "!s.busy && s.messages.some((m) => m.text.includes('one line in the file'))", "timeout": 15000 },
     { "sleep": 300 },
     { "msg": "the sent bubble shows the quote as a quote and the input is clear", "assert": "(() => { const u = document.querySelectorAll('.msg.user')[1]; return u.querySelector('.md-quote strong').textContent === 'one row' && !u.textContent.includes('> ') && !document.querySelector('#quoteBar').classList.contains('has'); })()" },
-    { "shot": "quote-sent" }
+    { "msg": "the rail names the message by the person's own words", "assert": "document.querySelectorAll('.msg.user')[1].dataset.turn === 'why one row?'" },
+    { "shot": "quote-sent" },
+    { "send": "list it" },
+    { "wait": "!s.busy && s.messages.some((m) => m.text.includes('is fine'))", "timeout": 15000 },
+    { "msg": "a comparison at the start of a line is not a quote", "assert": "!Array.from(document.querySelectorAll('.msg.assistant')).pop().querySelector('.md-quote')" },
+    { "js": "Array.from(document.querySelectorAll('.msg.assistant .msg-quote')).pop().click()" },
+    { "send": "which first?" },
+    { "wait": "!s.busy && document.querySelectorAll('.msg.user').length === 4", "timeout": 15000 },
+    { "sleep": 300 },
+    { "msg": "a quoted list and code block stay in the quote, the code keeps no > marks, and the question stays outside", "assert": "(() => { const u = Array.from(document.querySelectorAll('.msg.user')).pop(), q = u.querySelector('.md-quote'); return !!q.querySelector('.li') && q.textContent.includes('is fine') && !q.textContent.includes('which first?') && u.textContent.includes('which first?') && decodeURIComponent(q.querySelector('.run-code-btn').dataset.code) === 'ls -la'; })()" }
   ]
 }

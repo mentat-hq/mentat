@@ -203,7 +203,7 @@
   .quote-bar svg { width: 11px; height: 11px; }
   .msg.user.editing { width: 88%; box-sizing: border-box; padding: 6px 8px 4px; white-space: normal;
     border-color: color-mix(in srgb, var(--mode-soft) 60%, var(--vscode-panel-border)); }
-  .msg.user.editing > .msg-bar, .msg.user.editing > .msg-react { display: none; }
+  .msg.user.editing > .msg-react { display: none; }
   .msg-edit-input {
     display: block; width: 100%; box-sizing: border-box; resize: none; border: none; outline: none; padding: 1px 3px;
     background: transparent; color: var(--vscode-input-foreground, var(--vscode-foreground));
@@ -900,7 +900,8 @@
   .wchips:empty { margin: 0; }
   /* Right under its own ack the line sits where it will stay once the work ends, so finishing moves nothing. */
   #log:has(> .msg.assistant:last-child > .wchips:empty) > .turn-live { margin: -12px 2px 0; }
-  .turn-live .live-status { padding: 0 2px; background: none; }
+  #log:has(> .msg.assistant:last-child > .wchips:not(:empty)) > .turn-live:has(> .wchip) { margin: -18px 2px 0; }
+  .turn-live .live-status { z-index: auto; padding: 0 2px; background: none; }
   .turn-live .wchip + .live-status { height: 18px; padding-left: 21px; }
   .turn-live .wchip + .live-status .work-icon, .turn-live .wchip + .live-status .live-time,
   .turn-live .wchip + .live-status .live-quote:not(.detail) { display: none; }

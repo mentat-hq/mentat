@@ -1,6 +1,6 @@
   const vscode = acquireVsCodeApi();
   // Markdown and escaping live in markdown.js, shared with the worker transcript beside the chat (worker.js).
-  const { escHtml, renderMarkdown, COPY_SVG, CHECK_SVG } = window.mentatMd;
+  const { escHtml, renderMarkdown, ownWords, COPY_SVG, CHECK_SVG } = window.mentatMd;
   const log = document.getElementById("log");
   // The scroll area, turn rail and jump arrow are the shared chat parts (chatview.js), also used by the worker view.
   const chat = window.mentatChat.scroller(log, { rail: document.getElementById("turnRail") });
@@ -204,7 +204,7 @@
   }
   function renderLive() {
     if (!busy) return;
-    if (!turnLive.isConnected) log.appendChild(turnLive);  // a restored chat replaced the log's content
+    if (!turnLive.isConnected) { log.appendChild(turnLive); scroll(); }  // a restored chat replaced the log's content
     turnLive.classList.toggle("needs", curPhase === "person" && !stopping);
     liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - (runStart || Date.now())) / 1000)));
     if (stopping) { liveAction.textContent = "Stopping"; setDetail("cancelling the current step"); }
@@ -654,7 +654,8 @@
     sendBtn.style.display = on ? "none" : "inline-flex";
     stopBtn.style.display = on ? "inline-flex" : "none";
     liveStatus.classList.toggle("on", on);
-    if (on) { turnLive.classList.remove("needs"); log.appendChild(turnLive); } else turnLive.remove();
+    if (on) { turnLive.classList.remove("needs"); log.appendChild(turnLive); scroll(); }
+    else { turnLive.querySelectorAll(".wchip").forEach((c) => c.remove()); turnLive.remove(); }  // a finished job took its line home
     if (on) {
       setQuote(pickQuote()); liveLabel.classList.remove("detail"); liveAction.textContent = "Thinking"; liveTime.textContent = "";
       runStart = Date.now(); lastEventAt = Date.now(); lastProgress = null; lastProgressAt = 0; curPhase = ""; toolCmd = "";
@@ -917,9 +918,9 @@
   }
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function firstLine(t) { return (String(t || "").split("\n").map((x) => x.trim()).find(Boolean) || "").slice(0, 120); }
-  function lastUserText() {  // without what it quotes: the ask is the person's own words
+  function lastUserText() {
     const u = Array.from(log.querySelectorAll(".msg.user")).pop();
-    return u ? Array.from(u.childNodes).filter((n) => !(n.classList && n.classList.contains("md-quote"))).map((n) => n.textContent).join("") : "";
+    return u ? u.dataset.turn || u.textContent : "";
   }
   function shortTitle(t) {
     t = firstLine(t).replace(/^\/\S+\s*/, "") || "Work on the request";
@@ -1294,6 +1295,8 @@
     msgText.set(el, text || "");
     if (mid) el.dataset.mid = mid;
     if (text) addBar(el, text);
+    // With a quote, the rail and the job title go by the person's own words.
+    if (el.querySelector(".md-quote")) { el.dataset.turn = ownWords(text) || "Quote"; syncTurnRail(); }
     if (images && images.length) {
       const box = document.createElement("div");
       box.className = "msg-imgs";
@@ -1400,7 +1403,7 @@
   const quoteBar = document.getElementById("quoteBar");
   let quote = "";
   function setReplyQuote(text) {
-    const own = String(text || "").replace(/^>.*\n*/gm, "").trim();  // a quote inside the quoted message is left out
+    const own = ownWords(text) || String(text || "").trim();  // a quote inside the quoted message is left out
     quote = own.length > MAX_QUOTE ? own.slice(0, MAX_QUOTE).trimEnd() + "\u2026" : own;
     quoteBar.classList.toggle("has", Boolean(quote));
     quoteBar.innerHTML = "";
@@ -1418,8 +1421,8 @@
     input.focus();
   }
   function takeQuote(text) {
-    if (!quote || !text) return text;
-    const out = quote.split("\n").map((l) => ("> " + l).trimEnd()).join("\n") + "\n\n" + text;
+    if (!quote) return text;
+    const out = quote.split("\n").map((l) => ("> " + l).trimEnd()).join("\n") + (text ? "\n\n" + text : "");
     setReplyQuote("");
     return out;
   }
@@ -2341,6 +2344,7 @@
         };
       }
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
+      setReplyQuote("");
       renderHistory(ev.messages);
     } else if (ev.type === "edit_confirm") {
       editConfirm(ev);
@@ -2348,6 +2352,7 @@
       // The agent dropped the edited message and everything after it, and put the files back: redraw the chat as
       // it now is, then send the edited text as a new message.
       editing = null;
+      setReplyQuote("");
       closeSplit(); hidePop();
       curJob = null; cpJob = null; jobs.clear();
       resetAssistant();
@@ -2405,6 +2410,8 @@
     } else if (ev.type === "cleared") {
       ctxEstimate = 0;
       setRing(0, false);
+      if (curJob) finishJob(curJob, "stopped");
+      setReplyQuote("");
       resetAssistant();
       setBusy(false);
       showWelcome();
@@ -2563,7 +2570,7 @@
         if (curBody && curRaw.trim()) { curBody.innerHTML = renderMarkdown(curRaw.trim(), false); addLiveBar(curAssistant, curRaw); }
         const keepStart = runStart;
         resetAssistant();
-        addUserMsg(t.text, t.images);
+        addUserMsg(t.text, t.images).dataset.at = Date.now();
         if (!busy) setBusy(true); else runStart = keepStart;
         ensureWork();
       });
@@ -2594,6 +2601,7 @@
     } else if (ev.type === "done" && ev.reacted && !String(ev.text || "").trim()) {
       // A reaction was the whole answer: drop the empty reply bubble, no footer.
       if (curAssistant && !curRaw.trim() && !curJob) curAssistant.remove();
+      if (curJob) finishJob(curJob, "done");
       setBusy(false);
       resetAssistant();
       if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
