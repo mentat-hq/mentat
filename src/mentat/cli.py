@@ -15,6 +15,7 @@ from pathlib import Path
 from . import __version__, agent, banner, daemons, demo, devchannel, gpuqueue, offline, ollama, reviewer, sources, vscode, windows
 from .models import ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
+from .working import WorkingUI
 
 
 def ok(msg: str) -> None:
@@ -804,7 +805,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                                 reviewer=getattr(args, "reviewer", "auto"),
                                 worktrees=getattr(args, "worktrees", False))
         return agent.json_repl(a, orchestrator=orch)
-    ui = agent.TerminalUI(allow=allow, auto_edit=args.auto_edit)
+    ui = WorkingUI(allow=allow, auto_edit=args.auto_edit)
     if getattr(args, "orchestrator", False):
         intro.done()
         from .orchestrator import Orchestrator
