@@ -401,3 +401,68 @@ def test_orchestrator_dispatch_branch_reaches_create(repo, tmp_path):
     o2.clear()
     assert o2.worktree is None
     assert _git(repo, "rev-parse", "--verify", "refs/heads/pr/idle")
+
+
+def test_orchestrator_mid_chat_branch_replaces_mentat_worktree(repo, tmp_path):
+    from mentat.orchestrator import Orchestrator
+
+    _git(repo, "branch", "pr/correct")
+    calls = iter([
+        {"notes": "first try"},
+        {"notes": "use PR branch", "branch": "pr/correct"},
+        {"notes": "follow-up on PR branch"},
+    ])
+
+    n_calls = 0
+
+    class W:
+        def __init__(self, root, model, ui=None, **kw):
+            self.ws = agent.Workspace(Path(root), ui)
+            self.actions = []
+
+        def run(self, brief, images=None):
+            nonlocal n_calls
+            self.ws.write_file(f"f{n_calls}.txt", "x\n")
+            n_calls += 1
+            return "Done"
+
+    o = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=tmp_path / "logs",
+                     chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [
+                         {"function": {"name": "dispatch_worker", "arguments": next(calls)}}]}})
+    o.run("first task")
+    first_wt = o.worktree
+    assert first_wt is not None and first_wt.branch.startswith("mentat/")
+
+    o.run("second task on PR")
+    second_wt = o.worktree
+    assert second_wt is not None and second_wt.branch == "pr/correct" and not second_wt.detached
+    assert second_wt.path != first_wt.path
+    assert first_wt.path.exists()  # used worktree is kept, not deleted
+    assert (second_wt.path / "f1.txt").exists() and not (second_wt.path / "f0.txt").exists()
+
+    # Subsequent dispatch without branch stays on the PR worktree.
+    o.run("third task")
+    assert o.worktree is not None and o.worktree.path == second_wt.path
+
+    # Switching away from an unused mentat/ worktree removes it and deletes its mentat/ branch.
+    _git(repo, "branch", "pr/other")
+    calls2 = iter([{"notes": "empty"}, {"notes": "switch", "branch": "pr/other"}])
+
+    class EmptyFirstW:
+        def __init__(self, root, model, ui=None, **kw):
+            self.ws = agent.Workspace(Path(root), ui)
+            self.actions = []
+
+        def run(self, brief, images=None):
+            self.ws.ensure_worktree()
+            return "Done"
+
+    o2 = Orchestrator(repo, "m", ui=UI(), worker_factory=EmptyFirstW, worktrees=True, transcript_dir=tmp_path / "logs2",
+                      chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [
+                          {"function": {"name": "dispatch_worker", "arguments": next(calls2)}}]}})
+    o2.run("empty first")
+    empty_wt = o2.worktree
+    assert empty_wt is not None and empty_wt.branch.startswith("mentat/")
+    o2.run("switch to pr/other")
+    assert o2.worktree is not None and o2.worktree.branch == "pr/other"
+    assert not empty_wt.path.exists()
