@@ -910,10 +910,11 @@
     }
     // "Report back" is reached when the worker writes its answer after using tools (a read-only task never edits
     // or checks, so before this it sat on "Look at the code" 0/4 for the whole run).
-    const reached = [true, f.edit, f.check, fin || f.report];
+    // A command run before any edit is still looking, and an edit after a check is making changes again (issue 529).
+    const reached = [true, f.edit, f.checking, fin || f.report];
     let cur = reached.lastIndexOf(true);
     return AUTO_STEPS.map((text, i) => {
-      let state = i < cur ? (i === 1 && !f.edit ? "skip" : i === 2 && !f.check ? "skip" : "done") : i === cur ? "cur" : "todo";
+      let state = i < cur ? ((i === 1 && !f.edit) || (i === 2 && !f.check) ? "todo" : "done") : i === cur ? "cur" : "todo";
       if (fin) state = i === 3 ? (job.status === "done" ? "done" : "stopped") : (i === 0 || (i === 1 && f.edit) || (i === 2 && f.check)) ? "done" : "skip";
       return { text, state };
     });
@@ -946,7 +947,7 @@
     chip.append(t, meta, ind);
     chips.appendChild(chip);
     const asks = log.querySelectorAll(".msg.user");
-    const job = { id, title, ask: asks[asks.length - 1] || null, status: "working", steps: [], done: 0, flags: { edit: false, check: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
+    const job = { id, title, ask: asks[asks.length - 1] || null, status: "working", steps: [], done: 0, flags: { edit: false, check: false, checking: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
       events: [], chip, ind, meta, now: "", stepAt: Date.now(), stepTools: 0 };
     jobs.set(id, job);
     curJob = job;
@@ -991,8 +992,8 @@
     if (job.events.length > MAX_JOB_EVENTS) job.events.splice(0, job.events.length - MAX_JOB_EVENTS);
     if (ev.type === "tool_start") {
       const n = String(ev.name || "");
-      if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) job.flags.edit = true;
-      if (/^(run_command|review|remote_exec)$/.test(n)) job.flags.check = true;
+      if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) { job.flags.edit = true; job.flags.checking = false; }
+      if (/^(run_command|review|remote_exec)$/.test(n)) { job.flags.check = true; job.flags.checking = job.flags.edit; }
       if (/^(read_file|remote_read|outline)$/.test(n)) job.flags.read = true;
       if (n !== "checklist") { job.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60); job.tools = (job.tools || 0) + 1; job.stepTools = (job.stepTools || 0) + 1; job.flags.report = false; }
     } else if (ev.type === "say") {
@@ -1070,8 +1071,8 @@
   let popJob = null;
   function showPop(job, pinned) {
     popJob = job;
+    pop.classList.add("open");  // shown first: a hidden spinner has no animation to keep steady
     renderPop(job);
-    pop.classList.add("open");
     pop.classList.toggle("pinned", !!pinned);
     const r = job.ind.getBoundingClientRect();
     const w = Math.min(280, window.innerWidth - 16);
@@ -1124,6 +1125,8 @@
     const open = el("button", "wp-open", "Open transcript");
     open.onclick = (e) => { e.stopPropagation(); openSplit(job); };
     pop.appendChild(open);
+    // Every render makes a new spinner. Pinned to the page's clock, it carries on where the last one was (issue 529).
+    for (const a of pop.getAnimations({ subtree: true })) if (a.animationName === "wp-spin") a.startTime = 0;
   }
   document.addEventListener("click", (e) => { if (pop.classList.contains("open") && !pop.contains(e.target)) hidePop(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") hidePop(); });
