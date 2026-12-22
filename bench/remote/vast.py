@@ -41,6 +41,7 @@ import fcntl
 import functools
 import json
 import os
+import random
 import re
 import shlex
 import signal
@@ -174,7 +175,7 @@ def instances(mine_only: bool = True, patient: bool = True) -> list[dict]:
 CACHE = Path.home() / ".cache" / "mentat-bench" / "instances.json"
 FIELDS = ("id", "label", "actual_status", "status_msg", "dph_total", "gpu_name", "start_date")
 LIST_FRESH = 30  # seconds a shared listing answers without asking again
-BACKOFF_MAX = 300
+BACKOFF_MAX = 60  # for the one shared listing: at 300 a booting box stayed unseen while older launchers took the quota
 
 
 def _read_cache() -> dict:
@@ -210,13 +211,19 @@ def _hold_back(cache: dict) -> None:
         raise RateLimited(f"vastai show instances: rate limited or down, next try in {left:.0f}s")
 
 
+def _note_limit(cache: dict) -> None:
+    """Hold every launcher's next question back: 30 s at first, then 30 to 60 s, uneven so as not to stay in step
+    with another poller."""
+    wait = min(max(2 * _num(cache, "backoff"), 30), BACKOFF_MAX)
+    _write_cache({**cache, "backoff": wait, "limited_until": time.time() + random.uniform(30, wait)})
+
+
 def _fetch(cache: dict) -> list[dict]:
     at = time.time()  # when the question was asked: a box rented after this may be missing from the answer
     try:
         rows = [{k: i[k] for k in FIELDS if k in i} for i in instances(mine_only=False, patient=False)]
     except (NoAnswer, subprocess.TimeoutExpired) as e:
-        wait = min(max(2 * _num(cache, "backoff"), 30), BACKOFF_MAX)
-        _write_cache({**cache, "backoff": wait, "limited_until": time.time() + wait})
+        _note_limit(cache)
         if isinstance(e, NoAnswer):
             raise
         raise NoAnswer(f"vastai show instances: {e}") from e
@@ -353,7 +360,11 @@ def ensure_key() -> None:
 def ssh_target(iid: int) -> tuple[str, int] | None:
     """root@host and port, or None while Vast has not published them yet (a fresh box can show running first)."""
     _hold_back(_read_cache())  # ssh-url is a full listing on the same quota
-    url = str(vast("ssh-url", str(iid), check=False, patient=False)).strip().strip('"')  # ssh://root@host:port
+    try:
+        url = str(vast("ssh-url", str(iid), check=False, patient=False)).strip().strip('"')  # ssh://root@host:port
+    except NoAnswer:
+        _note_limit(_read_cache())
+        raise
     host, _, port = url.removeprefix("ssh://").rpartition(":")
     return (host, int(port)) if host and port.isdigit() else None
 

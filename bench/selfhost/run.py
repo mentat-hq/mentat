@@ -51,10 +51,21 @@ STALL_S = 90
 GIT_ID = ["-c", "user.name=bench", "-c", "user.email=bench@local"]
 
 
+KEEP_IN_GRADING = {"MENTAT_UICHECK_CHROME"}
+
+
+def grading_env() -> dict:
+    """The environment checks run in: this process's, minus every MENTAT_* variable. The bench sets some for the agent
+    (MENTAT_SEED, switches, `export` lines in --cells files), and the repo's own tests read them: with MENTAT_SEED set,
+    pr410's reference fix failed REGRESSION, so the task could never pass. CI runs the tests with none set.
+    MENTAT_UICHECK_CHROME stays: it only says where the browser is, and has_chromium() trusts it."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("MENTAT_") or k in KEEP_IN_GRADING}
+
+
 def sh(cmd: str, cwd: Path, timeout: int = 900, env: dict | None = None) -> tuple[int, str]:
     try:
         r = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=timeout,
-                           env={**os.environ, "UV_OFFLINE": "1", **(env or {})})
+                           env={**grading_env(), "UV_OFFLINE": "1", **(env or {})})
         return r.returncode, (r.stdout + r.stderr)
     except subprocess.TimeoutExpired as e:
         return 124, f"timeout after {timeout}s: {e}"
