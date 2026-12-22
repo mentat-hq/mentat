@@ -368,6 +368,9 @@ def linux_username() -> str:
     return name
 
 
+FIRST_UID = "1000"  # the UID the distro first-run scripts check (AlmaLinux: oobe.defaultUid = 1000)
+
+
 def create_user(r: Runner) -> bool:
     """Make the Linux user without opening a Linux shell: useradd as root, then passwd asks for the password here."""
     name = linux_username()
@@ -378,7 +381,10 @@ def create_user(r: Runner) -> bool:
     if uid.isdigit() and int(uid) >= 1000:  # an existing name is only reused when it is a normal account
         r.run(root + ["usermod", "-aG", g, name], check=False)
     elif not uid.isdigit():
-        r.run(root + ["useradd", "-m", "-s", "/bin/bash", "-G", g, "--", name], check=False)
+        # UID 1000 when free (getent exit 2 = not found): the distro's first-run script then skips (finish_first_run)
+        free = _wsl("--", "getent", "passwd", FIRST_UID, user="root").returncode == 2
+        r.run(root + ["useradd", "-m", "-s", "/bin/bash", "-G", g, *(["-u", FIRST_UID] if free else []), "--", name],
+              check=False)
     if _wsl("--", "id", "-u", name, user="root").stdout.strip() in ("", "0"):
         return False
     if not _wsl("--", "sh", "-c", "command -v passwd", user="root").stdout.strip():
@@ -395,7 +401,31 @@ def create_user(r: Runner) -> bool:
     r.run(root + ["sh", "-c", "sed -i '/^default=/d' /etc/wsl.conf 2>/dev/null; grep -qs '^\\[user\\]' /etc/wsl.conf || "
                   f"printf '\\n[user]\\n' >> /etc/wsl.conf; sed -i '/^\\[user\\]/a default={name}' /etc/wsl.conf"], check=False)
     r.run(["wsl.exe", "--terminate", DISTRO], check=False)
-    return has_user(_wsl("--", "id", "-un").stdout)
+    if not has_user(_wsl("--", "id", "-un").stdout):
+        return False
+    finish_first_run(r)
+    return True
+
+
+def finish_first_run(r: Runner) -> None:
+    """Do the distro's first launch now, quietly. WSL runs a distro's first-run script (its OOBE, e.g. AlmaLinux's
+    "Please create a default UNIX user account") only on the first plain `wsl -d X` launch, never for
+    `wsl -d X -- cmd`, so it would otherwise greet the person later. Only once UID 1000 exists: the AlmaLinux and
+    Ubuntu scripts then skip creating a user, and stdin is empty, so nothing can be typed into a prompt.
+    Only called right after create_user, never on a distro someone already uses (it runs their login shell)."""
+    cmd = ["wsl.exe", "-d", DISTRO]
+    if r.dry_run:
+        r.run(cmd)
+        return
+    if not _wsl("--", "getent", "passwd", FIRST_UID, user="root").stdout.strip():
+        return
+    try:
+        subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=30,
+                       env={**os.environ, "WSL_UTF8": "1"})
+    except subprocess.TimeoutExpired:
+        print(f"  Note: the first start of {DISTRO} took over 30 s; it may still show its own first-run text once.")
+    except OSError:
+        pass  # the person sees the distro's own first-run text later; setup goes on
 
 
 def register_with_launcher() -> None:
