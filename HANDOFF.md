@@ -62,8 +62,8 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 
 ## Where things stand (Dec 22)
 - Recently merged: #648-#651 (bench scoring, timeouts, the NEW_TEST check, blind-task prompt review).
-- M1 gate failed (30.1%, target 35%), so agy's UI and feature freeze still holds
-  (`handoff.d/m1-baseline.md`, `handoff.d/dec20-agy-sprint.md`).
+- The UI freeze is lifted (the person, Dec 22): one UI change at a time, UI bugs first, then the slim chat input (#660).
+  Agent-core changes wait for the Dec 22 eval results. M1 scored 30.1% (`handoff.d/m1-baseline.md`).
 - Open work is the GitHub issues queue.
 - Per-topic notes: `cat handoff.d/*.md`. Old status from this file: `handoff.d/history/` (history, not orders).
 
