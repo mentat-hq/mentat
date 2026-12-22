@@ -1458,6 +1458,128 @@ def test_post_compaction_resets_last_read_key_and_loop_guard(tmp_path: Path, mon
     assert "x = 1" in tool_outputs[0]
 
 
+def test_same_read_suggests_search_and_range(tmp_path: Path, monkeypatch):
+    (tmp_path / "f.py").write_text("x = 1\n")
+    monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False,
+                    reviewer="off")
+    a.ws.branch_guard = False
+    read_call = _call("read_file", path="f.py")
+    replies = iter([read_call, read_call, {"role": "assistant", "content": "done"}])
+    monkeypatch.setattr(a, "chat", lambda: next(replies))
+
+    assert a.run("inspect f.py") == "done"
+    tool_outputs = [m["content"] for m in a.messages if m.get("role") == "tool"]
+    assert len(tool_outputs) == 2
+    assert tool_outputs[1] == (
+        "Already read f.py above with no changes since. "
+        "If what you need was past where the output was cut, use "
+        "search(pattern, path='f.py') or read_file with start and end; "
+        "otherwise make your edit or reply now."
+    )
+
+
+def test_fat_target_note_detects_image_writers_and_ignores_others(tmp_path: Path):
+    from mentat import churn
+
+    def fake_fs(d: Path) -> str:
+        s = str(d)
+        if s.startswith("/mnt/fat"):
+            return "vfat"
+        if s.startswith("/mnt/msdos"):
+            return "msdos"
+        if s.startswith("/mnt/exfat"):
+            return "exfat"
+        return "ext4"
+
+    for cmd, expected_dir in [
+        ("fallocate -l 4G /mnt/fat/minix.img", "/mnt/fat"),
+        ("sudo truncate -s 8G /mnt/msdos/disk.img", "/mnt/msdos"),
+        ("truncate --size=4G /mnt/exfat/disk.img", "/mnt/exfat"),
+        ("qemu-img create -f raw /mnt/fat/disk.img 10G", "/mnt/fat"),
+        ("dd if=/dev/zero of=/mnt/fat/disk.img bs=1M count=4096", "/mnt/fat"),
+        ("cd /mnt/fat && fallocate -l 4G rel.img", "/mnt/fat"),
+    ]:
+        note = churn.fat_target_note(cmd, root=tmp_path, fstype_fn=fake_fs)
+        assert note == (
+            f"NOT RUN: {expected_dir} is FAT (no sparse files, 4 GB file limit), so this would hang until timeout. "
+            "Use qemu-img create -f qcow2 on an ext4 location, or reformat the target as ext4 if the person allowed it."
+        ), cmd
+
+    # Allowed: ext4 target, non-size truncate, qemu-img info, grep/echo mentioning the words.
+    for cmd in [
+        "fallocate -l 4G /var/tmp/minix.img",
+        "truncate -c /mnt/fat/disk.img",
+        "qemu-img info /mnt/fat/disk.img",
+        "grep fallocate README.md",
+        "echo 'dd if=/dev/zero of=/mnt/fat/x'",
+    ]:
+        assert churn.fat_target_note(cmd, root=tmp_path, fstype_fn=fake_fs) == "", cmd
+
+
+def test_agent_blocks_fat_target_and_records_trip(tmp_path: Path, monkeypatch):
+    from mentat import churn
+
+    monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
+    fat_dir = tmp_path / "fat_usb"
+    fat_dir.mkdir()
+    monkeypatch.setattr(churn, "_fs_type", lambda d: "vfat" if d == fat_dir else "ext4")
+
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False,
+                    reviewer="off")
+    a.ws.branch_guard = False
+    called = []
+    monkeypatch.setattr(a, "call", lambda name, args: called.append((name, args)) or "exit code 0")
+
+    # Target inside a non-existent subdir walks up to fat_dir.
+    cmd = f"fallocate -l 4G {fat_dir}/sub/minix.img"
+    replies = iter([_call("run_command", command=cmd), {"role": "assistant", "content": "ok"}])
+    monkeypatch.setattr(a, "chat", lambda: next(replies))
+
+    assert a.run("create disk image") == "ok"
+    assert called == []
+    tool_outputs = [m["content"] for m in a.messages if m.get("role") == "tool"]
+    assert len(tool_outputs) == 1 and tool_outputs[0].startswith(f"NOT RUN: {fat_dir} is FAT")
+    assert a.trace.guards.get("fat_target") == 1
+
+
+def test_build_repeat_guard_and_agent_append_once(tmp_path: Path, monkeypatch):
+    from mentat import churn
+
+    g = churn.BuildRepeatGuard()
+    fail_a = "exit code 2\nline 1\nerror: missing elf32 toolchain"
+    fail_b = "exit code 2\ndifferent error"
+    assert g.check("make build", "exit code 0\nerror: missing elf32 toolchain") == ""
+    assert g.check("make build", "exit code 1\n   \n") == ""
+    assert g.check("make build", fail_a) == ""
+    assert g.check("make other", fail_a) == ""
+    assert g.check("make build", fail_b) == ""
+    note = g.check("make build", "exit code 2\nother preamble\nerror: missing elf32 toolchain")
+    assert note == (
+        "This build fails the same way on this host. Before patching the toolchain, "
+        "check for a prebuilt image or release, or ask the person."
+    )
+    assert g.check("make build", fail_a) == ""  # once per task
+
+    monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False,
+                    reviewer="off")
+    a.ws.branch_guard = False
+    long_fail = "exit code 2\n" + ("x" * (agent.MAX_TOOL_OUTPUT + 200)) + "\nerror: missing elf32 toolchain"
+    monkeypatch.setattr(a, "call", lambda name, args: long_fail)
+    cmd_call = _call("run_command", command="make iso")
+    replies = iter([cmd_call, cmd_call, cmd_call, {"role": "assistant", "content": "asking"}])
+    monkeypatch.setattr(a, "chat", lambda: next(replies))
+
+    assert a.run("build minix iso") == "asking"
+    tool_outputs = [m["content"] for m in a.messages if m.get("role") == "tool"]
+    assert len(tool_outputs) == 3
+    assert churn.BUILD_REPEAT_NOTE not in tool_outputs[0]
+    assert tool_outputs[1].endswith(churn.BUILD_REPEAT_NOTE)  # survives MAX_TOOL_OUTPUT truncation
+    assert churn.BUILD_REPEAT_NOTE not in tool_outputs[2]
+    assert a.trace.guards.get("build_repeat") == 1
+
+
 def test_chat_once_caps_num_predict_and_think_cap_triggers_with_partial_content(tmp_path: Path, monkeypatch):
     """#605: _chat_once sends capped num_predict and aborts runaway thinking even if partial content streamed."""
     import http.server

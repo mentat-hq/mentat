@@ -2173,6 +2173,7 @@ class Agent:
         empty_nudged = False
         reads = self.reads = ReadBudget()
         searches = churn.SearchGuard()   # #159: the same search again and again, by grep or by search
+        build_repeat = churn.BuildRepeatGuard()   # #633: same non-zero command + last error line twice in a task
         scope_guard = churn.ScopeGuard(task)   # #311: edits to files the request doesn't name get one note each
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
@@ -2422,9 +2423,10 @@ class Agent:
                 rpath = self._guard_path(safe_args) if name == "read_file" else None
                 again = rereads.check(safe_args, rpath) if (name == "read_file" and ledger is None) else ""
                 canned = searches.check(name, safe_args, len(self.ws.undo))
+                fat = churn.fat_target_note(str(safe_args.get("command") or ""), self.ws.root) if name == "run_command" else ""
                 pointer = ledger.check(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args) \
                     if (ledger is not None and name == "read_file") else ""
-                ran = False   # True once the tool really runs; a guard's answer leaves it False (#384)
+                ran, bnote = False, ""   # ran=True once the tool really runs; a guard's answer leaves it False (#384)
                 if pointer:
                     result = pointer
                     trip("read_ledger")
@@ -2433,14 +2435,21 @@ class Agent:
                     result = switches.BEFORE_EDIT
                     trip("before_edit")
                 elif rkey is not None and rkey == last_read_key and ledger is None:
-                    result = f"Already read {safe_args.get('path')} above with no changes since — do not re-read it; make your edit or reply now."
+                    result = (f"Already read {safe_args.get('path')} above with no changes since. "
+                              "If what you need was past where the output was cut, use "
+                              f"search(pattern, path='{safe_args.get('path')}') or read_file with start and end; "
+                              "otherwise make your edit or reply now.")
                     trip("same_read")
                 elif again or paging or canned:
                     result = again or paging or canned
                     trip(rereads.kind if again else ("read_paging" if paging else "search_repeat"))
+                elif fat:
+                    result = fat
+                    trip("fat_target")
                 else:
                     ran = rereads.went_through(safe_args)   # shadow TRIMMED_REREAD counts only reads that ran
                     result = self.call(name, safe_args)
+                    bnote = build_repeat.check(str(safe_args.get("command") or ""), result) if name == "run_command" else ""
                     # Tips go after the output: the result must still start with "exit code N" (#316: a tip in
                     # front made a grep that ran read, and get logged, as a failed command).
                     result = with_tip(result, searches.record(name, safe_args, result, len(self.ws.undo), steps_done + 1))
@@ -2466,6 +2475,9 @@ class Agent:
                 result = self.access.mask(result, src)
                 if len(result) > MAX_TOOL_OUTPUT:
                     result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
+                if bnote:
+                    trip("build_repeat")
+                    result = with_tip(result, bnote)
                 self.messages.append({"role": "tool", "tool_name": name, "content": result})
                 rereads.bind(self.messages[-1])
                 reads.bind(self.messages[-1])

@@ -738,6 +738,10 @@ class Orchestrator:
         self.reaction = "👍"
         return "", []
 
+    _BARE_CONTINUATIONS = frozenset({
+        "next", "continue", "go on", "proceed", "keep going", "go ahead", "carry on", "resume",
+    })
+
     @staticmethod
     def build_worker_brief(original_request: str, notes: str = "", history: str = "", root: Path | None = None) -> str:
         """Always pass the user's original request verbatim so edge-case requirements are never lost.
@@ -748,8 +752,14 @@ class Orchestrator:
             original_request = switches.intent_brief(original_request)
         parts = []
         if history:
-            parts.append("Earlier in this chat (context only: do NOT redo or resume an earlier request, above all one "
-                         "marked STOPPED, unless the request below asks for it):\n" + history)
+            if raw_request.strip().lower().rstrip(".!") in Orchestrator._BARE_CONTINUATIONS:
+                header = ("Earlier in this chat (the request below means: carry on with the latest unfinished "
+                          "request here from where it stopped; reuse the files, paths and findings named here, "
+                          "do not start over):\n")
+            else:
+                header = ("Earlier in this chat (context only: do NOT redo or resume an earlier request, above all one "
+                          "marked STOPPED, unless the request below asks for it):\n")
+            parts.append(header + history)
         if not notes or notes == original_request.strip():
             if not parts:
                 brief = original_request

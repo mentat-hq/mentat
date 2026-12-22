@@ -168,9 +168,9 @@ def test_read_budget_stops_paging_whole_file(tmp_path: Path):
     rb = agent.ReadBudget()
     start = 1
     for _ in range(3):
-        args = {"path": "big.js", "start": start}
+        args = {"path": "big.js", "start": start, "end": start + 299}
         assert rb.check(args) == ""
-        rb.record(args, ws.read_file("big.js", start))
+        rb.record(args, ws.read_file("big.js", start, start + 299))
         start += 300
     assert rb.check({"path": "big.js", "start": start}).startswith("NOT READ")
     assert rb.check({"path": "big.js", "start": 2000, "end": 2100}) == ""  # a targeted range is fine
@@ -194,6 +194,27 @@ def test_worker_brief_carries_recent_turns(tmp_path: Path):
     orch.run("continue")
     assert "Earlier in this chat" in briefs[1] and "Redesign the allowed commands UI" in briefs[1]
     assert briefs[1].rstrip().endswith("continue")
+
+
+def test_build_worker_brief_bare_continuation_header():
+    history = "Person: fix make.h\nmentat: found symbol at line 443"
+    carry = Orchestrator.build_worker_brief("next", history=history)
+    assert carry.startswith(
+        "Earlier in this chat (the request below means: carry on with the latest unfinished "
+        "request here from where it stopped; reuse the files, paths and findings named here, "
+        "do not start over):\n"
+    )
+    assert "do NOT redo" not in carry
+
+    punct = Orchestrator.build_worker_brief("  Next! ", history=history)
+    assert "carry on with the latest unfinished request here" in punct
+    assert "do NOT redo" not in punct
+
+    assert Orchestrator.build_worker_brief("next") == "next"
+
+    normal = Orchestrator.build_worker_brief("fix something else", history=history)
+    assert "do NOT redo or resume" in normal
+    assert "carry on with the latest unfinished request" not in normal
 
 
 def test_stopped_request_is_marked_and_its_actions_carried(tmp_path: Path):

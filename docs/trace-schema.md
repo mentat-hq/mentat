@@ -127,6 +127,8 @@ Version 3 adds four fields and one `role` value (`conductor`). Every version 1 a
 | `focused_failed` | FOCUSED_DONE: the changed files' tests fail (apart from pre-existing ones) |
 | `pre_existing_skipped` | FOCUSED_DONE: the done-gate's pytest passed once pre-existing failures were deselected |
 | `auto_notes` | AUTO_NOTES: after a compaction, the code-written facts were added to the task message (#382) |
+| `fat_target` | `run_command` disk-image allocation targeting a FAT (`vfat`/`msdos`/`exfat`) directory was blocked (#632) |
+| `build_repeat` | the same `run_command` failed with the same last error line twice in a task; appended a prebuilt/ask note once (#633) |
 
 ## Changing the schema
 
