@@ -19,15 +19,16 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
-from . import churn
+from . import churn, ctxguard
 
 SCHEMA = "mentat.trace"
-VERSION = 3   # 3: + task_id, outcome, error_class, approvals, role "conductor" (#509)
+VERSION = 4   # 4: + removed_messages, shortened_messages, for the conductor (#685)
 FIELDS = ("schema", "version", "run_id", "parent_id", "source", "mentat", "model", "context", "role", "started",
           "wall_s", "end", "turns", "prompt_chars", "prompt_tokens", "prompt_eval_ms", "eval_tokens", "eval_ms",
           "done_reasons", "compactions", "trims", "tool_calls", "tools", "guarded_calls", "repeated_searches",
           "edits", "edit_failures", "edits_declined", "files_edited", "guards", "switches", "reviews",
-          "task_id", "outcome", "error_class", "approvals")
+          "task_id", "outcome", "error_class", "approvals", "removed_messages",
+          "shortened_messages")
 ENDS = ("done", "unfinished", "max_turns", "loop_stop", "search_stop", "cancelled", "error")
 ERROR_CLASSES = ("", "ollama_http", "bad_tool_call", "tool_crash", "timeout", "context_overflow", "cancelled",
                  "unknown")
@@ -100,6 +101,8 @@ class Trace:
         self.done_reasons: list[str] = []
         self.compactions: list[int] = []
         self.trims = 0
+        self.removed_messages: list[int] = []   # conductor only: old messages left out of each call (#685)
+        self.shortened_messages: list[int] = []   # and those cut short
         self.tools: Counter = Counter()
         self.guarded = 0
         self.searches: Counter = Counter()
@@ -124,6 +127,14 @@ class Trace:
             self.done_reasons.append(str(done_chunk.get("done_reason") or ""))
         except (TypeError, ValueError):
             pass
+
+    def conductor_call(self, reply: dict, full_chars: int) -> None:
+        """One front-model reply. ctxguard.note_sent left what was really sent; `full_chars` is for a chat
+        function that doesn't say (tests)."""
+        sent = reply.get(ctxguard.SENT) or {}
+        self.model_call(reply, prompt_chars=sent.get("chars", full_chars))
+        self.removed_messages.append(int(sent.get("removed") or 0))
+        self.shortened_messages.append(int(sent.get("shortened") or 0))
 
     def compaction(self) -> None:
         """The next turn is a compaction summary (its index in the per-turn lists)."""
@@ -179,7 +190,8 @@ class Trace:
             "guards": dict(sorted(self.guards.items())), "switches": dict(self.switches),
             "reviews": [dict(r) for r in self.reviews],
             "task_id": self.task_id, "outcome": self.outcome, "error_class": self.error_class,
-            "approvals": [dict(a) for a in self.approvals],
+            "approvals": [dict(a) for a in self.approvals], "removed_messages": list(self.removed_messages),
+            "shortened_messages": list(self.shortened_messages),
         }
         return {k: d[k] for k in FIELDS}
 
