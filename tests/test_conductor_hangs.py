@@ -430,6 +430,16 @@ def test_worker_may_not_run_the_bench_or_a_nested_mentat(tmp_path: Path):
     assert not ws.run_command("echo bench/selfhost/run.py").startswith("error")
 
 
+def _hang(w, monkeypatch) -> str:
+    """Hang until the watchdog cancels. The short stall limit holds only while the worker hangs: the git work the
+    conductor does between workers can take longer than that on a slow machine, and is not a stall (#663)."""
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 0.3)
+    w.cancel.wait()
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 30)
+    w.was_cancelled = True
+    return "(Stopped by the person before finishing.)"
+
+
 def _init_git_repo(root: Path):
     import subprocess
     root.mkdir(parents=True, exist_ok=True)
@@ -447,7 +457,7 @@ def test_watchdog_restart_keeps_edits_uncommitted_and_logs_conductor_line(tmp_pa
 
     repo = tmp_path / "repo"
     _init_git_repo(repo)
-    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 0.3)
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 30)
 
     logged_summaries: list[str] = []
     orig_save = agent.save_worker_log
@@ -470,10 +480,7 @@ def test_watchdog_restart_keeps_edits_uncommitted_and_logs_conductor_line(tmp_pa
             w.brief = task
             if first:
                 w.ws.write_file("a.py", "x = 2\n")
-                while not w.cancel.is_set():
-                    time.sleep(0.02)
-                w.was_cancelled = True
-                return "(Stopped by the person before finishing.)"
+                return _hang(w, monkeypatch)
             seen_on_restart["status"] = subprocess.run(
                 ["git", "status", "--porcelain"], cwd=w.ws.root, check=True, capture_output=True, text=True
             ).stdout.strip()
@@ -508,7 +515,7 @@ def test_watchdog_stop_and_errored_workers_skip_checkpoint_and_log_conductor_sto
 
     repo = tmp_path / "repo"
     _init_git_repo(repo)
-    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 0.3)
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 30)
 
     logged_summaries: list[str] = []
     orig_save = agent.save_worker_log
@@ -544,10 +551,7 @@ def test_watchdog_stop_and_errored_workers_skip_checkpoint_and_log_conductor_sto
         w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
 
         def run(task, images=None):
-            while not w.cancel.is_set():
-                time.sleep(0.02)
-            w.was_cancelled = True
-            return "(Stopped by the person before finishing.)"
+            return _hang(w, monkeypatch)
 
         w.run = run  # type: ignore[method-assign]
         return w
@@ -574,7 +578,7 @@ def test_watchdog_restart_and_fresh_briefs_include_where_stopped(tmp_path: Path,
     (repo / "a.py").write_text("x = 2\ny = 3\n")
     subprocess.run(["git", "commit", "-qam", "step 1"], cwd=repo, check=True, capture_output=True)
 
-    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 0.25)
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 30)
     monkeypatch.setattr(orchestrator, "MAX_RESTARTS", 1)
 
     spawned: list = []
@@ -591,10 +595,7 @@ def test_watchdog_restart_and_fresh_briefs_include_where_stopped(tmp_path: Path,
                 w.work_plan = plan_mod.Plan(files=["a.py"], symbols=[], steps=["set x to 2", "add y", "test it"])
                 w.check_done = 2
             if idx < 2:
-                while not w.cancel.is_set():
-                    time.sleep(0.02)
-                w.was_cancelled = True
-                return "(Stopped by the person before finishing.)"
+                return _hang(w, monkeypatch)
             return "done fine"
 
         w.run = run  # type: ignore[method-assign]
