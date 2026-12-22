@@ -40,6 +40,17 @@ NOT_SCOPE = re.compile(r"(\.vsix$|^HANDOFF\.md$|^docs/|^README|\.md$|^bench/|^sc
 PYTEST = "uv run --group dev pytest -q -p no:cacheprovider"
 RECIPE = re.compile(r"scripts/uicheck/recipes/[\w.-]+\.json$")
 UICHECK = "node scripts/uicheck/run.mjs {} --theme dark"
+EXT_STATIC = ["node --check vscode-extension/extension.js", "node scripts/webcheck.mjs vscode-extension/extension.js"]
+NEW_SPLIT = "blind-heldout-v2"  # new tasks are unseen by tuning (handoff.d/heldout-split.md)
+
+
+def ext_recipe(branch: str, present: set[str]) -> str | None:
+    """The uicheck recipe whose name shares a word with the PR branch topic (agy/chat-dots -> chat*.json)."""
+    words = {w for w in re.split(r"[^a-z0-9]+", branch.split("/", 1)[-1].lower()) if len(w) > 2}
+    best = [(len(words & set(re.split(r"[^a-z0-9]+", Path(f).stem.lower()))), f)
+            for f in sorted(present) if RECIPE.match(f)]
+    best = [b for b in best if b[0]]
+    return max(best)[1] if best else None
 
 
 def run(cmd: list[str] | str, cwd: Path = REPO, timeout: int = 900) -> tuple[int, str]:
@@ -183,6 +194,8 @@ def make_task(pr: dict, ui: bool = False) -> tuple[dict | None, str]:
     files = [f for f in git("diff", "--name-only", base, merge).split("\n") if f]
     present = set(git("ls-tree", "-r", "--name-only", merge).split("\n"))
     tests, recipes, infra, scope = split_files(files, present, ui)
+    if not tests and not recipes and any(f.startswith("vscode-extension/") for f in scope):
+        return ext_task(pr, base, merge, scope, present)
     if not tests and not recipes:
         return None, "no test file changed" + (" and no uicheck recipe" if ui else "")
     if not scope:
@@ -208,7 +221,26 @@ def make_task(pr: dict, ui: bool = False) -> tuple[dict | None, str]:
     }
     if ui_f2p:
         task["needs"] = ["chromium"]
+    task["split"], task["heldout"] = NEW_SPLIT, True
     return task, note
+
+
+def ext_task(pr: dict, base: str, merge: str, scope: list[str], present: set[str]) -> tuple[dict, str]:
+    """A vscode-extension/ PR without tests: check with the matching uicheck recipe, else node --check + webcheck."""
+    recipe = ext_recipe(pr["headRefName"], present)
+    check = [UICHECK.format(shlex.quote(recipe))] if recipe else list(EXT_STATIC)
+    prompt, source = draft_prompt(pr)
+    task = {
+        "id": f"pr{pr['number']}", "kind": "pr", "author": next(v for k, v in AUTHORS.items()
+                                                             if pr["headRefName"].startswith(k)),
+        "pr": pr["number"], "title": pr["title"], "base": base, "reference_commit": merge, "scope": scope,
+        "hidden_tests": [recipe] if recipe else [], "new_names": [], "check": check,
+        "fail_to_pass": [], "prompt": prompt, "prompt_source": source, "reviewed": False,
+        "split": NEW_SPLIT, "heldout": True,
+    }
+    if recipe:
+        task["needs"] = ["chromium"]
+    return task, f"extension PR, check: {recipe or 'node --check + webcheck'} (not verified fail-to-pass)"
 
 
 def main() -> int:
