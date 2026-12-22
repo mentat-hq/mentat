@@ -1,0 +1,18 @@
+/* Proposal mockup (scripts/mockups/proposals/slim-composer.json): not part of the extension. */
+/* One row while the text fits on one line: [+] [text] [model] [stop/send]. Without .slim it is today's layout. */
+#composerCard.slim { flex-direction: row; align-items: center; gap: 4px; padding: 6px 8px; }
+#composerCard.slim .composer-bar { display: contents; }
+#composerCard.slim #addCtxBtn { order: 1; }
+#composerCard.slim #input { order: 2; flex: 1 1 0; width: auto; min-width: 0; height: 26px; padding: 4px; }
+#composerCard.slim #serverBtn { order: 3; flex: 0 1 auto; max-width: 45%; margin-right: 0; }
+#composerCard.slim #stopBtn { order: 4; }
+#composerCard.slim #sendBtn { order: 5; }
+/* slim-composer.js sets the height, up to 8 lines or 40% of the panel, then the text scrolls inside. */
+#composerCard #input { min-height: 0; max-height: none; overflow-y: hidden; }
+#composerCard #input.capped { overflow-y: auto; }
+@media (max-width: 419px) {
+  #composerCard.slim #modelBadge { display: none; }
+}
+/* The menus open above the one-row card, the model menu under its pill (now on the right). */
+.composer-wrap:has(> #composerCard.slim) .ctx-menu { bottom: 54px; }
+.composer-wrap:has(> #composerCard.slim) .model-menu { left: auto; right: 10px; }
