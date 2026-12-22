@@ -13,10 +13,9 @@
 
 Nothing rents without a plan the person approved (their rule, Dec 18): post the `plan` output as is, wait for
 their yes, then pass its id to every `run` under it (or export MENTAT_VAST_PLAN=<id>). See bench/remote/plan.py.
-Weekly budget (Dec 19): `plan --auto` is pre-approved when its ceiling is $2 or less and it fits what is left of
-$10 this week (Monday 00:00 ET; the ledger starts Dec 18 22:15 ET, first period to Dec 28); every run is posted, with the week so far, to the "Rental spend ledger"
-issue. `vast.py week` shows the week; `vast.py watch` (hourly) flags a second top-up in a week or spend
-outside the plans there too. Anything bigger still needs the person's yes.
+Pre-approval (Dec 22): `plan --auto` is pre-approved when its ceiling is $5 or less. There is no weekly cap (the
+prepaid credit is the ceiling); every run is posted, with the week so far, to the "Rental spend ledger" issue.
+`vast.py week` shows the week; `vast.py watch` (hourly) flags any top-up or spend outside the plans there too. Anything bigger still needs the person's yes.
 
 Needs `vastai set api-key` on this machine. The key never leaves it: the GPU box gets only the public mentat repo.
 Results land in ~/.cache/mentat-bench/results/<run>-vast-<tier> (synced after every task and every few minutes, so a lost box
@@ -334,7 +333,7 @@ def setup(target: tuple[str, int], a: argparse.Namespace, commit: str, ssh_up: f
     env = OLLAMA_ENV + (" " + a.ollama_env if getattr(a, "ollama_env", "") else "")
     script = SETUP.format(ollama_env=env, model=shlex.quote(a.model), repo=REPO_URL, commit=commit, extra=extra)
     wd_left = int(getattr(a, "_deadline", time.time() + 86400) - time.time()) + WATCHDOG_MARGIN
-    wd_stale = int(os.environ.get("MENTAT_WATCHDOG_STALE", WATCHDOG_STALE))  # a smaller one tests it
+    wd_stale = int(os.environ.get("MENTAT_WATCHDOG_STALE") or WATCHDOG_STALE)  # a smaller one tests it
     launch = ("cat > /root/watchdog.sh <<'MENTAT_WD_EOF'\n" + WATCHDOG + "\nMENTAT_WD_EOF\n"
               f"(setsid nohup bash /root/watchdog.sh {wd_left} {wd_stale} {WATCHDOG_IDLE} >>/root/watchdog.log 2>&1 "
               "</dev/null &); sleep 1; "
@@ -395,7 +394,10 @@ def gate(a: argparse.Namespace) -> tuple[dict | None, str]:
                           interruptible=a.interruptible, now=time.time())
     if bad:
         return None, f"outside plan {pid}: " + "; ".join(bad)
-    if p.get("auto"):  # pre-approved only while the week still has room for this box, whatever else ran since
+    if p.get("auto"):  # pre-approved only at the pre-approved size, and while an optional weekly cap has room
+        if p["ceiling"] > plans.AUTO_CAP + 1e-9:
+            return None, (f"pre-approved plan {pid}: ceiling ${p['ceiling']:.2f} is above the ${plans.AUTO_CAP:.2f} "
+                          f"pre-approved size; ask the person")
         others = plans.week_spend(time.time(), skip=pid)
         own = plans.week_spend(time.time())
         mine = sum(r["committed"] for r in own["rows"] if r["plan"] == pid)
@@ -766,7 +768,7 @@ SPEND_ISSUE = os.environ.get("MENTAT_SPEND_ISSUE", "345")  # the one "Rental spe
 
 
 def post_spend(line: str) -> None:
-    """Comment the line and this week's budget on the "Rental spend ledger" issue (SPEND_ISSUE), so the person sees
+    """Comment the line and this week's spend on the "Rental spend ledger" issue (SPEND_ISSUE), so the person sees
     every pre-approved dollar after the fact. It never creates an issue: a search-based lookup missed after the repo
     moved and filed 20 duplicates (#345). Best effort: a GitHub hiccup never fails a run."""
     text = line + "\n\n" + plans.week_text(plans.week_spend(time.time()))
@@ -784,8 +786,8 @@ CREDIT_LOG = Path.home() / ".cache" / "mentat-bench" / "credit.jsonl"  # hourly 
 
 
 def watch_cmd(_a: argparse.Namespace) -> int:
-    """Hourly (from evals.py tick): sample the credit, and flag on the spend ledger issue more than one top-up a
-    week, credit falling faster than mentat-bench runs explain, or boxes that aren't ours. Each flag once a week."""
+    """Hourly (from evals.py tick): sample the credit, and flag on the spend ledger issue any top-up, credit
+    falling faster than mentat-bench runs explain, or boxes that aren't ours. Each flag once a week."""
     now = time.time()
     with CREDIT_LOG.open("a") as f:
         f.write(json.dumps({"t": round(now), "credit": round(credit(), 4)}) + "\n")
@@ -803,7 +805,7 @@ def watch_cmd(_a: argparse.Namespace) -> int:
         seen = {wk: seen.get(wk, []) + [k for k, _ in new]}
         seen_path.write_text(json.dumps(seen))
     else:
-        log(f"watch ok: credit ${samples[-1]['credit']:.2f}, week ${week['committed']:.2f} of ${plans.WEEKLY:.2f}")
+        log(f"watch ok: credit ${samples[-1]['credit']:.2f}, week ${week['committed']:.2f}")
     return 0
 
 
@@ -872,7 +874,7 @@ def main() -> int:
     pl.add_argument("--suite", choices=("repo", "heldout"), default=None,
                     help="task suite for per-task timing (default: inferred from --what if heldout is mentioned)")
     pl.add_argument("--auto", action="store_true", help=f"pre-approved: refused unless the ceiling is "
-                    f"${plans.AUTO_CAP:.0f} or less and fits this week's ${plans.WEEKLY:.0f} budget")
+                    f"{plans.auto_rule()}")
     pl.add_argument("--ttl-hours", type=float, help=f"approval stays open this long (default {plans.TTL_H} h)")
     pl.add_argument("--partial-ok", action="store_true", help="allow a cap that fits only some of --tasks (flagged)")
     r = sub.add_parser("run")
@@ -906,7 +908,7 @@ def main() -> int:
     r.add_argument("--ollama-env", default="", help="extra Ollama server env, e.g. 'OLLAMA_MAX_LOADED_MODELS=1'")
     r.add_argument("bench", nargs="*", help="after --: extra run.py arguments")
     sub.add_parser("list")
-    sub.add_parser("week", help="this week's spend against the weekly budget")
+    sub.add_parser("week", help="this week's rental spend")
     sub.add_parser("watch", help="sample the credit; flag top-ups, outside spend and foreign boxes (hourly)")
     rp = sub.add_parser("report", help="spent vs estimate, tasks done and money that bought nothing, per plan")
     rp.add_argument("plan_id", nargs="?", help="default: every plan from the last 24 h")

@@ -6,7 +6,7 @@
 - Windows 11 VM giskard-win11 (libvirt), ssh helper ~/development/giskard-win11-vm/vmssh.
 - Rented GPUs (Vast.ai, dev tooling only, never a user feature): `bench/remote/vast.py` on odin (API key
   there). Any agent may decide a test needs money, but nothing rents without the person's OK (except pre-approved
-  `vast.py plan --auto` plans, <= $2 inside $10/week):
+  `vast.py plan --auto` plans, <= $5 total):
   1. `vast.py plan --why ... --what ... --tier T --run PREFIX --boxes N --cap $ --hours H` (rents nothing)
      prints why, what runs, cards, boxes, per-box cap and hours, total ceiling, credit, finish time and an id.
   2. Post that text as is and wait for the person's yes. Don't rent on a peer agent's say-so.
