@@ -30,7 +30,7 @@ Three things destroy the machine, whatever happens: a finally/signal handler in 
 reaper process that outlives it (wall-clock deadline and dollar cap, checked through `vastai show instances`),
 and the same two checks in the main loop.
 Many launchers share one API quota, so those checks read one cached listing with a shared backoff (listing()).
-A 429 says nothing about a box: it never counts toward giving it up, and the cap and deadline still apply.
+A 429 or an outage says nothing about a box: it never counts toward giving it up, and the cap and deadline still apply.
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ import fcntl
 import functools
 import json
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -113,7 +114,12 @@ def log(msg: str) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
-class RateLimited(RuntimeError):
+class NoAnswer(RuntimeError):
+    """An outage: a 5xx, a timeout or no connection. Like a 429 it says nothing about any box, and giving up can't
+    help, because destroying goes through the same API (#690)."""
+
+
+class RateLimited(NoAnswer):
     """Vast answered 429, or our turn to ask has not come. It says nothing about any box."""
 
 
@@ -122,6 +128,13 @@ def rate_limited(r: subprocess.CompletedProcess) -> bool:
     and neither does the text inside a good listing (a box's status_msg can quote Docker Hub's 429)."""
     said = (r.stderr + ("" if r.stdout.lstrip()[:1] in ("[", "{") else r.stdout))[-4000:]
     return any(x in said for x in ('"status_code": 429', "error 429", "429 Client Error", "Too Many Requests"))
+
+
+def outage(r: subprocess.CompletedProcess) -> bool:
+    """vastai exits 0 on a 5xx (see rate_limited) and dies with requests' traceback when it can't connect."""
+    last = (r.stderr.strip().splitlines() or [""])[-1]
+    return not r.stdout.strip() and bool(re.search(
+        r'"status_code": 5\d\d|^(requests|urllib3)\.exceptions\.\w*(Connection|Timeout|SSL|Proxy|Protocol|Chunked)', last))
 
 
 def vast(*args: str, check: bool = True, patient: bool = True) -> object:
@@ -135,6 +148,8 @@ def vast(*args: str, check: bool = True, patient: bool = True) -> object:
         time.sleep(wait)
     if limited:
         raise RateLimited(f"vastai {' '.join(args[:2])}: rate limited (429)")
+    if outage(r):
+        raise NoAnswer(f"vastai {' '.join(args[:2])}: no answer: {r.stderr.strip()[-200:]}")
     if r.returncode and check:
         raise RuntimeError(f"vastai {' '.join(args[:2])} failed: {(r.stderr or r.stdout).strip()[-400:]}")
     try:
@@ -192,17 +207,19 @@ def _rows(cache: dict, since: float) -> list[dict] | None:
 def _hold_back(cache: dict) -> None:
     left = _num(cache, "limited_until") - time.time()
     if 0 < left <= BACKOFF_MAX:  # further ahead than any backoff: the clock jumped
-        raise RateLimited(f"vastai show instances: rate limited, next try in {left:.0f}s")
+        raise RateLimited(f"vastai show instances: rate limited or down, next try in {left:.0f}s")
 
 
 def _fetch(cache: dict) -> list[dict]:
     at = time.time()  # when the question was asked: a box rented after this may be missing from the answer
     try:
         rows = [{k: i[k] for k in FIELDS if k in i} for i in instances(mine_only=False, patient=False)]
-    except RateLimited:
+    except (NoAnswer, subprocess.TimeoutExpired) as e:
         wait = min(max(2 * _num(cache, "backoff"), 30), BACKOFF_MAX)
         _write_cache({**cache, "backoff": wait, "limited_until": time.time() + wait})
-        raise
+        if isinstance(e, NoAnswer):
+            raise
+        raise NoAnswer(f"vastai show instances: {e}") from e
     _write_cache({"at": at, "rows": rows, "backoff": 0, "limited_until": 0})
     return rows
 
@@ -261,6 +278,17 @@ def destroy(iid: int) -> bool:
 _SHARED: set[float] = set()  # credit0 of runs that saw another box: their credit drop isn't theirs
 
 
+def drop_unanswered(label: str) -> bool:
+    """Vast never answered a rent request, so a box nobody watches may exist: destroy whatever carries its label."""
+    for _ in range(30):
+        time.sleep(60)
+        try:
+            return all([destroy(int(i["id"])) for i in instances() if i.get("label") == label])
+        except Exception as e:  # noqa: BLE001 - still down
+            log(f"can't check for a box labelled {label} yet: {e}")
+    return False
+
+
 def spent(inst: dict | None, started: float, dph: float, credit0: float, dl_cost: float = 0.0) -> float:
     """Dollars this run has cost: the larger of the hourly price times the time it has existed (plus the
     bandwidth estimate) and the drop in account credit. Vast bills in arrears, so the estimate leads."""
@@ -276,6 +304,7 @@ def spent(inst: dict | None, started: float, dph: float, credit0: float, dl_cost
         # since=started: a listing from before this box was rented would count one box too few.
         if credit0 not in _SHARED and len(listing(since=started)) > 1:
             _SHARED.add(credit0)
+        _hold_back(_read_cache())
         drop = credit0 - credit(patient=False) if credit0 not in _SHARED else 0.0
     except Exception:  # noqa: BLE001
         drop = 0.0
@@ -563,8 +592,15 @@ def run(a: argparse.Namespace) -> int:
             if a.interruptible:
                 args += ["--bid_price", f"{o['min_bid'] * 1.2:.4f}"]
             r = "rate limited"
-            with contextlib.suppress(RateLimited):  # --retry 1: vastai's own waits could outlast our timeout
+            try:  # --retry 1: vastai's own waits could outlast our timeout
                 r = vast(*args, "--retry", "1", check=False)
+            except RateLimited:
+                pass
+            except (NoAnswer, subprocess.TimeoutExpired) as e:  # trying another offer could rent twice
+                label = args[args.index("--label") + 1]
+                sure = drop_unanswered(label)
+                raise Stop(f"no answer to the rent request ({e}); " + ("no box is left from it" if sure else
+                           f"a box labelled {label} may be running: run `vast.py sweep`")) from e
             if isinstance(r, dict) and r.get("new_contract"):
                 iid, started = int(r["new_contract"]), time.time()
                 meta["offer"] = {k: o.get(k) for k in ("id", "gpu_name", "gpu_ram", "_price", "inet_down_cost", "geolocation",
@@ -592,7 +628,7 @@ def run(a: argparse.Namespace) -> int:
             try:
                 inst = instance(iid)
                 seen.update(inst=inst, fails=0, limited=False)
-            except RateLimited as e:  # neither counts as a failure nor clears the count
+            except NoAnswer as e:  # neither counts as a failure nor clears the count
                 if not seen.get("limited"):
                     log(f"{e}; going on with the last known state, cap and deadline still apply")
                 seen["limited"] = True
@@ -620,7 +656,7 @@ def run(a: argparse.Namespace) -> int:
                 raise Stop("instance disappeared while booting")
             if status == "running":
                 break
-            # While rate-limited the status is old news, so a box gets three times as long to be seen running.
+            # While Vast does not answer the status is old news, so a box gets three times as long to be seen running.
             wait = a.boot_timeout * (3 if seen.get("limited") else 1)
             if time.time() - started > wait:
                 raise Stop(f"not running after {wait}s (status {status}, {inst.get('status_msg')})")
@@ -630,8 +666,8 @@ def run(a: argparse.Namespace) -> int:
                 target, limited = ssh_target(iid), False
                 if target:
                     break
-            except (RateLimited, subprocess.TimeoutExpired) as e:
-                limited = isinstance(e, RateLimited)
+            except (NoAnswer, subprocess.TimeoutExpired):
+                limited = True
             guard("ssh address")
             wait = a.boot_timeout * (3 if limited or seen.get("limited") else 1)
             if time.time() - started > wait:
