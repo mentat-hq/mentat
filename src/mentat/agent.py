@@ -2629,6 +2629,7 @@ def _status(agent: "Agent") -> str:
 
 def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int:
     ui = agent.ui  # the banner (cli.cmd_agent) is already on screen
+    from .working import during  # here: working.py imports this module
     task = first_task
     box = None
     if sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb":
@@ -2716,7 +2717,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             n = agent.load_session()
             ui.info(f"resumed the saved chat ({n} messages)" if n else "no saved chat for this folder")
         elif cmd == "/compact":
-            agent.compact()
+            during(ui, agent.compact)
             ui.info("conversation compacted")
         elif cmd == "/paste" or cmd.startswith("/paste "):
             b64 = clipboard_image_b64()
@@ -2726,7 +2727,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                 prompt = task[6:].strip() or "Inspect this screenshot."
                 ui.info("attached clipboard screenshot")
                 try:
-                    agent.run(prompt, images=[b64])
+                    during(ui, agent.run, prompt, images=[b64])
                 except KeyboardInterrupt:
                     ui.info("\n(stopped)")
                 except (OSError, RuntimeError) as e:
@@ -2735,7 +2736,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             ui.info(HELP)
         else:
             try:
-                agent.run(task)
+                during(ui, agent.run, task)
             except KeyboardInterrupt:
                 ui.info("\n(stopped)")
             except (OSError, RuntimeError) as e:
