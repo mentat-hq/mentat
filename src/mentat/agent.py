@@ -402,6 +402,15 @@ STEER_ENDS = re.compile(r"\b(?:stop|never ?mind|cancel|abort|that'?s (?:all|enou
                         r"no need|leave it|skip it|halt)\b", re.I)
 
 
+STEER_WINDOW = 3  # #649: model replies after a steer in which a short text-only reply still counts as answering it
+
+
+def _replies_since(messages: list[dict], start: int) -> int:
+    """Model replies since message index `start`, the current one included. A steer is often answered only after
+    a tool call or two (pr248 s44 ended on "I am analyzing..."), so the next reply alone is too narrow."""
+    return sum(1 for m in messages[start:] if m.get("role") == "assistant")
+
+
 def _interim_answer(reply: dict) -> bool:
     """A short text reply right after a steer: a status answer, not the end of the task (#121)."""
     text = str(reply.get("content") or "").strip()
@@ -2297,7 +2306,8 @@ class Agent:
             if not reply.get("tool_calls"):
                 if self._take_steer():
                     continue
-                if steered_at is not None and len(self.messages) == steered_at + 1 and _interim_answer(reply) \
+                if steered_at is not None and _replies_since(self.messages, steered_at) <= STEER_WINDOW \
+                        and _interim_answer(reply) \
                         and not STEER_ENDS.search(getattr(self, "last_steer", "")):
                     # #121: a message typed mid-run ("what are you doing right now?") got a short answer with no
                     # tool call. That answers the person; it doesn't finish the task. Show it and keep going.
