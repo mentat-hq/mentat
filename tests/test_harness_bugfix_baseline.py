@@ -17,10 +17,10 @@ def _make_agent(tmp_path: Path) -> agent_mod.Agent:
     return agent_mod.Agent(tmp_path, "m", agent_mod.JsonUI(auto_edit=True), incognito=True)
 
 
-# --- Fix 1: Agent._run_checks passes scoped=not (root/.git).exists() ---
+# --- Fix 1: Agent._run_checks scopes pytest with or without git (#542, #649) ---
 
 
-def test_run_checks_scoped_matches_git_presence(tmp_path: Path, monkeypatch):
+def test_run_checks_is_scoped_with_or_without_git(tmp_path: Path, monkeypatch):
     captured: list[bool] = []
 
     def fake_detect(root, changed, *, scoped=False):
@@ -39,7 +39,7 @@ def test_run_checks_scoped_matches_git_presence(tmp_path: Path, monkeypatch):
     a_git = _make_agent(git_root)
     a_git._run_checks(["mod.py"])
 
-    assert captured == [True, False]
+    assert captured == [True, True]
 
 
 # --- Fix 2: Workspace.search glob fallback without rg ---

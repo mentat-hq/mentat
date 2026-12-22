@@ -29,6 +29,7 @@ from . import facts as facts_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, ollama as ollama_mod
 from . import ctxguard, llm
+from .checks import deadline_low
 
 _CAL = ctxguard.Calibration()
 
@@ -893,9 +894,12 @@ class Orchestrator:
         notes = str(args.get("notes") or "").strip()
         brief = self.build_worker_brief(user_text, notes, self.recent_history(), root=self._work_root())
         self._start_job(args, user_text, content)
+        started = time.time()
         summary, plan = self._run_worker(brief, images=images, take_early=True, title=user_text)
         if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
             summary = self._run_steps(user_text, plan, summary)
+        elif self._late_for_retry(summary, started):
+            pass
         elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
             # #87: one fresh-worker retry with a clean context after the repair loop gives up
             self.ui.info("(starting one fresh worker to fix remaining check failures)")
@@ -1079,6 +1083,8 @@ class Orchestrator:
                     summary = self._stop_line() + (f"\n\n{rest}" if rest else "")
                 if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
                     summary = self._run_steps(user_text, plan, summary)
+                elif self._late_for_retry(summary, self.run_started):
+                    pass
                 elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
                     self.ui.info("(starting one fresh worker to fix remaining check failures)")
                     retry_brief = (
@@ -1236,6 +1242,14 @@ class Orchestrator:
         if callable(emit):
             first = next((ln.strip() for ln in str(title or "").splitlines() if ln.strip()), "")
             emit({"type": "run_start", "run": self.worker_runs, "kind": kind, "title": first[:120]})
+
+    def _late_for_retry(self, summary: str, started: float) -> bool:
+        """#649: a retry worker is due (checks still fail, or a stop mid-edit) but the bench deadline is near."""
+        due = str(summary).startswith("NOT finished: checks still fail") or self._last_worker_dirty
+        if not due or self.was_cancelled or not deadline_low(started):
+            return False
+        self.ui.info("(no retry worker: less than a quarter of the time budget is left)")
+        return True
 
     def _dirty_retry_brief(self, user_text: str, summary: str) -> str:
         """Build a #87-style fresh-worker retry brief when a worker stopped mid-edit with uncommitted changes."""

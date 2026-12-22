@@ -198,3 +198,42 @@ def test_focused_pytest_xdist_and_non_tty_deselection(tmp_path: Path, monkeypatc
     cmd_no_xdist = _run(["tests/test_a.py", "tests/test_b.py"])
     assert "-n" not in cmd_no_xdist and "--dist" not in cmd_no_xdist
 
+
+
+def _cross_file_repo(root: Path) -> None:
+    """mod.py's own test passes after the edit; tests/test_other.py also uses mod and breaks (#649 review)."""
+    _repo(root)
+    (root / "tests" / "test_other.py").write_text("from mod import add\n\n\ndef test_uses_add():\n"
+                                                  "    assert add(1, 1) == 2\n")
+    (root / "mod.py").write_text("def add(a, b):\n    return a + b\n")
+    subprocess.run(["git", "commit", "-qam", "green base"], cwd=root, check=True)
+
+
+def test_done_gate_full_run_catches_a_cross_file_break(tmp_path: Path, monkeypatch):
+    """#649: per-reply checks are scoped to tests/test_mod.py; one full run at done still sees test_other break."""
+    monkeypatch.delenv("MENTAT_DEADLINE", raising=False)
+    _cross_file_repo(tmp_path)
+    (tmp_path / "tests" / "test_mod.py").write_text("from mod import add\n\n\ndef test_add():\n"
+                                                    "    assert add(2, 3) == 6\n")
+    subprocess.run(["git", "commit", "-qam", "test wants 6"], cwd=tmp_path, check=True)
+    a = _agent(tmp_path)
+    a.reviewer = "off"
+    replies = iter([_edit("mod.py", "return a + b", "return a + b + 1")] + [{"role": "assistant", "content": "Done."}] * 6)
+    a.chat = lambda: next(replies)
+    a.run("add should return 6 for (2, 3)")
+    notes = [str(m["content"]) for m in a.messages if m.get("role") == "user"]
+    assert any("tests/test_other.py::test_uses_add" in n for n in notes)   # sent back with the full-suite failure
+
+
+def test_done_gate_skips_the_full_run_near_the_deadline(tmp_path: Path, monkeypatch):
+    import time
+    monkeypatch.setenv("MENTAT_DEADLINE", str(int(time.time() - 1)))
+    _cross_file_repo(tmp_path)
+    (tmp_path / "tests" / "test_mod.py").write_text("from mod import add\n\n\ndef test_add():\n"
+                                                    "    assert add(2, 3) == 6\n")
+    subprocess.run(["git", "commit", "-qam", "test wants 6"], cwd=tmp_path, check=True)
+    a = _agent(tmp_path)
+    a.reviewer = "off"
+    replies = iter([_edit("mod.py", "return a + b", "return a + b + 1"), {"role": "assistant", "content": "Done."}])
+    a.chat = lambda: next(replies)
+    assert a.run("add should return 6 for (2, 3)") == "Done."

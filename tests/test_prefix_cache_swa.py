@@ -267,7 +267,7 @@ def test_swa_emergency_compact_fallback(tmp_path, monkeypatch):
     a2 = _make_agent(tmp_path / "r2", context=8192)
     for i in range(8):
         a2.messages.append({"role": "assistant", "content": f"step {i}"})
-        reps = 140 if i < 3 else 15
+        reps = 140 if i < 3 else 10  # recent outputs stay well under budget once old ones are masked
         a2.messages.append({
             "role": "tool",
             "tool_name": "read_file",

@@ -26,6 +26,7 @@ from . import plan as plan_mod
 from . import modes as modes_mod
 from . import checks as checks_mod
 from . import churn, focused
+from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
 from . import hardware
@@ -182,7 +183,8 @@ STEER_FROM = {"person": "(From the person, typed while you work:) ", "conductor"
 SYSTEM = """You are a coding agent working in the project folder {root}.
 Use the tools to look at the code, change it and run commands (tests, linters, builds).
 Work in small steps: read the relevant files before changing them, change only what the task needs,
-then run the tests or the program to check your work. Prefer replace_in_file for edits; use
+then run the tests or the program to check your work. Run only the test file for the code you
+changed, not the whole suite: mentat runs the full checks itself when you finish. Prefer replace_in_file for edits; use
 write_file only for new files or complete rewrites. Paths are relative to the project folder.
 When the task is done, reply with no tool call, written to the person like a reply in a conversation:
 the first sentence is the answer or the outcome ("Fixed: ...", "No, ...", "It is in ..."), then at most
@@ -395,16 +397,6 @@ from .toolfmt import (EMPTY_NOTE, MAX_BAD_CALLS, MAX_EMPTY, _REPEAT_RX, _bad_too
                       after_stream, retry_empty, text_tool_calls, think_cap as _think_cap, worker_extra)
 
 ReadBudget = churn.ReadBudget
-
-
-STEER_ENDS = re.compile(r"\b(?:stop|never ?mind|cancel|abort|that'?s (?:all|enough)|forget it|don'?t (?:do|bother)|"
-                        r"no need|leave it|skip it|halt)\b", re.I)
-
-
-def _interim_answer(reply: dict) -> bool:
-    """A short text reply right after a steer: a status answer, not the end of the task (#121)."""
-    text = str(reply.get("content") or "").strip()
-    return bool(text) and len(text) <= 400 and text.count("\n") <= 3
 
 
 def unfinished_edits(actions: list[dict], root: Path | None = None) -> list[str]:
@@ -1789,11 +1781,12 @@ class Agent:
         if fn:
             fn(name, status, detail)
 
-    def _run_checks(self, changed: list[str]) -> list[tuple[str, str]]:
-        """Run the detected checks; record each in the action log. Returns the failures (label, output)."""
+    def _run_checks(self, changed: list[str], scoped: bool = True) -> list[tuple[str, str]]:
+        """Run the detected checks; record each in the action log. Returns the failures (label, output).
+        #649: scoped by default (the changed code's test files; none match -> full suite), because the full suite
+        after every reply cost 30-64 s each and ran M1 tasks into the wall. The done-gate adds one full run."""
         fails: list[tuple[str, str]] = []
-        # #542: non-git dirs can't run focused.on_base(), so scope pytest there; git repos run full suite + focus.gate()
-        for label, cmd in checks_mod.detect(self.ws.root, changed, scoped=not (self.ws.root / ".git").exists()):
+        for label, cmd in checks_mod.detect(self.ws.root, changed, scoped=scoped):
             if self.cancel.is_set():
                 raise Cancelled()
             self.ui.info(f"→ check: {label}")
@@ -2229,7 +2222,8 @@ class Agent:
         self.actions = []
         self.ws.edit_check, self.ws.edit_reverts = None, []  # baselines are per task
         self.timeline, self._t0 = [], time.monotonic()
-        steered_at: int | None = None  # message count right after a mid-run steer was delivered (#121)
+        run_t0, full_ok = time.time(), False  # #649: the done-gate's one full-suite run, skipped near the deadline
+        steered: dict | None = None  # after a mid-run steer: model replies since, and len(ws.undo) then (#121, #649)
         self.work_plan = self.preset_plan
         self.approach, self.approach_asked, self.approach_rejects = "", False, 0
         plan_nudged = False
@@ -2288,6 +2282,8 @@ class Agent:
             done_reason = reply.pop("done_reason", "")
             capped = reply.pop("think_capped", False)
             self.messages.append(reply)
+            if steered is not None:
+                steered["replies"] += 1
             if empties < MAX_EMPTY and retry_empty(reply, capped, done_reason):
                 empties += 1  # an empty or think-capped reply: ask once more for an action (#366)
                 self.ui.info("(empty reply; asking for an action)") or self.messages.append({"role": "user", "content": EMPTY_NOTE})
@@ -2295,11 +2291,11 @@ class Agent:
             if not reply.get("tool_calls"):
                 if self._take_steer():
                     continue
-                if steered_at is not None and len(self.messages) == steered_at + 1 and _interim_answer(reply) \
-                        and not STEER_ENDS.search(getattr(self, "last_steer", "")):
+                if steered is not None and steer_mod.answers_steer(reply, steered, len(self.ws.undo),
+                                                               getattr(self, "last_steer", "")):
                     # #121: a message typed mid-run ("what are you doing right now?") got a short answer with no
                     # tool call. That answers the person; it doesn't finish the task. Show it and keep going.
-                    steered_at = None
+                    steered = None
                     text = str(reply.get("content") or "").strip()
                     emit = getattr(self.ui, "emit", None)
                     if callable(emit):
@@ -2309,7 +2305,7 @@ class Agent:
                     self.messages.append({"role": "user", "content": STEER_CONTINUE})
                     trip("steer_continue")
                     continue
-                steered_at = None
+                steered = None
                 cut_off = done_reason == "length"
                 empty = None if (cut_off and nudges < MAX_NUDGES) else empty_answer(reply, asked=empty_nudged)  # #380
                 if empty == "ask":
@@ -2369,6 +2365,11 @@ class Agent:
                     else:
                         checked_at = len(self.ws.undo)
                         fails = self._run_checks(changed)
+                        if not fails and not full_ok and not checks_mod.deadline_low(run_t0) and (
+                                checks_mod.detect(self.ws.root, changed, scoped=True)
+                                != checks_mod.detect(self.ws.root, changed, scoped=False)):
+                            fails = self._run_checks(changed, scoped=False)   # catches cross-file breaks
+                            full_ok = not fails
                     fails = focus.gate(self, fails, trip) if (fails and focus is not None) else fails
                     if self.review_mark is not None and any(not o.startswith("TIMED OUT") for _, o in fails):
                         reply["content"] = reviewer_mod.undo_fixup(self, self.review_mark, fails, self.review_points) + \
@@ -2566,7 +2567,7 @@ class Agent:
                     self.save_session()
                     return text
             if self._take_steer():
-                steered_at = len(self.messages)  # #121: the next text-only reply may just be answering it
+                steered = {"replies": 0, "undo": len(self.ws.undo)}  # #121: the next text-only reply may just answer it
         return f"Stopped after {turns} steps. Say 'continue' to keep going."
 
 
