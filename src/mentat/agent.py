@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 from . import plan as plan_mod
+from . import modes as modes_mod
 from . import checks as checks_mod
 from . import churn, focused
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
@@ -46,7 +47,7 @@ from .approvals import (
     _auto_allowed,
     _has_shell_chain,
     always_ask_reason,
-    auto_preset,
+    auto_preset,  # noqa: F401 (re-exported: agent.auto_preset)
     auto_zones,
     command_prefix,
     in_worm,
@@ -3126,23 +3127,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             agent.set_plan(bool(msg.get("plan")))
             ui.emit({"type": "mode", "plan": agent.plan})
         elif kind == "set_mode":
-            m = str(msg.get("mode") or "edit").strip().lower()
-            zones, refused = [], []
-            if m == "shai-hulud":
-                for f in msg.get("folders") or []:
-                    why = access_mod.worm_folder_refusal(str(f))
-                    if why:
-                        refused.append(f"{f} ({why})")
-                    elif Path(str(f)).expanduser().resolve() not in zones:
-                        zones.append(Path(str(f)).expanduser().resolve())
-                if not zones:
-                    m = "edit"
             was_worm = bool(getattr(agent.ws.ui, "worm", None))
-            agent.ws.ui.auto_edit = m in ("auto", "shai-hulud")
-            agent.ws.ui.worm = zones
-            agent.set_plan(m == "ask")  # rebuilds the system prompt, which now names the worm's folders
-            preset = auto_preset(msg.get("preset") or "default") if m == "auto" else None
-            agent.ws.ui.auto_preset = preset
+            m, zones, refused, preset = modes_mod.apply_mode(agent, msg.get("mode"), msg.get("folders"), msg.get("preset"))
             ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": [str(z) for z in zones],
                      "preset": {k: preset.get(k, "") for k in ("name", "label", "about", "short")} if preset else None})
             if refused:
