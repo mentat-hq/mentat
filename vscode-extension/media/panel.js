@@ -541,7 +541,23 @@
     }
     return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="currentColor" opacity="0.6"/></svg>';
   }
-  modelIconEl.innerHTML = modelIcon(modelBadge.textContent);
+  let modelName = "";
+  function setModel(name) {
+    modelName = String(name || "");
+    modelIconEl.innerHTML = modelIcon(modelName);
+    document.getElementById("serverBtn").setAttribute("aria-label", "Switch local model, now " + modelName);
+    fitModel();
+  }
+  // A name that does not fit loses its registry and owner first, then the middle: the tag always shows. The menu has it in full.
+  function fitModel() {
+    const at = modelName.lastIndexOf(":"), cut = at > modelName.lastIndexOf("/") ? at : modelName.length;
+    const stem = el("span", "mn-stem", modelName.slice(0, cut));
+    modelBadge.replaceChildren(stem, el("span", "mn-tag", modelName.slice(cut)));
+    const over = () => stem.scrollWidth > stem.clientWidth;
+    if (over()) stem.textContent = stem.textContent.split("/").pop();
+    for (let t = stem.textContent; t.length > 1 && over();) { t = t.slice(0, -1); stem.textContent = t + "…"; }
+  }
+  setModel(modelBadge.textContent);
   let pendingImages = [];
   const promptHistory = [];
   let histIdx = -1;
@@ -1481,8 +1497,42 @@
 
   function syncSendState() {
     sendBtn.classList.toggle("ready", input.value.trim().length > 0 || pendingImages.length > 0);
+    fitInput();
   }
   input.addEventListener("input", syncSendState);
+  // The input is one row (add, text, send) while the text fits on one line. Longer text, or an image, takes the full
+  // width above the buttons and grows a line at a time, up to 8 lines or 40% of the panel, then scrolls inside.
+  function fitInput() {
+    const top = input.scrollTop, logTop = log.scrollTop;
+    // Always measured at the one-row width, so the layout never flips back and forth on the same text.
+    composerCard.classList.add("slim");
+    input.classList.remove("capped");
+    input.style.height = "";
+    const line = parseFloat(getComputedStyle(input).lineHeight);
+    let above = false;  // anything shown above the text (pasted images) needs the two-row layout
+    for (let e = input.previousElementSibling; e; e = e.previousElementSibling) if (e.offsetHeight) above = true;
+    const oneRow = !above && (!input.value || input.scrollHeight < input.clientHeight + line / 2);
+    if (!oneRow) {
+      composerCard.classList.remove("slim");
+      input.style.height = "0px";
+      const cs = getComputedStyle(input), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+      const cap = Math.floor(Math.max(line + pad, Math.min(8 * line + pad, window.innerHeight * 0.4)));
+      const full = input.scrollHeight;
+      input.classList.toggle("capped", full > cap + 1);
+      input.style.height = Math.min(full, cap) + "px";
+      input.scrollTop = top;
+    }
+    log.scrollTop = logTop;  // measuring resizes the chat for a moment, which can move it
+  }
+  // Panel or split resized, or shown again. A frame later, because fitting resizes the card being observed.
+  let fitW = 0, fitH = 0;
+  const refit = () => requestAnimationFrame(() => {
+    if (composerCard.clientWidth === fitW && window.innerHeight === fitH) return;
+    fitW = composerCard.clientWidth; fitH = window.innerHeight;
+    fitInput(); fitModel();
+  });
+  new ResizeObserver(refit).observe(composerCard);
+  window.addEventListener("resize", refit);
 
   function sendTask(ctx) {
     ctx = typeof ctx === "string" ? ctx : "";
@@ -2059,8 +2109,7 @@
       if (typeof ev.orchestrator === "boolean") hasOrchestrator = ev.orchestrator;
       if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
       if (document.getElementById("recentChats")) vscode.postMessage({ type: "list_sessions" });
-      modelBadge.textContent = ev.model;
-      modelIconEl.innerHTML = modelIcon(ev.model);
+      setModel(ev.model);
       // A ready without a mode means the host's saved mode was edit when it sent it; a click since then is newer.
       curMode = ev.mode || (ev.plan ? "ask" : pickedMode || "edit");
       isPlan = curMode === "ask";
