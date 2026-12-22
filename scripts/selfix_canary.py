@@ -8,7 +8,10 @@ suite "selfix-canary"). `--tally` re-reads GitHub and fills in per attempt:
   zero_edit_merge    merged, and the merged head is still the agent's last pushed commit (no human edits)
 plus a summary row with both rates.
 
-    python3 scripts/selfix_canary.py run [--task "fix issue #N"] [--dry-run]
+    python3 scripts/selfix_canary.py run [--issue N | --task TEXT] [--dry-run]
+
+The task is the issue's own title and body (capped at ISSUE_TEXT_MAX), plus the ask to open a PR, because the
+canary scores the PR: a bare "fix issue #N" left the agent guessing what the issue says (#652).
     python3 scripts/selfix_canary.py tally [--dry-run]
 """
 from __future__ import annotations
@@ -28,6 +31,7 @@ SUITE = "selfix-canary"
 GPU_RUN = Path.home() / ".cache/mentat/gpu-run.sh"
 DRIVE = REPO / "bench/selfhost/drive.py"
 AGENT_TRAILER = "co-authored-by: mentat"
+ISSUE_TEXT_MAX = 4000
 
 
 def sh(cmd: list[str], cwd: Path = REPO) -> str:
@@ -42,17 +46,33 @@ def find_drive() -> Path | None:
     return DRIVE if DRIVE.is_file() else None
 
 
-def pick_task() -> str:
+def pick_issue() -> int:
     issues = gh_json(["issue", "list", "--label", "good-for-mentat", "--state", "open",
                       "--json", "number", "--limit", "20"]) or []
     if not issues:
         raise SystemExit("no open good-for-mentat issue to try")
-    return f"fix issue #{min(i['number'] for i in issues)}"
+    return min(i["number"] for i in issues)
+
+
+def task_text(n: int, title: str, body: str) -> str:
+    """What the agent is asked: the issue itself, then how to hand it in (the trailer and the needs-review
+    label are added by mentat itself on commit and `gh pr create`)."""
+    body = (body or "").strip()
+    if len(body) > ISSUE_TEXT_MAX:
+        body = body[:ISSUE_TEXT_MAX].rstrip() + "\n[issue text cut]"
+    return (f"Fix issue #{n}: {title.strip()}\n\n{body}\n\n"
+            f"When the fix works and its tests pass: commit it on a branch, push the branch, and open a PR "
+            f"with `gh pr create` whose body says `Closes #{n}`. Do not merge it.")
+
+
+def issue_task(n: int) -> str:
+    v = gh_json(["issue", "view", str(n), "--json", "title,body"]) or {}
+    return task_text(n, str(v.get("title") or ""), str(v.get("body") or ""))
 
 
 def drive_cmd(drive: Path, task: str, stem: Path) -> list[str]:
     return [str(GPU_RUN), "selfix-canary", sys.executable, str(drive), "--dir", str(REPO), "--task", task,
-            "--log", f"{stem}.jsonl", "--ctl", f"{stem}.ctl"]
+            "--log", f"{stem}.jsonl", "--ctl", f"{stem}.ctl", "--new-chat"]  # each attempt starts cold
 
 
 def find_pr(since: str) -> dict | None:
@@ -63,7 +83,7 @@ def find_pr(since: str) -> dict | None:
 
 
 def attempt_row(task: str, ts: str, pr: dict | None) -> dict:
-    return {"exp_id": f"{SUITE}/{ts}", "ts": ts, "suite": SUITE, "agent": "mentat", "task": task,
+    return {"exp_id": f"{SUITE}/{ts}", "ts": ts, "suite": SUITE, "agent": "mentat", "task": task.split("\n", 1)[0],
             "pr": pr["number"] if pr else None, "agent_head": pr.get("headRefOid", "") if pr else "",
             "ci_green": None, "zero_edit_merge": None}
 
@@ -106,7 +126,12 @@ def write_registry(rows: list[dict], reg: Path) -> None:
 
 def cmd_run(args) -> int:
     reg = args.registry or exp.default_registry_path()
-    task = args.task or ("fix issue #0 (dry run)" if args.dry_run else pick_task())
+    if args.task:
+        task = args.task
+    elif args.dry_run:
+        task = task_text(args.issue or 0, "(dry run)", "")
+    else:
+        task = issue_task(args.issue or pick_issue())
     ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     drive = find_drive() or Path("bench/selfhost/drive.py")
     stem = exp.bench_dir() / "canary" / ts.replace(":", "")
@@ -141,7 +166,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--registry", type=Path, default=None, help="experiments.jsonl path")
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="one canary attempt")
-    r.add_argument("--task", default="", help="task text (default: oldest good-for-mentat issue)")
+    r.add_argument("--issue", type=int, default=0, help="issue to try (default: oldest good-for-mentat issue)")
+    r.add_argument("--task", default="", help="raw task text instead of an issue")
     r.add_argument("--dry-run", action="store_true", help="print, touch no GitHub/GPU")
     t = sub.add_parser("tally", help="recompute rates from GitHub")
     t.add_argument("--dry-run", action="store_true", help="rates from stored rows only, no GitHub")
