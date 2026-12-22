@@ -734,7 +734,9 @@
   }
   const GHOST_SVG = '<svg class="w-sigil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg>';
   let incognito = false;
-  const SIGIL_SVG = '<svg class="w-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>';
+  const SIGIL_SVG = '<svg class="w-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt">'
+    + '<g class="lg-turn"><g transform="rotate(-45 12 12)"><path class="lg-a" d="M22 7 H10 Q7 7 7 10 V17"/><path class="lg-b" d="M2 17 H14 Q17 17 17 14 V7"/></g><path class="lg-slash" pathLength="1" d="M14 4.5 10 19.5"/></g>'
+    + '<g class="lg-code"><g transform="rotate(-45 12 12)" stroke-dasharray="0 7.4 14 40"><path transform="translate(-2.1 -2.1)" d="M22 7 H10 Q7 7 7 10 V17"/><path transform="translate(2.1 2.1)" d="M2 17 H14 Q17 17 17 14 V7"/></g><path d="M14 4.5 10 19.5"/></g></svg>';
   // A ghost chat is still mentat: the logo and wordmark stay. A small ghost drifts onto the logo's corner and stays
   // as a badge (.w-ghost, shown by .welcome.ghost), and the line under the wordmark says what it means.
   // Ghost chat switch: the ghost in the panel's top right corner (.ghost-bar). It shows on the new-chat screen
@@ -748,10 +750,45 @@
     if (log.querySelector(".welcome")) vscode.postMessage({ type: "set_incognito", on: !incognito });
   };
   let welcomeQuote = "";
-  function showWelcome() {
-    // Re-rendering an already shown welcome (e.g. Ghost chat on/off) keeps its quote, so nothing moves.
-    const oldSub = log.querySelector(".welcome .welcome-sub");
-    welcomeQuote = oldSub && welcomeQuote ? welcomeQuote : pickQuote();
+  // The logo starts as </> and makes a half turn into itself (panel.css): once when mentat loads, once per new chat, and
+  // on hover, again after LOGO_REST while the pointer stays. Reduced motion (the system's, or VS Code's own setting) gets
+  // a fade instead, and no repeat.
+  const LOGO_REST = 3000;
+  let logoRest = 0, logoPlays = 0;
+  function playLogo(hover) {
+    const logo = log.querySelector(".w-sigil");
+    if (!logo || logo.dataset.play) return;
+    clearTimeout(logoRest);
+    logoPlays++;
+    const calm = document.body.classList.contains("vscode-reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    logo.dataset.play = (calm ? "fade" : "turn") + (hover ? "-hover" : "");
+    Promise.allSettled(logo.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => {
+      delete logo.dataset.play;
+      if (!calm) logoRest = setTimeout(() => { if (logo.parentElement.matches(":hover")) playLogo(true); }, LOGO_REST);
+    });
+  }
+  log.addEventListener("pointerover", (e) => {
+    const slot = e.target.closest(".w-sigil-slot");
+    if (slot && !slot.contains(e.relatedTarget)) playLogo(true);
+  });
+  // fresh: mentat just loaded or a new chat was opened (not a redraw), so the logo plays.
+  function showWelcome(fresh) {
+    const shown = log.querySelector(".welcome");
+    if (shown) {
+      // Already on screen (Ghost chat on/off, new starters): update it in place, so its quote stays and a playing logo is not cut.
+      for (const x of Array.from(log.children)) if (x !== shown) x.remove();
+      paintWelcomeGhost();
+      shown.querySelector(".chips.starters").innerHTML = getStarters().map(starterHtml).join("");
+    } else {
+      drawWelcome();
+    }
+    syncJumpLatest();
+    vscode.postMessage({ type: "list_sessions" });
+    vscode.postMessage({ type: "get_starters" });
+    if (fresh) playLogo();
+  }
+  function drawWelcome() {
+    welcomeQuote = pickQuote();
     log.innerHTML = '<div class="welcome' + (incognito ? ' ghost' : '') + '">'
       + '<span class="w-sigil-slot">' + SIGIL_SVG + GHOST_SVG.replace(' class="w-sigil"', ' class="w-ghost" aria-hidden="true"') + '</span>'
       + '<div class="welcome-title">mentat</div>'
@@ -759,9 +796,6 @@
       + '<div class="chips starters">'
       + getStarters().map(starterHtml).join("")
       + '</div><div class="recent" id="recentChats"></div></div>';
-    syncJumpLatest();
-    vscode.postMessage({ type: "list_sessions" });
-    vscode.postMessage({ type: "get_starters" });
   }
   function paintWelcomeGhost() {
     const w = log.querySelector(".welcome");
@@ -770,7 +804,7 @@
     const sub = w.querySelector(".welcome-sub:not(.note)");
     if (sub) sub.textContent = welcomeSubText();
   }
-  showWelcome();
+  showWelcome(true);
 
   // A short mode notice on the new chat screen: it takes the tagline's place (same height, one line), then
   // the quote comes back. Nothing moves and nothing is added to the chat.
@@ -1668,7 +1702,7 @@
       if (sc && sc.prompt !== "/init") { runStarter(sc, (slash[2] || "").trim(), true); return; }
       if (cmd === "/undo" || cmd === "/rollback" || cmd === "/clear" || cmd === "/stats" || cmd === "/update") {
         input.value = ""; syncSendState();
-        if (cmd === "/clear") { resetAssistant(); setBusy(false); showWelcome(); }
+        if (cmd === "/clear") { resetAssistant(); setBusy(false); showWelcome(true); }
         vscode.postMessage({ type: cmd.slice(1) });
         return;
       }
@@ -2164,16 +2198,16 @@
       if (sub) sub.textContent = welcomeSubText();
       return true;
     },
-    // True once the panel has been still for ms and the Overview badge matches the cards on screen.
+    // True once the panel has been still for ms, the logo is at rest and the Overview badge matches the cards on screen.
     quiet(ms) {
       ovBadge();
-      return Date.now() - lastChange >= (ms || 400);
+      return !log.querySelector(".w-sigil[data-play]") && Date.now() - lastChange >= (ms || 400);
     },
     state() {
       const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
       const btns = (c) => Array.from(c.querySelectorAll("button")).filter((b) => !b.disabled).map((b) => b.textContent.trim() || b.getAttribute("aria-label") || "");
       return {
-        busy, mode: curMode, phase: curPhase, stopping,
+        busy, mode: curMode, phase: curPhase, stopping, logoPlays,
         queue: queuedTasks.map((t) => ({ text: t.text, mode: t.mode, sent: !!t.sent })),
         paused: queuePaused,
         live: shown(liveStatus) ? liveStatus.textContent.replace(/\s+/g, " ").trim().slice(0, 200) : "",
@@ -2449,7 +2483,7 @@
       setReplyQuote("");
       resetAssistant();
       setBusy(false);
-      showWelcome();
+      showWelcome(ev.fresh);
     } else if (ev.type === "think") {
       curAction = "Thinking";
       if (curJob) jobEvent(curJob, ev);
