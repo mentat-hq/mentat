@@ -190,11 +190,14 @@ def test_bare_filename_resolution_and_repomap_agent_hook(tmp_path: Path, monkeyp
     assert user_msg2.count("Located code & tests (verified on disk before Turn 1):") == 1
 
 
+M1_IDS = {f"pr{n}" for n in (201, 204, 206, 210, 230, 248, 250, 255, 257, 261, 264, 326, 332, 342, 410)}
+
+
 def test_repomap_heldout_recall_gate():
     import json
 
     root = Path(__file__).resolve().parent.parent
-    tasks = [t for t in json.loads((root / "bench" / "selfhost" / "pr_tasks.json").read_text()) if t.get("heldout")]
+    tasks = [t for t in json.loads((root / "bench" / "selfhost" / "pr_tasks.json").read_text()) if t["id"] in M1_IDS]
     assert len(tasks) == 15
 
     all_hits = partial_hits = empty = 0
