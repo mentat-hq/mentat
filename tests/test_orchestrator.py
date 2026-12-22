@@ -369,3 +369,48 @@ def test_dirty_stop_helper_and_retry_on_dirty_edits_only(tmp_path):
     assert len(bg_briefs) == 2  # initial + exactly one retry
     assert "stopped mid-edit before running final checks" in bg_briefs[1]
     assert got and got[0].startswith("Stopped after 200 steps")
+
+
+def test_deadline_low_reads_mentat_deadline(monkeypatch):
+    """#649: under a quarter of the budget left -> True; no or bad MENTAT_DEADLINE -> False."""
+    from mentat.orchestrator import deadline_low
+
+    monkeypatch.delenv("MENTAT_DEADLINE", raising=False)
+    assert deadline_low(0.0, now=10_000.0) is False
+    monkeypatch.setenv("MENTAT_DEADLINE", "junk")
+    assert deadline_low(0.0, now=10_000.0) is False
+    monkeypatch.setenv("MENTAT_DEADLINE", "1000")
+    assert deadline_low(100.0, now=700.0) is False    # 300 of 900 s left
+    assert deadline_low(100.0, now=800.0) is True     # 200 of 900 s left
+    assert deadline_low(100.0, now=1200.0) is True    # past the wall
+
+
+def test_no_retry_worker_when_the_deadline_is_near(tmp_path, monkeypatch):
+    """#649: a dirty stop late in the budget gets no retry worker."""
+    import subprocess
+    import time
+
+    for c in (["init", "-q"], ["config", "user.name", "t"], ["config", "user.email", "t@t"]):
+        subprocess.run(["git", *c], cwd=tmp_path, check=True)
+    (tmp_path / "a.py").write_text("x = 1\n")
+    subprocess.run(["git", "add", "a.py"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=tmp_path, check=True)
+    briefs: list[str] = []
+
+    class _Dirty(_FakeWorker):
+        def __init__(self, root: Path, model: str, **kwargs):
+            super().__init__(root, model, **kwargs)
+            self.actions = []
+            self.ws = type("WS", (), {"undo": []})()
+            self.was_cancelled = False
+
+        def run(self, brief: str, images=None) -> str:
+            briefs.append(brief)
+            (self.root / "a.py").write_text("x = 2\n")
+            self.ws.undo.append((self.root / "a.py", "x = 1\n"))
+            return "Stopped: `replace_in_file` kept giving the same result."
+
+    monkeypatch.setenv("MENTAT_DEADLINE", str(int(time.time() - 1)))   # the wall has already passed
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_Dirty, chat_fn=_dispatch_chat)
+    out = orch.run("change x to 2")
+    assert len(briefs) == 1 and "kept giving the same result" in out
