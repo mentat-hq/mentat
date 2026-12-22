@@ -5,7 +5,7 @@
 
 Each gets the same prompt, clone, time limit and hidden-test scoring as mentat, and its own default prompts, tools and
 context handling. All of them talk to Ollama through `Tap`, a local pass-through on 127.0.0.1 that gives every call
-mentat's sampling (Ollama's OpenAI endpoint would force top_p to 1.0) and seed, and logs what the harness sent, the
+mentat's sampling (Ollama's OpenAI endpoint would force top_p to 1.0) and a seed, and logs what the harness sent, the
 tokens and the tool calls.
 """
 
@@ -130,7 +130,7 @@ class Tap:
         self.log, self.seed, self.upstream = log, seed, upstream
         self.last = self.t0 = time.time()
         self.calls: list[dict] = []
-        self.lock = threading.Lock()
+        self.lock, self.n = threading.Lock(), 0
         self.open: set[http.client.HTTPConnection] = set()  # calls Ollama is still working on
         tap = self
 
@@ -158,7 +158,11 @@ class Tap:
             asked = json.loads(data)
             row["asked"] = {k: asked[k] for k in ("temperature", "top_p", "seed", "max_tokens", "reasoning_effort",
                                                   "stream") if asked.get(k) is not None}
-            body = patch(asked, self.seed)
+            with self.lock:
+                self.n += 1
+                # A new seed per call: with one seed, a harness that restarts from a summary gets the very same reply
+                # again and circles until the time limit (OpenCode on pr342, Dec 22).
+                body = patch(asked, None if self.seed is None else self.seed * 10000 + self.n)
             data = json.dumps(body).encode()
             row.update(messages=len(body.get("messages") or []), tools=len(body.get("tools") or []), chars=len(data))
             first = self.log.with_name("first-request.json")
@@ -208,12 +212,12 @@ class Tap:
 # ---------------------------------------------------------------- per harness: command, config, reading its log
 
 def opencode_config(model: str, url: str) -> dict:
-    """OpenCode's documented Ollama provider with the model's real limits. Its default compaction buffer is at least
-    16k tokens, half of this window, so the buffer is the reply limit instead. Nobody is there to answer a
+    """OpenCode's documented Ollama provider with the model's real limits. Its default compaction buffer is 15%
+    of the window but at least 16k tokens, half of this one, so the plain 15% is set (mentat also compacts at 85%). Nobody is there to answer a
     permission question, so everything is allowed except the web, as in mentat's arm."""
     return {
         "$schema": "https://opencode.ai/config.json", "model": f"ollama/{model}", "update": "disable",
-        "share": "disabled", "compaction": {"keep": {"tokens": 6000}, "buffer": OUT_LIMIT},
+        "share": "disabled", "compaction": {"keep": {"tokens": 6000}, "buffer": CTX * 15 // 100},
         "permissions": [{"action": "*", "resource": "*", "effect": "allow"},
                         *({"action": x, "resource": "*", "effect": "deny"} for x in ("webfetch", "websearch", "question"))],
         "providers": {"ollama": {"name": "Ollama", "package": "aisdk:@ai-sdk/openai-compatible",

@@ -32,6 +32,7 @@ def test_tap_passes_a_stream_through_and_logs_it(tmp_path):
               {"choices": [], "usage": {"prompt_tokens": 7, "completion_tokens": 3}}]
     wire = b"".join(b"data: " + json.dumps(c).encode() + b"\n\n" for c in chunks) + b"data: [DONE]\n\n"
     seen = {}
+    seeds = []
 
     class Fake(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -39,6 +40,7 @@ def test_tap_passes_a_stream_through_and_logs_it(tmp_path):
 
         def do_POST(self):
             seen.update(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            seeds.append(seen["seed"])
             self.send_response(200)
             self.end_headers()
             self.wfile.write(wire)
@@ -48,12 +50,13 @@ def test_tap_passes_a_stream_through_and_logs_it(tmp_path):
     tap = harnesses.Tap(tmp_path / "calls.jsonl", 42, f"http://127.0.0.1:{up.server_address[1]}")
     try:
         req = urllib.request.Request(tap.url + "/chat/completions", json.dumps({"stream": True, "messages": []}).encode())
-        assert urllib.request.urlopen(req, timeout=10).read() == wire
+        for _ in range(2):
+            assert urllib.request.urlopen(req, timeout=10).read() == wire
     finally:
         tap.close()
         up.shutdown()
         up.server_close()
-    assert seen["seed"] == 42
+    assert seeds == [420001, 420002]  # the same prompt never meets the same seed twice
     row = tap.calls[0]
     assert (row["prompt_tokens"], row["completion_tokens"], row["finish"], row["tool_calls"]) == (7, 3, "tool_calls", ["bash"])
     assert row["args"] == ["{}"] and row["asked"] == {"stream": True}
