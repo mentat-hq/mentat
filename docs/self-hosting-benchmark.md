@@ -285,7 +285,7 @@ workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depe
 | switch | what it does | aimed at |
 | --- | --- | --- |
 | `READ_LEDGER` | a re-read of an unchanged range returns "UNCHANGED since step N" plus a 3-line summary; asking again right away returns the text | re-reading loops (#160) |
-| `TEST_FIRST` | code edits are refused until `set_check(command)` names a check that fails now (test files may be written first; `set_check(none=reason)` waives it); the final answer is sent back while the check fails (twice at most) | "done" without proof |
+| `TEST_FIRST` | the task message asks once for a check that fails now, named with `set_check(command)`; the final answer is sent back once if that check still fails. Light form since Dec 22: edits are never refused (the refusing form, screened Dec 18 below, passed 1 of 10) | "done" without proof |
 | `STRATEGY_SWAP` | a loop nudge carries one concrete different approach for what is looping (search, read, edit, command), never the same twice, and replaces the stop twice; repeated check failures get one too | flailing (#122, #159) |
 | `POKA_YOKE` | an edit that would break a .py/.json/.yml/.js file's syntax is refused unsaved (repairs of already-broken files are allowed); a command failing on a missing path gets the closest real path | broken edits, wrong paths |
 | `TRAILS` | failed searches, failed edits, loops and failing checks are noted in `.git/mentat-trails.jsonl` for a day; the next attempt at a similar task (retry, fresh worker) starts with them | retries starting from zero |

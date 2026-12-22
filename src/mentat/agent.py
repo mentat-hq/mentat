@@ -1705,11 +1705,7 @@ class Agent:
                         "use outline(path) or read_file(path, start, end).")
             return f"error: [fix-arg] {name} is missing required argument(s): {', '.join(missing)}."
         if name == "set_check" and self.test_first is not None:
-            return self.test_first.set(args, lambda c: self.ws.run_command(c, timeout=300))
-        if name in plan_mod.EDIT_TOOLS and self.test_first is not None and not self.plan:
-            gate = self.test_first.gate(str(args.get("path") or ""))
-            if gate:
-                return gate
+            return self.test_first.set(args, self.ws.run_command)
         if (name == "run_command" and switches.on("APPROACH") and self.work_plan is None and not self.plan
                 and not getattr(self, "approach", None) and not getattr(self, "approach_asked", False)
                 and not any(a.get("kind") == "edit" and a.get("status") == "ok" for a in self.actions)
@@ -2195,7 +2191,10 @@ class Agent:
         rereads = self.rereads = guards.reread_guard(trip)   # #160 re-reads of masked lines, #382 TRIMMED_REREAD
         empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
         ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
-        self.test_first = switches.TestFirst() if sw["TEST_FIRST"] else None
+        self.test_first = switches.TestFirst() if sw["TEST_FIRST"] and not switches.mid_step(self) else None
+        if self.test_first is not None and not self.plan:
+            self.messages[-1]["content"] = str(self.messages[-1]["content"]) + switches.TEST_FIRST_ASK
+            trip("test_first_ask")
         focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
         swap = switches.StrategySwap() if sw["STRATEGY_SWAP"] else None
         swaps = 0
@@ -2395,7 +2394,7 @@ class Agent:
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
                 if not fails and self.test_first is not None and not self.plan:
-                    note = self.test_first.final(lambda c: self.ws.run_command(c, timeout=300))
+                    note = self.test_first.final(self.ws.run_command, len(self.ws.undo))
                     if note:
                         self.ui.info("(test first: the check still fails; continuing)")
                         trip("test_first")

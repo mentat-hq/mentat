@@ -102,7 +102,8 @@ Version 3 adds four fields and one `role` value (`conductor`). Every version 1 a
 | `whitespace_diff` | it stopped with a whitespace-only diff |
 | `checks_failed` | checks failed after its edits; asked to fix them |
 | `test_first` | TEST_FIRST: its named check still fails |
-| `test_first_gate` | TEST_FIRST: a code edit was refused, no failing check named yet |
+| `test_first_ask` | TEST_FIRST: the task message asked for a check that fails now (once per run) |
+| `test_first_not_set` | TEST_FIRST: the named check passed already or didn't run |
 | `test_first_set` | TEST_FIRST: the worker named a check that fails now |
 | `test_first_waived` | TEST_FIRST: the worker said the task can't be tested |
 | `poka_yoke` | POKA_YOKE: an edit that would break the file's syntax was refused |

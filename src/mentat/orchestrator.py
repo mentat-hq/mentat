@@ -775,7 +775,7 @@ class Orchestrator:
                 header = ("Earlier in this chat (context only: do NOT redo or resume an earlier request, above all one "
                           "marked STOPPED, unless the request below asks for it):\n")
             parts.append(header + history)
-        if not notes or notes == original_request.strip():
+        if not notes or notes == raw_request.strip():
             if not parts:
                 brief = original_request
             else:
