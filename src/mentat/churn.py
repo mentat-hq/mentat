@@ -645,3 +645,39 @@ def fat_target_note(command: str, root: Path | None = None, fstype_fn=None) -> s
         if fn(d) in _FAT_TYPES:
             return FAT_TARGET_NOTE.format(dir=d)
     return ""
+
+
+# ---------------------------------------------------------------- repeated build failure (#633)
+
+BUILD_REPEAT_NOTE = (
+    "This build fails the same way on this host. Before patching the toolchain, "
+    "check for a prebuilt image or release, or ask the person."
+)
+
+
+class BuildRepeatGuard:
+    """Appends BUILD_REPEAT_NOTE once per task when the same run_command exits non-zero
+    with the same last non-empty output line twice."""
+
+    def __init__(self) -> None:
+        self.seen: set[tuple[str, str]] = set()
+        self.fired = False
+
+    def check(self, command: str, result: str) -> str:
+        if self.fired:
+            return ""
+        lines = (result or "").splitlines()
+        if not lines:
+            return ""
+        m = re.match(r"^exit code (-?\d+)\b", lines[0])
+        if not m or int(m.group(1)) == 0:
+            return ""
+        body = [ln.strip() for ln in lines[1:] if ln.strip()]
+        if not body:
+            return ""
+        key = ((command or "").strip(), body[-1])
+        if key in self.seen:
+            self.fired = True
+            return BUILD_REPEAT_NOTE
+        self.seen.add(key)
+        return ""

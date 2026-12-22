@@ -1543,6 +1543,43 @@ def test_agent_blocks_fat_target_and_records_trip(tmp_path: Path, monkeypatch):
     assert a.trace.guards.get("fat_target") == 1
 
 
+def test_build_repeat_guard_and_agent_append_once(tmp_path: Path, monkeypatch):
+    from mentat import churn
+
+    g = churn.BuildRepeatGuard()
+    fail_a = "exit code 2\nline 1\nerror: missing elf32 toolchain"
+    fail_b = "exit code 2\ndifferent error"
+    assert g.check("make build", "exit code 0\nerror: missing elf32 toolchain") == ""
+    assert g.check("make build", "exit code 1\n   \n") == ""
+    assert g.check("make build", fail_a) == ""
+    assert g.check("make other", fail_a) == ""
+    assert g.check("make build", fail_b) == ""
+    note = g.check("make build", "exit code 2\nother preamble\nerror: missing elf32 toolchain")
+    assert note == (
+        "This build fails the same way on this host. Before patching the toolchain, "
+        "check for a prebuilt image or release, or ask the person."
+    )
+    assert g.check("make build", fail_a) == ""  # once per task
+
+    monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False,
+                    reviewer="off")
+    a.ws.branch_guard = False
+    long_fail = "exit code 2\n" + ("x" * (agent.MAX_TOOL_OUTPUT + 200)) + "\nerror: missing elf32 toolchain"
+    monkeypatch.setattr(a, "call", lambda name, args: long_fail)
+    cmd_call = _call("run_command", command="make iso")
+    replies = iter([cmd_call, cmd_call, cmd_call, {"role": "assistant", "content": "asking"}])
+    monkeypatch.setattr(a, "chat", lambda: next(replies))
+
+    assert a.run("build minix iso") == "asking"
+    tool_outputs = [m["content"] for m in a.messages if m.get("role") == "tool"]
+    assert len(tool_outputs) == 3
+    assert churn.BUILD_REPEAT_NOTE not in tool_outputs[0]
+    assert tool_outputs[1].endswith(churn.BUILD_REPEAT_NOTE)  # survives MAX_TOOL_OUTPUT truncation
+    assert churn.BUILD_REPEAT_NOTE not in tool_outputs[2]
+    assert a.trace.guards.get("build_repeat") == 1
+
+
 def test_chat_once_caps_num_predict_and_think_cap_triggers_with_partial_content(tmp_path: Path, monkeypatch):
     """#605: _chat_once sends capped num_predict and aborts runaway thinking even if partial content streamed."""
     import http.server
