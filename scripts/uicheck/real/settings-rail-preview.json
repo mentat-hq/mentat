@@ -1,0 +1,36 @@
+{
+  "name": "settings-rail-preview",
+  "about": "Real VS Code check (issue 156): the turn-rail preview on Settings > Project shows each style whole, with no dot and no jump arrow cut off by the preview box. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-rail-preview.json --theme dark,light",
+  "engine": "real",
+  "model": {
+    "model": "fake:1b",
+    "turns": [],
+    "default": "OK."
+  },
+  "steps": [
+    {
+      "workbench": ".part.sidebar .action-label.codicon-gear"
+    },
+    {
+      "frame": "settings",
+      "timeout": 15000
+    },
+    {
+      "wait": "document.querySelectorAll('#secNav .tab').length === 5",
+      "timeout": 8000
+    },
+    {
+      "click": "#secNav .tab:nth-child(3)"
+    },
+    {
+      "wait": "document.querySelectorAll('.preview .turn-rail').length === 1 && document.querySelector('.preview').getClientRects().length > 0"
+    },
+    {
+      "assert": "(() => { const p = document.querySelector('.preview'), R = (e) => e.getBoundingClientRect(); const out = [];\nfor (const b of p.closest('.seg-wrap').querySelectorAll('.seg button')) { b.dispatchEvent(new MouseEvent('mouseenter'));\n  const v = R(p), top = v.top + p.clientTop, bottom = top + p.clientHeight, box = R(p.querySelector('.turn-dots')), act = R(p.querySelector('.turn-dot.active'));\n  for (const e of p.querySelectorAll('.turn-dot, .jump-latest')) { const r = R(e); if (r.top < top - 0.1 || r.bottom > bottom + 0.1) out.push(`${b.textContent}: ${e.className} ${r.top}-${r.bottom} outside ${top}-${bottom}`); }\n  if (act.top - 1 < box.top || act.bottom + 1 > box.bottom || act.top < top || act.bottom > bottom) out.push(`${b.textContent}: active dot cut`);\n  b.dispatchEvent(new MouseEvent('mouseleave')); }\nwindow.__cut = out.slice(0, 4).join('; '); return out.length === 0; })()",
+      "msg": "every style's preview shows all its dots, the whole active dot and the arrow"
+    },
+    {
+      "js": "window.__cut || 'nothing cut'"
+    }
+  ]
+}
