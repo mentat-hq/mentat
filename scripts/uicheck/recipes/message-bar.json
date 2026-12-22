@@ -26,7 +26,7 @@
     { "shot": "reply-bar" },
     { "click": ".msg.assistant .msg-quote" },
     { "sleep": 300 },
-    { "msg": "the quote waits above the input, which has focus", "assert": "document.querySelector('#quoteBar .md-quote').textContent === 'Hi. The export writes **one row** per order.' && document.activeElement.id === 'input'" },
+    { "msg": "the quote waits above the input, which has focus", "assert": "document.querySelector('#quoteBar .md-quote').textContent === 'Hi. The export writes one row per order.' && document.activeElement.id === 'input'" },
     { "shot": "quote-waiting" },
     { "click": "#quoteBar button" },
     { "msg": "the quote can be removed", "assert": "!document.querySelector('#quoteBar').classList.contains('has')" },
@@ -34,7 +34,7 @@
     { "send": "why one row?" },
     { "wait": "!s.busy && s.messages.some((m) => m.text.includes('one line in the file'))", "timeout": 15000 },
     { "sleep": 300 },
-    { "msg": "the sent bubble shows the quote as a quote and the input is clear", "assert": "(() => { const u = document.querySelectorAll('.msg.user')[1]; return u.querySelector('.md-quote strong').textContent === 'one row'  && !document.querySelector('#quoteBar').classList.contains('has'); })()" },
+    { "msg": "the sent bubble shows the quote as a quote and the input is clear", "assert": "(() => { const u = document.querySelectorAll('.msg.user')[1]; return u.querySelector('.md-quote strong').textContent === 'one row' && !u.textContent.includes('> ') && !document.querySelector('#quoteBar').classList.contains('has'); })()" },
     { "shot": "quote-sent" }
   ]
 }
