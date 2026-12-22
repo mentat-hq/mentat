@@ -1,7 +1,7 @@
 # Plan: long chats that condense less often and more quietly
 
-**Next issues:** slice 1 (count, no behaviour change) and slice 2 (keep approvals and undo). File both when this plan
-merges. Slices 3 to 5 change how mentat condenses, so they wait for the Dec 22 eval results and need a before and after
+**Next issue:** slice 2 (keep approvals and undo, #686). Slice 1 (count) is built: `python3 scripts/trace_report.py
+--condensing`. Its first real numbers still have to be read on odin. Slices 3 to 5 change how mentat condenses, so they wait for the Dec 22 eval results and need a before and after
 score.
 
 Moved here from #678.
@@ -73,7 +73,7 @@ To condense less often, start smaller and add less: shorten the fixed prompt and
 
 ## Slices
 
-1. Count first, no behaviour change. Worker traces already record `compactions` (summaries) and `trims` (hidden outputs) per run, so report both per run, by model and window size, from the traces on odin. The conductor's removed messages are not recorded: add that count, and the size of the first prompt.
+1. Done (#685). Count first, no behaviour change. Worker traces already record `compactions` (summaries) and `trims` (hidden outputs) per run, so report both per run, by model and window size, from the traces on odin. The conductor's removed messages are not recorded: add that count, and the size of the first prompt.
 2. Fix: condensing keeps this chat's approvals and undo. No change to what the model sees.
 3. Condense less often: a smaller start, one cut at a time, each behind a switch that ships off.
 4. Main chat: condense instead of removing old messages, behind a switch that ships off. A reload restores the condensed memory instead of the last 20 messages.
