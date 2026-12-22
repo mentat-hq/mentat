@@ -1056,10 +1056,16 @@ class Workspace:
                         f"another approach." + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
             if why == "timeout":
                 tail = "".join(chunks).strip()[-2000:]
+                # #635: name the likely cause and one alternative, so the model doesn't retry the same way.
+                disk = re.search(r"\b(fallocate|truncate|dd|mkfs\S*|cp|rsync)\b", command)
+                why_hint = ("Likely causes: a slow or FAT/USB disk (large writes and preallocation crawl there), "
+                            "or the command is waiting for input. Try writing the file to a local disk "
+                            "(e.g. /tmp) and copying it after, or pass a larger timeout." if disk else
+                            "Likely causes: it is waiting for input (add -y or pipe input), it is a server or "
+                            "watcher (don't run it in the foreground), or it is just slow (pass a larger timeout).")
                 return (f"TIMED OUT after {limit} seconds: mentat killed the command and every process it started. "
-                        f"It may not have finished. If it is a server or watcher, don't run it in the foreground; "
-                        f"if it is just slow, pass a larger timeout." + (f"\nLast output:\n{tail}" if tail else
-                                                                         "\nIt printed nothing."))
+                        f"It may not have finished. {why_hint} Don't rerun it unchanged."
+                        + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
             out = "".join(chunks).strip()
             if argv and rc != 0 and "Read-only file system" in out:
                 # Outside the allowed folders always asks, even when the words of the command looked inside.
