@@ -15,8 +15,8 @@ def _doc_table(heading: str) -> set[str]:
 
 
 def test_fields_match_the_doc():
-    assert _doc_table("## Version 1 fields") | _doc_table("## Version 2") | _doc_table("## Version 3") == set(trace.FIELDS)
-    assert trace.VERSION == 3, "bump the version only with a new section in docs/trace-schema.md"
+    assert _doc_table("## Version 1 fields") | _doc_table("## Version 2") | _doc_table("## Version 3") | _doc_table("## Version 4") == set(trace.FIELDS)
+    assert trace.VERSION == 4, "bump the version only with a new section in docs/trace-schema.md"
 
 
 def test_every_guard_trip_in_the_loop_is_documented():
@@ -50,7 +50,7 @@ def test_record_counts_turns_tokens_searches_edits_and_guards(tmp_path, monkeypa
     t.guard("loop_nudge")
     rec = t.finish("done")
     assert list(rec) == list(trace.FIELDS)
-    assert rec["schema"] == "mentat.trace" and rec["version"] == 3 and rec["role"] == "worker"
+    assert rec["schema"] == "mentat.trace" and rec["version"] == 4 and rec["role"] == "worker"
     assert rec["source"] == "bench" and rec["parent_id"] == "req1" and len(rec["run_id"]) == 16
     assert rec["context"] == 32768
     assert rec["turns"] == 2 and rec["prompt_tokens"] == [900, 50] and rec["prompt_eval_ms"] == [2500, 0]
@@ -127,7 +127,7 @@ def test_v3_fields_bench_sink_and_trace_report(tmp_path, monkeypatch):
     t.approval("bad_kind", "deny")  # ignored
     t.fail(trace.classify_error(ctxguard.ContextOverflow("too big")))
     rec = t.finish("error")
-    assert rec["version"] == 3 and rec["task_id"] == "issue-495" and rec["outcome"] == ""
+    assert rec["version"] == 4 and rec["task_id"] == "issue-495" and rec["outcome"] == ""
     assert rec["error_class"] == "context_overflow"
     assert rec["approvals"] == [{"kind": "command", "decision": "once"}, {"kind": "edit", "decision": "always"}]
 
@@ -158,3 +158,54 @@ def test_orchestrator_emits_conductor_trace_record(tmp_path, monkeypatch):
     cond = [e["trace"] for e in events if e.get("type") == "trace" and e["trace"]["role"] == "conductor"]
     assert len(cond) == 1
     assert cond[0]["model"] == "nemotron-3-nano:4b" and cond[0]["turns"] == 1 and cond[0]["end"] == "done"
+
+
+def test_removed_messages_of_a_long_main_chat_are_counted(tmp_path, monkeypatch, capsys):
+    """#685: the real front-model call on a chat that no longer fits, then the condensing report."""
+    import importlib.util
+    from mentat import agent as agent_mod, llm, orchestrator
+
+    sent: list[dict] = []
+
+    def reply(payload, *a, **k):
+        sent.append(payload)
+        return {"message": {"role": "assistant", "content": "Hello!"}, "prompt_eval_count": 5000, "eval_count": 8}
+
+    monkeypatch.setattr(llm, "chat_streamed", reply)
+    monkeypatch.setattr(orchestrator, "_CAL", orchestrator.ctxguard.Calibration())
+    events: list[dict] = []
+    ui = agent_mod.JsonUI(auto_edit=True)
+    ui.emit = events.append
+    orch = orchestrator.Orchestrator(tmp_path, "m", ui=ui, transcript_dir=None)
+    assert orch.run("hi") == "Hello!"
+    orch.messages += [{"role": "user" if i % 2 else "assistant", "content": f"{i} " + "word " * 100} for i in range(600)]
+    stored = len(orch.messages)
+    assert orch.run("and now?") == "Hello!"
+    short, long = [e["trace"] for e in events if e.get("type") == "trace"]
+    assert short["removed_messages"] == short["shortened_messages"] == [0] and len(orch.messages) >= stored
+    gone = stored + 1 - (len(sent[-1]["messages"]) - 1)   # the new request came in, one note stands for the rest
+    assert long["removed_messages"] == [gone] and gone > 0
+    for rec, body in ((short, sent[0]), (long, sent[1])):   # what was really sent, tools included
+        assert rec["prompt_chars"] == [orchestrator.ctxguard.prompt_chars(body["messages"], body["tools"])]
+    orch.messages[1:] = [{"role": "user" if i % 2 else "assistant", "content": "word " * 700} for i in range(60)]
+    assert orch.run("long ones") == "Hello!"
+    cut = [e["trace"] for e in events if e.get("type") == "trace"][-1]
+    assert cut["removed_messages"] == [0] and cut["shortened_messages"][0] > 0   # condensed without a removal
+
+    worker = trace.Trace("w", "worker", context=8192)
+    worker.model_call({"prompt_eval_count": 7000, "eval_count": 1}, prompt_chars=24000)
+    worker.compaction()
+    worker.trims += 2
+    old = {k: v for k, v in short.items() if k != "removed_messages"} | {"version": 3, "model": "old"}
+    path = tmp_path / "t.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in (short, long, cut, worker.finish("done"), old)))
+    spec = importlib.util.spec_from_file_location("trace_report", ROOT / "scripts" / "trace_report.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.main([str(path), "--condensing"]) == 0
+    out = capsys.readouterr().out
+    rows = {ln.split()[1]: ln.split() for ln in out.splitlines() if ln.startswith(("conductor", "worker"))}
+    #                      runs, condensed, summaries, hidden, shortened, removed
+    assert rows["m"][3:7] == ["3", "2", "-", "-"] and rows["m"][8] == str(gone)
+    assert rows["w"][2:] == ["8192", "1", "1", "1", "2", "-", "-", "7000", "24000"]
+    assert "old" not in rows and "Left out: 1 main chat record(s)" in out

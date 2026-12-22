@@ -1,6 +1,7 @@
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -125,7 +126,10 @@ def test_run_uses_issue_text_and_records_first_line(tmp_path, monkeypatch):
     monkeypatch.setattr(sc, "find_drive", lambda: Path("drive.py"))
     monkeypatch.setattr(sc, "find_pr", lambda since: None)
     monkeypatch.setattr(sc.exp, "bench_dir", lambda: tmp_path)
-    monkeypatch.setattr(sc.subprocess, "run", lambda cmd, **k: sent.setdefault("cmd", cmd))
+    monkeypatch.setattr(sc.subprocess, "run", lambda cmd, **k: sent.update(cmd=cmd) or SimpleNamespace(returncode=rc))
+    rc = sc.REFUSED
+    assert sc.main(["--registry", str(reg), "run", "--issue", "9"]) == rc and not reg.exists()  # not an attempt
+    rc = 0
     assert sc.main(["--registry", str(reg), "run", "--issue", "9"]) == 0
     task = sent["cmd"][sent["cmd"].index("--task") + 1]
     assert task.startswith("Fix issue #9: T\n\nB\n") and "Closes #9" in task
