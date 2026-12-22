@@ -432,7 +432,7 @@
   #composerCard.slim #sendBtn { order: 4; }
   #composerCard .composer-bar { padding: 4px 8px 6px; gap: 4px; }
   #composerCard #addCtxBtn { margin-right: auto; }
-  #composerCard #input { min-height: 0; max-height: none; overflow-y: hidden; }
+  #composerCard #input { min-height: 0; max-height: none; overflow: hidden; }
   #composerCard #input.capped { overflow-y: auto; }
   #input::placeholder { white-space: nowrap; }
   /* The model on its own quiet line under the box, in one place whatever the box does. Its menu opens above it. */
