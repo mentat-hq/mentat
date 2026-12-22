@@ -498,7 +498,7 @@ def main() -> int:
                     "(MENTAT_COMPACT_AT, default 0.85)")
     ap.add_argument("--switch", default="", help="mentat: comma-separated harness switches to turn on, e.g. "
                     "READ_LEDGER,TEST_FIRST (src/mentat/switches.py); the rest are forced off")
-    ap.add_argument("--prs", action="store_true", help="only the reviewed tasks made from merged PRs (pr_tasks.json)")
+    ap.add_argument("--prs", action="store_true", help="only the reviewed dev-pr tasks made from merged PRs (pr_tasks.json; blind ones need --heldout)")
     ap.add_argument("--heldout", action="store_true",
                     help="only the held-out PR tasks (\"heldout\": true in pr_tasks.json): never tune a harness on these")
     ap.add_argument("--sweep", help="mentat: semicolon-separated switch sets run one after another on the same "
@@ -533,7 +533,8 @@ def main() -> int:
     elif a.heldout:
         tasks = [t for t in PR_TASKS if t.get("heldout")]
     else:
-        tasks = list(PR_TASKS if a.prs else TASKS)
+        # blind tasks run only through --heldout (milestone scores), never in a tuning run (handoff.d/heldout-split.md)
+        tasks = [t for t in PR_TASKS if not t.get("heldout")] if a.prs else list(TASKS)
     if not has_chromium():   # uicheck tasks (from_prs.py --ui) can't be checked here: skip, don't score a fail
         skipped = [t["id"] for t in tasks if "chromium" in (t.get("needs") or [])]
         if skipped:

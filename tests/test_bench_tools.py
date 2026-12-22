@@ -235,8 +235,35 @@ def test_pr_task_splits():
     assert {t["split"] for t in tasks} == {"dev-pr", "blind-heldout-v2"}
     for t in tasks:
         assert bool(t.get("heldout")) == (t["split"] == "blind-heldout-v2"), t["id"]
-        if t["id"] in m1 or t.get("reviewed"):
+        if t["id"] in m1:   # tuned on: never blind again. A reviewed prompt alone may stay blind (#651).
             assert t["split"] == "dev-pr", t["id"]
+
+
+def test_prs_run_leaves_blind_tasks_to_heldout(tmp_path: Path, monkeypatch):
+    """#651: reviewed blind tasks join PR_TASKS, so --prs must skip them; only --heldout runs them."""
+    import sys
+
+    import run as bench_run
+
+    seen: dict[str, list[str]] = {}
+
+    def fake_run(argv: list[str]) -> list[str]:
+        ids: list[str] = []
+        monkeypatch.setattr(bench_run, "prepare", lambda t, src, work: ids.append(t["id"]) or (_ for _ in ()).throw(
+            RuntimeError("stop")))
+        monkeypatch.setattr(sys, "argv", ["run.py", "--out", str(tmp_path / argv[0].strip("-")), *argv])
+        try:
+            bench_run.main()
+        except Exception:
+            pass
+        return ids
+
+    blind = {"id": "prB", "heldout": True}
+    dev = {"id": "prD"}
+    monkeypatch.setattr(bench_run, "PR_TASKS", [blind, dev])
+    monkeypatch.setattr(bench_run, "has_chromium", lambda: True)
+    seen["prs"], seen["heldout"] = fake_run(["--prs"]), fake_run(["--heldout"])
+    assert "prB" not in seen["prs"] and seen["heldout"][:1] == ["prB"]
 
 
 def test_extension_pr_task(monkeypatch):

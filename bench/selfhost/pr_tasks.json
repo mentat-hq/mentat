@@ -468,9 +468,9 @@
    "tests/test_gpugate.py::test_other_calls_are_never_held",
    "tests/test_gpugate.py::test_refuses_non_loopback"
   ],
-  "prompt": "Ollama gate: every Ollama call takes its turn on the GPU.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "The GPU queue only coordinates callers that use the wrapper script, so direct Ollama requests (mentat, benches, or bare CLI calls) can collide on the GPU. Add a local-only forwarding gate (`src/mentat/gpugate.py`) that sits in front of Ollama and serializes model calls behind the existing GPU lock, plus integrate its queue state into `gpuqueue.py`.\n- Accept `--listen host:port` and `--upstream host:port`; refuse non-loopback bind addresses with a non-zero exit and an error mentioning `local-only`.\n- Read lock and gate-state file paths from env vars `MENTAT_GPU_LOCK` and `MENTAT_GPU_GATE_STATE` (falling back to the default `~/.cache/mentat/` paths).\n- Model-call endpoints (such as `/api/generate`, `/api/chat`, embeddings, and `/v1/*` completions/responses) wait first-come first-served for the lock and stream responses through byte-for-byte without dropping lines. Non-model endpoints such as `/api/tags` are never held.\n- A caller whose process or ancestor already holds the lock passes straight through without deadlocking, while other callers queue.\n- Track state as JSON with `running` (null when idle) and `waiting` (list). A queued caller that disconnects before getting a turn must be removed from `waiting`.\n- `gpuqueue.py --json` merges gate waiters into its `waiting` list with `\"on\": \"gate\"`.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_gpugate.py"
   ],
@@ -498,9 +498,9 @@
   "fail_to_pass": [
    "tests/test_mode_colors.py::test_mode_accents_are_distinct_and_readable"
   ],
-  "prompt": "Mode colours: Ask is violet, so it no longer looks like Auto.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "In VS Code, the Ask mode accent (sand) and Auto mode accent (spice) look almost the same — both warm oranges (around ΔE 28). Give each of the four modes (`ask`, `edit`, `auto`, `worm`) a clearly distinct, readable Dune-palette accent in both dark and light themes (for example making Ask violet instead of sand, and darkening any light accents that lack contrast).\n- In the panel CSS, define `--m-<name>: #rrggbb` tokens under `body` (dark) and overrides under `body.vscode-light` (light), and map `body.m-ask`, `body.m-edit`, `body.m-auto`, and `body.m-worm` each to `--mode-accent: var(--m-<name>)`.\n- Every pair of mode accents must have CIE76 ΔE >= 35 in both dark and light.\n- Every mode accent must have WCAG contrast >= 4.5:1 against dark backgrounds (`#181818`, `#191a1b`, `#1e1e1e`) and light backgrounds (`#f8f8f8`, `#ffffff`, `#f3f3f3`).",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_mode_colors.py"
   ],
@@ -536,9 +536,9 @@
    "tests/test_react.py::test_reaction_emoji_takes_names_and_rejects_the_rest",
    "tests/test_react.py::test_stop_gets_a_raised_hand"
   ],
-  "prompt": "Reactions mean one thing: only 👀 👍 ✅ ✋, meaning on hover.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "The conductor's `react` tool currently accepts arbitrary emojis like heart or party popper and falls back to thumbs-up on junk, so reactions have no consistent meaning. Restrict reactions to exactly four fixed emojis, each with a short meaning shown on hover/focus (no native title tooltip).\n- Expose `orchestrator.REACTIONS` as an ordered dict with keys `[\"👀\", \"👍\", \"✅\", \"✋\"]` and values of at most 6 words each. Make the `react` tool's `emoji` parameter schema use that exact `enum`, and remove heart (`❤`) from the tool description and `ORCHESTRATOR_SYSTEM`.\n- `reaction_emoji(value)` still normalizes valid names/variants (e.g. `:thumbsup:`, `done`, `eyes`, `raised_hand`, variation selector `\\ufe0f`), but returns `None` for anything outside the four (including `❤️`, `heart`, `🎉`, mixed text like `sure ✅`, long sentences, empty string, and `None`).\n- `take_reaction(tool_calls)` returns a 3-tuple `(emoji, rest_calls, rejected)`.\n- If the model emits a rejected reaction with no reply text, send a tool error back once naming `👀 👍 ✅ ✋` and re-ask (keeping the retry out of saved `orchestrator.messages`); if rejected a second time, acknowledge with `👍` so the message is never dropped.\n- If a rejected reaction accompanies real reply text, keep the reply text with `reaction = None` and do not re-ask.\n- Handling a stop request (`stop_worker`) sets `reaction` to `✋`.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_react.py"
   ],
@@ -573,9 +573,9 @@
   "fail_to_pass": [
    "tests/test_auto_presets.py::test_own_preset_ask_beats_the_safe_allowlist"
   ],
-  "prompt": "Short tooltips, popovers kept inside the panel, and own Auto presets that really ask. Use these names (tests call them): preset_asks.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "When a user creates a custom Auto preset with an `ask` list (for example `ask: [\"ls\"]`), commands already on the safe allowlist still run without prompting. Make a preset's `ask` list override the safe allowlist (and also shorten overlong tooltips and cap popover height inside the panel).\n- Add `agent.preset_asks(ui, command)` which returns true when Auto mode is active (`ui.auto_edit`) and any part of the command (including chained commands such as `ls -la && pwd`) matches the preset's `ask` list, even if the safe allowlist (`_auto_allowed`) would otherwise permit it.\n- Return false for non-matching commands and whenever Auto mode is off.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_auto_presets.py"
   ],
@@ -607,9 +607,9 @@
   "fail_to_pass": [
    "tests/test_shai_hulud.py::test_mode_note_and_system_prompt"
   ],
-  "prompt": "One accent per mode: button, composer border and active rail dot.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "Each mode needs one consistent accent across its button, composer border, and active rail dot, and Shai-Hulud's chat mode line is too long when listing full folder paths inline. Shorten the Shai-Hulud notice to a single compact line and carry the folder list for hover display.\n- When `set_mode` turns on `shai-hulud` with folders, emit a `mode_note` event (not `info`) with `mode: \"shai-hulud\"`, concise `text` like `\"Shai-Hulud loose in 1 folder\"` (pluralized for multiple), and `folders` containing the resolved folder path strings.\n- Keep `SHAI-HULUD MODE` and the resolved folder path(s) in the agent's system prompt while active, and remove that section when switching back to another mode (emitting a `mode_note` containing `\"back under the sand\"`).",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_shai_hulud.py"
   ],
@@ -656,9 +656,9 @@
    "tests/test_worktrees.py::test_reads_stay_in_the_checkout_until_a_change",
    "tests/test_worktrees.py::test_uncommitted_changes_come_along"
   ],
-  "prompt": "Worker worktrees: each task edits in its own branch, with an undoable checkpoint per step. Use these names (tests call them): list_checkpoints, txt.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "When a worker edits files, it currently modifies the user's checkout directly (and switches branches there). Isolate each chat's worker edits in a git worktree on its own branch, with undoable checkpoint commits.\n- When `Workspace.use_worktree` is true in a git repo, reads and allowlisted read-only commands stay in the checkout (`ws.worktree` remains `None`). The first write or non-allowlisted command creates a worktree (excluded from `git status` on the checkout) on a `mentat/<slug>` branch derived from `ws.task_hint` (ignoring a leading `Original request: `), carries uncommitted tracked changes along, sets `ws.home` to the original checkout and `ws.root` to the worktree, leaves the checkout's branch and files untouched, mentions `worktree` in the tool output, and emits a `worktree` UI event. Non-git repos edit in place.\n- Map absolute paths pointing into `ws.home` into `ws.root` for both file tools and shell commands.\n- Add `mentat.worktree` with `list_checkpoints(wt)` (dicts with `sha`, `label`, `n`, `files`) and `restore(wt, sha)` returning `(ok, msg)`. Restoring creates a new commit (so an undo can be undone) and returns `(False, ...)` for a bad SHA without touching the checkout. Add `ws.checkpoint(label)` returning `None` when nothing changed.\n- Completing a `checklist` step (`done: N`) automatically creates checkpoint `step N: <step text>`, emits a `checkpoint` event, and updates the system prompt to include the worktree path.\n- In `Orchestrator(..., worktrees=True, transcript_dir=...)`, keep one worktree per chat across worker runs and reload (restored from `transcript_dir`), checkpoint each run, mention the branch name and checkpoint count in the report (e.g. `2 checkpoints`), expose `o.worktree` and `o.restore_checkpoint(sha)`, and have `o.clear()` detach `o.worktree` while leaving the branch and worktree files intact.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_worktrees.py"
   ],
@@ -687,9 +687,9 @@
   "fail_to_pass": [
    "tests/test_shai_hulud.py::test_mode_note_and_system_prompt"
   ],
-  "prompt": "Shai-Hulud: blue mode line in the chat and a shimmering composer border.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "Turning Shai-Hulud mode on currently sends an `info` event, which the panel renders like an assistant reply when idle, and the model isn't told which folders are unlocked in its system prompt. Emit a dedicated mode line and update the system prompt instead (plus add a blue shimmering composer border).\n- When `json_repl` handles `set_mode` for `shai-hulud` with `folders`, emit a `mode_note` event (`mode: \"shai-hulud\"`, `text` containing the resolved folder path) and do not emit an `info` event mentioning `Shai-Hulud`.\n- Include `SHAI-HULUD MODE` and the resolved folder path(s) in the agent's system prompt (`messages[0]`).\n- When `set_mode` switches back to another mode (e.g. `edit`), emit a `mode_note` whose `text` contains `\"back under the sand\"` and remove `SHAI-HULUD MODE` from the system prompt.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_shai_hulud.py"
   ],
@@ -729,9 +729,9 @@
    "tests/test_react.py::test_react_never_replaces_work_the_person_asked_for",
    "tests/test_react.py::test_reaction_emoji_normalises_names_and_junk"
   ],
-  "prompt": "Conductor react tool: an emoji instead of a reply for acks and steers. Use these names (tests call them): reaction, reaction_emoji, take_reaction.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "Short acknowledgements (like \"ok thanks\") and mid-run steer messages currently produce full reply bubbles from the conductor. Give the conductor a `react` tool so it can attach an emoji to the user's message instead of replying when no words are needed.\n- Add `react(emoji)` to `ORCHESTRATOR_TOOLS` and document the rule in `ORCHESTRATOR_SYSTEM` mentioning `react(emoji)` and `Never react instead of answering`.\n- Add `reaction_emoji(value)` normalizing emoji names/wrappers (e.g. `:thumbsup:` -> `👍`, `heart` -> `❤️`, `sure ✅` -> `✅`, junk/long sentences -> `👍`) and `take_reaction(tool_calls)` returning `(emoji, rest_calls)`.\n- On a react-only turn (even if the model also put short filler text), `orch.submit()` returns `(\"\", False)`, sets `orch.reaction` to the emoji, and does not append an assistant message to `orch.messages`. A text-only reply like `\"(reacted 👀)\"` is also treated as a reaction.\n- Never let `react` replace a work request: if the user asked for actual work, still dispatch a worker.\n- When a mid-run message is steered into an active worker via `steer_worker`, return `(\"\", True)` with `orch.reaction == \"👍\"`.\n- In `json_repl`, emit `{\"type\": \"reaction\", \"emoji\": emoji}`, emit `done` with `text: \"\"` and truthy `reacted`, store `reaction` on the user message in `a.messages` and `a._visible_messages()`, and add no assistant message.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_react.py"
   ],
@@ -770,9 +770,9 @@
    "tests/test_auto_presets.py::test_own_preset_allow_and_ask",
    "tests/test_auto_presets.py::test_set_mode_carries_the_preset"
   ],
-  "prompt": "Auto presets: Default, Aggressive, and your own. Use these names (tests call them): preset_runs, txt.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "Auto mode should support presets so users can choose how freely commands run without leaving Auto mode: Default, Aggressive, and user-defined presets.\n- Add `agent.auto_preset(spec)` (accepting `\"default\"`, `\"aggressive\"`, or a dict with `name`, `base` (`default`|`aggressive`), `allow` prefixes, and `ask` prefixes) returning a preset dict with `name`, `label`, and `aggressive` flag (or `None` when not in Auto mode).\n- Add `agent.preset_runs(ui, command)` returning true only while `ui.auto_edit` is true:\n  - `default` runs nothing beyond the existing safe allowlist.\n  - `aggressive` allows commands whose path-like arguments stay inside the project (e.g. `touch`, `mkdir`, `cp`, `npm install`, `python3 script.py`, `git push origin topic`, `make 2>&1 | tail -5`), while still rejecting guardrailed or opaque commands (`rm -rf`/`-f`, `git push --force`, `git reset --hard`, `git rebase`, `git checkout --`, `sudo`, `.env`, secrets like `~/.ssh/...`, paths outside the project or `~`, `$VARS`, `cd ..`, `xargs`, `ssh`, `bash -c`).\n  - Custom presets honor `allow` prefixes (including inside pipes and `&&` chains) and let `ask` prefixes block commands even on an `aggressive` base.\n- In `json_repl`, `{\"type\": \"set_mode\", \"mode\": \"auto\", \"preset\": ...}` emits a `mode` event carrying `preset` (with `name`); switching to `edit` sets `preset` to `None`, `ui.auto_preset = None`, and `ui.auto_edit = False`.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_auto_presets.py"
   ],
@@ -817,9 +817,9 @@
    "tests/test_small_context.py::test_trim_rebuilds_with_working_memory",
    "tests/test_small_context.py::test_trim_unchanged_without_working_memory"
   ],
-  "prompt": "Working memory and code map for small-context models (switches, off by default). Use these names (tests call them): CodeMap, WorkingMemory, _task_idx, code_map, codemap, rebuild, wm, working_memory.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "Small-context models grep blindly and re-read masked tool outputs. Add two opt-in switches (both OFF by default) for working memory and a code map, plus CLI flags to enable them.\n- Env vars `MENTAT_WORKING_MEMORY` and `MENTAT_CODE_MAP` default off (`agent.working_memory` and `agent.code_map` falsy, `agent.codemap` is `None`; no `find_symbol` tool or prompt mention). CLI `mentat agent --working-memory --code-map` sets both env vars to `\"1\"`.\n- Code map (`mentat.codemap.CodeMap(root)`): when `MENTAT_CODE_MAP=1`, add tool `find_symbol(symbol)` and mention it in the system prompt. `find(symbol)` returns the definition (`<path>:<start>-<end> def <name>`, or `method <name> (in <Class>)` for `Class.method`) plus call sites (`<path>:<line>:...`), suggests `Similar names` on misses, returns `error: [fix-arg]...` for invalid names containing spaces, and refreshes when file mtime updates. `grep_hint(command)` returns a hint containing `<path>:<line>` for a grep of a known symbol, else `\"\"`.\n- Working memory (`mentat.memory`): `WorkingMemory(root)` exposes `facts` (dict), `add(tool, args, output)` returning one-line summaries (`read <path> lines <start>-<end>: has <sym>:<line>, ...`, `search '<pattern>': ...` with `<path>:<line>`, ``ran `<cmd>`: <last line>``, marking prior facts for an edited file with ` (before an edit)`, and `<tool>(<path>) failed...` on errors), and `note(goal)` containing `Goal: <goal>` and `- <fact>` lines.\n- `memory.rebuild(messages, task_idx, note, tail=...)` preserves `messages[:task_idx + 1]`, inserts `{\"role\": \"user\", \"content\": note}`, and keeps the trailing messages starting at an `assistant` message.\n- With `MENTAT_WORKING_MEMORY=1`, `Agent.trim()` uses `a._task_idx` and `a.wm` to rebuild the conversation with the system prompt and task intact and a user note starting with `\"(Working memory\"` containing the facts; without it, `trim()` keeps the existing in-place `\"(old output removed to save space)\"` masking.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_small_context.py"
   ],
@@ -862,9 +862,9 @@
    "tests/test_shai_hulud.py::test_off_when_no_folders",
    "tests/test_shai_hulud.py::test_set_mode_message"
   ],
-  "prompt": "Shai-Hulud mode: no approvals, but only inside folders you pick. Use these names (tests call them): in_worm, txt, worm_command_ok, worm_folder_refusal.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "Users want a high-autonomy \"Shai-Hulud\" mode that skips command, edit, and read approvals — but strictly confined to folders the user explicitly picked, refusing home and system directories.\n- Add `access.worm_folder_refusal(path, home=...)` returning a non-empty reason when `path` is the home folder, contains home, is `/` or a system folder like `/usr`, or does not exist; return `\"\"` for an existing safe subfolder such as `~/Downloads`.\n- Add `agent.in_worm(ui, path)` and `agent.worm_command_ok(ui, command)`, both returning false when `ui.worm` is empty. `in_worm` matches paths inside any folder in `ui.worm` (relative paths resolved from the project). `ui.approve_access(...)` auto-returns `\"once\"` for paths inside `ui.worm`.\n- `worm_command_ok` allows commands (including `rm -rf`, `mv`, `git push`, `npm install`, `find -delete`, `curl -o`, pipes) whose path-like arguments stay inside `ui.worm`, and returns false for anything reaching outside or opaque (`~`, `/`, `..`, other dirs, `$VARS`, backticks, `cd ..`, `xargs`, `bash -c`, `python3 -c`, `sudo`, `scp`, `rsync`, `host:path`, heredocs, `env`).\n- In `json_repl`, `{\"type\": \"set_mode\", \"mode\": \"shai-hulud\", \"folders\": [...]}` validates each folder (emitting an `error` event mentioning `home folder` for refused ones), keeps only accepted resolved folders in `ui.worm`, sets `ui.auto_edit = True`, and emits a `mode` event with `mode: \"shai-hulud\"` and the accepted `folders` list.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_shai_hulud.py"
   ],
@@ -896,9 +896,9 @@
    "tests/test_command_rules.py::test_pipe_remembers_prefixes_not_the_exact_text",
    "tests/test_command_rules.py::test_split_chain"
   ],
-  "prompt": "Always allow: remember each part of a pipe or && chain. Use these names (tests call them): split_chain.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "Clicking \"Always\" on a piped or chained command currently remembers the exact command string, so slight variations keep prompting. Remember a prefix rule for each unlisted part of a safe chain instead.\n- Add `agent.split_chain(command)` splitting on unquoted `|`, `&&`, `||`, and `;` while stripping harmless `2>&1` and `>/dev/null`. Return `None` for commands with file redirects (`>`, `<`), command substitution (`$(...)` or backticks), background `&`, trailing operators, or multiple lines.\n- `remember_options(ui, command)` offers prefix rules (with `parts` listing each unlisted part's prefix, skipping parts already on the allowlist like `grep`; e.g. `ps aux | grep ...` yields `{\"kind\": \"prefix\", \"rule\": \"ps\", \"parts\": [\"ps\"]}`, and `git fetch origin && git checkout -b ...` yields `parts` `[\"git fetch\", \"git checkout\"]`). Fall back to an exact rule if any part cannot be a safe prefix.\n- `remember(ui, scope, option)` saves each part as its own prefix rule.\n- `remembered(ui, command)` returns true when every part of a safe chain is allowlisted or covered by a remembered prefix, while still refusing chains with uncovered parts (e.g. `xargs kill`, `git push`), file writes (`>`), secrets (`~/.ssh/...`), or always-ask commands (`git branch -D`).",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_command_rules.py"
   ],
@@ -925,9 +925,9 @@
   "fail_to_pass": [
    "tests/test_reviewer.py::test_same_model_review_keeps_model_loaded"
   ],
-  "prompt": "Prep review A/B: same-model review without reload, bench --reviewer.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "When the reviewer is set to the same model as the worker, `reviewer.ask()` currently reloads the model at `REVIEW_CTX` (8k) and unloads it afterwards with `keep_alive: 0`. Support keeping the worker model loaded when `num_ctx` is supplied.\n- Add an optional `num_ctx` parameter to `reviewer.ask(...)`.\n- When `num_ctx` is passed (same-model review), send `options.num_ctx = num_ctx` and omit `keep_alive` from the request JSON.\n- When `num_ctx` is omitted (cross-model review), keep sending `keep_alive: 0` and `options.num_ctx = reviewer.REVIEW_CTX`.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_plan.py",
    "tests/test_reviewer.py"
@@ -990,9 +990,9 @@
    "tests/test_conductor_hangs.py::test_status_question_does_not_restart_a_busy_worker",
    "tests/test_conductor_hangs.py::test_worker_log_has_a_timeline"
   ],
-  "prompt": "Run looks hung: steps show 0.0s, no think time; conductor restarts a healthy worker on a status question. Session 99ba30df214ff194 (odin, Dec 17, 0.1.199), around 15:55-16:00 ET: - Worker 20261217-155548 made 24 read/search calls in a row and was working, but each step in the new step list (PR #125) showed ~0.0s because reads are instant and the model's think time between steps is not shown anywhere. The person: \"what is taking this long? is it really working\" then \"everything is 0.0 seconds, another bug\". - The front model's live status was \"The worker's latest step is list_files ... (started 1s ago)\", with no run elapsed time or step count, so it could not tell the person the run had been busy for minutes. - The front model then called restart_worker with an invented reason: \"The worker was hanging on a file read (took >30s)\". Nothing hung; the restart threw away a working run. - Earli Use these names (tests call them): run_started.",
-  "prompt_source": "issue #138",
-  "reviewed": false,
+  "prompt": "During a run with many fast read/search calls, the step list shows 0.0s per step (hiding model think time), the conductor's live status has no elapsed time or tool count, and status questions like \"everything is 0.0 seconds, another bug\" or \"do you know what is going on?\" cause the front model to call `restart_worker` or `retry_step` on a healthy worker.\n- Do not let front-model `restart_worker` or `retry_step` kill/retry a busy worker that showed recent progress unless the user actually asked for a retry/restart/stop; instead return a reply starting with `\"It is still working, so I left it running.\"`.\n- Track `orchestrator.run_started` (epoch timestamp) and include elapsed time (formatted like `running 3m 5s`), tool call count (e.g. `24 tool calls`), and the latest tool name in `orchestrator.status_line()`.\n- Save the worker's `timeline` list (entries with `at`, `tool`, `status`) in `agent.save_worker_log(...)` JSON output.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_conductor_hangs.py"
   ],
@@ -1108,9 +1108,9 @@
    "tests/test_stop_orchestrator.py::test_stopped_request_is_marked_and_its_actions_carried",
    "tests/test_stop_orchestrator.py::test_tool_end_closes_each_step"
   ],
-  "prompt": "Worker activity as a step list in the chat; don't resume stopped requests (0.1.199).",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "After pressing Stop, dispatching a new message hands the stopped request to the next worker as plain history, so the worker redoes the stopped task. Also emit structured per-run and tool-end events so the panel can show each worker run as a step list.\n- In the next worker's brief after a cancelled run, state `do NOT redo or resume`, mark the cancelled turn `STOPPED before finishing`, include the stopped worker's recorded actions as fact (e.g. `edit rail.css (ok)`), and end the brief with the new user request.\n- Emit `{\"type\": \"run_start\", \"run\": <1-based n>, \"kind\": \"new\", \"title\": <first line>}` from `Orchestrator` for each worker run.\n- Have `JsonUI.tool_end(name, status, detail)` emit `{\"type\": \"tool_end\", \"name\": name, \"status\": status, \"detail\": detail}`.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_stop_orchestrator.py"
   ],
@@ -1144,9 +1144,9 @@
    "tests/test_graceful_recovery.py::test_stop_works_while_waiting_for_ollama",
    "tests/test_graceful_recovery.py::test_stream_cut_mid_reply_is_an_outage_not_an_empty_answer"
   ],
-  "prompt": "Graceful recovery: ride out Ollama outages, report tasks cut off by a crash or reload. Use these names (tests call them): mark_inflight.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "When Ollama drops, restarts, returns HTTP 5xx, or cuts a stream mid-reply, mentat aborts the whole task; and when the agent process is killed or VS Code reloads mid-task, the user gets no note about what was interrupted or changed.\n- Ride out transient Ollama outages (connection refused/reset, HTTP 500, or a stream that closes before `done: true`): wait up to `agent.OLLAMA_WAIT_SECONDS` polling `agent.ollama.running()`, then redo the step. Report infos containing `\"lost the connection to Ollama\"` and `\"Ollama is back; redoing the step\"`. If Ollama doesn't return in time, raise `RuntimeError` matching `\"did not come back.*Edits made so far are kept\"`. If `a.cancel` is set while waiting, return `\"(Stopped by the person before finishing.)\"`.\n- Add `Agent.mark_inflight(task)` writing `<session>.inflight.json` (skip when `incognito` is true). On the next `json_repl` start with an existing marker, remove the marker, keep existing edits and avoid duplicating the user message in `restored`, emit `{\"type\": \"interrupted\", \"text\": note}` (mentioning the task text, changed files from git, and `continue`), and append `note` as the last assistant message in `restored`. A clean restart emits no `interrupted` event.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_graceful_recovery.py"
   ],
@@ -1182,9 +1182,9 @@
    "tests/test_conductor_hangs.py::test_typed_retry_goes_straight_to_the_worker",
    "tests/test_conductor_hangs.py::test_waiting_on_the_person_is_not_a_stall"
   ],
-  "prompt": "Conductor handles a stuck worker by itself: retry, restart with note, stop. Use these names (tests call them): MAX_RESTARTS, stop_worker.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "When a worker stops making progress, the user sees a \"might be hung\" bar and typing \"do last step again\" does nothing (and Retry can't interrupt a running shell command). Have the conductor manage stuck workers automatically and wire up retry/restart/stop controls.\n- In `Workspace.run_command`, honour `ws.retry` (`threading.Event`): interrupt the running command process group, clear `ws.retry`, and return a string starting with `\"INTERRUPTED after\"`.\n- Run a watchdog alongside each worker using `orchestrator.STALL_SECONDS` (no activity while not waiting on the user). On the first stall, emit a `conductor: no progress` / `retrying the stuck step` note and retry the step; on the next stall, emit `conductor: restarting the worker` and spawn a fresh worker whose brief contains `\"stopped and restarted because: no progress\"` plus the original request; never emit `\"might be hung\"`. After `orchestrator.MAX_RESTARTS` restarts, stop the run with `cancelled=True` and summary containing `\"Stopped by mentat's conductor\"`, setting `orch.busy = False`.\n- Do not treat `ui.waiting` (waiting on the person) as a stall.\n- Typed requests like `\"do last step again\"` trigger retry directly without calling the front model, returning `\"Retrying the worker's current step...\"` and setting `active_worker.retry`.\n- Give the front model `restart_worker(note)` (returning `\"Restarting the worker...\"` and passing `note` in the new worker's brief) and `stop_worker` (returning `\"Stopping the worker...\"`, ending cancelled).",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_conductor_hangs.py"
   ],
@@ -1218,9 +1218,9 @@
    "tests/test_hang_regressions.py::test_status_question_answered_while_worker_waits_for_approval",
    "tests/test_hang_regressions.py::test_waiting_on_person_sends_heartbeats"
   ],
-  "prompt": "Fix hours-long hang on approval in orchestrator mode; hard command timeouts; answer status mid-run.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "In orchestrator mode, a worker waiting for command approval can hang for hours because the worker's wait and `json_repl`'s main loop share one input queue: approval clicks can be swallowed by the main loop, and mid-run status questions are held away from the front model. Also, silent commands (or ones with a child holding stdout open) never time out, and bare file paths hit the approval card instead of being read.\n- Route card replies (`approval`, etc.) directly to the waiting worker by id so they are never lost to the main loop, while leaving mid-run `task` messages for the front model.\n- While a worker waits for approval, answer status questions like `\"what is going on?\"` via `orch_reply` naming what it waits on (containing `\"waiting for the person to approve the command\"` and the command), and still accept the approval click afterwards.\n- While waiting on the person, emit `heartbeat` events every `agent.HEARTBEAT_SECONDS` with `\"what\": \"person\"`; cancelling during approval returns `\"STOPPED by the person before the command ran\"`.\n- Enforce a hard timeout in `run_command` even when output is silent or a child keeps stdout open: emit `command` heartbeats, kill the whole process group on timeout, and return `\"TIMED OUT after <N> seconds\"`.\n- Detect a bare file path passed to `run_command` (including `bash -c <file>` and `/bin/bash -c \"<file>\"`): read the file instead of prompting for approval and return `\"error: [fix-arg] NOT RUN: <path> is a file, not a command\"` with the file contents.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_hang_regressions.py"
   ],
@@ -1277,9 +1277,9 @@
   "fail_to_pass": [
    "tests/test_agent.py::test_async_orchestrator_answers_while_worker_runs"
   ],
-  "prompt": "Async worker: orchestrator answers while the worker runs. Top priority (HANDOFF.md Next tasks 1). - Run `worker.run()` on a background thread. Ollama needs `OLLAMA_NUM_PARALLEL=2` to serve both gemma4:12b contexts at once; check VRAM on odin (16 GB) with `ollama ps` / `nvidia-smi`. - In orchestrator mode, drop the panel queue: every message goes to the orchestrator, which answers at once (\"what is going on?\") or calls `steer_worker` live. - Stop/cancel must still stop the worker. Keep the progress events the panel uses. **Done when:** a uicheck recipe (fake Ollama) shows an orchestrator reply arriving while a worker is mid-run, pytest passes, and one real run on gemma4:12b is reported. **How to work it:** read AGENTS.md and HANDOFF.md first. Branch from the latest origin/main (`<agent>/<topic>`), push after each step, open a draft PR early and keep Done / Next / Tried-and-failed notes in",
-  "prompt_source": "issue #62",
-  "reviewed": false,
+  "prompt": "In orchestrator mode, `worker.run()` runs synchronously on the main loop thread, so messages typed while a worker is busy are queued as Steer instead of reaching the orchestrator immediately.\n- Add `Orchestrator.submit(text, on_done=None)` so dispatching a worker runs on a background thread and immediately returns `(None, True)`; when the worker finishes, call `on_done(summary, cancelled, actions)`.\n- While that worker is still running, calling `orch.submit(\"what is going on?\")` must not block on the worker: return the front model's reply immediately as `(reply, True)`.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_agent.py"
   ],
@@ -1339,9 +1339,9 @@
   "fail_to_pass": [
    "tests/test_agent.py::test_kv_cache_prefix_options_and_chunked_trim"
   ],
-  "prompt": "Stable prompt prefix: move git status out of the system prompt. Keep the system prompt byte-identical across turns so Ollama can reuse the KV cache. Send git status (and other changing state) in a later user/tool message instead. From the harness research: https://claude.ai/artifact/Y5Kz6sBD5fewLtJXTsxY32 Use these names (tests call them): DEFAULT_NUM_CTX, chat_options, git_status_note.",
-  "prompt_source": "issue #83",
-  "reviewed": false,
+  "prompt": "Three KV-cache optimizations for local Ollama runs:\n1. Keep the system prompt byte-identical across turns by removing volatile `Git status:` output from `agent.project_context(root)` and providing `agent.git_status_note(root)` returning the current git status (including untracked/dirty files) separately.\n2. Add `ollama.DEFAULT_NUM_CTX` and `ollama.chat_options(num_ctx=None, **extra)` returning `{\"num_ctx\": DEFAULT_NUM_CTX}` by default (or the given `num_ctx` plus any extra keyword arguments such as `temperature=0`), and use consistent options across agent, orchestrator, and reviewer calls.\n3. Make `Agent.trim()` mask old tool outputs in chunks (dropping from over 75% budget down to ~55% in one pass using `\"(old output removed to save space)\"`) instead of trimming a single item per turn.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_agent.py"
   ],
@@ -1414,9 +1414,9 @@
    "tests/test_devchannel.py::test_profile_registration_and_cli_setting",
    "tests/test_devchannel.py::test_repack_vsix_gives_dev_identity_and_channel"
   ],
-  "prompt": "Dev channel: Try PR in a separate 'mentat dev' profile (0.1.184). Use these names (tests call them): DEV_NAME, add_profile, devchannel, profile_exists, repack_vsix, set_profile_cli.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "Trying a PR build today replaces the person's real mentat extension and CLI. Add a dev channel: a new module `src/mentat/devchannel.py` that installs a PR build as a separate extension inside its own VS Code profile, leaving the normal install alone.\n- Constants: `devchannel.PROFILE` is the profile name `\"mentat dev\"`, and `devchannel.DEV_NAME` is the dev extension's package name (not `mentat-agent`).\n- `repack_vsix(src, dst, channel)` copies a vsix to `dst` and returns `dst`: `extension/package.json` gets `name` = `DEV_NAME` and `displayName` = `\"mentat dev\"`; the `Id` of the `<Identity>` in `extension.vsixmanifest` becomes `DEV_NAME` (no `Id=\"mentat-agent\"` left); `extension/channel.json` holds the `channel` dict as JSON; every other file is copied unchanged.\n- `add_profile(user_dir)` registers the profile in `<user_dir>/globalStorage/storage.json` under `userDataProfiles` (an entry with `name` = `PROFILE` and location `mentat-dev`), creating the file if needed. Calling it twice adds one entry. `profile_exists(user_dir)` says whether it is registered.\n- `set_profile_cli(user_dir, cli)` writes `<user_dir>/profiles/mentat-dev/settings.json` with `\"mentat.command\"` = the cli path plus the existing privacy settings (so `telemetry.telemetryLevel` is `\"off\"`). The normal `<user_dir>/settings.json` is never touched.\n- In `vscode-extension/extension.js`, read the channel file from `path.join(__dirname, \"channel.json\")`, and run Try PR through the normal install's CLI with `cp.execFile(prodMentat(), [\"try\", ...])` (add a `prodMentat()` helper). Add a `mentat try [N|main]` CLI command that installs the PR (or main) into the dev profile.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_devchannel.py"
   ],
@@ -1453,9 +1453,9 @@
    "tests/test_agent.py::test_incognito_chat_saves_nothing",
    "tests/test_agent.py::test_json_repl_incognito_and_delete"
   ],
-  "prompt": "Incognito chats and history cleanup (0.1.179). Use these names (tests call them): delete_sessions, history_days, set_incognito.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "Add incognito (\"ghost\") chats that write nothing to disk, plus history deletion and age-based pruning.\n- Add `Agent.set_incognito(on)`: turning it on files the current normal chat in history, starts a blank chat without writing the session file, returns `True`, and keeps `incognito=True` across `reset()` without saving anything (no session file, no history entry, nothing containing the chat text). Turning it off returns `True` (or `False` if already off) and restores normal mode.\n- Add `Agent.delete_sessions(ids)` deleting only valid matching history IDs (ignoring traversal like `../sess` and unknown IDs) and returning the count deleted. Support `a.history_days` so `list_sessions()` hides entries older than that many days. Have `clear_history()` clear history and worker logs under `worker_log_dir(session_file)`.\n- In `json_repl`, include `incognito` on the initial `ready` event, handle `{\"type\": \"set_incognito\", \"on\": bool}` (emitting `{\"type\": \"incognito\", \"on\": bool}`), and handle `{\"type\": \"delete_sessions\", \"ids\": [...]}` (emitting a `sessions` event with the remaining sessions list).",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_agent.py"
   ],
@@ -1483,9 +1483,9 @@
    "tests/test_plan.py::test_plan_is_big_for_huge_files_or_many_files",
    "tests/test_plan.py::test_step_run_gets_one_review_of_the_whole_diff"
   ],
-  "prompt": "Harness fixes from a real gemma run: fewer needless steps, review after step runs.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "Two follow-up harness fixes for step-by-step plans:\n1. Refine `plan.check` big-plan sizing so a single huge file (>1500 lines) with few steps (e.g. 4) runs in one worker (`p.big` false), while a huge file plus another file, a huge file with many steps (e.g. 6), or 4+ files still mark `p.big` true.\n2. In `Orchestrator`, when running a multi-step big plan, run one cross-family review after all steps finish over the combined diff of every step (instead of zero reviews or per-step reviews). If the reviewer reports problems, run one repair worker carrying those findings and mark `(review fixes)` in the summary.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_plan.py"
   ],
@@ -1521,9 +1521,9 @@
    "tests/test_reviewer.py::test_review_pass_and_skip",
    "tests/test_reviewer.py::test_review_problems_get_exactly_one_repair_round"
   ],
-  "prompt": "Cross-family reviewer: qwen reviews gemma's diff once per task. Why: a model reviewing its own work misses its own blind spots. A model from another family (qwen3.5:9b reviewing gemma4:12b) catches different mistakes, and it only runs once per task, so it is cheap. 1. Default reviewer: the installed model from another family than the worker (gemma -> qwen3.5:9b, qwen -> gemma4:12b), picked automatically; none installed -> skip and say so. Setting `mentat.reviewer` (auto | off | model name). 3. If the reviewer lists problems: one repair round by the worker with the list, then the checks again. No second review (avoid ping-pong). 4. The done foot shows \"Reviewed by qwen3.5:9b: PASS\" or the issues it raised. Never let mentat review mentat's own PRs on GitHub (this is only for its local work). Tests: fake reviewer returns PASS / a problem list; problem list triggers exactly one repair round. Use these names (tests call them): reviewer.",
-  "prompt_source": "issue #76",
-  "reviewed": false,
+  "prompt": "A model reviewing its own edits misses its own blind spots. Add a cross-family reviewer (`mentat.reviewer`) that reviews the diff once per task after checks pass and gives the worker at most one repair round.\n- `reviewer.family(model)` returns the family prefix (e.g. `gpt-oss:20b` -> `gpt`, `qwen3.5:9b` -> `qwen`). `reviewer.pick(worker_model, installed, setting=\"auto\")` picks an installed non-embedding model from a different family (e.g. `gemma4:12b` -> `qwen3.5:9b`, `qwen3.5:9b` -> `gemma4:12b`), returns `None` when none exists or `setting == \"off\"`, and honours an explicit model name.\n- `reviewer.parse(text)` strips `<think>...</think>`, returning `(True, [])` for `PASS` and `(False, [items...])` for `PROBLEMS:` bullet lines.\n- When the reviewer reports problems on a run with edits, feed the problem list back to the worker as a user message for exactly one repair round (no second review). On `PASS`, record action `{\"kind\": \"command\", \"what\": \"review: <model>\", \"status\": \"ok\", \"detail\": \"PASS\"}`; when skipped (no other-family model installed), record an action with `\"what\": \"review\"` and `\"status\": \"declined\"`.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_reviewer.py"
   ],
@@ -1559,9 +1559,9 @@
    "tests/test_checks.py::test_gives_up_after_three_tries",
    "tests/test_checks.py::test_no_checks_when_disabled_or_nothing_changed"
   ],
-  "prompt": "Verify-and-repair loop: run checks after edits, fix failures automatically. Why: tonight gemma4:12b said \"done\" after edits that failed or broke the file. The person shouldn't have to know how to run checks; mentat should do it on its own. After the worker's last edit and before it replies \"done\", mentat runs the project's checks automatically and feeds failures back to the model, up to 3 repair tries: 1. Detect checks with no setup: `pyproject.toml`/pytest -> `uv run pytest -q` (or `python -m pytest -q`) scoped to tests touching changed files when possible; ruff/mypy if configured; the codeon` scripts `lint`/`test`/`typecheck`; `node --check` for changed .js; `python -m py_compile` for changed .py; `.mentat/checks` file to override. The mentat repo itself: the AGENTS.md checks (pytest, node --check, webcheck). 2. Only checks that are safe to auto-run (read-only/test commands already in Use these names (tests call them): MAX_TRIES, auto_checks.",
-  "prompt_source": "issue #75",
-  "reviewed": false,
+  "prompt": "The model sometimes says \"done\" after an edit that breaks syntax or tests. Add automatic post-edit verification and repair (`mentat.checks`) before finishing a task.\n- `checks.detect(root, changed_files)` detects safe checks without setup: `python syntax` (`python3 -m py_compile <changed .py>`), `pytest` (`python3 -m pytest -q -x` when tests exist), `node --check` for changed `.js` (when `node` is installed), ignoring missing files. If `.mentat/checks` exists, override with its non-comment command lines (e.g. `make check` -> `[(\"make\", \"make check\")]`).\n- After edits, run detected checks automatically unless `a.auto_checks` is false or nothing changed. When a check fails, send a user note containing `\"ran the project's checks\"` and `\"--- <check name> ---\"` with the failure output so the worker can fix it and re-run; record each run in `a.actions` as `\"what\": \"check: <name>\"` with status `\"failed\"` or `\"ok\"`.\n- Stop after `checks.MAX_TRIES` (3) failed repair tries and return a message starting with `\"NOT finished: checks still fail after 3 repair tries (<name>).\"`.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_checks.py"
   ],
@@ -1595,9 +1595,9 @@
    "tests/test_plan.py::test_plan_is_big_for_huge_files_or_many_files",
    "tests/test_plan.py::test_plan_rejects_made_up_symbols"
   ],
-  "prompt": "Plan and size check before big edits. Why: the Dec 17 \"Allowed commands UI\" redesign (a new webview panel, message passing, saving settings, edits across 3 files including a 3,000-line one) is too big for one gemma4:12b pass in 32k context. It ran for 1,000s, compacted, and lost track. 1. Before the first edit, the worker writes a short plan: the files to touch, the existing symbols it will change (checked against `outline`, so made-up names are caught before any edit), and the steps. 2. Size check: if the plan touches a file over 1,500 lines or more than 3 files, run each step as its own worker. The plan plus a Done/Next note carries over from step to step, so no single context has to hold everything. 3. Show the plan in the panel as a checklist the person can see; in Edit mode they can OK it. 4. Final gate: before replying \"done\", compare the result with the plan and say which steps ar Use these names (tests call them): work_plan.",
-  "prompt_source": "issue #68",
-  "reviewed": false,
+  "prompt": "Large multi-file or big-file tasks exceed one context pass and cause the model to invent non-existent symbols. Add a `submit_plan` tool and `mentat.plan` module to check plans before big edits and run large plans one step per worker.\n- `submit_plan(files, symbols, steps)` parses the plan (`plan.parse`) and validates named symbols against the file outlines (`plan.check`). If any symbol doesn't exist, return `NOT ACCEPTED` naming the missing symbols and listing real ones (`Real functions in <file>: ...`), leaving `a.work_plan = None`. Valid plans return `plan accepted` and store `a.work_plan` (with `steps` list and `big` bool).\n- Refuse `replace_in_file` on an existing file over 500 lines until a plan is submitted (`NOT WRITTEN` mentioning `submit_plan`), while still allowing edits to small files.\n- In Edit mode (`auto_edit=False`), ask the user to approve the plan; if rejected with feedback, return `NOT ACCEPTED` containing their feedback.\n- Final gate: if the model finishes while a planned file wasn't edited, nudge once mentioning `\"Your plan lists <file>\"`, and if it still finishes untouched, prefix the result with `\"Plan check: not changed yet: <file>.\"`.\n- Mark `p.big = True` when a plan touches a file over 1500 lines or 4+ files. In `Orchestrator`, run a big plan one step per worker, passing `Do ONLY step <n> now: <text>`, completed checklist items (`[x] 1. ...`), and the prior step summary in each brief, and start the final summary with `\"Finished all <n> plan steps.\"`.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_plan.py"
   ],
@@ -1633,9 +1633,9 @@
    "tests/test_orchestrator.py::test_no_transcript_when_dir_is_none",
    "tests/test_orchestrator.py::test_worker_transcript_saved_trimmed_and_pruned"
   ],
-  "prompt": "Save worker transcripts for debugging. Why: in orchestrator mode the worker Agent has no session file. After the failed Dec 17 run, the only thing left was the orchestrator summary, so the exact error from the failed `replace_in_file` on the code is lost and nobody can see why it failed. Save each worker run (messages, tool calls and results, trimmed) to `~/.local/share/mentat/sessions/<key>.workers/<timestamp>.json`, keeping the last 20. Add \"Open last worker log\" to the panel menu. Incognito mode skips it. **How to work it:** read AGENTS.md and HANDOFF.md first. Branch from the latest origin/main (`<agent>/<topic>`), push after each step, and open a draft PR early. CI \"checks\" must pass, and the person merges. Offline only: nothing but 127.0.0.1. --- _Generated by [Claude Code](https://claude.ai/code)_ Use these names (tests call them): WORKER_LOGS_KEEP, last_worker_log, latest_worker_log, save_worker_log, worker_log_dir.",
-  "prompt_source": "issue #69",
-  "reviewed": false,
+  "prompt": "In orchestrator mode, worker runs have no session file, so failures and exact tool errors are lost once the run ends. Save a trimmed JSON transcript per worker run (keeping the newest 20) and skip saving when no log dir is configured (e.g. incognito).\n- Add `agent.worker_log_dir(session_file)` returning `<stem>.workers` beside the session JSON, `agent.WORKER_LOGS_KEEP` (20), `agent.save_worker_log(logs_dir, worker, brief, summary)`, and `agent.latest_worker_log(logs_dir)` returning the newest log path.\n- The saved JSON contains `brief`, `summary`, `actions`, and `messages`, with overly long tool output truncated with `\"(cut,\"` and image payloads replaced by `\"[1 image(s) not saved]\"` (count matching).\n- Prune oldest logs so at most `WORKER_LOGS_KEEP` `.json` files remain.\n- In `Orchestrator(..., transcript_dir=...)`, save each run's transcript and expose `orch.last_worker_log`; when `transcript_dir` is `None`, write nothing and leave `orch.last_worker_log` as `None`.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_orchestrator.py"
   ],
@@ -1668,9 +1668,9 @@
    "tests/test_outline.py::test_replace_lines_guard_and_shift",
    "tests/test_outline.py::test_repo_map_puts_big_source_files_first_with_methods"
   ],
-  "prompt": "Outline tool and line-range edits for big files. Why: on the Dec 17 \"Allowed commands UI\" task, gemma4:12b had no way to see the structure of the 3,000-line the code. It paged through it 300 lines at a time, forgot the start, and planned edits to `MentatViewProvider.openSettings` and `_getSettingsHtml`, neither of which exists. So `replace_in_file` could never match. 1. `outline(path)`: classes, methods and functions with their start and end lines (Python via `ast`, JS via a simple regex over `class`/method/`function` lines), plus big template-literal regions (for example \"webview HTML, lines 1220-2940\"). Stdlib only. 3. When `replace_in_file` finds 0 matches and the old text names a symbol, say whether that symbol exists at all (\"no method openSettings in this file; see outline\"). 4. The tool descriptions and DEFAULT prompt say: for files over 500 lines, run outline first, then read onl Use these names (tests call them): replace_lines.",
-  "prompt_source": "issue #67",
-  "reviewed": false,
+  "prompt": "Small models struggle to navigate and edit 3,000-line files like `extension.js`, inventing missing method names and failing exact-text matching. Add a stdlib `mentat.outline` tool, a guarded `replace_lines` edit tool, missing-symbol hints on failed `replace_in_file`, and a smarter `repo_map`.\n- `outline.outline(path, text, start=None, end=None)` lists Python classes/methods/functions (`class X`, `method m`, `def f` with `start-end` lines), JS classes/methods/functions (not keywords like `if`), and large HTML template-literal regions (`template literal (HTML page)` with `CSS`/`JS` ranges and inner functions marked `(in template)`), filtered when `start`/`end` are given.\n- Expose `outline` and `replace_lines` in `READ_TOOLS + WRITE_TOOLS` and `Workspace.outline(path)`. When `Workspace.read_file` reads a file over 500 lines, include `call outline(path='<path>')`.\n- `Workspace.replace_lines(path, start, end, first_line, new)` strips an optional leading line number on `first_line`, rejects stale ranges with `error: nothing written` naming where `first_line` actually is (`line(s) [<n>]`), rejects out-of-range lines with `out of range`, and on success returns `updated...` with the line shift (`moved by +1` etc.).\n- When `Workspace.replace_in_file` finds 0 matches and the old text names symbols absent from the file, include `<missing> does not exist` and `outline(path='<path>')`.\n- Update `agent.repo_map(root)` to prioritize main source and big files first (ahead of `bench/` etc.), marking files over 500 lines with `BIG`, showing classes/methods/template regions, and staying under 3300 chars.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_agent.py",
    "tests/test_outline.py"
@@ -1711,9 +1711,9 @@
    "tests/test_stop_orchestrator.py::test_worker_brief_carries_recent_turns",
    "tests/test_stop_orchestrator.py::test_worker_shares_stop_event"
   ],
-  "prompt": "Make Stop end orchestrator runs; stop false \"done\" and endless paging (0.1.171). Use these names (tests call them): ReadBudget, txt, unfinished_edits.",
-  "prompt_source": "pr title",
-  "reviewed": false,
+  "prompt": "In orchestrator mode, Stop only cancels the idle main agent while the worker keeps running, mid-run compaction streams as if it were the reply, the model pages endlessly through huge files, workers forget recent turns, and edits can land directly on `main`.\n- Share one `cancel` event between `Orchestrator` and each spawned worker (`w.cancel is orch.cancel`, `w.ws.cancel is orch.cancel`, `w.owns_cancel is False` via `orch._spawn_worker()`). Ensure `json_repl` `cancel` stops a busy worker (emitting `cancelled` with falsy `idle` and clearing `busy`), and cancelling during the front model call returns a reply starting with `\"(Stopped\"` without spawning a worker.\n- Add `agent.unfinished_edits(actions)` returning files whose failed edit was never followed by a successful edit on that file; if non-empty when the model tries to finish, nudge once with a message containing `\"failed and you haven't\"`.\n- Add `Agent.compact(quiet=True)` setting `a.quiet = True` during the summary chat call.\n- Move edits on `main`/`master` to a new `mentat/<slug>` branch derived from `Workspace(..., task_hint=...)` (first 5 words lowercased, hyphenated, capped at 40 chars) on the first edit (mentioning `new branch` in the edit result; subsequent edits stay on that branch; `MENTAT_ALLOW_MAIN=1` opts out).\n- Add `agent.ReadBudget()` with `check(args)`, `record(args, out)`, and `edited(path)`: after ~900 lines of open-ended paging through one file, `check` returns a string starting with `\"NOT READ\"`; targeted small ranges and reads after `edited(path)` return `\"\"`.\n- Include recent chat turns in the worker brief under `\"Earlier in this chat\"`, ending with the new request.",
+  "prompt_source": "reviewed",
+  "reviewed": true,
   "hidden_tests": [
    "tests/test_stop_orchestrator.py"
   ],
