@@ -5,6 +5,7 @@
     python3 bench/selfhost/loc_eval.py --heldout       # only the held-out ones (aggregate scores only)
     python3 bench/selfhost/loc_eval.py --only pr410 --show
     python3 bench/selfhost/loc_eval.py --json out.json # per-task detail
+    python3 bench/selfhost/loc_eval.py --replay ~/.cache/mentat-bench/results/*/s*/summary.json
 
 For each PR task it checks out the task's base commit in one scratch `git clone --shared`, runs the pre-Turn-1
 localisers of the harness under test (this repo's src/, like run.py) on the task prompt, and scores the files
@@ -96,6 +97,7 @@ def score(listed: list[str], want: list[str]) -> dict:
         "hit1": bool(listed) and listed[0] in want,
         "full": bool(want) and len(hits) == len(want),
         "prec": round(sum(1 for f in listed if f in want) / len(listed), 3) if listed else 0.0,
+        "mrr": next((round(1 / (i + 1), 3) for i, f in enumerate(listed) if f in want), 0.0),
     }
 
 
@@ -127,11 +129,12 @@ def aggregate(rows: list[dict], mode: str) -> dict:
         "full": round(100 * sum(m["full"] for m in ms) / n, 1),
         "prec": round(100 * sum(m["prec"] for m in ms) / n, 1),
         "listed": round(sum(len(m["listed"]) for m in ms) / n, 1),
+        "mrr": round(sum(m.get("mrr", 0.0) for m in ms) / n, 3),
     }
 
 
 def table(rows: list[dict], modes=MODES) -> str:
-    lines = [f"{'split':<8} {'mode':<8} {'n':>3} {'recall':>7} {'hit@1':>6} {'full':>6} {'prec':>6} {'listed':>6}"]
+    lines = [f"{'split':<8} {'mode':<8} {'n':>3} {'recall':>7} {'hit@1':>6} {'full':>6} {'prec':>6} {'listed':>6} {'mrr':>5}"]
     splits = [("all", rows), ("dev", [r for r in rows if not r["heldout"]]), ("heldout", [r for r in rows if r["heldout"]])]
     for name, sub in splits:
         if not sub:
@@ -139,7 +142,39 @@ def table(rows: list[dict], modes=MODES) -> str:
         for mode in modes:
             a = aggregate(sub, mode)
             lines.append(f"{name:<8} {mode:<8} {a['n']:>3} {a['recall']:>6.1f}% {a['hit1']:>5.1f}% "
-                         f"{a['full']:>5.1f}% {a['prec']:>5.1f}% {a['listed']:>6.1f}")
+                         f"{a['full']:>5.1f}% {a['prec']:>5.1f}% {a['listed']:>6.1f} {a['mrr']:>5.2f}")
+    return "\n".join(lines)
+
+
+def replay(summaries: list[Path], tasks: list[dict]) -> list[dict]:
+    """Prefix replay of recorded bench runs: did the agent edit the right files? (no model, no clone)
+
+    located = every target edited (so a failure is the fix, not localisation), partial = some,
+    missed = none, extra = non-test files edited outside the PR's scope.
+    """
+    by_id = {t["id"]: t for t in tasks}
+    rows = []
+    for path in summaries:
+        for r in json.loads(path.read_text()).get("results", []):
+            t = by_id.get(r.get("id"))
+            if not t:
+                continue
+            want = targets(t)
+            changed = [f for f in r.get("changed") or [] if not is_test(f) or f in want]
+            hit = [f for f in want if f in changed]
+            loc = "located" if hit and len(hit) == len(want) else "partial" if hit else "missed"
+            rows.append({"id": t["id"], "run": path.parent.name, "category": r.get("category", ""),
+                         "loc": loc, "extra": [f for f in changed if f not in want]})
+    return rows
+
+
+def replay_table(rows: list[dict]) -> str:
+    lines = [f"{'task':<8} {'runs':>4} {'pass':>4} {'located':>7} {'partial':>7} {'missed':>6} {'extra':>5}"]
+    for tid in sorted({r["id"] for r in rows}):
+        rs = [r for r in rows if r["id"] == tid]
+        c = {k: sum(r["loc"] == k for r in rs) for k in ("located", "partial", "missed")}
+        lines.append(f"{tid:<8} {len(rs):>4} {sum(r['category'] == 'pass' for r in rs):>4} {c['located']:>7} "
+                     f"{c['partial']:>7} {c['missed']:>6} {sum(bool(r['extra']) for r in rs):>5}")
     return "\n".join(lines)
 
 
@@ -155,6 +190,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--modes", default=",".join(MODES), help=f"comma-separated subset of {', '.join(MODES)}")
     ap.add_argument("--show", action="store_true", help="per-task listed files (dev tasks only unless --only)")
     ap.add_argument("--json", type=Path, default=None, help="write per-task rows here")
+    ap.add_argument("--replay", type=Path, nargs="+", default=None, metavar="SUMMARY_JSON",
+                    help="score recorded runs' edited files against scope instead of running localisers")
     a = ap.parse_args(argv)
 
     tasks = json.loads((HERE / "pr_tasks.json").read_text()) if a.all else list(PR_TASKS)
@@ -170,6 +207,12 @@ def main(argv: list[str] | None = None) -> int:
     if bad or not tasks:
         ap.error(f"unknown mode(s) {bad}" if bad else "no tasks selected")
 
+    if a.replay:
+        rows = replay(a.replay, json.loads((HERE / "pr_tasks.json").read_text()))
+        print(replay_table(rows))
+        if a.json:
+            a.json.write_text(json.dumps(rows, indent=1))
+        return 0
     t0 = time.monotonic()
     rows = evaluate(tasks, Path(a.repo), modes)
     print(table(rows, modes))

@@ -54,3 +54,23 @@ def test_evaluate_checks_out_each_task_base(tmp_path: Path):
     assert m["locate"]["recall"] == 1.0 and m["locate"]["hit1"]
     out = loc_eval.table(rows, ("named", "locate"))
     assert "dev" in out and "heldout" not in out
+
+
+def test_score_mrr_is_reciprocal_rank_of_first_target():
+    assert loc_eval.score(["src/x.py", "src/a.py"], ["src/a.py"])["mrr"] == 0.5
+    assert loc_eval.score(["src/x.py"], ["src/a.py"])["mrr"] == 0.0
+
+
+def test_replay_classifies_edited_files_against_scope(tmp_path: Path):
+    import json
+    tasks = [{"id": "t1", "scope": ["src/a.py", "src/b.py", "tests/test_a.py"]}, {"id": "t2", "scope": ["src/c.py"]}]
+    res = {"results": [
+        {"id": "t1", "category": "pass", "changed": ["src/a.py", "src/b.py", "tests/test_a.py"]},
+        {"id": "t2", "category": "wrong_fix", "changed": ["src/z.py"]},
+        {"id": "unknown", "category": "pass", "changed": []}]}
+    (tmp_path / "s1").mkdir()
+    (tmp_path / "s1" / "summary.json").write_text(json.dumps(res))
+    rows = loc_eval.replay([tmp_path / "s1" / "summary.json"], tasks)
+    assert [(r["id"], r["loc"], r["extra"]) for r in rows] == [("t1", "located", []), ("t2", "missed", ["src/z.py"])]
+    out = loc_eval.replay_table(rows)
+    assert "t1" in out and "t2" in out
