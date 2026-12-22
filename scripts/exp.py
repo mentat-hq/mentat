@@ -407,7 +407,7 @@ def _render_mcnemar(ga_rows: list[dict], gb_rows: list[dict]) -> str:
         return "  Paired flips: no paired task runs"
     p = mcnemar_p(b_only, a_only)
     verdict = "significant at 0.05" if p < 0.05 else "not significant at 0.05"
-    return (f"  Paired flips ({how}, {n} pairs): B-only pass {b_only}, A-only pass {a_only}, "
+    return (f"  Paired flips ({how}, {n} pairs): fail→pass {b_only}, pass→fail {a_only}, "
             f"McNemar exact p={p:.3f} ({verdict})")
 
 
