@@ -105,6 +105,27 @@ def test_mid_run_compaction_keeps_the_task_word_for_word(tmp_path, monkeypatch):
     assert a.messages[0]["role"] == "system"
 
 
+TAGS = "- Added toolfmt.py: reads <tool_call>{json}</tool_call> and <TOOLCALL>[...]</TOOLCALL> lists"
+
+
+@pytest.mark.parametrize("summary", [TAGS, '- Tests cover a cut-off <TOOLCALL>[{"name": "search", "argu',
+                                     '- Next: <tool_call>{"name": "read_file", "arguments": {"path": "a.py"}}</tool_call>'])
+def test_a_summary_that_names_tool_call_tags_stays_text(tmp_path, fake, summary):
+    """#696: pr410's task is the text-call parser; its compaction summary named the tags and ended every run."""
+    a = _agent(tmp_path)
+    _big_turn(a, n=2, size=2000)
+    fake.reply_override = {"message": {"role": "assistant", "content": summary}}
+    assert a.compact(quiet=True) == summary
+    assert summary in a.messages[a._task_idx]["content"] and a.condensing is False
+    # the same text as an ordinary reply is still read as a call, or asked again
+    if summary != TAGS:
+        a.tools = lambda: [{"function": {"name": "read_file", "parameters": {}}}]  # type: ignore[method-assign]
+        try:
+            assert a.chat()["tool_calls"]
+        except RuntimeError as e:
+            assert agent._bad_tool_call(e)
+
+
 def test_untouchable_parts_too_big_is_a_clear_error_not_a_silent_loss():
     msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "y" * 60000}]
     with pytest.raises(ctxguard.ContextOverflow):
