@@ -1,7 +1,7 @@
 # mentat architecture
 
 Everything runs on the person's own machine. The only network traffic goes to Ollama on 127.0.0.1.
-Solid boxes and lines exist today. Dashed ones are planned; each links to a GitHub issue or HANDOFF.md "Next tasks".
+Solid boxes and lines exist today. Dashed ones are planned; each links to a GitHub issue.
 When a planned part ships, make it solid and remove it from the Planned row.
 
 ```mermaid
