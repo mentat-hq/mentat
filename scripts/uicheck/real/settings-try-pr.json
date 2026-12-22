@@ -113,7 +113,7 @@
       "js": "(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'prs', dev: true, prs: [{ number: 479, title: 'Show workers as one compact line', branch: 'claude/worker-line', sha: 'b2', ci: 'pass' }], current: { label: 'main' } } })); return 'dev window state'; })()"
     },
     {
-      "assert": "(() => { const o = document.querySelector('#set-action\\\\:try_pr .pr-opt[data-ref=\"main\"]'); return o.classList.contains('on') && o.querySelector('.pr-tag').textContent === 'running' && o.querySelector('.pr-branch').textContent === 'back to main' && document.querySelector('#set-action\\\\:try_pr svg.graph .node.base.on'); })()",
+      "assert": "(() => { const o = document.querySelector('#set-action\\\\:try_pr .pr-opt[data-ref=\"main\"]'); return o.classList.contains('on') && o.querySelector('.pr-tag').textContent === 'running' && o.querySelector('.pr-branch').textContent === '' && document.querySelector('#set-action\\\\:try_pr svg.graph .node.base.on'); })()",
       "msg": "inside the mentat dev window with no PR build, main is the running one"
     },
     {

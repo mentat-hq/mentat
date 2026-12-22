@@ -208,7 +208,9 @@ def open_window(code: str, folder: str | None = None) -> None:
 def try_folder() -> str:
     """The dev window's own copy of the demo project. Not ~/mentat-demo: `mentat demo` opens that one in prod."""
     folder = dev_dir().parent / "mentat-dev-demo"
-    demo.create(folder)
+    if demo.create(folder):
+        note = folder / "TRY.md"
+        note.write_text(note.read_text().replace("Start over any time with `mentat demo --reset`.", "To start over, delete this folder."))
     return str(folder)
 
 
@@ -310,10 +312,11 @@ def install(ref: str, open_dir: str | None = None, os_name: str = "linux", log=p
                    check=True, capture_output=True, text=True)
     if user_dir:
         set_profile_cli(user_dir, cli)
-    if open_dir is not None:  # also after ensure_profile's window: the same folder just comes forward
-        open_window(code, open_dir or try_folder())
     state = {**channel, "installed_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     state_file().parent.mkdir(parents=True, exist_ok=True)
     state_file().write_text(json.dumps(state, indent=2) + "\n")
     prune(target["sha"])
+    # After state.json: a dev window already open on the folder comes forward, sees the new build there and reloads.
+    if open_dir is not None:
+        open_window(code, open_dir or try_folder())
     return state

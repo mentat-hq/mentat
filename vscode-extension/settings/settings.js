@@ -426,7 +426,7 @@
       const gone = cur.pr && !all.some((p) => p.number === cur.pr);
       if (gone) items.push({ ref: String(cur.pr), num: "#" + cur.pr, label: cur.title || cur.label || "", branch: "", age: "", on: true, stale: cur.status || "open" });
       // main only counts as running inside the dev window: a prod window may sit on any branch.
-      items.push({ ref: "main", main: true, label: "main", branch: m.dev || cur.pr ? "back to main" : "in mentat dev", on: Boolean(m.dev) && !cur.pr, hint: gone && cur.status && cur.status !== "open" });
+      items.push({ ref: "main", main: true, label: "main", branch: cur.pr ? "back to main" : m.dev ? "" : "in mentat dev", on: Boolean(m.dev) && !cur.pr, hint: gone && cur.status && cur.status !== "open" });
       list.replaceChildren();
       for (const it of items) {
         const o = h("button", "pr-opt" + (it.on ? " on" : "") + (it.main ? " main" : "") + (it.hint ? " hint" : "") + (it.stale ? " stale" : ""));

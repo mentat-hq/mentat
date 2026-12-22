@@ -60,7 +60,7 @@ def test_running_vscode_creates_profile_from_a_demo_window(tmp_path, monkeypatch
     monkeypatch.setattr(devchannel, "open_window", lambda code, folder=None: (opened.append(folder), devchannel.add_profile(user)))
     assert devchannel.ensure_profile("code", user, "linux") is True
     folder = devchannel.dev_dir().parent / "mentat-dev-demo"
-    assert opened == [str(folder)] and folder != demo.DEFAULT_PATH and (folder / "calc.py").is_file()
+    assert opened == [str(folder)] and folder.name != demo.DEFAULT_PATH.name and (folder / "calc.py").is_file()
     assert devchannel.profile_exists(user)
     assert devchannel.ensure_profile("code", user, "linux") is False  # already there: no new window
     assert len(opened) == 1
@@ -68,7 +68,7 @@ def test_running_vscode_creates_profile_from_a_demo_window(tmp_path, monkeypatch
 
 @pytest.mark.parametrize("arg, folder", [([], None), (["--open"], "demo"), (["--open", "/work/x"], "/work/x")])
 def test_install_opens_the_demo_folder_or_the_given_one(tmp_path, monkeypatch, arg, folder):
-    user, opened = tmp_path / "User", []
+    user, opened, seen = tmp_path / "User", [], []
     own = devchannel.dev_dir().parent / "mentat-dev-demo"
     own.mkdir()
     (own / "calc.py").write_text("mine")  # the user's own work is never overwritten
@@ -78,18 +78,25 @@ def test_install_opens_the_demo_folder_or_the_given_one(tmp_path, monkeypatch, a
     monkeypatch.setattr(devchannel, "code_user_dir", lambda os_name: user)
     monkeypatch.setattr(vscode, "find_code", lambda os_name: "code")
     monkeypatch.setattr(vscode, "vscode_running", lambda os_name: True)
-    monkeypatch.setattr(devchannel, "open_window", lambda code, folder=None: (opened.append(folder), devchannel.add_profile(user)))
+    monkeypatch.setattr(devchannel, "open_window", lambda code, folder=None: (
+        opened.append(folder), seen.append(devchannel.load_state().get("sha")), devchannel.add_profile(user)))
     monkeypatch.setattr(devchannel.subprocess, "run", lambda *a, **k: None)
     assert cli.main(["try", "7", *arg, "--json"]) == 0
     first = str(own)  # the window that makes the profile
     assert opened == [first] + ([first if folder == "demo" else folder] if folder else [])
     assert (own / "calc.py").read_text() == "mine"
+    opened.clear()
+    assert cli.main(["try", "7", *arg, "--json"]) == 0  # profile already there: only the asked-for window
+    assert opened == ([first if folder == "demo" else folder] if folder else [])
+    assert not opened or seen[-1] == "abc"  # state.json is written first: an open dev window reloads from it
 
 
-@pytest.mark.parametrize("nft, unit, on", [(0, 3, True), (1, 0, True), (1, 3, False)])
-def test_offline_is_seen_without_root(monkeypatch, nft, unit, on):
+@pytest.mark.parametrize("nft, err, unit, on", [
+    (0, "", 3, True), (1, "sudo: a password is required", 0, True), (1, "sudo: a password is required", 3, False),
+    (1, "Error: No such file or directory", 0, False)])  # rule flushed, unit still "active": really off
+def test_offline_is_seen_without_root(monkeypatch, nft, err, unit, on):
     monkeypatch.undo()  # the real is_on, not the fixture's
-    monkeypatch.setattr(offline.subprocess, "run", lambda cmd, **k: SimpleNamespace(returncode=unit if cmd[0] == "systemctl" else nft))
+    monkeypatch.setattr(offline.subprocess, "run", lambda cmd, **k: SimpleNamespace(returncode=unit if cmd[0] == "systemctl" else nft, stderr=err))
     assert offline.is_on() is on
 
 
