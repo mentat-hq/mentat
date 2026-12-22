@@ -1,0 +1,21 @@
+/* Proposal mockup (conversation.json): not part of the extension. The whole target look of the chat in one picture:
+   slim input (issue 660), message bar (674), active turn card (570) and mentat's updates as plain chat text. */
+/* Bubbles, text and the bottom area are the approved slim-input look, unchanged. Only the gap before a message from
+   the person grows, so its bar never covers the text above. */
+body #log.cv.cv .msg.user:not(:first-child) { margin-top: 24px; }
+/* The message bar, shown as on hover: overlaps the bubble's top edge, so nothing moves. */
+.cv-bar { position: absolute; right: 0; bottom: calc(100% - 5px); display: flex; align-items: center; gap: 1px; height: 26px;
+  padding: 0 4px 0 9px; border-radius: 8px; border: 1px solid var(--vscode-panel-border); white-space: nowrap;
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); }
+.cv-bar span { font-size: 11px; margin-right: 4px; color: var(--vscode-descriptionForeground); }
+.cv-bar button { width: 23px; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  opacity: 1; color: var(--vscode-descriptionForeground); }
+.cv-bar svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.cv-opts { display: flex; gap: 7px; margin-top: 9px; }
+.cv-opts button { font-size: 12px; line-height: 1; padding: 7px 13px; border-radius: 999px; opacity: 1;
+  color: var(--mode-accent); border: 1px solid color-mix(in srgb, var(--mode-accent) 45%, transparent); }
+/* The active turn card is the only live line: the pinned bar above the input is gone while it shows. */
+body.cv-on > .live-status { display: none !important; }
+.cv-card { margin: 4px 0 0 2px; }
+.cv-card .wchips { margin: 0; }
+.cv-card .n { height: 18px; padding-left: 19px; line-height: 18px; font-size: 11px; color: var(--mode-accent); }
