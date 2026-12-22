@@ -500,6 +500,13 @@ class Orchestrator:
             ws.use_worktree = True
             ws.branch_hint = self.job_title
             ws.target_branch = self.target_branch
+            if self.worktree is not None and self.target_branch and self.worktree.branch != self.target_branch:
+                if worktree_mod.unused(self.worktree):
+                    worktree_mod.remove(self.worktree,
+                                        delete_branch=(not self.worktree.detached
+                                                       and self.worktree.branch.startswith("mentat/")))
+                self.worktree = None
+                self._save_worktree()
             if self.worktree is not None and worktree_mod.adopt(self.worktree.to_dict()) is not None:
                 ws.adopt_worktree(self.worktree)
             ws.on_worktree = self._remember_worktree
@@ -1113,7 +1120,7 @@ class Orchestrator:
         self.jobs += 1
         title = job_title_for(args.get("title"), user_text)
         self.job_title = title
-        self.target_branch = str(args.get("branch") or "").strip()
+        self.target_branch = str(args.get("branch") or "").strip().removeprefix("refs/heads/")
         ack = ack_line(content)
         with self.lock:
             self.messages.append({"role": "assistant", "content": f"{ack} (started a worker: {title})"})
