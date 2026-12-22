@@ -26,7 +26,8 @@ import exp  # noqa: E402
 REPO = exp.REPO_ROOT
 SUITE = "selfix-canary"
 GPU_RUN = Path.home() / ".cache/mentat/gpu-run.sh"
-DRIVE_CANDIDATES = [REPO / "bench/selfhost/drive.py", REPO / ".worktrees/self-fix/bench/selfhost/drive.py"]
+DRIVE = REPO / "bench/selfhost/drive.py"
+AGENT_TRAILER = "co-authored-by: mentat"
 
 
 def sh(cmd: list[str], cwd: Path = REPO) -> str:
@@ -38,7 +39,7 @@ def gh_json(args: list[str]):
 
 
 def find_drive() -> Path | None:
-    return next((p for p in DRIVE_CANDIDATES if p.is_file()), None)
+    return DRIVE if DRIVE.is_file() else None
 
 
 def pick_task() -> str:
@@ -67,10 +68,21 @@ def attempt_row(task: str, ts: str, pr: dict | None) -> dict:
             "ci_green": None, "zero_edit_merge": None}
 
 
+def last_agent_commit(commits: list[dict]) -> str:
+    """oid of the newest commit carrying mentat's Co-Authored-By trailer ('' if none)."""
+    for c in reversed(commits or []):
+        text = f"{c.get('messageHeadline', '')}\n{c.get('messageBody', '')}".lower()
+        if AGENT_TRAILER in text:
+            return str(c.get("oid") or "")
+    return ""
+
+
 def score_pr(row: dict) -> dict:
     if not row.get("pr"):
         return {**row, "ci_green": False, "zero_edit_merge": False}
-    v = gh_json(["pr", "view", str(row["pr"]), "--json", "state,headRefOid,statusCheckRollup"]) or {}
+    v = gh_json(["pr", "view", str(row["pr"]), "--json", "state,headRefOid,statusCheckRollup,commits"]) or {}
+    # The agent may push again after the run first saw the PR: trust its last trailer commit, not first-seen head.
+    row = {**row, "agent_head": last_agent_commit(v.get("commits") or []) or row.get("agent_head", "")}
     checks = v.get("statusCheckRollup") or []
     ok = {"SUCCESS", "NEUTRAL", "SKIPPED"}
     green = bool(checks) and all((c.get("conclusion") or c.get("state")) in ok for c in checks)
@@ -104,7 +116,7 @@ def cmd_run(args) -> int:
         print("would record:", json.dumps(attempt_row(task, ts, None)))
         return 0
     if not find_drive():
-        raise SystemExit("drive.py not found (looked in: %s)" % ", ".join(map(str, DRIVE_CANDIDATES)))
+        raise SystemExit(f"drive.py not found: {DRIVE}")
     stem.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(cmd, cwd=REPO, check=False)
     rows = exp.load_registry(reg) + [attempt_row(task, ts, find_pr(ts))]
