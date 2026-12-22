@@ -92,16 +92,28 @@ def prepare(task: dict, src: Path, work: Path) -> tuple[Path, str]:
 
 
 def check(task: dict, clone: Path, rev: str) -> tuple[bool, bool, str]:
-    """(task check passed, regression passed, log)."""
+    """(task check passed, regression passed, log).
+
+    The hidden test files are written only for the task check. REGRESSION runs on the agent's own tree, so
+    tests that exist only in the reference PR (parts of the PR the prompt never asked for) don't count (#648).
+    """
+    saved: dict[Path, str | None] = {}
     for rel, content in (task.get("hidden") or {}).items():
-        (clone / rel).parent.mkdir(parents=True, exist_ok=True)
-        (clone / rel).write_text(content() if callable(content) else content)
+        f = clone / rel
+        saved[f] = f.read_text() if f.is_file() else None
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(content() if callable(content) else content)
     log, ok = [], True
     for c in task["check"]:
         c = c.replace("{checks}", shlex.quote(str(HERE / "checks"))).replace("{setup_rev}", rev)
         code, out = sh(c, clone)
         log.append(f"$ {c}\n(exit {code})\n{out[-3000:]}")
         ok = ok and code == 0
+    for f, before in saved.items():
+        if before is None:
+            f.unlink(missing_ok=True)
+        else:
+            f.write_text(before)
     reg = True
     for c in REGRESSION:
         code, out = sh(c, clone)
