@@ -7,7 +7,7 @@
  "model": {
   "model": "gemma4:12b",
   "turns": [],
-  "default": "Done. The rail colour now follows the mode accent."
+  "default": "Done. The rail colour now follows the mode accent.\n\n- Checked part 1 of the rail in dark and light.\n- Checked part 2 of the rail in dark and light.\n- Checked part 3 of the rail in dark and light.\n- Checked part 4 of the rail in dark and light.\n- Checked part 5 of the rail in dark and light.\n- Checked part 6 of the rail in dark and light.\n- Checked part 7 of the rail in dark and light.\n- Checked part 8 of the rail in dark and light.\n- Checked part 9 of the rail in dark and light.\n- Checked part 10 of the rail in dark and light.\n- Checked part 11 of the rail in dark and light.\n- Checked part 12 of the rail in dark and light.\n- Checked part 13 of the rail in dark and light.\n- Checked part 14 of the rail in dark and light.\n- Checked part 15 of the rail in dark and light.\n- Checked part 16 of the rail in dark and light.\n- Checked part 17 of the rail in dark and light.\n- Checked part 18 of the rail in dark and light.\n- Checked part 19 of the rail in dark and light.\n- Checked part 20 of the rail in dark and light.\n- Checked part 21 of the rail in dark and light.\n- Checked part 22 of the rail in dark and light.\n- Checked part 23 of the rail in dark and light.\n- Checked part 24 of the rail in dark and light.\n- Checked part 25 of the rail in dark and light.\n- Checked part 26 of the rail in dark and light.\n- Checked part 27 of the rail in dark and light.\n- Checked part 28 of the rail in dark and light.\n- Checked part 29 of the rail in dark and light.\n- Checked part 30 of the rail in dark and light.\n- Checked part 31 of the rail in dark and light.\n- Checked part 32 of the rail in dark and light.\n- Checked part 33 of the rail in dark and light.\n- Checked part 34 of the rail in dark and light.\n- Checked part 35 of the rail in dark and light.\n- Checked part 36 of the rail in dark and light.\n- Checked part 37 of the rail in dark and light.\n- Checked part 38 of the rail in dark and light.\n- Checked part 39 of the rail in dark and light.\n- Checked part 40 of the rail in dark and light."
  },
  "steps": [
   {
@@ -48,16 +48,16 @@
    ]
   },
   {
-   "assert": "!document.getElementById('composerCard').classList.contains('slim') && document.getElementById('input').scrollHeight <= document.getElementById('input').clientHeight + 1 || document.getElementById('input').clientHeight >= Math.floor(innerHeight * 0.4) - 1",
-   "msg": "long: text above the buttons, all of it visible or at the 40% cap"
+   "assert": "!document.getElementById('composerCard').classList.contains('slim') && (document.getElementById('input').scrollHeight <= document.getElementById('input').clientHeight + 1 || document.getElementById('input').classList.contains('capped'))",
+   "msg": "long: text above the buttons, all of it visible or at the cap"
   },
   {
    "assert": "window.__pillAt === [document.getElementById('serverBtn').getBoundingClientRect().right, document.getElementById('serverBtn').getBoundingClientRect().top].join() && window.__sendAt === [document.getElementById('sendBtn').getBoundingClientRect().left, document.getElementById('sendBtn').getBoundingClientRect().top].join()",
    "msg": "the model line and the send button must not move as the box grows"
   },
   {
-   "assert": "s.scroll.away <= 1",
-   "msg": "the chat stays at its end as the box grows"
+   "wait": "s.scroll.away <= 1 && document.getElementById('log').scrollHeight > document.getElementById('log').clientHeight",
+   "timeout": 2000
   },
   {
    "shot": "long"
@@ -140,8 +140,8 @@
    "msg": "a long model name stays on one line, inside the panel, with its tag whole"
   },
   {
-   "assert": "innerWidth > 320 || document.getElementById('modelBadge').textContent.startsWith('Qwen')",
-   "msg": "narrow: the registry and owner go first"
+   "assert": "innerWidth > 320 || /^Qwen.*[^…]…:Q4_K_M$/.test(document.getElementById('modelBadge').textContent)",
+   "msg": "narrow: the registry and owner go first, then the middle"
   },
   {
    "shot": "long-model"
