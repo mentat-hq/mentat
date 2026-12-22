@@ -267,6 +267,7 @@ body:not(.vscode-light) .ver.off { color: #d9773a; } /* ember lifted to 4.5:1 on
 .graph .halo { fill: none; stroke: var(--mode-accent); stroke-opacity: 0.3; stroke-width: 3; }
 .graph .node.installing { fill: none; stroke: var(--mode-accent); stroke-width: 2; stroke-dasharray: 7 4; }
 .pr-list { display: flex; flex-direction: column; }
+.pr-about { padding: 0 8px; }
 .pr-opt { position: relative; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px 0 0; border: 0; border-radius: 6px;
   background: transparent; text-align: left; font-size: 12.5px; color: var(--vscode-foreground); min-width: 0; }
 .pr-opt:hover, .pr-opt:focus-visible { background: color-mix(in srgb, var(--mode-accent) 8%, transparent); outline: none; }

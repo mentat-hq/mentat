@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import vscode
+from . import demo, offline, vscode
 from .system import Runner
 
 REPO = "mentat-hq/mentat"
@@ -56,6 +56,16 @@ def load_state() -> dict:
 
 # ---------- GitHub (gh if present, else the public REST API) ----------
 
+class Offline(RuntimeError):
+    pass
+
+
+def require_online() -> None:
+    """Listing and installing contact GitHub: each checks once, before its first call."""
+    if offline.is_on():
+        raise Offline("offline mode is on; run 'mentat offline off' first")
+
+
 def _api(path: str):
     if shutil.which("gh"):
         out = subprocess.run(["gh", "api", path], capture_output=True, text=True, timeout=30)
@@ -81,6 +91,7 @@ def ci_state(sha: str) -> str:
 def list_prs(with_ci: bool = True) -> list[dict]:
     """Open PRs, newest first, with branch, commit count, last update and CI (asked for in parallel:
     one call per PR in a row made the Settings list hang on "Loading PRs")."""
+    require_online()
     pulls = _api(f"repos/{REPO}/pulls?state=open&per_page=50") or []
 
     def one(p: dict) -> dict:
@@ -194,18 +205,24 @@ def open_window(code: str, folder: str | None = None) -> None:
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+def demo_folder() -> str:
+    """The dev window's own folder: the demo project (an existing one is left as it is)."""
+    demo.create(demo.DEFAULT_PATH)
+    return str(demo.DEFAULT_PATH)
+
+
 def ensure_profile(code: str, user_dir: Path, os_name: str, wait_s: float = 30) -> bool:
     """Make sure the dev profile exists. Returns True if a window was opened for it.
 
-    A running VS Code owns storage.json, so it has to create the profile itself: open an EMPTY window in
-    it. Never a folder: a folder already open in a prod window just brings that window forward, the
-    profile is never made, and `--install-extension --profile` then fails with "Profile ... not found"."""
+    A running VS Code owns storage.json, so it has to create the profile itself: open a window in it on
+    the demo project. Never the prod workspace: a folder already open in a prod window just brings that
+    window forward, the profile is never made, and `--install-extension --profile` then fails."""
     if profile_exists(user_dir):
         return False
     if not vscode.vscode_running(os_name):
         add_profile(user_dir)
         return False
-    open_window(code)
+    open_window(code, demo_folder())
     for _ in range(int(wait_s * 2)):
         if profile_exists(user_dir):
             return True
@@ -270,7 +287,9 @@ def prune(keep: str) -> None:
 
 
 def install(ref: str, open_dir: str | None = None, os_name: str = "linux", log=print) -> dict:
-    """Install `ref` ('main' or a PR number) into the dev channel. Returns the new state."""
+    """Install `ref` ('main' or a PR number) into the dev channel. Returns the new state.
+    open_dir: then open a dev window on it ("" = the demo project)."""
+    require_online()
     target = resolve(ref)
     venv = install_cli(target["sha"], log=log)
     cli = _venv_bin(venv, "mentat")
@@ -283,14 +302,15 @@ def install(ref: str, open_dir: str | None = None, os_name: str = "linux", log=p
     if not code:
         raise RuntimeError("VS Code `code` command not found")
     user_dir = code_user_dir(os_name)
-    opened = ensure_profile(code, user_dir, os_name) if user_dir else False
+    if user_dir:
+        ensure_profile(code, user_dir, os_name)
     log(f"Installing {label} into the VS Code profile '{PROFILE}'")
     subprocess.run(vscode.code_cmd(code, *_code_flags(), "--profile", PROFILE, "--install-extension", str(vsix), "--force"),
                    check=True, capture_output=True, text=True)
     if user_dir:
         set_profile_cli(user_dir, cli)
-    if open_dir and not opened:
-        open_window(code, open_dir)
+    if open_dir is not None:  # also after ensure_profile's window: the same folder just comes forward
+        open_window(code, open_dir or demo_folder())
     state = {**channel, "installed_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     state_file().parent.mkdir(parents=True, exist_ok=True)
     state_file().write_text(json.dumps(state, indent=2) + "\n")

@@ -902,16 +902,17 @@ class MentatViewProvider {
     vscode.commands.executeCommand("mentat.openSettings", "action:try_pr");
   }
 
-  /** Open PRs with green CI and what the dev profile runs now: {prs, current} or {error}, within 20 s. */
-  _tryPrList() {
-    return this._mentatTry(["--list"], undefined, 20000);
+  /** Open PRs with green CI and what the dev profile runs now: {prs, current} or {error}, within 20 s.
+      dev: this window is the "mentat dev" one. */
+  async _tryPrList() {
+    return { ...(await this._mentatTry(["--list"], undefined, 20000)), dev: Boolean(CHANNEL) };
   }
 
   /** Install a PR (or "main") into the "mentat dev" profile. From prod, a dev window opens; inside the
       dev window, it reloads. Resolves with the CLI's result ({current} or {error}). */
   async _tryPrInstall(ref) {
     const args = [ref];
-    if (!CHANNEL) args.push("--open", this._workspaceRoot());
+    if (!CHANNEL) args.push("--open");  // the CLI picks the demo folder: the prod one would only focus this window
     const res = await this._mentatTry(args, `Installing ${ref === "main" ? "main" : "PR " + ref}...`);
     if (res.error) {
       vscode.window.showErrorMessage(`Try PR: ${res.error}`);
