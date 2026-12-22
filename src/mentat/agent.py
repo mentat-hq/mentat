@@ -1717,6 +1717,12 @@ class Agent:
             gate = self.test_first.gate(str(args.get("path") or ""))
             if gate:
                 return gate
+        if (name == "run_command" and switches.on("APPROACH") and self.work_plan is None and not self.plan
+                and not getattr(self, "approach", None) and not getattr(self, "approach_asked", False)
+                and not any(a.get("kind") == "edit" and a.get("status") == "ok" for a in self.actions)
+                and not ssh_mod.is_read_only(str(args.get("command") or ""))):
+            self.approach_asked = True
+            return 'NOT RUN: state your approach in one line first: call submit_plan(files=[], steps=["<how you will do it>"]), then run the command.'
         if name == "submit_plan":
             return self.submit_plan(args)
         if name == "checklist":
@@ -1886,6 +1892,16 @@ class Agent:
             return (f"The plan is already accepted; don't submit a new one. Do step {self.step}: "
                     f"{self.preset_plan.steps[(self.step or 1) - 1]}")
         plan = plan_mod.parse(args.get("files"), args.get("symbols"), args.get("steps"))
+        if switches.on("APPROACH") and not plan.files and plan.steps and self.work_plan is None:
+            text = " ".join(plan.steps)
+            if (msg := plan_mod.method_mismatch(plan_mod.request_of(self.ws.task_hint), text)) and getattr(self, "approach_rejects", 0) < 1:
+                self.approach_rejects = getattr(self, "approach_rejects", 0) + 1
+                return "NOT ACCEPTED: " + msg
+            self.approach = text
+            if isinstance(self.ui, JsonUI):
+                self.ui.emit({"type": "plan", "files": [], "symbols": [], "steps": plan.steps, "done": 0, "big": False})
+            self.ui.info("Approach: " + text)
+            return "approach accepted. Go ahead."
         ok, msg = plan_mod.check(plan, self._resolve_inside)
         if not ok:
             return msg
@@ -2214,6 +2230,7 @@ class Agent:
         self.timeline, self._t0 = [], time.monotonic()
         steered_at: int | None = None  # message count right after a mid-run steer was delivered (#121)
         self.work_plan = self.preset_plan
+        self.approach, self.approach_asked, self.approach_rejects = "", False, 0
         plan_nudged = False
         check_tries = 0
         reviewed, self.review_mark = False, None   # review_mark: undo point before the review fix-up (#296)
