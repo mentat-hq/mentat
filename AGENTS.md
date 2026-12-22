@@ -1,7 +1,7 @@
 # mentat — Agent Guidelines
 
 Claude, agy and mentat (gemma4:12b) work here. Read HANDOFF.md first.
-Keep this file under 3000 characters: mentat reads no more.
+Keep this under 3000 characters: mentat reads no more.
 
 - **Gauge & roles:** recon/logs & mechanical S (Haiku/Helium/Hydrogen), scoped pass/fail (Sonnet/Neon Medium), core M/L & UI (Opus/Neon High). Fable/Carbon reviews & specs (High on mockups/harness/deep, Low on docs/scripts). Split L. Claude: CLAUDE.md.
 - **agy, no Fable/Carbon:** best model left reviews in a new chat, PR names it. Core/security/CI: `needs-review`, unarmed.
