@@ -62,7 +62,7 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
     messages = copy.deepcopy(messages)
     # The first request the person made stays word for word, like the agent's task; only the middle is trimmed.
     first = next((i for i, m in enumerate(messages) if m.get("role") == "user"), None)
-    _, sent_chars, sent_est = ctxguard.prepare(
+    fitted, sent_chars, sent_est = ctxguard.prepare(
         messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
     payload = llm.body(model, messages, num_ctx, tools=tools, options=opts, keep_alive=ollama_mod.KEEP_ALIVE)
     # #429: streamed, so a warm model that goes silent with an idle GPU is asked once more, not waited on for 180 s
@@ -70,6 +70,7 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
                                                        silence.gpu_idle(agent_mod._gpu_util)))
     ctxguard.verify_reply(sent_chars, sent_est, data, num_ctx, _CAL,
                           lambda w: agent_mod._log_overflow("orchestrator: " + w))
+    ctxguard.note_sent(data, sent_chars, fitted)
     return data
 
 ORCHESTRATOR_SYSTEM = """You are mentat, the fast orchestrator for a local coding agent working in {root}.
@@ -726,7 +727,7 @@ class Orchestrator:
         resp = box.get("resp") or {}
         ct = getattr(self, "_conductor_trace", None)
         if ct is not None and isinstance(resp, dict):
-            ct.model_call(resp, prompt_chars=sum(len(json.dumps(m)) for m in messages))
+            ct.conductor_call(resp, sum(len(json.dumps(m)) for m in messages))
         return resp
 
     def _read_front(self, resp: dict, messages: list[dict]) -> tuple[str, list[dict]]:
@@ -775,7 +776,7 @@ class Orchestrator:
                 header = ("Earlier in this chat (context only: do NOT redo or resume an earlier request, above all one "
                           "marked STOPPED, unless the request below asks for it):\n")
             parts.append(header + history)
-        if not notes or notes == original_request.strip():
+        if not notes or notes == raw_request.strip():
             if not parts:
                 brief = original_request
             else:

@@ -1460,7 +1460,7 @@ class Agent:
             ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else []) + \
             ([switches.SET_CHECK_TOOL] if (self.test_first is not None and not self.plan) else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
-        return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if (getattr(self, "role_note", "") and switches.slim_tools_enabled()) else all_tools
+        return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
 
     def _on_reroot(self) -> None:
         if getattr(self, "messages", None) and (len(self.messages) <= 1 or not ctxguard.swa_trim_enabled()):
@@ -1705,11 +1705,7 @@ class Agent:
                         "use outline(path) or read_file(path, start, end).")
             return f"error: [fix-arg] {name} is missing required argument(s): {', '.join(missing)}."
         if name == "set_check" and self.test_first is not None:
-            return self.test_first.set(args, lambda c: self.ws.run_command(c, timeout=300))
-        if name in plan_mod.EDIT_TOOLS and self.test_first is not None and not self.plan:
-            gate = self.test_first.gate(str(args.get("path") or ""))
-            if gate:
-                return gate
+            return self.test_first.set(args, self.ws.run_command)
         if (name == "run_command" and switches.on("APPROACH") and self.work_plan is None and not self.plan
                 and not getattr(self, "approach", None) and not getattr(self, "approach_asked", False)
                 and not any(a.get("kind") == "edit" and a.get("status") == "ok" for a in self.actions)
@@ -2189,13 +2185,16 @@ class Agent:
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
         self.trace = trace_mod.Trace(self.model, "worker" if getattr(self.ws, "in_worker", False) else "agent",
                                      {**sw, **guards.trace_switches(sw["READ_LEDGER"]), "CODE_MAP": bool(self.codemap),
-                                      "WORKING_MEMORY": bool(self.working_memory)}, self.context,
+                                      "SLIM_TOOLS": switches.slim_for(self), "WORKING_MEMORY": bool(self.working_memory)}, self.context,
                                      getattr(self, "trace_parent", ""))
-        trip = self.trace.guard
+        trip = switches.count_start(self.trace, task)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard(trip)   # #160 re-reads of masked lines, #382 TRIMMED_REREAD
         empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
         ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
-        self.test_first = switches.TestFirst() if sw["TEST_FIRST"] else None
+        self.test_first = switches.TestFirst() if sw["TEST_FIRST"] and not switches.mid_step(self) else None
+        if self.test_first is not None and not self.plan:
+            self.messages[-1]["content"] = str(self.messages[-1]["content"]) + switches.TEST_FIRST_ASK
+            trip("test_first_ask")
         focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
         swap = switches.StrategySwap() if sw["STRATEGY_SWAP"] else None
         swaps = 0
@@ -2395,7 +2394,7 @@ class Agent:
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
                 if not fails and self.test_first is not None and not self.plan:
-                    note = self.test_first.final(lambda c: self.ws.run_command(c, timeout=300))
+                    note = self.test_first.final(self.ws.run_command, len(self.ws.undo))
                     if note:
                         self.ui.info("(test first: the check still fails; continuing)")
                         trip("test_first")
@@ -2467,7 +2466,7 @@ class Agent:
                     trip("fat_target")
                 else:
                     ran = rereads.went_through(safe_args)   # shadow TRIMMED_REREAD counts only reads that ran
-                    result = self.call(name, safe_args)
+                    result = switches.count(name, self.call(name, safe_args), trip)
                     bnote = build_repeat.check(str(safe_args.get("command") or ""), result) if name == "run_command" else ""
                     # Tips go after the output: the result must still start with "exit code N" (#316: a tip in
                     # front made a grep that ran read, and get logged, as a failed command).
@@ -2479,7 +2478,7 @@ class Agent:
                     if name == "run_command" and self.codemap is not None:
                         result = with_tip(result, self.codemap.grep_hint(str(safe_args.get("command") or "")))
                     if name == "run_command" and sw["POKA_YOKE"] and not result.startswith("exit code 0"):
-                        result += switches.missing_path_hint(self.ws.root, result)
+                        result += switches.missing_path_hint(self.ws.root, result, trip)
                     if ledger is not None and name == "read_file":
                         ledger.record(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args, result, steps_done + 1)
                     if trails is not None:
@@ -2630,6 +2629,7 @@ def _status(agent: "Agent") -> str:
 
 def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int:
     ui = agent.ui  # the banner (cli.cmd_agent) is already on screen
+    from .working import during  # here: working.py imports this module
     task = first_task
     box = None
     if sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb":
@@ -2717,7 +2717,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             n = agent.load_session()
             ui.info(f"resumed the saved chat ({n} messages)" if n else "no saved chat for this folder")
         elif cmd == "/compact":
-            agent.compact()
+            during(ui, agent.compact)
             ui.info("conversation compacted")
         elif cmd == "/paste" or cmd.startswith("/paste "):
             b64 = clipboard_image_b64()
@@ -2727,7 +2727,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                 prompt = task[6:].strip() or "Inspect this screenshot."
                 ui.info("attached clipboard screenshot")
                 try:
-                    agent.run(prompt, images=[b64])
+                    during(ui, agent.run, prompt, images=[b64])
                 except KeyboardInterrupt:
                     ui.info("\n(stopped)")
                 except (OSError, RuntimeError) as e:
@@ -2736,7 +2736,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             ui.info(HELP)
         else:
             try:
-                agent.run(task)
+                during(ui, agent.run, task)
             except KeyboardInterrupt:
                 ui.info("\n(stopped)")
             except (OSError, RuntimeError) as e:

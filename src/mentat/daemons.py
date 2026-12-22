@@ -19,7 +19,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, devchannel
+from . import __version__, devchannel, windows
 
 IDLE = object()
 
@@ -62,7 +62,7 @@ def _channel() -> str:
 
 def current_build() -> dict[str, str]:
     commit = str(installed_commit() or "")
-    channel = _channel() if commit else "editable"
+    channel = _channel() if commit or windows.own_source() else "editable"  # a release wheel has no commit
     return {
         "version": str(__version__ or ""),
         "commit": commit,

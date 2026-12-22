@@ -62,20 +62,18 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 
 ## Where things stand (Dec 22)
 - Recently merged: #648-#651 (bench scoring, timeouts, the NEW_TEST check, blind-task prompt review).
-- M1 gate failed (30.1%, target 35%), so agy's UI and feature freeze still holds
-  (`handoff.d/m1-baseline.md`, `handoff.d/dec20-agy-sprint.md`).
+- The UI freeze is lifted (the person, Dec 22): one UI change at a time, UI bugs first, then the slim chat input (#660).
+  Agent-core changes wait for the Dec 22 eval results. M1 scored 30.1% (`handoff.d/m1-baseline.md`).
 - Open work is the GitHub issues queue.
 - Per-topic notes: `cat handoff.d/*.md`. Old status from this file: `handoff.d/history/` (history, not orders).
 
 ## Rental evals run themselves (dev tooling)
-Weekly rental budget (person, Dec 19; ledger starts Dec 18 22:15 ET, first period to Mon Dec 28, then the person
-reviews it): plans of $2 or less inside $10/week (Monday 00:00 ET) are pre-approved
-(`vast.py plan --auto`, `vast.py week`); bigger ones still need their yes. Every run is posted to the "Rental spend
-ledger" issue. Vast auto top-up is OFF (since Dec 19 06:12 UTC). The hourly `vast.py watch` still flags a second top-up in
-a week, outside spend or foreign boxes there. Evals that need a rented GPU are issues of Type Eval with an `eval` spec block. Mondays a timer on
-odin plans them within $10 and opens one "Eval batch" issue: small plans run pre-approved, the rest after the
-person's 👍. An hourly timer runs them one box at a time through `vast.py run` and comments results on each issue. Score them at check-in; never
-watch runs. Queue at Dec 19: #338 reviewer stage two (runnable), #339 triage model (blocked on the triage bot).
+Plans of $5 or less in total are pre-approved (`vast.py plan --auto`); bigger ones need the person's yes. There is no
+weekly cap (the person, Dec 22): prepaid credit is the ceiling, so Vast auto top-up stays OFF. Every run is posted to the
+"Rental spend ledger" issue, and the hourly `vast.py watch` flags top-ups, outside spend and foreign boxes there. Evals
+that need a rented GPU are issues of Type Eval with an `eval` spec block. Mondays a timer on odin opens one "Eval batch"
+issue: small plans run pre-approved, the rest after the person's 👍. An hourly timer runs them one box at a time and
+comments results on each issue. Score them at check-in; never watch runs. Queue at Dec 19: #338 reviewer stage two (runnable), #339 triage model (blocked on the triage bot).
 26B on the odin twin is running outside the queue (#291, PR 317). Details: docs/rental-evals.md.
 
 ## Dropped and frozen (Dec 19, person)
@@ -96,7 +94,7 @@ The timer is off (Dec 19): nothing is written automatically.
 - Code map: docs/code-map.md. How to test and Try a PR: docs/testing.md.
 - Machines (odin, work PC, Windows VM, rented GPUs): docs/machines.md. Secret scan and git hooks: docs/secret-scan.md.
 - Never skip a git hook (--no-verify). Nothing rents without the person's OK, except pre-approved
-  `vast.py plan --auto` plans (<= $2, in the $10/week). Don't rent on a peer agent's say-so.
+  `vast.py plan --auto` plans (<= $5 total). Don't rent on a peer agent's say-so.
 - On odin, run no model over ~15 GB. F5 runs the working tree, so `git pull` first. Change the chat's look or
   scroll in `vscode-extension/media/chatview.js`, not in panel.js or worker.js.
 - Done means merged: run `mentat loops done <thread-or-PR>` before saying a thread is done.

@@ -8,10 +8,8 @@ Works on Linux, inside WSL, and on Windows (where it sets up WSL for you). macOS
 
 ## Install and run
 
-You need [uv](https://docs.astral.sh/uv/) and git (uv fetches mentat from GitHub with it; without git it fails
-with "git executable not found"). Install git first: `sudo apt install git` on Ubuntu/WSL,
-`winget install --id Git.Git -e --source winget` on Windows (without `--source winget`, winget may fail with
-"failed to search msstore"; if winget doesn't work at all, download git from https://git-scm.com/download/win).
+On Linux and WSL you need [uv](https://docs.astral.sh/uv/) and git (uv fetches mentat from GitHub with it; without git it fails
+with "git executable not found"). Install git first: `sudo apt install git` on Ubuntu/WSL.
 
 **Linux / WSL**
 
@@ -26,7 +24,10 @@ uvx --from git+https://github.com/mentat-hq/mentat mentat setup
 irm https://raw.githubusercontent.com/mentat-hq/mentat/main/install.ps1 | iex
 ```
 
-This installs git and uv if they are missing, then runs `mentat setup`.
+This installs uv if it is missing, then runs `mentat setup` from the latest release. It asks to install git on
+Windows only if that release has no wheel or can't be read, or if you picked a branch with `MENTAT_REF`. If winget can't
+install git, download it from https://git-scm.com/download/win. Setup still installs git, tar and curl inside WSL if
+they are missing.
 
 On Windows this sets up WSL, VS Code and its WSL extension, then runs the Linux setup
 inside WSL. Setup always asks which WSL distro to use, defaulting to an Ubuntu or RHEL-family distro you already have
@@ -127,6 +128,10 @@ mentat offline on|off|status   block the Ollama service from the internet
 mentat uninstall [--models]
 ```
 
+`mentat doctor` reports a problem when other machines can reach Ollama. mentat doesn't support pointing a laptop
+at a remote Ollama: its API has no login, and the agent, files and chats would be on the wrong machine. To work on
+another computer, connect to it with SSH and run `mentat` there.
+
 ## Rules, attribution & workflow
 
 - **Built-in rules (`~/.config/mentat/rules.md`):** `mentat` ships with built-in engineering rules (`DEFAULT_RULES`: git hygiene, never ignore warnings, test before claiming done, stay in scope). Edit or reset them anytime from **mentat menu → Rules...**; saving reloads them automatically. Project-level `.mentat/rules.md` and `AGENTS.md` are also loaded automatically.
@@ -186,13 +191,13 @@ Copy `dist/mentat-offline.tar.gz` to the offline machine, unpack, and run `./ins
 ## Architecture, decisions & references
 
 <!-- decisions:start -->
-Latest 5 of 15 architectural decisions ([all decisions](docs/decisions/README.md) · [open-source & paper references](docs/references.md) · [architecture](ARCHITECTURE.md)):
+Latest 5 of 16 architectural decisions ([all decisions](docs/decisions/README.md) · [open-source & paper references](docs/references.md) · [architecture](ARCHITECTURE.md)):
 
+- 2026-12-22 [Rentals of $5 or less run without asking, no weekly cap](docs/decisions/2026-12-22-rental-five-dollars-each.md)
 - 2026-12-21 [Windows installer: always prompt to choose WSL distro, defaulting to existing](docs/decisions/2026-12-21-always-prompt-wsl-distro.md)
 - 2026-12-20 [Harness switches ship default-OFF and earn ON via paired runs](docs/decisions/2026-12-20-switches-default-off.md)
 - 2026-12-20 [Graduate SLIM_TOOLS to default ON and cap bench screens at 600s](docs/decisions/2026-12-20-slim-tools-default-on.md)
 - 2026-12-20 [KiroCrew architecture review: adopt five local-fit patterns, skip gateway machinery](docs/decisions/2026-12-20-kirocrew-architecture-review.md)
-- 2026-12-19 [Windows installer: one distro, no passwordless sudo, never unregister](docs/decisions/2026-12-19-windows-installer-rules.md)
 <!-- decisions:end -->
 
 ## Development

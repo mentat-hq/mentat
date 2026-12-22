@@ -15,6 +15,7 @@ from pathlib import Path
 from . import __version__, agent, banner, daemons, demo, devchannel, gpuqueue, offline, ollama, reviewer, sources, vscode, windows
 from .models import ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
+from .working import WorkingUI
 
 
 def ok(msg: str) -> None:
@@ -547,6 +548,17 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     else:
         bad("Ollama not answering (try: sudo systemctl restart ollama)")
         problems += 1
+    exposed = ollama.exposed()
+    if exposed:
+        bad(f"Other machines can reach Ollama at {', '.join(exposed)}. It has no login, so they can all use it.")
+        setting = f"OLLAMA_HOST=127.0.0.1:{exposed[0].rsplit(':', 1)[1]}"
+        if ollama.has_systemd():
+            print(f'         - run: sudo systemctl edit ollama, and add [Service] and Environment="{setting}"')
+            print("         - then run: sudo systemctl restart ollama")
+        else:
+            print(f"         - set {setting} where Ollama is started, and restart it")
+        print("         - to use mentat from another computer, connect to this one with SSH and run mentat here")
+        problems += 1
     dropin = ollama.read_dropin()
     if dropin and "OLLAMA_CONTEXT_LENGTH" in dropin:
         ctx = dropin.split("OLLAMA_CONTEXT_LENGTH=")[1].split('"')[0]
@@ -804,7 +816,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                                 reviewer=getattr(args, "reviewer", "auto"),
                                 worktrees=getattr(args, "worktrees", False))
         return agent.json_repl(a, orchestrator=orch)
-    ui = agent.TerminalUI(allow=allow, auto_edit=args.auto_edit)
+    ui = WorkingUI(allow=allow, auto_edit=args.auto_edit)
     if getattr(args, "orchestrator", False):
         intro.done()
         from .orchestrator import Orchestrator

@@ -1,0 +1,33 @@
+name: Flake ledger
+
+# Logs every finished "CI" / "real-vscode" run to ledger.jsonl on the unprotected `flake-ledger` branch and rewrites
+# that branch's README.md: the last 7 days of flakes, worst first (#416). A flake = a commit that failed, then passed.
+# No concurrency group: it would drop queued runs, and the script retries a push that lost a race.
+# SECURITY: main's script only; PR code is never checked out or run. Log text and job names are escaped.
+
+on:
+  workflow_run:
+    workflows: ["CI", "real-vscode"]
+    types: [completed]
+
+permissions:
+  contents: write  # push to the flake-ledger branch only
+  actions: read
+  checks: read
+
+jobs:
+  ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Record the run
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python3 scripts/flake_ledger.py "$RUN_ID" "$RUN_ATTEMPT"

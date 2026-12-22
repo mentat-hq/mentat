@@ -497,13 +497,14 @@ def main() -> int:
     ap.add_argument("--compact-at", type=float, help="mentat: auto-compact at this share of the context "
                     "(MENTAT_COMPACT_AT, default 0.85)")
     ap.add_argument("--switch", default="", help="mentat: comma-separated harness switches to turn on, e.g. "
-                    "READ_LEDGER,TEST_FIRST (src/mentat/switches.py); the rest are forced off")
+                    "READ_LEDGER,TEST_FIRST (src/mentat/switches.py); the rest are forced off. "
+                    "NO_SLIM_TOOLS turns off that default-on one")
     ap.add_argument("--prs", action="store_true", help="only the reviewed dev-pr tasks made from merged PRs (pr_tasks.json; blind ones need --heldout)")
     ap.add_argument("--heldout", action="store_true",
                     help="only the held-out PR tasks (\"heldout\": true in pr_tasks.json): never tune a harness on these")
     ap.add_argument("--sweep", help="mentat: semicolon-separated switch sets run one after another on the same "
-                    "tasks, each into OUT/<set>; 'base' (or base1, base2...) is all off, e.g. "
-                    "'base1;READ_LEDGER;base2;TEST_FIRST,INTENT'. A set whose summary is finished is skipped (resume)")
+                    "tasks, each into OUT/<set>; 'base' (or base1, base2...) is all off "
+                    "(SLIM_TOOLS stays on), e.g. 'base1;READ_LEDGER;base2;TEST_FIRST,INTENT'. A set whose summary is finished is skipped (resume)")
     ap.add_argument("--hardware", choices=["full", "small", "cpu"],
                     help="mentat: simulate a hardware tier (src/mentat/hardware.py); the model defaults to the tier's")
     ap.add_argument("--vram-gb", type=float, help="mentat: pretend the GPU has this many GB (with --hardware)")
@@ -550,9 +551,17 @@ def main() -> int:
     except ImportError:
         guard_names = []
     want = {x.strip().upper() for x in a.switch.split(",") if x.strip()}
-    unknown = want - set(switches_mod.NAMES) - set(guard_names)
+    # default-on switches: NAME or NO_NAME sets one; unnamed keeps the environment's value, written down in meta
+    graduated = list(getattr(switches_mod, "DEFAULT_ON", []))
+    known = switches_mod.NAMES + guard_names + graduated + [f"NO_{n}" for n in graduated]
+    unknown = want - set(known)
     if unknown:
-        ap.error(f"unknown switch(es) {', '.join(sorted(unknown))}; known: {', '.join(switches_mod.NAMES + guard_names)}")
+        ap.error(f"unknown switch(es) {', '.join(sorted(unknown))}; known: {', '.join(known)}")
+    if both := [n for n in graduated if {n, f"NO_{n}"} <= want]:
+        ap.error(f"{both[0]} and NO_{both[0]} are both named")
+    for n in graduated:
+        now = os.environ.get(f"MENTAT_{n}", "").strip().lower() not in ("0", "off", "false", "no")
+        switches[f"MENTAT_{n}"] = "0" if f"NO_{n}" in want else ("1" if n in want or now else "0")
     switches.update({f"MENTAT_{n}": "1" if n in want else "0" for n in switches_mod.NAMES})
     switches.update({f"MENTAT_{n}": "on" if n in want else ("off" if n == "AUTO_NOTES" else "shadow")
                      for n in guard_names})

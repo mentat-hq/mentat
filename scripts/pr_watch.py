@@ -231,8 +231,9 @@ def main_failing_states(api: Api) -> set[str]:
     return set()
 
 
-def classify_run(api: Api, run: dict) -> list[dict]:
-    jobs = api.get(f"/repos/{api.repo}/actions/runs/{run['id']}/jobs?per_page=100").get("jobs", [])
+def classify_run(api: Api, run: dict, attempt: int | None = None) -> list[dict]:
+    at = f"/attempts/{attempt}" if attempt else ""  # default: the latest attempt
+    jobs = api.get(f"/repos/{api.repo}/actions/runs/{run['id']}{at}/jobs?per_page=100").get("jobs", [])
     bad = [j for j in jobs if j.get("conclusion") in ("failure", "cancelled", "timed_out")]
     main_states: set[str] | None = None
     results = []

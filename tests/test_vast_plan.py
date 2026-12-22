@@ -119,16 +119,29 @@ def test_run_refuses_without_an_approved_plan(tmp_path, monkeypatch):
     assert vast.gate(a)[0]["id"] == p["id"]
 
 
+def test_gate_refuses_a_pre_approved_plan_over_the_limit(tmp_path, monkeypatch):
+    """With no weekly cap, the size limit is checked again at rent time, not only when the plan is made."""
+    monkeypatch.setattr(plans, "PLANS", tmp_path)
+    monkeypatch.setattr(plans, "WEEKLY", float("inf"))
+    for cap, ok in ((5.0, True), (6.0, False)):
+        p, _ = _plan(now=__import__("time").time(), cap=cap, boxes=1, credit=50.0, auto=True)
+        plans.save(p, tmp_path)
+        a = argparse.Namespace(approve=p["id"], tier="high", run="screen-x", cap=cap, hours=2.0, model="gemma4:12b",
+                               interruptible=False)
+        got, why = vast.gate(a)
+        assert (got is not None) == ok, why
+
+
 def test_cost_ignores_account_wide_credit_drop_with_other_boxes(monkeypatch):
     """PR 222 stays fixed: six parallel boxes must not each count all six."""
-    monkeypatch.setattr(vast, "credit", lambda: 4.0)  # $2 drop account-wide
-    monkeypatch.setattr(vast, "instances", lambda mine_only=True: [{"id": 1}, {"id": 2}])
+    monkeypatch.setattr(vast, "credit", lambda **_: 4.0)  # $2 drop account-wide
+    monkeypatch.setattr(vast, "listing", lambda since=None: [{"id": 1}, {"id": 2}])
     assert vast.spent({"dph_total": 0.4}, started=__import__("time").time() - 360, dph=0.4, credit0=6.0) < 0.1
-    monkeypatch.setattr(vast, "instances", lambda mine_only=True: [{"id": 1}])
+    monkeypatch.setattr(vast, "listing", lambda since=None: [{"id": 1}])
     # the other box is gone, but Vast bills it in arrears: this run's drop still isn't its own
     assert vast.spent({"dph_total": 0.4}, started=__import__("time").time() - 360, dph=0.4, credit0=6.0) < 0.1
     # a run that never saw another box counts the drop
-    monkeypatch.setattr(vast, "credit", lambda: 5.0)
+    monkeypatch.setattr(vast, "credit", lambda **_: 5.0)
     assert vast.spent({"dph_total": 0.4}, started=__import__("time").time() - 360, dph=0.4, credit0=7.0) == 2.0
 
 

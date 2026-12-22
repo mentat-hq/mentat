@@ -323,7 +323,7 @@
    ],
    "ui": [],
    "exempt": "backlog",
-   "reason": "no UI health check (issue 415)"
+   "reason": "the panel has no health check, including the exposed-Ollama warning (docs/capabilities.md#closing-the-gaps)"
   },
   {
    "id": "offline",

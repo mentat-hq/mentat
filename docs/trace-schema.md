@@ -20,7 +20,7 @@ names. From version 2, `reviews[].raw` and `reviews[].error` hold the reviewer's
 | field | type | meaning |
 |---|---|---|
 | `schema` | str | always `mentat.trace` |
-| `version` | int | schema version, `1`, `2`, or `3` |
+| `version` | int | schema version, `1` to `4` |
 | `run_id` | str | random id of this run |
 | `parent_id` | str | for a worker: the id of the orchestrator request that started it (all workers of one request share it); empty for a direct chat |
 | `source` | str | `MENTAT_TRACE_SOURCE`, default `use`; the selfhost bench sets `bench` (filter these out of real-use data, e.g. for QLoRA) |
@@ -49,7 +49,7 @@ names. From version 2, `reviews[].raw` and `reviews[].error` hold the reviewer's
 | `edits_declined` | int | edits the person rejected |
 | `files_edited` | int | distinct files with a saved edit |
 | `guards` | {str: int} | how often each harness guard spoke (names below) |
-| `switches` | {str: bool} | harness switches in force for the run: `switches.NAMES`, `WORKING_MEMORY`, `CODE_MAP`, and the `guards.py` guards (`NAME` = acts, `NAME_SHADOW` = only records) |
+| `switches` | {str: bool} | harness switches in force for the run: `switches.NAMES`, `WORKING_MEMORY`, `CODE_MAP`, `SLIM_TOOLS` (on by default, workers only; records before Dec 22 lack it), and the `guards.py` guards (`NAME` = acts, `NAME_SHADOW` = only records) |
 
 The per-turn lists have one entry per turn, in order: tokens per turn is `eval_tokens[i]`, and leaving out the
 indexes in `compactions` gives the work turns only.
@@ -82,8 +82,22 @@ Version 3 adds four fields and one `role` value (`conductor`). Every version 1 a
 
 `role` may also be `conductor`: one record per orchestrator request (`parent_id` matches its workers) recording front-model calls in the standard per-turn arrays. Bench runs also append stamped records to `~/.cache/mentat-bench/traces/YYYY-MM-DD.jsonl` (`MENTAT_BENCH_TRACES`), keeping incognito interactive chats off disk.
 
+## Version 4 (Dec 22): messages dropped from the main chat (#685)
+
+Version 4 adds two fields. Every earlier field keeps its meaning, except a conductor's `prompt_chars` (below).
+
+| field | type | meaning |
+|---|---|---|
+| `removed_messages` | [int] | `conductor` only, one entry per turn: old messages left out of that call because the chat no longer fit. The stored chat stays whole, so the same message counts again on the next call: use the largest entry, not the sum. Empty for every other role |
+| `shortened_messages` | [int] | the same, for old messages and tool outputs that were cut short instead of removed |
+
+From version 4, a conductor's `prompt_chars` is what was really sent, tool descriptions included. Before, it was the
+whole stored chat without the tools. The size of the first prompt is entry 0 of `prompt_chars` or `prompt_tokens`.
+
 ### Querying locally (#510)
 
+- **How often chats condense:** `python3 scripts/trace_report.py --condensing` reads every trace and prints summaries,
+  hidden outputs, dropped messages and the first prompt's size by role, model and window (add `--bench` for bench runs).
 - **Zero-dep CLI:** `python3 scripts/trace_report.py` summarizes recent JSONL traces (use `--bench` for bench traces or pass paths directly).
 - **DuckDB views:** `duckdb -init bench/analysis/views.sql` exposes `runs`, `turns`, `reviews`, and `bench_tasks` over the JSONL/JSON files (no database shipped with mentat).
 
@@ -102,6 +116,17 @@ Version 3 adds four fields and one `role` value (`conductor`). Every version 1 a
 | `whitespace_diff` | it stopped with a whitespace-only diff |
 | `checks_failed` | checks failed after its edits; asked to fix them |
 | `test_first` | TEST_FIRST: its named check still fails |
+| `test_first_ask` | TEST_FIRST: the task message asked for a check that fails now (once per run) |
+| `test_first_not_set` | TEST_FIRST: the named check passed already or didn't run |
+| `test_first_set` | TEST_FIRST: the worker named a check that fails now |
+| `test_first_waived` | TEST_FIRST: the worker said the task can't be tested |
+| `poka_yoke` | POKA_YOKE: an edit that would break the file's syntax was refused |
+| `poka_yoke_path` | POKA_YOKE: a failed command on a missing path got the closest real path (counted even if a long output is cut before it) |
+| `approach_ask` | APPROACH: a command was held back until the worker states its approach |
+| `approach_set` | APPROACH: the worker stated an approach (asked or not) and it was accepted |
+| `approach_reject` | APPROACH: the stated approach did not match the request's method or version |
+| `intent` | INTENT: the run's brief was in the goal / done-when / limits form (once per run) |
+| `slim_tools` | SLIM_TOOLS: the run got the trimmed tool list (once per run) |
 | `before_done` | CHECKLISTS: the before-done checklist |
 | `before_edit` | CHECKLISTS: the before-first-edit checklist |
 | `review` | the reviewer found problems |

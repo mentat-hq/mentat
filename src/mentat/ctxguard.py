@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Callable
 
 NO_SILENT_LOSS = {"truncate": False, "shift": False}
@@ -246,6 +247,17 @@ def fit(messages: list[dict], num_ctx: int, tools: list | None = None, protect: 
             f"tokens, more than the {limit} that fit in a {num_ctx}-token window. Start a new chat or shorten "
             "the request.")
     return done
+
+
+SENT = "mentat_sent"  # key note_sent adds to a reply
+
+
+def note_sent(reply: dict, sent_chars: int, actions: list[str]) -> None:
+    """Leave on a reply how big its prompt was and how many old messages fit() shortened or removed (trace, #685)."""
+    def count(pattern: str) -> int:
+        return sum(int(m.group(1)) for a in actions if (m := re.fullmatch(pattern, a)))
+    reply[SENT] = {"chars": sent_chars, "removed": count(r"removed (\d+) old messages"),
+                   "shortened": count(r"(?:shortened|masked) (\d+) old (?:messages|tool outputs)")}
 
 
 WORKER_MAX_PREDICT = 9600  # cap worker output tokens so one reply cannot eat the whole context window
