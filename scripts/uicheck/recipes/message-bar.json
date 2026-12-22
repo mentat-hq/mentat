@@ -36,7 +36,7 @@
     { "wait": "!s.busy && s.messages.some((m) => m.text.includes('one line in the file'))", "timeout": 15000 },
     { "sleep": 300 },
     { "msg": "the sent bubble shows the quote as a quote and the input is clear", "assert": "(() => { const u = document.querySelectorAll('.msg.user')[1]; return u.querySelector('.md-quote strong').textContent === 'one row' && !u.textContent.includes('> ') && !document.querySelector('#quoteBar').classList.contains('has'); })()" },
-    { "msg": "the rail names the message by the person's own words", "assert": "document.querySelectorAll('.msg.user')[1].dataset.turn === 'why one row?'" },
+    { "msg": "the rail names the message by the person's own words", "assert": "document.querySelectorAll('.turn-dot')[1].dataset.tip === 'why one row?'" },
     { "shot": "quote-sent" },
     { "send": "list it" },
     { "wait": "!s.busy && s.messages.some((m) => m.text.includes('is fine'))", "timeout": 15000 },

@@ -862,6 +862,8 @@
     el.className = "msg " + cls;
     if (cls === "user" && text) {
       el.innerHTML = renderMarkdown(text, false);
+      // With a quote, the rail and the job title go by the person's own words.
+      if (el.querySelector(".md-quote")) el.dataset.turn = ownWords(text) || "Quote";
     } else {
       el.textContent = text;
     }
@@ -1295,8 +1297,6 @@
     msgText.set(el, text || "");
     if (mid) el.dataset.mid = mid;
     if (text) addBar(el, text);
-    // With a quote, the rail and the job title go by the person's own words.
-    if (el.querySelector(".md-quote")) { el.dataset.turn = ownWords(text) || "Quote"; syncTurnRail(); }
     if (images && images.length) {
       const box = document.createElement("div");
       box.className = "msg-imgs";
