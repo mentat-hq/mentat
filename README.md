@@ -127,6 +127,10 @@ mentat offline on|off|status   block the Ollama service from the internet
 mentat uninstall [--models]
 ```
 
+`mentat doctor` reports a problem when other machines can reach Ollama. mentat doesn't support pointing a laptop
+at a remote Ollama: its API has no login, and the agent, files and chats would be on the wrong machine. To work on
+another computer, connect to it with SSH and run `mentat` there.
+
 ## Rules, attribution & workflow
 
 - **Built-in rules (`~/.config/mentat/rules.md`):** `mentat` ships with built-in engineering rules (`DEFAULT_RULES`: git hygiene, never ignore warnings, test before claiming done, stay in scope). Edit or reset them anytime from **mentat menu → Rules...**; saving reloads them automatically. Project-level `.mentat/rules.md` and `AGENTS.md` are also loaded automatically.

@@ -548,6 +548,17 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     else:
         bad("Ollama not answering (try: sudo systemctl restart ollama)")
         problems += 1
+    exposed = ollama.exposed()
+    if exposed:
+        bad(f"Other machines can reach Ollama at {', '.join(exposed)}. It has no login, so they can all use it.")
+        setting = f"OLLAMA_HOST=127.0.0.1:{exposed[0].rsplit(':', 1)[1]}"
+        if ollama.has_systemd():
+            print(f'         - run: sudo systemctl edit ollama, and add [Service] and Environment="{setting}"')
+            print("         - then run: sudo systemctl restart ollama")
+        else:
+            print(f"         - set {setting} where Ollama is started, and restart it")
+        print("         - to use mentat from another computer, connect to this one with SSH and run mentat here")
+        problems += 1
     dropin = ollama.read_dropin()
     if dropin and "OLLAMA_CONTEXT_LENGTH" in dropin:
         ctx = dropin.split("OLLAMA_CONTEXT_LENGTH=")[1].split('"')[0]
