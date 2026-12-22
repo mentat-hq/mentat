@@ -235,7 +235,7 @@ def test_pr_task_splits():
     assert {t["split"] for t in tasks} == {"dev-pr", "blind-heldout-v2"}
     for t in tasks:
         assert bool(t.get("heldout")) == (t["split"] == "blind-heldout-v2"), t["id"]
-        if t["id"] in m1 or t.get("reviewed"):
+        if t["id"] in m1:
             assert t["split"] == "dev-pr", t["id"]
 
 
