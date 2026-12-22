@@ -13,6 +13,9 @@ Append lines to the --ctl file to talk to it, as the person would in the panel:
     cancel           the Stop button
     quit             end the agent
 
+A task that names an issue ("fix issue #10") follows the self-fix PR rules (pr_sla.py): it is refused (exit code 3)
+while a mentat/* PR is open, and its own PR is closed if a required check is still failing 10 minutes after the agent finished.
+
 The --log file gets every event (one JSON line, `t` = seconds since start); stdout gets a short readable
 trace. Sessions are saved as usual (no --incognito), so ~/.local/share/mentat/sessions/ has the chat and the
 worker logs.
@@ -28,7 +31,11 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pr_sla  # noqa: E402 - sits next to this file
 
 REPO = Path(__file__).resolve().parents[2]
 # Commands an attentive person still refuses without reading closely.
@@ -89,7 +96,21 @@ def main(argv: list[str] | None = None) -> int:
                     help="quit when nothing happens this many seconds after a reply (frees the GPU)")
     ap.add_argument("--new-chat", action="store_true", help="start a new chat first (the panel's New chat)")
     ap.add_argument("--ask-wait", type=int, default=120, help="seconds to wait for a supervisor answer to an ask")
+    ap.add_argument("--no-pr-rules", action="store_true", help="skip the PR checks (a rented box has no GitHub token)")
     a = ap.parse_args(argv)
+    named = not a.no_pr_rules and re.match(r"\s*\w+ issue #(\d+)", a.task)
+    issue = int(named[1]) if named else 0
+    began = datetime.now(timezone.utc)
+    if issue:
+        try:
+            api = pr_sla.api_for(a.dir)
+            waiting = [] if a.resume else pr_sla.open_prs(api)
+        except Exception as e:  # noqa: BLE001 - nobody is watching: don't start blind
+            print(f"refused: can't check for open mentat/* PRs: {e}", flush=True)
+            return pr_sla.REFUSED
+        if waiting:
+            print(f"refused: PR #{waiting[0]['number']} ({waiting[0]['head']['ref']}) is still open", flush=True)
+            return pr_sla.REFUSED
 
     # The harness's src goes on sys.path inside the agent only, not in PYTHONPATH: PYTHONPATH is inherited by
     # every command mentat runs, so its own `pytest` imported the harness's mentat instead of the code it was
@@ -121,10 +142,10 @@ def main(argv: list[str] | None = None) -> int:
     idle_since: float | None = None
     t0 = time.time()
     n = 0
-    with open(a.log, "a") as log:
+    with open(a.log, "a"):  # fail now if it can't be written; note() outlives this block
         def note(e: dict) -> None:
-            log.write(json.dumps({"t": round(time.time() - t0, 1), **e}) + "\n")
-            log.flush()
+            with open(a.log, "a") as log:
+                log.write(json.dumps({"t": round(time.time() - t0, 1), **e}) + "\n")
             s = short(e)
             if s:
                 print(f"{time.time() - t0:7.0f}s {s}", flush=True)
@@ -243,6 +264,12 @@ def main(argv: list[str] | None = None) -> int:
         p.wait(timeout=30)
     except subprocess.TimeoutExpired:
         p.kill()
+    if issue:
+        try:
+            since = None if a.resume else began  # a resumed chat may have opened its PR earlier
+            pr_sla.watch(api, issue, since, lambda text: note({"type": "SUPERVISOR", "text": text}))
+        except Exception as e:  # noqa: BLE001 - the attempt itself is done; the PR stays open
+            note({"type": "SUPERVISOR", "text": f"PR watch failed: {type(e).__name__}: {e}"})
     return 0
 
 

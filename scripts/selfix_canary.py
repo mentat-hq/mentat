@@ -32,6 +32,7 @@ GPU_RUN = Path.home() / ".cache/mentat/gpu-run.sh"
 DRIVE = REPO / "bench/selfhost/drive.py"
 AGENT_TRAILER = "co-authored-by: mentat"
 ISSUE_TEXT_MAX = 4000
+REFUSED = 3  # no attempt was made: a self-fix PR is open (pr_sla.REFUSED) or RAM is low (gpu-run.sh)
 
 
 def sh(cmd: list[str], cwd: Path = REPO) -> str:
@@ -143,7 +144,9 @@ def cmd_run(args) -> int:
     if not find_drive():
         raise SystemExit(f"drive.py not found: {DRIVE}")
     stem.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(cmd, cwd=REPO, check=False)
+    if subprocess.run(cmd, cwd=REPO, check=False).returncode == REFUSED:
+        print("not started: see the reason above; no attempt recorded")
+        return REFUSED
     rows = exp.load_registry(reg) + [attempt_row(task, ts, find_pr(ts))]
     write_registry(rows, reg)
     print(json.dumps(rows[-1]))
