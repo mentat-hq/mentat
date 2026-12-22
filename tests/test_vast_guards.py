@@ -1,10 +1,15 @@
 """Money guards for rented GPUs (bench/remote/guards.py): plans that can finish, early abort of slow boxes,
 host ranking by whole-run cost, and the after-run report. The Dec 18 waste was all three."""
 
+import argparse
+import fcntl
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 REMOTE = Path(__file__).resolve().parent.parent / "bench" / "remote"
 
@@ -20,6 +25,11 @@ def _load(name):
 guards = _load("guards")
 vast = _load("vast")
 plans = vast.plans
+
+
+@pytest.fixture(autouse=True)
+def _cache_in_tmp(monkeypatch, tmp_path):
+    monkeypatch.setattr(vast, "CACHE", tmp_path / "shared" / "instances.json")  # never the real ~/.cache
 
 
 def _result(root, run, tier="high", setup_s=600, rented_s=3000, tasks=4, cost=0.4, plan="p1", **extra):
@@ -286,3 +296,195 @@ def test_measured_separates_heldout_and_repo_suites(tmp_path):
     m_ho = guards.measured(rows, "5090", suite="heldout")
     assert m_ho["source"] == "measured" and m_ho["task_s"] == 500
     assert guards.measured(rows, "5090", suite="repo")["task_s"] == 60
+
+
+# ---------------------------------------------------------------- one shared API quota (#683)
+
+BOX = {"id": 42, "label": "mentat-bench-x", "actual_status": "running", "dph_total": 0.5}
+
+
+def _clock(monkeypatch):
+    clock = {"t": 100_000.0}
+    monkeypatch.setattr(vast.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(vast.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
+    return clock
+
+
+def _api(monkeypatch, *boxes):
+    """A fake `vastai`. Set api["limited"] to answer like 1.15.1 does on 429: exit 0, only stderr."""
+    api = {"limited": False, "rows": list(boxes), "calls": []}
+
+    def run(cmd, **_):
+        api["calls"].append(cmd)
+        if api["limited"]:
+            return subprocess.CompletedProcess(cmd, 0, "", '{"error": true, "status_code": 429, "msg": "slow down"}')
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(api["rows"]), "")
+
+    monkeypatch.setattr(vast.subprocess, "run", run)
+    return api
+
+
+def test_a_429_on_stderr_with_exit_0_is_a_rate_limit(monkeypatch):
+    clock, api = _clock(monkeypatch), _api(monkeypatch)
+    api["limited"] = True
+    for check in (True, False):
+        with pytest.raises(vast.RateLimited):
+            vast.vast("show", "instances", check=check, patient=False)
+    assert len(api["calls"]) == 2 and api["calls"][0][-2:] == ["--retry", "1"] and clock["t"] == 100_000.0
+    with pytest.raises(vast.RateLimited):
+        vast.vast("show", "instances")
+    assert len(api["calls"]) == 7 and clock["t"] == 100_000.0 + 5 + 15 + 45 + 90 and "--retry" not in api["calls"][-1]
+
+
+@pytest.mark.parametrize("out, err", [
+    ('[{"id": 4290, "status_msg": "429 Too Many Requests"}]', ""), ("ssh://root@ssh4.vast.ai:14290\n", ""),
+    ("error: no instance found with id 14290", ""), ("", "Traceback\n  line 429, in send\nConnectionError")])
+def test_429_elsewhere_in_a_reply_is_not_a_rate_limit(out, err):
+    assert not vast.rate_limited(subprocess.CompletedProcess([], 0, out, err))
+
+
+def test_checks_within_30_seconds_share_one_listing(monkeypatch):
+    clock, api = _clock(monkeypatch), _api(monkeypatch, {**BOX, "ssh_host": "secret"})
+    assert vast.listing() == [BOX]
+    clock["t"] += 29
+    assert vast.instance(42) == BOX and len(api["calls"]) == 1
+    assert vast.CACHE.stat().st_mode & 0o777 == 0o600 and "secret" not in vast.CACHE.read_text()
+    clock["t"] -= 3600  # the clock jumped back: a listing from the "future" is not fresh
+    assert vast.listing() == [BOX] and len(api["calls"]) == 2
+    vast.CACHE.write_text("{half")
+    assert vast.listing() == [BOX] and len(api["calls"]) == 3
+
+
+def test_backoff_is_shared_and_doubles_to_a_ceiling(monkeypatch):
+    clock, api = _clock(monkeypatch), _api(monkeypatch)
+    api["limited"] = True
+    for n, wait in enumerate((30, 60, 120, 240, 300, 300), 1):
+        with pytest.raises(vast.RateLimited):
+            vast.listing()
+        clock["t"] += wait - 1
+        with pytest.raises(vast.RateLimited):
+            vast.listing()  # still backing off: no call
+        assert len(api["calls"]) == n
+        clock["t"] += 1
+    api["limited"] = False
+    assert vast.listing() == [] and json.loads(vast.CACHE.read_text())["backoff"] == 0
+
+
+def test_a_box_missing_from_the_cache_is_asked_for_again_before_it_is_gone(monkeypatch):
+    clock, api = _clock(monkeypatch), _api(monkeypatch)
+    vast.listing()  # from before the box was rented
+    clock["t"] += 5
+    api["rows"] = [BOX]
+    assert vast.instance(42) == BOX and len(api["calls"]) == 2
+    clock["t"] += 5
+    api["limited"] = True
+    with pytest.raises(vast.RateLimited):  # can't confirm: not "gone"
+        vast.instance(7)
+
+
+def test_destroy_asks_directly_even_during_the_backoff(monkeypatch):
+    clock, api = _clock(monkeypatch), _api(monkeypatch)
+    vast._write_cache({"at": clock["t"], "rows": [], "limited_until": clock["t"] + 300})
+    api["rows"] = [BOX]  # the fresh cache says gone, Vast says not yet
+    assert vast.destroy(42) is False
+    api["rows"], ok, hung = [], vast.subprocess.run, iter([_hangs])
+    monkeypatch.setattr(vast.subprocess, "run", lambda *a, **k: next(hung, ok)(*a, **k))  # one hang is retried
+    assert vast.destroy(42) is True and api["calls"][-1][1:3] == ["show", "instances"]
+
+
+def test_while_another_process_asks_only_a_recent_enough_listing_is_used(monkeypatch):
+    clock, api = _clock(monkeypatch), _api(monkeypatch)
+    vast._write_cache({"at": clock["t"], "rows": [BOX]})
+    with vast.CACHE.with_suffix(".lock").open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert vast.listing() == [BOX]
+        clock["t"] += 40
+        with pytest.raises(vast.RateLimited, match="still asking"):
+            vast.listing()
+    assert api["calls"] == []
+
+
+def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0, boot=600):
+    """The real run() up to its boot loops, on a fake account; returns (exit code, the run's vast.json)."""
+    _clock(monkeypatch)
+    for name, fake in (("gate", lambda a: ({"id": "p1"}, "")), ("credit", lambda patient=True: 200.0),
+                       ("ensure_key", lambda: None), ("show_offers", lambda *a: None), ("instance", instance),
+                       ("offers", lambda *a, **k: [{"id": 9, "_price": 0.5, "gpu_name": "4090", "geolocation": "X",
+                                                    "inet_down_cost": 0}]),
+                       ("vast", lambda *a, **k: {"new_contract": 42}), ("listing", lambda since=None: []),
+                       ("ssh_target", ssh_target), ("destroy", lambda iid: True), ("plan_report", lambda p: ""),
+                       ("post_spend", lambda line: None), ("default_image", lambda: "img"),
+                       ("RESULTS", tmp_path / "results"), ("LEDGER", tmp_path / "ledger.jsonl")):
+        monkeypatch.setattr(vast, name, fake)
+    monkeypatch.setattr(vast.signal, "signal", lambda *a: None)
+    monkeypatch.setattr(vast.subprocess, "Popen", lambda *a, **k: argparse.Namespace(terminate=lambda: None))
+    monkeypatch.setattr(plans, "reserve", lambda *a, **k: "")
+    monkeypatch.setattr(plans, "update", lambda *a, **k: None)
+    a = argparse.Namespace(run="x", tier="high", cap=cap, hours=2.0, commit="a" * 40, allow_cn=False, bench=[],
+                           interruptible=False, boot_timeout=boot, model="gemma4:12b")
+    rc = vast.run(a)
+    return rc, json.loads((tmp_path / "results" / "x-vast-high" / "vast.json").read_text())
+
+
+def _limited(*a, **k):
+    raise vast.RateLimited("rate limited")
+
+
+def _hangs(*a, **k):
+    raise subprocess.TimeoutExpired("vastai", 120)
+
+
+ERRORS = {"429": vast.RateLimited("slow down"), "err": RuntimeError("boom"), "stop": vast.Stop("signal 15")}
+
+
+@pytest.mark.parametrize("checks, end, warnings", [
+    (["stop"], "signal 15", 0),  # SIGTERM during a check ends the run, it is not a failed check
+    (["429"] * 12, "disappeared", 1),  # never counts, and the streak is logged once
+    (["429", "429", "ok", "429"], "disappeared", 2),
+    (["err"] * 10, "unreachable for 10", 0),
+    (["err", "429"] * 10, "unreachable for 10", 9),  # a 429 doesn't clear the count either
+])
+def test_only_real_failures_give_up_the_box(monkeypatch, tmp_path, checks, end, warnings):
+    feed, logs = iter(checks), []
+
+    def instance(iid):
+        got = next(feed, "gone")
+        if got in ERRORS:
+            raise ERRORS[got]
+        return {**BOX, "actual_status": "loading"} if got == "ok" else None
+
+    monkeypatch.setattr(vast, "log", logs.append)
+    rc, meta = _boot(monkeypatch, tmp_path, instance)
+    assert rc == 1 and end in meta["end"] and sum("going on with" in m for m in logs) == warnings
+
+
+@pytest.mark.parametrize("check, address, cap, boot, end", [
+    (lambda i: {}, None, 5.0, 600, "not running after"),
+    (lambda i: BOX, lambda i: None, 5.0, 600, "no ssh address"),
+    (lambda i: BOX, _limited, 5.0, 600, "no ssh address after 1800s"),
+    (lambda i: BOX, _hangs, 5.0, 600, "no ssh address after 600s"),
+    (_limited, None, 5.0, 600, "not running after 1800s"),  # three times as long
+    (_limited, None, 5.0, 9000, "wall-clock"),
+    (_limited, None, 1.0, 9000, "dollar cap"),  # reached at 6984 s, before the clock limit at 7020 s
+])
+def test_limits_during_boot(monkeypatch, tmp_path, check, address, cap, boot, end):
+    rc, meta = _boot(monkeypatch, tmp_path, check, address or (lambda i: None), cap=cap, boot=boot)
+    assert rc == 1 and end in meta["end"], meta["end"]
+
+
+@pytest.mark.parametrize("cap, deadline, due, why", [(1.0, 36_000, 7200, "cap"), (99.0, 600, 600, "past deadline")])
+def test_the_reaper_destroys_while_rate_limited(monkeypatch, cap, deadline, due, why):
+    clock, api = _clock(monkeypatch), _api(monkeypatch, BOX)
+    api["limited"] = True  # never answers until the destroy: $0.50/h reaches $1 at 7200 s
+    start, gone, logs = clock["t"], [], []
+
+    def destroy(iid):
+        gone.append(clock["t"] - start)
+        api["limited"], api["rows"] = False, []
+        clock["t"] += 300  # past the backoff
+
+    monkeypatch.setattr(vast, "destroy", destroy)
+    monkeypatch.setattr(vast, "log", logs.append)
+    monkeypatch.setattr(vast.signal, "signal", lambda *a: None)
+    assert vast.reap(42, start + deadline, cap, 10.0, start, 0.5, 0.0) == 0
+    assert len(gone) == 1 and due <= gone[0] <= due + 60 and any(why in m for m in logs)
