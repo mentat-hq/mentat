@@ -373,7 +373,7 @@ def test_dirty_stop_helper_and_retry_on_dirty_edits_only(tmp_path):
 
 def test_deadline_low_reads_mentat_deadline(monkeypatch):
     """#649: under a quarter of the budget left -> True; no or bad MENTAT_DEADLINE -> False."""
-    from mentat.orchestrator import deadline_low
+    from mentat.checks import deadline_low
 
     monkeypatch.delenv("MENTAT_DEADLINE", raising=False)
     assert deadline_low(0.0, now=10_000.0) is False

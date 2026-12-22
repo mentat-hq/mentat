@@ -29,24 +29,13 @@ from . import facts as facts_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, ollama as ollama_mod
 from . import ctxguard, llm
+from .checks import deadline_low
 
 _CAL = ctxguard.Calibration()
 
 
 FRONT_BEAT_SECONDS = 2.0  # how often a slow front-model call says it is still reading the prompt
 
-
-def deadline_low(started: float, now: float | None = None) -> bool:
-    """#649: True when MENTAT_DEADLINE (epoch seconds, set by the bench runner) leaves less than a quarter of
-    the time this run had when it started, so a late retry worker would only run into the wall."""
-    try:
-        deadline = float(os.environ.get("MENTAT_DEADLINE") or 0)
-    except ValueError:
-        return False
-    if deadline <= 0:
-        return False
-    now = time.time() if now is None else now
-    return deadline - now < 0.25 * max(deadline - started, 0.0)
 
 def _dirty_stop(summary: str, worker) -> bool:
     """True when a worker stopped (loop/search/step limit) after making file edits."""

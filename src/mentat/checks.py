@@ -11,10 +11,12 @@ from __future__ import annotations
 import ast
 from dataclasses import dataclass, field
 import json
+import os
 import re
 import shlex
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 MAX_TRIES = 3          # repair rounds before giving up
@@ -23,6 +25,20 @@ OUTPUT_TAIL = 3000     # characters of failing output sent back to the model
 PY_SUFFIXES = (".py",)
 JS_SUFFIXES = (".js", ".mjs", ".cjs")
 TS_SUFFIXES = (".ts", ".tsx", ".jsx")
+
+
+def deadline_low(started: float, now: float | None = None) -> bool:
+    """#649: True when MENTAT_DEADLINE (epoch seconds, set by the bench runner) leaves less than a quarter of
+    the time this run had when it started (measured from `started`, so a bit under 25% of the bench's own limit),
+    so a late retry worker or full-suite run would only run into the wall."""
+    try:
+        deadline = float(os.environ.get("MENTAT_DEADLINE") or 0)
+    except ValueError:
+        return False
+    if deadline <= 0:
+        return False
+    now = time.time() if now is None else now
+    return deadline - now < 0.25 * max(deadline - started, 0.0)
 
 
 def _q(paths: list[str]) -> str:

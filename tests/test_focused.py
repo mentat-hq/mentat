@@ -55,7 +55,7 @@ def test_on_base_runs_head_without_touching_the_working_tree(tmp_path: Path):
     assert len(wts.splitlines()) == 1
 
 
-def test_switch_offers_done_and_scoped_gate_never_runs_an_unrelated_failure(tmp_path: Path, monkeypatch):
+def test_switch_offers_done_and_gate_skips_an_unrelated_pre_existing_failure(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("MENTAT_FOCUSED_DONE", "1")
     _repo(tmp_path)
     a = _agent(tmp_path)
@@ -63,8 +63,8 @@ def test_switch_offers_done_and_scoped_gate_never_runs_an_unrelated_failure(tmp_
     replies = iter([_edit("mod.py", "return a - b", "return a + b"), {"role": "assistant", "content": "Fixed add."}])
     a.chat = lambda: next(replies)
     out = a.run("add() subtracts; make it add")
-    # #649: the done-gate runs only tests/test_mod.py, so the unrelated broken test is never run or named.
-    assert out == "Fixed add."
+    assert out.startswith("Note: the full test suite passes apart from 1 test(s)") and "tests/test_other.py::test_old" in out
+    assert out.endswith("Fixed add.")
     notes = [str(m["content"]) for m in a.messages if m.get("role") == "user"]
     assert any("tests/test_mod.py::test_add failed before your change and pass now" in n for n in notes)
     assert not any("ran the project's checks" in n for n in notes)   # the done-gate did not send it back
@@ -105,18 +105,15 @@ def test_gate_exempts_multiple_pre_existing_failures_by_default(tmp_path: Path, 
     _repo(tmp_path)
     (tmp_path / "tests" / "test_other.py").write_text(
         "def test_old1():\n    assert False, 'old1'\n\ndef test_old2():\n    assert False, 'old2'\n")
-    (tmp_path / "util.py").write_text("NAME = 'old'\n")   # no tests/test_util.py: the gate runs the full suite
-    (tmp_path / "mod.py").write_text("def add(a, b):\n    return a + b\n")
-    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
-    subprocess.run(["git", "commit", "-qm", "two pre-existing failures"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-qam", "two pre-existing failures"], cwd=tmp_path, check=True)
     a = _agent(tmp_path)
     a.reviewer = "off"
-    replies = iter([_edit("util.py", "'old'", "'new'"), {"role": "assistant", "content": "Renamed."}])
+    replies = iter([_edit("mod.py", "return a - b", "return a + b"), {"role": "assistant", "content": "Fixed add."}])
     a.chat = lambda: next(replies)
-    out = a.run("rename NAME's value to new")
+    out = a.run("add() subtracts; make it add")
     assert out.startswith("Note: the full test suite passes apart from 2 test(s)")
     assert "tests/test_other.py::test_old1" in out and "tests/test_other.py::test_old2" in out
-    assert out.endswith("Renamed.")
+    assert out.endswith("Fixed add.")
 
 
 def test_focused_pytest_xdist_and_non_tty_deselection(tmp_path: Path, monkeypatch):
@@ -201,3 +198,42 @@ def test_focused_pytest_xdist_and_non_tty_deselection(tmp_path: Path, monkeypatc
     cmd_no_xdist = _run(["tests/test_a.py", "tests/test_b.py"])
     assert "-n" not in cmd_no_xdist and "--dist" not in cmd_no_xdist
 
+
+
+def _cross_file_repo(root: Path) -> None:
+    """mod.py's own test passes after the edit; tests/test_other.py also uses mod and breaks (#649 review)."""
+    _repo(root)
+    (root / "tests" / "test_other.py").write_text("from mod import add\n\n\ndef test_uses_add():\n"
+                                                  "    assert add(1, 1) == 2\n")
+    (root / "mod.py").write_text("def add(a, b):\n    return a + b\n")
+    subprocess.run(["git", "commit", "-qam", "green base"], cwd=root, check=True)
+
+
+def test_done_gate_full_run_catches_a_cross_file_break(tmp_path: Path, monkeypatch):
+    """#649: per-reply checks are scoped to tests/test_mod.py; one full run at done still sees test_other break."""
+    monkeypatch.delenv("MENTAT_DEADLINE", raising=False)
+    _cross_file_repo(tmp_path)
+    (tmp_path / "tests" / "test_mod.py").write_text("from mod import add\n\n\ndef test_add():\n"
+                                                    "    assert add(2, 3) == 6\n")
+    subprocess.run(["git", "commit", "-qam", "test wants 6"], cwd=tmp_path, check=True)
+    a = _agent(tmp_path)
+    a.reviewer = "off"
+    replies = iter([_edit("mod.py", "return a + b", "return a + b + 1")] + [{"role": "assistant", "content": "Done."}] * 6)
+    a.chat = lambda: next(replies)
+    a.run("add should return 6 for (2, 3)")
+    notes = [str(m["content"]) for m in a.messages if m.get("role") == "user"]
+    assert any("tests/test_other.py::test_uses_add" in n for n in notes)   # sent back with the full-suite failure
+
+
+def test_done_gate_skips_the_full_run_near_the_deadline(tmp_path: Path, monkeypatch):
+    import time
+    monkeypatch.setenv("MENTAT_DEADLINE", str(int(time.time() - 1)))
+    _cross_file_repo(tmp_path)
+    (tmp_path / "tests" / "test_mod.py").write_text("from mod import add\n\n\ndef test_add():\n"
+                                                    "    assert add(2, 3) == 6\n")
+    subprocess.run(["git", "commit", "-qam", "test wants 6"], cwd=tmp_path, check=True)
+    a = _agent(tmp_path)
+    a.reviewer = "off"
+    replies = iter([_edit("mod.py", "return a + b", "return a + b + 1"), {"role": "assistant", "content": "Done."}])
+    a.chat = lambda: next(replies)
+    assert a.run("add should return 6 for (2, 3)") == "Done."
