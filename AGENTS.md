@@ -20,7 +20,7 @@ Keep this under 3000 characters: mentat reads no more.
 - **Commits:** one change each, ending with `Co-Authored-By: <agent> (<model>) <...>`.
 - **Notes/wind-down:** write `handoff.d/<topic>.md`, not HANDOFF/AGENTS. Logs: `~/.local/share/mentat/sessions/<id>.json`.
 - **Self-fix PRs** (label `needs-review`): never auto-merge; review first.
-- **Issues:** one problem, 4 fields set, rules: docs/issue-triage.md#filing.
+- **Issues:** 1 PR each, this week, 4 fields: docs/issue-triage.md#filing.
 - **User-facing text:** 1-2 plain sentences, then short bullets; no `;` lists.
 - **Local-only:** only 127.0.0.1 / localhost / ::1.
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker`.
