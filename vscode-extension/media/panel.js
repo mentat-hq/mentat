@@ -553,7 +553,9 @@
     const at = modelName.lastIndexOf(":"), cut = at > modelName.lastIndexOf("/") ? at : modelName.length;
     const stem = el("span", "mn-stem", modelName.slice(0, cut));
     modelBadge.replaceChildren(stem, el("span", "mn-tag", modelName.slice(cut)));
-    const over = () => stem.scrollWidth > stem.clientWidth;
+    // Fractions of a pixel count: scrollWidth rounds, and VS Code then cuts the name itself and leaves a gap.
+    const text = document.createRange();
+    const over = () => { text.selectNodeContents(stem); return text.getBoundingClientRect().width > stem.getBoundingClientRect().width + 0.05; };
     if (over()) stem.textContent = stem.textContent.split("/").pop();
     for (let t = stem.textContent; t.length > 1 && over();) { t = t.slice(0, -1); stem.textContent = t + "…"; }
   }
