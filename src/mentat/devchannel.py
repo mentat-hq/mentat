@@ -205,24 +205,25 @@ def open_window(code: str, folder: str | None = None) -> None:
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
-def demo_folder() -> str:
-    """The dev window's own folder: the demo project (an existing one is left as it is)."""
-    demo.create(demo.DEFAULT_PATH)
-    return str(demo.DEFAULT_PATH)
+def try_folder() -> str:
+    """The dev window's own copy of the demo project. Not ~/mentat-demo: `mentat demo` opens that one in prod."""
+    folder = dev_dir().parent / "mentat-dev-demo"
+    demo.create(folder)
+    return str(folder)
 
 
 def ensure_profile(code: str, user_dir: Path, os_name: str, wait_s: float = 30) -> bool:
     """Make sure the dev profile exists. Returns True if a window was opened for it.
 
     A running VS Code owns storage.json, so it has to create the profile itself: open a window in it on
-    the demo project. Never the prod workspace: a folder already open in a prod window just brings that
+    its own demo project. Never the prod workspace: a folder already open in a prod window just brings that
     window forward, the profile is never made, and `--install-extension --profile` then fails."""
     if profile_exists(user_dir):
         return False
     if not vscode.vscode_running(os_name):
         add_profile(user_dir)
         return False
-    open_window(code, demo_folder())
+    open_window(code, try_folder())
     for _ in range(int(wait_s * 2)):
         if profile_exists(user_dir):
             return True
@@ -288,7 +289,7 @@ def prune(keep: str) -> None:
 
 def install(ref: str, open_dir: str | None = None, os_name: str = "linux", log=print) -> dict:
     """Install `ref` ('main' or a PR number) into the dev channel. Returns the new state.
-    open_dir: then open a dev window on it ("" = the demo project)."""
+    open_dir: then open a dev window on it ("" = its own demo project)."""
     require_online()
     target = resolve(ref)
     venv = install_cli(target["sha"], log=log)
@@ -310,7 +311,7 @@ def install(ref: str, open_dir: str | None = None, os_name: str = "linux", log=p
     if user_dir:
         set_profile_cli(user_dir, cli)
     if open_dir is not None:  # also after ensure_profile's window: the same folder just comes forward
-        open_window(code, open_dir or demo_folder())
+        open_window(code, open_dir or try_folder())
     state = {**channel, "installed_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     state_file().parent.mkdir(parents=True, exist_ok=True)
     state_file().write_text(json.dumps(state, indent=2) + "\n")

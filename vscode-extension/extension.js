@@ -912,7 +912,7 @@ class MentatViewProvider {
       dev window, it reloads. Resolves with the CLI's result ({current} or {error}). */
   async _tryPrInstall(ref) {
     const args = [ref];
-    if (!CHANNEL) args.push("--open");  // the CLI picks the demo folder: the prod one would only focus this window
+    if (!CHANNEL) args.push("--open");  // the CLI picks a demo folder: the prod one would only focus this window
     const res = await this._mentatTry(args, `Installing ${ref === "main" ? "main" : "PR " + ref}...`);
     if (res.error) {
       vscode.window.showErrorMessage(`Try PR: ${res.error}`);

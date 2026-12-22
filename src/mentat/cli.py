@@ -1036,7 +1036,7 @@ def build_parser() -> argparse.ArgumentParser:
     tr.add_argument("--all", action="store_true", help="with --list, include PRs whose CI isn't green")
     tr.add_argument("--status", action="store_true", help="show what the dev profile runs")
     tr.add_argument("--open", metavar="DIR", nargs="?", const="",
-                    help="open a 'mentat dev' window afterwards, on DIR or the demo project")
+                    help="open a 'mentat dev' window afterwards, on DIR or a demo project")
     tr.add_argument("--json", action="store_true", help="one JSON line (for the VS Code panel)")
     tr.set_defaults(func=cmd_try)
 

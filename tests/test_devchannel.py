@@ -4,6 +4,7 @@ import json
 import threading
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -11,9 +12,10 @@ from mentat import cli, demo, devchannel, offline, vscode, vsix
 
 
 @pytest.fixture(autouse=True)
-def _online_with_tmp_demo(tmp_path_factory, monkeypatch):
+def _online_with_tmp_dev_dir(tmp_path_factory, monkeypatch):
+    home = tmp_path_factory.mktemp("home")
     monkeypatch.setattr(offline, "is_on", lambda: False)
-    monkeypatch.setattr(demo, "DEFAULT_PATH", tmp_path_factory.mktemp("home") / "mentat-demo")
+    monkeypatch.setattr(devchannel, "dev_dir", lambda: home / "dev")
 
 
 def test_repack_vsix_gives_dev_identity_and_channel(tmp_path):
@@ -57,7 +59,8 @@ def test_running_vscode_creates_profile_from_a_demo_window(tmp_path, monkeypatch
     monkeypatch.setattr(vscode, "vscode_running", lambda os_name: True)
     monkeypatch.setattr(devchannel, "open_window", lambda code, folder=None: (opened.append(folder), devchannel.add_profile(user)))
     assert devchannel.ensure_profile("code", user, "linux") is True
-    assert opened == [str(demo.DEFAULT_PATH)] and (demo.DEFAULT_PATH / "calc.py").is_file()
+    folder = devchannel.dev_dir().parent / "mentat-dev-demo"
+    assert opened == [str(folder)] and folder != demo.DEFAULT_PATH and (folder / "calc.py").is_file()
     assert devchannel.profile_exists(user)
     assert devchannel.ensure_profile("code", user, "linux") is False  # already there: no new window
     assert len(opened) == 1
@@ -66,21 +69,28 @@ def test_running_vscode_creates_profile_from_a_demo_window(tmp_path, monkeypatch
 @pytest.mark.parametrize("arg, folder", [([], None), (["--open"], "demo"), (["--open", "/work/x"], "/work/x")])
 def test_install_opens_the_demo_folder_or_the_given_one(tmp_path, monkeypatch, arg, folder):
     user, opened = tmp_path / "User", []
-    demo.DEFAULT_PATH.mkdir()
-    (demo.DEFAULT_PATH / "calc.py").write_text("mine")  # the user's own work is never overwritten
+    own = devchannel.dev_dir().parent / "mentat-dev-demo"
+    own.mkdir()
+    (own / "calc.py").write_text("mine")  # the user's own work is never overwritten
     monkeypatch.setattr(devchannel, "resolve", lambda ref: {"pr": 7, "title": "T", "sha": "abc"})
     monkeypatch.setattr(devchannel, "install_cli", lambda sha, log: tmp_path / "venv")
     monkeypatch.setattr(devchannel, "bundled_vsix_in", lambda venv: vscode.bundled_vsix())
-    monkeypatch.setattr(devchannel, "dev_dir", lambda: tmp_path / "dev")
     monkeypatch.setattr(devchannel, "code_user_dir", lambda os_name: user)
     monkeypatch.setattr(vscode, "find_code", lambda os_name: "code")
     monkeypatch.setattr(vscode, "vscode_running", lambda os_name: True)
     monkeypatch.setattr(devchannel, "open_window", lambda code, folder=None: (opened.append(folder), devchannel.add_profile(user)))
     monkeypatch.setattr(devchannel.subprocess, "run", lambda *a, **k: None)
     assert cli.main(["try", "7", *arg, "--json"]) == 0
-    first = str(demo.DEFAULT_PATH)  # the window that makes the profile
+    first = str(own)  # the window that makes the profile
     assert opened == [first] + ([first if folder == "demo" else folder] if folder else [])
-    assert (demo.DEFAULT_PATH / "calc.py").read_text() == "mine"
+    assert (own / "calc.py").read_text() == "mine"
+
+
+@pytest.mark.parametrize("nft, unit, on", [(0, 3, True), (1, 0, True), (1, 3, False)])
+def test_offline_is_seen_without_root(monkeypatch, nft, unit, on):
+    monkeypatch.undo()  # the real is_on, not the fixture's
+    monkeypatch.setattr(offline.subprocess, "run", lambda cmd, **k: SimpleNamespace(returncode=unit if cmd[0] == "systemctl" else nft))
+    assert offline.is_on() is on
 
 
 def test_offline_mode_makes_no_call(monkeypatch, capsys):

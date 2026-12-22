@@ -49,9 +49,13 @@ def is_on() -> bool:
     try:
         out = subprocess.run([*sudo_prefix(non_interactive=True), nft, "list", "table", "inet", TABLE],
                              capture_output=True, text=True, timeout=10)
+        if out.returncode == 0:
+            return True
+        # Reading the rule needs root. Where sudo asks for a password, the unit that holds the rule still tells.
+        unit = subprocess.run(["systemctl", "is-active", "--quiet", UNIT_PATH.name], capture_output=True, timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return False
-    return out.returncode == 0
+    return unit.returncode == 0
 
 
 def turn_on(r: Runner) -> None:
