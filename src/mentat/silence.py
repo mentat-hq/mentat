@@ -11,11 +11,9 @@ from .llm import Silent
 GPU_IDLE = 10  # percent: below this, the GPU is not generating (same line as the panel's "drafting" test)
 
 
-def stuck(first: float | None, last: float, gpu: int | None, limit: float, early: bool) -> bool:
-    """No chunk for `limit` s while the GPU reads idle. Before the first chunk only when `early` (llm.armed). An
+def stuck(last: float, gpu: int | None, limit: float) -> bool:
+    """No chunk for `limit` s while the GPU reads idle. An
     unknown GPU or a busy one (prefill, a tool call being drafted) never counts."""
-    if first is None and not early:
-        return False
     return time.monotonic() - last >= limit and gpu is not None and gpu < GPU_IDLE
 
 
@@ -29,7 +27,7 @@ def gpu_idle(util: Callable[[], int | None]) -> Callable[[], bool]:
 
 def once_more(call: Callable[[], Any], note: Callable[[str], Any] = lambda _: None) -> Any:
     """Run `call`; after one Silent, say so with `note` and run it again. A second Silent is a RuntimeError,
-    which the run does not treat as Ollama going away (no outage wait, no more retries)."""
+    which the run does not treat as the engine going away (no outage wait, no more retries)."""
     try:
         return call()
     except Silent as e:

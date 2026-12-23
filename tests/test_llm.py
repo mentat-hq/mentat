@@ -13,10 +13,10 @@ def test_body_has_options_and_no_silent_loss():
     assert "tools" not in llm.body("m", [], 8192)
 
 
-def test_local_only_is_the_same_function_everywhere(on_ollama):
+def test_local_only_is_the_same_function_everywhere():
     assert agent.local_only is llm.local_only
     with pytest.raises(PermissionError):
-        llm.chat(llm.body("m", [], 1), 1, "http://example.com:11434")
+        llm.local_only("http://example.com:11434")
 
 
 def test_reviewer_reaches_the_server(monkeypatch):
@@ -39,7 +39,7 @@ def test_reviewer_reaches_the_server(monkeypatch):
 def test_orchestrator_sends_through_llm(monkeypatch):
     sent = []
 
-    def fake(payload, timeout, base=None, silent=False, idle=None):
+    def fake(payload, timeout, silent=False, idle=None):
         sent.append(payload)
         return {"message": {"content": "ok"}}
 
@@ -53,7 +53,6 @@ def test_conductor_calls_keep_the_model_loaded(monkeypatch):
     # next handoff.
     from mentat import llm, ollama, orchestrator, silence
     sent = {}
-    monkeypatch.setattr(ollama, "check_gate", lambda: None)
     monkeypatch.setattr(silence, "once_more", lambda f: (sent.update(captured=True), {"message": {"content": "ok"}})[1])
     real = llm.body
     monkeypatch.setattr(llm, "body", lambda *a, **k: sent.update(real(*a, **k)) or sent)
