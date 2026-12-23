@@ -477,6 +477,7 @@ ollama run {model} "Say ok." >/dev/null 2>&1 && ollama ps | tail -n +2  # loads 
         "install": "",  # needs the checkout: done after `uv sync`, in the pull phase
         "pull": """export MENTAT_ENGINE=llamacpp
 pulled() {{ tail -40 /root/pull.log; exit 1; }}  # the reason goes into setup.log, which the launcher saves
+(apt-get update -qq && apt-get install -y -qq libgomp1 libstdc++6) >>/root/pull.log 2>&1 || pulled  # the image has neither
 uv run -q mentat engine install >>/root/pull.log 2>&1 || pulled
 for m in {model} {extra}; do [ -n "$m" ] || continue; uv run -q mentat engine get $m >>/root/pull.log 2>&1 || pulled; done
 uv run -q mentat engine models --json >/root/models.txt  # every file's sha256, kept with the results""",
