@@ -1,6 +1,6 @@
 """A coding agent that runs entirely on this machine.
 
-It talks to one server only, Ollama on 127.0.0.1, and to nothing on the internet. The model asks for
+It talks to one server only, llama.cpp's on 127.0.0.1, and to nothing on the internet. The model asks for
 tools (list, read, search, edit, write, run a command); the agent runs them inside the project folder,
 asking you before any edit or command, and sends the results back until the task is done.
 """
@@ -2643,7 +2643,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                 except KeyboardInterrupt:
                     ui.info("\n(stopped)")
                 except (OSError, RuntimeError) as e:
-                    ui.info(f"error talking to Ollama: {e}. Is it running? (mentat doctor)")
+                    ui.info(f"error talking to {llm.engine_name()}: {e}. Is it running? (mentat doctor)")
         elif cmd.startswith("/"):
             ui.info(HELP)
         else:
@@ -2652,7 +2652,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             except KeyboardInterrupt:
                 ui.info("\n(stopped)")
             except (OSError, RuntimeError) as e:
-                ui.info(f"error talking to Ollama: {e}. Is it running? (mentat doctor)")
+                ui.info(f"error talking to {llm.engine_name()}: {e}. Is it running? (mentat doctor)")
         if once:
             return 0
         task = None
@@ -3276,7 +3276,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     ui.emit({"type": "done", "text": out, "actions": actions,
                              "unfinished": unfinished_edits(actions, _edit_root(agent))})
             except (OSError, RuntimeError) as e:
-                ui.emit({"type": "error", "text": f"error talking to Ollama: {e}"})
+                ui.emit({"type": "error", "text": f"error talking to {llm.engine_name()}: {e}"})
     daemons.unregister()
     return 0
 

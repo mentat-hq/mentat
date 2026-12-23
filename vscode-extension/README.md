@@ -2,7 +2,7 @@
 
 **Private AI coding agent running 100% on your machine.**
 
-`mentat` runs 100% on your machine using your local Ollama server. Zero cloud APIs, zero telemetry, zero outbound network calls at runtime.
+`mentat` runs 100% on your machine using its own llama.cpp server. Zero cloud APIs, zero telemetry, zero outbound network calls at runtime.
 
 ---
 

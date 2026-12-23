@@ -82,8 +82,7 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 - mentat can work over SSH, only on hosts already in your `~/.ssh/config`.
 - A command you let mentat run, such as `git push` or `pip install`, can use the internet like any
   command you type.
-- `mentat offline on` stops mentat's own downloads of models and the engine. With Ollama as the
-  engine it also blocks Ollama from the internet (Linux and WSL, needs sudo).
+- `mentat offline on` stops mentat's own downloads of models and the engine.
 - mentat has no account and sends no telemetry. Setup also turns off VS Code's telemetry, its
   update checks and extension auto-updates, and offers to disable Copilot.
 - Need a machine that never touches the internet? See [Offline install](docs/offline.md).
