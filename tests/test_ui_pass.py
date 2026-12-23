@@ -1,4 +1,4 @@
-"""The merge queue reuses a PR's UI pass only for the same PR head and exactly the same inputs."""
+"""The merge queue and main reuse a UI pass only for the same commit and exactly the same inputs."""
 import re
 import subprocess
 import sys
@@ -58,6 +58,48 @@ def test_odd_branches_and_unknown_versions_draw_again():
     assert ui_pass.input_hash("unknown", ROOT) == ""
 
 
+MAIN = "c" * 40
+
+
+class MainApi(Api):
+    """Main's commit was tested by queue run 7, which drew everything (drew) or took over the PR's run 9."""
+
+    def __init__(self, drew=True, queue=None, shards=ui_pass.SHARDS, shards_expired=False, **kw):
+        super().__init__(**kw)
+        self.shards = [{"name": f"shard-{i + 1}", "expired": shards_expired} for i in range(shards)]
+        self.drew = drew
+        self.queue = {"id": 7, "head_sha": MAIN, "event": "merge_group", "conclusion": "success", "path": ui_pass.WORKFLOW,
+                      "head_repository": {"full_name": "o/r"}, "head_branch": REF.removeprefix("refs/heads/")} | (queue or {})
+
+    def get(self, path):
+        if path.endswith("/artifacts?per_page=100"):
+            return {"artifacts": self.shards}
+        if "/runs/7/artifacts" in path:
+            return {"artifacts": [{"name": self.artifact, "expired": self.expired}] if self.drew else []}
+        if f"head_sha={MAIN}&event=merge_group" in path:
+            return {"workflow_runs": [self.queue]}
+        return super().get(path)
+
+
+def test_main_reuses_the_queues_run_or_the_pass_the_queue_took_over():
+    assert ui_pass.merged(MainApi(), MAIN, HASH) == 7
+    assert ui_pass.merged(MainApi(drew=False), MAIN, HASH) == 9
+
+
+@pytest.mark.parametrize("api", [
+    MainApi(artifact="ui-pass-" + "0" * 64), MainApi(drew=False, artifact="ui-pass-" + "0" * 64), MainApi(expired=True),
+    MainApi(queue={"head_sha": HEAD}), MainApi(queue={"event": "pull_request"}), MainApi(queue={"conclusion": "failure"}),
+    MainApi(queue={"head_repository": {"full_name": "fork/r"}}), MainApi(queue={"path": ".github/workflows/other.yml"}),
+    MainApi(shards=11), MainApi(shards_expired=True), MainApi(drew=False, queue={"head_branch": "main"}), MainApi(drew=False, head_repository={"full_name": "fork/r"}),
+])
+def test_main_draws_again_without_a_pass_on_the_same_code(api):
+    assert ui_pass.merged(api, MAIN, HASH) is None
+
+
+def test_main_needs_a_commit_and_a_known_version():
+    assert ui_pass.merged(MainApi(), "main", HASH) is None and ui_pass.merged(MainApi(), MAIN, "") is None
+
+
 def test_an_api_error_gives_no_answer(monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
     monkeypatch.setenv("GITHUB_TOKEN", "t")
@@ -66,7 +108,11 @@ def test_an_api_error_gives_no_answer(monkeypatch, capsys):
     def boom(*a):
         raise OSError("down")
     monkeypatch.setattr(ui_pass, "find", boom)
-    assert ui_pass.main(["find", REF]) == 1 and capsys.readouterr().out.strip() == ""
+    monkeypatch.setattr(ui_pass, "merged", boom)
+    for argv in (["find", REF], ["merged", MAIN]):
+        assert ui_pass.main(argv) == 1 and capsys.readouterr().out.strip() == ""
+    monkeypatch.setattr(ui_pass, "merged", lambda api, sha, want: 7)
+    assert ui_pass.main(["merged", MAIN]) == 0 and capsys.readouterr().out.strip() == "7"
 
 
 def test_the_hash_follows_every_input(tmp_path):
@@ -98,9 +144,18 @@ def test_every_file_that_starts_a_ui_run_is_an_input():
         assert any(a.rstrip("/") == p or a.startswith(p + "/") for p in ui_pass.INPUTS), a
 
 
-def test_only_a_full_passed_pr_run_leaves_a_pass():
+def test_only_a_full_passed_run_leaves_a_pass():
     wf = (ROOT / ui_pass.WORKFLOW).read_text(encoding="utf-8")
     step = wf[wf.index("- name: Leave a pass"):][:500]
-    assert "github.event_name == 'pull_request'" in step and "steps.fidelity.outcome == 'success'" in step
+    assert "github.event_name == 'pull_request' || github.event_name == 'merge_group')" in step and "steps.fidelity.outcome == 'success'" in step
     assert "always()" not in step and wf.index("--gate 90") < wf.index("- name: Leave a pass")
-    assert re.search(r"id: reuse\n\s+if: .*github.event_name == 'merge_group'", wf)
+    assert re.search(r"id: reuse\n\s+if: .*\(github.event_name == 'merge_group' \|\| github.event_name == 'push'\)\n", wf)
+
+
+def test_a_reused_run_draws_nothing_and_only_main_scores_its_pictures():
+    wf = (ROOT / ui_pass.WORKFLOW).read_text(encoding="utf-8")
+    assert "if: needs.changes.outputs.ui == 'true' && !needs.changes.outputs.reuse\n    runs-on" in wf
+    assert "score: ${{ steps.ui.outputs.ui == 'true' && (!steps.reuse.outputs.run || github.event_name == 'push') }}" in wf
+    assert "if: needs.changes.outputs.score == 'true' && needs.changes.outputs.reuse\n" in wf
+    assert "run-id: ${{ needs.changes.outputs.reuse }}" in wf and "merge_group/skipped|push/skipped) ;;" in wf
+    assert f"shard: [{', '.join(str(i + 1) for i in range(ui_pass.SHARDS))}]" in wf
