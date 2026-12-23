@@ -1,4 +1,4 @@
-import { all, itemEl, jobEvents, s, v } from "./store";
+import { all, drop, itemEl, jobEvents, s, v } from "./store";
 import { post, save } from "./host";
 import { editBox } from "./edit";
 import { jobSteps, workerView, workerViewEl } from "./jobs";
@@ -76,6 +76,8 @@ export function mountTestHook(): void {
     stop() { stopRun(); },
     /** The host's own new chat: nothing is typed in the panel. */
     clear() { post({ type: "clear" }); return true; },
+    /** Takes the newest card out of the chat, unanswered. */
+    dropCard() { const c = all("card").pop(); if (c) drop(c.id); return !!c; },
     replyWorker(text: string) { workerView.reply(text); },
     undoTo(label: string) {
       const row = each(document, ".wpop .wp-cp").find((r) => r.textContent.includes(label)), b = row?.querySelector<HTMLButtonElement>(".wp-undo");

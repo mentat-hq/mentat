@@ -28,16 +28,16 @@ const ICONS: Record<string, string> = {
   spark: SPARK,
   ghost: '<path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/>',
 };
-const DEFAULTS: Starter[] = [
-  { id: "explain", label: "Explain project", hint: "Map the codebase", icon: "folder", prompt: "Summarize this project's structure and how the main pieces fit together." },
-  { id: "explain-file", label: "Explain file", hint: "The file open in the editor", icon: "file", ctx: "file", prompt: "Explain what the active file does, its main parts, and how it fits into the project." },
-  { id: "fix-problems", label: "Fix problems", hint: "Errors and warnings from VS Code", icon: "wrench", ctx: "problems", prompt: "Fix these problems reported by VS Code. Change as little as possible." },
-  { id: "fix-tests", label: "Fix tests", hint: "Run the tests, fix failures", icon: "flask", prompt: "Run the tests and fix any failures." },
-  { id: "write-tests", label: "Write tests", hint: "Tests for the open file", icon: "check", ctx: "file", prompt: "Write focused tests for the active file, using the project's existing test style, and run them." },
-  { id: "review", label: "Review changes", icon: "branch", prompt: "Review my uncommitted changes (git diff) for bugs and risks." },  // its hint counts the files
-  { id: "commit-message", label: "Draft commit", hint: "Commit message only; doesn't commit", icon: "commit", prompt: "Write a commit message for my uncommitted changes (git diff): a short summary line, then a few bullet points. Don't commit." },
-  { id: "rules", label: "Project rules", hint: "Write .mentat/rules.md", icon: "doc", prompt: "/init" },
-];
+const DEFAULTS: Starter[] = Object.entries<Omit<Starter, "id">>({
+  explain: { label: "Explain project", hint: "Map the codebase", icon: "folder", prompt: "Summarize this project's structure and how the main pieces fit together." },
+  "explain-file": { label: "Explain file", hint: "The file open in the editor", icon: "file", ctx: "file", prompt: "Explain what the active file does, its main parts, and how it fits into the project." },
+  "fix-problems": { label: "Fix problems", hint: "Errors and warnings from VS Code", icon: "wrench", ctx: "problems", prompt: "Fix these problems reported by VS Code. Change as little as possible." },
+  "fix-tests": { label: "Fix tests", hint: "Run the tests, fix failures", icon: "flask", prompt: "Run the tests and fix any failures." },
+  "write-tests": { label: "Write tests", hint: "Tests for the open file", icon: "check", ctx: "file", prompt: "Write focused tests for the active file, using the project's existing test style, and run them." },
+  review: { label: "Review changes", icon: "branch", prompt: "Review my uncommitted changes (git diff) for bugs and risks." },  // its hint counts the files
+  "commit-message": { label: "Draft commit", hint: "Commit message only; doesn't commit", icon: "commit", prompt: "Write a commit message for my uncommitted changes (git diff): a short summary line, then a few bullet points. Don't commit." },
+  rules: { label: "Project rules", hint: "Write .mentat/rules.md", icon: "doc", prompt: "/init" },
+}).map(([id, c]) => ({ id, ...c }));
 const MAX_STARTERS = 8;
 const [st, setSt] = createStore<{ custom: Starter[]; hidden: string[]; pinned: string[]; dirty: number }>({ custom: [], hidden: [], pinned: [], dirty: 0 });
 

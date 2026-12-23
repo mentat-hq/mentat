@@ -39,7 +39,7 @@
       "timeout": 15000
     },
     {
-      "wait": "window.__mentat.clear()"
+      "wait": "window.__mentat.clear ? window.__mentat.clear() : (vscode.postMessage({ type: 'clear' }), true)"
     },
     {
       "wait": "getComputedStyle(document.getElementById('ghostSwitch')).visibility === 'visible' && s.recent.length === 1"
@@ -86,7 +86,7 @@
       "shot": "ghost-chat"
     },
     {
-      "wait": "window.__mentat.clear()"
+      "wait": "window.__mentat.clear ? window.__mentat.clear() : (vscode.postMessage({ type: 'clear' }), true)"
     },
     {
       "wait": "!s.incognito && s.recent.length === 1"
