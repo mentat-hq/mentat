@@ -246,3 +246,69 @@ def test_fake_direnv_env_is_used_for_commands_and_masked(dirs, monkeypatch):
     out = a.ws.run_command("echo got=$FAKE_DIRENV_SECRET m=$MENTAT_FAKE_DIRENV")
     assert "got=pa55-from-envrc m=mentat-from-envrc" in out
     assert a.access.mask(out).endswith("got=•••• m=••••")
+
+
+# ---------- allowed commands stay inside the project ----------
+
+ALLOWED = ["touch", "cat", "ls", "bash", "sh", "python3", "node", "git", "make", "tar", "awk", "curl", "sort", "env", "ssh", "docker", "gcc"]
+
+
+@pytest.mark.parametrize("cmd", [
+    "git log --output=$HOME/x", "git diff --output=$HOME/x", "git diff --output=../x", "git log --output=~/x",
+    "grep x {..,.}/y", "ls & touch x", "pytest --junitxml=..$(pwd)/r.xml", "git diff --output=$(pwd):x",
+    "cat .{env,x}", "cat {a,.}{.,b}/x", "ls {a,b}{a,b}{a,b}", "ls {../x,a}", "ls {a{b},..}/x", "ls $PWD/../x", "ls $PWD-old/x", 'ls "$PWD"-old/x', "rg --pre rm x",
+    "ls ~+/../x", "ls ~-/x", "ls ~nobody-here/x",
+])
+def test_default_list_asks_for_paths_it_cannot_place(dirs, cmd):
+    ui = UI()
+    _agent(dirs[1], ui)
+    assert not agent._auto_allowed(ui, cmd)
+
+
+@pytest.mark.parametrize("cmd", [
+    "touch $HOME/x", 'touch "$HOME/x"', 'touch "${HOME}/x"', "touch $'../x'", "touch {..,.}/x", "touch ../{a,b}",
+    "touch {a..c}", "touch -t 1 ~+/../x", "touch ~/x", "touch ../x",
+    "git -C../../.. status", "git -C.. status", "git -C/tmp status", "git -C../a=b status", "tar -xf../a.tar",
+    "tar -xzf/tmp/a.tgz", "make DESTDIR=../out install", "git -c alias.x='!touch ~/x' x",
+    "bash -c 'touch ~/x'", "bash -c'touch ~/x'", "bash -c 'touch $HOME/x'", 'bash -c "touch \\$HOME/x"',
+    "bash -c 'cd .. && touch x'", "bash -c 'cd; touch x'", "bash -c 'cd - && touch x'", "sh -c 'echo hi >../x'",
+    "bash -c 'touch ${HOME}/x'", "bash -c 'touch $(echo ~)/x'", "env A=1 bash -c 'touch ~/x'",
+    "git -c alias.x='!touch $HOME/x' x", "git -c alias.x='!cd; touch x' x", "env git -c alias.x='!touch ~/x' x",
+    "awk 'BEGIN{system(\"touch $HOME/x\")}'", "python3 -c 'import os; os.system(\"touch ${HOME}/x\")'",
+    "bash -c 'cd / && touch tmp/x'", "bash -c 'tar cf x.tar /'", "bash -c 'cd $u && touch x'", "bash -c 'touch /t*/x'",
+    "tar -xzf./../a.tgz", "touch -ar./../x y", "curl -4o/tmp/x https://example.com", "touch " + "=" * 60,
+    "git -C..$(pwd) status", "git -{C,x}/tmp status", "git -c core.pager='cd; touch x' log", "bash -c'cd; touch x'",
+    "bash -c 'cd >/dev/null; touch x'", "bash -c 'cd 2>/dev/null; touch x'", "docker run -v $(pwd)/..:/app img", "bash -c 'cd \"$u\"; touch x'", "awk 'BEGIN{system(\"cd; touch x\")}'",
+    "python3 -c 'import os; os.system(\"cd $HOME && touch x\")'",
+    "python3 -c \"open('/etc/x','w')\"", "node -e \"fs.writeFileSync('../x','')\"",
+    "awk 'BEGIN{system(\"touch ~/x\")}'",
+])
+def test_allowed_commands_ask_when_they_reach_outside(dirs, cmd):
+    ui = UI()
+    _agent(dirs[1], ui)
+    ui.allow = [*ui.allow, *ALLOWED]
+    assert not agent._auto_allowed(ui, cmd)
+
+
+@pytest.mark.parametrize("cmd", [
+    "git status", "touch src/x", "git log --oneline -5", "git diff HEAD~1", "git diff HEAD@{1}", "git -Csrc status",
+    "git log -L1,5:src/foo.py", "git log --format='%h $x {a,b}'", "git diff --output=out/x.diff",
+    "grep -rn 'foo$' src", 'grep -n "foo$" main.py', "grep -E 'a{2,3}' main.py", "ls -la", "find . -name '*.py'",
+    "make DESTDIR=out install", "gcc -I. -O2 main.c", "tar -xzf a.tgz",
+    "bash run.sh", "bash -c 'cd src && make'", "bash -c 'for f in *.py; do echo $f; done'",
+    "bash -c 'make >/dev/null 2>&1; echo $?'", "python3 -c \"print('/'.join(['a', 'b']), 7 // 2)\"",
+    "node -e 'console.log(1/2)'", "awk '{print $1}' main.py", "ssh box 'ls /srv && echo $HOME'",
+    "docker exec c sh -c 'ls /app'", "docker run --rm -v $PWD:/app -e APP_HOME=/app img", "docker build -tx/y:1 .",
+    "grep -rn --include=*.{ts,tsx} foo src", "grep -rn --exclude-dir={node_modules,dist} foo .", "ls src/{foo,bar}.py",
+    "touch main.py{,.bak}", "bash -c 'cd \"src\" && make'", "awk '{print $(NF-1)/2}' main.py", "docker run -v \"$PWD\":/app img",
+    "python3 -m pytest -k cd",
+    "ls $PWD/src", 'ls "$(pwd)"/src', "pytest --rootdir=$PWD", "git log @{u}..", "git diff HEAD@{1}..HEAD",
+    'grep -rn -e"src/main" .', "git log -Sfoo/bar", "gcc -Isrc/include main.c", "sort -t/ -k2 main.py",
+    "awk '{print $NF/2}' main.py", "node -e \"s.replace(/a/g,'b')\"", "bash -c 'echo $$'", "git -c user.name=x commit -m 'a b'",
+])
+def test_allowed_commands_inside_the_project_still_run(dirs, cmd):
+    ui = UI()
+    (dirs[1] / "src").mkdir()
+    _agent(dirs[1], ui)
+    ui.allow = [*ui.allow, *ALLOWED]
+    assert agent._auto_allowed(ui, cmd)
