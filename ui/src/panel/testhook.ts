@@ -74,6 +74,8 @@ export function mountTestHook(): void {
     state,
     send(text: string) { setInput(text); sendTask(); },
     stop() { stopRun(); },
+    /** The host's own new chat: nothing is typed in the panel. */
+    clear() { post({ type: "clear" }); return true; },
     replyWorker(text: string) { workerView.reply(text); },
     undoTo(label: string) {
       const row = each(document, ".wpop .wp-cp").find((r) => r.textContent.includes(label)), b = row?.querySelector<HTMLButtonElement>(".wp-undo");
