@@ -508,14 +508,14 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "shai-hulud-sticks/after-first": {
-      "sha": "3e4876b46e21f0fe341467cc339be26aa8b6b99f",
-      "date": "2026-12-19",
-      "note": "New recipe for #299; person approved on the decision card Dec 19 02:59 UTC"
+      "sha": "82ad8dbbe971ecd5eac4a4c756a60ea1a2939141",
+      "date": "2026-12-23",
+      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "shai-hulud-sticks/after-second": {
-      "sha": "3e4876b46e21f0fe341467cc339be26aa8b6b99f",
-      "date": "2026-12-19",
-      "note": "New recipe for #299; person approved on the decision card Dec 19 02:59 UTC"
+      "sha": "82ad8dbbe971ecd5eac4a4c756a60ea1a2939141",
+      "date": "2026-12-23",
+      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "shai-hulud/on": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
@@ -638,9 +638,14 @@
       "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
     },
     "status-cluster/window": {
-      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
-      "date": "2026-12-18",
-      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+      "sha": "82ad8dbbe971ecd5eac4a4c756a60ea1a2939141",
+      "date": "2026-12-23",
+      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+    },
+    "steady-spinner/popover": {
+      "sha": "82ad8dbbe971ecd5eac4a4c756a60ea1a2939141",
+      "date": "2026-12-23",
+      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "steer-mid-run/queued-steer": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
