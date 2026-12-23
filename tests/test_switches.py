@@ -52,28 +52,6 @@ def test_intent_brief_does_not_change_what_the_plan_must_cover(monkeypatch):
         assert plan.request_of(brief) == plan.request_of(plain) == asked
 
 
-def test_poka_yoke_refuses_an_edit_that_breaks_syntax(tmp_path, monkeypatch):
-    monkeypatch.setenv("MENTAT_POKA_YOKE", "1")
-    (tmp_path / "m.py").write_text("def f():\n    return 1\n")
-    (tmp_path / "bad.py").write_text("def g(:\n")
-    ws = agent.Workspace(tmp_path, FakeUI())
-    ws.ui.auto_edit = True
-    ws.ensure_branch = lambda: (True, "")  # type: ignore[method-assign]
-    res = ws.replace_in_file("m.py", "    return 1", "  return 1\n    x")
-    assert res.startswith("NOT WRITTEN: this edit would break m.py") and "return 1" in (tmp_path / "m.py").read_text()
-    assert ws.replace_in_file("bad.py", "def g(:", "def g(").startswith("updated")  # repairs aren't blocked
-    assert switches.breaks_syntax(tmp_path / "n.json", None, "{", ws._syntax_note).startswith("NOT WRITTEN")
-
-
-def test_poka_yoke_suggests_the_real_path(tmp_path):
-    _git(tmp_path)
-    (tmp_path / "src").mkdir()
-    (tmp_path / "src" / "rail.css").write_text("a{}")
-    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
-    hint = switches.missing_path_hint(tmp_path, "cat: rail.css: No such file or directory")
-    assert "src/rail.css" in hint
-
-
 def test_trails_reach_the_next_attempt_at_the_same_task(tmp_path):
     _git(tmp_path)
     t = switches.Trails(tmp_path, "make the dots rail amber in rail.css")
@@ -93,25 +71,12 @@ def test_intent_brief(monkeypatch):
 
 
 def test_fire_counts_reach_the_trace(tmp_path, monkeypatch):
-    for n in ("POKA_YOKE", "INTENT"):
-        monkeypatch.setenv(f"MENTAT_{n}", "1")
-    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
-    _git(tmp_path)
-    (tmp_path / "src").mkdir()
-    (tmp_path / "src" / "calc.py").write_text("def add(a, b):\n    return a - b\n")
-    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    monkeypatch.setenv("MENTAT_INTENT", "1")
     a = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False)
-    a.ui.auto_edit = True
     a.role_note = agent.WORKER_ROLE
-    a.ws.ensure_branch = lambda: (True, "")  # type: ignore[method-assign]
-    edit = {"path": "src/calc.py", "old": "    return a - b"}
-    _run(a, [
-        _call("replace_in_file", **edit, new="  return (a"),               # poka yoke: broken syntax
-        _call("run_command", command="cat calc.py"),                       # poka yoke: wrong path
-        _call("replace_in_file", **edit, new="    return a + b"),
-        *[{"role": "assistant", "content": "done"}] * 3], task=switches.intent_brief("fetch the file"))
+    _run(a, [{"role": "assistant", "content": "done"}] * 3, task=switches.intent_brief("say hi"))
     rec = a.trace.finish("done")
-    want = {"poka_yoke", "poka_yoke_path", "intent", "slim_tools"}
+    want = {"intent", "slim_tools"}
     assert {k: v for k, v in rec["guards"].items() if k in want} == dict.fromkeys(want, 1)
     assert rec["switches"]["SLIM_TOOLS"] is True
 
@@ -127,15 +92,7 @@ def test_no_fire_counts_with_the_switches_off(tmp_path, monkeypatch, worker, env
          task=switches.intent_brief("say hi"))
     rec = a.trace.finish("done")
     assert rec["switches"]["SLIM_TOOLS"] is slim
-    assert set(rec["guards"]) & ({n for n, _, _ in switches.FIRED} | {"intent", "slim_tools", "poka_yoke_path"}) \
-        == ({"slim_tools"} if slim else set())
-
-
-def test_fired_is_silent_for_ordinary_results():
-    assert switches.fired("write_file", "NOT WRITTEN: this edit would break a.py: line 1") == "poka_yoke"
-    assert switches.fired("read_file", "NOT WRITTEN: test first. quoted in a file") == ""
-    assert switches.fired("submit_plan", "NOT ACCEPTED: the plan leaves out what the person asked for:") == ""
-    assert switches.fired("run_command", "exit code 0") == ""
+    assert set(rec["guards"]) & {"intent", "slim_tools"} == ({"slim_tools"} if slim else set())
 
 
 @pytest.mark.parametrize("name", switches.NAMES)

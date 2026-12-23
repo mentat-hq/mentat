@@ -25,8 +25,6 @@ def test_every_guard_trip_in_the_loop_is_documented():
     names = {n for call in re.findall(r"\btrip\((.*)\)\s*$", src, re.M) for n in re.findall(r'(?<!== )"([a-z_]+)"', call)}
     assert names, "the loop records no guard trips"
     missing = names - _doc_table("## Guard names")
-    from mentat import switches
-    missing |= {n for n, _, _ in switches.FIRED} - _doc_table("## Guard names")
     assert not missing, f"guard names missing from docs/trace-schema.md: {sorted(missing)}"
 
 

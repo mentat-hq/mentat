@@ -265,7 +265,7 @@ while it stays under 3000 characters and lists the rest as over budget. Rules ar
 | pr49 | timeout | 900 | 105 | deleted a working function, added `import ssh_mod`, 48 re-reads, tests only at the end |
 
 Four of six left agent.py unimportable. Rules 17 and 18 in `.mentat/rules.md` come from these gaps; the
-`POKA_YOKE` switch covers the syntax half in the harness. Feature-sized PR tasks are much harder than the 15-task
+edit check (below) covers the syntax half in the harness. Feature-sized PR tasks are much harder than the 15-task
 suite (73%): use them to see where the harness breaks, not as the release gate.
 
 ## Small-context switches and the smoke set (Dec 18)
@@ -301,7 +301,6 @@ a date at most two weeks out. Stop as soon as the result can't change. It ends o
 
 | switch | what it does | aimed at |
 | --- | --- | --- |
-| `POKA_YOKE` | an edit that would break a .py/.json/.yml/.js file's syntax is refused unsaved (repairs of already-broken files are allowed); a command failing on a missing path gets the closest real path | broken edits, wrong paths |
 | `TRAILS` | failed searches, failed edits, loops and failing checks are noted in `.git/mentat-trails.jsonl` for a day; the next attempt at a similar task (retry, fresh worker) starts with them | retries starting from zero |
 | `INTENT` | worker briefs become goal (the person's words), done-when and limits, plus "act on the goal when a plan step doesn't fit" | brittle plans |
 | `TRIPWIRES` | every 15 tool calls with no saved edit, the reviewer model (nemotron-3-nano:4b) answers 3 fixed yes/no questions about a code-built fact packet; code trips on "repeating itself": first a plan/edit-now note, then a stop (docs/tripwires.md) | circling with no edit (#296, self-fix #8) |
