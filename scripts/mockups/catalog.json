@@ -34,7 +34,6 @@
         "checkpoints",
         "worker-split",
         "worker-closes",
-        "worker-thread",
         "worker-wide",
         "worker-chat",
         "report-look",

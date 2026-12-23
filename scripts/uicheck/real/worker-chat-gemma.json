@@ -33,7 +33,7 @@
    "timeout": 10000
   },
   {
-   "js": "(() => { const w = window.__mentat.state().worker || {}; return [new Date().toTimeString().slice(0,8), (w.groups||[]).join(', '), w.live, (w.steps||[]).length + ' steps'].join(' | '); })()"
+   "js": "(() => { const w = window.__mentat.state().worker || {}; return [new Date().toTimeString().slice(0,8), w.prog, w.live, (w.steps||[]).length + ' steps'].join(' | '); })()"
   },
   {
    "shot": "g-open"
@@ -43,7 +43,7 @@
    "timeout": 300000
   },
   {
-   "js": "(() => { const w = window.__mentat.state().worker || {}; return [new Date().toTimeString().slice(0,8), (w.groups||[]).join(', '), w.live, (w.steps||[]).length + ' steps'].join(' | '); })()"
+   "js": "(() => { const w = window.__mentat.state().worker || {}; return [new Date().toTimeString().slice(0,8), w.prog, w.live, (w.steps||[]).length + ' steps'].join(' | '); })()"
   },
   {
    "js": "(() => { const i = document.querySelector('#workerView .wk-input'); i.value = 'Also say how the tests are run.'; i.dispatchEvent(new Event('input')); document.querySelector('#workerView .send-btn').click(); return 1; })()"
@@ -56,7 +56,7 @@
    "sleep": 15000
   },
   {
-   "js": "(() => { const w = window.__mentat.state().worker || {}; return [new Date().toTimeString().slice(0,8), (w.groups||[]).join(', '), w.live, (w.steps||[]).length + ' steps'].join(' | '); })()"
+   "js": "(() => { const w = window.__mentat.state().worker || {}; return [new Date().toTimeString().slice(0,8), w.prog, w.live, (w.steps||[]).length + ' steps'].join(' | '); })()"
   },
   {
    "shot": "g-mid"
@@ -65,7 +65,7 @@
    "sleep": 30000
   },
   {
-   "js": "(() => { const w = window.__mentat.state().worker || {}; return [new Date().toTimeString().slice(0,8), (w.groups||[]).join(', '), w.live, (w.steps||[]).length + ' steps'].join(' | '); })()"
+   "js": "(() => { const w = window.__mentat.state().worker || {}; return [new Date().toTimeString().slice(0,8), w.prog, w.live, (w.steps||[]).length + ' steps'].join(' | '); })()"
   },
   {
    "wait": "!s.busy",
@@ -75,13 +75,13 @@
    "sleep": 1000
   },
   {
-   "js": "(() => { const w = window.__mentat.state().worker || {}; return [new Date().toTimeString().slice(0,8), (w.groups||[]).join(', '), w.live, (w.steps||[]).length + ' steps'].join(' | '); })()"
+   "js": "(() => { const w = window.__mentat.state().worker || {}; return [new Date().toTimeString().slice(0,8), w.prog, w.live, (w.steps||[]).length + ' steps'].join(' | '); })()"
   },
   {
    "shot": "g-done"
   },
   {
-   "js": "document.querySelector('#workerView .wk-back').click(), 1"
+   "js": "document.querySelector('#workerView .wk-close').click(), 1"
   },
   {
    "send": "thanks, what file holds the add function?"

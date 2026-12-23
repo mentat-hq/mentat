@@ -88,14 +88,18 @@
       }
     },
     {
-      "wait": "document.getElementById('ovBtn').dataset.tip === 'GPU: editcheck-ab, 2 waiting'",
+      "wait": "document.getElementById('hostsQ').classList.contains('on') && document.getElementById('ovBtn').dataset.tip === 'GPU: editcheck-ab, 2 waiting'",
       "timeout": 8000
     },
     {
       "sleep": 300
     },
     {
-      "js": "window.__c = {}; window.__c.edit = getComputedStyle(document.getElementById('ovBtn')).color; 'edit ' + window.__c.edit"
+      "assert": "document.getElementById('hostsQn').textContent === '' && getComputedStyle(document.getElementById('hostsQ'), '::before').content !== 'none'",
+      "msg": "an idle ssh connection is a dot, not a number"
+    },
+    {
+      "js": "window.__c = {}; window.__c.edit = getComputedStyle(document.getElementById('cxBtn')).color; 'edit ' + window.__c.edit"
     },
     {
       "click": "#askModeBtn"
@@ -104,7 +108,7 @@
       "sleep": 250
     },
     {
-      "assert": "getComputedStyle(document.getElementById('ovBtn')).color !== window.__c.edit",
+      "assert": "getComputedStyle(document.getElementById('cxBtn')).color !== window.__c.edit",
       "msg": "status icons change colour with the mode"
     },
     {
@@ -123,12 +127,12 @@
       }
     },
     {
-      "wait": "document.getElementById('ovBtn').classList.contains('running')",
+      "wait": "document.getElementById('hostsQn').textContent === '1' && document.getElementById('hostsQ').classList.contains('running')",
       "timeout": 3000
     },
     {
-      "assert": "(() => { const a = document.createElement('i'); a.style.color = 'var(--mode-accent)'; document.body.appendChild(a); const c = getComputedStyle(a).color; a.remove(); return getComputedStyle(document.getElementById('ovBtn')).color === c; })()",
-      "msg": "a running ssh job lights the icon in the mode's accent"
+      "assert": "(() => { const a = document.createElement('i'); a.style.color = 'var(--mode-accent)'; document.body.appendChild(a); const c = getComputedStyle(a).color; a.remove(); return getComputedStyle(document.getElementById('hostsQ')).color === c && getComputedStyle(document.getElementById('hostsQn')).backgroundColor === c; })()",
+      "msg": "a running ssh job lights the icon and its count in the mode's accent"
     },
     {
       "shot": "cluster-ask-running",
@@ -144,7 +148,7 @@
       }
     },
     {
-      "wait": "!document.getElementById('ovBtn').classList.contains('running')",
+      "wait": "document.getElementById('hostsQn').textContent === ''",
       "timeout": 3000
     },
     {
@@ -154,21 +158,25 @@
       "sleep": 250
     },
     {
-      "js": "'gaps ' + JSON.stringify((() => { const r = ['ovBtn','ctxUsage'].map((i) => document.getElementById(i).getBoundingClientRect()); return [r[1].left - r[0].right]; })())"
+      "js": "'gaps ' + JSON.stringify((() => { const r = ['hostsQ','cxBtn','ovBtn','ctxUsage'].map((i) => document.getElementById(i).getBoundingClientRect()); return [r[1].left - r[0].right, r[2].left - r[1].right, r[3].left - r[2].right]; })())"
     },
     {
-      "measure": "#ovBtn, #ctxUsage",
+      "measure": "#hostsQ, #cxBtn, #ovBtn, #ctxUsage",
       "as": "cluster"
     },
     {
-      "assert": "(() => { const g = (() => { const r = ['ovBtn','ctxUsage'].map((i) => document.getElementById(i).getBoundingClientRect()); return [r[1].left - r[0].right]; })(); return Math.max(...g) - Math.min(...g) <= 0.5 && Math.max(...g) <= 4; })()",
+      "assert": "(() => { const g = (() => { const r = ['hostsQ','cxBtn','ovBtn','ctxUsage'].map((i) => document.getElementById(i).getBoundingClientRect()); return [r[1].left - r[0].right, r[2].left - r[1].right, r[3].left - r[2].right]; })(); return Math.max(...g) - Math.min(...g) <= 0.5 && Math.max(...g) <= 4; })()",
       "msg": "status icons should sit evenly, close together (gap <= 4px)"
+    },
+    {
+      "assert": "(() => { const w = ['hostsQ','cxBtn','ovBtn'].map((i) => document.getElementById(i).getBoundingClientRect().width); return w.every((x) => Math.abs(x - w[0]) < 0.5 && Number.isInteger(x)); })()",
+      "msg": "status icons should have the same even pixel width"
     },
     {
       "js": "window.__gw = document.getElementById('ovBtn').getBoundingClientRect().width; document.getElementById('ovBtnN').textContent"
     },
     {
-      "js": "(() => { const out = []; for (const cls of ['live-time']) { for (const narrow of [false, true]) { const b = document.createElement('div'); b.style.cssText = 'display:flex;position:absolute;left:0;top:0;visibility:hidden'; if (cls === 'live-time') b.className = 'live-status on'; const t = document.createElement('span'); t.className = cls; if (narrow) { t.style.width = 'auto'; t.style.minWidth = '44px'; } t.textContent = '9s'; b.appendChild(t); document.body.appendChild(b); const one = t.getBoundingClientRect().height; t.textContent = '59m 59s'; out.push(cls + ' ' + (t.scrollWidth > t.clientWidth + 0.5 ? 'OVERFLOWS' : Math.abs(one - t.getBoundingClientRect().height) > 0.5 ? 'WRAPS' : 'ok')); b.remove(); } } window.__timers = out.join(','); return 'timers ' + window.__timers; })()"
+      "js": "(() => { const out = []; for (const cls of ['live-time', 'wk-time']) { for (const narrow of [false, true]) { const b = document.createElement('div'); b.style.cssText = 'display:flex;position:absolute;left:0;top:0;visibility:hidden'; if (cls === 'live-time') b.className = 'live-status on'; const t = document.createElement('span'); t.className = cls; if (narrow) { t.style.width = 'auto'; t.style.minWidth = '44px'; } t.textContent = '9s'; b.appendChild(t); document.body.appendChild(b); const one = t.getBoundingClientRect().height; t.textContent = '59m 59s'; out.push(cls + ' ' + (t.scrollWidth > t.clientWidth + 0.5 ? 'OVERFLOWS' : Math.abs(one - t.getBoundingClientRect().height) > 0.5 ? 'WRAPS' : 'ok')); b.remove(); } } window.__timers = out.join(','); return 'timers ' + window.__timers; })()"
     },
     {
       "assert": "!/WRAPS|OVERFLOWS/.test(window.__timers)",
@@ -181,7 +189,7 @@
       "zoom": 3
     },
     {
-      "click": "#ovBtn"
+      "click": "#hostsQ"
     },
     {
       "host": {
@@ -215,7 +223,14 @@
       }
     },
     {
-      "wait": "document.body.classList.contains('ov-open')",
+      "wait": "document.getElementById('hostsPop').classList.contains('open')",
+      "timeout": 4000
+    },
+    {
+      "click": "#ovBtn"
+    },
+    {
+      "wait": "document.body.classList.contains('ov-open') && !document.getElementById('hostsPop').classList.contains('open')",
       "timeout": 4000
     },
     {
@@ -236,7 +251,7 @@
       "timeout": 3000
     },
     {
-      "click": "#ovBtn"
+      "click": "#hostsQ"
     },
     {
       "host": {
@@ -270,7 +285,7 @@
       }
     },
     {
-      "wait": "document.body.classList.contains('ov-open')",
+      "wait": "document.getElementById('hostsPop').classList.contains('open')",
       "timeout": 4000
     },
     {
@@ -278,7 +293,7 @@
     },
     {
       "shot": "hosts-pop",
-      "crop": "#ovHosts",
+      "crop": "#hostsPop, .mode-strip",
       "pad": 8,
       "zoom": 2
     },

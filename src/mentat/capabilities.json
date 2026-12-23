@@ -565,21 +565,6 @@
    "reason": "CLI cannot remove a model or unload the GPU (issue 415)"
   },
   {
-   "id": "full-screen",
-   "cli": [],
-   "ui": [
-    "command:mentat.open",
-    "command:mentat.fullScreen",
-    "command:mentat.toggleLeft",
-    "command:mentat.toggleRight",
-    "command:mentat.toggleWide",
-    "event:left_side",
-    "event:show_files"
-   ],
-   "exempt": "ui-only",
-   "reason": "window layout: a terminal has one column"
-  },
-  {
    "id": "settings-page",
    "cli": [],
    "ui": [

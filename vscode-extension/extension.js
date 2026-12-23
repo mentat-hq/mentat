@@ -223,20 +223,6 @@ class MentatViewProvider {
     this._send({ type: "list_sessions" });
   }
 
-  /** The files button in full screen: mentat goes back to its side, the editor is there again. */
-  async showFiles() {
-    await runQuiet("workbench.action.restoreAuxiliaryBar");
-    await runQuiet("workbench.action.focusActiveEditorGroup");
-  }
-
-  /** The mentat icon in the editor bar. full: mentat is already open in the secondary side bar, so it fills the window. */
-  async open(full) {
-    await runQuiet("mentat.chatView.focus");
-    if (!full) return;
-    await runQuiet("workbench.action.maximizeAuxiliaryBar");
-    if (this._view && !this._view.visible) await runQuiet("workbench.action.restoreAuxiliaryBar");  // it is on the other side after all
-  }
-
   newGhostChat() {
     this.setIncognito(true);
     this._post({ type: "cleared", fresh: true });
@@ -1400,12 +1386,6 @@ class MentatViewProvider {
       this._send({ type: "delete_sessions", ids: msg.ids.map(String) });
     } else if (msg.type === "clear_history") {
       this._send({ type: "clear_history" });
-    } else if (msg.type === "left_side") {
-      this._context.globalState.update("mentat.leftHidden", Boolean(msg.hidden));
-    } else if (msg.type === "panel_focus") {
-      vscode.commands.executeCommand("setContext", "mentat.chatFocused", Boolean(msg.on));
-    } else if (msg.type === "show_files") {
-      this.showFiles();
     } else if (msg.type === "show_history") {
       this.showHistory();
     } else if (msg.type === "stop") {
@@ -1471,8 +1451,7 @@ class MentatViewProvider {
   _getHtml(webview) {
     const nonce = crypto.randomBytes(16).toString("hex");
     const rawRail = normalizeRailStyle(vscode.workspace.getConfiguration("mentat").get("railStyle"));
-    const railCls = (rawRail === "sandworm" ? "rail-worm rail-head" : rawRail === "dots" ? "rail-dots" : "rail-line")
-      + (this._context.globalState.get("mentat.leftHidden", false) ? " fs-noleft" : "");
+    const railCls = rawRail === "sandworm" ? "rail-worm rail-head" : rawRail === "dots" ? "rail-dots" : "rail-line";
     const media = (f) => webview.asWebviewUri(vscode.Uri.joinPath(this._context.extensionUri, "media", f)).toString();
     const csp = `default-src 'none'; img-src data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';`;
     return buildPanelHtml({
@@ -1658,11 +1637,6 @@ function historyKeepDays(v) {
   return m ? Number(m[1]) : 0;
 }
 
-/** Before VS Code 1.102 the secondary side bar has no full size: the command is missing and nothing happens. */
-async function runQuiet(command) {
-  try { await vscode.commands.executeCommand(command); } catch {}
-}
-
 const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "reviewer", "orchestrator", "attribution", "allowCommands"];
 
 function activate(context) {
@@ -1684,10 +1658,6 @@ function activate(context) {
       if (/[\\/]\.mentat[\\/]starters[\\/][^\\/]+\.md$/i.test(doc.uri.fsPath)) viewProvider._postStarters();
     }),
     vscode.commands.registerCommand("mentat.newChat", () => viewProvider.newChat()),
-    vscode.commands.registerCommand("mentat.open", () => viewProvider.open(false)),
-    vscode.commands.registerCommand("mentat.fullScreen", () => viewProvider.open(true)),
-    ...["left", "right", "wide"].map((side) => vscode.commands.registerCommand("mentat.toggle" + side[0].toUpperCase() + side.slice(1),
-      () => viewProvider._post({ type: "toggle_side", side }))),
     vscode.commands.registerCommand("mentat.undo", () => viewProvider.undoLast()),
     vscode.commands.registerCommand("mentat.update", () => viewProvider._runUpdate()),
     vscode.commands.registerCommand("mentat.serverMenu", () => viewProvider.serverMenu()),

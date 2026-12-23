@@ -312,7 +312,7 @@
    "timeout": 5000
   },
   {
-   "click": ".wk-back",
+   "click": ".wk-close",
    "allowShift": true
   },
   {

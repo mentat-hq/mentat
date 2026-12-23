@@ -190,7 +190,7 @@
       "shot": "two-column-done"
     },
     {
-      "click": ".wk-back",
+      "click": ".wk-close",
       "allowShift": true
     },
     {
