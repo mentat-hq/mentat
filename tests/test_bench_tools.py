@@ -392,7 +392,6 @@ def test_review_eval_warms_the_worker_through_the_engine(monkeypatch):
     import review_eval
 
     started, sent = [], []
-    monkeypatch.setattr(review_eval.llamacpp, "on", lambda: True)
     monkeypatch.setattr(review_eval.llamacpp, "running", lambda: False)
     monkeypatch.setattr(review_eval.engine, "start", lambda: started.append(1) or "")
     monkeypatch.setattr(review_eval.llm, "chat", lambda payload, timeout: sent.append(payload) or {})

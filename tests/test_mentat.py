@@ -93,14 +93,6 @@ def test_code_cmd_windows_shim():
     assert vscode.code_cmd("/usr/bin/code", "-v") == ["/usr/bin/code", "-v"]
 
 
-# ---------- Ollama / offline text ----------
-
-def test_dropin_has_tier_context_and_localhost():
-    text = ollama.dropin_content(models.TIERS["small"])
-    assert "OLLAMA_CONTEXT_LENGTH=16384" in text and "127.0.0.1:11434" in text
-    assert text.splitlines()[1] == "[Service]"
-
-
 # ---------- Windows helpers ----------
 
 def test_has_user():
@@ -314,8 +306,6 @@ def test_ask_needs_flag_without_terminal(monkeypatch):
 
 # ---------- CLI ----------
 
-# ---------- Ollama / offline text ----------
-
 
 
 def test_privacy_hides_copilot():
@@ -326,41 +316,6 @@ def test_vision_tiers():
     assert models.get_tier("medium", 16, vision=True).model == "gemma4:12b"
     assert models.get_tier("auto", 8, vision=True).model == "qwen3.5:9b"
     assert models.get_tier("large", 8, vision=True).context == models.TIERS["large"].context
-
-
-# ---------- Ollama installer prerequisites ----------
-
-def _which(present):
-    return lambda name: f"/usr/bin/{name}" if name in present else None
-
-
-def test_prereqs_installs_zstd_with_apt(monkeypatch):
-    monkeypatch.setattr(ollama.shutil, "which", _which({"curl", "apt-get"}))
-    calls = []
-    r = Runner()
-    monkeypatch.setattr(r, "run", lambda cmd, **kw: calls.append(cmd))
-    ollama.install_prereqs(r)
-    assert calls[0][-2:] == ["update", "-q"]
-    assert calls[1][-1] == "zstd" and "apt-get" in calls[1]
-
-
-def test_prereqs_nothing_missing(monkeypatch):
-    monkeypatch.setattr(ollama.shutil, "which", _which({"curl", "zstd", "apt-get"}))
-    r = Runner()
-    monkeypatch.setattr(r, "run", lambda cmd, **kw: pytest.fail("should not run"))
-    ollama.install_prereqs(r)
-
-
-def test_prereqs_dnf_and_unknown(monkeypatch):
-    monkeypatch.setattr(ollama.shutil, "which", _which({"dnf"}))
-    calls = []
-    r = Runner()
-    monkeypatch.setattr(r, "run", lambda cmd, **kw: calls.append(cmd))
-    ollama.install_prereqs(r)
-    assert calls == [[*ollama.sudo_prefix(), "dnf", "install", "-y", "curl", "zstd"]]
-    monkeypatch.setattr(ollama.shutil, "which", _which(set()))
-    with pytest.raises(RuntimeError, match="zstd"):
-        ollama.install_prereqs(r)
 
 
 from mentat import demo  # its own tests: tests/test_demo.py
@@ -595,7 +550,7 @@ def test_root_steps_go_through_wsl_root_when_started_from_windows(monkeypatch):
     assert system.sudo_prefix(non_interactive=True)[-1:] in (["-n"], [])
 
 
-def test_setup_in_windows_mode_never_shells_out_to_sudo(monkeypatch, tmp_path):
+def test_root_steps_in_windows_mode_never_shells_out_to_sudo(monkeypatch, tmp_path):
     """Started from Windows (MENTAT_ROOT_VIA_WSL set), every root step must go through `wsl.exe -u root`."""
     import subprocess
     monkeypatch.setenv("MENTAT_ROOT_VIA_WSL", "Ubuntu")
@@ -605,10 +560,9 @@ def test_setup_in_windows_mode_never_shells_out_to_sudo(monkeypatch, tmp_path):
         return subprocess.CompletedProcess(cmd, 0, "", "")
     monkeypatch.setattr(subprocess, "run", fake_run)
     monkeypatch.setattr(ollama, "DROPIN", tmp_path / "override.conf")
-    monkeypatch.setattr(ollama, "wait_ready", lambda *a, **k: None)
+    ollama.DROPIN.write_text("")
     r = Runner()
-    tier = models.get_tier("small", None)
-    ollama.configure(r, tier)
+    ollama.remove_config(r)
     r.write(tmp_path / "x" / "f", "data", sudo=True)
     offline_cmds = [*system.sudo_prefix(), "systemctl", "daemon-reload"]
     assert offline_cmds[:6] == ["wsl.exe", "-d", "Ubuntu", "-u", "root", "--"]

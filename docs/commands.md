@@ -2,7 +2,7 @@
 
 ```
 mentat [--dir PATH] [--model NAME] [--plan] [--sysops] [--auto-edit] [--once] [TASK]   chat in this folder
-mentat setup [--tier auto|cpu|small|medium|large] [--vision] [--model NAME] [--models-from SOURCE] [--dry-run] [--yes]
+mentat setup [--tier auto|cpu|small|medium|large] [--vision] [--model NAME] [--dry-run] [--yes]
                  [--fresh] [--keep-copilot] [--update-vscode] [--skip-vscode]
 mentat update [--ext-only] update CLI + reinstall bundled VS Code extension
 mentat models              tiers, what fits, what's downloaded
@@ -12,15 +12,12 @@ mentat demo --test [--model NAME]   mentat fixes a fresh copy alone, then the ch
 mentat use MODEL           download a model and switch mentat to it
 mentat doctor [--speed]    check everything
 mentat offline on|off|status   download no models and no engine
-mentat uninstall [--models|--ollama]   remove mentat's settings; --ollama: only Ollama and its models
-mentat engine [status|start|stop|use|install|models|get|unload|remove] [NAME]   the model server
+mentat uninstall [--models|--ollama]   remove llama.cpp and mentat's settings; --ollama: only Ollama and its models
+mentat engine [status|start|stop|install|models|get|unload|remove] [NAME]   the model server
 ```
 
 This is not every option: `mentat --help` and `mentat COMMAND -h` print the current list.
 
-llama.cpp's server is the default model server. `mentat engine use ollama` goes back to Ollama, until mentat drops it;
-see [the plan](plans/llama-server.md).
-
-`mentat doctor` reports a problem when other machines can reach the model server. mentat doesn't support pointing a laptop
-at a remote one: the agent, files and chats would be on the wrong machine. To work on
+llama.cpp's server is the only model server, see [the plan](plans/llama-server.md). It answers this computer only. mentat
+doesn't support pointing a laptop at a remote one: the agent, files and chats would be on the wrong machine. To work on
 another computer, connect to it with SSH and run `mentat` there.
