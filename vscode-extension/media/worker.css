@@ -1,5 +1,5 @@
   /* Worker transcript beside the chat (split view). Loads after panel.css. Its scroll area (.chat-log), turn rail,
-     live line and composer are the main chat's own parts (chatview.js), styled by panel.css and rail.css; this file
+     live line and composer are the main chat's own parts (ui/src/shared/chat), styled by panel.css and rail.css; this file
      only adds the header, the steps card, the tool lines and the model label. Every row has a fixed height; command
      output is a fixed 3-line tail; calls and thoughts are folded. */
   body.worker-page { background: var(--vscode-editor-background); font-size: 12.5px; }

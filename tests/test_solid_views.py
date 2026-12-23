@@ -69,12 +69,12 @@ def test_ids_drawn_by_a_view_count_for_the_picture_gate(repo):
     assert ids() - before == {"goodBox", "idA", "idB", "idC"}
 
 
-def test_every_page_loads_the_views_before_its_own_script():
+def test_every_page_loads_its_views_last():
     ext = ROOT / "vscode-extension"
-    for page, key, own in [("media/panel.html", "viewsJsUri", "jsUri"), ("media/worker.html", "viewsJsUri", "workerJsUri"), ("settings/settings.html", "viewsJs", "js")]:
-        tags = re.findall(r'<script nonce="{{nonce}}" src="{{(\w+)}}">', (ext / page).read_text())
-        assert tags.index(key) < tags.index(own), page
-    assert (ext / "extension.js").read_text().count('viewsJsUri: media("views.js")') == 2
+    for page, key in [("media/panel.html", "viewsJsUri"), ("media/worker.html", "workerViewsJsUri"), ("settings/settings.html", "viewsJs")]:
+        assert re.findall(r'<script nonce="{{nonce}}" src="{{(\w+)}}">', (ext / page).read_text())[-1] == key, page
+    host = (ext / "extension.js").read_text()
+    assert ' viewsJsUri: media("views.js")' in host and 'workerViewsJsUri: media("worker/views.js")' in host
     assert 'replace(/\\{\\{viewsJs\\}\\}/g, uri("views.js"))' in (ext / "settings/panel.js").read_text()
 
 

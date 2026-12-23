@@ -10,28 +10,28 @@
   tries), `reviewer.py` (other-family model reviews the diff once). Worker logs: `<session>.workers/`.
 - `src/mentat/orchestrator.py`: orchestrator chat with `dispatch_worker` / `steer_worker`; spawns a fresh
   `Agent` per job with the user's request verbatim; workers can't spawn workers. Emits `run_start`; the
-  agent emits `tool_start`/`tool_end`; the panel draws them as run cards (panel.js "Worker step list").
+  agent emits `tool_start`/`tool_end`; the panel draws them as run cards (`ui/src/panel/jobs.ts`, `views/JobLine.tsx`).
 - `src/mentat/ssh.py`: ~/.ssh/config hosts, per-host rules (~/.config/mentat/hosts.json: normal / read-only /
   ask), `decide()` for every remote read/write/exec, ControlMaster sessions, Hosts view snapshot, host-key /
   password / sudo prompts as `ssh_prompt` cards, tmux jobs (`remote_job_start/status`), live activity
   (`ACTIVITY`: what runs now, Stop) and the one-click terminal (`terminal_argv`). docs/ssh.md.
 - `src/mentat/access.py`: outside-project reads, credentials, .env masking, command rules.
 - `src/mentat/mcp.py`: stdio MCP client, config discovery (Claude, Kiro, agy), ask once to start.
-- `ui/`: the parts of the panel that moved to Solid 2.0, in TSX. `node ui/build.mjs` (needs `npm ci --ignore-scripts --prefix ui`
-  once; `--watch` while you work) compiles them into `media/views.js` and `settings/views.js`, which are committed: users need no
-  Node, and CI checks the types and compares the files with the source. Never edit or merge those two by hand; build again.
-  `src/panel/x.tsx` becomes `window.mentatViews.x`, no list to keep. Read a value inside the markup, not in the component's
+- `ui/`: the chat panel, the worker's tab and Settings, in Solid 2.0 and TSX. `node ui/build.mjs` (needs `npm ci --ignore-scripts --prefix ui`
+  once; `--watch` while you work) compiles them into `media/views.js`, `media/worker/views.js` and `settings/views.js`, which are committed: users need no
+  Node, and CI checks the types and compares the files with the source. Never edit or merge those by hand; build again.
+  `src/panel/`: `host.ts` (VS Code), `events.ts` (message types), `on.ts` (messages in), `store.ts` (all shared state, changed only
+  with `put()`), `views/`. `put()` sets and flushes: call it from handlers, never in a component body or an effect. Read a value inside the markup, not in the component's
   body, or it never updates: the headless tests fail on it, except in Settings, which has no headless page. Call `flush()`
   before you measure or focus. More: `ui/node_modules/solid-js/skills/`.
-- `vscode-extension/media/chatview.js` (`window.mentatChat`): the chat's shared parts (scroll area with no
-  scrollbar + turn rail + jump arrow, live line, composer, message). panel.js and worker.js both build from it,
+- `ui/src/shared/chat/`: the chat's shared parts (scroll area with no
+  scrollbar + turn rail + jump arrow, live line, composer, message). The panel and the worker view (`ui/src/worker/`) both build from it,
   so the worker view is the main chat pointed at the worker. Change chat look/scroll there, not in either copy.
   Worker view: fixed progress line under the header (click = full step list overlay), same live line as the chat.
   Worker prompt starts with WORKER_ROLE (it is fedaykin; steers are labelled "(From the person ...)" or "(From
   mentat ...)"); a message typed in the worker view is also copied to the conductor; reports reach the conductor
   as "fedaykin's report: ...". Real check: scripts/uicheck/real/worker-chat.json.
 - `vscode-extension/extension.js`: extension host (spawns `mentat --json`, `_onAgentEvent`,
-  `_onWebviewMessage`, menus) + the whole webview in `_getHtml` (one template literal: no backticks or
-  `${` in webview code; double every backslash, e.g. "\\n" and /\\s+/).
+  `_onWebviewMessage`, menus) + `_getHtml`, which fills `media/panel.html`.
 - `bench/selfhost/`: self-hosting benchmark (docs/self-hosting-benchmark.md).
 - `scripts/uicheck/`: headless UI tests (see docs/testing.md). `scripts/build_vsix.py`: build/bump/install.

@@ -11,11 +11,10 @@ function read(name) {
   return fs.readFileSync(path.join(MEDIA, name), "utf8");
 }
 
-const KEYS = ["nonce", "railCls", "csp", "paletteCssUri", "railCssUri", "cssUri", "railJsUri", "mdJsUri", "workerCssUri", "workerJsUri", "chatJsUri", "viewsJsUri", "workerViewsJsUri"];
+const KEYS = ["nonce", "railCls", "csp", "paletteCssUri", "railCssUri", "cssUri", "railJsUri", "mdJsUri", "workerCssUri", "viewsJsUri", "workerViewsJsUri"];
 // {{uriKey}} placeholder -> media file, for inline pages (headless tests, previews).
 const CSS = { paletteCssUri: "palette.css", railCssUri: "rail.css", cssUri: "panel.css", workerCssUri: "worker.css" };
-const JS = { railJsUri: "rail.js", mdJsUri: "markdown.js", workerJsUri: "worker.js", chatJsUri: "chatview.js", viewsJsUri: "views.js",
-  workerViewsJsUri: "worker/views.js" };
+const JS = { railJsUri: "rail.js", mdJsUri: "markdown.js", viewsJsUri: "views.js", workerViewsJsUri: "worker/views.js" };
 
 function fill(html, opts) {
   const o = Object.assign({ nonce: "", railCls: "rail-line", csp: "" }, opts || {});
@@ -39,7 +38,7 @@ function buildPanelHtml(opts) {
   return fill(read("panel.html"), opts);
 }
 
-// The worker transcript (split view). opts: { nonce, csp, cssUri, mdJsUri, workerCssUri, workerJsUri } or { inline: true }.
+// The worker transcript (split view). opts: { nonce, csp, cssUri, mdJsUri, workerCssUri, workerViewsJsUri } or { inline: true }.
 function buildWorkerHtml(opts) {
   return fill(read("worker.html"), opts);
 }

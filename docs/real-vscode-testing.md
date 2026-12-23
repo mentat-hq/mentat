@@ -157,7 +157,7 @@ node scripts/vscode-real-check.mjs stop
 ```
 
 `eval` runs inside the mentat panel (the webview), where `window.__mentat` (state, send, stop, clickCard) and
-all of panel.js are available. Always run `stop` when done; `open` refuses to start a second sandbox.
+the whole panel are available. Always run `stop` when done; `open` refuses to start a second sandbox.
 
 ## Showing a fix
 

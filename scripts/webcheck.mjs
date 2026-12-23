@@ -12,7 +12,7 @@ const src = fs.readFileSync(file, "utf8");
 let ok = true;
 if (/return\s+`<!DOCTYPE/.test(src)) { ok = false; console.log("FAILED: extension.js has an inline HTML page again; it belongs in media/panel.html"); }
 const shell = fs.readFileSync(path.join(extDir, "media", "panel.html"), "utf8");
-for (const ph of ["{{csp}}", "{{cssUri}}", "{{jsUri}}", "{{nonce}}", "{{railCls}}"]) {
+for (const ph of ["{{csp}}", "{{cssUri}}", "{{viewsJsUri}}", "{{nonce}}", "{{railCls}}"]) {
   if (!shell.includes(ph)) { ok = false; console.log("FAILED: media/panel.html is missing " + ph); }
 }
 const require = createRequire(import.meta.url);
@@ -72,6 +72,7 @@ for (const file of viewSources(path.join(extDir, ".."))) {
   for (const a of attrStrings(t, "type")) if (a.strings.some((s) => /^(checkbox|radio|range|color|date)$/.test(s))) fail(a.index, "native form control; use a themed one (see .mode-pop .mp-check)");
   for (const m of t.matchAll(/(?<![\w-])title\s*=\s*["'{]|(?<!document)\.title\s*=(?!=)|setAttribute\(\s*["']title["']/g)) fail(m.index, "title= is the native tooltip: use data-tip, and call a prop or variable heading");
   for (const m of t.matchAll(/(?<![\w-])on(?:click|input|change|key\w+|mouse\w+|pointer\w+|focus\w*|blur|scroll|wheel|submit|paste|drop|drag\w*|toggle|contextmenu|dblclick)\s*=\s*\{/g)) fail(m.index, "Solid takes a lower-case event for a plain attribute; write onClick, not onclick");
+  for (const m of t.matchAll(/\.dataset\.tip\s*=\s*([^;]*);/g)) for (const lit of m[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)) longTip(lit[1], lineAt(m.index));
   const tips = [...[...t.matchAll(/(?<![\w-])data-tip\s*=\s*(["'])(.*?)\1/g)].map((m) => ({ index: m.index, strings: [m[2]] })), ...attrStrings(t, "data-tip")];
   for (const a of tips) for (const s of a.strings) {
     longTip(s.replace(/\$\{[^}]*\}/g, "x"), lineAt(a.index));

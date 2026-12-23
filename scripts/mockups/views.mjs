@@ -36,7 +36,7 @@ export function idsIn(root) {
   const ids = new Set(), media = path.join(root, "vscode-extension", "media");
   const add = (id) => { if (/^[A-Za-z][\w-]*$/.test(id)) ids.add(id); };
   const views = viewSources(root).filter((f) => !f.includes(`${path.sep}settings${path.sep}`));
-  for (const f of [...["panel.html", "panel.js", "chatview.js", "rail.js"].map((n) => path.join(media, n)), ...views]) {
+  for (const f of [...["panel.html", "rail.js"].map((n) => path.join(media, n)), ...views]) {
     if (!fs.existsSync(f)) continue;
     const src = fs.readFileSync(f, "utf8");
     for (const m of src.matchAll(/\bid="([A-Za-z][\w-]*)"|\.id\s*=\s*"([A-Za-z][\w-]*)"/g)) ids.add(m[1] || m[2]);

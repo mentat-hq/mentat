@@ -3180,7 +3180,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     def _on_worker_done(summary: str, was_cancelled: bool, worker_actions: list[dict],
                                         ask: str = req_text) -> None:
                         # re/re_ask: what this report answers, so a reload still shows its "replying to" header
-                        # when the person wrote again before it landed (panel.js addReHead).
+                        # when the person wrote again before it landed (ui/src/panel/chat.ts, the "head" item).
                         entry = {"role": "assistant", "content": summary, "re_ask": ask[:200]}
                         title = getattr(orchestrator, "job_title", "")
                         if isinstance(title, str) and title:

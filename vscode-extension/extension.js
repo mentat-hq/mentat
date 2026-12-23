@@ -1442,8 +1442,6 @@ class MentatViewProvider {
       railJsUri: media("rail.js"),
       mdJsUri: media("markdown.js"),
       workerCssUri: media("worker.css"),
-      workerJsUri: media("worker.js"),
-      chatJsUri: media("chatview.js"),
       viewsJsUri: media("views.js"),
     });
   }
@@ -1471,9 +1469,7 @@ class MentatViewProvider {
         cssUri: media("panel.css"),
         workerCssUri: media("worker.css"),
         mdJsUri: media("markdown.js"),
-        chatJsUri: media("chatview.js"),
         workerViewsJsUri: media("worker/views.js"),
-        workerJsUri: media("worker.js"),
       });
       panel.webview.onDidReceiveMessage((m) => this._onWorkerMessage(m));
       panel.onDidDispose(() => {
