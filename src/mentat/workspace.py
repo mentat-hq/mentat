@@ -1226,11 +1226,23 @@ class Workspace:
         if not self.undo:
             return None
         p, old = self.undo.pop()
+        self._forget_checks_of_undone_code()
         if old is None:
             p.unlink(missing_ok=True)
         else:
             p.write_text(old)
         return self.rel(p)
+
+    def _forget_checks_of_undone_code(self) -> None:
+        """A check of an edit that is now undone says nothing about the next edit, which gets the same len(undo)."""
+        now = len(self.undo)
+        if self.tests_ok_at is not None and self.tests_ok_at > now:
+            self.tests_ok_at = None
+        if self.prepush_failed_at is not None and self.prepush_failed_at > now:
+            self.prepush_failed_at = None
+        for name in [n for n, at in self.checks_epoch.items() if at > now]:
+            del self.checks_epoch[name]
+            self.checks_seen.pop(name, None)
 
 _OWN_SRC = Path(__file__).resolve().parent.parent  # the src/ folder this mentat runs from
 
