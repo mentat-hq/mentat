@@ -1,0 +1,49 @@
+{
+  "name": "which-one",
+  "about": "Switches CHOOSE and MEANS, end to end with the real agent: 'delete that file' fits two files, so a card asks which one before any job starts. Stop leaves it at 'Nothing started'. A pick (click, or its number) starts the job, whose first line says what mentat took the message to mean. 'Something else' opens a text box with the message box's send button.",
+  "orchestrator": true,
+  "git": true,
+  "env": { "MENTAT_CHOOSE": "1", "MENTAT_MEANS": "1" },
+  "files": { "notes-old.md": "a\n", "drafts/plan.md": "b\n" },
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      { "when": "^which notes are old", "steps": [{ "say": "Two look unused: `notes-old.md` and `drafts/plan.md`." }] },
+      { "when": "^delete that file", "steps": [{ "tool": { "name": "dispatch_worker", "arguments": { "notes": "old-notes", "title": "Delete the old notes", "means": "delete notes-old.md, the unused notes file" } } }] },
+      { "when": "old-notes", "steps": [{ "tool": { "name": "read_file", "arguments": { "path": "notes-old.md" } } }] },
+      { "when": "old-notes", "steps": [{ "pause": 30000 }, { "say": "never" }] }
+    ],
+    "default": "Done."
+  },
+  "steps": [
+    { "send": "which notes are old?" },
+    { "wait": "!s.busy && document.querySelector('#log').textContent.includes('look unused')", "timeout": 15000 },
+    { "send": "delete that file" },
+    { "wait": "document.querySelectorAll('.open-pick .ask-opts button').length === 3", "timeout": 15000 },
+    { "assert": "document.activeElement.className === 'ask-opts' && s.jobs.length === 0", "msg": "the card takes the number keys and no job has started" },
+    { "sleep": 300 },
+    { "shot": "pick" },
+    { "click": "#stopBtn" },
+    { "wait": "!s.busy && document.querySelector('.ask-done.off')?.textContent === 'Nothing started'", "timeout": 10000 },
+    { "assert": "s.jobs.length === 0 && !document.querySelector('.ask-opts button, .ask-input')", "msg": "Stop closes the card and starts nothing" },
+    { "sleep": 300 },
+    { "shot": "stopped" },
+    { "send": "delete that file" },
+    { "wait": "document.querySelectorAll('.open-pick .ask-opts button').length === 3", "timeout": 15000 },
+    { "click": ".open-pick .ask-opts button:last-child" },
+    { "wait": "document.activeElement.className === 'ask-input'", "timeout": 3000 },
+    { "type": [".open-pick .ask-input", "both of them"] },
+    { "wait": "document.querySelector('.ask-card .send-btn').classList.contains('ready')", "timeout": 3000 },
+    { "sleep": 300 },
+    { "shot": "something-else" },
+    { "js": "const i = document.querySelector('.open-pick .ask-input'); i.value = ''; i.dispatchEvent(new Event('input')); document.querySelector('.open-pick .send-btn').click()" },
+    { "assert": "!!document.querySelector('.open-pick')", "msg": "an empty answer sends nothing" },
+    { "js": "document.querySelector('.open-pick .ask-opts button').click()" },
+    { "wait": "s.jobs.length === 1 && !!document.querySelector('#log .ack-read b')", "timeout": 15000 },
+    { "assert": "document.querySelector('#log .ack').textContent.trim() === 'Taking this as: delete notes-old.md, the unused notes file' && !document.querySelector('.ask-done:not(.off)').textContent.includes('Something')", "msg": "the job opens with mentat's reading" },
+    { "sleep": 300 },
+    { "shot": "reading" },
+    { "click": "#stopBtn" },
+    { "wait": "!s.busy", "timeout": 10000 }
+  ]
+}

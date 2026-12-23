@@ -21,6 +21,7 @@
         "edit-message",
         "message-bar",
         "pasted-image",
+        "which-one",
         "wide-chat"
       ]
     },
@@ -122,6 +123,10 @@
     "cards-and-errors/access-card": "Outside-the-project card",
     "cards-and-errors/ask-card": "Question card",
     "cards-and-errors/error": "Error line",
+    "which-one/pick": "Which one? card",
+    "which-one/stopped": "Which one?, after Stop",
+    "which-one/something-else": "Which one?, something else",
+    "which-one/reading": "What mentat took it to mean",
     "model-menu/menu": "Model picker",
     "slim-input/one-line": "Input, one row",
     "slim-input/long": "Input, long text",

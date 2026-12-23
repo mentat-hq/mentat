@@ -29,7 +29,7 @@ class _UI:
     def __init__(self, *answers):
         self.answers, self.asked, self.lines = list(answers), [], []
 
-    def ask(self, question):
+    def ask(self, question, pick=None):
         self.asked.append(question)
         return self.answers.pop(0) if self.answers else ""
 

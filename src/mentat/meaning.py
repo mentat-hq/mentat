@@ -164,7 +164,7 @@ def _label(option: tuple[str, str]) -> str:
 
 def choose(text: str, talk: str, root: Path, ask) -> tuple[str, bool]:
     """(the request, True), with the person's pick added when it could mean more than one thing here. (What to tell
-    them, False) when they didn't pick: nothing may start. `ask` shows a question and returns the typed answer."""
+    them, False) when they didn't pick: nothing may start. `ask` shows a question, with the options to pick from, and returns the typed answer or an option's number."""
     kind = kind_of(text) if switches.on("CHOOSE") else ""
     found = options(kind, text, talk, root) if kind else []
     words = {w.lower() for w in re.findall(r"\w+", text)} - _EMPTY - {"usb", "drive", "disk", "stick", "format"}
@@ -172,14 +172,15 @@ def choose(text: str, talk: str, root: Path, ask) -> tuple[str, bool]:
         return text, True
     found = found[:4]
     listed = "\n".join(f"{i}. {o}" for i, o in enumerate([*map(_label, found), "Something else"], 1))
-    answer = str(ask(f"\"{text.strip()}\" fits more than one thing here. Which one?\n{listed}") or "").strip()
+    pick = {"options": [{"name": n, "detail": d} for n, d in found], "other": f"What should I {kind}?"}  # the panel's card
+    answer = str(ask(f"“{text.strip()}” fits more than one thing here.\nWhich one?\n{listed}", pick) or "").strip()
     if answer.startswith("(no answer"):  # no terminal to ask on: go on as before
         return text, True
     m = re.fullmatch(r"#?(\d)\W*", answer)
     if m and 1 <= int(m[1]) <= len(found):
         return f"{text}\n\n(Asked which one, the person picked: {_label(found[int(m[1]) - 1])})", True
     if m or answer.lower() == "something else":
-        answer = str(ask(f"What should I {kind}?") or "").strip()
+        answer = str(ask(pick["other"]) or "").strip()
     if not answer or _NOTHING.fullmatch(answer):
         return f"Nothing started. Tell me which one you mean:\n{listed}", False
     return f"{text}\n\n(Asked which one, the person said: {answer})", True

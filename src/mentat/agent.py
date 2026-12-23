@@ -681,7 +681,7 @@ class TerminalUI:
             return "always"
         return "once" if ans in ("o", "once", "y", "yes") else "no"
 
-    def ask(self, question: str) -> str:
+    def ask(self, question: str, pick: dict | None = None) -> str:
         print(self._c("35", f"? {question}"), file=self._side())
         return self._input("> ") if sys.stdin.isatty() else "(no answer: not a terminal)"
 
@@ -3019,9 +3019,9 @@ class JsonUI(TerminalUI):
         choice = str(self._wait(req_id, "approval", f"allow access to {path}").get("choice") or "no")
         return choice if choice in choices else "no"
 
-    def ask(self, question: str) -> str:
+    def ask(self, question: str, pick: dict | None = None) -> str:  # pick: options the panel draws as buttons
         req_id = self._next_id()
-        self.emit({"type": "ask", "id": req_id, "question": question})
+        self.emit({"type": "ask", "id": req_id, "question": question, **(pick or {})})
         return str(self._wait(req_id, "answer", f"answer: {question}").get("text", ""))
 
     def check_diagnostics(self, path: str) -> list[str]:

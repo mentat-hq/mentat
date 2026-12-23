@@ -993,7 +993,8 @@
     if (ack) {
       let a = box.querySelector(":scope > .ack");
       if (!a) { a = el("div", "ack"); box.insertBefore(a, box.firstChild); }
-      a.innerHTML = renderMarkdown(ack, false);
+      const read = /^Taking this as: (.+)$/s.exec(ack);  // switch MEANS: mentat's reading of the message
+      a.innerHTML = read ? '<span class="ack-read">Taking this as: <b>' + escHtml(read[1]) + "</b></span>" : renderMarkdown(ack, false);
     }
     // While it runs the line sits in #turnLive, last in the chat; finishJob puts it back under its ack.
     let chips = box.querySelector(":scope > .wchips");
@@ -2644,6 +2645,17 @@
     } else if (ev.type === "reaction" && ev.emoji) {
       const users = log.querySelectorAll(".msg.user");
       addReaction(users[users.length - 1], String(ev.emoji));
+    } else if (ev.type === "done" && log.querySelector(".open-pick")) {
+      // Stop on "Which one?": the card says so itself, no reply under it.
+      const open = log.querySelector(".open-pick");
+      open.classList.remove("open-pick");
+      open.querySelector(".ask-opts").innerHTML = '<span class="ask-done off">Nothing started</span>';
+      open.querySelector(".card-actions").remove();
+      if (curAssistant && !curRaw.trim()) curAssistant.remove();
+      setBusy(false);
+      resetAssistant();
+      queuePaused = queuedTasks.length > 0;
+      renderQueue();
     } else if (ev.type === "done" && ev.reacted && !String(ev.text || "").trim()) {
       // A reaction was the whole answer: drop the empty reply bubble, no footer.
       if (curAssistant && !curRaw.trim() && !curJob) curAssistant.remove();
@@ -2921,19 +2933,26 @@
       card.className = "card ask-card";
       const lbl = document.createElement("div");
       lbl.className = "ask-label";
-      lbl.textContent = "Question";
+      const opts = Array.isArray(ev.options) ? ev.options : [];
+      lbl.textContent = opts.length ? "Which one?" : "Question";
       const q = document.createElement("div");
       q.className = "ask-q";
-      q.innerHTML = renderMarkdown(String(ev.question || ""), false);
+      q.innerHTML = renderMarkdown(opts.length ? String(ev.question || "").split("\n")[0] : String(ev.question || ""), false);
       const row = document.createElement("div");
       row.className = "card-actions";
       const ans = document.createElement("input");
       ans.className = "ask-input";
-      ans.placeholder = "Type your reply and press Enter...";
-      const btn = document.createElement("button");
-      btn.className = "ask-reply-btn"; btn.textContent = "Reply";
+      ans.placeholder = opts.length ? String(ev.other || "") : "Type your reply and press Enter...";
+      const btn = sendBtn.cloneNode(true);  // the message box's own send button
+      btn.removeAttribute("id");
+      btn.className = "icon-btn send-btn";
+      btn.style.display = "";
+      btn.setAttribute("aria-label", "Send answer");
+      ans.oninput = () => btn.classList.toggle("ready", ans.value.trim().length > 0);
       const submit = () => {
         const val = ans.value.trim();
+        if (opts.length && !val) return;
+        if (opts.length) return pick(val, val);
         row.innerHTML = '<span style="font-size:11px;color:var(--m-teal);">&#10003; Replied: ' + escHtml(val || "(empty)") + '</span>';
         resetAssistant();
         personAnswered();
@@ -2943,10 +2962,37 @@
       ans.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } };
       row.append(ans, btn);
       card.append(lbl, q, row);
+      // Two or more things fit a merge, push, delete or format (switch CHOOSE, meaning.py): one button each. The
+      // answer is the option's number, or what the person types under "Something else".
+      const list = el("div", "ask-opts");
+      const pick = (answer, shown) => {
+        card.classList.remove("open-pick");
+        list.innerHTML = '<span class="ask-done">&#10003; ' + escHtml(shown) + "</span>";
+        row.remove();
+        resetAssistant();
+        personAnswered();
+        vscode.postMessage({ type: "answer", id: ev.id, text: answer });
+      };
+      if (opts.length) {
+        card.classList.add("open-pick");
+        const add = (i, name, detail, onclick) => {
+          const b = document.createElement("button");
+          b.innerHTML = '<span class="n">' + i + '</span><span class="t">' + escHtml(name)
+            + (detail ? '<span class="d">' + escHtml(detail) + "</span>" : "") + "</span>";
+          b.onclick = onclick;
+          list.appendChild(b);
+        };
+        opts.forEach((o, i) => add(i + 1, String(o.name), String(o.detail || ""), () => pick(String(i + 1), String(o.name))));
+        add(opts.length + 1, "Something else", "", () => { list.lastChild.remove(); row.style.display = ""; ans.focus(); });
+        list.tabIndex = -1;  // takes the number keys; no option is focused, so Enter can't pick one by accident
+        list.onkeydown = (e) => { const b = /^[1-9]$/.test(e.key) && list.querySelectorAll("button")[e.key - 1]; if (b) { e.preventDefault(); b.click(); } };
+        row.style.display = "none";
+        q.after(list);
+      }
       ovTag(card, "Question", q.textContent);
       log.appendChild(card);
       scroll();
-      ans.focus();
+      (opts.length ? list : ans).focus();
     }
   });
   vscode.postMessage({ type: "webview_ready" });
