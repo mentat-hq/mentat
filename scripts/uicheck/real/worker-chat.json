@@ -162,6 +162,9 @@
    "js": "(() => { const i = document.querySelector('#workerView .wk-input'); i.value = 'skip the docs, only the css'; i.dispatchEvent(new Event('input')); document.querySelector('#workerView .send-btn').click(); return 1; })()"
   },
   {
+   "js": "(() => { const i = document.querySelector('#workerView .wk-input'); i.value = 'and keep it small'; i.dispatchEvent(new Event('input')); document.querySelector('#workerView .send-btn').click(); return 1; })()"
+  },
+  {
    "wait": "s.worker.says.some((t) => t.includes('skip the docs'))",
    "timeout": 5000
   },
@@ -173,8 +176,8 @@
    "as": "worker-log"
   },
   {
-   "measure": "#workerView .wk-prog",
-   "as": "progress-line"
+   "measure": "#workerView .wk-check",
+   "as": "steps-card"
   },
   {
    "measure": "#workerView .composer-card",
@@ -193,8 +196,8 @@
    "msg": "worker view has no turn rail (runs + replies)"
   },
   {
-   "assert": "(() => { const p = document.querySelector('#workerView .wk-prog'); return p.offsetHeight === 28 && /\\d\\/\\d/.test(p.textContent); })()",
-   "msg": "progress line missing"
+   "assert": "(() => { const c = document.querySelector('#workerView .wk-check'); return c.querySelectorAll('.ck').length === 3 && c.querySelectorAll('.ck.done').length > 0 && s.worker.groups.length > 0 && s.worker.model.length > 0; })()",
+   "msg": "steps card, tool line or model label missing"
   },
   {
    "assert": "s.worker.live.length > 0",
@@ -205,24 +208,24 @@
    "msg": "worker composer does not match the chat's"
   },
   {
-   "js": "window.__wkTop = document.querySelector('#workerView .wk-log').getBoundingClientRect().top, 1"
+   "js": "window.__wkTop = document.querySelector('#workerView .wk-group').getBoundingClientRect().top, 1"
   },
   {
-   "js": "document.querySelector('#workerView .wk-prog').click(), 1"
+   "js": "document.querySelector('#workerView .wk-group > button').click(), 1"
   },
   {
    "sleep": 800
   },
   {
-   "wait": "s.worker.progOpen",
+   "wait": "!!document.querySelector('#workerView .wk-group.open')",
    "timeout": 3000
   },
   {
-   "assert": "s.worker.progOpen && document.querySelector('#workerView .wk-check').offsetHeight > 40 && document.querySelector('#workerView .wk-log').getBoundingClientRect().top === window.__wkTop",
-   "msg": "opening the step list moved the transcript or did not open"
+   "assert": "document.querySelector('#workerView .wk-steps').offsetHeight > 20 && document.querySelector('#workerView .wk-group').getBoundingClientRect().top === window.__wkTop",
+   "msg": "opening a tool line moved it or showed no calls"
   },
   {
-   "shot": "progress-open",
+   "shot": "calls-open",
    "crop": "#workerView",
    "pad": 0
   },
@@ -230,15 +233,11 @@
    "sleep": 700
   },
   {
-   "js": "document.querySelector('#workerView .wk-prog').click(), 1"
+   "js": "document.querySelector('#workerView .wk-group > button').click(), 1"
   },
   {
-   "wait": "!s.worker.progOpen",
+   "wait": "!document.querySelector('#workerView .wk-group.open')",
    "timeout": 3000
-  },
-  {
-   "assert": "!s.worker.progOpen",
-   "msg": "a second click on the progress line does not close the list"
   },
   {
    "wait": "!s.busy",
@@ -267,8 +266,8 @@
    "pad": 0
   },
   {
-   "assert": "/3\\/3/.test(s.worker.prog) && s.worker.live === ''",
-   "msg": "finished worker: progress 3/3 and no live line"
+   "assert": "s.worker.check.every((c) => c.startsWith('done:')) && s.worker.live === '' && !document.querySelector('#workerView .composer-card').offsetHeight",
+   "msg": "finished worker: every step done, no live line, no input"
   }
  ]
 }

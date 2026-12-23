@@ -65,6 +65,7 @@
   }
   let meta = null, jobId = 0;
   let last = null;          // the last timeline item: { kind: "say" | "group", el, ... }
+  let lastGroup = null;     // the last line of tool calls
   let cur = null;           // the open step row
   let held = [];            // thinking and notes that came before the tool call they belong to
   let lastEnd = 0;          // when the last step ended (or the run started), for step times that include thinking
@@ -161,7 +162,7 @@
     b.onclick = () => b.setAttribute("aria-expanded", String(box.classList.toggle("open")));
     box.append(b, rows);
     logEl.append(box);
-    last = { kind: "group", el: box, b, rows, calls: [] };
+    last = lastGroup = { kind: "group", el: box, b, rows, calls: [] };
     return last;
   }
   function flushHeld(g) { for (const n of held) g.rows.append(n); held = []; }
@@ -170,7 +171,7 @@
     for (const c of g.calls) {
       const [now, did, noun] = DID[c.verb] || ["using", "used", "tool"];
       const k = kinds.get(did) || { now, did, noun, n: 0, bad: 0, live: false, files: new Set() };
-      k.n++; k.files.add(c.target); k.bad += c.bad ? 1 : 0; k.live = k.live || c === cur;
+      k.n++; k.files.add(c.target); k.bad += c.bad ? 1 : 0; k.live = k.live || (!!cur && c === cur.call);
       kinds.set(did, k);
     }
     g.b.innerHTML = "";
@@ -203,12 +204,13 @@
     cur = null;
     drawGroup(done.group);
   }
-  // Whether the report says what the draft said: most of its words, without the lines of facts, are in the draft.
+  // Whether the report says what the draft said, not counting its lines of facts: it adds next to nothing of its own,
+  // and keeps at least half (mentat drops claims it could not confirm).
   function sameAnswer(draft, report) {
-    const words = (t) => String(t || "").toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
-    const said = new Set(words(draft));
-    const own = words(report.split("\n").filter((ln) => !/^\W*(Changed|Checks|Git|Not run|Undone)\b/.test(ln)).join("\n"));
-    return !own.length || own.filter((w) => said.has(w)).length >= 0.8 * own.length;
+    const words = (t) => String(t).toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
+    const a = words(draft), b = words(report.split("\n").filter((ln) => !/^\W*(Changed|Checks|Git|PR|Undone by mentat):/.test(ln)).join("\n"));
+    const share = (x, y) => { const has = new Set(y); return x.filter((w) => has.has(w)).length / (x.length || 1); };
+    return share(b, a) >= 0.8 && share(a, b) >= 0.5;
   }
   // live: true while events arrive in real time (durations from the clock); false while replaying history.
   function apply(ev, live) {
@@ -287,17 +289,22 @@
       last = null;
     } else if (t === "end") {
       closeStep(ev.how === "Stopped" ? "stopped" : "ok", "", at);
-      if (held.length) { const g = group(); flushHeld(g); if (!g.calls.length) drawGroup(g); }
       const text = String(ev.text || "").trim();
       const says = logEl.querySelectorAll(".msg.assistant"), draft = says[says.length - 1];
-      if (text) {
+      if (held.length) {  // thinking after the last call stays with it; a worker that called nothing gets its own line
+        if (!lastGroup) { group(); drawGroup(lastGroup); if (draft) draft.before(lastGroup.el); }
+        flushHeld(lastGroup);
+      }
+      const said = draft && String(draft._raw || "").trim();
+      if (said) draft.innerHTML = renderMarkdown(said, false);
+      if (text && !(said && said.endsWith(text))) {
         // The report is the worker's last answer plus the facts mentat adds, so it takes that answer's place (issue 755).
-        if (draft && sameAnswer(draft._raw, text)) draft.remove();
+        if (said && sameAnswer(said, text)) draft.remove();
         const m = mentatChat.msg("assistant");
         m._raw = text;
         m.innerHTML = renderMarkdown(text, false);
         logEl.appendChild(m);
-      } else if (draft && draft._raw) draft.innerHTML = renderMarkdown(draft._raw, false);
+      }
       // Same footer as a finished run in the chat: mark, word, how long it took (issue 306).
       const how = String(ev.how || "Done");
       const e = el("div", "wk-end " + (how === "Done" ? "done" : how === "Stopped" ? "stopped" : "bad"));
@@ -309,7 +316,7 @@
   }
   function load(job) {
     logEl.replaceChildren(liveBox);
-    last = null; cur = null; held = []; lastEnd = 0; stepsKey = ""; chat.auto = true;
+    last = null; lastGroup = null; cur = null; held = []; lastEnd = 0; stepsKey = ""; chat.auto = true;
     liveLine.on(false);
     meta = job.meta || null;
     jobId = meta ? meta.id : 0;

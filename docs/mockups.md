@@ -60,9 +60,9 @@ An entry goes in when the person approves a design and comes out in the PR that 
 | Design | Issue | Recipe in `scripts/mockups/proposals/` |
 |---|---|---|
 | Chat that talks while mentat works, with the message bar | #681, #674 | `conversation.json` |
-| Active turn card | #570 | not pushed yet: on odin, branch `claude/recovered-ui-mockups` |
-| One status icon | #293 | not pushed yet: same branch |
-| Worker view that matches the chat | #301 | not pushed yet: same branch |
+| Finished worker's line in the chat, with what it did | #570 | `proposals/worker-thread.json` (replaces the turn card) |
+| One status icon, Overview in the worker's column | #293 | `proposals/worker-thread.json` |
+| Full screen: left side, hide and show buttons | #758 | `proposals/full-screen.json` |
 
 ## The fidelity gate
 

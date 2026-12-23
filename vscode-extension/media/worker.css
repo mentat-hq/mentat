@@ -64,7 +64,7 @@
   .wk-live { order: 1; flex-shrink: 0; min-width: 0; }
   .wk-live:not(:has(.on)) { display: none; }
   .wk-live .live-status { z-index: auto; height: 20px; padding: 0 2px; gap: 9px; background: none; font-size: 12px; }
-  .wk-live .live-act { font-weight: 400; }
+  .wk-live .live-act { font-weight: 400; max-width: 70%; }
   .wk-live .live-quote:not(.detail) { display: none; }
   .wk-dots { display: inline-flex; gap: 3px; flex-shrink: 0; }
   .wk-dots i { width: 3.5px; height: 3.5px; border-radius: 50%; background: var(--mode-accent); animation: wc-dot 1.2s ease-in-out infinite; }

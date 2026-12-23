@@ -12,6 +12,7 @@ export const REGION_SELECTORS = [
   ".welcome", ".welcome-title", ".welcome-sub", ".w-sigil-slot", ".starters .chip", ".recent-row", ".ghost-switch",
   // worker
   ".work", ".wchip", ".wc-title", ".wc-mark",
+  ".wk-title", ".wk-check .ck", ".wk-group > button", ".wk-steps .st", ".wk-live .live-status", ".wk-end", ".wk-model",
   // composer and strip
   ".composer-bar", ".mode-strip", ".mode-seg button", ".ctx-usage", ".img-chip", ".queue-item",
   // popovers, menus, tooltip

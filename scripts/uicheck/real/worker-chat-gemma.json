@@ -81,7 +81,7 @@
    "shot": "g-done"
   },
   {
-   "js": "document.querySelector('#workerView .wk-close').click(), 1"
+   "js": "document.querySelector('#workerView .wk-back').click(), 1"
   },
   {
    "send": "thanks, what file holds the add function?"
