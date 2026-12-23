@@ -32,29 +32,25 @@
   },
   "steps": [
     {
-      "wait": "document.getElementById('hostsQ').classList.contains('on')",
-      "timeout": 20000
-    },
-    {
       "send": "check uptime on test-plain"
     },
     {
-      "wait": "document.getElementById('hostsQ').classList.contains('running')",
+      "wait": "document.getElementById('ovBtn').classList.contains('running')",
       "timeout": 20000
     },
     {
-      "assert": "document.getElementById('hostsQ').dataset.tip === 'Running on test-plain'",
-      "msg": "chip says where"
+      "assert": "document.getElementById('ovBtn').dataset.tip === 'Running on test-plain'",
+      "msg": "the icon's tip says where"
     },
     {
-      "click": "#hostsQ"
+      "click": "#ovBtn"
     },
     {
-      "wait": "!!document.querySelector('#hostsPop li.busy[data-alias=\"test-plain\"] .w.run')",
+      "wait": "!!document.querySelector('#ovHosts li.busy[data-alias=\"test-plain\"] .w.run')",
       "timeout": 10000
     },
     {
-      "assert": "document.querySelector('#hostsPop li.busy .w.run').textContent === '$ sleep 20; uptime'",
+      "assert": "document.querySelector('#ovHosts li.busy .w.run').textContent === '$ sleep 20; uptime'",
       "msg": "row shows the command"
     },
     {
@@ -64,10 +60,10 @@
       "js": "window.__t0 = Date.now(); 1"
     },
     {
-      "mouse": "#hostsPop li.busy[data-alias=\"test-plain\"] .hs"
+      "mouse": "#ovHosts li.busy[data-alias=\"test-plain\"] .hs"
     },
     {
-      "wait": "!document.getElementById('hostsQ').classList.contains('running')",
+      "wait": "!document.getElementById('ovBtn').classList.contains('running')",
       "timeout": 12000
     },
     {
@@ -75,7 +71,7 @@
       "msg": "Stop ends it well before the 20 s sleep"
     },
     {
-      "assert": "!document.querySelector('#hostsPop li.busy')",
+      "assert": "!document.querySelector('#ovHosts li.busy')",
       "msg": "row back to normal"
     }
   ]

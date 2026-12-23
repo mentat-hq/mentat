@@ -282,7 +282,6 @@
   ctxUsage.onclick = (e) => {
     e.stopPropagation();
     if (usagePop.classList.contains("open")) { usagePop.classList.remove("open"); return; }
-    closeStatusPops();
     wantUsagePop = true;
     vscode.postMessage({ type: "stats" });
   };
@@ -290,13 +289,8 @@
     if (usagePop.classList.contains("open") && !usagePop.contains(e.target)) usagePop.classList.remove("open");
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") usagePop.classList.remove("open"); });
-  // One status popover at a time (usage, SSH hosts); its icon shows pressed while open.
-  const closeStatusPops = (keep) => { for (const id of ["usagePop", "hostsPop"]) { const p = document.getElementById(id); if (p && p !== keep) p.classList.remove("open"); } };
-  for (const [pop, btn] of [["usagePop", "ctxUsage"], ["hostsPop", "hostsQ"]]) {
-    const p = document.getElementById(pop), q = document.getElementById(btn);
-    if (p && q) new MutationObserver(() => q.classList.toggle("open", p.classList.contains("open"))).observe(p, { attributes: true, attributeFilter: ["class"] });
-  }
-  // ---- GPU queue (odin): who holds the GPU lock and who waits. Shown as the GPU section of the Overview page. ----
+  new MutationObserver(() => ctxUsage.classList.toggle("open", usagePop.classList.contains("open"))).observe(usagePop, { attributes: true, attributeFilter: ["class"] });
+  // ---- GPU queue (odin): who holds the GPU lock and who waits. Shown as the GPU section of the Overview. ----
   let gpuSnap = null, gpuOn = false, gpuTimer = null;
   const gpuDur = (s) => { s = Math.max(0, Math.floor(s)); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s % 3600 / 60)).padStart(2, "0"); };
   const GPU_ICON = { run: '<circle cx="8" cy="8" r="3.6" fill="currentColor" stroke="none"/>', idle: '<circle cx="8" cy="8" r="3.3"/>',
@@ -311,10 +305,7 @@
   vscode.postMessage({ type: "gpu_queue" });
   // ---- SSH hosts (~/.ssh/config): live connections and each host's rule (looks run / read-only / asks) ----
   const badgeCount = (n) => (n > 9 ? "9+" : n > 0 ? String(n) : "");  // status icon badges stay one glyph wide
-  const hostsQ = document.getElementById("hostsQ");
-  const hostsQn = document.getElementById("hostsQn");
-  const hostsPop = document.getElementById("hostsPop");
-  let hostsList = [], hostsErr = "", sshActive = [], sshSeq = -1, hostsPopHtml = "";  // sshSeq: newest activity list seen (events race)
+  let hostsList = [], hostsErr = "", sshActive = [], sshSeq = -1;  // sshSeq: newest activity list seen (events race)
   const HOST_SVG = (p) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + p + "</svg>";
   const HOST_MODES = [
     ["normal", "Looks run, changes ask", '<circle cx="8" cy="8" r="6.3"/><path d="M5.3 8.2 7.2 10l3.5-3.8"/>'],
@@ -322,9 +313,9 @@
     ["ask", "Asks for everything", '<path d="M6 6.2a2 2 0 1 1 2.6 1.9c-.4.2-.6.6-.6 1V10M8 12.4h.01"/><circle cx="8" cy="8" r="6.3"/>'],
   ];
   // What mentat runs on a host right now (a command, or a tmux job until it ends): the row shows it in spice
-  // with a Stop in the disconnect slot, and the chip pulses while anything runs.
+  // with a Stop in the disconnect slot, and the Overview icon pulses while anything runs.
   const hostRuns = (alias) => sshActive.filter((a) => a.host === alias);
-  function renderHostsPop() {
+  function hostsHtml() {
     const rows = hostsList.map((h) => {
       const runs = hostRuns(h.alias), r = runs[0];
       const addr = escHtml(h.hostname + (h.port && h.port !== 22 ? ":" + h.port : ""));
@@ -342,67 +333,33 @@
       + "</span>" + (r ? '<button class="hx hs" data-tip="Stop it" aria-label="Stop">' + HOST_SVG('<rect x="4.5" y="4.5" width="7" height="7" rx="1.2" fill="currentColor" stroke="none"/>') + "</button>"
         : '<button class="hx" data-tip="Disconnect" aria-label="Disconnect">' + HOST_SVG('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>') + "</button>") + "</li>";
     });
-    const html = "<ul>" + (rows.length ? rows.join("") : '<li class="none">No hosts in ~/.ssh/config</li>') + "</ul>"
-      + (hostsErr ? '<div class="err">' + escHtml(hostsErr) + "</div>" : "");
-    // Same rows: keep the DOM, so a click that lands during a refresh still hits its button.
-    if (html !== hostsPopHtml || !hostsPop.firstChild) { hostsPopHtml = html; hostsPop.innerHTML = html; }
+    return '<div class="hosts"><ul>' + rows.join("") + "</ul>" + (hostsErr ? '<div class="err">' + escHtml(hostsErr) + "</div>" : "") + "</div>";
   }
   function onHosts(ev) {
     hostsList = Array.isArray(ev.hosts) ? ev.hosts : [];
     hostsErr = String(ev.error || "");
-    const live = hostsList.filter((h) => h.connected).length;
-    hostsQ.classList.toggle("on", hostsList.length > 0);
-    hostsQ.classList.toggle("live", live > 0);
-    if (!hostsList.length) hostsPop.classList.remove("open");
     const fresh = typeof ev.activitySeq !== "number" || ev.activitySeq >= sshSeq;
     if (Array.isArray(ev.hosts) && fresh) {
       sshActive = hostsList.flatMap((h) => (h.active || []).map((a) => ({ ...a, host: h.alias })));
       if (typeof ev.activitySeq === "number") sshSeq = ev.activitySeq;
     }
-    showSshActive();
-    if (hostsPop.classList.contains("open")) renderHostsPop();
-  }
-  function showSshActive() {
-    const hosts = [...new Set(sshActive.map((a) => a.host))];
-    hostsQ.classList.toggle("running", hosts.length > 0);
-    hostsQn.textContent = badgeCount(hosts.length);  // a number only while something runs; a kept-open connection is a dot
-    if (hosts.length) hostsQ.dataset.tip = "Running on " + (hosts.length === 1 ? hosts[0] : hosts.length + " hosts");
-    else { const live = hostsList.filter((h) => h.connected).length; hostsQ.dataset.tip = live ? live + " connected, idle" : "SSH hosts"; }
+    ovChanged();
   }
   function onSshActivity(ev) {
     if (typeof ev.seq === "number") { if (ev.seq < sshSeq) return; sshSeq = ev.seq; }
     sshActive = Array.isArray(ev.active) ? ev.active : [];
-    if (sshActive.length && !hostsQ.classList.contains("on") && hostsList.length) hostsQ.classList.add("on");
-    showSshActive();
-    if (hostsPop.classList.contains("open")) renderHostsPop();
+    ovChanged();
   }
-  hostsPop.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const li = e.target.closest("li[data-alias]"); if (!li) return;
+  function hostClick(li, e) {
     const alias = li.dataset.alias, mb = e.target.closest("button[data-mode]");
     if (mb) {
       const h = hostsList.find((x) => x.alias === alias); if (h) h.mode = mb.dataset.mode;
-      renderHostsPop();  // show the choice at once; the agent's answer confirms it
+      ovChanged();  // show the choice at once; the agent's answer confirms it
       vscode.postMessage({ type: "host_rule", alias, mode: mb.dataset.mode });
-    } else if (e.target.closest(".hs")) { vscode.postMessage({ type: "host_stop", id: li.dataset.run }); }
-    else if (e.target.closest(".ht")) { hostsPop.classList.remove("open"); vscode.postMessage({ type: "host_terminal", alias }); }
+    } else if (e.target.closest(".hs")) vscode.postMessage({ type: "host_stop", id: li.dataset.run });
+    else if (e.target.closest(".ht")) vscode.postMessage({ type: "host_terminal", alias });
     else if (e.target.closest(".hx")) vscode.postMessage({ type: "host_disconnect", alias });
-  });
-  const toggleHostsPop = (e) => {
-    e.stopPropagation();
-    if (hostsPop.classList.contains("open")) { hostsPop.classList.remove("open"); return; }
-    closeStatusPops(hostsPop);
-    renderHostsPop();
-    hostsPop.classList.add("open");
-    fitPop(hostsPop);
-    vscode.postMessage({ type: "hosts" });
-  };
-  hostsQ.onclick = toggleHostsPop;
-  hostsQ.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleHostsPop(e); } };
-  document.addEventListener("click", (e) => {
-    if (hostsPop.classList.contains("open") && !hostsPop.contains(e.target)) hostsPop.classList.remove("open");
-  });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hostsPop.classList.remove("open"); });
+  }
   vscode.postMessage({ type: "hosts" });
   // ---- Allowed commands manager (mentat.allowCommands) ----
   const allowPop = document.getElementById("allowPop");
@@ -539,7 +496,6 @@
       }
     }
     usagePop.innerHTML = html;
-    closeStatusPops(usagePop);
     usagePop.classList.add("open");
     fitPop(usagePop);
     const cb = document.getElementById("upCompact");
@@ -2086,9 +2042,9 @@
     renderAutoBtn();
   }
 
-  // ---- Overview (inbox icon in the mode strip): this chat's work grouped like Claude's Overview — Waiting on you
-  // (open cards), Working, Queued, Done — and the GPU queue (odin). It opens beside the chat when there is room, else
-  // over it, so opening it moves nothing.
+  // ---- Overview (inbox icon in the mode strip), the one place for status (issue 293): this chat's work grouped like
+  // Claude's Overview (Waiting on you, Working, Queued, Done), then SSH hosts, the context and the GPU queue (odin). It
+  // opens beside the chat when there is room, else over it, so opening it moves nothing.
   const ovBtn = document.getElementById("ovBtn"), ovBtnN = document.getElementById("ovBtnN");
   const ovEl = document.getElementById("overview"), ovBody = document.getElementById("ovBody");
   const OV_SVG = (d, w) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="' + (w || 1.5) + '" stroke-linecap="round" stroke-linejoin="round">' + d + "</svg>";
@@ -2100,10 +2056,11 @@
     done: '<circle cx="8" cy="8" r="5.6"/><path d="m5.6 8.2 1.7 1.7 3.2-3.4"/>',
     stop: '<rect x="4.5" y="4.5" width="7" height="7" rx="1.2" fill="currentColor"/>',
     hold: GPU_ICON.run, idle: GPU_ICON.idle, lock: GPU_ICON.lock, ram: GPU_ICON.ram,
+    cx: '<path d="M8 2.2 2.2 5.2 8 8.2l5.8-3z"/><path d="m2.2 8 5.8 3 5.8-3"/><path d="m2.2 10.8 5.8 3 5.8-3"/>',
     inbox: '<path d="M2.5 9.5 4.2 3.5h7.6l1.7 6"/><path d="M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z"/>',
   };
   const ovShut = new Set();
-  let ovCards = [], ovHtml = "", ovFrom = false;  // ovFrom: the open worker was opened from here, so Back returns here
+  let ovCards = [], ovFrom = false;  // ovFrom: the open worker was opened from here, so Back returns here
   // Cards that wait on the person carry what they are about (ovTag at creation); answered ones lose their buttons.
   function ovTag(card, kind, title) {
     const j = Array.from(jobs.values()).reverse().find((x) => x.status === "working" || x.status === "needs");
@@ -2133,39 +2090,48 @@
     }
     return { wait, work, queue, done, gpu };
   }
+  // Each part is redrawn only when it changed, so a ticking time never takes a host's button away under a click.
+  function ovPut(id, html) { const p = document.getElementById(id); if (p._html !== html) { p._html = html; p.innerHTML = html; } }
   function ovRender() {
     const m = ovModel();
     const row = (r) => '<li class="ov-row k-' + r.k + (r.act ? "" : " inert") + '"' + (r.act ? ' tabindex="0" data-act="' + r.act + '"' : "") + (r.tip ? ' data-tip="' + escHtml(r.tip) + '"' : "") + ">"
       + '<span class="ov-ico">' + OV_SVG(OV_ICON[r.ico]) + '</span><span class="ov-txt"><div class="ov-t">' + escHtml(r.t) + "</div>"
       + (r.s ? '<div class="ov-s">' + escHtml(r.s) + "</div>" : "") + '</span><span class="ov-tm">' + escHtml(r.tm) + "</span></li>";
-    const sec = (id, name, rows, cls, extra) => !rows || !rows.length && id !== "ovGpu" ? "" : '<section class="ov-sec' + (cls ? " " + cls : "") + (ovShut.has(id) ? " shut" : "") + '" id="' + id + '">'
+    const sec = (id, name, rows, cls, extra, body) => !rows || !rows.length && id !== "ovGpu" ? "" : '<section class="ov-sec' + (cls ? " " + cls : "") + (ovShut.has(id) ? " shut" : "") + '" id="' + id + '">'
       + '<button class="ov-sh" data-sec="' + id + '" aria-expanded="' + !ovShut.has(id) + '">' + OV_SVG(OV_ICON.chev, 1.6) + "<span>" + name + '</span><span class="ov-n">· ' + rows.length + "</span>" + (extra || "") + "</button>"
-      + '<ul class="ov-rows">' + (rows.length ? rows.map(row).join("") : '<li class="ov-row inert k-gw"><span class="ov-ico">' + OV_SVG(OV_ICON.idle) + '</span><span class="ov-txt"><div class="ov-t">GPU free</div></span><span class="ov-tm"></span></li>') + "</ul></section>";
+      + (body ? '<div class="ov-rows">' + body + "</div></section>" : '<ul class="ov-rows">' + (rows.length ? rows.map(row).join("") : '<li class="ov-row inert k-gw"><span class="ov-ico">' + OV_SVG(OV_ICON.idle) + '</span><span class="ov-txt"><div class="ov-t">GPU free</div></span><span class="ov-tm"></span></li>') + "</ul></section>");
     let vram = "";
     const g = gpuSnap && gpuSnap.gpu;
     if (m.gpu && g && g.total_mb) vram = '<span class="ov-vram" data-tip="VRAM ' + (g.used_mb / 1024).toFixed(1) + " / " + Math.round(g.total_mb / 1024) + ' GB"><i style="width:' + Math.min(100, g.used_mb / g.total_mb * 100).toFixed(0) + '%"></i></span>';
     let html = sec("ovWait", "Waiting on you", m.wait) + sec("ovWork", "Working", m.work) + sec("ovQueue", "Queued", m.queue) + sec("ovDone", "Done", m.done);
-    if (!html) html = '<div class="ov-empty">' + OV_SVG(OV_ICON.inbox, 1.3) + "<span>Nothing running</span></div>";
-    html += sec("ovGpu", "GPU", m.gpu, "ov-gpu", vram);
-    if (html !== ovHtml) { ovBody.innerHTML = html; ovHtml = html; }
+    if (!html && !sshActive.length) html = '<div class="ov-empty">' + OV_SVG(OV_ICON.inbox, 1.3) + "<span>Nothing running</span></div>";
+    ovPut("ovTop", html);
+    ovPut("ovMid", hostsList.length ? sec("ovHosts", "SSH hosts", hostsList, "", "", hostsHtml()) : hostsErr ? hostsHtml() : "");
+    const n = (k, word) => { const x = cxData && cxData[k] ? cxData[k].length : 0; return x + " " + word + (word === "note" && x !== 1 ? "s" : ""); };
+    ovPut("ovEnd", '<ul class="ov-rows ov-cx">' + row({ k: "cx", ico: "cx", t: "Context", s: n("pins", "pinned") + " \u00b7 " + n("notes", "note"), tm: "", act: "cx:" }) + "</ul>"
+      + sec("ovGpu", "GPU", m.gpu, "ov-gpu", vram));
   }
+  // Beside the chat, Esc closes the column only when the keyboard is in it; over the chat (narrow), always.
+  const escFor = (id, e) => window.innerWidth < 600 || document.getElementById(id).contains(e.target) || e.target === document.body || e.target === document;
+  function ovChanged() { ovBadge(); if (ovIsOpen()) ovRender(); }
   function ovBadge() {
     const n = ovPending().length || Array.from(jobs.values()).filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
     ovBtn.classList.toggle("needs", n > 0);
     ovBtnN.textContent = badgeCount(n);
     const run = gpuOn && gpuSnap && gpuSnap.running[0], gw = gpuOn && gpuSnap ? gpuSnap.waiting.length : 0;
-    ovBtn.dataset.tip = n ? n + " waiting on you" : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : "Overview";
+    const on = [...new Set(sshActive.map((a) => a.host))];
+    ovBtn.classList.toggle("running", !!curJob || on.length > 0);
+    ovBtn.dataset.tip = n ? n + " waiting on you" : on.length ? "Running on " + (on.length === 1 ? on[0] : on.length + " hosts") : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : "Overview";
   }
   function ovOpen() {
-    hidePop(); closeStatusPops(null); cxClose();
-    ovHtml = ""; ovRender();
-    document.body.classList.add("ov-open"); sideSync();
+    hidePop(); usagePop.classList.remove("open"); cxClose();
+    ovRender();
+    document.body.classList.add("ov-open"); ovBtn.classList.add("open"); sideSync();
+    vscode.postMessage({ type: "hosts" }); cxSend({ op: "get" });
     if (gpuOn) vscode.postMessage({ type: "gpu_queue" });
     const back = document.getElementById("ovBack"); if (back) back.focus();
   }
-  function ovClose() { document.body.classList.remove("ov-open"); sideSync(); }
-  // Beside the chat, Esc closes the column only when the keyboard is in it; over the chat (narrow), always.
-  const escFor = (id, e) => window.innerWidth < 600 || document.getElementById(id).contains(e.target) || e.target === document.body || e.target === document;
+  function ovClose() { document.body.classList.remove("ov-open"); ovBtn.classList.remove("open"); sideSync(); }
   // The column beside the chat holds one thing at a time: a worker, the Overview or the context (panel.css .side-open).
   function sideSync() {
     const b = document.body.classList;
@@ -2178,11 +2144,14 @@
   document.getElementById("ovBack").onclick = () => { ovClose(); input.focus(); };
   ovBody.addEventListener("click", (e) => {
     const h = e.target.closest(".ov-sh");
-    if (h) { const id = h.dataset.sec; if (ovShut.has(id)) ovShut.delete(id); else ovShut.add(id); ovHtml = ""; ovRender(); return; }
+    if (h) { const id = h.dataset.sec; if (ovShut.has(id)) ovShut.delete(id); else ovShut.add(id); ovRender(); return; }
+    const li = e.target.closest("li[data-alias]");
+    if (li) { hostClick(li, e); return; }
     const r = e.target.closest(".ov-row[data-act]"); if (!r) return;
     const [kind, arg] = r.dataset.act.split(":");
     if (kind === "card") { const c = ovCards[Number(arg)]; ovClose(); if (c) { jumpToAsk(c); const f = c.querySelector(".card-actions input, .card-actions button.primary"); if (f) f.focus({ preventScroll: true }); } }
     else if (kind === "job") { const j = jobs.get(Number(arg)); ovClose(); if (j) { openSplit(j); ovFrom = true; } }
+    else if (kind === "cx") cxOpen();
     else if (kind === "queue") { ovClose(); input.focus(); }
   });
   ovBody.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.closest(".ov-row[data-act]")) { e.preventDefault(); e.target.click(); } });
@@ -2201,9 +2170,9 @@
   }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
 
 
-  // Context page (stack icon): what the model gets with every message (instructions, pins, notes) and saved
+  // Context page (a row of the Overview): what the model gets with every message (instructions, pins, notes) and saved
   // items, from the folder's store (src/mentat/context.py). Same frame as Overview.
-  const cxBtn = document.getElementById("cxBtn"), cxBody = document.getElementById("cxBody");
+  const cxBody = document.getElementById("cxBody");
   const cxTok = document.getElementById("cxTok"), cxBarFill = document.getElementById("cxBarFill"), cxMeter = document.getElementById("cxMeter");
   const CX_ICON = {
     rules: '<path d="M4 1.8h5.5L12 4.3v9.9H4z"/><path d="M6.2 7h3.6M6.2 9.4h3.6M6.2 11.8h2.2"/>',
@@ -2259,22 +2228,21 @@
   }
   const cxSend = (m) => vscode.postMessage(Object.assign({ type: "context" }, m));
   function cxOpen() {
-    hidePop(); closeStatusPops(null); ovClose();
-    document.body.classList.add("cx-open"); cxBtn.classList.add("open"); sideSync();
+    hidePop(); usagePop.classList.remove("open"); ovClose();
+    document.body.classList.add("cx-open"); sideSync();
     cxRender(); cxSend({ op: "get" });
     const back = document.getElementById("cxBack"); if (back) back.focus();
   }
-  function cxClose() { document.body.classList.remove("cx-open"); cxBtn.classList.remove("open"); sideSync(); cxNoteOpen = false; }
+  function cxClose() { document.body.classList.remove("cx-open"); sideSync(); cxNoteOpen = false; }
   const cxIsOpen = () => document.body.classList.contains("cx-open");
   function onContext(ev) {
     if (ev.type === "context_changed") { if (cxIsOpen()) cxSend({ op: "get" }); return; }
     if (ev.context) cxData = ev.context;
     if (ev.op === "note" && !ev.error) cxNoteOpen = false;
     if (cxIsOpen()) cxRender();
+    else ovChanged();
   }
-  cxBtn.onclick = (e) => { e.stopPropagation(); if (cxIsOpen()) cxClose(); else cxOpen(); };
-  cxBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); cxBtn.onclick(e); } };
-  document.getElementById("cxBack").onclick = () => { cxClose(); input.focus(); };
+  document.getElementById("cxBack").onclick = () => ovOpen();
   cxBody.addEventListener("click", (e) => {
     const h = e.target.closest(".cx-shb");
     if (h) { const id = h.dataset.sec; if (cxShut.has(id)) cxShut.delete(id); else cxShut.add(id); cxRender(); return; }
@@ -2684,7 +2652,6 @@
       usagePop.innerHTML = '<div class="up-head"><strong>Stats for Nerds</strong><span class="up-acts" style="margin-left:auto;">'
         + '<button id="closeStatsPop" data-tip="Close">✕</button></span></div>'
         + '<div class="stats-grid">' + html + '</div>';
-      closeStatusPops(usagePop);
       usagePop.classList.add("open");
     fitPop(usagePop);
       const cb = document.getElementById("closeStatsPop");
