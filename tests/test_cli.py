@@ -165,6 +165,7 @@ def term():
 SMOKE = {
     "setup": None,  # needs a real machine to inspect; covered by dry-run unit tests in test_mentat.py
     "models": (["models"], "Downloaded:"),
+    "engine": (["engine", "status"], "engine: "),
     "gpu": (["gpu", "--json"], '"ollama"'),
     "loops": (["loops"], "No open loops."),
     "use": (["use", "fake:1b", "--dry-run"], "mentat now uses fake:1b"),

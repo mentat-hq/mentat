@@ -183,6 +183,19 @@ def test_regression_ignores_reference_only_tests(tmp_path: Path, monkeypatch):
     assert seen == [("taskcheck", "reference\n", True), ("regression", "agent version\n", False)]
 
 
+def test_regression_leaves_rewritten_task_tests_to_the_task_check(tmp_path: Path, monkeypatch):
+    """#699: a fail_to_pass test the PR rewrote keeps its old body in the agent's tree; REGRESSION must skip it."""
+    import run as bench_run
+
+    seen: list[str] = []
+    monkeypatch.setattr(bench_run, "sh", lambda cmd, cwd, **k: (seen.append(cmd), (0, ""))[1])
+    monkeypatch.setattr(bench_run, "REGRESSION", ['uv run pytest -k "not x"', "node --check e.js"])
+    task = {"check": ["taskcheck"], "fail_to_pass": ["tests/test_plan.py::test_reject", "tests/test_a.py::test_b[1]"]}
+    assert bench_run.check(task, tmp_path, "rev")[:2] == (True, True)
+    assert seen == ["taskcheck", "uv run pytest -k \"not x\" --deselect tests/test_plan.py::test_reject "
+                    "--deselect 'tests/test_a.py::test_b[1]'", "node --check e.js"]
+
+
 def test_main_survives_deleted_clone(tmp_path: Path, monkeypatch):
     import shutil
     import sys
