@@ -165,7 +165,7 @@ const Service: Control = (p) => <div class="acts">
 const Unload: Control = (p) => {
   const loaded = () => p.spec.ollama?.loaded || [];
   const off = () => Boolean(p.spec.ollama?.known) && !loaded().length;
-  return <div class="acts"><ActBtn label="Unload" icon="eject" onGo={act("unload")} disabled={off()} tip={off() ? "Nothing loaded" : "Unload " + (p.spec.model || loaded()[0] || "the model")} /></div>;
+  return <div class="acts"><ActBtn label="Free" icon="eject" onGo={act("unload")} disabled={off()} tip={off() ? "The GPU is free" : "Unload " + (loaded().join(", ") || "the model")} /></div>;
 };
 
 // Version (read-only): one mono chip; when the running agent lags the extension, both and an Update button.

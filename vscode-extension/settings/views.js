@@ -6016,7 +6016,7 @@
     const off = () => Boolean(p.spec.ollama?.known) && !loaded().length;
     var _el$34 = _tmpl$172();
     insert(_el$34, createComponent(ActBtn, {
-      label: "Unload",
+      label: "Free",
       icon: "eject",
       get onGo() {
         return act("unload");
@@ -6027,7 +6027,7 @@
       get tip() {
         return memo(() => {
           return !!off();
-        })() ? "Nothing loaded" : "Unload " + (p.spec.model || loaded()[0] || "the model");
+        })() ? "The GPU is free" : "Unload " + (loaded().join(", ") || "the model");
       }
     }));
     return _el$34;
