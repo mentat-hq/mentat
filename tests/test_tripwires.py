@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, llm, ollama, reviewer, tripwires as tw
+from mentat import agent, llm, reviewer, tripwires as tw
 from test_agent import FakeUI
 from test_switches import _call, _run
 
@@ -197,8 +197,8 @@ def test_ask_uses_the_reviewer_context_so_no_reload(monkeypatch):
     monkeypatch.setattr(llm, "chat", chat)
     raw, timing = tw.ask_yes_no("nemotron-3-nano:4b", "P", ["q?"])
     assert raw == '{"1": "no"}' and timing["total_duration"] == 5
-    assert sent["options"]["num_ctx"] == ollama.chat_options(reviewer.REVIEW_CTX)["num_ctx"]
-    assert sent["keep_alive"] == reviewer.REVIEW_KEEP_ALIVE and sent["format"] == "json" and sent["think"] is False
+    assert sent["options"]["num_ctx"] == llm.chat_options(reviewer.REVIEW_CTX)["num_ctx"]
+    assert sent["format"] == "json" and sent["think"] is False
 
 
 # ---------------------------------------------------------------- diff checks

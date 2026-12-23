@@ -42,7 +42,7 @@ from . import codemap as codemap_mod
 from . import gpuqueue
 from .repomap import repo_map
 from . import trace as trace_mod, guards
-from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, ollama, silence, ssh as ssh_mod, tripwires, newtest
+from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod, tripwires, newtest
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,
@@ -1542,7 +1542,7 @@ class Agent:
         sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
         extra_opts, extra_body = worker_extra()  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
-        opts = ctxguard.worker_options(ollama.chat_options(self.context), extra_opts, self.context, sent_est)
+        opts = ctxguard.worker_options(llm.chat_options(self.context), extra_opts, self.context, sent_est)
         body = llm.wire(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
                                  options=opts, **extra_body))
         conn, path = llm.open_stream(hardware.wait(900))

@@ -216,16 +216,16 @@ def parse_answers(text: str, n: int) -> list[bool | None]:
 
 def ask_yes_no(model: str, packet: str, questions: list[str], timeout: float = ASK_TIMEOUT,
                num_ctx: int | None = None) -> tuple[str, dict]:
-    """(raw text, timing fields) of one batched question call. Same num_ctx and keep-alive as the diff reviewer,
+    """(raw text, timing fields) of one batched question call. Same num_ctx as the diff reviewer,
     so the small model stays loaded beside the worker and costs no swap."""
-    from . import llm, ollama, reviewer
+    from . import llm, reviewer
     ctx = num_ctx or reviewer.review_ctx(model)
-    opts = ollama.chat_options(ctx, temperature=0, num_predict=60)
+    opts = llm.chat_options(ctx, temperature=0, num_predict=60)
     ctx = opts["num_ctx"]
     messages = [{"role": "user", "content": prompt(packet, questions)}]
     _, sent_chars, sent_est = ctxguard.prepare(messages, ctx, cal=_CAL, reserve=60)
     data = llm.chat(llm.body(model, messages, ctx, options=opts,
-                             keep_alive=reviewer.REVIEW_KEEP_ALIVE, format="json", think=False), timeout)
+                             format="json", think=False), timeout)
     ctxguard.verify_reply(sent_chars, sent_est, data, ctx, _CAL)
     timing = {k: data.get(k) for k in ("load_duration", "prompt_eval_count", "prompt_eval_duration",
                                        "eval_count", "eval_duration", "total_duration")}

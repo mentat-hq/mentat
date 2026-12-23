@@ -2,14 +2,13 @@
 import pytest
 
 import fake_llama
-from mentat import agent, llm, ollama, orchestrator, reviewer
+from mentat import agent, llm, orchestrator, reviewer
 
 
-def test_body_has_options_and_no_silent_loss():
+def test_body_has_the_shared_options():
     b = llm.body("m", [{"role": "user", "content": "x"}], 8192, tools=[{"type": "function"}], stream=True)
     assert b["model"] == "m" and b["stream"] is True and b["tools"] == [{"type": "function"}]
-    assert b["options"] == ollama.chat_options(8192)
-    assert b["truncate"] is False and b["shift"] is False
+    assert b["options"] == llm.chat_options(8192)
     assert "tools" not in llm.body("m", [], 8192)
 
 
@@ -44,21 +43,8 @@ def test_orchestrator_sends_through_llm(monkeypatch):
         return {"message": {"content": "ok"}}
 
     monkeypatch.setattr(llm, "chat_streamed", fake)  # streamed so a silent model is caught (#429)
-    orchestrator._default_chat("m", [{"role": "user", "content": "hi"}], None, num_ctx=8192)
-    assert sent[0]["shift"] is False and sent[0]["truncate"] is False
-
-
-def test_conductor_calls_keep_the_model_loaded(monkeypatch):
-    # #366: without keep_alive Ollama unloads an idle conductor after 5 min of worker run, and reloads it at the
-    # next handoff.
-    from mentat import llm, ollama, orchestrator, silence
-    sent = {}
-    monkeypatch.setattr(silence, "once_more", lambda f: (sent.update(captured=True), {"message": {"content": "ok"}})[1])
-    real = llm.body
-    monkeypatch.setattr(llm, "body", lambda *a, **k: sent.update(real(*a, **k)) or sent)
-    orchestrator._default_chat("nemotron-3-nano:4b", [{"role": "user", "content": "hi"}])
-    assert sent["keep_alive"] == ollama.KEEP_ALIVE and sent["options"]["temperature"] == 0.6
-    assert "keep_alive" not in real("m", [], 8192)  # workers keep Ollama's default
+    orchestrator._default_chat("nemotron-3-nano:4b", [{"role": "user", "content": "hi"}], None, num_ctx=8192)
+    assert sent[0]["options"]["num_ctx"] == 8192 and sent[0]["options"]["temperature"] == 0.6 and sent[0]["messages"][0]["content"] == "hi"
 
 
 def test_nemotron_conductor_gets_the_model_card_sampling(monkeypatch):

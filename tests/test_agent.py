@@ -1036,7 +1036,7 @@ def test_json_repl_incognito_and_delete(tmp_path):
 
 def test_kv_cache_prefix_options_and_chunked_trim(tmp_path):
     """#83 stable system prefix, #84 unified Ollama options, #85 chunked tool-output masking."""
-    from mentat import ollama as ollama_mod
+    from mentat import llm
 
     # #83: project_context omits volatile git status so system prompt stays byte-identical
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
@@ -1046,8 +1046,8 @@ def test_kv_cache_prefix_options_and_chunked_trim(tmp_path):
     assert "dirty.txt" in agent.git_status_note(tmp_path)
 
     # #84: unified Ollama options
-    assert ollama_mod.chat_options() == {"num_ctx": ollama_mod.DEFAULT_NUM_CTX}
-    assert ollama_mod.chat_options(16384, temperature=0) == {"num_ctx": 16384, "temperature": 0}
+    assert llm.chat_options() == {"num_ctx": llm.DEFAULT_NUM_CTX}
+    assert llm.chat_options(16384, temperature=0) == {"num_ctx": 16384, "temperature": 0}
 
     # #85: chunked trim drops from >75% to <=55% in one pass instead of trimming 1 item per turn
     a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), context=1000, enable_mcp=False)

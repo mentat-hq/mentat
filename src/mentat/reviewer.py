@@ -4,8 +4,8 @@ gemma and qwen make different mistakes, so a qwen model reviewing gemma4:12b's d
 round) catches things self-review misses. A model never reviews its own family's work: self-review shares
 the worker's blind spots, so that is refused even when asked for by name. Runs once, after the checks pass,
 only when files changed.
-VRAM (#123): the reviewer runs with a small context and stays loaded (REVIEW_KEEP_ALIVE) beside the worker,
-so a small reviewer costs no model swap. One that doesn't fit is evicted by Ollama when the worker reloads.
+VRAM (#123): the reviewer runs with a small context and stays loaded beside the worker (the server keeps
+two models), so a small reviewer costs no model swap. One that doesn't fit makes room when the worker reloads.
 """
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ from . import ctxguard, llm
 _CAL = ctxguard.Calibration()
 
 REVIEW_CTX = 16384     # small reviewers stay loaded beside the worker, so keep their cache small
-REVIEW_KEEP_ALIVE = "30m"
 MAX_DIFF = 12000   # characters of diff sent to the reviewer
 MAX_CODE = 16000   # characters of touched functions sent with it (diff + code + prompt stay under REVIEW_CTX, the smallest window used)
 MAX_PLAN = 2000    # characters of plan sent with it
@@ -211,17 +210,16 @@ def _json_verdict(t: str) -> tuple[bool, list[str]] | None:
 def ask(model: str, request: str, plan_text: str, diff: str, timeout: int = 300, code: str = "",
         full: bool = False, num_ctx: int | None = None):
     """The reviewer's reply text, or with full=True a dict: text, done_reason and Ollama's counts/durations."""
-    from . import ollama as ollama_mod
     plan_text = plan_text[:MAX_PLAN] + ("\n...(plan cut)" if len(plan_text) > MAX_PLAN else "")
     ctx = num_ctx or review_ctx(model)
-    opts = ollama_mod.chat_options(ctx, temperature=0, num_predict=NUM_PREDICT)
+    opts = llm.chat_options(ctx, temperature=0, num_predict=NUM_PREDICT)
     ctx = opts["num_ctx"]
     messages = [{"role": "user", "content": PROMPT.format(
         request=request[:MAX_REQUEST], plan=f"\nPLAN:\n{plan_text}\n" if plan_text else "", diff=diff[:MAX_DIFF + 20],
         code=f"\nCODE AROUND THE CHANGES (whole functions, after the change):\n{code[:MAX_CODE + 30]}\n" if code else "")}]
     _, sent_chars, sent_est = ctxguard.prepare(messages, ctx, cal=_CAL, reserve=NUM_PREDICT)
     data = llm.chat(llm.body(model, messages, ctx, options=opts,
-                             keep_alive=REVIEW_KEEP_ALIVE, format="json", think=False), timeout)
+                             format="json", think=False), timeout)
     ctxguard.verify_reply(sent_chars, sent_est, data, ctx, _CAL)
     text = str((data.get("message") or {}).get("content") or "")
     if not full:
