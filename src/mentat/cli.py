@@ -344,7 +344,7 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     print("  That opens a small project with bugs in VS Code. Then:")
     print("  1. If VS Code says Restricted Mode, click Trust (extensions stay off")
     print("     in folders you haven't trusted).")
-    print("  2. Click the Mentat icon in the left bar and follow TRY.md.")
+    print("  2. mentat opens on the right (Ctrl+Alt+B shows or hides it). Follow TRY.md.")
     print("  If VS Code was already open: Ctrl+Shift+P > Developer: Reload Window first.")
     print(f"Check everything any time: {me} doctor --speed")
     return 0

@@ -30,10 +30,12 @@ ROOT = Path(os.environ.get("MENTAT_UICHECK_ROOT") or HERE.parents[1]).resolve()
 WEBVIEW_JS = ROOT / "vscode-extension" / "webview.js"  # builds the panel from media/panel.*
 
 SHIM = """<script>
+window.__sent = [];  // what the page sent the host, for recipes that check it (clicks-*.json)
 let sendChain = Promise.resolve();  // one request at a time, so messages arrive in order (like VS Code's postMessage)
 window.acquireVsCodeApi = () => ({
   postMessage(msg) {
     const body = JSON.stringify(msg);
+    window.__sent.push(JSON.parse(body));
     sendChain = sendChain.then(() => fetch("/send", { method: "POST", headers: {"Content-Type": "application/json"}, body })).catch(() => {});
   },
   getState() { try { return JSON.parse(localStorage.getItem("mentat-state") || "null"); } catch { return null; } },

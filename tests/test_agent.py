@@ -347,7 +347,7 @@ def test_extension_js_badge_behavior():
       }};
       return origLoad.apply(this, arguments);
     }};
-    require({json.dumps(str(ext_path))}).activate({{ subscriptions: [], globalState: {{ get: (_, d) => d }}, extensionUri: {{ toString: () => "file:///ext", fsPath: "/ext" }} }});
+    require({json.dumps(str(ext_path))}).activate({{ subscriptions: [], globalState: {{ get: (_, d) => d, update() {{}} }}, extensionUri: {{ toString: () => "file:///ext", fsPath: "/ext" }} }});
     let visCb = null;
     const view = {{ visible: false, badge: undefined, webview: {{ options: {{}}, html: "", cspSource: "vscode-resource:", asWebviewUri: (u) => u, onDidReceiveMessage: () => {{}}, postMessage: (m) => {{ posted.push(m); }} }}, onDidChangeVisibility: (cb) => {{ visCb = cb; }}, onDidDispose: () => {{}} }};
     provider._ensureProcess = () => {{}};
