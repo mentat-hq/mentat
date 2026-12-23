@@ -15,6 +15,7 @@ from pathlib import Path
 # The panel's mode accents (media/panel.css): Ask Bene Gesserit violet, Edit oasis teal, Auto spice.
 MODES = ("ask", "edit", "auto")
 COLORS = {"ask": "#c39bd3", "edit": "#4fb3a2", "auto": "#e8913a"}
+READING = "reading the clipboard"
 LABELS = {"ask": "ask mode: read-only", "edit": "edit mode: asks before changes", "auto": "auto mode on"}
 
 
@@ -98,6 +99,10 @@ class InputBox:
 
     def __init__(self, mode: str, right: str, on_mode, commands: list[str] | None = None,
                  history: Path | None = None, root: Path | None = None):
+        import asyncio
+        import contextlib
+        import contextvars
+        import threading
         import time
 
         from . import demo, pictures
@@ -108,7 +113,7 @@ class InputBox:
         from prompt_toolkit import PromptSession
         from prompt_toolkit.completion import Completer, Completion, PathCompleter
         from prompt_toolkit.document import Document
-        from prompt_toolkit.filters import has_selection
+        from prompt_toolkit.filters import Condition, has_selection
         from prompt_toolkit.history import FileHistory, InMemoryHistory
         from prompt_toolkit.key_binding import KeyBindings
         from prompt_toolkit.key_binding.bindings.named_commands import get_by_name
@@ -118,6 +123,8 @@ class InputBox:
         self.mode, self.right, self.on_mode = mode, right, on_mode
         self.note = ""          # one-off hint in the status line ("press Ctrl-C again to exit")
         self._last_cc = 0.0
+        self._reading: object | None = None  # the clipboard read under way; Ctrl-C drops it
+        self._send = False      # Enter came during that read
         cmds = sorted(set(commands or []))
         paths = PathCompleter(expanduser=True)
 
@@ -168,7 +175,8 @@ class InputBox:
         @kb.add("c-c")
         def _(event):
             buf = event.current_buffer
-            if buf.text:
+            if buf.text or self._reading:
+                self._reading = None
                 buf.reset()
                 self.note = ""
             elif time.monotonic() - self._last_cc < 2:
@@ -179,10 +187,51 @@ class InputBox:
                 self.note = "press Ctrl-C again to exit"
             event.app.invalidate()
 
+        def from_clipboard(event):
+            """Attach the clipboard's picture, else insert its text. On a thread: PowerShell takes seconds."""
+            if self._reading:
+                return
+            app, buf, loop = event.app, event.current_buffer, asyncio.get_running_loop()
+            here = contextvars.copy_context()  # sending needs the running app, which a thread doesn't know
+            mine = self._reading = object()
+            self._send, self.note = False, READING
+
+            def show(b64, text, why):
+                if self._reading is not mine:  # Ctrl-C, or the box closed meanwhile
+                    return
+                self._reading, self.note = None, "" if b64 or text else why
+                buf.insert_text(self.pictures.add(b64) if b64 else put(buf, text))
+                if self._send and (b64 or text):
+                    buf.validate_and_handle()
+                app.invalidate()
+
+            def read():
+                b64, text, why = None, "", "couldn't read the clipboard"
+                try:
+                    b64, why = pictures.from_clipboard()
+                    text = "" if b64 else pictures.clipboard_text()
+                finally:
+                    with contextlib.suppress(RuntimeError):  # the box is gone
+                        loop.call_soon_threadsafe(show, b64, text, why, context=here)
+            threading.Thread(target=read, daemon=True).start()
+            app.invalidate()
+
+        @kb.add("enter", filter=Condition(lambda: self._reading is not None))
+        def _(event):  # sent once the clipboard has answered, never without its picture
+            self._send = True
+
+        def put(buf, data):
+            data = data.replace("\r\n", "\n").replace("\r", "\n")
+            return data if buf.text.startswith("/") else self.pictures.paste(data)  # /add-folder PATH stays
+
+        kb.add("c-v")(from_clipboard)        # terminals that paste with Ctrl+Shift+V pass it on
+        kb.add("escape", "v")(from_clipboard)  # Windows Terminal keeps Ctrl+V for itself
+
         @kb.add(Keys.BracketedPaste)
         def _(event):
-            buf, data = event.current_buffer, event.data.replace("\r\n", "\n").replace("\r", "\n")
-            buf.insert_text(data if buf.text.startswith("/") else self.pictures.paste(data))  # /add-folder PATH stays
+            if not event.data:  # some terminals paste "nothing" when the clipboard holds only a picture
+                return from_clipboard(event)
+            event.current_buffer.insert_text(put(event.current_buffer, event.data))
 
         @kb.add("backspace", filter=~has_selection)
         def _(event):
@@ -212,6 +261,8 @@ class InputBox:
         left = f" ⏵⏵ {LABELS[self.mode]}"
         hint = f" · {self.note}" if self.note else " (shift+tab to cycle)"
         right = self.right + " "
+        if self.note and len(left) + len(hint) + len(right) >= w:  # the note matters more than the model's name
+            right = ""
         gap = max(1, w - len(left) - len(hint) - len(right))
         return [("class:rule", "─" * w + "\n"), (f"fg:{COLORS[self.mode]}", left),
                 ("class:note" if self.note else "class:hint", hint), ("", " " * gap), ("class:right", right)]
@@ -220,6 +271,7 @@ class InputBox:
         from . import demo
         from prompt_toolkit.formatted_text import FormattedText
         self.note = ""
+        self._reading = None
         typed, self.typed = self.typed, ""
         text = self.session.prompt(lambda: FormattedText(self._message()),
                                    bottom_toolbar=lambda: FormattedText(self._toolbar()),
