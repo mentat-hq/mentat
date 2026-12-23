@@ -12,6 +12,7 @@ import { input } from "./Composer";
 import { cxClose } from "./Context";
 import { chat } from "./Log";
 import { ovClose, ovIsOpen, ovPress } from "./Overview";
+import { closeSettings, openSettings, settingsOpen } from "./Settings";
 
 interface ChatRow { id: string; title: string; on: boolean; head: string }
 type RightPage = "wv-open" | "ov-open" | "cx-open";
@@ -55,13 +56,15 @@ function fsSync(): void {
     b.setAttribute("aria-disabled", String(!on));
   };
   btn("fsLeft", (body.contains("fs-noleft") ? "Show" : "Hide") + " left side", mac ? "⌃⌘B" : "Alt+B", true);
-  btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has);
-  btn("fsWide", body.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden);
+  const covered = settingsOpen();  // the right side is under it
+  btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has && !covered);
+  btn("fsWide", body.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden && !covered);
   btn("fsFiles", "Your files", "", true);
   byId("fsOv").classList.toggle("on", body.contains("ov-open"));
+  byId("fsSet").classList.toggle("on", covered);
 }
 export function fsToggle(what: string): void {
-  if (!fsMq.matches) return;
+  if (!fsMq.matches || (settingsOpen() && what !== "left")) return;
   const has = rightHas(), on = document.activeElement;
   if (what === "left") post({ type: "left_side", hidden: body.toggle("fs-noleft") });
   else if (what === "right" && has) v.rightHidden = !v.rightHidden;
@@ -107,9 +110,10 @@ export function fsTurn(on: boolean): void {
 const fsAsk = (): void => post({ type: "list_sessions" });
 
 function openChat(e: Event, id: string): void {
-  if (!id || s.busy) return;  // the agent would only do it when the run ends
+  if (!id) { closeSettings(); return; }  // the open chat
+  if (s.busy) return;  // the agent would only do it when the run ends
   if (closest(e, ".r-del")) post({ type: "delete_sessions", ids: [id] });
-  else { post({ type: "load_session", id }); input.focus(); }
+  else { closeSettings(); post({ type: "load_session", id }); input.focus(); }
 }
 function chatKey(e: KeyboardEvent & { currentTarget: HTMLElement }, id: string): void {
   if (e.target !== e.currentTarget) return;
@@ -126,11 +130,15 @@ export function mountFullScreen(): void {
       <span>{c().title}</span>
       <Show when={!c().on}><button class="r-del" data-tip="Delete chat" aria-label="Delete chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg></button></Show>
     </div></>}</For>, byId("fsList"));
-  byId("fsNew").onclick = () => { post({ type: "clear" }); emptyChat(true); input.focus(); };
+  byId("fsNew").onclick = () => { closeSettings(); post({ type: "clear" }); emptyChat(true); input.focus(); };
   byId("fsFind").onclick = () => post({ type: "show_history" });
-  byId("fsGhost").onclick = () => { if (s.busy) return; post({ type: "set_incognito", on: true }); input.focus(); };
-  byId("fsOv").onclick = () => { if (ovIsOpen() && v.rightHidden) fsToggle("right"); else ovPress(); };
-  byId("fsSet").onclick = () => post({ type: "open_settings" });
+  byId("fsGhost").onclick = () => { if (s.busy) return; closeSettings(); post({ type: "set_incognito", on: true }); input.focus(); };
+  byId("fsOv").onclick = () => {
+    const back = settingsOpen();
+    closeSettings();
+    if (ovIsOpen() && v.rightHidden) fsToggle("right"); else if (!back || !ovIsOpen()) ovPress();
+  };
+  byId("fsSet").onclick = () => { if (settingsOpen()) closeSettings(); else openSettings(); };
   byId("fsLeft").onclick = () => fsToggle("left");
   byId("fsRight").onclick = () => fsToggle("right");
   byId("fsWide").onclick = () => fsToggle("wide");

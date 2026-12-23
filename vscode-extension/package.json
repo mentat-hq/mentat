@@ -97,7 +97,7 @@
         "command": "mentat.openSettings",
         "title": "Settings",
         "category": "mentat",
-        "icon": "$(gear)"
+        "icon": "$(settings)"
       },
       {
         "command": "mentat.allowedCommands",

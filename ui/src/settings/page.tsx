@@ -6,10 +6,10 @@ import { CONTROLS } from "./controls";
 import { connect, type Host, host, type HostMsg, send, type Spec } from "./messages";
 import { Icon } from "./icons";
 import * as prs from "./prs";
-import { applyState, type Card, layout, s, set, tf } from "./store";
+import { applyState, type Card, layout, s, set, setVisits, tf } from "./store";
 
 const PR_ROW = "action:try_pr";
-let root: HTMLElement;  // what the page lives in: it holds the bar and #sections, and takes the mode's colour
+let root: HTMLElement;  // what the page lives in: it holds the bar and #sections
 const part = (id: string): HTMLElement => { const el = root.querySelector<HTMLElement>("#" + id); if (!el) throw new Error("no #" + id); return el; };
 
 // ---- meta line: one small icon says where the value comes from; clicking it undoes that (issue 322) ----
@@ -62,12 +62,11 @@ const Tabs = () => <For each={layout()}>{(sec) =>
     <Icon name={sec.id.slice(4)} /><span>{sec.title}</span>
   </button>}</For>;
 
-// Right end of the bar: Update (no scroll to Build to update) and the raw settings.json files.
+// Right end of the bar: Update (no scroll to Build to update) and the raw settings.json (the extension asks which one).
 const BarBtn = (p: { id: string; icon: string; tip: string; strong?: boolean; onGo: () => void }) =>
   <button class={["bar-btn", { strong: Boolean(p.strong) }]} id={p.id} data-tip={p.tip} aria-label={p.tip} onClick={() => p.onGo()}><Icon name={p.icon} /></button>;
 const BarEnd = () => <Show when={layout().length}>
-  <BarBtn id="openUserJson" icon="json" tip="Open user settings.json" onGo={() => send({ type: "open_json", scope: "user" })} />
-  <Show when={s.hasWorkspace}><BarBtn id="openWsJson" icon="workspace" tip="Open workspace settings.json" onGo={() => send({ type: "open_json", scope: "workspace" })} /></Show>
+  <BarBtn id="openJson" icon="json" tip="settings.json in the editor" onGo={() => send({ type: "open_json" })} />
   <BarBtn id="navUpdate" icon="download" tip="Update mentat" strong onGo={() => send({ type: "action", action: "update" })} />
 </Show>;
 
@@ -100,13 +99,6 @@ function flashStatus(t: string): void {
   statusTimer = window.setTimeout(() => el.classList.remove("on"), 1600);
 }
 
-// The chat's current mode tints the page like the rail: Ask bene, Edit oasis, Auto spice, Shai-Hulud ibad.
-const MODES: Record<string, string> = { ask: "m-ask", edit: "m-edit", auto: "m-auto", "shai-hulud": "m-worm" };
-function setMode(mode: string | undefined): void {
-  root.classList.remove(...Object.values(MODES));
-  root.classList.add(MODES[mode || ""] || "m-edit");
-}
-
 function focusRow(key: string): void {
   const tab = sectionOf(key), el = document.getElementById("set-" + key);
   if (!tab || !el) return;
@@ -121,7 +113,6 @@ function focusRow(key: string): void {
 function onHost(m: HostMsg): void {
   switch (m.type) {
     case "state": if (applyState(m)) showTab(host.savedTab() || "sec-agent"); break;
-    case "mode": setMode(m.mode); break;
     case "models": set((d) => { d.models = m.models || []; }); flush(); break;
     case "saved": flashStatus("Saved"); break;
     case "prs": if (sectionOf(PR_ROW)) prs.fill(m); break;
@@ -130,7 +121,13 @@ function onHost(m: HostMsg): void {
   }
 }
 
-/** Draws Settings into `into`, which holds the markup of settings.html's body. Returns the function that takes the host's messages. */
+/** The page opens (again): long lists are short once more, and an old list of pull requests loads anew. */
+export function visit(): void {
+  setVisits((n) => n + 1);
+  flush();
+  if (s.tab && sectionOf(PR_ROW) === s.tab) prs.shown();
+}
+/** Draws Settings into `into`, panel.html's #settingsPage. Returns the function that takes the host's messages. */
 export function mount(into: HTMLElement, h: Host): (m: HostMsg) => void {
   root = into;
   connect(h);

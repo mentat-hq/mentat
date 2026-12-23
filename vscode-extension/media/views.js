@@ -39,8 +39,8 @@
   function saved() {
     return vscode.getState() || {};
   }
-  function save(part3) {
-    vscode.setState({ ...saved(), ...part3 });
+  function save(part4) {
+    vscode.setState({ ...saved(), ...part4 });
   }
   function listen(on2) {
     window.addEventListener("message", ({ data: data2 }) => {
@@ -56,14 +56,14 @@
     return Math.floor(sec / 3600) + "h " + String(Math.floor(sec / 60) % 60).padStart(2, "0") + "m";
   }
   function fmtDur(ms) {
-    const s2 = ms / 1e3;
-    return s2 < 10 ? s2.toFixed(1) + "s" : fmtElapsed(Math.round(s2));
+    const s3 = ms / 1e3;
+    return s3 < 10 ? s3.toFixed(1) + "s" : fmtElapsed(Math.round(s3));
   }
   function firstLine(t) {
     return ((t || "").split("\n").map((x) => x.trim()).find(Boolean) || "").slice(0, 120);
   }
-  function shortTitle(text) {
-    let t = firstLine(text).replace(/^\/\S+\s*/, "") || "Work on the request";
+  function shortTitle(text2) {
+    let t = firstLine(text2).replace(/^\/\S+\s*/, "") || "Work on the request";
     if (t.length > 60) t = t.slice(0, 60).replace(/\s+\S*$/, "") + "…";
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
@@ -647,10 +647,10 @@
       storeCommitHook?.();
       const l = o && liveTx(o);
       releaseAmbientMarksHook?.(l);
-      const s2 = l !== null;
+      const s3 = l !== null;
       for (let e2 = 0; e2 < 2; e2++) {
-        if (s2) append(l.rn[e2], n[e2]);
-        this.rn[e2] = s2 || t?.[e2].length || this.rn[e2].length ? (t ? t[e2] : []).concat(s2 ? [] : n[e2], this.rn[e2]) : n[e2];
+        if (s3) append(l.rn[e2], n[e2]);
+        this.rn[e2] = s3 || t?.[e2].length || this.rn[e2].length ? (t ? t[e2] : []).concat(s3 ? [] : n[e2], this.rn[e2]) : n[e2];
       }
       if (deferredZombies.length !== 0) {
         const e2 = deferredZombies.splice(0).sort((e3, o2) => e3.he - o2.he);
@@ -772,9 +772,9 @@
     insertSubs(e);
     for (let n = e.o; n !== null; n = n.t) {
       const t = n.u;
-      let l = t.T?.Re, s2 = t.i === EFFECT_RENDER;
+      let l = t.T?.Re, s3 = t.i === EFFECT_RENDER;
       if ((t.m & (STATUS_PENDING | STATUS_UNINITIALIZED)) === STATUS_PENDING && !(t.l & CONFIG_OVERRIDE) && (reasks(t) || !t.i && l && !l.P && resolveTx(l) === resolveTx(o._parent))) list(t, l = o);
-      if (s2 && e.l & CONFIG_VERDICT) t.l |= CONFIG_VERDICT, t.R &= ~REACTIVE_LANE_DIRTY;
+      if (s3 && e.l & CONFIG_VERDICT) t.l |= CONFIG_VERDICT, t.R &= ~REACTIVE_LANE_DIRTY;
       if (l?.P ? sameLane(l, o) || t.R & REACTIVE_ZOMBIE : t.i) t.R |= REACTIVE_LANE_DIRTY;
     }
   }
@@ -974,10 +974,10 @@
     const n = e.S;
     const l = e.G;
     const o = e.t;
-    const s2 = e.en;
-    if (o !== null) o.en = s2;
-    else n.Ze = s2;
-    if (s2 !== null) s2.t = o;
+    const s3 = e.en;
+    if (o !== null) o.en = s3;
+    else n.Ze = s3;
+    if (s3 !== null) s3.t = o;
     else {
       n.o = o;
       if (o === null) {
@@ -1026,8 +1026,8 @@
     const l = n._;
     if (l !== null && l.S === e) return;
     let o = null;
-    const s2 = n.R & REACTIVE_RECOMPUTING_DEPS;
-    if (s2) {
+    const s3 = n.R & REACTIVE_RECOMPUTING_DEPS;
+    if (s3) {
       o = l !== null ? l.G : n.C;
       if (o !== null && o.S === e) {
         o.Ne = n.de;
@@ -1035,7 +1035,7 @@
       }
     }
     const r = e.Ze;
-    if (r !== null && r.u === n && (!s2 || r.Ne === n.de)) return;
+    if (r !== null && r.u === n && (!s3 || r.Ne === n.de)) return;
     const t = n._ = e.Ze = {
       S: e,
       u: n,
@@ -1094,14 +1094,14 @@
   }
   function walkDependents(e, n) {
     const t = new NewSet();
-    const visit = (e2) => {
+    const visit2 = (e2) => {
       const r = t.has(e2);
       if (n(e2, r) !== false && !r) {
         t.add(e2);
-        forEachDependent(e2, visit);
+        forEachDependent(e2, visit2);
       }
     };
-    forEachDependent(e, visit);
+    forEachDependent(e, visit2);
   }
   function releaseIfSettledUnobserved(e) {
     if (e.X && e.l & CONFIG_AUTO_DISPOSE && !e.o && !(e.R & REACTIVE_ZOMBIE) && !(e.m & STATUS_PENDING)) e.R & REACTIVE_IN_HEAP ? e.R |= REACTIVE_RELEASE_AFTER : unobserved(e);
@@ -1138,8 +1138,8 @@
     removePendingSource(e, n);
     let t = false;
     let r;
-    walkDependents(e, (o, s2) => {
-      if (s2 || // Another dependency may still carry the source. Not marked visited: that
+    walkDependents(e, (o, s3) => {
+      if (s3 || // Another dependency may still carry the source. Not marked visited: that
       // dependency may be a later branch of this walk.
       n !== e && retryReaches(o, n) || !removePendingSource(o, n))
         return holdWorkHook && (o.l & CONFIG_VERDICT ? enqueueSub(o) : stageMarkHook(o, e)), false;
@@ -1190,14 +1190,14 @@
   }
   function handleAsync(e, n, t, r) {
     let o = false;
-    let s2 = false;
+    let s3 = false;
     if (typeof n === "object" && n !== null) {
       untrack(() => {
         o = n[Symbol.asyncIterator];
-        s2 = !o && isThenable(n);
+        s3 = !o && isThenable(n);
       });
     }
-    if (!s2 && !o) {
+    if (!s3 && !o) {
       if (e.T !== null) {
         e.T.Ee = null;
         if (holdWorkHook) e.l &= ~CONFIG_ASYNC;
@@ -1231,7 +1231,7 @@
     const asyncWrite = (r2, o2) => {
       if (e.T?.Ee !== n) return;
       if (e.R & REACTIVE_DIRTY && !(holdWorkHook && e.m & STATUS_UNINITIALIZED)) return;
-      const s3 = holdWorkHook && pendingNodes.some((e2) => e2.ue !== NOT_PENDING);
+      const s4 = holdWorkHook && pendingNodes.some((e2) => e2.ue !== NOT_PENDING);
       const i2 = e.m & STATUS_UNINITIALIZED;
       landStatus(e);
       if (t) {
@@ -1245,7 +1245,7 @@
       }
       settlePendingSource(e);
       schedule();
-      if (o2 || !s3) flush();
+      if (o2 || !s4) flush();
       o2?.();
     };
     const settleAutodispose = () => {
@@ -1257,7 +1257,7 @@
     };
     const consumeIterator = (t2, r2) => {
       const o2 = t2[Symbol.asyncIterator]();
-      let s3 = false;
+      let s4 = false;
       let u2 = false;
       let f = !r2;
       const close3 = () => {
@@ -1293,11 +1293,11 @@
           } else if (e.T?.Ee !== n) {
             return;
           } else if (!r4.done) {
-            s3 = true;
+            s4 = true;
             asyncWrite(r4.value, iterateOrRelease);
           } else {
             u2 = true;
-            if (s3) {
+            if (s4) {
               schedule();
               flush();
             } else {
@@ -1324,14 +1324,14 @@
         }
         if (l2 && !t3.done) {
           i = t3.value;
-          s3 = true;
+          s4 = true;
           return iterate();
         }
         return l2 && t3.done;
       };
       const l = iterate();
       f = false;
-      return s3 || l;
+      return s4 || l;
     };
     let u = null;
     const flattenIfIterable = (e2, n2) => {
@@ -1347,10 +1347,10 @@
       if (!n2) u = r2;
       return true;
     };
-    if (s2) {
-      let t2 = false, r2 = false, o2, s3 = true;
+    if (s3) {
+      let t2 = false, r2 = false, o2, s4 = true;
       n.then((r3) => {
-        if (s3) {
+        if (s4) {
           i = r3;
           t2 = true;
         } else {
@@ -1363,7 +1363,7 @@
           settleAutodispose();
         }
       }, (e2) => {
-        if (s3) {
+        if (s4) {
           o2 = e2;
           r2 = true;
         } else {
@@ -1371,7 +1371,7 @@
           settleAutodispose();
         }
       });
-      s3 = false;
+      s4 = false;
       if (r2) {
         handleError(o2);
         throw o2;
@@ -1435,9 +1435,9 @@
   }
   function propagateStatus(e, n, t) {
     const r = n === STATUS_PENDING && t instanceof NotReadyError && t.source;
-    forEachDependent(e, (o, s2) => {
+    forEachDependent(e, (o, s3) => {
       o.ie = clock;
-      if (o.l & CONFIG_REDERIVE || holdWorkHook && (o.l & CONFIG_VERDICT || r && o.l & CONFIG_STAGED_ERROR) && !(r && holdWorkHook(o, e)) || n === STATUS_PENDING && s2.Ne !== o.de) {
+      if (o.l & CONFIG_REDERIVE || holdWorkHook && (o.l & CONFIG_VERDICT || r && o.l & CONFIG_STAGED_ERROR) && !(r && holdWorkHook(o, e)) || n === STATUS_PENDING && s3.Ne !== o.de) {
         if (n !== STATUS_PENDING && removePendingSource(o, e)) settlePendingSource(o, e);
         enqueueSub(o);
         schedule();
@@ -1494,9 +1494,9 @@
     const n = e.i;
     let o;
     let E = NOT_PENDING;
-    const s2 = passLane;
+    const s3 = passLane;
     const r = laneRoot;
-    const l = laneStageHook && (laneRoot = t && (s2 || r));
+    const l = laneStageHook && (laneRoot = t && (s3 || r));
     if (laneAdoptHook && !t && e.T) {
       const t2 = e.T.He;
       if (t2 ? t2 !== e.T.Ee && (e.T.He = void 0, 1) : e.l & CONFIG_OVERRIDE && !(e.R & REACTIVE_LANE_DIRTY)) laneAdoptHook(e, 2);
@@ -1507,7 +1507,7 @@
       if (o2 & REACTIVE_PROBED || n2 && (n2.l & CONFIG_MOUNT_AHEAD && n2.m & STATUS_UNINITIALIZED || n2.i === EFFECT_RENDER && n2._ && hasDep(n2, (e2) => e2.l & CONFIG_VERDICT, n2._))) e.l |= CONFIG_MOUNT_AHEAD;
       setPassLane((e.R & REACTIVE_LANE_DIRTY || (e.l & (CONFIG_OVERRIDE | CONFIG_GUESS)) === CONFIG_OVERRIDE) && e.T?.Re?.P ? e.T.Re : (
         // Loose `!=`: false with no creator lane (undefined == null).
-        s2?._parent.Pe != s2 && o2 & REACTIVE_RECOMPUTING_DEPS ? s2 : null
+        s3?._parent.Pe != s3 && o2 & REACTIVE_RECOMPUTING_DEPS ? s3 : null
       ));
     }
     const i = e.l & CONFIG_STAGED_ERROR;
@@ -1605,7 +1605,7 @@
       tracking = p;
       if (laneStageHook) laneRoot = r;
       d = (e.R & REACTIVE_MISSED_WAKE) !== 0;
-      D = !!(e.R & (l ? s2 || n || !(e.m & STATUS_PENDING) ? REACTIVE_JOINED | REACTIVE_STAGED_READ : 0 : REACTIVE_JOINED));
+      D = !!(e.R & (l ? s3 || n || !(e.m & STATUS_PENDING) ? REACTIVE_JOINED | REACTIVE_STAGED_READ : 0 : REACTIVE_JOINED));
       if (observeFlightHook) e.l = e.l & 1073709055 | e.R & REACTIVE_PROBED | (e.R & REACTIVE_WINDOW) << 9 | (e.R & REACTIVE_AHEAD) << 11;
       e.R = e.R & (REACTIVE_ZOMBIE | REACTIVE_DISPOSED | REACTIVE_FRAME_READ | REACTIVE_STAGED_READ | REACTIVE_LANE_READ | REACTIVE_SCREEN_READ | REACTIVE_PROBE_UNANSWERED) | (t ? e.R & REACTIVE_SNAPSHOT_STALE : 0);
       context = A;
@@ -1616,7 +1616,7 @@
     if (e.R & REACTIVE_DISPOSED) {
       clearDeps(e);
       clearInFlight(e);
-      if (laneStageHook) setPassLane(s2);
+      if (laneStageHook) setPassLane(s3);
       return;
     }
     let G = !laneStageHook ? null : passLane;
@@ -1628,10 +1628,10 @@
     if (!F) {
       const o2 = e.ue === NOT_PENDING;
       const E2 = !o2 ? e.ue : e.le;
-      const s3 = flushTransaction ?? passTx;
+      const s4 = flushTransaction ?? passTx;
       const r2 = o2 && _ && !n || !!e.T?.Te || // In a flush that joined a hold, a recovery to the last good value is a
       // change of answer (D-41, S-53).
-      !!(I && s3) || !!i || // Lane work on a node a held pass created has no screen: its value is a
+      !!(I && s4) || !!i || // Lane work on a node a held pass created has no screen: its value is a
       // change (F-11, #3835).
       G !== null && e._parent?.l & CONFIG_HELD || !isSame(e, E2, C);
       if (n && r2 && // A stale lane reader that computed what it last applied owes no run.
@@ -1647,14 +1647,14 @@
           if (n && e.ue === NOT_PENDING) e.le = C;
           else e.ue = C;
           if (t && !n) e.m |= STATUS_UNINITIALIZED;
-        } else if (t ? !(s3 !== null && (D || creatorPass(A)?.R & REACTIVE_JOINED)) : n && e.ue === NOT_PENDING) {
+        } else if (t ? !(s4 !== null && (D || creatorPass(A)?.R & REACTIVE_JOINED)) : n && e.ue === NOT_PENDING) {
           e.le = C;
         } else {
           e.ue = C;
           if (S) ext(e).Ve = true;
           if (I) e.T.Te = I;
           if (t) {
-            holdNode(e, s3);
+            holdNode(e, s4);
             e.m |= STATUS_UNINITIALIZED;
             freshHook?.(e, !l && flushTransaction);
           }
@@ -1683,7 +1683,7 @@
       e.l |= CONFIG_STAGED;
       if (G === null) queuePendingNode(e);
     }
-    if (laneStageHook) setPassLane(s2);
+    if (laneStageHook) setPassLane(s3);
     if (d) {
       enqueueSub(e);
       schedule();
@@ -1815,12 +1815,12 @@
     e.be = 0;
   }
   function createEffectNode(e, t, n, o, E) {
-    const s2 = E?.transparent ?? false;
+    const s3 = E?.transparent ?? false;
     const r = {
-      id: inheritId(E, s2, context),
+      id: inheritId(E, s3, context),
       l: (
         // CONFIG_FRAME for a render effect.
-        o << 23 | (s2 ? CONFIG_TRANSPARENT : 0) | (E?.ownedWrite ? CONFIG_OWNED_WRITE : 0) | (E?.sync ? CONFIG_SYNC : 0) | (E?.xe ?? 0) | (snapshotCaptureActive && ownerInSnapshotScope(context) ? CONFIG_IN_SNAPSHOT_SCOPE : 0)
+        o << 23 | (s3 ? CONFIG_TRANSPARENT : 0) | (E?.ownedWrite ? CONFIG_OWNED_WRITE : 0) | (E?.sync ? CONFIG_SYNC : 0) | (E?.xe ?? 0) | (snapshotCaptureActive && ownerInSnapshotScope(context) ? CONFIG_IN_SNAPSHOT_SCOPE : 0)
       ),
       ye: false,
       ke: null,
@@ -1901,7 +1901,7 @@
     return e === t;
   }
   function slotSignal(e, t, n, o, E) {
-    const s2 = {
+    const s3 = {
       ye: t,
       l: CONFIG_OWNED_WRITE | CONFIG_SLOT_NODE,
       le: e,
@@ -1917,7 +1917,7 @@
       px: void 0,
       pxv: void 0
     };
-    return s2;
+    return s3;
   }
   var verdict = null;
   function untrack(e, t) {
@@ -2190,13 +2190,13 @@
     const E = !!(e.m & STATUS_UNINITIALIZED) || !!e.T?.Te || (o === false ? n !== t : !isSame(e, n, t));
     if (!E) return t;
     if (snapshotCaptureActive) captureWriteSnapshot(e, n);
-    const s2 = e.ue !== NOT_PENDING;
-    if (!s2) queuePendingNode(e);
+    const s3 = e.ue !== NOT_PENDING;
+    if (!s3) queuePendingNode(e);
     else if (e.l & CONFIG_HELD && !globalQueue.Y) stashFlushed(e);
-    e.ue = o && s2 && !(e.m & STATUS_UNINITIALIZED || e.T?.Te) && isSame(e, e.le, t) ? e.le : t;
+    e.ue = o && s3 && !(e.m & STATUS_UNINITIALIZED || e.T?.Te) && isSame(e, e.le, t) ? e.le : t;
     if (context !== null) notePromotedWrite(e);
     if (e.X !== void 0) e.ie = clock;
-    if (s2 && e.we === notifyEpoch) return t;
+    if (s3 && e.we === notifyEpoch) return t;
     insertSubs(e);
     schedule();
     return t;
@@ -2469,7 +2469,7 @@
 
   // node_modules/@solidjs/signals/dist/prod/map.js
   function mapArray(t, e, i) {
-    const s2 = typeof i?.keyed === "function" ? i.keyed : void 0;
+    const s3 = typeof i?.keyed === "function" ? i.keyed : void 0;
     const n = e.length > 1;
     const r = e;
     const o = {
@@ -2480,8 +2480,8 @@
       ft: r,
       ht: [],
       ln: [],
-      Xe: s2,
-      ct: s2 || i?.keyed === false ? [] : void 0,
+      Xe: s3,
+      ct: s3 || i?.keyed === false ? [] : void 0,
       lt: n && i?.keyed !== false ? [] : void 0,
       ut: i?.keyed === false,
       L: i?.fallback
@@ -2493,19 +2493,19 @@
   var pureOptions = {
     ownedWrite: true
   };
-  function trySmallMove(t, e, i, s2) {
+  function trySmallMove(t, e, i, s3) {
     const n = t.ot;
     const r = t.it - 1;
     const o = [];
     const f = [];
     const h = [];
     let c = 256;
-    let a = s2;
-    let l = s2;
+    let a = s3;
+    let l = s3;
     while (a <= r && l <= i - 1) {
       const t2 = n[a];
-      const s3 = e[l];
-      if (t2 === s3) {
+      const s4 = e[l];
+      if (t2 === s4) {
         const t3 = a;
         do {
           l++;
@@ -2516,7 +2516,7 @@
       let u = -1;
       let d = Math.min(32 - o.length, r - a, c);
       for (let t3 = 1; t3 <= d; t3++) {
-        if (n[a + t3] === s3) {
+        if (n[a + t3] === s4) {
           u = t3;
           break;
         }
@@ -2551,9 +2551,9 @@
       if (f.length === 32) return false;
       f.push(l);
     }
-    return commitSmallMove(t, e, i, s2, o, f, h);
+    return commitSmallMove(t, e, i, s3, o, f, h);
   }
-  function commitSmallMove(t, e, i, s2, n, r, o) {
+  function commitSmallMove(t, e, i, s3, n, r, o) {
     const f = t.ot;
     let h;
     let c;
@@ -2576,7 +2576,7 @@
     for (h = 0; h < n.length; h++) {
       const t2 = f[n[h]];
       if (t2 === void 0) return false;
-      for (c = s2 - 1; (c = f.indexOf(t2, c + 1)) !== -1; ) if (!n.includes(c)) return false;
+      for (c = s3 - 1; (c = f.indexOf(t2, c + 1)) !== -1; ) if (!n.includes(c)) return false;
     }
     const l = t.ht;
     const u = t.ln;
@@ -2586,9 +2586,9 @@
       const e2 = o[t2];
       const i2 = o[t2 + 1];
       if (e2 !== i2) {
-        for (let s3 = 0; s3 < o[t2 + 2]; s3++) {
-          d[i2 + s3] = l[e2 + s3];
-          w2[i2 + s3] = u[e2 + s3];
+        for (let s4 = 0; s4 < o[t2 + 2]; s4++) {
+          d[i2 + s4] = l[e2 + s4];
+          w2[i2 + s4] = u[e2 + s4];
         }
       }
     }
@@ -2607,7 +2607,7 @@
     }
     return true;
   }
-  function stageRemoval(t, e, i, s2, n, r, o, f, h) {
+  function stageRemoval(t, e, i, s3, n, r, o, f, h) {
     const c = t.Xe;
     const a = t.ot;
     const l = t.ln;
@@ -2615,8 +2615,8 @@
     let d = i;
     for (let w2 = i; w2 <= n; d++, w2++) {
       const n2 = c ? c(e[w2]) : e[w2];
-      while (d <= s2 && (c ? c(a[d]) : a[d]) !== n2) u.push(l[d++]);
-      if (d > s2) {
+      while (d <= s3 && (c ? c(a[d]) : a[d]) !== n2) u.push(l[d++]);
+      if (d > s3) {
         o.fill(void 0);
         return null;
       }
@@ -2625,10 +2625,10 @@
       if (f) f[w2 - i] = t.ct[d];
       if (h) h[w2 - i] = t.lt[d];
     }
-    for (; d <= s2; d++) u.push(l[d]);
+    for (; d <= s3; d++) u.push(l[d]);
     return u;
   }
-  function commitWindow(t, e, i, s2, n, r, o, f, h) {
+  function commitWindow(t, e, i, s3, n, r, o, f, h) {
     const c = t.ln;
     const a = t.ct;
     const l = t.lt;
@@ -2654,10 +2654,10 @@
       if (a) a.length = i;
       if (l) l.length = i;
     }
-    for (p = s2; p <= r; p++) {
-      c[p] = o[p - s2];
-      if (a) writeRow(a[p] = f[p - s2], e[p]);
-      if (l) setSignal(l[p] = h[p - s2], p);
+    for (p = s3; p <= r; p++) {
+      c[p] = o[p - s3];
+      if (a) writeRow(a[p] = f[p - s3], e[p]);
+      if (l) setSignal(l[p] = h[p - s3], p);
     }
     for (p = r + 1; p < i; p++) {
       if (a) writeRow(a[p], e[p]);
@@ -2681,13 +2681,13 @@
   function laneRows(t) {
     if (!laneStageHook || passLane === null || !(t.H.Ke.l & CONFIG_HELD)) return;
     let e = 0, i;
-    for (let s2 = 0; s2 < t.it; s2++) {
-      if (bindings(t.ln[s2], 0) === 1) {
-        disposeChildren(t.ln[s2], true);
+    for (let s3 = 0; s3 < t.it; s3++) {
+      if (bindings(t.ln[s3], 0) === 1) {
+        disposeChildren(t.ln[s3], true);
         i ||= [t.ot, t.ct, t.lt, t.ln, t.ht = t.ht.slice()];
         e || t.wt >= 0 && t.wt++;
       } else {
-        if (i) for (const t2 of i) t2 && (t2[e] = t2[s2]);
+        if (i) for (const t2 of i) t2 && (t2[e] = t2[s3]);
         e++;
       }
     }
@@ -2698,7 +2698,7 @@
   }
   function updateKeyedRows(t, e) {
     const i = t.slice(0);
-    let s2, n, r, o, f, h = this.ct ? this.ut ? () => {
+    let s3, n, r, o, f, h = this.ct ? this.ut ? () => {
       o[r] = signal(i[n], pureOptions);
       return this.ft(accessor(o[r]), n);
     } : () => {
@@ -2738,7 +2738,7 @@
           t2[n] = runWithOwner(c[n] = createOwner(), h);
         }
       } catch (t3) {
-        for (s2 = 0; s2 <= n; s2++) c[s2] && disposeChildren(c[s2], true);
+        for (s3 = 0; s3 <= n; s3++) c[s3] && disposeChildren(c[s3], true);
         throw t3;
       }
       if (this.ln[0]) this.ln[0].dispose();
@@ -2759,10 +2759,10 @@
         return;
       }
       if (e <= this.it && c - t2 > 64 && this.ct === void 0 && this.lt === void 0) {
-        const s3 = t2 + (a - t2 >> 1);
-        const n2 = i[s3];
-        const r2 = Math.min(c, s3 + 32);
-        let o2 = Math.max(t2, s3 - 32);
+        const s4 = t2 + (a - t2 >> 1);
+        const n2 = i[s4];
+        const r2 = Math.min(c, s4 + 32);
+        let o2 = Math.max(t2, s4 - 32);
         while (o2 <= r2 && this.ot[o2] !== n2) o2++;
         if (o2 <= r2 && trySmallMove(this, i, e, t2)) return;
       }
@@ -2772,32 +2772,32 @@
       const R = new Array(y);
       o = this.ct ? new Array(y) : void 0;
       f = this.lt ? new Array(y) : void 0;
-      const g = _ < 0 ? stageRemoval(this, i, t2, c, a, A, R, o, f) : null;
-      if (g !== null) {
-        if (g.length !== 0) p = g;
+      const g2 = _ < 0 ? stageRemoval(this, i, t2, c, a, A, R, o, f) : null;
+      if (g2 !== null) {
+        if (g2.length !== 0) p = g2;
       } else {
         d = /* @__PURE__ */ new Map();
         w2 = new Array(y);
         for (n = a; n >= t2; n--) {
           l = i[n];
           u = this.Xe ? this.Xe(l) : l;
-          s2 = d.get(u);
-          w2[n - t2] = s2 === void 0 ? -1 : s2;
+          s3 = d.get(u);
+          w2[n - t2] = s3 === void 0 ? -1 : s3;
           d.set(u, n);
         }
-        for (s2 = t2; s2 <= c; s2++) {
-          l = this.ot[s2];
+        for (s3 = t2; s3 <= c; s3++) {
+          l = this.ot[s3];
           u = this.Xe ? this.Xe(l) : l;
           n = d.get(u);
           if (n !== void 0 && n !== -1) {
-            A[n] = this.ht[s2];
-            R[n - t2] = this.ln[s2];
-            o && (o[n - t2] = this.ct[s2]);
-            f && (f[n - t2] = this.lt[s2]);
+            A[n] = this.ht[s3];
+            R[n - t2] = this.ln[s3];
+            o && (o[n - t2] = this.ct[s3]);
+            f && (f[n - t2] = this.lt[s3]);
             n = w2[n - t2];
             d.set(u, n);
           } else {
-            (p ??= []).push(this.ln[s2]);
+            (p ??= []).push(this.ln[s3]);
           }
         }
         try {
@@ -2809,17 +2809,17 @@
             A[n] = runWithOwner(R[n - t2], h);
           }
         } catch (t3) {
-          if (m2) for (s2 = 0; s2 < m2.length; s2++) disposeChildren(m2[s2], true);
+          if (m2) for (s3 = 0; s3 < m2.length; s3++) disposeChildren(m2[s3], true);
           throw t3;
         }
       }
-      for (s2 = 0; s2 < t2; s2++) A[s2] = this.ht[s2];
+      for (s3 = 0; s3 < t2; s3++) A[s3] = this.ht[s3];
       for (n = a + 1; n < e; n++) A[n] = this.ht[n - _];
       commitWindow(this, i, e, t2, c, a, R, o, f);
       this.ht = A;
       this.it = e;
       this.ot = i;
-      if (p) for (s2 = 0; s2 < p.length; s2++) p[s2].dispose();
+      if (p) for (s3 = 0; s3 < p.length; s3++) p[s3].dispose();
     }
   }
   function compare(t, e, i) {
@@ -3141,8 +3141,8 @@
     }
     put(e, i, typeof t === "function" ? () => t : t);
     e.w = true;
-    const s2 = e.h?.[n];
-    if (s2 !== void 0) put(e, s2, t !== ABSENT);
+    const s3 = e.h?.[n];
+    if (s3 !== void 0) put(e, s3, t !== ABSENT);
     if (e.k !== null && !e.l && (e.r ? n !== "length" : l === ABSENT || t === ABSENT)) {
       if (bumpFor === e) return void (bumped = true);
       let n2 = e.k;
@@ -3302,22 +3302,22 @@
   function storeSlice(e, n) {
     if (e || n !== void 0) return arraySlice.call(this, e, n);
     const t = this[$STORE], r = this.length, o = new Array(r), i = tracking && context !== null, l = t.rr === null && t.c === null && (!i || standing === null) && (getObserver() !== null || (verdict === null || affectsHooks === null) && true) && !inDraft(t);
-    for (let e2 = 0, n2, s2; e2 < r; e2++) {
-      if (l && (s2 = t.n?.[e2]) !== void 0) {
-        n2 = i ? read(s2) : peek(s2, t, 1);
+    for (let e2 = 0, n2, s3; e2 < r; e2++) {
+      if (l && (s3 = t.n?.[e2]) !== void 0) {
+        n2 = i ? read(s3) : peek(s3, t, 1);
         if (n2 === null || typeof n2 !== "object") {
           if (n2 !== ABSENT) {
             o[e2] = n2;
             continue;
           }
-        } else if (s2.pxv === n2) {
-          o[e2] = s2.px;
+        } else if (s3.pxv === n2) {
+          o[e2] = s3.px;
           continue;
         } else if (!(n2 instanceof Box)) {
           const r2 = child(t, n2);
           if (signalHook !== null) noteParent(r2, t, e2);
-          o[e2] = s2.px = r2;
-          s2.pxv = n2;
+          o[e2] = s3.px = r2;
+          s3.pxv = n2;
           continue;
         }
       }
@@ -3389,15 +3389,15 @@
         l = nodeOf(r, n, e2 && lookupGetter.call(r.v, n) !== void 0 ? new Box(Object.getOwnPropertyDescriptor(r.v, n)) : seed(r, n));
       }
       if ((l.l & (CONFIG_HELD | CONFIG_GUESS)) === CONFIG_HELD && r.rr !== null) pairLate(r, l);
-      const s2 = frameRead2(r, l, i);
-      if (s2 === null || typeof s2 !== "object")
-        return s2 !== ABSENT ? s2 : polluting(r, n) ? void 0 : Reflect.get(protoOf(r.v) ?? {}, n, t);
-      if (l.pxv === s2) return reach(r, l.px);
-      if (s2 instanceof Box) return s2.d.get ? s2.d.get.call(t) : child(r, s2.d.value);
-      const u = child(r, s2);
+      const s3 = frameRead2(r, l, i);
+      if (s3 === null || typeof s3 !== "object")
+        return s3 !== ABSENT ? s3 : polluting(r, n) ? void 0 : Reflect.get(protoOf(r.v) ?? {}, n, t);
+      if (l.pxv === s3) return reach(r, l.px);
+      if (s3 instanceof Box) return s3.d.get ? s3.d.get.call(t) : child(r, s3.d.value);
+      const u = child(r, s3);
       if (signalHook !== null) noteParent(u, r, n);
       l.px = u;
-      l.pxv = s2;
+      l.pxv = s3;
       return u;
     },
     has(e, n) {
@@ -3669,9 +3669,9 @@
       if (e2.ue === DELEGATE) e2.ue = n(t2);
     };
     if (e.n !== null) for (const n2 of Reflect.ownKeys(e.n)) fix(e.n[n2], n2);
-    const row = (n2) => e.l && L.ix(n2) !== -2;
-    for (const n2 of keysOf(t)) if (e.n?.[n2] === void 0 && !row(n2)) fix(nodeOf(e, n2), n2);
-    for (const n2 of ownOf(e.v)) if (e.n?.[n2] === void 0 && !row(n2)) nodeOf(e, n2, ABSENT);
+    const row2 = (n2) => e.l && L.ix(n2) !== -2;
+    for (const n2 of keysOf(t)) if (e.n?.[n2] === void 0 && !row2(n2)) fix(nodeOf(e, n2), n2);
+    for (const n2 of ownOf(e.v)) if (e.n?.[n2] === void 0 && !row2(n2)) nodeOf(e, n2, ABSENT);
     if (e.l) L.unchain(e, keysOf(t), n);
     e.c = null;
     e.w = e.gone = true;
@@ -3690,7 +3690,7 @@
     const i = e[$STORE];
     scopes.push(scopeOf(i));
     writing++;
-    const l = session, s2 = i.ws;
+    const l = session, s3 = i.ws;
     i.ws = session = ++sessions;
     let u;
     try {
@@ -3705,7 +3705,7 @@
       if (!--writing && draftRead !== null) joinFuture(draftRead), draftRead = null;
       scopes.pop();
       session = l;
-      i.ws = s2;
+      i.ws = s3;
       userWrite = r;
     }
     const f = heldHit;
@@ -3785,16 +3785,16 @@
     if (e.rr !== null && isStoreProxy(i) && i[$STORE].rr !== e.rr) return chainSlot(e, i);
     if (isStoreProxy(i) && isStoreProxy(i = held(e, i))) return i;
     if (o === i || !isWrappable(o) || !isWrappable(i) || Array.isArray(o) !== Array.isArray(i)) return i;
-    const s2 = t.get(o);
-    if (s2 === void 0 || s2.c !== null || t.has(i) || resent(e, n, o)) return i;
-    if (!s2.d && r !== null && e.rr === null && !l) return i;
+    const s3 = t.get(o);
+    if (s3 === void 0 || s3.c !== null || t.has(i) || resent(e, n, o)) return i;
+    if (!s3.d && r !== null && e.rr === null && !l) return i;
     if (r !== null && !l) {
-      const e2 = s2.w || s2.c !== null ? keyAt(r, s2) : r(o);
+      const e2 = s3.w || s3.c !== null ? keyAt(r, s3) : r(o);
       if (e2 !== void 0 && e2 !== r(i)) return i;
     }
-    s2.ws = e.ws;
-    reconcileTarget(s2, i, r, 0);
-    if (e.rr === null) s2.sv = i;
+    s3.ws = e.ws;
+    reconcileTarget(s3, i, r, 0);
+    if (e.rr === null) s3.sv = i;
     return o;
   }
   function reconcileTarget(e, n, t, r) {
@@ -3828,7 +3828,7 @@
     if (e.r) {
       const r2 = curOf(e, "length");
       const o2 = sentFor, l2 = sentSet;
-      const s3 = bumpFor, u2 = bumped;
+      const s4 = bumpFor, u2 = bumped;
       if (e.rr === null) bumpFor = e, bumped = false;
       let f = null;
       let c = null;
@@ -3836,11 +3836,11 @@
       let d = null;
       for (let o3 = 0; o3 < n.length; o3++) {
         const l3 = n[o3];
-        let s4 = o3 >= r2 ? ABSENT : d !== null ? d[o3] : void 0;
-        if (o3 < r2 && d === null) s4 = !e.w && e.c === null && (s4 = e.v[o3]) !== void 0 ? s4 : curOf(e, o3);
-        let u3 = o3 < r2 ? s4 : void 0;
+        let s5 = o3 >= r2 ? ABSENT : d !== null ? d[o3] : void 0;
+        if (o3 < r2 && d === null) s5 = !e.w && e.c === null && (s5 = e.v[o3]) !== void 0 ? s5 : curOf(e, o3);
+        let u3 = o3 < r2 ? s5 : void 0;
         if (u3 === l3 && (typeof l3 !== "object" || l3 === null || !i.get(l3)?.w)) continue;
-        if ((l3 != null || s4 === ABSENT) && kept(e, n, i, u3, l3)) continue;
+        if ((l3 != null || s5 === ABSENT) && kept(e, n, i, u3, l3)) continue;
         const E = t !== null && isWrappable(l3) ? t(l3) : void 0;
         if (E !== void 0 && (a !== null && o3 < r2 ? a[o3] : keyOf(i, t, u3)) !== E) {
           if (f === null) {
@@ -3848,7 +3848,7 @@
             a = [];
             d = [];
             for (let n2 = o3; n2 < r2; n2++) {
-              const r3 = d[n2] = n2 === o3 ? s4 : curOf(e, n2);
+              const r3 = d[n2] = n2 === o3 ? s5 : curOf(e, n2);
               const l4 = keyOf(i, t, r3);
               a[n2] = l4;
               if (l4 !== void 0 && !f.has(l4)) f.set(l4, r3);
@@ -3868,13 +3868,13 @@
         const S = merge2(e, n, i, t, u3, l3, E !== void 0);
         holdIn = O;
         if (e.rr !== null) write(e, o3, S);
-        else if (!Object.is(s4, S)) write(e, o3, S, s4);
+        else if (!Object.is(s5, S)) write(e, o3, S, s5);
       }
       sentFor = o2, sentSet = l2;
       for (let t2 = n.length; t2 < r2; t2++) write(e, t2, ABSENT);
       if (bumpFor === e) {
         const n2 = bumped;
-        bumpFor = s3, bumped = u2;
+        bumpFor = s4, bumped = u2;
         if (n2 && e.k !== null) put(e, e.k, (e2) => e2 + 1);
       }
       write(e, "length", n.length);
@@ -3890,11 +3890,11 @@
       }
     }
     const l = ownOf(n);
-    const s2 = Object.keys(n).length !== l.length;
+    const s3 = Object.keys(n).length !== l.length;
     for (const r2 of l) {
       const o2 = curOf(e, r2);
       const l2 = n[r2];
-      if (s2 && !propertyIsEnumerable.call(n, r2)) {
+      if (s3 && !propertyIsEnumerable.call(n, r2)) {
         if (!(o2 instanceof Box && !o2.d.enumerable && Object.is(o2.d.value, l2))) write(e, r2, new Box({
           value: l2,
           writable: true,
@@ -3904,9 +3904,9 @@
       } else if (typeof l2 !== "object" || l2 === null) {
         if (o2 !== l2) write(e, r2, l2, e.rr === null ? o2 : write);
       } else if (o2 !== l2 || i.get(l2)?.w) {
-        const s3 = merge2(e, n, i, t, o2 === ABSENT ? void 0 : o2, l2);
-        if (e.rr !== null) write(e, r2, s3);
-        else if (!Object.is(o2, s3)) write(e, r2, s3, o2);
+        const s4 = merge2(e, n, i, t, o2 === ABSENT ? void 0 : o2, l2);
+        if (e.rr !== null) write(e, r2, s4);
+        else if (!Object.is(o2, s4)) write(e, r2, s4, o2);
       }
     }
     const u = protoOf(n);
@@ -3916,12 +3916,12 @@
   // node_modules/@solidjs/signals/dist/prod/store/projection.js
   var storeAsk = null;
   var protoOf2 = Object.getPrototypeOf;
-  function wrapDraft(e, t, r, o, n, s2) {
+  function wrapDraft(e, t, r, o, n, s3) {
     const mutate = (e2) => {
       if (!t()) return true;
       setWriteOverride(true);
       const o2 = question;
-      if (s2 !== void 0) setQuestion(s2());
+      if (s3 !== void 0) setQuestion(s3());
       try {
         r ? r(e2) : e2();
       } finally {
@@ -3942,7 +3942,7 @@
     const i = {
       get(i2, l) {
         const a = read2(() => e[l]);
-        return !o && l !== $STORE && isWrappable(a) ? wrapDraft(a, t, r, false, n, s2) : a;
+        return !o && l !== $STORE && isWrappable(a) ? wrapDraft(a, t, r, false, n, s3) : a;
       },
       has: (t2, r2) => read2(() => r2 in e),
       set: (t2, r2, o2) => mutate(() => {
@@ -4023,27 +4023,27 @@
     }
   }
   function runProjectionComputed(e, t, r, o, n) {
-    const s2 = getOwner();
+    const s3 = getOwner();
     const i = e[$STORE];
     const l = i.rr;
     const a = l.run = (l.run || 0) + 1;
     if (observeFlightHook && (l.Tt || l.w)) {
       l.w = 0;
-      s2.l &= ~CONFIG_VERDICT;
+      s3.l &= ~CONFIG_VERDICT;
       if (passLane?._parent.Pe === passLane) setPassLane(null);
     }
     let c;
-    const u = s2.Ie ? cloneState(i.v, i.s) : null;
-    const asking = () => question || (s2.T !== null && s2.T.Ee !== null ? s2.T.ce : 0);
+    const u = s3.Ie ? cloneState(i.v, i.s) : null;
+    const asking = () => question || (s3.T !== null && s3.T.Ee !== null ? s3.T.ce : 0);
     const f = wrapDraft(
       e,
-      () => l.run === a && !isDisposed(s2),
+      () => l.run === a && !isDisposed(s3),
       n,
       i.s,
       // A write after the run returned (a continuation, a callback) arms the
       // drain itself when no landing will.
       () => {
-        if (!(s2.m & STATUS_PENDING) && !s2.Ie) schedule();
+        if (!(s3.m & STATUS_PENDING) && !s3.Ie) schedule();
       },
       asking
     );
@@ -4064,16 +4064,16 @@
           };
           o ? o(write2, t2) : write2();
         }
-        if ((!S || !(s2.m & STATUS_UNINITIALIZED)) && !(laneServedHook && s2.m & STATUS_PENDING && laneServedHook(s2, null, true))) settleFamily(l);
-        if (n3) insertSubs(s2);
+        if ((!S || !(s3.m & STATUS_UNINITIALIZED)) && !(laneServedHook && s3.m & STATUS_PENDING && laneServedHook(s3, null, true))) settleFamily(l);
+        if (n3) insertSubs(s3);
       };
-      const land2 = (e2, t2, r3) => landBySetter(s2, e2, commit, t2, r3);
-      const n2 = handleAsync(s2, c, land2, (e2, t2) => {
-        if (S && s2.m & STATUS_UNINITIALIZED) return;
+      const land2 = (e2, t2, r3) => landBySetter(s3, e2, commit, t2, r3);
+      const n2 = handleAsync(s3, c, land2, (e2, t2) => {
+        if (S && s3.m & STATUS_UNINITIALIZED) return;
         if (t2) wakeFamily(l);
         else errorFamily(l, e2);
       });
-      if (!s2.Ie) commit(n2, s2.m & (STATUS_PENDING | STATUS_ERROR));
+      if (!s3.Ie) commit(n2, s3.m & (STATUS_PENDING | STATUS_ERROR));
     }, false);
     try {
       S ? storeRunDirect(pass) : pass();
@@ -4081,8 +4081,8 @@
       if (!S) e2 instanceof NotReadyError ? wakeFamily(l) : errorFamily(l, e2);
       throw e2;
     }
-    if (s2.m & STATUS_PENDING && s2.T.Ee !== null && !s2.Ie && !S) wakeFamily(l);
-    return s2;
+    if (s3.m & STATUS_PENDING && s3.T.Ee !== null && !s3.Ie && !S) wakeFamily(l);
+    return s3;
   }
   function createProjectionInternal(e, t, r, o) {
     t ||= {};
@@ -4092,7 +4092,7 @@
       const e2 = t[$STORE].v;
       t = Array.isArray(e2) ? [] : Object.create(Object.getPrototypeOf(e2));
     }
-    const s2 = r?.key === void 0 ? "id" : r.key;
+    const s3 = r?.key === void 0 ? "id" : r.key;
     const i = {
       map: /* @__PURE__ */ new WeakMap(),
       node: null,
@@ -4102,7 +4102,7 @@
       opt: o,
       // The row key, for a child paired after the adoption (store.ts
       // `adoptChild`, #3712) as the adoption pairs them.
-      key: typeof s2 === "function" ? s2 : s2 === null ? null : (e2) => isWrappable(e2) ? e2[s2] : void 0
+      key: typeof s3 === "function" ? s3 : s3 === null ? null : (e2) => isWrappable(e2) ? e2[s3] : void 0
     };
     const l = wrapStore(t, i);
     if (n !== null) chainStore(l, n);
@@ -4253,14 +4253,14 @@
       equals: (a, b) => !a === !b,
       sync: true
     });
-    let shown3;
+    let shown4;
     return createMemo(() => {
-      const c = condition(), run2 = shown3 = {};
+      const c = condition(), run2 = shown4 = {};
       if (c) {
         const child2 = props.children;
         const fn = typeof child2 === "function" && child2.length > 0;
         return fn ? keyed ? untrack(() => child2(c), IS_DEV) : untrack(() => child2(() => {
-          verdict && shown3 === run2 || condition() || narrowedError("Show");
+          verdict && shown4 === run2 || condition() || narrowedError("Show");
           return conditionValue();
         }), IS_DEV) : child2;
       }
@@ -4295,15 +4295,15 @@
     }, {
       sync: true
     });
-    let shown3;
+    let shown4;
     return createMemo(() => {
-      const sel = shown3 = switchFunc()();
+      const sel = shown4 = switchFunc()();
       if (!sel) return props.fallback;
       const [index, value, conditionValue, mp] = sel;
       const child2 = mp.children;
       const fn = typeof child2 === "function" && child2.length > 0;
       return fn ? mp.keyed ? untrack(() => child2(value), IS_DEV) : untrack(() => child2(() => {
-        verdict && shown3 === sel || untrack(switchFunc)()?.[0] === index || narrowedError("Match");
+        verdict && shown4 === sel || untrack(switchFunc)()?.[0] === index || narrowedError("Match");
         return conditionValue();
       }), IS_DEV) : child2;
     }, {
@@ -4573,11 +4573,11 @@
     const fn = (bypassGuard) => (node || (node = create(html, bypassGuard, flag)), flag === 1 ? document.importNode(node, true) : node.cloneNode(true));
     return fn;
   }
-  function registerDelegatedRoot(root) {
-    registerDelegatedContainer(root, root);
+  function registerDelegatedRoot(root2) {
+    registerDelegatedContainer(root2, root2);
   }
-  function unregisterDelegatedRoot(root) {
-    unregisterDelegatedContainer(root, root);
+  function unregisterDelegatedRoot(root2) {
+    unregisterDelegatedContainer(root2, root2);
   }
   function registerDelegatedContainer(container, owner = container) {
     if (!container || !owner) return;
@@ -4631,7 +4631,7 @@
     for (let i = 0; i < handlers.length; i++) handlers[i](node);
   }
   function reclaimAttribute(node, name2) {
-    if (claimHandlers !== null && node._$claimed && claimAttributeSets.some((set3) => set3.includes(name2.slice(name2.indexOf(":") + 1)))) runClaimHandlers(claimHandlers, node);
+    if (claimHandlers !== null && node._$claimed && claimAttributeSets.some((set5) => set5.includes(name2.slice(name2.indexOf(":") + 1)))) runClaimHandlers(claimHandlers, node);
   }
   function setAttribute(node, name2, value) {
     if (isHydrating(node)) return;
@@ -4790,9 +4790,9 @@
     }
     return classList;
   }
-  function flattenClassList(list2, result) {
-    for (let i = 0, len = list2.length; i < len; i++) {
-      const item = list2[i];
+  function flattenClassList(list3, result) {
+    for (let i = 0, len = list3.length; i < len; i++) {
+      const item = list3[i];
       if (Array.isArray(item)) flattenClassList(item, result);
       else if (typeof item === "object" && item != null) Object.assign(result, item);
       else if (typeof item !== "boolean" && (item || item === 0)) result[item] = true;
@@ -4824,8 +4824,8 @@
         data2 !== void 0 ? handler.call(node, data2, e) : typeof handler === "function" ? handler.call(node, e) : handler.handleEvent(e);
         if (e.cancelBubble) return;
       }
-      const host = shadowHost(node);
-      host && !host._$host && node.contains(e.target) && define("target", host);
+      const host2 = shadowHost(node);
+      host2 && !host2._$host && node.contains(e.target) && define("target", host2);
       return true;
     };
     const atOwner = () => node === owner || node.parentNode === owner;
@@ -4924,8 +4924,8 @@
         if (t2 === "string" || t2 === "number") {
           const prev = currentArray ? current[i] : void 0;
           if (prev && prev.nodeType === 3) {
-            const last = prev._$d;
-            if (last !== item && (last !== void 0 || prev.data !== "" + item)) prev.data = prev._$d = item;
+            const last2 = prev._$d;
+            if (last2 !== item && (last2 !== void 0 || prev.data !== "" + item)) prev.data = prev._$d = item;
             value[i] = prev;
           } else value[i] = document.createTextNode(item);
         }
@@ -5097,7 +5097,7 @@
   var _tmpl$8 = /* @__PURE__ */ template(`<div class=composer-wrap><div><textarea rows=1></textarea><div class=composer-bar><button data-tip="Send (Enter)"aria-label=Send>`);
   var MAX_HEIGHT = 140;
   function Composer(p) {
-    const [text, setText] = createSignal2("");
+    const [text2, setText] = createSignal2("");
     let input2;
     function fit() {
       if (!input2) return;
@@ -5159,7 +5159,7 @@
         i: readShallow([
           "icon-btn send-btn",
           p.cls.send,
-          { ready: !p.disabled && !!text().trim() }
+          { ready: !p.disabled && !!text2().trim() }
         ])
       };
     }, ({ e, t, a, o, i }, _p$) => {
@@ -5210,14 +5210,14 @@
         h: p.detail ?? p.quote,
         r: p.ids?.time
       };
-    }, ({ e, t, a, o, i, n, s: s2, h, r }, _p$) => {
+    }, ({ e, t, a, o, i, n, s: s3, h, r }, _p$) => {
       e !== _p$?.e && _el$2.classList.toggle("on", e);
       t !== _p$?.t && setAttribute(_el$2, "id", t);
       a !== _p$?.a && setAttribute(_el$2, "role", a);
       o !== _p$?.o && setAttribute(_el$2, "tabindex", o);
       i !== _p$?.i && setAttribute(_el$4, "id", i);
       n !== _p$?.n && _el$5.classList.toggle("detail", n);
-      s2 !== _p$?.s && setAttribute(_el$5, "id", s2);
+      s3 !== _p$?.s && setAttribute(_el$5, "id", s3);
       h !== _p$?.h && setAttribute(_el$5, "data-tip", h);
       r !== _p$?.r && setAttribute(_el$6, "id", r);
     });
@@ -5451,18 +5451,18 @@
     group2.rows.push(...log2.held);
     log2.held = [];
   }
-  function closeStep(log2, status, detail, at2) {
-    const cur = log2.cur, row = curRow(log2);
-    if (!cur || !row) return;
+  function closeStep(log2, status2, detail, at2) {
+    const cur = log2.cur, row2 = curRow(log2);
+    if (!cur || !row2) return;
     const ran = at2 && cur.start ? Math.max(0, at2 - cur.start) : 0;
     if (at2) log2.lastEnd = at2;
-    row.mark = MARK[status] || "✓";
-    row.look = status === "ok" ? "ok" : status === "declined" || status === "stopped" ? "dim" : "bad";
-    row.cur = false;
-    row.time = at2 && cur.start ? fmtDur(cur.think + ran) : "";
-    row.timeTip = "thinking " + fmtDur(cur.think) + " + " + row.verb + " " + fmtDur(ran);
-    if (detail && status !== "ok") row.rowTip = detail;
-    delete row.tail;
+    row2.mark = MARK[status2] || "✓";
+    row2.look = status2 === "ok" ? "ok" : status2 === "declined" || status2 === "stopped" ? "dim" : "bad";
+    row2.cur = false;
+    row2.time = at2 && cur.start ? fmtDur(cur.think + ran) : "";
+    row2.timeTip = "thinking " + fmtDur(cur.think) + " + " + row2.verb + " " + fmtDur(ran);
+    if (detail && status2 !== "ok") row2.rowTip = detail;
+    delete row2.tail;
     log2.cur = null;
   }
   function sameAnswer(draft2, report) {
@@ -5528,10 +5528,10 @@
         if (str(ev.name) !== "checklist") closeStep(log2, String(ev.status || "ok"), str(ev.detail), at2);
         return;
       case "tool_output": {
-        const row = curRow(log2);
-        if (!row?.tail) return;
+        const row2 = curRow(log2);
+        if (!row2?.tail) return;
         const lines = str(ev.text).split("\n").map((ln) => ln.split("\r").filter((p) => p.trim()).pop() || "").filter((x) => x.trim());
-        row.tail = [...row.tail, ...lines].slice(-TAIL_LINES);
+        row2.tail = [...row2.tail, ...lines].slice(-TAIL_LINES);
         return;
       }
       case "info": {
@@ -5546,7 +5546,7 @@
         return;
       case "end": {
         closeStep(log2, ev.how === "Stopped" ? "stopped" : "ok", "", at2);
-        const text = str(ev.text).trim(), draft2 = lastSay(log2);
+        const text2 = str(ev.text).trim(), draft2 = lastSay(log2);
         if (log2.held.length) {
           if (!log2.lastGroup) {
             log2.lastGroup = ++log2.seq;
@@ -5561,9 +5561,9 @@
           draft2.raw = said;
           draft2.streaming = false;
         }
-        if (text && !(said && said.endsWith(text))) {
-          if (draft2 && said && sameAnswer(said, text)) log2.items.splice(log2.items.findIndex((x) => x.id === draft2.id), 1);
-          log2.items.push({ kind: "say", id: ++log2.seq, raw: text, streaming: false });
+        if (text2 && !(said && said.endsWith(text2))) {
+          if (draft2 && said && sameAnswer(said, text2)) log2.items.splice(log2.items.findIndex((x) => x.id === draft2.id), 1);
+          log2.items.push({ kind: "say", id: ++log2.seq, raw: text2, streaming: false });
         }
         const how = String(ev.how || "Done");
         const took = at2 && start ? fmtElapsed(Math.max(1, Math.round((at2 - start) / 1e3))) : "";
@@ -5700,15 +5700,15 @@
         return line2();
       },
       keyed: false,
-      children: (part3) => [memo(() => {
-        return part3().text;
+      children: (part4) => [memo(() => {
+        return part4().text;
       }), memo(() => {
         return memo(() => {
-          return !!part3().bad;
+          return !!part4().bad;
         })() ? [" ", (() => {
           var _el$16 = _tmpl$72();
           insert(_el$16, () => {
-            return part3().bad;
+            return part4().bad;
           });
           return _el$16;
         })()] : void 0;
@@ -5723,11 +5723,11 @@
         return p.item.rows;
       },
       keyed: (r) => r.id,
-      children: (row) => createComponent(Switch, { get children() {
+      children: (row2) => createComponent(Switch, { get children() {
         return [
           createComponent(Match, {
             get when() {
-              return callRow(row());
+              return callRow(row2());
             },
             children: (r) => createComponent(Call, { get row() {
               return r();
@@ -5735,7 +5735,7 @@
           }),
           createComponent(Match, {
             get when() {
-              return noteRow(row());
+              return noteRow(row2());
             },
             children: (r) => createComponent(Note, { get row() {
               return r();
@@ -5743,7 +5743,7 @@
           }),
           createComponent(Match, {
             get when() {
-              return thinkRow(row());
+              return thinkRow(row2());
             },
             children: (r) => (() => {
               var _el$17 = _tmpl$82();
@@ -5918,28 +5918,28 @@
       ];
     }
   });
-  function followSteps(list2, steps) {
-    list2.scrollTop = 0;
-    const at2 = steps.findIndex((s2) => s2.state === "cur" || s2.state === "stopped" || s2.state === "todo");
-    const row = list2.children[at2 < 0 ? steps.length - 1 : at2], first = list2.children[0];
-    if (steps.length > STEPS_SHOWN && row instanceof HTMLElement && first instanceof HTMLElement) list2.scrollTop = row.offsetTop - first.offsetTop - row.offsetHeight * (STEPS_SHOWN - 2);
-    for (const a of list2.getAnimations({ subtree: true })) if (a instanceof CSSAnimation && a.animationName === "wp-spin") a.startTime = 0;
+  function followSteps(list3, steps) {
+    list3.scrollTop = 0;
+    const at2 = steps.findIndex((s3) => s3.state === "cur" || s3.state === "stopped" || s3.state === "todo");
+    const row2 = list3.children[at2 < 0 ? steps.length - 1 : at2], first = list3.children[0];
+    if (steps.length > STEPS_SHOWN && row2 instanceof HTMLElement && first instanceof HTMLElement) list3.scrollTop = row2.offsetTop - first.offsetTop - row2.offsetHeight * (STEPS_SHOWN - 2);
+    for (const a of list3.getAnimations({ subtree: true })) if (a instanceof CSSAnimation && a.animationName === "wp-spin") a.startTime = 0;
   }
   function Steps(p) {
-    let list2;
+    let list3;
     createEffect2(() => ({
       loads: p.loads,
-      steps: p.steps.map((s2) => ({
-        text: s2.text,
-        state: s2.state
+      steps: p.steps.map((s3) => ({
+        text: s3.text,
+        state: s3.state
       }))
     }), ({ steps }) => {
-      if (list2) followSteps(list2, steps);
+      if (list3) followSteps(list3, steps);
     });
     var _el$5 = _tmpl$53();
     ref(() => {
       return (el) => {
-        list2 = el;
+        list3 = el;
       };
     }, _el$5);
     insert(_el$5, createComponent(For, {
@@ -5947,19 +5947,19 @@
         return p.steps;
       },
       keyed: false,
-      children: (s2) => (() => {
+      children: (s3) => (() => {
         var _el$6 = _tmpl$63();
         var _el$7 = _el$6.firstChild;
         insert(_el$6, createComponent(StepIcon, { get state() {
-          return s2().state;
+          return s3().state;
         } }), _el$7);
         insert(_el$7, () => {
-          return s2().text;
+          return s3().text;
         });
         effect2(() => {
           return {
-            e: readShallow(["ck", s2().state]),
-            t: s2().text
+            e: readShallow(["ck", s3().state]),
+            t: s3().text
           };
         }, ({ e, t }, _p$) => {
           className(_el$6, e, _p$?.e);
@@ -6006,8 +6006,8 @@
     })());
     return _el$8;
   }
-  function mountWorker(root, opts = {}) {
-    const [s2, set3] = createStore2({
+  function mountWorker(root2, opts = {}) {
+    const [s3, set5] = createStore2({
       meta: null,
       log: emptyLog(),
       empty: false,
@@ -6020,7 +6020,7 @@
       loads: 0
     });
     function put4(change2) {
-      set3((d) => {
+      set5((d) => {
         change2(d);
       });
       flush();
@@ -6028,19 +6028,19 @@
     let logEl, railEl, composer;
     let jobId = 0;
     function View() {
-      const title = () => s2.meta?.title || "", model = () => s2.meta?.model || "";
-      const pct = () => s2.meta?.ctx ? Math.min(1, s2.meta.ctx.used / s2.meta.ctx.total) : 0;
-      const steps = createMemo2(() => !s2.meta || s2.meta.auto || !Array.isArray(s2.meta.steps) ? [] : s2.meta.steps.map((x) => ({
+      const title = () => s3.meta?.title || "", model = () => s3.meta?.model || "";
+      const pct = () => s3.meta?.ctx ? Math.min(1, s3.meta.ctx.used / s3.meta.ctx.total) : 0;
+      const steps = createMemo2(() => !s3.meta || s3.meta.auto || !Array.isArray(s3.meta.steps) ? [] : s3.meta.steps.map((x) => ({
         text: x.text,
         state: x.state
       })), { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
       createEffect2(() => ({
-        closed: !!s2.meta && !isOpen(s2.meta),
-        needs: s2.meta?.status === "needs",
-        title: s2.meta ? title() || "Worker" : ""
+        closed: !!s3.meta && !isOpen(s3.meta),
+        needs: s3.meta?.status === "needs",
+        title: s3.meta ? title() || "Worker" : ""
       }), (x) => {
-        root.classList.toggle("closed", x.closed);
-        root.classList.toggle("needs", x.needs);
+        root2.classList.toggle("closed", x.closed);
+        root2.classList.toggle("needs", x.needs);
         if (opts.standalone && x.title) document.title = x.title;
       });
       return [
@@ -6066,7 +6066,7 @@
           })(), _el$12);
           insert(_el$12, (() => {
             var _c$3 = memo(() => {
-              return !!s2.meta;
+              return !!s3.meta;
             });
             return () => {
               return _c$3() ? title() || "Worker" : "";
@@ -6088,7 +6088,7 @@
               })() : void 0;
             };
           })(), _el$13);
-          effect2(() => s2.meta ? title() : void 0, (_v$, _$p) => {
+          effect2(() => s3.meta ? title() : void 0, (_v$, _$p) => {
             _v$ !== _$p && setAttribute(_el$12, "data-tip", _v$);
           });
           return _el$11;
@@ -6110,7 +6110,7 @@
                   return steps();
                 },
                 get loads() {
-                  return s2.loads;
+                  return s3.loads;
                 }
               }) : void 0;
             };
@@ -6122,38 +6122,38 @@
           }, _el$15);
           insert(_el$16, createComponent(Live2, {
             get on() {
-              return s2.live.on;
+              return s3.live.on;
             },
             get act() {
-              return s2.live.act;
+              return s3.live.act;
             },
             get detail() {
-              return s2.live.detail;
+              return s3.live.detail;
             },
             get time() {
-              return s2.live.time;
+              return s3.live.time;
             },
             get icon() {
               return _tmpl$14();
             },
             get button() {
               return memo(() => {
-                return s2.meta?.status === "needs";
+                return s3.meta?.status === "needs";
               })() && !!opts.onNeeds;
             },
             onClick: () => {
-              if (s2.meta?.status === "needs") opts.onNeeds?.();
+              if (s3.meta?.status === "needs") opts.onNeeds?.();
             }
           }));
           insert(_el$15, createComponent(Transcript, {
             get items() {
-              return s2.log.items;
+              return s3.log.items;
             },
             toggle: toggle2
           }), _el$17);
           insert(_el$15, (() => {
             var _c$6 = memo(() => {
-              return !!s2.empty;
+              return !!s3.empty;
             });
             return () => {
               return _c$6() ? _tmpl$15() : void 0;
@@ -6168,18 +6168,18 @@
           placeholder: "Reply to worker",
           get disabled() {
             return memo(() => {
-              return !!s2.meta;
-            })() && !isOpen(s2.meta);
+              return !!s3.meta;
+            })() && !isOpen(s3.meta);
           },
           cls: {
             card: "wk-card",
             input: "wk-input",
             send: "wk-send"
           },
-          onSend: (text) => opts.post?.({
+          onSend: (text2) => opts.post?.({
             type: "worker_reply",
             job: jobId,
-            text
+            text: text2
           }),
           handle: (h) => {
             composer = h;
@@ -6199,12 +6199,12 @@
     }
     function toggle2(id) {
       put4((d) => {
-        const g = d.log.items.find((x) => x.id === id);
-        if (g?.kind === "group") g.open = !g.open;
+        const g2 = d.log.items.find((x) => x.id === id);
+        if (g2?.kind === "group") g2.open = !g2.open;
       });
     }
-    root.classList.add("wk");
-    const dispose2 = render(() => createComponent(View, {}), root);
+    root2.classList.add("wk");
+    const dispose2 = render(() => createComponent(View, {}), root2);
     flush();
     if (!logEl || !railEl || !composer) throw new Error("the worker view did not draw");
     const log2 = logEl, input2 = composer.input, sendText = composer.sendText;
@@ -6212,7 +6212,7 @@
       rail: railEl,
       turns: ".wk-run, .msg.user"
     });
-    root.addEventListener("keydown", (e) => {
+    root2.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && opts.onBack) {
         e.stopPropagation();
         opts.onBack();
@@ -6223,22 +6223,22 @@
       "pointerdown",
       "wheel",
       "keydown"
-    ]) root.addEventListener(t, () => {
+    ]) root2.addEventListener(t, () => {
       touched = Date.now();
     }, { passive: true });
     function reading() {
       flush();
       const sel = window.getSelection();
-      return Date.now() - touched < TOUCH_MS || !!log2.querySelector(".wk-group.open") || !!input2.value.trim() || log2.scrollHeight - log2.scrollTop - log2.clientHeight > 40 || !!sel && !sel.isCollapsed && root.contains(sel.anchorNode);
+      return Date.now() - touched < TOUCH_MS || !!log2.querySelector(".wk-group.open") || !!input2.value.trim() || log2.scrollHeight - log2.scrollTop - log2.clientHeight > 40 || !!sel && !sel.isCollapsed && root2.contains(sel.anchorNode);
     }
     function tick(d) {
       if (!d.meta || d.meta.end) return;
       if (d.meta.start) d.live.time = since(d.meta.start);
-      const row = curRow(d.log);
-      if (row && d.log.cur) row.time = since(d.log.cur.start);
+      const row2 = curRow(d.log);
+      if (row2 && d.log.cur) row2.time = since(d.log.cur.start);
     }
-    const timer = setInterval(() => {
-      if (root.isConnected && root.offsetParent !== null) put4(tick);
+    const timer2 = setInterval(() => {
+      if (root2.isConnected && root2.offsetParent !== null) put4(tick);
     }, 1e3);
     function setLive(d, line2) {
       if (!line2 || !isOpen(d.meta)) {
@@ -6263,7 +6263,7 @@
       });
       tick(d);
     }
-    function load(job) {
+    function load2(job) {
       const meta = job.meta || null, next = emptyLog();
       jobId = meta ? meta.id : 0;
       for (const ev of job.events || []) apply(next, ev, false, meta?.start);
@@ -6296,14 +6296,14 @@
     }
     function state2() {
       flush();
-      const all2 = (selector) => Array.from(root.querySelectorAll(selector));
-      const live = root.querySelector(".live-status.on");
+      const all2 = (selector) => Array.from(root2.querySelectorAll(selector));
+      const live = root2.querySelector(".live-status.on");
       return {
         job: jobId,
-        title: root.querySelector(".wk-title")?.textContent || "",
-        status: s2.meta ? s2.meta.status : "",
+        title: root2.querySelector(".wk-title")?.textContent || "",
+        status: s3.meta ? s3.meta.status : "",
         check: all2(".ck").map((r) => r.className.replace("ck ", "") + ":" + r.textContent),
-        model: root.querySelector(".wk-model")?.textContent || "",
+        model: root2.querySelector(".wk-model")?.textContent || "",
         groups: all2(".wk-group > button").map((r) => r.textContent || ""),
         live: live ? plain(live) : "",
         steps: all2(".st").map(plain),
@@ -6313,13 +6313,13 @@
       };
     }
     return {
-      load,
+      load: load2,
       event,
       state: state2,
       reading,
-      reply: (text) => {
+      reply: (text2) => {
         flush();
-        sendText(text);
+        sendText(text2);
         flush();
       },
       // The live line, fed by the chat panel from the worker's progress events (the same text as the chat's own line),
@@ -6337,7 +6337,7 @@
         return jobId;
       },
       stop: () => {
-        clearInterval(timer);
+        clearInterval(timer2);
         dispose2();
       }
     };
@@ -6477,8 +6477,8 @@
   var gpuOn = false;
   var gpuTimer = 0;
   function gpuDur(seconds) {
-    const s2 = Math.max(0, Math.floor(seconds));
-    return s2 < 60 ? s2 + "s" : s2 < 3600 ? Math.floor(s2 / 60) + "m" : Math.floor(s2 / 3600) + "h" + String(Math.floor(s2 % 3600 / 60)).padStart(2, "0");
+    const s3 = Math.max(0, Math.floor(seconds));
+    return s3 < 60 ? s3 + "s" : s3 < 3600 ? Math.floor(s3 / 60) + "m" : Math.floor(s3 / 3600) + "h" + String(Math.floor(s3 % 3600 / 60)).padStart(2, "0");
   }
   var askGpu = () => post({ type: "gpu_queue" });
   function onGpuQueue(ev) {
@@ -6493,7 +6493,7 @@
   function gpuRows() {
     const snap = gpuQueue();
     if (!snap) return null;
-    const row = (j, run2) => ({
+    const row2 = (j, run2) => ({
       key: "gpu:" + j.name,
       k: run2 ? "hold" : "gw",
       ico: run2 ? "hold" : j.on === "lock" ? "lock" : j.on === "ram" ? "ram" : "idle",
@@ -6503,13 +6503,13 @@
       act: "",
       tip: (j.where ? j.where + ", " : "") + (run2 ? "holds the GPU" : j.on === "lock" ? "waits for lock" : j.on === "ram" ? "waits for RAM" : "waits for idle GPU")
     });
-    return [...snap.running.map((j) => row(j, true)), ...snap.waiting.map((j) => row(j, false))];
+    return [...snap.running.map((j) => row2(j, true)), ...snap.waiting.map((j) => row2(j, false))];
   }
   function gpuVram() {
-    const g = gpuQueue()?.gpu;
-    return g && g.total_mb ? {
-      used: g.used_mb,
-      total: g.total_mb
+    const g2 = gpuQueue()?.gpu;
+    return g2 && g2.total_mb ? {
+      used: g2.used_mb,
+      total: g2.total_mb
     } : null;
   }
   var VramBar = (p) => createComponent(Show, {
@@ -6574,11 +6574,11 @@
   }));
   var askHosts = () => post({ type: "hosts" });
   function onHosts(ev) {
-    const list2 = ev.hosts ?? [], seq = ev.activitySeq;
-    setHosts(list2);
+    const list3 = ev.hosts ?? [], seq = ev.activitySeq;
+    setHosts(list3);
     setError(ev.error || "");
     if (ev.hosts && (seq === void 0 || seq >= sshSeq)) {
-      setRuns(list2.flatMap((h) => (h.active ?? []).map((a) => ({
+      setRuns(list3.flatMap((h) => (h.active ?? []).map((a) => ({
         ...a,
         host: h.alias
       }))));
@@ -6605,7 +6605,7 @@
     }, LOGIN_ASK_MS);
   }
   function setRule(alias, mode) {
-    setHosts((list2) => list2.map((h) => h.alias === alias ? {
+    setHosts((list3) => list3.map((h) => h.alias === alias ? {
       ...h,
       mode
     } : h));
@@ -6733,14 +6733,14 @@
         n: "Open terminal on " + p.host.alias,
         s: "Rule for " + p.host.alias
       };
-    }, ({ e, t, a, o, i, n, s: s2 }, _p$) => {
+    }, ({ e, t, a, o, i, n, s: s3 }, _p$) => {
       e !== _p$?.e && _el$.classList.toggle("live", e);
       t !== _p$?.t && _el$.classList.toggle("busy", t);
       a !== _p$?.a && setAttribute(_el$, "data-alias", a);
       o !== _p$?.o && setAttribute(_el$, "data-run", o);
       i !== _p$?.i && setAttribute(_el$2, "data-tip", i);
       n !== _p$?.n && setAttribute(_el$4, "aria-label", n);
-      s2 !== _p$?.s && setAttribute(_el$5, "aria-label", s2);
+      s3 !== _p$?.s && setAttribute(_el$5, "aria-label", s3);
     });
     return _el$;
   }
@@ -7182,9 +7182,9 @@
   var MAX_B64 = 25e5;
   async function fitImage(b64) {
     const im = new Image();
-    const loaded = new Promise((done) => {
-      im.onload = () => done(true);
-      im.onerror = () => done(false);
+    const loaded = new Promise((done2) => {
+      im.onload = () => done2(true);
+      im.onerror = () => done2(false);
     });
     im.src = imgSrc(b64);
     if (!await loaded) return b64;
@@ -7339,13 +7339,13 @@
     dropConfirm();
   }
   function submitEdit(code) {
-    const id = s.editing?.id, text = editBox()?.value.trim();
-    if (!id || !text) return;
+    const id = s.editing?.id, text2 = editBox()?.value.trim();
+    if (!id || !text2) return;
     const users = all("user"), index = users.findIndex((u) => u.id === id);
     put2((x) => {
       if (x.editing) x.editing.wait = true;
     });
-    post({ type: "edit_message", mid: users[index]?.mid || null, index, text, code });
+    post({ type: "edit_message", mid: users[index]?.mid || null, index, text: text2, code });
   }
   function editConfirm(ev) {
     dropConfirm();
@@ -7997,17 +7997,17 @@
   var AskCard = (p) => {
     let ans;
     const submit = () => {
-      const text = ans?.value.trim() ?? "";
+      const text2 = ans?.value.trim() ?? "";
       putItem(p.item.id, "card", (c) => {
         c.state = "replied";
-        c.answer = text;
+        c.answer = text2;
       });
       resetAssistant();
       personAnswered();
       post({
         type: "answer",
         id: p.ev.id,
-        text
+        text: text2
       });
     };
     onSettled(() => {
@@ -8071,7 +8071,7 @@
         ...approved && secret !== void 0 ? { secret } : {}
       });
     };
-    const send = () => {
+    const send2 = () => {
       if (pw?.value) resolve2(true);
     };
     onSettled(() => {
@@ -8142,7 +8142,7 @@
           _el$54.addEventListener("keydown", (e) => {
             if (e.key === "Enter" && pw?.value) {
               e.preventDefault();
-              send();
+              send2();
             }
           });
           ref(() => {
@@ -8150,7 +8150,7 @@
               pw = e;
             };
           }, _el$54);
-          _el$55.addEventListener("click", send);
+          _el$55.addEventListener("click", send2);
           effect2(() => sshTitle(p.ev), (_v$, _$p) => {
             _v$ !== _$p && setAttribute(_el$54, "aria-label", _v$);
           });
@@ -8566,7 +8566,7 @@
       ta.focus();
       ta.setSelectionRange(ta.value.length, ta.value.length);
     });
-    const onKey2 = (e) => {
+    const onKey3 = (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
         cancelEdit();
@@ -8577,7 +8577,7 @@
     };
     return [(() => {
       var _el$ = _tmpl$69();
-      _el$.addEventListener("keydown", onKey2);
+      _el$.addEventListener("keydown", onKey3);
       _el$.addEventListener("input", fit);
       ref(() => {
         return (e) => {
@@ -8638,7 +8638,7 @@
   }
   var MessageBar = (p) => {
     const [copied, setCopied] = createSignal2(false);
-    const act = (k) => {
+    const act2 = (k) => {
       if (k === "edit") startEdit(p.id);
       else if (k === "quote") setReplyQuote(pickedIn(itemEl.get(p.id)) || p.text);
       else navigator.clipboard?.writeText(p.text).then(() => {
@@ -8653,7 +8653,7 @@
       },
       children: (k) => (() => {
         var _el$2 = _tmpl$218();
-        _el$2.addEventListener("click", () => act(k));
+        _el$2.addEventListener("click", () => act2(k));
         setAttribute(_el$2, "data-act", k);
         effect2(() => {
           return {
@@ -8883,12 +8883,12 @@
           return !!p.item.settled;
         })() ? ownText(p.item) : p.item.settled;
       },
-      children: (text) => createComponent(MessageBar, {
+      children: (text2) => createComponent(MessageBar, {
         get id() {
           return p.item.id;
         },
         get text() {
-          return text();
+          return text2();
         },
         sent: false
       })
@@ -9191,14 +9191,14 @@
         n: w.height || void 0,
         s: w.width || void 0
       };
-    }, ({ e, t, a, o, i, n, s: s2 }, _p$) => {
+    }, ({ e, t, a, o, i, n, s: s3 }, _p$) => {
       e !== _p$?.e && _el$4.classList.toggle("ghost", e);
       t !== _p$?.t && _el$9.classList.toggle("note", t);
       a !== _p$?.a && _el$9.classList.toggle("worm", a);
       o !== _p$?.o && setAttribute(_el$9, "role", o);
       i !== _p$?.i && setAttribute(_el$9, "data-tip", i);
       n !== _p$?.n && setStyleProperty(_el$9, "min-height", n);
-      s2 !== _p$?.s && setStyleProperty(_el$9, "--sub-w", s2);
+      s3 !== _p$?.s && setStyleProperty(_el$9, "--sub-w", s3);
     });
     return _el$4;
   })();
@@ -9333,7 +9333,6 @@
   var WORM_TIP = modeBtn["shai-hulud"].dataset.tip ?? "";
   var AUTO_TIP = modeBtn.auto.dataset.tip ?? "";
   var ghost = byId("ghostSwitch");
-  var shownMode = "";
   function updatePlanBtn() {
     const cards = document.querySelectorAll(".composer-card");
     for (const m2 of MODES) {
@@ -9341,13 +9340,6 @@
       modeBtn[m2].className = (m2 === "shai-hulud" ? "worm " : "") + (on2 ? "active " + look.btn : "");
       document.body.classList.toggle(look.accent, on2);
       for (const c of cards) c.classList.toggle(look.card, on2);
-    }
-    if (s.curMode !== shownMode) {
-      shownMode = s.curMode;
-      post({
-        type: "mode_shown",
-        mode: s.curMode
-      });
     }
   }
   function setMode(m2) {
@@ -10384,7 +10376,7 @@
         input.focus();
       }
     }));
-    const done = s.jobs.filter((j) => HOW2[j.status]).sort((a, b) => b.end - a.end).slice(0, DONE_SHOWN).map((j) => ({
+    const done2 = s.jobs.filter((j) => HOW2[j.status]).sort((a, b) => b.end - a.end).slice(0, DONE_SHOWN).map((j) => ({
       key: "job:" + j.id,
       k: j.status === "done" ? "done" : "stop",
       ico: j.status === "done" ? "done" : "stop",
@@ -10399,7 +10391,7 @@
       wait,
       work,
       queue,
-      done,
+      done: done2,
       gpu: gpu && named(gpu),
       vram: gpuVram(),
       hosts: hosts2,
@@ -10414,7 +10406,7 @@
         act: "cx:",
         open: cxOpen
       },
-      nothing: !wait.length && !work.length && !queue.length && !done.length && !busyHosts().length
+      nothing: !wait.length && !work.length && !queue.length && !done2.length && !busyHosts().length
     };
   }
   var Row2 = (p) => (() => {
@@ -10710,7 +10702,7 @@
   }
   function mountOverview() {
     createRoot2(() => {
-      const model = createMemo2((last) => open() ? ovModel() : last);
+      const model = createMemo2((last2) => open() ? ovModel() : last2);
       render(() => memo(() => {
         return memo(() => {
           return !!model();
@@ -11044,12 +11036,12 @@
     return _el$8;
   }
   function noteKey(e) {
-    const text = e.currentTarget.value.trim();
-    if (e.key === "Enter" && text) {
+    const text2 = e.currentTarget.value.trim();
+    if (e.key === "Enter" && text2) {
       e.preventDefault();
       cxSend({
         op: "note",
-        text
+        text: text2
       });
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -11170,24 +11162,24 @@
   }
   function mountContext() {
     createRoot2(() => {
-      const shown3 = createMemo2((last) => open2() ? {
+      const shown4 = createMemo2((last2) => open2() ? {
         data: data(),
         now: s.now
-      } : last);
+      } : last2);
       render(() => createComponent(Show, {
         get when() {
-          return shown3()?.data;
+          return shown4()?.data;
         },
         children: (d) => createComponent(Page, {
           get data() {
             return d();
           },
           get now() {
-            return shown3()?.now ?? 0;
+            return shown4()?.now ?? 0;
           }
         })
       }), byId("cxBody"));
-      watch(() => shown3()?.data, meter);
+      watch(() => shown4()?.data, meter);
     });
     byId("cxBack").onclick = ovOpen;
     document.addEventListener("keydown", (e) => {
@@ -11198,10 +11190,1756 @@
     });
   }
 
+  // src/settings/messages.ts
+  var host = { post() {
+  }, savedTab: () => void 0, saveTab() {
+  } };
+  var connect = (h) => {
+    host = h;
+  };
+  var send = (m2) => host.post(m2);
+
+  // src/settings/icons.tsx
+  var _tmpl$108 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true>`);
+  var _tmpl$228 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
+  var _tmpl$323 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M3.5 6 8 10.5 12.5 6">`);
+  var _tmpl$420 = /* @__PURE__ */ template(`<svg viewBox="0 0 12 12"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M3 4.5l3 3 3-3">`);
+  var _tmpl$517 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path d="M3.5 8.5 6.5 11.5 12.5 4.5">`);
+  var FOLDER2 = '<path d="M2 4.5V12.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3H3a1 1 0 0 0-1 1.5z"/>';
+  var BRANCH = '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5 3.8"/>';
+  var P = {
+    agent: '<path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/><rect x="4" y="4" width="8" height="8" rx="2"/>',
+    project: FOLDER2,
+    access: '<path d="M8 1.8 13 3.8v4c0 3-2.2 5.2-5 6.4-2.8-1.2-5-3.4-5-6.4v-4z"/>',
+    models: '<ellipse cx="8" cy="4" rx="5" ry="2"/><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>',
+    build: BRANCH,
+    json: '<path d="M5.5 2.5c-1.5 0-2 .7-2 2v1.5c0 1-.5 1.5-1.5 2 1 .5 1.5 1 1.5 2v1.5c0 1.3.5 2 2 2M10.5 2.5c1.5 0 2 .7 2 2v1.5c0 1 .5 1.5 1.5 2-1 .5-1.5 1-1.5 2v1.5c0 1.3-.5 2-2 2"/>',
+    list: '<path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><path d="M2.5 4h.5M2.5 8h.5M2.5 12h.5"/>',
+    folder: FOLDER2 + '<path d="M8 7.5v4M6 9.5h4"/>',
+    key: '<circle cx="5.5" cy="10.5" r="3"/><path d="M7.7 8.3 13.5 2.5M11.5 4.5l1.5 1.5"/>',
+    edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z"/>',
+    out: '<path d="M9.5 2.8h3.7v3.7M13.2 2.8 7.8 8.2M11.5 9.8v3.4H2.8V4.5h3.4"/>',
+    person: '<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3"/>',
+    spark: '<path d="M8 1.8 9.4 6.6 14.2 8 9.4 9.4 8 14.2 6.6 9.4 1.8 8 6.6 6.6z"/>',
+    eject: '<path d="M8 3 13 9H3z"/><path d="M3 12.5h10"/>',
+    trash: '<path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9"/>',
+    download: '<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/>',
+    home: '<path d="M2.5 7.5 8 2.5l5.5 5"/><path d="M4 6.5v7h8v-7"/>',
+    play: '<path d="M5 3.2v9.6L12.5 8z"/>',
+    stop: '<rect x="4" y="4" width="8" height="8" rx="1"/>',
+    reset: '<path d="M3 8a5 5 0 1 0 1.5-3.6"/><path d="M3 2.5V5h2.5"/>',
+    workspace: FOLDER2
+  };
+  var Icon2 = (p) => (() => {
+    var _el$ = _tmpl$108();
+    effect2(() => P[p.name] || "", (_v$) => {
+      _el$.innerHTML = _v$;
+    });
+    return _el$;
+  })();
+  var XIcon = () => _tmpl$228();
+  var Chevron = () => _tmpl$323();
+  var ComboArrow = () => _tmpl$420();
+  var Check = () => _tmpl$517();
+
+  // src/settings/store.ts
+  var [s2, set3] = createStore2(
+    { rows: {}, models: [], tab: "", changed: {}, needsReload: {} }
+  );
+  var [layout, setLayout] = createSignal2([]);
+  var [rev, setRev] = createSignal2(0);
+  var [visits, setVisits] = createSignal2(0);
+  function applyState(m2) {
+    const first = !layout().length;
+    if (first) {
+      setLayout(m2.sections.map((sec) => {
+        const cards = [];
+        for (const r of sec.rows) {
+          const name2 = r.card || sec.title;
+          let c = cards.find((x) => x.name === name2);
+          if (!c) cards.push(c = { name: name2, keys: [], graph: false });
+          c.keys.push(r.key);
+          if (r.control === "prs") c.graph = true;
+        }
+        return { id: "sec-" + sec.id, title: sec.title, cards };
+      }));
+    }
+    set3((d) => {
+      d.models = m2.models || d.models;
+      for (const sec of m2.sections) for (const r of sec.rows) {
+        const old = d.rows[r.key];
+        if (old) Object.assign(old, r);
+        else if (first) d.rows[r.key] = r;
+        d.changed[r.key] = Boolean(r.userSet) && !same(r.value, r.defaultValue);
+      }
+    });
+    setRev((n) => n + 1);
+    flush();
+    return first;
+  }
+  function setValue(spec, value) {
+    const { key, reload } = spec;
+    set3((d) => {
+      const r = d.rows[key];
+      if (r) r.value = value;
+      if (reload) d.needsReload[key] = true;
+    });
+    flush();
+    send({ type: "set", key, value, reload: Boolean(reload) });
+  }
+  var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  var text = (v2) => String(v2 || "");
+  var list2 = (v2) => Array.isArray(v2) ? v2.map(String) : [];
+  var tf = (on2) => on2 ? "true" : "false";
+
+  // src/settings/prs.tsx
+  var _tmpl$109 = /* @__PURE__ */ template(`<button class="bar-btn mini pr-refresh"data-tip="Refresh PRs"aria-label="Refresh PRs">`);
+  var _tmpl$229 = /* @__PURE__ */ template(`<span class=pr-note role=status>`);
+  var _tmpl$324 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$421 = /* @__PURE__ */ template(`<span class=pr-prog>`);
+  var _tmpl$518 = /* @__PURE__ */ template(`<button class=pr-opt role=option><span class=pr-title></span><span class=pr-branch></span><!><!><!>`);
+  var _tmpl$615 = /* @__PURE__ */ template(`<span class="pr-num pr-ico">`);
+  var _tmpl$713 = /* @__PURE__ */ template(`<span class=pr-num>`);
+  var _tmpl$812 = /* @__PURE__ */ template(`<span class=pr-ci data-tip="CI green">`);
+  var _tmpl$910 = /* @__PURE__ */ template(`<span class=pr-age>`);
+  var _tmpl$1010 = /* @__PURE__ */ template(`<svg><path></svg>`, 2);
+  var _tmpl$118 = /* @__PURE__ */ template(`<svg><circle class=trunk-node cx=14 r=3.5></svg>`, 2);
+  var _tmpl$126 = /* @__PURE__ */ template(`<svg><circle class=node r=4.5></svg>`, 2);
+  var _tmpl$136 = /* @__PURE__ */ template(`<svg><circle class=halo r=7.5></svg>`, 2);
+  var _tmpl$145 = /* @__PURE__ */ template(`<svg><circle class="node installing"r=5.5></svg>`, 2);
+  var _tmpl$155 = /* @__PURE__ */ template(`<svg class=graph aria-hidden=true><path class=trunk></path><path class=trunk d="M10 10 L14 3 L18 10"></path><circle class="node base"cx=14 r=5>`);
+  var _tmpl$165 = /* @__PURE__ */ template(`<div class=pr-graph><div class=pr-list id=prList role=listbox aria-label="Pull requests"><!><!><!></div><p class=pr-about>`);
+  var _tmpl$174 = /* @__PURE__ */ template(`<button class=pr-retry>Retry`);
+  var PR_MAX = 6;
+  var [g, set4] = createStore2({
+    view: "",
+    items: [],
+    total: 0,
+    error: "",
+    offline: false,
+    spin: false,
+    busy: "",
+    clock: "0:00",
+    hot: "",
+    failed: {}
+  });
+  var last = null;
+  var loadedAt = 0;
+  var timer;
+  var ago2 = (iso) => {
+    const sec = (Date.now() - Date.parse(iso)) / 1e3;
+    if (!(sec >= 0)) return "";
+    return sec < 3600 ? Math.max(1, Math.round(sec / 60)) + "m" : sec < 86400 ? Math.round(sec / 3600) + "h" : Math.round(sec / 86400) + "d";
+  };
+  var lastLine = (e) => (e.split("\n").pop() || "").slice(0, 60);
+  function load() {
+    if (g.busy) return;
+    loadedAt = Date.now();
+    set4((d) => {
+      d.spin = true;
+      d.waiting = true;
+      if (!last) d.view = "loading";
+    });
+    flush();
+    send({ type: "pr_list" });
+  }
+  function shown2() {
+    if (!g.busy && Date.now() - loadedAt > 6e4) load();
+  }
+  function fill(m2) {
+    if (m2.error) {
+      last = null;
+      const { error, offline } = m2;
+      set4((d) => {
+        d.waiting = false;
+        d.spin = false;
+        d.view = "error";
+        d.error = String(error);
+        d.offline = Boolean(offline);
+      });
+      flush();
+      return;
+    }
+    last = m2;
+    const cur = m2.current || {}, all2 = m2.prs || [];
+    const items2 = all2.slice(0, PR_MAX).map((p) => ({
+      ref: String(p.number),
+      num: "#" + p.number,
+      label: p.title,
+      branch: p.branch || "",
+      age: p.updated ? ago2(p.updated) : "",
+      draft: Boolean(p.draft),
+      on: cur.pr === p.number,
+      update: Boolean(cur.pr === p.number && cur.head && cur.sha && cur.head !== cur.sha)
+    }));
+    const gone = Boolean(cur.pr) && !all2.some((p) => p.number === cur.pr);
+    if (gone) items2.push({
+      ref: String(cur.pr),
+      num: "#" + cur.pr,
+      label: cur.title || cur.label || "",
+      branch: "",
+      age: "",
+      on: true,
+      stale: cur.status || "open"
+    });
+    items2.push({
+      ref: "main",
+      main: true,
+      label: "main",
+      branch: cur.pr ? "back to main" : m2.dev ? "" : "in mentat dev",
+      on: Boolean(m2.dev) && !cur.pr,
+      hint: Boolean(gone && cur.status && cur.status !== "open")
+    });
+    set4((d) => {
+      d.waiting = false;
+      d.spin = false;
+      d.view = "list";
+      d.items = items2;
+      d.total = all2.length;
+      d.failed = {};
+      d.hot = d.busy;
+    });
+    flush();
+  }
+  function install(it) {
+    if (g.busy || it.stale) return;
+    const ref2 = it.ref, t0 = Date.now();
+    set4((d) => {
+      d.busy = d.hot = ref2;
+      d.clock = "0:00";
+      d.waiting = true;
+      delete d.failed[ref2];
+    });
+    flush();
+    timer = window.setInterval(() => {
+      const sec = Math.round((Date.now() - t0) / 1e3);
+      set4((d) => {
+        d.clock = Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+      });
+    }, 1e3);
+    send({
+      type: "pr_try",
+      ref: ref2
+    });
+  }
+  function done(m2) {
+    const ref2 = g.busy, { error } = m2;
+    clearInterval(timer);
+    set4((d) => {
+      d.busy = "";
+      if (!error) return;
+      d.waiting = false;
+      if (ref2) d.failed[ref2] = lastLine(String(error));
+    });
+    flush();
+    if (!error) fill({
+      ...last,
+      current: m2.current
+    });
+  }
+  var Refresh = () => (() => {
+    var _el$ = _tmpl$109();
+    _el$.addEventListener("click", () => load());
+    insert(_el$, createComponent(Icon2, { name: "reset" }));
+    effect2(() => {
+      return {
+        e: !!g.spin,
+        t: Boolean(g.busy)
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && _el$.classList.toggle("spin", e);
+      t !== _p$?.t && setAttribute(_el$, "disabled", t);
+    });
+    return _el$;
+  })();
+  var Note2 = (p) => (() => {
+    var _el$2 = _tmpl$229();
+    insert(_el$2, () => {
+      return p.text;
+    });
+    effect2(() => {
+      return {
+        e: !!Boolean(p.danger),
+        t: p.tip
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && _el$2.classList.toggle("danger", e);
+      t !== _p$?.t && setAttribute(_el$2, "data-tip", t);
+    });
+    return _el$2;
+  })();
+  var Tag = (p) => (() => {
+    var _el$3 = _tmpl$324();
+    insert(_el$3, () => {
+      return p.text;
+    });
+    effect2(() => {
+      return {
+        e: readShallow(["pr-tag", p.cls]),
+        t: p.tip
+      };
+    }, ({ e, t }, _p$) => {
+      className(_el$3, e, _p$?.e);
+      t !== _p$?.t && setAttribute(_el$3, "data-tip", t);
+    });
+    return _el$3;
+  })();
+  function Tags(p) {
+    const failed = () => g.failed[p.it.ref];
+    return memo(() => {
+      return memo(() => {
+        return !p.it.stale;
+      })() ? memo(() => {
+        return memo(() => {
+          return g.busy !== p.it.ref;
+        })() ? memo(() => {
+          return memo(() => {
+            return failed() === void 0;
+          })() ? memo(() => {
+            return memo(() => {
+              return !!p.it.update;
+            })() ? createComponent(Tag, {
+              text: "update",
+              tip: "New commits since you installed"
+            }) : createComponent(Show, {
+              get when() {
+                return p.it.on;
+              },
+              get children() {
+                return createComponent(Tag, {
+                  text: "running",
+                  tip: "The dev profile runs this"
+                });
+              }
+            });
+          }) : createComponent(Tag, {
+            text: "Failed",
+            get tip() {
+              return failed() || "";
+            },
+            cls: "danger"
+          });
+        }) : [createComponent(Tag, {
+          get text() {
+            return g.clock;
+          },
+          tip: "Installing",
+          cls: "clock"
+        }), _tmpl$421()];
+      }) : createComponent(Tag, {
+        get text() {
+          return memo(() => {
+            return p.it.stale === "open";
+          })() ? "CI not green" : p.it.stale || "";
+        },
+        tip: "Go back to main",
+        cls: "warn"
+      });
+    });
+  }
+  var Opt = (p) => (() => {
+    var _el$5 = _tmpl$518();
+    var _el$6 = _el$5.firstChild;
+    var _el$7 = _el$6.nextSibling;
+    var _el$8 = _el$7.nextSibling;
+    var _el$9 = _el$8.nextSibling;
+    var _el$10 = _el$9.nextSibling;
+    _el$5.addEventListener("click", () => install(p.it));
+    insert(_el$5, (() => {
+      var _c$ = memo(() => {
+        return !!p.it.main;
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$11 = _tmpl$615();
+          insert(_el$11, createComponent(Icon2, { name: "home" }));
+          return _el$11;
+        })() : (() => {
+          var _el$12 = _tmpl$713();
+          insert(_el$12, () => {
+            return p.it.num;
+          });
+          return _el$12;
+        })();
+      };
+    })(), _el$6);
+    insert(_el$6, () => {
+      return p.it.label;
+    });
+    insert(_el$7, () => {
+      return p.it.branch;
+    });
+    insert(_el$5, (() => {
+      var _c$2 = memo(() => {
+        return !!(!p.it.main && !p.it.stale);
+      });
+      return () => {
+        return _c$2() ? (() => {
+          var _el$13 = _tmpl$812();
+          insert(_el$13, createComponent(Check, {}));
+          return _el$13;
+        })() : void 0;
+      };
+    })(), _el$8);
+    insert(_el$5, (() => {
+      var _c$3 = memo(() => {
+        return !!p.it.age;
+      });
+      return () => {
+        return _c$3() ? (() => {
+          var _el$14 = _tmpl$910();
+          insert(_el$14, () => {
+            return p.it.age;
+          });
+          return _el$14;
+        })() : void 0;
+      };
+    })(), _el$9);
+    insert(_el$5, createComponent(Tags, { get it() {
+      return p.it;
+    } }), _el$10);
+    effect2(() => {
+      return {
+        e: !!p.it.on,
+        t: !!Boolean(p.it.main),
+        a: !!Boolean(p.it.hint),
+        o: !!Boolean(p.it.stale),
+        i: !!(g.busy === p.it.ref),
+        n: tf(p.it.on),
+        s: p.it.stale || g.busy && g.busy !== p.it.ref ? "true" : void 0,
+        h: p.it.ref
+      };
+    }, ({ e, t, a, o, i, n, s: s3, h }, _p$) => {
+      e !== _p$?.e && _el$5.classList.toggle("on", e);
+      t !== _p$?.t && _el$5.classList.toggle("main", t);
+      a !== _p$?.a && _el$5.classList.toggle("hint", a);
+      o !== _p$?.o && _el$5.classList.toggle("stale", o);
+      i !== _p$?.i && _el$5.classList.toggle("installing", i);
+      n !== _p$?.n && setAttribute(_el$5, "aria-selected", n);
+      s3 !== _p$?.s && setAttribute(_el$5, "aria-disabled", s3);
+      h !== _p$?.h && setAttribute(_el$5, "data-ref", h);
+    });
+    return _el$5;
+  })();
+  var H = 40;
+  var X0 = 14;
+  var LANE = 24;
+  function Lane(p) {
+    const at2 = createMemo2(() => {
+      const x = X0 + LANE * (p.n - 1 - p.i), y = p.i * H + H / 2, my = y - 12, mainY = (p.n - 1) * H + H / 2, busy = g.hot === p.it.ref;
+      const hot = p.it.on || busy;
+      return {
+        x,
+        y,
+        my,
+        mainY,
+        busy,
+        hot,
+        cls: "lane" + (hot ? " hot" : "") + (p.it.draft || p.it.stale ? " draft" : "")
+      };
+    });
+    return [
+      (() => {
+        var _el$15 = _tmpl$1010();
+        effect2(() => {
+          return {
+            e: readShallow(at2().cls),
+            t: `M${X0} ${at2().mainY}H${at2().x - 8}Q${at2().x} ${at2().mainY} ${at2().x} ${at2().mainY - 8}V${at2().y}`
+          };
+        }, ({ e, t }, _p$) => {
+          className(_el$15, e, _p$?.e);
+          t !== _p$?.t && setAttribute(_el$15, "d", t);
+        });
+        return _el$15;
+      })(),
+      memo(() => {
+        return memo(() => {
+          return !p.it.stale;
+        })() ? [
+          (() => {
+            var _el$16 = _tmpl$1010();
+            effect2(() => {
+              return {
+                e: at2().cls + " merge",
+                t: `M${at2().x} ${at2().y - 5}V${at2().my + 6}Q${at2().x} ${at2().my} ${at2().x - 6} ${at2().my}H${X0 + 9}`
+              };
+            }, ({ e, t }, _p$) => {
+              className(_el$16, e, _p$?.e);
+              t !== _p$?.t && setAttribute(_el$16, "d", t);
+            });
+            return _el$16;
+          })(),
+          (() => {
+            var _el$17 = _tmpl$1010();
+            effect2(() => {
+              return {
+                e: at2().cls + " head-arrow",
+                t: `M${X0 + 13} ${at2().my - 3.5}L${X0 + 8} ${at2().my}L${X0 + 13} ${at2().my + 3.5}`
+              };
+            }, ({ e, t }, _p$) => {
+              className(_el$17, e, _p$?.e);
+              t !== _p$?.t && setAttribute(_el$17, "d", t);
+            });
+            return _el$17;
+          })(),
+          (() => {
+            var _el$18 = _tmpl$118();
+            effect2(() => at2().my, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$18, "cy", _v$);
+            });
+            return _el$18;
+          })()
+        ] : void 0;
+      }),
+      memo(() => {
+        return memo(() => {
+          return !at2().busy;
+        })() ? [(() => {
+          var _el$19 = _tmpl$126();
+          effect2(() => {
+            return {
+              e: !!p.it.on,
+              t: !!at2().hot,
+              a: at2().x,
+              o: at2().y
+            };
+          }, ({ e, t, a, o }, _p$) => {
+            e !== _p$?.e && _el$19.classList.toggle("on", e);
+            t !== _p$?.t && _el$19.classList.toggle("hot", t);
+            a !== _p$?.a && setAttribute(_el$19, "cx", a);
+            o !== _p$?.o && setAttribute(_el$19, "cy", o);
+          });
+          return _el$19;
+        })(), createComponent(Show, {
+          get when() {
+            return p.it.on;
+          },
+          get children() {
+            var _el$20 = _tmpl$136();
+            effect2(() => {
+              return {
+                e: at2().x,
+                t: at2().y
+              };
+            }, ({ e, t }, _p$) => {
+              e !== _p$?.e && setAttribute(_el$20, "cx", e);
+              t !== _p$?.t && setAttribute(_el$20, "cy", t);
+            });
+            return _el$20;
+          }
+        })] : (() => {
+          var _el$21 = _tmpl$145();
+          effect2(() => {
+            return {
+              e: at2().x,
+              t: at2().y
+            };
+          }, ({ e, t }, _p$) => {
+            e !== _p$?.e && setAttribute(_el$21, "cx", e);
+            t !== _p$?.t && setAttribute(_el$21, "cy", t);
+          });
+          return _el$21;
+        })();
+      })
+    ];
+  }
+  function Graph() {
+    const n = () => g.items.length, mainY = () => (n() - 1) * H + H / 2;
+    var _el$22 = _tmpl$155();
+    var _el$23 = _el$22.firstChild;
+    var _el$24 = _el$23.nextSibling;
+    var _el$25 = _el$24.nextSibling;
+    insert(_el$22, createComponent(For, {
+      get each() {
+        return g.items;
+      },
+      keyed: (it) => it.ref,
+      children: (it, i) => memo(() => {
+        return memo(() => {
+          return !it().main;
+        })() ? createComponent(Lane, {
+          get it() {
+            return it();
+          },
+          get i() {
+            return i();
+          },
+          get n() {
+            return n();
+          }
+        }) : void 0;
+      })
+    }), _el$25);
+    effect2(() => {
+      return {
+        e: X0 + LANE * (n() - 1) + 12,
+        t: n() * H,
+        a: `M${X0} ${mainY() + 12}V5`,
+        o: !!Boolean(g.items[n() - 1]?.on),
+        i: mainY()
+      };
+    }, ({ e, t, a, o, i }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$22, "width", e);
+      t !== _p$?.t && setAttribute(_el$22, "height", t);
+      a !== _p$?.a && setAttribute(_el$23, "d", a);
+      o !== _p$?.o && _el$25.classList.toggle("on", o);
+      i !== _p$?.i && setAttribute(_el$25, "cy", i);
+    });
+    return _el$22;
+  }
+  function onKey(e) {
+    const items2 = Array.from(e.currentTarget.querySelectorAll(".pr-opt"));
+    const at2 = items2.findIndex((o) => o === document.activeElement);
+    const to = e.key === "ArrowDown" ? items2[at2 + 1] : e.key === "ArrowUp" && at2 > 0 ? items2[at2 - 1] : void 0;
+    if (to) {
+      e.preventDefault();
+      to.focus();
+    }
+  }
+  var Prs = (p) => (() => {
+    var _el$26 = _tmpl$165();
+    var _el$27 = _el$26.firstChild;
+    var _el$28 = _el$27.firstChild;
+    var _el$29 = _el$28.nextSibling;
+    var _el$30 = _el$29.nextSibling;
+    var _el$31 = _el$27.nextSibling;
+    insert(_el$26, (() => {
+      var _c$4 = memo(() => {
+        return g.view === "list";
+      });
+      return () => {
+        return _c$4() ? createComponent(Graph, {}) : void 0;
+      };
+    })(), _el$27);
+    _el$27.addEventListener("keydown", onKey);
+    insert(_el$27, (() => {
+      var _c$5 = memo(() => {
+        return g.view === "loading";
+      });
+      return () => {
+        return _c$5() ? createComponent(Note2, { text: "Loading PRs" }) : void 0;
+      };
+    })(), _el$28);
+    insert(_el$27, (() => {
+      var _c$6 = memo(() => {
+        return g.view === "error";
+      });
+      return () => {
+        return _c$6() ? memo(() => {
+          return memo(() => {
+            return !g.offline;
+          })() ? [createComponent(Note2, {
+            text: "Couldn't list PRs",
+            get tip() {
+              return lastLine(g.error);
+            },
+            danger: true
+          }), (() => {
+            var _el$32 = _tmpl$174();
+            _el$32.addEventListener("click", () => load());
+            return _el$32;
+          })()] : createComponent(Note2, {
+            text: "Unavailable: offline mode is on",
+            tip: "Run mentat offline off first"
+          });
+        }) : void 0;
+      };
+    })(), _el$29);
+    insert(_el$27, (() => {
+      var _c$7 = memo(() => {
+        return g.view === "list";
+      });
+      return () => {
+        return _c$7() ? [
+          createComponent(For, {
+            get each() {
+              return g.items;
+            },
+            keyed: (it) => it.ref,
+            children: (it) => createComponent(Opt, { get it() {
+              return it();
+            } })
+          }),
+          createComponent(Show, {
+            get when() {
+              return g.total > PR_MAX;
+            },
+            get children() {
+              return createComponent(Note2, {
+                get text() {
+                  return "+" + (g.total - PR_MAX) + " more";
+                },
+                tip: "Newest " + PR_MAX + " shown"
+              });
+            }
+          }),
+          createComponent(Show, {
+            get when() {
+              return !g.total;
+            },
+            get children() {
+              return createComponent(Note2, { text: "No open PRs with green CI" });
+            }
+          })
+        ] : void 0;
+      };
+    })(), _el$30);
+    insert(_el$31, () => {
+      return p.spec.description;
+    });
+    effect2(() => {
+      return {
+        e: !!Boolean(g.busy),
+        t: g.waiting === void 0 ? void 0 : tf(g.waiting),
+        a: g.view === "list" ? X0 + LANE * (g.items.length - 1) + 18 + "px" : void 0
+      };
+    }, ({ e, t, a }, _p$) => {
+      e !== _p$?.e && _el$27.classList.toggle("busy", e);
+      t !== _p$?.t && setAttribute(_el$27, "aria-busy", t);
+      a !== _p$?.a && setStyleProperty(_el$27, "padding-left", a);
+    });
+    return _el$26;
+  })();
+
+  // src/settings/controls.tsx
+  var _tmpl$110 = /* @__PURE__ */ template(`<button class=toggle role=switch>`);
+  var _tmpl$230 = /* @__PURE__ */ template(`<input class=text type=text spellcheck=false>`);
+  var _tmpl$325 = /* @__PURE__ */ template(`<div class=combo><button class=combo-btn tabindex=-1></button><div class=combo-list role=listbox>`);
+  var _tmpl$423 = /* @__PURE__ */ template(`<span class=combo-empty>No models found`);
+  var _tmpl$519 = /* @__PURE__ */ template(`<button class=combo-opt role=option>`);
+  var _tmpl$616 = /* @__PURE__ */ template(`<div class=seg role=group>`);
+  var _tmpl$714 = /* @__PURE__ */ template(`<div class=seg-about>`);
+  var _tmpl$813 = /* @__PURE__ */ template(`<button>`);
+  var _tmpl$911 = /* @__PURE__ */ template(`<div class=seg-wrap><div></div><div class=preview>`);
+  var _tmpl$1011 = /* @__PURE__ */ template(`<div>`);
+  var _tmpl$119 = /* @__PURE__ */ template(`<div><div class="turn-rail on"><div class=turn-dots></div><button class="jump-latest on"></button></div><div class=pv-bars>`);
+  var _tmpl$127 = /* @__PURE__ */ template(`<button class=turn-dot>`);
+  var _tmpl$137 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$146 = /* @__PURE__ */ template(`<div><div class=chips-add><input type=text spellcheck=false autocomplete=off><button>Add</button></div><div class=chips aria-live=polite><!><!>`);
+  var _tmpl$156 = /* @__PURE__ */ template(`<span class=chip><span></span><button>`);
+  var _tmpl$166 = /* @__PURE__ */ template(`<button class=chip-more>+<!> more`);
+  var _tmpl$175 = /* @__PURE__ */ template(`<button class=act><span>`);
+  var _tmpl$184 = /* @__PURE__ */ template(`<div class=acts>`);
+  var _tmpl$193 = /* @__PURE__ */ template(`<div class=acts><span class=ver>`);
+  var Toggle = (p) => (() => {
+    var _el$ = _tmpl$110();
+    _el$.addEventListener("click", () => setValue(p.spec, !p.spec.value));
+    effect2(() => {
+      return {
+        e: p.spec.label,
+        t: tf(p.spec.value)
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$, "aria-label", e);
+      t !== _p$?.t && setAttribute(_el$, "aria-checked", t);
+    });
+    return _el$;
+  })();
+  function Input(p) {
+    let input2;
+    const saved2 = () => p.spec.value == null ? "" : String(p.spec.value);
+    const commit = () => {
+      const v2 = input2.value.trim();
+      if (v2 !== text(p.spec.value)) setValue(p.spec, v2);
+    };
+    createEffect2(() => [rev(), saved2()], ([, v2]) => {
+      if (document.activeElement !== input2) input2.value = v2;
+    });
+    var _el$2 = _tmpl$230();
+    _el$2.addEventListener("keydown", (e) => {
+      p.onKey?.(e);
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commit();
+        input2.blur();
+      } else if (e.key === "Escape") input2.value = saved2();
+    });
+    _el$2.addEventListener("change", commit);
+    ref(() => {
+      return (el) => {
+        input2 = el;
+        p.ref?.(el);
+      };
+    }, _el$2);
+    effect2(() => {
+      return {
+        e: !!Boolean(p.spec.mono),
+        t: p.spec.placeholder || "",
+        a: p.spec.label
+      };
+    }, ({ e, t, a }, _p$) => {
+      e !== _p$?.e && _el$2.classList.toggle("mono", e);
+      t !== _p$?.t && setAttribute(_el$2, "placeholder", t);
+      a !== _p$?.a && setAttribute(_el$2, "aria-label", a);
+    });
+    return _el$2;
+  }
+  var Combo = (p) => {
+    let wrap3, input2, box2;
+    const [open3, setOpen4] = createSignal2(false);
+    const opts = () => {
+      const fixed = p.spec.fixed || [];
+      return [...fixed, ...s2.models.filter((m2) => !fixed.includes(m2))];
+    };
+    const show2 = (on2) => {
+      setOpen4(on2);
+      flush();
+    };
+    const items2 = () => Array.from(box2.querySelectorAll(".combo-opt"));
+    onSettled(() => {
+      const away = (e) => {
+        if (!(e.target instanceof Node && wrap3.contains(e.target))) show2(false);
+      };
+      document.addEventListener("click", away);
+      return () => document.removeEventListener("click", away);
+    });
+    const pick4 = (e, v2) => {
+      e.stopPropagation();
+      input2.value = v2;
+      show2(false);
+      if (v2 !== text(p.spec.value)) setValue(p.spec, v2);
+    };
+    const onListKey = (e) => {
+      const all2 = items2(), at2 = all2.findIndex((o) => o === document.activeElement);
+      if (e.key === "ArrowDown" && at2 < all2.length - 1) {
+        e.preventDefault();
+        all2[at2 + 1]?.focus();
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        (at2 > 0 ? all2[at2 - 1] : input2)?.focus();
+      }
+    };
+    const esc = (e) => {
+      if (e.key === "Escape" && open3()) {
+        e.preventDefault();
+        show2(false);
+        input2.focus();
+      }
+    };
+    var _el$3 = _tmpl$325();
+    var _el$4 = _el$3.firstChild;
+    var _el$5 = _el$4.nextSibling;
+    _el$3.addEventListener("keydown", esc);
+    ref(() => {
+      return (el) => {
+        wrap3 = el;
+      };
+    }, _el$3);
+    insert(_el$3, createComponent(Input, {
+      get spec() {
+        return p.spec;
+      },
+      ref: (el) => {
+        input2 = el;
+      },
+      onKey: (e) => {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          show2(true);
+          items2()[0]?.focus();
+        }
+      }
+    }), _el$4);
+    _el$4.addEventListener("click", (e) => {
+      e.stopPropagation();
+      show2(!open3());
+    });
+    insert(_el$4, createComponent(ComboArrow, {}));
+    _el$5.addEventListener("keydown", onListKey);
+    ref(() => {
+      return (el) => {
+        box2 = el;
+      };
+    }, _el$5);
+    insert(_el$5, (() => {
+      var _c$ = memo(() => {
+        return !!open3();
+      });
+      return () => {
+        return _c$() ? createComponent(For, {
+          get each() {
+            return opts();
+          },
+          get fallback() {
+            return _tmpl$423();
+          },
+          children: (v2) => (() => {
+            var _el$7 = _tmpl$519();
+            _el$7.addEventListener("click", (e) => pick4(e, v2));
+            insert(_el$7, v2 || "default");
+            effect2(() => !!(v2 === text(p.spec.value)), (_v$, _$p) => {
+              _v$ !== _$p && _el$7.classList.toggle("on", _v$);
+            });
+            return _el$7;
+          })()
+        }) : void 0;
+      };
+    })());
+    effect2(() => {
+      return {
+        e: !!open3(),
+        t: "Choose " + p.spec.label
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && _el$3.classList.toggle("open", e);
+      t !== _p$?.t && setAttribute(_el$4, "aria-label", t);
+    });
+    return _el$3;
+  };
+  var Text = (p) => memo(() => {
+    return memo(() => {
+      return p.spec.suggest === "models";
+    })() ? createComponent(Combo, { get spec() {
+      return p.spec;
+    } }) : createComponent(Input, { get spec() {
+      return p.spec;
+    } });
+  });
+  var Segmented = (p) => {
+    const [hover, setHover] = createSignal2(() => {
+      rev();
+      return null;
+    });
+    const look = (v2) => {
+      setHover(v2);
+      flush();
+    };
+    const now = () => hover() ?? text(p.spec.value);
+    const about2 = () => p.spec.options?.find((o) => o.value === now())?.about || "";
+    const Choices = () => [(() => {
+      var _el$8 = _tmpl$616();
+      insert(_el$8, createComponent(For, {
+        get each() {
+          return p.spec.options;
+        },
+        keyed: (o) => o.value,
+        children: (o) => (() => {
+          var _el$10 = _tmpl$813();
+          _el$10.addEventListener("click", () => {
+            if (p.spec.value !== o().value) {
+              setValue(p.spec, o().value);
+              look(null);
+            }
+          });
+          _el$10.addEventListener("mouseleave", () => look(null));
+          _el$10.addEventListener("focus", () => look(o().value));
+          _el$10.addEventListener("mouseenter", () => look(o().value));
+          insert(_el$10, () => {
+            return o().value;
+          });
+          effect2(() => tf(o().value === p.spec.value), (_v$, _$p) => {
+            _v$ !== _$p && setAttribute(_el$10, "aria-pressed", _v$);
+          });
+          return _el$10;
+        })()
+      }));
+      effect2(() => p.spec.label, (_v$, _$p) => {
+        _v$ !== _$p && setAttribute(_el$8, "aria-label", _v$);
+      });
+      return _el$8;
+    })(), (() => {
+      var _el$9 = _tmpl$714();
+      insert(_el$9, about2);
+      return _el$9;
+    })()];
+    return memo(() => {
+      return memo(() => {
+        return p.spec.preview === "rail";
+      })() ? (() => {
+        var _el$11 = _tmpl$911();
+        var _el$12 = _el$11.firstChild;
+        var _el$13 = _el$12.nextSibling;
+        insert(_el$12, createComponent(Choices, {}));
+        insert(_el$13, createComponent(RailPreview, { get value() {
+          return now();
+        } }));
+        return _el$11;
+      })() : (() => {
+        var _el$14 = _tmpl$1011();
+        insert(_el$14, createComponent(Choices, {}));
+        return _el$14;
+      })();
+    });
+  };
+  function RailPreview(p) {
+    return createComponent(Show, {
+      get when() {
+        return p.value || "line";
+      },
+      keyed: true,
+      children: (v2) => {
+        const worm = v2 === "sandworm", isDots = v2 === "dots";
+        const n = isDots ? 8 : 7;
+        let dots;
+        onSettled(() => {
+          if (worm) shapeWorm(dots.children);
+          else if (isDots) shapeDots(dots.children);
+        });
+        var _el$15 = _tmpl$119();
+        var _el$16 = _el$15.firstChild;
+        var _el$17 = _el$16.firstChild;
+        var _el$18 = _el$17.nextSibling;
+        var _el$19 = _el$16.nextSibling;
+        ref(() => {
+          return (el) => {
+            dots = el;
+          };
+        }, _el$17);
+        insert(_el$17, createComponent(For, {
+          get each() {
+            return [...Array(n).keys()];
+          },
+          children: (i) => (() => {
+            var _el$20 = _tmpl$127();
+            _el$20.classList.toggle("active", !!(i === n - 3));
+            return _el$20;
+          })()
+        }));
+        insert(_el$18, createComponent(Chevron, {}));
+        insert(_el$19, createComponent(For, {
+          each: [
+            {
+              w: 70,
+              right: false
+            },
+            {
+              w: 50,
+              right: true
+            },
+            {
+              w: 62,
+              right: false
+            },
+            {
+              w: 56,
+              right: true
+            },
+            {
+              w: 44,
+              right: false
+            }
+          ],
+          children: (b) => (() => {
+            var _el$21 = _tmpl$137();
+            effect2(() => {
+              return {
+                e: b.w + "%",
+                t: b.right ? "auto" : void 0
+              };
+            }, ({ e, t }, _p$) => {
+              e !== _p$?.e && setStyleProperty(_el$21, "width", e);
+              t !== _p$?.t && setStyleProperty(_el$21, "margin-left", t);
+            });
+            return _el$21;
+          })()
+        }));
+        effect2(() => "pv " + (worm ? "rail-worm rail-head" : isDots ? "rail-dots" : "rail-line"), (_v$, _$p) => {
+          className(_el$15, _v$, _$p);
+        });
+        return _el$15;
+      }
+    });
+  }
+  var CHIPS = 12;
+  var Chips = (p) => {
+    let input2, box2;
+    const items2 = () => list2(p.spec.value);
+    const [all2, setAll] = createSignal2(() => {
+      visits();
+      return false;
+    });
+    const shown4 = () => all2() ? items2() : items2().slice(0, CHIPS);
+    const add3 = () => {
+      const have = items2(), fresh2 = [];
+      setAll(true);
+      flush();
+      for (const raw of input2.value.split(/[\n,]/)) {
+        const c = raw.trim().replace(/\s+/g, " ");
+        if (!c) continue;
+        const el = box2.children[have.indexOf(c)];
+        if (el) {
+          el.classList.add("flash");
+          el.scrollIntoView({ block: "nearest" });
+          setTimeout(() => el.classList.remove("flash"), 700);
+        } else if (!fresh2.includes(c)) fresh2.push(c);
+      }
+      input2.value = "";
+      input2.focus();
+      if (!fresh2.length) return;
+      setValue(p.spec, [...have, ...fresh2]);
+      box2.scrollTop = box2.scrollHeight;
+    };
+    var _el$22 = _tmpl$146();
+    var _el$23 = _el$22.firstChild;
+    var _el$24 = _el$23.firstChild;
+    var _el$25 = _el$24.nextSibling;
+    var _el$26 = _el$23.nextSibling;
+    var _el$27 = _el$26.firstChild;
+    var _el$28 = _el$27.nextSibling;
+    _el$24.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        add3();
+      }
+    });
+    ref(() => {
+      return (el) => {
+        input2 = el;
+      };
+    }, _el$24);
+    _el$25.addEventListener("click", add3);
+    ref(() => {
+      return (el) => {
+        box2 = el;
+      };
+    }, _el$26);
+    insert(_el$26, createComponent(For, {
+      get each() {
+        return shown4();
+      },
+      children: (cmd, i) => (() => {
+        var _el$29 = _tmpl$156();
+        var _el$30 = _el$29.firstChild;
+        var _el$31 = _el$30.nextSibling;
+        setAttribute(_el$29, "data-tip", cmd);
+        insert(_el$30, cmd);
+        _el$31.addEventListener("click", () => setValue(p.spec, items2().filter((_, at2) => at2 !== i())));
+        setAttribute(_el$31, "data-tip", "Remove " + cmd);
+        setAttribute(_el$31, "aria-label", "Remove " + cmd);
+        insert(_el$31, createComponent(XIcon, {}));
+        return _el$29;
+      })()
+    }), _el$27);
+    insert(_el$26, (() => {
+      var _c$2 = memo(() => {
+        return items2().length > shown4().length;
+      });
+      return () => {
+        return _c$2() ? (() => {
+          var _el$32 = _tmpl$166();
+          var _el$33 = _el$32.firstChild;
+          var _el$34 = _el$33.nextSibling;
+          _el$32.addEventListener("click", () => {
+            setAll(true);
+            flush();
+          });
+          insert(_el$32, () => {
+            return items2().length - shown4().length;
+          }, _el$34);
+          return _el$32;
+        })() : void 0;
+      };
+    })(), _el$28);
+    effect2(() => {
+      return {
+        e: p.spec.placeholder || "",
+        t: "Add to " + p.spec.label,
+        a: !items2().length
+      };
+    }, ({ e, t, a }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$24, "placeholder", e);
+      t !== _p$?.t && setAttribute(_el$24, "aria-label", t);
+      a !== _p$?.a && setAttribute(_el$26, "hidden", a);
+    });
+    return _el$22;
+  };
+  function ActBtn(p) {
+    const [width, setWidth] = createSignal2("");
+    let timer2;
+    const arm = (w2) => {
+      clearTimeout(timer2);
+      setWidth(w2);
+      flush();
+    };
+    var _el$36 = _tmpl$175();
+    var _el$37 = _el$36.firstChild;
+    _el$36.addEventListener("click", (e) => {
+      if (p.danger && !width()) {
+        arm(e.currentTarget.getBoundingClientRect().width + "px");
+        timer2 = window.setTimeout(() => arm(""), 3e3);
+        return;
+      }
+      if (width()) arm("");
+      p.onGo();
+    });
+    insert(_el$36, createComponent(Icon2, { get name() {
+      return p.icon;
+    } }), _el$37);
+    insert(_el$37, (() => {
+      var _c$3 = memo(() => {
+        return !!width();
+      });
+      return () => {
+        return _c$3() ? "Sure?" : p.label;
+      };
+    })());
+    effect2(() => {
+      return {
+        e: !!Boolean(p.danger),
+        t: !!Boolean(width()),
+        a: width() || void 0,
+        o: p.disabled,
+        i: p.hidden,
+        n: p.tip
+      };
+    }, ({ e, t, a, o, i, n }, _p$) => {
+      e !== _p$?.e && _el$36.classList.toggle("danger", e);
+      t !== _p$?.t && _el$36.classList.toggle("armed", t);
+      a !== _p$?.a && setStyleProperty(_el$36, "min-width", a);
+      o !== _p$?.o && setAttribute(_el$36, "disabled", o);
+      i !== _p$?.i && setAttribute(_el$36, "hidden", i);
+      n !== _p$?.n && setAttribute(_el$36, "data-tip", n);
+    });
+    return _el$36;
+  }
+  var act = (action2) => () => send({
+    type: "action",
+    action: action2
+  });
+  var Action = (p) => (() => {
+    var _el$38 = _tmpl$184();
+    insert(_el$38, createComponent(ActBtn, {
+      get label() {
+        return p.spec.button || "Open";
+      },
+      get icon() {
+        return p.spec.icon || "edit";
+      },
+      get danger() {
+        return p.spec.danger;
+      },
+      get tip() {
+        return p.spec.icon === "out" ? "Opens in the editor" : void 0;
+      },
+      onGo: () => send({
+        type: "action",
+        action: p.spec.action || ""
+      })
+    }));
+    return _el$38;
+  })();
+  var Service = (p) => (() => {
+    var _el$39 = _tmpl$184();
+    insert(_el$39, (() => {
+      var _c$4 = memo(() => {
+        return !!p.spec.ollama?.running;
+      });
+      return () => {
+        return _c$4() ? createComponent(ActBtn, {
+          label: "Stop",
+          icon: "stop",
+          danger: true,
+          get onGo() {
+            return act("stop");
+          }
+        }) : createComponent(ActBtn, {
+          label: "Start",
+          icon: "play",
+          get onGo() {
+            return act("start");
+          }
+        });
+      };
+    })());
+    return _el$39;
+  })();
+  var Unload = (p) => {
+    const loaded = () => p.spec.ollama?.loaded || [];
+    const off = () => Boolean(p.spec.ollama?.known) && !loaded().length;
+    var _el$40 = _tmpl$184();
+    insert(_el$40, createComponent(ActBtn, {
+      label: "Free",
+      icon: "eject",
+      get onGo() {
+        return act("unload");
+      },
+      get disabled() {
+        return off();
+      },
+      get tip() {
+        return memo(() => {
+          return !!off();
+        })() ? "The GPU is free" : "Unload " + (loaded().join(", ") || "the model");
+      }
+    }));
+    return _el$40;
+  };
+  var Version = (p) => {
+    const differs = () => Boolean(p.spec.agentVersion && p.spec.agentVersion !== p.spec.value);
+    var _el$41 = _tmpl$193();
+    var _el$42 = _el$41.firstChild;
+    insert(_el$42, (() => {
+      var _c$5 = memo(() => {
+        return !!differs();
+      });
+      return () => {
+        return _c$5() ? `ext ${text(p.spec.value)} · agent ${p.spec.agentVersion}` : text(p.spec.value);
+      };
+    })());
+    insert(_el$41, createComponent(ActBtn, {
+      label: "Update",
+      icon: "download",
+      get hidden() {
+        return !differs();
+      },
+      get onGo() {
+        return act("update");
+      }
+    }), null);
+    effect2(() => !!differs(), (_v$, _$p) => {
+      _v$ !== _$p && _el$42.classList.toggle("off", _v$);
+    });
+    return _el$41;
+  };
+  var CONTROLS = {
+    toggle: Toggle,
+    text: Text,
+    segmented: Segmented,
+    chips: Chips,
+    action: Action,
+    version: Version,
+    service: Service,
+    unload: Unload,
+    prs: Prs
+  };
+
+  // src/settings/page.tsx
+  var _tmpl$111 = /* @__PURE__ */ template(`<div class=meta><!><!>`);
+  var _tmpl$231 = /* @__PURE__ */ template(`<button class="mini-ico ws"data-tip="Set for this workspace · clear"aria-label="Set for this workspace. Clear the workspace value">`);
+  var _tmpl$326 = /* @__PURE__ */ template(`<button class=mini-ico data-tip="Changed · reset to default"aria-label="Reset to default">`);
+  var _tmpl$424 = /* @__PURE__ */ template(`<span class=reload-note>Applies after a reload<button class=mini>Reload window`);
+  var _tmpl$520 = /* @__PURE__ */ template(`<div class=row><div><div class=label><span></span></div><!><!>`);
+  var _tmpl$617 = /* @__PURE__ */ template(`<div class="row graph-row">`);
+  var _tmpl$715 = /* @__PURE__ */ template(`<p class=desc>`);
+  var _tmpl$814 = /* @__PURE__ */ template(`<div class=card><h2><!><!>`);
+  var _tmpl$912 = /* @__PURE__ */ template(`<section class=section role=tabpanel>`);
+  var _tmpl$1012 = /* @__PURE__ */ template(`<button class=tab role=tab><span>`);
+  var _tmpl$1110 = /* @__PURE__ */ template(`<button class=bar-btn>`);
+  var PR_ROW = "action:try_pr";
+  var root;
+  var part3 = (id) => {
+    const el = root.querySelector("#" + id);
+    if (!el) throw new Error("no #" + id);
+    return el;
+  };
+  var Meta = (p) => (() => {
+    var _el$ = _tmpl$111();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.nextSibling;
+    insert(_el$, (() => {
+      var _c$ = memo(() => {
+        return !!p.spec.workspaceSet;
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$4 = _tmpl$231();
+          _el$4.addEventListener("click", () => send({
+            type: "reset",
+            key: p.spec.key,
+            scope: "workspace"
+          }));
+          insert(_el$4, createComponent(Icon2, { name: "workspace" }));
+          return _el$4;
+        })() : createComponent(Show, {
+          get when() {
+            return s2.changed[p.spec.key];
+          },
+          get children() {
+            var _el$5 = _tmpl$326();
+            _el$5.addEventListener("click", () => send({
+              type: "reset",
+              key: p.spec.key,
+              scope: "user"
+            }));
+            insert(_el$5, createComponent(Icon2, { name: "reset" }));
+            return _el$5;
+          }
+        });
+      };
+    })(), _el$2);
+    insert(_el$, (() => {
+      var _c$2 = memo(() => {
+        return !!p.spec.reload;
+      });
+      return () => {
+        return _c$2() ? (() => {
+          var _el$6 = _tmpl$424();
+          var _el$7 = _el$6.firstChild;
+          var _el$8 = _el$7.nextSibling;
+          _el$8.addEventListener("click", () => send({ type: "reload_window" }));
+          effect2(() => !!Boolean(s2.needsReload[p.spec.key]), (_v$, _$p) => {
+            _v$ !== _$p && _el$6.classList.toggle("on", _v$);
+          });
+          return _el$6;
+        })() : void 0;
+      };
+    })(), _el$3);
+    return _el$;
+  })();
+  function status(spec) {
+    if (spec.control !== "service") return spec.description || "";
+    const o = spec.ollama || {};
+    return !o.known ? "" : !o.running ? "Not running" : "Running" + (o.loaded?.length ? " · " + o.loaded.join(", ") + " loaded" : "");
+  }
+  function Row4(p) {
+    const is3 = (...kinds) => kinds.includes(p.spec.control);
+    const wide = () => is3("chips", "segmented");
+    const live = () => is3("service", "version");
+    const Control = () => createComponent(Show, {
+      get when() {
+        return CONTROLS[p.spec.control] || CONTROLS.text;
+      },
+      keyed: true,
+      children: (C) => createComponent(C, { get spec() {
+        return p.spec;
+      } })
+    });
+    return memo(() => {
+      return memo(() => {
+        return !is3("prs");
+      })() ? (() => {
+        var _el$9 = _tmpl$520();
+        var _el$10 = _el$9.firstChild;
+        var _el$11 = _el$10.firstChild;
+        var _el$12 = _el$11.firstChild;
+        var _el$13 = _el$11.nextSibling;
+        var _el$14 = _el$13.nextSibling;
+        insert(_el$12, () => {
+          return p.spec.label;
+        });
+        insert(_el$11, createComponent(Meta, { get spec() {
+          return p.spec;
+        } }), null);
+        insert(_el$10, (() => {
+          var _c$3 = memo(() => {
+            return !!live();
+          });
+          return () => {
+            return _c$3() ? (() => {
+              var _el$16 = _tmpl$715();
+              insert(_el$16, () => {
+                return status(p.spec);
+              });
+              return _el$16;
+            })() : void 0;
+          };
+        })(), _el$13);
+        insert(_el$10, (() => {
+          var _c$4 = memo(() => {
+            return !!wide();
+          });
+          return () => {
+            return _c$4() ? createComponent(Control, {}) : void 0;
+          };
+        })(), _el$14);
+        insert(_el$9, (() => {
+          var _c$5 = memo(() => {
+            return !wide();
+          });
+          return () => {
+            return _c$5() ? createComponent(Control, {}) : void 0;
+          };
+        })(), null);
+        effect2(() => {
+          return {
+            e: !!wide(),
+            t: "set-" + p.spec.key,
+            a: live() ? void 0 : p.spec.description || void 0
+          };
+        }, ({ e, t, a }, _p$) => {
+          e !== _p$?.e && _el$9.classList.toggle("wide", e);
+          t !== _p$?.t && setAttribute(_el$9, "id", t);
+          a !== _p$?.a && setAttribute(_el$12, "data-tip", a);
+        });
+        return _el$9;
+      })() : (() => {
+        var _el$15 = _tmpl$617();
+        insert(_el$15, createComponent(Control, {}));
+        effect2(() => "set-" + p.spec.key, (_v$, _$p) => {
+          _v$ !== _$p && setAttribute(_el$15, "id", _v$);
+        });
+        return _el$15;
+      })();
+    });
+  }
+  var CardBox = (p) => (() => {
+    var _el$17 = _tmpl$814();
+    var _el$18 = _el$17.firstChild;
+    var _el$19 = _el$18.firstChild;
+    var _el$20 = _el$19.nextSibling;
+    insert(_el$18, () => {
+      return p.card.name;
+    }, _el$19);
+    insert(_el$18, (() => {
+      var _c$6 = memo(() => {
+        return !!p.card.graph;
+      });
+      return () => {
+        return _c$6() ? createComponent(Refresh, {}) : void 0;
+      };
+    })(), _el$20);
+    insert(_el$17, createComponent(For, {
+      get each() {
+        return p.card.keys;
+      },
+      children: (key) => createComponent(Show, {
+        get when() {
+          return s2.rows[key];
+        },
+        children: (spec) => createComponent(Row4, { get spec() {
+          return spec();
+        } })
+      })
+    }), null);
+    effect2(() => !!p.card.graph, (_v$, _$p) => {
+      _v$ !== _$p && _el$17.classList.toggle("graph-card", _v$);
+    });
+    return _el$17;
+  })();
+  var Sections = () => createComponent(For, {
+    get each() {
+      return layout();
+    },
+    children: (sec) => (() => {
+      var _el$21 = _tmpl$912();
+      insert(_el$21, createComponent(For, {
+        get each() {
+          return sec.cards;
+        },
+        children: (card2) => createComponent(CardBox, { card: card2 })
+      }));
+      effect2(() => {
+        return {
+          e: sec.id,
+          t: String(sec.cards.length),
+          a: s2.tab !== sec.id
+        };
+      }, ({ e, t, a }, _p$) => {
+        e !== _p$?.e && setAttribute(_el$21, "id", e);
+        t !== _p$?.t && setAttribute(_el$21, "data-cards", t);
+        a !== _p$?.a && setAttribute(_el$21, "hidden", a);
+      });
+      return _el$21;
+    })()
+  });
+  var Tabs = () => createComponent(For, {
+    get each() {
+      return layout();
+    },
+    children: (sec) => (() => {
+      var _el$22 = _tmpl$1012();
+      var _el$23 = _el$22.firstChild;
+      _el$22.addEventListener("click", () => showTab(sec.id));
+      insert(_el$22, createComponent(Icon2, { get name() {
+        return sec.id.slice(4);
+      } }), _el$23);
+      insert(_el$23, () => {
+        return sec.title;
+      });
+      effect2(() => {
+        return {
+          e: sec.id,
+          t: sec.title,
+          a: tf(s2.tab === sec.id),
+          o: s2.tab === sec.id ? "0" : "-1"
+        };
+      }, ({ e, t, a, o }, _p$) => {
+        e !== _p$?.e && setAttribute(_el$22, "data-sec", e);
+        t !== _p$?.t && setAttribute(_el$22, "aria-label", t);
+        a !== _p$?.a && setAttribute(_el$22, "aria-selected", a);
+        o !== _p$?.o && setAttribute(_el$22, "tabindex", o);
+      });
+      return _el$22;
+    })()
+  });
+  var BarBtn = (p) => (() => {
+    var _el$24 = _tmpl$1110();
+    _el$24.addEventListener("click", () => p.onGo());
+    insert(_el$24, createComponent(Icon2, { get name() {
+      return p.icon;
+    } }));
+    effect2(() => {
+      return {
+        e: !!Boolean(p.strong),
+        t: p.id,
+        a: p.tip,
+        o: p.tip
+      };
+    }, ({ e, t, a, o }, _p$) => {
+      e !== _p$?.e && _el$24.classList.toggle("strong", e);
+      t !== _p$?.t && setAttribute(_el$24, "id", t);
+      a !== _p$?.a && setAttribute(_el$24, "data-tip", a);
+      o !== _p$?.o && setAttribute(_el$24, "aria-label", o);
+    });
+    return _el$24;
+  })();
+  var BarEnd = () => memo(() => {
+    return memo(() => {
+      return !!layout().length;
+    })() ? [createComponent(BarBtn, {
+      id: "openJson",
+      icon: "json",
+      tip: "settings.json in the editor",
+      onGo: () => send({ type: "open_json" })
+    }), createComponent(BarBtn, {
+      id: "navUpdate",
+      icon: "download",
+      tip: "Update mentat",
+      strong: true,
+      onGo: () => send({
+        type: "action",
+        action: "update"
+      })
+    })] : void 0;
+  });
+  function showTab(want) {
+    const id = layout().some((sec) => sec.id === want) ? want : "sec-agent";
+    set3((d) => {
+      d.tab = id;
+    });
+    flush();
+    host.saveTab(id);
+    if (sectionOf(PR_ROW) === id) shown2();
+  }
+  var sectionOf = (key) => layout().find((sec) => sec.cards.some((c) => c.keys.includes(key)))?.id;
+  function onTabKey(e) {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0, all2 = layout();
+    if (!step || !all2.length) return;
+    e.preventDefault();
+    const to = all2[(all2.findIndex((sec) => sec.id === s2.tab) + step + all2.length) % all2.length];
+    if (!to) return;
+    showTab(to.id);
+    root.querySelector(`#secNav [data-sec="${to.id}"]`)?.focus();
+  }
+  var statusTimer;
+  function flashStatus(t) {
+    const el = part3("status");
+    el.textContent = t;
+    el.classList.add("on");
+    clearTimeout(statusTimer);
+    statusTimer = window.setTimeout(() => el.classList.remove("on"), 1600);
+  }
+  function focusRow(key) {
+    const tab = sectionOf(key), el = document.getElementById("set-" + key);
+    if (!tab || !el) return;
+    showTab(tab);
+    el.scrollIntoView({ block: "nearest" });
+    el.classList.add("flash");
+    setTimeout(() => el.classList.remove("flash"), 900);
+    if (key === PR_ROW) return;
+    (el.querySelector("input") || el.querySelector(".toggle, .seg button"))?.focus();
+  }
+  function onHost(m2) {
+    switch (m2.type) {
+      case "state":
+        if (applyState(m2)) showTab(host.savedTab() || "sec-agent");
+        break;
+      case "models":
+        set3((d) => {
+          d.models = m2.models || [];
+        });
+        flush();
+        break;
+      case "saved":
+        flashStatus("Saved");
+        break;
+      case "prs":
+        if (sectionOf(PR_ROW)) fill(m2);
+        break;
+      case "pr_done":
+        if (sectionOf(PR_ROW)) done(m2);
+        break;
+      case "focus":
+        focusRow(m2.key);
+        break;
+    }
+  }
+  function visit() {
+    setVisits((n) => n + 1);
+    flush();
+    if (s2.tab && sectionOf(PR_ROW) === s2.tab) shown2();
+  }
+  function mount(into, h) {
+    root = into;
+    connect(h);
+    render(() => createComponent(Tabs, {}), part3("secNav"));
+    render(() => createComponent(Sections, {}), part3("sections"));
+    render(() => createComponent(BarEnd, {}), part3("barEnd"));
+    part3("secNav").addEventListener("keydown", onTabKey);
+    return onHost;
+  }
+
+  // src/panel/views/Settings.tsx
+  var body = document.body.classList;
+  var page = byId("settingsPage");
+  var back = byId("setBack");
+  var tell;
+  var row = "";
+  var settingsOpen = () => body.contains("set-open");
+  function openSettings(key = "") {
+    row = key;
+    tell ||= mount(page, {
+      post: (msg) => {
+        if (msg.type === "action" && msg.action === "init") closeSettings();
+        post({
+          type: "settings",
+          msg
+        });
+      },
+      savedTab: () => saved().settingsTab,
+      saveTab: (settingsTab) => save({ settingsTab })
+    });
+    hidePop();
+    byId("lightbox").classList.remove("open");
+    body.add("set-open");
+    sideSync();
+    visit();
+    post({
+      type: "settings",
+      msg: { type: "ready" }
+    });
+    back.focus();
+  }
+  function closeSettings() {
+    if (!settingsOpen()) return;
+    body.remove("set-open");
+    sideSync();
+    input.focus();
+  }
+  function onSettings(m2) {
+    tell?.(m2);
+    if (m2.type !== "state" || !row) return;
+    tell?.({
+      type: "focus",
+      key: row
+    });
+    row = "";
+  }
+  function mountSettings() {
+    watch(() => waiting() > 0, (on2) => {
+      back.classList.toggle("needs", on2);
+      back.dataset.tip = on2 ? "Back: mentat needs you" : "Back to chat";
+      back.setAttribute("aria-label", back.dataset.tip);
+    });
+    back.onclick = closeSettings;
+    page.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      if (!e.defaultPrevented) closeSettings();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || !settingsOpen() || e.target instanceof Node && page.contains(e.target)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeSettings();
+    }, true);
+  }
+
   // src/panel/views/FullScreen.tsx
-  var _tmpl$108 = /* @__PURE__ */ template(`<div class="fs-row fs-chat"role=button tabindex=0><span>`);
-  var _tmpl$228 = /* @__PURE__ */ template(`<div class=fs-h>`);
-  var _tmpl$323 = /* @__PURE__ */ template(`<button class=r-del data-tip="Delete chat"aria-label="Delete chat"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
+  var _tmpl$120 = /* @__PURE__ */ template(`<div class="fs-row fs-chat"role=button tabindex=0><span>`);
+  var _tmpl$234 = /* @__PURE__ */ template(`<div class=fs-h>`);
+  var _tmpl$327 = /* @__PURE__ */ template(`<button class=r-del data-tip="Delete chat"aria-label="Delete chat"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
   var NARROW = 600;
   var RIGHT = [
     "wv-open",
@@ -11209,28 +12947,28 @@
     "cx-open"
   ];
   var fsMq = matchMedia("(min-width: 1200px)");
-  var body = document.body.classList;
+  var body2 = document.body.classList;
   var leaving = false;
   var [chats, setChats] = createSignal2([]);
-  var rightHas = () => RIGHT.some((c) => body.contains(c));
-  function showRight(page) {
+  var rightHas = () => RIGHT.some((c) => body2.contains(c));
+  function showRight(page2) {
     v.rightHidden = false;
-    body.add(page);
+    body2.add(page2);
   }
   var escFor = (id, e) => window.innerWidth < NARROW || e.target instanceof Node && byId(id).contains(e.target) || e.target === document.body || e.target === document;
   function sideSync() {
     fsSync();
-    body.toggle("side-open", rightHas() && !(v.rightHidden && fsMq.matches));
+    body2.toggle("side-open", rightHas() && !(v.rightHidden && fsMq.matches));
     chat.syncSoon();
   }
   function fsSync() {
     const has = rightHas();
-    if (!has && !leaving && (v.rightHidden || body.contains("fs-full"))) {
+    if (!has && !leaving && (v.rightHidden || body2.contains("fs-full"))) {
       leaving = true;
       queueMicrotask(() => {
         leaving = false;
         if (rightHas()) return;
-        body.remove("fs-full");
+        body2.remove("fs-full");
         v.rightHidden = false;
         fsSync();
       });
@@ -11242,27 +12980,29 @@
       b.setAttribute("aria-label", tip);
       b.setAttribute("aria-disabled", String(!on2));
     };
-    btn("fsLeft", (body.contains("fs-noleft") ? "Show" : "Hide") + " left side", mac ? "⌃⌘B" : "Alt+B", true);
-    btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has);
-    btn("fsWide", body.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden);
+    btn("fsLeft", (body2.contains("fs-noleft") ? "Show" : "Hide") + " left side", mac ? "⌃⌘B" : "Alt+B", true);
+    const covered = settingsOpen();
+    btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has && !covered);
+    btn("fsWide", body2.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden && !covered);
     btn("fsFiles", "Your files", "", true);
-    byId("fsOv").classList.toggle("on", body.contains("ov-open"));
+    byId("fsOv").classList.toggle("on", body2.contains("ov-open"));
+    byId("fsSet").classList.toggle("on", covered);
   }
   function fsToggle(what) {
-    if (!fsMq.matches) return;
+    if (!fsMq.matches || settingsOpen() && what !== "left") return;
     const has = rightHas(), on2 = document.activeElement;
     if (what === "left") post({
       type: "left_side",
-      hidden: body.toggle("fs-noleft")
+      hidden: body2.toggle("fs-noleft")
     });
     else if (what === "right" && has) v.rightHidden = !v.rightHidden;
-    else if (what === "wide" && has && !v.rightHidden) body.toggle("fs-full");
+    else if (what === "wide" && has && !v.rightHidden) body2.toggle("fs-full");
     sideSync();
     if (what === "left" || !has) return;
     if (v.rightHidden) {
       if (!on2 || on2.closest(".ov, .worker-view")) input.focus();
-    } else if (body.contains("fs-full")) {
-      const right = byId(body.contains("cx-open") ? "cxPage" : body.contains("ov-open") ? "overview" : "workerView");
+    } else if (body2.contains("fs-full")) {
+      const right = byId(body2.contains("cx-open") ? "cxPage" : body2.contains("ov-open") ? "overview" : "workerView");
       if (right.id === "workerView") workerView.focus();
       if (!right.contains(document.activeElement)) right.querySelector("button")?.focus();
     }
@@ -11290,10 +13030,10 @@
       ts: x.ts,
       on: false
     }))].sort((a, b) => b.ts - a.ts);
-    let last = "";
+    let last2 = "";
     setChats(rows.map((x) => {
-      const g = group2(x.ts), head = g === last ? "" : g;
-      last = g;
+      const g2 = group2(x.ts), head = g2 === last2 ? "" : g2;
+      last2 = g2;
       return {
         id: x.id,
         title: x.title || "Untitled chat",
@@ -11319,12 +13059,17 @@
   }
   var fsAsk = () => post({ type: "list_sessions" });
   function openChat(e, id) {
-    if (!id || s.busy) return;
+    if (!id) {
+      closeSettings();
+      return;
+    }
+    if (s.busy) return;
     if (closest(e, ".r-del")) post({
       type: "delete_sessions",
       ids: [id]
     });
     else {
+      closeSettings();
       post({
         type: "load_session",
         id
@@ -11353,14 +13098,14 @@
         return memo(() => {
           return !!c().head;
         })() ? (() => {
-          var _el$3 = _tmpl$228();
+          var _el$3 = _tmpl$234();
           insert(_el$3, () => {
             return c().head;
           });
           return _el$3;
         })() : void 0;
       }), (() => {
-        var _el$ = _tmpl$108();
+        var _el$ = _tmpl$120();
         var _el$2 = _el$.firstChild;
         _el$.addEventListener("keydown", (e) => chatKey(e, c().id));
         _el$.addEventListener("click", (e) => openChat(e, c().id));
@@ -11372,7 +13117,7 @@
             return !c().on;
           });
           return () => {
-            return _c$() ? _tmpl$323() : void 0;
+            return _c$() ? _tmpl$327() : void 0;
           };
         })(), null);
         effect2(() => {
@@ -11390,6 +13135,7 @@
       })()]
     }), byId("fsList"));
     byId("fsNew").onclick = () => {
+      closeSettings();
       post({ type: "clear" });
       emptyChat(true);
       input.focus();
@@ -11397,6 +13143,7 @@
     byId("fsFind").onclick = () => post({ type: "show_history" });
     byId("fsGhost").onclick = () => {
       if (s.busy) return;
+      closeSettings();
       post({
         type: "set_incognito",
         on: true
@@ -11404,10 +13151,15 @@
       input.focus();
     };
     byId("fsOv").onclick = () => {
+      const back2 = settingsOpen();
+      closeSettings();
       if (ovIsOpen() && v.rightHidden) fsToggle("right");
-      else ovPress();
+      else if (!back2 || !ovIsOpen()) ovPress();
     };
-    byId("fsSet").onclick = () => post({ type: "open_settings" });
+    byId("fsSet").onclick = () => {
+      if (settingsOpen()) closeSettings();
+      else openSettings();
+    };
     byId("fsLeft").onclick = () => fsToggle("left");
     byId("fsRight").onclick = () => fsToggle("right");
     byId("fsWide").onclick = () => fsToggle("wide");
@@ -11510,17 +13262,17 @@
     const out = v.curRaw.trim();
     if (v.curReply && out) settleReply(renderMarkdown3(out, false), out);
   }
-  function submitTask(text, imgs, ctx) {
+  function submitTask(text2, imgs, ctx) {
     const mid = newMid(), more = s.busy && s.hasOrchestrator;
     if (!more) resetAssistant();
     chat.auto = true;
     if (!more) leaveWelcome();
-    addUserMsg(text, imgs, mid);
+    addUserMsg(text2, imgs, mid);
     if (!more) {
       setBusy(true);
       ensureWork();
     }
-    post({ type: "task", text, images: imgs, ...ctx ? { ctx } : {}, mid });
+    post({ type: "task", text: text2, images: imgs, ...ctx ? { ctx } : {}, mid });
   }
   function emptyChat(fresh2) {
     if (fresh2 && !s.busy) v.clearsDrawn++;
@@ -11549,30 +13301,30 @@
   var READ_STEPS = ["Find the relevant files", "Read them", "Write the answer"];
   var READ_ASK = /^\s*(?:\/explain\b|summari[sz]e|explain|describe|what\b|what's|why\b|how (?:does|do|is|are|can|would)|where\b|which\b|who\b|list\b|show me|tell me|give me an? (?:overview|summary)|walk me through|review|find\b|look at|check (?:what|how|whether|if)|is there|are there|does\b|do we|can you (?:explain|summari[sz]e|tell|describe|find|show))/i;
   var CHANGE_WORDS = /\b(?:fix|add|change|edit|write|create|implement|refactor|rename|remove|delete|update|make|bump|install|commit|push|merge|apply|replace|move|convert|generate|set up|run)\b/i;
-  function readOnlyAsk(text) {
+  function readOnlyAsk(text2) {
     if (s.curMode === "ask") return true;
-    const t = firstLine(text);
+    const t = firstLine(text2);
     return READ_ASK.test(t) && !CHANGE_WORDS.test(t.replace(/^\s*\S+/, ""));
   }
   var isOpen2 = (j) => j.status === "working" || j.status === "needs";
   function jobSteps(job) {
     const fin = !isOpen2(job), f = job.flags;
-    if (job.steps.length) return job.steps.map((text, i) => ({
-      text,
+    if (job.steps.length) return job.steps.map((text2, i) => ({
+      text: text2,
       state: i < job.done || job.status === "done" ? "done" : i === job.done ? fin ? "stopped" : "cur" : "todo"
     }));
     if (job.kind === "read" && !f.edit) {
       const cur2 = [true, f.read, f.report].lastIndexOf(true);
-      return READ_STEPS.map((text, i) => ({
-        text,
+      return READ_STEPS.map((text2, i) => ({
+        text: text2,
         state: i < cur2 || job.status === "done" ? "done" : i === cur2 ? fin ? "stopped" : "cur" : "todo"
       }));
     }
     const cur = [true, f.edit, f.checking, fin || f.report].lastIndexOf(true);
-    return AUTO_STEPS.map((text, i) => {
+    return AUTO_STEPS.map((text2, i) => {
       const did = i === 0 || i === 1 && f.edit || i === 2 && f.check;
-      if (fin) return { text, state: i === 3 ? job.status === "done" ? "done" : "stopped" : did ? "done" : "skip" };
-      return { text, state: i < cur ? did ? "done" : "todo" : i === cur ? "cur" : "todo" };
+      if (fin) return { text: text2, state: i === 3 ? job.status === "done" ? "done" : "stopped" : did ? "done" : "skip" };
+      return { text: text2, state: i < cur ? did ? "done" : "todo" : i === cur ? "cur" : "todo" };
     });
   }
   var stepsDone = (steps) => steps.filter((x) => x.state === "done" || x.state === "skip").length;
@@ -11654,22 +13406,22 @@
     }
     return s.curJob;
   }
-  function setJobStatus(id, status) {
-    if (!id || jobOf(id)?.status === status) return;
+  function setJobStatus(id, status2) {
+    if (!id || jobOf(id)?.status === status2) return;
     put2((x) => {
       x.now = Date.now();
-      for (const j of x.jobs) if (j.id === id) j.status = status;
+      for (const j of x.jobs) if (j.id === id) j.status = status2;
     });
     jobChanged(id);
   }
-  function finishJob(id, status) {
+  function finishJob(id, status2) {
     if (!id) return;
     putJob(id, (j) => {
       j.end = j.end || Date.now();
       j.now = "";
       j.live = false;
     });
-    setJobStatus(id, status);
+    setJobStatus(id, status2);
     if (s.curJob === id) put2((x) => {
       x.curJob = 0;
     });
@@ -11718,12 +13470,12 @@
       }
     } else if (ev.type === "checklist" || ev.type === "plan") {
       if (ev.steps?.length) j.steps = ev.steps.map(String).slice(0, 12);
-      const done = Math.max(0, Number(ev.done) || 0);
-      if (done !== j.done) {
+      const done2 = Math.max(0, Number(ev.done) || 0);
+      if (done2 !== j.done) {
         j.stepAt = at2;
         j.stepTools = 0;
       }
-      j.done = done;
+      j.done = done2;
     } else if (ev.type === "run_start") {
       if (ev.model) j.model = ev.model;
     } else if (ev.type === "worktree") {
@@ -11806,14 +13558,14 @@
   }
   function closeSplit(auto = false) {
     const refocus = !auto || workerViewEl.contains(document.activeElement);
-    const back = v.ovFrom && !auto;
+    const back2 = v.ovFrom && !auto;
     v.ovFrom = false;
     document.body.classList.remove("wv-open");
     put2((x) => {
       x.splitJob = 0;
     });
     sideSync();
-    if (back) ovOpen();
+    if (back2) ovOpen();
     else if (refocus) input.focus();
   }
   function closeDone(id) {
@@ -11830,18 +13582,18 @@
   }
   function fitModel() {
     const name2 = s.modelName, at2 = name2.lastIndexOf(":"), cut = at2 > name2.lastIndexOf("/") ? at2 : name2.length;
-    const part3 = (cls, text2) => {
+    const part4 = (cls, text3) => {
       const e = document.createElement("span");
       e.className = cls;
-      e.textContent = text2;
+      e.textContent = text3;
       return e;
     };
-    const stem = part3("mn-stem", name2.slice(0, cut));
-    badge.replaceChildren(stem, part3("mn-tag", name2.slice(cut)));
-    const text = document.createRange();
+    const stem = part4("mn-stem", name2.slice(0, cut));
+    badge.replaceChildren(stem, part4("mn-tag", name2.slice(cut)));
+    const text2 = document.createRange();
     const over = () => {
-      text.selectNodeContents(stem);
-      return text.getBoundingClientRect().width > stem.getBoundingClientRect().width + 0.05;
+      text2.selectNodeContents(stem);
+      return text2.getBoundingClientRect().width > stem.getBoundingClientRect().width + 0.05;
     };
     if (over()) stem.textContent = name2.slice(name2.lastIndexOf("/", cut) + 1, cut);
     for (let t = stem.textContent; t.length > 1 && over(); ) {
@@ -11865,15 +13617,15 @@
   }
 
   // src/panel/views/QueueBar.tsx
-  var _tmpl$109 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M10.5 2.5l3 3L6 13H3v-3z">`);
-  var _tmpl$229 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
-  var _tmpl$324 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><circle cx=8 cy=8 r=6></circle><path d="M8 5v3l2 1.5">`);
-  var _tmpl$420 = /* @__PURE__ */ template(`<div class=queue-head><span></span><!>`);
-  var _tmpl$517 = /* @__PURE__ */ template(`<span class=q-spacer>`);
-  var _tmpl$615 = /* @__PURE__ */ template(`<button class=q-ctl data-tip="Send the next queued message">Send next`);
-  var _tmpl$713 = /* @__PURE__ */ template(`<button class=q-ctl data-tip="Resume the queue">Resume`);
-  var _tmpl$812 = /* @__PURE__ */ template(`<div class=queue-item><button class=q-mode></button><div class=q-text></div><span class=q-acts><button data-tip="Edit in the input"></button><button data-tip="Remove from queue">`);
-  var _tmpl$910 = /* @__PURE__ */ template(`<span class=q-img>`);
+  var _tmpl$121 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M10.5 2.5l3 3L6 13H3v-3z">`);
+  var _tmpl$235 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
+  var _tmpl$328 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><circle cx=8 cy=8 r=6></circle><path d="M8 5v3l2 1.5">`);
+  var _tmpl$425 = /* @__PURE__ */ template(`<div class=queue-head><span></span><!>`);
+  var _tmpl$521 = /* @__PURE__ */ template(`<span class=q-spacer>`);
+  var _tmpl$618 = /* @__PURE__ */ template(`<button class=q-ctl data-tip="Send the next queued message">Send next`);
+  var _tmpl$716 = /* @__PURE__ */ template(`<button class=q-ctl data-tip="Resume the queue">Resume`);
+  var _tmpl$815 = /* @__PURE__ */ template(`<div class=queue-item><button class=q-mode></button><div class=q-text></div><span class=q-acts><button data-tip="Edit in the input"></button><button data-tip="Remove from queue">`);
+  var _tmpl$913 = /* @__PURE__ */ template(`<span class=q-img>`);
   var change = (id, to) => put2((x) => {
     for (const t of x.queuedTasks) if (t.id === id) Object.assign(t, to);
   });
@@ -11906,19 +13658,19 @@
   function sendNextQueued() {
     const next = s.queuedTasks[0];
     if (!next) return;
-    const text = next.text, images = [...next.images], mid = newMid();
+    const text2 = next.text, images = [...next.images], mid = newMid();
     put2((x) => {
       x.queuedTasks.shift();
     });
     queueChanged();
     resetAssistant();
     chat.auto = true;
-    addUserMsg(text, images, mid);
+    addUserMsg(text2, images, mid);
     setBusy(true);
     ensureWork();
     post({
       type: "task",
-      text,
+      text: text2,
       images,
       mid
     });
@@ -11935,20 +13687,20 @@
     if (!after && s.busy && !s.queuePaused) postSteer(id);
   }
   function edit(t) {
-    const text = t.text, images = [...t.images];
+    const text2 = t.text, images = [...t.images];
     takeOut(t.id);
     put2((x) => {
       x.pendingImages.push(...images);
     });
-    setInput(text);
+    setInput(text2);
     input.focus();
   }
-  var EditIcon = () => _tmpl$109();
-  var RemoveIcon = () => _tmpl$229();
-  var ClockIcon = () => _tmpl$324();
+  var EditIcon = () => _tmpl$121();
+  var RemoveIcon = () => _tmpl$235();
+  var ClockIcon = () => _tmpl$328();
   var Head = () => {
     const n = () => s.queuedTasks.length;
-    var _el$4 = _tmpl$420();
+    var _el$4 = _tmpl$425();
     var _el$5 = _el$4.firstChild;
     var _el$6 = _el$5.nextSibling;
     insert(_el$4, createComponent(ClockIcon, {}), _el$5);
@@ -11968,14 +13720,14 @@
       });
       return () => {
         return _c$2() ? [
-          _tmpl$517(),
+          _tmpl$521(),
           (() => {
-            var _el$8 = _tmpl$615();
+            var _el$8 = _tmpl$618();
             _el$8.addEventListener("click", () => sendNextQueued());
             return _el$8;
           })(),
           (() => {
-            var _el$9 = _tmpl$713();
+            var _el$9 = _tmpl$716();
             _el$9.addEventListener("click", () => {
               put2((x) => {
                 x.queuePaused = false;
@@ -11989,8 +13741,8 @@
     })(), _el$6);
     return _el$4;
   };
-  var Row4 = (p) => (() => {
-    var _el$10 = _tmpl$812();
+  var Row5 = (p) => (() => {
+    var _el$10 = _tmpl$815();
     var _el$11 = _el$10.firstChild;
     var _el$12 = _el$11.nextSibling;
     var _el$13 = _el$12.nextSibling;
@@ -12009,7 +13761,7 @@
       });
       return () => {
         return _c$3() ? (() => {
-          var _el$16 = _tmpl$910();
+          var _el$16 = _tmpl$913();
           insert(_el$16, (() => {
             var _c$4 = memo(() => {
               return p.t.images.length === 1;
@@ -12049,7 +13801,7 @@
           return s.queuedTasks;
         },
         keyed: (t) => t.id,
-        children: (t) => createComponent(Row4, { get t() {
+        children: (t) => createComponent(Row5, { get t() {
           return t();
         } })
       })] : void 0;
@@ -12063,8 +13815,8 @@
   }
 
   // src/panel/views/Composer.tsx
-  var _tmpl$110 = /* @__PURE__ */ template(`<div class=md-quote>`);
-  var _tmpl$230 = /* @__PURE__ */ template(`<button data-tip="Remove quote"aria-label="Remove quote">`);
+  var _tmpl$128 = /* @__PURE__ */ template(`<div class=md-quote>`);
+  var _tmpl$236 = /* @__PURE__ */ template(`<button data-tip="Remove quote"aria-label="Remove quote">`);
   var { renderMarkdown: renderMarkdown4, ownWords } = window.mentatMd;
   var input = byId("input", HTMLTextAreaElement);
   var card = byId("composerCard");
@@ -12114,19 +13866,19 @@
   function syncHint() {
     input.placeholder = s.incognito ? "Ghost chat" : s.welcome && !saved().chats ? "Try: explain this project" : PLACEHOLDER;
   }
-  function setInput(text, add3 = false) {
-    input.value = (add3 && input.value ? input.value + "\n" : "") + text;
+  function setInput(text2, add3 = false) {
+    input.value = (add3 && input.value ? input.value + "\n" : "") + text2;
     syncSendState();
   }
   var prompts = [];
   var at = 0;
   var draft = "";
   var recalled = () => at < prompts.length && input.value === prompts[at];
-  function remember(text) {
-    if (text && text !== prompts.at(-1)) prompts.push(text);
+  function remember(text2) {
+    if (text2 && text2 !== prompts.at(-1)) prompts.push(text2);
     at = prompts.length;
     draft = "";
-    if (text && !text.startsWith("/") && !s.incognito) save({ chats: true });
+    if (text2 && !text2.startsWith("/") && !s.incognito) save({ chats: true });
   }
   function forgetPrompts() {
     prompts.length = 0;
@@ -12160,17 +13912,17 @@
     syncSendState();
   }
   var MAX_QUOTE = 600;
-  function setReplyQuote(text) {
-    const own2 = ownWords(text) || text.trim();
+  function setReplyQuote(text2) {
+    const own2 = ownWords(text2) || text2.trim();
     put2((x) => {
       x.quote = own2.length > MAX_QUOTE ? own2.slice(0, MAX_QUOTE).trimEnd() + "…" : own2;
     });
     syncSendState();
     if (own2) input.focus();
   }
-  function takeQuote(text) {
-    if (!s.quote) return text;
-    const out = s.quote.split("\n").map((l) => ("> " + l).trimEnd()).join("\n") + (text ? "\n\n" + text : "");
+  function takeQuote(text2) {
+    if (!s.quote) return text2;
+    const out = s.quote.split("\n").map((l) => ("> " + l).trimEnd()).join("\n") + (text2 ? "\n\n" + text2 : "");
     setReplyQuote("");
     return out;
   }
@@ -12183,13 +13935,13 @@
     return memo(() => {
       return !!s.quote;
     })() ? [(() => {
-      var _el$ = _tmpl$110();
+      var _el$ = _tmpl$128();
       insert(_el$, () => {
         return oneLine(s.quote);
       });
       return _el$;
     })(), (() => {
-      var _el$2 = _tmpl$230();
+      var _el$2 = _tmpl$236();
       _el$2.addEventListener("click", () => {
         setReplyQuote("");
         input.focus();
@@ -12199,8 +13951,8 @@
     })()] : void 0;
   });
   var INIT = "Inspect this repository (structure, stack, build/test commands, key conventions) and write a concise .mentat/rules.md file (under 40 lines) so future sessions start grounded.";
-  function slashCommand(text) {
-    const cmd = text.toLowerCase();
+  function slashCommand(text2) {
+    const cmd = text2.toLowerCase();
     switch (cmd) {
       case "/plan":
       case "/act":
@@ -12217,7 +13969,7 @@
         sendTask("", true);
         return true;
     }
-    const slash = /^\/([a-z0-9][a-z0-9-]*)(?:\s+([^]*))?$/i.exec(text);
+    const slash = /^\/([a-z0-9][a-z0-9-]*)(?:\s+([^]*))?$/i.exec(text2);
     const starter = slash?.[1] && findStarter(slash[1].toLowerCase());
     if (starter && starter.prompt !== "/init") {
       runStarter(starter, (slash[2] || "").trim(), true);
@@ -12238,11 +13990,11 @@
   }
   var queueIds = 0;
   function sendTask(ctx = "", expanded = false) {
-    const text = input.value.trim(), imgs = [...s.pendingImages];
-    if (!text && !imgs.length) return;
-    if (!expanded) remember(text);
-    if (text && !imgs.length && slashCommand(text)) return;
-    const out = takeQuote(text);
+    const text2 = input.value.trim(), imgs = [...s.pendingImages];
+    if (!text2 && !imgs.length) return;
+    if (!expanded) remember(text2);
+    if (text2 && !imgs.length && slashCommand(text2)) return;
+    const out = takeQuote(text2);
     put2((x) => {
       x.pendingImages = [];
     });
@@ -12279,7 +14031,7 @@
     auto: "ask",
     "shai-hulud": "ask"
   };
-  function onKey(e) {
+  function onKey2(e) {
     if (e.key === "Tab" && e.shiftKey) {
       e.preventDefault();
       setMode(NEXT[s.curMode]);
@@ -12321,7 +14073,7 @@
     sendBtn.onclick = () => sendTask();
     stopBtn.onclick = () => stopRun();
     input.addEventListener("input", syncSendState);
-    input.addEventListener("keydown", onKey);
+    input.addEventListener("keydown", onKey2);
     input.addEventListener("paste", onPaste);
     refitOnResize();
   }
@@ -12336,9 +14088,9 @@
     t.innerHTML = html;
     return t.content.textContent ?? "";
   }
-  function userItem(text, images, mid, at2, reaction = "") {
-    const html = text ? renderMarkdown5(text, false) : "", quotes = html.includes('<div class="md-quote">');
-    return { k: "user", id: newId(), text, images, mid, at: at2, reaction, html, quotes, said: quotes ? ownWords2(text) || "Quote" : plain2(html) };
+  function userItem(text2, images, mid, at2, reaction = "") {
+    const html = text2 ? renderMarkdown5(text2, false) : "", quotes = html.includes('<div class="md-quote">');
+    return { k: "user", id: newId(), text: text2, images, mid, at: at2, reaction, html, quotes, said: quotes ? ownWords2(text2) || "Quote" : plain2(html) };
   }
   function replyItem(html, raw, at2) {
     return { k: "reply", id: newId(), ack: "", chips: false, body: null, html, raw, settled: !!raw, at: at2 };
@@ -12349,9 +14101,9 @@
   function ownText(i) {
     return [i.ack ? plain2(renderMarkdown5(i.ack, false)).trim() : "", i.raw.trim()].filter(Boolean).join("\n\n");
   }
-  function addUserMsg(text, images = [], mid = "", at2 = 0) {
+  function addUserMsg(text2, images = [], mid = "", at2 = 0) {
     clearWelcome();
-    const id = add(userItem(text, images, mid, at2));
+    const id = add(userItem(text2, images, mid, at2));
     scroll();
     chat.sync();
     return id;
@@ -12362,9 +14114,9 @@
     scroll();
     return id;
   }
-  function addError(text) {
+  function addError(text2) {
     clearWelcome();
-    add({ k: "error", text });
+    add({ k: "error", text: text2 });
     scroll();
   }
   function addReaction(id, emoji) {
@@ -12489,26 +14241,26 @@
   }
 
   // src/panel/views/Allowed.tsx
-  var _tmpl$111 = /* @__PURE__ */ template(`<span class=al-empty>No extra commands yet.`);
-  var _tmpl$231 = /* @__PURE__ */ template(`<span class=al-tag><span></span><button><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
+  var _tmpl$129 = /* @__PURE__ */ template(`<span class=al-empty>No extra commands yet.`);
+  var _tmpl$237 = /* @__PURE__ */ template(`<span class=al-tag><span></span><button><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
   var allowPop = byId("allowPop");
   var allowTags = byId("allowTags");
   var allowStatus = byId("allowStatus");
   var allowInput = byId("allowInput", HTMLInputElement);
   var FLASH_MS = 700;
   var [items, setItems] = createSignal2([]);
-  function show(list2) {
-    setItems(list2);
+  function show(list3) {
+    setItems(list3);
     flush();
-    byId("allowCount").textContent = String(list2.length);
+    byId("allowCount").textContent = String(list3.length);
   }
-  function save2(list2, note) {
-    show(list2);
+  function save2(list3, note) {
+    show(list3);
     allowStatus.textContent = note + " · saving…";
     allowStatus.classList.remove("saved");
     post({
       type: "set_allow",
-      items: list2
+      items: list3
     });
   }
   function add2() {
@@ -12551,10 +14303,10 @@
         return items();
       },
       get fallback() {
-        return _tmpl$111();
+        return _tmpl$129();
       },
       children: (cmd, i) => (() => {
-        var _el$2 = _tmpl$231();
+        var _el$2 = _tmpl$237();
         var _el$3 = _el$2.firstChild;
         var _el$4 = _el$3.nextSibling;
         setAttribute(_el$2, "data-tip", cmd);
@@ -12577,7 +14329,10 @@
       }
     });
     byId("allowClose").onclick = close2;
-    byId("allowAll").onclick = () => post({ type: "open_settings" });
+    byId("allowAll").onclick = () => {
+      close2();
+      openSettings("allowCommands");
+    };
     allowPop.addEventListener("click", (e) => e.stopPropagation());
     document.addEventListener("click", close2);
     document.addEventListener("keydown", (e) => {
@@ -12591,8 +14346,8 @@
   // src/panel/views/Report.ts
   var { renderMarkdown: renderMarkdown6 } = window.mentatMd;
   var REPORT_SHOW = 450;
-  function reportHtml(text, job) {
-    const t = text.trim();
+  function reportHtml(text2, job) {
+    const t = text2.trim();
     if (!job || t.length <= REPORT_SHOW) return renderMarkdown6(t, false);
     const blocks = t.split(/\n\s*\n/);
     let head = blocks[0] ?? "", i = 1;
@@ -12623,6 +14378,15 @@
       case "context_changed":
         onContext(ev);
         return;
+      case "settings":
+        onSettings(ev.msg);
+        return;
+      case "open_settings":
+        openSettings(ev.key);
+        return;
+      case "close_settings":
+        closeSettings();
+        return;
     }
     v.lastEventAt = Date.now();
     switch (ev.type) {
@@ -12648,7 +14412,10 @@
         break;
       case "cleared":
         if (!ev.fresh && v.clearsDrawn) v.clearsDrawn--;
-        else emptyChat(!!ev.fresh);
+        else {
+          emptyChat(!!ev.fresh);
+          if (ev.fresh) closeSettings();
+        }
         break;
       case "toggle_side":
         fsToggle(ev.side);
@@ -12669,6 +14436,7 @@
         if (ev.b64) void addPendingImage(ev.b64);
         break;
       case "insert_input":
+        closeSettings();
         setInput(ev.text, true);
         input.focus();
         break;
@@ -12677,6 +14445,7 @@
         sendTask();
         break;
       case "open_allow":
+        closeSettings();
         openAllow();
         break;
       case "allow_list":
@@ -12704,8 +14473,8 @@
         onRewound(ev);
         break;
       case "reaction": {
-        const last = all("user").pop();
-        if (last && ev.emoji) addReaction(last.id, ev.emoji);
+        const last2 = all("user").pop();
+        if (last2 && ev.emoji) addReaction(last2.id, ev.emoji);
         break;
       }
       case "orch_reply":
@@ -12782,8 +14551,8 @@
         jobEvent(s.curJob, ev);
         break;
       case "tool_output": {
-        const text = cleanOut(ev.text);
-        if (text) jobEvent(s.curJob, { type: "tool_output", text });
+        const text2 = cleanOut(ev.text);
+        if (text2) jobEvent(s.curJob, { type: "tool_output", text: text2 });
         break;
       }
       case "run_start":
@@ -12902,51 +14671,51 @@
     for (const id of ids2) {
       const t = s.queuedTasks.find((x) => x.id === id);
       if (!t) continue;
-      const text = t.text, images = [...t.images], started = v.runStart;
+      const text2 = t.text, images = [...t.images], started = v.runStart;
       put2((x) => {
         x.queuedTasks = x.queuedTasks.filter((q) => q.id !== id);
       });
       keepSaid();
       resetAssistant();
-      addUserMsg(text, images, "", Date.now());
+      addUserMsg(text2, images, "", Date.now());
       if (s.busy) v.runStart = started;
       else setBusy(true);
       ensureWork();
     }
     queueChanged();
   }
-  function onInfo(text) {
-    if (/^MCP:/.test(text)) {
+  function onInfo(text2) {
+    if (/^MCP:/.test(text2)) {
       clearWelcome();
-      add({ k: "mcp", text });
+      add({ k: "mcp", text: text2 });
       scroll();
       return;
     }
     if (!s.busy) {
-      addReply(window.mentatMd.escHtml(text));
+      addReply(window.mentatMd.escHtml(text2));
       return;
     }
-    if (/^→ /.test(text)) {
+    if (/^→ /.test(text2)) {
       v.curPhase = "tool";
-      v.toolCmd = text.slice(2);
+      v.toolCmd = text2.slice(2);
       v.toolName = v.toolCmd.split("(")[0] ?? "";
-    } else if (/^\$ /.test(text)) {
+    } else if (/^\$ /.test(text2)) {
       v.curPhase = "tool";
       v.toolName = "run_command";
-      v.toolCmd = text.slice(2);
-    } else if ((v.curPhase === "tool" || v.cmdOpen) && /^  /.test(text)) jobEvent(s.curJob, { type: "tool_output", text: cleanOut(text.slice(2)) });
-    else if (text.trim()) jobEvent(ensureJob(), { type: "info", text: text.trim() });
-    const action2 = v.curPhase === "tool" && TOOL_LABELS[v.toolName] || text.replace(/^[|]$/g, "").slice(0, 60);
+      v.toolCmd = text2.slice(2);
+    } else if ((v.curPhase === "tool" || v.cmdOpen) && /^  /.test(text2)) jobEvent(s.curJob, { type: "tool_output", text: cleanOut(text2.slice(2)) });
+    else if (text2.trim()) jobEvent(ensureJob(), { type: "info", text: text2.trim() });
+    const action2 = v.curPhase === "tool" && TOOL_LABELS[v.toolName] || text2.replace(/^[|]$/g, "").slice(0, 60);
     put2((x) => {
       x.curAction = action2;
       if (v.workStart) x.live.action = action2;
     });
   }
-  function endJob(status, how, text = "") {
+  function endJob(status2, how, text2 = "") {
     const id = s.curJob;
     if (id) {
-      finishJob(id, status);
-      jobEvent(id, { type: "end", how, text });
+      finishJob(id, status2);
+      jobEvent(id, { type: "end", how, text: text2 });
     }
     return id;
   }
@@ -12977,8 +14746,8 @@
     });
   }
   function onDone(ev) {
-    const text = (ev.text || "").trim();
-    if (ev.reacted && !text) {
+    const text2 = (ev.text || "").trim();
+    if (ev.reacted && !text2) {
       if (v.curReply && !v.curRaw.trim() && !s.curJob) drop(v.curReply);
       closeDone(endJob("done", "Done"));
       setBusy(false);
@@ -12987,22 +14756,22 @@
       return;
     }
     const job = curJob();
-    if (job && text && v.curReply && userAfter(v.curReply)) {
+    if (job && text2 && v.curReply && userAfter(v.curReply)) {
       const said = v.curRaw.trim();
       settleReply(said ? renderMarkdown7(said, false) : "", said);
       add({ k: "head", title: job.title, ask: job.ask });
-      addReply(reportHtml(text, job), text);
+      addReply(reportHtml(text2, job), text2);
     } else if (v.curReply) {
       let out = v.curRaw.trim();
-      if (text && !out.endsWith(text)) out = (out ? out + "\n\n" : "") + text;
+      if (text2 && !out.endsWith(text2)) out = (out ? out + "\n\n" : "") + text2;
       settleReply(reportHtml(out, job), out);
-    } else if (text) addReply(reportHtml(text, job), text);
-    const left2 = ev.unfinished ?? [], unfinished = left2.length > 0 || /^(\*\*)?not finished/i.test(text);
+    } else if (text2) addReply(reportHtml(text2, job), text2);
+    const left2 = ev.unfinished ?? [], unfinished = left2.length > 0 || /^(\*\*)?not finished/i.test(text2);
     const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0;
     putJob(s.curJob, (j) => {
       j.acts = acts;
     });
-    closeDone(endJob(unfinished ? "unfinished" : "done", unfinished ? "Not finished" : "Done", text));
+    closeDone(endJob(unfinished ? "unfinished" : "done", unfinished ? "Not finished" : "Done", text2));
     setBusy(false);
     resetAssistant();
     if (job) scroll();
@@ -13011,16 +14780,16 @@
   }
 
   // src/panel/testhook.ts
-  var each = (root, sel) => Array.from(root.querySelectorAll(sel));
+  var each = (root2, sel) => Array.from(root2.querySelectorAll(sel));
   var flat = (e) => (e?.textContent ?? "").replace(/\s+/g, " ").trim();
-  var shown2 = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+  var shown3 = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
   var name = (b) => b.textContent.trim() || b.getAttribute("aria-label") || "";
   var enabled = (b) => !(b instanceof HTMLButtonElement && b.disabled);
   var place2 = (e) => {
     const r = e.getBoundingClientRect();
     return [Math.round(r.left), Math.round(r.width)];
   };
-  var pageRows = (cls, page, row) => document.body.classList.contains(cls) ? each(byId(page), ".ov-sec").map((x) => x.id + ":" + x.querySelectorAll(row).length).join(",") : "";
+  var pageRows = (cls, page2, row2) => document.body.classList.contains(cls) ? each(byId(page2), ".ov-sec").map((x) => x.id + ":" + x.querySelectorAll(row2).length).join(",") : "";
   var chipOf = (id) => log.querySelector('.wchip[data-job="' + id + '"]');
   var lastChange = Date.now();
   function state() {
@@ -13032,8 +14801,8 @@
       logoPlays: logoPlays(),
       queue: s.queuedTasks.map((t) => ({ text: t.text, mode: t.mode, sent: t.sent })),
       paused: s.queuePaused,
-      live: shown2(document.getElementById("liveStatus")) ? flat(document.getElementById("liveStatus")).slice(0, 200) : "",
-      stall: shown2(byId("stallBar")),
+      live: shown3(document.getElementById("liveStatus")) ? flat(document.getElementById("liveStatus")).slice(0, 200) : "",
+      stall: shown3(byId("stallBar")),
       cards: each(log, ".card").map((c) => ({ text: flat(c).slice(0, 200), buttons: each(c, "button").filter(enabled).map(name) })),
       jobs: s.jobs.map((j) => {
         const chip = chipOf(j.id);
@@ -13095,8 +14864,8 @@
         return !logoPlaying() && Date.now() - lastChange >= ms;
       },
       state,
-      send(text) {
-        setInput(text);
+      send(text2) {
+        setInput(text2);
         sendTask();
       },
       stop() {
@@ -13113,11 +14882,11 @@
         if (c) drop(c.id);
         return !!c;
       },
-      replyWorker(text) {
-        workerView.reply(text);
+      replyWorker(text2) {
+        workerView.reply(text2);
       },
       undoTo(label) {
-        const row = each(document, ".wpop .wp-cp").find((r) => r.textContent.includes(label)), b = row?.querySelector(".wp-undo");
+        const row2 = each(document, ".wpop .wp-cp").find((r) => r.textContent.includes(label)), b = row2?.querySelector(".wp-undo");
         const can = !!b && !b.disabled;
         if (can) b.click();
         return can;
@@ -13148,7 +14917,7 @@
   }
 
   // src/panel/main.tsx
-  for (const mount of [
+  for (const mount2 of [
     mountLog,
     mountStepPop,
     mountModeStrip,
@@ -13165,9 +14934,10 @@
     mountOverview,
     mountFullScreen,
     mountContext,
+    mountSettings,
     mountWelcome,
     mountTestHook
-  ]) mount();
+  ]) mount2();
   listen(on);
   document.body.classList.remove("boot");
   post({ type: "webview_ready" });
@@ -13179,12 +14949,12 @@
   });
 
   // src/shared/selftest.tsx
-  var _tmpl$118 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$130 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
-    const box2 = document.createElement("div"), shown3 = [];
+    const box2 = document.createElement("div"), shown4 = [];
     const stop = render(() => (() => {
-      var _el$ = _tmpl$118();
+      var _el$ = _tmpl$130();
       _el$.addEventListener("click", () => setN((x) => x + 1));
       insert(_el$, n);
       effect2(() => n(), (_v$, _$p) => {
@@ -13195,7 +14965,7 @@
     const button = box2.querySelector("button");
     const look = () => {
       flush();
-      shown3.push(`${button?.dataset.n}${box2.textContent}`);
+      shown4.push(`${button?.dataset.n}${box2.textContent}`);
     };
     look();
     setN(5);
@@ -13203,7 +14973,7 @@
     button?.click();
     look();
     stop();
-    return shown3.join();
+    return shown4.join();
   }
 
   // src/panel/panel.js

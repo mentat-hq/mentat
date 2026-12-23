@@ -1,4 +1,3 @@
 # Compiled by ui/build.mjs; CI compares them byte for byte
 vscode-extension/media/views.js text eol=lf linguist-generated
 vscode-extension/media/worker/views.js text eol=lf linguist-generated
-vscode-extension/settings/views.js text eol=lf linguist-generated

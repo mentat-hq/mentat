@@ -19,8 +19,7 @@ const MODES: Mode[] = ["ask", "edit", "auto", "shai-hulud"];
 const WORM_TIP = modeBtn["shai-hulud"].dataset.tip ?? "", AUTO_TIP = modeBtn.auto.dataset.tip ?? "";
 const ghost = byId("ghostSwitch");
 
-let shownMode = "";  // last mode told to the host (the Settings tab takes its accent from it)
-/** The mode changed: its button, its accent, every composer card (the worker view's too) and the host. */
+/** The mode changed: its button, its accent, every composer card (the worker view's too). */
 export function updatePlanBtn(): void {
   const cards = document.querySelectorAll(".composer-card");
   for (const m of MODES) {
@@ -29,7 +28,6 @@ export function updatePlanBtn(): void {
     document.body.classList.toggle(look.accent, on);
     for (const c of cards) c.classList.toggle(look.card, on);
   }
-  if (s.curMode !== shownMode) { shownMode = s.curMode; post({ type: "mode_shown", mode: s.curMode }); }
 }
 export function setMode(m: Mode): void {
   if (m === "shai-hulud") { toggleModePop("worm"); return; }  // pick folders first; the agent's "mode" event switches us

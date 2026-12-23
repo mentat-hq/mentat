@@ -201,9 +201,9 @@ async function connect(port) {
     return r.result?.result?.value;
   };
   let panel = null; // { sid, id } of the frame that steps run in: the chat panel (window.__mentat), or another webview
-  // Recipe step {"frame": "settings"} moves steps into the mentat Settings tab, {"frame": "worker"} into the editor tab
+  // Recipe step {"frame": "settings"} waits for the Settings page over the chat, {"frame": "worker"} into the editor tab
   // with a worker's transcript (window.__worker); {"frame": "panel"} moves them back.
-  const FRAMES = { panel: "typeof window.__mentat === 'object'", settings: "!!document.querySelector('main.wrap #sections .row')", worker: "typeof window.__worker === 'object'" };
+  const FRAMES = { panel: "typeof window.__mentat === 'object'", settings: "document.body.classList.contains('set-open') && !!document.querySelector('#sections .row')", worker: "typeof window.__worker === 'object'" };
   let frame = "panel";
   const findPanel = async (ms = 30000) => {
     const t = Date.now() + ms;
@@ -224,7 +224,7 @@ async function connect(port) {
   const top = (expr) => ev(expr);
   // Offset of the panel's document inside the window: the visible webview iframe in the workbench, plus the
   // inner #active-frame inside it (normally 0,0).
-  // With several webviews showing (panel and Settings tab), it is the visible one whose size matches the frame's.
+  // With several webviews showing (the panel and a worker's tab), it is the visible one whose size matches the frame's.
   const panelOffset = async () => {
     const sz = await inPanel("[innerWidth, innerHeight]").catch(() => null);
     return top(`(() => { const sz = ${JSON.stringify(sz)}; const fs = [...document.querySelectorAll('iframe.webview')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); if (!fs.length) return null; const d = (r) => sz ? Math.abs(r.width - sz[0]) + Math.abs(r.height - sz[1]) : 0; const f = fs.sort((a, b) => d(a) - d(b))[0]; return [f.left, f.top, f.width, f.height]; })()`);
@@ -538,7 +538,7 @@ async function runOne(recipe, theme) {
         await sleep(100);
         // Then wait for the panel itself to be still (and the Overview badge in step with the cards), not a fixed time.
         // Older panels (mockups drawn from an approved commit) have no quiet(); their badge timer is 1 s.
-        // (The Settings tab has no window.__mentat: it keeps the plain wait.)
+        // (A worker's tab has no window.__mentat: it keeps the plain wait.)
         const kind = await c.inPanel("!window.__mentat ? 'none' : typeof window.__mentat.quiet === 'function' ? 'quiet' : 'old'");
         // quiet() redraws the badge, which counts as a change itself: asked again within its 400 ms it never says yes
         // (until Dec 23 nearly every picture waited the full 4 s). So ask, stay away for longer than that, ask again.

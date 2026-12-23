@@ -17,12 +17,13 @@
   (`ACTIVITY`: what runs now, Stop) and the one-click terminal (`terminal_argv`). docs/ssh.md.
 - `src/mentat/access.py`: outside-project reads, credentials, .env masking, command rules.
 - `src/mentat/mcp.py`: stdio MCP client, config discovery (Claude, Kiro, agy), ask once to start.
-- `ui/`: the chat panel, the worker's tab and Settings, in Solid 2.0 and TSX. `node ui/build.mjs` (needs `npm ci --ignore-scripts --prefix ui`
-  once; `--watch` while you work) compiles them into `media/views.js`, `media/worker/views.js` and `settings/views.js`, which are committed: users need no
+- `ui/`: the chat panel with its Settings page and the worker's tab, in Solid 2.0 and TSX. `node ui/build.mjs` (needs `npm ci --ignore-scripts --prefix ui`
+  once; `--watch` while you work) compiles them into `media/views.js` and `media/worker/views.js`, which are committed: users need no
   Node, and CI checks the types and compares the files with the source. Never edit or merge those by hand; build again.
+  `src/settings/`: the Settings page, shown by `src/panel/views/Settings.tsx`, answered by `vscode-extension/settings/panel.js`.
   `src/panel/`: `host.ts` (VS Code), `events.ts` (message types), `on.ts` (messages in), `store.ts` (all shared state, changed only
   with `put()`), `views/`. `put()` sets and flushes: call it from handlers, never in a component body or an effect. Read a value inside the markup, not in the component's
-  body, or it never updates: the headless tests fail on it, except in Settings, which has no headless page. Call `flush()`
+  body, or it never updates: the headless tests fail on it. Call `flush()`
   before you measure or focus. More: `ui/node_modules/solid-js/skills/`.
 - `ui/src/shared/chat/`: the chat's shared parts (scroll area with no
   scrollbar + turn rail + jump arrow, live line, composer, message). The panel and the worker view (`ui/src/worker/`) both build from it,

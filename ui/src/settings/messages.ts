@@ -28,14 +28,13 @@ export interface Spec {
   model?: string;
   agentVersion?: string;
 }
-export interface State { type: "state"; sections: { id: string; title: string; rows: Spec[] }[]; hasWorkspace: boolean; models?: string[] }
+export interface State { type: "state"; sections: { id: string; title: string; rows: Spec[] }[]; models?: string[] }
 
 export interface Pr { number: number; title: string; branch?: string; updated?: string; draft?: boolean }
 export interface Running { pr?: number; head?: string; sha?: string; title?: string; label?: string; status?: string }
 export interface PrList { error?: string; offline?: boolean; prs?: Pr[]; current?: Running; dev?: boolean }
 
 export type HostMsg = State
-  | { type: "mode"; mode?: string }
   | { type: "models"; models?: string[] }
   | { type: "saved"; key: string; reload?: boolean }
   | { type: "focus"; key: string }
@@ -50,9 +49,9 @@ export type PageMsg =
   | { type: "pr_list" }
   | { type: "pr_try"; ref: string }
   | { type: "reload_window" }
-  | { type: "open_json"; scope: "user" | "workspace" };
+  | { type: "open_json" };
 
-/** How the page reaches its host: the Settings tab's VS Code today, the chat panel when it shows Settings itself. */
+/** How the page reaches the extension: through the panel that shows it (panel/views/Settings.tsx). */
 export interface Host { post(m: PageMsg): void; savedTab(): string | undefined; saveTab(tab: string): void }
 export let host: Host = { post() {}, savedTab: () => undefined, saveTab() {} };
 export const connect = (h: Host): void => { host = h; };

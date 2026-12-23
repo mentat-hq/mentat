@@ -21,6 +21,7 @@ import { setModel } from "./views/ModelMenu";
 import { setIncognito, updatePlanBtn } from "./views/ModeStrip";
 import { queueChanged, sendNextQueued } from "./views/QueueBar";
 import { reportHtml } from "./views/Report";
+import { closeSettings, onSettings, openSettings } from "./views/Settings";
 import { hidePop } from "./views/StepPop";
 import { onStats, setRing } from "./views/Usage";
 import { clearWelcome, flashWelcomeNote } from "./views/Welcome";
@@ -37,6 +38,9 @@ export function on(ev: Msg): void {
     case "ssh_activity": onSshActivity(ev); return;
     case "ssh_job_end": return;  // the extension shows a notice when the panel is hidden
     case "context": case "context_changed": onContext(ev); return;
+    case "settings": onSettings(ev.msg); return;
+    case "open_settings": openSettings(ev.key); return;
+    case "close_settings": closeSettings(); return;
   }
   v.lastEventAt = Date.now();
   switch (ev.type) {
@@ -47,7 +51,7 @@ export function on(ev: Msg): void {
     case "restored": if (ev.messages?.length) { setReplyQuote(""); renderHistory(ev.messages); } break;
     case "cleared":
       if (!ev.fresh && v.clearsDrawn) v.clearsDrawn--;  // already emptied: a message sent since then stays
-      else emptyChat(!!ev.fresh);
+      else { emptyChat(!!ev.fresh); if (ev.fresh) closeSettings(); }
       break;
     case "toggle_side": fsToggle(ev.side); break;
     case "rail_style": onRailStyle(ev.value); break;
@@ -56,9 +60,9 @@ export function on(ev: Msg): void {
     case "starters_menu_request": onStartersMenuRequest(); break;
     case "repo_hints": onRepoHints(ev); break;
     case "attach_image": if (ev.b64) void addPendingImage(ev.b64); break;
-    case "insert_input": setInput(ev.text, true); input.focus(); break;
+    case "insert_input": closeSettings(); setInput(ev.text, true); input.focus(); break;
     case "run_init": setInput("/init"); sendTask(); break;
-    case "open_allow": openAllow(); break;
+    case "open_allow": closeSettings(); openAllow(); break;
     case "allow_list": onAllowList(ev); break;
     case "worm_menu": onWormMenu(ev); break;
     case "worm_added": onWormAdded(ev); break;

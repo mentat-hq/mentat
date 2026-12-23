@@ -3,7 +3,7 @@ import { type Component, createEffect, createSignal, flush, For, onSettled, Show
 import { type Option, send, type Spec } from "./messages";
 import { Chevron, ComboArrow, Icon, XIcon } from "./icons";
 import { Prs } from "./prs";
-import { list, rev, s, setValue, text, tf } from "./store";
+import { list, rev, s, setValue, text, tf, visits } from "./store";
 
 type Control = Component<{ spec: Spec }>;
 type Key = KeyboardEvent & { currentTarget: HTMLElement };
@@ -12,12 +12,13 @@ const Toggle: Control = (p) => <button class="toggle" role="switch" aria-label={
 
 function Input(p: { spec: Spec; ref?: (el: HTMLInputElement) => void; onKey?: (e: Key) => void }) {
   let input!: HTMLInputElement;
+  const saved = () => (p.spec.value == null ? "" : String(p.spec.value));
   const commit = () => { const v = input.value.trim(); if (v !== text(p.spec.value)) setValue(p.spec, v); };
   // Never over what the person is typing.
-  createEffect(() => [rev(), p.spec.value] as const, ([, v]) => { if (document.activeElement !== input) input.value = v == null ? "" : String(v); });
+  createEffect(() => [rev(), saved()] as const, ([, v]) => { if (document.activeElement !== input) input.value = v; });
   return <input class={["text", { mono: Boolean(p.spec.mono) }]} type="text" spellcheck="false" placeholder={p.spec.placeholder || ""} aria-label={p.spec.label}
     ref={(el) => { input = el; p.ref?.(el); }} onChange={commit}
-    onKeyDown={(e) => { p.onKey?.(e); if (e.key === "Enter") { e.preventDefault(); commit(); input.blur(); } }} />;
+    onKeyDown={(e) => { p.onKey?.(e); if (e.key === "Enter") { e.preventDefault(); commit(); input.blur(); } else if (e.key === "Escape") input.value = saved(); }} />;
 }
 
 // Own dropdown instead of a datalist: a datalist filters by the current text (so only the saved
@@ -43,12 +44,12 @@ const Combo: Control = (p) => {
     const all = items(), at = all.findIndex((o) => o === document.activeElement);
     if (e.key === "ArrowDown" && at < all.length - 1) { e.preventDefault(); all[at + 1]?.focus(); }
     if (e.key === "ArrowUp") { e.preventDefault(); (at > 0 ? all[at - 1] : input)?.focus(); }
-    if (e.key === "Escape") { show(false); input.focus(); }
   };
-  return <div class={["combo", { open: open() }]} ref={(el) => { wrap = el; }}>
+  // The dropdown has Esc first; the next one leaves Settings.
+  const esc = (e: Key) => { if (e.key === "Escape" && open()) { e.preventDefault(); show(false); input.focus(); } };
+  return <div class={["combo", { open: open() }]} ref={(el) => { wrap = el; }} onKeyDown={esc}>
     <Input spec={p.spec} ref={(el) => { input = el; }} onKey={(e) => {
       if (e.key === "ArrowDown") { e.preventDefault(); show(true); items()[0]?.focus(); }
-      if (e.key === "Escape") show(false);
     }} />
     <button class="combo-btn" aria-label={"Choose " + p.spec.label} tabindex="-1" onClick={(e) => { e.stopPropagation(); show(!open()); }}><ComboArrow /></button>
     <div class="combo-list" role="listbox" ref={(el) => { box = el; }} onKeyDown={onListKey}>
@@ -103,11 +104,15 @@ function RailPreview(p: { value: string }) {
   }}</Show>;
 }
 
+const CHIPS = 12;
 const Chips: Control = (p) => {
   let input!: HTMLInputElement, box!: HTMLElement;
   const items = () => list(p.spec.value);
+  const [all, setAll] = createSignal<boolean>(() => { visits(); return false; });  // a long list shows its start on every visit, so the tab doesn't scroll
+  const shown = () => (all() ? items() : items().slice(0, CHIPS));
   const add = () => {
     const have = items(), fresh: string[] = [];
+    setAll(true); flush();  // what was added, or was there already, is in view
     for (const raw of input.value.split(/[\n,]/)) {
       const c = raw.trim().replace(/\s+/g, " ");
       if (!c) continue;
@@ -128,8 +133,9 @@ const Chips: Control = (p) => {
       <button onClick={add}>Add</button>
     </div>
     <div class="chips" aria-live="polite" hidden={!items().length} ref={(el) => { box = el; }}>
-      <For each={items()}>{(cmd, i) => <span class="chip" data-tip={cmd}><span>{cmd}</span>
+      <For each={shown()}>{(cmd, i) => <span class="chip" data-tip={cmd}><span>{cmd}</span>
         <button data-tip={"Remove " + cmd} aria-label={"Remove " + cmd} onClick={() => setValue(p.spec, items().filter((_, at) => at !== i()))}><XIcon /></button></span>}</For>
+      <Show when={items().length > shown().length}><button class="chip-more" onClick={() => { setAll(true); flush(); }}>+{items().length - shown().length} more</button></Show>
     </div>
   </div>;
 };
@@ -154,7 +160,7 @@ function ActBtn(p: { label: string; icon: string; danger?: boolean; disabled?: b
 }
 const act = (action: string) => () => send({ type: "action", action });
 
-const Action: Control = (p) => <div class="acts"><ActBtn label={p.spec.button || "Open"} icon={p.spec.icon || "edit"} danger={p.spec.danger} onGo={() => send({ type: "action", action: p.spec.action || "" })} /></div>;
+const Action: Control = (p) => <div class="acts"><ActBtn label={p.spec.button || "Open"} icon={p.spec.icon || "edit"} danger={p.spec.danger} tip={p.spec.icon === "out" ? "Opens in the editor" : undefined} onGo={() => send({ type: "action", action: p.spec.action || "" })} /></div>;
 
 // Ollama: one button for what can be done now (Start when it is down, Stop when it is up).
 const Service: Control = (p) => <div class="acts">

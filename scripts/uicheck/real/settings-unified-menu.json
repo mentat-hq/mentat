@@ -12,7 +12,7 @@
       "msg": "view title should be exactly: new chat, history, undo, settings"
     },
     {
-      "workbench": ".mentat-part .action-label.codicon-gear"
+      "workbench": ".mentat-part .action-label.codicon-settings"
     },
     {
       "frame": "settings",

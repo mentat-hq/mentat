@@ -1,7 +1,7 @@
 # Full screen as a dedicated mode: build note
 
-Designed with Fable, accepted by the person on Dec 23 2026 (also the left side in the theme's colours). Slice 1 is built;
-2 and 3 follow in ui/src. Pictures and the mockup's source: /mnt/project-files/mentat-ui/full-screen-dedicated/ (they draw over the
+Designed with Fable, accepted by the person on Dec 23 2026 (also the left side in the theme's colours). Slices 1 and 2 are
+built; 3 follows in ui/src. Pictures and the mockup's source: /mnt/project-files/mentat-ui/full-screen-dedicated/ (they draw over the
 panel as it was before Solid, so they no longer run).
 
 **Rule.** In full screen (panel 1200 px or wider) reading stays in mentat. Only editing by hand or a terminal leaves, through
@@ -34,11 +34,11 @@ and light. Approve the full-screen states again.
 ## Slices
 1. **No diff editor by itself.** Built: the panel tells the extension whether it is 1200 px or wider (`full_screen`), and
    `_openDiff` then keeps the pending diff but skips `vscode.diff`. Recipe: real/full-screen-approval.json.
-2. **Settings inside.** One page in the panel's own document (the mockup uses a frame only to draw it; a frame would break
-   Alt+B and Alt+M). Turn the width media queries into container queries. Host side: keep `SettingsPanel`'s message handling
-   and its checks. Scope the styles: `.card` and `.wrap` exist in panel.css too. "Generate" (project rules) starts a chat run, so
-   it closes Settings first. One `{}` button asks user or workspace settings.json. Cap the PR list and the command chips
-   ("+12 more" opens the rest), so no tab scrolls. Messages are sent through the chat's webview. Delete the tab. `openSettings(key)` still opens the right tab and row.
+2. **Settings inside.** Built: one page in the panel's own document (`ui/src/panel/views/Settings.tsx`, `ui/src/settings/`,
+   `media/settings.css` under `#settingsPage`), at every width; the editor tab is gone. `settings/panel.js` answers its messages
+   through the chat's webview. Esc or Back returns to the same chat, its run and the page beside it. mentat's Settings icon is
+   sliders, so the gear only means VS Code (Fable's pick, the person: "I like it"). Recipes: settings-inside, settings-narrow,
+   real/settings-*.
 3. **Files.** Waiting (diffs), Changed (git status of the worktree mentat works in), then the project, folders read when opened,
    ignored files left out. The file view is the right side's fourth page. No create, rename, delete, search or tabs.
    Several workers: the worktree of the worker open in the right side, else the chat's own; "Open in editor" uses the same one.

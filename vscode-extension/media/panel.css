@@ -126,7 +126,7 @@
   @keyframes logo-fade-out { 0%, 20% { opacity: 1; } to { opacity: 0; } }
   @keyframes logo-dip { 0%, to { opacity: 1; } 35%, 60% { opacity: 0; } }
   @keyframes logo-show { 0%, to { opacity: 0; } 35%, 60% { opacity: 1; } }
-  /* The sigil and wordmark take the mode's accent, like the composer and the Settings tab: Ask bene, Edit oasis,
+  /* The sigil and wordmark take the mode's accent, like the composer and Settings: Ask bene, Edit oasis,
      Shai-Hulud ibad. Auto keeps the spice-sand-ember gradient, which is its own colour. */
   body.m-ask .w-sigil-slot svg, body.m-edit .w-sigil-slot svg, body.m-worm .w-sigil-slot svg { color: var(--mode-accent); }
   body.m-ask .welcome-title, body.m-edit .welcome-title, body.m-worm .welcome-title {
@@ -1218,6 +1218,8 @@
   .fs-row:hover { background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
   .fs-row.on { background: color-mix(in srgb, var(--mode-accent) 14%, transparent); color: var(--mode-ink); }
   .fs-row.on svg { color: var(--mode-ink); }
+  body.set-open .fs-row.on:not(#fsSet) { background: none; color: var(--vscode-foreground); }  /* Settings covers them */
+  body.set-open .fs-row.on:not(#fsSet) svg { color: var(--mode-soft); }
   .fs-row:focus-visible, .fs-corner button:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: -1px; }
   #fsGhost.on svg { color: var(--mode-accent); }
   .fs-row .n { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--mode-ink); }

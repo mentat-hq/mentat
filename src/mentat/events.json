@@ -5,6 +5,7 @@
    "agent"
   ],
   "action": [
+   "extension",
    "panel"
   ],
   "add_read_folder": [
@@ -38,7 +39,7 @@
    "panel"
   ],
   "array": [
-   "panel"
+   "extension"
   ],
   "ask": [
    "agent",
@@ -62,7 +63,7 @@
    "panel"
   ],
   "boolean": [
-   "panel"
+   "extension"
   ],
   "cancel": [
    "extension"
@@ -92,6 +93,10 @@
   ],
   "cleared": [
    "agent",
+   "extension",
+   "panel"
+  ],
+  "close_settings": [
    "extension",
    "panel"
   ],
@@ -142,14 +147,14 @@
   "focus": [
    "panel"
   ],
+  "full_screen": [
+   "extension",
+   "panel"
+  ],
   "get_allow": [
    "extension"
   ],
   "get_starters": [
-   "extension",
-   "panel"
-  ],
-  "full_screen": [
    "extension",
    "panel"
   ],
@@ -236,11 +241,8 @@
    "agent",
    "panel"
   ],
-  "mode_shown": [
-   "extension",
-   "panel"
-  ],
   "models": [
+   "extension",
    "panel"
   ],
   "open_allow": [
@@ -252,6 +254,7 @@
    "panel"
   ],
   "open_json": [
+   "extension",
    "panel"
   ],
   "open_output": [
@@ -300,12 +303,15 @@
    "panel"
   ],
   "pr_done": [
+   "extension",
    "panel"
   ],
   "pr_list": [
+   "extension",
    "panel"
   ],
   "pr_try": [
+   "extension",
    "panel"
   ],
   "progress": [
@@ -313,6 +319,7 @@
    "panel"
   ],
   "prs": [
+   "extension",
    "panel"
   ],
   "rail_style": [
@@ -332,6 +339,7 @@
    "extension"
   ],
   "reload_window": [
+   "extension",
    "panel"
   ],
   "reply": [
@@ -342,6 +350,7 @@
    "panel"
   ],
   "reset": [
+   "extension",
    "panel"
   ],
   "restore_checkpoint": [
@@ -389,6 +398,7 @@
    "panel"
   ],
   "saved": [
+   "extension",
    "panel"
   ],
   "say": [
@@ -404,6 +414,7 @@
    "panel"
   ],
   "set": [
+   "extension",
    "panel"
   ],
   "set_allow": [
@@ -431,6 +442,10 @@
   ],
   "set_profile": [
    "extension"
+  ],
+  "settings": [
+   "extension",
+   "panel"
   ],
   "show_diff": [
    "extension",
@@ -476,6 +491,7 @@
    "panel"
   ],
   "state": [
+   "extension",
    "panel"
   ],
   "stats": [

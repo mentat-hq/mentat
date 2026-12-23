@@ -564,8 +564,7 @@
    "cli": [],
    "ui": [
     "command:mentat.openSettings",
-    "command:mentat.serverMenu",
-    "event:open_settings"
+    "command:mentat.serverMenu"
    ],
    "exempt": "ui-only",
    "reason": "the Settings page and menu are the UI's own front door"
