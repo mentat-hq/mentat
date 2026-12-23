@@ -83,9 +83,9 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "context-pane/closed": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "02960e48f67b1096ad3fe8842cdd9d01553b6a7e",
+      "date": "2026-12-23",
+      "note": "Live line and message gap (#681, #674): the approved conversation design; 24 px above sent messages, the line sits in the chat"
     },
     "edit-message/after-edit": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
@@ -588,9 +588,9 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "ssh-activity/running": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "02960e48f67b1096ad3fe8842cdd9d01553b6a7e",
+      "date": "2026-12-23",
+      "note": "Live line and message gap (#681, #674): the approved conversation design; 24 px above sent messages, the line sits in the chat"
     },
     "ssh-prompts/hostkey": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
