@@ -14,7 +14,7 @@ bench/selfhost/
   tasks.py        the task list (one dict per task, see "Task format")
   run.py          the runner (mentat or claude, one or many tasks)
   checks/         small check scripts the tasks call (CSS rules, rail.js, mutation check)
-  results/        one folder per run (gitignored): summary.json, per-task events.jsonl, diff.patch, check.log
+  results/        one folder per run (gitignored): summary.json, per-task events.jsonl, steps.jsonl, diff.patch, check.log
 ```
 
 ## Task format
@@ -114,6 +114,8 @@ storage), so the runner adds the download to its estimate and the cap also watch
 - `end`: `done`, `error`, `timeout`, `crash`
 - `overreach`: files changed outside `scope`
 - transcript (`events.jsonl`) and `diff.patch` saved for every task
+- `steps.jsonl`: the files after every tool call that changed them, and every test result (#709). `steps.replay()` walks a
+  clean clone through a saved run, so an idea that acts mid-run can be graded without a model. mentat never sees the recorder
 
 ## Failure categories
 

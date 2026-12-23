@@ -29,6 +29,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
+from steps import StepLog  # noqa: E402
 from tasks import ALL_TASKS, BASE, HINGE, PR_TASKS, SMOKE, TASKS  # noqa: E402
 
 SUFFIX = ("\n\n(Benchmark run: I'm away, so decide for yourself and finish. Don't bump versions, rebuild the "
@@ -177,6 +178,7 @@ def changed_files(clone: Path, rev: str) -> list[str]:
 def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Path, orchestrator: bool,
                hang: int = 300, harness: Path = REPO,
                steer: bool = True, reviewer: str = "auto", switches: dict | None = None) -> dict:
+    steps = StepLog(clone, "HEAD", events_path.with_name("steps.jsonl"))   # #709: from outside, mentat never sees it
     cmd = [sys.executable, "-m", "mentat", "--json", "--dir", str(clone), "--model", model,
            "--auto-edit", "--incognito", "--reviewer", reviewer] + (["--orchestrator"] if orchestrator else [])
     env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1",
@@ -227,6 +229,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
                         continue
                     ev.write(json.dumps({"t": round(time.time() - t0, 2), **de}) + "\n")
                     ev.flush()
+                    steps.event(time.time() - t0, de)
                     if de.get("type") == "trace" and isinstance(de.get("trace"), dict):
                         m["traces"].append(de["trace"])
                     if de.get("type") in ("cancelled", "done", "error"):
@@ -267,6 +270,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
                 m["review_points"] += int(pts.group(1)) if pts else 1
             ev.write(json.dumps({"t": round(now - t0, 2), **e}) + "\n")
             ev.flush()
+            steps.event(now - t0, e)
             k = e.get("type")
             if k == "ready" and not sent_task:
                 send({"type": "task", "text": task["prompt"] + SUFFIX})
@@ -313,6 +317,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
     if m["end"] == "crash" and err_lines:
         m["final"] = "".join(err_lines)[-2000:]
     m["wall_s"] = round(time.time() - t0, 1)
+    steps.close(m["wall_s"])
     m.update(trace_counts(events_path))
     return m
 
