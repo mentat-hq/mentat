@@ -133,7 +133,7 @@ def start(wait: float = 20) -> str:
             raise RuntimeError("llama-server not found. Run `mentat engine install`, or set MENTAT_LLAMA_SERVER")
         names = _write_preset()
         if not names:
-            raise RuntimeError(f"no model files in {MODELS}; run `mentat engine get gemma4:12b`")
+            raise RuntimeError(f"no model files in {MODELS}; run `mentat engine get {hardware.detect().model}`")
         _private(DIR / "key", secrets.token_urlsafe(32) + "\n")
         with contextlib.suppress(FileNotFoundError):  # the last run's log says why it died
             (DIR / "server.log").replace(DIR / "server.log.1")
