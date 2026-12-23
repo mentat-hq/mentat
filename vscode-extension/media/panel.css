@@ -332,6 +332,7 @@
     .composer-wrap { padding: 6px 6px 8px; }
     .composer-bar { padding: 3px 4px 5px; gap: 2px; }
     button { padding: 2px 4px; font-size: 10.5px; }
+    .model-menu .m-tag { display: none; }  /* the name needs the room; the tooltip says the same */
   }
   /* One fixed-height line: sigil · action · quote (ellipsis) · elapsed (fixed slot). Nothing reflows as it ticks. */
   .live-status {
@@ -437,7 +438,7 @@
   #composerCard #input { min-height: 0; max-height: none; overflow: hidden; }
   #composerCard #input.capped { overflow-y: auto; }
   #input::placeholder { white-space: nowrap; }
-  /* The model on its own quiet line under the box, in one place whatever the box does: a label, the model is a setting. */
+  /* The model on its own quiet line under the box, in one place whatever the box does. Its menu opens above it. */
   body > .composer-wrap { padding-bottom: 5px; }
   .model-line { display: flex; justify-content: flex-end; margin-top: 4px; position: relative; }
   .model-line .local-pill { height: 18px; max-width: 100%; min-width: 0; margin: 0; padding: 0 8px; }
