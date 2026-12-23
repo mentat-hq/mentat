@@ -719,7 +719,7 @@ class Orchestrator:
 
         th = threading.Thread(target=call, daemon=True)
         th.start()
-        self._wait_reading(th, sum(len(json.dumps(m)) for m in messages) // 3)
+        self._wait_reading(th, sum(map(ctxguard.message_chars, messages)) // 3)
         if self.cancel.is_set():
             raise agent_mod.Cancelled()
         if "err" in box:
@@ -727,7 +727,7 @@ class Orchestrator:
         resp = box.get("resp") or {}
         ct = getattr(self, "_conductor_trace", None)
         if ct is not None and isinstance(resp, dict):
-            ct.conductor_call(resp, sum(len(json.dumps(m)) for m in messages))
+            ct.conductor_call(resp, sum(map(ctxguard.message_chars, messages)))
         return resp
 
     def _read_front(self, resp: dict, messages: list[dict]) -> tuple[str, list[dict]]:
