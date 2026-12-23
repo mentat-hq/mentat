@@ -77,7 +77,7 @@ def boxes(pattern: str) -> dict:
     """What the boxes of an arm say about themselves: model id, Ollama version, writing speed."""
     out: dict[str, set] = {"model": set(), "ollama": set(), "tok/s": set()}
     for d in map(Path, glob.glob(str(Path(pattern).expanduser()))):
-        for name, key, pat in (("models.txt", "model", r"^gemma4:12b\s+(\w+)"), ("setup.log", "ollama", r"version is (\S+)"),
+        for name, key, pat in (("models.txt", "model", r"^gemma4:12b\s+(\w+)"), ("setup.log", "ollama", r"version is ([\d.]+)"),
                                ("probe-toks.txt", "tok/s", r"^eval rate:\s+([\d.]+)")):
             for f in d.rglob(name):
                 out[key].update(re.findall(pat, f.read_text(errors="replace"), re.M))
