@@ -80,10 +80,11 @@ def preset(names: list[str], tier: hardware.HwTier) -> str:
 
 def command(server: str) -> list[str]:
     """Only this machine, a key, no web page, no downloads, no calls from websites. Never add --tools, --agent, --mcp-*,
-    --props or --media-path: they let a caller read files or run commands."""
+    --props or --media-path: they let a caller read files or run commands.
+    No context shift: a chat that outgrows its window is an error, never a silently forgotten task."""
     port = llamacpp.api().rsplit(":", 1)[1]
     return [server, "--host", "127.0.0.1", "--port", port, "--api-key-file", str(DIR / "key"), "--cors-origins", "localhost",
-            "--no-ui", "--offline", "--models-preset", str(DIR / "models.ini"), "--models-max", "2",
+            "--no-ui", "--offline", "--no-context-shift", "--models-preset", str(DIR / "models.ini"), "--models-max", "2",
             "--models-memory-margin", str(MARGIN_MB), "--sleep-idle-seconds", str(IDLE_SECONDS)]
 
 
@@ -114,6 +115,8 @@ def _lock(name: str = "lock"):
 def start(wait: float = 20) -> str:
     """Start the server unless it runs. Returns one line for the person; raises RuntimeError with what to fix."""
     with _lock():
+        with contextlib.suppress(OSError):  # an old choice of Ollama no longer counts
+            llamacpp.CONFIG.unlink(missing_ok=True)
         up, ours = llamacpp.running(), _pid()
         if up and (ours or os.environ.get("MENTAT_LLAMACPP_API")):  # the variable names a server started by hand
             return f"llama.cpp already runs on {llamacpp.api()}"
@@ -179,20 +182,8 @@ def stop(wait: float = 15) -> str:
         return "llama.cpp stopped"
 
 
-def use(name: str) -> str:
-    """Choose the engine for this user: the CLI and the VS Code panel both follow this file."""
-    llamacpp.CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    if name == "llamacpp" and offline.was_enabled():
-        offline.FLAG.write_text("on\n")  # offline mode survives the move
-    rule = name == "ollama" and offline.FLAG.exists() and not offline.was_enabled()
-    llamacpp.CONFIG.write_text(name + "\n")
-    env = os.environ.get("MENTAT_ENGINE", "").strip()
-    return f"engine: {name}" + (f" (but MENTAT_ENGINE={env} is set here and wins)" if env and env != name else "") + (
-        "\noffline mode is on; run `mentat offline on` again to block the Ollama service too" if rule else "")
-
-
 def status() -> str:
-    lines = [f"engine: {'llamacpp' if llamacpp.on() else 'ollama'}", f"build: {binary() or 'not installed'}"]
+    lines = ["engine: llamacpp", f"build: {binary() or 'not installed'}"]
     if not llamacpp.running():
         return "\n".join([*lines, "llama.cpp: not running"])
     lines.append(f"llama.cpp: running on {llamacpp.api()}")

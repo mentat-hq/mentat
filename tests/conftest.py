@@ -38,7 +38,6 @@ def _same_hardware_tier_everywhere(monkeypatch, tmp_path_factory):
         if (k.startswith(("MENTAT_", "OLLAMA_", "GIT_"))) and k not in keep:
             monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("MENTAT_HW", "full")
-    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")  # not whatever this machine's ~/.config/mentat/engine says
     monkeypatch.setenv("MENTAT_LLAMACPP_API", "http://127.0.0.1:9")  # nothing listens: never this machine's own server
     monkeypatch.setenv("MENTAT_MODELS_DIR", str(tmp_path_factory.getbasetemp() / "no-engine" / "models"))
     monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")
@@ -47,9 +46,3 @@ def _same_hardware_tier_everywhere(monkeypatch, tmp_path_factory):
     for k in list(os.environ):
         if (k.startswith(("MENTAT_", "OLLAMA_", "GIT_"))) and k not in keep:
             os.environ.pop(k, None)
-
-
-@pytest.fixture
-def on_ollama(monkeypatch):
-    """For a test of the Ollama path itself. It goes away with that path (#706)."""
-    monkeypatch.setenv("MENTAT_ENGINE", "ollama")

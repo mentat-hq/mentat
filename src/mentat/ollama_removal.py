@@ -13,7 +13,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import engine, gpuqueue, llamacpp, offline, ollama
+from . import engine, gpuqueue, offline, ollama
 from .system import Runner, sudo_prefix
 
 PROGRAM = Path("/usr/local/bin/ollama")
@@ -81,8 +81,6 @@ def blocked(needed: list[str]) -> str:
         return "Ollama isn't installed here"
     if os.environ.get("SUDO_USER"):
         return "run this without sudo: it asks for your password itself"
-    if not llamacpp.on() or _chosen() == "ollama":
-        return "mentat is set to use Ollama (`mentat engine use llamacpp` changes that)"
     if any(p.is_symlink() for p in SYSTEM[:3]):
         return "one of Ollama's folders is a link to another place. Remove it by hand."
     if (_get("/api/ps") or {}).get("models"):
@@ -105,17 +103,9 @@ def answers(model: str) -> str:
         return f"llama.cpp has to answer first, and it didn't: {e}"
 
 
-def _chosen() -> str:
-    """The engine in the settings file, which the VS Code panel follows whatever this terminal's environment says."""
-    try:
-        return llamacpp.CONFIG.read_text().strip().lower()
-    except (OSError, ValueError):
-        return ""
-
-
 def offered() -> bool:
-    """`mentat update` may ask: mentat set this Ollama up, it isn't used by mentat now, and nobody said no yet."""
-    return llamacpp.on() and ollama.DROPIN.exists() and not KEPT.exists()
+    """`mentat update` may ask: mentat set this Ollama up, mentat no longer uses it, and nobody said no yet."""
+    return ollama.DROPIN.exists() and not KEPT.exists()
 
 
 def remove(r: Runner) -> list[str]:
