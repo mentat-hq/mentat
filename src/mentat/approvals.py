@@ -35,14 +35,84 @@ def _has_shell_chain(command: str) -> bool:
         if not in_sq and not in_dq:
             unquoted.append(ch)
     s = "".join(unquoted)
-    return any(tok in s for tok in ("&&", "||", ";", "|", "`", "$(", ">", "<"))
+    return any(tok in s for tok in ("&&", "||", ";", "|", "&", "`", "$(", ">", "<"))
 
-def _auto_allowed(ui, command: str, prefixes: list[str] | None = None) -> bool:
+def _expansion_at(command: str) -> int | None:
+    """Where the shell would rewrite a word before running it: the first $VAR, `...` or {a,b}. None when it
+    wouldn't. Quoting counts, so the `$` in grep 'x$' and the braces in grep -E 'x{2,3}' are plain text."""
+    in_sq = in_dq = esc = False
+    opened: list[int] = []  # unquoted { still open in this word
+    for i, ch in enumerate(command):
+        if esc:
+            esc = False
+        elif in_sq:
+            in_sq = ch != "'"
+        elif ch == "\\":
+            esc = True
+        elif ch == "`" or (ch == "$" and re.match(r"[\w{(\[@*#?$!-]" if in_dq else r"[^\s]", command[i + 1:i + 2])):
+            return i
+        elif ch == '"':
+            in_dq = not in_dq
+        elif in_dq:
+            continue
+        elif ch == "'":
+            in_sq = True
+        elif ch.isspace():
+            opened.clear()
+        elif ch == "{":
+            opened.append(i)
+        elif ch == "}":
+            del opened[-1:]
+        elif opened and (ch == "," or command[i:i + 2] == ".."):
+            return opened[0]
+    return None
+
+
+_BRACE_LIST = re.compile(r"\{([\w*.-]*(?:,[\w*.-]*)+)\}")
+
+# These run on another machine or in a container: the paths in their arguments aren't this computer's.
+_ELSEWHERE = {"ssh", "docker", "podman", "kubectl"}
+
+# In text a shell runs: a $ other than $f, $1, $?, $$ (lower-case names are set by the text itself, whose words
+# are checked).
+_SHELL_TEXT_UNSEEN = re.compile(r"\$(?![a-z_][a-z0-9_]*(?![A-Za-z0-9_])|[0-9?#@*$!]|\s|$)|`")
+# In any code: a cd that goes home, back or to a variable.
+_CD_AWAY = re.compile(r"(?:^|[\s;&|({!='\"]|^-\w*c)cd(?:['\"]|\s*(?:$|[-;&|)}\n]|\d*[<>]|['\"]?\$))")
+
+
+def _code_words_ok(command: str, acc) -> bool:
+    """Arguments that are code (bash -c '...', python3 -c, awk, git -c alias): the paths they name count too."""
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return False
+    progs = {Path(w).name for w in words}
+    shell = bool(progs & set(_WORM_SHELLS)) or ("git" in progs and any(w.startswith("-c") for w in words[1:]))
+    if not (shell or progs & {"awk", "gawk", "mawk", "nawk"} or any(_is_worm_inline(x) for x in progs)):
+        return True
+    return all(acc.code_paths_ok(w, shell) and (w == "cd" or not _CD_AWAY.search(w)) and not (shell and _SHELL_TEXT_UNSEEN.search(w)) for w in words[1:])
+
+
+# $PWD and $(pwd) are the project, so a word (or =value) that starts with it is read as `./...`. Not `$PWD-old`, a
+# folder next to it. The colon form is only for docker's -v $PWD:/app.
+_PWD_WORD, _PWD_VOLUME = (re.compile(r"((?:^|[\s=])[\"']?)(?:\$\(\s*pwd\s*\)|\$\{PWD\}|\$PWD)(?=[\"']?(?:[/" + c +
+                                     r"\s]|$))") for c in ("", ":"))
+
+
+def _auto_allowed(ui, command: str, prefixes: list[str] | None = None, _braces: int = 0) -> bool:
     """Allowlisted prefix, no chaining, no destructive flags, and no paths outside the project,
     to credentials or to .env files. Anything else goes to the person."""
     command = command.strip()
-    if _has_shell_chain(command):
+    elsewhere = Path(command.split(None, 1)[0] if command else "").name in _ELSEWHERE
+    seen = (_PWD_VOLUME if elsewhere else _PWD_WORD).sub(r"\1.", command)
+    if _has_shell_chain(command if elsewhere else seen):
         return False
+    at = _expansion_at(seen)
+    if at is not None:  # src/{a,b}.py: check the command once with each choice; any other expansion asks
+        m = _BRACE_LIST.match(seen, at)
+        choices = m.group(1).split(",") if m else []
+        return 0 < len(choices) <= 20 and _braces < 2 and all(
+            _auto_allowed(ui, seen[:at] + c + seen[m.end():], prefixes, _braces + 1) for c in choices)
     allow = ui.allow if prefixes is None else prefixes
     if not any(command == a.strip() or command.startswith(a.strip() + " ") for a in allow):
         return False
@@ -51,7 +121,11 @@ def _auto_allowed(ui, command: str, prefixes: list[str] | None = None) -> bool:
     acc = getattr(ui, "access", None)
     if always_ask_reason(command, acc):
         return False
-    return acc is None or acc.command_paths_ok(command)
+    if acc is None:
+        return True
+    if elsewhere:
+        return acc.command_paths_ok(seen, attached=False)
+    return acc.command_paths_ok(seen) and _code_words_ok(seen, acc)
 
 # Commands that ask every time, even with a remembered approval. (pattern, why)
 _ALWAYS_ASK = [
