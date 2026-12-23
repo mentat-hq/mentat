@@ -168,7 +168,7 @@ SMOKE = {
     "setup": None,  # needs a real machine to inspect; covered by dry-run unit tests in test_mentat.py
     "models": (["models"], "Downloaded:"),
     "engine": (["engine", "status"], "engine: "),
-    "gpu": (["gpu", "--json"], '"ollama"'),
+    "gpu": (["gpu", "--json"], '"engine"'),
     "loops": (["loops"], "No open loops."),
     "use": (["use", "fake:1b", "--dry-run"], "mentat now uses fake:1b"),
     "sources": (["sources"], "Model sources, tried in this order:"),
@@ -223,11 +223,13 @@ def test_version(fake, tmp_path):
     assert r.returncode == 0 and r.stdout.strip()
 
 
-def test_gpu_reads_the_configured_ollama(fake, tmp_path):
-    env = fake({})
-    r = run(["gpu", "--json"], {**env, "MENTAT_OLLAMA_API": env["MENTAT_LLAMACPP_API"]}, tmp_path)
+def test_gpu_reads_mentats_own_engine(fake, tmp_path):
+    key = tmp_path / ".local/share/mentat/engine/key"
+    key.parent.mkdir(parents=True, exist_ok=True)
+    key.write_text("k")
+    r = run(["gpu", "--json"], {**fake({}), "HOME": str(tmp_path)}, tmp_path)
     data = json.loads(r.stdout)
-    assert data["ollama"]["up"] is True, data
+    assert data["engine"]["up"] is True, data
 
 
 def test_agent_without_an_engine_says_so(tmp_path):

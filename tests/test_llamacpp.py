@@ -11,7 +11,7 @@ import threading
 
 import pytest
 
-from mentat import agent, gpugate, gpuqueue, gputurn, llamacpp, llm, toolfmt
+from mentat import agent, gpuqueue, llamacpp, llm, toolfmt
 
 REAL = os.environ.get("MENTAT_TEST_LLAMACPP", "")  # read here: conftest clears MENTAT_* around each test
 CALL = {"function": {"name": "read_file", "arguments": {"path": "é.py"}}}
@@ -172,7 +172,6 @@ def lock(tmp_path, monkeypatch):
     path.touch()
     os.utime(path, (1, 1))
     monkeypatch.setattr(gpuqueue, "LOCK", str(path))
-    monkeypatch.setattr(gputurn, "_free_ollama", lambda model: None)
     return path
 
 
@@ -233,18 +232,7 @@ def test_native_windows_has_no_fcntl():
 
 
 def test_a_job_that_holds_the_lock_does_not_wait_for_itself(engine, lock, monkeypatch):
-    monkeypatch.setattr(gpugate, "under_lock", lambda pid: True)
+    monkeypatch.setattr(gpuqueue, "under_lock", lambda pid: True)
     engine.events = _sse(_delta(content="ok"), _delta("stop"), USAGE)
     assert llm.chat(llm.body("m", [], 8192), 5)["message"]["content"] == "ok"
     assert lock.stat().st_mtime == 1
-
-
-def test_ollamas_idle_models_leave_before_ours_loads(monkeypatch):
-    calls = []
-    monkeypatch.setattr(gputurn.subprocess, "run", lambda cmd, **k: calls.append(cmd) or subprocess.CompletedProcess(
-        cmd, 0, "NAME ID\ngemma4:12b x\n"))
-    monkeypatch.setattr(llamacpp, "models", lambda: [{"name": "m", "loaded": True}])
-    gputurn._free_ollama("m")
-    assert calls == []
-    gputurn._free_ollama("other")
-    assert calls == [["ollama", "ps"], ["ollama", "stop", "gemma4:12b"]]

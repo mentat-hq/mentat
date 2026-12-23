@@ -20,16 +20,13 @@ pytestmark = pytest.mark.skipif(not (shutil.which("flock") and shutil.which("pgr
 
 def _run(tmp_path, env, *cmd, timeout=60):
     box = tmp_path / "box"
-    (box / "bin").mkdir(parents=True, exist_ok=True)
+    box.mkdir(parents=True, exist_ok=True)
     (tmp_path / "home" / ".cache" / "mentat").mkdir(parents=True, exist_ok=True)
     shutil.copy(ROOT / "scripts" / "gpu-run.sh", box / "gpu-run.sh")
     (box / "gpu-wait.sh").write_text("#!/bin/sh\nexit 0\n")
-    (box / "bin" / "ollama").write_text(
-        f'#!/bin/sh\necho "$@" >>{tmp_path}/ollama.calls\n[ "$1" = ps ] && printf "NAME ID\\ngemma4:12b x\\n"\nexit 0\n')
-    for f in (box / "gpu-wait.sh", box / "bin" / "ollama", box / "gpu-run.sh"):
+    for f in (box / "gpu-wait.sh", box / "gpu-run.sh"):
         f.chmod(0o755)
-    full = {**os.environ, "HOME": str(tmp_path / "home"), "PATH": f"{box / 'bin'}:{os.environ['PATH']}",
-            "GPU_MIN_FREE_GB": "0", "GPU_WATCH_EVERY": "1", **env}
+    full = {**os.environ, "HOME": str(tmp_path / "home"), "GPU_MIN_FREE_GB": "0", "GPU_WATCH_EVERY": "1", **env}
     return subprocess.run([str(box / "gpu-run.sh"), "job", *cmd], env=full, capture_output=True, text=True, timeout=timeout)
 
 
@@ -52,8 +49,7 @@ def test_job_is_stopped_and_models_unloaded_when_ram_runs_out(tmp_path):
             break
         time.sleep(0.2)
     assert "gpu-run: stopped job" in log.read_text() and "RAM free" in r.stderr
-    assert (tmp_path / "ollama.calls").read_text().split("\n")[:2] == ["ps", "stop gemma4:12b"]
-    assert freed.read_text() == "--free\n--free\n"  # llama.cpp's models too
+    assert freed.read_text() == "--free\n--free\n"
 
 
 def test_memory_watch_is_not_listed_as_a_waiting_job(monkeypatch):
@@ -63,7 +59,6 @@ def test_memory_watch_is_not_listed_as_a_waiting_job(monkeypatch):
     }
     monkeypatch.setattr(gpuqueue, "_procs", lambda: procs)
     monkeypatch.setattr(gpuqueue, "_lock_holders", lambda: ({10}, set()))
-    monkeypatch.setattr(gpuqueue, "_merge_gate", lambda *a: None)
     running, waiting = gpuqueue.jobs(now=160.0)
     assert [r["name"] for r in running] == ["selffix-i8"] and waiting == []
 
