@@ -604,20 +604,6 @@
     setBusy(false);
     showWelcome(fresh);
   }
-  // fresh: the panel empties the chat itself, before the agent's own "cleared" comes back.
-  let clearsDrawn = 0;
-  function emptyChat(fresh) {
-    if (fresh) clearsDrawn++;
-    if (recalled()) { input.value = draft; syncSendState(); }  // no prompt of the chat being left stays
-    forgetPrompts();
-    ctxEstimate = 0;
-    setRing(0, false);
-    if (curJob) finishJob(curJob, "stopped");
-    setReplyQuote("");
-    resetAssistant();
-    setBusy(false);
-    showWelcome();
-  }
   function forgetPrompts() { promptHistory.length = 0; histIdx = 0; draft = ""; }
   let isPlan = false;
   let busy = false;
