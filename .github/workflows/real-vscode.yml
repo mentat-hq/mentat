@@ -9,6 +9,8 @@ name: real-vscode
 # exactly as one job would, and fails if any shard failed or did not finish.
 # The merge queue doesn't draw again what the PR already passed: if the queue commit has exactly the inputs of a run
 # that passed for that PR (scripts/ui_pass.py), that pass counts. If main changed any input since, it draws everything.
+# The push to main after it doesn't draw again either: it scores the pictures of the run that passed on the same inputs,
+# for the fidelity-history branch and the mockup cache that every PR starts from.
 
 on:
   pull_request:
@@ -38,6 +40,8 @@ jobs:
       ui: ${{ steps.ui.outputs.ui }}
       vscode: ${{ steps.vsc.outputs.version }}
       reuse: ${{ steps.reuse.outputs.run }}
+      # Score in this run? Not when the queue only takes over the PR's pass.
+      score: ${{ steps.ui.outputs.ui == 'true' && (!steps.reuse.outputs.run || github.event_name == 'push') }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -88,14 +92,15 @@ jobs:
         run: |
           v=$(curl -fsSL --retry 5 --retry-all-errors --max-time 30 https://update.code.visualstudio.com/api/releases/stable | python3 -c 'import json,sys; print(json.load(sys.stdin)[0])' || true)
           echo "version=${v:-unknown}" >> "$GITHUB_OUTPUT"; echo "VS Code ${v:-unknown}"
-      - name: Did this PR already pass on the same code?
+      - name: Did a run already pass on the same code?
         id: reuse
-        if: steps.ui.outputs.ui == 'true' && github.event_name == 'merge_group'
+        if: steps.ui.outputs.ui == 'true' && (github.event_name == 'merge_group' || github.event_name == 'push')
         env:
           GITHUB_TOKEN: ${{ github.token }}
           VSCODE_VERSION: ${{ steps.vsc.outputs.version }}
         run: |
-          run=$(timeout 60 python3 scripts/ui_pass.py find "$GITHUB_REF") || echo "::warning::could not look for the PR's pass, see this step's log"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then what=merged ref="$GITHUB_SHA"; else what=find ref="$GITHUB_REF"; fi
+          run=$(timeout 60 python3 scripts/ui_pass.py "$what" "$ref") || echo "::warning::could not look for an earlier pass, see this step's log"
           if [[ "$run" =~ ^[0-9]+$ ]]; then echo "Same inputs as run $run, which passed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"; echo "run=$run" >> "$GITHUB_OUTPUT"
           else echo "No earlier pass on exactly this code: drawing everything."; fi
 
@@ -190,6 +195,10 @@ jobs:
   real-vscode:
     needs: [changes, draw]
     if: always()
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read  # on main, the pictures of the run that already passed
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -199,8 +208,11 @@ jobs:
         run: |
           [ "${{ needs.changes.result }}" = success ] || { echo "UI file check: ${{ needs.changes.result }}"; exit 1; }
           echo "UI files changed: ${{ needs.changes.outputs.ui }}"
-          if [ -n "$REUSE" ] && [ "$GITHUB_EVENT_NAME/${{ needs.draw.result }}" != merge_group/skipped ]; then echo "A reused pass outside the merge queue"; exit 1; fi
-          [ -z "$REUSE" ] || echo "This PR passed on exactly this code: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$REUSE" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$REUSE" ]; then case "$GITHUB_EVENT_NAME/${{ needs.draw.result }}" in
+            merge_group/skipped|push/skipped) ;;
+            *) echo "A reused pass outside the merge queue and main"; exit 1 ;;
+          esac; fi
+          [ -z "$REUSE" ] || echo "Already passed on exactly this code: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$REUSE" | tee -a "$GITHUB_STEP_SUMMARY"
       # Fail fast: a failed real check is already red, so nothing is scored. Its screenshots and report.json
       # are in that shard's shard-N artifact.
       - name: Every shard passed
@@ -209,11 +221,11 @@ jobs:
           echo "draw jobs: ${{ needs.draw.result }}"
           [ "${{ needs.draw.result }}" = success ] || { echo "Draw jobs ${{ needs.draw.result }} (a failed one has its screenshots in its shard-N artifact). Not scoring."; exit 1; }
       - uses: actions/checkout@v6
-        if: needs.changes.outputs.ui == 'true' && !needs.changes.outputs.reuse
+        if: needs.changes.outputs.score == 'true'
         with:
           fetch-depth: 2
       - uses: actions/setup-node@v6
-        if: needs.changes.outputs.ui == 'true' && !needs.changes.outputs.reuse
+        if: needs.changes.outputs.score == 'true'
         with:
           node-version: "22"
       - uses: actions/download-artifact@v4
@@ -221,8 +233,16 @@ jobs:
         with:
           pattern: shard-*
           path: ${{ runner.temp }}/shards
+      - name: Pictures of the run that already passed (main only)
+        uses: actions/download-artifact@v4
+        if: needs.changes.outputs.score == 'true' && needs.changes.outputs.reuse
+        with:
+          pattern: shard-*
+          path: ${{ runner.temp }}/shards
+          run-id: ${{ needs.changes.outputs.reuse }}
+          github-token: ${{ github.token }}
       - name: Merge the shards
-        if: needs.changes.outputs.ui == 'true' && !needs.changes.outputs.reuse
+        if: needs.changes.outputs.score == 'true'
         run: |
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-pil > /dev/null  # Pillow: side-by-side pictures
           node scripts/mockups/merge-shards.mjs "$RUNNER_TEMP/real-vscode" "$RUNNER_TEMP"/shards/shard-*
@@ -230,7 +250,7 @@ jobs:
       # fails. The per-state table goes to the job summary on the PR.
       - name: UI fidelity vs approved mockups (gate 90)
         id: fidelity
-        if: needs.changes.outputs.ui == 'true' && !needs.changes.outputs.reuse
+        if: needs.changes.outputs.score == 'true'
         run: |
           v=$(cat "$RUNNER_TEMP"/shards/shard-*/vscode-version | sort -u)
           [ "$v" = "${{ needs.changes.outputs.vscode }}" ] || v=""  # a job fell back to another VS Code: keep no mockups
@@ -244,11 +264,11 @@ jobs:
         with:
           path: ~/.cache/mentat-mockups
           key: mockups-v2-${{ needs.changes.outputs.vscode }}-${{ github.run_id }}-${{ github.run_attempt }}
-      # Only after the gate passed on a full run. The merge queue looks for it (scripts/ui_pass.py).
-      - name: Leave a pass for the merge queue
+      # Only after the gate passed on a full run. The merge queue and main look for it (scripts/ui_pass.py).
+      - name: Leave a pass for the merge queue and main
         id: pass
-        continue-on-error: true  # without it the queue draws again, no more
-        if: github.event_name == 'pull_request' && steps.fidelity.outcome == 'success'
+        continue-on-error: true  # without it they draw again, no more
+        if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.fidelity.outcome == 'success'
         env:
           VSCODE_VERSION: ${{ needs.changes.outputs.vscode }}
         run: |
@@ -266,7 +286,7 @@ jobs:
       # One comment per PR, edited in place on every run: pass/fail, the states under the gate (or the lowest),
       # each one's worst region, and coverage. Fork PRs get a read-only token, so this may be skipped there.
       - name: Sticky UI fidelity comment
-        if: always() && steps.fidelity.outcome != 'skipped' && github.event_name == 'pull_request' && needs.changes.outputs.ui == 'true' && !needs.changes.outputs.reuse
+        if: always() && steps.fidelity.outcome != 'skipped' && github.event_name == 'pull_request' && needs.changes.outputs.score == 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -280,7 +300,7 @@ jobs:
       # Score history: one JSON line per UI merge to main, on the unprotected fidelity-history branch
       # (main is PR-only). Read it with: git show origin/fidelity-history:scores.jsonl
       - name: Add scores to fidelity-history
-        if: always() && steps.fidelity.outcome != 'skipped' && github.event_name == 'push' && needs.changes.outputs.ui == 'true' && !needs.changes.outputs.reuse
+        if: always() && steps.fidelity.outcome != 'skipped' && github.event_name == 'push' && needs.changes.outputs.score == 'true'
         run: |
           f="$RUNNER_TEMP/real-vscode/fidelity/history.json"
           [ -f "$f" ] || { echo "no history.json (fidelity did not run)"; exit 0; }
@@ -298,7 +318,7 @@ jobs:
           done
           exit 1
       - name: Upload screenshots and report
-        if: always() && steps.fidelity.outcome != 'skipped' && needs.changes.outputs.ui == 'true' && !needs.changes.outputs.reuse
+        if: always() && steps.fidelity.outcome != 'skipped' && needs.changes.outputs.score == 'true' && !needs.changes.outputs.reuse
         uses: actions/upload-artifact@v4
         with:
           name: real-vscode-screenshots

@@ -29,7 +29,12 @@ of the code a picture or its score depends on: the extension, the agent, the rec
 drawing scripts, the workflow and the VS Code version (`INPUTS` in `scripts/ui_pass.py`). In the queue that pass counts
 only if the queue commit has the same hash and the run was this PR's own, on its current head, from this repo.
 Otherwise everything is drawn again, for example when another UI or agent change merged in between. Not in the hash:
-GitHub's runner image, its fonts and the Node version. The run on main after the merge always draws everything, so it
-shows a change in those.
+GitHub's runner image, its fonts and the Node version. Every PR's own run draws everything, so it shows a change in those.
+
+The push to main after a merge doesn't draw again either. The queue moves main to the very commit it tested, so
+`ui_pass.py merged` finds the queue's run on that commit, or the PR's run whose pass the queue took over, with the same
+hash. One job then takes that run's pictures and scores them again, which keeps the score history and the mockup cache
+that new PRs start from. If no such run is found, or some of its pictures are gone, all 12 jobs draw as before. The
+screenshots artifact is then on the run it names, not on main's.
 
 After a push, arm auto-merge only once GitHub shows the new commit as blocked. Earlier, the queue can take the old one.
