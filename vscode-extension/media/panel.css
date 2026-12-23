@@ -33,15 +33,13 @@
   .local-pill {
     display: inline-flex; align-items: center; gap: 5px; font-size: 11px; opacity: 0.85;
     flex: 0 1 auto; margin-right: auto; min-width: 0; overflow: hidden; padding: 3px 8px;
-    border-radius: 999px; cursor: pointer;
+    cursor: default;
   }
-  .local-pill:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.16)); opacity: 1; }
   .local-pill span.model-name { display: flex; min-width: 0; white-space: nowrap; }
   .model-name span { overflow: hidden; text-overflow: ellipsis; }
   .mn-stem { flex: 0 1 auto; min-width: 0; }
   .mn-tag { flex: none; max-width: min(170px, 55vw); }  /* the tag stays; the name before it gives way */
   .local-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--m-teal); flex-shrink: 0; }
-  .local-pill .chev { width: 10px; height: 10px; opacity: 0.6; flex-shrink: 0; margin-left: 1px; }
   button {
     background: transparent; color: var(--vscode-foreground); opacity: 0.82;
     border: 1px solid transparent; border-radius: 5px; padding: 2px 6px;

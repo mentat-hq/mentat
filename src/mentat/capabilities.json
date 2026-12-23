@@ -36,10 +36,7 @@
     "use --dry-run"
    ],
    "ui": [
-    "setting:mentat.model",
-    "event:list_models",
-    "event:select_model",
-    "event:download_model"
+    "setting:mentat.model"
    ]
   },
   {
@@ -554,16 +551,6 @@
    ],
    "exempt": "backlog",
    "reason": "no CLI menu to list presets, no custom presets, no rail style (issue 415)"
-  },
-  {
-   "id": "model-extras",
-   "cli": [],
-   "ui": [
-    "event:remove_model_direct",
-    "event:unload_gpu"
-   ],
-   "exempt": "backlog",
-   "reason": "CLI cannot remove a model or unload the GPU (issue 415)"
   },
   {
    "id": "full-screen",
