@@ -1,10 +1,10 @@
-"""`mentat demo`: the shop, --check and --test (#731)."""
+"""`mentat demo`: the shop, the message typed in for the user, --check and --test (#731)."""
 import json
 import sys
 
 import pytest
 
-from mentat import cli, demo, hardware
+from mentat import cli, demo, hardware, vscode
 
 # One right change per report: file, before, after.
 FIXES = {
@@ -17,6 +17,7 @@ FIXES = {
 
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
+    monkeypatch.setattr(demo, "_prefill_file", lambda: tmp_path / "share" / "prefill.json")
     monkeypatch.setattr(demo, "DEFAULT_PATH", tmp_path / "mentat-demo")
     monkeypatch.setenv("MENTAT_HW", "full")
     return tmp_path
@@ -71,11 +72,13 @@ def test_create_keeps_work_and_reset_starts_over(home):
     p = home / "d"
     assert demo.create(p)
     (p / "cart.py").write_text("changed")
+    demo.use_prefill(p)
     assert not demo.create(p)
-    assert (p / "cart.py").read_text() == "changed"
+    assert (p / "cart.py").read_text() == "changed" and demo.prefill(p) == ""
     (p / "calc.py").write_text("old demo")
     assert demo.create(p, reset=True)
     assert "class Cart" in (p / "cart.py").read_text() and not (p / "calc.py").exists()
+    assert demo.prefill(p) == demo.PROMPT
 
 
 def test_the_old_calculator_demo_is_replaced_only_while_untouched(home, monkeypatch):
@@ -92,11 +95,50 @@ def test_the_old_calculator_demo_is_replaced_only_while_untouched(home, monkeypa
     assert (p / "cart.py").exists() and not (p / "calc.py").exists()
 
 
+def test_prefill_is_only_for_its_folder(home):
+    demo.create(home / "d")
+    (home / "other").mkdir()
+    assert demo.prefill(home / "other") == ""
+    demo.use_prefill(home / "other")
+    assert demo.prefill(home / "d") == demo.PROMPT
+
+
 @pytest.mark.parametrize("tier, has, lacks", [("cpu", "CPU mode", "nvidia-smi"), ("full", "nvidia-smi", "CPU mode"),
                                               ("small", "nvidia-smi", "CPU mode")])
 def test_try_md_fits_the_hardware_and_holds_the_message(tier, has, lacks):
     text = demo.try_md(hardware.pick(8, tier))
     assert has in text and lacks not in text and demo.PROMPT in text
+
+
+def test_demo_without_vs_code(home, monkeypatch, capsys):
+    monkeypatch.setattr(vscode, "find_code", lambda _os: None)
+    assert cli.main(["demo"]) == 0  # not a terminal: says how
+    assert f"cd {demo.DEFAULT_PATH} && mentat" in capsys.readouterr().out
+    chats = []
+    monkeypatch.setattr(cli.banner, "is_tty", lambda *a: True)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(cli, "cmd_agent", lambda a: chats.append(a.dir) or 0)
+    assert cli.main(["demo"]) == 0
+    assert chats == [str(demo.DEFAULT_PATH)]
+
+
+def test_terminal_types_the_message_once_and_never_sends_it(home, monkeypatch):
+    from mentat import tui
+    demo.create(home / "d")
+    shown = []
+    replies = iter(["/help", "my own words", "more"])
+
+    def ask(*_a, default="", **_k):
+        shown.append(default)
+        return next(replies)
+
+    for want in ("/help", "my own words"):
+        box = tui.InputBox("edit", "", None, root=home / "d")
+        monkeypatch.setattr(box.session, "prompt", ask)
+        assert box.read() == want
+    assert box.read() == "more"
+    assert shown == [demo.PROMPT, demo.PROMPT, ""]  # a slash command doesn't use it up, a real message does
+    assert tui.InputBox("edit", "", None, root=home / "d").typed == ""
 
 
 FAKE_AGENT = """
@@ -121,7 +163,7 @@ def test_test_runs_mentat_alone_and_scores_it(monkeypatch, capsys, fixes, code, 
     monkeypatch.setattr(demo, "AGENT", [sys.executable, "-c", FAKE_AGENT, json.dumps(fixes)])
     assert cli.main(["demo", "--test"]) == code
     assert says in capsys.readouterr().out
-    assert not demo.DEFAULT_PATH.exists()  # the user's demo is not touched
+    assert not demo.DEFAULT_PATH.exists() and not demo._prefill_file().exists()  # the user's demo is not touched
 
 
 def test_test_says_when_mentat_never_started(monkeypatch, capsys):
