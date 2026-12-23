@@ -19,29 +19,25 @@
       "msg": "notes.md is open (the file being worked on)"
     },
     {
-      "wait": "document.getElementById('hostsQ').classList.contains('on')",
-      "timeout": 20000
+      "click": "#ovBtn"
     },
     {
-      "click": "#hostsQ"
-    },
-    {
-      "wait": "document.querySelectorAll('#hostsPop.open li[data-alias]').length === 3",
+      "wait": "document.querySelectorAll('#ovHosts li[data-alias]').length === 3",
       "timeout": 10000
     },
     {
-      "js": "(() => { const b = document.querySelector('#hostsPop li.live[data-alias=\"test-plain\"] .hx'); if (b) b.click(); return 1; })()"
+      "js": "(() => { const b = document.querySelector('#ovHosts li.live[data-alias=\"test-plain\"] .hx'); if (b) b.click(); return 1; })()"
     },
     {
-      "wait": "!document.querySelector('#hostsPop li[data-alias=\"test-plain\"]').classList.contains('live')",
+      "wait": "!document.querySelector('#ovHosts li[data-alias=\"test-plain\"]').classList.contains('live')",
       "timeout": 10000
     },
     {
-      "assert": "!document.querySelector('#hostsPop li[data-alias=\"test-plain\"]').classList.contains('live')",
+      "assert": "!document.querySelector('#ovHosts li[data-alias=\"test-plain\"]').classList.contains('live')",
       "msg": "not connected before the click"
     },
     {
-      "mouse": "#hostsPop li[data-alias=\"test-plain\"] .ht"
+      "mouse": "#ovHosts li[data-alias=\"test-plain\"] .ht"
     },
     {
       "sleep": 4000
@@ -62,13 +58,10 @@
       "shot": "terminal"
     },
     {
-      "click": "#hostsQ"
-    },
-    {
       "sleep": 1500
     },
     {
-      "wait": "document.querySelector('#hostsPop li[data-alias=\"test-plain\"]').classList.contains('live')",
+      "wait": "document.querySelector('#ovHosts li[data-alias=\"test-plain\"]').classList.contains('live')",
       "timeout": 10000
     },
     {
