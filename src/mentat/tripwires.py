@@ -511,7 +511,7 @@ def diff_note(f: dict, flags: list[str]) -> str:
 
 def red_green(steps: list[Step]) -> bool | None:
     """Did one of the worker's own test commands fail and then pass later? None when it ran none. Logged only; the
-    harness's own checks (done-gate, FOCUSED_DONE) are not in these steps."""
+    harness's own checks (done-gate) are not in these steps."""
     tests = [s.ok for s in steps if s.test]
     if not tests:
         return None

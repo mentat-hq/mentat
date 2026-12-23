@@ -5,8 +5,6 @@ orchestrator starts inherit it) or bench/selfhost/run.py --switch NAME. None of 
   TRAILS         notes left by earlier attempts at the same task ("searched X: nothing") go to the next worker
   TRIPWIRES      every 15 tool calls with no saved edit, the reviewer model answers yes/no "circling?"; code acts (#296);
                  when done, code-only diff checks (debug left, asserts removed, named file untouched) send one note
-  FOCUSED_DONE   after an edit, code runs the changed files' tests: pass + progress = "finish now"; the done-gate
-                 deselects failures that fail the same way on base and aren't the task's tests (#430, focused.py)
   REPOMAP        deterministic BM25 + import-graph repo map merged into pre-Turn-1 localisation (#432, repomap.py)
   (Graduated to default ON: SLIM_TOOLS — trims worker tool schemas to core coding tools, loading SSH and
    gpu_status only when named (#483); MENTAT_SLIM_TOOLS=0 opts out.)
@@ -21,7 +19,7 @@ import subprocess
 import time
 from pathlib import Path
 
-NAMES = ["TRAILS", "TRIPWIRES", "FOCUSED_DONE", "REPOMAP", "NEW_TEST"]
+NAMES = ["TRAILS", "TRIPWIRES", "REPOMAP", "NEW_TEST"]
 DEFAULT_ON = ["SLIM_TOOLS", "SWA_TRIM", "EDITTX_RUFF", "ERROR_REWIND"]  # graduated: MENTAT_<NAME>=0 (run.py --switch NO_<NAME>) turns one off for an A/B
 NOTE = "(Automatic note from mentat, not the person.) "
 _TESTISH = re.compile(r"(^|/)(tests?/|test_[^/]*$|[^/]*_test\.\w+$|[^/]*\.test\.\w+$|[^/]*\.spec\.\w+$)")   # test files

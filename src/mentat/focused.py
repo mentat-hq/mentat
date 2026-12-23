@@ -1,16 +1,12 @@
-"""Focused tests and pre-existing failures (#430). Switch FOCUSED_DONE, off by default (switches.py).
+"""Test failures that were there before the task (#430, #528). Always on, no model call.
 
-From the Sonnet-vs-mentat bench (#366): in checks-bash the fix was on disk by 110 s, then one pytest failure sent
-the worker reading unrelated files until the 600 s limit. Haiku instead checked that the failing test already
-failed on base. Both steps here are code, no model call:
+From the Sonnet-vs-mentat bench (#366): one unrelated pytest failure sent the worker reading unrelated files until
+the time limit. Haiku instead checked that the failing test already failed on base. So does the done-gate:
 
-1. After a turn that saved an edit, run the tests of the changed files (edittx.nearest_tests). When they pass, the
-   diff is non-empty and there is a sign of progress (a test that fails on base passes now, or a test file was
-   edited), say it can finish now.
-2. Base = HEAD, checked out in a throwaway detached worktree (the working tree is never touched, so a kill or a
-   second worker can't lose edits). In the done-gate, a failing test is left alone only when it fails on base with
-   the same message, is not in the changed files' test files and the task doesn't name it: a test the task is
-   about must pass. The full pytest is re-run with those tests deselected, and the final reply names them.
+A failing test is left alone only when it fails on base with the same message, is not in the changed files' test
+files and the task doesn't name it: a test the task is about must pass. The full pytest is re-run with those tests
+deselected, and the final reply names them. Base = HEAD, checked out in a throwaway detached worktree (the working
+tree is never touched, so a kill or a second worker can't lose edits).
 
 Tests run with the project's python (edittx.python_cmd), outside the model's command path (not logged as its
 test run), with the worktree's code first on PYTHONPATH for base runs.
@@ -30,11 +26,8 @@ from typing import Callable
 
 from . import edittx
 
-NOTE = "(Automatic note from mentat, not the person.) "
 MAX_FILES = 8       # focused test files per run
-MAX_OFFERS = 2      # "you can finish now" notes per task
 TIMEOUT = 240       # seconds per test run (under the bench's 300 s silence limit)
-TAIL = 1500         # characters of failing output in a note
 LINE = re.compile(r"^(PASSED|FAILED|ERROR) (\S+::\S+)(?: - (.*))?$", re.M)
 
 
@@ -43,12 +36,11 @@ class Run:
     ok: bool | None                                       # None: no result (pytest itself failed, timeout)
     passed: set[str] = field(default_factory=set)
     failed: dict[str, str] = field(default_factory=dict)  # node id -> short message
-    output: str = ""
 
 
 def parse(output: str) -> Run:
     """Results from pytest's `-rA` short summary. ok is None when there is no test result at all."""
-    run = Run(ok=None, output=output)
+    run = Run(ok=None)
     for kind, tid, msg in LINE.findall(output or ""):
         if kind == "PASSED":
             run.passed.add(tid)
@@ -159,55 +151,11 @@ def on_base(root: Path, args: list[str]) -> Run:
 
 
 class Focused:
-    """Per task: base results per test file, offers made, tests deselected in the done-gate."""
+    """Per task: the tests that the done-gate deselected."""
 
     def __init__(self, task: str = "") -> None:
         self.task = task
-        self.tested_at = -1
-        self.offers = 0
-        self.base: dict[str, Run] = {}   # test file -> its result on HEAD
         self.skipped: list[str] = []     # node ids the done-gate deselected
-
-    def _base(self, agent, files: list[str]) -> Run:
-        merged = Run(ok=True)
-        for f in files:
-            if f not in self.base:
-                agent.ui.info(f"→ focused tests on base: {f}")
-                self.base[f] = on_base(agent.ws.root, [f])   # a test file new in this task: no result, fine
-            merged.passed |= self.base[f].passed
-            merged.failed.update(self.base[f].failed)
-        return merged
-
-    def after_turn(self, agent, trip: Callable[[str], None]) -> str:
-        """The note to add after a tool turn, or ''. Runs only when the edit count moved since the last run."""
-        if agent.plan or not agent.auto_checks or len(agent.ws.undo) == self.tested_at or agent.cancel.is_set():
-            return ""
-        self.tested_at = len(agent.ws.undo)
-        diff = diff_files(agent.ws.root)
-        files = test_files(agent.ws.root, diff)
-        if not files:
-            return ""
-        base = self._base(agent, files)
-        agent.ui.info(f"→ focused tests: {', '.join(files)}")
-        now = pytest(agent.ws.root, files)
-        if now.ok is None or agent.cancel.is_set():
-            return ""   # no result (timeout, pytest broken): say nothing rather than a false FAIL
-        if not now.ok:
-            trip("focused_failed")
-            same = [t for t, m in now.failed.items() if base.failed.get(t) == m]
-            tail = now.output if len(now.output) <= TAIL else "...(cut)...\n" + now.output[-TAIL:]
-            return (NOTE + f"Focused tests for your change ({', '.join(files)}) FAIL: {', '.join(now.failed)}."
-                    + (f" These fail the same way on the base commit, so your change has not affected them (yet): "
-                       f"{', '.join(same)}." if same else "") + f"\n{tail}")
-        flipped = sorted(t for t in base.failed if t in now.passed)
-        if self.offers >= MAX_OFFERS or not (flipped or any(f in diff for f in files)):
-            return ""
-        self.offers += 1
-        trip("focused_pass")
-        why = f"{', '.join(flipped)} failed before your change and pass now" if flipped else "they pass"
-        return (NOTE + f"Focused tests ({', '.join(files)}): {why}, and the diff is in place. If that covers the "
-                "task, stop editing and reply with your short summary now; mentat runs the full checks then. "
-                "Don't open unrelated files.")
 
     def gate(self, agent, fails: list[tuple[str, str]], trip: Callable[[str], None]) -> list[tuple[str, str]]:
         """Done-gate: a pytest failure made only of exempt tests (module doc) is dropped once the suite passes

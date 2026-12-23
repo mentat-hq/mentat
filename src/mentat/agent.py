@@ -2438,9 +2438,6 @@ class Agent:
                                                     keep_paths=set(unfinished_edits(self.actions, self.ws.root)))
                 if self.cancel.is_set():
                     raise Cancelled()
-            note = focus.after_turn(self, trip) if sw["FOCUSED_DONE"] else ""   # #430 focused tests
-            if note:
-                self.messages.append({"role": "user", "content": note})
             stuck = loops.check()
             if not stuck:
                 churned = searches.verdict()
