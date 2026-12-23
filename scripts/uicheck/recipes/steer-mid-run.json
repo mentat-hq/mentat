@@ -55,11 +55,11 @@
       "shot": "queued-steer"
     },
     {
-      "wait": "!s.busy && s.queue.length === 0 && s.messages.some((m) => m.text.includes('SANDWORM: steered mid-run')) && s.messages.some((m) => m.text.includes('Done: README read')) && document.querySelectorAll('.done-foot').length === 1",
+      "wait": "!s.busy && s.queue.length === 0 && s.messages.some((m) => m.text.includes('SANDWORM: steered mid-run')) && s.messages.some((m) => m.text.includes('Done: README read')) && document.querySelectorAll('.wchip.done').length === 1",
       "timeout": 25000
     },
     {
-      "assert": "document.querySelectorAll('.done-foot').length === 1",
+      "assert": "document.querySelectorAll('.wchip.done').length === 1",
       "msg": "the steer joins the run: one run, one Done"
     },
     {
