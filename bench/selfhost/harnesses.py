@@ -233,8 +233,9 @@ def command(agent: str, exe: str, model: str, url: str, prompt: str, home: Path,
         cfg.write_text(json.dumps(opencode_config(model, url), indent=1))
         env = {f"XDG_{k}_HOME": str(home / k.lower()) for k in ("CONFIG", "DATA", "STATE")}
         env["XDG_CACHE_HOME"] = str(TOOLS / "opencode-cache")  # what it fetches on first use is fetched once per box
-        # uv keeps its packages under XDG_CACHE_HOME too: without this no `uv run pytest` works in OpenCode's shell
-        env["UV_CACHE_DIR"] = subprocess.run(["uv", "cache", "dir"], capture_output=True, text=True).stdout.strip()
+        # uv keeps its packages and its Python under those folders too; without these no `uv run pytest` works there
+        for var, what in (("UV_CACHE_DIR", "cache"), ("UV_PYTHON_INSTALL_DIR", "python")):
+            env[var] = subprocess.run(["uv", what, "dir"], capture_output=True, text=True).stdout.strip()
         env |= {f"OPENCODE_DISABLE_{k}": "1" for k in ("AUTOUPDATE", "MODELS_FETCH", "FREE_MODELS")}
         return [exe, "run", "--standalone", "--print-logs", "--auto", "--format", "json", "-m", f"ollama/{model}",
                 prompt], env
@@ -302,6 +303,14 @@ def shims(d: Path) -> Path:
     return b
 
 
+def check_tests_run(clone: Path, env: dict) -> None:
+    """Stop the run, not score it, when the repo's tests can't start in the environment the harness gets."""
+    p = subprocess.run(["uv", "run", "--group", "dev", "pytest", "--version"], cwd=clone, env=env, capture_output=True,
+                       text=True, stdin=subprocess.DEVNULL)
+    if p.returncode:
+        raise RuntimeError(f"the harness could not run this repo's tests: {(p.stdout + p.stderr)[-500:]}")
+
+
 def run(agent: str, tool: dict, prompt: str, clone: Path, model: str, limit: int, hang: int, events_path: Path,
         upstream: str = OLLAMA) -> dict:
     """One task. Returns the same fields run_mentat does, so category() and table() read it unchanged."""
@@ -319,6 +328,7 @@ def run(agent: str, tool: dict, prompt: str, clone: Path, model: str, limit: int
         cmd, extra = command(agent, tool["cmd"], model, tap.url, prompt, home, clone)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("CONTAINER_API", "VAST", "MENTAT_"))}
         env.update(extra, PATH=f"{shims(home)}:{env['PATH']}", UV_OFFLINE="1", PWD=str(clone))
+        check_tests_run(clone, env)
         t0 = last = time.time()
         with events_path.open("w") as ev, (tdir / "stderr.log").open("w") as err:
             p = subprocess.Popen(cmd, cwd=clone, stdin=subprocess.DEVNULL, stdout=ev, stderr=err, env=env,
