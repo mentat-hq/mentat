@@ -1,6 +1,6 @@
 {
   "name": "wide-chat",
-  "about": "Wide-screen chat layout (#526): at 640px and wider, constrains chat reading measure to 720px while keeping #log full-bleed for scrolling, centers the composer and mode strip to match, centers the welcome, caps and groups user turns, and docks #turnRail 18px left of the reading column. Zero change below 640px.",
+  "about": "Wide-screen chat layout (#526): at 640px and wider, constrains chat reading measure to 720px while keeping #log full-bleed for scrolling, centers the composer and mode strip to match, puts the welcome line beside the logo, caps and groups user turns, and docks #turnRail 18px left of the reading column. Zero change below 640px.",
   "sidebar": 800,
   "fixed": [
     "#composerCard"
@@ -46,8 +46,8 @@
       "sleep": 500
     },
     {
-      "assert": "(() => { const c = document.getElementById('composerCard').getBoundingClientRect(); return c.width <= 726 && Math.abs((c.left + c.right) / 2 - innerWidth / 2) <= 2; })()",
-      "msg": "the composer is capped and centred at >= 640px"
+      "assert": "(() => { const w = innerWidth, R = (q) => document.querySelector(q).getBoundingClientRect(), t = R('.welcome-title'), l = R('.welcome-sub'), c = R('#composerCard'); const beside = l.left >= t.right && Math.abs((l.top + l.bottom) / 2 - (t.top + t.bottom) / 2) <= 4; return beside === (w >= 640) && c.width <= 726 && Math.abs((c.left + c.right) / 2 - w / 2) <= 2 && Math.abs((c.top + c.bottom) / 2 - innerHeight / 2) <= 1; })()",
+      "msg": "the box is in the middle of the panel, with the welcome line beside the logo at >= 640px and under it below that"
     },
     {
       "shot": "welcome-wide"

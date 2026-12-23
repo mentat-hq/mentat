@@ -1117,7 +1117,7 @@ class MentatViewProvider {
         this._pickSession(ev.sessions || []);
         return;
       }
-      // Otherwise the webview asked (welcome screen "Recent chats"); fall through to post it.
+      // Otherwise the webview asked (is there a past chat?); fall through to post it.
     }
     if (ev.type === "stats" && ev.stats && !ev._augmented) {
       const base = ev;
@@ -1382,12 +1382,6 @@ class MentatViewProvider {
       vscode.window.setStatusBarMessage("Starter hidden · mentat menu › Starters", 4000);
     } else if (msg.type === "set_incognito") {
       this.setIncognito(Boolean(msg.on));
-    } else if (msg.type === "delete_sessions" && Array.isArray(msg.ids)) {
-      this._send({ type: "delete_sessions", ids: msg.ids.map(String) });
-    } else if (msg.type === "clear_history") {
-      this._send({ type: "clear_history" });
-    } else if (msg.type === "show_history") {
-      this.showHistory();
     } else if (msg.type === "stop") {
       // Ask the agent to cancel the run (keeps the chat and the process). Kill only if it doesn't answer.
       if (!this._proc) { this._post({ type: "cancelled", idle: true }); return; }

@@ -236,7 +236,8 @@
   setInterval(renderLive, 1000);
   function actionsSummary(acts) {
     if (!Array.isArray(acts) || !acts.length) return null;
-    const cmds = acts.filter((a) => a.kind !== "edit"), edits = acts.filter((a) => a.kind === "edit");
+    // mentat's own review is no command the worker ran. One that did not happen says so in its own words.
+    const cmds = acts.filter((a) => a.kind !== "edit" && !a.review), edits = acts.filter((a) => a.kind === "edit");
     const bad = (xs, st) => xs.filter((a) => a.status === st).length;
     const parts = [];
     if (cmds.length) {
@@ -250,8 +251,10 @@
       const ok = edits.filter((a) => a.status === "ok").length;
       parts.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits.length ? ", " + (edits.length - ok) + " rejected" : ""), bad: ok < edits.length });
     }
+    if (acts.some((a) => a.review && a.status !== "ok")) parts.push({ t: "not reviewed", bad: true });
     const mark = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
-    const title = acts.map((a) => (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
+    const title = acts.map((a) => (a.review && a.status !== "ok" ? "– " + a.what + " (not reviewed)"
+      : (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : ""))).join("\n");
     return { parts, title };
   }
   function addFoot(prefix, acts) {
@@ -391,6 +394,7 @@
     closeStatusPops(hostsPop);
     renderHostsPop();
     hostsPop.classList.add("open");
+    fitPop(hostsPop);
     vscode.postMessage({ type: "hosts" });
   };
   hostsQ.onclick = toggleHostsPop;
@@ -465,6 +469,7 @@
     allowStatus.textContent = "";
     allowStatus.classList.remove("saved");
     allowPop.classList.add("open");
+    fitPop(allowPop);
     setTimeout(() => allowInput.focus(), 0);
   }
   document.getElementById("allowAddBtn").onclick = addAllow;
@@ -536,6 +541,7 @@
     usagePop.innerHTML = html;
     closeStatusPops(usagePop);
     usagePop.classList.add("open");
+    fitPop(usagePop);
     const cb = document.getElementById("upCompact");
     if (cb) cb.onclick = (e) => { e.stopPropagation(); usagePop.classList.remove("open"); vscode.postMessage({ type: "compact" }); };
     document.getElementById("upDetails").onclick = (e) => { e.stopPropagation(); vscode.postMessage({ type: "stats" }); };
@@ -784,25 +790,44 @@
       for (const x of Array.from(log.children)) if (x !== shown) x.remove();
       paintWelcomeGhost();
     } else drawWelcome();
+    syncHint();
+    fitInput();
     syncJumpLatest();
     vscode.postMessage({ type: "list_sessions" });
     vscode.postMessage({ type: "get_starters" });
     if (fresh) playLogo();
   }
+  // The empty box. Until this workspace has a first chat, the new chat screen shows one fixed hint there. saved().chats is
+  // the last answer known, so a reload shows the right text at once.
+  const BASE_PLACEHOLDER = input.placeholder, FIRST_HINT = "Try: explain this project";
   let pastChats = [];
+  function syncHint() {
+    input.placeholder = incognito ? "Ghost chat" : log.querySelector(".welcome") && !saved().chats ? FIRST_HINT : BASE_PLACEHOLDER;
+  }
   function drawWelcome() {
+    composerCard.parentElement.getAnimations().forEach((x) => x.cancel());  // a new chat right after the first message
+    document.querySelectorAll(".welcome.leaving").forEach((x) => x.remove());
     welcomeQuote = pickQuote();
     log.innerHTML = '<div class="welcome' + (incognito ? ' ghost' : '') + '">'
       + '<span class="w-sigil-slot">' + SIGIL_SVG + GHOST_SVG.replace(' class="w-sigil"', ' class="w-ghost" aria-hidden="true"') + '</span>'
       + '<div class="welcome-title">mentat</div>'
       + '<div class="welcome-sub">' + escHtml(welcomeSubText()) + '</div></div>';
   }
+  // The line under the wordmark keeps the room of its first text, so another text there (ghost, a mode notice) never moves
+  // the logo: its height where it is under the wordmark, its width (panel.css --sub-w) where it is beside it.
+  function holdSub(sub) {
+    if (sub.style.minHeight) return;
+    sub.style.minHeight = sub.offsetHeight + "px";
+    if (getComputedStyle(sub.parentElement).flexDirection === "row") sub.style.setProperty("--sub-w", sub.getBoundingClientRect().width + "px");
+  }
   function paintWelcomeGhost() {
     const w = log.querySelector(".welcome");
     if (!w) return;
     w.classList.toggle("ghost", incognito);
     const sub = w.querySelector(".welcome-sub:not(.note)");
-    if (sub) sub.textContent = welcomeSubText();
+    if (!sub || sub.textContent === welcomeSubText()) return;
+    holdSub(sub);
+    sub.textContent = welcomeSubText();
   }
   showWelcome(true);
 
@@ -813,7 +838,7 @@
     const sub = log.querySelector(".welcome .welcome-sub");
     if (!sub) return;
     clearTimeout(welcomeNoteTimer);
-    if (!sub.classList.contains("note")) sub.style.minHeight = sub.offsetHeight + "px";
+    holdSub(sub);
     sub.className = "welcome-sub note" + (ev.mode === "shai-hulud" ? " worm" : "");
     sub.setAttribute("role", "status");
     sub.dataset.tip = Array.isArray(ev.folders) ? ev.folders.join("\n") : "";
@@ -826,14 +851,33 @@
     welcomeNoteTimer = setTimeout(() => {
       if (!sub.isConnected) return;
       sub.className = "welcome-sub";
-      sub.removeAttribute("role"); delete sub.dataset.tip; sub.style.minHeight = "";
+      sub.removeAttribute("role"); delete sub.dataset.tip;
       sub.textContent = welcomeSubText();
     }, 3500);
   }
 
   function clearWelcome() {
     const w = log.querySelector(".welcome");
-    if (w) w.remove();
+    if (!w) return;
+    w.remove();
+    syncHint();
+    fitInput();
+  }
+  // The first message: the input slides from the middle to the bottom while the logo and its line fade where they are.
+  // The one movement on this screen (issue 721), and none with reduced motion.
+  function leaveWelcome() {
+    const w = log.querySelector(".welcome"), wrap = composerCard.parentElement;
+    if (!w || lessMotion()) { clearWelcome(); return; }
+    const at = w.getBoundingClientRect(), from = wrap.getBoundingClientRect().top, opacity = getComputedStyle(w).opacity;
+    clearWelcome();
+    const dy = from - wrap.getBoundingClientRect().top;
+    if (!dy) return;
+    const timing = { duration: 200, easing: "ease-out" };
+    wrap.animate([{ transform: "translateY(" + dy + "px)" }, { transform: "none" }], timing);
+    w.classList.add("leaving");
+    Object.assign(w.style, { left: at.left + "px", top: at.top + "px", width: at.width + "px", height: at.height + "px" });
+    document.body.append(w);
+    w.animate([{ opacity }, { opacity: 0 }], timing).finished.finally(() => w.remove());
   }
 
   function renderDiffHtml(diffText) {
@@ -1010,14 +1054,16 @@
     ind.innerHTML = '<span class="wc-dots"><i></i><i></i><i></i></span><span class="wc-mark"></span>';
     // Live progress on the line itself (issues 313, 303): steps done and time, ticking every second while it works.
     const meta = el("span", "wc-meta");
-    chip.append(t, meta, ind);
+    const more = el("span", "wc-more");
+    more.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 4 4 4-4 4"/></svg>';
+    chip.append(t, ind, meta, more);
     turnLive.insertBefore(chip, live.el);
     const asks = log.querySelectorAll(".msg.user");
     const job = { id, title, ask: asks[asks.length - 1] || null, status: "working", steps: [], done: 0, flags: { edit: false, check: false, checking: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
       events: [], chip, home: chips, ind, meta, now: "", stepAt: Date.now(), stepTools: 0, model: hasOrchestrator ? "" : modelName, ctx: null };
     jobs.set(id, job);
     curJob = job;
-    t.onclick = () => openSplit(job);
+    chip.onclick = () => openSplit(job);
     ind.onmouseenter = () => showPop(job, false);
     ind.onmouseleave = () => { if (!pop.classList.contains("pinned")) hidePop(); };
     ind.onclick = (e) => { e.stopPropagation(); if (popJob === job && pop.classList.contains("pinned")) hidePop(); else showPop(job, true); };
@@ -1085,12 +1131,23 @@
     if (popJob === job && pop.classList.contains("open")) renderPop(job);
     jobTick(job);
   }
-  function since(t) { return fmtElapsed(Math.max(0, Math.round((Date.now() - t) / 1000))); }
+  function since(t, end) { return fmtElapsed(Math.max(end ? 1 : 0, Math.round(((end || Date.now()) - t) / 1000))); }
   function calls(n) { return n + (n === 1 ? " call" : " calls"); }
-  // The worker line's live text: "2/6 · 4m 12s" (or just the time before a checklist). Shown only while it works.
+  // The worker line's text. Working: "2/6 · 4m 12s" (or just the time before a checklist). Finished: what it did and
+  // how long it took, failures included (issue 570). It takes the place of the "Done" line under the answer.
   function jobTick(job) {
     if (!job || !job.meta) return;
-    if (job.status !== "working" && job.status !== "needs") { job.meta.textContent = ""; return; }
+    if (job.status !== "working" && job.status !== "needs") {
+      const parts = job.acts ? job.acts.parts.map((p) => el("span", p.bad ? "acts-bad" : "", p.t)) : [];
+      const how = { stopped: "Stopped", failed: "Failed", unfinished: "Not finished" }[job.status];
+      const done = job.steps.length && job.status !== "done" ? [Math.min(job.done, job.steps.length) + "/" + job.steps.length] : [];
+      const bits = [...(how ? [how] : []), ...done, ...parts];
+      job.meta.replaceChildren(...bits.flatMap((b, i) => (i ? [" \u00b7 ", b] : [b])),
+        el("span", "wc-took", (bits.length ? " \u00b7 " : "") + since(job.start, job.end)));
+      job.meta.dataset.tip = job.acts ? job.acts.title : "";
+      job.meta.dataset.tipKind = "list";  // a list of what ran, one line each
+      return;
+    }
     const steps = job.steps.length ? jobSteps(job) : [];
     const done = steps.filter((x) => x.state === "done" || x.state === "skip").length;
     job.meta.textContent = (steps.length ? done + "/" + steps.length + " · " : "") + since(job.start);
@@ -1578,9 +1635,9 @@
     card.scrollIntoView({ block: "nearest" });
   }
   function renderHistory(messages) {
+    clearWelcome();
     log.innerHTML = "";
     forgetPrompts();
-    clearWelcome();
     let ask = null;  // the last message whose workers have no line yet
     for (const m of messages) {
       if (m.role === "user" && /^Summary of earlier work\b/i.test(String(m.content || ""))) {
@@ -1678,7 +1735,10 @@
       composerCard.classList.remove("slim");
       input.style.height = "0px";
       const cs = getComputedStyle(input), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-      const cap = Math.floor(Math.max(line + pad, Math.min(8 * line + pad, window.innerHeight * 0.4)));
+      // On the new chat screen the box starts in the middle and grows down, so what is under it is its room.
+      const card = composerCard.getBoundingClientRect(), room = log.querySelector(".welcome")
+        ? window.innerHeight - input.getBoundingClientRect().top - (card.bottom - input.getBoundingClientRect().bottom) - (composerCard.parentElement.getBoundingClientRect().bottom - card.bottom) : Infinity;
+      const cap = Math.floor(Math.max(line + pad, Math.min(8 * line + pad, window.innerHeight * 0.4, room)));
       const full = input.scrollHeight;
       input.classList.toggle("capped", full > cap + 1);
       input.style.height = Math.min(full, cap) + "px";
@@ -1752,6 +1812,7 @@
     }
     resetAssistant();
     chat.auto = true;
+    leaveWelcome();
     addUserMsg(text, imgs, mid);
     setBusy(true);
     ensureWork();
@@ -1763,24 +1824,24 @@
   const modelMenu = document.getElementById("modelMenu");
   const modelList = document.getElementById("modelList");
   const composerCardEl = document.getElementById("composerCard");
-  const BASE_PLACEHOLDER = input.placeholder;
   // Ghost or not is picked with the ghost in the top right corner on the new-chat screen; lit, it is the sign of a ghost chat.
   function setIncognito(on) {
     incognito = on;
     ghostSwitch.classList.toggle("on", on);
     ghostSwitch.setAttribute("aria-checked", String(on));
     composerCardEl.classList.toggle("ghost", on);
-    input.placeholder = on ? "Ghost chat" : BASE_PLACEHOLDER;
+    syncHint();
     paintWelcomeGhost();
   }
   const addCtxBtn = document.getElementById("addCtxBtn");
-  addCtxBtn.onclick = (e) => { e.stopPropagation(); modelMenu.classList.remove("open"); ctxMenu.classList.toggle("open"); };
+  addCtxBtn.onclick = (e) => { e.stopPropagation(); modelMenu.classList.remove("open"); if (ctxMenu.classList.toggle("open")) fitPop(ctxMenu); };
   document.addEventListener("click", () => { ctxMenu.classList.remove("open"); modelMenu.classList.remove("open"); });
   document.getElementById("serverBtn").onclick = (e) => {
     e.stopPropagation();
     ctxMenu.classList.remove("open");
     const willOpen = !modelMenu.classList.contains("open");
     modelMenu.classList.toggle("open", willOpen);
+    if (willOpen) fitPop(modelMenu);
     if (willOpen) {
       modelList.innerHTML = '<div style="padding:4px 8px;opacity:0.6;font-size:11px;">Loading models...</div>';
       vscode.postMessage({ type: "list_models" });
@@ -1864,6 +1925,18 @@
     if (modePopKind === kind) { closeModePop(); return; }
     modePopKind = kind;
     vscode.postMessage({ type: kind === "worm" ? "worm_menu" : "auto_menu" });
+  }
+  // A menu or popover never leaves the panel: it gets at most the room on its side of the box (panel.css --room). They open
+  // upward, but the + menu goes down on the new chat screen when it fits better there.
+  function fitPop(p) {
+    p.classList.remove("down");
+    let room = p.getBoundingClientRect().bottom - 8;
+    if (p === ctxMenu && log.querySelector(".welcome")) {
+      p.classList.add("down");
+      const below = window.innerHeight - 8 - p.getBoundingClientRect().top;
+      if (below >= p.scrollHeight || below >= room) room = below; else p.classList.remove("down");
+    }
+    p.style.setProperty("--room", Math.max(90, room) + "px");
   }
   function placeModePop(btn) {
     const wrap = modePop.offsetParent || modePop.parentElement;
@@ -2228,6 +2301,7 @@
     pin() {
       quotePin = 0; save({ quotePin }); welcomeQuote = MENTAT_QUOTES[0];
       const sub = log.querySelector(".welcome .welcome-sub:not(.note)");
+      if (sub) sub.removeAttribute("style");
       if (sub) sub.textContent = welcomeSubText();
       return true;
     },
@@ -2405,6 +2479,8 @@
       }
     } else if (ev.type === "sessions") {
       pastChats = Array.isArray(ev.sessions) ? ev.sessions : [];
+      save({ chats: pastChats.length > 0 });
+      syncHint();
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
       setReplyQuote("");
       renderHistory(ev.messages);
@@ -2421,7 +2497,7 @@
       setBusy(false);
       queuedTasks = []; queuePaused = false; renderQueue();
       if (Array.isArray(ev.messages) && ev.messages.length) renderHistory(ev.messages);
-      else { log.innerHTML = ""; clearWelcome(); forgetPrompts(); }
+      else { clearWelcome(); log.innerHTML = ""; forgetPrompts(); }
       remember(String(ev.text || ""));
       if (ev.note) {
         const n = document.createElement("div");
@@ -2596,6 +2672,7 @@
         + '<div class="stats-grid">' + html + '</div>';
       closeStatusPops(usagePop);
       usagePop.classList.add("open");
+    fitPop(usagePop);
       const cb = document.getElementById("closeStatsPop");
       if (cb) cb.onclick = () => usagePop.classList.remove("open");
     } else if (ev.type === "progress") {
@@ -2641,11 +2718,13 @@
         if (a.querySelector("button")) a.innerHTML = '<span style="font-size:11px;opacity:0.6;">Cancelled by Stop</span>';
       });
       log.querySelectorAll(".ask-card .ask-input, .ask-card button").forEach((x) => { x.disabled = true; });
-      if (curJob) { const j = curJob; finishJob(j, "stopped"); jobEvent(j, { type: "end", how: "Stopped", text: String(ev.text || "") }); }
+      const ran = curJob;
+      if (curJob) { const j = curJob; j.acts = actionsSummary(ev.actions); finishJob(j, "stopped"); jobEvent(j, { type: "end", how: "Stopped", text: String(ev.text || "") }); }
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();
-      if (hadWork || ev.text) addFoot("Stopped", ev.actions);
+      if (ran) scroll();  // no "Done" line under a worker's answer, so bring its end into view here
+      else if (hadWork || ev.text) addFoot("Stopped", ev.actions);
       queuePaused = queuedTasks.length > 0;
       renderQueue();
     } else if (ev.type === "error") {
@@ -2660,7 +2739,7 @@
     } else if (ev.type === "done" && ev.reacted && !String(ev.text || "").trim()) {
       // A reaction was the whole answer: drop the empty reply bubble, no footer.
       if (curAssistant && !curRaw.trim() && !curJob) curAssistant.remove();
-      if (curJob) { const j = curJob; finishJob(j, "done"); closeDone(j); }
+      if (curJob) { const j = curJob; finishJob(j, "done"); jobEvent(j, { type: "end", how: "Done" }); closeDone(j); }
       setBusy(false);
       resetAssistant();
       if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
@@ -2688,12 +2767,13 @@
         addLiveBar(el, finalTxt);
       }
       const unfinished0 = (Array.isArray(ev.unfinished) && ev.unfinished.length) || /^(\*\*)?not finished/i.test(finalTxt);
-      if (job) { finishJob(job, unfinished0 ? "unfinished" : "done"); jobEvent(job, { type: "end", how: unfinished0 ? "Not finished" : "Done", text: finalTxt }); closeDone(job); }
+      if (job) { job.acts = actionsSummary(ev.actions); finishJob(job, unfinished0 ? "unfinished" : "done"); jobEvent(job, { type: "end", how: unfinished0 ? "Not finished" : "Done", text: finalTxt }); closeDone(job); }
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();
       const unfinished = Array.isArray(ev.unfinished) ? ev.unfinished : [];
-      if (hadWork || (ev.actions && ev.actions.length) || unfinished.length) addFoot(unfinished.length || unfinished0 ? "Not finished" : "Done", ev.actions);
+      if (job) scroll();
+      else if (hadWork || (ev.actions && ev.actions.length) || unfinished.length) addFoot(unfinished.length || unfinished0 ? "Not finished" : "Done", ev.actions);
       // Steer messages already handed to the agent run next on their own; "After" items go when nothing is pending.
       if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
       else renderQueue();
