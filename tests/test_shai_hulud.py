@@ -713,3 +713,19 @@ def test_a_calculation_cannot_change_kernel_settings(tmp_path: Path):
     argv = agent.sandbox_argv("python3 -c \"open('/proc/sys/kernel/core_pattern', 'r+')\"", approvals.ReadOnly(), tmp_path)
     r = subprocess.run(argv, capture_output=True, text=True)
     assert r.returncode == 1 and ("Read-only file system" in r.stderr or "Permission denied" in r.stderr), r.stderr
+
+
+def test_a_word_or_redirect_in_front_does_not_hide_the_command(tmp_path: Path):
+    ui = _ui(tmp_path)
+    for run in ("ssh box ls", "sudo ls", "docker ps"):
+        for cmd in ["X", "2>err X", "2>err >out X", "{fd}>x X", "3<>f X", "time -p X", "ls;>x X", "ls &>x X", "function f { X; }; f",
+                    "coproc f { X; }", "torsocks X", "screen -dm X", "X >x", "{ X; } 2>err",
+                    "time -v X", "/usr/bin/time -v X", "time -o t.log X", "ls &>x 2>y X", "find . &>log -exec X +", "ssh-agent X"]:
+            cmd = cmd.replace("X", run)
+            assert not approvals.runs_unasked(ui, cmd), cmd
+    for cmd in ["sshpass -p x ssh box ls", "autossh box ls", "mosh box", "sshfs box:/ d", "echo 'print(1)' | python3 2>err",
+                "rm -rf &>log ~", "git push &>log box:/srv/r main", "grep -r x &>log .."]:
+        assert not approvals.runs_unasked(ui, cmd), cmd
+    for cmd in ["make 2>&1 | tail", "python3 a.py &>log", "python3 2>err a.py", "make >x 2>&1 &", "time -p make", "(make) >x 2>&1", "ls >|x",
+                "node a.js |& tee x", "make &>log && ls", "make &>/dev/null &", "make &>log; ls", "make 2>/dev/null || true", "head -2 >x", "npm install ssh2", "echo ssh"]:
+        assert approvals.runs_unasked(ui, cmd) == "worm", cmd
