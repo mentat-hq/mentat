@@ -10,6 +10,12 @@ set -uo pipefail
 # `git init`/`git commit` fixtures to corrupt the real worktree and .git/config.
 unset $(git rev-parse --local-env-vars 2>/dev/null) GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_QUARANTINE_PATH 2>/dev/null || true
 cd "$(git rev-parse --show-toplevel)"
+# Its own systemd scope: systemd-oomd kills a whole control group at once, and on Dec 23 tests started by the Claude
+# app took the app and every session down with them. No user systemd (macOS, CI, a container): no change.
+if [ -z "${MENTAT_OWN_SCOPE:-}" ] && systemd-run --user --scope --quiet --collect true 2>/dev/null; then
+  export MENTAT_OWN_SCOPE=1
+  exec systemd-run --user --scope --quiet --collect -p MemoryMax="${MENTAT_PREPUSH_MEM:-12G}" -- bash scripts/prepush.sh "$@"
+fi
 for d in /tmp "${TMPDIR:-/tmp}" "$HOME/snap/chromium/common"; do
   [ -d "$d" ] && find "$d" -mindepth 1 -maxdepth 1 -user "$(id -u)" \( -name 'mentat-sandbox-*' -o -name 'mentat-uicheck-*' -o -name 'mentat-pr-*.md' -o -name 'mentat-vsix-*' \) -mmin +1440 -exec rm -rf {} + 2>/dev/null || true
 done
@@ -39,10 +45,14 @@ BASE="$CACHE/prepush-baseline-s"
 main_s="${MENTAT_PREPUSH_MAIN_S:-}"
 [ -z "$main_s" ] && [ -f "$BASE" ] && [ -z "${MENTAT_PREPUSH_RESET:-}" ] && [ -n "$(find "$BASE" -mtime -7)" ] && main_s=$(cat "$BASE")
 
-t0=$(date +%s)
-log=$(mktemp); trap 'rm -f "$log"' EXIT
-uv run --group dev pytest -q -n auto --dist worksteal >"$log" 2>&1; rc=$?
-secs=$(( $(date +%s) - t0 ))
+# One full run at a time on this machine, with at most 8 workers: 24 of them beside other jobs is a memory burst. The
+# clock starts once it is our turn. -o: a process a test leaves behind must not keep the lock.
+log=$(mktemp); started_at=$(mktemp); trap 'rm -f "$log" "$started_at"' EXIT
+workers=$(python3 -c 'import os; print(min(8, os.cpu_count() or 1))')
+turn=(); command -v flock >/dev/null && turn=(flock -o "$CACHE/prepush-tests.lock")
+${turn[@]+"${turn[@]}"} bash -c 'date +%s >"$0"; exec "$@"' "$started_at" \
+  uv run --group dev pytest -q -n "${workers:-8}" --dist worksteal >"$log" 2>&1; rc=$?
+secs=$(( $(date +%s) - $(cat "$started_at") ))
 tail -n 5 "$log"
 if [ $rc -ne 0 ]; then
   grep -E '^(FAILED|ERROR)' "$log" | head -n 50 >&2 || true

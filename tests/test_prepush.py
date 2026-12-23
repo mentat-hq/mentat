@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from mentat import workspace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -120,3 +122,21 @@ def test_real_recipes_filters_manual_and_skipped(tmp_path: Path):
     assert "rail-end-dot.json" in repo_kept
     assert "gemma-ssh-tmux.json" not in repo_kept
     assert "short-reply-gemma.json" not in repo_kept
+
+
+@pytest.mark.parametrize("script", ["prepush.sh", "gpu-run.sh"])
+def test_heavy_scripts_move_into_their_own_scope_once(tmp_path: Path, script):
+    """A fake systemd-run notes its arguments, then runs the command: the second start must not ask again."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "systemd-run").write_text(
+        f'#!/bin/bash\necho "$*" >>{tmp_path}/calls\n[ "${{@: -1}}" = true ] && exit 0\n'
+        f'echo "scope=$MENTAT_OWN_SCOPE" >>{tmp_path}/calls\n')
+    (bin_ / "systemd-run").chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "MENTAT_OWN_SCOPE": ""}
+    run = subprocess.run(["bash", str(ROOT / "scripts" / script), "job", "cmd"], env=env, cwd=ROOT, timeout=30,
+                         capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    probe, real, seen = (tmp_path / "calls").read_text().splitlines()
+    assert probe.endswith("--collect true") and "--scope" in real and real.endswith("job cmd") and seen == "scope=1"
+    assert ("MemoryMax=12G" in real) == (script == "prepush.sh")  # a model file counts as cache: no limit there
