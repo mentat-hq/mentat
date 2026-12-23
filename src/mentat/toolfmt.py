@@ -11,14 +11,16 @@ import json
 import os
 import re
 
-MAX_BAD_CALLS = 3  # tool calls Ollama couldn't parse that one run re-asks for
+MAX_BAD_CALLS = 3  # tool calls the engine couldn't parse that one run re-asks for
 _BAD_CALL_RX = re.compile(r"invalid arguments in call to tool|repair failed to produce valid JSON|"
-                          r"error parsing tool call|expected '\{' in tool call", re.I)
+                          r"error parsing tool call|expected '\{' in tool call|"
+                          # Ollama's XML-style parser (Qwen, Ornith; an empty call is a bare EOF), llama.cpp's parser
+                          r'XML syntax error|^EOF$|"error":\s*"EOF"|Failed to parse input at pos', re.I)
 _REPEAT_RX = re.compile(r"token repeat limit", re.I)
 
 
 def _bad_tool_call(e: BaseException) -> bool:
-    """Ollama couldn't parse the model's tool-call arguments. A fresh sample usually fixes it, so the turn is
+    """The engine couldn't parse the model's tool call. A fresh sample usually fixes it, so the turn is
     asked again instead of ending the run (Dec 18, mentat on #10: one malformed replace_in_file ended the worker
     with 'error: invalid arguments in call to tool ...')."""
     return bool(_BAD_CALL_RX.search(str(e)))
