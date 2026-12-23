@@ -80,7 +80,7 @@ The server starts with your first message, not with the computer. It unloads the
 10 minutes without requests.
 
 ```bash
-mentat engine unload               # free the GPU now (or click Unload GPU in the model popover)
+mentat engine unload               # free the GPU now (or Settings > Models > Free the GPU)
 mentat engine stop                 # stop the server; the next message starts it again
 ```
 

@@ -78,6 +78,12 @@ def test_every_page_loads_its_views_last():
     assert 'replace(/\\{\\{viewsJs\\}\\}/g, uri("views.js"))' in (ext / "settings/panel.js").read_text()
 
 
+def test_settings_views_have_no_inline_style():
+    """Its page allows no inline style, and Solid writes a fixed style={{...}} into the markup: only real VS Code drops it."""
+    code = (ROOT / "vscode-extension/settings/views.js").read_text()
+    assert not re.search(r"template\(`[^`]*\sstyle=", code)
+
+
 def test_the_theme_check_skips_only_the_compiled_views():
     """.mentat/theme.json says [!v]*.js to leave out views.js, whose comments hold "#4834"."""
     assert {p.name for p in (ROOT / "vscode-extension").glob("*/v*.js")} == {"views.js"}

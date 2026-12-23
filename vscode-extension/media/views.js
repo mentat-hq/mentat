@@ -8543,7 +8543,7 @@
           { viewing: s.splitJob === p.job.id }
         ]),
         t: p.job.id,
-        a: p.job.status === "working" ? "Worker steps" : "Worker " + p.job.status + " · steps"
+        a: "Worker " + p.job.status + " · steps"
       };
     }, ({ e, t, a }, _p$) => {
       className(_el$, e, _p$?.e);

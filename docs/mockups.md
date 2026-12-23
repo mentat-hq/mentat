@@ -34,7 +34,7 @@ every time). Anything else random or time-based in a state (a clock, an animatio
 
 ```bash
 node scripts/mockups/build.mjs --out /tmp/mentat-gallery        # about 5 minutes, 3 recipes at a time
-node scripts/mockups/build.mjs --only starters,model-menu        # just some recipes
+node scripts/mockups/build.mjs --only starters,attach-menu      # just some recipes
 node scripts/mockups/build.mjs --fidelity /tmp/fid/scores.json   # show fidelity scores too
 ```
 
@@ -139,7 +139,7 @@ branch>`. Opened earlier, its pictures are drawn on a main without the first pie
 - The person asked for or approved the change: approve the new look, then push.
   ```bash
   git commit ...                                          # the UI change
-  node scripts/mockups/approve.mjs model-menu/menu        # or a whole recipe: approve.mjs model-menu
+  node scripts/mockups/approve.mjs attach-menu/menu       # or a whole recipe: approve.mjs attach-menu
   git commit scripts/mockups/approved.json -m "Approve the new model menu mockup"
   ```
   Main approved other states meanwhile, and approved.json conflicts in your merge or rebase? Keep both sides

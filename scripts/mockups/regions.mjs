@@ -16,7 +16,7 @@ export const REGION_SELECTORS = [
   // composer and strip
   ".composer-bar", ".mode-strip", ".mode-seg button", ".ctx-usage", ".img-chip", ".queue-item",
   // popovers, menus, tooltip
-  ".mode-pop.open", ".usage-pop.open", ".allow-pop.open", ".model-menu.open", ".model-menu.open .m-row",
+  ".mode-pop.open", ".usage-pop.open", ".allow-pop.open",
   ".m-tip.on", ".al-tag", ".up-row", ".stats-grid",
   // rail
   ".turn-dot",

@@ -454,7 +454,7 @@ const UI_LIMITS = `(() => {
     for (const line of t.split("\\n")) if (words(line) > 6) { bad.push("tooltip over 6 words: " + JSON.stringify(line.slice(0, 90))); break; }
   }
   const W = innerWidth, H = innerHeight, budget = Math.min(320, Math.round(H * 0.6));
-  for (const p of document.querySelectorAll(".mode-pop.open, .usage-pop.open, .allow-pop.open, .model-menu.open, .m-tip.on")) {
+  for (const p of document.querySelectorAll(".mode-pop.open, .usage-pop.open, .allow-pop.open, .m-tip.on")) {
     const r = p.getBoundingClientRect(), n = (p.id ? "#" + p.id : p.className.split(" ")[0]);
     if (r.left < 0 || r.top < 0 || r.right > W || r.bottom > H) bad.push(n + " leaves the panel: " + [r.left, r.top, r.right, r.bottom].map(Math.round) + " in " + W + "x" + H);
     if (r.height > budget && !p.classList.contains("m-tip")) bad.push(n + " is " + Math.round(r.height) + "px tall, budget " + budget);

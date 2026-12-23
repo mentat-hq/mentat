@@ -6130,7 +6130,7 @@
   // src/worker-page/main.tsx
   var vscode = acquireVsCodeApi();
   window.__worker = startWorkerPage({
-    post: (m) => vscode.postMessage(m),
+    post: (m) => vscode.postMessage(JSON.parse(JSON.stringify(m))),
     listen: (on) => window.addEventListener("message", ({ data }) => on(data))
   });
 

@@ -22,7 +22,7 @@
     {"js": "window.__spin = []; window.__ics = new Set(); window.__redraws = 0; window.__redraw = setInterval(() => { window.__redraws++; window.__mentat.hoverJob(0); }, 130); (function tick() { const ic = document.querySelector('.wpop .wp-step.cur .wp-ic'); if (ic) { const m = new DOMMatrix(getComputedStyle(ic).transform); window.__ics.add(ic); window.__spin.push([document.timeline.currentTime, (Math.atan2(m.b, m.a) * 180 / Math.PI + 360) % 360]); } window.__raf = requestAnimationFrame(tick); })(); 1"},
     {"sleep": 2000},
     {"js": "clearInterval(window.__redraw); cancelAnimationFrame(window.__raf); 1"},
-    {"assert": "window.__redraws > 8 && window.__ics.size > 0 && window.__spin.length > 20", "msg": "the popover was redrawn many times while the spinner was sampled"},
+    {"assert": "window.__redraws > 8 && window.__ics.size === 1 && window.__spin.length > 20", "msg": "the popover was redrawn many times while the spinner was sampled"},
     {"assert": "window.__spin.slice(1).every(([t, a], i) => { const [t0, a0] = window.__spin[i]; const off = (((a - a0 - (t - t0) * 0.4) % 360) + 540) % 360 - 180; return Math.abs(off) < 3; })", "msg": "the spinner turns 360 degrees every 0.9 s across every redraw: no restart, no jump"},
     {"shot": "popover"},
     {"js": "document.body.click()"},

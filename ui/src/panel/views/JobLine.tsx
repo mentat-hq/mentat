@@ -29,7 +29,7 @@ export const JobLine = (p: { job: Job }) => {
     <div class={["wchip", p.job.status, { viewing: s.splitJob === p.job.id }]} data-job={p.job.id} onClick={() => openSplit(p.job.id)}>
       <svg class="wc-hook" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 1.5v4.5a4 4 0 0 0 4 4h5" /></svg>
       <button class="wc-title" data-tip="Open the worker's transcript">{p.job.title}</button>
-      <button class="wc-ind" ref={(e) => { markEl.set(p.job.id, e); }} aria-label={p.job.status === "working" ? "Worker steps" : "Worker " + p.job.status + " · steps"}
+      <button class="wc-ind" ref={(e) => { markEl.set(p.job.id, e); }} aria-label={"Worker " + p.job.status + " · steps"}
         onMouseEnter={() => showPop(p.job.id, false)} onMouseLeave={() => { if (!s.pop?.pinned) hidePop(); }} onClick={mark}>
         <span class="wc-dots"><i /><i /><i /></span><span class="wc-mark">{MARK[p.job.status]}</span></button>
       <Show when={!isOpen(p.job)} fallback={<span class="wc-meta">{running(p.job, s.now)}</span>}>
