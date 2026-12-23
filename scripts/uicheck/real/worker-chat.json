@@ -248,6 +248,20 @@
    "sleep": 800
   },
   {
+   "assert": "s.split === 0",
+   "msg": "the finished worker's view did not close"
+  },
+  {
+   "mouse": ".wc-title"
+  },
+  {
+   "wait": "s.split === 1",
+   "timeout": 3000
+  },
+  {
+   "sleep": 500
+  },
+  {
    "shot": "worker-done",
    "crop": "#workerView",
    "pad": 0
