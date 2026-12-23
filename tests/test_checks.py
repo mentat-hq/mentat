@@ -401,3 +401,50 @@ def test_done_gate_no_edit_after_export_fail_still_runs_checks(tmp_path: Path, m
 
 
 
+
+
+def _venv(home: Path, says: str = "2 passed in 0.01s", code: int = 0) -> None:
+    """A fake .venv whose python3 answers for pytest and says which code it was told to import."""
+    (home / ".venv" / "bin").mkdir(parents=True)
+    pkg = home / ".venv" / "lib" / "python3.12" / "site-packages" / "pytest"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text("")
+    exe = home / ".venv" / "bin" / "python3"
+    exe.write_text(f'#!/bin/sh\necho "venv python, PYTHONPATH=$PYTHONPATH"\necho "{says}"\nexit {code}\n')
+    exe.chmod(0o755)
+
+
+def test_pytest_check_uses_the_projects_venv_and_only_the_check_does(tmp_path: Path):
+    """#827: pytest lived only in .venv; the bare python3 gave a false failure that the model tried to fix."""
+    _venv(tmp_path)
+    a = _agent(tmp_path)
+    asked = []
+    a.ui.approve_command = lambda c: not asked.append(c)
+    out = checks.run(a.ws, "pytest", "python3 -m pytest -q -x")
+    assert out.startswith("exit code 0") and "venv python" in out
+    assert asked == ["python3 -m pytest -q -x"] and a.ws.check_env == {}   # the allowlisted command, unchanged
+    assert "venv python" not in a.ws.run_command("python3 -c 'print(1)'")   # the model's own commands: as before
+
+
+def test_a_worktree_borrows_the_checkouts_venv_but_tests_its_own_code(tmp_path: Path):
+    home, wt = tmp_path / "home", tmp_path / "wt"
+    (wt / "src").mkdir(parents=True)
+    _venv(home)
+    a = _agent(wt)
+    a.ws.home = home
+    out = checks.run(a.ws, "pytest", "python3 -m pytest -q -x")
+    assert f"PYTHONPATH={wt / 'src'}:{wt}" in out
+
+
+def test_a_missing_pytest_is_not_a_failure_for_the_model(tmp_path: Path):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_a.py").write_text("def test_a():\n    assert True\n")
+    (tmp_path / "a.py").write_text("x = 1\n")
+    a = _agent(tmp_path)
+    say = {"out": "exit code 1\n/usr/bin/python3: No module named pytest"}
+    a.ws.run_command = lambda cmd, timeout=None: say["out"] if "pytest" in cmd else "exit code 0\n"
+    assert a._run_checks(["a.py"]) == []
+    last = a.actions[-1]
+    assert (last["what"], last["status"]) == ("check: pytest", "declined") and "isn't installed" in last["detail"]
+    say["out"] = "exit code 1\nE   ModuleNotFoundError: No module named pytest"   # a test's own output still fails
+    assert [f[0] for f in a._run_checks(["a.py"])] == ["pytest"]

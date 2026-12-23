@@ -129,6 +129,37 @@ def _has_pytest(root: Path) -> bool:
     return tests.is_dir() and any(tests.glob("test_*.py"))
 
 
+def _venv_env(ws) -> dict[str, str]:
+    """PATH (and PYTHONPATH, so a worktree tests its own code) that make `python3 -m pytest` use the project's .venv.
+
+    The command itself stays the allowlisted `python3 -m pytest`, so nothing new is asked, and the model's own
+    commands never get this PATH (#827). {} when no .venv of the project has pytest."""
+    for home in dict.fromkeys(h for h in (ws.root, ws.home) if h):
+        bin_dir = home / ".venv" / "bin"
+        if (bin_dir / "python3").exists() and any((home / ".venv").glob("lib/python*/site-packages/pytest/__init__.py")):
+            env = {"PATH": os.pathsep.join([str(bin_dir), os.environ.get("PATH", os.defpath)])}
+            if home != ws.root:   # the checkout's .venv may hold an editable install of the checkout's code
+                own = [str(d) for d in (ws.root / "src", ws.root) if d.is_dir()]
+                env["PYTHONPATH"] = os.pathsep.join(own)
+            return env
+    return {}
+
+
+NO_PYTEST = re.compile(r"^(?:\S*python\S*: No module named pytest|error: Failed to spawn: `pytest`)\s*$", re.M)
+
+
+def run(ws, label: str, cmd: str) -> str:
+    """One check's result. A pytest that isn't installed is "NOT RUN", never a failure for the model to fix."""
+    ws.check_env = _venv_env(ws) if label == "pytest" and cmd.startswith("python3 ") else {}
+    try:
+        result = ws.run_command(cmd, timeout=300)
+    finally:
+        ws.check_env = {}
+    if label == "pytest" and not passed(result) and NO_PYTEST.search(result):
+        return "NOT RUN: pytest isn't installed for this project\n" + result
+    return result
+
+
 def passed(result: str) -> bool:
     return result.startswith("exit code 0")
 
