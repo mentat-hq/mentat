@@ -1,4 +1,5 @@
-"""The files of `mentat demo` (#731): a small shop with three reported bugs. The shop's own tests pass on the buggy code, so the agent has to find each cause from what customers saw."""
+"""The files of `mentat demo` (#731): a small shop with three reported bugs, and the check that tells whether they
+are fixed. The shop's own tests pass on the buggy code, so the agent has to find each cause from what customers saw."""
 
 PROMPT = (
     "Customers of this shop reported three problems. 1. A $19.99 item shows as $19.98 on the receipt. "
@@ -123,6 +124,53 @@ if __name__ == "__main__":
 ''',
 }
 
+# Run by `mentat demo --check` on a copy. Never written into the demo folder, where the agent could read or edit it.
+CHECK = '''"""What `mentat demo --check` runs. Never written into the demo folder."""
+import unittest
+
+from cart import Cart
+from checkout import receipt, shipping
+from prices import parse_price
+
+
+class Report1Price(unittest.TestCase):
+    def test_price_keeps_its_last_cent(self):
+        for label, cents in [("$19.99", 1999), ("$4.35", 435), ("$0.29", 29), ("$1,299.99", 129999), ("8.70", 870)]:
+            self.assertEqual(parse_price(label), cents, label)
+
+    def test_receipt_shows_the_price(self):
+        cart = Cart([])
+        cart.add("mug", "$19.99")
+        self.assertEqual(receipt(cart)[0], "1 x mug  $19.99")
+
+
+class Report2Shipping(unittest.TestCase):
+    def test_exactly_50_dollars_ships_free(self):
+        self.assertEqual(shipping(5000), 0)
+        self.assertEqual(shipping(4999), 499)
+        cart = Cart([])
+        cart.add("lamp", "$25.00", 2)
+        self.assertEqual(receipt(cart)[-2:], ["Shipping  free", "Total  $50.00"])
+
+
+class Report3Carts(unittest.TestCase):
+    def test_new_cart_is_empty(self):
+        first = Cart()
+        first.add("pen", "$1.50", 2)
+        second = Cart()
+        self.assertEqual(second.lines, [])
+        second.add("ink", "$4.50")
+        self.assertEqual(first.subtotal(), 300)
+        self.assertEqual(Cart().subtotal(), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
+'''
+REPORTS = {"Report1Price": "a $19.99 item shows as $19.98",
+           "Report2Shipping": "a $50.00 order is charged shipping",
+           "Report3Carts": "a new cart has another customer's items"}
+
 TRY_MD = '''# Try mentat on a small shop
 
 Customers reported three problems. The tests here pass, so mentat has to find the causes itself.
@@ -131,7 +179,7 @@ Customers reported three problems. The tests here pass, so mentat has to find th
 
    > {prompt}
 
-2. **Check it.** When mentat says it is done, try each report yourself. A partly fixed result is normal: say what
+2. **Check it.** When mentat says it is done, run `mentat demo --check`. A partly fixed result is normal: say what
    is still wrong and send again.
 3. **Add a feature.**
 

@@ -63,7 +63,8 @@ mentat demo
 ```
 
 This opens a small shop in VS Code. Its customers reported three problems. If VS Code says Restricted Mode,
-click **Trust**. Click the mentat icon, and follow `TRY.md` to hand it the reports. The demo lives in its own folder, `~/mentat-demo`, and `mentat demo --reset`
+click **Trust**. Click the mentat icon, and follow `TRY.md` to hand it the reports.
+`mentat demo --check` tells which ones are really fixed. The demo lives in its own folder, `~/mentat-demo`, and `mentat demo --reset`
 puts it back to the start.
 
 Something not working? Run `mentat doctor`, or see [Install help and repair](docs/install.md).

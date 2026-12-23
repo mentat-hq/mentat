@@ -349,8 +349,11 @@
    "id": "demo",
    "cli": [
     "demo",
+    "demo --check",
+    "demo --model",
     "demo --no-open",
-    "demo --reset"
+    "demo --reset",
+    "demo --test"
    ],
    "ui": [],
    "exempt": "backlog",
