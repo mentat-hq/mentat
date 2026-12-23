@@ -92,3 +92,31 @@ def test_prepush_failure_reports_failed_lines_and_rerun_hint(tmp_path: Path):
     assert "FAILED tests/test_a.py::test_x" in r.stderr
     assert "ERROR tests/test_b.py" in r.stderr
     assert "uv run --group dev pytest -q -n auto" in r.stderr
+
+
+def test_real_recipes_filters_manual_and_skipped(tmp_path: Path):
+    normal = tmp_path / "a.json"
+    manual = tmp_path / "b.json"
+    skipped = tmp_path / "c.json"
+    ssh_fake = tmp_path / "d.json"
+    normal.write_text('{"name": "a"}')
+    manual.write_text('{"name": "b", "real": true, "sshHosts": "/tmp/manual-only"}')
+    skipped.write_text('{"name": "c", "realSkip": "run.mjs only"}')
+    ssh_fake.write_text('{"name": "d", "sshHosts": "/tmp/mentat-ssh-hosts"}')
+
+    all_paths = [str(normal), str(manual), str(skipped), str(ssh_fake)]
+    kept = p.real_recipes(all_paths)
+    assert kept == [str(normal), str(ssh_fake)]
+    assert p.ssh_host_dirs(kept) == ["/tmp/mentat-ssh-hosts"]
+
+    cli = subprocess.run(
+        [sys.executable, "-I", str(ROOT / "scripts/prepush_lib.py"), "real-recipes", *all_paths],
+        text=True, capture_output=True, check=True,
+    )
+    assert cli.stdout.splitlines() == kept
+
+    repo_real = sorted(str(f) for f in (ROOT / "scripts/uicheck/real").glob("*.json"))
+    repo_kept = [Path(f).name for f in p.real_recipes(repo_real)]
+    assert "rail-end-dot.json" in repo_kept
+    assert "gemma-ssh-tmux.json" not in repo_kept
+    assert "short-reply-gemma.json" not in repo_kept

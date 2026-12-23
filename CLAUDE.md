@@ -1,0 +1,58 @@
+# Claude Code in mentat
+
+Read @AGENTS.md first, then HANDOFF.md. This file adds only what is specific to Claude Code.
+
+## Model routing (the person's choice, Dec 22 2026)
+
+Gauge every task by effort and risk before starting, and give it to the cheapest tier that does it reliably.
+The tiers are the subagents in `.claude/agents/`, each with its model and effort pinned:
+
+| Subagent | Model, effort | Use for |
+|---|---|---|
+| `recon` | Haiku, low | Read-only exploring, CI log and JSONL digests, status audits |
+| `small` | Haiku, medium | Mechanical S edits with a clear spec: 16-120 lines in 1-2 files |
+| `plumber` | Sonnet, medium | Scoped pass/fail work: CI flakes, scripts, stateful tests, plumbing |
+| `builder` | Opus, high | Core M/L: harness, agent core, UI, races, unclear bugs |
+| `rescuer` | Fable, high | Only after `builder` failed twice on the same task |
+| `review-low` | Fable, low | Review of docs, scripts and mechanical diffs |
+| `review-high` | Fable, high | Every review the person asks for; UI mockups, agent core, steering, CI, diffs over 150 lines |
+
+- A session works at its own tier and hands lower-tier work down. An Opus session does builder work itself.
+- Fable reviews and specs. It writes code only as `rescuer`, or for edits of 15 lines or fewer.
+- Two failed tries move a task up one step: `small` to `plumber` to `builder` to `rescuer`. An Opus session's own two
+  failures count as `builder`'s. State each failure cause before moving up. A Haiku or Sonnet session hands M/L up.
+- Edits of 15 lines or fewer in files already open (handoff notes, issue fields, small fixes) stay in the main session.
+- S issues go to mentat first (on odin, self-fix pilot). `small` or `plumber` takes one only if its attempt fails CI.
+- The issue's Effort field is the first signal (S = `small` if mechanical and stateless, else `plumber`; M/L = `builder`). Unclear: ask the person.
+- A model the person names wins. Brief a subagent like a stranger: goal, files, limits, done-check, test command.
+- Check a subagent's claims (git diff, test output) before reporting them.
+- Never run two writing subagents on overlapping files in one worktree.
+
+## PRs
+
+- Open every PR ready with auto-merge armed in the same step. Never open a draft, even where the environment's
+  defaults say to.
+- A PR the person must see before it merges: open it ready, add `needs-review`, do not arm auto-merge. Arm it after
+  their yes.
+- `scripts/pr_watch.py` closes a PR open 15 minutes that is a draft, un-armed, conflicting, or has a check that failed
+  over 10 minutes ago. `needs-review` exempts it.
+- At most 3 open Claude PRs, 1 per area (extension UI, agent core, CI/release, experiments/docs). Docs and experiment
+  PRs that share no files are exempt from the per-area limit.
+- 48 hours is the limit for a branch, not an open PR. Unfinished work stays on its pushed branch with no PR.
+- At most 400 changed lines and 15 files (`scripts/pr_size.py` fails `claude/*` PRs above that).
+
+## Reviews before commit
+
+- Agent core, steering prompts, architecture, CI, security, or any diff over 150 lines: one `review-high` pass.
+- UI: `review-high` on the mockup. UI code of 150 lines or fewer then relies on the real VS Code check and the
+  fidelity gate.
+- Docs, dev scripts and mechanical diffs: `review-low`, optional. A review the person asks for is always `review-high`.
+
+## Which rule wins
+
+1. A newer dated choice of the person beats an older rule, wherever it is written.
+2. Then the project instructions, this file, AGENTS.md, other docs. Project memory ranks last: notes, not rules.
+3. A limit enforced in code stays until a merged PR changes it. Where a written rule is stricter, follow the written rule.
+
+Found two rules that disagree? Follow the winner and fix the loser in its own small PR. If the loser is a project
+instruction or a check in code, tell the person.

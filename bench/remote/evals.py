@@ -2,7 +2,7 @@
 """Hands-off rental evals: a queue of GitHub issues, one weekly approval, a timer that runs them. Dev tooling on odin.
 
     python3 bench/remote/evals.py queue                 # the eval issues and whether each is runnable
-    python3 bench/remote/evals.py bundle [--post]       # this week's plans within the budget; --post opens the batch issue
+    python3 bench/remote/evals.py bundle [--post]       # this week's plans; --post opens the batch issue
     python3 bench/remote/evals.py tick                  # (timer) run an approved batch, sweep, comment results
     python3 bench/remote/evals.py status                # batches and where each eval stands
 
@@ -21,9 +21,9 @@ body or in an owner comment wins, so a comment updates it):
     blocked: needs PR 317 (the twin tier)                       # any text: skipped until removed
     ```
 
-The approval: each Monday `bundle --post` makes one `vast.py plan` per runnable eval (cheapest first) until the
-weekly budget is used, and opens one "Eval batch" issue with every plan's text. A plan of $2 or less that fits the
-week's $10 (`vast.py plan --auto`, bench/remote/plan.py) is pre-approved and runs without asking; its spend is
+The approval: each Monday `bundle --post` makes one `vast.py plan` per runnable eval (cheapest first,
+up to `--budget N` if given) and opens one "Eval batch" issue with every plan's text. A plan of $5 or
+less (`vast.py plan --auto`, bench/remote/plan.py) is pre-approved and runs without asking; its spend is
 posted after. Bigger ones wait for one 👍 reaction on the batch issue (👎 or closing it drops them). The plans get
 a 7-day approval window, and their ids bind what the issue shows.
 
@@ -58,14 +58,15 @@ REPO = "mentat-hq/mentat"
 OWNER = "reshdesu"  # approver login, not the repo owner; only the owner's issues and comments can put work (and money) in the queue
 STATE = Path.home() / ".cache" / "mentat-bench" / "evals"
 RESULTS = Path.home() / ".cache" / "mentat-bench" / "results"
-BUDGET = 10.0  # dollars per weekly batch (person's figure, Dec 19)
+MAX_CAP = 10.0  # most dollars one eval's spec may ask for
 PER_PLAN = 2.0  # default cap per eval
 TTL_H = 7 * 24  # the batch can be approved any time in its week
 MARK = "<!-- mentat-eval-batch -->"
 DEFAULTS = {"tier": "high", "cap": PER_PLAN, "hours": 2.0, "tasks": None, "model": "gemma4:12b",
             "interruptible": False, "args": "", "bench": "", "blocked": ""}
 # vast.py run options a spec may pass, and whether each takes a value. Anything else is refused.
-RUN_OPTS = {"--only": True, "--review-eval": True, "--repeat": True, "--fixup": False, "--sync-every": True}
+RUN_OPTS = {"--only": True, "--review-eval": True, "--repeat": True, "--fixup": False, "--sync-every": True,
+            "--engine": True}
 
 
 def log(msg: str) -> None:
@@ -109,8 +110,8 @@ def parse_spec(block: str | None) -> tuple[dict | None, str]:
             return None, f"bad value for {k}: {v!r}"
     if s["tier"] not in TIERS:
         return None, f"tier {s['tier']} is not one of {', '.join(TIERS)}"
-    if not (0 < s["cap"] <= BUDGET) or not (0 < s["hours"] <= 12):
-        return None, f"cap must be in (0, {BUDGET}] and hours in (0, 12]"
+    if not (0 < s["cap"] <= MAX_CAP) or not (0 < s["hours"] <= 12):
+        return None, f"cap must be in (0, {MAX_CAP}] and hours in (0, 12]"
     try:
         run_opts(s["args"]), shlex.split(s["bench"])
     except ValueError as e:
@@ -193,7 +194,7 @@ def approval(reactions: list[dict], owner: str, since: float) -> str:
     return got
 
 
-def batch_body(take: list[dict], wait: list[dict], skipped: list[str], budget: float) -> str:
+def batch_body(take: list[dict], wait: list[dict], skipped: list[str]) -> str:
     ask = [x for x in take if not x.get("auto")]
     auto = [x for x in take if x.get("auto")]
     out = [MARK]
@@ -201,7 +202,7 @@ def batch_body(take: list[dict], wait: list[dict], skipped: list[str], budget: f
         out += [f"**React 👍 to approve the {len(ask)} plan(s) under \"Needs your 👍\" (up to "
                 f"${sum(x['spec']['cap'] for x in ask):.2f}).** 👎 or closing this issue drops them.", ""]
     if auto:
-        out += [f"{len(auto)} plan(s) are pre-approved ($2 or less, inside the ${budget:.0f}/week budget) and start "
+        out += [f"{len(auto)} plan(s) are pre-approved ({plans.auto_rule()}) and start "
                 "on the next hourly tick; their spend goes to the Rental spend ledger issue.", ""]
     out += ["Runs go one box at a time, each under its own cap with the 90% wind-down, and every box is destroyed "
             "after. Results are posted as a comment on each eval issue.", ""]
@@ -338,7 +339,7 @@ def bundle(a) -> int:
     for x in take:
         auto = x["spec"]["cap"] <= plans.AUTO_CAP
         code, out = vast(plan_cmd(x["issue"], x["title"], x["spec"], auto), timeout=300) if auto else (1, "")
-        if code:  # too big, or the week is used up: the same plan, for the person's 👍
+        if code:  # too big, or an optional weekly cap is used up: the same plan, for the person's 👍
             auto = False
             code, out = vast(plan_cmd(x["issue"], x["title"], x["spec"]), timeout=300)
         m = re.search(r"GPU rental plan (\w+) ", out)
@@ -347,7 +348,7 @@ def bundle(a) -> int:
             continue
         text = re.split(r"\n\n\(For the agent|\n\n\(Pre-approved", out[m.start():])[0].strip()
         planned.append({**x, "plan": m.group(1), "text": text, "hash": spec_hash(x["spec"]), "auto": auto})
-    body = batch_body(planned, wait, skipped, a.budget)
+    body = batch_body(planned, wait, skipped)
     print(body)
     if not planned:
         log("no plan to approve this week")
@@ -383,7 +384,7 @@ def run_batch(b: dict, st: dict, approved: bool) -> None:
         log(f"#{item['issue']}: vast.py run under plan {item['plan']}")
         code, tail = vast(run_cmd(item, stamp), logf=logf, timeout=(item["spec"]["hours"] + 1) * 3600)
         vast(["sweep"], logf=logf, timeout=900)
-        plans.close(item["plan"])  # the weekly budget now counts what it spent, not its ceiling
+        plans.close(item["plan"])  # the week's total now counts what it spent, not its ceiling
         dest = RESULTS / f"{item['run']}-vast-{item['spec']['tier']}"
         item["status"] = "done" if code == 0 else "failed"
         item["code"] = code
@@ -454,7 +455,7 @@ def main() -> int:
     sub.add_parser("queue")
     b = sub.add_parser("bundle")
     b.add_argument("--post", action="store_true", help="open the batch issue (default: print it only)")
-    b.add_argument("--budget", type=float, default=BUDGET)
+    b.add_argument("--budget", type=float, default=float("inf"), help="most dollars this batch may plan (default: no limit)")
     b.add_argument("--force", action="store_true", help="replace a batch that is posted but not approved")
     sub.add_parser("tick")
     sub.add_parser("status")

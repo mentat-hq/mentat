@@ -17,6 +17,7 @@
 //   {"attachImage": {"name": "a.png", "b64": "..."}}  attach an image via attach_image message
 //   {"reload": true}            reload the webview page and wait for it to reconnect
 //   {"host": {...}}             deliver a message to the webview as if the extension host sent it
+//   {"key": "ArrowUp"}          a real key press on the focused element (ArrowUp, ArrowDown; "shift": true holds Shift)
 //   {"type": ["#sel", "text"]}  set an input's value (then use click/press to submit)
 // Recipe "width": 900 makes the panel that wide (a maximized sidebar); the default is a 300 px sidebar.
 // Recipe "orchestrator": true runs the agent in conductor + worker mode (both roles use the fake model).
@@ -60,6 +61,24 @@ fs.mkdirSync(outDir, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((r) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 const children = [];
+const activeTemps = new Set();
+function rmTemp(p) {
+  try {
+    fs.rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    activeTemps.delete(p);
+  } catch {}
+}
+function cleanupTemps() {
+  for (const p of [...activeTemps]) rmTemp(p);
+}
+process.on("exit", cleanupTemps);
+for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
+  process.on(sig, () => {
+    for (const c of children) { try { c.kill("SIGKILL"); } catch {} }
+    cleanupTemps();
+    process.exit(code);
+  });
+}
 const start = (cmd, args, opts = {}) => { const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], ...opts }); children.push(p); return p; };
 const waitHttp = async (url, ms = 15000) => { const t = Date.now() + ms; while (Date.now() < t) { try { const r = await fetch(url); await r.arrayBuffer().catch(() => {}); if (r.ok) return r; } catch {} await sleep(150); } throw new Error("no answer from " + url); };
 
@@ -71,10 +90,33 @@ function findChrome() {
   }
   throw new Error("no Chromium/Chrome found; set MENTAT_UICHECK_CHROME");
 }
+function profileBaseDir(chromePath) {
+  let isSnap = chromePath.startsWith("/snap/");
+  if (!isSnap) {
+    try { isSnap = path.basename(fs.realpathSync(chromePath)) === "snap"; } catch {}
+  }
+  if (!isSnap) {
+    try {
+      if (fs.statSync(chromePath).size < 16384) {
+        isSnap = /\/snap\/bin\/|\bsnap\s+run\b/.test(fs.readFileSync(chromePath, "utf8"));
+      }
+    } catch {}
+  }
+  if (isSnap) {
+    // Snap Chromium runs in a private /tmp mount namespace, so /tmp profiles leak inside
+    // /tmp/snap-private-tmp/snap.chromium/tmp where host rmSync cannot see them; ~/snap/<name>/common is shared.
+    const snapName = chromePath.startsWith("/snap/bin/") ? path.basename(chromePath) : "chromium";
+    const snapCommon = path.join(os.homedir(), "snap", snapName, "common");
+    try { fs.mkdirSync(snapCommon, { recursive: true }); return snapCommon; } catch {}
+  }
+  return os.tmpdir();
+}
 async function launchChrome() {
   const port = await freePort();
-  const prof = fs.mkdtempSync(path.join("/tmp", "mentat-uicheck-prof-")); // snap Chromium can only write /tmp
-  const chromeProc = start(findChrome(), ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
+  const chromePath = findChrome();
+  const prof = fs.mkdtempSync(path.join(profileBaseDir(chromePath), "mentat-uicheck-prof-"));
+  activeTemps.add(prof);
+  const chromeProc = start(chromePath, ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
     `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`,
     "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "about:blank"]);
   let chromeErr = "";
@@ -86,7 +128,7 @@ async function launchChrome() {
     return { port, chromeProc, prof };
   } catch (e) {
     try { chromeProc.kill("SIGKILL"); } catch {}
-    try { fs.rmSync(prof, { recursive: true, force: true }); } catch {}
+    rmTemp(prof);
     throw new Error(`${e.message}${chromeErr ? "\nchrome stderr: " + chromeErr.trim() : ""}`);
   }
 }
@@ -118,11 +160,22 @@ async function openBrowser() {
     };
     await cdp("Runtime.enable"); await cdp("Page.enable"); await cdp("Log.enable");
     await cdp("Emulation.setDeviceMetricsOverride", { width: 300, height: 720, deviceScaleFactor: 1, mobile: false });
-    const close = async () => { try { await Promise.race([cdp("Browser.close"), sleep(500)]); } catch {} try { ws.close(); } catch {} try { chromeProc.kill("SIGKILL"); } catch {} try { fs.rmSync(prof, { recursive: true, force: true }); } catch {} };
+    const close = async () => {
+      const exited = chromeProc.exitCode !== null || chromeProc.signalCode !== null
+        ? Promise.resolve()
+        : new Promise((r) => chromeProc.once("exit", r));
+      try { await Promise.race([cdp("Browser.close").then(() => exited), sleep(1500)]); } catch {}
+      try { ws.close(); } catch {}
+      if (chromeProc.exitCode === null && chromeProc.signalCode === null) {
+        try { chromeProc.kill("SIGKILL"); } catch {}
+        await Promise.race([exited, sleep(500)]);
+      }
+      rmTemp(prof);
+    };
     return { cdp, evaluate, events, close };
   } catch (e) {
     try { chromeProc.kill("SIGKILL"); } catch {}
-    try { fs.rmSync(prof, { recursive: true, force: true }); } catch {}
+    rmTemp(prof);
     throw e;
   }
 }
@@ -224,6 +277,11 @@ async function runOne(recipe, theme, browser, width = 0) {
   const panelW = recipe.width || width || 300;
   const tag = `${recipe.name}-${theme}` + (widths.length > 1 ? `-w${panelW}` : "");
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "mentat-uicheck-ws-"));
+  const workData = path.resolve(work) + "-data";
+  if (!keep) {
+    activeTemps.add(work);
+    activeTemps.add(workData);
+  }
   fs.writeFileSync(path.join(work, "README.md"), "# uicheck workspace\n");
   fs.writeFileSync(path.join(work, ".fake-model.json"), JSON.stringify(recipe.model || { turns: [] }));
   // Recipe "files": { "relative/path": "content" } written into the workspace before the panel starts.
@@ -253,7 +311,7 @@ async function runOne(recipe, theme, browser, width = 0) {
   const panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work,
     "--model", (recipe.model && recipe.model.model) || "fake:1b", "--ollama", ollamaUrl]
     .concat(recipe.orchestrator ? ["--orchestrator"] : []).concat(recipe.worktrees ? ["--worktrees"] : []),
-    { env: { ...process.env, ...(recipe.real ? {} : { MENTAT_NO_GPU_PROBE: "1" }), ...(recipe.env || {}) } });  // recipe "env": e.g. MENTAT_HW=cpu to show a hardware tier
+    { env: { ...process.env, ...(recipe.real ? {} : { MENTAT_NO_GPU_PROBE: "1", MENTAT_ENGINE: "ollama" }), ...(recipe.env || {}) } });  // recipe "env": e.g. MENTAT_HW=cpu to show a hardware tier
   const pageUrl = `http://127.0.0.1:${wport}/?theme=${theme}` + (panelW !== 300 ? "&wide=1" : "");
   await waitHttp(pageUrl);
   const { cdp, evaluate, events } = browser;
@@ -288,6 +346,10 @@ async function runOne(recipe, theme, browser, width = 0) {
       else if ("clickCard" in step) { if (!(await waitFor(`window.__mentat.clickCard(${JSON.stringify(step.clickCard)})`, ms))) failures.push(`${label}: no card button "${step.clickCard}"`); }
       else if ("host" in step) await evaluate(`window.postMessage(${JSON.stringify(step.host)}, "*")`);
       else if ("type" in step) await evaluate(`(() => { const e = ${QS}(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);
+      else if ("key" in step) {
+        const k = step.key, modifiers = step.shift ? 8 : 0;
+        for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: k, code: k, modifiers, windowsVirtualKeyCode: { ArrowUp: 38, ArrowDown: 40 }[k] || 0 });
+      }
       // A real mouse press hides mentat's tooltip and leaves no keyboard focus ring; .click() does neither, so focus
       // moved by the click (e.g. Overview's back button) armed its tip, which the settle wait then caught on screen.
       else if ("click" in step) await evaluate(`${QS}(${JSON.stringify(step.click)}).click(); window.__mTip && window.__mTip.hide()`);
@@ -341,7 +403,10 @@ async function runOne(recipe, theme, browser, width = 0) {
     failures.push(String(e.message || e));
   } finally {
     model.kill(); panel.kill();
-    if (!keep) fs.rmSync(work, { recursive: true, force: true });
+    if (!keep) {
+      rmTemp(work);
+      rmTemp(workData);
+    }
   }
   return { recipe: recipe.name, theme, width: panelW, height: pageHeight, ok: failures.length === 0, failures, shots, workspace: keep ? work : undefined };
 }

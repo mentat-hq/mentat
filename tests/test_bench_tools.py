@@ -1,8 +1,11 @@
 """Bench tooling: PR-to-task (from_prs.py) and rules from the gap (gap_rules.py)."""
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bench" / "selfhost"))
 
@@ -22,6 +25,28 @@ def test_junit_ids(tmp_path: Path):
     p.write_text(_JUNIT)
     assert from_prs.junit(p) == {"tests/test_a.py::test_ok": "pass", "tests/test_a.py::test_bad[x y]": "fail",
                                  "tests/test_a.py::TestK::test_m": "skip", "tests/test_b.py": "broken"}
+
+
+def test_split_files_keeps_uicheck_out_of_scope():
+    files = ["vscode-extension/media/panel.css", "scripts/uicheck/recipes/wide-chat.json", "scripts/uicheck/run.mjs",
+             "scripts/mockups/approved.json", "tests/test_panel.py", "docs/mockups.md", "gone.py"]
+    present = set(files) - {"gone.py"}
+    tests, recipes, infra, scope = from_prs.split_files(files, present, ui=True)
+    assert tests == ["tests/test_panel.py"]
+    assert recipes == ["scripts/uicheck/recipes/wide-chat.json"]
+    assert infra == ["scripts/uicheck/run.mjs"]
+    assert scope == ["vscode-extension/media/panel.css"]
+    # without --ui a recipe is neither a check nor scope
+    assert from_prs.split_files(files, present, ui=False)[1:3] == ([], [])
+
+
+def test_ui_tasks_are_skipped_without_chromium(monkeypatch):
+    import run
+    monkeypatch.setenv("MENTAT_UICHECK_CHROME", "/nonexistent/chrome")
+    monkeypatch.setattr(run.Path, "exists", lambda self: str(self) == "/usr/bin/chromium")
+    assert run.has_chromium()
+    monkeypatch.setattr(run.Path, "exists", lambda self: False)
+    assert not run.has_chromium()
 
 
 def test_reviewed_pr_tasks_are_complete():
@@ -49,7 +74,6 @@ def test_rules_stay_in_budget(tmp_path: Path, monkeypatch):
 
 
 def test_review_eval_repeat_reviews_every_case_each_time(tmp_path, monkeypatch, capsys):
-    import json
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bench" / "selfhost"))
     import review_eval
@@ -68,7 +92,6 @@ def test_review_eval_repeat_reviews_every_case_each_time(tmp_path, monkeypatch, 
 
 
 def test_review_eval_fixup_counts_harm_and_repairs(tmp_path, monkeypatch, capsys):
-    import json
     import review_eval
     from mentat import reviewer
     task = review_eval.TASKS[0]["id"]
@@ -138,8 +161,55 @@ def test_prepare_strips_origin_and_future_refs(tmp_path: Path):
     assert (clone / "a.py").read_text() == "fixed\n"
 
 
+def test_regression_ignores_reference_only_tests(tmp_path: Path, monkeypatch):
+    """#648: hidden reference test files are in place for the task check only, not for REGRESSION."""
+    import run as bench_run
+
+    clone = tmp_path / "c"
+    (clone / "tests").mkdir(parents=True)
+    (clone / "tests/test_old.py").write_text("agent version\n")
+    seen: list[tuple[str, str, bool]] = []
+
+    def fake_sh(cmd: str, cwd: Path, **k):
+        seen.append((cmd, (cwd / "tests/test_old.py").read_text(), (cwd / "tests/test_new.py").exists()))
+        return 0, ""
+
+    monkeypatch.setattr(bench_run, "sh", fake_sh)
+    monkeypatch.setattr(bench_run, "REGRESSION", ["regression"])
+    task = {"check": ["taskcheck"], "hidden": {"tests/test_old.py": "reference\n",
+                                                "tests/test_new.py": lambda: "reference only\n"}}
+    ok, reg, _ = bench_run.check(task, clone, "rev")
+    assert ok and reg
+    assert seen == [("taskcheck", "reference\n", True), ("regression", "agent version\n", False)]
+
+
+def test_regression_leaves_rewritten_task_tests_to_the_task_check(tmp_path: Path, monkeypatch):
+    """#699: a fail_to_pass test the PR rewrote keeps its old body in the agent's tree; REGRESSION must skip it."""
+    import run as bench_run
+
+    seen: list[str] = []
+    monkeypatch.setattr(bench_run, "sh", lambda cmd, cwd, **k: (seen.append(cmd), (0, ""))[1])
+    monkeypatch.setattr(bench_run, "REGRESSION", ['uv run pytest -k "not x"', "node --check e.js"])
+    task = {"check": ["taskcheck"], "fail_to_pass": ["tests/test_plan.py::test_reject", "tests/test_a.py::test_b[1]"]}
+    assert bench_run.check(task, tmp_path, "rev")[:2] == (True, True)
+    assert seen == ["taskcheck", "uv run pytest -k \"not x\" --deselect tests/test_plan.py::test_reject "
+                    "--deselect 'tests/test_a.py::test_b[1]'", "node --check e.js"]
+
+
+def test_rewritten_tests_lists_changed_and_dropped_tests_only():
+    import run as bench_run
+
+    base = ("def helper():\n    return 1\n\n\ndef test_same():\n    assert helper()\n\n\n"
+            "def test_changed():\n    assert helper() == 1\n\n\ndef test_dropped():\n    pass\n\n\n"
+            "class TestBox:\n    def test_m(self):\n        assert 1\n")
+    hidden = ("def helper():\n    return 2\n\n\ndef test_same():\n    assert helper()\n\n\n"
+              "def test_changed():\n    assert helper() == 2\n\n\ndef test_new():\n    pass\n\n\n"
+              "class TestBox:\n    def test_m(self):\n        assert 2\n")
+    assert bench_run.rewritten_tests(base, hidden) == ["test_changed", "test_dropped", "TestBox::test_m"]
+    assert bench_run.rewritten_tests("def test_x(:\n", hidden) == []
+
+
 def test_main_survives_deleted_clone(tmp_path: Path, monkeypatch):
-    import json
     import shutil
     import sys
 
@@ -182,3 +252,133 @@ def test_main_survives_deleted_clone(tmp_path: Path, monkeypatch):
     assert "clone missing or corrupted" in (out_dir / "t1" / "check.log").read_text()
     assert by_id["t2"]["pass"] is True
     assert by_id["t2"]["changed"] == ["a.py"]
+
+
+def test_switch_flag_sets_the_default_on_slim_tools(tmp_path: Path, monkeypatch):
+    import run as bench_run
+
+    monkeypatch.setattr(bench_run, "TASKS", [])
+
+    def slim(name: str, *argv: str) -> str:
+        monkeypatch.setattr(sys, "argv", ["run.py", "--out", str(tmp_path / name), *argv])
+        assert bench_run.main() == 0
+        return json.loads((tmp_path / name / "summary.json").read_text())["switches"]["MENTAT_SLIM_TOOLS"]
+
+    monkeypatch.delenv("MENTAT_SLIM_TOOLS", raising=False)
+    assert slim("default") == "1"
+    assert slim("off", "--switch", "NO_SLIM_TOOLS,INTENT") == "0"
+    monkeypatch.setenv("MENTAT_SLIM_TOOLS", "0")
+    assert slim("env") == "0" and slim("named", "--switch", "SLIM_TOOLS") == "1"
+    with pytest.raises(SystemExit):
+        slim("both", "--switch", "SLIM_TOOLS,NO_SLIM_TOOLS")
+
+
+def test_pr_task_splits():
+    tasks = json.loads(from_prs.OUT.read_text())
+    m1 = {f"pr{n}" for n in (201, 204, 206, 210, 230, 248, 250, 255, 257, 261, 264, 326, 332, 342, 410)}
+    assert {t["split"] for t in tasks} == {"dev-pr", "blind-heldout-v2"}
+    for t in tasks:
+        assert bool(t.get("heldout")) == (t["split"] == "blind-heldout-v2"), t["id"]
+        if t["id"] in m1:   # tuned on: never blind again. A reviewed prompt alone may stay blind (#651).
+            assert t["split"] == "dev-pr", t["id"]
+
+
+def test_prs_run_leaves_blind_tasks_to_heldout(tmp_path: Path, monkeypatch):
+    """#651: reviewed blind tasks join PR_TASKS, so --prs must skip them; only --heldout runs them."""
+    import sys
+
+    import run as bench_run
+
+    seen: dict[str, list[str]] = {}
+
+    def fake_run(argv: list[str]) -> list[str]:
+        ids: list[str] = []
+        monkeypatch.setattr(bench_run, "prepare", lambda t, src, work: ids.append(t["id"]) or (_ for _ in ()).throw(
+            RuntimeError("stop")))
+        monkeypatch.setattr(sys, "argv", ["run.py", "--out", str(tmp_path / argv[0].strip("-")), *argv])
+        try:
+            bench_run.main()
+        except Exception:
+            pass
+        return ids
+
+    blind = {"id": "prB", "heldout": True}
+    dev = {"id": "prD"}
+    monkeypatch.setattr(bench_run, "PR_TASKS", [blind, dev])
+    monkeypatch.setattr(bench_run, "has_chromium", lambda: True)
+    seen["prs"], seen["heldout"] = fake_run(["--prs"]), fake_run(["--heldout"])
+    assert "prB" not in seen["prs"] and seen["heldout"][:1] == ["prB"]
+
+
+def test_extension_pr_task(monkeypatch):
+    present = {"vscode-extension/extension.js", "scripts/uicheck/recipes/chat-dots.json",
+               "scripts/uicheck/recipes/plan-panel.json"}
+    monkeypatch.setattr(from_prs, "draft_prompt", lambda pr: ("Dots jump.", "pr title"))
+    pr = {"number": 7, "title": "t", "headRefName": "agy/fix-dots"}
+    t, _ = from_prs.ext_task(pr, "b", "m", ["vscode-extension/extension.js"], present)
+    assert t["check"] == ["node scripts/uicheck/run.mjs scripts/uicheck/recipes/chat-dots.json --theme dark"]
+    assert t["split"] == "blind-heldout-v2" and t["heldout"] and t["needs"] == ["chromium"]
+    t, _ = from_prs.ext_task({**pr, "headRefName": "claude/zzz"}, "b", "m", ["vscode-extension/x.js"], present)
+    assert t["check"] == from_prs.EXT_STATIC and "needs" not in t
+
+
+def test_mcnemar_exact():
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    import exp
+    assert exp.mcnemar_p(0, 0) == 1.0
+    assert abs(exp.mcnemar_p(6, 0) - 2 / 64) < 1e-12
+    assert exp.mcnemar_p(3, 3) == 1.0
+
+
+def test_checks_run_without_the_benchs_mentat_env(tmp_path: Path, monkeypatch):
+    """Grading must not see MENTAT_SEED or switches meant for the agent: pr410's reference fix failed with the seed."""
+    import run as bench_run
+
+    monkeypatch.setenv("MENTAT_SEED", "42")
+    monkeypatch.setenv("MENTAT_TRIPWIRES", "1")
+    monkeypatch.setenv("KEEP_ME", "yes")
+    monkeypatch.setenv("MENTAT_UICHECK_CHROME", "/usr/bin/chromium")
+    code, out = bench_run.sh("env", tmp_path, env={"MENTAT_X": "1"})
+    assert code == 0
+    names = {ln.split("=", 1)[0] for ln in out.splitlines()}
+    assert {"KEEP_ME", "UV_OFFLINE", "MENTAT_UICHECK_CHROME", "MENTAT_X"} <= names
+    assert "MENTAT_SEED" not in names and "MENTAT_TRIPWIRES" not in names
+
+
+def test_engine_series_never_mix(tmp_path: Path):
+    """llama.cpp scores start a new series: --summary refuses to merge them with Ollama's (old summaries = Ollama)."""
+    import engine_facts
+
+    assert engine_facts.of({}) == "ollama" and engine_facts.of({"engine": {"name": "llamacpp"}}) == "llamacpp"
+    engine_facts.check_one_series([{}, {"engine": {"name": "ollama"}}], ["a", "b"])
+    with pytest.raises(SystemExit, match="different engines"):
+        engine_facts.check_one_series([{}, {"engine": {"name": "llamacpp"}}], ["old", "new"])
+
+
+def test_engine_facts_pin_llamacpp_build_and_model_files(tmp_path: Path, monkeypatch):
+    import engine_facts
+    from mentat import engine
+
+    server = tmp_path / "llama-server"
+    server.write_text("#!/bin/sh\necho 'version: 9999 (abc1234)' >&2\n")
+    server.chmod(0o755)
+    monkeypatch.setenv("MENTAT_LLAMA_SERVER", str(server))
+    monkeypatch.setattr(engine, "MODELS", tmp_path / "models")
+    (tmp_path / "models" / "gemma4-12b").mkdir(parents=True)
+    (tmp_path / "models" / "gemma4-12b" / "gemma.gguf").write_bytes(b"weights")
+    f = engine_facts.facts("llamacpp", "gemma4:12b", Path(__file__).resolve().parents[1])
+    assert f["name"] == "llamacpp" and f["version"] == "version: 9999 (abc1234)"
+    assert f["files"]["model"] == {"name": "gemma.gguf", "bytes": 7, "sha256": __import__("hashlib").sha256(b"weights").hexdigest()}
+    assert (tmp_path / "models" / "gemma4-12b" / "gemma.gguf.sha256").read_text().startswith(f["files"]["model"]["sha256"])
+    with pytest.raises(SystemExit, match="fetch the model"):
+        engine_facts.facts("llamacpp", "qwen3.5:4b", Path(__file__).resolve().parents[1])
+
+
+def test_engine_default_is_named_never_the_harness_default(monkeypatch, tmp_path):
+    """mentat's own default turns to llama.cpp; a bench run that names no engine must stay on Ollama, not drift."""
+    import engine_facts
+
+    monkeypatch.delenv("MENTAT_ENGINE", raising=False)
+    assert engine_facts.default(tmp_path) == "ollama"
+    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
+    assert engine_facts.default(tmp_path) == "llamacpp"

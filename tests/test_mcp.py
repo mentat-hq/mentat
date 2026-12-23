@@ -201,3 +201,66 @@ def test_agent_announces_mcp_once_and_stats_list_servers(env, monkeypatch):
         assert a.get_stats()["mcp_servers"] == ["s (3 tools)"]
     finally:
         a.mcp.close()
+
+
+def test_kirocrew_new_paths_and_legacy_precedence(env):
+    root, home, srv = env
+    _write(root / ".kiro" / "crew" / "mcp.json", {
+        "mcpServers": {"proj_new": _local(srv, "pn"), "shared_proj": _local(srv, "sp_new")}
+    })
+    _write(root / ".kirocrew" / "mcp.json", {
+        "mcpServers": {"proj_legacy": _local(srv, "pl"), "shared_proj": _local(srv, "sp_old")}
+    })
+    _write(home / ".kiro" / "crew" / "mcp.json", {
+        "mcpServers": {"user_new": _local(srv, "un"), "shared_user": _local(srv, "su_new")}
+    })
+    _write(home / ".kirocrew" / "mcp.json", {
+        "mcpServers": {"user_legacy": _local(srv, "ul"), "shared_user": _local(srv, "su_old")}
+    })
+
+    found = mcp.discover_servers(root, home=home)
+    assert set(found) == {"proj_new", "shared_proj", "proj_legacy", "user_new", "shared_user", "user_legacy"}
+    assert found["shared_proj"]["args"][1] == "sp_new"
+    assert found["shared_user"]["args"][1] == "su_new"
+
+    entries = mcp.scan(root, home=home)
+    skipped = [e for e in entries if e["state"] == "skipped"]
+    assert len(skipped) == 2
+    assert any(e["name"] == "shared_proj" and "KiroCrew (project)" in e["error"] for e in skipped)
+    assert any(e["name"] == "shared_user" and "KiroCrew (user)" in e["error"] for e in skipped)
+
+
+def test_kirocrew_home_env_var(env, monkeypatch):
+    root, home, srv = env
+    custom_crew = srv.parent / "custom_crew"
+    _write(custom_crew / "mcp.json", {"mcpServers": {"env_srv": _local(srv, "env")}})
+    _write(home / ".kiro" / "crew" / "mcp.json", {"mcpServers": {"default_srv": _local(srv, "dflt")}})
+
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("KIROCREW_HOME", str(custom_crew))
+
+    # Explicit home= ignores host KIROCREW_HOME so tests stay isolated.
+    assert set(mcp.discover_servers(root, home=home)) == {"default_srv"}
+
+    # home=None honors KIROCREW_HOME.
+    assert set(mcp.discover_servers(root)) == {"env_srv"}
+
+    # Blank KIROCREW_HOME falls back to ~/.kiro/crew.
+    monkeypatch.setenv("KIROCREW_HOME", "   ")
+    assert set(mcp.discover_servers(root)) == {"default_srv"}
+
+
+def test_kiro_agents_discovery(env):
+    root, home, srv = env
+    _write(root / ".kiro" / "agents" / "alpha.json", {"mcpServers": {"proj_agent": _local(srv, "pa")}})
+    _write(home / ".kiro" / "agents" / "beta.json", {"mcpServers": {"user_agent": _local(srv, "ua")}})
+    # Ignored non-.json files, directories named *.json, and malformed JSON.
+    _write(home / ".kiro" / "agents" / "agent_config.json.example", {"mcpServers": {"ignored_ex": _local(srv, "ex")}})
+    (home / ".kiro" / "agents" / "dir.json").mkdir(parents=True)
+    (home / ".kiro" / "agents" / "broken.json").write_text("{not valid json")
+
+    found = mcp.discover_servers(root, home=home)
+    assert set(found) == {"proj_agent", "user_agent"}
+    sources = {e["name"]: e["source"] for e in mcp.scan(root, home=home)}
+    assert sources["proj_agent"] == "Kiro (project agent, alpha)"
+    assert sources["user_agent"] == "Kiro (user agent, beta)"

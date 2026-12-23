@@ -14,7 +14,7 @@ bench/selfhost/
   tasks.py        the task list (one dict per task, see "Task format")
   run.py          the runner (mentat or claude, one or many tasks)
   checks/         small check scripts the tasks call (CSS rules, rail.js, mutation check)
-  results/        one folder per run (gitignored): summary.json, per-task events.jsonl, diff.patch, check.log
+  results/        one folder per run (gitignored): summary.json, per-task events.jsonl, steps.jsonl, diff.patch, check.log
 ```
 
 ## Task format
@@ -60,6 +60,11 @@ For each task:
 5. Stop at `done`/`error`, or cancel at the time limit (default 15 min), then copy `hidden` tests in and
    run `check` + regression check.
 
+**Engine.** `--engine ollama|llamacpp` picks mentat's model engine (default: `MENTAT_ENGINE` if set, else Ollama, never the harness's own default,
+so a run that names no engine never changes series). `summary.json` records it under `engine`: for llama.cpp the
+`llama-server` build and each GGUF's size and sha256, for Ollama its version and the model digest. Summaries without the
+field are Ollama. Scores on different engines are separate series and are never compared: `--summary` refuses to merge them.
+
 ### On a rented GPU (Vast.ai)
 
 `bench/remote/vast.py` runs the same runner on a rented card and always destroys it: `search --tier high|low`
@@ -72,6 +77,12 @@ rsyncs `results/<run>` into `~/.cache/mentat-bench/results/<run>-vast-<tier>` ev
 with `vast.json` (offer, instance, cost). A finally/signal handler, a detached reaper process and the main
 loop each destroy the box at the dollar cap or the wall-clock limit. Remote cards need their own baseline:
 compare pass/fail with odin, never timings.
+
+`run --engine llamacpp` sets the box up with mentat's own engine instead of Ollama: `mentat engine install` (the
+pinned llama.cpp build), `mentat engine get` for each model, `mentat engine models --json` saved as `models.txt`
+(every file's sha256), `mentat engine start`, then `bench/remote/engine_probe.py` for tok/s. It needs a `--commit` that
+has those commands. Ollama stays the default, so runs pinned to older commits launch as before. Until `guards.PROBE`
+counts the engine's model folder, a llama.cpp box skips the slow-download check and relies on `--ready-within`.
 
 Spending needs the person's approval (rule, Dec 18). `plan` (same tier/cap/hours flags plus `--why`, `--what`,
 `--boxes`, optional `--ceiling`, default boxes x cap) checks the credit keeps the $1 reserve, prices the cheapest
@@ -114,6 +125,8 @@ storage), so the runner adds the download to its estimate and the cap also watch
 - `end`: `done`, `error`, `timeout`, `crash`
 - `overreach`: files changed outside `scope`
 - transcript (`events.jsonl`) and `diff.patch` saved for every task
+- `steps.jsonl`: the files after every tool call that changed them, and every test result (#709). `steps.replay()` walks a
+  clean clone through a saved run, so an idea that acts mid-run can be graded without a model. mentat never sees the recorder
 
 ## Failure categories
 
@@ -279,23 +292,28 @@ Old vs new on the same harness, review off so the switches are what's measured:
 
 ## Harness switches (Dec 18)
 
-Ten experiments in `src/mentat/switches.py`, each off by default, each one env var (`MENTAT_<NAME>=1`, inherited by
+Experiments in `src/mentat/switches.py`, each off by default, each one env var (`MENTAT_<NAME>=1`, inherited by
 workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depends on the model.
+
+**Every experiment ends** (the person, Dec 22): before it is built, write down its deciding test, the result that ends it and
+a date at most two weeks out. Stop as soon as the result can't change. It ends on for good (the switch itself goes), or deleted, with a line in
+[switch-graveyard.md](switch-graveyard.md).
 
 | switch | what it does | aimed at |
 | --- | --- | --- |
-| `READ_LEDGER` | a re-read of an unchanged range returns "UNCHANGED since step N" plus a 3-line summary; asking again right away returns the text | re-reading loops (#160) |
-| `TEST_FIRST` | code edits are refused until `set_check(command)` names a check that fails now (test files may be written first; `set_check(none=reason)` waives it); the final answer is sent back while the check fails (twice at most) | "done" without proof |
-| `STRATEGY_SWAP` | a loop nudge carries one concrete different approach for what is looping (search, read, edit, command), never the same twice, and replaces the stop twice; repeated check failures get one too | flailing (#122, #159) |
+| `TEST_FIRST` | the task message asks once for a check that fails now, named with `set_check(command)`; the final answer is sent back once if that check still fails. Light form since Dec 22: edits are never refused (the refusing form, screened Dec 18 below, passed 1 of 10) | "done" without proof |
 | `POKA_YOKE` | an edit that would break a .py/.json/.yml/.js file's syntax is refused unsaved (repairs of already-broken files are allowed); a command failing on a missing path gets the closest real path | broken edits, wrong paths |
 | `TRAILS` | failed searches, failed edits, loops and failing checks are noted in `.git/mentat-trails.jsonl` for a day; the next attempt at a similar task (retry, fresh worker) starts with them | retries starting from zero |
-| `POSITION_FIX` | every 8 tool calls the harness adds a 2-line note: goal, plan, files edited, last command result, look-ups vs edits | drift |
 | `INTENT` | worker briefs become goal (the person's words), done-when and limits, plus "act on the goal when a plan step doesn't fit" | brittle plans |
-| `CHECKLISTS` | the first edit is refused once with a 3-item pre-edit checklist; the first final answer is sent back once with a 3-item pre-done checklist | spec misses, scratch files |
 | `TRIPWIRES` | every 15 tool calls with no saved edit, the reviewer model (nemotron-3-nano:4b) answers 3 fixed yes/no questions about a code-built fact packet; code trips on "repeating itself": first a plan/edit-now note, then a stop (docs/tripwires.md) | circling with no edit (#296, self-fix #8) |
 | `FOCUSED_DONE` | after a turn that saved an edit, code runs the changed files' tests (edittx.nearest_tests). Pass, a non-empty git diff and progress (a test failing on base passes now, or a test file was edited) give a "finish now" note, twice at most. Base = HEAD in a throwaway worktree. In the done-gate, a pytest failure that fails the same way on base, is outside the changed files' tests and isn't named in the task is deselected and the suite re-run; the final reply names it (src/mentat/focused.py). Compare with `pass_on_disk` (always recorded) as well as `pass` | chasing unrelated failures after the fix is in (#430, checks-bash) |
-| `SLIM_TOOLS` | trims worker Turn-0 tool schemas to core coding tools (`read_file`, `outline`, `search`, `find_symbol`, `replace_in_file`, `replace_lines`, `write_file`, `append_file`, `run_command`, `ask_user`, `submit_plan`), loading SSH and `gpu_status` tools only when the task mentions them | Turn-0 prompt bloat on 8k–16k contexts and diluted 12B attention (#483) |
+| `SLIM_TOOLS` | trims worker Turn-0 tool schemas to core coding tools (`read_file`, `outline`, `search`, `find_symbol`, `replace_in_file`, `replace_lines`, `write_file`, `append_file`, `run_command`, `ask_user`, `submit_plan`), loading SSH and `gpu_status` tools only when the task mentions them. On by default: `--switch NO_SLIM_TOOLS` turns it off for an A/B | Turn-0 prompt bloat on 8k–16k contexts and diluted 12B attention (#483) |
 | `REPOMAP` | merges a deterministic, offline BM25 + import-graph repository map (`src/mentat/repomap.py`) into pre-Turn-1 localisation (`src/mentat/localise.py`) in the Turn-1 user message, never mutating `messages[0]` | exploratory SLR tool-call bloat and multi-file localisation misses (#432) |
+| `APPROACH` | before the first non-read-only `run_command` (with no edit or plan yet), asks the worker once to state its one-line approach via `submit_plan(files=[], steps=[...])`, checking method words (`OBTAIN` vs `BUILD`) and version numbers against the request (rejects at most once) | wrong-method setup runs like building from source when asked to fetch (#634) |
+| `NEW_TEST` | at done, when the task's diff adds a public function or class in a non-test `.py` file and no test file gained a test or assert, asks once for one test that fails without the change, called the way the request says; never blocks, skipped near `MENTAT_DEADLINE`; `shadow` logs only (src/mentat/newtest.py) | wrong_fix: wrong contract, wrong module, set on one object and called on another (#650) |
+
+**Did it fire?** Every switch above except `REPOMAP` and `TRAILS` counts itself in the trace's `guards`
+(names: docs/trace-schema.md). A switch that never fired in a run gets no credit or blame for that run.
 
 ### Guards (#382, Dec 19)
 
@@ -309,7 +327,7 @@ trips are rare, so whole-set pass rates hide the effect.
   tool or command that may write, whatever its exit code). It is asked once to make it or say nothing was needed.
   Not for questions.
 - `TRIMMED_REREAD` (default shadow): a read of lines whose output was removed to save space, file unchanged, gets
-  the saved note first; the same read again gets the text. Off while `READ_LEDGER` is on.
+  the saved note first; the same read again gets the text.
 - `AUTO_NOTES` (default off): working-memory facts replace removed output, and after a compaction the newest 20
   are added to the task message (trip `auto_notes`). Does nothing while `WORKING_MEMORY` is on.
 
@@ -479,3 +497,13 @@ containers), not because of a task.
 
 Dec 19: the repo task `plan-checkbox` now says `_split` also gets a list and bare `[ ] step` items count (#269); its hidden
 test always checked that, so every model failed it. Scores on that task before this change are not comparable.
+
+## Offline localisation bench (Dec 21, #622)
+
+`bench/selfhost/loc_eval.py` costs $0 and needs no model. It checks out each PR task's base commit and runs the harness's
+pre-Turn-1 localisers on the bench prompt. Then it scores the files they list against the task's `scope`: recall, hit@1,
+full recall and precision, split dev vs heldout. The default set (21 reviewed tasks) takes about 17 s; `--all` (51) about
+36 s. Screen localise, RepoMap and prompt ideas here before renting a GPU. Held-out tasks print aggregate scores only.
+
+Dec 21 on main 9fca99a (`--all`): RepoMap recall 90% on heldout but 49% on the 36 dev tasks. On the M1 heldout runs the
+agent touched every scope file in nearly all failing runs, so heldout misses are wrong logic and timeouts, not file finding.

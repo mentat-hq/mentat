@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
+import ipaddress
 import json
+import shlex
 import socket
 import os
 import shutil
+import sys
 import subprocess
 import tempfile
 import time
@@ -13,6 +17,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from . import llamacpp
 from .models import Tier
 from .system import Runner, root_via_wsl, sudo_prefix
 
@@ -68,7 +73,7 @@ def _port_open(base: str, timeout: float = 0.3) -> bool:
 def check_gate(every: float = 10.0) -> str:
     """Point API past a dead GPU gate (or back once it is up). Returns a one-line note when it switches."""
     global API
-    if API not in (DEFAULT_API, GATE_DIRECT) or DEFAULT_API != "http://127.0.0.1:11434" or not GATE_DROPIN.exists():
+    if llamacpp.on() or API not in (DEFAULT_API, GATE_DIRECT) or DEFAULT_API != "http://127.0.0.1:11434" or not GATE_DROPIN.exists():
         return ""
     now = time.time()
     if now - _gate["checked"] < every:
@@ -82,6 +87,100 @@ def check_gate(every: float = 10.0) -> str:
         API, _gate["direct"] = DEFAULT_API, False
         return "GPU gate back: Ollama calls take turns again"
     return ""
+
+
+# `mentat doctor` (#463): Ollama's API has no login, so find addresses that other machines can reach.
+
+def _loopback(host: str) -> bool:
+    if host.lower() == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(host.split("%")[0])
+    except ValueError:
+        return False  # any other name could point anywhere
+    return (getattr(ip, "ipv4_mapped", None) or ip).is_loopback
+
+
+def _parse_proc(text: str, ports: set[int]) -> list[tuple[str, int]]:
+    """Listening (state 0A) sockets on `ports` from /proc/net/tcp or tcp6 text."""
+    found = []
+    for line in text.splitlines()[1:]:
+        try:
+            _, local, _, state = line.split()[:4]
+            addr, port = local.split(":")
+            # the address is a run of 32-bit words, each written in the machine's byte order
+            raw = b"".join(int(addr[i:i + 8], 16).to_bytes(4, sys.byteorder) for i in range(0, len(addr), 8))
+            if state == "0A" and int(port, 16) in ports:
+                found.append((str(ipaddress.ip_address(raw)), int(port, 16)))
+        except ValueError:
+            continue
+    return found
+
+
+def _listening(ports: set[int]) -> list[tuple[str, int]]:
+    """(address, port) of the real listening sockets; empty when none are found or they can't be read."""
+    texts = []
+    for path in ("/proc/net/tcp", "/proc/net/tcp6"):  # Linux and WSL
+        with contextlib.suppress(OSError):
+            texts.append(Path(path).read_text(errors="replace"))
+    if texts:
+        return [s for t in texts for s in _parse_proc(t, ports)]
+    found = []
+    if shutil.which("lsof"):
+        for port in ports:
+            try:
+                out = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN"],
+                                     capture_output=True, text=True, errors="replace", timeout=5).stdout
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            for f in (line.split() for line in out.splitlines()):
+                if len(f) > 5 and f[-1] == "(LISTEN)":
+                    host = f[-2].rsplit(":", 1)[0].strip("[]")
+                    if host == "*":
+                        host = "::" if f[4] == "IPv6" else "0.0.0.0"
+                    found.append((host, port))
+    return found
+
+
+def _parse_host(value: str) -> tuple[str, int]:
+    """An OLLAMA_HOST value as (host, port): [scheme://]host[:port], [v6], bare v6 or ":port"."""
+    s = value.strip().strip("\"'").strip()
+    if not s:
+        return "127.0.0.1", 11434
+    scheme, sep, rest = s.partition("://")
+    s = (rest if sep else s).split("/")[0]
+    default = {"http": 80, "https": 443}.get(scheme.lower(), 11434) if sep else 11434
+    if s.startswith("["):
+        host, _, tail = s[1:].partition("]")
+        port = tail[1:]
+    elif s.count(":") == 1:
+        host, port = s.split(":")
+    else:
+        host, port = s, ""
+    return host or "0.0.0.0", int(port) if port.isdecimal() else default
+
+
+def _systemd_host() -> str:
+    """The address the ollama service is set to (Ollama's default when unset), or "" without such a service."""
+    try:
+        out = subprocess.run(["systemctl", "show", "ollama", "-p", "LoadState", "-p", "Environment"],
+                             capture_output=True, text=True, errors="replace", timeout=5).stdout
+        if "LoadState=loaded" not in out.splitlines():
+            return ""
+        env = next((ln for ln in out.splitlines() if ln.startswith("Environment=")), "")
+        pairs = shlex.split(env.removeprefix("Environment="))
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return ""
+    return dict(p.split("=", 1) for p in pairs if "=" in p).get("OLLAMA_HOST") or "127.0.0.1"
+
+
+def exposed() -> list[str]:
+    """Non-loopback addresses Ollama listens on, such as "0.0.0.0:11434". Never raises, no network requests."""
+    configured = _parse_host(_systemd_host() or os.environ.get("OLLAMA_HOST", ""))
+    urls = [API, *([GATE_DIRECT] if GATE_DROPIN.exists() else [])]
+    ports = {configured[1], *(_parse_host(url)[1] for url in urls)}
+    found = _listening(ports) or [configured]   # the setting only counts when no real socket says otherwise
+    return sorted({f"[{h}]:{p}" if ":" in h else f"{h}:{p}" for h, p in found if not _loopback(h)})
 
 
 INSTALL_URL = "https://ollama.com/install.sh"
@@ -171,6 +270,8 @@ def api(path: str, payload: dict | None = None, timeout: float = 5) -> dict:
 
 
 def running() -> bool:
+    if llamacpp.on():
+        return llamacpp.running()
     try:
         api("/api/version", timeout=2)
         return True
@@ -188,6 +289,11 @@ def wait_ready(seconds: float = 30) -> None:
 
 
 def local_models() -> list[str]:
+    if llamacpp.on():
+        try:
+            return [m["name"] for m in llamacpp.models()]
+        except (OSError, ValueError):
+            return []
     try:
         return [m["name"] for m in api("/api/tags").get("models", [])]
     except (urllib.error.URLError, OSError, ValueError):

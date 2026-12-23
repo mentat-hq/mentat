@@ -3,6 +3,9 @@
 One file per decision (date, decision, why, links), newest first. Add `YYYY-MM-DD-slug.md`, then run
 `python3 scripts/decisions_index.py`. Generated below; don't edit by hand.
 
+- 2026-12-22 [Rentals of $5 or less run without asking, no weekly cap](2026-12-22-rental-five-dollars-each.md)
+- 2026-12-22 [Move from Ollama to llama.cpp (developer's choice)](2026-12-22-llama-cpp-engine.md)
+- 2026-12-21 [Windows installer: always prompt to choose WSL distro, defaulting to existing](2026-12-21-always-prompt-wsl-distro.md)
 - 2026-12-20 [Harness switches ship default-OFF and earn ON via paired runs](2026-12-20-switches-default-off.md)
 - 2026-12-20 [Graduate SLIM_TOOLS to default ON and cap bench screens at 600s](2026-12-20-slim-tools-default-on.md)
 - 2026-12-20 [KiroCrew architecture review: adopt five local-fit patterns, skip gateway machinery](2026-12-20-kirocrew-architecture-review.md)

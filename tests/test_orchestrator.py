@@ -278,3 +278,139 @@ def test_the_conductor_model_can_differ_from_the_worker(tmp_path, monkeypatch):
     assert orch.front_model == "qwen3.5:4b" and orch.worker_model == "gemma4:12b"
     monkeypatch.delenv("MENTAT_CONDUCTOR_MODEL")
     assert Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker).front_model == "gemma4:12b"
+
+
+def test_dirty_stop_helper_and_retry_on_dirty_edits_only(tmp_path):
+    """#605: _dirty_stop triggers one fresh-worker retry with git diff when a worker stops mid-edit,
+    while clean stops (no edits) return untouched."""
+    import subprocess
+    import threading
+    from mentat.orchestrator import _dirty_stop
+
+    dirty_w = type("W", (), {"ws": type("WS", (), {"undo": [(tmp_path / "a.py", "x = 1\n")]})()})()
+    clean_w = type("W", (), {"ws": type("WS", (), {"undo": []})()})()
+    assert _dirty_stop("Stopped: `replace_in_file` kept giving the same result.", dirty_w) is True
+    assert _dirty_stop("Stopped after 200 steps. Say 'continue' to keep going.", dirty_w) is True
+    assert _dirty_stop("Stopped: `list_files` kept giving the same result.", clean_w) is False
+    assert _dirty_stop("Done.", dirty_w) is False
+
+    # Set up a git repo so git diff is populated in the retry brief.
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "t"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.email", "t@t"], cwd=tmp_path, check=True)
+    (tmp_path / "a.py").write_text("x = 1\n")
+    subprocess.run(["git", "add", "a.py"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=tmp_path, check=True)
+
+    # 1. Dirty stop in run() -> spawns ONE retry worker with git diff + mid-edit note.
+    briefs: list[str] = []
+
+    class _DirtyThenOk(_FakeWorker):
+        def __init__(self, root: Path, model: str, **kwargs):
+            super().__init__(root, model, **kwargs)
+            self.actions = []
+            self.ws = type("WS", (), {"undo": []})()
+            self.was_cancelled = False
+
+        def run(self, brief: str, images=None) -> str:
+            briefs.append(brief)
+            if len(briefs) == 1:
+                (self.root / "a.py").write_text("x = 2\n")
+                self.ws.undo.append((self.root / "a.py", "x = 1\n"))
+                return "Stopped: `replace_in_file` kept giving the same result."
+            return "Finished updating x."
+
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_DirtyThenOk, chat_fn=_dispatch_chat)
+    out = orch.run("change x to 2")
+    assert "Finished updating x." in out and "a.py" in out
+    assert len(briefs) == 2
+    assert "stopped mid-edit before running final checks" in briefs[1]
+    assert "-x = 1" in briefs[1] and "+x = 2" in briefs[1]
+
+    # 2. Clean stop (no edits) in run() -> NO retry; returns original Stopped: message.
+    clean_briefs: list[str] = []
+
+    class _CleanStop(_FakeWorker):
+        def __init__(self, root: Path, model: str, **kwargs):
+            super().__init__(root, model, **kwargs)
+            self.actions = []
+            self.ws = type("WS", (), {"undo": []})()
+            self.was_cancelled = False
+
+        def run(self, brief: str, images=None) -> str:
+            clean_briefs.append(brief)
+            return "Stopped: `list_files` kept giving the same result."
+
+    orch2 = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_CleanStop, chat_fn=_dispatch_chat)
+    out2 = orch2.run("inspect")
+    assert out2.startswith("Stopped: `list_files`")
+    assert len(clean_briefs) == 1
+
+    # 3. Dirty stop in async submit() (_bg path) -> retries at most once even if retry also stops dirty.
+    bg_briefs: list[str] = []
+
+    class _AlwaysDirtyStop(_FakeWorker):
+        def __init__(self, root: Path, model: str, **kwargs):
+            super().__init__(root, model, **kwargs)
+            self.actions = []
+            self.ws = type("WS", (), {"undo": []})()
+            self.was_cancelled = False
+
+        def run(self, brief: str, images=None) -> str:
+            bg_briefs.append(brief)
+            self.ws.undo.append((self.root / "a.py", "x = 1\n"))
+            return "Stopped after 200 steps. Say 'continue' to keep going."
+
+    done_ev = threading.Event()
+    got: list[str] = []
+    orch3 = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_AlwaysDirtyStop, chat_fn=_dispatch_chat)
+    orch3.submit("change x", on_done=lambda s, c, a: (got.append(s), done_ev.set()))
+    assert done_ev.wait(timeout=5)
+    assert len(bg_briefs) == 2  # initial + exactly one retry
+    assert "stopped mid-edit before running final checks" in bg_briefs[1]
+    assert got and got[0].startswith("Stopped after 200 steps")
+
+
+def test_deadline_low_reads_mentat_deadline(monkeypatch):
+    """#649: under a quarter of the budget left -> True; no or bad MENTAT_DEADLINE -> False."""
+    from mentat.checks import deadline_low
+
+    monkeypatch.delenv("MENTAT_DEADLINE", raising=False)
+    assert deadline_low(0.0, now=10_000.0) is False
+    monkeypatch.setenv("MENTAT_DEADLINE", "junk")
+    assert deadline_low(0.0, now=10_000.0) is False
+    monkeypatch.setenv("MENTAT_DEADLINE", "1000")
+    assert deadline_low(100.0, now=700.0) is False    # 300 of 900 s left
+    assert deadline_low(100.0, now=800.0) is True     # 200 of 900 s left
+    assert deadline_low(100.0, now=1200.0) is True    # past the wall
+
+
+def test_no_retry_worker_when_the_deadline_is_near(tmp_path, monkeypatch):
+    """#649: a dirty stop late in the budget gets no retry worker."""
+    import subprocess
+    import time
+
+    for c in (["init", "-q"], ["config", "user.name", "t"], ["config", "user.email", "t@t"]):
+        subprocess.run(["git", *c], cwd=tmp_path, check=True)
+    (tmp_path / "a.py").write_text("x = 1\n")
+    subprocess.run(["git", "add", "a.py"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=tmp_path, check=True)
+    briefs: list[str] = []
+
+    class _Dirty(_FakeWorker):
+        def __init__(self, root: Path, model: str, **kwargs):
+            super().__init__(root, model, **kwargs)
+            self.actions = []
+            self.ws = type("WS", (), {"undo": []})()
+            self.was_cancelled = False
+
+        def run(self, brief: str, images=None) -> str:
+            briefs.append(brief)
+            (self.root / "a.py").write_text("x = 2\n")
+            self.ws.undo.append((self.root / "a.py", "x = 1\n"))
+            return "Stopped: `replace_in_file` kept giving the same result."
+
+    monkeypatch.setenv("MENTAT_DEADLINE", str(int(time.time() - 1)))   # the wall has already passed
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_Dirty, chat_fn=_dispatch_chat)
+    out = orch.run("change x to 2")
+    assert len(briefs) == 1 and "kept giving the same result" in out

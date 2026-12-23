@@ -185,7 +185,7 @@ def _reindent_replacement(matched_lines: list[str], old_lines: list[str], new: s
     if first_new is None:
         return new
     n0 = _lead_ws(new_lines[first_new])
-    if n0 == m0 and (len(m0) <= len(o0) or all(_lead_ws(ln).startswith(m0) for ln in new_lines if ln.strip())):
+    if n0 == m0:
         return new
     rest_new = [ln for ln in new_lines[first_new + 1:] if ln.strip()]
     if (len(pairs) >= 2 and all(_lead_ws(ml) == _lead_ws(ol) for ml, ol in pairs[1:])
@@ -194,6 +194,10 @@ def _reindent_replacement(matched_lines: list[str], old_lines: list[str], new: s
         out[first_new] = _shift_line(out[first_new], o0, m0)
         return "".join(out)
     if o0.startswith(m0) and not n0.startswith(o0[len(m0):]):
+        if m0.startswith(n0):
+            return "".join(_shift_line(ln, n0, m0) for ln in new_lines)
+        return new
+    if m0.startswith(o0) and not n0.startswith(o0):
         if m0.startswith(n0):
             return "".join(_shift_line(ln, n0, m0) for ln in new_lines)
         return new
@@ -415,6 +419,7 @@ class Workspace:
     # person's checkout is never switched or half-edited. home = the person's project folder once moved.
     use_worktree: bool = False
     branch_hint: str = ""  # names the worktree's branch (the job title); else task_hint
+    target_branch: str = ""  # existing branch to work on (e.g. a PR head branch)
     worktree: "worktree_mod.Worktree | None" = None
     home: Path | None = None
     on_reroot: object = None  # called with no args after the root moves into the worktree
@@ -449,7 +454,8 @@ class Workspace:
         fall back to editing here, with the main-branch guard. (ok, note for the model)."""
         if not self.use_worktree or self.worktree is not None:
             return True, ""
-        wt, why = worktree_mod.create(self.root, self.branch_hint or self.task_hint)
+        wt, why = worktree_mod.create(self.root, self.branch_hint or self.task_hint,
+                                      branch=self.target_branch or None)
         if wt is None:
             self.use_worktree = False
             if why != "not a git repository":
@@ -458,9 +464,15 @@ class Workspace:
         self.adopt_worktree(wt)
         if callable(self.on_worktree):
             self.on_worktree(wt)
-        note = (f"Working in a separate git worktree, {wt.path}, on branch {wt.branch}, so the person's checkout "
-                "stays as it was. Paths relative to the project work the same; mentat commits a checkpoint after "
-                "each finished step.")
+        if wt.detached:
+            note = (f"Working in a detached git worktree, {wt.path}, at branch {wt.branch}'s tip "
+                    f"(that branch is checked out in another worktree; don't check it out here or touch that "
+                    f"checkout). Commit here and push with `git push origin HEAD:{wt.branch}`; mentat commits "
+                    "a checkpoint after each finished step.")
+        else:
+            note = (f"Working in a separate git worktree, {wt.path}, on branch {wt.branch}, so the person's checkout "
+                    "stays as it was. Paths relative to the project work the same; mentat commits a checkpoint after "
+                    "each finished step.")
         self.ui.info("(" + note + ")")
         emit = getattr(self.ui, "emit", None)
         if callable(emit):
@@ -766,7 +778,9 @@ class Workspace:
             close = difflib.get_close_matches(first, [ln.strip() for ln in lines], n=2, cutoff=0.5)
             if close:
                 nums = [i + 1 for i, ln in enumerate(lines) if ln.strip() in close][:3]
-                hint = f" Closest matching lines in {path}: {nums}."
+                hint = (f" Closest matching lines in {path}: {nums}."
+                        f" Use replace_lines(path, start, end, first_line, new) around line(s) {nums},"
+                        " or read_file that exact range first.")
             gone = outline_mod.missing_symbols(old, text)
             if gone:
                 hint += (f" Note: {', '.join(gone)} does not exist anywhere in {path}, so this edit can never match. "
@@ -797,11 +811,14 @@ class Workspace:
                      " Re-read the range with read_file and retry with the current text.")
             return (f"error: nothing written. Line {start} of {path} is {have[:120]!r}, not {want[:120]!r}, so your "
                     f"line numbers are stale.{moved}")
+        first_raw = str(first_line).splitlines()[0] if str(first_line).splitlines() else ""
+        if first_raw.strip() != have and re.sub(r"^ *\d+(?: |$)", "", first_raw).strip() == have:
+            first_raw = re.sub(r"^ *\d+(?: |$)", "", first_raw, count=1)
         new, _ = strip_line_numbers(str(new))
         new = _strip_short_numbers(new, start)
-        repl = new
+        repl = _reindent_replacement([lines[start - 1]], [first_raw], new) if (have and end >= start) else new
         if repl and not repl.endswith("\n") and (end < len(lines) or text.endswith("\n")):
-            repl += "\n"
+            repl += "\r\n" if lines[start - 1].endswith("\r\n") else "\n"
         result = self._write(p, "".join(lines[:start - 1]) + repl + "".join(lines[end:]))
         if not result.startswith(("created", "updated")):
             return result
@@ -829,16 +846,19 @@ class Workspace:
                      "replace_in_file for changes, or write_file the first ~150 lines and append_file the rest.")
         return content, note
 
-    EXISTING_WRITE_MAX_LINES = 50  # refuse whole-file write_file overwrites on existing files larger than this
+    EXISTING_WRITE_MAX_LINES = 50       # refuse whole-file write_file overwrites on existing files larger than this (edittx off)
+    EXISTING_WRITE_MAX_LINES_TX = 200   # higher threshold when edittx.enabled() guards against broken rewrites
 
     def write_file(self, path: str, content: str | None = None) -> str:
         p = self.path(path, write=True)
-        if p.is_file():
+        created_here = any(up == p and old is None for up, old in self.undo)
+        if p.is_file() and not created_here:
             try:
                 existing_lines = len(p.read_text(errors="replace").splitlines())
             except OSError:
                 existing_lines = 0
-            if existing_lines > self.EXISTING_WRITE_MAX_LINES:
+            limit = self.EXISTING_WRITE_MAX_LINES_TX if edittx.enabled() else self.EXISTING_WRITE_MAX_LINES
+            if existing_lines > limit:
                 self.stash = None
                 return (f"NOT WRITTEN: {self.rel(p)} already exists ({existing_lines} lines). "
                         "Use replace_in_file or replace_lines to edit it (or append_file to add tests at the end).")
@@ -897,6 +917,7 @@ class Workspace:
         prepush_err = ("error: [fix-arg] NOT RUN: scripts/prepush.sh failed since your last edit — "
                        "fix the failure and re-run scripts/prepush.sh until it exits 0 before opening/merging the PR.")
         is_create = pr_mod.is_pr_create(command)
+        pr_body_file = ""
         if is_create:
             if self.prepush_failed_at == len(self.undo):
                 return prepush_err
@@ -921,6 +942,14 @@ class Workspace:
             if err:
                 self.pr_rejects += 1
                 return "error: [fix-arg] " + err
+            try:
+                toks = shlex.split(command)
+                for i, tok in enumerate(toks[:-1]):
+                    if tok == "--body-file" and toks[i + 1] in pr_mod.OWN_BODY_FILES:
+                        pr_body_file = toks[i + 1]
+                        break
+            except ValueError:
+                pass
         if re.search(r"\bgh\s+pr\s+merge\b", command):
             if self.prepush_failed_at == len(self.undo):
                 return prepush_err
@@ -929,152 +958,168 @@ class Workspace:
                 # fix never got pushed. Merging (or arming it) waits for a passing test run after the last edit.
                 return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
                         "pytest -q -n auto`): no test run has passed since your last edit. Push any fix, then merge.")
-        check = pr_mod.check_label(command)
-        worktree_note = ""
-        if self.use_worktree and self.worktree is None and not _auto_allowed(self.ui, command):
-            _, worktree_note = self.ensure_worktree()  # a command may change files: move off the checkout first
-        if self.worktree is not None and self.home is not None:
-            # A path into the person's checkout, seen before the move, runs in the worktree instead.
-            command = re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)",
-                             lambda m: str(self.root), command)
-        command = ssh_batch_mode(command)
-        uv_cmd = uv_python(command, self.root)
-        uv_note = ("\n(mentat ran python as `uv run python`: this is a uv project, so its code and packages "
-                   "import without PYTHONPATH.)") if uv_cmd != command else ""
-        command = uv_cmd
-        if self.attribution:
-            command = add_commit_trailer(command, self.attribution)
-        self.ui.force_card = _ask
         try:
-            approved = self.ui.approve_command(command)
+            check = pr_mod.check_label(command)
+            worktree_note = ""
+            if self.use_worktree and self.worktree is None and not _auto_allowed(self.ui, command):
+                _, worktree_note = self.ensure_worktree()  # a command may change files: move off the checkout first
+            if self.worktree is not None and self.home is not None:
+                # A path into the person's checkout, seen before the move, runs in the worktree instead.
+                command = re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)",
+                                 lambda m: str(self.root), command)
+            command = ssh_batch_mode(command)
+            uv_cmd = uv_python(command, self.root)
+            uv_note = ("\n(mentat ran python as `uv run python`: this is a uv project, so its code and packages "
+                       "import without PYTHONPATH.)") if uv_cmd != command else ""
+            command = uv_cmd
+            if self.attribution:
+                command = add_commit_trailer(command, self.attribution)
+            self.ui.force_card = _ask
+            try:
+                approved = self.ui.approve_command(command)
+            finally:
+                self.ui.force_card = False
+            if not approved:
+                if self.cancel is not None and self.cancel.is_set():
+                    return "STOPPED by the person before the command ran. Nothing happened."
+                return "NOT RUN: the person declined this command. Nothing happened."
+            try:
+                limit = max(1, min(int(timeout or 120), MAX_COMMAND_SECONDS))
+            except (TypeError, ValueError):
+                limit = 120
+            chunks: list[str] = []
+            try:
+                direnv = self.access.direnv_env() if self.access else None
+                env = command_env(direnv)
+                if direnv:
+                    for k, v in direnv.items():
+                        if k.startswith("MENTAT_") and os.environ.get(k) != v:
+                            env[k] = v
+                zones = None if _ask else getattr(self.ui, "sandbox", None)
+                argv = sandbox_argv(command, zones, self.root) if zones else None
+                proc = subprocess.Popen(
+                    argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
+                )
+            except OSError as e:
+                return f"error: [retry] could not start the command: {e}"
+            assert proc.stdout
+            lines: queue.Queue = queue.Queue()
+
+            def pump() -> None:  # read on a thread so the deadline holds even when the command prints nothing
+                try:
+                    for ln in proc.stdout:
+                        lines.put(ln)
+                except (OSError, ValueError):
+                    pass
+                lines.put(None)
+
+            threading.Thread(target=pump, daemon=True).start()
+            start = time.monotonic()
+            next_beat = start + HEARTBEAT_SECONDS
+            beat = getattr(self.ui, "heartbeat", None)
+            # A command inside its own timeout isn't a stall, however quiet (#315): the conductor's watchdog reads this.
+            self.ui.command_deadline = start + limit
+            why = ""
+            while True:
+                try:
+                    line = lines.get(timeout=0.25)
+                except queue.Empty:
+                    line = ""
+                if line is None:
+                    break
+                if line:
+                    chunks.append(line)
+                    stripped = line.rstrip()
+                    if stripped and len(chunks) <= 40:
+                        shown = self.access.mask(stripped) if self.access else stripped
+                        self.ui.info("  " + shown[:140])
+                    elif stripped and len(chunks) <= 5000 and hasattr(self.ui, "tool_output"):
+                        self.ui.tool_output((self.access.mask(stripped) if self.access else stripped)[:300])
+                now = time.monotonic()
+                if self.cancel is not None and self.cancel.is_set():
+                    why = "stopped"
+                    break
+                if self.retry is not None and self.retry.is_set():
+                    self.retry.clear()
+                    why = "retry"
+                    break
+                if now - start > limit:
+                    why = "timeout"
+                    break
+                if beat and now >= next_beat:
+                    next_beat = now + HEARTBEAT_SECONDS
+                    beat({"what": "command", "elapsed": int(now - start), "limit": limit, "lines": len(chunks)})
+            self.ui.command_deadline = None
+            if why:
+                _kill_tree(proc)
+            try:
+                rc = proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                rc = -9
+            if why == "retry":
+                tail = "".join(chunks).strip()[-1500:]
+                return (f"INTERRUPTED after {int(time.monotonic() - start)} seconds: the step was retried because it "
+                        f"made no progress, and mentat killed the command. Don't run it the same way again; try "
+                        f"another approach." + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
+            if why == "timeout":
+                tail = "".join(chunks).strip()[-2000:]
+                # #635: name the likely cause and one alternative, so the model doesn't retry the same way.
+                disk = re.search(r"\b(fallocate|truncate|dd|mkfs\S*|cp|rsync)\b", command)
+                why_hint = ("Likely causes: a slow or FAT/USB disk (large writes and preallocation crawl there), "
+                            "or the command is waiting for input. Try writing the file to a local disk "
+                            "(e.g. /tmp) and copying it after, or pass a larger timeout." if disk else
+                            "Likely causes: it is waiting for input (add -y or pipe input), it is a server or "
+                            "watcher (don't run it in the foreground), or it is just slow (pass a larger timeout).")
+                return (f"TIMED OUT after {limit} seconds: mentat killed the command and every process it started. "
+                        f"It may not have finished. {why_hint} Don't rerun it unchanged."
+                        + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
+            out = "".join(chunks).strip()
+            if argv and rc != 0 and "Read-only file system" in out:
+                # Outside the allowed folders always asks, even when the words of the command looked inside.
+                self.ui.info("This command tried to write outside the allowed folders. Asking before running it again.")
+                again = self.run_command(orig, timeout, _ask=True)
+                return (f"The command tried to write outside the allowed folders, so the sandbox stopped that write "
+                        f"(exit code {rc}) and mentat asked the person before running it again.\n"
+                        f"First run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
+            if len(out) > MAX_TOOL_OUTPUT:  # keep the end: that's where test failures and errors are
+                out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
+            if self.cancel is not None and self.cancel.is_set():
+                return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
+            if check:
+                self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
+                self.checks_epoch[check] = len(self.undo)
+                if re.search(r"test", check, re.I):
+                    self.tests_ok_at = len(self.undo) if rc == 0 else None
+                if re.search(r"prepush\.sh\b", check, re.I):
+                    self.prepush_failed_at = None if rc == 0 else len(self.undo)
+                    if rc == 0:
+                        self.tests_ok_at = len(self.undo)
+            out += warning_note(out)
+            out += worktree_note + uv_note
+            if rc != 0:
+                if "is already checked out at" in out or "is already used by worktree" in out:
+                    m = re.search(r"'([^']+)' is already (?:checked out at|used by worktree)", out)
+                    br = (m.group(1) if m else self.target_branch
+                          or (self.worktree.branch if self.worktree is not None else "") or "<branch>")
+                    out += (f"\nnote: branch {br} is checked out in another worktree; don't retry checkout/switch. "
+                            f"Commit here and push with `git push origin HEAD:{br}`.")
+                return f"FAILED (exit code {rc})\n{out}"
+            if is_create and os.environ.get("MENTAT_SELFFIX") != "1":
+                br_code, br = self._git("rev-parse", "--abbrev-ref", "HEAD")
+                if br_code == 0 and br.startswith("mentat/"):
+                    m_pr = re.search(r"/pull/(\d+)\b", out)
+                    pr_label = f"PR #{m_pr.group(1)}" if m_pr else "PR"
+                    boundary = f"{pr_label} opened on {br} — start a New chat before picking up another issue."
+                    self.ui.info(boundary)
+                    out = (out + "\n" + boundary).strip()
+            uh = ssh_mod.extract_ssh_user_host(command)
+            if uh:
+                ssh_mod.remember_ssh_user(uh[1], uh[0])
+            return f"exit code 0\n{out}"
         finally:
-            self.ui.force_card = False
-        if not approved:
-            if self.cancel is not None and self.cancel.is_set():
-                return "STOPPED by the person before the command ran. Nothing happened."
-            return "NOT RUN: the person declined this command. Nothing happened."
-        try:
-            limit = max(1, min(int(timeout or 120), MAX_COMMAND_SECONDS))
-        except (TypeError, ValueError):
-            limit = 120
-        chunks: list[str] = []
-        try:
-            direnv = self.access.direnv_env() if self.access else None
-            env = command_env(direnv)
-            if direnv:
-                for k, v in direnv.items():
-                    if k.startswith("MENTAT_") and os.environ.get(k) != v:
-                        env[k] = v
-            zones = None if _ask else getattr(self.ui, "sandbox", None)
-            argv = sandbox_argv(command, zones, self.root) if zones else None
-            proc = subprocess.Popen(
-                argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
-            )
-        except OSError as e:
-            return f"error: [retry] could not start the command: {e}"
-        assert proc.stdout
-        lines: queue.Queue = queue.Queue()
-
-        def pump() -> None:  # read on a thread so the deadline holds even when the command prints nothing
-            try:
-                for ln in proc.stdout:
-                    lines.put(ln)
-            except (OSError, ValueError):
-                pass
-            lines.put(None)
-
-        threading.Thread(target=pump, daemon=True).start()
-        start = time.monotonic()
-        next_beat = start + HEARTBEAT_SECONDS
-        beat = getattr(self.ui, "heartbeat", None)
-        # A command inside its own timeout isn't a stall, however quiet (#315): the conductor's watchdog reads this.
-        self.ui.command_deadline = start + limit
-        why = ""
-        while True:
-            try:
-                line = lines.get(timeout=0.25)
-            except queue.Empty:
-                line = ""
-            if line is None:
-                break
-            if line:
-                chunks.append(line)
-                stripped = line.rstrip()
-                if stripped and len(chunks) <= 40:
-                    shown = self.access.mask(stripped) if self.access else stripped
-                    self.ui.info("  " + shown[:140])
-                elif stripped and len(chunks) <= 5000 and hasattr(self.ui, "tool_output"):
-                    self.ui.tool_output((self.access.mask(stripped) if self.access else stripped)[:300])
-            now = time.monotonic()
-            if self.cancel is not None and self.cancel.is_set():
-                why = "stopped"
-                break
-            if self.retry is not None and self.retry.is_set():
-                self.retry.clear()
-                why = "retry"
-                break
-            if now - start > limit:
-                why = "timeout"
-                break
-            if beat and now >= next_beat:
-                next_beat = now + HEARTBEAT_SECONDS
-                beat({"what": "command", "elapsed": int(now - start), "limit": limit, "lines": len(chunks)})
-        self.ui.command_deadline = None
-        if why:
-            _kill_tree(proc)
-        try:
-            rc = proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            rc = -9
-        if why == "retry":
-            tail = "".join(chunks).strip()[-1500:]
-            return (f"INTERRUPTED after {int(time.monotonic() - start)} seconds: the step was retried because it "
-                    f"made no progress, and mentat killed the command. Don't run it the same way again; try "
-                    f"another approach." + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
-        if why == "timeout":
-            tail = "".join(chunks).strip()[-2000:]
-            return (f"TIMED OUT after {limit} seconds: mentat killed the command and every process it started. "
-                    f"It may not have finished. If it is a server or watcher, don't run it in the foreground; "
-                    f"if it is just slow, pass a larger timeout." + (f"\nLast output:\n{tail}" if tail else
-                                                                     "\nIt printed nothing."))
-        out = "".join(chunks).strip()
-        if argv and rc != 0 and "Read-only file system" in out:
-            # Outside the allowed folders always asks, even when the words of the command looked inside.
-            self.ui.info("This command tried to write outside the allowed folders. Asking before running it again.")
-            again = self.run_command(orig, timeout, _ask=True)
-            return (f"The command tried to write outside the allowed folders, so the sandbox stopped that write "
-                    f"(exit code {rc}) and mentat asked the person before running it again.\n"
-                    f"First run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
-        if len(out) > MAX_TOOL_OUTPUT:  # keep the end: that's where test failures and errors are
-            out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
-        if self.cancel is not None and self.cancel.is_set():
-            return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
-        if check:
-            self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
-            self.checks_epoch[check] = len(self.undo)
-            if re.search(r"test", check, re.I):
-                self.tests_ok_at = len(self.undo) if rc == 0 else None
-            if re.search(r"prepush\.sh\b", check, re.I):
-                self.prepush_failed_at = None if rc == 0 else len(self.undo)
-                if rc == 0:
-                    self.tests_ok_at = len(self.undo)
-        out += warning_note(out)
-        out += worktree_note + uv_note
-        if rc != 0:
-            return f"FAILED (exit code {rc})\n{out}"
-        if is_create and os.environ.get("MENTAT_SELFFIX") != "1":
-            br_code, br = self._git("rev-parse", "--abbrev-ref", "HEAD")
-            if br_code == 0 and br.startswith("mentat/"):
-                m_pr = re.search(r"/pull/(\d+)\b", out)
-                pr_label = f"PR #{m_pr.group(1)}" if m_pr else "PR"
-                boundary = f"{pr_label} opened on {br} — start a New chat before picking up another issue."
-                self.ui.info(boundary)
-                out = (out + "\n" + boundary).strip()
-        uh = ssh_mod.extract_ssh_user_host(command)
-        if uh:
-            ssh_mod.remember_ssh_user(uh[1], uh[0])
-        return f"exit code 0\n{out}"
+            if pr_body_file:
+                pr_mod.cleanup_body_file(pr_body_file)
 
     _COMMIT_RX = re.compile(r"(?:^|&&|\|\||;)\s*git\s+(?:-\S+\s+)*commit\b")
     _MARKER_RX = re.compile(r"^(?:<{7}|>{7})(?: |$)", re.M)
@@ -1171,7 +1216,7 @@ def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
 
     The dev window (F5) and the benchmark start mentat with PYTHONPATH=<checkout>/src and MENTAT_* switch/tier
     vars. Commands inherit those, so `pytest` in a worker's worktree or a benchmark clone imported the harness's
-    mentat or ran with the parent's switches (e.g. MENTAT_STRATEGY_SWAP=1 breaking LoopGuard tests)."""
+    mentat or ran with the parent's switches (e.g. MENTAT_TEST_FIRST=1 changing what a tested agent is asked)."""
     env = {k: v for k, v in (os.environ if base is None else base).items()
            if not k.startswith("MENTAT_") and k not in _GIT_LOCAL_VARS}
     parts = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]

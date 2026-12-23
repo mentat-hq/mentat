@@ -1,0 +1,33 @@
+# How to test
+
+- Try changes without committing: F5 ("Run mentat extension") runs vscode-extension/ and the agent
+  from src/ in ~/mentat-demo (menu says "dev"). Or `python3 scripts/build_vsix.py --try`, then reload the window.
+- Every change: `uv run --group dev pytest -q`; `node --check vscode-extension/extension.js`;
+  `node scripts/webcheck.mjs vscode-extension/extension.js` (evaluates the webview template, catches
+  escaping bugs node --check misses). CI runs the same.
+- Extension changes: `python3 scripts/build_vsix.py --install` to try it in your VS Code (nothing to
+  commit), then
+  `node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json` (headless Chromium, fake Ollama, dark and
+  light; PASS/FAIL, exit 1 on failure). Fuzz: `node scripts/uicheck/fuzz.mjs --seed 42 --actions 8
+  --theme dark,light`. Pixel baselines: `scripts/uicheck/pngdiff.py`, approve with
+  `node scripts/uicheck/approve.mjs`. Turn a saved session into a recipe:
+  `python3 scripts/uicheck/replay.py SESSION.json -o recipe.json`.
+- Mockups and UI fidelity (docs/mockups.md): every recipe shot is a UI state. CI real-vscode scores each one
+  0-100 against its approved mockup (scripts/mockups/approved.json) and fails under 90. Gallery of every state,
+  dark/light, 300/420/640 px: `node scripts/mockups/build.mjs`, page https://claude.ai/artifact/BiizciY6yCt3ktBbS8KGKC.
+- Real VS Code (any UI change, and to reproduce a bug seen in VS Code):
+  `node scripts/vscode-real-check.mjs RECIPE.json [--installed|--vsix F|--ext DIR] [--theme dark,light]`
+  (final check of a UI PR: add `--my-profile` for the person's own settings/theme/extensions/scaling;
+  `--show` to watch the window)
+  runs a uicheck recipe in a sandboxed, headless VS Code at 1x (own profile, fake Ollama), prints
+  measurements and screenshot paths, tears down. `open` / `eval JS` / `shot NAME --crop SEL --zoom 8` /
+  `measure SEL` / `stop` explore step by step. Docs: docs/real-vscode-testing.md. Example:
+  scripts/uicheck/real/rail-end-dot.json. It replaces the old serve-web + ~/.cache/mentat-qtest/cdp*.mjs loop.
+  CI (job real-vscode, required on main) runs `scripts/real-vscode-ci.sh`: every recipe in
+  scripts/uicheck/{recipes,real} except `"real": true` and `"realSkip": "why"`, dark and light;
+  screenshots are the run's `real-vscode-screenshots` artifact. Run the same script locally to reproduce.
+  Ollama log: `journalctl -u ollama`.
+
+## Try a PR
+Menu "Try PR" / `mentat try N|main`: a green PR into VS Code profile "mentat dev" (own venv
+and extension id, devchannel.py); prod untouched. Dev Update = back to main.

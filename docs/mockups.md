@@ -12,10 +12,10 @@ Every state of the chat panel has a mockup: a picture of it drawn from the real 
 
 ## Workflow & Roles
 
-1. **Mid/Strong (`Sonnet` / `Neon`)** builds the proposal mockup (`scripts/mockups/proposals/<name>.{json,css,js}`).
-2. **Frontier (`Fable` / `Carbon`)** reviews visuals and diffs — never writes implementation code.
+1. **Core tier (`Opus` / `Neon High`)** builds the proposal mockup (`scripts/mockups/proposals/<name>.{json,css,js}`).
+2. **Frontier (`Fable` / `Carbon`)** reviews the mockup. The built UI is checked by the real VS Code run and the fidelity gate.
 3. **User** approves the rendered proposal before `vscode-extension/` edits.
-4. **`mentat` (local 12B)** fixes bugs inside existing approved mockups or submits proposal-only draft PRs (`needs-review`), and is blocked by CI from editing `scripts/mockups/approved.json`.
+4. **`mentat` (local 12B)** fixes bugs inside existing approved mockups or submits proposal-only PRs (`needs-review`, auto-merge not armed), and is blocked by CI from editing `scripts/mockups/approved.json`.
 
 ## A state
 
@@ -49,6 +49,21 @@ as a private claude.ai artifact, https://claude.ai/artifact/BiizciY6yCt3ktBbS8KG
 are not tested in CI and have no fidelity score. Once the person approves one and it is built, delete the
 proposal and add a real recipe for it.
 
+**What each side shows.** Today is what is shipped. Proposed starts from the approved designs below, also the ones not
+built yet, and adds the new idea on top (add their files to `inject`). Never take an approved design out of Proposed to
+make the two sides match: on Dec 22 2026 that hid the slim input the person had already chosen.
+
+### Approved, not built yet
+
+An entry goes in when the person approves a design and comes out in the PR that ships it.
+
+| Design | Issue | Recipe in `scripts/mockups/proposals/` |
+|---|---|---|
+| Chat that talks while mentat works, with the message bar | #681, #674 | `conversation.json` |
+| Active turn card | #570 | not pushed yet: on odin, branch `claude/recovered-ui-mockups` |
+| One status icon | #293 | not pushed yet: same branch |
+| Worker view that matches the chat | #301 | not pushed yet: same branch |
+
 ## The fidelity gate
 
 `scripts/real-vscode-ci.sh --regions` saves, at every shot, the panel picture and its **named regions**: every
@@ -62,6 +77,8 @@ the tree included), font size and text. Then `scripts/mockups/fidelity.mjs --rea
    look, so it is its own mockup and only quality defects can cost points;
 3. otherwise checks the commit out in a temporary worktree and draws the same recipes from it in real VS Code
    (`--ext <worktree>/vscode-extension`, its own agent), on the same machine, so only mentat's code differs.
+   In CI a mockup drawn by an earlier passing run is used again while its approval, recipe, drawing code, VS Code
+   and runner image are the same and it still passes the gate (`--cache`). The rest is drawn.
    `--engine headless` draws them in headless Chromium instead (quicker, a little less like VS Code);
 4. scores each state with `scripts/mockups/fidelity.py` and writes the table to the job summary.
 

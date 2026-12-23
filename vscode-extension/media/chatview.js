@@ -3,7 +3,7 @@
 // built from these, so they cannot drift apart: a fix here shows in both.
 //   scroller(log, opts): the scroll area. No scrollbar, sticks to the bottom unless the person scrolls up, the turn
 //     rail (one dot per turn, rail.js shapes them) with the jump-to-latest arrow at its end.
-//   live(): the one-line live status (sigil, what it is doing, detail, elapsed time) above the composer.
+//   live(): the one-line live status (sigil, what it is doing, detail, elapsed time).
 //   composer(opts): the composer card (textarea, bar, send button) in its .composer-wrap.
 //   msg(cls, text): a chat message element (.msg.user / .msg.assistant).
 (function () {
@@ -47,7 +47,13 @@
       // Fit the rail (dots + the jump-to-latest arrow slot) inside the visible chat, not the whole window: centred
       // on the window, a long chat ran under the composer and the arrow covered the last dot.
       rail.style.top = Math.round(lr.top + lr.height / 2) + "px";
-      rail.style.left = Math.round(lr.left + 5) + "px";
+      if (log.id === "log" && window.innerWidth >= 640 && lr.width >= 640) {
+        const padLeft = parseFloat(getComputedStyle(log).paddingLeft) || 0;
+        const colLeft = lr.left + padLeft;
+        rail.style.left = Math.max(6, Math.round(colLeft - 18)) + "px";
+      } else {
+        rail.style.left = Math.round(lr.left + 5) + "px";
+      }
       const pitch = document.body.classList.contains("rail-dots") ? 10 : 9;  // dot + gap per style
       const maxDots = Math.max(2, Math.floor((lr.height * 0.85 - 28) / pitch));
       const per = Math.ceil(n / maxDots);

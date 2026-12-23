@@ -17,10 +17,10 @@ def _make_agent(tmp_path: Path) -> agent_mod.Agent:
     return agent_mod.Agent(tmp_path, "m", agent_mod.JsonUI(auto_edit=True), incognito=True)
 
 
-# --- Fix 1: Agent._run_checks passes scoped=not (root/.git).exists() ---
+# --- Fix 1: Agent._run_checks scopes pytest with or without git (#542, #649) ---
 
 
-def test_run_checks_scoped_matches_git_presence(tmp_path: Path, monkeypatch):
+def test_run_checks_is_scoped_with_or_without_git(tmp_path: Path, monkeypatch):
     captured: list[bool] = []
 
     def fake_detect(root, changed, *, scoped=False):
@@ -39,7 +39,7 @@ def test_run_checks_scoped_matches_git_presence(tmp_path: Path, monkeypatch):
     a_git = _make_agent(git_root)
     a_git._run_checks(["mod.py"])
 
-    assert captured == [True, False]
+    assert captured == [True, True]
 
 
 # --- Fix 2: Workspace.search glob fallback without rg ---
@@ -197,6 +197,44 @@ def test_read_budget_bind_masked_unblocks_and_edited_drops_by_msg():
     rb.bind(m3)
     rb.masked(m2)
     assert rb.seen["big.py"] == 300
+
+
+def test_read_budget_blocks_third_open_ended_read_after_mask_and_forget():
+    rb = churn.ReadBudget()
+    args = {"path": "make.h"}
+
+    # Non-line output (e.g. error or empty) must not increment open_reads.
+    rb.record(args, "error: not found")
+    rb.record(args, "")
+    assert rb.open_reads == {}
+
+    m1 = {"role": "tool", "content": "r1"}
+    assert rb.check(args) == ""
+    rb.record(args, _paged_output(1, 172))
+    rb.bind(m1)
+    rb.masked(m1)
+
+    m2 = {"role": "tool", "content": "r2"}
+    assert rb.check(args) == ""
+    rb.record(args, _paged_output(1, 172))
+    rb.bind(m2)
+    rb.masked(m2)
+    rb.forget_messages()
+
+    assert rb.seen == {}
+    assert rb.open_reads == {"make.h": 2}
+    note = rb.check(args)
+    assert note.startswith("NOT READ:")
+    assert "longer than one read shows" in note
+    assert "search(pattern, path='make.h')" in note
+    assert "outline" in note
+    assert f"at most {rb.SMALL} lines apart" in note
+    # Explicit small range stays allowed even after open-ended reads hit the cap.
+    assert rb.check({"path": "make.h", "start": 400, "end": 480}) == ""
+
+    rb.edited("make.h")
+    assert rb.open_reads == {}
+    assert rb.check(args) == ""
 
 
 def test_reread_guard_masked_evicts_reads_while_preserving_trimmed_skeleton(tmp_path: Path):

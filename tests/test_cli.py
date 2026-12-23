@@ -165,6 +165,7 @@ def term():
 SMOKE = {
     "setup": None,  # needs a real machine to inspect; covered by dry-run unit tests in test_mentat.py
     "models": (["models"], "Downloaded:"),
+    "engine": (["engine", "status"], "engine: "),
     "gpu": (["gpu", "--json"], '"ollama"'),
     "loops": (["loops"], "No open loops."),
     "use": (["use", "fake:1b", "--dry-run"], "mentat now uses fake:1b"),
@@ -448,3 +449,50 @@ def test_answer_left_in_thinking_reaches_piped_stdout(fake, proj):
 def test_sampling_flags_reject_bad_values(bad, fake, proj):
     r = run([*AGENT, *bad, "--once", "x"], fake({}), proj)
     assert r.returncode == 2 and "finite number" in r.stderr, r.stderr
+
+
+# ---------- the thinking line (#536) ----------
+
+def _slow(fake, proj) -> dict:
+    env = _xterm(fake({"turns": [{"when": "slow", "steps": [{"pause": 2500}, {"say": "Pong."}]}]}))
+    env["NO_COLOR"] = "1"
+    _trust(env, proj)
+    return env
+
+
+def test_thinking_line_shows_while_the_model_is_quiet_and_goes_before_the_reply(fake, proj, term):
+    t = term(AGENT, _slow(fake, proj), proj)
+    t.wait("shift+tab to cycle")
+    t.type("slow one")
+    t.wait("thinking · ")
+    assert "Pong." not in t.text, "the line is up before the reply"
+    t.wait("Pong.")
+    assert "slow one" in t.text and "thinking · 1s" in t.text
+    assert t.buf[:t.buf.index(b"Pong.")].endswith(b"\r\x1b[K"), "cleared right before the reply"
+    t.type("/quit")
+    assert t.close() == 0
+    assert "\r\033[K" in t.text.rsplit("thinking · ", 1)[1], "and no frame is left behind"
+
+
+def test_thinking_line_is_gone_after_ctrl_c(fake, proj, term):
+    t = term(AGENT, _slow(fake, proj), proj)
+    t.wait("shift+tab to cycle")
+    t.type("slow one")
+    t.wait("thinking · ")
+    mark = len(t.buf)
+    t.key(b"\x03")
+    end = time.time() + 30
+    while b"shift+tab to cycle" not in t.buf[mark:].partition(b"(stopped)")[2] and time.time() < end:
+        t._read(0.1)
+    before, stopped, after = t.buf[mark:].partition(b"(stopped)")
+    assert stopped and b"shift+tab to cycle" in after, "back at the input box"
+    assert before.rfind(b"\r\x1b[K") > before.rfind("thinking · ".encode()) and "thinking · ".encode() not in after
+    t.type("/quit")
+    assert t.close() == 0
+
+
+def test_no_thinking_line_without_a_terminal(fake, proj):
+    env = fake({"turns": [{"when": "slow", "steps": [{"pause": 500}, {"say": "Pong."}]}]})
+    r = run([*AGENT, "--once", "slow one"], {**env, "TERM": "xterm-256color"}, proj)
+    assert r.returncode == 0 and r.stdout == "Pong.\n", r.stdout + r.stderr
+    assert "thinking ·" not in r.stdout + r.stderr

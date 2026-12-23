@@ -18,6 +18,7 @@ Usage:
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -29,6 +30,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tasks_hard import HARD  # noqa: E402
 from mentat import agent  # noqa: E402
+
+os.environ.setdefault("MENTAT_ENGINE", "ollama")  # talks to Ollama itself; mentat's default engine turns to llama.cpp
 
 OLLAMA = "http://127.0.0.1:11434"
 

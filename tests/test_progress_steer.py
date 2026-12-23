@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from mentat import agent
+from mentat import steer as steer_mod
 from test_agent import FakeUI
 
 
@@ -262,3 +263,58 @@ def test_steer_before_the_run_starts_joins_that_run(tmp_path: Path):
     assert a.run("inspect readme") == "SANDWORM first."
     assert a.runs_pending == 0 and a.steer == []
     assert any(m.get("content") == "start with SANDWORM" for m in a.messages)
+
+
+def test_steer_answered_after_tool_calls_does_not_end_the_run(tmp_path: Path):
+    """#649: pr248 s44 answered the steer only after more tool calls ("I am analyzing...") and the run ended."""
+    a = agent.Agent(tmp_path, "m", FakeUI())
+    replies = iter([_call("list_files"), _call("list_files"), _call("list_files"),
+                    {"role": "assistant", "content": "I am analyzing the panel code."},
+                    {"role": "assistant", "content": "Done: fixed."}])
+    calls = []
+
+    def chat():
+        calls.append(1)
+        if len(calls) == 1:
+            a.add_steer({"id": 3, "text": "Quick check from the person: reply with one line on what you're doing "
+                                          "right now, then keep going."})
+        return next(replies)
+
+    a.chat = chat  # type: ignore[method-assign]
+    assert a.run("fix the panel") == "Done: fixed."
+
+
+def test_short_reply_long_after_a_steer_ends_the_run(tmp_path: Path):
+    """Outside the window a short text reply is the real finish, as before."""
+    a = agent.Agent(tmp_path, "m", FakeUI())
+    replies = iter([_call("list_files")] * (steer_mod.STEER_WINDOW + 1) + [{"role": "assistant", "content": "Done."},
+                                                                       {"role": "assistant", "content": "unused"}])
+    calls = []
+
+    def chat():
+        calls.append(1)
+        if len(calls) == 1:
+            a.add_steer({"id": 4, "text": "how is it going?"})
+        return next(replies)
+
+    a.chat = chat  # type: ignore[method-assign]
+    assert a.run("fix it") == "Done."
+
+
+def test_short_reply_after_an_edit_since_the_steer_is_the_finish(tmp_path: Path):
+    """#649 review: within the window, a short reply after a landed edit is a real finish, not a status answer."""
+    (tmp_path / "a.py").write_text("X = 1\n")
+    a = agent.Agent(tmp_path, "m", FakeUI())
+    replies = iter([_call("list_files"), _call("replace_in_file", path="a.py", old="X = 1", new="X = 2"),
+                    {"role": "assistant", "content": "Done: renamed."}, {"role": "assistant", "content": "unused"}])
+    calls = []
+
+    def chat():
+        calls.append(1)
+        if len(calls) == 1:
+            a.add_steer({"id": 5, "text": "also set X to 2"})
+        return next(replies)
+
+    a.chat = chat  # type: ignore[method-assign]
+    assert a.run("fix it").endswith("Done: renamed.")
+    assert (tmp_path / "a.py").read_text() == "X = 2\n"

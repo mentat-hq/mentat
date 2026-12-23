@@ -18,7 +18,30 @@ _BARE_FILE_RX = re.compile(
 )
 _BACKTICK_RX = re.compile(r"`([A-Za-z_][A-Za-z0-9_.]{2,60})`")
 _IDENT_RX = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*_[A-Za-z0-9_]+|[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]+)\b")
+_MOD_REF_RX = re.compile(
+    r"(?<!`)`(?:([a-z_][a-z0-9_]*)\.)?([a-z_][a-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)(?:\([^`\n]*\)|\s*=(?!=)\s*[^`\n]+)?`(?!`)"
+)
+_LOWER_IDENT_RX = re.compile(r"^[a-z_][a-z0-9_]*$")
+_NON_MODULE_PREFIXES = frozenset({
+    "self", "cls", "super", "os", "sys", "re", "json", "path", "file", "git", "uv", "node", "npm",
+    "pytest", "python", "http", "https", "www", "env", "str", "dict", "list", "set", "int", "float",
+    "bool", "type", "object", "subprocess", "pathlib", "typing", "dataclasses", "threading", "time",
+    "datetime", "math", "random", "logging", "argparse", "unittest", "asyncio", "shutil", "tempfile",
+    "itertools", "functools", "collections", "inspect", "ast", "copy", "io", "abc", "enum", "uuid",
+    "hashlib", "base64", "urllib", "socket", "ssl", "sqlite3", "csv", "xml", "html", "email",
+    "zipfile", "tarfile", "gzip", "glob", "fnmatch", "shlex", "signal", "errno", "stat", "fcntl",
+    "platform", "importlib", "traceback", "warnings", "contextlib",
+})
+_FILE_EXT_NAMES = frozenset({
+    "py", "js", "mjs", "cjs", "ts", "tsx", "jsx", "css", "html", "json", "jsonl", "md", "txt", "yml",
+    "yaml", "toml", "sh", "ps1", "sql", "log", "patch", "diff", "png", "svg", "webp", "vsix", "lock",
+    "cfg", "ini", "env", "exe", "bat", "cmd",
+    "csv", "xml", "db", "sqlite", "sqlite3", "sock", "tar", "zip", "gz", "pyc", "pdf", "jpg", "jpeg",
+    "gif", "ico", "wasm", "map", "bak", "orig", "rej", "swp", "tmp", "out", "pid",
+})
 _CODE_EXTS = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".css", ".html", ".json"}
+_PRIMED_CODE_DIRS = ("src", "tests", "vscode-extension")
+_PRIMED_CODE_DIR_SET = frozenset(_PRIMED_CODE_DIRS)
 _SKIP_DIRS = {".git", ".mentat", ".venv", "venv", "node_modules", "__pycache__", ".worktrees", "dist", "build"}
 _MAX_FILE_BYTES = 512_000
 
@@ -55,14 +78,15 @@ def _extract_symbols(request: str, paths: list[str]) -> list[str]:
 
 def _iter_code_files(root: Path, limit: int = 400) -> list[Path]:
     out: list[Path] = []
-    for base in (root / "src", root / "tests", root / "vscode-extension", root):
+    for base in (*(root / d for d in _PRIMED_CODE_DIRS), root):
         if not base.is_dir():
             continue
-        if base == root and out:
-            break
         for dirpath, dirs, files in os.walk(base, followlinks=False):
-            dirs[:] = sorted(d for d in dirs if d not in _SKIP_DIRS and not d.startswith("."))
             dp = Path(dirpath)
+            skip = _SKIP_DIRS | _PRIMED_CODE_DIR_SET if (base == root and dp == root) else _SKIP_DIRS
+            dirs[:] = sorted(
+                d for d in dirs if d not in skip and not d.startswith(".") and not (dp / d).is_symlink()
+            )
             for fn in sorted(files):
                 if len(out) >= limit:
                     return out
@@ -76,6 +100,53 @@ def _iter_code_files(root: Path, limit: int = 400) -> list[Path]:
                     continue
                 out.append(p)
     return out
+
+
+def _iter_py_files(root: Path, limit: int = 5000) -> list[Path]:
+    root_resolved = Path(root).resolve()
+    out: list[Path] = []
+    primed = ("src", "tests")
+    primed_set = frozenset(primed)
+    for base in (*(root_resolved / d for d in primed), root_resolved):
+        if not base.is_dir():
+            continue
+        for dirpath, dirs, files in os.walk(base, followlinks=False):
+            dp = Path(dirpath)
+            skip = _SKIP_DIRS | primed_set if (base == root_resolved and dp == root_resolved) else _SKIP_DIRS
+            dirs[:] = sorted(
+                d for d in dirs if d not in skip and not d.startswith(".") and not (dp / d).is_symlink()
+            )
+            for fn in sorted(files):
+                if len(out) >= limit:
+                    return out
+                if not fn.endswith(".py"):
+                    continue
+                p = dp / fn
+                if p.is_symlink():
+                    continue
+                try:
+                    rp = p.resolve()
+                    if root_resolved not in rp.parents or not rp.is_file() or rp.stat().st_size > _MAX_FILE_BYTES:
+                        continue
+                except OSError:
+                    continue
+                out.append(p)
+    return out
+
+
+def _has_json_key(code_files: list[Path], key: str, cache: dict[Path, str]) -> bool:
+    pat = re.compile(rf'"{re.escape(key)}"\s*:')
+    for fp in code_files:
+        if fp.suffix != ".json":
+            continue
+        if fp not in cache:
+            try:
+                cache[fp] = fp.read_text(errors="replace")
+            except OSError:
+                cache[fp] = ""
+        if pat.search(cache[fp]):
+            return True
+    return False
 
 
 def _grep_lines(path: Path, sym: str, limit: int = 3) -> list[tuple[int, str]]:
@@ -142,6 +213,51 @@ def _resolve_bare_files(root: Path, bare_names: list[str], files: list[Path] | N
     return resolved
 
 
+def extract_module_refs(text: str) -> list[tuple[str | None, str, str]]:
+    """Extract unique backticked ``<mod>.<sym>`` / ``<pkg>.<mod>.<sym>`` references from text."""
+    seen: list[tuple[str | None, str, str]] = []
+    for m in _MOD_REF_RX.finditer(text or ""):
+        pkg, mod, sym = m.group(1), m.group(2), m.group(3)
+        if (pkg or mod) in _NON_MODULE_PREFIXES or mod in {"self", "cls", "super"}:
+            continue
+        if sym.lower() in _FILE_EXT_NAMES:
+            continue
+        ref = (pkg, mod, sym)
+        if ref not in seen:
+            seen.append(ref)
+    return seen
+
+
+def _is_test_path(rel: str) -> bool:
+    parts = rel.split("/")
+    return "tests" in parts[:-1] or "test" in parts[:-1]
+
+
+def resolve_module_file(
+    root: Path,
+    pkg: str | None,
+    mod: str,
+    code_files: list[str] | None = None,
+) -> str | None:
+    """Resolve a Python module name to a unique relative POSIX path under root, or None if missing/ambiguous."""
+    if not mod or "/" in mod or "\\" in mod or (pkg is not None and ("/" in pkg or "\\" in pkg)):
+        return None
+    root = Path(root).resolve()
+    if code_files is None:
+        files = [fp.relative_to(root).as_posix() for fp in _iter_py_files(root)]
+    else:
+        files = [
+            fp.relative_to(root).as_posix() if isinstance(fp, Path) else str(fp).replace("\\", "/").removeprefix("./")
+            for fp in code_files
+        ]
+    exact = f"{pkg}/{mod}.py" if pkg else f"{mod}.py"
+    suffix = f"/{exact}"
+    matches = list(dict.fromkeys(rel for rel in files if rel == exact or rel.endswith(suffix)))
+    non_test = [rel for rel in matches if not _is_test_path(rel)]
+    pool = non_test if non_test else matches
+    return pool[0] if len(pool) == 1 else None
+
+
 def locate(root: Path, request: str, max_lines: int = 60, *, use_repomap: bool | None = None) -> str:
     """Resolve named files, symbols, and nearest test files into a compact pre-Turn-1 reference block."""
     if not root or not (request or "").strip():
@@ -152,12 +268,32 @@ def locate(root: Path, request: str, max_lines: int = 60, *, use_repomap: bool |
     want_repomap = switches.on("REPOMAP") if use_repomap is None else bool(use_repomap)
     paths = _extract_paths(request)
     bare_names = _extract_bare_files(request, paths)
+    mod_refs = extract_module_refs(request)
     code_files: list[Path] | None = None
-    if bare_names:
+    mod_syms_by_rel: dict[str, list[str]] = {}
+    if bare_names or mod_refs:
         code_files = _iter_code_files(root)
-        for rel in _resolve_bare_files(root, bare_names, code_files):
-            if rel not in paths:
-                paths.append(rel)
+        if bare_names:
+            for rel in _resolve_bare_files(root, bare_names, code_files):
+                if rel not in paths:
+                    paths.append(rel)
+        if mod_refs:
+            py_rel_files = [fp.relative_to(root).as_posix() for fp in _iter_py_files(root)]
+            json_cache: dict[Path, str] = {}
+            for pkg, mod, sym in mod_refs:
+                if pkg is None and _LOWER_IDENT_RX.match(sym):
+                    pkg_mod_rel = resolve_module_file(root, mod, sym, py_rel_files)
+                    if pkg_mod_rel:
+                        if not _has_json_key(code_files, f"{mod}.{sym}", json_cache) and pkg_mod_rel not in paths:
+                            paths.append(pkg_mod_rel)
+                        continue
+                rel = resolve_module_file(root, pkg, mod, py_rel_files)
+                if rel:
+                    if rel not in paths:
+                        paths.append(rel)
+                    syms_for_rel = mod_syms_by_rel.setdefault(rel, [])
+                    if sym not in syms_for_rel:
+                        syms_for_rel.append(sym)
     symbols = _extract_symbols(request, paths)
     out: list[str] = []
     found_syms: set[str] = set()
@@ -184,12 +320,28 @@ def locate(root: Path, request: str, max_lines: int = 60, *, use_repomap: bool |
         tf_rel = _add_test_hint(p)
         listed_rels.append(rel)
         out.append(f"- {rel} ({nlines} lines)" + (f" [nearest test: {tf_rel}]" if tf_rel else ""))
-        for sym in symbols:
+        mod_syms = mod_syms_by_rel.get(rel, ())
+        mod_syms_set = set(mod_syms)
+        file_syms = list(symbols)
+        for sym in mod_syms:
+            if sym not in file_syms:
+                file_syms.append(sym)
+        missing_mod_syms: list[str] = []
+        for sym in file_syms:
             hits = _grep_lines(p, sym, limit=2)
             if hits:
                 found_syms.add(sym)
                 for lno, text in hits:
                     out.append(f"    L{lno}: {text}")
+            elif sym in mod_syms_set:
+                missing_mod_syms.append(sym)
+        if missing_mod_syms:
+            from . import checks as checks_mod
+            aff_syms = {sym for _p, _m, sym in checks_mod._extract_affirmative_refs(request)}
+            missing_mod_syms = [s for s in missing_mod_syms if s in aff_syms]
+        if missing_mod_syms:
+            names = ", ".join(f"`{s}`" for s in missing_mod_syms[:4])
+            out.append(f"    note: {names} not in {rel} yet — if adding, define at module top level (not on a class)")
 
     remaining = [s for s in symbols if s not in found_syms][:4]
     if remaining:

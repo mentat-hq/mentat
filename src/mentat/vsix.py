@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -73,15 +75,32 @@ def build(ext_dir: Path, out: Path, version: str) -> Path:
     pkg = json.loads((ext_dir / "package.json").read_text())
     pkg["version"] = version
     out.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("[Content_Types].xml", CONTENT_TYPES)
-        zf.writestr("extension.vsixmanifest", manifest(pkg))
-        for p in sorted(ext_dir.rglob("*")):
-            if not p.is_file():
-                continue
-            name = f"extension/{p.relative_to(ext_dir).as_posix()}"
-            if name == "extension/package.json":
-                zf.writestr(name, json.dumps(pkg, indent=2) + "\n")
-            else:
-                zf.write(p, name)
+    fd, tmp_name = tempfile.mkstemp(dir=out.parent, prefix=f".{out.name}.", suffix=".tmp")
+    tmp = Path(tmp_name)
+    try:
+        os.close(fd)
+        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("[Content_Types].xml", CONTENT_TYPES)
+            zf.writestr("extension.vsixmanifest", manifest(pkg))
+            for p in sorted(ext_dir.rglob("*")):
+                if not p.is_file():
+                    continue
+                name = f"extension/{p.relative_to(ext_dir).as_posix()}"
+                if name == "extension/package.json":
+                    zf.writestr(name, json.dumps(pkg, indent=2) + "\n")
+                else:
+                    zf.write(p, name)
+        if os.name != "nt":
+            os.chmod(tmp, 0o644)
+        for attempt in range(20):
+            try:
+                os.replace(tmp, out)
+                break
+            except PermissionError:
+                if os.name != "nt" or attempt == 19:
+                    raise
+                time.sleep(0.025)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     return out

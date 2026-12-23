@@ -7,7 +7,9 @@ PR changes neither, and `uv tool install git+https://github.com/mentat-hq/mentat
 
 from __future__ import annotations
 
+import atexit
 import importlib.util
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -34,6 +36,15 @@ class CustomBuildHook(BuildHookInterface):
         if self.target_name != "wheel" or version == "editable":
             return  # an editable install packs the vsix on demand from vscode-extension/ (vscode.bundled_vsix)
         vsix = _vsix()
-        out = Path(tempfile.mkdtemp(prefix="mentat-vsix-")) / "mentat-agent.vsix"
+        tmp_dir = tempfile.mkdtemp(prefix="mentat-vsix-")
+        self._vsix_tmp_dir = tmp_dir
+        atexit.register(shutil.rmtree, tmp_dir, True)
+        out = Path(tmp_dir) / "mentat-agent.vsix"
         vsix.build(ROOT / "vscode-extension", out, self.metadata.version)
         build_data["force_include"][str(out)] = "mentat/ext/mentat-agent.vsix"
+
+    def finalize(self, version: str, build_data: dict, artifact_path: str) -> None:
+        tmp_dir = getattr(self, "_vsix_tmp_dir", None)
+        if tmp_dir:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            self._vsix_tmp_dir = None

@@ -72,6 +72,23 @@ def test_unreachable_docker_goes_to_ollama(monkeypatch):
     assert not any(e[0] == "docker" for e in log)
 
 
+def test_text_only_hf_copy_leaves_the_projector_out(monkeypatch, tmp_path):
+    log = _fake(monkeypatch)
+    weights, projector = tmp_path / "weights", tmp_path / "projector"
+    weights.write_bytes(b"w" * 100)
+    projector.write_bytes(b"p" * 10)
+    monkeypatch.setattr(ollama, "api", lambda *a, **k: {"modelfile": f"# made by ollama\nFROM {projector}\nFROM {weights}\n"})
+    assert sources.install(_runner(log), "qwen3.8:27b-q3", say=lambda s: None).source == "hf"
+    assert ("create", "qwen3.8:27b-q3", f"FROM {weights}") in log
+
+
+def test_text_only_never_falls_back_to_the_copy_with_vision(monkeypatch):
+    log = _fake(monkeypatch)
+    monkeypatch.setattr(ollama, "api", lambda *a, **k: {"modelfile": ""})
+    assert sources.install(_runner(log), "qwen3.8:27b-q3", say=lambda s: None) is None
+    assert not any(e[0] == "create" for e in log)
+
+
 def test_failed_tool_check_removes_and_moves_on(monkeypatch):
     log, said = _fake(monkeypatch, tools_ok=False), []
     assert sources.install(_runner(log), "qwen3:8b", say=said.append) is None
@@ -288,7 +305,7 @@ def test_gguf_layers_weights_then_projector():
         dockerhub.gguf_layers({"layers": []})
 
 
-@pytest.mark.parametrize("family", ["qwen3", "qwen3-coder", "gemma4", "qwen3.5", "nemotron-3-nano", "ornith"])
+@pytest.mark.parametrize("family", ["qwen3", "qwen3-coder", "gemma4", "qwen3.5", "nemotron-3-nano", "ornith", "qwen3.8"])
 def test_modelfiles_ship_with_package(family, tmp_path):
     text = dockerhub.modelfile(family, tmp_path / "my dir" / "m.gguf", tmp_path / "p.gguf")
     assert text.startswith("FROM ./m.gguf\nFROM ./p.gguf\n")  # beside the Modelfile: no paths to quote

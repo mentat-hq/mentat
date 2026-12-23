@@ -200,7 +200,7 @@ class MentatViewProvider {
 
   newChat() {
     this._send({ type: "clear" });
-    this._post({ type: "cleared" });
+    this._post({ type: "cleared", fresh: true });
   }
 
   undoLast() {

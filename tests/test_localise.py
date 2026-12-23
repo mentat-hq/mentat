@@ -45,23 +45,36 @@ def test_build_worker_brief_appends_located_block_when_root_passed(tmp_path: Pat
     assert "L1: def check_counts():" in brief
 
 
-def test_write_file_refuses_to_overwrite_existing_file_over_50_lines(tmp_path: Path):
+def test_write_file_refuses_to_overwrite_existing_file_over_50_lines(tmp_path: Path, monkeypatch):
     big = tmp_path / "big.py"
     big.write_text("".join(f"x_{i} = {i}\n" for i in range(60)))
+    huge = tmp_path / "huge.py"
+    huge.write_text("".join(f"h_{i} = {i}\n" for i in range(210)))
     small = tmp_path / "small.py"
     small.write_text("a = 1\n")
     ws = agent.Workspace(tmp_path, FakeUI())
     ws.ui.auto_edit = True
     ws.ensure_branch = lambda: (True, "")  # type: ignore[method-assign]
 
+    # With edittx off, threshold is 50 lines: refuses 60-line existing file.
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
     res = ws.write_file("big.py", "replaced = 1\n")
     assert res.startswith("NOT WRITTEN: big.py already exists (60 lines)")
     assert "replace_in_file" in res
     assert "x_59 = 59" in big.read_text()
 
-    # Small existing files (<=50 lines) and brand-new files still work
+    # With edittx on, threshold rises to 200 lines: 60-line file allowed, 210-line existing file refused.
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "1")
+    res_huge = ws.write_file("huge.py", "replaced = 1\n")
+    assert res_huge.startswith("NOT WRITTEN: huge.py already exists (210 lines)")
+    assert ws.write_file("big.py", "replaced = 1\n").startswith("updated big.py")
+
+    # Small existing files (<=50 lines) and brand-new files still work, and a >200-line file created
+    # earlier in the same session can be overwritten freely (even when edittx is off).
     assert ws.write_file("small.py", "a = 2\n").startswith("updated small.py")
-    assert ws.write_file("brand_new.py", "".join(f"y_{i} = {i}\n" for i in range(80))).startswith("created brand_new.py")
+    assert ws.write_file("brand_new.py", "".join(f"y_{i} = {i}\n" for i in range(220))).startswith("created brand_new.py")
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
+    assert ws.write_file("brand_new.py", "y_0 = 99\n").startswith("updated brand_new.py")
 
 
 def test_dotted_config_key_does_not_decoy_and_keeps_snake_case_tail(tmp_path: Path):
@@ -177,11 +190,14 @@ def test_bare_filename_resolution_and_repomap_agent_hook(tmp_path: Path, monkeyp
     assert user_msg2.count("Located code & tests (verified on disk before Turn 1):") == 1
 
 
+M1_IDS = {f"pr{n}" for n in (201, 204, 206, 210, 230, 248, 250, 255, 257, 261, 264, 326, 332, 342, 410)}
+
+
 def test_repomap_heldout_recall_gate():
     import json
 
     root = Path(__file__).resolve().parent.parent
-    tasks = [t for t in json.loads((root / "bench" / "selfhost" / "pr_tasks.json").read_text()) if t.get("heldout")]
+    tasks = [t for t in json.loads((root / "bench" / "selfhost" / "pr_tasks.json").read_text()) if t["id"] in M1_IDS]
     assert len(tasks) == 15
 
     all_hits = partial_hits = empty = 0
@@ -198,5 +214,79 @@ def test_repomap_heldout_recall_gate():
     assert empty == 0
     assert all_hits >= 10
     assert all_hits + partial_hits >= 13
+
+
+def test_locate_resolves_dotted_module_symbol(tmp_path: Path):
+    (tmp_path / "src" / "pkg").mkdir(parents=True)
+    (tmp_path / "src" / "other").mkdir(parents=True)
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "src" / "pkg" / "alpha.py").write_text("def merging(root):\n    return root\n")
+    (tmp_path / "src" / "pkg" / "util.py").write_text("x = 1\n")
+    (tmp_path / "src" / "other" / "util.py").write_text("x = 2\n")
+    (tmp_path / "tests" / "test_alpha.py").write_text("def test_merging():\n    assert True\n")
+
+    # Resolves dotted module.symbol including plain lowercase call and brand-new symbol.
+    loc = localise.locate(tmp_path, "Update `alpha.merging(root)` and add `alpha.helper_fn(x)`")
+    assert "src/pkg/alpha.py (2 lines)" in loc
+    assert "nearest test: tests/test_alpha.py" in loc
+    assert "L1: def merging(root):" in loc
+
+    # Resolves 3-part <pkg>.<mod>.<sym> and <pkg>.<mod> module references.
+    loc_pkg_mod = localise.locate(tmp_path, "Inspect `pkg.alpha` module")
+    assert "src/pkg/alpha.py (2 lines)" in loc_pkg_mod
+    assert localise.resolve_module_file(tmp_path, "pkg", "util") == "src/pkg/util.py"
+
+    # Ambiguous bare module name returns None (never guesses).
+    assert localise.resolve_module_file(tmp_path, None, "util") is None
+    assert localise.extract_module_refs("Ignore `os.path`, `self.foo`, and `alpha.py`") == []
+
+
+def test_locate_assignment_ref_and_missing_top_level_export_note(tmp_path: Path):
+    assert localise.extract_module_refs("Set `orchestrator.STUCK_EDITS = 10` and `pkg.mod.FLAG=True`") == [
+        (None, "orchestrator", "STUCK_EDITS"),
+        ("pkg", "mod", "FLAG"),
+    ]
+    assert localise.extract_module_refs("Check `mod.x == 1` and `mod.x != 1`") == []
+
+    (tmp_path / "src" / "pkg").mkdir(parents=True)
+    (tmp_path / "src" / "pkg" / "alpha.py").write_text("def existing():\n    pass\n")
+
+    loc_missing = localise.locate(tmp_path, "Add `alpha.STUCK_EDITS = 10` and `alpha.helper_fn(x)`")
+    note_lines = [line for line in loc_missing.splitlines() if "not in" in line and "yet" in line]
+    assert len(note_lines) == 1
+    assert "`STUCK_EDITS`" in note_lines[0]
+    assert "`helper_fn`" in note_lines[0]
+    assert "module top level" in note_lines[0]
+
+    loc_existing = localise.locate(tmp_path, "Update `alpha.existing()`")
+    assert not any("not in" in line and "yet" in line for line in loc_existing.splitlines())
+
+    loc_negated = localise.locate(tmp_path, "Do not add `alpha.nope()`")
+    assert not any("not in" in line and "yet" in line for line in loc_negated.splitlines())
+
+
+def test_locate_flat_layout_and_json_config_key_guard(tmp_path: Path):
+    # Flat-layout <root>/mypkg/alpha.py alongside <root>/tests/test_alpha.py must be discovered.
+    (tmp_path / "mypkg").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "mypkg" / "alpha.py").write_text("def fn(x):\n    return x\n")
+    (tmp_path / "tests" / "test_alpha.py").write_text("def test_fn():\n    assert True\n")
+    loc = localise.locate(tmp_path, "Update `alpha.fn(x)`")
+    assert "mypkg/alpha.py (2 lines)" in loc
+    assert "L1: def fn(x):" in loc
+
+    # JSON config key "mentat.reviewer" in package.json must NOT decoy to src/mentat/reviewer.py.
+    (tmp_path / "src" / "mentat").mkdir(parents=True)
+    (tmp_path / "vscode-extension").mkdir()
+    (tmp_path / "src" / "mentat" / "reviewer.py").write_text("def review():\n    return True\n")
+    (tmp_path / "vscode-extension" / "package.json").write_text(
+        '{\n  "contributes": {\n    "configuration": {\n      "properties": {\n'
+        '        "mentat.reviewer": {"type": "string"}\n      }\n    }\n  }\n}\n'
+    )
+    loc_cfg = localise.locate(tmp_path, "Update `mentat.reviewer` description", use_repomap=False)
+    assert "src/mentat/reviewer.py" not in loc_cfg
+    assert "vscode-extension/package.json" in loc_cfg
+
+
 
 

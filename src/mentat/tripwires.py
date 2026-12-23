@@ -26,6 +26,10 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from . import ctxguard
+
+_CAL = ctxguard.Calibration()
+
 WATCH_EVERY = 15          # tool calls between watchdog checks
 WINDOW = 15               # tool calls shown in the packet
 ASK_TIMEOUT = 60          # seconds; a slow or failed answer is "no trip" (fail open)
@@ -216,9 +220,13 @@ def ask_yes_no(api: str, model: str, packet: str, questions: list[str], timeout:
     so the small model stays loaded beside the worker and costs no swap."""
     from . import llm, ollama, reviewer
     ctx = num_ctx or reviewer.review_ctx(model)
-    data = llm.chat(llm.body(model, [{"role": "user", "content": prompt(packet, questions)}], ctx,
-                             options=ollama.chat_options(ctx, temperature=0, num_predict=60),
+    opts = ollama.chat_options(ctx, temperature=0, num_predict=60)
+    ctx = opts["num_ctx"]
+    messages = [{"role": "user", "content": prompt(packet, questions)}]
+    _, sent_chars, sent_est = ctxguard.prepare(messages, ctx, cal=_CAL, reserve=60)
+    data = llm.chat(llm.body(model, messages, ctx, options=opts,
                              keep_alive=reviewer.REVIEW_KEEP_ALIVE, format="json", think=False), timeout, api)
+    ctxguard.verify_reply(sent_chars, sent_est, data, ctx, _CAL)
     timing = {k: data.get(k) for k in ("load_duration", "prompt_eval_count", "prompt_eval_duration",
                                        "eval_count", "eval_duration", "total_duration")}
     return str((data.get("message") or {}).get("content") or ""), timing
@@ -359,15 +367,11 @@ def mode() -> str:
     return "shadow" if v == "shadow" else ("on" if v in ("1", "on", "true", "yes") else "off")
 
 
-def between_steps(agent, sw: dict, task: str, steps_done: int, n_calls: int, recent: list[str]) -> list[tuple[str, str]]:
+def between_steps(agent, task: str, steps_done: int, n_calls: int) -> list[tuple[str, str]]:
     """Called by the worker loop after each batch of tool calls: [(kind, text)], kind 'note' (user message) or
-    'stop' (final assistant message). Holds the position-fix switch too, so agent.py stays one hook."""
-    from . import switches
+    'stop' (final assistant message)."""
     out: list[tuple[str, str]] = []
     before = steps_done - n_calls
-    if sw.get("POSITION_FIX") and before // switches.POSITION_EVERY < steps_done // switches.POSITION_EVERY:
-        plan_text = agent.work_plan.text() if agent.work_plan is not None else ""
-        out.append(("note", switches.position_fix(steps_done, task, plan_text, agent.actions, recent)))
     m = mode()
     if m == "off" or getattr(agent, "plan", False):   # plan mode never edits: nothing to watch
         return out
@@ -378,10 +382,10 @@ def between_steps(agent, sw: dict, task: str, steps_done: int, n_calls: int, rec
     if not Watchdog.due(before, steps_done):
         return out
     last_msg = agent.messages[-1] if agent.messages else {}
-    if last_msg.get("role") == "user" or out:
-        return out   # a loop/search guard (or the position fix) already spoke this step: one note at a time
+    if last_msg.get("role") == "user":
+        return out   # a loop/search guard already spoke this step: one note at a time
     from . import llm, ollama, reviewer
-    model = reviewer.pick(agent.model, ollama.local_models(), agent.reviewer)
+    model = reviewer.pick(agent.model, llm.local_models(), agent.reviewer)
     if model is None:
         return out
     plan_text = agent.work_plan.text() if agent.work_plan is not None else ""

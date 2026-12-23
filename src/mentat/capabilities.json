@@ -235,6 +235,16 @@
    ]
   },
   {
+   "id": "engine",
+   "cli": [
+    "engine",
+    "engine --json"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "temporary while mentat moves off Ollama (#706): the panel follows the choice and starts the server itself"
+  },
+  {
    "id": "try-pr",
    "cli": [
     "try",
@@ -323,7 +333,7 @@
    ],
    "ui": [],
    "exempt": "backlog",
-   "reason": "no UI health check (issue 415)"
+   "reason": "the panel has no health check, including the exposed-Ollama warning (docs/capabilities.md#closing-the-gaps)"
   },
   {
    "id": "offline",
@@ -513,16 +523,32 @@
    "reason": "no CLI pin, note or list commands (issue 415)"
   },
   {
+   "id": "shai-hulud-mode",
+   "cli": [
+    "chat --shai-hulud"
+   ],
+   "ui": [
+    "event:worm_menu"
+   ]
+  },
+  {
+   "id": "auto-preset",
+   "cli": [
+    "chat --auto-preset"
+   ],
+   "ui": [
+    "event:set_auto_preset",
+    "setting:mentat.autoPresets"
+   ]
+  },
+  {
    "id": "presets-and-look",
    "cli": [],
    "ui": [
-    "setting:mentat.autoPresets",
-    "event:set_auto_preset",
-    "event:auto_menu",
-    "event:worm_menu"
+    "event:auto_menu"
    ],
    "exempt": "backlog",
-   "reason": "presets, worm folders and rail style have no CLI form (issue 415)"
+   "reason": "no CLI menu to list presets, no custom presets, no rail style (issue 415)"
   },
   {
    "id": "model-extras",

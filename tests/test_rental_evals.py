@@ -68,7 +68,7 @@ def test_run_stays_inside_its_plan():
 def test_batch_body_shows_every_plan_and_how_to_approve():
     s, _ = ev.parse_spec("cap: 2")
     body = ev.batch_body([{"issue": 5, "title": "t", "text": "GPU rental plan abc", "spec": s}],
-                         [{"issue": 6}], ["#7: blocked: x"], 10)
+                         [{"issue": 6}], ["#7: blocked: x"])
     assert ev.MARK in body and "👍" in body and "GPU rental plan abc" in body and "#6" in body and "#7" in body
 
 
@@ -105,10 +105,22 @@ def test_week_starts_monday_midnight_new_york():
     assert plans.week_start(NOW) == 1_799_643_600.0
 
 
-def test_small_plans_are_pre_approved_until_the_week_is_spent(tmp_path):
+def test_five_dollars_is_pre_approved_with_no_weekly_cap(tmp_path):
+    for i in range(5):  # $25 of open pre-approved plans
+        plans.save(_plan(auto=True, cap=5.0, prefix=f"e{i}-", now=NOW + i), tmp_path)
+    week = plans.week_spend(NOW + 10, root=tmp_path)
+    assert week["held"] == 25.0 and plans.auto_ok(5.0, week) == "" and "above" in plans.auto_ok(5.01, week)
+    assert "no weekly cap" in plans.week_text(week) and "inf" not in plans.week_text(week)
+    text = plans.render(_plan(auto=True))
+    assert "pre-approved: $5 or less)" in text and "week" not in text.splitlines()[0]
+    assert _plan(auto=True, cap=5.0, credit=5.5) is None  # the prepaid credit, less the reserve, is the ceiling
+
+
+def test_an_optional_weekly_cap_still_holds(tmp_path, monkeypatch):
+    monkeypatch.setattr(plans, "WEEKLY", 10.0)
     week = plans.week_spend(NOW, root=tmp_path)
     assert week["left"] == plans.WEEKLY and plans.auto_ok(2.0, week) == ""
-    assert "above" in plans.auto_ok(2.5, week)  # bigger plans always ask
+    assert "above" in plans.auto_ok(5.5, week)  # bigger plans always ask
     for i in range(5):  # five open $2 pre-approved plans hold the whole $10
         p = _plan(auto=True, prefix=f"e{i}-", now=NOW + i)
         assert p["auto"] and "pre-approved" in plans.render(p)
@@ -131,9 +143,9 @@ def test_bundle_marks_pre_approved_plans_and_asks_only_for_the_rest():
     big, _ = ev.parse_spec("cap: 4")
     assert ev.plan_cmd(1, "t", s, auto=True)[-1] == "--auto" and "--auto" not in ev.plan_cmd(1, "t", s)
     body = ev.batch_body([{"issue": 1, "title": "a", "text": "plan a", "spec": s, "auto": True},
-                          {"issue": 2, "title": "b", "text": "plan b", "spec": big, "auto": False}], [], [], 10)
+                          {"issue": 2, "title": "b", "text": "plan b", "spec": big, "auto": False}], [], [])
     assert "Needs your 👍" in body and "Pre-approved" in body and "up to $4.00" in body
-    only_auto = ev.batch_body([{"issue": 1, "title": "a", "text": "plan a", "spec": s, "auto": True}], [], [], 10)
+    only_auto = ev.batch_body([{"issue": 1, "title": "a", "text": "plan a", "spec": s, "auto": True}], [], [])
     assert "React 👍" not in only_auto
 
 
@@ -165,17 +177,18 @@ def test_tick_runs_pre_approved_now_and_the_rest_after_the_thumbs_up(tmp_path, m
     assert st["batches"][0]["status"] == "done" and set(st["evals"]) == {"1", "2"}
 
 
-def test_watch_flags_a_second_topup_outside_spend_and_foreign_boxes():
+def test_watch_flags_topups_outside_spend_and_foreign_boxes():
     week = {"week_start": NOW, "committed": 2.0}
     s = [{"t": NOW + h * 3600, "credit": c} for h, c in enumerate([6.0, 5.0, 15.0, 14.0, 5.0, 15.0])]
     keys = dict(plans.watch_flags(s, week, []))
     assert any(k.startswith("topups-2") for k in keys)  # two $10 top-ups
     assert any(k.startswith("outside-") for k in keys)  # $11 fell, runs explain $2
     one = [{"t": NOW, "credit": 6.0}, {"t": NOW + 3600, "credit": 5.0}, {"t": NOW + 7200, "credit": 15.0}]
-    assert plans.watch_flags(one, week, []) == []
+    assert [k for k, _ in plans.watch_flags(one, week, [])] == ["topups-1"]  # credit is the ceiling: flag each one
     old = [{"t": NOW - 99999, "credit": 50.0}] + one  # last week's samples don't count
-    assert plans.watch_flags(old, week, []) == []
-    assert "isn't a mentat-bench box" in plans.watch_flags(one, week, [{"id": 7, "label": "x", "gpu_name": "H100"}])[0][1]
+    assert [k for k, _ in plans.watch_flags(old, week, [])] == ["topups-1"]
+    assert plans.watch_flags(one[:2], week, []) == []
+    assert "isn't a mentat-bench box" in plans.watch_flags(one, week, [{"id": 7, "label": "x", "gpu_name": "H100"}])[-1][1]
 
 
 def test_the_ledger_starts_dec_18_evening_and_its_first_period_ends_dec_28():

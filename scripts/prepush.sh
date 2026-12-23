@@ -10,6 +10,9 @@ set -uo pipefail
 # `git init`/`git commit` fixtures to corrupt the real worktree and .git/config.
 unset $(git rev-parse --local-env-vars 2>/dev/null) GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_QUARANTINE_PATH 2>/dev/null || true
 cd "$(git rev-parse --show-toplevel)"
+for d in /tmp "${TMPDIR:-/tmp}" "$HOME/snap/chromium/common"; do
+  [ -d "$d" ] && find "$d" -mindepth 1 -maxdepth 1 -user "$(id -u)" \( -name 'mentat-sandbox-*' -o -name 'mentat-uicheck-*' -o -name 'mentat-pr-*.md' -o -name 'mentat-vsix-*' \) -mmin +1440 -exec rm -rf {} + 2>/dev/null || true
+done
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/mentat"; mkdir -p "$CACHE"
 TIMEOUT_S=900  # ci.yml "checks" timeout-minutes: 15
 base=$(git merge-base origin/main HEAD 2>/dev/null || echo "")
@@ -60,7 +63,18 @@ if python3 -I -c 'import sys; sys.path.insert(0,"scripts"); import prepush_lib a
     echo "prepush: no Chromium here, skipped uicheck"
   fi
   if [ "$real" = 1 ]; then
-    node scripts/vscode-real-check.mjs --regions scripts/uicheck/real/*.json || fail "real VS Code check"
+    mapfile -t real_list < <(python3 -I scripts/prepush_lib.py real-recipes scripts/uicheck/real/*.json)
+    if [ ${#real_list[@]} -gt 0 ]; then
+      mapfile -t sshdirs < <(python3 -I scripts/prepush_lib.py ssh-hosts "${real_list[@]}")
+      started=()
+      for d in ${sshdirs[@]+"${sshdirs[@]}"}; do
+        if [ ! -f "$d/ssh_config" ]; then scripts/ssh-test-hosts.sh up "$d" || fail "ssh test hosts"; started+=("$d"); fi
+      done
+      real_rc=0
+      node scripts/vscode-real-check.mjs --regions "${real_list[@]}" || real_rc=$?
+      for d in ${started[@]+"${started[@]}"}; do scripts/ssh-test-hosts.sh down "$d" || true; done
+      [ $real_rc -eq 0 ] || fail "real VS Code check"
+    fi
   else
     echo "prepush: real VS Code check skipped (not odin; set MENTAT_PREPUSH_REAL=1 to run it). CI real-vscode still runs."
   fi

@@ -25,6 +25,16 @@ Security: the workflow runs on `workflow_run` with main's token, so it never che
 main's scripts and reads runs only through the API. Log text and job/step names are PR-controlled and rendered inert
 (fenced, escaped, plain characters). The comment is advisory, never a merge gate.
 
+## Flake ledger
+A flake is a commit that failed and then passed the same workflow. `.github/workflows/flake-ledger.yml` logs every
+finished CI and real-vscode run on the `flake-ledger` branch; its
+[README](https://github.com/mentat-hq/mentat/blob/flake-ledger/README.md) lists the last 7 days, worst first. Bold =
+3 or more times: file one issue for it (the script never does). Try it: `scripts/flake_ledger.py RUN_ID ATTEMPT --dry-run`.
+
+## Auto-close
+The conflict poll (next section) also closes any PR open 15 minutes that is a draft, has no auto-merge armed, conflicts
+with main, or has a check that failed over 10 minutes ago. The branch is kept. The `needs-review` label exempts a PR.
+
 ## Merge conflicts: the poller
 A PR that conflicts with main never starts CI, so no run exists for PR watch to read. `.github/workflows/conflict-poll.yml`
 runs `pr_watch.py --scan` on every push to main and every 15 minutes (and by hand: Actions, "Conflict poll", Run workflow).

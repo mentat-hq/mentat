@@ -9,12 +9,12 @@ cannot start a worker: prompt needs ~7281 tokens of 5734).
 Next, in order:
 1. Full-harness arm beside the baseline, same commit/tasks/seeds:
    run.py --switch EMPTY_DONE,TRIMMED_REREAD,AUTO_NOTES,POKA_YOKE,STRATEGY_SWAP,TRAILS,POSITION_FIX,INTENT,TRIPWIRES,FOCUSED_DONE
-   Full >= shipped: make it the default. Worse: leave-one-out on the nets with most trips.
+   Ran: 6/74 against 11/67, so full is not the default.
 2. #311 (P1 bug). 3. #485, #493, 8k CPU worker. 4. #518 reactions. 5. #296 + #364.
 6. #297 self-fix pilot. 7. #318. 8. #415. 9. re-slice 494, then #486.
-Rules decided tonight: benchmarks and model evals run the full harness; a net ships on and is turned
-off only if a paired run shows it hurts; every model verdict says which harness it ran under.
-For mentat itself (self-fix pilot data, leave the result as it is): #463, CLI half only.
+Rules: harness switches ship OFF and earn ON in a paired run (docs/decisions/2026-12-20-switches-default-off.md,
+replacing tonight's "ships on"); every model verdict says which harness it ran under.
+#463 was mentat's to try (PR 527, closed as pilot data); done directly on Dec 22, see cli-small-issues.md.
 Not filed yet (ask the person): hardware profile line + tier icons (mentat-ui/tier-icons in project
 files), CLI sandworm progress bar mockup, three harness nets (read-before-edit, checklist from plan,
 warning count in report).

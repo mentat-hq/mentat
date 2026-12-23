@@ -62,6 +62,7 @@ def test_sync_list_compare_and_html(tmp_path: Path):
 
     cmp_txt = exp.render_compare(rows, "before-", "after-")
     assert "WIN (+1)" in cmp_txt and "Net task flips (B - A): +1" in cmp_txt
+    assert "Paired flips (seed-paired, 2 pairs): fail→pass 1, pass→fail 0" in cmp_txt
 
     html_doc = exp.render_html(rows)
     assert "ab-vast-high/after-s42" in html_doc and "SLIM_TOOLS" in html_doc
@@ -163,3 +164,29 @@ def test_promote_milestone_and_min_seeds(tmp_path: Path):
     assert "| M1 |" in md
     assert "100.0%, 3 seeds" in md
     assert "+50.0 pp" in md
+
+
+def test_mcnemar_exact_p_and_seed_pairing():
+    exp = _load_exp()
+    assert exp.mcnemar_p(0, 0) == 1.0
+    assert exp.mcnemar_p(5, 5) == 1.0
+    assert round(exp.mcnemar_p(8, 1), 4) == 0.0391   # 2 * (1 + 9) / 512
+    assert round(exp.mcnemar_p(6, 0), 4) == 0.0312
+    assert exp._seed_of("m1d-r2-s42-vast-5090/s42") == "42"
+    assert exp._seed_of("hb5-s2-vast-5090/heldout") == "2"
+    assert exp._seed_of("slim-solo-1-vast-5090/base") == ""
+
+
+def test_paired_flips_by_seed_then_by_index():
+    exp = _load_exp()
+
+    def row(exp_id: str, passes: dict) -> dict:
+        return {"exp_id": exp_id, "tasks": [{"id": k, "pass": v} for k, v in passes.items()]}
+
+    a = [row("base-s42", {"t1": False, "t2": True}), row("base-s43", {"t1": False, "t2": True})]
+    b = [row("cand-s43", {"t1": True, "t2": True}), row("cand-s44", {"t1": True, "t2": False})]
+    # only seed 43 is on both sides: t1 flips to pass, t2 stays
+    assert exp.paired_flips(a, b) == (1, 0, 2, "seed-paired")
+    c = [row("other-x", {"t1": True, "t2": False}), row("other-y", {"t1": True, "t2": True})]
+    # no shared seed: i-th run pairs with i-th run per task
+    assert exp.paired_flips(a, c) == (2, 1, 4, "index-paired, seeds differ")

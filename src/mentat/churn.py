@@ -13,6 +13,8 @@ read of the same, unchanged lines gets that skeleton instead of the text.
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import re
 import shlex
 import subprocess
@@ -199,13 +201,16 @@ TRIMMED_NOTE = ("NOT READ: you read {path} lines {a}-{b} before, the file hasn't
 class ReadBudget:
     """Stops the page-through-the-whole-file loop: a 12B model reads a 3,000-line file 300 lines at a time,
     the pages fill the context, compaction forgets them, and it starts again from line 1, forever.
-    Small explicit ranges are always allowed; open-ended paging stops after PAGE_LIMIT lines per file."""
+    Small explicit ranges are always allowed; open-ended paging stops after PAGE_LIMIT lines per file,
+    and open-ended reads (without `end`) stop after OPEN_LIMIT calls per file even if trim() masks them."""
 
     PAGE_LIMIT = 900
     SMALL = 150
+    OPEN_LIMIT = 2
 
     def __init__(self) -> None:
         self.seen: dict[str, int] = {}
+        self.open_reads: dict[str, int] = {}
         self._last: tuple[str, int] | None = None
         self.by_msg: list[tuple[dict, tuple[str, int]]] = []
 
@@ -218,6 +223,11 @@ class ReadBudget:
             return ""
         if end is not None and end - start <= self.SMALL:
             return ""
+        if end is None and self.open_reads.get(path, 0) >= self.OPEN_LIMIT:
+            return (f"NOT READ: you've already made {self.open_reads[path]} open-ended reads of {path} without an end "
+                    "line; the file is longer than one read shows. Use "
+                    f"search(pattern, path='{path}') or outline(path='{path}') to find what you need, then "
+                    f"read_file with start and end at most {self.SMALL} lines apart.")
         if self.seen.get(path, 0) < self.PAGE_LIMIT:
             return ""
         return (f"NOT READ: you've already paged through {self.seen[path]} lines of {path} in this task. The whole "
@@ -230,6 +240,8 @@ class ReadBudget:
         n = sum(1 for ln in (result or "").splitlines() if re.match(r"^\s*\d+ ", ln))
         if path and n > 0:
             self.seen[path] = self.seen.get(path, 0) + n
+            if args.get("end") is None:
+                self.open_reads[path] = self.open_reads.get(path, 0) + 1
             self._last = (path, n)
         else:
             self._last = None
@@ -260,6 +272,7 @@ class ReadBudget:
     def edited(self, path) -> None:
         key = str(path or "")
         self.seen.pop(key, None)
+        self.open_reads.pop(key, None)
         self.by_msg = [(m, info) for m, info in self.by_msg if info[0] != key]
         if self._last is not None and self._last[0] == key:
             self._last = None
@@ -341,7 +354,7 @@ class RereadGuard:
 
     def record(self, args: dict, p: Path | None, result: str) -> None:
         path, r = str(args.get("path") or ""), self._range(args)
-        if r is None or not path or not result or result.startswith(("error", "NOT ", "UNCHANGED", "Already")):
+        if r is None or not path or not result or result.startswith(("error", "NOT ", "Already")):
             return
         self.pointed.pop(path, None)
         rec = self._rec(path, p)
@@ -427,3 +440,244 @@ def whitespace_only_diff(root: Path) -> bool:
         return not nowsp
     except (OSError, subprocess.TimeoutExpired):
         return False
+
+
+class LoopGuard:
+    """Spots a stuck model: the same tool call with the same arguments AND the same result, 3 times,
+    with no file edit in between (so re-running tests after a fix or re-reading after an edit is fine).
+    Also catches A,B,A,B,A,B cycles. Tracks nudges per tool name (cleared on edit) while preserving
+    already-nudged exact call/result hashes across edits so repeating the same no-op loop stops."""
+
+    WINDOW = 12
+    LIMIT = 3
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int]] = []   # (key, edits counter when it ran)
+        self._nudged_tools: set[str] = set()
+        self._nudged_keys: dict[str, str] = {}   # exact (name, args, result) hash -> tool name
+        self._last_edits: int | None = None
+        self.what = ""
+        self._names: dict[str, str] = {}
+
+    @property
+    def nudged(self) -> bool:
+        return bool(self._nudged_tools)
+
+    @nudged.setter
+    def nudged(self, val: bool) -> None:
+        if not val:
+            self._nudged_tools.clear()
+            self._nudged_keys.clear()
+        elif not self._nudged_tools:
+            self._nudged_tools.add("*")
+
+    def record(self, name: str, args: dict, result: str, edits: int) -> None:
+        key = hashlib.sha256(json.dumps([name, args, result], sort_keys=True, default=str).encode()).hexdigest()
+        self._names[key] = name
+        self.calls.append((key, edits))
+        del self.calls[:-self.WINDOW]
+
+    def check(self) -> str:
+        """'' when fine, 'nudge' the first time a tool looks stuck, 'stop' if it is still stuck after a nudge."""
+        if not self.calls:
+            return ""
+        edits_now = self.calls[-1][1]
+        if self._last_edits is None or edits_now < self._last_edits:
+            self._last_edits = edits_now
+        elif edits_now > self._last_edits:
+            self._nudged_tools.clear()
+            self._last_edits = edits_now
+        recent = [k for k, e in self.calls if e == edits_now]  # only calls since the last file edit
+        counts: dict[str, int] = {}
+        for k in recent:
+            counts[k] = counts.get(k, 0) + 1
+        for nkey, tool in self._nudged_keys.items():
+            if counts.get(nkey, 0) >= 2:
+                self.what = f"`{tool}`"
+                return "stop"  # still doing the exact same thing after being told it doesn't help
+        worst = max(counts, key=lambda k: counts[k])
+        if counts[worst] < self.LIMIT:
+            return ""
+        tool = self._names.get(worst, "a tool")
+        self.what = f"`{tool}`"
+        if tool in self._nudged_tools or "*" in self._nudged_tools:
+            return "stop"
+        self._nudged_tools.add(tool)
+        self._nudged_keys[worst] = tool
+        self.calls = []  # start counting afresh after the nudge
+        return "nudge"
+
+
+# ---------------------------------------------------------------- FAT32 disk-image guard (#632)
+
+_FAT_TYPES = frozenset({"vfat", "msdos", "exfat"})
+_FAT_PREFIXES = frozenset({"sudo", "env", "nohup", "nice", "command"})
+_SUDO_VAL_OPTS = frozenset({"-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U"})
+_FALLOCATE_VAL_OPTS = frozenset({"-l", "--length", "-o", "--offset"})
+_TRUNCATE_VAL_OPTS = frozenset({"-s", "--size", "-r", "--reference"})
+_QEMU_CREATE_VAL_OPTS = frozenset({"-f", "-b", "-F", "-o", "--backing-format", "--object", "--image-opts"})
+FAT_TARGET_NOTE = (
+    "NOT RUN: {dir} is FAT (no sparse files, 4 GB file limit), so this would hang until timeout. "
+    "Use qemu-img create -f qcow2 on an ext4 location, or reformat the target as ext4 if the person allowed it."
+)
+
+
+def _shell_segments(command: str) -> list[list[str]]:
+    try:
+        lex = shlex.shlex(command or "", posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        toks = list(lex)
+    except ValueError:
+        return [(command or "").split()]
+    segs, cur = [], []
+    for t in toks:
+        if t in ("&&", "||", ";", "|", "&", "|&"):
+            if cur:
+                segs.append(cur)
+            cur = []
+        else:
+            cur.append(t)
+    if cur:
+        segs.append(cur)
+    return segs
+
+
+def _skip_prefixes(toks: list[str]) -> list[str]:
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if "=" in t and not t.startswith("-"):
+            i += 1
+        elif t == "sudo":
+            i += 1
+            while i < len(toks) and toks[i].startswith("-"):
+                i += 2 if toks[i] in _SUDO_VAL_OPTS else 1
+        elif t == "timeout":
+            i += 1
+            while i < len(toks) and toks[i].startswith("-"):
+                i += 2 if toks[i] in ("-k", "-s", "--kill-after", "--signal") else 1
+            if i < len(toks):
+                i += 1
+        elif t in _FAT_PREFIXES:
+            i += 1
+        else:
+            break
+    return toks[i:]
+
+
+def _positionals(args: list[str], val_opts: frozenset[str], limit: int | None = None) -> list[str]:
+    out, i, end_opts = [], 0, False
+    while i < len(args):
+        t = args[i]
+        if not end_opts and t == "--":
+            end_opts = True
+            i += 1
+            continue
+        if not end_opts and t.startswith("-") and t != "-":
+            i += 2 if t in val_opts else 1
+            continue
+        out.append(t)
+        if limit is not None and len(out) >= limit:
+            break
+        i += 1
+    return out
+
+
+def _fat_paths(command: str, root: Path | None) -> list[Path]:
+    paths: list[Path] = []
+    cwd = root
+    for seg in _shell_segments(command):
+        toks = _skip_prefixes(seg)
+        if not toks:
+            continue
+        if toks[0] == "cd" and len(toks) > 1:
+            dest = Path(os.path.expanduser(toks[1]))
+            cwd = dest if (dest.is_absolute() or cwd is None) else cwd / dest
+            continue
+        cmd = os.path.basename(toks[0])
+        args = toks[1:]
+        targets: list[str] = []
+        if cmd == "fallocate":
+            targets = _positionals(args, _FALLOCATE_VAL_OPTS)
+        elif cmd == "truncate":
+            before_dd = args[:args.index("--")] if "--" in args else args
+            has_size = any(
+                t in ("-s", "--size") or t.startswith("--size=") or (t.startswith("-s") and len(t) > 2)
+                for t in before_dd
+            )
+            if has_size:
+                targets = _positionals(args, _TRUNCATE_VAL_OPTS)
+        elif cmd == "qemu-img":
+            sub_pos = _positionals(args, frozenset(), limit=1)
+            if sub_pos == ["create"]:
+                targets = _positionals(args[args.index("create") + 1:], _QEMU_CREATE_VAL_OPTS, limit=1)
+        elif cmd == "dd":
+            targets = [t[3:] for t in args if t.startswith("of=") and t[3:]]
+        for raw in targets:
+            p = Path(os.path.expanduser(raw))
+            if not p.is_absolute() and cwd is not None:
+                p = cwd / p
+            paths.append(p)
+    return paths
+
+
+def _fs_type(directory: Path) -> str:
+    try:
+        proc = subprocess.run(["stat", "-f", "-c", "%T", str(directory)],
+                              capture_output=True, text=True, timeout=3)
+        return proc.stdout.strip().lower() if proc.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def fat_target_note(command: str, root: Path | None = None, fstype_fn=None) -> str:
+    """Return FAT_TARGET_NOTE if command writes a disk image onto FAT (vfat/msdos/exfat), else ''."""
+    if not any(w in (command or "") for w in ("fallocate", "truncate", "qemu-img", "dd")):
+        return ""
+    fn = fstype_fn or _fs_type
+    for p in _fat_paths(command, root):
+        if fstype_fn is None:
+            d = p if p.is_dir() else p.parent
+            while not d.exists() and d != d.parent:
+                d = d.parent
+        else:
+            d = p.parent
+        if fn(d) in _FAT_TYPES:
+            return FAT_TARGET_NOTE.format(dir=d)
+    return ""
+
+
+# ---------------------------------------------------------------- repeated build failure (#633)
+
+BUILD_REPEAT_NOTE = (
+    "This build fails the same way on this host. Before patching the toolchain, "
+    "check for a prebuilt image or release, or ask the person."
+)
+
+
+class BuildRepeatGuard:
+    """Appends BUILD_REPEAT_NOTE once per task when the same run_command exits non-zero
+    with the same last non-empty output line twice."""
+
+    def __init__(self) -> None:
+        self.seen: set[tuple[str, str]] = set()
+        self.fired = False
+
+    def check(self, command: str, result: str) -> str:
+        if self.fired:
+            return ""
+        lines = (result or "").splitlines()
+        if not lines:
+            return ""
+        m = re.match(r"^exit code (-?\d+)\b", lines[0])
+        if not m or int(m.group(1)) == 0:
+            return ""
+        body = [ln.strip() for ln in lines[1:] if ln.strip()]
+        if not body:
+            return ""
+        key = ((command or "").strip(), body[-1])
+        if key in self.seen:
+            self.fired = True
+            return BUILD_REPEAT_NOTE
+        self.seen.add(key)
+        return ""

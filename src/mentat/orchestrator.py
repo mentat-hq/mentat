@@ -14,6 +14,7 @@ import copy
 import json
 import os
 import re
+import subprocess
 import threading
 import time
 import uuid
@@ -28,11 +29,18 @@ from . import facts as facts_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, ollama as ollama_mod
 from . import ctxguard, llm
+from .checks import deadline_low
 
 _CAL = ctxguard.Calibration()
 
 
 FRONT_BEAT_SECONDS = 2.0  # how often a slow front-model call says it is still reading the prompt
+
+
+def _dirty_stop(summary: str, worker) -> bool:
+    """True when a worker stopped (loop/search/step limit) after making file edits."""
+    return (str(summary or "").startswith(("Stopped:", "Stopped after "))
+            and bool(getattr(getattr(worker, "ws", None), "undo", None)))
 
 
 def conductor_sampling(model: str) -> dict:
@@ -47,24 +55,22 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
                   num_ctx: int = ollama_mod.DEFAULT_NUM_CTX) -> dict:
     ollama_mod.check_gate()
     base = (os.environ.get("MENTAT_OLLAMA_API") or ollama_mod.API).rstrip("/")
+    opts = ollama_mod.chat_options(num_ctx, **conductor_sampling(model))
+    num_ctx = opts["num_ctx"]
     # The orchestrator's chat only grows: fit a copy into the window (its stored history stays whole), and ask
     # Ollama to refuse rather than silently drop old messages if the estimate is ever wrong.
     messages = copy.deepcopy(messages)
     # The first request the person made stays word for word, like the agent's task; only the middle is trimmed.
     first = next((i for i, m in enumerate(messages) if m.get("role") == "user"), None)
-    ctxguard.fit(messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
-    payload = llm.body(model, messages, num_ctx, tools=tools,
-                       options=ollama_mod.chat_options(num_ctx, **conductor_sampling(model)),
-                       keep_alive=ollama_mod.KEEP_ALIVE)
+    fitted, sent_chars, sent_est = ctxguard.prepare(
+        messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
+    payload = llm.body(model, messages, num_ctx, tools=tools, options=opts, keep_alive=ollama_mod.KEEP_ALIVE)
     # #429: streamed, so a warm model that goes silent with an idle GPU is asked once more, not waited on for 180 s
     data = silence.once_more(lambda: llm.chat_streamed(payload, hardware.wait(180), base, True,
                                                        silence.gpu_idle(agent_mod._gpu_util)))
-    pec = int(data.get("prompt_eval_count") or 0)
-    _CAL.observe(ctxguard.prompt_chars(messages, tools), pec)
-    warn = ctxguard.check_counts(ctxguard.estimate(messages, tools, _CAL), pec, int(data.get("eval_count") or 0),
-                                 num_ctx, str(data.get("done_reason") or ""))
-    if warn:
-        agent_mod._log_overflow("orchestrator: " + warn)
+    ctxguard.verify_reply(sent_chars, sent_est, data, num_ctx, _CAL,
+                          lambda w: agent_mod._log_overflow("orchestrator: " + w))
+    ctxguard.note_sent(data, sent_chars, fitted)
     return data
 
 ORCHESTRATOR_SYSTEM = """You are mentat, the fast orchestrator for a local coding agent working in {root}.
@@ -84,6 +90,7 @@ Rules:
 - When no words are needed (thanks, ok, got it, a note for the running worker), call react with no reply text. Only these four: 👀 seen it, looking into it; 👍 got it, working on it; ✅ done, nothing more needed; ✋ stopped, as you asked. Never react instead of answering a question or doing a task.
 - For simple factual questions, greetings, or status questions you can answer directly from the worker's live status, reply concisely with NO tool call. Write like a reply in a conversation: lead with the answer in the first sentence, then a line on what it rests on.
 - For any coding, file editing, testing, or shell task, call dispatch_worker immediately. Pass short notes (target files, constraints) and a 3-6 word title, verb first (e.g. "Fix the dots rail colour"); the user's exact original request is automatically included verbatim. Your reply text with it is a one-line acknowledgement (e.g. "Looking into the rail colour now."), never a plan or an answer.
+- To fix or update an existing PR, pass branch=<PR head branch> to dispatch_worker; never let it make a new branch.
 - If a worker is already running and the user asks to change its direction, call steer_worker immediately.
 - If the user says it is stuck, asks to redo the last step, or to start over, use retry_step or restart_worker. If they ask to stop it, use stop_worker.
 {repo_map}"""
@@ -162,12 +169,14 @@ def stuck_on_file(actions: list[dict]) -> tuple[str, int, str] | None:
     counts: dict[str, int] = {}
     failure = ""
     for a in actions:
-        if a.get("kind") == "command" and (a.get("check") or pr_mod.check_label(str(a.get("what", "")))):
-            if a.get("status") == "ok":
+        if a.get("kind") == "command":
+            what = str(a.get("what", ""))
+            is_check = bool(a.get("check") or pr_mod.check_label(what.removeprefix("check: ")))
+            if is_check and a.get("status") == "ok":
                 counts, failure = {}, ""
-            elif a.get("status") == "failed":
-                failure = f"{a.get('what')}: {a.get('detail') or 'failed'}"
-        elif a.get("kind") == "edit" and a.get("status") != "declined":
+            elif (is_check or what.startswith("check: ")) and a.get("status") in ("failed", "timed out"):
+                failure = f"{what}: {a.get('detail') or 'failed'}"
+        elif a.get("kind") == "edit" and a.get("status") == "ok":
             path = str(a.get("what", ""))
             counts[path] = counts.get(path, 0) + 1
             if counts[path] >= STUCK_EDITS:
@@ -318,6 +327,7 @@ ORCHESTRATOR_TOOLS = [
                 "properties": {
                     "notes": {"type": "string", "description": "Optional brief notes: target files, constraints, or plan"},
                     "title": {"type": "string", "description": "Task title for the person, 3-6 words, verb first"},
+                    "branch": {"type": "string", "description": "existing branch to work on, e.g. the PR's head branch (gh pr view N --json headRefName)"},
                 },
                 "required": ["notes"],
             },
@@ -407,6 +417,7 @@ class Orchestrator:
         self.worktrees = worktrees
         self.worktree: worktree_mod.Worktree | None = None
         self.job_title = ""  # names a new worktree's branch
+        self.target_branch = ""  # existing branch to work on, e.g. a PR head branch
         self.trace_id = ""  # #384: set per request in run()
         self.transcript_dir = transcript_dir  # worker logs (#69); None = don't save (incognito)
         self._load_worktree()
@@ -430,6 +441,7 @@ class Orchestrator:
         self.restart_counts: dict[str, int] = {}  # restarts per kind for this request (#314: one budget each)
         self.fresh_started = False
         self.stop_reason = ""
+        self._last_worker_dirty = False
         self.bg_thread: threading.Thread | None = None
         self.reaction: str | None = None  # emoji the conductor put on the latest message (react tool)
         smap = agent_mod.repo_map(self.root)
@@ -440,8 +452,11 @@ class Orchestrator:
     def clear(self) -> None:
         # A new chat starts on a fresh worktree; the old one stays (its branch has the work) unless it is empty.
         if self.worktree is not None and worktree_mod.unused(self.worktree):
-            worktree_mod.remove(self.worktree, delete_branch=True)
+            worktree_mod.remove(self.worktree,
+                                delete_branch=(not self.worktree.detached
+                                               and self.worktree.branch.startswith("mentat/")))
         self.worktree = None
+        self.target_branch = ""
         self._save_worktree()
         self.messages = self.messages[:1]
         self.worker_runs = 0
@@ -478,14 +493,22 @@ class Orchestrator:
             worker.ws.cancel = self.cancel
         worker.owns_cancel = False
         # Tripwire checks to the conductor's model use its num_ctx, so Ollama doesn't reload it (#366).
-        worker.peer_ctx = {self.front_model: ollama_mod.DEFAULT_NUM_CTX}
-        self.worker_ctx = getattr(worker, "context", ollama_mod.DEFAULT_NUM_CTX)
+        worker.peer_ctx = {self.front_model: hardware.max_ctx(ollama_mod.DEFAULT_NUM_CTX)}
+        self.worker_ctx = getattr(worker, "context", hardware.max_ctx(ollama_mod.DEFAULT_NUM_CTX))
         ws = getattr(worker, "ws", None)
         if ws is not None:
             ws.in_worker = True  # no bench or nested mentat from a worker (#315)
         if self.worktrees and ws is not None and hasattr(ws, "use_worktree"):
             ws.use_worktree = True
             ws.branch_hint = self.job_title
+            ws.target_branch = self.target_branch
+            if self.worktree is not None and self.target_branch and self.worktree.branch != self.target_branch:
+                if worktree_mod.unused(self.worktree):
+                    worktree_mod.remove(self.worktree,
+                                        delete_branch=(not self.worktree.detached
+                                                       and self.worktree.branch.startswith("mentat/")))
+                self.worktree = None
+                self._save_worktree()
             if self.worktree is not None and worktree_mod.adopt(self.worktree.to_dict()) is not None:
                 ws.adopt_worktree(self.worktree)
             ws.on_worktree = self._remember_worktree
@@ -696,7 +719,7 @@ class Orchestrator:
 
         th = threading.Thread(target=call, daemon=True)
         th.start()
-        self._wait_reading(th, sum(len(json.dumps(m)) for m in messages) // 3)
+        self._wait_reading(th, sum(map(ctxguard.message_chars, messages)) // 3)
         if self.cancel.is_set():
             raise agent_mod.Cancelled()
         if "err" in box:
@@ -704,7 +727,7 @@ class Orchestrator:
         resp = box.get("resp") or {}
         ct = getattr(self, "_conductor_trace", None)
         if ct is not None and isinstance(resp, dict):
-            ct.model_call(resp, prompt_chars=sum(len(json.dumps(m)) for m in messages))
+            ct.conductor_call(resp, sum(map(ctxguard.message_chars, messages)))
         return resp
 
     def _read_front(self, resp: dict, messages: list[dict]) -> tuple[str, list[dict]]:
@@ -731,6 +754,10 @@ class Orchestrator:
         self.reaction = "👍"
         return "", []
 
+    _BARE_CONTINUATIONS = frozenset({
+        "next", "continue", "go on", "proceed", "keep going", "go ahead", "carry on", "resume",
+    })
+
     @staticmethod
     def build_worker_brief(original_request: str, notes: str = "", history: str = "", root: Path | None = None) -> str:
         """Always pass the user's original request verbatim so edge-case requirements are never lost.
@@ -741,9 +768,15 @@ class Orchestrator:
             original_request = switches.intent_brief(original_request)
         parts = []
         if history:
-            parts.append("Earlier in this chat (context only: do NOT redo or resume an earlier request, above all one "
-                         "marked STOPPED, unless the request below asks for it):\n" + history)
-        if not notes or notes == original_request.strip():
+            if raw_request.strip().lower().rstrip(".!") in Orchestrator._BARE_CONTINUATIONS:
+                header = ("Earlier in this chat (the request below means: carry on with the latest unfinished "
+                          "request here from where it stopped; reuse the files, paths and findings named here, "
+                          "do not start over):\n")
+            else:
+                header = ("Earlier in this chat (context only: do NOT redo or resume an earlier request, above all one "
+                          "marked STOPPED, unless the request below asks for it):\n")
+            parts.append(header + history)
+        if not notes or notes == raw_request.strip():
             if not parts:
                 brief = original_request
             else:
@@ -779,7 +812,8 @@ class Orchestrator:
         self.was_cancelled = False
         self.trace_id = uuid.uuid4().hex[:16]  # #384: parent_id in every worker trace for this request
         from . import trace as trace_mod
-        self._conductor_trace = trace_mod.Trace(self.front_model, "conductor", context=ollama_mod.DEFAULT_NUM_CTX,
+        self._conductor_trace = trace_mod.Trace(self.front_model, "conductor",
+                                                context=hardware.max_ctx(ollama_mod.DEFAULT_NUM_CTX),
                                                 parent_id=self.trace_id)
         self.actions = []
         self.last_plan = None
@@ -812,14 +846,25 @@ class Orchestrator:
                 if spill:
                     spill(it)
 
+    def _drop_msg(self, msg: dict) -> None:
+        idx = next((i for i in range(len(self.messages) - 1, -1, -1) if self.messages[i] is msg), None)
+        if idx is not None:
+            del self.messages[idx]
+
     def _run(self, user_text: str, images: list[str] | None = None) -> str:
         msg: dict = {"role": "user", "content": user_text}
         if images:
             msg["images"] = images
         self.messages.append(msg)
 
-        resp = self._front_chat(self.messages)
-        content, calls = self._read_front(resp, self.messages)
+        try:
+            resp = self._front_chat(self.messages)
+            content, calls = self._read_front(resp, self.messages)
+        except agent_mod.Cancelled:
+            raise
+        except Exception:
+            self._drop_msg(msg)
+            raise
 
         if not calls and not self.active_worker and _needs_dispatch(user_text, content):
             # #136: "update handoff" got a summary that said it was done, with no worker run. Work is done by
@@ -850,9 +895,12 @@ class Orchestrator:
         notes = str(args.get("notes") or "").strip()
         brief = self.build_worker_brief(user_text, notes, self.recent_history(), root=self._work_root())
         self._start_job(args, user_text, content)
+        started = time.time()
         summary, plan = self._run_worker(brief, images=images, take_early=True, title=user_text)
         if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
             summary = self._run_steps(user_text, plan, summary)
+        elif self._late_for_retry(summary, started):
+            pass
         elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
             # #87: one fresh-worker retry with a clean context after the repair loop gives up
             self.ui.info("(starting one fresh worker to fix remaining check failures)")
@@ -862,6 +910,11 @@ class Orchestrator:
                 "Inspect the current diff/files and fix the remaining failure cleanly."
             )
             summary, _ = self._run_worker(retry_brief, images=images, kind="retry", title=user_text)
+        elif self._last_worker_dirty and not self.was_cancelled:
+            # #605: worker stopped mid-edit before running final checks; retry once with diff
+            self.ui.info("(starting one fresh worker to finish uncommitted edits and run checks)")
+            summary, _ = self._run_worker(self._dirty_retry_brief(user_text, str(summary)),
+                                          images=images, kind="retry", title=user_text)
         summary = self._factual(summary)
         summary = replytext.tidy(summary)
         if self.worktree_line():
@@ -894,22 +947,30 @@ class Orchestrator:
         if not worker_active:
             self.trace_id = uuid.uuid4().hex[:16]
         from . import trace as trace_mod
-        self._conductor_trace = trace_mod.Trace(self.front_model, "conductor", context=ollama_mod.DEFAULT_NUM_CTX,
+        self._conductor_trace = trace_mod.Trace(self.front_model, "conductor",
+                                                context=hardware.max_ctx(ollama_mod.DEFAULT_NUM_CTX),
                                                 parent_id=self.trace_id)
         cond_end = "error"
         try:
             try:
                 resp = self._front_chat(snapshot)
+                content, calls = self._read_front(resp, snapshot)
+                cond_end = "done"
             except agent_mod.Cancelled:
                 cond_end = "cancelled"
+                raise
+            except ctxguard.ContextOverflow as e:
+                self._conductor_trace.fail(trace_mod.classify_error(e))
+                with self.lock:
+                    self._drop_msg(msg)
                 raise
             except Exception as e:  # noqa: BLE001 - mid-run, a status line beats silence
                 self._conductor_trace.fail(trace_mod.classify_error(e))
                 if not worker_active:
+                    with self.lock:
+                        self._drop_msg(msg)
                     raise
-                resp = {}
-            content, calls = self._read_front(resp, snapshot)
-            cond_end = "done"
+                content, calls = "", []
         finally:
             self._finish_conductor_trace(cond_end)
 
@@ -1023,6 +1084,8 @@ class Orchestrator:
                     summary = self._stop_line() + (f"\n\n{rest}" if rest else "")
                 if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
                     summary = self._run_steps(user_text, plan, summary)
+                elif self._late_for_retry(summary, self.run_started):
+                    pass
                 elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
                     self.ui.info("(starting one fresh worker to fix remaining check failures)")
                     retry_brief = (
@@ -1031,6 +1094,10 @@ class Orchestrator:
                         "Inspect the current diff/files and fix the remaining failure cleanly."
                     )
                     summary, _ = self._run_worker(retry_brief, images=images, kind="retry", title=user_text)
+                elif self._last_worker_dirty and not self.was_cancelled:
+                    self.ui.info("(starting one fresh worker to finish uncommitted edits and run checks)")
+                    summary, _ = self._run_worker(self._dirty_retry_brief(user_text, str(summary)),
+                                                  images=images, kind="retry", title=user_text)
                 summary = self._factual(summary)
             except agent_mod.Cancelled:
                 self.was_cancelled = True
@@ -1060,6 +1127,7 @@ class Orchestrator:
         self.jobs += 1
         title = job_title_for(args.get("title"), user_text)
         self.job_title = title
+        self.target_branch = str(args.get("branch") or "").strip().removeprefix("refs/heads/")
         ack = ack_line(content)
         with self.lock:
             self.messages.append({"role": "assistant", "content": f"{ack} (started a worker: {title})"})
@@ -1108,6 +1176,10 @@ class Orchestrator:
             return ""
         n = len(worktree_mod.list_checkpoints(wt))
         rel = wt.path.relative_to(wt.home) if wt.home in wt.path.parents else wt.path
+        if wt.detached:
+            return (f"(mentat: the changes are in the detached worktree {rel}, at branch {wt.branch}'s tip; "
+                    f"push with `git push origin HEAD:{wt.branch}`; {n} checkpoint"
+                    f"{'' if n == 1 else 's'}, each one can be undone from the worker's steps.)")
         return (f"(mentat: the changes are on branch {wt.branch}, in the worktree {rel}; {n} checkpoint"
                 f"{'' if n == 1 else 's'}, each one can be undone from the worker's steps.)")
 
@@ -1172,10 +1244,43 @@ class Orchestrator:
             first = next((ln.strip() for ln in str(title or "").splitlines() if ln.strip()), "")
             emit({"type": "run_start", "run": self.worker_runs, "kind": kind, "title": first[:120]})
 
+    def _late_for_retry(self, summary: str, started: float) -> bool:
+        """#649: a retry worker is due (checks still fail, or a stop mid-edit) but the bench deadline is near."""
+        due = str(summary).startswith("NOT finished: checks still fail") or self._last_worker_dirty
+        if not due or self.was_cancelled or not deadline_low(started):
+            return False
+        self.ui.info("(no retry worker: less than a quarter of the time budget is left)")
+        return True
+
+    def _dirty_retry_brief(self, user_text: str, summary: str) -> str:
+        """Build a #87-style fresh-worker retry brief when a worker stopped mid-edit with uncommitted changes."""
+        diff = ""
+        try:
+            r = subprocess.run(["git", "diff"], cwd=self._work_root(), capture_output=True, text=True, timeout=10)
+            if r.returncode == 0 and r.stdout.strip():
+                diff = r.stdout.strip()
+        except Exception:  # noqa: BLE001 - non-git workspace or git unavailable
+            pass
+        if not diff and self._undo_all:
+            try:
+                from . import reviewer
+                diff = reviewer.diff_from_undo(self._work_root(), self._undo_all).strip()
+            except Exception:  # noqa: BLE001
+                pass
+        diff_block = f"\n\nCurrent `git diff`:\n```diff\n{diff[:4000]}\n```" if diff else ""
+        return (
+            f"Original request:\n{user_text}\n\n"
+            f"Previous worker stopped mid-edit before running final checks:\n{summary[:1500]}"
+            f"{diff_block}\n\n"
+            "Inspect `git status`, `git diff`, and the edited files, finish the changes cleanly, "
+            "and run the final checks."
+        )
+
     def _run_worker(self, brief: str, images=None, take_early: bool = False, plan=None, step=None, review=None,
                     kind: str = "new", title: str = ""):
         """One disposable worker run. Returns (summary, the plan it worked to).
         kind/title label the run in the panel: new, restart, retry, step N, review."""
+        self._last_worker_dirty = False
         root_before = self._work_root()
         scratch_before = set(worktree_mod.scratch_files(root_before))  # the person's own files stay
         worker = self._spawn_worker()
@@ -1226,7 +1331,9 @@ class Orchestrator:
             cancelled = bool(getattr(worker, "was_cancelled", False)) or self.cancel.is_set()
             restarting = self._restart_note is not None
             conductor_killed = bool(cancelled and self.stop_reason and self.stop_reason != "asked in chat")
-            errored = (not worker_ok) or str(summary or "").startswith(("error:", "NOT finished:"))
+            dirty_stop = _dirty_stop(str(summary or ""), worker)
+            self._last_worker_dirty = dirty_stop
+            errored = (not worker_ok) or dirty_stop or str(summary or "").startswith(("error:", "NOT finished:"))
             # #575: never checkpoint watchdog-killed, restarted, or errored/unfinished workers; keep their edits
             # uncommitted so a restarted/retry worker sees them in `git status` and `git diff`.
             if getattr(ws, "worktree", None) is not None and not (restarting or conductor_killed or errored):
@@ -1330,14 +1437,14 @@ class Orchestrator:
         from . import ollama, reviewer
         if (self.reviewer or "auto").lower() in ("off", "none", "false", "no", ""):
             return ""
-        model = reviewer.pick(self.worker_model, ollama.local_models(), self.reviewer)
+        model = reviewer.pick(self.worker_model, llm.local_models(), self.reviewer)
         diff = reviewer.diff_from_undo(self.root, self._undo_all)
         code = reviewer.touched_code(self.root, self._undo_all)
         if not model or not diff.strip():
             return ""
         self.ui.info(f"→ review: {model}")
-        peers = {self.worker_model: getattr(self, "worker_ctx", ollama.DEFAULT_NUM_CTX),
-                 self.front_model: ollama.DEFAULT_NUM_CTX}  # what _default_chat sends the conductor
+        peers = {self.worker_model: getattr(self, "worker_ctx", hardware.max_ctx(ollama.DEFAULT_NUM_CTX)),
+                 self.front_model: hardware.max_ctx(ollama.DEFAULT_NUM_CTX)}  # what _default_chat sends the conductor
         rv = reviewer.run_review(agent_mod.local_only(ollama.API), model, original_request, plan.text(), diff, code,
                                  lambda th: self._wait_reading(
                                      th, (len(diff) + len(code or "") + len(original_request)) // 3, who="reviewer"),

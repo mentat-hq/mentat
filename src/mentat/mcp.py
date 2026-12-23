@@ -29,18 +29,38 @@ ONLINE_RISK = {"npx", "npm", "pnpx", "pnpm", "bunx", "bun", "yarn", "uvx", "pipx
 _VAR_RX = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 
 
+def _agent_sources(agents_dir: Path, scope: str) -> list[tuple[str, Path, str]]:
+    """Return sorted Kiro agent JSON config entries for a project or user agents dir."""
+    try:
+        if not agents_dir.is_dir():
+            return []
+        return [
+            (f"Kiro ({scope} agent, {p.stem})", p, "plain")
+            for p in sorted(agents_dir.glob("*.json"))
+            if p.is_file()
+        ]
+    except OSError:
+        return []
+
+
 def config_sources(root: Path, home: Path | None = None) -> list[tuple[str, Path, str]]:
     """(label, path, kind) in precedence order: project configs first, then user-wide ones."""
     h = home or Path.home()
+    kirocrew_home = os.environ.get("KIROCREW_HOME", "").strip() if home is None else ""
+    crew_dir = Path(kirocrew_home).expanduser() if kirocrew_home else (h / ".kiro" / "crew")
     return [
         ("mentat (project)", root / ".mentat" / "mcp.json", "plain"),
         ("Kiro (project)", root / ".kiro" / "settings" / "mcp.json", "plain"),
-        ("KiroCrew (project)", root / ".kirocrew" / "mcp.json", "plain"),
+        ("KiroCrew (project)", root / ".kiro" / "crew" / "mcp.json", "plain"),
+        *_agent_sources(root / ".kiro" / "agents", "project"),
+        ("KiroCrew (project, legacy)", root / ".kirocrew" / "mcp.json", "plain"),
         ("Claude (project .mcp.json)", root / ".mcp.json", "plain"),
         ("Claude (local, ~/.claude.json)", h / ".claude.json", "claude-local"),
         ("mentat (user)", h / ".config" / "mentat" / "mcp.json", "plain"),
         ("Kiro (user)", h / ".kiro" / "settings" / "mcp.json", "plain"),
-        ("KiroCrew (user)", h / ".kirocrew" / "mcp.json", "plain"),
+        ("KiroCrew (user)", crew_dir / "mcp.json", "plain"),
+        *_agent_sources(h / ".kiro" / "agents", "user"),
+        ("KiroCrew (user, legacy)", h / ".kirocrew" / "mcp.json", "plain"),
         ("Claude (user, ~/.claude.json)", h / ".claude.json", "claude-user"),
         ("Antigravity", h / ".gemini" / "config" / "mcp_config.json", "plain"),
         ("Antigravity", h / ".gemini" / "antigravity" / "mcp_config.json", "plain"),

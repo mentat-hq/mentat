@@ -214,18 +214,15 @@ def ask(api: str, model: str, request: str, plan_text: str, diff: str, timeout: 
     from . import ollama as ollama_mod
     plan_text = plan_text[:MAX_PLAN] + ("\n...(plan cut)" if len(plan_text) > MAX_PLAN else "")
     ctx = num_ctx or review_ctx(model)
+    opts = ollama_mod.chat_options(ctx, temperature=0, num_predict=NUM_PREDICT)
+    ctx = opts["num_ctx"]
     messages = [{"role": "user", "content": PROMPT.format(
         request=request[:MAX_REQUEST], plan=f"\nPLAN:\n{plan_text}\n" if plan_text else "", diff=diff[:MAX_DIFF + 20],
         code=f"\nCODE AROUND THE CHANGES (whole functions, after the change):\n{code[:MAX_CODE + 30]}\n" if code else "")}]
-    data = llm.chat(llm.body(model, messages, ctx,
-                             options=ollama_mod.chat_options(ctx, temperature=0, num_predict=NUM_PREDICT),
+    _, sent_chars, sent_est = ctxguard.prepare(messages, ctx, cal=_CAL, reserve=NUM_PREDICT)
+    data = llm.chat(llm.body(model, messages, ctx, options=opts,
                              keep_alive=REVIEW_KEEP_ALIVE, format="json", think=False), timeout, api)
-    pec, ec = int(data.get("prompt_eval_count") or 0), int(data.get("eval_count") or 0)
-    est = ctxguard.estimate(messages, cal=_CAL)
-    warn = ctxguard.check_counts(est, pec, ec, ctx, str(data.get("done_reason") or ""))
-    if warn:
-        raise ctxguard.ContextOverflow(warn)
-    _CAL.observe(ctxguard.prompt_chars(messages), pec)
+    ctxguard.verify_reply(sent_chars, sent_est, data, ctx, _CAL)
     text = str((data.get("message") or {}).get("content") or "")
     if not full:
         return text

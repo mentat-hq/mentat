@@ -12,7 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 EVENTS = json.loads((ROOT / "src" / "mentat" / "events.json").read_text())["events"]
 # "type" literals in python that are not events (tool schemas, a private queue marker)
-NOT_EVENTS = {"object", "string", "function", "integer", "array", "boolean", "number", "_wake"}
+NOT_EVENTS = {"image_url", "json_object", "text",  # message parts sent to llama-server
+              "object", "string", "function", "integer", "array", "boolean", "number", "_wake"}
 PY = re.compile(r'"type": ?"([a-z_]+)"')
 JS = re.compile(r'(?:\btype|\.type) ?(?:===|==|!==|!=) ?"([a-z_]+)"|\btype: ?"([a-z_]+)"|\bcase "([a-z_]+)"')
 

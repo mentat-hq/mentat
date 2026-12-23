@@ -267,7 +267,7 @@ def test_swa_emergency_compact_fallback(tmp_path, monkeypatch):
     a2 = _make_agent(tmp_path / "r2", context=8192)
     for i in range(8):
         a2.messages.append({"role": "assistant", "content": f"step {i}"})
-        reps = 140 if i < 3 else 15
+        reps = 140 if i < 3 else 10  # recent outputs stay well under budget once old ones are masked
         a2.messages.append({
             "role": "tool",
             "tool_name": "read_file",
@@ -377,8 +377,8 @@ def test_self_hosting_marker_collision_not_skipped():
 
 def test_strip_dead_thinking_and_active_estimates():
     """strip_dead_thinking() drops thinking strictly before the latest user turn while
-    preserving thinking after it; estimate() and prompt_chars() ignore dead thinking
-    even before strip_dead_thinking() is called."""
+    preserving thinking after it (so Gemma4Renderer's KV prefix cache stays valid);
+    estimate() and prompt_chars() ignore dead thinking even before strip_dead_thinking() is called."""
     cal = ctxguard.Calibration()
     live_t1 = "live reasoning one " * 40
     live_t2 = "live reasoning two " * 40
@@ -532,9 +532,100 @@ def test_swa_block_mask_drops_older_thinking_before_tools_and_in_safety_valve():
     assert not ctxguard.needs_compact(msgs2, num_ctx, None, cal, 0, 0.75, swa=True)
 
 
+def test_legacy_trim_pops_old_assistant_thinking():
+    """MENTAT_SWA_TRIM=0 legacy_trim() also strips thinking on old assistant messages before [-6:]."""
+    msgs: list[dict] = [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": "single turn"},
+        {"role": "assistant", "content": "s0", "thinking": "huge old thought " * 300},
+        {"role": "tool", "tool_name": "read_file", "content": "short out 0"},
+        {"role": "assistant", "content": "s1", "thinking": "huge old thought 2 " * 300},
+        {"role": "tool", "tool_name": "read_file", "content": "short out 1"},
+    ]
+    for i in range(3):
+        msgs.append({"role": "assistant", "content": f"recent {i}", "thinking": f"keep-{i}"})
+        msgs.append({"role": "tool", "tool_name": "read_file", "content": f"recent out {i}"})
+
+    masked = ctxguard.legacy_trim(msgs, num_ctx=1000)
+    assert masked >= 1
+    assert "thinking" not in msgs[2]
+    assert msgs[-2]["thinking"] == "keep-2"
+
+
+def test_swa_block_mask_trims_oversized_tool_call_args_in_safety_valve():
+    """#605: When masking old tool results still leaves est > high, swa_block_mask truncates
+    oversized string arguments ('content', 'old', 'new', >300 chars) in old assistant tool_calls
+    before cutoff = len(messages) - 6 while keeping path/other keys and recent calls intact."""
+    cal = ctxguard.Calibration()
+    num_ctx = 6000
+    big_content = "line = 1\n" * 600  # 5400 chars
+    big_old = "old_line = 1\n" * 400  # 5200 chars
+    big_new = "new_line = 2\n" * 400  # 5200 chars
+    recent_content = "recent = 1\n" * 60  # 660 chars (within last 6 messages, must stay untouched)
+    messages: list[dict] = [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": "edit files"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{
+                "function": {
+                    "name": "write_file",
+                    "arguments": {"path": "a.py", "content": big_content},
+                }
+            }],
+        },
+        {"role": "tool", "tool_name": "write_file", "content": "NOT WRITTEN: a.py already exists"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{
+                "function": {
+                    "name": "replace_in_file",
+                    "arguments": {"path": "b.py", "old": big_old, "new": big_new},
+                }
+            }],
+        },
+        {"role": "tool", "tool_name": "replace_in_file", "content": "error: old text appears 0 times"},
+    ]
+    # Add 6 recent messages so the two oversized assistant calls above fall strictly before cutoff = len - 6.
+    for i in range(3):
+        messages.append({
+            "role": "assistant",
+            "content": f"recent {i}",
+            "tool_calls": [{
+                "function": {
+                    "name": "write_file",
+                    "arguments": {"path": f"r{i}.py", "content": recent_content},
+                }
+            }],
+        })
+        messages.append({"role": "tool", "tool_name": "write_file", "content": "created"})
+
+    assert ctxguard.estimate(messages, cal=cal) > ctxguard.swa_high_tokens(num_ctx)
+    masked = ctxguard.swa_block_mask(messages, num_ctx, cal=cal)
+    assert masked >= 1
+    assert ctxguard.estimate(messages, cal=cal) < ctxguard.budget(num_ctx)
+
+    args0 = messages[2]["tool_calls"][0]["function"]["arguments"]
+    assert args0["path"] == "a.py"
+    assert args0["content"] == f"[{len(big_content)} chars trimmed]"
+
+    args1 = messages[4]["tool_calls"][0]["function"]["arguments"]
+    assert args1["path"] == "b.py"
+    assert args1["old"] == f"[{len(big_old)} chars trimmed]"
+    assert args1["new"] == f"[{len(big_new)} chars trimmed]"
+
+    # Recent assistant tool_call (inside last 6 messages) is untouched.
+    assert messages[6]["tool_calls"][0]["function"]["arguments"]["content"] == recent_content
+
+    # Idempotent on second call.
+    assert ctxguard.swa_block_mask(messages, num_ctx, cal=cal) == 0
+
+
 def test_fit_strips_dead_thinking_step0_and_drops_older_thinking_step3():
     """fit() strips dead thinking at step 0 (returning [] if that alone fits budget) and
-    drops remaining older thinking in step 3 before cutting chat content or deleting messages."""
+    drops remaining thinking on the latest non-protected assistant in step 3 before cutting chat content."""
     cal = ctxguard.Calibration()
     num_ctx = 1600
     limit = ctxguard.budget(num_ctx)
@@ -554,15 +645,15 @@ def test_fit_strips_dead_thinking_step0_and_drops_older_thinking_step3():
     assert len(msgs_step0) == 4
     assert ctxguard.estimate(msgs_step0, cal=cal) <= limit
 
-    # Step 3: single user turn; older assistant has both large thinking and long (>600 char)
-    # content. Dropping its thinking alone fits budget without cutting content or deleting messages.
+    # Step 3: latest assistant (followed by a tool output, so step 0 preserves its thinking) has both
+    # large thinking and long (>600 char) content. Dropping its thinking fits budget without cutting content.
     long_content = "important explanation " * 40  # >600 chars, would be cut if thinking weren't dropped first
     assert len(long_content) > 600
     msgs_step3: list[dict] = [
         {"role": "system", "content": "sys"},
         {"role": "user", "content": "task prompt"},
         {"role": "assistant", "content": long_content, "thinking": "verbose thought " * 250},
-        {"role": "assistant", "content": "latest assistant reply"},
+        {"role": "tool", "tool_name": "read_file", "content": "latest tool output"},
     ]
     assert ctxguard.estimate(msgs_step3, cal=cal) > limit
     done3 = ctxguard.fit(msgs_step3, num_ctx, cal=cal, protect={1})

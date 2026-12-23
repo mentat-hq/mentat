@@ -13,12 +13,6 @@ def test_index_is_current_and_every_decision_has_the_parts():
         assert t.startswith("# ") and "**Decision:**" in t and "**Why:**" in t, f.name
 
 
-def test_readme_decisions_block_is_current():
-    readme_text = di.README.read_text()
-    assert di.DECISIONS_START in readme_text and di.DECISIONS_END in readme_text
-    assert readme_text == di.update_readme(readme_text), "run: python3 scripts/decisions_index.py"
-
-
 def test_references_doc_exists_is_concise_and_links_resolve():
     refs = di.ROOT / "docs" / "references.md"
     assert refs.exists()

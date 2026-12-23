@@ -110,15 +110,24 @@ def test_workspace_records_checks_and_rewrites_pr(tmp_path):
     ui = agent.JsonUI(out=io.StringIO(), allow=["git", "python3"])
     a = agent.Agent(root, "gemma4:12b", ui=ui, enable_mcp=False)
     seen = []
-    ui.approve_command = lambda c: seen.append(c) or False  # don't really call gh
+    bodies = []
+
+    def _approve(c):
+        seen.append(c)
+        if "--body-file " in c:
+            bodies.append(Path(c.split("--body-file ")[1].split()[0]).read_text())
+        return False  # don't really call gh
+
+    ui.approve_command = _approve
     a.ws.checks_seen.clear()
     a.ws.checks_seen.update({"python3 -m pytest -q": (True, "3 passed in 0.1s")})
     r = a.ws.run_command(f"gh pr create --title 'Fix dots turn rail style' --body {PR126!r}")
     assert r.startswith("error: [fix-arg] PR NOT OPENED") and not seen
     a.ws.run_command(f"gh pr create --title 'Dots rail: round dots' --body {PR127!r}")
     assert "--body-file" in seen[0]
-    body = Path(seen[0].split("--body-file ")[1].split()[0]).read_text()
-    assert "3 passed in 0.1s" in body and "Generated with mentat · gemma4:12b · offline" in body
+    body_path = Path(seen[0].split("--body-file ")[1].split()[0])
+    assert not body_path.exists()
+    assert "3 passed in 0.1s" in bodies[0] and "Generated with mentat · gemma4:12b · offline" in bodies[0]
 
 
 def test_run_command_records_check_results(tmp_path):
@@ -466,3 +475,40 @@ def test_multiline_check_label_and_action_entry():
         "exit code 0\n5 passed in 0.2s",
     )
     assert entry["check"] == "uv run pytest -q"
+
+
+def test_cleanup_body_files_unlinks_and_ignores_missing(tmp_path):
+    existing = tmp_path / "mentat-pr-existing.md"
+    existing.write_text("body")
+    missing = tmp_path / "mentat-pr-missing.md"
+    prtext.OWN_BODY_FILES.add(str(existing))
+    prtext.OWN_BODY_FILES.add(str(missing))
+
+    prtext._cleanup_body_files()
+
+    assert not existing.exists()
+    assert str(existing) not in prtext.OWN_BODY_FILES
+    assert str(missing) not in prtext.OWN_BODY_FILES
+
+
+def test_run_command_unlinks_pr_body_file_after_gh_create(tmp_path, monkeypatch):
+    root = _repo(tmp_path)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text("#!/bin/sh\necho 'https://github.com/org/repo/pull/99'\n")
+    gh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+
+    seen_cmds = []
+    ui = agent.JsonUI(out=io.StringIO(), allow=["gh"])
+    ui.approve_command = lambda c: seen_cmds.append(c) or True
+    a = agent.Agent(root, "gemma4:12b", ui=ui, enable_mcp=False)
+
+    before = set(prtext.OWN_BODY_FILES)
+    out = a.ws.run_command(_gh_cmd())
+    assert "https://github.com/org/repo/pull/99" in out
+    assert seen_cmds
+    body_file = seen_cmds[0].split("--body-file ")[1].split()[0]
+    assert not os.path.exists(body_file)
+    assert set(prtext.OWN_BODY_FILES) == before

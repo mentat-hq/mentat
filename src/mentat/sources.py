@@ -35,6 +35,7 @@ class Candidate:
     source: str
     ref: str  # Docker ref (ai/x:tag@sha256:...), Ollama name, or hf.co/... name
     modelfile: str = ""
+    text_only: bool = False  # hf only: leave the vision projector out (about 1 GB of VRAM on a 27B)
 
 
 def _read_config() -> dict:
@@ -88,7 +89,8 @@ def candidates(model: str, order: list[str] | None = None) -> list[Candidate]:
         elif source == "ollama" and entry.get("ollama", True):
             out.append(Candidate("ollama", model))
         elif source in ("docker", "hf") and entry.get(source):
-            out.append(Candidate(source, entry[source], entry.get("modelfile", "")))
+            out.append(Candidate(source, entry[source], entry.get("modelfile", ""),
+                                 source == "hf" and bool(entry.get("text_only"))))
     return out
 
 
@@ -105,6 +107,17 @@ def _has_vision(model: str) -> bool:
         return False
 
 
+def _weights(r: Runner, ref: str) -> str:
+    """The weights file of a pulled model. A copy with vision has a second FROM line, its much smaller projector."""
+    if r.dry_run:
+        return ref
+    shown = ollama.api("/api/show", {"model": ref}, timeout=30).get("modelfile") or ""
+    files = [Path(ln[5:].strip()) for ln in shown.splitlines() if ln.startswith("FROM /")]
+    if not files:
+        raise RuntimeError(f"no weights file in {ref}'s Modelfile")
+    return str(max(files, key=lambda f: f.stat().st_size))
+
+
 def _fetch(r: Runner, model: str, c: Candidate) -> bool:
     if c.source == "docker":
         projector = dockerhub.install(r, c.ref, c.modelfile, model)
@@ -119,7 +132,7 @@ def _fetch(r: Runner, model: str, c: Candidate) -> bool:
     if c.ref != model:  # same name as every other source, with Ollama's renderer when we know it
         text = dockerhub.modelfile_text(c.modelfile) if c.modelfile else ""
         try:
-            dockerhub.create(r, model, f"FROM {c.ref}\n{text}")
+            dockerhub.create(r, model, f"FROM {_weights(r, c.ref) if c.text_only else c.ref}\n{text}")
         finally:
             r.run(["ollama", "rm", c.ref], check=False)  # the blobs stay, shared with `model`
     return True

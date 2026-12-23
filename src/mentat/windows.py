@@ -16,16 +16,19 @@ from .system import Runner
 
 DISTRO = "Ubuntu"
 MAIN_SOURCE = "git+https://github.com/mentat-hq/mentat"
+RELEASES = "https://github.com/mentat-hq/mentat/releases/download/"
 
 
 def own_source() -> str | None:
-    """The git URL and exact commit this mentat was installed from (uv records it in direct_url.json), so the
-    copy that runs inside WSL is the same build, not whatever main is today."""
+    """The release wheel, or the git URL and exact commit, this mentat was installed from (uv records it in
+    direct_url.json), so the copy that runs inside WSL is the same build, not whatever main is today."""
     try:
         from importlib.metadata import distribution
         info = json.loads(distribution("mentat").read_text("direct_url.json") or "")
-    except Exception:  # not installed from a URL (editable, wheel, tests)
+    except Exception:  # not installed from a URL (editable, tests)
         return None
+    if str(info.get("url")).startswith(RELEASES) and info["url"].endswith(".whl"):
+        return info["url"]
     vcs = info.get("vcs_info") or {}
     if vcs.get("vcs") != "git" or not info.get("url"):
         return None
@@ -35,7 +38,7 @@ def own_source() -> str | None:
 DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE") or own_source() or MAIN_SOURCE
 
 
-# uv installs mentat from a git URL, so a fresh distro without git fails before setup starts.
+# uv may install mentat from a git URL, and a fresh distro without git would then fail before setup starts.
 # Use `wsl -u root` only if it really works from here (interop can be off); otherwise plain sudo and no env switch.
 def root_probe() -> str:
     return (
@@ -109,12 +112,17 @@ def _best(cands: list[tuple[str, bool]]) -> str | None:
     return ordered[0] if ordered else None
 
 
+def _supported_groups(rows: list[tuple[str, bool, int]]) -> tuple[list[tuple[str, bool]], list[tuple[str, bool]]]:
+    ubuntus = [(n, d) for n, d, _ in rows if n == "Ubuntu" or n.startswith("Ubuntu-")]
+    reds = [(n, d) for n, d, _ in rows if RHEL_FAMILY.match(n) and not EL7.search(n)]
+    return ubuntus, reds
+
+
 def pick_distro(rows: list[tuple[str, bool, int]]) -> str:
     """The distro to use: an Ubuntu (plain "Ubuntu" first, else the newest Ubuntu-NN.NN), else a Red Hat family
     distro (AlmaLinux, Rocky, Oracle Linux, RHEL), and in both cases the WSL default wins if it is one of them.
     A WSL 1 distro is still picked, so ensure_wsl can say how to convert it. With none, "Ubuntu": setup installs it."""
-    ubuntus = [(n, d) for n, d, v in rows if n == "Ubuntu" or n.startswith("Ubuntu-")]
-    reds = [(n, d) for n, d, v in rows if RHEL_FAMILY.match(n) and not EL7.search(n)]
+    ubuntus, reds = _supported_groups(rows)
     for group in (ubuntus, reds):
         if group:
             if any(n == "Ubuntu" for n, _ in group) and not any(d for _, d in group):
@@ -363,6 +371,9 @@ def linux_username() -> str:
     return name
 
 
+FIRST_UID = "1000"  # the UID the distro first-run scripts check (AlmaLinux: oobe.defaultUid = 1000)
+
+
 def create_user(r: Runner) -> bool:
     """Make the Linux user without opening a Linux shell: useradd as root, then passwd asks for the password here."""
     name = linux_username()
@@ -373,7 +384,10 @@ def create_user(r: Runner) -> bool:
     if uid.isdigit() and int(uid) >= 1000:  # an existing name is only reused when it is a normal account
         r.run(root + ["usermod", "-aG", g, name], check=False)
     elif not uid.isdigit():
-        r.run(root + ["useradd", "-m", "-s", "/bin/bash", "-G", g, "--", name], check=False)
+        # UID 1000 when free (getent exit 2 = not found): the distro's first-run script then skips (finish_first_run)
+        free = _wsl("--", "getent", "passwd", FIRST_UID, user="root").returncode == 2
+        r.run(root + ["useradd", "-m", "-s", "/bin/bash", "-G", g, *(["-u", FIRST_UID] if free else []), "--", name],
+              check=False)
     if _wsl("--", "id", "-u", name, user="root").stdout.strip() in ("", "0"):
         return False
     if not _wsl("--", "sh", "-c", "command -v passwd", user="root").stdout.strip():
@@ -390,7 +404,31 @@ def create_user(r: Runner) -> bool:
     r.run(root + ["sh", "-c", "sed -i '/^default=/d' /etc/wsl.conf 2>/dev/null; grep -qs '^\\[user\\]' /etc/wsl.conf || "
                   f"printf '\\n[user]\\n' >> /etc/wsl.conf; sed -i '/^\\[user\\]/a default={name}' /etc/wsl.conf"], check=False)
     r.run(["wsl.exe", "--terminate", DISTRO], check=False)
-    return has_user(_wsl("--", "id", "-un").stdout)
+    if not has_user(_wsl("--", "id", "-un").stdout):
+        return False
+    finish_first_run(r)
+    return True
+
+
+def finish_first_run(r: Runner) -> None:
+    """Do the distro's first launch now, quietly. WSL runs a distro's first-run script (its OOBE, e.g. AlmaLinux's
+    "Please create a default UNIX user account") only on the first plain `wsl -d X` launch, never for
+    `wsl -d X -- cmd`, so it would otherwise greet the person later. Only once UID 1000 exists: the AlmaLinux and
+    Ubuntu scripts then skip creating a user, and stdin is empty, so nothing can be typed into a prompt.
+    Only called right after create_user, never on a distro someone already uses (it runs their login shell)."""
+    cmd = ["wsl.exe", "-d", DISTRO]
+    if r.dry_run:
+        r.run(cmd)
+        return
+    if not _wsl("--", "getent", "passwd", FIRST_UID, user="root").stdout.strip():
+        return
+    try:
+        subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=30,
+                       env={**os.environ, "WSL_UTF8": "1"})
+    except subprocess.TimeoutExpired:
+        print(f"  Note: the first start of {DISTRO} took over 30 s; it may still show its own first-run text once.")
+    except OSError:
+        pass  # the person sees the distro's own first-run text later; setup goes on
 
 
 def register_with_launcher() -> None:
@@ -405,13 +443,36 @@ def register_with_launcher() -> None:
 
 
 INSTALLABLE = ["Ubuntu", "AlmaLinux-10"]
+DISTRO_NAMES = {"AlmaLinux-10": "almalinux10-rhel"}
+ALMA_NOTE = "Installed AlmaLinux 10 as almalinux10-rhel: a free rebuild of Red Hat Enterprise Linux 10, same packages and dnf, no Red Hat account needed"
 INSTALL_MENU = (
     "\nmentat needs Ubuntu or a Red Hat compatible Linux in WSL and found neither. Which one should it install?\n"
     "  1) Ubuntu (default)\n"
     "  2) RHEL (AlmaLinux 10, free and compatible)\n"
 )
-ALMA_WORDS = {"2", "alma", "almalinux", "almalinux10", "almalinux-10", "redhat", "red hat", "rhel"}
-UBUNTU_WORDS = {"", "1", "ubuntu"}
+ALMA10_NAMES = {"almalinux10", "almalinux-10", "almalinux10-rhel"}
+ALMA_NAMES = {"alma", "almalinux"} | ALMA10_NAMES
+RHEL_NAMES = ALMA_NAMES | {"redhat", "red hat", "rhel"}
+ALMA_WORDS = {"2"} | RHEL_NAMES
+UBUNTU_NAMES = {"ubuntu"}
+UBUNTU_WORDS = {"", "1"} | UBUNTU_NAMES
+
+
+def wsl_supports_name() -> bool:
+    """True if this wsl.exe supports `wsl --install --name`."""
+    try:
+        out = subprocess.run(
+            ["wsl.exe", "--help"],
+            capture_output=True,
+            timeout=30,
+            stdin=subprocess.DEVNULL,
+            env={**os.environ, "WSL_UTF8": "1"},
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    text = _decode(out.stdout or b"") + _decode(out.stderr or b"")
+    m = re.search(r"(?ms)^    --install\b.*?(?=^    --|\Z)", text)
+    return bool(m and re.search(r"(?m)^\s+--name\b", m.group(0)))
 
 
 def choose_install(assume_yes: bool, dry_run: bool = False) -> str:
@@ -446,23 +507,130 @@ def choose_install(assume_yes: bool, dry_run: bool = False) -> str:
     return INSTALLABLE[0]
 
 
+def choose_distro(rows: list[tuple[str, bool, int]], assume_yes: bool, dry_run: bool = False) -> tuple[str, bool]:
+    """Always let the person choose the WSL distro, defaulting to what they already have (Enter keeps it),
+    while still offering to install RHEL (AlmaLinux 10) or Ubuntu if not yet installed.
+    Returns (target_name_or_image, needs_install)."""
+    ubuntus, reds = _supported_groups(rows)
+    existing = [n for n, _ in ubuntus + reds]
+    if not existing:
+        return choose_install(assume_yes, dry_run), True
+    default = pick_distro(rows)
+    choices: list[tuple[str, bool, str]] = [(default, False, f"{default} (installed, default)")]
+    for n in existing:
+        if n != default:
+            choices.append((n, False, f"{n} (installed)"))
+    if not ubuntus:
+        choices.append((INSTALLABLE[0], True, "Install Ubuntu"))
+    if not reds:
+        choices.append((INSTALLABLE[1], True, "Install RHEL (AlmaLinux 10, free and compatible)"))
+
+    raw_wanted = os.environ.get("MENTAT_DISTRO", "").strip()
+    wanted = raw_wanted.lower().replace(" ", "")
+    if wanted:
+        by_name = {n.lower(): n for n in existing}
+        if raw_wanted.lower() in by_name:
+            pick = by_name[raw_wanted.lower()]
+            print(f"\n  MENTAT_DISTRO is set, so not asking: using {pick}.")
+            return pick, False
+        if wanted in ALMA10_NAMES:
+            alma_existing = next((n for n, _ in reds if n.lower() in {"almalinux10-rhel", "almalinux-10"}), None)
+            if alma_existing:
+                print(f"\n  MENTAT_DISTRO is set, so not asking: using {alma_existing}.")
+                return alma_existing, False
+            print("\n  MENTAT_DISTRO is set, so not asking: installing AlmaLinux-10.")
+            return INSTALLABLE[1], True
+        if wanted in ALMA_NAMES:
+            almas = [(n, d) for n, d in reds if n.lower().startswith("alma")]
+            if almas:
+                pick = _best(almas) or almas[0][0]
+                print(f"\n  MENTAT_DISTRO is set, so not asking: using {pick}.")
+                return pick, False
+            print("\n  MENTAT_DISTRO is set, so not asking: installing AlmaLinux-10.")
+            return INSTALLABLE[1], True
+        if wanted in {w.replace(" ", "") for w in RHEL_NAMES}:
+            if reds:
+                pick = _best(reds) or reds[0][0]
+                print(f"\n  MENTAT_DISTRO is set, so not asking: using {pick}.")
+                return pick, False
+            print("\n  MENTAT_DISTRO is set, so not asking: installing AlmaLinux-10.")
+            return INSTALLABLE[1], True
+        if wanted in UBUNTU_NAMES:
+            if ubuntus:
+                pick = "Ubuntu" if any(n == "Ubuntu" for n, _ in ubuntus) and not any(d for _, d in ubuntus) else (_best(ubuntus) or ubuntus[0][0])
+                print(f"\n  MENTAT_DISTRO is set, so not asking: using {pick}.")
+                return pick, False
+            print("\n  MENTAT_DISTRO is set, so not asking: installing Ubuntu.")
+            return INSTALLABLE[0], True
+        valid = ", ".join(t for t, _, _ in choices)
+        print(f"  MENTAT_DISTRO={raw_wanted} is not recognised (use {valid}); ignoring it.")
+
+    if dry_run:
+        return default, False
+    if assume_yes and not (sys.stdin and sys.stdin.isatty()):
+        print(f"\n  --yes without a terminal, so not asking which WSL Linux to use: {default}. (MENTAT_DISTRO=AlmaLinux-10 picks another.)")
+        return default, False
+    print("\nWhich WSL Linux should mentat use?")
+    for i, (_, _, label) in enumerate(choices, 1):
+        print(f"  {i}) {label}")
+    rhel_compact = {w.replace(" ", "") for w in RHEL_NAMES}
+    for _ in range(3):
+        answer = read_line("Choice [1]: ")
+        if answer is None:
+            print(f"\n  Nobody could answer here (no terminal), so using {default}. (MENTAT_DISTRO=AlmaLinux-10 picks another.)")
+            return default, False
+        ans = answer.strip().lower()
+        if ans == "":
+            return choices[0][0], choices[0][1]
+        if ans.isdigit() and 1 <= int(ans) <= len(choices):
+            t, inst, _ = choices[int(ans) - 1]
+            return t, inst
+        compact = ans.replace(" ", "")
+        for t, inst, _ in choices:
+            if ans == t.lower() or compact == t.lower().replace(" ", ""):
+                return t, inst
+        if compact in rhel_compact:
+            for t, inst, _ in choices:
+                if t == INSTALLABLE[1] or RHEL_FAMILY.match(t):
+                    return t, inst
+        if compact in UBUNTU_NAMES:
+            for t, inst, _ in choices:
+                if t == INSTALLABLE[0] or t.startswith("Ubuntu-"):
+                    return t, inst
+        print(f"  Type 1-{len(choices)} (or Enter for {default}).")
+    print(f"  No valid choice after three tries, so using {default}.")
+    return default, False
+
+
 def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
     """Returns True when the distro is ready to use; False when the person must finish a step first.
 
     Judged by what exists afterwards (is the distro listed, does it have a user), never by the exit code."""
     global DISTRO
-    if DISTRO not in distros():
-        DISTRO = choose_install(assume_yes, r.dry_run)
+    installed = distros()
+    installed_set = set(installed)
+    rows = [row for row in wsl_list() if row[0] in installed_set] or [(n, n == DISTRO, 2) for n in installed]
+    target, needs_install = choose_distro(rows, assume_yes, r.dry_run)
+    if not needs_install:
+        DISTRO = target
+    if needs_install:
+        image = target
+        use_name = image in DISTRO_NAMES and wsl_supports_name()
+        DISTRO = DISTRO_NAMES[image] if use_name else image
+        install_cmd = ["wsl.exe", "--install", "-d", image, *(["--name", DISTRO] if use_name else []), "--no-launch"]
         print(f"\n[1/4] Installing WSL with {DISTRO} (Windows may ask for permission)")
-        res = r.run(["wsl.exe", "--install", "-d", DISTRO, "--no-launch"], check=False)  # never opens a Linux shell
+        res = r.run(install_cmd, check=False)  # never opens a Linux shell
         if r.dry_run:
             return True
-        if DISTRO not in distros() and DISTRO != "Ubuntu" and res.returncode != 0 and wsl_list():
+        if DISTRO not in distros() and image != "Ubuntu" and res.returncode != 0 and wsl_list():
             # WSL already works but may be too old for this image: update it once and retry (this stops running distros)
             print("  Updating WSL (AlmaLinux 10 needs a newer one; this stops any running WSL distro)")
             r.run(["wsl.exe", "--update"], check=False)
-            res = r.run(["wsl.exe", "--install", "-d", DISTRO, "--no-launch"], check=False)
-        if DISTRO not in distros() and DISTRO == "Ubuntu":
+            use_name = image in DISTRO_NAMES and wsl_supports_name()
+            DISTRO = DISTRO_NAMES[image] if use_name else image
+            install_cmd = ["wsl.exe", "--install", "-d", image, *(["--name", DISTRO] if use_name else []), "--no-launch"]
+            res = r.run(install_cmd, check=False)
+        if DISTRO not in distros() and image == "Ubuntu":
             register_with_launcher()
         if DISTRO not in distros():
             if res.returncode == 0:
@@ -545,7 +713,10 @@ def ensure_vscode(r: Runner, ask) -> str | None:
     elif code:
         vscode.check_version(r, code, "windows", ask)
     if code:
-        vscode.install_extension(r, code, vscode.REMOTE_WSL)
+        if not r.dry_run and vscode.REMOTE_WSL in vscode.extensions(code):
+            print("  [ok]   WSL extension already installed")
+        else:
+            vscode.install_extension(r, code, vscode.REMOTE_WSL)
         settings = vscode.user_settings_path("windows")
         if settings:
             vscode.merge_json_file(settings, vscode.PRIVACY_SETTINGS, r)
@@ -563,16 +734,33 @@ def inner_source(source: str) -> str:
     return source
 
 
+def setup_command(src: str, forward: list[str]) -> str:
+    """Run setup from `src` with uvx. A release can be older than what `mentat update` installed from main, so when
+    `src` is a release wheel and the mentat in Linux is newer, that one runs setup and is kept."""
+    args = "".join(" " + shlex.quote(a) for a in forward)
+    fetch = f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows{args} --source {shlex.quote(src)}"
+    wheel = re.search(r"/mentat-([0-9.]+)-py3-none-any\.whl$", src) if src.startswith(RELEASES) else None
+    if not wheel:
+        return fetch
+    return (
+        f"new={wheel[1]}; have=$(\"$HOME/.local/bin/mentat\" --version 2>/dev/null) || have=; "
+        "if [ -n \"$have\" ] && [ \"$have\" != \"$new\" ] "
+        "&& [ \"$(printf '%s\\n' \"$new\" \"$have\" | sort -V | tail -n 1)\" = \"$have\" ]; then "
+        "echo \"Keeping mentat $have in Linux: it is newer than the release ($new).\"; "
+        f"\"$HOME/.local/bin/mentat\" setup --from-windows{args}; else {fetch}; fi"
+    )
+
+
 def run_inside(r: Runner, source: str, forward: list[str]) -> int:
     print(f"\n[3/4] Running setup inside WSL ({DISTRO})")
     src = inner_source(source) if not r.dry_run else source
     yes = "export MENTAT_YES=1; " if "--yes" in forward else ""
     script = (
-        yes + "set -e; export PATH=\"$HOME/.local/bin:$PATH\"; "
+        yes + "set -e; "
         f"{git_install()} "
-        "command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; "
-        f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows "
-        + " ".join(shlex.quote(a) for a in forward)
+        "(command -v uv >/dev/null || [ -x \"$HOME/.local/bin/uv\" ]) || curl -LsSf https://astral.sh/uv/install.sh | sh; "
+        "export PATH=\"$HOME/.local/bin:$PATH\"; "
+        + setup_command(src, forward)
     )
     user = [] if r.dry_run else ["-u", _wsl("--", "id", "-un").stdout.strip() or "root"]  # the configured user, explicitly
     if user == ["-u", "root"]:
@@ -593,7 +781,9 @@ def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False
         print("\n  Setup inside WSL failed; see the messages above.")
         return rc
     print(f"\n[4/4] Done. Try it: open {DISTRO} from the Start menu (or run: wsl -d {DISTRO}) and run")
-    print(f"  uvx --from {DEFAULT_SOURCE} mentat demo")
+    print("  mentat demo")
     print("  It opens a small project with bugs in VS Code (connected to WSL).")
     print("  Then open the project and follow TRY.md.")
+    if DISTRO == "almalinux10-rhel":
+        print(ALMA_NOTE)
     return 0

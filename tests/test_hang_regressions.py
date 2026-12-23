@@ -143,6 +143,7 @@ def test_silent_command_times_out_and_kills_children(tmp_path: Path, monkeypatch
     res = ws.run_command(f"sleep 300 & echo $! > {pidfile}; wait", timeout=2)
     took = time.monotonic() - t0
     assert res.startswith("TIMED OUT after 2 seconds"), res
+    assert "Likely causes" in res and "waiting for input" in res  # #635: cause + alternative
     assert took < 10
     assert ui.beats and ui.beats[0]["what"] == "command"
     child = int(pidfile.read_text().strip())

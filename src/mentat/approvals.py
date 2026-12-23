@@ -1,6 +1,7 @@
 """Command approvals: prefix rules, Shai-Hulud (worm) folder checks, auto presets and the sandbox. Moved out of agent.py unchanged (issue 350)."""
 from __future__ import annotations
 
+import atexit
 import os
 import re
 import shlex
@@ -657,10 +658,14 @@ _BWRAP_OK: dict[str, bool] = {}
 _SANDBOX_TMP: list[str] = []
 
 def _sandbox_tmp() -> str:
+    if _SANDBOX_TMP and not os.path.isdir(_SANDBOX_TMP[0]):
+        _SANDBOX_TMP.clear()
     if not _SANDBOX_TMP:
         try:
             import tempfile
-            _SANDBOX_TMP.append(tempfile.mkdtemp(prefix="mentat-sandbox-"))
+            path = tempfile.mkdtemp(prefix="mentat-sandbox-")
+            _SANDBOX_TMP.append(path)
+            atexit.register(shutil.rmtree, path, True)
         except OSError:
             return ""
     return _SANDBOX_TMP[0]

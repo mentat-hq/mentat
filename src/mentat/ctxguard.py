@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Callable
 
 NO_SILENT_LOSS = {"truncate": False, "shift": False}
@@ -30,7 +31,7 @@ CHARS_PER_TOKEN = 3.0      # conservative start: code/JSON measures ~3.2-4 on ge
 MIN_CHARS_PER_TOKEN = 1.5  # floor, so one odd reading can't make the guard absurdly strict
 RESERVE_OUTPUT = 4096      # tokens kept free for the reply (a BIG_WRITE is ~4k tokens)
 MARGIN = 0.05              # plus 5% of the window for estimate error
-IMAGE_TOKENS = 1024        # Ollama counts 768 per clip image; round up
+IMAGE_TOKENS = 1024        # Ollama counts 768 per clip image, engine.IMAGE_TOKENS caps llama.cpp at 512; round up
 MASK_NOTE = "(old output removed to fit the context window)"
 TRIM_NOTE = "(old output removed to save space)"
 CUT_NOTE = "\n...(cut to fit the context window; ask for a smaller part)...\n"
@@ -44,22 +45,22 @@ class ContextOverflow(RuntimeError):
 
 
 class Calibration:
-    """Characters per token, learned from Ollama's prompt_eval_count. Only ever moves toward over-counting:
-    a reading lower than the current value is taken (with 5% slack), a higher one is ignored."""
+    """Characters per token, learned from Ollama's prompt_eval_count via a bounded EMA so a single dense
+    turn never permanently locks the guard into over-counting."""
 
     def __init__(self, cpt: float = CHARS_PER_TOKEN):
         self.cpt = cpt
 
     def observe(self, chars: int, tokens: int) -> None:
-        if chars < 2000 or tokens <= 0:
-            return  # too small to say anything
-        seen = chars / tokens * 0.95
-        if seen < self.cpt:
-            self.cpt = max(MIN_CHARS_PER_TOKEN, seen)
+        if chars < 2000 or tokens <= 0 or chars / tokens > 8.0:
+            return  # too small to say anything, or an incremental prefix-cache-hit delta
+        seen = (chars / tokens) * 0.95
+        self.cpt = max(MIN_CHARS_PER_TOKEN, min(3.8, 0.7 * self.cpt + 0.3 * seen))
 
 
 def message_chars(m: dict) -> int:
-    return len(json.dumps(m, ensure_ascii=False))
+    """Its text and tool calls. A picture's base64 is no text: estimate() counts IMAGE_TOKENS for each one."""
+    return len(json.dumps({k: v for k, v in m.items() if k != "images"}, ensure_ascii=False))
 
 
 def _last_user_idx(messages: list[dict]) -> int:
@@ -81,7 +82,9 @@ def _pop_thinking(m: dict) -> int:
 def strip_dead_thinking(messages: list[dict]) -> int:
     """Drop `thinking` on assistant messages before the latest `user` turn.
     Ollama's chat templates omit older thinking from the rendered prompt, so keeping it
-    in `messages` bloats ctxguard.estimate() and triggers false-positive compactions."""
+    in `messages` bloats ctxguard.estimate() and triggers false-positive compactions;
+    thinking after the latest `user` turn is rendered (KV cache prefix) and only stripped
+    in batch by swa_block_mask() / legacy_trim() when context grows."""
     last_user = _last_user_idx(messages)
     if last_user <= 0:
         return 0
@@ -112,6 +115,9 @@ def estimate(messages: list[dict], tools: list | None = None, cal: Calibration |
 
 
 def prompt_chars(messages: list[dict], tools: list | None = None) -> int:
+    """Characters sent, for Calibration. 0 with pictures: the engine's count includes them, so it says nothing about text."""
+    if any(m.get("images") for m in messages):
+        return 0
     return _active_message_chars(messages) + (len(json.dumps(tools)) if tools else 0)
 
 
@@ -143,6 +149,13 @@ def fit(messages: list[dict], num_ctx: int, tools: list | None = None, protect: 
     if est <= limit:
         return []
     keep = {0, len(messages) - 1} | set(protect or ())
+    untouchable = [m for i, m in enumerate(messages)
+                   if (i in keep or m.get("role") == "system") and m.get("role") != "tool"]
+    if estimate(untouchable, tools, cal) > limit:
+        raise ContextOverflow(
+            f"the system prompt, the task and the newest message alone need ~{estimate(untouchable, tools, cal)} "
+            f"tokens, more than the {limit} that fit in a {num_ctx}-token window. Start a new chat or shorten "
+            "the request.")
     done: list[str] = []
 
     def over() -> int:
@@ -240,20 +253,67 @@ def fit(messages: list[dict], num_ctx: int, tools: list | None = None, protect: 
     return done
 
 
+SENT = "mentat_sent"  # key note_sent adds to a reply
+
+
+def note_sent(reply: dict, sent_chars: int, actions: list[str]) -> None:
+    """Leave on a reply how big its prompt was and how many old messages fit() shortened or removed (trace, #685)."""
+    def count(pattern: str) -> int:
+        return sum(int(m.group(1)) for a in actions if (m := re.fullmatch(pattern, a)))
+    reply[SENT] = {"chars": sent_chars, "removed": count(r"removed (\d+) old messages"),
+                   "shortened": count(r"(?:shortened|masked) (\d+) old (?:messages|tool outputs)")}
+
+
+WORKER_MAX_PREDICT = 9600  # cap worker output tokens so one reply cannot eat the whole context window
+
+
+def worker_options(base_opts: dict, extra_opts: dict, num_ctx: int, sent_est: int) -> dict:
+    """Merge Ollama options for a worker call, capping num_predict when not explicitly set."""
+    opts = {**base_opts, **extra_opts}
+    if "num_predict" not in opts:
+        opts["num_predict"] = min(WORKER_MAX_PREDICT, max(512, num_ctx - sent_est - 256))
+    return opts
+
+
 def check_counts(sent_estimate: int, prompt_eval_count: int, eval_count: int, num_ctx: int,
                  done_reason: str = "") -> str:
-    """After a reply: a loud one-line warning if Ollama may have lost context, else ''. With truncate/shift
-    off this should never fire; if it does, it's a bug (or an Ollama that ignores those fields)."""
+    """After a reply: a loud one-line warning if Ollama may have lost prompt context, else ''.
+    Under NO_SILENT_LOSS (truncate=False, shift=False), hitting done_reason='length' with room left in the
+    prompt is a recoverable output-length cut (handled by cut_continue), not silent prompt truncation."""
     if prompt_eval_count <= 0:
         return ""
-    if prompt_eval_count + eval_count >= num_ctx - 8 or (done_reason == "length" and
-                                                          prompt_eval_count + eval_count >= num_ctx * 0.95):
-        return (f"CONTEXT OVERFLOW: Ollama used {prompt_eval_count}+{eval_count} of {num_ctx} tokens; the window "
-                "was full, so the reply may have lost context. This is a mentat bug, please report it.")
+    if prompt_eval_count >= num_ctx - 8:
+        return (f"CONTEXT OVERFLOW: Ollama used {prompt_eval_count}+{eval_count} of {num_ctx} tokens; the prompt "
+                "filled the window, so the reply may have lost context. This is a mentat bug, please report it.")
     if sent_estimate >= 2000 and prompt_eval_count < sent_estimate * 0.4 and prompt_eval_count >= num_ctx * 0.8:
         return (f"CONTEXT OVERFLOW: sent ~{sent_estimate} tokens but Ollama read {prompt_eval_count} "
                 f"(window {num_ctx}); it may have dropped old messages. This is a mentat bug, please report it.")
     return ""
+
+
+def prepare(messages: list[dict], num_ctx: int, tools: list | None = None,
+            protect: set[int] | None = None, cal: Calibration | None = None,
+            reserve: int = RESERVE_OUTPUT) -> tuple[list[str], int, int]:
+    """Fit messages into budget(num_ctx) in place and return (actions, sent_chars, sent_estimate)."""
+    done = fit(messages, num_ctx, tools, protect=protect, cal=cal, reserve=reserve)
+    return done, prompt_chars(messages, tools), estimate(messages, tools, cal)
+
+
+def verify_reply(sent_chars: int, sent_estimate: int, data: dict, num_ctx: int,
+                 cal: Calibration | None = None,
+                 on_warn: Callable[[str], None] | None = None) -> int:
+    """Calibrate from Ollama's token counts and refuse (raise ContextOverflow) on overflow or truncation."""
+    pec = int(data.get("prompt_eval_count") or 0)
+    ec = int(data.get("eval_count") or 0)
+    done_reason = str(data.get("done_reason") or "")
+    if cal is not None and pec > 0:
+        cal.observe(sent_chars, pec)
+    warn = check_counts(sent_estimate, pec, ec, num_ctx, done_reason)
+    if warn:
+        if on_warn is not None:
+            on_warn(warn)
+        raise ContextOverflow(warn)
+    return pec
 
 
 def swa_trim_enabled() -> bool:
@@ -361,7 +421,49 @@ def swa_block_mask(messages: list[dict], num_ctx: int, tools: list | None = None
             if saved:
                 est -= max(1, int(saved / cpt))
                 masked += 1
+        est = estimate(messages, tools, cal)
+        if est > high:
+            for i in range(1, cutoff):
+                if est <= target:
+                    break
+                saved = _trim_tool_call_args(messages[i])
+                if saved:
+                    est -= max(1, int(saved / cpt))
+                    masked += 1
     return masked
+
+
+def _trim_tool_call_args(m: dict, max_len: int = 300) -> int:
+    """Truncate oversized string payloads ('content', 'old', 'new') in old assistant tool_calls in place."""
+    if m.get("role") != "assistant":
+        return 0
+    calls = m.get("tool_calls")
+    if not isinstance(calls, list) or not calls:
+        return 0
+    changed = False
+    new_calls = []
+    for c in calls:
+        fn = c.get("function") if isinstance(c, dict) else None
+        args = fn.get("arguments") if isinstance(fn, dict) else None
+        if isinstance(args, dict):
+            new_args = dict(args)
+            call_changed = False
+            for k in ("content", "old", "new"):
+                val = new_args.get(k)
+                if isinstance(val, str) and len(val) > max_len:
+                    new_args[k] = f"[{len(val)} chars trimmed]"
+                    call_changed = True
+            if call_changed:
+                new_fn = dict(fn, arguments=new_args)
+                new_calls.append(dict(c, function=new_fn))
+                changed = True
+                continue
+        new_calls.append(c)
+    if not changed:
+        return 0
+    before = message_chars(m)
+    m["tool_calls"] = new_calls
+    return max(0, before - message_chars(m))
 
 
 def legacy_trim(messages: list[dict], num_ctx: int, *,
@@ -369,12 +471,18 @@ def legacy_trim(messages: list[dict], num_ctx: int, *,
                 on_mask: Callable[[dict], None] | None = None) -> int:
     """Pre-#397 raw-char chunked trim (used only when MENTAT_SWA_TRIM=0)."""
     strip_dead_thinking(messages)
-    size = sum(len(json.dumps(m)) for m in messages)
+    size = sum(message_chars(m) for m in messages)
     target = int(num_ctx * 0.55) * 3
     masked = 0
     for m in messages[1:-6]:
         if size <= target:
             break
+        saved = _pop_thinking(m)
+        if saved:
+            size -= saved
+            masked += 1
+            if size <= target:
+                break
         if m.get("role") == "tool":
             saved = _mask_tool_msg(m, fact_fn=fact_fn, on_mask=on_mask)
             if saved:
@@ -397,7 +505,7 @@ def is_over_high(messages: list[dict], num_ctx: int, tools: list | None = None,
     """True when messages exceed the trim trigger (clamped below budget() under SWA, raw-char under legacy)."""
     if swa:
         return estimate(messages, tools, cal) > swa_high_tokens(num_ctx)
-    return sum(len(json.dumps(m)) for m in messages) > int(num_ctx * 0.75) * 3
+    return sum(message_chars(m) for m in messages) > int(num_ctx * 0.75) * 3
 
 
 def needs_compact(messages: list[dict], num_ctx: int, tools: list | None, cal: Calibration | None,

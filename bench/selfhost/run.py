@@ -12,6 +12,7 @@ else is touched. mentat runs from this repo's src/ (the harness under test), not
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import queue
@@ -28,6 +29,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
+import engine_facts  # noqa: E402
+from steps import StepLog  # noqa: E402
 from tasks import ALL_TASKS, BASE, HINGE, PR_TASKS, SMOKE, TASKS  # noqa: E402
 
 SUFFIX = ("\n\n(Benchmark run: I'm away, so decide for yourself and finish. Don't bump versions, rebuild the "
@@ -36,6 +39,7 @@ STEER = "Quick check from the person: reply with one line on what you're doing r
 AWAY = "I'm away right now. Use your best judgment and finish the task."
 _ENV_SKIP = (
     "test_vsix_in_sync"
+    " or test_repack_vsix_gives_dev_identity_and_channel"  # also needs the committed vsix rebuilt (pr165 pr167 ...)
     " or test_terminal_ctrl_c_stops_a_reply_and_keeps_the_session"
     " or test_wrong_numbers_fail"
     " or test_every_grader_passes_its_reference_and_fails_a_refusal"
@@ -51,10 +55,21 @@ STALL_S = 90
 GIT_ID = ["-c", "user.name=bench", "-c", "user.email=bench@local"]
 
 
+KEEP_IN_GRADING = {"MENTAT_UICHECK_CHROME"}
+
+
+def grading_env() -> dict:
+    """The environment checks run in: this process's, minus every MENTAT_* variable. The bench sets some for the agent
+    (MENTAT_SEED, switches, `export` lines in --cells files), and the repo's own tests read them: with MENTAT_SEED set,
+    pr410's reference fix failed REGRESSION, so the task could never pass. CI runs the tests with none set.
+    MENTAT_UICHECK_CHROME stays: it only says where the browser is, and has_chromium() trusts it."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("MENTAT_") or k in KEEP_IN_GRADING}
+
+
 def sh(cmd: str, cwd: Path, timeout: int = 900, env: dict | None = None) -> tuple[int, str]:
     try:
         r = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=timeout,
-                           env={**os.environ, "UV_OFFLINE": "1", **(env or {})})
+                           env={**grading_env(), "UV_OFFLINE": "1", **(env or {})})
         return r.returncode, (r.stdout + r.stderr)
     except subprocess.TimeoutExpired as e:
         return 124, f"timeout after {timeout}s: {e}"
@@ -91,19 +106,60 @@ def prepare(task: dict, src: Path, work: Path) -> tuple[Path, str]:
     return clone, rev
 
 
+def rewritten_tests(base: str, hidden: str) -> list[str]:
+    """Test ids (`name` or `Class::name`) in the base version of a test file that the hidden version changes or drops."""
+    def tests(src: str) -> dict[str, str]:
+        try:
+            tree = ast.parse(src)
+        except SyntaxError:
+            return {}
+        out = {}
+        for node in tree.body:
+            items = [(node.name + "::", n) for n in node.body] if isinstance(node, ast.ClassDef) else [("", node)]
+            for pre, n in items:
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
+                    out[pre + n.name] = ast.dump(n)
+        return out
+    old, new = tests(base), tests(hidden)
+    return [name for name, body in old.items() if new.get(name) != body]
+
+
 def check(task: dict, clone: Path, rev: str) -> tuple[bool, bool, str]:
-    """(task check passed, regression passed, log)."""
+    """(task check passed, regression passed, log).
+
+    The hidden test files are written only for the task check. REGRESSION runs on the agent's own tree, so
+    tests that exist only in the reference PR (parts of the PR the prompt never asked for) don't count (#648), and the
+    task's own fail_to_pass tests are left to the task check.
+    """
+    saved: dict[Path, str | None] = {}
+    skip = list(task.get("fail_to_pass", []))
     for rel, content in (task.get("hidden") or {}).items():
-        (clone / rel).parent.mkdir(parents=True, exist_ok=True)
-        (clone / rel).write_text(content() if callable(content) else content)
+        f = clone / rel
+        saved[f] = f.read_text() if f.is_file() else None
+        f.parent.mkdir(parents=True, exist_ok=True)
+        text = content() if callable(content) else content
+        f.write_text(text)
+        base = subprocess.run(["git", "show", f"{rev}:{rel}"], cwd=clone, capture_output=True, text=True).stdout
+        skip += [f"{rel}::{name}" for name in rewritten_tests(base, text)]
     log, ok = [], True
     for c in task["check"]:
         c = c.replace("{checks}", shlex.quote(str(HERE / "checks"))).replace("{setup_rev}", rev)
         code, out = sh(c, clone)
         log.append(f"$ {c}\n(exit {code})\n{out[-3000:]}")
         ok = ok and code == 0
+    for f, before in saved.items():
+        if before is None:
+            f.unlink(missing_ok=True)
+        else:
+            f.write_text(before)
     reg = True
+    # A test the PR rewrote or removed still has its old body in the agent's tree, asserting the old behaviour, so
+    # REGRESSION would fail every correct fix (pr248, pr150, pr79, pr179, pr153, pr183, pr71). The task check grades
+    # the new versions (#699).
+    flags = "".join(f" --deselect {shlex.quote(t)}" for t in dict.fromkeys(skip))
     for c in REGRESSION:
+        if c.startswith("uv run") and flags:
+            c += flags
         code, out = sh(c, clone)
         log.append(f"$ {c}\n(exit {code})\n{out[-3000:]}")
         reg = reg and code == 0
@@ -123,10 +179,12 @@ def changed_files(clone: Path, rev: str) -> list[str]:
 def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Path, orchestrator: bool,
                hang: int = 300, harness: Path = REPO,
                steer: bool = True, reviewer: str = "auto", switches: dict | None = None) -> dict:
+    steps = StepLog(clone, "HEAD", events_path.with_name("steps.jsonl"))   # #709: from outside, mentat never sees it
     cmd = [sys.executable, "-m", "mentat", "--json", "--dir", str(clone), "--model", model,
            "--auto-edit", "--incognito", "--reviewer", reviewer] + (["--orchestrator"] if orchestrator else [])
     env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1",
-           "MENTAT_TRACE_SOURCE": "bench", "MENTAT_TASK_ID": task["id"], **(switches or {})}
+           "MENTAT_TRACE_SOURCE": "bench", "MENTAT_TASK_ID": task["id"],
+           "MENTAT_DEADLINE": str(int(time.time() + limit)), **(switches or {})}  # #649: no late retry worker
     p = subprocess.Popen(cmd, cwd=clone, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, env=env, bufsize=1)
     q: queue.Queue = queue.Queue()
@@ -172,6 +230,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
                         continue
                     ev.write(json.dumps({"t": round(time.time() - t0, 2), **de}) + "\n")
                     ev.flush()
+                    steps.event(time.time() - t0, de)
                     if de.get("type") == "trace" and isinstance(de.get("trace"), dict):
                         m["traces"].append(de["trace"])
                     if de.get("type") in ("cancelled", "done", "error"):
@@ -212,6 +271,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
                 m["review_points"] += int(pts.group(1)) if pts else 1
             ev.write(json.dumps({"t": round(now - t0, 2), **e}) + "\n")
             ev.flush()
+            steps.event(now - t0, e)
             k = e.get("type")
             if k == "ready" and not sent_task:
                 send({"type": "task", "text": task["prompt"] + SUFFIX})
@@ -258,6 +318,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
     if m["end"] == "crash" and err_lines:
         m["final"] = "".join(err_lines)[-2000:]
     m["wall_s"] = round(time.time() - t0, 1)
+    steps.close(m["wall_s"])
     m.update(trace_counts(events_path))
     return m
 
@@ -455,6 +516,13 @@ def sweep(a: argparse.Namespace) -> int:
     return 0
 
 
+def has_chromium() -> bool:
+    """Same lookup as scripts/uicheck/run.mjs."""
+    cands = [os.environ.get("MENTAT_UICHECK_CHROME", ""), "/snap/bin/chromium", "/usr/bin/chromium",
+             "/usr/bin/chromium-browser", "/usr/bin/google-chrome", "/usr/bin/microsoft-edge"]
+    return any(c and Path(c).exists() for c in cands)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--agent", default="mentat", choices=["mentat", "claude"])
@@ -465,6 +533,9 @@ def main() -> int:
     ap.add_argument("--harness", default=str(REPO), help="mentat checkout whose src/ runs as the agent (default: this repo)")
     ap.add_argument("--no-steer", action="store_true", help="mentat: don't send the mid-run steer probe")
     ap.add_argument("--hang", type=int, default=300, help="mentat: end a task after this many silent seconds")
+    ap.add_argument("--engine", choices=engine_facts.ENGINES,
+                    help="mentat: model engine (default: MENTAT_ENGINE, else ollama). Scores on different engines are "
+                         "separate series, never compared")
     ap.add_argument("--reviewer", default="auto", help="mentat: reviewer model, off, or auto (default) (#123 A/B)")
     ap.add_argument("--conductor", help="mentat: conductor model when it differs from --model (role factorial, #366)")
     ap.add_argument("--stop-zero", type=int, default=0, metavar="N",
@@ -477,13 +548,14 @@ def main() -> int:
     ap.add_argument("--compact-at", type=float, help="mentat: auto-compact at this share of the context "
                     "(MENTAT_COMPACT_AT, default 0.85)")
     ap.add_argument("--switch", default="", help="mentat: comma-separated harness switches to turn on, e.g. "
-                    "READ_LEDGER,TEST_FIRST (src/mentat/switches.py); the rest are forced off")
-    ap.add_argument("--prs", action="store_true", help="only the reviewed tasks made from merged PRs (pr_tasks.json)")
+                    "INTENT,TEST_FIRST (src/mentat/switches.py); the rest are forced off. "
+                    "NO_SLIM_TOOLS turns off that default-on one")
+    ap.add_argument("--prs", action="store_true", help="only the reviewed dev-pr tasks made from merged PRs (pr_tasks.json; blind ones need --heldout)")
     ap.add_argument("--heldout", action="store_true",
                     help="only the held-out PR tasks (\"heldout\": true in pr_tasks.json): never tune a harness on these")
     ap.add_argument("--sweep", help="mentat: semicolon-separated switch sets run one after another on the same "
-                    "tasks, each into OUT/<set>; 'base' (or base1, base2...) is all off, e.g. "
-                    "'base1;READ_LEDGER;base2;TEST_FIRST,INTENT'. A set whose summary is finished is skipped (resume)")
+                    "tasks, each into OUT/<set>; 'base' (or base1, base2...) is all off "
+                    "(SLIM_TOOLS stays on), e.g. 'base1;REPOMAP;base2;TEST_FIRST,INTENT'. A set whose summary is finished is skipped (resume)")
     ap.add_argument("--hardware", choices=["full", "small", "cpu"],
                     help="mentat: simulate a hardware tier (src/mentat/hardware.py); the model defaults to the tier's")
     ap.add_argument("--vram-gb", type=float, help="mentat: pretend the GPU has this many GB (with --hardware)")
@@ -513,7 +585,13 @@ def main() -> int:
     elif a.heldout:
         tasks = [t for t in PR_TASKS if t.get("heldout")]
     else:
-        tasks = list(PR_TASKS if a.prs else TASKS)
+        # blind tasks run only through --heldout (milestone scores), never in a tuning run (handoff.d/heldout-split.md)
+        tasks = [t for t in PR_TASKS if not t.get("heldout")] if a.prs else list(TASKS)
+    if not has_chromium():   # uicheck tasks (from_prs.py --ui) can't be checked here: skip, don't score a fail
+        skipped = [t["id"] for t in tasks if "chromium" in (t.get("needs") or [])]
+        if skipped:
+            print(f"skipping {len(skipped)} task(s) that need Chromium (none found): {', '.join(skipped)}")
+            tasks = [t for t in tasks if t["id"] not in skipped]
     switches = {"MENTAT_WORKING_MEMORY": "1" if a.working_memory else "0", "MENTAT_CODE_MAP": "1" if a.code_map else "0",
                 "MENTAT_EDIT_CHECK": "1" if a.edit_check == "on" else "0"}
     sys.path.insert(0, str(Path(a.harness) / "src"))
@@ -524,9 +602,17 @@ def main() -> int:
     except ImportError:
         guard_names = []
     want = {x.strip().upper() for x in a.switch.split(",") if x.strip()}
-    unknown = want - set(switches_mod.NAMES) - set(guard_names)
+    # default-on switches: NAME or NO_NAME sets one; unnamed keeps the environment's value, written down in meta
+    graduated = list(getattr(switches_mod, "DEFAULT_ON", []))
+    known = switches_mod.NAMES + guard_names + graduated + [f"NO_{n}" for n in graduated]
+    unknown = want - set(known)
     if unknown:
-        ap.error(f"unknown switch(es) {', '.join(sorted(unknown))}; known: {', '.join(switches_mod.NAMES + guard_names)}")
+        ap.error(f"unknown switch(es) {', '.join(sorted(unknown))}; known: {', '.join(known)}")
+    if both := [n for n in graduated if {n, f"NO_{n}"} <= want]:
+        ap.error(f"{both[0]} and NO_{both[0]} are both named")
+    for n in graduated:
+        now = os.environ.get(f"MENTAT_{n}", "").strip().lower() not in ("0", "off", "false", "no")
+        switches[f"MENTAT_{n}"] = "0" if f"NO_{n}" in want else ("1" if n in want or now else "0")
     switches.update({f"MENTAT_{n}": "1" if n in want else "0" for n in switches_mod.NAMES})
     switches.update({f"MENTAT_{n}": "on" if n in want else ("off" if n == "AUTO_NOTES" else "shadow")
                      for n in guard_names})
@@ -538,8 +624,10 @@ def main() -> int:
         switches["MENTAT_REVIEWER_SAME_FAMILY"] = "1"  # a reviewer named outright runs, same family or not
     if a.summary:
         by_id: dict[str, dict] = {}
-        for d in a.summary:
-            for r in json.loads((Path(d) / "summary.json").read_text())["results"]:
+        metas = [json.loads((Path(d) / "summary.json").read_text()) for d in a.summary]
+        engine_facts.check_one_series(metas, a.summary)
+        for meta in metas:
+            for r in meta["results"]:
                 r["category"] = category(r)
                 by_id[r["id"]] = r
         order = [t["id"] for t in ALL_TASKS]
@@ -556,12 +644,17 @@ def main() -> int:
         tier = hardware.pick(a.vram_gb, a.hardware)
         a.model = a.model or tier.model
     model = a.model or ("gemma4:12b" if a.agent == "mentat" else None)
+    engine = None
+    if a.agent == "mentat":
+        name = a.engine or engine_facts.default(Path(a.harness))
+        switches["MENTAT_ENGINE"] = name  # the agent's engine; grading never sees it (grading_env)
+        engine = engine_facts.facts(name, model, Path(a.harness))
     out = Path(a.out or HERE / "results" / f"{a.agent}-{(model or 'default').replace(':', '_')}-{time.strftime('%Y%m%d-%H%M')}")
     out.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="mentat-bench-"))
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=a.harness, capture_output=True, text=True).stdout.strip()
     meta = {"agent": a.agent, "model": model, "harness": head, "base": BASE, "orchestrator": not a.no_orchestrator,
-            "reviewer": a.reviewer, "conductor": a.conductor or model, "switches": switches,
+            "engine": engine, "reviewer": a.reviewer, "conductor": a.conductor or model, "switches": switches,
             "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
     for n, t in enumerate(tasks):
         if a.stop_zero and n >= a.stop_zero and not any(r["pass"] for r in meta["results"]):
