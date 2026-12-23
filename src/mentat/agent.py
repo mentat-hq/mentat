@@ -2852,7 +2852,7 @@ class JsonUI(TerminalUI):
         self.sandbox = None
         forced = getattr(self, "force_card", False)
         if not forced and (why := runs_unasked(self, command)):
-            who = {"worm": "Shai-Hulud: ", "preset": f"Auto ({(self.auto_preset or {}).get('label')}): "}.get(why, "")
+            who = {"worm": "Shai-Hulud: ", "calc": "Read-only: ", "preset": f"Auto ({(self.auto_preset or {}).get('label')}): "}.get(why, "")
             self.emit({"type": "info", "text": f"{who}$ {command}"})
             return True
         req_id = self._next_id()

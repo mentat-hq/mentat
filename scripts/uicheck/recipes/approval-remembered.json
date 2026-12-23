@@ -1,14 +1,14 @@
 {
   "name": "approval-remembered",
   "sandbox": true,
-  "about": "Approval card with 'This chat' remembers the command prefix so the second run executes without asking again.",
+  "about": "Approval card (node -e: inline python would run unasked in the read-only sandbox) with 'This chat' remembers the command prefix so the second run executes without asking again.",
   "model": {
     "model": "fake:1b",
     "turns": [
       {
         "when": "first run",
         "steps": [
-          {"tool": {"name": "run_command", "arguments": {"command": "python3 -c \"print('one')\""}}}
+          {"tool": {"name": "run_command", "arguments": {"command": "node -e \"console.log('one')\""}}}
         ]
       },
       {
@@ -19,7 +19,7 @@
       {
         "when": "second run",
         "steps": [
-          {"tool": {"name": "run_command", "arguments": {"command": "python3 -c \"print('two')\""}}}
+          {"tool": {"name": "run_command", "arguments": {"command": "node -e \"console.log('two')\""}}}
         ]
       },
       {
