@@ -5,7 +5,9 @@ import argparse
 import fcntl
 import importlib.util
 import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -461,26 +463,60 @@ def test_while_another_process_asks_only_a_recent_enough_listing_is_used(monkeyp
     assert api["calls"] == []
 
 
-def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0, boot=600, create=None):
+def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0, boot=600, create=None, entry="run"):
     """The real run() up to its boot loops, on a fake account; returns (exit code, the run's vast.json)."""
     _clock(monkeypatch)
     for name, fake in (("gate", lambda a: ({"id": "p1"}, "")), ("credit", lambda patient=True: 200.0),
                        ("ensure_key", lambda: None), ("show_offers", lambda *a: None), ("instance", instance),
                        ("offers", lambda *a, **k: [{"id": 9, "_price": 0.5, "gpu_name": "4090", "geolocation": "X",
-                                                    "inet_down_cost": 0}]),
+                                                    "inet_down_cost": 0, "machine_id": 777}]),
                        ("vast", create or (lambda *a, **k: {"new_contract": 42})), ("listing", lambda since=None: []),
                        ("ssh_target", ssh_target), ("destroy", lambda iid: True), ("plan_report", lambda p: ""),
                        ("post_spend", lambda line: None), ("default_image", lambda: "img"),
                        ("RESULTS", tmp_path / "results"), ("LEDGER", tmp_path / "ledger.jsonl")):
         monkeypatch.setattr(vast, name, fake)
-    monkeypatch.setattr(vast.signal, "signal", lambda *a: None)
+    if entry == "run":
+        monkeypatch.setattr(vast.signal, "signal", lambda *a: None)
+        monkeypatch.setattr(vast.signal, "pthread_sigmask", lambda *a: None)
     monkeypatch.setattr(vast.subprocess, "Popen", lambda *a, **k: argparse.Namespace(terminate=lambda: None))
     monkeypatch.setattr(plans, "reserve", lambda *a, **k: "")
     monkeypatch.setattr(plans, "update", lambda *a, **k: None)
     a = argparse.Namespace(run="x", tier="high", cap=cap, hours=2.0, commit="a" * 40, allow_cn=False, bench=[],
                            interruptible=False, boot_timeout=boot, model="gemma4:12b")
-    rc = vast.run(a)
+    rc = getattr(vast, entry)(a)
     return rc, json.loads((tmp_path / "results" / "x-vast-high" / "vast.json").read_text())
+
+
+@pytest.mark.parametrize("stop_at, rents", [("boot", 1), ("cleanup", 1), (None, 2)])
+def test_a_stopped_launcher_rents_no_second_box(monkeypatch, tmp_path, stop_at, rents):
+    """#825, with real signals: only a box that never came up on its own gets another try."""
+    rented, gone, survived = [], [], []
+    before = {s: signal.getsignal(s) for s in vast.STOPS}
+
+    def instance(iid):
+        if stop_at == "boot":
+            os.kill(os.getpid(), signal.SIGTERM)
+        return None  # the box is gone: it never came up
+
+    def destroy(iid):
+        if stop_at == "cleanup" and not gone:
+            os.kill(os.getpid(), signal.SIGTERM)
+            survived.append(os.system("kill -TERM $$; exit 3") >> 8 == 3)  # nor does it end a command run here
+        gone.append(iid)
+        return True
+
+    def create(*a, **k):
+        rented.append(1)
+        monkeypatch.setattr(vast, "destroy", destroy)  # _boot sets its own first
+        return {"new_contract": 42}
+
+    try:
+        rc, _ = _boot(monkeypatch, tmp_path, instance, create=create, entry="run_with_retry")
+        assert signal.pthread_sigmask(signal.SIG_BLOCK, []) & set(vast.STOPS) == set()
+    finally:
+        for s, h in before.items():
+            signal.signal(s, h)
+    assert rc == 1 and len(rented) == len(gone) == rents and all(survived)
 
 
 def _limited(*a, **k):

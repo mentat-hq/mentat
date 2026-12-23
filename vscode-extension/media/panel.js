@@ -236,7 +236,8 @@
   setInterval(renderLive, 1000);
   function actionsSummary(acts) {
     if (!Array.isArray(acts) || !acts.length) return null;
-    const cmds = acts.filter((a) => a.kind !== "edit"), edits = acts.filter((a) => a.kind === "edit");
+    // mentat's own review is no command the worker ran. One that did not happen says so in its own words.
+    const cmds = acts.filter((a) => a.kind !== "edit" && !a.review), edits = acts.filter((a) => a.kind === "edit");
     const bad = (xs, st) => xs.filter((a) => a.status === st).length;
     const parts = [];
     if (cmds.length) {
@@ -250,8 +251,10 @@
       const ok = edits.filter((a) => a.status === "ok").length;
       parts.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits.length ? ", " + (edits.length - ok) + " rejected" : ""), bad: ok < edits.length });
     }
+    if (acts.some((a) => a.review && a.status !== "ok")) parts.push({ t: "not reviewed", bad: true });
     const mark = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
-    const title = acts.map((a) => (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
+    const title = acts.map((a) => (a.review && a.status !== "ok" ? "– " + a.what + " (not reviewed)"
+      : (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : ""))).join("\n");
     return { parts, title };
   }
   function addFoot(prefix, acts) {
@@ -1051,14 +1054,16 @@
     ind.innerHTML = '<span class="wc-dots"><i></i><i></i><i></i></span><span class="wc-mark"></span>';
     // Live progress on the line itself (issues 313, 303): steps done and time, ticking every second while it works.
     const meta = el("span", "wc-meta");
-    chip.append(t, meta, ind);
+    const more = el("span", "wc-more");
+    more.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 4 4 4-4 4"/></svg>';
+    chip.append(t, ind, meta, more);
     turnLive.insertBefore(chip, live.el);
     const asks = log.querySelectorAll(".msg.user");
     const job = { id, title, ask: asks[asks.length - 1] || null, status: "working", steps: [], done: 0, flags: { edit: false, check: false, checking: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
       events: [], chip, home: chips, ind, meta, now: "", stepAt: Date.now(), stepTools: 0, model: hasOrchestrator ? "" : modelName, ctx: null };
     jobs.set(id, job);
     curJob = job;
-    t.onclick = () => openSplit(job);
+    chip.onclick = () => openSplit(job);
     ind.onmouseenter = () => showPop(job, false);
     ind.onmouseleave = () => { if (!pop.classList.contains("pinned")) hidePop(); };
     ind.onclick = (e) => { e.stopPropagation(); if (popJob === job && pop.classList.contains("pinned")) hidePop(); else showPop(job, true); };
@@ -1126,12 +1131,23 @@
     if (popJob === job && pop.classList.contains("open")) renderPop(job);
     jobTick(job);
   }
-  function since(t) { return fmtElapsed(Math.max(0, Math.round((Date.now() - t) / 1000))); }
+  function since(t, end) { return fmtElapsed(Math.max(end ? 1 : 0, Math.round(((end || Date.now()) - t) / 1000))); }
   function calls(n) { return n + (n === 1 ? " call" : " calls"); }
-  // The worker line's live text: "2/6 · 4m 12s" (or just the time before a checklist). Shown only while it works.
+  // The worker line's text. Working: "2/6 · 4m 12s" (or just the time before a checklist). Finished: what it did and
+  // how long it took, failures included (issue 570). It takes the place of the "Done" line under the answer.
   function jobTick(job) {
     if (!job || !job.meta) return;
-    if (job.status !== "working" && job.status !== "needs") { job.meta.textContent = ""; return; }
+    if (job.status !== "working" && job.status !== "needs") {
+      const parts = job.acts ? job.acts.parts.map((p) => el("span", p.bad ? "acts-bad" : "", p.t)) : [];
+      const how = { stopped: "Stopped", failed: "Failed", unfinished: "Not finished" }[job.status];
+      const done = job.steps.length && job.status !== "done" ? [Math.min(job.done, job.steps.length) + "/" + job.steps.length] : [];
+      const bits = [...(how ? [how] : []), ...done, ...parts];
+      job.meta.replaceChildren(...bits.flatMap((b, i) => (i ? [" \u00b7 ", b] : [b])),
+        el("span", "wc-took", (bits.length ? " \u00b7 " : "") + since(job.start, job.end)));
+      job.meta.dataset.tip = job.acts ? job.acts.title : "";
+      job.meta.dataset.tipKind = "list";  // a list of what ran, one line each
+      return;
+    }
     const steps = job.steps.length ? jobSteps(job) : [];
     const done = steps.filter((x) => x.state === "done" || x.state === "skip").length;
     job.meta.textContent = (steps.length ? done + "/" + steps.length + " · " : "") + since(job.start);
@@ -1156,7 +1172,7 @@
     onNeeds: () => {  // its question waits in the chat: go to that card
       const card = ovPending().pop();
       if (!card) return;
-      if (window.innerWidth < 600) closeSplit();
+      if (window.innerWidth < 600) { ovFrom = false; closeSplit(); }
       chat.unpin();
       card.scrollIntoView({ block: "center" });
       const b = card.querySelector(".card-actions button, .card-actions input");
@@ -1166,8 +1182,10 @@
   });
   function openSplit(job) {
     hidePop();
-    splitJob = job.id;
+    ovClose(); cxClose();
+    splitJob = job.id; ovFrom = false;
     document.body.classList.add("wv-open");  // shown first: a hidden list of steps can't scroll to the current one
+    sideSync();
     workerView.load({ meta: jobMeta(job), events: job.events });
     updatePlanBtn();
     requestAnimationFrame(() => { workerView.sync(); chat.sync(); });
@@ -1178,12 +1196,15 @@
   // auto: mentat closed it, so the keyboard stays where the person has it, unless that was in the closed view.
   function closeSplit(auto) {
     const refocus = !auto || workerViewEl.contains(document.activeElement);
+    const back = ovFrom && !auto;
+    ovFrom = false;
     document.body.classList.remove("wv-open");  // Back always returns to the chat, even with no worker open
     const j = jobs.get(splitJob);
     if (j) j.chip.classList.remove("viewing");
     splitJob = 0;
-    chat.syncSoon();
-    if (refocus) input.focus();
+    sideSync();
+    if (back) ovOpen();
+    else if (refocus) input.focus();
   }
   // A worker that finished well closes its view: the report is in the chat. It stays while the person is reading,
   // selecting or typing in it. One that failed, stopped or did not finish stays too.
@@ -2066,7 +2087,8 @@
   }
 
   // ---- Overview (inbox icon in the mode strip): this chat's work grouped like Claude's Overview — Waiting on you
-  // (open cards), Working, Queued, Done — and the GPU queue (odin). A page over the panel, so opening it moves nothing.
+  // (open cards), Working, Queued, Done — and the GPU queue (odin). It opens beside the chat when there is room, else
+  // over it, so opening it moves nothing.
   const ovBtn = document.getElementById("ovBtn"), ovBtnN = document.getElementById("ovBtnN");
   const ovEl = document.getElementById("overview"), ovBody = document.getElementById("ovBody");
   const OV_SVG = (d, w) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="' + (w || 1.5) + '" stroke-linecap="round" stroke-linejoin="round">' + d + "</svg>";
@@ -2081,7 +2103,7 @@
     inbox: '<path d="M2.5 9.5 4.2 3.5h7.6l1.7 6"/><path d="M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z"/>',
   };
   const ovShut = new Set();
-  let ovCards = [], ovHtml = "";
+  let ovCards = [], ovHtml = "", ovFrom = false;  // ovFrom: the open worker was opened from here, so Back returns here
   // Cards that wait on the person carry what they are about (ovTag at creation); answered ones lose their buttons.
   function ovTag(card, kind, title) {
     const j = Array.from(jobs.values()).reverse().find((x) => x.status === "working" || x.status === "needs");
@@ -2135,13 +2157,21 @@
     ovBtn.dataset.tip = n ? n + " waiting on you" : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : "Overview";
   }
   function ovOpen() {
-    hidePop(); closeStatusPops(null); if (typeof cxClose === "function") cxClose();
+    hidePop(); closeStatusPops(null); cxClose();
     ovHtml = ""; ovRender();
-    document.body.classList.add("ov-open");
+    document.body.classList.add("ov-open"); sideSync();
     if (gpuOn) vscode.postMessage({ type: "gpu_queue" });
     const back = document.getElementById("ovBack"); if (back) back.focus();
   }
-  function ovClose() { document.body.classList.remove("ov-open"); }
+  function ovClose() { document.body.classList.remove("ov-open"); sideSync(); }
+  // Beside the chat, Esc closes the column only when the keyboard is in it; over the chat (narrow), always.
+  const escFor = (id, e) => window.innerWidth < 600 || document.getElementById(id).contains(e.target) || e.target === document.body || e.target === document;
+  // The column beside the chat holds one thing at a time: a worker, the Overview or the context (panel.css .side-open).
+  function sideSync() {
+    const b = document.body.classList;
+    b.toggle("side-open", b.contains("wv-open") || b.contains("ov-open") || b.contains("cx-open"));
+    chat.syncSoon();
+  }
   const ovIsOpen = () => document.body.classList.contains("ov-open");
   ovBtn.onclick = (e) => { e.stopPropagation(); if (ovIsOpen()) ovClose(); else ovOpen(); };
   ovBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ovBtn.onclick(e); } };
@@ -2152,11 +2182,11 @@
     const r = e.target.closest(".ov-row[data-act]"); if (!r) return;
     const [kind, arg] = r.dataset.act.split(":");
     if (kind === "card") { const c = ovCards[Number(arg)]; ovClose(); if (c) { jumpToAsk(c); const f = c.querySelector(".card-actions input, .card-actions button.primary"); if (f) f.focus({ preventScroll: true }); } }
-    else if (kind === "job") { const j = jobs.get(Number(arg)); ovClose(); if (j) openSplit(j); }
+    else if (kind === "job") { const j = jobs.get(Number(arg)); ovClose(); if (j) { openSplit(j); ovFrom = true; } }
     else if (kind === "queue") { ovClose(); input.focus(); }
   });
   ovBody.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.closest(".ov-row[data-act]")) { e.preventDefault(); e.target.click(); } });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ovIsOpen()) ovClose(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ovIsOpen() && escFor("overview", e)) { ovClose(); input.focus(); } });
   setInterval(() => { if (document.hidden) return; ovBadge(); if (ovIsOpen()) ovRender(); }, 1000);
   // The badge follows the cards the moment they appear or go, not up to a second later (a picture taken in
   // that second showed the icon lit or not depending on timing). The interval above stays for job changes.
@@ -2230,11 +2260,11 @@
   const cxSend = (m) => vscode.postMessage(Object.assign({ type: "context" }, m));
   function cxOpen() {
     hidePop(); closeStatusPops(null); ovClose();
-    document.body.classList.add("cx-open"); cxBtn.classList.add("open");
+    document.body.classList.add("cx-open"); cxBtn.classList.add("open"); sideSync();
     cxRender(); cxSend({ op: "get" });
     const back = document.getElementById("cxBack"); if (back) back.focus();
   }
-  function cxClose() { document.body.classList.remove("cx-open"); cxBtn.classList.remove("open"); cxNoteOpen = false; }
+  function cxClose() { document.body.classList.remove("cx-open"); cxBtn.classList.remove("open"); sideSync(); cxNoteOpen = false; }
   const cxIsOpen = () => document.body.classList.contains("cx-open");
   function onContext(ev) {
     if (ev.type === "context_changed") { if (cxIsOpen()) cxSend({ op: "get" }); return; }
@@ -2277,7 +2307,7 @@
     }
     if ((e.key === "Enter" || e.key === " ") && e.target.matches(".cx-row[data-act]")) { e.preventDefault(); e.target.click(); }
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && cxIsOpen()) cxClose(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && cxIsOpen() && escFor("cxPage", e)) { cxClose(); input.focus(); } });
 
   // Test hook for scripts/uicheck: read-only panel state plus a few actions. Nothing calls it in normal use.
   window.__mentat = {
@@ -2702,11 +2732,13 @@
         if (a.querySelector("button")) a.innerHTML = '<span style="font-size:11px;opacity:0.6;">Cancelled by Stop</span>';
       });
       log.querySelectorAll(".ask-card .ask-input, .ask-card button").forEach((x) => { x.disabled = true; });
-      if (curJob) { const j = curJob; finishJob(j, "stopped"); jobEvent(j, { type: "end", how: "Stopped", text: String(ev.text || "") }); }
+      const ran = curJob;
+      if (curJob) { const j = curJob; j.acts = actionsSummary(ev.actions); finishJob(j, "stopped"); jobEvent(j, { type: "end", how: "Stopped", text: String(ev.text || "") }); }
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();
-      if (hadWork || ev.text) addFoot("Stopped", ev.actions);
+      if (ran) scroll();  // no "Done" line under a worker's answer, so bring its end into view here
+      else if (hadWork || ev.text) addFoot("Stopped", ev.actions);
       queuePaused = queuedTasks.length > 0;
       renderQueue();
     } else if (ev.type === "error") {
@@ -2721,7 +2753,7 @@
     } else if (ev.type === "done" && ev.reacted && !String(ev.text || "").trim()) {
       // A reaction was the whole answer: drop the empty reply bubble, no footer.
       if (curAssistant && !curRaw.trim() && !curJob) curAssistant.remove();
-      if (curJob) { const j = curJob; finishJob(j, "done"); closeDone(j); }
+      if (curJob) { const j = curJob; finishJob(j, "done"); jobEvent(j, { type: "end", how: "Done" }); closeDone(j); }
       setBusy(false);
       resetAssistant();
       if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
@@ -2749,12 +2781,13 @@
         addLiveBar(el, finalTxt);
       }
       const unfinished0 = (Array.isArray(ev.unfinished) && ev.unfinished.length) || /^(\*\*)?not finished/i.test(finalTxt);
-      if (job) { finishJob(job, unfinished0 ? "unfinished" : "done"); jobEvent(job, { type: "end", how: unfinished0 ? "Not finished" : "Done", text: finalTxt }); closeDone(job); }
+      if (job) { job.acts = actionsSummary(ev.actions); finishJob(job, unfinished0 ? "unfinished" : "done"); jobEvent(job, { type: "end", how: unfinished0 ? "Not finished" : "Done", text: finalTxt }); closeDone(job); }
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();
       const unfinished = Array.isArray(ev.unfinished) ? ev.unfinished : [];
-      if (hadWork || (ev.actions && ev.actions.length) || unfinished.length) addFoot(unfinished.length || unfinished0 ? "Not finished" : "Done", ev.actions);
+      if (job) scroll();
+      else if (hadWork || (ev.actions && ev.actions.length) || unfinished.length) addFoot(unfinished.length || unfinished0 ? "Not finished" : "Done", ev.actions);
       // Steer messages already handed to the agent run next on their own; "After" items go when nothing is pending.
       if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
       else renderQueue();

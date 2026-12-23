@@ -322,8 +322,6 @@ trips are rare, so whole-set pass rates hide the effect.
 - `EMPTY_DONE` (default shadow): the reply claims a change, but nothing changed in the task (no saved edit, no
   tool or command that may write, whatever its exit code). It is asked once to make it or say nothing was needed.
   Not for questions.
-- `TRIMMED_REREAD` (default shadow): a read of lines whose output was removed to save space, file unchanged, gets
-  the saved note first; the same read again gets the text.
 
 ### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)
 
