@@ -1,0 +1,160 @@
+{
+  "name": "settings-inside-narrow",
+  "proposal": {
+    "title": "Settings inside mentat, side bar",
+    "about": "Proposal: in the side bar Settings opens over the chat like the Overview does. A dot on Back says mentat waits for the person. No tab scrolls at 300 px."
+  },
+  "inject": [
+    "../../../vscode-extension/settings/settings.css",
+    "../../../vscode-extension/settings/settings.js",
+    "settings-inside.css",
+    "settings-inside.js"
+  ],
+  "widths": [
+    300,
+    420,
+    640,
+    900
+  ],
+  "fixed": [],
+  "files": {
+    "notes.txt": "x\n"
+  },
+  "model": {
+    "model": "gemma4:12b",
+    "default": "OK.",
+    "turns": [
+      {
+        "when": "^Delete",
+        "steps": [
+          {
+            "tool": {
+              "name": "run_command",
+              "arguments": {
+                "command": "rm -r old"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "js": "window.__mentat.pin()"
+    },
+    {
+      "js": "__settings.show(true)"
+    },
+    {
+      "js": "__settings.tab(0)"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "__settings.over() <= 0 && __settings.wider() <= 0",
+      "msg": "1-agent fits without scrolling"
+    },
+    {
+      "shot": "1-agent"
+    },
+    {
+      "js": "__settings.tab(1)"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "__settings.over() <= 0 && __settings.wider() <= 0",
+      "msg": "2-access fits without scrolling"
+    },
+    {
+      "shot": "2-access"
+    },
+    {
+      "js": "__settings.tab(2)"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "__settings.over() <= 0 && __settings.wider() <= 0",
+      "msg": "3-project fits without scrolling"
+    },
+    {
+      "shot": "3-project"
+    },
+    {
+      "js": "__settings.tab(3)"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "__settings.over() <= 0 && __settings.wider() <= 0",
+      "msg": "4-models fits without scrolling"
+    },
+    {
+      "shot": "4-models"
+    },
+    {
+      "js": "__settings.tab(4)"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "__settings.over() <= 0 && __settings.wider() <= 0",
+      "msg": "5-build fits without scrolling"
+    },
+    {
+      "shot": "5-build"
+    },
+    {
+      "js": "__settings.show(false)"
+    },
+    {
+      "send": "Delete the old folder."
+    },
+    {
+      "type": [
+        "#input",
+        "then list what is left"
+      ]
+    },
+    {
+      "js": "__settings.show(true); __settings.tab(0)"
+    },
+    {
+      "wait": "__settings.doc.body.classList.contains('needs')",
+      "timeout": 15000
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "shot": "6-needs-you"
+    },
+    {
+      "js": "__settings.doc.getElementById('setBack').click()"
+    },
+    {
+      "assert": "document.getElementById('input').value === 'then list what is left'",
+      "msg": "typed text is kept"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "shot": "7-back"
+    },
+    {
+      "click": "#stopBtn"
+    },
+    {
+      "wait": "!s.busy",
+      "timeout": 20000
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+# Full screen as a dedicated mode: build note
+
+Status Dec 23 2026: designed with Fable and drawn; the person accepted Fable's design in advance. Not built. Starts once the
+move to Solid is on main; write it as Solid views, not in panel.js.
+
+**Rule.** In full screen (panel 1200 px or wider) reading stays in mentat. Only editing by hand or a terminal leaves, through
+one "Open in editor" icon (`{}` stands for itself; its tip says "in the editor"). Below 1200 px files open in the editor as today. Settings opens in the panel at every width.
+
+**Out and back.** Out: VS Code's own restore button in mentat's title bar, always there, or "Open in editor" on a file.
+Back: that same button, or the mentat icon in the editor bar. The files button no longer leaves.
+
+Pictures: `node scripts/uicheck/run.mjs scripts/mockups/proposals/{settings-inside,settings-inside-narrow,full-screen-files}.json`
+
+## What leaves full screen today
+VS Code un-maximizes mentat whenever an editor opens.
+
+| Action | From now on, in full screen |
+|---|---|
+| Edit mode opens a diff editor by itself for every approval (`_openDiff`) | Not opened; the chat card shows the diff |
+| "Open diff" on a card, file links in the chat, Context page files, logs (`open_path`) | Read-only in the right side |
+| Settings row, gear, `mentat.openSettings`, "All settings" | Settings page inside the panel; the editor tab is deleted |
+| Files button | Swaps the chat list for files |
+| Agent rules, starters, auto presets, settings.json | Editor, marked with the icon |
+| Context page folders (`revealInExplorer`) | The files list, opened at that folder |
+| ssh terminal, run in terminal, output log | Leaves on purpose |
+| Quick picks, folder and file dialogs, browser links | No change of layout (Approved commands is a quick pick) |
+| Reload window, files the person opens in VS Code | Can't be avoided; mentat never maximizes itself again |
+
+## Slices
+1. **No diff editor by itself.** The panel tells the extension whether it is 1200 px or wider; `_openDiff` then keeps the
+   pending diff but skips `vscode.diff`. About 15 lines, no new look.
+2. **Settings inside.** One page in the panel's own document (the mockup uses a frame only to draw it; a frame would break
+   Alt+B and Alt+M). Turn the width media queries into container queries. Host side: keep `SettingsPanel`'s message handling
+   and its checks. Scope the styles: `.card` and `.wrap` exist in panel.css too. "Generate" (project rules) starts a chat run, so
+   it closes Settings first. One `{}` button asks user or workspace settings.json. Cap the PR list and the command chips
+   ("+12 more" opens the rest), so no tab scrolls. Messages are sent through the chat's webview. Delete the tab. `openSettings(key)` still opens the right tab and row.
+3. **Files.** Waiting (diffs), Changed (git status of the worktree mentat works in), then the project, folders read when opened,
+   ignored files left out. The file view is the right side's fourth page. No create, rename, delete, search or tabs.
+   Several workers: the worktree of the worker open in the right side, else the chat's own; "Open in editor" uses the same one.
+   The diff there shows more lines around the change than the card. The list and the file text may scroll.
+   Images, binaries and files over 200 KB open in the editor.
+
+Later: syntax colours, side-by-side diff, images.
+
+## Must hold (recipe steps)
+- Opening and closing Settings or files moves neither the left side nor the four top buttons.
+- Back, Esc, the Settings row and the open chat's row return to the same chat, scroll position and typed text.
+- Esc in the file view closes it, also during a run, and never stops the run.
+- The restore button leaves full screen and maximizing again brings the same view back.
+- Esc in Settings never stops a run (`escFor`); Esc in an open dropdown only closes the dropdown.
+- While a run is on, other chats stay dimmed and a click on them does nothing, also from Settings.
+- An approval that arrives during Settings puts a dot on Back.
+- Leaving with "Open in editor" and coming back with the mentat icon in the editor bar keeps the chat, the list and the open file.
+- No Settings tab scrolls from 300 px up at 720 px height, also with 40 allowed commands.
+- Real VS Code on odin, then `--my-profile`.
+
+## Check first
+- Does the bottom panel (terminal, Output) end full screen too? One real VS Code check with `term.show()`.
+- The Settings rows may have changed with the llama.cpp move; the mockup's values are examples.
