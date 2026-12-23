@@ -4,6 +4,11 @@ export function fmtElapsed(sec: number): string {
   if (sec < 3600) return Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
   return Math.floor(sec / 3600) + "h " + String(Math.floor(sec / 60) % 60).padStart(2, "0") + "m";
 }
+/** A step's time: tenths of a second below 10 s. */
+export function fmtDur(ms: number): string {
+  const s = ms / 1000;
+  return s < 10 ? s.toFixed(1) + "s" : fmtElapsed(Math.round(s));
+}
 
 export function firstLine(t: string | undefined): string {
   return ((t || "").split("\n").map((x) => x.trim()).find(Boolean) || "").slice(0, 120);

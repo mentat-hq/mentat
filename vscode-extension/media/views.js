@@ -39,8 +39,8 @@
   function saved() {
     return vscode.getState() || {};
   }
-  function save(part) {
-    vscode.setState({ ...saved(), ...part });
+  function save(part2) {
+    vscode.setState({ ...saved(), ...part2 });
   }
   function listen(on2) {
     window.addEventListener("message", ({ data }) => {
@@ -54,6 +54,10 @@
     if (sec < 60) return sec + "s";
     if (sec < 3600) return Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
     return Math.floor(sec / 3600) + "h " + String(Math.floor(sec / 60) % 60).padStart(2, "0") + "m";
+  }
+  function fmtDur(ms) {
+    const s2 = ms / 1e3;
+    return s2 < 10 ? s2.toFixed(1) + "s" : fmtElapsed(Math.round(s2));
   }
   function firstLine(t) {
     return ((t || "").split("\n").map((x) => x.trim()).find(Boolean) || "").slice(0, 120);
@@ -2316,7 +2320,7 @@
   GlobalQueue.q = runEffect;
   function trackedEffect(e, t) {
     let E = false, f;
-    const run = () => {
+    const run2 = () => {
       if (!u.Ae || u.R & REACTIVE_DISPOSED) return;
       if (heldRunHook?.(u)) return;
       const e2 = notifyEpoch;
@@ -2335,7 +2339,7 @@
               txOf(o).rn[EFFECT_USER - 1].push(f ||= () => {
                 if (E) {
                   u.Ae = true;
-                  run();
+                  run2();
                 }
               });
             }
@@ -2361,7 +2365,7 @@
     u.l = u.l & ~CONFIG_AUTO_DISPOSE | CONFIG_CHILDREN_FORBIDDEN;
     u.Ae = true;
     u.i = EFFECT_TRACKED;
-    u.Z = run;
+    u.Z = run2;
     enqueueSub(u);
     schedule();
   }
@@ -4251,12 +4255,12 @@
     });
     let shown2;
     return createMemo(() => {
-      const c = condition(), run = shown2 = {};
+      const c = condition(), run2 = shown2 = {};
       if (c) {
         const child2 = props.children;
         const fn = typeof child2 === "function" && child2.length > 0;
         return fn ? keyed ? untrack(() => child2(c), IS_DEV) : untrack(() => child2(() => {
-          verdict && shown2 === run || condition() || narrowedError("Show");
+          verdict && shown2 === run2 || condition() || narrowedError("Show");
           return conditionValue();
         }), IS_DEV) : child2;
       }
@@ -4431,9 +4435,9 @@
     t.innerHTML = html;
     return Array.from(t.content.childNodes);
   }
-  function watch(value, apply2) {
+  function watch(value, apply3) {
     createRoot2(() => createEffect2(value, (v2) => {
-      apply2(v2);
+      apply3(v2);
     }));
   }
 
@@ -5004,6 +5008,1327 @@
     if (replacement && (marker || replacement[$$SLOT])) replacement[$$SLOT] = marker || parent;
   }
 
+  // src/shared/chat/icons.tsx
+  var _tmpl$ = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path>`);
+  var _tmpl$2 = /* @__PURE__ */ template(`<svg class=ctx-ring viewBox="0 0 14 14"><circle class=bg cx=7 cy=7 r=5.2>`);
+  var _tmpl$3 = /* @__PURE__ */ template(`<svg><circle class=fg cx=7 cy=7 r=5.2></svg>`, 2);
+  var _tmpl$4 = /* @__PURE__ */ template(`<svg class=m-ico viewBox="0 0 24 24"fill=none><path d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z"fill=currentColor>`);
+  var _tmpl$5 = /* @__PURE__ */ template(`<svg class=m-ico viewBox="0 0 24 24"fill=none><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z"stroke=currentColor stroke-width=2 fill=none></path><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z"fill=currentColor>`);
+  var _tmpl$6 = /* @__PURE__ */ template(`<svg class=m-ico viewBox="0 0 24 24"fill=none stroke=var(--m-teal) stroke-width=1.9><circle cx=12 cy=12 r=8.5></circle><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2"opacity=0.85></path><circle cx=12 cy=12 r=2.6 fill=var(--vscode-editor-background)>`);
+  var _tmpl$7 = /* @__PURE__ */ template(`<svg class=m-ico viewBox="0 0 24 24"fill=none><circle cx=12 cy=12 r=6 fill=currentColor opacity=0.6>`);
+  var LineIcon = (p) => (() => {
+    var _el$ = _tmpl$();
+    var _el$2 = _el$.firstChild;
+    effect2(() => {
+      return {
+        e: p.w,
+        t: p.d
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$, "stroke-width", e);
+      t !== _p$?.t && setAttribute(_el$2, "d", t);
+    });
+    return _el$;
+  })();
+  var RING_LEN = 2 * Math.PI * 5.2;
+  var Ring = (p) => (() => {
+    var _el$3 = _tmpl$2();
+    insert(_el$3, (() => {
+      var _c$ = memo(() => {
+        return p.pct > 0;
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$5 = _tmpl$3();
+          effect2(() => {
+            return {
+              e: RING_LEN.toFixed(2),
+              t: (RING_LEN * (1 - p.pct)).toFixed(2)
+            };
+          }, ({ e, t }, _p$) => {
+            e !== _p$?.e && setAttribute(_el$5, "stroke-dasharray", e);
+            t !== _p$?.t && setAttribute(_el$5, "stroke-dashoffset", t);
+          });
+          return _el$5;
+        })() : void 0;
+      };
+    })(), null);
+    return _el$3;
+  })();
+  var Gemma = () => _tmpl$4();
+  var Qwen = () => _tmpl$5();
+  var Gpt = () => _tmpl$6();
+  var Other = () => _tmpl$7();
+  function family(name2) {
+    const low = name2.toLowerCase();
+    if (low.includes("gemma") || low.includes("gemini")) return "gemma";
+    if (low.includes("qwen")) return "qwen";
+    return low.includes("gpt") ? "gpt" : "";
+  }
+  var ModelIcon = (p) => memo(() => {
+    return memo(() => {
+      return family(p.name) !== "gemma";
+    })() ? memo(() => {
+      return memo(() => {
+        return family(p.name) !== "qwen";
+      })() ? memo(() => {
+        return memo(() => {
+          return family(p.name) !== "gpt";
+        })() ? createComponent(Other, {}) : createComponent(Gpt, {});
+      }) : createComponent(Qwen, {});
+    }) : createComponent(Gemma, {});
+  });
+
+  // src/shared/chat/Composer.tsx
+  var _tmpl$8 = /* @__PURE__ */ template(`<div class=composer-wrap><div><textarea rows=1></textarea><div class=composer-bar><button data-tip="Send (Enter)"aria-label=Send>`);
+  var MAX_HEIGHT = 140;
+  function Composer(p) {
+    const [text, setText] = createSignal2("");
+    let input2;
+    function fit() {
+      if (!input2) return;
+      input2.style.height = "";
+      if (input2.value) input2.style.height = Math.min(MAX_HEIGHT, input2.scrollHeight) + "px";
+    }
+    function put3(value) {
+      if (input2) input2.value = value;
+      setText(value);
+    }
+    function submit() {
+      const value = input2 ? input2.value.trim() : "";
+      if (!value || p.disabled) return;
+      p.onSend(value);
+      put3("");
+      fit();
+    }
+    var _el$ = _tmpl$8();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$3.nextSibling;
+    var _el$5 = _el$4.firstChild;
+    _el$3.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        submit();
+      }
+    });
+    _el$3.addEventListener("input", (e) => {
+      setText(e.currentTarget.value);
+      fit();
+    });
+    ref(() => {
+      return (el) => {
+        input2 = el;
+        p.handle({
+          input: el,
+          sendText: (t) => {
+            put3(t);
+            submit();
+          }
+        });
+      };
+    }, _el$3);
+    _el$5.addEventListener("click", submit);
+    insert(_el$5, createComponent(LineIcon, {
+      d: "M3 8h9.5M8.5 4l4 4-4 4",
+      w: 2
+    }));
+    insert(_el$, () => {
+      return p.children;
+    }, null);
+    effect2(() => {
+      return {
+        e: readShallow(["composer-card", p.cls.card]),
+        t: readShallow(p.cls.input),
+        a: p.placeholder,
+        o: p.disabled,
+        i: readShallow([
+          "icon-btn send-btn",
+          p.cls.send,
+          { ready: !p.disabled && !!text().trim() }
+        ])
+      };
+    }, ({ e, t, a, o, i }, _p$) => {
+      className(_el$2, e, _p$?.e);
+      className(_el$3, t, _p$?.t);
+      a !== _p$?.a && setAttribute(_el$3, "placeholder", a);
+      o !== _p$?.o && setAttribute(_el$3, "disabled", o);
+      className(_el$5, i, _p$?.i);
+    });
+    return _el$;
+  }
+
+  // src/shared/chat/Live.tsx
+  var _tmpl$9 = /* @__PURE__ */ template(`<svg class="work-icon active"viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.6 stroke-linecap=butt><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"></path><path d="M2 17 H14 Q17 17 17 14 V7">`);
+  var _tmpl$22 = /* @__PURE__ */ template(`<div class=live-status><div class=live-lines><span class=live-act></span><span class=live-quote></span></div><span class=live-time></span><svg class=live-caret viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round><path d="M4 10l4-4 4 4">`);
+  var Sigil = () => _tmpl$9();
+  var Live2 = (p) => (() => {
+    var _el$2 = _tmpl$22();
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$3.firstChild;
+    var _el$5 = _el$4.nextSibling;
+    var _el$6 = _el$3.nextSibling;
+    _el$2.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") p.onClick?.();
+    });
+    _el$2.addEventListener("click", () => p.onClick?.());
+    insert(_el$2, () => {
+      return p.icon ?? createComponent(Sigil, {});
+    }, _el$3);
+    insert(_el$4, () => {
+      return p.act;
+    });
+    insert(_el$5, () => {
+      return p.detail ?? p.quote;
+    });
+    insert(_el$6, () => {
+      return p.time;
+    });
+    effect2(() => {
+      return {
+        e: !!p.on,
+        t: p.ids?.box,
+        a: p.button ? "button" : void 0,
+        o: p.button ? 0 : void 0,
+        i: p.ids?.act,
+        n: !!(p.detail !== void 0),
+        s: p.ids?.detail,
+        h: p.detail ?? p.quote,
+        r: p.ids?.time
+      };
+    }, ({ e, t, a, o, i, n, s: s2, h, r }, _p$) => {
+      e !== _p$?.e && _el$2.classList.toggle("on", e);
+      t !== _p$?.t && setAttribute(_el$2, "id", t);
+      a !== _p$?.a && setAttribute(_el$2, "role", a);
+      o !== _p$?.o && setAttribute(_el$2, "tabindex", o);
+      i !== _p$?.i && setAttribute(_el$4, "id", i);
+      n !== _p$?.n && _el$5.classList.toggle("detail", n);
+      s2 !== _p$?.s && setAttribute(_el$5, "id", s2);
+      h !== _p$?.h && setAttribute(_el$5, "data-tip", h);
+      r !== _p$?.r && setAttribute(_el$6, "id", r);
+    });
+    return _el$2;
+  })();
+
+  // src/shared/chat/Rail.tsx
+  var _tmpl$10 = /* @__PURE__ */ template(`<div class=turn-rail><div class=turn-dots></div><button class=jump-latest data-tip="Jump to latest"aria-label="Jump to latest">`);
+  var Rail = (p) => (() => {
+    var _el$ = _tmpl$10();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.nextSibling;
+    ref(() => {
+      return (el) => p.ref(el);
+    }, _el$);
+    insert(_el$3, createComponent(LineIcon, {
+      d: "M3.5 6 8 10.5 12.5 6",
+      w: 2
+    }));
+    return _el$;
+  })();
+
+  // src/shared/chat/scroller.ts
+  function part(rail, selector) {
+    const el = rail.querySelector(selector);
+    if (!el) throw new Error("the turn rail has no " + selector);
+    return el;
+  }
+  function scroller(log2, opts) {
+    const rail = opts.rail;
+    log2.classList.add("chat-log");
+    const dots = part(rail, ".turn-dots"), jump = part(rail, ".jump-latest");
+    const turnSel = opts.turns || ".msg.user";
+    let auto = true;
+    let pinned = null;
+    const turns = () => Array.from(log2.querySelectorAll(turnSel));
+    function turnLabel2(t) {
+      let x = String(t && (t.dataset.turn || t.dataset.tip || t.textContent) || "").replace(/\s+/g, " ").trim();
+      if (x.length > 60) x = x.slice(0, 60).replace(/\s+\S*$/, "") + "…";
+      return x || "Jump to this turn";
+    }
+    function sync() {
+      const ts = turns();
+      const n = ts.length;
+      const lr = log2.getBoundingClientRect();
+      const on2 = n >= 2 && lr.height >= 40;
+      rail.classList.toggle("on", on2);
+      if (!on2) {
+        dots.innerHTML = "";
+        dots.dataset.key = "";
+        return;
+      }
+      rail.style.top = Math.round(lr.top + lr.height / 2) + "px";
+      if (log2.id === "log" && window.innerWidth >= 640 && lr.width >= 640) {
+        const padLeft = parseFloat(getComputedStyle(log2).paddingLeft) || 0;
+        const colLeft = lr.left + padLeft;
+        rail.style.left = Math.max(6, Math.round(colLeft - 18)) + "px";
+      } else {
+        rail.style.left = Math.round(lr.left + 5) + "px";
+      }
+      const pitch = document.body.classList.contains("rail-dots") ? 10 : 9;
+      const maxDots = Math.max(2, Math.floor((lr.height * 0.85 - 28) / pitch));
+      const per = Math.ceil(n / maxDots);
+      const key = n + ":" + per;
+      if (dots.dataset.key !== key) {
+        dots.dataset.key = key;
+        dots.innerHTML = "";
+        for (let a = 0; a < n; a += per) {
+          const b = Math.min(n, a + per) - 1;
+          const d = document.createElement("button");
+          d.className = "turn-dot" + (per > 1 ? " range" : "");
+          d.dataset.tip = turnLabel2(ts[a]) + (b > a ? "  (+" + (b - a) + " more)" : "");
+          d.onclick = () => {
+            const t = turns()[a];
+            pinned = a;
+            if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+            sync();
+          };
+          dots.appendChild(d);
+        }
+      }
+      const left = Math.max(0, log2.scrollHeight - log2.scrollTop - log2.clientHeight);
+      const span = Math.max(1, log2.clientHeight);
+      let f = 0.35;
+      if (log2.scrollTop < span) f = 0.35 * (log2.scrollTop / span);
+      if (left < span) f = Math.max(f, 0.35 + 0.65 * (1 - left / span));
+      const mid = log2.scrollTop + log2.clientHeight * f;
+      let activeIdx = 0;
+      if (pinned !== null && pinned < n) {
+        activeIdx = pinned;
+      } else if (left <= 4) {
+        activeIdx = n - 1;
+      } else {
+        const top0 = lr.top - log2.scrollTop;
+        for (const [i, t] of ts.entries()) {
+          if (t.getBoundingClientRect().top - top0 <= mid) activeIdx = i;
+          else break;
+        }
+      }
+      const activeDot = Math.floor(activeIdx / per);
+      if (document.body.classList.contains("rail-worm")) shapeWorm(dots.children);
+      else if (document.body.classList.contains("rail-dots")) shapeDots(dots.children);
+      Array.from(dots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
+      dots.classList.toggle("no-fade", activeDot < Math.ceil(dots.children.length * 0.2));
+    }
+    let raf = 0;
+    function syncSoon() {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        sync();
+      });
+    }
+    function syncJump() {
+      jump.classList.toggle("on", log2.scrollHeight - log2.scrollTop - log2.clientHeight > 120);
+    }
+    jump.onclick = () => {
+      auto = true;
+      log2.scrollTo({ top: log2.scrollHeight, behavior: "smooth" });
+    };
+    let lastH = log2.clientHeight;
+    for (const ev of ["wheel", "touchmove", "keydown", "mousedown"]) {
+      log2.addEventListener(ev, () => {
+        if (pinned !== null) {
+          pinned = null;
+          syncSoon();
+        }
+      }, { passive: true });
+    }
+    log2.addEventListener("scroll", () => {
+      const resized = log2.clientHeight !== lastH;
+      lastH = log2.clientHeight;
+      if (!resized) auto = log2.scrollHeight - log2.scrollTop - log2.clientHeight < 40;
+      syncSoon();
+      syncJump();
+    }, { passive: true });
+    function scroll2(force) {
+      if (force || auto) log2.scrollTop = log2.scrollHeight;
+      syncJump();
+    }
+    function toLatestSoon() {
+      auto = true;
+      scroll2(true);
+      requestAnimationFrame(() => scroll2());
+      setTimeout(() => scroll2(), 120);
+      setTimeout(() => scroll2(), 500);
+    }
+    new ResizeObserver(() => {
+      lastH = log2.clientHeight;
+      if (auto) scroll2(true);
+      syncSoon();
+    }).observe(log2);
+    window.addEventListener("resize", syncSoon);
+    return {
+      log: log2,
+      rail,
+      dots,
+      sync,
+      syncSoon,
+      scroll: scroll2,
+      toLatestSoon,
+      syncJump,
+      get auto() {
+        return auto;
+      },
+      set auto(v2) {
+        auto = !!v2;
+      },
+      unpin() {
+        pinned = null;
+      }
+    };
+  }
+
+  // src/worker/model.ts
+  var emptyLog = () => ({ items: [], seq: 0, last: 0, lastGroup: 0, cur: null, held: [], lastEnd: 0 });
+  var STEP_VERB = {
+    run_command: "Run",
+    read_file: "Read",
+    list_files: "List",
+    search: "Search",
+    outline: "Outline",
+    write_file: "Write",
+    append_file: "Append",
+    replace_in_file: "Edit",
+    replace_lines: "Edit",
+    ask_specialist: "Ask",
+    review: "Review",
+    submit_plan: "Plan",
+    remote_read: "Read",
+    remote_write: "Write",
+    remote_exec: "Run"
+  };
+  var DID = {
+    Run: ["running", "ran", "command"],
+    Read: ["reading", "read", "file"],
+    Outline: ["reading", "read", "file"],
+    List: ["listing", "listed", "folder"],
+    Search: ["searching", "searched", "time"],
+    Edit: ["editing", "edited", "file"],
+    Write: ["editing", "edited", "file"],
+    Append: ["editing", "edited", "file"]
+  };
+  var OTHER = ["using", "used", "tool"];
+  var MARK = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
+  var TAIL_LINES = 3;
+  var THINK_MAX = 2e4;
+  var str = (v2) => String(v2 || "");
+  var verbOf = (name2) => STEP_VERB[name2] || (name2.startsWith("mcp__") ? "MCP" : name2.replace(/_/g, " "));
+  function runLabel(kind) {
+    if (kind === "restart") return "Restarted";
+    if (kind === "retry") return "Fix retry";
+    if (kind === "review") return "Final review";
+    return kind.replace(/^step /, "Step ");
+  }
+  var groupById = (log2, id) => log2.items.findLast((x) => x.kind === "group" && x.id === id);
+  var lastSay = (log2) => log2.items.findLast((x) => x.kind === "say");
+  function curRow(log2) {
+    const cur = log2.cur;
+    return cur ? groupById(log2, cur.group)?.rows.find((r) => r.kind === "call" && r.id === cur.row) : void 0;
+  }
+  function openGroup(log2) {
+    const open = groupById(log2, log2.last);
+    if (open) return open;
+    const id = ++log2.seq;
+    log2.items.push({ kind: "group", id, open: false, rows: [] });
+    log2.last = log2.lastGroup = id;
+    return groupById(log2, id);
+  }
+  function flushHeld(log2, group2) {
+    group2.rows.push(...log2.held);
+    log2.held = [];
+  }
+  function closeStep(log2, status, detail, at) {
+    const cur = log2.cur, row = curRow(log2);
+    if (!cur || !row) return;
+    const ran = at && cur.start ? Math.max(0, at - cur.start) : 0;
+    if (at) log2.lastEnd = at;
+    row.mark = MARK[status] || "✓";
+    row.look = status === "ok" ? "ok" : status === "declined" || status === "stopped" ? "dim" : "bad";
+    row.cur = false;
+    row.time = at && cur.start ? fmtDur(cur.think + ran) : "";
+    row.timeTip = "thinking " + fmtDur(cur.think) + " + " + row.verb + " " + fmtDur(ran);
+    if (detail && status !== "ok") row.rowTip = detail;
+    delete row.tail;
+    log2.cur = null;
+  }
+  function sameAnswer(draft, report) {
+    const words = (t) => t.toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
+    const a = words(draft), b = words(report.split("\n").filter((ln) => !/^\W*(Changed|Checks|Git|PR|Undone by mentat):/.test(ln)).join("\n"));
+    const share = (x, y) => {
+      const has = new Set(y);
+      return x.filter((w) => has.has(w)).length / (x.length || 1);
+    };
+    return a.length >= 12 && share(b, a) >= 0.8 && share(a, b) >= 0.5;
+  }
+  function apply(log2, ev, live, start) {
+    const at = Number(ev.at) || (live ? Date.now() : 0);
+    switch (ev.type) {
+      case "run_start": {
+        closeStep(log2, "ok", "", at);
+        log2.lastEnd = at;
+        log2.last = 0;
+        if (!ev.kind || ev.kind === "new") return;
+        log2.items.push({ kind: "run", id: ++log2.seq, text: runLabel(String(ev.kind)), ...ev.title ? { tip: String(ev.title) } : {} });
+        return;
+      }
+      case "say": {
+        const open = log2.items.findLast((x) => x.kind === "say" && x.id === log2.last);
+        if (open) {
+          open.raw += str(ev.text);
+          return;
+        }
+        log2.last = ++log2.seq;
+        log2.items.push({ kind: "say", id: log2.last, raw: str(ev.text), streaming: true });
+        return;
+      }
+      case "think": {
+        const pre = log2.held.at(-1);
+        if (pre?.kind === "think") pre.text = (pre.text + str(ev.text)).slice(-THINK_MAX);
+        else log2.held.push({ kind: "think", id: ++log2.seq, text: str(ev.text).slice(-THINK_MAX) });
+        return;
+      }
+      case "tool_start": {
+        const name2 = str(ev.name);
+        if (name2 === "checklist") return;
+        closeStep(log2, "ok", "", at);
+        const group2 = openGroup(log2);
+        if (!group2) return;
+        flushHeld(log2, group2);
+        const tip = str(ev.detail), id = ++log2.seq;
+        group2.rows.push({
+          kind: "call",
+          id,
+          verb: verbOf(name2),
+          target: tip.split("\n")[0] ?? "",
+          tip,
+          mark: "●",
+          look: "live",
+          cur: true,
+          time: "",
+          ...name2 === "run_command" || name2 === "remote_exec" ? { tail: [] } : {}
+        });
+        log2.cur = { group: group2.id, row: id, start: at, think: at && log2.lastEnd ? Math.max(0, at - log2.lastEnd) : 0 };
+        return;
+      }
+      case "tool_end":
+        if (str(ev.name) !== "checklist") closeStep(log2, String(ev.status || "ok"), str(ev.detail), at);
+        return;
+      case "tool_output": {
+        const row = curRow(log2);
+        if (!row?.tail) return;
+        const lines = str(ev.text).split("\n").map((ln) => ln.split("\r").filter((p) => p.trim()).pop() || "").filter((x) => x.trim());
+        row.tail = [...row.tail, ...lines].slice(-TAIL_LINES);
+        return;
+      }
+      case "info": {
+        const note = { kind: "note", id: ++log2.seq, text: str(ev.text) }, group2 = groupById(log2, log2.last);
+        if (group2) group2.rows.push(note);
+        else log2.held.push(note);
+        return;
+      }
+      case "reply":
+        log2.items.push({ kind: "reply", id: ++log2.seq, text: str(ev.text) });
+        log2.last = 0;
+        return;
+      case "end": {
+        closeStep(log2, ev.how === "Stopped" ? "stopped" : "ok", "", at);
+        const text = str(ev.text).trim(), draft = lastSay(log2);
+        if (log2.held.length) {
+          if (!log2.lastGroup) {
+            log2.lastGroup = ++log2.seq;
+            const at2 = draft ? log2.items.findIndex((x) => x.id === draft.id) : log2.items.length;
+            log2.items.splice(at2, 0, { kind: "group", id: log2.lastGroup, open: false, rows: [] });
+          }
+          const group2 = groupById(log2, log2.lastGroup);
+          if (group2) flushHeld(log2, group2);
+        }
+        const said = draft ? draft.raw.trim() : "";
+        if (draft && said) {
+          draft.raw = said;
+          draft.streaming = false;
+        }
+        if (text && !(said && said.endsWith(text))) {
+          if (draft && said && sameAnswer(said, text)) log2.items.splice(log2.items.findIndex((x) => x.id === draft.id), 1);
+          log2.items.push({ kind: "say", id: ++log2.seq, raw: text, streaming: false });
+        }
+        const how = String(ev.how || "Done");
+        const took = at && start ? fmtElapsed(Math.max(1, Math.round((at - start) / 1e3))) : "";
+        log2.items.push({ kind: "end", id: ++log2.seq, text: how + (took ? " · " + took : ""), look: how === "Done" ? "done" : how === "Stopped" ? "stopped" : "bad" });
+        log2.last = 0;
+      }
+    }
+  }
+  function groupLine(rows) {
+    const kinds = /* @__PURE__ */ new Map();
+    for (const r of rows) {
+      if (r.kind !== "call") continue;
+      const [now, did, noun] = DID[r.verb] || OTHER;
+      const k = kinds.get(did) || { now, did, noun, n: 0, bad: 0, live: false, files: /* @__PURE__ */ new Set() };
+      k.n++;
+      k.files.add(r.target);
+      k.bad += r.look === "bad" ? 1 : 0;
+      k.live = k.live || r.cur;
+      kinds.set(did, k);
+    }
+    if (!kinds.size) return [{ text: "Details", bad: "" }];
+    return Array.from(kinds.values(), (k, i) => {
+      const n = k.noun === "file" ? k.files.size : k.n, word = k.live ? k.now : k.did;
+      return {
+        text: (i ? ", " + word : word.charAt(0).toUpperCase() + word.slice(1)) + " " + n + " " + k.noun + (n === 1 ? "" : "s"),
+        bad: k.bad ? k.n === 1 ? "(failed)" : "(" + k.bad + " failed)" : ""
+      };
+    });
+  }
+
+  // src/worker/Transcript.tsx
+  var _tmpl$11 = /* @__PURE__ */ template(`<div class=tail>`);
+  var _tmpl$23 = /* @__PURE__ */ template(`<div class=tl>No output yet`);
+  var _tmpl$32 = /* @__PURE__ */ template(`<div class=tl>`);
+  var _tmpl$42 = /* @__PURE__ */ template(`<div class=st><span></span><span class=v></span><span class=tg></span><span class=d>`);
+  var _tmpl$52 = /* @__PURE__ */ template(`<div class="st note"><span class="ic dim">·</span><span class=tg>`);
+  var _tmpl$62 = /* @__PURE__ */ template(`<div class=wk-group><button><span></span></button><div class=wk-steps>`);
+  var _tmpl$72 = /* @__PURE__ */ template(`<span class=bad>`);
+  var _tmpl$82 = /* @__PURE__ */ template(`<pre class=wk-think>`);
+  var _tmpl$92 = /* @__PURE__ */ template(`<div class="msg assistant">`);
+  var _tmpl$102 = /* @__PURE__ */ template(`<div class="msg user"><span class=via>you → worker`);
+  var _tmpl$112 = /* @__PURE__ */ template(`<div class=wk-run>`);
+  var _tmpl$12 = /* @__PURE__ */ template(`<div>`);
+  var Tail = (p) => (() => {
+    var _el$ = _tmpl$11();
+    insert(_el$, createComponent(For, {
+      get each() {
+        return p.lines;
+      },
+      keyed: false,
+      get fallback() {
+        return _tmpl$23();
+      },
+      children: (x) => (() => {
+        var _el$3 = _tmpl$32();
+        insert(_el$3, x);
+        effect2(() => x(), (_v$, _$p) => {
+          _v$ !== _$p && setAttribute(_el$3, "data-tip", _v$);
+        });
+        return _el$3;
+      })()
+    }));
+    effect2(() => !p.lines.length, (_v$, _$p) => {
+      _v$ !== _$p && _el$.classList.toggle("quiet", _v$);
+    });
+    return _el$;
+  })();
+  var Call = (p) => [(() => {
+    var _el$4 = _tmpl$42();
+    var _el$5 = _el$4.firstChild;
+    var _el$6 = _el$5.nextSibling;
+    var _el$7 = _el$6.nextSibling;
+    var _el$8 = _el$7.nextSibling;
+    insert(_el$5, () => {
+      return p.row.mark;
+    });
+    insert(_el$6, () => {
+      return p.row.verb;
+    });
+    insert(_el$7, () => {
+      return p.row.target;
+    });
+    insert(_el$8, () => {
+      return p.row.time;
+    });
+    effect2(() => {
+      return {
+        e: !!p.row.cur,
+        t: p.row.rowTip,
+        a: readShallow(["ic", p.row.look]),
+        o: p.row.tip,
+        i: p.row.timeTip
+      };
+    }, ({ e, t, a, o, i }, _p$) => {
+      e !== _p$?.e && _el$4.classList.toggle("cur", e);
+      t !== _p$?.t && setAttribute(_el$4, "data-tip", t);
+      className(_el$5, a, _p$?.a);
+      o !== _p$?.o && setAttribute(_el$7, "data-tip", o);
+      i !== _p$?.i && setAttribute(_el$8, "data-tip", i);
+    });
+    return _el$4;
+  })(), createComponent(Show, {
+    get when() {
+      return p.row.tail;
+    },
+    children: (lines) => createComponent(Tail, { get lines() {
+      return lines();
+    } })
+  })];
+  var Note = (p) => (() => {
+    var _el$9 = _tmpl$52();
+    var _el$10 = _el$9.firstChild;
+    var _el$11 = _el$10.nextSibling;
+    insert(_el$11, () => {
+      return p.row.text;
+    });
+    effect2(() => p.row.text, (_v$, _$p) => {
+      _v$ !== _$p && setAttribute(_el$11, "data-tip", _v$);
+    });
+    return _el$9;
+  })();
+  var callRow = (r) => r.kind === "call" ? r : void 0;
+  var noteRow = (r) => r.kind === "note" ? r : void 0;
+  var thinkRow = (r) => r.kind === "think" ? r : void 0;
+  function Group(p) {
+    const line = createMemo2(() => groupLine(p.item.rows));
+    var _el$12 = _tmpl$62();
+    var _el$13 = _el$12.firstChild;
+    var _el$14 = _el$13.firstChild;
+    var _el$15 = _el$13.nextSibling;
+    _el$13.addEventListener("click", () => p.toggle(p.item.id));
+    insert(_el$14, createComponent(For, {
+      get each() {
+        return line();
+      },
+      keyed: false,
+      children: (part2) => [memo(() => {
+        return part2().text;
+      }), memo(() => {
+        return memo(() => {
+          return !!part2().bad;
+        })() ? [" ", (() => {
+          var _el$16 = _tmpl$72();
+          insert(_el$16, () => {
+            return part2().bad;
+          });
+          return _el$16;
+        })()] : void 0;
+      })]
+    }));
+    insert(_el$13, createComponent(LineIcon, {
+      d: "m6 4 4 4-4 4",
+      w: 1.6
+    }), null);
+    insert(_el$15, createComponent(For, {
+      get each() {
+        return p.item.rows;
+      },
+      keyed: (r) => r.id,
+      children: (row) => createComponent(Switch, { get children() {
+        return [
+          createComponent(Match, {
+            get when() {
+              return callRow(row());
+            },
+            children: (r) => createComponent(Call, { get row() {
+              return r();
+            } })
+          }),
+          createComponent(Match, {
+            get when() {
+              return noteRow(row());
+            },
+            children: (r) => createComponent(Note, { get row() {
+              return r();
+            } })
+          }),
+          createComponent(Match, {
+            get when() {
+              return thinkRow(row());
+            },
+            children: (r) => (() => {
+              var _el$17 = _tmpl$82();
+              insert(_el$17, () => {
+                return r().text;
+              });
+              return _el$17;
+            })()
+          })
+        ];
+      } })
+    }));
+    effect2(() => {
+      return {
+        e: !!p.item.open,
+        t: p.item.open ? "true" : "false"
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && _el$12.classList.toggle("open", e);
+      t !== _p$?.t && setAttribute(_el$13, "aria-expanded", t);
+    });
+    return _el$12;
+  }
+  var run = (x) => x.kind === "run" ? x : void 0;
+  var say = (x) => x.kind === "say" ? x : void 0;
+  var group = (x) => x.kind === "group" ? x : void 0;
+  var reply = (x) => x.kind === "reply" ? x : void 0;
+  var end = (x) => x.kind === "end" ? x : void 0;
+  var Transcript = (p) => createComponent(For, {
+    get each() {
+      return p.items;
+    },
+    keyed: (x) => x.id,
+    children: (item) => createComponent(Switch, { get children() {
+      return [
+        createComponent(Match, {
+          get when() {
+            return say(item());
+          },
+          children: (x) => (() => {
+            var _el$18 = _tmpl$92();
+            effect2(() => mentatMd.renderMarkdown(x().raw, x().streaming), (_v$) => {
+              _el$18.innerHTML = _v$;
+            });
+            return _el$18;
+          })()
+        }),
+        createComponent(Match, {
+          get when() {
+            return group(item());
+          },
+          children: (x) => createComponent(Group, {
+            get item() {
+              return x();
+            },
+            get toggle() {
+              return p.toggle;
+            }
+          })
+        }),
+        createComponent(Match, {
+          get when() {
+            return reply(item());
+          },
+          children: (x) => (() => {
+            var _el$19 = _tmpl$102();
+            insert(_el$19, () => {
+              return x().text;
+            }, null);
+            effect2(() => x().text, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$19, "data-turn", _v$);
+            });
+            return _el$19;
+          })()
+        }),
+        createComponent(Match, {
+          get when() {
+            return run(item());
+          },
+          children: (x) => (() => {
+            var _el$21 = _tmpl$112();
+            insert(_el$21, () => {
+              return x().text;
+            });
+            effect2(() => x().tip, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$21, "data-tip", _v$);
+            });
+            return _el$21;
+          })()
+        }),
+        createComponent(Match, {
+          get when() {
+            return end(item());
+          },
+          children: (x) => (() => {
+            var _el$22 = _tmpl$12();
+            insert(_el$22, () => {
+              return x().text;
+            });
+            effect2(() => readShallow(["wk-end", x().look]), (_v$, _$p) => {
+              className(_el$22, _v$, _$p);
+            });
+            return _el$22;
+          })()
+        })
+      ];
+    } })
+  });
+
+  // src/worker/Worker.tsx
+  var _tmpl$13 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2></circle><path d="m5.4 8.2 1.8 1.8 3.4-3.7">`);
+  var _tmpl$24 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2></circle><path d="M5.5 8h5">`);
+  var _tmpl$33 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><rect x=4.5 y=4.5 width=7 height=7 rx=1.2 fill=currentColor>`);
+  var _tmpl$43 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2 stroke-dasharray="1.6 2.3">`);
+  var _tmpl$53 = /* @__PURE__ */ template(`<section class=wk-check aria-label=Steps>`);
+  var _tmpl$63 = /* @__PURE__ */ template(`<div><span>`);
+  var _tmpl$73 = /* @__PURE__ */ template(`<div class=wk-model>`);
+  var _tmpl$83 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$93 = /* @__PURE__ */ template(`<i>`);
+  var _tmpl$103 = /* @__PURE__ */ template(`<header class=wk-head><span class=wk-title></span><!>`);
+  var _tmpl$113 = /* @__PURE__ */ template(`<div class=wk-body><div class=wk-log><div class=wk-live></div><!><!></div><!>`);
+  var _tmpl$122 = /* @__PURE__ */ template(`<button class=wk-back data-tip="Back to the chat (Esc)"aria-label="Back to the chat">`);
+  var _tmpl$132 = /* @__PURE__ */ template(`<button class=wk-pop data-tip="Open in an editor tab"aria-label="Open in an editor tab">`);
+  var _tmpl$14 = /* @__PURE__ */ template(`<span class=wk-dots><i></i><i></i><i>`);
+  var _tmpl$15 = /* @__PURE__ */ template(`<div class=wk-empty>The worker is starting...`);
+  var STEPS_SHOWN = 6;
+  var TOUCH_MS = 4e3;
+  var isOpen = (m) => !!m && (m.status === "working" || m.status === "needs");
+  var since = (t) => fmtElapsed(Math.max(0, Math.round((Date.now() - t) / 1e3)));
+  var plain = (e) => (e.textContent || "").replace(/\s+/g, " ").trim();
+  var StepIcon = (p) => createComponent(Switch, {
+    get fallback() {
+      return _tmpl$43();
+    },
+    get children() {
+      return [
+        createComponent(Match, {
+          get when() {
+            return p.state === "done";
+          },
+          get children() {
+            return _tmpl$13();
+          }
+        }),
+        createComponent(Match, {
+          get when() {
+            return p.state === "cur";
+          },
+          get children() {
+            return createComponent(LineIcon, {
+              d: "M8 1.8a6.2 6.2 0 1 1-6.2 6.2",
+              w: 1.6
+            });
+          }
+        }),
+        createComponent(Match, {
+          get when() {
+            return p.state === "skip";
+          },
+          get children() {
+            return _tmpl$24();
+          }
+        }),
+        createComponent(Match, {
+          get when() {
+            return p.state === "stopped";
+          },
+          get children() {
+            return _tmpl$33();
+          }
+        })
+      ];
+    }
+  });
+  function followSteps(list2, steps) {
+    list2.scrollTop = 0;
+    const at = steps.findIndex((s2) => s2.state === "cur" || s2.state === "stopped" || s2.state === "todo");
+    const row = list2.children[at < 0 ? steps.length - 1 : at], first = list2.children[0];
+    if (steps.length > STEPS_SHOWN && row instanceof HTMLElement && first instanceof HTMLElement) list2.scrollTop = row.offsetTop - first.offsetTop - row.offsetHeight * (STEPS_SHOWN - 2);
+    for (const a of list2.getAnimations({ subtree: true })) if (a instanceof CSSAnimation && a.animationName === "wp-spin") a.startTime = 0;
+  }
+  function Steps(p) {
+    let list2;
+    createEffect2(() => ({
+      loads: p.loads,
+      steps: p.steps.map((s2) => ({
+        text: s2.text,
+        state: s2.state
+      }))
+    }), ({ steps }) => {
+      if (list2) followSteps(list2, steps);
+    });
+    var _el$5 = _tmpl$53();
+    ref(() => {
+      return (el) => {
+        list2 = el;
+      };
+    }, _el$5);
+    insert(_el$5, createComponent(For, {
+      get each() {
+        return p.steps;
+      },
+      keyed: false,
+      children: (s2) => (() => {
+        var _el$6 = _tmpl$63();
+        var _el$7 = _el$6.firstChild;
+        insert(_el$6, createComponent(StepIcon, { get state() {
+          return s2().state;
+        } }), _el$7);
+        insert(_el$7, () => {
+          return s2().text;
+        });
+        effect2(() => {
+          return {
+            e: readShallow(["ck", s2().state]),
+            t: s2().text
+          };
+        }, ({ e, t }, _p$) => {
+          className(_el$6, e, _p$?.e);
+          t !== _p$?.t && setAttribute(_el$6, "data-tip", t);
+        });
+        return _el$6;
+      })()
+    }));
+    return _el$5;
+  }
+  function Model(p) {
+    var _el$8 = _tmpl$73();
+    insert(_el$8, (() => {
+      var _c$ = memo(() => {
+        return !!p.name;
+      });
+      return () => {
+        return _c$() ? [
+          createComponent(ModelIcon, { get name() {
+            return p.name;
+          } }),
+          (() => {
+            var _el$9 = _tmpl$83();
+            insert(_el$9, () => {
+              return p.name.split("/").pop();
+            });
+            effect2(() => p.name, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$9, "data-tip", _v$);
+            });
+            return _el$9;
+          })(),
+          (() => {
+            var _el$10 = _tmpl$93();
+            insert(_el$10, createComponent(Ring, { get pct() {
+              return p.pct;
+            } }));
+            effect2(() => "Context: " + Math.round(p.pct * 100) + "%", (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$10, "data-tip", _v$);
+            });
+            return _el$10;
+          })()
+        ] : void 0;
+      };
+    })());
+    return _el$8;
+  }
+  function mountWorker(root, opts = {}) {
+    const [s2, set2] = createStore2({
+      meta: null,
+      log: emptyLog(),
+      empty: false,
+      live: {
+        on: false,
+        act: "Thinking",
+        detail: void 0,
+        time: ""
+      },
+      loads: 0
+    });
+    function put3(change) {
+      set2((d) => {
+        change(d);
+      });
+      flush();
+    }
+    let logEl, railEl, composer;
+    let jobId = 0;
+    function View() {
+      const title = () => s2.meta?.title || "", model = () => s2.meta?.model || "";
+      const pct = () => s2.meta?.ctx ? Math.min(1, s2.meta.ctx.used / s2.meta.ctx.total) : 0;
+      const steps = createMemo2(() => !s2.meta || s2.meta.auto || !Array.isArray(s2.meta.steps) ? [] : s2.meta.steps.map((x) => ({
+        text: x.text,
+        state: x.state
+      })), { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+      createEffect2(() => ({
+        closed: !!s2.meta && !isOpen(s2.meta),
+        needs: s2.meta?.status === "needs",
+        title: s2.meta ? title() || "Worker" : ""
+      }), (x) => {
+        root.classList.toggle("closed", x.closed);
+        root.classList.toggle("needs", x.needs);
+        if (opts.standalone && x.title) document.title = x.title;
+      });
+      return [
+        (() => {
+          var _el$11 = _tmpl$103();
+          var _el$12 = _el$11.firstChild;
+          var _el$13 = _el$12.nextSibling;
+          insert(_el$11, (() => {
+            var _c$2 = memo(() => {
+              return !!opts.onBack;
+            });
+            return () => {
+              return _c$2() ? (() => {
+                var _el$20 = _tmpl$122();
+                _el$20.addEventListener("click", () => opts.onBack?.());
+                insert(_el$20, createComponent(LineIcon, {
+                  d: "M10 3.5 5.5 8l4.5 4.5",
+                  w: 1.8
+                }));
+                return _el$20;
+              })() : void 0;
+            };
+          })(), _el$12);
+          insert(_el$12, (() => {
+            var _c$3 = memo(() => {
+              return !!s2.meta;
+            });
+            return () => {
+              return _c$3() ? title() || "Worker" : "";
+            };
+          })());
+          insert(_el$11, (() => {
+            var _c$4 = memo(() => {
+              return !!opts.onPopOut;
+            });
+            return () => {
+              return _c$4() ? (() => {
+                var _el$21 = _tmpl$132();
+                _el$21.addEventListener("click", () => opts.onPopOut?.(jobId));
+                insert(_el$21, createComponent(LineIcon, {
+                  d: "M9 2.5h4.5V7M13.5 2.5 8 8M6.5 3.5H3a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V9.5",
+                  w: 1.5
+                }));
+                return _el$21;
+              })() : void 0;
+            };
+          })(), _el$13);
+          effect2(() => s2.meta ? title() : void 0, (_v$, _$p) => {
+            _v$ !== _$p && setAttribute(_el$12, "data-tip", _v$);
+          });
+          return _el$11;
+        })(),
+        (() => {
+          var _el$14 = _tmpl$113();
+          var _el$15 = _el$14.firstChild;
+          var _el$16 = _el$15.firstChild;
+          var _el$17 = _el$16.nextSibling;
+          var _el$18 = _el$17.nextSibling;
+          var _el$19 = _el$15.nextSibling;
+          insert(_el$14, (() => {
+            var _c$5 = memo(() => {
+              return !!steps().length;
+            });
+            return () => {
+              return _c$5() ? createComponent(Steps, {
+                get steps() {
+                  return steps();
+                },
+                get loads() {
+                  return s2.loads;
+                }
+              }) : void 0;
+            };
+          })(), _el$15);
+          ref(() => {
+            return (el) => {
+              logEl = el;
+            };
+          }, _el$15);
+          insert(_el$16, createComponent(Live2, {
+            get on() {
+              return s2.live.on;
+            },
+            get act() {
+              return s2.live.act;
+            },
+            get detail() {
+              return s2.live.detail;
+            },
+            get time() {
+              return s2.live.time;
+            },
+            get icon() {
+              return _tmpl$14();
+            },
+            get button() {
+              return memo(() => {
+                return s2.meta?.status === "needs";
+              })() && !!opts.onNeeds;
+            },
+            onClick: () => {
+              if (s2.meta?.status === "needs") opts.onNeeds?.();
+            }
+          }));
+          insert(_el$15, createComponent(Transcript, {
+            get items() {
+              return s2.log.items;
+            },
+            toggle
+          }), _el$17);
+          insert(_el$15, (() => {
+            var _c$6 = memo(() => {
+              return !!s2.empty;
+            });
+            return () => {
+              return _c$6() ? _tmpl$15() : void 0;
+            };
+          })(), _el$18);
+          insert(_el$14, createComponent(Rail, { ref: (el) => {
+            railEl = el;
+          } }), _el$19);
+          return _el$14;
+        })(),
+        createComponent(Composer, {
+          placeholder: "Reply to worker",
+          get disabled() {
+            return memo(() => {
+              return !!s2.meta;
+            })() && !isOpen(s2.meta);
+          },
+          cls: {
+            card: "wk-card",
+            input: "wk-input",
+            send: "wk-send"
+          },
+          onSend: (text) => opts.post?.({
+            type: "worker_reply",
+            job: jobId,
+            text
+          }),
+          handle: (h) => {
+            composer = h;
+          },
+          get children() {
+            return createComponent(Model, {
+              get name() {
+                return model();
+              },
+              get pct() {
+                return pct();
+              }
+            });
+          }
+        })
+      ];
+    }
+    function toggle(id) {
+      put3((d) => {
+        const g = d.log.items.find((x) => x.id === id);
+        if (g?.kind === "group") g.open = !g.open;
+      });
+    }
+    root.classList.add("wk");
+    const dispose2 = render(() => createComponent(View, {}), root);
+    flush();
+    if (!logEl || !railEl || !composer) throw new Error("the worker view did not draw");
+    const log2 = logEl, input2 = composer.input, sendText = composer.sendText;
+    const chat2 = scroller(log2, {
+      rail: railEl,
+      turns: ".wk-run, .msg.user"
+    });
+    root.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && opts.onBack) {
+        e.stopPropagation();
+        opts.onBack();
+      }
+    });
+    let touched = 0;
+    for (const t of [
+      "pointerdown",
+      "wheel",
+      "keydown"
+    ]) root.addEventListener(t, () => {
+      touched = Date.now();
+    }, { passive: true });
+    function reading() {
+      flush();
+      const sel = window.getSelection();
+      return Date.now() - touched < TOUCH_MS || !!log2.querySelector(".wk-group.open") || !!input2.value.trim() || log2.scrollHeight - log2.scrollTop - log2.clientHeight > 40 || !!sel && !sel.isCollapsed && root.contains(sel.anchorNode);
+    }
+    function tick(d) {
+      if (!d.meta || d.meta.end) return;
+      if (d.meta.start) d.live.time = since(d.meta.start);
+      const row = curRow(d.log);
+      if (row && d.log.cur) row.time = since(d.log.cur.start);
+    }
+    const timer = setInterval(() => {
+      if (root.isConnected && root.offsetParent !== null) put3(tick);
+    }, 1e3);
+    function setLive(d, line) {
+      if (!line || !isOpen(d.meta)) {
+        d.live.on = false;
+        return;
+      }
+      d.live.act = line.act;
+      d.live.detail = line.detail;
+      tick(d);
+      d.live.on = true;
+    }
+    function metaChanged(d) {
+      const m = d.meta;
+      if (!m) return;
+      if (!isOpen(m)) d.live.on = false;
+      else if (opts.standalone) setLive(d, m.status === "needs" ? {
+        act: "Needs you",
+        detail: "in the chat"
+      } : {
+        act: m.now || "Working",
+        detail: ""
+      });
+      tick(d);
+    }
+    function load(job) {
+      const meta = job.meta || null, next = emptyLog();
+      jobId = meta ? meta.id : 0;
+      for (const ev of job.events || []) apply(next, ev, false, meta?.start);
+      chat2.auto = true;
+      put3((d) => {
+        d.meta = meta;
+        d.log = next;
+        d.empty = !next.items.length;
+        d.live.on = false;
+        d.loads++;
+        metaChanged(d);
+      });
+      chat2.toLatestSoon();
+      chat2.syncSoon();
+    }
+    function event(id, meta, ev) {
+      if (id !== jobId) return;
+      put3((d) => {
+        if (ev) {
+          d.empty = false;
+          apply(d.log, ev, true, d.meta?.start);
+        }
+        if (meta) {
+          d.meta = meta;
+          metaChanged(d);
+        }
+      });
+      chat2.scroll();
+      chat2.syncSoon();
+    }
+    function state2() {
+      flush();
+      const all2 = (selector) => Array.from(root.querySelectorAll(selector));
+      const live = root.querySelector(".live-status.on");
+      return {
+        job: jobId,
+        title: root.querySelector(".wk-title")?.textContent || "",
+        status: s2.meta ? s2.meta.status : "",
+        check: all2(".ck").map((r) => r.className.replace("ck ", "") + ":" + r.textContent),
+        model: root.querySelector(".wk-model")?.textContent || "",
+        groups: all2(".wk-group > button").map((r) => r.textContent || ""),
+        live: live ? plain(live) : "",
+        steps: all2(".st").map(plain),
+        says: all2(".msg").map((r) => plain(r).slice(0, 200)),
+        runs: all2(".wk-run").map((r) => r.textContent || ""),
+        canReply: !input2.disabled
+      };
+    }
+    return {
+      load,
+      event,
+      state: state2,
+      reading,
+      reply: (text) => {
+        flush();
+        sendText(text);
+        flush();
+      },
+      // The live line, fed by the chat panel from the worker's progress events (the same text as the chat's own line),
+      // so the view shows what the model is doing between steps instead of sitting still. null hides it.
+      live: (line) => put3((d) => setLive(d, line)),
+      sync: () => {
+        flush();
+        chat2.sync();
+      },
+      focus: () => {
+        flush();
+        input2.focus();
+      },
+      get job() {
+        return jobId;
+      },
+      stop: () => {
+        clearInterval(timer);
+        dispose2();
+      }
+    };
+  }
+
   // src/panel/edit.ts
   var editBox = () => s.editing && itemEl.get(s.editing.id)?.querySelector(".msg-edit-input") || null;
   function dropConfirm() {
@@ -5103,15 +6428,15 @@
   }
 
   // src/panel/views/StepPop.tsx
-  var _tmpl$ = /* @__PURE__ */ template(`<div class="wp-head wp-cphead"><span class=wp-title>Checkpoints</span><span class="wp-count wp-branch">`);
-  var _tmpl$2 = /* @__PURE__ */ template(`<div class=wp-cp><span class=wp-cpn></span><span class=wp-tx>`);
-  var _tmpl$3 = /* @__PURE__ */ template(`<button class=wp-undo>Undo to here`);
-  var _tmpl$4 = /* @__PURE__ */ template(`<div class=wp-head><span class=wp-title></span><span class=wp-count>`);
-  var _tmpl$5 = /* @__PURE__ */ template(`<div class=wp-now>`);
-  var _tmpl$6 = /* @__PURE__ */ template(`<button class=wp-open>Open transcript`);
-  var _tmpl$7 = /* @__PURE__ */ template(`<div><span class=wp-ic></span><span class=wp-tx>`);
-  var _tmpl$8 = /* @__PURE__ */ template(`<span class=wp-sub>`);
-  var _tmpl$9 = /* @__PURE__ */ template(`<div role=dialog class=wpop>`);
+  var _tmpl$16 = /* @__PURE__ */ template(`<div class="wp-head wp-cphead"><span class=wp-title>Checkpoints</span><span class="wp-count wp-branch">`);
+  var _tmpl$25 = /* @__PURE__ */ template(`<div class=wp-cp><span class=wp-cpn></span><span class=wp-tx>`);
+  var _tmpl$34 = /* @__PURE__ */ template(`<button class=wp-undo>Undo to here`);
+  var _tmpl$44 = /* @__PURE__ */ template(`<div class=wp-head><span class=wp-title></span><span class=wp-count>`);
+  var _tmpl$54 = /* @__PURE__ */ template(`<div class=wp-now>`);
+  var _tmpl$64 = /* @__PURE__ */ template(`<button class=wp-open>Open transcript`);
+  var _tmpl$74 = /* @__PURE__ */ template(`<div><span class=wp-ic></span><span class=wp-tx>`);
+  var _tmpl$84 = /* @__PURE__ */ template(`<span class=wp-sub>`);
+  var _tmpl$94 = /* @__PURE__ */ template(`<div role=dialog class=wpop>`);
   var pop;
   var popEl = () => pop;
   function showPop(id, pinned) {
@@ -5140,7 +6465,7 @@
     for (const a of pop?.getAnimations({ subtree: true }) ?? []) if (a instanceof CSSAnimation && a.animationName === "wp-spin") a.startTime = 0;
   }
   var calls = (n) => n + (n === 1 ? " call" : " calls");
-  var spent = (j, _now) => j.steps.length ? calls(j.stepTools) + " · " + since(j.stepAt) : calls(j.tools) + " · " + since(j.start);
+  var spent = (j, _now) => j.steps.length ? calls(j.stepTools) + " · " + since2(j.stepAt) : calls(j.tools) + " · " + since2(j.start);
   var Checkpoints = (p) => {
     const rows = () => [...p.job.base ? [{
       sha: p.job.base,
@@ -5157,7 +6482,7 @@
       hidePop();
     };
     return [(() => {
-      var _el$ = _tmpl$();
+      var _el$ = _tmpl$16();
       var _el$2 = _el$.firstChild;
       var _el$3 = _el$2.nextSibling;
       insert(_el$3, () => {
@@ -5170,7 +6495,7 @@
       },
       keyed: false,
       children: (c, i) => (() => {
-        var _el$4 = _tmpl$2();
+        var _el$4 = _tmpl$25();
         var _el$5 = _el$4.firstChild;
         var _el$6 = _el$5.nextSibling;
         insert(_el$5, () => {
@@ -5185,7 +6510,7 @@
           });
           return () => {
             return _c$() ? (() => {
-              var _el$7 = _tmpl$3();
+              var _el$7 = _tmpl$34();
               _el$7.addEventListener("click", (e) => undo(e, c().sha));
               effect2(() => {
                 return {
@@ -5211,7 +6536,7 @@
     const steps = () => jobSteps(p.job);
     return [
       (() => {
-        var _el$8 = _tmpl$4();
+        var _el$8 = _tmpl$44();
         var _el$9 = _el$8.firstChild;
         var _el$10 = _el$9.nextSibling;
         insert(_el$9, () => {
@@ -5228,7 +6553,7 @@
         },
         keyed: false,
         children: (x) => (() => {
-          var _el$13 = _tmpl$7();
+          var _el$13 = _tmpl$74();
           var _el$14 = _el$13.firstChild;
           var _el$15 = _el$14.nextSibling;
           insert(_el$15, () => {
@@ -5236,11 +6561,11 @@
           });
           insert(_el$13, (() => {
             var _c$3 = memo(() => {
-              return !!(isOpen(p.job) && x().state === "cur");
+              return !!(isOpen2(p.job) && x().state === "cur");
             });
             return () => {
               return _c$3() ? (() => {
-                var _el$16 = _tmpl$8();
+                var _el$16 = _tmpl$84();
                 insert(_el$16, () => {
                   return spent(p.job, s.now);
                 });
@@ -5268,7 +6593,7 @@
         } }) : void 0;
       }),
       (() => {
-        var _el$11 = _tmpl$5();
+        var _el$11 = _tmpl$54();
         insert(_el$11, (() => {
           var _c$2 = memo(() => {
             return p.job.status === "needs";
@@ -5282,7 +6607,7 @@
         return _el$11;
       })(),
       (() => {
-        var _el$12 = _tmpl$6();
+        var _el$12 = _tmpl$64();
         _el$12.addEventListener("click", (e) => {
           e.stopPropagation();
           openSplit(p.job.id);
@@ -5294,7 +6619,7 @@
   function mountStepPop() {
     const job = () => s.pop ? jobOf(s.pop.job) : void 0;
     render(() => (() => {
-      var _el$17 = _tmpl$9();
+      var _el$17 = _tmpl$94();
       ref(() => {
         return (e) => {
           pop = e;
@@ -5328,7 +6653,6 @@
   }
 
   // src/panel/views/LiveLine.tsx
-  var _tmpl$10 = /* @__PURE__ */ template(`<div id=liveStatus class="live-status on"><svg class="work-icon active"viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.6 stroke-linecap=butt><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"></path><path d="M2 17 H14 Q17 17 17 14 V7"></path></g></svg><div class=live-lines><span id=liveAction class=live-act></span><span id=liveLabel class=live-quote></span></div><span id=liveTime class=live-time></span><svg class=live-caret viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round><path d="M4 10l4-4 4 4">`);
   var PHASES = {
     reading: "Reading context",
     loading: "Loading model",
@@ -5349,33 +6673,30 @@
   };
   var lastProgress = null;
   var lastProgressAt = 0;
-  var LiveLine = () => (() => {
-    var _el$ = _tmpl$10();
-    var _el$2 = _el$.firstChild;
-    var _el$3 = _el$2.nextSibling;
-    var _el$4 = _el$3.firstChild;
-    var _el$5 = _el$4.nextSibling;
-    var _el$6 = _el$3.nextSibling;
-    insert(_el$4, () => {
+  var IDS = {
+    box: "liveStatus",
+    act: "liveAction",
+    detail: "liveLabel",
+    time: "liveTime"
+  };
+  var LiveLine = () => createComponent(Live2, {
+    on: true,
+    ids: IDS,
+    get act() {
       return s.live.action;
-    });
-    insert(_el$5, () => {
+    },
+    get detail() {
+      return memo(() => {
+        return !!s.live.detail;
+      })() ? s.live.label : void 0;
+    },
+    get quote() {
       return s.live.label;
-    });
-    insert(_el$6, () => {
+    },
+    get time() {
       return s.live.time;
-    });
-    effect2(() => {
-      return {
-        e: !!s.live.detail,
-        t: s.live.label
-      };
-    }, ({ e, t }, _p$) => {
-      e !== _p$?.e && _el$5.classList.toggle("detail", e);
-      t !== _p$?.t && setAttribute(_el$5, "data-tip", t);
-    });
-    return _el$;
-  })();
+    }
+  });
   function startLive() {
     v.runStart = v.lastEventAt = Date.now();
     lastProgress = null;
@@ -5438,26 +6759,26 @@
     if (!s.busy) return;
     const needs = needsPerson(), job = curJob();
     let action2 = needs ? "Needs you" : s.curAction, label = s.live.label, detail = s.live.detail;
-    const say = (t) => {
+    const say2 = (t) => {
       label = t;
       detail = true;
     };
     if (s.stopping) {
       action2 = "Stopping";
-      say("cancelling the current step");
+      say2("cancelling the current step");
     } else if (lastProgress && v.curPhase !== "tool" && !needs) {
       action2 = lastProgress.phase === "writing" && !job ? "Answering" : PHASES[lastProgress.phase] || "Working";
-      say(detailFor(lastProgress));
+      say2(detailFor(lastProgress));
     } else {
       const what = v.curPhase === "tool" && !needs ? firstLine(v.toolCmd).replace(/^\w+\(|\)$/g, "").slice(0, 120) : "";
-      if (what) say(what);
+      if (what) say2(what);
       else if (detail) {
         detail = false;
         label = pickQuote();
       }
     }
     const stale = s.stopping ? "" : staleNote();
-    if (stale) say([detail ? label : "", stale].filter(Boolean).join(" · "));
+    if (stale) say2([detail ? label : "", stale].filter(Boolean).join(" · "));
     const time = fmtElapsed(Math.max(1, Math.round((Date.now() - (v.runStart || Date.now())) / 1e3)));
     put2((x) => {
       x.now = Date.now();
@@ -5514,10 +6835,10 @@
   }
 
   // src/panel/views/Welcome.tsx
-  var _tmpl$11 = /* @__PURE__ */ template(`<div class=welcome><div class=welcome-title>mentat</div><div class=welcome-sub>`);
+  var _tmpl$17 = /* @__PURE__ */ template(`<div class=welcome><div class=welcome-title>mentat</div><div class=welcome-sub>`);
   var quote = "";
   var WelcomeBox = () => (() => {
-    var _el$ = _tmpl$11();
+    var _el$ = _tmpl$17();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     insert(_el$3, quote);
@@ -5561,32 +6882,32 @@
   }
 
   // src/panel/views/Cards.tsx
-  var _tmpl$12 = /* @__PURE__ */ template(`<svg class=host-ico viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linejoin=round><rect x=2 y=2.5 width=12 height=4.5 rx=1.2></rect><rect x=2 y=9 width=12 height=4.5 rx=1.2>`);
-  var _tmpl$22 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>✓ Accepted`);
-  var _tmpl$32 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-danger)>✕ Rejected`);
-  var _tmpl$42 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>`);
-  var _tmpl$52 = /* @__PURE__ */ template(`<div class=card-actions>`);
-  var _tmpl$62 = /* @__PURE__ */ template(`<span style=font-size:11px;opacity:0.6>Cancelled by Stop`);
-  var _tmpl$72 = /* @__PURE__ */ template(`<button><svg width=14 height=14 viewBox="0 0 16 16"fill=currentColor aria-hidden=true><path>`);
-  var _tmpl$82 = /* @__PURE__ */ template(`<div class=card><div class=card-head><strong></strong><span class=stats><span class=stat-add></span> <span class=stat-del></span></span></div><pre>`);
-  var _tmpl$92 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$102 = /* @__PURE__ */ template(`<button class=primary>Once`);
-  var _tmpl$112 = /* @__PURE__ */ template(`<button class=outline>Session`);
-  var _tmpl$122 = /* @__PURE__ */ template(`<button class=outline>Always`);
-  var _tmpl$13 = /* @__PURE__ */ template(`<button class=outline>Decline`);
-  var _tmpl$14 = /* @__PURE__ */ template(`<div class=card><pre class=wrap></pre><!><!>`);
-  var _tmpl$15 = /* @__PURE__ */ template(`<div class=cmd-label><!><!>`);
-  var _tmpl$16 = /* @__PURE__ */ template(`<div class=cmd-why>`);
-  var _tmpl$17 = /* @__PURE__ */ template(`<div class=card><div class=cmd-label></div><div>`);
-  var _tmpl$18 = /* @__PURE__ */ template(`<button>`);
+  var _tmpl$18 = /* @__PURE__ */ template(`<svg class=host-ico viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linejoin=round><rect x=2 y=2.5 width=12 height=4.5 rx=1.2></rect><rect x=2 y=9 width=12 height=4.5 rx=1.2>`);
+  var _tmpl$26 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>✓ Accepted`);
+  var _tmpl$35 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-danger)>✕ Rejected`);
+  var _tmpl$45 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>`);
+  var _tmpl$55 = /* @__PURE__ */ template(`<div class=card-actions>`);
+  var _tmpl$65 = /* @__PURE__ */ template(`<span style=font-size:11px;opacity:0.6>Cancelled by Stop`);
+  var _tmpl$75 = /* @__PURE__ */ template(`<button><svg width=14 height=14 viewBox="0 0 16 16"fill=currentColor aria-hidden=true><path>`);
+  var _tmpl$85 = /* @__PURE__ */ template(`<div class=card><div class=card-head><strong></strong><span class=stats><span class=stat-add></span> <span class=stat-del></span></span></div><pre>`);
+  var _tmpl$95 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$104 = /* @__PURE__ */ template(`<button class=primary>Once`);
+  var _tmpl$114 = /* @__PURE__ */ template(`<button class=outline>Session`);
+  var _tmpl$123 = /* @__PURE__ */ template(`<button class=outline>Always`);
+  var _tmpl$133 = /* @__PURE__ */ template(`<button class=outline>Decline`);
+  var _tmpl$142 = /* @__PURE__ */ template(`<div class=card><pre class=wrap></pre><!><!>`);
+  var _tmpl$152 = /* @__PURE__ */ template(`<div class=cmd-label><!><!>`);
+  var _tmpl$162 = /* @__PURE__ */ template(`<div class=cmd-why>`);
+  var _tmpl$172 = /* @__PURE__ */ template(`<div class=card><div class=cmd-label></div><div>`);
+  var _tmpl$182 = /* @__PURE__ */ template(`<button>`);
   var _tmpl$19 = /* @__PURE__ */ template(`<input class=ask-input placeholder="Type your reply and press Enter...">`);
   var _tmpl$20 = /* @__PURE__ */ template(`<button class=ask-reply-btn>Reply`);
   var _tmpl$21 = /* @__PURE__ */ template(`<div class="card ask-card"><div class=ask-label>Question</div><div class=ask-q>`);
   var _tmpl$222 = /* @__PURE__ */ template(`<button class=primary>Trust`);
-  var _tmpl$23 = /* @__PURE__ */ template(`<div class="card ssh-card"><div class="cmd-label host-label"><!><!></div><div class=ssh-q></div><!><!><!>`);
-  var _tmpl$24 = /* @__PURE__ */ template(`<pre class="wrap ssh-fp">`);
-  var _tmpl$25 = /* @__PURE__ */ template(`<span class=ssh-kt>`);
-  var _tmpl$26 = /* @__PURE__ */ template(`<div class=ssh-pw><input type=password autocomplete=off><button class="icon-btn ssh-go"data-tip="Send once, never saved"aria-label="Send password"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M3 8h9.5M8.5 4l4 4-4 4">`);
+  var _tmpl$232 = /* @__PURE__ */ template(`<div class="card ssh-card"><div class="cmd-label host-label"><!><!></div><div class=ssh-q></div><!><!><!>`);
+  var _tmpl$242 = /* @__PURE__ */ template(`<pre class="wrap ssh-fp">`);
+  var _tmpl$252 = /* @__PURE__ */ template(`<span class=ssh-kt>`);
+  var _tmpl$262 = /* @__PURE__ */ template(`<div class=ssh-pw><input type=password autocomplete=off spellcheck=false><button class="icon-btn ssh-go"data-tip="Send once, never saved"aria-label="Send password"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M3 8h9.5M8.5 4l4 4-4 4">`);
   var _tmpl$27 = /* @__PURE__ */ template(`<div class="card edit-card"><div class=card-head></div><ul class=edit-risks></ul><div class=card-actions>`);
   var _tmpl$28 = /* @__PURE__ */ template(`<li>`);
   var _tmpl$29 = /* @__PURE__ */ template(`<button class=primary data-tip="Saved first, can be undone">Roll back`);
@@ -5655,9 +6976,9 @@
     });
     scroll();
   }
-  var HostIcon = () => _tmpl$12();
+  var HostIcon = () => _tmpl$18();
   var Buttons = (p) => (() => {
-    var _el$2 = _tmpl$52();
+    var _el$2 = _tmpl$55();
     insert(_el$2, createComponent(Switch, {
       get fallback() {
         return p.children;
@@ -5669,7 +6990,7 @@
               return p.item.state === "accepted";
             },
             get children() {
-              return _tmpl$22();
+              return _tmpl$26();
             }
           }),
           createComponent(Match, {
@@ -5677,7 +6998,7 @@
               return p.item.state === "rejected";
             },
             get children() {
-              return _tmpl$32();
+              return _tmpl$35();
             }
           }),
           createComponent(Match, {
@@ -5685,7 +7006,7 @@
               return p.item.state === "replied";
             },
             get children() {
-              var _el$5 = _tmpl$42();
+              var _el$5 = _tmpl$45();
               insert(_el$5, () => {
                 return "✓ Replied: " + (p.item.answer || "(empty)");
               });
@@ -5705,14 +7026,14 @@
     }));
     return _el$2;
   })();
-  var Cancelled = () => _tmpl$62();
+  var Cancelled = () => _tmpl$65();
   var CODICON = {
     check: "M13.6572 3.13573C13.8583 2.9465 14.175 2.95614 14.3643 3.15722C14.5535 3.35831 14.5438 3.675 14.3428 3.86425L5.84277 11.8642C5.64597 12.0494 5.33756 12.0446 5.14648 11.8535L1.64648 8.35351C1.45121 8.15824 1.45121 7.84174 1.64648 7.64647C1.84174 7.45121 2.15825 7.45121 2.35351 7.64647L5.50976 10.8027L13.6572 3.13573Z",
     close: "M13.85 13.1502C14.05 13.3502 14.05 13.6602 13.85 13.8602C13.75 13.9602 13.62 14.0102 13.5 14.0102C13.38 14.0102 13.24 13.9602 13.15 13.8602L8 8.71023L2.85 13.8602C2.75 13.9602 2.62 14.0102 2.5 14.0102C2.38 14.0102 2.24 13.9602 2.15 13.8602C1.95 13.6602 1.95 13.3502 2.15 13.1502L7.3 8.00023L2.15 2.85023C1.95 2.65023 1.95 2.34023 2.15 2.14023C2.35 1.94023 2.66 1.94023 2.86 2.14023L8.01 7.29023L13.16 2.14023C13.36 1.94023 13.67 1.94023 13.87 2.14023C14.07 2.34023 14.07 2.65023 13.87 2.85023L8.72 8.00023L13.87 13.1502H13.85Z",
     diff: "M5.5 2H2.5C1.673 2 1 2.673 1 3.5V12.5C1 13.327 1.673 14 2.5 14H5.5C6.327 14 7 13.327 7 12.5V3.5C7 2.673 6.327 2 5.5 2ZM2.5 3H5.5C5.775 3 6 3.224 6 3.5V5H2V3.5C2 3.224 2.225 3 2.5 3ZM5.5 13H2.5C2.225 13 2 12.776 2 12.5V6H6V12.5C6 12.776 5.775 13 5.5 13ZM13.5 2H10.5C9.673 2 9 2.673 9 3.5V12.5C9 13.327 9.673 14 10.5 14H13.5C14.327 14 15 13.327 15 12.5V3.5C15 2.673 14.327 2 13.5 2ZM10.5 3H13.5C13.775 3 14 3.224 14 3.5V8H10V3.5C10 3.224 10.225 3 10.5 3ZM13.5 13H10.5C10.225 13 10 12.776 10 12.5V10H14V12.5C14 12.776 13.775 13 13.5 13Z"
   };
   var IconButton = (p) => (() => {
-    var _el$7 = _tmpl$72();
+    var _el$7 = _tmpl$75();
     var _el$8 = _el$7.firstChild;
     var _el$9 = _el$8.firstChild;
     _el$7.addEventListener("click", () => p.onPress());
@@ -5746,7 +7067,7 @@
         approved
       });
     };
-    var _el$10 = _tmpl$82();
+    var _el$10 = _tmpl$85();
     var _el$11 = _el$10.firstChild;
     var _el$12 = _el$11.firstChild;
     var _el$13 = _el$12.nextSibling;
@@ -5774,7 +7095,7 @@
       },
       keyed: false,
       children: (l) => (() => {
-        var _el$18 = _tmpl$92();
+        var _el$18 = _tmpl$95();
         insert(_el$18, () => {
           return l() || " ";
         });
@@ -5839,7 +7160,7 @@
     });
     const chatTip = () => p.ev.host ? "Allow on " + p.ev.host + " this chat" : prefix() !== void 0 ? "Allow in this chat:\n" + prefix() : "Allow this command in this chat";
     const alwaysTip = () => p.ev.host ? "Always allow on " + p.ev.host + ":\n" + rule()?.rule + (prefix() !== void 0 ? " ..." : "") : prefix() !== void 0 ? "Always allow in this project:\n" + prefix() : "Always allow this command here";
-    var _el$19 = _tmpl$14();
+    var _el$19 = _tmpl$142();
     var _el$20 = _el$19.firstChild;
     var _el$21 = _el$20.nextSibling;
     var _el$26 = _el$21.nextSibling;
@@ -5854,7 +7175,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$27 = _tmpl$15();
+          var _el$27 = _tmpl$152();
           var _el$28 = _el$27.firstChild;
           var _el$29 = _el$28.nextSibling;
           insert(_el$27, (() => {
@@ -5884,7 +7205,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$30 = _tmpl$16();
+          var _el$30 = _tmpl$162();
           insert(_el$30, () => {
             return p.ev.remember?.why;
           });
@@ -5899,7 +7220,7 @@
       get children() {
         return [
           (() => {
-            var _el$22 = _tmpl$102();
+            var _el$22 = _tmpl$104();
             _el$22.addEventListener("click", () => resolve2(true));
             return _el$22;
           })(),
@@ -5908,7 +7229,7 @@
               return p.ev.remember?.chat;
             },
             get children() {
-              var _el$23 = _tmpl$112();
+              var _el$23 = _tmpl$114();
               _el$23.addEventListener("click", () => resolve2(true, "chat"));
               effect2(() => chatTip(), (_v$, _$p) => {
                 _v$ !== _$p && setAttribute(_el$23, "data-tip", _v$);
@@ -5921,7 +7242,7 @@
               return rule();
             },
             get children() {
-              var _el$24 = _tmpl$122();
+              var _el$24 = _tmpl$123();
               _el$24.addEventListener("click", () => resolve2(true, "project"));
               effect2(() => alwaysTip(), (_v$, _$p) => {
                 _v$ !== _$p && setAttribute(_el$24, "data-tip", _v$);
@@ -5930,7 +7251,7 @@
             }
           }),
           (() => {
-            var _el$25 = _tmpl$13();
+            var _el$25 = _tmpl$133();
             _el$25.addEventListener("click", () => resolve2(false));
             return _el$25;
           })()
@@ -5950,7 +7271,7 @@
       choice
     });
     const tip = (c) => c === "once" ? "Allow this access once" : c !== "always" ? void 0 : p.ev.kind === "env" ? "Always allow .env files here" : "Always allow this folder";
-    var _el$31 = _tmpl$17();
+    var _el$31 = _tmpl$172();
     var _el$32 = _el$31.firstChild;
     var _el$33 = _el$32.nextSibling;
     ref(() => {
@@ -5975,7 +7296,7 @@
           },
           keyed: false,
           children: (c, i) => (() => {
-            var _el$35 = _tmpl$18();
+            var _el$35 = _tmpl$182();
             _el$35.addEventListener("click", () => resolve2(c()));
             insert(_el$35, () => {
               return ACCESS_NAME[c()] || c();
@@ -5992,7 +7313,7 @@
             return _el$35;
           })()
         }), (() => {
-          var _el$34 = _tmpl$13();
+          var _el$34 = _tmpl$133();
           _el$34.addEventListener("click", () => resolve2("no"));
           return _el$34;
         })()];
@@ -6083,7 +7404,7 @@
     onSettled(() => {
       setTimeout(() => pw?.focus(), 0);
     });
-    var _el$41 = _tmpl$23();
+    var _el$41 = _tmpl$232();
     var _el$42 = _el$41.firstChild;
     var _el$43 = _el$42.firstChild;
     var _el$44 = _el$43.nextSibling;
@@ -6109,7 +7430,7 @@
       });
       return () => {
         return _c$4() ? (() => {
-          var _el$51 = _tmpl$24();
+          var _el$51 = _tmpl$242();
           insert(_el$51, createComponent(Show, {
             get when() {
               return prints()[0];
@@ -6120,7 +7441,7 @@
               })() ? "(no key)" : "$ " + p.ev.command;
             },
             children: (x) => [(() => {
-              var _el$52 = _tmpl$25();
+              var _el$52 = _tmpl$252();
               insert(_el$52, () => {
                 return x().kind;
               });
@@ -6142,7 +7463,7 @@
       });
       return () => {
         return _c$5() ? (() => {
-          var _el$53 = _tmpl$26();
+          var _el$53 = _tmpl$262();
           var _el$54 = _el$53.firstChild;
           var _el$55 = _el$54.nextSibling;
           _el$54.addEventListener("keydown", (e) => {
@@ -6182,7 +7503,7 @@
             return _el$48;
           }
         }), (() => {
-          var _el$49 = _tmpl$13();
+          var _el$49 = _tmpl$133();
           _el$49.addEventListener("click", () => resolve2(false));
           return _el$49;
         })()];
@@ -6326,14 +7647,14 @@
   };
 
   // src/panel/views/Notes.tsx
-  var _tmpl$33 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$36 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$210 = /* @__PURE__ */ template(`<div><!><!>`);
-  var _tmpl$34 = /* @__PURE__ */ template(`<button class=re-head data-tip="Jump to the question"><svg class=re-curve viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M2.5 13V9.5a5 5 0 0 1 5-5H12"></path></svg><span class=re-title>`);
-  var _tmpl$43 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path d="M.8 15h1.4M6.2 15h9"stroke-width=1.3></path><path d="M3.5 15C3.5 8 6 4 10 3.2"stroke-width=3></path><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3"stroke-width=2.2>`);
-  var _tmpl$53 = /* @__PURE__ */ template(`<div class=mode-note role=status><span>`);
-  var _tmpl$63 = /* @__PURE__ */ template(`<div class=mcp-note>`);
-  var _tmpl$73 = /* @__PURE__ */ template(`<div class="mode-note rewind-note"role=status><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M3 3v4h4"></path><path d="M3.5 7A5 5 0 1 1 5 11.5"></path></svg><span>`);
-  var _tmpl$83 = /* @__PURE__ */ template(`<details class=work><summary>Earlier conversation compacted</summary><div class=work-body>`);
+  var _tmpl$37 = /* @__PURE__ */ template(`<button class=re-head data-tip="Jump to the question"><svg class=re-curve viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M2.5 13V9.5a5 5 0 0 1 5-5H12"></path></svg><span class=re-title>`);
+  var _tmpl$46 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path d="M.8 15h1.4M6.2 15h9"stroke-width=1.3></path><path d="M3.5 15C3.5 8 6 4 10 3.2"stroke-width=3></path><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3"stroke-width=2.2>`);
+  var _tmpl$56 = /* @__PURE__ */ template(`<div class=mode-note role=status><span>`);
+  var _tmpl$66 = /* @__PURE__ */ template(`<div class=mcp-note>`);
+  var _tmpl$76 = /* @__PURE__ */ template(`<div class="mode-note rewind-note"role=status><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M3 3v4h4"></path><path d="M3.5 7A5 5 0 1 1 5 11.5"></path></svg><span>`);
+  var _tmpl$86 = /* @__PURE__ */ template(`<details class=work><summary>Earlier conversation compacted</summary><div class=work-body>`);
   var ActsParts = (p) => createComponent(For, {
     get each() {
       return p.acts?.parts ?? [];
@@ -6344,7 +7665,7 @@
         return !!(p.lead || i > 0);
       })() ? " · " : void 0;
     }), (() => {
-      var _el$ = _tmpl$33();
+      var _el$ = _tmpl$36();
       insert(_el$, () => {
         return x().t;
       });
@@ -6381,7 +7702,7 @@
     return _el$2;
   })();
   var ReplyHead = (p) => (() => {
-    var _el$5 = _tmpl$34();
+    var _el$5 = _tmpl$37();
     var _el$6 = _el$5.firstChild;
     var _el$7 = _el$6.nextSibling;
     _el$5.addEventListener("click", () => jumpToAsk(p.item.ask));
@@ -6393,9 +7714,9 @@
     });
     return _el$5;
   })();
-  var WormIcon = () => _tmpl$43();
+  var WormIcon = () => _tmpl$46();
   var ModeNote = (p) => (() => {
-    var _el$9 = _tmpl$53();
+    var _el$9 = _tmpl$56();
     var _el$10 = _el$9.firstChild;
     insert(_el$9, (() => {
       var _c$ = memo(() => {
@@ -6420,14 +7741,14 @@
     return _el$9;
   })();
   var McpNote = (p) => (() => {
-    var _el$11 = _tmpl$63();
+    var _el$11 = _tmpl$66();
     insert(_el$11, () => {
       return p.text;
     });
     return _el$11;
   })();
   var RewindNote = (p) => (() => {
-    var _el$12 = _tmpl$73();
+    var _el$12 = _tmpl$76();
     var _el$13 = _el$12.firstChild;
     var _el$14 = _el$13.nextSibling;
     insert(_el$14, () => {
@@ -6436,7 +7757,7 @@
     return _el$12;
   })();
   var Summary = (p) => (() => {
-    var _el$15 = _tmpl$83();
+    var _el$15 = _tmpl$86();
     var _el$16 = _el$15.firstChild;
     var _el$17 = _el$16.nextSibling;
     effect2(() => p.html, (_v$) => {
@@ -6446,10 +7767,10 @@
   })();
 
   // src/panel/views/JobLine.tsx
-  var _tmpl$35 = /* @__PURE__ */ template(`<div><svg class=wc-hook viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M3 1.5v4.5a4 4 0 0 0 4 4h5"></path></svg><button class=wc-title data-tip="Open the worker's transcript"></button><button class=wc-ind><span class=wc-dots><i></i><i></i><i></i></span><span class=wc-mark></span></button><span class=wc-more><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="m6 4 4 4-4 4">`);
+  var _tmpl$38 = /* @__PURE__ */ template(`<div><svg class=wc-hook viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M3 1.5v4.5a4 4 0 0 0 4 4h5"></path></svg><button class=wc-title data-tip="Open the worker's transcript"></button><button class=wc-ind><span class=wc-dots><i></i><i></i><i></i></span><span class=wc-mark></span></button><span class=wc-more><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="m6 4 4 4-4 4">`);
   var _tmpl$211 = /* @__PURE__ */ template(`<span class=wc-meta data-tip-kind=list><!><span class=wc-took>`);
-  var _tmpl$36 = /* @__PURE__ */ template(`<span class=wc-meta>`);
-  var MARK = {
+  var _tmpl$39 = /* @__PURE__ */ template(`<span class=wc-meta>`);
+  var MARK2 = {
     working: "",
     needs: "needs you",
     done: "✓",
@@ -6467,7 +7788,7 @@
   };
   var running = (j, _now) => {
     const steps = j.steps.length ? jobSteps(j) : [];
-    return (steps.length ? stepsDone(steps) + "/" + steps.length + " · " : "") + since(j.start);
+    return (steps.length ? stepsDone(steps) + "/" + steps.length + " · " : "") + since2(j.start);
   };
   var ended = (j) => [HOW[j.status], j.steps.length && j.status !== "done" ? Math.min(j.done, j.steps.length) + "/" + j.steps.length : ""].filter(Boolean).join(" · ");
   var JobLine = (p) => {
@@ -6476,7 +7797,7 @@
       if (s.pop?.job === p.job.id && s.pop.pinned) hidePop();
       else showPop(p.job.id, true);
     };
-    var _el$ = _tmpl$35();
+    var _el$ = _tmpl$38();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     var _el$4 = _el$3.nextSibling;
@@ -6498,11 +7819,11 @@
       };
     }, _el$4);
     insert(_el$6, () => {
-      return MARK[p.job.status];
+      return MARK2[p.job.status];
     });
     insert(_el$, (() => {
       var _c$ = memo(() => {
-        return !isOpen(p.job);
+        return !isOpen2(p.job);
       });
       return () => {
         return _c$() ? (() => {
@@ -6521,14 +7842,14 @@
             }
           }), _el$10);
           insert(_el$10, () => {
-            return (ended(p.job) || p.job.acts?.parts.length ? " · " : "") + since(p.job.start, p.job.end);
+            return (ended(p.job) || p.job.acts?.parts.length ? " · " : "") + since2(p.job.start, p.job.end);
           });
           effect2(() => p.job.acts?.title || "", (_v$, _$p) => {
             _v$ !== _$p && setAttribute(_el$8, "data-tip", _v$);
           });
           return _el$8;
         })() : (() => {
-          var _el$11 = _tmpl$36();
+          var _el$11 = _tmpl$39();
           insert(_el$11, () => {
             return running(p.job, s.now);
           });
@@ -6580,7 +7901,7 @@
   }
 
   // src/panel/views/EditMessage.tsx
-  var _tmpl$37 = /* @__PURE__ */ template(`<textarea class=msg-edit-input rows=1 aria-label="Edit message">`);
+  var _tmpl$40 = /* @__PURE__ */ template(`<textarea class=msg-edit-input rows=1 aria-label="Edit message">`);
   var _tmpl$212 = /* @__PURE__ */ template(`<div class=msg-edit-bar><button class=msg-edit-btn data-tip=Cancel aria-label=Cancel><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8"></path></svg></button><button class="msg-edit-btn go"data-tip="Rerun from here"aria-label="Rerun from here"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round stroke-linejoin=round><path d="M3 8.5 6.2 11.5 13 4.5">`);
   var EditBox = (p) => {
     let ta, go;
@@ -6607,7 +7928,7 @@
       }
     };
     return [(() => {
-      var _el$ = _tmpl$37();
+      var _el$ = _tmpl$40();
       _el$.addEventListener("keydown", onKey);
       _el$.addEventListener("input", fit);
       ref(() => {
@@ -6641,7 +7962,7 @@
   };
 
   // src/panel/views/MessageBar.tsx
-  var _tmpl$38 = /* @__PURE__ */ template(`<div class=msg-bar>`);
+  var _tmpl$41 = /* @__PURE__ */ template(`<div class=msg-bar>`);
   var _tmpl$213 = /* @__PURE__ */ template(`<button>`);
   var ACTS = {
     quote: {
@@ -6677,7 +7998,7 @@
         setTimeout(() => setCopied(false), 1200);
       });
     };
-    var _el$ = _tmpl$38();
+    var _el$ = _tmpl$41();
     insert(_el$, createComponent(For, {
       get each() {
         return p.sent ? SENT : GOT;
@@ -6718,20 +8039,20 @@
   }
 
   // src/panel/views/Message.tsx
-  var _tmpl$39 = /* @__PURE__ */ template(`<div class=msg-imgs>`);
+  var _tmpl$47 = /* @__PURE__ */ template(`<div class=msg-imgs>`);
   var _tmpl$214 = /* @__PURE__ */ template(`<img class=msg-img alt="pasted image">`);
   var _tmpl$310 = /* @__PURE__ */ template(`<div class="msg user"><!><!>`);
-  var _tmpl$44 = /* @__PURE__ */ template(`<span class=msg-react role=img>`);
-  var _tmpl$54 = /* @__PURE__ */ template(`<div class="msg assistant"><!><!><!><!><!>`);
-  var _tmpl$64 = /* @__PURE__ */ template(`<div class=ack>`);
-  var _tmpl$74 = /* @__PURE__ */ template(`<div class=wchips>`);
-  var _tmpl$84 = /* @__PURE__ */ template(`<div>`);
+  var _tmpl$48 = /* @__PURE__ */ template(`<span class=msg-react role=img>`);
+  var _tmpl$57 = /* @__PURE__ */ template(`<div class="msg assistant"><!><!><!><!><!>`);
+  var _tmpl$67 = /* @__PURE__ */ template(`<div class=ack>`);
+  var _tmpl$77 = /* @__PURE__ */ template(`<div class=wchips>`);
+  var _tmpl$87 = /* @__PURE__ */ template(`<div>`);
   var { renderMarkdown: renderMarkdown2 } = window.mentatMd;
   var Images = (p) => memo(() => {
     return memo(() => {
       return !!p.images.length;
     })() ? (() => {
-      var _el$ = _tmpl$39();
+      var _el$ = _tmpl$47();
       insert(_el$, createComponent(For, {
         get each() {
           return p.images;
@@ -6801,7 +8122,7 @@
               return p.item.reaction;
             },
             get children() {
-              var _el$6 = _tmpl$44();
+              var _el$6 = _tmpl$48();
               insert(_el$6, () => {
                 return p.item.reaction;
               });
@@ -6844,7 +8165,7 @@
     return _el$3;
   };
   var Reply = (p) => (() => {
-    var _el$7 = _tmpl$54();
+    var _el$7 = _tmpl$57();
     var _el$8 = _el$7.firstChild;
     var _el$9 = _el$8.nextSibling;
     var _el$10 = _el$9.nextSibling;
@@ -6863,7 +8184,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$13 = _tmpl$64();
+          var _el$13 = _tmpl$67();
           effect2(() => renderMarkdown2(p.item.ack, false), (_v$) => {
             _el$13.innerHTML = _v$;
           });
@@ -6877,7 +8198,7 @@
       });
       return () => {
         return _c$3() ? (() => {
-          var _el$14 = _tmpl$74();
+          var _el$14 = _tmpl$77();
           insert(_el$14, createComponent(For, {
             get each() {
               return s.jobs.filter((j) => j.home === p.item.id && !j.live);
@@ -6900,7 +8221,7 @@
       });
       return () => {
         return _c$4() ? (() => {
-          var _el$15 = _tmpl$84();
+          var _el$15 = _tmpl$87();
           effect2(() => p.item.body ?? "", (_v$) => {
             _el$15.innerHTML = _v$;
           });
@@ -6928,10 +8249,10 @@
   })();
 
   // src/panel/views/Log.tsx
-  var _tmpl$40 = /* @__PURE__ */ template(`<div class="msg error">`);
+  var _tmpl$49 = /* @__PURE__ */ template(`<div class="msg error">`);
   var _tmpl$215 = /* @__PURE__ */ template(`<div id=turnLive class=turn-live><!><!>`);
   var log = byId("log");
-  var chat = window.mentatChat.scroller(log, { rail: byId("turnRail") });
+  var chat = scroller(log, { rail: byId("turnRail") });
   var scroll = chat.scroll;
   function pick2(i, k) {
     return is(i, k) ? i : void 0;
@@ -6959,7 +8280,7 @@
           return pick2(p.item, "error");
         },
         children: (i) => (() => {
-          var _el$ = _tmpl$40();
+          var _el$ = _tmpl$49();
           insert(_el$, () => {
             return i().text;
           });
@@ -7202,9 +8523,9 @@
     const t = firstLine(text);
     return READ_ASK.test(t) && !CHANGE_WORDS.test(t.replace(/^\s*\S+/, ""));
   }
-  var isOpen = (j) => j.status === "working" || j.status === "needs";
+  var isOpen2 = (j) => j.status === "working" || j.status === "needs";
   function jobSteps(job) {
-    const fin = !isOpen(job), f = job.flags;
+    const fin = !isOpen2(job), f = job.flags;
     if (job.steps.length) return job.steps.map((text, i) => ({
       text,
       state: i < job.done || job.status === "done" ? "done" : i === job.done ? fin ? "stopped" : "cur" : "todo"
@@ -7322,7 +8643,7 @@
       x.curJob = 0;
     });
   }
-  var STEP_VERB = {
+  var STEP_VERB2 = {
     run_command: "Run",
     read_file: "Read",
     list_files: "List",
@@ -7340,7 +8661,7 @@
     remote_exec: "Run"
   };
   var MAX_JOB_EVENTS = 4e3;
-  function apply(j, ev, at) {
+  function apply2(j, ev, at) {
     if (ev.type === "tool_start") {
       const n = ev.name || "";
       if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) {
@@ -7353,7 +8674,7 @@
       }
       if (/^(read_file|remote_read|outline)$/.test(n)) j.flags.read = true;
       if (n !== "checklist") {
-        j.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60);
+        j.now = (STEP_VERB2[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60);
         j.tools++;
         j.stepTools++;
         j.flags.report = false;
@@ -7391,7 +8712,7 @@
     put2((x) => {
       x.now = Date.now();
       const j = x.jobs.find((y) => y.id === id);
-      if (j) apply(j, ev, at);
+      if (j) apply2(j, ev, at);
     });
     if (s.splitJob === id) workerView.event(id, jobMeta(job), ev);
     if (s.editorJob === id) post({ type: "worker_event", job: id, meta: jobMeta(job), ev });
@@ -7408,7 +8729,7 @@
     else if (j && !on2 && j.status === "needs") setJobStatus(j.id, "working");
   }
   var workerViewEl = document.getElementById("workerView") ?? document.body;
-  var workerView = window.mentatWorker.mount(workerViewEl.appendChild(document.createElement("div")), {
+  var workerView = mountWorker(workerViewEl.appendChild(document.createElement("div")), {
     post: (m) => post({ type: "worker_steer", job: m.job, text: m.text }),
     onBack: () => closeSplit(),
     onNeeds: () => {
@@ -7807,10 +9128,10 @@
     const want = norm(askText || "");
     return want && all("user").reverse().find((u) => norm(itemEl.get(u.id)?.textContent || "") === want)?.id || 0;
   }
-  function homeJobs(ask, reply = 0) {
+  function homeJobs(ask, reply2 = 0) {
     const mid = all("user").find((u) => u.id === ask)?.mid;
     if (!mid || !s.jobs.some((j) => j.askMid === mid)) return;
-    const home = reply || addReply("");
+    const home = reply2 || addReply("");
     putItem(home, "reply", (i) => {
       i.chips = true;
     });
@@ -7857,8 +9178,8 @@
     setRing(estimate, true);
     chat.toLatestSoon();
   }
-  function since(t, end = 0) {
-    return fmtElapsed(Math.max(end ? 1 : 0, Math.round(((end || Date.now()) - t) / 1e3)));
+  function since2(t, end2 = 0) {
+    return fmtElapsed(Math.max(end2 ? 1 : 0, Math.round(((end2 || Date.now()) - t) / 1e3)));
   }
   function ensureReply() {
     if (!v.curReply) {
@@ -8504,12 +9825,12 @@
   });
 
   // src/shared/selftest.tsx
-  var _tmpl$41 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$50 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
     const box = document.createElement("div"), shown2 = [];
     const stop = render(() => (() => {
-      var _el$ = _tmpl$41();
+      var _el$ = _tmpl$50();
       _el$.addEventListener("click", () => setN((x) => x + 1));
       insert(_el$, n);
       effect2(() => n(), (_v$, _$p) => {

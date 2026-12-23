@@ -15,17 +15,10 @@ interface MentatMd {
   CHECK_SVG: string;
 }
 
-// chatview.js and worker.js, until shared/chat and worker/ replace them.
-interface OldScroller { sync(): void; syncSoon(): void; scroll(force?: boolean): void; toLatestSoon(): void; syncJump(): void; auto: boolean; unpin(): void }
-interface OldWorkerView {
-  load(job: { meta: unknown; events: unknown[] }): void; event(id: number, meta: unknown, ev: unknown): void; state(): unknown; reply(text: string): void;
-  reading(): boolean; live(l: { act: string; detail: string } | null): void; sync(): void; focus(): void;
-}
-interface OldWorkerOpts { post(m: { job: number; text: string }): void; onBack(): void; onNeeds(): void; onPopOut(id: number): void }
+declare const mentatMd: MentatMd;
 
 interface Window {
   mentatMd: MentatMd;
-  mentatChat: { scroller(log: HTMLElement, opts: { rail: HTMLElement }): OldScroller };
-  mentatWorker: { mount(root: HTMLElement, opts: OldWorkerOpts): OldWorkerView };
-  __mentat: unknown;
+  __mentat: unknown;  // for scripts/uicheck: the chat, and the worker's own page
+  __worker: unknown;
 }

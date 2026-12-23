@@ -19,10 +19,3 @@ export function listen(on: (ev: Msg) => void): void {
     if (typeof t === "string") on(data as Msg);
   });
 }
-
-/** The same, unread, for the worker's own page. */
-export function listenRaw(on: (m: unknown) => void): void {
-  window.addEventListener("message", ({ data }: MessageEvent<unknown>) => on(data));
-}
-export function postRaw(m: { type: string }): void { vscode.postMessage(m); }
-

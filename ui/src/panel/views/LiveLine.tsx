@@ -1,5 +1,6 @@
 import { render } from "@solidjs/web";
-import { fmtElapsed, firstLine } from "../../shared/format";
+import { Live } from "../../shared/chat";
+import { firstLine, fmtElapsed } from "../../shared/format";
 import { byId, watch } from "../../shared/dom";
 import type { Progress } from "../events";
 import { post } from "../host";
@@ -19,14 +20,9 @@ export const TOOL_LABELS: Record<string, string> = { run_command: "Running comma
 
 let lastProgress: Progress | null = null, lastProgressAt = 0;
 
+const IDS = { box: "liveStatus", act: "liveAction", detail: "liveLabel", time: "liveTime" };
 export const LiveLine = () => (
-  <div id="liveStatus" class="live-status on">
-    <svg class="work-icon active" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17" /><path d="M2 17 H14 Q17 17 17 14 V7" /></g></svg>
-    <div class="live-lines"><span id="liveAction" class="live-act">{s.live.action}</span>
-      <span id="liveLabel" class={["live-quote", { detail: s.live.detail }]} data-tip={s.live.label}>{s.live.label}</span></div>
-    <span id="liveTime" class="live-time">{s.live.time}</span>
-    <svg class="live-caret" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4" /></svg>
-  </div>
+  <Live on={true} ids={IDS} act={s.live.action} detail={s.live.detail ? s.live.label : undefined} quote={s.live.label} time={s.live.time} />
 );
 
 /** A run starts: the line begins with a quote. */

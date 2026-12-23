@@ -1,3 +1,4 @@
+import { mountWorker } from "../worker";
 import type { JobEvent } from "./events";
 import { firstLine, shortTitle } from "../shared/format";
 import { ensureReply, lastUserText } from "./chat";
@@ -165,7 +166,7 @@ export function stepWaiting(on: boolean): void {
 // still offers an editor tab. Mounted in a child: .wk (worker.css, display:flex) on #workerView itself overrode its
 // display:none, so the empty transcript covered the chat on every load.
 export const workerViewEl = document.getElementById("workerView") ?? document.body;
-export const workerView = window.mentatWorker.mount(workerViewEl.appendChild(document.createElement("div")), {
+export const workerView = mountWorker(workerViewEl.appendChild(document.createElement("div")), {
   post: (m) => post({ type: "worker_steer", job: m.job, text: m.text }),
   onBack: () => closeSplit(),
   onNeeds: () => {  // its question waits in the chat: go to that card

@@ -1,6 +1,6 @@
 // What a worker's transcript shows, worked out from its events. No page here: apply() changes a plain WorkerLog, so it
 // also runs in node (tests) and on a store's draft.
-import { fmtDur, fmtElapsed } from "../shared/chat/format";
+import { fmtDur, fmtElapsed } from "../shared/format";
 
 /** An event of a worker's run as the agent sends it. Fields are checked where they are read. */
 export interface WorkerEvent { type: string; at?: unknown; kind?: unknown; title?: unknown; text?: unknown; name?: unknown; detail?: unknown; status?: unknown; how?: unknown }

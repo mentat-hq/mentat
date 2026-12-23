@@ -28,11 +28,8 @@
       __defProp(target, name, { get: all[name], enumerable: true });
   };
 
-  // src/worker-page/selftest.tsx
-  var selftest_exports = {};
-  __export(selftest_exports, {
-    draws: () => draws
-  });
+  // src/worker-page/main.tsx
+  var main_exports = {};
 
   // node_modules/@solidjs/signals/dist/prod/core/error.js
   var NotReadyError = class extends Error {
@@ -230,6 +227,9 @@
     const r = n.toString(36), t = r.length - 1;
     return e + (t ? String.fromCharCode(64 + t) : "") + r;
   }
+  function getObserver() {
+    return tracking ? context : null;
+  }
   function getOwner() {
     return context;
   }
@@ -239,6 +239,9 @@
     else if (Array.isArray(n.ke)) n.ke.push(e);
     else n.ke = [n.ke, e];
     return e;
+  }
+  function isDisposed(e) {
+    return !!(e.R & REACTIVE_DISPOSED);
   }
   function park(e) {
     const n = e.Ke, r = n?.R & REACTIVE_RECOMPUTING_DEPS && !(e.R & REACTIVE_DISPOSED) && ext(n);
@@ -307,6 +310,10 @@
   var heldRunHook = null;
   var storeParkHook = null;
   var storeCommitHook = null;
+  function installStoreHooks(e, o) {
+    storeParkHook = e;
+    storeCommitHook = o;
+  }
   var releaseMarksHook = null;
   var releaseAmbientMarksHook = null;
   var observeFlightHook = null;
@@ -469,6 +476,9 @@
   var syncDepth = 0;
   var actionDepth = 0;
   var question = 0;
+  function setQuestion(e) {
+    question = e;
+  }
   var MAINLINE_QUESTION = 2147483647;
   function schedule() {
     if (halted) {
@@ -917,6 +927,9 @@
 
   // node_modules/@solidjs/signals/dist/prod/core/graph.js
   var slotUnobservedHook;
+  function setSlotUnobserved(e) {
+    slotUnobservedHook = e;
+  }
   function unlinkSubs(e) {
     const n = e.S;
     const l = e.G;
@@ -1120,6 +1133,20 @@
       e.T.Se = null;
       n();
     }
+  }
+  function landBySetter(e, n, t, r, o) {
+    try {
+      t(n);
+    } catch (e2) {
+      o(e2);
+      return false;
+    }
+    if (!(e.l & CONFIG_HELD)) {
+      e.T.Te = null;
+      e.l &= ~CONFIG_INPUTS_PUBLISHED;
+    }
+    if (r) landStatus(e, true);
+    return true;
   }
   function handleAsync(e, n, t, r) {
     let o = false;
@@ -1833,6 +1860,25 @@
   function isEqual(e, t) {
     return e === t;
   }
+  function slotSignal(e, t, n, o, E) {
+    const s = {
+      ye: t,
+      l: CONFIG_OWNED_WRITE | CONFIG_SLOT_NODE,
+      le: e,
+      o: null,
+      Ze: null,
+      ie: clock,
+      ue: NOT_PENDING,
+      we: -1,
+      T: null,
+      O: n,
+      Xe: o,
+      acc: E,
+      px: void 0,
+      pxv: void 0
+    };
+    return s;
+  }
   var verdict = null;
   function untrack(e, t) {
     const n = tracking;
@@ -1845,6 +1891,16 @@
     }
   }
   var refOwner = 0;
+  function runRefCallback(e) {
+    const t = refOwner;
+    refOwner = context;
+    try {
+      if (false) ;
+      else untrack(e);
+    } finally {
+      refOwner = t;
+    }
+  }
   var spectating = false;
   function prepareComputed(e, t) {
     if (e.R & REACTIVE_LAZY) {
@@ -2218,6 +2274,66 @@
   GlobalQueue.q = runEffect;
   setEffectStatusNotify(notifyEffectStatus);
 
+  // node_modules/@solidjs/signals/dist/prod/store/types.js
+  var $TRACK = /* @__PURE__ */ Symbol(0);
+  var $TARGET = /* @__PURE__ */ Symbol(0);
+  var $PROXY = /* @__PURE__ */ Symbol(0);
+  var $RECORD = /* @__PURE__ */ Symbol(0);
+  var rawValues = /* @__PURE__ */ new WeakSet();
+  var rawValuesUsed = false;
+  var $STORE = /* @__PURE__ */ Symbol(0);
+  var storeKeys = null;
+  function installStoreKeys(e) {
+    storeKeys = e;
+  }
+  function isRawValue(e) {
+    return rawValuesUsed && rawValues.has(e);
+  }
+  function markRaw(e) {
+    if (typeof e === "function") {
+      if (e.prototype) wrappableProtos.set(e.prototype, false);
+    } else if (isWrappable(e)) {
+      rawValuesUsed = true;
+      rawValues.add(e);
+    }
+    return e;
+  }
+  function markRawOne(e) {
+    if (isWrappable(e)) {
+      if (e[$STORE] !== void 0) return;
+      rawValuesUsed = true;
+      rawValues.add(e);
+    }
+  }
+  function markRawIngest(e) {
+    if (Array.isArray(e)) {
+      for (let r = 0, a = e.length; r < a; r++) markRawOne(e[r]);
+    } else {
+      for (const r in e) markRawOne(e[r]);
+    }
+  }
+  var OBJECT_PROTO = Object.prototype;
+  var wrappableProtos = /* @__PURE__ */ new WeakMap();
+  function isWrappable(e) {
+    if (e == null || typeof e !== "object") return false;
+    const r = Object.getPrototypeOf(e);
+    if (r === OBJECT_PROTO || r === null) return true;
+    if (Array.isArray(e)) return true;
+    let a = wrappableProtos.get(r);
+    if (a === void 0) {
+      a = Object.prototype.toString.call(e) === "[object Object]" && (typeof Node === "undefined" || !(e instanceof Node)) && isWrappable(r);
+      wrappableProtos.set(r, a);
+    }
+    return a;
+  }
+  var writeOverride = false;
+  function setWriteOverride(e) {
+    writeOverride = e;
+  }
+
+  // node_modules/@solidjs/signals/dist/prod/store/parents.js
+  var storeParents = /* @__PURE__ */ new WeakMap();
+
   // node_modules/@solidjs/signals/dist/prod/signals.js
   function accessor(e) {
     const t = read.bind(null, e);
@@ -2234,8 +2350,1693 @@
     if (signalHook !== null) signalHook(r);
     return [accessor(r), setSignal.bind(null, r)];
   }
+  function createMemo(e, t) {
+    return accessor(computed(e, t));
+  }
+  function createEffect(e, t, r) {
+    effect(e, t.effect || t, t.error, {
+      user: true,
+      ...r
+    });
+  }
   function createRenderEffect(e, t, r) {
     effect(e, t, void 0, r);
+  }
+
+  // node_modules/@solidjs/signals/dist/prod/map.js
+  function mapArray(t, e, i) {
+    const s = typeof i?.keyed === "function" ? i.keyed : void 0;
+    const n = e.length > 1;
+    const r = e;
+    const o = {
+      H: createOwner(),
+      it: 0,
+      st: t,
+      ot: [],
+      ft: r,
+      ht: [],
+      ln: [],
+      Xe: s,
+      ct: s || i?.keyed === false ? [] : void 0,
+      lt: n && i?.keyed !== false ? [] : void 0,
+      ut: i?.keyed === false,
+      L: i?.fallback
+    };
+    const f = computed(updateKeyedMap.bind(o), void 0);
+    f.l &= ~CONFIG_AUTO_DISPOSE;
+    return accessor(f);
+  }
+  var pureOptions = {
+    ownedWrite: true
+  };
+  function trySmallMove(t, e, i, s) {
+    const n = t.ot;
+    const r = t.it - 1;
+    const o = [];
+    const f = [];
+    const h = [];
+    let c = 256;
+    let a = s;
+    let l = s;
+    while (a <= r && l <= i - 1) {
+      const t2 = n[a];
+      const s2 = e[l];
+      if (t2 === s2) {
+        const t3 = a;
+        do {
+          l++;
+        } while (++a <= r && l < i && n[a] === e[l]);
+        h.push(t3, l - a + t3, a - t3);
+        continue;
+      }
+      let u = -1;
+      let d = Math.min(32 - o.length, r - a, c);
+      for (let t3 = 1; t3 <= d; t3++) {
+        if (n[a + t3] === s2) {
+          u = t3;
+          break;
+        }
+      }
+      c -= u === -1 ? d : u;
+      let w = -1;
+      d = Math.min(32 - f.length, i - 1 - l, c);
+      for (let i2 = 1; i2 <= d; i2++) {
+        if (e[l + i2] === t2) {
+          w = i2;
+          break;
+        }
+      }
+      c -= w === -1 ? d : w;
+      if (u !== -1 && (w === -1 || u <= w)) {
+        while (u-- > 0) o.push(a++);
+        continue;
+      }
+      if (w !== -1) {
+        while (w-- > 0) f.push(l++);
+        continue;
+      }
+      if (c <= 0 || o.length === 32 || f.length === 32) return false;
+      o.push(a++);
+      f.push(l++);
+    }
+    for (; a <= r; a++) {
+      if (o.length === 32) return false;
+      o.push(a);
+    }
+    for (; l <= i - 1; l++) {
+      if (f.length === 32) return false;
+      f.push(l);
+    }
+    return commitSmallMove(t, e, i, s, o, f, h);
+  }
+  function commitSmallMove(t, e, i, s, n, r, o) {
+    const f = t.ot;
+    let h;
+    let c;
+    let a;
+    if (r.length !== 0) {
+      a = new Array(n.length);
+      for (c = 0; c < r.length; c++) {
+        let t2 = -1;
+        for (h = 0; h < n.length; h++) {
+          if (!a[h] && f[n[h]] === e[r[c]]) {
+            t2 = h;
+            break;
+          }
+        }
+        if (t2 === -1) return false;
+        a[t2] = true;
+        r[c] = r[c] << 6 | t2;
+      }
+    }
+    for (h = 0; h < n.length; h++) {
+      const t2 = f[n[h]];
+      if (t2 === void 0) return false;
+      for (c = s - 1; (c = f.indexOf(t2, c + 1)) !== -1; ) if (!n.includes(c)) return false;
+    }
+    const l = t.ht;
+    const u = t.ln;
+    const d = l.slice(0, i);
+    const w = u.slice(0, i);
+    for (let t2 = 0; t2 < o.length; t2 += 3) {
+      const e2 = o[t2];
+      const i2 = o[t2 + 1];
+      if (e2 !== i2) {
+        for (let s2 = 0; s2 < o[t2 + 2]; s2++) {
+          d[i2 + s2] = l[e2 + s2];
+          w[i2 + s2] = u[e2 + s2];
+        }
+      }
+    }
+    for (c = 0; c < r.length; c++) {
+      const t2 = r[c] >> 6;
+      const e2 = n[r[c] & 63];
+      d[t2] = l[e2];
+      w[t2] = u[e2];
+    }
+    t.ht = d;
+    t.ln = w;
+    t.it = i;
+    t.ot = e;
+    for (h = 0; h < n.length; h++) {
+      if (a === void 0 || !a[h]) u[n[h]].dispose();
+    }
+    return true;
+  }
+  function stageRemoval(t, e, i, s, n, r, o, f, h) {
+    const c = t.Xe;
+    const a = t.ot;
+    const l = t.ln;
+    const u = [];
+    let d = i;
+    for (let w = i; w <= n; d++, w++) {
+      const n2 = c ? c(e[w]) : e[w];
+      while (d <= s && (c ? c(a[d]) : a[d]) !== n2) u.push(l[d++]);
+      if (d > s) {
+        o.fill(void 0);
+        return null;
+      }
+      r[w] = t.ht[d];
+      o[w - i] = l[d];
+      if (f) f[w - i] = t.ct[d];
+      if (h) h[w - i] = t.lt[d];
+    }
+    for (; d <= s; d++) u.push(l[d]);
+    return u;
+  }
+  function commitWindow(t, e, i, s, n, r, o, f, h) {
+    const c = t.ln;
+    const a = t.ct;
+    const l = t.lt;
+    const u = t.it;
+    const d = i - u;
+    let w, p;
+    if (d > 0) {
+      c.length = i;
+      if (a) a.length = i;
+      if (l) l.length = i;
+      for (w = u - 1, p = i - 1; w > n; w--, p--) {
+        c[p] = c[w];
+        if (a) a[p] = a[w];
+        if (l) l[p] = l[w];
+      }
+    } else if (d < 0) {
+      for (w = n + 1, p = r + 1; w < u; w++, p++) {
+        c[p] = c[w];
+        if (a) a[p] = a[w];
+        if (l) l[p] = l[w];
+      }
+      c.length = i;
+      if (a) a.length = i;
+      if (l) l.length = i;
+    }
+    for (p = s; p <= r; p++) {
+      c[p] = o[p - s];
+      if (a) writeRow(a[p] = f[p - s], e[p]);
+      if (l) setSignal(l[p] = h[p - s], p);
+    }
+    for (p = r + 1; p < i; p++) {
+      if (a) writeRow(a[p], e[p]);
+      if (l && d !== 0) setSignal(l[p], p);
+    }
+  }
+  var writeRow = (t, e) => t.le === e && t.ue === NOT_PENDING || setSignal(t, e);
+  function updateKeyedMap() {
+    this.H.Ke = getOwner();
+    let t = this.st() || [];
+    t[$TRACK];
+    const e = t.length;
+    laneRows(this);
+    runWithOwner(this.H, updateKeyedRows.bind(this, t, e));
+    return this.ht;
+  }
+  function bindings(t, e) {
+    for (let i = t.pe; i !== null; i = i.Ge) e = bindings(i, i.i !== EFFECT_RENDER ? e : i.m & STATUS_UNINITIALIZED ? e | (i.l & CONFIG_HELD && 1) : e | 2);
+    return e;
+  }
+  function laneRows(t) {
+    if (!laneStageHook || passLane === null || !(t.H.Ke.l & CONFIG_HELD)) return;
+    let e = 0, i;
+    for (let s = 0; s < t.it; s++) {
+      if (bindings(t.ln[s], 0) === 1) {
+        disposeChildren(t.ln[s], true);
+        i ||= [t.ot, t.ct, t.lt, t.ln, t.ht = t.ht.slice()];
+        e || t.wt >= 0 && t.wt++;
+      } else {
+        if (i) for (const t2 of i) t2 && (t2[e] = t2[s]);
+        e++;
+      }
+    }
+    if (i) {
+      for (const t2 of i) t2 && (t2.length = e);
+      t.it = e;
+    }
+  }
+  function updateKeyedRows(t, e) {
+    const i = t.slice(0);
+    let s, n, r, o, f, h = this.ct ? this.ut ? () => {
+      o[r] = signal(i[n], pureOptions);
+      return this.ft(accessor(o[r]), n);
+    } : () => {
+      o[r] = signal(i[n], pureOptions);
+      f && (f[r] = signal(n, pureOptions));
+      return this.ft(accessor(o[r]), f ? accessor(f[r]) : void 0);
+    } : this.lt ? () => {
+      const t2 = i[n];
+      f[r] = signal(n, pureOptions);
+      return this.ft(t2, accessor(f[r]));
+    } : () => {
+      const t2 = i[n];
+      return this.ft(t2);
+    };
+    if (e === 0) {
+      if (this.it !== 0) {
+        for (const t2 of this.ln) t2.dispose();
+        this.ln = [];
+        this.ot = [];
+        this.ht = [];
+        this.it = 0;
+        this.ct && (this.ct = []);
+        this.lt && (this.lt = []);
+      }
+      if (this.L && !this.ht.length) {
+        this.ln[0] && disposeChildren(this.ln[0], true);
+        this.ht[0] = runWithOwner(this.ln[0] = createOwner(), this.L);
+      }
+    } else if (this.it === 0) {
+      const t2 = new Array(e);
+      const c = new Array(e);
+      o = this.ct && new Array(e);
+      f = this.lt && new Array(e);
+      try {
+        for (n = 0; n < e; n++) {
+          r = n;
+          t2[n] = runWithOwner(c[n] = createOwner(), h);
+        }
+      } catch (t3) {
+        for (s = 0; s <= n; s++) c[s] && disposeChildren(c[s], true);
+        throw t3;
+      }
+      if (this.ln[0]) this.ln[0].dispose();
+      this.ht = t2;
+      this.ln = c;
+      o && (this.ct = o);
+      f && (this.lt = f);
+      this.ot = i;
+      this.it = e;
+    } else {
+      let t2, c, a, l, u, d, w, p, m, O;
+      for (t2 = 0, c = Math.min(this.it, e); t2 < c && (this.ot[t2] === i[t2] || this.ct && compare(this.Xe, this.ot[t2], i[t2])); t2++) {
+        if (this.ct) writeRow(this.ct[t2], i[t2]);
+      }
+      for (c = this.it - 1, a = e - 1; c >= t2 && a >= t2 && (this.ot[c] === i[a] || this.ct && compare(this.Xe, this.ot[c], i[a])); c--, a--) ;
+      if (t2 === e && this.it === e) {
+        this.ot = i;
+        return;
+      }
+      if (e <= this.it && c - t2 > 64 && this.ct === void 0 && this.lt === void 0) {
+        const s2 = t2 + (a - t2 >> 1);
+        const n2 = i[s2];
+        const r2 = Math.min(c, s2 + 32);
+        let o2 = Math.max(t2, s2 - 32);
+        while (o2 <= r2 && this.ot[o2] !== n2) o2++;
+        if (o2 <= r2 && trySmallMove(this, i, e, t2)) return;
+      }
+      const _ = e - this.it;
+      const y = a - t2 + 1;
+      const A = new Array(e);
+      const R = new Array(y);
+      o = this.ct ? new Array(y) : void 0;
+      f = this.lt ? new Array(y) : void 0;
+      const g = _ < 0 ? stageRemoval(this, i, t2, c, a, A, R, o, f) : null;
+      if (g !== null) {
+        if (g.length !== 0) p = g;
+      } else {
+        d = /* @__PURE__ */ new Map();
+        w = new Array(y);
+        for (n = a; n >= t2; n--) {
+          l = i[n];
+          u = this.Xe ? this.Xe(l) : l;
+          s = d.get(u);
+          w[n - t2] = s === void 0 ? -1 : s;
+          d.set(u, n);
+        }
+        for (s = t2; s <= c; s++) {
+          l = this.ot[s];
+          u = this.Xe ? this.Xe(l) : l;
+          n = d.get(u);
+          if (n !== void 0 && n !== -1) {
+            A[n] = this.ht[s];
+            R[n - t2] = this.ln[s];
+            o && (o[n - t2] = this.ct[s]);
+            f && (f[n - t2] = this.lt[s]);
+            n = w[n - t2];
+            d.set(u, n);
+          } else {
+            (p ??= []).push(this.ln[s]);
+          }
+        }
+        try {
+          for (n = t2; n <= a; n++) {
+            if (R[n - t2] !== void 0) continue;
+            (m ??= []).push(R[n - t2] = createOwner());
+            if (false) ;
+            r = n - t2;
+            A[n] = runWithOwner(R[n - t2], h);
+          }
+        } catch (t3) {
+          if (m) for (s = 0; s < m.length; s++) disposeChildren(m[s], true);
+          throw t3;
+        }
+      }
+      for (s = 0; s < t2; s++) A[s] = this.ht[s];
+      for (n = a + 1; n < e; n++) A[n] = this.ht[n - _];
+      commitWindow(this, i, e, t2, c, a, R, o, f);
+      this.ht = A;
+      this.it = e;
+      this.ot = i;
+      if (p) for (s = 0; s < p.length; s++) p[s].dispose();
+    }
+  }
+  function compare(t, e, i) {
+    return t ? t(e) === t(i) : true;
+  }
+
+  // node_modules/@solidjs/signals/dist/prod/store/hooks.js
+  var affectsHooks = null;
+
+  // node_modules/@solidjs/signals/dist/prod/store/store.js
+  var $S = /* @__PURE__ */ Symbol();
+  var $DEEP = /* @__PURE__ */ Symbol();
+  setSlotUnobserved(release);
+  var staged = null;
+  installStoreHooks(() => {
+  }, () => {
+    const e = staged;
+    staged = null;
+    if (e !== null) for (const n of e) release(n);
+  });
+  function release(e, n) {
+    if (e.o !== null) return;
+    if (e.ue !== NOT_PENDING || e.l & (CONFIG_OVERRIDE | CONFIG_HELD | CONFIG_GUESS)) return void (staged ??= /* @__PURE__ */ new Set()).add(e);
+    if (e.T !== null && !n) return void (laneCarried ??= /* @__PURE__ */ new Set()).add(e);
+    const t = e.O;
+    const r = e.Xe;
+    if (r === $TRACK) {
+      if (t.k !== e || t.l && e.le !== t.v) return;
+      t.k = null;
+    } else if (r === $DEEP) {
+      if (t.dv !== e) return;
+      t.dv = null;
+    } else if (t.n?.[r] === e) {
+      if (!Object.is(e.le, seed(t, r))) return;
+      delete t.n[r];
+      t.q--;
+    } else if (t.h?.[r] === e) {
+      if (t.c !== null || e.le !== (valueOf(t, r) !== ABSENT)) return;
+      delete t.h[r];
+      t.q--;
+    } else return;
+    if (t.q === 0) {
+      t.n = t.h = null;
+      if (t.rr !== null && t.k === null) t.rr.live.delete(t);
+    }
+  }
+  var laneCarried = null;
+  var ABSENT = /* @__PURE__ */ Symbol(0);
+  var DELEGATE = {};
+  var targets = /* @__PURE__ */ new WeakMap();
+  var hasOwn = Object.prototype.hasOwnProperty;
+  var lookupGetter = Object.prototype.__lookupGetter__;
+  var propertyIsEnumerable = Object.prototype.propertyIsEnumerable;
+  var writing = 0;
+  var guess = null;
+  var guessed = null;
+  var under = null;
+  var echo = null;
+  var userWrite = false;
+  var directCommit = false;
+  var isStoreProxy = (e) => e !== null && typeof e === "object" && e[$STORE] !== void 0;
+  function wrapStore(e, n = null, t = null) {
+    const r = n?.map ?? targets;
+    let o = r.get(e);
+    if (o === void 0) {
+      if (isStoreProxy(e)) {
+        const r2 = e[$STORE].rr;
+        if (n === null || r2 === n || t === null) return e;
+        return n.map.get(chainSlot(t, e, false)).p;
+      }
+      const i = Array.isArray(e);
+      o = {
+        v: e,
+        n: null,
+        h: null,
+        k: null,
+        p: null,
+        r: i,
+        rr: n,
+        dk: null,
+        gone: false,
+        pl: void 0,
+        mk: null,
+        dv: null,
+        s: false,
+        c: null,
+        cv: null,
+        hd: null,
+        // Every field up front: one hidden class for every target.
+        w: false,
+        ws: 0,
+        rt: null,
+        x: false,
+        q: 0,
+        o: null,
+        l: i && !!n?.opt,
+        da: null,
+        ks: null,
+        over: false,
+        lg: null,
+        u: t,
+        d: false,
+        sv: null
+      };
+      const l = i ? [] : {};
+      l[$S] = o;
+      o.rt = t === null ? o : t.rt;
+      o.p = new Proxy(l, BASE);
+      r.set(e, o);
+    }
+    return o.p;
+  }
+  var wrap = wrapStore;
+  var held = (e, n) => !isStoreProxy(n) ? n : e.rr === null ? n[$STORE].rr === null ? n[$STORE].v : n : n[$STORE].rr === e.rr ? n[$STORE].v : chainSlot(e, n);
+  function reach(e, n) {
+    if (writing !== 0 && e.rr === null && e.ws === session) {
+      const e2 = n[$STORE];
+      if (e2) e2.ws = session;
+    }
+    return n;
+  }
+  function child(e, n) {
+    if (e.s) {
+      const t2 = e.rr === null || !isWrappable(n) ? void 0 : e.rr.map.get(isStoreProxy(n) && n[$STORE].rr !== e.rr ? chainSlot(e, n, false) : n);
+      return t2 !== void 0 && t2.c !== null ? t2.p : n;
+    }
+    if (!isWrappable(n) || isRawValue(n)) return n;
+    const t = wrap(n, e.rr, e);
+    reach(e, t);
+    return t;
+  }
+  var scopes = [];
+  var session = 0;
+  var sessions = 0;
+  var scopeOf = (e) => e.rr ?? e.rt;
+  function inDraft(e) {
+    if (writing !== 0) {
+      const n = scopeOf(e);
+      if (scopes[0] === n || scopes.includes(n) || e.rr === null && e.ws === session) return true;
+      if (userWrite && e.rr?.ow && !scopes[scopes.length - 1].opt) return true;
+    }
+    return writeOverride && e.rr !== null;
+  }
+  var unwrapStore = (e) => isStoreProxy(e) ? e[$STORE].v : e;
+  var writerView = false;
+  var placed = /* @__PURE__ */ new WeakMap();
+  var draftRead = null;
+  function peek(e, n, t = 0) {
+    if (writerView && guessed !== null && n.rr?.opt) return guessed(e);
+    if (guessed !== null && n.rr?.opt && inDraft(n)) {
+      if (userWrite) {
+        const r = guessed(e);
+        if (t && context === null) {
+          const o = t === 1 ? placed.get(n.v) : void 0;
+          if (o !== void 0) {
+            const n2 = isWrappable(o[1]) ? o[1][e.Xe] : void 0;
+            if (isWrappable(r)) r !== n2 && placed.set(r, [o[0], n2]);
+            else if (!Object.is(r, n2)) read(o[0]);
+          }
+          if (e.l & CONFIG_GUESS && (t === 1 || r === ABSENT !== (under(e) === ABSENT))) read(e);
+        }
+        return r;
+      }
+      if (e.l & CONFIG_GUESS) return under(e);
+    }
+    if (inDraft(n)) {
+      if (e.ue === NOT_PENDING) return e.le;
+      if (t === 1 && userWrite && (e.l & (CONFIG_HELD | CONFIG_OVERRIDE)) === CONFIG_HELD) draftRead = txOf(e);
+      return e.ue;
+    }
+    if (standing !== null && stoodIn(e, context)) return e.le;
+    return tracking || false ? untrack(() => read(e)) : read(e);
+  }
+  function seed(e, n) {
+    return e.c !== null ? DELEGATE : hasOwn.call(e.v, n) ? e.v[n] : ABSENT;
+  }
+  var chainEq = (e, n) => (t, r) => {
+    const through = (t2) => t2 === DELEGATE ? untrack(() => innerValue(e, n)) : t2;
+    return Object.is(through(t), through(r));
+  };
+  var innerValue = (e, n) => inner(e, () => valueOf(e.c[$STORE], n));
+  function nodeOf(e, n, t = seed(e, n)) {
+    const r = e.n ??= /* @__PURE__ */ Object.create(null);
+    let o = r[n];
+    if (o === void 0) {
+      o = r[n] = slot(e, t, e.c !== null ? chainEq(e, n) : Object.is, n);
+      e.q = (e.q || 0) + 1;
+      if (!hasOwn.call(e.v, n)) e.x = true;
+      if (e.rr !== null) e.rr.live.add(e);
+    }
+    return o;
+  }
+  function holdsKeys(e) {
+    const n = e.k;
+    const t = getObserver();
+    if (n === null || t === null || inDraft(e)) return false;
+    const r = n.Ze;
+    return r !== null && r.u === t && (!(t.R & REACTIVE_RECOMPUTING_DEPS) || r.Ne === t.de);
+  }
+  var obsParent = storeParents;
+  function rootOf(e) {
+    for (let n; (n = obsParent.get(e)) !== void 0; ) e = n[0];
+    return e;
+  }
+  function noteParent(e, n, t) {
+    const r = e?.[$STORE];
+    if (r !== void 0 && r !== n && !obsParent.has(r) && rootOf(n) !== r) obsParent.set(r, [n, t]);
+  }
+  function slot(e, n, t, r) {
+    for (let n2 = e; n2 !== null && !n2.d; n2 = n2.u) n2.d = true;
+    const o = slotSignal(n, t, e, r, false);
+    if (e.rr !== null) o.l |= CONFIG_NO_SNAPSHOT;
+    if (affectsHooks !== null) affectsHooks.ro(e, o, r);
+    return o;
+  }
+  GlobalQueue.so = {
+    node: (e, n) => e.l && L.ix(n) !== -2 ? keyNode(e) : nodeOf(e, n),
+    target: (e, n) => isStoreProxy(e) ? e[$STORE] : isWrappable(e) ? (n?.map ?? targets).get(e) : void 0,
+    keys: keysOf,
+    value: valueOf,
+    sub: (e) => subChains.get(e)?.values() ?? [],
+    view: (e) => void (writerView = e)
+  };
+  function valueOf(e, n, t = 0) {
+    if (e.l) {
+      const r2 = L.ix(n);
+      if (r2 !== -2) return L.value(e, r2, t);
+    }
+    const r = e.n?.[n];
+    const o = r !== void 0 ? peek(r, e, t) : seed(e, n);
+    return o === DELEGATE ? innerValue(e, n) : o;
+  }
+  function keysOf(e) {
+    const n = e.n;
+    if (e.r) {
+      if (!e.w && !e.x && e.c === null && e.k === null) return ownOf(e.v);
+      const t2 = valueOf(e, "length");
+      const r2 = [];
+      for (let n2 = 0; n2 < t2; n2++) if (valueOf(e, n2) !== ABSENT) r2.push("" + n2);
+      r2.push("length");
+      const meta = (e2) => e2 !== "length" && !isIndex(e2);
+      for (const n2 of e.mk ??= Reflect.ownKeys(e.v).filter(meta)) if (valueOf(e, n2) !== ABSENT) r2.push(n2);
+      if (n !== null) {
+        for (const t3 of Reflect.ownKeys(n)) if (meta(t3) && !hasOwn.call(e.v, t3) && peek(n[t3], e, 2) !== ABSENT) r2.push(t3);
+      }
+      return r2;
+    }
+    if (e.c !== null) {
+      const t2 = keysOf(e.c[$STORE]).filter((n2) => valueOf(e, n2) !== ABSENT);
+      if (n !== null) {
+        for (const r2 of Reflect.ownKeys(n)) if (!t2.includes(r2) && valueOf(e, r2) !== ABSENT) t2.push(r2);
+      }
+      return t2;
+    }
+    const t = ownOf(e.v);
+    if (n === null || !(e.gone || e.x)) return t;
+    const r = e.gone ? t.filter((t2) => n[t2] === void 0 || peek(n[t2], e, 2) !== ABSENT) : t;
+    const o = r.length;
+    if (e.x) {
+      for (const t2 of Reflect.ownKeys(n)) if (!hasOwn.call(e.v, t2) && peek(n[t2], e, 2) !== ABSENT) r.push(t2);
+    }
+    return ordered(r, o);
+  }
+  var CHAINED = [];
+  var L = null;
+  function keyNode(e) {
+    if (e.k === null) {
+      e.k = e.l ? slot(e, e.c !== null ? CHAINED : e.v, L.eq(e), $TRACK) : slot(e, 0, isEqual, $TRACK);
+      if (e.rr !== null) e.rr.live.add(e);
+    }
+    return e.k;
+  }
+  function track(e) {
+    if (!inDraft(e) && getObserver() !== null) {
+      read(keyNode(e));
+      if (e.ks) for (const [n, t] of e.ks) t.l & (CONFIG_GUESS | CONFIG_OVERRIDE) || n === question ? read(t) : e.ks.delete(n);
+    }
+  }
+  function put(e, n, t) {
+    for (let n2 = e; n2 !== null && n2.sv !== null; n2 = n2.u) n2.sv = null;
+    if (directCommit) {
+      n.le = typeof t === "function" ? t(n.le) : t;
+      return;
+    }
+    if (guess !== null && userWrite && e.rr?.opt) {
+      guess(n, t);
+      (e.rr.g ??= /* @__PURE__ */ new Set()).add(n);
+    } else {
+      if (userWrite && e.rr?.node && (n.l & (CONFIG_HELD | CONFIG_MANUAL_WRITE)) === CONFIG_HELD && txOf(n) !== flushTransaction) heldHit = e.rr.node;
+      setSignal(n, t);
+      if (e.dv !== null && n !== e.dv) setSignal(e.dv, (e2) => e2 + 1);
+      if (e.rr !== null) userWrite ? n.l |= CONFIG_MANUAL_WRITE : (n.l &= ~CONFIG_MANUAL_WRITE, holdWithDerive(e, n));
+      if (holdIn !== null && n.ue !== NOT_PENDING && !(n.l & (CONFIG_HELD | CONFIG_OVERRIDE))) holdNode(n, holdIn);
+      if (!userWrite && !e.rr?.opt && flushTransaction === null && n.l & CONFIG_HELD) joinFuture(txOf(n));
+    }
+  }
+  var holdIn = null;
+  var bumpFor = null;
+  var bumped = false;
+  function write(e, n, t, r = write) {
+    if (userWrite && e.c !== null && e.rr !== null && !e.rr.opt) e.r ? privatize(e) : overlays(e.rr).has(e) || overlays(e.rr).set(e, null);
+    if (e.l) {
+      const r2 = L.ix(n);
+      if (r2 !== -2) return L.write(e, r2, t);
+    }
+    const o = e.n?.[n];
+    if ((!e.w || o === void 0) && Object.is(seed(e, n), t)) return;
+    if (t === ABSENT) e.gone = true;
+    const i = o ?? nodeOf(e, n);
+    let l = r !== write ? r : peek(i, e);
+    if (l === DELEGATE) l = innerValue(e, n);
+    if (echo !== null && userWrite && e.rr?.opt && isWrappable(t)) {
+      const e2 = i.l & CONFIG_GUESS ? under(i) : i.le;
+      if (e2 !== t && echo(e2, t)) t = e2;
+    }
+    if (Object.is(l, t) && (userWrite || !(i.l & CONFIG_GUESS))) {
+      if (userWrite && guessed !== null && i.l & CONFIG_GUESS && context === null) read(i);
+      return;
+    }
+    put(e, i, typeof t === "function" ? () => t : t);
+    e.w = true;
+    const s = e.h?.[n];
+    if (s !== void 0) put(e, s, t !== ABSENT);
+    if (e.k !== null && !e.l && (e.r ? n !== "length" : l === ABSENT || t === ABSENT)) {
+      if (bumpFor === e) return void (bumped = true);
+      let n2 = e.k;
+      if (userWrite && guess !== null && !e.r && e.rr?.opt && n2.l & CONFIG_GUESS && n2.T.ce !== question) {
+        const t2 = e.ks ??= /* @__PURE__ */ new Map();
+        let r2 = t2.get(question);
+        if (r2 === void 0) {
+          t2.set(question, r2 = slot(e, 0, isEqual, $TRACK));
+          forEachDependent(n2, (e2) => link(r2, e2));
+        }
+        n2 = r2;
+      }
+      put(e, n2, (e2) => e2 + 1);
+    }
+  }
+  function linkedTo(e, n) {
+    for (let t = n.o; t !== null; t = t.t) if (t.u === e) return true;
+    return false;
+  }
+  function feeds(e, n) {
+    for (let t = e.C; t; t = t.G) {
+      const e2 = t.S;
+      if (e2 === n || e2.he > n.he && feeds(e2, n)) return true;
+    }
+    return false;
+  }
+  var stands = () => false;
+  var serving = null;
+  var standing = null;
+  var stoodIn;
+  function pullFamily(e) {
+    const n = e.rr.node;
+    if (n === null || inDraft(e)) return;
+    const t = context;
+    if (t?.o && feeds(n, t)) return;
+    if (n.m & (STATUS_PENDING | STATUS_ERROR) || n.l & CONFIG_STAGED_ERROR) {
+      if (verdict === null && n.m & STATUS_PENDING) {
+        const n2 = stands(e);
+        if (n2) return void (n2 === 2 ? serving = context : n2 === 3 && (standing = context));
+      }
+      if (t !== null && t.i === EFFECT_RENDER && n.m & STATUS_PENDING && n.l & CONFIG_HELD && flushTransaction !== txOf(n) && !linkedTo(t, n)) return;
+      if (t?.C !== void 0 && n.l & CONFIG_STAGED_ERROR) link(n, t);
+      if (observeFlightHook && n.l & CONFIG_VERDICT && !(n.R & EFFECT_RENDER << 21) && tracking) {
+        for (let e2 = n.C; e2; e2 = e2.G) if (e2.S.m & STATUS_PENDING) read(e2.S);
+      }
+      read(n);
+    } else {
+      let t2 = context;
+      if (t2?.Qe) t2 = t2.Ke;
+      if (t2) pullComputed(n, t2);
+      untrack(() => read(n));
+      if (observeFlightHook && n.l & CONFIG_VERDICT && !(n.R & EFFECT_RENDER << 21) && tracking) {
+        const t3 = e.rr;
+        t3.w = 0;
+        for (let e2 = n.C; e2; e2 = e2.G) if (e2.S.m & STATUS_PENDING) t3.w = 1, read(e2.S);
+      }
+    }
+  }
+  function holdWithDerive(e, n) {
+    const t = e.rr.node;
+    if (laneStageHook && passLane !== null && n.ue !== NOT_PENDING && !(n.l & CONFIG_OVERRIDE)) {
+      const t2 = passLane;
+      list(n, t2);
+      n.l |= CONFIG_OVERRIDE;
+      if (n !== e.k) for (let e2 = n.o; e2 !== null; e2 = e2.t) {
+        const n2 = e2.u;
+        const r = n2.T?.Re;
+        if (r?.P ? r === t2 || r.nn !== null && r.nn === t2.nn || n2.R & REACTIVE_ZOMBIE : n2.i) n2.R |= REACTIVE_LANE_DIRTY;
+      }
+      return;
+    }
+    if (t !== null && t.l & CONFIG_HELD && n.ue !== NOT_PENDING && !(n.l & (CONFIG_HELD | CONFIG_OVERRIDE))) {
+      holdNode(n, txOf(t));
+      n.T.Ve = t.T.Ve;
+    }
+  }
+  function pairLate(e, n) {
+    const t = n.le;
+    const r = n.ue;
+    const o = e.rr;
+    const i = e.r ? o.key : null;
+    if (e.s || i === void 0 || !isWrappable(t) || !isWrappable(r) || Array.isArray(t) !== Array.isArray(r) || protoOf(t) !== protoOf(r) || i !== null && i(t) !== i(r) || o.map.has(t) || o.map.has(r)) return;
+    for (const n2 of Reflect.ownKeys({
+      ...e.v,
+      ...e.n
+    })) {
+      const o2 = e.n[n2];
+      const i2 = o2 ? o2.le : e.v[n2];
+      if (i2 === r || (o2 && o2.ue !== NOT_PENDING ? o2.ue : i2) === t) return;
+    }
+    if (!stageRow(o, t, r, n)) return;
+    n.ue = NOT_PENDING;
+    n.l &= ~CONFIG_HELD;
+  }
+  function stageRow(e, n, t, r) {
+    const o = wrap(n, e)[$STORE];
+    if (o.rr !== e) return false;
+    const i = r.T;
+    for (const e2 of Reflect.ownKeys({
+      ...n,
+      ...t
+    })) {
+      const r2 = hasOwn.call(t, e2) ? t[e2] : ABSENT;
+      if (!Object.is(hasOwn.call(n, e2) ? n[e2] : ABSENT, r2)) {
+        const n2 = nodeOf(o, e2);
+        n2.ue = r2;
+        holdNode(n2, i.Re);
+        n2.T.Ve = i.Ve;
+      }
+    }
+    o.w = o.gone = true;
+    return true;
+  }
+  function storeRunDirect(e) {
+    const n = directCommit;
+    directCommit = true;
+    try {
+      e();
+    } finally {
+      directCommit = n;
+    }
+  }
+  function writeSlot(e, n, t) {
+    if (e.r) {
+      const r = valueOf(e, "length");
+      if (n === "length") {
+        for (let n2 = t; n2 < r; n2++) write(e, n2, ABSENT);
+      } else if (isIndex(n)) {
+        if (+n >= r) write(e, "length", +n + 1);
+      }
+    }
+    write(e, n, t);
+  }
+  function famGuessing(e) {
+    if (e.g) {
+      for (const n of e.g) if (carries(n)) return true;
+    }
+    return false;
+  }
+  var Box = class {
+    d;
+    constructor(e) {
+      this.d = e;
+    }
+  };
+  var carries = (e) => e != null && (e.l & CONFIG_OVERRIDE) !== 0;
+  function hasGuess(e) {
+    if (carries(e.k)) return true;
+    if (e.n !== null) {
+      for (const n of Reflect.ownKeys(e.n)) if (carries(e.n[n])) return true;
+    }
+    return false;
+  }
+  var polluting = (e, n) => n === "__proto__" || n === "prototype" || n === "constructor" && inDraft(e);
+  var protoOf = Object.getPrototypeOf;
+  var arraySlice = Array.prototype.slice;
+  function storeSlice(e, n) {
+    if (e || n !== void 0) return arraySlice.call(this, e, n);
+    const t = this[$STORE], r = this.length, o = new Array(r), i = tracking && context !== null, l = t.rr === null && t.c === null && (!i || standing === null) && (getObserver() !== null || (verdict === null || affectsHooks === null) && true) && !inDraft(t);
+    for (let e2 = 0, n2, s; e2 < r; e2++) {
+      if (l && (s = t.n?.[e2]) !== void 0) {
+        n2 = i ? read(s) : peek(s, t, 1);
+        if (n2 === null || typeof n2 !== "object") {
+          if (n2 !== ABSENT) {
+            o[e2] = n2;
+            continue;
+          }
+        } else if (s.pxv === n2) {
+          o[e2] = s.px;
+          continue;
+        } else if (!(n2 instanceof Box)) {
+          const r2 = child(t, n2);
+          if (signalHook !== null) noteParent(r2, t, e2);
+          o[e2] = s.px = r2;
+          s.pxv = n2;
+          continue;
+        }
+      }
+      if ((n2 = this[e2]) !== void 0 || e2 in this) o[e2] = n2;
+    }
+    return o;
+  }
+  function frameRead2(e, n, t) {
+    let r;
+    if (standing !== null && t && stoodIn(n, context)) link(n, context), staleReader(context, txOf(n)), r = n.le;
+    else r = t ? read(n) : peek(n, e, 1);
+    if (serving !== null && serving === context && n.l & CONFIG_GUESS) r = guessed(n);
+    return r;
+  }
+  var ownOf = (e) => {
+    const n = Object.getOwnPropertyNames(e), t = Object.getOwnPropertySymbols(e);
+    return t.length ? n.concat(t) : n;
+  };
+  var NONE = /* @__PURE__ */ Object.create(null);
+  var isIndex = (e) => typeof e === "string" && "" + (+e >>> 0) === e;
+  var ordered = (e, n) => isIndex(e[n]) ? Reflect.ownKeys(Object.fromEntries(e.map((e2) => [e2, 0]))) : e;
+  var protoNode = (e) => e.o ??= slot(e, protoOf(e.v), Object.is, "[[Prototype]]");
+  var protoNow = (e) => e.o ? peek(e.o, e) : protoOf(e.v);
+  function ownKeysOf(e) {
+    if (e.c !== null) return CHAIN.ownKeys({
+      [$S]: e
+    });
+    if (verdict !== null && affectsHooks !== null && getObserver() === null) affectsHooks.io(e, void 0);
+    if (e.rr !== null) pullFamily(e);
+    track(e);
+    return keysOf(e);
+  }
+  installStoreKeys(ownKeysOf);
+  var BASE = {
+    get(e, n, t) {
+      const r = e[$S];
+      if (verdict !== null && affectsHooks !== null && getObserver() === null) affectsHooks.io(r, typeof n === "symbol" ? void 0 : n);
+      if (r.c !== null) return CHAIN.get(e, n, t);
+      const o = typeof n === "symbol";
+      if (o) {
+        if (n === $STORE) return r;
+        if (n === $PROXY) return t;
+        if (n === $TARGET || n === $RECORD) return void 0;
+        if (n === $REFRESH) return r.rr?.node ?? void 0;
+      }
+      if (r.rr !== null) pullFamily(r);
+      if (o && n === $TRACK) return track(r), void 0;
+      const i = tracking && context !== null && !inDraft(r);
+      let l = r.n?.[n];
+      if (r.l && !o) {
+        const e2 = L.ix(n);
+        if (e2 !== -2) return L.get(r, e2, i);
+      }
+      if (l === void 0) {
+        const e2 = hasOwn.call(r.v, n);
+        if (!e2 && polluting(r, n)) return void 0;
+        let o2 = r.v;
+        if (!e2 && !r.r && (r.o || protoOf(r.v) !== Object.prototype)) o2 = (i ? read(protoNode(r)) : protoNow(r)) ?? NONE;
+        if (e2 ? !i && lookupGetter.call(r.v, n) !== void 0 : n in o2) {
+          const e3 = Reflect.get(o2, n, t);
+          return typeof e3 === "function" ? e3 === arraySlice ? storeSlice : e3 : child(r, e3);
+        }
+        if (!i) {
+          if (!e2) return void 0;
+          const t2 = child(r, r.v[n]);
+          if (signalHook !== null) noteParent(t2, r, n);
+          return t2;
+        }
+        l = nodeOf(r, n, e2 && lookupGetter.call(r.v, n) !== void 0 ? new Box(Object.getOwnPropertyDescriptor(r.v, n)) : seed(r, n));
+      }
+      if ((l.l & (CONFIG_HELD | CONFIG_GUESS)) === CONFIG_HELD && r.rr !== null) pairLate(r, l);
+      const s = frameRead2(r, l, i);
+      if (s === null || typeof s !== "object")
+        return s !== ABSENT ? s : polluting(r, n) ? void 0 : Reflect.get(protoOf(r.v) ?? {}, n, t);
+      if (l.pxv === s) return reach(r, l.px);
+      if (s instanceof Box) return s.d.get ? s.d.get.call(t) : child(r, s.d.value);
+      const u = child(r, s);
+      if (signalHook !== null) noteParent(u, r, n);
+      l.px = u;
+      l.pxv = s;
+      return u;
+    },
+    has(e, n) {
+      const t = e[$S];
+      if (t.c !== null) return CHAIN.has(e, n);
+      if (verdict !== null && affectsHooks !== null && getObserver() === null) affectsHooks.io(t, n);
+      if (n === $STORE || n === $PROXY || n === $TRACK) return true;
+      if (t.rr !== null) pullFamily(t);
+      if (t.l) {
+        const e2 = L.ix(n);
+        if (e2 !== -2) return L.has(t, e2, !inDraft(t) && getObserver() !== null);
+      }
+      if (!inDraft(t) && getObserver() !== null) {
+        const e2 = t.h ??= /* @__PURE__ */ Object.create(null);
+        if (e2[n] === void 0) {
+          const r2 = t.n?.[n];
+          const o = r2 !== void 0 && !(r2.l & CONFIG_OVERRIDE) && r2.ue !== NOT_PENDING;
+          const i = o ? r2.le !== ABSENT : r2 !== void 0 ? peek(r2, t, 2) !== ABSENT : hasOwn.call(t.v, n);
+          const l = e2[n] = slot(t, i, isEqual, n);
+          if (o && r2.ue !== ABSENT !== i) {
+            l.ue = !i;
+            const e3 = r2.T?.Re;
+            if (e3) list(l, e3), l.l |= r2.l & CONFIG_HELD;
+            else queuePendingNode(l);
+          }
+          t.q = (t.q || 0) + 1;
+          if (t.rr !== null) t.rr.live.add(t);
+        }
+        return read(e2[n]);
+      }
+      if (t.n?.[n] === void 0) return n in t.v;
+      const r = valueOf(t, n, 2);
+      return r !== ABSENT || !hasOwn.call(t.v, n) && n in t.v;
+    },
+    ownKeys: (e) => ownKeysOf(e[$S]),
+    getOwnPropertyDescriptor(e, n) {
+      const t = e[$S];
+      if (t.c !== null) return CHAIN.getOwnPropertyDescriptor(e, n);
+      if (verdict !== null && affectsHooks !== null && getObserver() === null) affectsHooks.io(t, n);
+      if (t.r && n === "length") return {
+        value: valueOf(t, n),
+        writable: true,
+        enumerable: false,
+        configurable: !Array.isArray(e)
+      };
+      const r = holdsKeys(t) || BASE.has(e, n) ? valueOf(t, n) : ABSENT;
+      if (r === ABSENT) return void 0;
+      if (r instanceof Box) return r.d.get || r.d.set ? {
+        ...r.d,
+        configurable: true
+      } : {
+        ...r.d,
+        value: child(t, r.d.value),
+        configurable: true
+      };
+      const o = Object.getOwnPropertyDescriptor(t.v, n);
+      if (o && (o.get || o.set)) return o.configurable = true, o;
+      return {
+        value: child(t, r),
+        writable: true,
+        enumerable: o ? o.enumerable : true,
+        configurable: true
+      };
+    },
+    defineProperty(e, n, t) {
+      const r = e[$S];
+      if (!inDraft(r)) return true;
+      if (n === "__proto__") return true;
+      if (!t.get && !t.set && t.enumerable !== false && t.writable !== false) writeSlot(r, n, held(r, t.value));
+      else write(r, n, new Box(t.get || t.set ? t : {
+        ...t,
+        value: unwrapStore(t.value)
+      }));
+      return true;
+    },
+    set(e, n, t) {
+      const r = e[$S];
+      if (!inDraft(r)) return true;
+      if (n === "__proto__") return true;
+      if (r.c !== null && r.c[$STORE].rr?.node?.m & STATUS_UNINITIALIZED) return true;
+      if (r.s) return rawStore(t), writeSlot(r, n, t), true;
+      const o = r.c !== null && isStoreProxy(t) && unwrapStore(t) === valueOf(r.c[$STORE], n) ? t[$STORE].v : held(r, t);
+      if (r.rr?.opt && !userWrite && guessed !== null && isWrappable(o)) {
+        const e2 = valueOf(r, n);
+        let t2 = isWrappable(e2) ? r.rr.map.get(e2) : void 0;
+        const i = r.rr.key;
+        const l = i ? i(o) : void 0;
+        if (t2 === void 0 || t2.r !== Array.isArray(o) || !famGuessing(r.rr) || r.l && l !== void 0 && keyAt(i, t2) !== l) {
+          t2 = void 0;
+          if (l !== void 0) {
+            for (const e3 of r.rr.live) if (e3 !== r && e3.r === Array.isArray(o) && hasGuess(e3) && i(e3.p) === l) {
+              t2 = e3;
+              break;
+            }
+          }
+        }
+        if (t2 !== void 0) {
+          reconcileStore(t2.p, o, r.rr.key ?? null, 0);
+          if (e2 !== t2.v) writeSlot(r, n, t2.v);
+          return true;
+        }
+        if (l !== void 0 && r.l && carries(r.k)) for (const e3 of L.screen(r)) {
+          const t3 = isWrappable(e3) ? r.rr.map.get(e3)?.c : null;
+          if (t3 && i(t3) === l) return reconcileStore(t3, o, i, 0), writeSlot(r, n, chainSlot(r, t3)), true;
+        }
+      }
+      writeSlot(r, n, o);
+      return true;
+    },
+    deleteProperty(e, n) {
+      const t = e[$S];
+      if (inDraft(t)) write(t, n, ABSENT);
+      return true;
+    },
+    getPrototypeOf: (e) => protoNow(e[$S]),
+    setPrototypeOf: () => false
+  };
+  var inner = (e, n) => {
+    if (!inDraft(e)) return n();
+    const t = writerView;
+    writerView ||= userWrite;
+    try {
+      return untrack(n);
+    } finally {
+      writerView = t;
+    }
+  };
+  function chainTracked(e) {
+    if (inDraft(e) || getObserver() === null) return false;
+    read(e.cv ??= slot(e, 0, isEqual, $PROXY));
+    return true;
+  }
+  function chainHas(e, n) {
+    if (n === $STORE || n === $PROXY || n === $TRACK) return true;
+    if (e.rr !== null) pullFamily(e);
+    const t = chainTracked(e);
+    if (e.l) {
+      const r2 = L.ix(n);
+      if (r2 !== -2) return L.has(e, r2, t);
+    }
+    let r = e.n?.[n];
+    if (r === void 0 && t) r = nodeOf(e, n);
+    const o = r === void 0 ? DELEGATE : t ? read(r) : peek(r, e);
+    return o === DELEGATE ? inner(e, () => n in e.c) : o !== ABSENT;
+  }
+  function chainGet(e, n, t) {
+    if (n === $STORE) return e;
+    if (n === $PROXY) return t;
+    if (n === $REFRESH) return e.rr?.node ?? void 0;
+    if (e.rr !== null) pullFamily(e);
+    const r = chainTracked(e);
+    if (n === $TRACK) return track(e), inner(e, () => e.c[$TRACK]);
+    if (e.l) {
+      const t2 = L.ix(n);
+      if (t2 !== -2) return L.get(e, t2, r);
+    }
+    let o = e.n?.[n];
+    const i = e.c[$STORE];
+    if (o === void 0 && !hasOwn.call(i.v, n) && i.n?.[n] === void 0 && n in i.v) return e.c[n];
+    if (o === void 0 && r) o = nodeOf(e, n);
+    const l = o === void 0 ? DELEGATE : r ? read(o) : peek(o, e);
+    if (r && l !== DELEGATE && o.l & CONFIG_GUESS) inner(e, () => e.c[n]);
+    if (l === DELEGATE) {
+      const t2 = inner(e, () => e.c[n]);
+      return e.rr !== null && isStoreProxy(t2) && t2[$STORE].rr !== e.rr ? subChain(e, n, t2) : t2;
+    }
+    return l === ABSENT ? void 0 : child(e, l);
+  }
+  var CHAIN = {
+    get: (e, n, t) => chainGet(e[$S], n, t),
+    has: (e, n) => chainHas(e[$S], n),
+    ownKeys(e) {
+      const n = e[$S];
+      if (n.rr !== null) pullFamily(n);
+      if (chainTracked(n)) track(n), Reflect.ownKeys(n.c);
+      return keysOf(n);
+    },
+    getOwnPropertyDescriptor(e, n) {
+      const t = e[$S];
+      if (t.r && n === "length") return {
+        value: valueOf(t, n),
+        writable: true,
+        enumerable: false,
+        configurable: false
+      };
+      if (!chainHas(t, n)) return void 0;
+      return {
+        value: chainGet(t, n, t.p),
+        writable: true,
+        enumerable: true,
+        configurable: true
+      };
+    }
+  };
+  var subChains = /* @__PURE__ */ new WeakMap();
+  var rowChains = /* @__PURE__ */ new WeakMap();
+  var chainRaws = /* @__PURE__ */ new WeakSet();
+  function subChain(e, n, t) {
+    let r = subChains.get(e);
+    if (r === void 0) subChains.set(e, r = /* @__PURE__ */ new Map());
+    const o = t[$STORE].r;
+    let i;
+    if (e.r && (i = rowChains.get(e)) === void 0) rowChains.set(e, i = /* @__PURE__ */ new WeakMap());
+    let l = i !== void 0 ? i.get(t) : r.get(n);
+    if (!l && e.l && i) l = L.pair(e, t, i);
+    if (l === void 0 || l.r !== o) {
+      const n2 = o ? [] : {};
+      chainRaws.add(n2);
+      wrapStore(n2, e.rr, e);
+      l = e.rr.map.get(n2);
+      if (i !== void 0) i.set(t, l);
+    }
+    if (r.get(n) !== l) r.set(n, l);
+    if (l.c !== null || !l.w) chainTo(l, t);
+    return l.p;
+  }
+  var chainStore = (e, n) => chainTo(e[$STORE], n);
+  function chainTo(e, n) {
+    if (e.c === n) return;
+    const t = e.c;
+    e.c = n;
+    giveWay(e, t === null);
+  }
+  function giveWay(e, n) {
+    if (e.n !== null) for (const n2 of Reflect.ownKeys(e.n)) put(e, e.n[n2], () => DELEGATE);
+    if (e.l ? e.k !== null : n && e.k !== null) put(e, e.k, e.l ? () => CHAINED : (e2) => e2 + 1);
+    if (e.cv !== null) put(e, e.cv, (e2) => e2 + 1);
+  }
+  var overlays = (e) => e.ov ??= /* @__PURE__ */ new Map();
+  function answered(e) {
+    const n = e.rr.ov;
+    if (n === void 0 || userWrite) return;
+    for (const [t, r] of n) {
+      let o = t;
+      while (o !== null && o !== e) o = o.u;
+      if (o === null) continue;
+      n.delete(t);
+      if (t.c === null) r !== null && chainTo(t, r);
+      else giveWay(t, true);
+    }
+  }
+  function privatize(e) {
+    const n = e.c[$STORE];
+    overlays(e.rr).set(e, e.c);
+    unchain(e, (t) => {
+      const r = valueOf(n, t);
+      return isWrappable(r) && !n.s && !isRawValue(r) ? unwrapStore(subChain(e, t, child(n, r))) : r;
+    });
+  }
+  function chainSlot(e, n, t = true) {
+    const r = e.rr.cm ??= /* @__PURE__ */ new WeakMap();
+    let o = r.get(n);
+    if (o === void 0) {
+      r.set(n, o = Array.isArray(n) ? [] : {});
+      chainRaws.add(o);
+      wrapStore(o, e.rr, e);
+      chainTo(e.rr.map.get(o), n);
+    } else if (t) {
+      const t2 = e.rr.map.get(o);
+      chainTo(t2, n);
+      answered(t2);
+    }
+    return o;
+  }
+  function unchain(e, n = (n2) => valueOf(e.c[$STORE], n2)) {
+    const t = e.c[$STORE];
+    const fix = (e2, t2) => {
+      if (e2.le === DELEGATE) e2.le = n(t2);
+      if (e2.ue === DELEGATE) e2.ue = n(t2);
+    };
+    if (e.n !== null) for (const n2 of Reflect.ownKeys(e.n)) fix(e.n[n2], n2);
+    const row = (n2) => e.l && L.ix(n2) !== -2;
+    for (const n2 of keysOf(t)) if (e.n?.[n2] === void 0 && !row(n2)) fix(nodeOf(e, n2), n2);
+    for (const n2 of ownOf(e.v)) if (e.n?.[n2] === void 0 && !row(n2)) nodeOf(e, n2, ABSENT);
+    if (e.l) L.unchain(e, keysOf(t), n);
+    e.c = null;
+    e.w = e.gone = true;
+    if (e.cv !== null) put(e, e.cv, (e2) => e2 + 1);
+  }
+  function replace(e, n) {
+    if (n === e.v && e.n === null && e.k === null) return;
+    for (const t of keysOf(e)) if (!hasOwn.call(n, t)) write(e, t, ABSENT);
+    for (const t of ownOf(n)) write(e, t, e.s ? n[t] : held(e, n[t]));
+  }
+  function storeSetter(e, n, t = true) {
+    if (writeHook !== null) writeHook(e);
+    const r = userWrite;
+    userWrite = t;
+    const o = L === null ? 0 : L.mark();
+    const i = e[$STORE];
+    scopes.push(scopeOf(i));
+    writing++;
+    const l = session, s = i.ws;
+    i.ws = session = ++sessions;
+    let u;
+    try {
+      u = n(e);
+      if (false) ;
+      if (u !== void 0 && u !== e && isWrappable(u)) {
+        const n2 = e[$STORE];
+        replace(n2, unwrapStore(u));
+      }
+    } finally {
+      if (L !== null) L.close(o);
+      if (!--writing && draftRead !== null) joinFuture(draftRead), draftRead = null;
+      scopes.pop();
+      session = l;
+      i.ws = s;
+      userWrite = r;
+    }
+    const f = heldHit;
+    if (f !== null && writing === 0) {
+      heldHit = null;
+      if (!(f.R & REACTIVE_DIRTY)) {
+        f.R = f.R & ~REACTIVE_CHECK | REACTIVE_DIRTY;
+        insertIntoHeap(f, dirtyQueue);
+        schedule();
+      }
+    }
+  }
+  var heldHit = null;
+  function makeStore(e, n, t) {
+    const r = unwrapStore(e);
+    if (n) {
+      if (Array.isArray(r)) for (const e2 of r) rawStore(e2);
+      else for (const e2 in r) rawStore(r[e2]);
+    }
+    const o = wrap(r);
+    if (signalHook !== null) signalHook(o[$STORE]);
+    if (n) o[$STORE].s = true;
+    return [o, (e2) => storeSetter(o, e2)];
+  }
+  function rawStore(e) {
+    if (!isWrappable(e) || isStoreProxy(e)) return;
+    markRaw(e);
+  }
+  function listRoot(e) {
+    const n = e[$STORE];
+    if (!n.r && n.c === null) {
+      n.rr.map.set(n.v = [], n);
+      n.r = true;
+      if (n.l = !!n.rr.opt) L.root(n);
+    }
+  }
+  function reconcileStore(e, n, t, r = 1) {
+    return reconcileTarget(e[$STORE], n, t, r);
+  }
+  var sentFor = null;
+  var sentSet = null;
+  function resent(e, n, t) {
+    if (e.r) {
+      if (n.length < 9) return n.includes(t);
+      if (sentFor !== n) sentFor = n, sentSet = new Set(n);
+      return sentSet.has(t);
+    }
+    for (const e2 in n) if (n[e2] === t) return true;
+    return false;
+  }
+  var curOf = (e, n) => !e.w && e.c === null ? seed(e, n) : valueOf(e, n);
+  function keyOf(e, n, t) {
+    if (!isWrappable(t)) return void 0;
+    const r = e.get(t);
+    return r !== void 0 && (r.w || r.c !== null) ? keyAt(n, r) : n(t);
+  }
+  function keyAt(e, n) {
+    const t = e.k;
+    if (t !== void 0 && n.c === null && n.o === null) {
+      const e2 = valueOf(n, t);
+      if (e2 === ABSENT ? !(t in n.v) : e2 === null || typeof e2 !== "object") return e2 === ABSENT ? void 0 : e2;
+    }
+    return e(n.p);
+  }
+  var kept = (e, n, t, r, o) => e.rr === null && t.get(r)?.sv === o && !t.has(o) && !resent(e, n, r);
+  function merge2(e, n, t, r, o, i, l) {
+    if (o === i) {
+      if (isWrappable(i)) {
+        const n2 = t.get(o);
+        if (n2?.w) n2.ws = e.ws, reconcileTarget(n2, i, r, 0), n2.w = false;
+      }
+      return i;
+    }
+    if (typeof i !== "object" || i === null) return i;
+    if (e.rr === null && t.get(o) === void 0 && !isStoreProxy(i)) return i;
+    if (kept(e, n, t, o, i)) return o;
+    if (e.rr !== null && isStoreProxy(i) && i[$STORE].rr !== e.rr) return chainSlot(e, i);
+    if (isStoreProxy(i) && isStoreProxy(i = held(e, i))) return i;
+    if (o === i || !isWrappable(o) || !isWrappable(i) || Array.isArray(o) !== Array.isArray(i)) return i;
+    const s = t.get(o);
+    if (s === void 0 || s.c !== null || t.has(i) || resent(e, n, o)) return i;
+    if (!s.d && r !== null && e.rr === null && !l) return i;
+    if (r !== null && !l) {
+      const e2 = s.w || s.c !== null ? keyAt(r, s) : r(o);
+      if (e2 !== void 0 && e2 !== r(i)) return i;
+    }
+    s.ws = e.ws;
+    reconcileTarget(s, i, r, 0);
+    if (e.rr === null) s.sv = i;
+    return o;
+  }
+  function reconcileTarget(e, n, t, r) {
+    const o = e.p;
+    if (r === 1 && e.rr !== null) {
+      if (isStoreProxy(n) && n[$STORE].rr !== e.rr) return chainTo(e, n), answered(e);
+      if (e.c !== null) unchain(e);
+    }
+    n = unwrapStore(n);
+    if (n === e.v && e.n === null && !(e.l && (e.k !== null || e.da !== null))) return;
+    if (r && t !== null) {
+      const i2 = t(o);
+      if (i2 !== void 0 && i2 !== t(n)) {
+        if (r > 1) throw new Error("");
+        return replace(e, n);
+      }
+    }
+    if (e.s && e.rr === null) {
+      if (e.r) {
+        const t2 = valueOf(e, "length");
+        for (let t3 = 0; t3 < n.length; t3++) rawStore(n[t3]), write(e, t3, n[t3]);
+        for (let r2 = n.length; r2 < t2; r2++) write(e, r2, ABSENT);
+        write(e, "length", n.length);
+      } else {
+        for (const t2 of keysOf(e)) if (!hasOwn.call(n, t2)) write(e, t2, ABSENT);
+        for (const t2 of ownOf(n)) rawStore(n[t2]), write(e, t2, n[t2]);
+      }
+      return;
+    }
+    const i = e.rr?.map ?? targets;
+    if (e.r) {
+      const r2 = curOf(e, "length");
+      const o2 = sentFor, l2 = sentSet;
+      const s2 = bumpFor, u2 = bumped;
+      if (e.rr === null) bumpFor = e, bumped = false;
+      let f = null;
+      let c = null;
+      let a = null;
+      let d = null;
+      for (let o3 = 0; o3 < n.length; o3++) {
+        const l3 = n[o3];
+        let s3 = o3 >= r2 ? ABSENT : d !== null ? d[o3] : void 0;
+        if (o3 < r2 && d === null) s3 = !e.w && e.c === null && (s3 = e.v[o3]) !== void 0 ? s3 : curOf(e, o3);
+        let u3 = o3 < r2 ? s3 : void 0;
+        if (u3 === l3 && (typeof l3 !== "object" || l3 === null || !i.get(l3)?.w)) continue;
+        if ((l3 != null || s3 === ABSENT) && kept(e, n, i, u3, l3)) continue;
+        const E = t !== null && isWrappable(l3) ? t(l3) : void 0;
+        if (E !== void 0 && (a !== null && o3 < r2 ? a[o3] : keyOf(i, t, u3)) !== E) {
+          if (f === null) {
+            f = /* @__PURE__ */ new Map();
+            a = [];
+            d = [];
+            for (let n2 = o3; n2 < r2; n2++) {
+              const r3 = d[n2] = n2 === o3 ? s3 : curOf(e, n2);
+              const l4 = keyOf(i, t, r3);
+              a[n2] = l4;
+              if (l4 !== void 0 && !f.has(l4)) f.set(l4, r3);
+            }
+            if (e.l) c = L.made(e, f, (e2) => keyOf(i, t, e2));
+            if (guessed !== null && e.rr?.opt && famGuessing(e.rr)) {
+              for (const n2 of e.rr.live) if (n2 !== e && hasGuess(n2)) {
+                const e2 = keyOf(i, t, n2.v);
+                if (e2 !== void 0 && !f.has(e2)) f.set(e2, n2.v);
+              }
+            }
+          }
+          u3 = f.get(E);
+        }
+        const O = holdIn;
+        if (c?.has(u3)) holdIn = L.hold(e);
+        const S = merge2(e, n, i, t, u3, l3, E !== void 0);
+        holdIn = O;
+        if (e.rr !== null) write(e, o3, S);
+        else if (!Object.is(s3, S)) write(e, o3, S, s3);
+      }
+      sentFor = o2, sentSet = l2;
+      for (let t2 = n.length; t2 < r2; t2++) write(e, t2, ABSENT);
+      if (bumpFor === e) {
+        const n2 = bumped;
+        bumpFor = s2, bumped = u2;
+        if (n2 && e.k !== null) put(e, e.k, (e2) => e2 + 1);
+      }
+      write(e, "length", n.length);
+      return;
+    }
+    if (e.c !== null) {
+      for (const t2 of keysOf(e)) if (!hasOwn.call(n, t2)) write(e, t2, ABSENT);
+    } else {
+      for (const t3 of e.mk ??= ownOf(e.v)) if (!hasOwn.call(n, t3)) write(e, t3, ABSENT);
+      const t2 = e.n;
+      if (t2 !== null && e.x) {
+        for (const r2 of Reflect.ownKeys(t2)) if (!hasOwn.call(e.v, r2) && !hasOwn.call(n, r2)) write(e, r2, ABSENT);
+      }
+    }
+    const l = ownOf(n);
+    const s = Object.keys(n).length !== l.length;
+    for (const r2 of l) {
+      const o2 = curOf(e, r2);
+      const l2 = n[r2];
+      if (s && !propertyIsEnumerable.call(n, r2)) {
+        if (!(o2 instanceof Box && !o2.d.enumerable && Object.is(o2.d.value, l2))) write(e, r2, new Box({
+          value: l2,
+          writable: true,
+          enumerable: false,
+          configurable: true
+        }));
+      } else if (typeof l2 !== "object" || l2 === null) {
+        if (o2 !== l2) write(e, r2, l2, e.rr === null ? o2 : write);
+      } else if (o2 !== l2 || i.get(l2)?.w) {
+        const s2 = merge2(e, n, i, t, o2 === ABSENT ? void 0 : o2, l2);
+        if (e.rr !== null) write(e, r2, s2);
+        else if (!Object.is(o2, s2)) write(e, r2, s2, o2);
+      }
+    }
+    const u = protoOf(n);
+    if (e.c === null && u !== protoNow(e)) put(e, protoNode(e), () => u), e.w = true;
+  }
+
+  // node_modules/@solidjs/signals/dist/prod/store/projection.js
+  var storeAsk = null;
+  var protoOf2 = Object.getPrototypeOf;
+  function wrapDraft(e, t, r, o, n, s) {
+    const mutate = (e2) => {
+      if (!t()) return true;
+      setWriteOverride(true);
+      const o2 = question;
+      if (s !== void 0) setQuestion(s());
+      try {
+        r ? r(e2) : e2();
+      } finally {
+        setWriteOverride(false);
+        setQuestion(o2);
+      }
+      if (n) n();
+      return true;
+    };
+    const read2 = (e2) => {
+      setWriteOverride(true);
+      try {
+        return e2();
+      } finally {
+        setWriteOverride(false);
+      }
+    };
+    const i = {
+      get(i2, l) {
+        const a = read2(() => e[l]);
+        return !o && l !== $STORE && isWrappable(a) ? wrapDraft(a, t, r, false, n, s) : a;
+      },
+      has: (t2, r2) => read2(() => r2 in e),
+      set: (t2, r2, o2) => mutate(() => {
+        e[r2] = o2;
+      }),
+      deleteProperty: (t2, r2) => mutate(() => {
+        delete e[r2];
+      }),
+      ownKeys: () => read2(() => Reflect.ownKeys(e)),
+      getPrototypeOf: () => protoOf2(e),
+      getOwnPropertyDescriptor(t2, r2) {
+        const o2 = read2(() => Reflect.getOwnPropertyDescriptor(e, r2));
+        if (o2) {
+          o2.configurable = r2 !== "length" || !Array.isArray(t2);
+          if (!o2.configurable) o2.writable = true;
+        }
+        return o2;
+      },
+      defineProperty: (t2, r2, o2) => mutate(() => {
+        Reflect.defineProperty(e, r2, o2);
+      })
+    };
+    return new Proxy(Array.isArray(e) ? [] : {}, i);
+  }
+  function cloneState(e, t) {
+    return t ? Array.isArray(e) ? e.slice() : {
+      ...e
+    } : JSON.parse(JSON.stringify(e));
+  }
+  function wakeFamily(e) {
+    const t = e.node;
+    const r = new NotReadyError(t);
+    e.Tt = true;
+    const o = storeAsk?.(e);
+    forEachFamilyNode(e, (e2) => {
+      if (e2.o === null || o?.(e2)) return;
+      addPendingSource(e2, t);
+      propagateStatus(e2, STATUS_PENDING, r);
+    });
+  }
+  function errorFamily(e, t) {
+    forEachFamilyNode(e, (e2) => {
+      if (e2.o === null) return;
+      forEachDependent(e2, (e3) => {
+        e3.m & STATUS_ERROR && e3.T.U === t || enqueueSub(e3);
+      });
+    });
+    schedule();
+  }
+  function settleFamily(e) {
+    if (!e.Tt) return;
+    e.Tt = false;
+    const t = e.node;
+    forEachFamilyNode(e, (e2) => {
+      if (e2.o !== null) settlePendingSource(e2, t);
+    });
+    insertSubs(t);
+  }
+  function familyStatus(e, t) {
+    if (e & STATUS_PENDING) wakeFamily(this);
+    else if (!e) settleFamily(this);
+    else if (e & STATUS_ERROR) errorFamily(this, t);
+  }
+  var Live = class extends Set {
+    get size() {
+      const read2 = (e) => e?.o != null;
+      for (const e of this) if (read2(e.k) || [e.n, e.h].some((e2) => e2 && Object.values(e2).some(read2))) return 1;
+      return 0;
+    }
+  };
+  function forEachFamilyNode(e, t) {
+    for (const r of e.live) {
+      const e2 = r.n;
+      if (e2 !== null) for (const r2 of Reflect.ownKeys(e2)) t(e2[r2]);
+      const o = r.h;
+      if (o !== null) for (const e3 of Reflect.ownKeys(o)) t(o[e3]);
+      if (r.k !== null) t(r.k);
+    }
+  }
+  function runProjectionComputed(e, t, r, o, n) {
+    const s = getOwner();
+    const i = e[$STORE];
+    const l = i.rr;
+    const a = l.run = (l.run || 0) + 1;
+    if (observeFlightHook && (l.Tt || l.w)) {
+      l.w = 0;
+      s.l &= ~CONFIG_VERDICT;
+      if (passLane?._parent.Pe === passLane) setPassLane(null);
+    }
+    let c;
+    const u = s.Ie ? cloneState(i.v, i.s) : null;
+    const asking = () => question || (s.T !== null && s.T.Ee !== null ? s.T.ce : 0);
+    const f = wrapDraft(
+      e,
+      () => l.run === a && !isDisposed(s),
+      n,
+      i.s,
+      // A write after the run returned (a continuation, a callback) arms the
+      // drain itself when no landing will.
+      () => {
+        if (!(s.m & STATUS_PENDING) && !s.Ie) schedule();
+      },
+      asking
+    );
+    const S = a === 1;
+    const pass = () => storeSetter(f, (r2) => {
+      c = t(u ?? r2);
+      const commit = (t2, n3 = 1) => {
+        if (u && (t2 === void 0 || t2 === u)) t2 = cloneState(u, i.s);
+        if (t2 !== r2 && t2 !== void 0) {
+          const write2 = () => {
+            const r3 = question;
+            setQuestion(asking());
+            try {
+              storeSetter(e, (e2) => (Array.isArray(t2) && !isStoreProxy(t2) && listRoot(e2), reconcileStore(e2, t2, l.key ?? null)), false);
+            } finally {
+              setQuestion(r3);
+            }
+          };
+          o ? o(write2, t2) : write2();
+        }
+        if ((!S || !(s.m & STATUS_UNINITIALIZED)) && !(laneServedHook && s.m & STATUS_PENDING && laneServedHook(s, null, true))) settleFamily(l);
+        if (n3) insertSubs(s);
+      };
+      const land2 = (e2, t2, r3) => landBySetter(s, e2, commit, t2, r3);
+      const n2 = handleAsync(s, c, land2, (e2, t2) => {
+        if (S && s.m & STATUS_UNINITIALIZED) return;
+        if (t2) wakeFamily(l);
+        else errorFamily(l, e2);
+      });
+      if (!s.Ie) commit(n2, s.m & (STATUS_PENDING | STATUS_ERROR));
+    }, false);
+    try {
+      S ? storeRunDirect(pass) : pass();
+    } catch (e2) {
+      if (!S) e2 instanceof NotReadyError ? wakeFamily(l) : errorFamily(l, e2);
+      throw e2;
+    }
+    if (s.m & STATUS_PENDING && s.T.Ee !== null && !s.Ie && !S) wakeFamily(l);
+    return s;
+  }
+  function createProjectionInternal(e, t, r, o) {
+    t ||= {};
+    let n = null;
+    if (isStoreProxy(t)) {
+      n = t;
+      const e2 = t[$STORE].v;
+      t = Array.isArray(e2) ? [] : Object.create(Object.getPrototypeOf(e2));
+    }
+    const s = r?.key === void 0 ? "id" : r.key;
+    const i = {
+      map: /* @__PURE__ */ new WeakMap(),
+      node: null,
+      live: new Live(),
+      st: familyStatus,
+      It: !!r?.shallow,
+      opt: o,
+      // The row key, for a child paired after the adoption (store.ts
+      // `adoptChild`, #3712) as the adoption pairs them.
+      key: typeof s === "function" ? s : s === null ? null : (e2) => isWrappable(e2) ? e2[s] : void 0
+    };
+    const l = wrapStore(t, i);
+    if (n !== null) chainStore(l, n);
+    if (i.It) {
+      l[$STORE].s = true;
+      markRawIngest(t);
+    }
+    let a;
+    if (r?.seedLoadingValue) a = {
+      loadingValue: void 0
+    };
+    if (e) {
+      const t2 = computed(() => {
+        if (!i.node) i.node = getOwner();
+        runProjectionComputed(l, e);
+      }, a);
+      t2.l &= ~CONFIG_AUTO_DISPOSE;
+      i.node = t2;
+      t2.rr = i;
+    }
+    return l;
+  }
+  function makeDerivedStore(e, t, r) {
+    const o = createProjectionInternal(e, t, r);
+    o[$STORE].rr.ow = true;
+    return [o, (e2) => storeSetter(o, e2)];
+  }
+  GlobalQueue.k = (e) => {
+    const t = e.O?.rr?.node;
+    return (t?.m & STATUS_PENDING) !== 0 && !(t.R & REACTIVE_DISPOSED);
+  };
+
+  // node_modules/@solidjs/signals/dist/prod/store/index.js
+  function createStore(e, r, t) {
+    if (typeof e === "function") {
+      return makeDerivedStore(e, r, t);
+    }
+    return makeStore(e, r?.shallow);
   }
 
   // node_modules/@solidjs/signals/dist/prod/flatten.js
@@ -2293,14 +4094,121 @@
   }
 
   // node_modules/solid-js/dist/solid.js
+  var IS_DEV = false;
+  function children(fn) {
+    const c = createMemo(fn, {
+      lazy: true
+    });
+    const memo2 = createMemo(() => flatten(c()), {
+      lazy: true,
+      sync: true
+    });
+    memo2.toArray = () => {
+      const v = memo2();
+      return Array.isArray(v) ? v : v != null ? [v] : [];
+    };
+    return memo2;
+  }
   var sharedConfig = {
     hydrating: false,
     registry: void 0,
     done: false
   };
+  var _createMemo;
+  var _createEffect;
+  var _hydrateStoreLike;
+  var createMemo2 = (...args) => {
+    return (_createMemo || createMemo)(...args);
+  };
   var createSignal2 = createSignal;
+  var createStore2 = (...args) => {
+    return typeof args[0] === "function" && sharedConfig.hydrating ? _hydrateStoreLike(createStore, args[0], args[1] ?? {}, args[2]) : createStore(...args);
+  };
   var createRoot2 = createRoot;
   var createRenderEffect2 = createRenderEffect;
+  var createEffect2 = (...args) => (_createEffect || createEffect)(...args);
+  function createComponent(Comp, props, name, loc) {
+    return untrack(() => Comp(props || {}));
+  }
+  var narrowedError = (name) => {
+    throw `Stale read from <${name}>.`;
+  };
+  function For(props) {
+    const options = "fallback" in props ? {
+      keyed: props.keyed,
+      fallback: () => props.fallback
+    } : {
+      keyed: props.keyed
+    };
+    return mapArray(() => props.each, props.children, options);
+  }
+  function Show(props) {
+    const keyed = props.keyed;
+    const conditionValue = createMemo(() => props.when, void 0);
+    const condition = keyed ? conditionValue : createMemo(conditionValue, {
+      equals: (a, b) => !a === !b,
+      sync: true
+    });
+    let shown;
+    return createMemo(() => {
+      const c = condition(), run2 = shown = {};
+      if (c) {
+        const child2 = props.children;
+        const fn = typeof child2 === "function" && child2.length > 0;
+        return fn ? keyed ? untrack(() => child2(c), IS_DEV) : untrack(() => child2(() => {
+          verdict && shown === run2 || condition() || narrowedError("Show");
+          return conditionValue();
+        }), IS_DEV) : child2;
+      }
+      return props.fallback;
+    }, {
+      sync: true
+    });
+  }
+  function Switch(props) {
+    const chs = children(() => props.children);
+    const switchFunc = createMemo(() => {
+      const mps = chs.toArray();
+      let func = () => void 0;
+      for (let i = 0; i < mps.length; i++) {
+        const index = i;
+        const mp = mps[i];
+        if (mp == null) continue;
+        const prevFunc = func;
+        const conditionValue = createMemo(() => prevFunc() ? void 0 : mp.when, void 0);
+        const condition = mp.keyed ? conditionValue : createMemo(conditionValue, {
+          equals: (a, b) => !a === !b,
+          sync: true
+        });
+        func = () => {
+          const prev = prevFunc();
+          if (prev) return prev;
+          const c = condition();
+          return c ? [index, c, conditionValue, mp] : void 0;
+        };
+      }
+      return func;
+    }, {
+      sync: true
+    });
+    let shown;
+    return createMemo(() => {
+      const sel = shown = switchFunc()();
+      if (!sel) return props.fallback;
+      const [index, value, conditionValue, mp] = sel;
+      const child2 = mp.children;
+      const fn = typeof child2 === "function" && child2.length > 0;
+      return fn ? mp.keyed ? untrack(() => child2(value), IS_DEV) : untrack(() => child2(() => {
+        verdict && shown === sel || untrack(switchFunc)()?.[0] === index || narrowedError("Match");
+        return conditionValue();
+      }), IS_DEV) : child2;
+    }, {
+      sync: true
+    });
+  }
+  function Match(props) {
+    return props;
+  }
 
   // node_modules/solid-js/dist/internal.js
   var sharedConfig2 = sharedConfig;
@@ -2312,6 +4220,9 @@
     transparent: true,
     sync: true
   };
+  var syncOptions = {
+    sync: true
+  };
   function effect2(fn, effectFn, options) {
     const nodeOptions = options ? {
       sync: true,
@@ -2319,6 +4230,9 @@
       transparent: !options.scope
     } : transparentOptions;
     createRenderEffect2(fn, effectFn, nodeOptions);
+  }
+  function memo(fn) {
+    return getOwner() ? createMemo2(() => fn(), syncOptions) : fn;
   }
   function reconcileArrays(parentNode, a, b, marker) {
     let bLength = b.length, aEnd = a.length, bEnd = bLength, aStart = 0, bStart = 0, stamped, after, index, anchor;
@@ -2328,17 +4242,17 @@
     }
     if (aStart === aEnd && bStart === bEnd) return;
     const mv = parentNode.moveBefore && parentNode.isConnected;
-    const slot = marker || parentNode;
-    const insert2 = (n, ref2) => {
-      mv && n.isConnected ? parentNode.moveBefore(n, ref2) : parentNode.insertBefore(n, ref2);
-      if (marker || n[$$SLOT]) n[$$SLOT] = slot;
+    const slot2 = marker || parentNode;
+    const insert2 = (n, ref3) => {
+      mv && n.isConnected ? parentNode.moveBefore(n, ref3) : parentNode.insertBefore(n, ref3);
+      if (marker || n[$$SLOT]) n[$$SLOT] = slot2;
     };
     if (!aEnd) {
       for (const n of b) insert2(n, marker);
       return;
     }
-    const isLive = (n) => n && n.parentNode === parentNode && (!(n = n[$$SLOT]) || n === slot);
-    const ref = (k) => {
+    const isLive = (n) => n && n.parentNode === parentNode && (!(n = n[$$SLOT]) || n === slot2);
+    const ref2 = (k) => {
       while (k < bLength && !isLive(b[k])) k++;
       return b[k] || (after && after.parentNode !== parentNode ? marker || null : after);
     };
@@ -2354,7 +4268,7 @@
         bEnd--;
       }
       if (aEnd === aStart) {
-        anchor = ref(bEnd);
+        anchor = ref2(bEnd);
         while (bStart < bEnd) insert2(b[bStart++], anchor);
       } else if (!isLive(anchor = a[aStart])) aStart++;
       else if (b[bStart] === a[aEnd - 1] && (anchor === b[bEnd - 1] || !stamped && anchor === b[bStart + 1] && a[aStart + 1] === b[bStart + 2])) {
@@ -2363,7 +4277,7 @@
           bStart++;
         } while (aStart < aEnd - 1 && bStart < bEnd && anchor === b[bEnd - 1] && b[bStart] === a[aEnd - 1]);
       } else if (bStart < bEnd && anchor === b[bEnd - 1] && a[aStart + 1] !== b[bEnd - 2] && isLive(b[bStart]) && isLive(a[aEnd - 1])) {
-        insert2(anchor, ref(bEnd));
+        insert2(anchor, ref2(bEnd));
         aStart++;
         bEnd--;
       } else {
@@ -2381,7 +4295,7 @@
               const newNode = b[bStart++];
               aStart++;
               mv ? insert2(newNode, anchor) : parentNode.replaceChild(newNode, anchor);
-              if (marker || newNode[$$SLOT]) newNode[$$SLOT] = slot;
+              if (marker || newNode[$$SLOT]) newNode[$$SLOT] = slot2;
             }
           } else aStart++;
         } else {
@@ -2393,6 +4307,7 @@
   }
   var EVENT_KEY = "_$$";
   var $$EVENT_OWNER = "_$SOLID_EVENT_OWNER";
+  var hasOwn2 = Object.prototype.hasOwnProperty;
   var INNER_OWNED = {};
   var delegatedEvents = /* @__PURE__ */ new Set();
   var delegatedContainers = /* @__PURE__ */ new Map();
@@ -2514,6 +4429,66 @@
     if (selectMultiple) node._$multiple = true;
     reclaimAttribute(node, name);
   }
+  function className(node, value, prev) {
+    if (typeof value === "number") value = "" + value;
+    if (typeof prev === "number") prev = "" + prev;
+    if (isHydrating(node)) {
+      node._$classes = value && typeof value === "object" ? classListToObject(value) : void 0;
+      return;
+    }
+    if (value == null || value === false) {
+      if (prev || node._$classes) {
+        node.removeAttribute("class");
+        node._$classes = void 0;
+      }
+      return;
+    }
+    if (typeof value === "string") {
+      if (node._$classes) node._$classes = void 0;
+      value !== prev && node.setAttribute("class", value);
+      return;
+    }
+    let applied;
+    if (typeof prev === "string") {
+      applied = {};
+      node.removeAttribute("class");
+    } else applied = node._$classes || classListToObject(prev || {});
+    value = classListToObject(value);
+    const classKeys = Object.keys(value);
+    const prevKeys = Object.keys(applied);
+    let i, len;
+    for (i = 0, len = prevKeys.length; i < len; i++) {
+      const key = prevKeys[i];
+      if (!key || key === "undefined" || hasOwn2.call(value, key)) continue;
+      node.classList.remove(key);
+    }
+    for (i = 0, len = classKeys.length; i < len; i++) {
+      const key = classKeys[i], classValue = !!value[key];
+      if (!key || key === "undefined" || applied[key] === classValue || !classValue) continue;
+      node.classList.add(key);
+    }
+    node._$classes = value;
+  }
+  function readShallow(value) {
+    if (value === null || typeof value !== "object") return value;
+    if (Array.isArray(value)) return value.map(readShallow);
+    if (value[$PROXY] !== value) return value;
+    const keys = Reflect.ownKeys(value);
+    const out = {};
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (typeof k === "string") out[k] = value[k];
+    }
+    return out;
+  }
+  function applyRef(r, element) {
+    Array.isArray(r) ? r.flat(Infinity).forEach((f) => f && f(element)) : r(element);
+  }
+  function ref(fn, element) {
+    const resolved = untrack(fn);
+    if (resolved === void 0) return;
+    runRefCallback(() => applyRef(resolved, element));
+  }
   var SCOPE_OPTIONS = {
     scope: true
   };
@@ -2549,8 +4524,8 @@
           ...options,
           schedule: true
         } : options;
-        effect2(() => (hydrationRt !== null && (current = hydrationRt.reclaimRegion(current, parent, marker)), normalize(value, current, multi)), (inner) => {
-          current = insertExpression(parent, inner, current, marker);
+        effect2(() => (hydrationRt !== null && (current = hydrationRt.reclaimRegion(current, parent, marker)), normalize(value, current, multi)), (inner2) => {
+          current = insertExpression(parent, inner2, current, marker);
           hostRt !== null && options && options.host && hostRt(current, options.host);
         }, innerOptions);
         return INNER_OWNED;
@@ -2573,6 +4548,32 @@
     return serverComponentClaims !== null && serverComponentClaims.claimed(node);
   }
   var serverComponentClaims = null;
+  function classListToObject(classList) {
+    if (Array.isArray(classList)) {
+      const result = {};
+      flattenClassList(classList, result);
+      classList = result;
+    }
+    if (classList && typeof classList === "object") {
+      const result = {}, keys = Object.keys(classList);
+      for (let i = 0, len = keys.length; i < len; i++) {
+        const key = keys[i];
+        if (!classList[key]) continue;
+        const classNames = key.trim().split(/\s+/);
+        for (let j = 0, nameLen = classNames.length; j < nameLen; j++) classNames[j] && (result[classNames[j]] = true);
+      }
+      return result;
+    }
+    return classList;
+  }
+  function flattenClassList(list2, result) {
+    for (let i = 0, len = list2.length; i < len; i++) {
+      const item = list2[i];
+      if (Array.isArray(item)) flattenClassList(item, result);
+      else if (typeof item === "object" && item != null) Object.assign(result, item);
+      else if (typeof item !== "boolean" && (item || item === 0)) result[item] = true;
+    }
+  }
   function eventHandler(e, container, state) {
     if (hydrationRt !== null && hydrationRt.dedupEvent(e)) return;
     const prev = e[$$EVENT_OWNER];
@@ -2632,16 +4633,16 @@
   function keepPending(value, current) {
     if (!sharedConfig2.boundaryScopes?.size || !current?.forEach) return value;
     const items = [].concat(value ?? []);
-    let kept;
+    let kept2;
     current.forEach((n, k) => {
       const at = items.indexOf(current[k - 1]) + 1;
       if (items.includes(n)) n._$u = 0;
       else if (n._$u && n.data != "" + items[at]) {
         items.splice(at, 0, n);
-        kept = items;
+        kept2 = items;
       }
     });
-    return kept || value;
+    return kept2 || value;
   }
   function insertExpression(parent, value, current, marker) {
     if (hydrationRt !== null && isHydrating(parent)) {
@@ -2776,13 +4777,1376 @@
     if (replacement && (marker || replacement[$$SLOT])) replacement[$$SLOT] = marker || parent;
   }
 
+  // src/shared/chat/icons.tsx
+  var _tmpl$ = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path>`);
+  var _tmpl$2 = /* @__PURE__ */ template(`<svg class=ctx-ring viewBox="0 0 14 14"><circle class=bg cx=7 cy=7 r=5.2>`);
+  var _tmpl$3 = /* @__PURE__ */ template(`<svg><circle class=fg cx=7 cy=7 r=5.2></svg>`, 2);
+  var _tmpl$4 = /* @__PURE__ */ template(`<svg class=m-ico viewBox="0 0 24 24"fill=none><path d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z"fill=currentColor>`);
+  var _tmpl$5 = /* @__PURE__ */ template(`<svg class=m-ico viewBox="0 0 24 24"fill=none><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z"stroke=currentColor stroke-width=2 fill=none></path><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z"fill=currentColor>`);
+  var _tmpl$6 = /* @__PURE__ */ template(`<svg class=m-ico viewBox="0 0 24 24"fill=none stroke=var(--m-teal) stroke-width=1.9><circle cx=12 cy=12 r=8.5></circle><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2"opacity=0.85></path><circle cx=12 cy=12 r=2.6 fill=var(--vscode-editor-background)>`);
+  var _tmpl$7 = /* @__PURE__ */ template(`<svg class=m-ico viewBox="0 0 24 24"fill=none><circle cx=12 cy=12 r=6 fill=currentColor opacity=0.6>`);
+  var LineIcon = (p) => (() => {
+    var _el$ = _tmpl$();
+    var _el$2 = _el$.firstChild;
+    effect2(() => {
+      return {
+        e: p.w,
+        t: p.d
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$, "stroke-width", e);
+      t !== _p$?.t && setAttribute(_el$2, "d", t);
+    });
+    return _el$;
+  })();
+  var RING_LEN = 2 * Math.PI * 5.2;
+  var Ring = (p) => (() => {
+    var _el$3 = _tmpl$2();
+    insert(_el$3, (() => {
+      var _c$ = memo(() => {
+        return p.pct > 0;
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$5 = _tmpl$3();
+          effect2(() => {
+            return {
+              e: RING_LEN.toFixed(2),
+              t: (RING_LEN * (1 - p.pct)).toFixed(2)
+            };
+          }, ({ e, t }, _p$) => {
+            e !== _p$?.e && setAttribute(_el$5, "stroke-dasharray", e);
+            t !== _p$?.t && setAttribute(_el$5, "stroke-dashoffset", t);
+          });
+          return _el$5;
+        })() : void 0;
+      };
+    })(), null);
+    return _el$3;
+  })();
+  var Gemma = () => _tmpl$4();
+  var Qwen = () => _tmpl$5();
+  var Gpt = () => _tmpl$6();
+  var Other = () => _tmpl$7();
+  function family(name) {
+    const low = name.toLowerCase();
+    if (low.includes("gemma") || low.includes("gemini")) return "gemma";
+    if (low.includes("qwen")) return "qwen";
+    return low.includes("gpt") ? "gpt" : "";
+  }
+  var ModelIcon = (p) => memo(() => {
+    return memo(() => {
+      return family(p.name) !== "gemma";
+    })() ? memo(() => {
+      return memo(() => {
+        return family(p.name) !== "qwen";
+      })() ? memo(() => {
+        return memo(() => {
+          return family(p.name) !== "gpt";
+        })() ? createComponent(Other, {}) : createComponent(Gpt, {});
+      }) : createComponent(Qwen, {});
+    }) : createComponent(Gemma, {});
+  });
+
+  // src/shared/chat/Composer.tsx
+  var _tmpl$8 = /* @__PURE__ */ template(`<div class=composer-wrap><div><textarea rows=1></textarea><div class=composer-bar><button data-tip="Send (Enter)"aria-label=Send>`);
+  var MAX_HEIGHT = 140;
+  function Composer(p) {
+    const [text, setText] = createSignal2("");
+    let input;
+    function fit() {
+      if (!input) return;
+      input.style.height = "";
+      if (input.value) input.style.height = Math.min(MAX_HEIGHT, input.scrollHeight) + "px";
+    }
+    function put2(value) {
+      if (input) input.value = value;
+      setText(value);
+    }
+    function submit() {
+      const value = input ? input.value.trim() : "";
+      if (!value || p.disabled) return;
+      p.onSend(value);
+      put2("");
+      fit();
+    }
+    var _el$ = _tmpl$8();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$3.nextSibling;
+    var _el$5 = _el$4.firstChild;
+    _el$3.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        submit();
+      }
+    });
+    _el$3.addEventListener("input", (e) => {
+      setText(e.currentTarget.value);
+      fit();
+    });
+    ref(() => {
+      return (el) => {
+        input = el;
+        p.handle({
+          input: el,
+          sendText: (t) => {
+            put2(t);
+            submit();
+          }
+        });
+      };
+    }, _el$3);
+    _el$5.addEventListener("click", submit);
+    insert(_el$5, createComponent(LineIcon, {
+      d: "M3 8h9.5M8.5 4l4 4-4 4",
+      w: 2
+    }));
+    insert(_el$, () => {
+      return p.children;
+    }, null);
+    effect2(() => {
+      return {
+        e: readShallow(["composer-card", p.cls.card]),
+        t: readShallow(p.cls.input),
+        a: p.placeholder,
+        o: p.disabled,
+        i: readShallow([
+          "icon-btn send-btn",
+          p.cls.send,
+          { ready: !p.disabled && !!text().trim() }
+        ])
+      };
+    }, ({ e, t, a, o, i }, _p$) => {
+      className(_el$2, e, _p$?.e);
+      className(_el$3, t, _p$?.t);
+      a !== _p$?.a && setAttribute(_el$3, "placeholder", a);
+      o !== _p$?.o && setAttribute(_el$3, "disabled", o);
+      className(_el$5, i, _p$?.i);
+    });
+    return _el$;
+  }
+
+  // src/shared/format.ts
+  function fmtElapsed(sec) {
+    if (sec < 60) return sec + "s";
+    if (sec < 3600) return Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
+    return Math.floor(sec / 3600) + "h " + String(Math.floor(sec / 60) % 60).padStart(2, "0") + "m";
+  }
+  function fmtDur(ms) {
+    const s = ms / 1e3;
+    return s < 10 ? s.toFixed(1) + "s" : fmtElapsed(Math.round(s));
+  }
+
+  // src/shared/chat/Live.tsx
+  var _tmpl$9 = /* @__PURE__ */ template(`<svg class="work-icon active"viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.6 stroke-linecap=butt><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"></path><path d="M2 17 H14 Q17 17 17 14 V7">`);
+  var _tmpl$22 = /* @__PURE__ */ template(`<div class=live-status><div class=live-lines><span class=live-act></span><span class=live-quote></span></div><span class=live-time></span><svg class=live-caret viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round><path d="M4 10l4-4 4 4">`);
+  var Sigil = () => _tmpl$9();
+  var Live2 = (p) => (() => {
+    var _el$2 = _tmpl$22();
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$3.firstChild;
+    var _el$5 = _el$4.nextSibling;
+    var _el$6 = _el$3.nextSibling;
+    _el$2.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") p.onClick?.();
+    });
+    _el$2.addEventListener("click", () => p.onClick?.());
+    insert(_el$2, () => {
+      return p.icon ?? createComponent(Sigil, {});
+    }, _el$3);
+    insert(_el$4, () => {
+      return p.act;
+    });
+    insert(_el$5, () => {
+      return p.detail ?? p.quote;
+    });
+    insert(_el$6, () => {
+      return p.time;
+    });
+    effect2(() => {
+      return {
+        e: !!p.on,
+        t: p.ids?.box,
+        a: p.button ? "button" : void 0,
+        o: p.button ? 0 : void 0,
+        i: p.ids?.act,
+        n: !!(p.detail !== void 0),
+        s: p.ids?.detail,
+        h: p.detail ?? p.quote,
+        r: p.ids?.time
+      };
+    }, ({ e, t, a, o, i, n, s, h, r }, _p$) => {
+      e !== _p$?.e && _el$2.classList.toggle("on", e);
+      t !== _p$?.t && setAttribute(_el$2, "id", t);
+      a !== _p$?.a && setAttribute(_el$2, "role", a);
+      o !== _p$?.o && setAttribute(_el$2, "tabindex", o);
+      i !== _p$?.i && setAttribute(_el$4, "id", i);
+      n !== _p$?.n && _el$5.classList.toggle("detail", n);
+      s !== _p$?.s && setAttribute(_el$5, "id", s);
+      h !== _p$?.h && setAttribute(_el$5, "data-tip", h);
+      r !== _p$?.r && setAttribute(_el$6, "id", r);
+    });
+    return _el$2;
+  })();
+
+  // src/shared/chat/Rail.tsx
+  var _tmpl$10 = /* @__PURE__ */ template(`<div class=turn-rail><div class=turn-dots></div><button class=jump-latest data-tip="Jump to latest"aria-label="Jump to latest">`);
+  var Rail = (p) => (() => {
+    var _el$ = _tmpl$10();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.nextSibling;
+    ref(() => {
+      return (el) => p.ref(el);
+    }, _el$);
+    insert(_el$3, createComponent(LineIcon, {
+      d: "M3.5 6 8 10.5 12.5 6",
+      w: 2
+    }));
+    return _el$;
+  })();
+
+  // src/shared/chat/scroller.ts
+  function part(rail, selector) {
+    const el = rail.querySelector(selector);
+    if (!el) throw new Error("the turn rail has no " + selector);
+    return el;
+  }
+  function scroller(log, opts) {
+    const rail = opts.rail;
+    log.classList.add("chat-log");
+    const dots = part(rail, ".turn-dots"), jump = part(rail, ".jump-latest");
+    const turnSel = opts.turns || ".msg.user";
+    let auto = true;
+    let pinned = null;
+    const turns = () => Array.from(log.querySelectorAll(turnSel));
+    function turnLabel(t) {
+      let x = String(t && (t.dataset.turn || t.dataset.tip || t.textContent) || "").replace(/\s+/g, " ").trim();
+      if (x.length > 60) x = x.slice(0, 60).replace(/\s+\S*$/, "") + "…";
+      return x || "Jump to this turn";
+    }
+    function sync() {
+      const ts = turns();
+      const n = ts.length;
+      const lr = log.getBoundingClientRect();
+      const on = n >= 2 && lr.height >= 40;
+      rail.classList.toggle("on", on);
+      if (!on) {
+        dots.innerHTML = "";
+        dots.dataset.key = "";
+        return;
+      }
+      rail.style.top = Math.round(lr.top + lr.height / 2) + "px";
+      if (log.id === "log" && window.innerWidth >= 640 && lr.width >= 640) {
+        const padLeft = parseFloat(getComputedStyle(log).paddingLeft) || 0;
+        const colLeft = lr.left + padLeft;
+        rail.style.left = Math.max(6, Math.round(colLeft - 18)) + "px";
+      } else {
+        rail.style.left = Math.round(lr.left + 5) + "px";
+      }
+      const pitch = document.body.classList.contains("rail-dots") ? 10 : 9;
+      const maxDots = Math.max(2, Math.floor((lr.height * 0.85 - 28) / pitch));
+      const per = Math.ceil(n / maxDots);
+      const key = n + ":" + per;
+      if (dots.dataset.key !== key) {
+        dots.dataset.key = key;
+        dots.innerHTML = "";
+        for (let a = 0; a < n; a += per) {
+          const b = Math.min(n, a + per) - 1;
+          const d = document.createElement("button");
+          d.className = "turn-dot" + (per > 1 ? " range" : "");
+          d.dataset.tip = turnLabel(ts[a]) + (b > a ? "  (+" + (b - a) + " more)" : "");
+          d.onclick = () => {
+            const t = turns()[a];
+            pinned = a;
+            if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+            sync();
+          };
+          dots.appendChild(d);
+        }
+      }
+      const left = Math.max(0, log.scrollHeight - log.scrollTop - log.clientHeight);
+      const span = Math.max(1, log.clientHeight);
+      let f = 0.35;
+      if (log.scrollTop < span) f = 0.35 * (log.scrollTop / span);
+      if (left < span) f = Math.max(f, 0.35 + 0.65 * (1 - left / span));
+      const mid = log.scrollTop + log.clientHeight * f;
+      let activeIdx = 0;
+      if (pinned !== null && pinned < n) {
+        activeIdx = pinned;
+      } else if (left <= 4) {
+        activeIdx = n - 1;
+      } else {
+        const top0 = lr.top - log.scrollTop;
+        for (const [i, t] of ts.entries()) {
+          if (t.getBoundingClientRect().top - top0 <= mid) activeIdx = i;
+          else break;
+        }
+      }
+      const activeDot = Math.floor(activeIdx / per);
+      if (document.body.classList.contains("rail-worm")) shapeWorm(dots.children);
+      else if (document.body.classList.contains("rail-dots")) shapeDots(dots.children);
+      Array.from(dots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
+      dots.classList.toggle("no-fade", activeDot < Math.ceil(dots.children.length * 0.2));
+    }
+    let raf = 0;
+    function syncSoon() {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        sync();
+      });
+    }
+    function syncJump() {
+      jump.classList.toggle("on", log.scrollHeight - log.scrollTop - log.clientHeight > 120);
+    }
+    jump.onclick = () => {
+      auto = true;
+      log.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
+    };
+    let lastH = log.clientHeight;
+    for (const ev of ["wheel", "touchmove", "keydown", "mousedown"]) {
+      log.addEventListener(ev, () => {
+        if (pinned !== null) {
+          pinned = null;
+          syncSoon();
+        }
+      }, { passive: true });
+    }
+    log.addEventListener("scroll", () => {
+      const resized = log.clientHeight !== lastH;
+      lastH = log.clientHeight;
+      if (!resized) auto = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+      syncSoon();
+      syncJump();
+    }, { passive: true });
+    function scroll(force) {
+      if (force || auto) log.scrollTop = log.scrollHeight;
+      syncJump();
+    }
+    function toLatestSoon() {
+      auto = true;
+      scroll(true);
+      requestAnimationFrame(() => scroll());
+      setTimeout(() => scroll(), 120);
+      setTimeout(() => scroll(), 500);
+    }
+    new ResizeObserver(() => {
+      lastH = log.clientHeight;
+      if (auto) scroll(true);
+      syncSoon();
+    }).observe(log);
+    window.addEventListener("resize", syncSoon);
+    return {
+      log,
+      rail,
+      dots,
+      sync,
+      syncSoon,
+      scroll,
+      toLatestSoon,
+      syncJump,
+      get auto() {
+        return auto;
+      },
+      set auto(v) {
+        auto = !!v;
+      },
+      unpin() {
+        pinned = null;
+      }
+    };
+  }
+
+  // src/worker/model.ts
+  var emptyLog = () => ({ items: [], seq: 0, last: 0, lastGroup: 0, cur: null, held: [], lastEnd: 0 });
+  var STEP_VERB = {
+    run_command: "Run",
+    read_file: "Read",
+    list_files: "List",
+    search: "Search",
+    outline: "Outline",
+    write_file: "Write",
+    append_file: "Append",
+    replace_in_file: "Edit",
+    replace_lines: "Edit",
+    ask_specialist: "Ask",
+    review: "Review",
+    submit_plan: "Plan",
+    remote_read: "Read",
+    remote_write: "Write",
+    remote_exec: "Run"
+  };
+  var DID = {
+    Run: ["running", "ran", "command"],
+    Read: ["reading", "read", "file"],
+    Outline: ["reading", "read", "file"],
+    List: ["listing", "listed", "folder"],
+    Search: ["searching", "searched", "time"],
+    Edit: ["editing", "edited", "file"],
+    Write: ["editing", "edited", "file"],
+    Append: ["editing", "edited", "file"]
+  };
+  var OTHER = ["using", "used", "tool"];
+  var MARK = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
+  var TAIL_LINES = 3;
+  var THINK_MAX = 2e4;
+  var str = (v) => String(v || "");
+  var verbOf = (name) => STEP_VERB[name] || (name.startsWith("mcp__") ? "MCP" : name.replace(/_/g, " "));
+  function runLabel(kind) {
+    if (kind === "restart") return "Restarted";
+    if (kind === "retry") return "Fix retry";
+    if (kind === "review") return "Final review";
+    return kind.replace(/^step /, "Step ");
+  }
+  var groupById = (log, id) => log.items.findLast((x) => x.kind === "group" && x.id === id);
+  var lastSay = (log) => log.items.findLast((x) => x.kind === "say");
+  function curRow(log) {
+    const cur = log.cur;
+    return cur ? groupById(log, cur.group)?.rows.find((r) => r.kind === "call" && r.id === cur.row) : void 0;
+  }
+  function openGroup(log) {
+    const open = groupById(log, log.last);
+    if (open) return open;
+    const id = ++log.seq;
+    log.items.push({ kind: "group", id, open: false, rows: [] });
+    log.last = log.lastGroup = id;
+    return groupById(log, id);
+  }
+  function flushHeld(log, group2) {
+    group2.rows.push(...log.held);
+    log.held = [];
+  }
+  function closeStep(log, status, detail, at) {
+    const cur = log.cur, row = curRow(log);
+    if (!cur || !row) return;
+    const ran = at && cur.start ? Math.max(0, at - cur.start) : 0;
+    if (at) log.lastEnd = at;
+    row.mark = MARK[status] || "✓";
+    row.look = status === "ok" ? "ok" : status === "declined" || status === "stopped" ? "dim" : "bad";
+    row.cur = false;
+    row.time = at && cur.start ? fmtDur(cur.think + ran) : "";
+    row.timeTip = "thinking " + fmtDur(cur.think) + " + " + row.verb + " " + fmtDur(ran);
+    if (detail && status !== "ok") row.rowTip = detail;
+    delete row.tail;
+    log.cur = null;
+  }
+  function sameAnswer(draft, report) {
+    const words = (t) => t.toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
+    const a = words(draft), b = words(report.split("\n").filter((ln) => !/^\W*(Changed|Checks|Git|PR|Undone by mentat):/.test(ln)).join("\n"));
+    const share = (x, y) => {
+      const has = new Set(y);
+      return x.filter((w) => has.has(w)).length / (x.length || 1);
+    };
+    return a.length >= 12 && share(b, a) >= 0.8 && share(a, b) >= 0.5;
+  }
+  function apply(log, ev, live, start) {
+    const at = Number(ev.at) || (live ? Date.now() : 0);
+    switch (ev.type) {
+      case "run_start": {
+        closeStep(log, "ok", "", at);
+        log.lastEnd = at;
+        log.last = 0;
+        if (!ev.kind || ev.kind === "new") return;
+        log.items.push({ kind: "run", id: ++log.seq, text: runLabel(String(ev.kind)), ...ev.title ? { tip: String(ev.title) } : {} });
+        return;
+      }
+      case "say": {
+        const open = log.items.findLast((x) => x.kind === "say" && x.id === log.last);
+        if (open) {
+          open.raw += str(ev.text);
+          return;
+        }
+        log.last = ++log.seq;
+        log.items.push({ kind: "say", id: log.last, raw: str(ev.text), streaming: true });
+        return;
+      }
+      case "think": {
+        const pre = log.held.at(-1);
+        if (pre?.kind === "think") pre.text = (pre.text + str(ev.text)).slice(-THINK_MAX);
+        else log.held.push({ kind: "think", id: ++log.seq, text: str(ev.text).slice(-THINK_MAX) });
+        return;
+      }
+      case "tool_start": {
+        const name = str(ev.name);
+        if (name === "checklist") return;
+        closeStep(log, "ok", "", at);
+        const group2 = openGroup(log);
+        if (!group2) return;
+        flushHeld(log, group2);
+        const tip = str(ev.detail), id = ++log.seq;
+        group2.rows.push({
+          kind: "call",
+          id,
+          verb: verbOf(name),
+          target: tip.split("\n")[0] ?? "",
+          tip,
+          mark: "●",
+          look: "live",
+          cur: true,
+          time: "",
+          ...name === "run_command" || name === "remote_exec" ? { tail: [] } : {}
+        });
+        log.cur = { group: group2.id, row: id, start: at, think: at && log.lastEnd ? Math.max(0, at - log.lastEnd) : 0 };
+        return;
+      }
+      case "tool_end":
+        if (str(ev.name) !== "checklist") closeStep(log, String(ev.status || "ok"), str(ev.detail), at);
+        return;
+      case "tool_output": {
+        const row = curRow(log);
+        if (!row?.tail) return;
+        const lines = str(ev.text).split("\n").map((ln) => ln.split("\r").filter((p) => p.trim()).pop() || "").filter((x) => x.trim());
+        row.tail = [...row.tail, ...lines].slice(-TAIL_LINES);
+        return;
+      }
+      case "info": {
+        const note = { kind: "note", id: ++log.seq, text: str(ev.text) }, group2 = groupById(log, log.last);
+        if (group2) group2.rows.push(note);
+        else log.held.push(note);
+        return;
+      }
+      case "reply":
+        log.items.push({ kind: "reply", id: ++log.seq, text: str(ev.text) });
+        log.last = 0;
+        return;
+      case "end": {
+        closeStep(log, ev.how === "Stopped" ? "stopped" : "ok", "", at);
+        const text = str(ev.text).trim(), draft = lastSay(log);
+        if (log.held.length) {
+          if (!log.lastGroup) {
+            log.lastGroup = ++log.seq;
+            const at2 = draft ? log.items.findIndex((x) => x.id === draft.id) : log.items.length;
+            log.items.splice(at2, 0, { kind: "group", id: log.lastGroup, open: false, rows: [] });
+          }
+          const group2 = groupById(log, log.lastGroup);
+          if (group2) flushHeld(log, group2);
+        }
+        const said = draft ? draft.raw.trim() : "";
+        if (draft && said) {
+          draft.raw = said;
+          draft.streaming = false;
+        }
+        if (text && !(said && said.endsWith(text))) {
+          if (draft && said && sameAnswer(said, text)) log.items.splice(log.items.findIndex((x) => x.id === draft.id), 1);
+          log.items.push({ kind: "say", id: ++log.seq, raw: text, streaming: false });
+        }
+        const how = String(ev.how || "Done");
+        const took = at && start ? fmtElapsed(Math.max(1, Math.round((at - start) / 1e3))) : "";
+        log.items.push({ kind: "end", id: ++log.seq, text: how + (took ? " · " + took : ""), look: how === "Done" ? "done" : how === "Stopped" ? "stopped" : "bad" });
+        log.last = 0;
+      }
+    }
+  }
+  function groupLine(rows) {
+    const kinds = /* @__PURE__ */ new Map();
+    for (const r of rows) {
+      if (r.kind !== "call") continue;
+      const [now, did, noun] = DID[r.verb] || OTHER;
+      const k = kinds.get(did) || { now, did, noun, n: 0, bad: 0, live: false, files: /* @__PURE__ */ new Set() };
+      k.n++;
+      k.files.add(r.target);
+      k.bad += r.look === "bad" ? 1 : 0;
+      k.live = k.live || r.cur;
+      kinds.set(did, k);
+    }
+    if (!kinds.size) return [{ text: "Details", bad: "" }];
+    return Array.from(kinds.values(), (k, i) => {
+      const n = k.noun === "file" ? k.files.size : k.n, word = k.live ? k.now : k.did;
+      return {
+        text: (i ? ", " + word : word.charAt(0).toUpperCase() + word.slice(1)) + " " + n + " " + k.noun + (n === 1 ? "" : "s"),
+        bad: k.bad ? k.n === 1 ? "(failed)" : "(" + k.bad + " failed)" : ""
+      };
+    });
+  }
+
+  // src/worker/Transcript.tsx
+  var _tmpl$11 = /* @__PURE__ */ template(`<div class=tail>`);
+  var _tmpl$23 = /* @__PURE__ */ template(`<div class=tl>No output yet`);
+  var _tmpl$32 = /* @__PURE__ */ template(`<div class=tl>`);
+  var _tmpl$42 = /* @__PURE__ */ template(`<div class=st><span></span><span class=v></span><span class=tg></span><span class=d>`);
+  var _tmpl$52 = /* @__PURE__ */ template(`<div class="st note"><span class="ic dim">·</span><span class=tg>`);
+  var _tmpl$62 = /* @__PURE__ */ template(`<div class=wk-group><button><span></span></button><div class=wk-steps>`);
+  var _tmpl$72 = /* @__PURE__ */ template(`<span class=bad>`);
+  var _tmpl$82 = /* @__PURE__ */ template(`<pre class=wk-think>`);
+  var _tmpl$92 = /* @__PURE__ */ template(`<div class="msg assistant">`);
+  var _tmpl$102 = /* @__PURE__ */ template(`<div class="msg user"><span class=via>you → worker`);
+  var _tmpl$112 = /* @__PURE__ */ template(`<div class=wk-run>`);
+  var _tmpl$12 = /* @__PURE__ */ template(`<div>`);
+  var Tail = (p) => (() => {
+    var _el$ = _tmpl$11();
+    insert(_el$, createComponent(For, {
+      get each() {
+        return p.lines;
+      },
+      keyed: false,
+      get fallback() {
+        return _tmpl$23();
+      },
+      children: (x) => (() => {
+        var _el$3 = _tmpl$32();
+        insert(_el$3, x);
+        effect2(() => x(), (_v$, _$p) => {
+          _v$ !== _$p && setAttribute(_el$3, "data-tip", _v$);
+        });
+        return _el$3;
+      })()
+    }));
+    effect2(() => !p.lines.length, (_v$, _$p) => {
+      _v$ !== _$p && _el$.classList.toggle("quiet", _v$);
+    });
+    return _el$;
+  })();
+  var Call = (p) => [(() => {
+    var _el$4 = _tmpl$42();
+    var _el$5 = _el$4.firstChild;
+    var _el$6 = _el$5.nextSibling;
+    var _el$7 = _el$6.nextSibling;
+    var _el$8 = _el$7.nextSibling;
+    insert(_el$5, () => {
+      return p.row.mark;
+    });
+    insert(_el$6, () => {
+      return p.row.verb;
+    });
+    insert(_el$7, () => {
+      return p.row.target;
+    });
+    insert(_el$8, () => {
+      return p.row.time;
+    });
+    effect2(() => {
+      return {
+        e: !!p.row.cur,
+        t: p.row.rowTip,
+        a: readShallow(["ic", p.row.look]),
+        o: p.row.tip,
+        i: p.row.timeTip
+      };
+    }, ({ e, t, a, o, i }, _p$) => {
+      e !== _p$?.e && _el$4.classList.toggle("cur", e);
+      t !== _p$?.t && setAttribute(_el$4, "data-tip", t);
+      className(_el$5, a, _p$?.a);
+      o !== _p$?.o && setAttribute(_el$7, "data-tip", o);
+      i !== _p$?.i && setAttribute(_el$8, "data-tip", i);
+    });
+    return _el$4;
+  })(), createComponent(Show, {
+    get when() {
+      return p.row.tail;
+    },
+    children: (lines) => createComponent(Tail, { get lines() {
+      return lines();
+    } })
+  })];
+  var Note = (p) => (() => {
+    var _el$9 = _tmpl$52();
+    var _el$10 = _el$9.firstChild;
+    var _el$11 = _el$10.nextSibling;
+    insert(_el$11, () => {
+      return p.row.text;
+    });
+    effect2(() => p.row.text, (_v$, _$p) => {
+      _v$ !== _$p && setAttribute(_el$11, "data-tip", _v$);
+    });
+    return _el$9;
+  })();
+  var callRow = (r) => r.kind === "call" ? r : void 0;
+  var noteRow = (r) => r.kind === "note" ? r : void 0;
+  var thinkRow = (r) => r.kind === "think" ? r : void 0;
+  function Group(p) {
+    const line = createMemo2(() => groupLine(p.item.rows));
+    var _el$12 = _tmpl$62();
+    var _el$13 = _el$12.firstChild;
+    var _el$14 = _el$13.firstChild;
+    var _el$15 = _el$13.nextSibling;
+    _el$13.addEventListener("click", () => p.toggle(p.item.id));
+    insert(_el$14, createComponent(For, {
+      get each() {
+        return line();
+      },
+      keyed: false,
+      children: (part2) => [memo(() => {
+        return part2().text;
+      }), memo(() => {
+        return memo(() => {
+          return !!part2().bad;
+        })() ? [" ", (() => {
+          var _el$16 = _tmpl$72();
+          insert(_el$16, () => {
+            return part2().bad;
+          });
+          return _el$16;
+        })()] : void 0;
+      })]
+    }));
+    insert(_el$13, createComponent(LineIcon, {
+      d: "m6 4 4 4-4 4",
+      w: 1.6
+    }), null);
+    insert(_el$15, createComponent(For, {
+      get each() {
+        return p.item.rows;
+      },
+      keyed: (r) => r.id,
+      children: (row) => createComponent(Switch, { get children() {
+        return [
+          createComponent(Match, {
+            get when() {
+              return callRow(row());
+            },
+            children: (r) => createComponent(Call, { get row() {
+              return r();
+            } })
+          }),
+          createComponent(Match, {
+            get when() {
+              return noteRow(row());
+            },
+            children: (r) => createComponent(Note, { get row() {
+              return r();
+            } })
+          }),
+          createComponent(Match, {
+            get when() {
+              return thinkRow(row());
+            },
+            children: (r) => (() => {
+              var _el$17 = _tmpl$82();
+              insert(_el$17, () => {
+                return r().text;
+              });
+              return _el$17;
+            })()
+          })
+        ];
+      } })
+    }));
+    effect2(() => {
+      return {
+        e: !!p.item.open,
+        t: p.item.open ? "true" : "false"
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && _el$12.classList.toggle("open", e);
+      t !== _p$?.t && setAttribute(_el$13, "aria-expanded", t);
+    });
+    return _el$12;
+  }
+  var run = (x) => x.kind === "run" ? x : void 0;
+  var say = (x) => x.kind === "say" ? x : void 0;
+  var group = (x) => x.kind === "group" ? x : void 0;
+  var reply = (x) => x.kind === "reply" ? x : void 0;
+  var end = (x) => x.kind === "end" ? x : void 0;
+  var Transcript = (p) => createComponent(For, {
+    get each() {
+      return p.items;
+    },
+    keyed: (x) => x.id,
+    children: (item) => createComponent(Switch, { get children() {
+      return [
+        createComponent(Match, {
+          get when() {
+            return say(item());
+          },
+          children: (x) => (() => {
+            var _el$18 = _tmpl$92();
+            effect2(() => mentatMd.renderMarkdown(x().raw, x().streaming), (_v$) => {
+              _el$18.innerHTML = _v$;
+            });
+            return _el$18;
+          })()
+        }),
+        createComponent(Match, {
+          get when() {
+            return group(item());
+          },
+          children: (x) => createComponent(Group, {
+            get item() {
+              return x();
+            },
+            get toggle() {
+              return p.toggle;
+            }
+          })
+        }),
+        createComponent(Match, {
+          get when() {
+            return reply(item());
+          },
+          children: (x) => (() => {
+            var _el$19 = _tmpl$102();
+            insert(_el$19, () => {
+              return x().text;
+            }, null);
+            effect2(() => x().text, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$19, "data-turn", _v$);
+            });
+            return _el$19;
+          })()
+        }),
+        createComponent(Match, {
+          get when() {
+            return run(item());
+          },
+          children: (x) => (() => {
+            var _el$21 = _tmpl$112();
+            insert(_el$21, () => {
+              return x().text;
+            });
+            effect2(() => x().tip, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$21, "data-tip", _v$);
+            });
+            return _el$21;
+          })()
+        }),
+        createComponent(Match, {
+          get when() {
+            return end(item());
+          },
+          children: (x) => (() => {
+            var _el$22 = _tmpl$12();
+            insert(_el$22, () => {
+              return x().text;
+            });
+            effect2(() => readShallow(["wk-end", x().look]), (_v$, _$p) => {
+              className(_el$22, _v$, _$p);
+            });
+            return _el$22;
+          })()
+        })
+      ];
+    } })
+  });
+
+  // src/worker/Worker.tsx
+  var _tmpl$13 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2></circle><path d="m5.4 8.2 1.8 1.8 3.4-3.7">`);
+  var _tmpl$24 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2></circle><path d="M5.5 8h5">`);
+  var _tmpl$33 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><rect x=4.5 y=4.5 width=7 height=7 rx=1.2 fill=currentColor>`);
+  var _tmpl$43 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2 stroke-dasharray="1.6 2.3">`);
+  var _tmpl$53 = /* @__PURE__ */ template(`<section class=wk-check aria-label=Steps>`);
+  var _tmpl$63 = /* @__PURE__ */ template(`<div><span>`);
+  var _tmpl$73 = /* @__PURE__ */ template(`<div class=wk-model>`);
+  var _tmpl$83 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$93 = /* @__PURE__ */ template(`<i>`);
+  var _tmpl$103 = /* @__PURE__ */ template(`<header class=wk-head><span class=wk-title></span><!>`);
+  var _tmpl$113 = /* @__PURE__ */ template(`<div class=wk-body><div class=wk-log><div class=wk-live></div><!><!></div><!>`);
+  var _tmpl$122 = /* @__PURE__ */ template(`<button class=wk-back data-tip="Back to the chat (Esc)"aria-label="Back to the chat">`);
+  var _tmpl$132 = /* @__PURE__ */ template(`<button class=wk-pop data-tip="Open in an editor tab"aria-label="Open in an editor tab">`);
+  var _tmpl$14 = /* @__PURE__ */ template(`<span class=wk-dots><i></i><i></i><i>`);
+  var _tmpl$15 = /* @__PURE__ */ template(`<div class=wk-empty>The worker is starting...`);
+  var STEPS_SHOWN = 6;
+  var TOUCH_MS = 4e3;
+  var isOpen = (m) => !!m && (m.status === "working" || m.status === "needs");
+  var since = (t) => fmtElapsed(Math.max(0, Math.round((Date.now() - t) / 1e3)));
+  var plain = (e) => (e.textContent || "").replace(/\s+/g, " ").trim();
+  var StepIcon = (p) => createComponent(Switch, {
+    get fallback() {
+      return _tmpl$43();
+    },
+    get children() {
+      return [
+        createComponent(Match, {
+          get when() {
+            return p.state === "done";
+          },
+          get children() {
+            return _tmpl$13();
+          }
+        }),
+        createComponent(Match, {
+          get when() {
+            return p.state === "cur";
+          },
+          get children() {
+            return createComponent(LineIcon, {
+              d: "M8 1.8a6.2 6.2 0 1 1-6.2 6.2",
+              w: 1.6
+            });
+          }
+        }),
+        createComponent(Match, {
+          get when() {
+            return p.state === "skip";
+          },
+          get children() {
+            return _tmpl$24();
+          }
+        }),
+        createComponent(Match, {
+          get when() {
+            return p.state === "stopped";
+          },
+          get children() {
+            return _tmpl$33();
+          }
+        })
+      ];
+    }
+  });
+  function followSteps(list2, steps) {
+    list2.scrollTop = 0;
+    const at = steps.findIndex((s) => s.state === "cur" || s.state === "stopped" || s.state === "todo");
+    const row = list2.children[at < 0 ? steps.length - 1 : at], first = list2.children[0];
+    if (steps.length > STEPS_SHOWN && row instanceof HTMLElement && first instanceof HTMLElement) list2.scrollTop = row.offsetTop - first.offsetTop - row.offsetHeight * (STEPS_SHOWN - 2);
+    for (const a of list2.getAnimations({ subtree: true })) if (a instanceof CSSAnimation && a.animationName === "wp-spin") a.startTime = 0;
+  }
+  function Steps(p) {
+    let list2;
+    createEffect2(() => ({
+      loads: p.loads,
+      steps: p.steps.map((s) => ({
+        text: s.text,
+        state: s.state
+      }))
+    }), ({ steps }) => {
+      if (list2) followSteps(list2, steps);
+    });
+    var _el$5 = _tmpl$53();
+    ref(() => {
+      return (el) => {
+        list2 = el;
+      };
+    }, _el$5);
+    insert(_el$5, createComponent(For, {
+      get each() {
+        return p.steps;
+      },
+      keyed: false,
+      children: (s) => (() => {
+        var _el$6 = _tmpl$63();
+        var _el$7 = _el$6.firstChild;
+        insert(_el$6, createComponent(StepIcon, { get state() {
+          return s().state;
+        } }), _el$7);
+        insert(_el$7, () => {
+          return s().text;
+        });
+        effect2(() => {
+          return {
+            e: readShallow(["ck", s().state]),
+            t: s().text
+          };
+        }, ({ e, t }, _p$) => {
+          className(_el$6, e, _p$?.e);
+          t !== _p$?.t && setAttribute(_el$6, "data-tip", t);
+        });
+        return _el$6;
+      })()
+    }));
+    return _el$5;
+  }
+  function Model(p) {
+    var _el$8 = _tmpl$73();
+    insert(_el$8, (() => {
+      var _c$ = memo(() => {
+        return !!p.name;
+      });
+      return () => {
+        return _c$() ? [
+          createComponent(ModelIcon, { get name() {
+            return p.name;
+          } }),
+          (() => {
+            var _el$9 = _tmpl$83();
+            insert(_el$9, () => {
+              return p.name.split("/").pop();
+            });
+            effect2(() => p.name, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$9, "data-tip", _v$);
+            });
+            return _el$9;
+          })(),
+          (() => {
+            var _el$10 = _tmpl$93();
+            insert(_el$10, createComponent(Ring, { get pct() {
+              return p.pct;
+            } }));
+            effect2(() => "Context: " + Math.round(p.pct * 100) + "%", (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$10, "data-tip", _v$);
+            });
+            return _el$10;
+          })()
+        ] : void 0;
+      };
+    })());
+    return _el$8;
+  }
+  function mountWorker(root, opts = {}) {
+    const [s, set] = createStore2({
+      meta: null,
+      log: emptyLog(),
+      empty: false,
+      live: {
+        on: false,
+        act: "Thinking",
+        detail: void 0,
+        time: ""
+      },
+      loads: 0
+    });
+    function put2(change) {
+      set((d) => {
+        change(d);
+      });
+      flush();
+    }
+    let logEl, railEl, composer;
+    let jobId = 0;
+    function View() {
+      const title = () => s.meta?.title || "", model = () => s.meta?.model || "";
+      const pct = () => s.meta?.ctx ? Math.min(1, s.meta.ctx.used / s.meta.ctx.total) : 0;
+      const steps = createMemo2(() => !s.meta || s.meta.auto || !Array.isArray(s.meta.steps) ? [] : s.meta.steps.map((x) => ({
+        text: x.text,
+        state: x.state
+      })), { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+      createEffect2(() => ({
+        closed: !!s.meta && !isOpen(s.meta),
+        needs: s.meta?.status === "needs",
+        title: s.meta ? title() || "Worker" : ""
+      }), (x) => {
+        root.classList.toggle("closed", x.closed);
+        root.classList.toggle("needs", x.needs);
+        if (opts.standalone && x.title) document.title = x.title;
+      });
+      return [
+        (() => {
+          var _el$11 = _tmpl$103();
+          var _el$12 = _el$11.firstChild;
+          var _el$13 = _el$12.nextSibling;
+          insert(_el$11, (() => {
+            var _c$2 = memo(() => {
+              return !!opts.onBack;
+            });
+            return () => {
+              return _c$2() ? (() => {
+                var _el$20 = _tmpl$122();
+                _el$20.addEventListener("click", () => opts.onBack?.());
+                insert(_el$20, createComponent(LineIcon, {
+                  d: "M10 3.5 5.5 8l4.5 4.5",
+                  w: 1.8
+                }));
+                return _el$20;
+              })() : void 0;
+            };
+          })(), _el$12);
+          insert(_el$12, (() => {
+            var _c$3 = memo(() => {
+              return !!s.meta;
+            });
+            return () => {
+              return _c$3() ? title() || "Worker" : "";
+            };
+          })());
+          insert(_el$11, (() => {
+            var _c$4 = memo(() => {
+              return !!opts.onPopOut;
+            });
+            return () => {
+              return _c$4() ? (() => {
+                var _el$21 = _tmpl$132();
+                _el$21.addEventListener("click", () => opts.onPopOut?.(jobId));
+                insert(_el$21, createComponent(LineIcon, {
+                  d: "M9 2.5h4.5V7M13.5 2.5 8 8M6.5 3.5H3a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V9.5",
+                  w: 1.5
+                }));
+                return _el$21;
+              })() : void 0;
+            };
+          })(), _el$13);
+          effect2(() => s.meta ? title() : void 0, (_v$, _$p) => {
+            _v$ !== _$p && setAttribute(_el$12, "data-tip", _v$);
+          });
+          return _el$11;
+        })(),
+        (() => {
+          var _el$14 = _tmpl$113();
+          var _el$15 = _el$14.firstChild;
+          var _el$16 = _el$15.firstChild;
+          var _el$17 = _el$16.nextSibling;
+          var _el$18 = _el$17.nextSibling;
+          var _el$19 = _el$15.nextSibling;
+          insert(_el$14, (() => {
+            var _c$5 = memo(() => {
+              return !!steps().length;
+            });
+            return () => {
+              return _c$5() ? createComponent(Steps, {
+                get steps() {
+                  return steps();
+                },
+                get loads() {
+                  return s.loads;
+                }
+              }) : void 0;
+            };
+          })(), _el$15);
+          ref(() => {
+            return (el) => {
+              logEl = el;
+            };
+          }, _el$15);
+          insert(_el$16, createComponent(Live2, {
+            get on() {
+              return s.live.on;
+            },
+            get act() {
+              return s.live.act;
+            },
+            get detail() {
+              return s.live.detail;
+            },
+            get time() {
+              return s.live.time;
+            },
+            get icon() {
+              return _tmpl$14();
+            },
+            get button() {
+              return memo(() => {
+                return s.meta?.status === "needs";
+              })() && !!opts.onNeeds;
+            },
+            onClick: () => {
+              if (s.meta?.status === "needs") opts.onNeeds?.();
+            }
+          }));
+          insert(_el$15, createComponent(Transcript, {
+            get items() {
+              return s.log.items;
+            },
+            toggle
+          }), _el$17);
+          insert(_el$15, (() => {
+            var _c$6 = memo(() => {
+              return !!s.empty;
+            });
+            return () => {
+              return _c$6() ? _tmpl$15() : void 0;
+            };
+          })(), _el$18);
+          insert(_el$14, createComponent(Rail, { ref: (el) => {
+            railEl = el;
+          } }), _el$19);
+          return _el$14;
+        })(),
+        createComponent(Composer, {
+          placeholder: "Reply to worker",
+          get disabled() {
+            return memo(() => {
+              return !!s.meta;
+            })() && !isOpen(s.meta);
+          },
+          cls: {
+            card: "wk-card",
+            input: "wk-input",
+            send: "wk-send"
+          },
+          onSend: (text) => opts.post?.({
+            type: "worker_reply",
+            job: jobId,
+            text
+          }),
+          handle: (h) => {
+            composer = h;
+          },
+          get children() {
+            return createComponent(Model, {
+              get name() {
+                return model();
+              },
+              get pct() {
+                return pct();
+              }
+            });
+          }
+        })
+      ];
+    }
+    function toggle(id) {
+      put2((d) => {
+        const g = d.log.items.find((x) => x.id === id);
+        if (g?.kind === "group") g.open = !g.open;
+      });
+    }
+    root.classList.add("wk");
+    const dispose = render(() => createComponent(View, {}), root);
+    flush();
+    if (!logEl || !railEl || !composer) throw new Error("the worker view did not draw");
+    const log = logEl, input = composer.input, sendText = composer.sendText;
+    const chat = scroller(log, {
+      rail: railEl,
+      turns: ".wk-run, .msg.user"
+    });
+    root.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && opts.onBack) {
+        e.stopPropagation();
+        opts.onBack();
+      }
+    });
+    let touched = 0;
+    for (const t of [
+      "pointerdown",
+      "wheel",
+      "keydown"
+    ]) root.addEventListener(t, () => {
+      touched = Date.now();
+    }, { passive: true });
+    function reading() {
+      flush();
+      const sel = window.getSelection();
+      return Date.now() - touched < TOUCH_MS || !!log.querySelector(".wk-group.open") || !!input.value.trim() || log.scrollHeight - log.scrollTop - log.clientHeight > 40 || !!sel && !sel.isCollapsed && root.contains(sel.anchorNode);
+    }
+    function tick(d) {
+      if (!d.meta || d.meta.end) return;
+      if (d.meta.start) d.live.time = since(d.meta.start);
+      const row = curRow(d.log);
+      if (row && d.log.cur) row.time = since(d.log.cur.start);
+    }
+    const timer = setInterval(() => {
+      if (root.isConnected && root.offsetParent !== null) put2(tick);
+    }, 1e3);
+    function setLive(d, line) {
+      if (!line || !isOpen(d.meta)) {
+        d.live.on = false;
+        return;
+      }
+      d.live.act = line.act;
+      d.live.detail = line.detail;
+      tick(d);
+      d.live.on = true;
+    }
+    function metaChanged(d) {
+      const m = d.meta;
+      if (!m) return;
+      if (!isOpen(m)) d.live.on = false;
+      else if (opts.standalone) setLive(d, m.status === "needs" ? {
+        act: "Needs you",
+        detail: "in the chat"
+      } : {
+        act: m.now || "Working",
+        detail: ""
+      });
+      tick(d);
+    }
+    function load(job) {
+      const meta = job.meta || null, next = emptyLog();
+      jobId = meta ? meta.id : 0;
+      for (const ev of job.events || []) apply(next, ev, false, meta?.start);
+      chat.auto = true;
+      put2((d) => {
+        d.meta = meta;
+        d.log = next;
+        d.empty = !next.items.length;
+        d.live.on = false;
+        d.loads++;
+        metaChanged(d);
+      });
+      chat.toLatestSoon();
+      chat.syncSoon();
+    }
+    function event(id, meta, ev) {
+      if (id !== jobId) return;
+      put2((d) => {
+        if (ev) {
+          d.empty = false;
+          apply(d.log, ev, true, d.meta?.start);
+        }
+        if (meta) {
+          d.meta = meta;
+          metaChanged(d);
+        }
+      });
+      chat.scroll();
+      chat.syncSoon();
+    }
+    function state() {
+      flush();
+      const all = (selector) => Array.from(root.querySelectorAll(selector));
+      const live = root.querySelector(".live-status.on");
+      return {
+        job: jobId,
+        title: root.querySelector(".wk-title")?.textContent || "",
+        status: s.meta ? s.meta.status : "",
+        check: all(".ck").map((r) => r.className.replace("ck ", "") + ":" + r.textContent),
+        model: root.querySelector(".wk-model")?.textContent || "",
+        groups: all(".wk-group > button").map((r) => r.textContent || ""),
+        live: live ? plain(live) : "",
+        steps: all(".st").map(plain),
+        says: all(".msg").map((r) => plain(r).slice(0, 200)),
+        runs: all(".wk-run").map((r) => r.textContent || ""),
+        canReply: !input.disabled
+      };
+    }
+    return {
+      load,
+      event,
+      state,
+      reading,
+      reply: (text) => {
+        flush();
+        sendText(text);
+        flush();
+      },
+      // The live line, fed by the chat panel from the worker's progress events (the same text as the chat's own line),
+      // so the view shows what the model is doing between steps instead of sitting still. null hides it.
+      live: (line) => put2((d) => setLive(d, line)),
+      sync: () => {
+        flush();
+        chat.sync();
+      },
+      focus: () => {
+        flush();
+        input.focus();
+      },
+      get job() {
+        return jobId;
+      },
+      stop: () => {
+        clearInterval(timer);
+        dispose();
+      }
+    };
+  }
+
+  // src/worker/page.ts
+  var isObject = (x) => typeof x === "object" && x !== null;
+  var isMeta = (x) => isObject(x) && typeof x.id === "number" && typeof x.status === "string";
+  var isEvent = (x) => isObject(x) && typeof x.type === "string";
+  var isJob = (x) => isObject(x) && (!x.meta || isMeta(x.meta)) && (!x.events || Array.isArray(x.events));
+  function startWorkerPage(host) {
+    const root = document.getElementById("wkRoot");
+    if (!root) throw new Error("the page has no #wkRoot");
+    const view = mountWorker(root, { standalone: true, post: host.post });
+    host.listen((m) => {
+      if (!isObject(m)) return;
+      if (m.type === "load" && isJob(m.job)) view.load(m.job);
+      else if (m.type === "event" && typeof m.job === "number") view.event(m.job, isMeta(m.meta) ? m.meta : null, isEvent(m.ev) ? m.ev : null);
+    });
+    host.post({ type: "worker_ready" });
+    return view;
+  }
+
+  // src/worker-page/main.tsx
+  var vscode = acquireVsCodeApi();
+  window.__worker = startWorkerPage({
+    post: (m) => vscode.postMessage(m),
+    listen: (on) => window.addEventListener("message", ({ data }) => on(data))
+  });
+
+  // src/worker-page/selftest.tsx
+  var selftest_exports = {};
+  __export(selftest_exports, {
+    draws: () => draws
+  });
+
   // src/shared/selftest.tsx
-  var _tmpl$ = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$16 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
     const box = document.createElement("div"), shown = [];
     const stop = render(() => (() => {
-      var _el$ = _tmpl$();
+      var _el$ = _tmpl$16();
       _el$.addEventListener("click", () => setN((x) => x + 1));
       insert(_el$, n);
       effect2(() => n(), (_v$, _$p) => {
@@ -2805,5 +6169,5 @@
   }
 
   // src/worker-page/worker-page.js
-  window.mentatViews = { selftest: selftest_exports };
+  window.mentatViews = { main: main_exports, selftest: selftest_exports };
 })();

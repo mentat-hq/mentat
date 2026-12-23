@@ -1,5 +1,6 @@
 import { render } from "@solidjs/web";
 import { For, Match, Show, Switch } from "solid-js";
+import { scroller } from "../../shared/chat";
 import { byId, closest } from "../../shared/dom";
 import { post } from "../host";
 import type { Item } from "../store";
@@ -15,7 +16,7 @@ import { Foot, McpNote, ModeNote, ReplyHead, RewindNote, Summary } from "./Notes
 
 export const log = byId("log");
 /** The scroll area: it sticks to the end unless the person scrolls up, and the turn rail beside it. */
-export const chat = window.mentatChat.scroller(log, { rail: byId("turnRail") });
+export const chat = scroller(log, { rail: byId("turnRail") });
 export const scroll = chat.scroll;
 
 function pick<K extends Item["k"]>(i: Item, k: K) { return is(i, k) ? i : undefined; }
