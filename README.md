@@ -118,7 +118,7 @@ mentat doctor          check that everything works
 mentat models          what fits your machine, what's downloaded
 mentat use MODEL       download a model and make it VS Code's model
 mentat update          install the newest code from GitHub (needs git)
-mentat offline on|off  block the model server from the internet
+mentat offline on|off  download no models and no engine
 mentat uninstall       remove mentat's model server settings
 ```
 
