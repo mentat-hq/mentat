@@ -177,3 +177,4 @@
 {"attempt": 1, "event": "pull_request", "pr": [740], "result": "pass", "run": 51252082711, "sha": "f23ad54428f189ca584fa9b6f10c16fb5d06fd15", "ts": "2026-12-23T05:01:53Z", "workflow": "CI"}
 {"attempt": 1, "error": "##[error]fetch failed", "event": "merge_group", "job": "uicheck (1)", "kind": "test-fail", "pr": [], "result": "fail", "run": 51251771632, "sha": "321ea454d1af27a25c677cefb3ab6dde2b0aeb7f", "sig": "test-fail:##[error]fetch failed", "step": "Run astral-sh/setup-uv@v7", "ts": "2026-12-23T05:02:14Z", "workflow": "CI"}
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 51252356957, "sha": "40a0ed5ce19467bbf42da82861a6149189eb2146", "ts": "2026-12-23T05:02:40Z", "workflow": "real-vscode"}
+{"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 51252417182, "sha": "866a0fb1ba03f38948dc01f17f61c9013dcb0c78", "ts": "2026-12-23T05:03:27Z", "workflow": "real-vscode"}
