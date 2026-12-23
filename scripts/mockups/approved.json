@@ -127,6 +127,41 @@
       "date": "2026-12-23",
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
+    "full-screen/both-hidden": {
+      "sha": "ccb5b4fde6e09cb66227efc41e01bfd059d312b5",
+      "date": "2026-12-23",
+      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+    },
+    "full-screen/finished": {
+      "sha": "ccb5b4fde6e09cb66227efc41e01bfd059d312b5",
+      "date": "2026-12-23",
+      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+    },
+    "full-screen/full-width": {
+      "sha": "ccb5b4fde6e09cb66227efc41e01bfd059d312b5",
+      "date": "2026-12-23",
+      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+    },
+    "full-screen/ghost": {
+      "sha": "ccb5b4fde6e09cb66227efc41e01bfd059d312b5",
+      "date": "2026-12-23",
+      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+    },
+    "full-screen/new-chat": {
+      "sha": "ccb5b4fde6e09cb66227efc41e01bfd059d312b5",
+      "date": "2026-12-23",
+      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+    },
+    "full-screen/overview": {
+      "sha": "ccb5b4fde6e09cb66227efc41e01bfd059d312b5",
+      "date": "2026-12-23",
+      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+    },
+    "full-screen/running": {
+      "sha": "ccb5b4fde6e09cb66227efc41e01bfd059d312b5",
+      "date": "2026-12-23",
+      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+    },
     "gpu-queue/overview": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
