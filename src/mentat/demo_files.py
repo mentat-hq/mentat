@@ -171,6 +171,10 @@ REPORTS = {"Report1Price": "a $19.99 item shows as $19.98",
            "Report2Shipping": "a $50.00 order is charged shipping",
            "Report3Carts": "a new cart has another customer's items"}
 
+SENTENCES = {"Report1Price": "A $19.99 item shows as $19.98 on the receipt.",
+             "Report2Shipping": "An order of exactly $50.00 is charged shipping, but orders of $50.00 or more ship free.",
+             "Report3Carts": "A new cart sometimes already has another customer's items."}
+
 TRY_MD = '''# Try mentat on a small shop
 
 Customers reported three problems. The tests here pass, so mentat has to find the causes itself.

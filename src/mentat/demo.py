@@ -13,11 +13,12 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from . import hardware
 from .approvals import split_chain
-from .demo_files import CHECK, PROMPT, REPORTS, SHOP, TRY_MD
+from .demo_files import CHECK, PROMPT, REPORTS, SENTENCES, SHOP, TRY_MD
 
 DEFAULT_PATH = Path.home() / "mentat-demo"
 SOURCE = "git+https://github.com/mentat-hq/mentat"
@@ -106,10 +107,13 @@ def use_prefill(root: Path) -> None:
 
 # ---------- is it fixed? ----------
 
+CHECK_S = 20  # one check takes about 0.1 s; a shop that hangs is not fixed
+
+
 def _tests_pass(folder: Path, target: str) -> bool:
     try:
         return subprocess.run([sys.executable, "-m", "unittest", "-q", target], cwd=folder, capture_output=True,
-                              timeout=60).returncode == 0
+                              stdin=subprocess.DEVNULL, timeout=CHECK_S).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -155,8 +159,20 @@ def allowed(command: str) -> bool:
 AGENT = [sys.executable, "-m", "mentat"]
 
 
-def run_agent(root: Path, model: str | None, limit: float) -> str:
-    """Let mentat work on PROMPT in root as the panel would. Returns '' when it finished, else why it didn't."""
+def retry_text(fixed: list[str], tests_ok: bool) -> str:
+    """What to send about the first try, or '' when nothing is wrong."""
+    left = [SENTENCES[r] for r in REPORTS if r not in fixed]
+    out = [] if tests_ok else ["test_shop.py passed before and fails now. Fix the code, not the test."]
+    if len(left) == 1:
+        out.append(f"Still wrong: {left[0][0].lower()}{left[0][1:]} Find the cause and fix it.")
+    elif left:
+        out.append("Still wrong: " + " ".join(f"{i}. {x}" for i, x in enumerate(left, 1)) + " Find the causes and fix them.")
+    return " ".join(out)
+
+
+def run_agent(root: Path, model: str | None, limit: float, again: Callable[[], str] = str) -> str:
+    """Let mentat work on PROMPT in root as the panel would, for up to `limit` seconds a message. `again` gives the next
+    message for the same chat, or ''. Returns '' when it finished, else why it didn't."""
     cmd = [*AGENT, "--json", "--auto-edit", "--incognito", "--orchestrator", "--dir", str(root)]
     p = subprocess.Popen(cmd + (["--model", model] if model else []), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", bufsize=1, cwd=root,
@@ -209,7 +225,11 @@ def run_agent(root: Path, model: str | None, limit: float) -> str:
             elif kind == "check_diagnostics":
                 send(type="diagnostics", id=e["id"], errors=[])
             elif sent and kind in ("done", "cancelled", "error") and not e.get("idle"):
-                return timed_out or ("" if kind == "done" else str(e.get("text") or kind))
+                more = again() if kind == "done" and not timed_out else ""
+                if not more:
+                    return timed_out or ("" if kind == "done" else str(e.get("text") or kind))
+                end = time.monotonic() + limit
+                send(type="task", text=more, deadline=int(time.time() + limit))
     finally:
         try:
             p.stdin.close()
@@ -220,19 +240,34 @@ def run_agent(root: Path, model: str | None, limit: float) -> str:
 
 
 def test(model: str | None = None) -> int:
-    """Fresh shop, mentat works alone, then the check. 0 = all fixed, 1 = not, 2 = mentat never got to work."""
+    """Fresh shop, mentat works alone, then the check, with one retry like the tour. 0 = all fixed, 1 = not,
+    2 = mentat never got to work."""
     tier = hardware.detect()
     limit = 3600 if tier.name == "cpu" else 600
-    print(f"mentat works on a fresh copy of the demo, alone, for up to {limit // 60} minutes.", flush=True)
+    print(f"mentat works on a fresh copy of the demo, alone, for up to {limit // 60} minutes a message.", flush=True)
     with tempfile.TemporaryDirectory(prefix="mentat-demo-", ignore_cleanup_errors=True) as tmp:
         root = Path(tmp).resolve() / "mentat-demo"
         write(root, tier)
         t0 = time.monotonic()
-        why = run_agent(root, model, limit)
+        tries = 0
+
+        def again() -> str:
+            nonlocal tries
+            tries += 1
+            if tries > 1:
+                return ""
+            fixed, tests_ok = check(root)
+            text = retry_text(fixed, tests_ok)
+            broke = "" if tests_ok else ", broke the shop's tests"
+            print(f"first try: {len(fixed)} of {len(REPORTS)} fixed{broke}, "
+                  f"{(time.monotonic() - t0) / 60:.1f} minutes" + (". One retry." if text else "."), flush=True)
+            return text
+
+        why = run_agent(root, model, limit, again)
         secs = time.monotonic() - t0
         if why:
-            print(why)
-        if why and secs < limit and all((root / n).is_file() and (root / n).read_text(encoding="utf-8") == t
-                                        for n, t in SHOP.items()):
+            print(f"{'retry' if tries else 'first try'}: {why}, {secs / 60:.1f} minutes")
+        if why and not tries and secs < limit and all(
+                (root / n).is_file() and (root / n).read_text(encoding="utf-8") == t for n, t in SHOP.items()):
             return 2
         return 0 if report(*check(root), took=f", {secs / 60:.1f} minutes") else 1

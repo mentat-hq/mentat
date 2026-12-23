@@ -29,9 +29,8 @@ from . import chatdates, churn, focused
 from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import hardware, pictures
+from . import gpuqueue, hardware, pictures, switches
 from . import reviewer as reviewer_mod
-from . import switches
 from . import version as version_mod
 from . import memory as memory_mod
 from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
@@ -39,7 +38,6 @@ from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, 
 from . import context as context_mod
 from . import rewind as rewind_mod
 from . import codemap as codemap_mod
-from . import gpuqueue
 from .repomap import repo_map
 from . import trace as trace_mod, guards
 from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod, tripwires, newtest
@@ -3159,6 +3157,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             images = msg.get("images") if isinstance(msg.get("images"), list) else None
             if not text and not images:
                 continue
+            if msg.get("deadline"):
+                os.environ["MENTAT_DEADLINE"] = str(msg["deadline"])  # `mentat demo --test`: each message has its own
             if msg.get("steer_id") is not None:
                 ui.steered([msg.get("steer_id")])
             try:
