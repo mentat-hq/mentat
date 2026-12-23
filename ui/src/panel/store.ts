@@ -30,16 +30,21 @@ export type CardEvent = Ev<"approve_edit"> | Ev<"approve_command"> | Ev<"approve
 /** "open" waits for the person; any other state is the line that takes the buttons' place. */
 export type CardState = "open" | "accepted" | "rejected" | "replied" | "cancelled";
 
-export interface UserItem { k: "user"; id: number; text: string; mid: string; at: number; images: string[]; reaction: string }
+export interface UserItem { k: "user"; id: number; text: string; mid: string; at: number; images: string[]; reaction: string;
+  html: string;          // the text, drawn
+  said: string;          // what it says: the person's own words where it quotes
+  quotes: boolean }
 export interface ReplyItem {
   k: "reply"; id: number; ack: string;
   chips: boolean;        // has a place for its workers' lines
   body: string | null;   // the streamed part, in its own box; null for a reply that came whole
   html: string;          // a reply that came whole
-  raw: string;           // the text its bar copies and quotes; empty: no bar
+  raw: string;           // the text its bar copies and quotes, with the ack
+  settled: boolean;      // it is whole, so it gets its bar
   at: number;
 }
 export type Item = UserItem | ReplyItem
+  | { k: "live"; id: number }  // the live area, while mentat works (views/LiveLine.tsx)
   | { k: "error"; id: number; text: string }
   | { k: "card"; id: number; ev: CardEvent; waits: Waits; state: CardState; answer: string }
   | { k: "confirm"; id: number; ev: Ev<"edit_confirm">; cancelled: boolean }
@@ -123,9 +128,10 @@ export function putJob(id: number, change: (j: Job) => void): void {
 }
 
 let ids = 0;
+export const newId = () => ++ids;
 /** Adds an item at the end of the chat, or right after another one. */
 export function add(item: NewItem, after = 0): number {
-  const id = ++ids;
+  const id = newId();
   put((x) => {
     const at = after ? x.log.findIndex((i) => i.id === after) : -1;
     x.log.splice(at < 0 ? x.log.length : at + 1, 0, { ...item, id });
@@ -133,7 +139,7 @@ export function add(item: NewItem, after = 0): number {
   return id;
 }
 export function putItem<K extends Item["k"]>(id: number, k: K, change: (i: Extract<Item, { k: K }>) => void): void {
-  put((x) => { for (const i of x.log) if (i.id === id && is(i, k)) change(i); });
+  put((x) => { const i = x.log.find((y) => y.id === id); if (i && is(i, k)) change(i); });
 }
 export function is<K extends Item["k"]>(i: Item, k: K): i is Extract<Item, { k: K }> { return i.k === k; }
 export function all<K extends Item["k"]>(k: K): Extract<Item, { k: K }>[] {
@@ -141,7 +147,15 @@ export function all<K extends Item["k"]>(k: K): Extract<Item, { k: K }>[] {
   for (const i of s.log) if (is(i, k)) out.push(i);
   return out;
 }
-export function drop(id: number): void { put((x) => { x.log = x.log.filter((i) => i.id !== id); }); }
+export function drop(id: number): void {
+  put((x) => { const at = x.log.findIndex((i) => i.id === id); if (at >= 0) x.log.splice(at, 1); });
+  itemEl.delete(id);
+}
+/** Replaces the whole chat in one go: a flush and a layout per message made a long chat slow to open. */
+export function setLog(items: Item[]): void {
+  itemEl.clear();
+  put((x) => { x.log = items; });
+}
 /** The cards that wait on the person, oldest first. */
 export const ovPending = () => all("card").filter((c) => c.state === "open");
 

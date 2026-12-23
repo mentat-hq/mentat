@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 import { nodes } from "../../shared/dom";
-import { ownText, turnLabel } from "../chat";
+import { ownText } from "../chat";
 import type { ReplyItem, UserItem } from "../store";
 import { itemEl, s } from "../store";
 import { imgSrc, openLightbox } from "./Attach";
@@ -31,12 +31,12 @@ const meaning = (emoji: string) => REACTION_MEANINGS[emoji.replace(/\uFE0F/g, ""
 export const User = (p: { item: UserItem }) => {
   const editing = () => s.editing?.id === p.item.id;
   return (
-    <div ref={(e) => { itemEl.set(p.item.id, e); }} data-mid={p.item.mid || undefined} data-turn={turnLabel(p.item.text)}
+    <div ref={(e) => { itemEl.set(p.item.id, e); }} data-mid={p.item.mid || undefined} data-turn={p.item.quotes ? p.item.said : undefined}
       class={["msg user", { "img-only": !p.item.text && p.item.images.length > 0, reacted: !!p.item.reaction, editing: editing(), "edit-wait": editing() && !!s.editing?.wait }]}
       onPointerOver={(e) => stamp(e.currentTarget, p.item)} onFocusIn={(e) => stamp(e.currentTarget, p.item)}>
       <Images images={p.item.images} />
       <Show when={!editing()} fallback={<EditBox item={p.item} />}>
-        {nodes(p.item.text ? renderMarkdown(p.item.text, false) : "")}
+        {nodes(p.item.html)}
         <Show when={p.item.text.trim()}><MessageBar id={p.item.id} text={p.item.text.trim()} sent={true} /></Show>
         <Show when={p.item.reaction}>
           <span class="msg-react" role="img" data-tip={meaning(p.item.reaction)} tabindex={meaning(p.item.reaction) ? 0 : undefined}
@@ -56,6 +56,6 @@ export const Reply = (p: { item: ReplyItem }) => (
     </Show>
     {nodes(p.item.html)}
     <Show when={p.item.body !== null}><div innerHTML={p.item.body ?? ""} /></Show>
-    <Show when={p.item.raw}><MessageBar id={p.item.id} text={ownText(p.item)} sent={false} /></Show>
+    <Show when={p.item.settled && ownText(p.item)}>{(text) => <MessageBar id={p.item.id} text={text()} sent={false} />}</Show>
   </div>
 );

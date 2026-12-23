@@ -6,8 +6,9 @@ import type { Progress } from "../events";
 import { post } from "../host";
 import { stepWaiting, workerView } from "../jobs";
 import { pickQuote } from "../quotes";
-import { curJob, ovPending, put, s, v } from "../store";
+import { add, all, curJob, drop, ovPending, put, s, v } from "../store";
 import { stopRun } from "./Composer";
+import { scroll } from "./Log";
 import { steady } from "./StepPop";
 
 // The live line: phase and detail from the agent's progress events, with the elapsed time, and the bar that says when
@@ -31,6 +32,11 @@ export function startLive(): void {
   lastProgress = null; lastProgressAt = 0;
   v.curPhase = ""; v.toolCmd = "";
   put((x) => { x.curAction = "Thinking"; x.live = { action: "Thinking", label: pickQuote(), detail: false, time: "", needs: false }; });
+}
+/** Puts the live area in the chat, or takes it out. */
+export function putLive(on: boolean): void {
+  for (const i of all("live")) drop(i.id);
+  if (on) add({ k: "live" });
 }
 export function nextQuote(): void { put((x) => { x.live.label = pickQuote(); }); }
 
@@ -65,6 +71,7 @@ function staleNote(): string {
 }
 export function renderLive(): void {
   if (!s.busy) return;
+  if (!all("live").length) { putLive(true); scroll(); }  // a restored chat replaced the log's content
   const needs = needsPerson(), job = curJob();
   let action = needs ? "Needs you" : s.curAction, label = s.live.label, detail = s.live.detail;
   const say = (t: string) => { label = t; detail = true; };
@@ -116,5 +123,6 @@ export function mountLiveLine(): void {
   watch(() => !!s.stall, (on) => byId("stallBar").classList.toggle("on", on));
   byId("stallRetry").onclick = () => { post({ type: "retry" }); lastProgressAt = Date.now(); put((x) => { x.stall = ""; }); };
   byId("stallStop").onclick = () => stopRun();
-  setInterval(renderLive, 1000);
+  // The one clock: every ticking time in the panel is drawn from s.now.
+  setInterval(() => { if (s.busy) renderLive(); else if (!document.hidden) put((x) => { x.now = Date.now(); }); }, 1000);
 }

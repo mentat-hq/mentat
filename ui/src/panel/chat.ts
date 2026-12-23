@@ -1,7 +1,7 @@
 import { fmtElapsed } from "../shared/format";
 import type { Action, OldMessage } from "./events";
-import type { ActsSummary, ReplyItem, UserItem } from "./store";
-import { add, all, itemEl, put, putItem, s, v } from "./store";
+import type { ActsSummary, Item, ReplyItem, UserItem } from "./store";
+import { add, all, is, itemEl, newId, put, putItem, s, setLog, v } from "./store";
 import { forgetPrompts, remember } from "./views/Composer";
 import { chat, scroll } from "./views/Log";
 import { setRing } from "./views/Usage";
@@ -13,26 +13,29 @@ const { renderMarkdown, ownWords } = window.mentatMd;
 
 export function newMid(): string { return "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
+function plain(html: string): string {
+  const t = document.createElement("template");
+  t.innerHTML = html;
+  return t.content.textContent ?? "";
+}
 /** With a quote, the rail and the job title go by the person's own words. */
-export function turnLabel(text: string): string | undefined {
-  return text && renderMarkdown(text, false).includes('<div class="md-quote">') ? ownWords(text) || "Quote" : undefined;
+function userItem(text: string, images: string[], mid: string, at: number, reaction = ""): UserItem {
+  const html = text ? renderMarkdown(text, false) : "", quotes = html.includes('<div class="md-quote">');
+  return { k: "user", id: newId(), text, images, mid, at, reaction, html, quotes, said: quotes ? ownWords(text) || "Quote" : plain(html) };
 }
-/** What a message says: its own words where it quotes, else its text as drawn. */
-export function userText(i: UserItem): string {
-  return turnLabel(i.text) || itemEl.get(i.id)?.textContent || "";
+function replyItem(html: string, raw: string, at: number): ReplyItem {
+  return { k: "reply", id: newId(), ack: "", chips: false, body: null, html, raw, settled: !!raw, at };
 }
-export function lastUserText(): string { const u = all("user").pop(); return u ? userText(u) : ""; }
+export function lastUserText(): string { return all("user").pop()?.said ?? ""; }
 
 /** What a reply's bar copies: the one-line ack it started with, then the answer. */
 export function ownText(i: ReplyItem): string {
-  const t = document.createElement("div");
-  t.innerHTML = i.ack ? renderMarkdown(i.ack, false) : "";
-  return [t.textContent.trim(), i.raw.trim()].filter(Boolean).join("\n\n");
+  return [i.ack ? plain(renderMarkdown(i.ack, false)).trim() : "", i.raw.trim()].filter(Boolean).join("\n\n");
 }
 
 export function addUserMsg(text: string, images: string[] = [], mid = "", at = 0): number {
   clearWelcome();
-  const id = add({ k: "user", text, images, mid, at, reaction: "" });
+  const id = add(userItem(text, images, mid, at));
   scroll();
   chat.sync();
   return id;
@@ -40,7 +43,7 @@ export function addUserMsg(text: string, images: string[] = [], mid = "", at = 0
 /** A reply that comes whole. raw: the text its bar copies, none for a line that gets no bar. */
 export function addReply(html: string, raw = "", at = Date.now()): number {
   clearWelcome();
-  const id = add({ k: "reply", ack: "", chips: false, body: null, html, raw, at });
+  const id = add(replyItem(html, raw, at));
   scroll();
   return id;
 }
@@ -94,52 +97,57 @@ export function jumpToAsk(id: number): void {
   clearTimeout(flashing.get(ask));
   flashing.set(ask, window.setTimeout(() => ask.classList.remove("re-flash"), 1800));
 }
-/** The person's message a restored reply answers: the last one whose text starts like the saved ask. */
-function findAsk(askText: string | undefined): number {
-  const norm = (x: string) => x.replace(/[^\w]+/g, " ").trim().toLowerCase().slice(0, 40);  // markdown-proof
-  const want = norm(askText || "");
-  return (want && all("user").reverse().find((u) => norm(itemEl.get(u.id)?.textContent || "") === want)?.id) || 0;
-}
+export function clearLog(): void { setLog([]); }
 
-/** An opened chat gets the lines of its workers back (they live as long as this panel). */
-function homeJobs(ask: number, reply = 0): void {
-  const mid = all("user").find((u) => u.id === ask)?.mid;
-  if (!mid || !s.jobs.some((j) => j.askMid === mid)) return;
-  const home = reply || addReply("");
-  putItem(home, "reply", (i) => { i.chips = true; });
-  put((x) => { for (const j of x.jobs) if (j.askMid === mid) { j.ask = ask; j.home = home; j.live = false; } });
-}
-export function clearLog(): void {
-  itemEl.clear();
-  put((x) => { x.log = []; });
-}
+const norm = (x: string) => x.replace(/[^\w]+/g, " ").trim().toLowerCase().slice(0, 40);  // markdown-proof
+/** Draws a saved chat, all of it in one go. */
 export function renderHistory(messages: OldMessage[]): void {
   clearWelcome();
-  clearLog();
   forgetPrompts();
-  let ask = 0;  // the last message whose workers have no line yet
+  const log: Item[] = [], homes = new Map<string, { ask: number; home: number }>();
+  const users = (): UserItem[] => log.filter((i) => is(i, "user"));
+  // An opened chat gets the lines of its workers back (they live as long as this panel).
+  const homeJobs = (ask: UserItem | undefined, reply?: ReplyItem) => {
+    if (!ask?.mid || !s.jobs.some((j) => j.askMid === ask.mid)) return;
+    const home = reply ?? replyItem("", "", 0);
+    if (!reply) log.push(home);
+    home.chips = true;
+    homes.set(ask.mid, { ask: ask.id, home: home.id });
+  };
+  let ask: UserItem | undefined;  // the last message whose workers have no line yet
   for (const m of messages) {
     const content = String(m.content || "");
     if (m.role === "user" && /^Summary of earlier work\b/i.test(content)) {
-      add({ k: "summary", html: renderMarkdown(content.replace(/^Summary of earlier work[^:\n]*:\s*/i, ""), false) });
+      log.push({ k: "summary", id: newId(), html: renderMarkdown(content.replace(/^Summary of earlier work[^:\n]*:\s*/i, ""), false) });
     } else if (m.role === "user") {
       homeJobs(ask);  // its run was stopped before a reply
-      ask = addUserMsg(content, m.images, m.mid);
-      if (m.reaction) addReaction(ask, m.reaction);
+      ask = userItem(content, m.images ?? [], m.mid ?? "", 0, m.reaction);
+      log.push(ask);
       const typed = content.replace(/^\(From the person, typed while you work:\) /, "");
       if (!(m.images && typed === "Inspect this image.")) remember(typed);  // the agent's text for a bare image
     } else if (m.role === "assistant" && content.trim() !== "Understood. Ready to continue.") {
-      // A saved report that answers an earlier ask (the person wrote in between) keeps its header.
-      if (m.re && s.log.at(-1)?.k !== "user") add({ k: "head", title: m.re, ask: findAsk(m.re_ask) });
-      homeJobs(ask, addReply(renderMarkdown(content, false), content, 0));
-      ask = 0;
+      // A saved report that answers an earlier ask (the person wrote in between) keeps its header, which leads to the
+      // last message before it whose text starts like the saved ask.
+      if (m.re && log.at(-1)?.k !== "user") {
+        const want = norm(m.re_ask || "");
+        log.push({ k: "head", id: newId(), title: m.re, ask: (want && users().reverse().find((u) => norm(plain(u.html)) === want)?.id) || 0 });
+      }
+      const reply = replyItem(renderMarkdown(content, false), content, 0);
+      log.push(reply);
+      homeJobs(ask, reply);
+      ask = undefined;
     }
   }
   homeJobs(ask);
   // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
   const estimate = Math.round(messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
-  put((x) => { x.ctxEstimate = estimate; });
+  setLog(log);
+  put((x) => {
+    x.ctxEstimate = estimate;
+    for (const j of x.jobs) { const h = homes.get(j.askMid); if (h) { j.ask = h.ask; j.home = h.home; j.live = false; } }
+  });
   setRing(estimate, true);
+  chat.sync();
   chat.toLatestSoon();
 }
 
@@ -149,7 +157,7 @@ export function since(t: number, end = 0): string {
 export function ensureReply(): number {
   if (!v.curReply) {
     clearWelcome();
-    v.curReply = add({ k: "reply", ack: "", chips: false, body: "", html: "", raw: "", at: 0 });
+    v.curReply = add({ k: "reply", ack: "", chips: false, body: "", html: "", raw: "", settled: false, at: 0 });
     scroll();
     v.curRaw = ""; v.curShown = 0;
   }

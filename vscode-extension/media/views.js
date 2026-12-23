@@ -34,7 +34,7 @@
   // src/panel/host.ts
   var vscode = acquireVsCodeApi();
   function post(m) {
-    vscode.postMessage(m);
+    vscode.postMessage(JSON.parse(JSON.stringify(m)));
   }
   function saved() {
     return vscode.getState() || {};
@@ -4392,8 +4392,9 @@
     });
   }
   var ids = 0;
+  var newId = () => ++ids;
   function add(item, after = 0) {
-    const id = ++ids;
+    const id = newId();
     put2((x) => {
       const at = after ? x.log.findIndex((i) => i.id === after) : -1;
       x.log.splice(at < 0 ? x.log.length : at + 1, 0, { ...item, id });
@@ -4402,7 +4403,8 @@
   }
   function putItem(id, k, change) {
     put2((x) => {
-      for (const i of x.log) if (i.id === id && is(i, k)) change(i);
+      const i = x.log.find((y) => y.id === id);
+      if (i && is(i, k)) change(i);
     });
   }
   function is(i, k) {
@@ -4415,7 +4417,15 @@
   }
   function drop(id) {
     put2((x) => {
-      x.log = x.log.filter((i) => i.id !== id);
+      const at = x.log.findIndex((i) => i.id === id);
+      if (at >= 0) x.log.splice(at, 1);
+    });
+    itemEl.delete(id);
+  }
+  function setLog(items) {
+    itemEl.clear();
+    put2((x) => {
+      x.log = items;
     });
   }
   var ovPending = () => all("card").filter((c) => c.state === "open");
@@ -5240,7 +5250,7 @@
     let auto = true;
     let pinned = null;
     const turns = () => Array.from(log2.querySelectorAll(turnSel));
-    function turnLabel2(t) {
+    function turnLabel(t) {
       let x = String(t && (t.dataset.turn || t.dataset.tip || t.textContent) || "").replace(/\s+/g, " ").trim();
       if (x.length > 60) x = x.slice(0, 60).replace(/\s+\S*$/, "") + "…";
       return x || "Jump to this turn";
@@ -5275,7 +5285,7 @@
           const b = Math.min(n, a + per) - 1;
           const d = document.createElement("button");
           d.className = "turn-dot" + (per > 1 ? " range" : "");
-          d.dataset.tip = turnLabel2(ts[a]) + (b > a ? "  (+" + (b - a) + " more)" : "");
+          d.dataset.tip = turnLabel(ts[a]) + (b > a ? "  (+" + (b - a) + " more)" : "");
           d.onclick = () => {
             const t = turns()[a];
             pinned = a;
@@ -6448,7 +6458,7 @@
       };
     });
     const mark2 = markEl.get(id);
-    if (!pop || !mark2) return;
+    if (!pop || !mark2?.isConnected) return;
     const r = mark2.getBoundingClientRect(), w = Math.min(280, window.innerWidth - 16);
     pop.style.width = w + "px";
     pop.style.left = Math.max(8, Math.min(r.left - 12, window.innerWidth - w - 8)) + "px";
@@ -6714,6 +6724,10 @@
       };
     });
   }
+  function putLive(on2) {
+    for (const i of all("live")) drop(i.id);
+    if (on2) add({ k: "live" });
+  }
   function nextQuote() {
     put2((x) => {
       x.live.label = pickQuote();
@@ -6757,6 +6771,10 @@
   }
   function renderLive() {
     if (!s.busy) return;
+    if (!all("live").length) {
+      putLive(true);
+      scroll();
+    }
     const needs = needsPerson(), job = curJob();
     let action2 = needs ? "Needs you" : s.curAction, label = s.live.label, detail = s.live.detail;
     const say2 = (t) => {
@@ -6831,7 +6849,12 @@
       });
     };
     byId("stallStop").onclick = () => stopRun();
-    setInterval(renderLive, 1e3);
+    setInterval(() => {
+      if (s.busy) renderLive();
+      else if (!document.hidden) put2((x) => {
+        x.now = Date.now();
+      });
+    }, 1e3);
   }
 
   // src/panel/views/Welcome.tsx
@@ -8099,7 +8122,7 @@
       return () => {
         return _c$() ? [
           memo(() => {
-            return nodes(p.item.text ? renderMarkdown2(p.item.text, false) : "");
+            return nodes(p.item.html);
           }),
           createComponent(Show, {
             get when() {
@@ -8148,7 +8171,7 @@
     effect2(() => {
       return {
         e: p.item.mid || void 0,
-        t: turnLabel(p.item.text),
+        t: p.item.quotes ? p.item.said : void 0,
         a: !!(!p.item.text && p.item.images.length > 0),
         o: !!p.item.reaction,
         i: !!editing(),
@@ -8229,22 +8252,22 @@
         })() : void 0;
       };
     })(), _el$11);
-    insert(_el$7, (() => {
-      var _c$5 = memo(() => {
-        return !!p.item.raw;
-      });
-      return () => {
-        return _c$5() ? createComponent(MessageBar, {
-          get id() {
-            return p.item.id;
-          },
-          get text() {
-            return ownText(p.item);
-          },
-          sent: false
-        }) : void 0;
-      };
-    })(), _el$12);
+    insert(_el$7, createComponent(Show, {
+      get when() {
+        return memo(() => {
+          return !!p.item.settled;
+        })() ? ownText(p.item) : p.item.settled;
+      },
+      children: (text) => createComponent(MessageBar, {
+        get id() {
+          return p.item.id;
+        },
+        get text() {
+          return text();
+        },
+        sent: false
+      })
+    }), _el$12);
     return _el$7;
   })();
 
@@ -8274,6 +8297,14 @@
         children: (i) => createComponent(Reply, { get item() {
           return i();
         } })
+      }),
+      createComponent(Match, {
+        get when() {
+          return p.item.k === "live";
+        },
+        get children() {
+          return createComponent(TurnLive, {});
+        }
       }),
       createComponent(Match, {
         get when() {
@@ -8406,27 +8437,19 @@
     });
   }
   function mountLog() {
-    render(() => [
-      memo(() => {
-        return memo(() => {
-          return !!s.welcome;
-        })() ? createComponent(WelcomeBox, {}) : void 0;
-      }),
-      createComponent(For, {
-        get each() {
-          return s.log;
-        },
-        keyed: (i) => i.id,
-        children: (i) => createComponent(Entry, { get item() {
-          return i();
-        } })
-      }),
-      memo(() => {
-        return memo(() => {
-          return !!s.busy;
-        })() ? createComponent(TurnLive, {}) : void 0;
-      })
-    ], log);
+    render(() => [memo(() => {
+      return memo(() => {
+        return !!s.welcome;
+      })() ? createComponent(WelcomeBox, {}) : void 0;
+    }), createComponent(For, {
+      get each() {
+        return s.log;
+      },
+      keyed: (i) => i.id,
+      children: (i) => createComponent(Entry, { get item() {
+        return i();
+      } })
+    })], log);
     log.addEventListener("click", onClick);
     log.addEventListener("scroll", () => {
       if (s.pop) hidePop();
@@ -8821,6 +8844,7 @@
         j.home = 0;
       }
     });
+    putLive(on2);
     if (on2) scroll();
   }
   var workTimer = 0;
@@ -8863,7 +8887,8 @@
   function settleReply(html, raw) {
     putItem(v.curReply, "reply", (i) => {
       i.body = html;
-      i.raw = raw.trim() || " ";
+      i.raw = raw.trim();
+      i.settled = true;
       i.at = Date.now();
     });
   }
@@ -8881,7 +8906,7 @@
       setBusy(true);
       ensureWork();
     }
-    post({ type: "task", text, images: imgs, ...ctx && !more ? { ctx } : {}, mid });
+    post({ type: "task", text, images: imgs, ...ctx ? { ctx } : {}, mid });
   }
   function emptyChat(fresh2) {
     if (fresh2 && !s.busy) v.clearsDrawn++;
@@ -9039,31 +9064,34 @@
   function newMid() {
     return "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   }
-  function turnLabel(text) {
-    return text && renderMarkdown4(text, false).includes('<div class="md-quote">') ? ownWords(text) || "Quote" : void 0;
+  function plain2(html) {
+    const t = document.createElement("template");
+    t.innerHTML = html;
+    return t.content.textContent ?? "";
   }
-  function userText(i) {
-    return turnLabel(i.text) || itemEl.get(i.id)?.textContent || "";
+  function userItem(text, images, mid, at, reaction = "") {
+    const html = text ? renderMarkdown4(text, false) : "", quotes = html.includes('<div class="md-quote">');
+    return { k: "user", id: newId(), text, images, mid, at, reaction, html, quotes, said: quotes ? ownWords(text) || "Quote" : plain2(html) };
+  }
+  function replyItem(html, raw, at) {
+    return { k: "reply", id: newId(), ack: "", chips: false, body: null, html, raw, settled: !!raw, at };
   }
   function lastUserText() {
-    const u = all("user").pop();
-    return u ? userText(u) : "";
+    return all("user").pop()?.said ?? "";
   }
   function ownText(i) {
-    const t = document.createElement("div");
-    t.innerHTML = i.ack ? renderMarkdown4(i.ack, false) : "";
-    return [t.textContent.trim(), i.raw.trim()].filter(Boolean).join("\n\n");
+    return [i.ack ? plain2(renderMarkdown4(i.ack, false)).trim() : "", i.raw.trim()].filter(Boolean).join("\n\n");
   }
   function addUserMsg(text, images = [], mid = "", at = 0) {
     clearWelcome();
-    const id = add({ k: "user", text, images, mid, at, reaction: "" });
+    const id = add(userItem(text, images, mid, at));
     scroll();
     chat.sync();
     return id;
   }
   function addReply(html, raw = "", at = Date.now()) {
     clearWelcome();
-    const id = add({ k: "reply", ack: "", chips: false, body: null, html, raw, at });
+    const id = add(replyItem(html, raw, at));
     scroll();
     return id;
   }
@@ -9123,59 +9151,60 @@
     clearTimeout(flashing.get(ask));
     flashing.set(ask, window.setTimeout(() => ask.classList.remove("re-flash"), 1800));
   }
-  function findAsk(askText) {
-    const norm = (x) => x.replace(/[^\w]+/g, " ").trim().toLowerCase().slice(0, 40);
-    const want = norm(askText || "");
-    return want && all("user").reverse().find((u) => norm(itemEl.get(u.id)?.textContent || "") === want)?.id || 0;
-  }
-  function homeJobs(ask, reply2 = 0) {
-    const mid = all("user").find((u) => u.id === ask)?.mid;
-    if (!mid || !s.jobs.some((j) => j.askMid === mid)) return;
-    const home = reply2 || addReply("");
-    putItem(home, "reply", (i) => {
-      i.chips = true;
-    });
-    put2((x) => {
-      for (const j of x.jobs) if (j.askMid === mid) {
-        j.ask = ask;
-        j.home = home;
-        j.live = false;
-      }
-    });
-  }
   function clearLog() {
-    itemEl.clear();
-    put2((x) => {
-      x.log = [];
-    });
+    setLog([]);
   }
+  var norm = (x) => x.replace(/[^\w]+/g, " ").trim().toLowerCase().slice(0, 40);
   function renderHistory(messages) {
     clearWelcome();
-    clearLog();
     forgetPrompts();
-    let ask = 0;
+    const log2 = [], homes = /* @__PURE__ */ new Map();
+    const users = () => log2.filter((i) => is(i, "user"));
+    const homeJobs = (ask2, reply2) => {
+      if (!ask2?.mid || !s.jobs.some((j) => j.askMid === ask2.mid)) return;
+      const home = reply2 ?? replyItem("", "", 0);
+      if (!reply2) log2.push(home);
+      home.chips = true;
+      homes.set(ask2.mid, { ask: ask2.id, home: home.id });
+    };
+    let ask;
     for (const m of messages) {
       const content = String(m.content || "");
       if (m.role === "user" && /^Summary of earlier work\b/i.test(content)) {
-        add({ k: "summary", html: renderMarkdown4(content.replace(/^Summary of earlier work[^:\n]*:\s*/i, ""), false) });
+        log2.push({ k: "summary", id: newId(), html: renderMarkdown4(content.replace(/^Summary of earlier work[^:\n]*:\s*/i, ""), false) });
       } else if (m.role === "user") {
         homeJobs(ask);
-        ask = addUserMsg(content, m.images, m.mid);
-        if (m.reaction) addReaction(ask, m.reaction);
+        ask = userItem(content, m.images ?? [], m.mid ?? "", 0, m.reaction);
+        log2.push(ask);
         const typed = content.replace(/^\(From the person, typed while you work:\) /, "");
         if (!(m.images && typed === "Inspect this image.")) remember(typed);
       } else if (m.role === "assistant" && content.trim() !== "Understood. Ready to continue.") {
-        if (m.re && s.log.at(-1)?.k !== "user") add({ k: "head", title: m.re, ask: findAsk(m.re_ask) });
-        homeJobs(ask, addReply(renderMarkdown4(content, false), content, 0));
-        ask = 0;
+        if (m.re && log2.at(-1)?.k !== "user") {
+          const want = norm(m.re_ask || "");
+          log2.push({ k: "head", id: newId(), title: m.re, ask: want && users().reverse().find((u) => norm(plain2(u.html)) === want)?.id || 0 });
+        }
+        const reply2 = replyItem(renderMarkdown4(content, false), content, 0);
+        log2.push(reply2);
+        homeJobs(ask, reply2);
+        ask = void 0;
       }
     }
     homeJobs(ask);
     const estimate = Math.round(messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
+    setLog(log2);
     put2((x) => {
       x.ctxEstimate = estimate;
+      for (const j of x.jobs) {
+        const h = homes.get(j.askMid);
+        if (h) {
+          j.ask = h.ask;
+          j.home = h.home;
+          j.live = false;
+        }
+      }
     });
     setRing(estimate, true);
+    chat.sync();
     chat.toLatestSoon();
   }
   function since2(t, end2 = 0) {
@@ -9184,7 +9213,7 @@
   function ensureReply() {
     if (!v.curReply) {
       clearWelcome();
-      v.curReply = add({ k: "reply", ack: "", chips: false, body: "", html: "", raw: "", at: 0 });
+      v.curReply = add({ k: "reply", ack: "", chips: false, body: "", html: "", raw: "", settled: false, at: 0 });
       scroll();
       v.curRaw = "";
       v.curShown = 0;

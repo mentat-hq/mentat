@@ -25,6 +25,7 @@ const Entry = (p: { item: Item }) => (
   <Switch>
     <Match when={pick(p.item, "user")}>{(i) => <User item={i()} />}</Match>
     <Match when={pick(p.item, "reply")}>{(i) => <Reply item={i()} />}</Match>
+    <Match when={p.item.k === "live"}><TurnLive /></Match>
     <Match when={pick(p.item, "error")}>{(i) => <div class="msg error">{i().text}</div>}</Match>
     <Match when={pick(p.item, "card")}>{(i) => <ApprovalCard item={i()} />}</Match>
     <Match when={pick(p.item, "confirm")}>{(i) => <EditConfirm item={i()} />}</Match>
@@ -37,7 +38,8 @@ const Entry = (p: { item: Item }) => (
   </Switch>
 );
 
-// The last thing in the chat while mentat works (issue 681): the running worker's line, then what it is doing now.
+// Last in the chat while mentat works (issue 681): the running worker's line, then what it is doing now. It is added
+// when the run starts and CSS draws it last (order: 1), so the newest message is still the log's last child.
 const TurnLive = () => (
   <div id="turnLive" class={["turn-live", { needs: s.live.needs }]}>
     <For each={s.jobs.filter((j) => j.live)} keyed={(j) => j.id}>{(j) => <JobLine job={j()} />}</For>
@@ -68,7 +70,6 @@ export function mountLog(): void {
   render(() => <>
     <Show when={s.welcome}><WelcomeBox /></Show>
     <For each={s.log} keyed={(i) => i.id}>{(i) => <Entry item={i()} />}</For>
-    <Show when={s.busy}><TurnLive /></Show>
   </>, log);
   // The buttons in rendered markdown are plain HTML, so their clicks are read here.
   log.addEventListener("click", onClick);

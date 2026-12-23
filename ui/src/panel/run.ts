@@ -4,7 +4,7 @@ import { closeSplit, finishJob } from "./jobs";
 import { put, putItem, s, v } from "./store";
 import { forgetPrompts, restoreDraft, setReplyQuote } from "./views/Composer";
 import { fsChats, fsTurn } from "./views/FullScreen";
-import { nextQuote, startLive } from "./views/LiveLine";
+import { nextQuote, putLive, startLive } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
 import { hidePop } from "./views/StepPop";
 import { setRing } from "./views/Usage";
@@ -25,6 +25,7 @@ export function setBusy(on: boolean): void {
     x.stopping = false; x.stall = "";
     for (const j of x.jobs) if (j.live) { j.live = false; j.home = 0; }  // a finished job took its line home
   });
+  putLive(on);
   if (on) scroll();
 }
 
@@ -62,7 +63,7 @@ export function renderStable(): void {
 }
 /** The streamed reply as it stands becomes the whole reply, with its bar. */
 export function settleReply(html: string, raw: string): void {
-  putItem(v.curReply, "reply", (i) => { i.body = html; i.raw = raw.trim() || " "; i.at = Date.now(); });
+  putItem(v.curReply, "reply", (i) => { i.body = html; i.raw = raw.trim(); i.settled = true; i.at = Date.now(); });
 }
 /** A run that ends early keeps what it said. */
 export function keepSaid(): void {
@@ -77,7 +78,7 @@ export function submitTask(text: string, imgs: string[], ctx: string): void {
   if (!more) leaveWelcome();
   addUserMsg(text, imgs, mid);
   if (!more) { setBusy(true); ensureWork(); }
-  post({ type: "task", text, images: imgs, ...(ctx && !more ? { ctx } : {}), mid });
+  post({ type: "task", text, images: imgs, ...(ctx ? { ctx } : {}), mid });
 }
 
 /** fresh: the panel empties the chat itself, before the agent's own "cleared" comes back. */
