@@ -208,9 +208,9 @@
       "note": "Up recall (#673): the person OK'd updating the saved pictures (Dec 23 00:01 UTC); the old reference predates the #294 dot colours, and the input is the approved slim one (#660)"
     },
     "prompt-recall/draft-back": {
-      "sha": "06cf2e6350313ff8b462a88d03a320bd2231fc6f",
+      "sha": "37ed1e43b335bc0e0fca4b7c9fa2a47ac9392fa6",
       "date": "2026-12-23",
-      "note": "Up recall (#673): the person OK'd updating the saved pictures (Dec 23 00:01 UTC); the old reference predates the #294 dot colours, and the input is the approved slim one (#660)"
+      "note": "Up recall (#673): same view, but the taller input no longer covers the last reply (the old picture caught that bug); the person OK'd updating these saved pictures and asked that nothing jumps"
     },
     "prompt-recall/oldest": {
       "sha": "06cf2e6350313ff8b462a88d03a320bd2231fc6f",
