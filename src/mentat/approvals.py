@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import atexit
+import glob
 import os
 import re
 import shlex
@@ -72,25 +73,74 @@ _BRACE_LIST = re.compile(r"\{([\w*.-]*(?:,[\w*.-]*)+)\}")
 
 # These run on another machine or in a container: the paths in their arguments aren't this computer's.
 _ELSEWHERE = {"ssh", "docker", "podman", "kubectl"}
+# What may follow them in a pipe without moving the whole pipe into the sandbox.
+_FILTERS = {"grep", "rg", "head", "tail", "wc", "sort", "cat", "jq", "cut", "uniq"}
 
-# In text a shell runs: a $ other than $f, $1, $?, $$ (lower-case names are set by the text itself, whose words
-# are checked).
-_SHELL_TEXT_UNSEEN = re.compile(r"\$(?![a-z_][a-z0-9_]*(?![A-Za-z0-9_])|[0-9?#@*$!]|\s|$)|`")
-# In any code: a cd that goes home, back or to a variable.
-_CD_AWAY = re.compile(r"(?:^|[\s;&|({!='\"]|^-\w*c)cd(?:['\"]|\s*(?:$|[-;&|)}\n]|\d*[<>]|['\"]?\$))")
+# In any code: a cd that goes home; without the sandbox also one that goes back or to a variable.
+_CD_HOME, _CD_AWAY = (re.compile(r"(?:^|[\s;&|({!='\"]|^-\w*c)cd(?:['\"]|\s*(?:$|[;&|)}\n" + away + r"]|\d*[<>]" + var + "))")
+                      for away, var in (("", ""), ("-", r"|['\"]?\$")))
 
 
-def _code_words_ok(command: str, acc) -> bool:
-    """Arguments that are code (bash -c '...', python3 -c, awk, git -c alias): the paths they name count too."""
+def _inline_code(words: list[str]) -> bool:
+    """True when an interpreter in the command is given code on the command line (bash -c, python3 -c, node -e)."""
+    at = next((i for i, w in enumerate(words) if _is_worm_inline(Path(w).name)), len(words))
+    prog, value = Path(words[at]).name if at < len(words) else "", False
+    for w in words[at + 1:]:
+        if value:
+            value = False
+        elif _is_inline_code_flag(prog, w):
+            return True
+        elif not w.startswith(("-", "+")) or (prog.startswith("python") and w.startswith("-m")):
+            return False  # a script or a module: the rest are its own arguments
+        else:
+            value = _takes_inline_value(prog, w)
+    return False
+
+
+def _code_words_ok(ui, command: str, zones: list[Path]) -> bool:
+    """Arguments that are code (bash -c '...', python3 -c, awk, git -c alias): the paths they name count too.
+    With the sandbox, code that can't be read runs: a write outside is stopped there and asks. Without it, code
+    must pass Shai-Hulud's own check of the folders."""
     try:
         words = shlex.split(command)
     except ValueError:
         return False
     progs = {Path(w).name for w in words}
-    shell = bool(progs & set(_WORM_SHELLS)) or ("git" in progs and any(w.startswith("-c") for w in words[1:]))
-    if not (shell or progs & {"awk", "gawk", "mawk", "nawk"} or any(_is_worm_inline(x) for x in progs)):
+    inline = any(_is_worm_inline(x) for x in progs)
+    git_c = "git" in progs and any(w.startswith("-c") for w in words[1:])
+    if not (inline or git_c or progs & {"awk", "gawk", "mawk", "nawk"}):
         return True
-    return all(acc.code_paths_ok(w, shell) and (w == "cd" or not _CD_AWAY.search(w)) and not (shell and _SHELL_TEXT_UNSEEN.search(w)) for w in words[1:])
+    shell = git_c or bool(progs & set(_WORM_SHELLS))
+    if sandbox_ready():
+        return all(ui.access.code_paths_ok(_fill_text(ui, w), shell, zones, False)
+                   and (w == "cd" or not _CD_HOME.search(w)) for w in words[1:])
+    if (_inline_code(words) or git_c) and worm_why(ui, command, zones):
+        return False
+    return all(ui.access.code_paths_ok(w, shell, zones) and (w == "cd" or not _CD_AWAY.search(w)) for w in words[1:])
+
+
+_ENV_NAME = re.compile(r"\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))")
+
+
+# The shell or the sandbox sets these itself, so their value here isn't the one the command sees.
+_SHELL_SET = re.compile(r"PWD|OLDPWD|IFS|_|PS\d|OPTIND|RANDOM|SECONDS|LINENO|SHLVL|PPID|E?UID|BASH\w*|LANGUAGE|LC_\w+")
+
+
+def _env_value(ui, name: str, prog: str = "") -> str | None:
+    """What $NAME will be when the command runs, or None when that can't be told or isn't one plain word."""
+    if name == "TMPDIR" and sandbox_ready():
+        # The sandbox's own folder, writable like the project. These programs can run outside the sandbox.
+        return "." if _sandbox_tmp() and prog not in _ELSEWHERE | _FILTERS else None
+    if _SHELL_SET.fullmatch(name):
+        return None
+    from .workspace import command_env  # imports this module
+    val = command_env(ui.access.direnv_env()).get(name)
+    return val if val and re.fullmatch(r"[\w/.:@%+,=-]+", val) else None
+
+
+def _fill_text(ui, text: str) -> str:
+    """`text` with each known $NAME written out (also \\$NAME: inside double quotes it reaches the inner shell)."""
+    return re.sub(r"\\?" + _ENV_NAME.pattern, lambda m: _env_value(ui, m.group(1) or m.group(2)) or m.group(0), text)
 
 
 # $PWD and $(pwd) are the project, so a word (or =value) that starts with it is read as `./...`. Not `$PWD-old`, a
@@ -103,29 +153,35 @@ def _auto_allowed(ui, command: str, prefixes: list[str] | None = None, _braces: 
     """Allowlisted prefix, no chaining, no destructive flags, and no paths outside the project,
     to credentials or to .env files. Anything else goes to the person."""
     command = command.strip()
-    elsewhere = Path(command.split(None, 1)[0] if command else "").name in _ELSEWHERE
+    prog = Path(command.split(None, 1)[0] if command else "").name
+    elsewhere = prog in _ELSEWHERE
     seen = (_PWD_VOLUME if elsewhere else _PWD_WORD).sub(r"\1.", command)
     if _has_shell_chain(command if elsewhere else seen):
         return False
-    at = _expansion_at(seen)
-    if at is not None:  # src/{a,b}.py: check the command once with each choice; any other expansion asks
-        m = _BRACE_LIST.match(seen, at)
-        choices = m.group(1).split(",") if m else []
-        return 0 < len(choices) <= 20 and _braces < 2 and all(
-            _auto_allowed(ui, seen[:at] + c + seen[m.end():], prefixes, _braces + 1) for c in choices)
+    acc = getattr(ui, "access", None)
+    filled = 0
+    while (at := _expansion_at(seen)) is not None:
+        if m := _BRACE_LIST.match(seen, at):  # src/{a,b}.py: check the command once with each choice
+            choices = m.group(1).split(",")
+            return len(choices) <= 20 and _braces < 2 and all(
+                _auto_allowed(ui, seen[:at] + c + seen[m.end():], prefixes, _braces + 1) for c in choices)
+        m = _ENV_NAME.match(seen, at)  # $HOME/x: check the path it stands for; any other expansion asks
+        filled += 1
+        val = _env_value(ui, m.group(1) or m.group(2), prog) if m and acc is not None and filled <= 20 else None
+        if val is None:
+            return False
+        seen = seen[:at] + val + seen[m.end():]
     allow = ui.allow if prefixes is None else prefixes
     if not any(command == a.strip() or command.startswith(a.strip() + " ") for a in allow):
         return False
     if not access_mod.auto_run_ok(command):
         return False
-    acc = getattr(ui, "access", None)
     if always_ask_reason(command, acc):
         return False
     if acc is None:
         return True
-    if elsewhere:
-        return acc.command_paths_ok(seen, attached=False)
-    return acc.command_paths_ok(seen) and _code_words_ok(seen, acc)
+    zones = list_zones(ui)
+    return acc.command_paths_ok(seen, not elsewhere, zones) and (elsewhere or _code_words_ok(ui, seen, zones))
 
 # Commands that ask every time, even with a remembered approval. (pattern, why)
 _ALWAYS_ASK = [
@@ -290,6 +346,8 @@ def remember_options(ui, command: str) -> dict:
     why = always_ask_reason(cmd, acc)
     if why:
         return {"why": f"Asks every time: {why}"}
+    if getattr(ui, "force_card", False):  # the sandbox stopped a write outside: only this exact text may skip it
+        return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
     prefix = command_prefix(cmd)
     if prefix and _auto_allowed(ui, cmd, [prefix]):
         return {"chat": True, "project": {"kind": "prefix", "rule": prefix}}
@@ -706,11 +764,15 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
     folders, a private TMPDIR and the home caches (npm, uv, pip). Catches what a word check can't see, like a
     script the model just wrote. None when bwrap isn't installed or can't make namespaces here."""
-    exe = shutil.which("bwrap")
-    if not exe or os.name == "nt" or not _bwrap_works(exe):
+    if not sandbox_ready():
         return None
+    exe = shutil.which("bwrap") or "bwrap"
     home = (home or Path.home())
     argv = [exe, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+    for dev in sorted(d for pat in _GPU_DEVICES for d in glob.glob(pat)):
+        argv += ["--dev-bind-try", dev, dev]
+    # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
+    argv += ["--unsetenv", "LANGUAGE", "--setenv", "LC_ALL" if os.environ.get("LC_ALL") else "LC_MESSAGES", "C.UTF-8"]
     tmp = _sandbox_tmp()  # TMPDIR is writable; /tmp itself is read-only like the rest, so a write there asks
     if tmp:
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
@@ -726,6 +788,14 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
     return argv + ["--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c", command]
+
+# A private /dev hides the graphics card, which training and model scripts need.
+_GPU_DEVICES = ("/dev/nvidia*", "/dev/dri", "/dev/kfd", "/dev/dxg")
+
+def sandbox_ready() -> bool:
+    """Whether commands can run in the write sandbox here."""
+    exe = shutil.which("bwrap")
+    return bool(exe) and os.name != "nt" and _bwrap_works(exe)
 
 _BWRAP_OK: dict[str, bool] = {}
 
@@ -747,7 +817,8 @@ def _sandbox_tmp() -> str:
 def _bwrap_works(exe: str) -> bool:
     if exe not in _BWRAP_OK:
         try:
-            _BWRAP_OK[exe] = subprocess.run([exe, "--ro-bind", "/", "/", "--dev", "/dev", "--", "/bin/true"],
+            _BWRAP_OK[exe] = subprocess.run([exe, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--",
+                                            "/bin/true"],
                                             capture_output=True, timeout=10).returncode == 0
         except (OSError, subprocess.SubprocessError):
             _BWRAP_OK[exe] = False
@@ -814,6 +885,36 @@ def auto_zones(ui) -> list[Path]:
     zones = list(getattr(ui, "worm", None) or [])
     acc = getattr(ui, "access", None)
     return zones or ([acc.root] if acc is not None else [])
+
+def list_zones(ui) -> list[Path]:
+    """Where an allowed or remembered command may write: the project, and any Shai-Hulud folders."""
+    acc = getattr(ui, "access", None)
+    return list(dict.fromkeys(([acc.root] if acc is not None else []) + list(getattr(ui, "worm", None) or [])))
+
+def runs_unasked(ui, command: str) -> str:
+    """Why this command runs without a card: "list", "worm", "preset", or "" when it asks. Sets ui.sandbox, the
+    folders it may write to; None runs it as is."""
+    ui.sandbox = None
+    # A preset's `ask` list wins over the safe allowlist and remembered approvals: "always asks" means a card.
+    if not preset_asks(ui, command):
+        if _remembered_exact(ui, command):
+            return "list"  # the person approved this very text, also when it writes outside
+        if _auto_allowed(ui, command) or remembered(ui, command):
+            progs = {Path(p.split(None, 1)[0]).name for p in split_chain(command.strip()) or [command.strip()]}
+            # docker and ssh do their work outside any sandbox and keep state in the home folder.
+            if not (progs & _ELSEWHERE and progs <= _ELSEWHERE | _FILTERS):
+                ui.sandbox = list_zones(ui) or None
+            return "list"
+    why = "worm" if worm_command_ok(ui, command) else "preset" if preset_runs(ui, command) else ""
+    if why:
+        ui.sandbox = auto_zones(ui)
+    return why
+
+def _remembered_exact(ui, command: str) -> bool:
+    cmd = command.strip()
+    acc = getattr(ui, "access", None)
+    rules = list(getattr(ui, "chat_rules", [])) + (acc.command_rules() if acc is not None else [])
+    return any(r["kind"] == "exact" and r["rule"].strip() == cmd for r in rules) and not always_ask_reason(cmd, acc)
 
 def remembered(ui, command: str) -> bool:
     """Approved before in this chat or project (exact text, or a prefix rule that still passes the checks)."""
