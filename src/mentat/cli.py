@@ -199,6 +199,9 @@ def _missing(defaults: list[str]) -> list[str]:
 
 
 def cmd_engine(args) -> int:
+    if args.force and args.what != "unload":
+        bad("--force goes with `mentat engine unload`")
+        return 2
     if args.what in ("get", "remove") and not args.name or args.name and args.what in ("status", "start", "stop", "install", "models"):
         bad(f"`mentat engine {args.what}` " + ("takes no name" if args.name else "needs a model"))
         return 2
@@ -208,7 +211,7 @@ def cmd_engine(args) -> int:
             print(json.dumps(have) if args.json else "\n".join(
                 f"{m['name']}  {m['bytes'] / 1e9:.1f} GB{'  (loaded)' if m['loaded'] else ''}" for m in have) or "no models")
         else:
-            print(getattr(engine, args.what)(*([args.name] if args.name else [])))
+            print(getattr(engine, args.what)(*([args.name] if args.name else []), **({"force": True} if args.force else {})))
     except (OSError, RuntimeError, ValueError) as e:
         bad(str(e))
         return 1
@@ -1042,6 +1045,7 @@ def build_parser() -> argparse.ArgumentParser:
     en = sub.add_parser("engine", help="llama.cpp's server and its models")
     en.add_argument("what", nargs="?", default="status", choices=["status", "start", "stop", "install", "models", "get", "unload", "remove"])
     en.add_argument("name", nargs="?", help="with get, unload or remove: a model")
+    en.add_argument("--force", action="store_true", help="with unload: also when a model is answering")
     en.add_argument("--json", action="store_true", help="with models: print JSON")
     en.set_defaults(func=cmd_engine)
 

@@ -13,7 +13,7 @@ mentat use MODEL           download a model and switch mentat to it
 mentat doctor [--speed]    check everything
 mentat offline on|off|status   download no models and no engine
 mentat uninstall [--models|--ollama]   remove llama.cpp and mentat's settings; --ollama: only Ollama and its models
-mentat engine [status|start|stop|install|models|get|unload|remove] [NAME]   the model server
+mentat engine [status|start|stop|install|models|get|unload|remove] [NAME]   the model server; unload --force: also mid-reply
 ```
 
 This is not every option: `mentat --help` and `mentat COMMAND -h` print the current list.

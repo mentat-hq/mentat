@@ -868,7 +868,7 @@ def is_calculation(ui, command: str) -> bool:
     parts = split_chain(_QUOTED.sub(lambda m: m.group(0).replace("\n", "\v"), command.strip()))
     if acc is None or acc.home.is_relative_to(acc.root):
         return False  # a project that holds the home folder would show its credentials
-    if not parts or any(preset_asks(ui, p) or _names_other_folder(acc, p) for p in parts) or not any(_auto_allowed(ui, p, list(_CALC)) for p in parts):
+    if not parts or any(_names_other_folder(acc, p) for p in parts) or not any(_auto_allowed(ui, p, list(_CALC)) for p in parts):
         return False
     return (all(_auto_allowed(ui, p, [*_CALC, *_CALC_HELPERS]) and shutil.which(p.split(None, 1)[0], path=_CALC_PATH)
                 and _stdlib_only(p) for p in parts) and _read_only_works())
@@ -936,14 +936,97 @@ def auto_preset(spec) -> dict:
     out["ask"] = clean(spec.get("ask"))
     return out
 
+# What may stand in front of the command itself: X=1, a redirect, a shell word, or a program that runs the rest.
+_BEFORE_COMMAND = re.compile(r"""(?:[A-Za-z_]\w*\+?=(?:'[^']*'|"(?:\\.|[^"\\])*"|[^\s'"])*|\d*(?:&>|[<>])[<>&|]*\s*\S+"""
+                             r"""|if|then|elif|else|do|while|until|!|\{|command|exec|nohup|time(?:\s+-p)?"""
+                             r"""|nice(?:\s+-n\s*\S+)?|env(?:\s+-u\s+\S+|\s+-\S+)*"""
+                             r"""|timeout(?:\s+-[ks]\s*\S+|\s+-\S+)*\s+\S+)(?:\s+|$)""")
+# The text of a heredoc is input, not commands; its first line stays.
+_HEREDOC = re.compile(r"((?<!<)<<-?(?!<)[ \t]*(['\"]?)(\w+)(?!\w)\2[^\n]*\n).*?(?:^[ \t]*\3[ \t]*$|\Z)", re.S | re.M)
+
+def each_command(command: str) -> list[tuple[str, bool]]:
+    """Every place in the text where a command starts, and whether a pipe feeds it: chains, pipes, new lines,
+    (...), $(...), `...`, and what follows words like `time`. Unlike split_chain it never gives up. Only for
+    asking or refusing more: it is not an exact shell parser."""
+    if "\n" in command:
+        command = _HEREDOC.sub(r"\1", command)
+    out: list[tuple[str, bool]] = []
+    cur: list[str] = []
+    stack: list[tuple] = []  # for each open ( $( or `: which, where, and the text and state to go back to
+    in_sq = in_dq = piped = False
+    i, n = 0, len(command)
+    while i < n:
+        ch, two = command[i], command[i:i + 2]
+        if in_sq:
+            in_sq = ch != "'"
+        elif ch == "\\":
+            if two != "\\\n":
+                cur.append(two)
+            i += 2
+            continue
+        elif (ch == ")" and not in_dq) or (ch == "`" and stack and stack[-1][0] == "`"):
+            out.append(("".join(cur), piped))
+            cur, piped = [], False
+            if stack:
+                kind, start, before, in_dq, was_piped = stack.pop()
+                if kind != "(" and len(stack) < 20:  # "a $(b) c" is one command, with b inside it
+                    cur, piped = [*before, command[start:i + 1]], was_piped
+            i += 1
+            continue
+        elif ch == "`" or two == "$(" or (ch == "(" and not in_dq):
+            if ch == "(":
+                out.append(("".join(cur), piped))
+            stack.append((ch, i, cur, in_dq, piped))
+            cur, piped, in_dq = [], piped and ch == "(", False
+            i += len(two) if two == "$(" else 1
+            continue
+        elif ch == '"':
+            in_dq = not in_dq
+        elif in_dq:
+            pass
+        elif ch == "'":
+            in_sq = True
+        elif ch == "#" and (not cur or cur[-1].isspace()):
+            i = command.find("\n", i)
+            if i < 0:
+                break
+            continue
+        elif ch in ";\n" or (ch == "|" and command[i - 1:i] != ">") or (
+                ch == "&" and command[i - 1:i] not in ("<", ">", "|") and two != "&>"):
+            if ch != "\n" or "".join(cur).strip():  # a pipe may end its line
+                out.append(("".join(cur), piped))
+                piped = ch == "|" and two != "||"
+            cur = []
+            i += 2 if two == "||" else 1
+            continue
+        cur.append(ch)
+        i += 1
+    out.append(("".join(cur), piped))
+    for start, _, before, _, was_piped in stack:  # never closed
+        if start != "(":
+            out.append(("".join(before), was_piped))
+    parts = []
+    for text, fed in out:
+        text = text.strip()
+        for _ in range(20):
+            if text:
+                parts.append((text, fed))
+            m = _BEFORE_COMMAND.match(text)
+            if not m:
+                break
+            text = text[m.end():]
+    return parts
+
+def _plain_words(text: str) -> str:
+    return " ".join(re.sub(r"['\"\\]", "", text).split())
+
 def preset_asks(ui, command: str) -> bool:
     """Auto mode's preset says this command always asks (its `ask` list), even if the safe allowlist would run it."""
     p = getattr(ui, "auto_preset", None)
     if not p or not getattr(ui, "auto_edit", False) or not p.get("ask"):
         return False
-    cmd = command.strip()
-    parts = [x.strip() for x in (split_chain(cmd) or [cmd])] + [cmd]
-    return any(x == a or x.startswith(a + " ") for a in p["ask"] for x in parts)
+    parts = [_plain_words(x) for x in [command, *(text for text, _ in each_command(command))]]
+    return any(re.match(re.escape(_plain_words(a)) + r"(?=[\s<>]|$)", x) for a in p["ask"] for x in parts)
 
 def preset_runs(ui, command: str) -> bool:
     """Auto mode's preset lets this command run without a card."""

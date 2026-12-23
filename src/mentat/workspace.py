@@ -28,7 +28,7 @@ from .toolfmt import CALL_TAGS
 if TYPE_CHECKING:
     from .agent import TerminalUI
 from . import ssh as ssh_mod
-from .approvals import ReadOnly, _auto_allowed, runs_unasked, sandbox_argv
+from .approvals import ReadOnly, _auto_allowed, each_command, runs_unasked, sandbox_argv
 
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
@@ -390,6 +390,20 @@ def uv_python(command: str, root: Path) -> str:
         out += [command[last:start], "uv run python"]
         last = m.end(1)
     return "".join(out) + command[last:] if out else command
+
+_CD_FIRST = re.compile(r"""cd[ \t]+(?:'(/[^'\n]*)'|"(/[^"$`\\\n]*)"|(/[\w/.@%+,=~-]*|\./?))[ \t]*(?:&&|;(?!;))[ \t\n]*(?=\S)""")
+
+def drop_cd_here(command: str, root: Path) -> str:
+    """`cd <root> && pytest` without the cd: commands start in root anyway, and `pytest` alone may need no approval.
+    A cd to any other folder stays, and so does a path with `..`, which the shell may read differently."""
+    m = _CD_FIRST.match(command)
+    path = Path(next(filter(None, m.groups()))) if m else None
+    try:
+        if path is None or ".." in path.parts or not (root / path).samefile(root):
+            return command
+    except (OSError, ValueError):
+        return command
+    return command[m.end():]
 
 _NESTED_RUN = re.compile(r"(?:^|[\s;&|(/])bench/selfhost/run\.py\b|(?:^|&&|\|\||[;|(])\s*(?:uv run\s+)?mentat"
                          r"(?=\s|$)(?!\s+(?:--version|-V|--help|-h|update|gpu)\b)")
@@ -874,17 +888,24 @@ class Workspace:
     def run_command(self, command: str, timeout: int | None = None, _ask: bool = False) -> str:
         """Run a shell command after approval. `_ask` forces the approval card (used after a command that ran
         without one, in the write-sandbox, tried to write outside the allowed folders)."""
-        orig = command
-        tgt = ssh_target(command.strip())
-        if tgt and local_identity().is_self(tgt[0]):
-            me = local_identity()
-            return (f"NOT RUN: {tgt[0]} is this machine ({me.hostname}), so ssh isn't needed. Run the command "
-                    f"directly here instead" + (f": {tgt[1]}" if tgt[1] else "."))
-        if tgt and tgt[1] and any(h.alias.lower() == tgt[0].lower() for h in ssh_mod.parse_ssh_config()):
-            # A configured host has rules (read-only, ask, always-ask for credentials) that a plain ssh would skip.
-            return (f"error: [fix-arg] NOT RUN: {tgt[0]} is a host in ~/.ssh/config. Use remote_exec(host="
-                    f"{json.dumps(tgt[0])}, command={json.dumps(tgt[1])}) so its rules and approvals apply.")
-        command = command.strip()
+        orig, command = command, command.strip()
+        # First, so every check below sees the command itself. home, the person's checkout, means the worktree too.
+        for folder in dict.fromkeys((self.root, self.home or self.root)):
+            command = drop_cd_here(command, folder)
+        parts = each_command(command)
+        for part, piped in parts:
+            tgt = ssh_target(part)
+            if tgt is None:
+                continue
+            rest = "" if len(parts) == 1 else " Run the other steps with run_command: none of them ran."
+            if local_identity().is_self(tgt[0]):
+                me = local_identity()
+                return (f"NOT RUN: {tgt[0]} is this machine ({me.hostname}), so ssh isn't needed. Run the command "
+                        f"directly here instead" + (f": {tgt[1]}" if tgt[1] else ".") + rest)
+            if (tgt[1] or piped) and any(h.alias.lower() == tgt[0].lower() for h in ssh_mod.parse_ssh_config()):
+                # A configured host has rules (read-only, ask, always-ask for credentials) that a plain ssh would skip.
+                return (f"error: [fix-arg] NOT RUN: {tgt[0]} is a host in ~/.ssh/config. Use remote_exec(host="
+                        f"{json.dumps(tgt[0])}, command={json.dumps(tgt[1] or '...')}) so its rules and approvals apply." + rest)
         bare = self._bare_file(command)
         if bare is not None:
             # Small models sometimes "run" a file path to look at it. That only fails (or, unlisted, waits for
@@ -1224,7 +1245,7 @@ def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
     vars. Commands inherit those, so `pytest` in a worker's worktree or a benchmark clone imported the harness's
     mentat or ran with the parent's switches (e.g. MENTAT_TRAILS=1 changing what a tested agent is told)."""
     env = {k: v for k, v in (os.environ if base is None else base).items()
-           if not k.startswith("MENTAT_") and k not in _GIT_LOCAL_VARS}
+           if not k.startswith("MENTAT_") and k not in _GIT_LOCAL_VARS and k != "OLDPWD"}  # a folder mentat was in once
     parts = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]
     keep = [x for x in parts if Path(x).resolve() != _OWN_SRC]
     if len(keep) != len(parts):

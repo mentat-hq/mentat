@@ -64,7 +64,9 @@ function scratchBase() {
 const SESSION = path.join(outDir, "session.json");
 const themeOpt = opt("--theme", "");
 const themes = (themeOpt || (argv.includes("--my-profile") ? "mine" : "dark")).split(",");  // "mine": your own theme
-const [W, H] = opt("--size", "1280x800").split("x").map(Number);
+const sizeOf = (s) => s.split("x").map(Number);
+const sizeOpt = opt("--size", "1280x800");
+let [W, H] = sizeOf(sizeOpt);
 const sidebars = opt("--sidebar", "0").split(",").map(Number);  // several (e.g. 300,420) run each recipe at each width
 let sidebar = sidebars[0];
 const extOpt = opt("--ext", ""), vsixOpt = opt("--vsix", ""), installed = flag("--installed");
@@ -640,6 +642,8 @@ if (cmd === "open") {
     recipe.name = recipe.name || path.basename(file, ".json");
     // A recipe "sidebar": 170 always runs at that width (e.g. the phone layout), whatever --sidebar says.
     const ws = recipe.sidebar ? [recipe.sidebar] : sidebars;
+    // A recipe "size": "1700x900" always runs in a window of that size (e.g. full screen), whatever --size says.
+    [W, H] = sizeOf(recipe.size || sizeOpt);
     for (const theme of themes) for (const w of ws) {
       sidebar = w;
       const label = ws.length > 1 ? `${theme}, sidebar ${w || "default"}` : theme;

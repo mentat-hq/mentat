@@ -60,7 +60,6 @@ An entry goes in when the person approves a design and comes out in the PR that 
 | Design | Issue | Recipe in `scripts/mockups/proposals/` |
 |---|---|---|
 | Chat that talks while mentat works, with the message bar | #681, #674 | `conversation.json` |
-| Full screen: left side, hide and show buttons | #762 | `proposals/full-screen.json` |
 
 ## The fidelity gate
 

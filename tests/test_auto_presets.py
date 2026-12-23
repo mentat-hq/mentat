@@ -80,3 +80,18 @@ def test_own_preset_ask_beats_the_safe_allowlist(tmp_path: Path):
     assert not agent.preset_asks(ui, "pwd")
     ui.auto_edit = False  # outside Auto the preset does nothing
     assert not agent.preset_asks(ui, "ls")
+
+
+def test_the_ask_list_sees_every_command(tmp_path: Path):
+    ui = _ui(tmp_path, {"name": "hot", "base": "aggressive", "ask": ["pytest", "git push", "time", 'npm run "build:x"']})
+    for cmd in ["pytest", "pytest > out.txt", "pytest>out.txt", "ls && pytest > out.txt", "ls\npytest", "ls & pytest", "(pytest)",
+                "echo $(pytest)", 'echo "a $(pytest -q) b"', "echo `pytest`", "X=1 Y='a b' pytest", "timeout 60 pytest -q", "env X=1 pytest",
+                "if true; then pytest; fi", "! pytest", "2>err.txt pytest", "ls 2>&1 | tail && git  push origin x > log",
+                "'pytest' -q", "py\\\ntest", "ls # note\npytest", "echo 'a\nb'; pytest",
+                "git commit -m fix\\ #12 && git push", "ls \\\n# it's\npytest", "ls | time wc -l", "time -p pytest", "nice -n 5 pytest",
+                "timeout -k 5 10 pytest", "env -u A pytest", "ls && npm run 'build:x'", "cat <<EOF\nit's\nEOF\npytest", "ls |\npytest"]:
+        assert agent.preset_asks(ui, cmd), cmd
+        assert not agent.preset_runs(ui, cmd), cmd
+    for cmd in ["ls", "echo pytest", "echo 'x; pytest'", 'echo "a; pytest"', "ls # pytest", "git pushx", "pytest-3 -q", "cat a 2>&1 | grep pytest",
+                'git commit -m "$(date +%F) pytest fixes"', "command -v pytest"]:
+        assert not agent.preset_asks(ui, cmd), cmd

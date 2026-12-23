@@ -10,6 +10,7 @@ import sys
 import pytest
 
 from mentat import cli, dockerhub, engine, gpuqueue, hardware, llamacpp, llm, offline, reviewer, sources
+from fake_llama import Handler, serve
 
 STUB = f"""#!{sys.executable}
 import http.server, json, os, sys
@@ -151,6 +152,33 @@ def test_models_are_listed_unloaded_and_removed(home, monkeypatch, capsys):
     for args in (["remove"], ["remove", "../engine"], ["stop", "gemma4:12b"]):
         assert cli.main(["engine", *args]) in (1, 2), args
     assert (home / "llama.cpp").is_dir()
+
+
+def test_a_model_that_answers_stays_on_the_gpu(home, monkeypatch, capsys):
+    """Another window's reply: the server says which of its slots work."""
+    asked, gone, answer = [], [], []
+
+    class Server(Handler):
+        def do_GET(self):  # noqa: N802
+            if not self.path.startswith("/slots"):
+                return super().do_GET()
+            asked.append(self.path)
+            self.json(*answer)
+    srv = serve(monkeypatch, Server)
+    monkeypatch.setattr(engine, "models", lambda: [{"name": "gemma4:12b", "loaded": True}])
+    monkeypatch.setattr(llamacpp, "unload", gone.append)
+    try:
+        answer[:] = [[{"id": 0, "is_processing": True}]]
+        assert cli.main(["engine", "unload"]) == 1 and gone == []
+        assert "in use" in capsys.readouterr().out and asked == ["/slots?model=gemma4%3A12b&autoload=false"]
+        assert cli.main(["engine", "unload", "--force"]) == 0 and gone == ["gemma4:12b"]
+        answer[:] = [[{"id": 0, "is_processing": False}]]
+        assert cli.main(["engine", "unload"]) == 0 and len(gone) == 2
+        answer[:] = [{"error": {"message": "no slots"}}, 501]  # a server that can't say
+        assert cli.main(["engine", "unload"]) == 0 and len(gone) == 3
+        assert cli.main(["engine", "stop", "--force"]) == 2
+    finally:
+        srv.shutdown()
 
 
 def test_get_downloads_only_what_is_missing(home, monkeypatch, capsys):
