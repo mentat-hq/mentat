@@ -2148,14 +2148,6 @@ class Agent:
         hosts_note = self.ssh_task_note(task)
         if hosts_note:
             self.messages[-1]["content"] = str(self.messages[-1]["content"]) + hosts_note
-        if sw["REPOMAP"] and "Located code & tests (verified on disk before Turn 1):" not in task:
-            from . import localise
-            loc = localise.locate(self.ws.root, task, use_repomap=True)
-            if loc:
-                self.messages[-1]["content"] = (
-                    str(self.messages[-1]["content"])
-                    + f"\n\nLocated code & tests (verified on disk before Turn 1):\n{loc}"
-                )
         steps_done = 0
         self.actions = []
         self.ws.edit_check, self.ws.edit_reverts = None, []  # baselines are per task
