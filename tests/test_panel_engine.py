@@ -56,3 +56,34 @@ def test_llamacpp_goes_through_mentat_only(ask):
     assert ask("e.remove('x')", "llamacpp") == "no model x"  # the reason, without mentat's [fail] mark
     calls = ask.calls.read_text()
     assert got["u"] == "gemma4:12b" and "engine unload\n" in calls and "ollama" not in calls
+
+
+def offer(home, answer, pressed):
+    """Run the offer with a mentat that answers `answer`; return what was asked and opened, and mentat's calls."""
+    (home / "bin" / "mentat").write_text(f"#!/bin/sh\necho \"$@\" >> \"$HOME/calls\"\n[ \"$3\" = --json ] && echo '{answer}'\nexit 0\n")
+    (home / "bin" / "mentat").chmod(0o755)
+    js = (f"const e = require({json.dumps(str(ENGINE))}); const log = [];"
+          f"e.offerOllamaRemoval(async (t, ...b) => {{ log.push(t, b); return {pressed}; }}, (c, a) => log.push(a)).then(() => console.log(JSON.stringify(log)));")
+    env = {**os.environ, "HOME": str(home), "PATH": f"{home / 'bin'}:{os.environ['PATH']}"}
+    out = subprocess.run(["node", "-e", js], capture_output=True, text=True, env=env, check=True).stdout
+    return json.loads(out), (home / "calls").read_text().splitlines()
+
+
+def test_ollama_removal_is_asked_and_runs_in_a_terminal(tmp_path):
+    (tmp_path / "bin").mkdir()
+    log, calls = offer(tmp_path, '{"ask": true, "bytes": 31500000000}', '"Remove Ollama"')
+    assert "31.5 GB" in log[0] and "Other apps" in log[0] and log[1:] == [["Remove Ollama", "Keep it"], ["uninstall", "--ollama"]]
+    assert calls == ["uninstall --ollama --json"]  # nothing is removed outside the terminal
+
+
+@pytest.mark.parametrize("pressed", ['"Keep it"', "undefined"])
+def test_a_no_or_a_closed_question_is_remembered(tmp_path, pressed):
+    (tmp_path / "bin").mkdir()
+    log, calls = offer(tmp_path, '{"ask": true, "bytes": 1}', pressed)
+    assert len(log) == 2 and calls[-1] == "uninstall --keep-ollama"
+
+
+@pytest.mark.parametrize("answer", ['{"ask": false, "bytes": 0}', "usage: mentat"])
+def test_nothing_is_asked_when_there_is_nothing_to_offer(tmp_path, answer):
+    (tmp_path / "bin").mkdir()
+    assert offer(tmp_path, answer, "1")[0] == []

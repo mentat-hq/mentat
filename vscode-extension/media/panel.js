@@ -166,7 +166,7 @@
     const speed = Number(p.tok_s) > 0 ? p.tok_s + " tok/s" : "";
     const gpu = p.gpu !== null && p.gpu !== undefined ? "GPU " + p.gpu + "%" : "";
     if (p.phase === "thinking" || p.phase === "writing") return speed;
-    if (p.phase === "drafting") return [gpu, "not streamed by Ollama"].filter(Boolean).join(" · ");
+    if (p.phase === "drafting") return gpu;
     if (p.phase === "compacting") return "summarizing the chat to free context";
     return "";
   }

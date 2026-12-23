@@ -495,6 +495,24 @@ nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
 echo PHASE ready
 """
 
+# --install-test: only what builds the wheel. install_test.sh installs the rest the way a new user does.
+INSTALL_SETUP = r"""
+set -eux
+touch ~/.no_auto_tmux
+export DEBIAN_FRONTEND=noninteractive
+echo PHASE install
+(apt-get update -qq && apt-get install -y -qq git python3 rsync curl ca-certificates procps sudo) >/dev/null
+curl -LsSf https://astral.sh/uv/install.sh | sh
+export PATH=$HOME/.local/bin:$PATH
+echo PHASE mentat
+[ -d /root/mentat ] || git clone -q {repo} /root/mentat
+cd /root/mentat && git fetch -q origin && git checkout -q {commit}
+uv build -q --wheel --out-dir /root/wheel
+nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader | tee /root/host.txt
+ls /root/wheel
+echo PHASE ready
+"""
+
 # What a box runs per engine (docs/plans/llama-server.md). Ollama stays the default so runs pinned to older commits,
 # which have no llama.cpp engine, launch exactly as before.
 ENGINE_SETUP = {
@@ -570,6 +588,8 @@ def llama_only(commit: str, review_eval: bool, a: argparse.Namespace) -> str:
 
 def setup_script(a: argparse.Namespace, commit: str) -> str:
     """SETUP filled in for the run's engine."""
+    if getattr(a, "install_test", False):
+        return INSTALL_SETUP.format(repo=REPO_URL, commit=commit)
     extra = " ".join(shlex.quote(m) for m in (getattr(a, "pull", "") or "").split(",") if m) or "''"
     env = OLLAMA_ENV + (" " + a.ollama_env if getattr(a, "ollama_env", "") else "")
     pick = getattr(a, "sources", "") or ""
@@ -675,7 +695,8 @@ def run(a: argparse.Namespace) -> int:
         return 2
     commit = a.commit or plan.get("commit") or subprocess.run(
         ["git", "rev-parse", "origin/main"], capture_output=True, text=True, check=True).stdout.strip()
-    if (why := engine_missing(commit, bool(getattr(a, "review_eval", ""))) if eng != "ollama"
+    fresh = getattr(a, "install_test", False)
+    if not fresh and (why := engine_missing(commit, bool(getattr(a, "review_eval", ""))) if eng != "ollama"
             else llama_only(commit, bool(getattr(a, "review_eval", "")), a)):
         log(f"refusing to rent: {why}")
         return 2
@@ -711,7 +732,8 @@ def run(a: argparse.Namespace) -> int:
             if o["_price"] * a.hours > a.cap:
                 log(f"offer {o['id']} at ${o['_price']:.3f}/h could exceed the ${a.cap} cap in {a.hours} h; skipped")
                 continue
-            args = ["create", "instance", str(o["id"]), "--image", getattr(a, "image", None) or default_image(), "--disk", str(DISK_GB), "--ssh", "--direct",
+            args = ["create", "instance", str(o["id"]), "--image",
+                    getattr(a, "image", None) or (BASE_IMAGE if fresh else default_image()), "--disk", str(DISK_GB), "--ssh", "--direct",
                     "--label", f"{LABEL}-{a.run}-{plan['id']}-until{time.strftime('%H%MZ', time.gmtime(deadline))}",
                     "--onstart-cmd", watchdog_start(deadline), "--cancel-unavail"]
             if a.interruptible:
@@ -805,7 +827,8 @@ def run(a: argparse.Namespace) -> int:
             time.sleep(10)
         ssh_up = time.time()
         meta["ssh_s"] = round(ssh_up - started)
-        log(f"ssh up after {meta['ssh_s']}s; setting up ({ENGINE_NAMES[eng]}, {a.model}, mentat {commit[:7]})")
+        log(f"ssh up after {meta['ssh_s']}s; setting up ("
+            + ("install test" if fresh else f"{ENGINE_NAMES[eng]}, {a.model}") + f", mentat {commit[:7]})")
         out = setup(target, a, commit, ssh_up, meta, guard, dest)
         meta["setup_s"] = round(time.time() - started)
         log(f"setup done after {meta['setup_s']}s"
@@ -839,6 +862,8 @@ def run(a: argparse.Namespace) -> int:
                                                 + " ".join(map(shlex.quote, models))]
                                              + ([f"{ev} --fixup {d} " + " ".join(map(shlex.quote, models))]
                                                 if a.fixup else []))]
+        if fresh:
+            bench = ["sh", "-c", f"bash bench/remote/install_test.sh /root/wheel/mentat-*.whl /root/results/{shlex.quote(a.run)}"]
         # Peak system RAM, VRAM and Ollama's split, sampled every 10 s next to the results (synced with them).
         # RAM from the container's cgroup (v2 memory.peak/current, v1 max_usage): free shows the whole shared host.
         cg = ("$(cat /sys/fs/cgroup/memory.peak 2>/dev/null || cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes "
@@ -848,7 +873,8 @@ def run(a: argparse.Namespace) -> int:
                    f">>/root/results/{a.run}/cgroup-mem.log' </dev/null >/dev/null 2>&1 &); ")
         sampler = (f"mkdir -p /root/results/{a.run} && " + sampler + f"cp /root/probe-toks.txt /root/models.txt /root/watchdog.log /root/host.txt "
                    f"/root/results/{a.run}/ 2>/dev/null; "
-                   + (f"(setsid nohup sh -c 'while sleep 30; do echo \"== $(date +%T)\"; ollama ps | tail -n +2; done "
+                   + ("" if fresh else
+                      f"(setsid nohup sh -c 'while sleep 30; do echo \"== $(date +%T)\"; ollama ps | tail -n +2; done "
                       f">>/root/results/{a.run}/ollama-ps.log' </dev/null >/dev/null 2>&1 &); "
                       # The server log (model loads/unloads, runner starts) synced with the results, for swap counts.
                       f"(setsid nohup tail -n +1 -F /root/ollama.log >>/root/results/{a.run}/ollama.log "
@@ -1193,6 +1219,8 @@ def main() -> int:
     r.add_argument("--sync-every", type=int, default=300, help="seconds between partial result syncs")
     r.add_argument("--review-eval", metavar="MODELS", help="run bench/selfhost/review_eval.py with these "
                    "comma-separated reviewer models instead of the task suite (--model is loaded beside them)")
+    r.add_argument("--install-test", action="store_true", help="instead of the task suite: build the commit's wheel "
+                   "and install it as a new user would, then doctor and the demo test (install_test.sh)")
     r.add_argument("--repeat", type=int, default=1, help="with --review-eval: review every case this many times")
     r.add_argument("--fixup", action="store_true", help="with --review-eval: also stage two, the worker's "
                    "fix-up run on each reviewer's notes and the task's check")

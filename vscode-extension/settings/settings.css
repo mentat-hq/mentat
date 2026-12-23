@@ -42,7 +42,7 @@ code { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.92
 .status.on { opacity: 1; }
 
 /* A tab's cards sit side by side, wide over tall */
-.section { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.section { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px; align-items: start; }
 .section[hidden] { display: none; }
 .card h2 {
   margin: 0; padding: 10px 14px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
@@ -180,13 +180,16 @@ code { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.92
 
 @media (max-width: 560px) {
   .wrap { padding: 0 12px 12px; }
+  .bar { margin-inline: -12px; padding-inline: 12px; }
   .row { grid-template-columns: minmax(0, 1fr); }
   .text { width: 100%; }
 }
+@media (max-width: 380px) { .seg button { min-width: 0; padding: 0 7px; } }
 .row.wide .seg { margin-top: 10px; }
 
 /* previews for visual choices: real rail markup + media/rail.css in a fixed box */
-.seg-wrap { display: flex; align-items: center; gap: 20px; }
+/* The preview goes under the picker when the card is too narrow for both. */
+.seg-wrap { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 20px; }
 .preview {
   position: relative; width: 140px; height: 110px; flex-shrink: 0; margin-top: 10px; border-radius: 8px; overflow: hidden;
   background: var(--vscode-sideBar-background, var(--vscode-editor-background));

@@ -40,7 +40,7 @@ import { spawn, spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { engineEnv, REAL_MODEL } from "./uicheck/engine_env.mjs";
+import { engineEnv, homeEnv, REAL_MODEL } from "./uicheck/engine_env.mjs";
 import net from "node:net";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -287,9 +287,16 @@ async function startSandbox(theme, recipe = {}) {
   }
   await waitHttp(`${server}/health`);
   const port = await freePort();
-  const env = { ...process.env, ...engineEnv(ext.devRoot || ROOT, server, recipe.real) };
+  // Not under the temp folder: Shai-Hulud refuses any folder that contains the home, and it offers Temp.
+  const homes = path.join(os.homedir(), ".cache", "mentat", "tmp");
+  fs.mkdirSync(homes, { recursive: true });
+  const home = fs.mkdtempSync(path.join(homes, "mentat-home-"));
+  const env = { ...process.env, ...homeEnv(home, recipe.real), ...engineEnv(ext.devRoot || ROOT, server, recipe.real) };
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
+  if (installed) {  // the extension looks for the installed `mentat` in ~/.local/bin
+    fs.symlinkSync(path.join(os.homedir(), ".local", "bin"), path.join(home, ".local", "bin"));
+  }
   env.XDG_DATA_HOME = path.join(tmp, "data");  // the Context page's store stays in the sandbox (src/mentat/context.py)
   env.MENTAT_SOURCES_FILE = path.join(tmp, "config", "sources.json");  // Settings > Model sources never edits the runner's own
   env.MENTAT_MODEL_ENSURE = "off";  // never start a real model download from a sandbox (#437)
@@ -313,7 +320,7 @@ async function startSandbox(theme, recipe = {}) {
     .concat(visible ? [] : ["--ozone-platform=headless"])
     .concat(process.getuid && process.getuid() === 0 ? ["--no-sandbox"] : []);  // Electron refuses root without it (cloud containers)
   const codeProc = spawn(findCode(), args, { env, stdio: ["ignore", fs.openSync(path.join(tmp, "vscode.log"), "a"), fs.openSync(path.join(tmp, "vscode.log"), "a")], detached: true });
-  const sb = { tmp, ud, work, port, server, ext: ext.label, extDir: ext.dir, profile, scale: SCALE || 0, pids: [codeProc.pid, modelProc && modelProc.pid].filter(Boolean), theme };
+  const sb = { tmp, home, ud, work, port, server, ext: ext.label, extDir: ext.dir, profile, scale: SCALE || 0, pids: [codeProc.pid, modelProc && modelProc.pid].filter(Boolean), theme };
   try {
     const c = await connect(port);
     await c.cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: SCALE || 0, mobile: false });
@@ -360,7 +367,7 @@ function stopSandbox(sb) {
   while (Date.now() < t) { try { execFileSync("pgrep", ["-f", sb.ud]); } catch { break; } execFileSync("sleep", ["0.2"]); }
   try { execFileSync("pkill", ["-9", "-f", sb.ud]); } catch {}
   for (const pid of sb.pids || []) { try { process.kill(-pid, "SIGKILL"); } catch {} }
-  try { fs.rmSync(sb.tmp, { recursive: true, force: true }); } catch {}
+  for (const d of [sb.tmp, sb.home]) try { if (d) fs.rmSync(d, { recursive: true, force: true }); } catch {}
 }
 
 // ---------- screenshots and measurements ----------
