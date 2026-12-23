@@ -1,5 +1,6 @@
 {
   "name": "approval-remembered",
+  "sandbox": true,
   "about": "Approval card with 'This chat' remembers the command prefix so the second run executes without asking again.",
   "model": {
     "model": "fake:1b",
