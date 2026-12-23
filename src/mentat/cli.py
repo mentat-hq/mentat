@@ -12,7 +12,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, banner, daemons, demo, devchannel, gpuqueue, offline, ollama, reviewer, sources, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, gpuqueue, llamacpp, offline, ollama, reviewer, sources, vscode, windows
 from .models import ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 from .working import WorkingUI
@@ -201,8 +201,8 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
     def say(obj: dict) -> None:
         if emit:
             emit(obj)
-    if os.environ.get("MENTAT_MODEL_ENSURE", "").lower() == "off" or offline.is_on():
-        say({"missing": [], "skipped": True})  # sandboxes, tests, or Ollama kept off the internet
+    if os.environ.get("MENTAT_MODEL_ENSURE", "").lower() == "off" or llamacpp.on() or offline.is_on():
+        say({"missing": [], "skipped": True})  # sandboxes, tests, llama.cpp (it doesn't use Ollama's files), or no internet
         return 0
     if not r.dry_run and not ollama.running():
         bad("Ollama isn't running (try: sudo systemctl restart ollama)")
