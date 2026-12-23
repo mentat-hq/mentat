@@ -2153,7 +2153,7 @@ class Agent:
             user_msg["mid"], self.next_mid = self.next_mid, None
         self.messages.append(user_msg)
         self._task_idx = len(self.messages) - 1
-        self.wm = memory_mod.WorkingMemory(self.ws.root) if (self.working_memory or guards.mode("AUTO_NOTES") == "on") else None
+        self.wm = memory_mod.WorkingMemory(self.ws.root) if self.working_memory else None
         loops = LoopGuard()
         nudges = 0
         failed_nudged = False
@@ -2224,7 +2224,7 @@ class Agent:
                 self.trace.compaction()
                 self.compact(quiet=True)
                 last_read_key, loops = None, LoopGuard()
-                guards.after_compaction(self)   # stale per-message maps; AUTO_NOTES restates its facts (#382)
+                guards.after_compaction(self)   # stale per-message maps (#382)
                 self.ui.info("(compacted the conversation to free up context; still working)")
             if not swa:
                 self.trim()
