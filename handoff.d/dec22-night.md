@@ -15,7 +15,7 @@ Next, in order:
    works, screenshots are refused as too long), then the other callers and the default. Remove Ollama last.
    Way back on odin: `mentat engine use ollama`, `mentat engine stop`, reload the window.
 3. Finished branches, one at a time under the PR limit: the logo (#679), the switch clean-up (five PRs), the README
-   (#717), the UI check patches (ui-checks-speed.md).
+   (#717).
 4. New-chat screen (#721), then chat history (#722).
 
 Waits for the person: the llama.cpp baseline on rentals (about $19), once #729 is merged. Also whether to build a
