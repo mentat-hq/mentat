@@ -208,8 +208,56 @@ def do_finish(root: Path) -> None:
               f"(needs 0) -> {'PASS' if hit >= 3 and not bad else 'DROP'}")
 
 
+def thoughts(d: Path) -> list[tuple[list[tuple[float, int]], str]]:
+    """Every stretch of thinking: [(time, characters so far)], and what the model did right after it."""
+    out, cur, n = [], [], 0
+    for e in events(d):
+        k, txt = e.get("type"), str(e.get("text") or "")
+        if k == "think" and txt.strip():
+            n += len(txt)
+            cur.append((float(e["t"]), n))
+        elif cur and (k in ("tool_start", "done", "error", "cancelled", "trace") or (k == "say" and txt.strip())
+                      or (k == "info" and txt.startswith(("(stopped a reply", "→ ")))):
+            what = str(e.get("name")) if k == "tool_start" else txt.split("(")[0][:20] if txt.startswith("→") else (
+                "STOPPED BY CAP" if txt.startswith("(stopped") else str(k))
+            out.append((cur, what))
+            cur, n = [], 0
+    if cur:
+        out.append((cur, "end of run"))
+    return out
+
+
+def do_think(root: Path) -> None:
+    """How long single thoughts are, and what a lower cap (now 32,000 characters) would have cut."""
+    runs = [(r, thoughts(d)) for g, d, r in load(root) if g == "test" and "gate" not in str(d)]
+    kinds = {"passed": lambda r: r["pass"], "timed out": lambda r: r["end"] == "timeout",
+             "finished wrong": lambda r: r["end"] == "done" and not r["pass"]}
+    print("| runs | thoughts | median chars | 90% | 99% | longest | share of thinking time in the longest 10% of thoughts |")
+    print("|" + " --- |" * 7)
+    for name, f in kinds.items():
+        th = sorted((c for r, ts in runs if f(r) for c, _ in ts), key=lambda c: c[-1][1])
+        size, secs = [c[-1][1] for c in th], [c[-1][0] - c[0][0] for c in th]
+        n = len(th)
+        print(f"| {name} | {n} | {size[n // 2]} | {size[int(n * .9)]} | {size[int(n * .99)]} | {size[-1]} | "
+              f"{100 * sum(secs[int(n * .9):]) / max(sum(secs), 1):.0f}% |")
+    print("\n| cap, chars | runs | thoughts cut | runs with a cut | minutes past the cap | share of run time | after the cut thought came |")
+    print("|" + " --- |" * 7)
+    for cap in (2000, 4000, 6000, 8000, 12000, 16000, 24000):
+        for name, f in kinds.items():
+            cut, hit, secs, wall, after = 0, 0, 0.0, 0.0, Counter()
+            for r, ts in runs:
+                if not f(r):
+                    continue
+                wall += r["wall_s"]
+                long = [(c, w) for c, w in ts if c[-1][1] > cap]
+                cut, hit = cut + len(long), hit + bool(long)
+                after.update(w for _, w in long)
+                secs += sum(c[-1][0] - next(t for t, n in c if n > cap) for c, _ in long)
+            print(f"| {cap} | {name} | {cut} | {hit} | {secs / 60:.0f} | {100 * secs / wall:.0f}% | {after.most_common(4)} |")
+
+
 ap = argparse.ArgumentParser()
-ap.add_argument("what", choices=["time", "finish"])
+ap.add_argument("what", choices=["time", "finish", "think"])
 ap.add_argument("--root", default="~/.cache/mentat-bench/results")
 a = ap.parse_args()
-{"time": do_time, "finish": do_finish}[a.what](Path(os.path.expanduser(a.root)))
+{"time": do_time, "finish": do_finish, "think": do_think}[a.what](Path(os.path.expanduser(a.root)))
