@@ -93,6 +93,11 @@ def turn_off(r: Runner) -> None:
         FLAG.unlink(missing_ok=True)
     if llamacpp.on() and not RULES_PATH.exists():
         return  # no rule left from Ollama, so nothing needs sudo
+    remove_rule(r)
+
+
+def remove_rule(r: Runner) -> None:
+    """Take Ollama's firewall rule away."""
     r.run([*sudo_prefix(), "systemctl", "disable", "--now", "mentat-offline.service"], check=False)
     r.run([*sudo_prefix(), "nft", "delete", "table", "inet", TABLE], check=False)
     r.run([*sudo_prefix(), "rm", "-f", str(RULES_PATH)], check=False)

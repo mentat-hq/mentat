@@ -16,7 +16,7 @@ function onLlamaCpp() {
   if (!choice) {
     try { choice = fs.readFileSync(path.join(os.homedir(), ".config", "mentat", "engine"), "utf8").trim(); } catch (_) {}
   }
-  return choice.toLowerCase() === "llamacpp";
+  return choice.toLowerCase() !== "ollama";
 }
 const label = () => (onLlamaCpp() ? "llama.cpp" : "Ollama");
 

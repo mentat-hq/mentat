@@ -64,8 +64,8 @@ def engine(monkeypatch, tmp_path):
     srv.server_close()
 
 
-def test_off_by_default_and_only_this_machine(monkeypatch, tmp_path):
-    assert not llamacpp.on()
+def test_on_by_default_and_only_this_machine(monkeypatch, tmp_path):
+    assert not llamacpp.on()  # conftest chose Ollama
     conf = tmp_path / "engine"
     conf.write_text("llamacpp\n")
     monkeypatch.setattr(llamacpp, "CONFIG", conf)
@@ -73,6 +73,8 @@ def test_off_by_default_and_only_this_machine(monkeypatch, tmp_path):
     monkeypatch.delenv("MENTAT_ENGINE")
     assert llamacpp.on()
     conf.unlink()
+    assert llamacpp.on()
+    conf.write_text("ollama\n")
     assert not llamacpp.on()
     assert json.loads(llm.wire(llm.body("m", [], 8192)))["options"]["num_ctx"] == 8192  # Ollama's own format
     for url in ("http://example.com:1", "http://127.0.0.1:1@example.com:80", "https://127.0.0.1:1", "http://127.0.0.1:x"):

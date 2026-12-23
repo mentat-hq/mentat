@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import vscode
+from . import llamacpp, vscode
 from .system import Runner
 
 DISTRO = "Ubuntu"
@@ -149,7 +149,7 @@ WSL_NET_KEYS = {"dnsTunneling": "true"}  # same as the known-working setup; no m
 NET_PROBE = """\
 getent hosts github.com >/dev/null 2>&1 || { echo "DNS lookup of github.com failed" >&2; exit 1; }
 command -v curl >/dev/null 2>&1 || exit 0  # cannot check without curl: not the same as offline
-for u in https://github.com https://registry.ollama.ai/v2/; do
+for u in https://github.com https://registry-1.docker.io/v2/; do
   # no -f: an HTTP 401/404 still means the server answered, so the network works
   err=$(curl -sS -o /dev/null --max-time 15 "$u" 2>&1) || { echo "$u: $(echo "$err" | tail -n1)" >&2; exit 1; }
 done
@@ -652,7 +652,8 @@ def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
             print("\n  Could not set up the Linux user. Run the same mentat setup command again.\n")
             return False
         print(f"  {DISTRO} is ready.")
-    # Ollama runs as a systemd service, so WSL needs systemd on.
+    if llamacpp.on():  # mentat starts llama.cpp itself; only Ollama runs as a systemd service
+        return True
     check = _wsl("--", "sh", "-c", "grep -qs '^systemd=true' /etc/wsl.conf && echo yes", user="root")
     if "yes" not in check.stdout:
         print("\n[1/4] Turning on systemd in WSL")
