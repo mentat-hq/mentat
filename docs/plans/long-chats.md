@@ -88,7 +88,7 @@ To condense less often, start smaller and add less: shorten the fixed prompt and
 
 - Summaries and hidden outputs per run are reported before and after, and both go down on the same tasks.
 - A long-chat test plants several decisions early, fills the window, then asks about them. It reports how many survive before and after. The self-hosting benchmark tasks are too short to show this on their own.
-- The held-out benchmark score does not drop with the switch on, in a paired run (docs/self-hosting-benchmark.md).
+- No solid task breaks with the switch on: the guard step of the fail-fast ladder (docs/self-hosting-benchmark.md).
 - The time the person waits because of condensing is measured before and after.
 - One `review-high` pass before commit, and a real VS Code check on odin, then `--my-profile`, for slice 5.
 

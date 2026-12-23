@@ -21,7 +21,7 @@
 - One idea: the fail-fast ladder in [self-hosting-benchmark.md](../self-hosting-benchmark.md), not whole-set pass rates.
 
 ## Stop rules
-- Two weeks with no change that beats noise at 5 seeds: stop harness work on that stage.
+- Two weeks with no idea kept by the ladder: stop harness work on that stage.
 - If the failures are mostly wrong fixes, not hangs or tooling, the model is the limit: wait for a better local model.
 - Revert any change without a measured gain.
 - Not in scope: a tiny conductor or helper, more in-loop nudges, a bigger role for the reviewer.
