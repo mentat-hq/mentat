@@ -598,14 +598,14 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "ssh-terminal/connected": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "ssh-terminal/terminal": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "stall-bar/stalled": {
       "sha": "452382d2c143547a4d3f1a83bb99cd5c830fa30c",
