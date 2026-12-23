@@ -1,7 +1,7 @@
 name: Release
 
-# A tag v<version> publishes the wheel, the vsix, the offline bundle, install.ps1 and their SHA256SUMS as a GitHub
-# Release. That install.ps1 installs exactly that wheel: its URL and SHA256 are filled in here. Run it by hand to try
+# A tag v<version> publishes the wheel, the vsix, the offline bundle, install.ps1, install.sh and their SHA256SUMS as a
+# GitHub Release. Those installers install exactly that wheel: its URL and SHA256 are filled in here. Run it by hand to try
 # the build: nothing is published, the files are kept on the run, and its summary names the tag that would release
 # that commit.
 
@@ -45,7 +45,7 @@ jobs:
       - name: Build offline bundle
         run: |
           python3 scripts/build_offline_bundle.py
-          cd dist && sha256sum mentat-*.whl mentat-agent.vsix mentat-offline.tar.gz install.ps1 | tee SHA256SUMS
+          cd dist && sha256sum mentat-*.whl mentat-agent.vsix mentat-offline.tar.gz install.ps1 install.sh | tee SHA256SUMS
       - name: Keep the files of a trial run
         if: github.event_name != 'push'
         uses: actions/upload-artifact@v4
@@ -56,6 +56,7 @@ jobs:
             dist/mentat-agent.vsix
             dist/mentat-offline.tar.gz
             dist/install.ps1
+            dist/install.sh
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
@@ -69,4 +70,5 @@ jobs:
             dist/mentat-agent.vsix
             dist/mentat-offline.tar.gz
             dist/install.ps1
+            dist/install.sh
             dist/SHA256SUMS
