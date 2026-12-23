@@ -68,6 +68,8 @@ Two-stage pre-Turn-1 localisation that eliminates the first 30–60 exploratory 
 
 ## 3. Validation & Promotion Gate
 
+Since Dec 23, steps 2 and 3 below are replaced by the fail-fast ladder in [self-hosting-benchmark.md](../self-hosting-benchmark.md).
+
 1. **Offline CPU recall test (`$0`, `<5 s`):** Add a deterministic unit test running `localise.locate()` (with `REPOMAP`) across all 15 `bench/selfhost/pr_tasks.json` heldout prompts. Gate before any Vast rental: improve recall from `4 ALL / 5 PARTIAL / 6 MISS+EMPTY` to **`>= 10 ALL`, `>= 13 ALL+PARTIAL`, `0 EMPTY`**.
 2. **Vast `--hinge` screen (`s42, s43`, `--limit 360`, `~$0.50`):** Compare `REPOMAP` solo and `REPOMAP + AGENTLESS_LOC` against M1 baseline. Target: `median_tools` reduced by `>= 35%`, `median_tests >= 2`, and net positive pass flips.
 3. **Full `--heldout` gate (`5 seeds`, `--limit 600`):** Promote default ON only if net positive on `--heldout` with zero regression on single-file tasks.

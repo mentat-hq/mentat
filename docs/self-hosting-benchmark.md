@@ -339,19 +339,31 @@ Not switches: they move checks out of the model into the harness, which is what 
   tests that nothing backs is removed and named. PR text (`prtext.compose`) lists the diff's files with the model's
   bullets as notes under them.
 
-### How a switch earns "on"
+### Fail-fast ladder: how an idea earns "on" (Dec 23)
 
-1. **Noise:** run the baseline (all off) 3 times on the screen set; a task that flips between runs is noisy.
-2. **Paired runs:** same tasks, same harness commit, only the switch differs. Count fail→pass and pass→fail per task.
-3. **Screen, then confirm:** screen each switch once on the tasks that fail today (`--smoke` plus the failing `--prs`
-   tasks). Survivors run on the 15-task suite 3 times.
-4. **Keep it** only if net flips (fail→pass minus pass→fail) are **+2 or better** across the repeats, the median wall
-   time of passing tasks rises **20% at most**, and tool calls don't rise.
-5. **Held out:** re-test winners on PR tasks that weren't used to pick them.
-6. **Another model:** run the winners once on qwen3.5:9b.
-7. **Stacked:** run all winners together; keep the stack only if it beats the best single switch.
+The person's choice, Dec 23 ([why and the odds](decisions/2026-12-23-fail-fast-testing.md)). A **decision** run (keep or delete) climbs
+these steps and stops at the first one that ends it. It is never quoted as a score.
 
-Every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Results are added below as runs finish.
+1. **Rule.** Name at most 8 target tasks the baseline fails on seed 42, and an end date. An idea that "helps a bit
+   everywhere" isn't benchmarked: this bench can't see it.
+2. **Replay** on saved runs, no GPU: does it act where it should and stay quiet in passes? Set the threshold first. A miss deletes it.
+3. **Check every box:** `run.py --selftest --only <its tasks>`, then pr204 alone. If either fails, replace the box once. A second
+   failure is "broken, no score", never failed tasks.
+4. **Screen:** the targets once, seed 42, `--limit 1800`. No target passes: delete.
+5. **Confirm:** seeds 43 and 44 on each target that passed, and on the baseline if it lacks them. Won = the idea passes 2 of 3
+   and the baseline 0 of 3. No task won: delete.
+6. **Guard:** the solid tasks (Qwen: pr201, pr204, pr206, pr264, pr326, pr261), seed 42. A lost one runs again on 43 and 44. Broken =
+   lost all 3. Keep if won minus broken is at least 1, else delete.
+
+- An idea that only saves time or context skips steps 4 and 5. Its saving, written down first, is measured on step 6's runs.
+- One plan per idea, at most $2.50. Seeds are set with `MENTAT_SEED`. On odin every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`.
+- A new detector that stops runs early needs a replay with no stop in any saved pass. Two have failed that.
+
+**A score to quote** is never cut short to save time:
+- All 21 `--prs` tasks on seed 42, quoted alone. Seeds 43 and 44 run only on tasks that passed, to find the solid ones, and never
+  count in the pass rate.
+- Over 10% of runs ending in an error, crash or hang: broken, no score.
+- Score again only after a new model, engine or task set, or 3 newly won tasks.
 
 ### After-score for a bug fix (Dec 23, #696)
 

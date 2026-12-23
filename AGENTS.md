@@ -22,7 +22,7 @@ Max 3000 characters: mentat reads no more.
 - **Issues:** 1 PR each, this week, 4 fields: docs/issue-triage.md#filing.
 - **User-facing text:** 1-2 plain sentences, then bullets; no `;` lists.
 - **Local-only:** 127.0.0.1 / localhost / ::1.
-- **Switches:** deciding test + end date, then on or gone (docs/switch-graveyard.md).
+- **Fail fast:** kill rule + end date, cheapest first, then on or gone (docs/testing.md).
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker`.
 - **Hooks:** per clone `git config core.hooksPath .githooks`; no --no-verify.
 - **Privacy:** no personal emails in requests; repo-local git identity; no firewall changes.

@@ -18,7 +18,7 @@
 ## Measuring
 - Report the pass rate as a percent of Sonnet's on the same tasks, with the seed range.
 - Also report median seconds per passed task, hangs and timeouts, and real issues fixed unattended (k of n).
-- Pass-rate changes need 5 or more seeds, paired per task. Time and call counts need 2-3.
+- One idea: the fail-fast ladder in [self-hosting-benchmark.md](../self-hosting-benchmark.md), not whole-set pass rates.
 
 ## Stop rules
 - Two weeks with no change that beats noise at 5 seeds: stop harness work on that stage.

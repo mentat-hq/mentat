@@ -1,5 +1,18 @@
 # How to test
 
+## Order: cheapest check first
+1. **Seconds:** compile, ruff, `scripts/ci_guards.py`, `node --check`, webcheck. Stop at the first failure.
+2. **Python tests** (about 90 s): run them all without `-x`, then fix every failure at once.
+3. **UI changes:** recipes of the changed area, headless and dark. Then real VS Code with `--regions` and
+   `scripts/mockups/fidelity.mjs --gate 90` for changed states. On red, fix and rerun only that one.
+4. **Push:** CI runs everything once, so don't run the full real VS Code set by hand first. Start the fix at the first red
+   job, push when the others have finished: one red UI run often holds several failures.
+5. **odin with `--my-profile`:** once, on the commit that is green.
+
+Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.md#fail-fast-ladder-how-an-idea-earns-on-dec-23).
+
+## Commands
+
 - Try changes without committing: F5 ("Run mentat extension") runs vscode-extension/ and the agent
   from src/ in ~/mentat-demo (menu says "dev"). Or `python3 scripts/build_vsix.py --try`, then reload the window.
 - Every change: `uv run --group dev pytest -q`; `node --check vscode-extension/extension.js`;
