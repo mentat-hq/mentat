@@ -38,6 +38,8 @@ The tiers are the subagents in `.claude/agents/`, each with its model and effort
   over 10 minutes ago. `needs-review` exempts it.
 - At most 3 open Claude PRs, 1 per area (extension UI, agent core, CI/release, experiments/docs). Docs and experiment
   PRs that share no files are exempt from the per-area limit.
+- Fail fast: start the fix at the first red job, not when the summary job ends. Push once the other jobs
+  finished, at most 10 minutes after the first red.
 - 48 hours is the limit for a branch, not an open PR. Unfinished work stays on its pushed branch with no PR.
 - At most 400 changed lines and 15 files (`scripts/pr_size.py` fails `claude/*` PRs above that).
 

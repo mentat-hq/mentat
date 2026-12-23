@@ -1,7 +1,7 @@
 # Switch graveyard
 
 Harness switches that didn't earn their place and were deleted. Read this before building a similar idea. The code is in git at
-the commit named. How a switch earns its place: self-hosting-benchmark.md, "Harness switches".
+the commit named. How a switch earns its place: self-hosting-benchmark.md, "Fail-fast ladder".
 
 | switch | what it did | result | model | last in |
 | --- | --- | --- | --- | --- |
