@@ -466,3 +466,17 @@ def test_orchestrator_mid_chat_branch_replaces_mentat_worktree(repo, tmp_path):
     o2.run("switch to pr/other")
     assert o2.worktree is not None and o2.worktree.branch == "pr/other"
     assert not empty_wt.path.exists()
+
+
+def test_a_cd_to_the_checkout_or_the_worktree_runs_in_the_worktree(repo):
+    ui = agent.TerminalUI(allow=["cat"], color=False)
+    ui._yes = lambda q: False
+    w = agent.Workspace(repo, ui)
+    w.use_worktree = True
+    assert "x = 1" in w.run_command(f"cd {repo} && cat a.py") and w.worktree is None  # only reads: no worktree yet
+    w.ensure_worktree()
+    (w.root / "a.py").write_text("x = 2\n")
+    for folder in (repo, w.root):
+        assert "x = 2" in w.run_command(f"cd {folder} && cat a.py"), folder
+    (repo / "sub").mkdir()
+    assert "NOT RUN" in w.run_command(f"cd {repo}/sub && cat ../a.py")
