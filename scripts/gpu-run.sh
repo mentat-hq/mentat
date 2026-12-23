@@ -4,6 +4,7 @@
 #   gpu-run.sh NAME CMD [ARGS...]
 [ $# -ge 2 ] || { echo "usage: gpu-run.sh NAME CMD [ARGS...]" >&2; exit 2; }
 name=$1; shift
+# A job runs on this machine's engine; the benchmarks choose theirs themselves.
 dir=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 "$dir/gpu-wait.sh" "${GPU_IDLE:-90}" "$name"
 # Memory guard (Dec 17 freeze): wait until GPU_MIN_FREE_GB (default 6) of RAM is free, up to GPU_MEM_WAIT s (1800).
@@ -13,7 +14,7 @@ while free_kb=$(awk '/^MemAvailable/{print $2}' /proc/meminfo); [ "$free_kb" -lt
   [ $(( $(date +%s) - said )) -ge 60 ] && { echo "gpu-run: $name waits, only $((free_kb/1048576)) GB RAM free" >&2; said=$(date +%s); }
   sleep 10
 done
-# Memory watch (Dec 18 freeze): the guard above only looks once, at the start. Ollama's caches then grew by
+# Memory watch (Dec 18 freeze): the guard above only looks once, at the start. The engine's caches then grew by
 # gigabytes mid-job and the PC froze. So a watcher stays beside the job: when free RAM is under GPU_STOP_FREE_GB
 # (default 2) on two samples 5 s apart, it stops the job and unloads the models, and says so in gpu-run.log.
 # The exec below keeps this shell's pid, so $$ is the flock that holds the lock for the job.
@@ -31,7 +32,10 @@ job=$$; stop_kb=$(( ${GPU_STOP_FREE_GB:-2} * 1048576 )); log=~/.cache/mentat/gpu
     pids=$(tree "$job"); [ -n "$pids" ] && kill -TERM $pids 2>/dev/null
     sleep 5; pids=$(tree "$job"); [ -n "$pids" ] && kill -KILL $pids 2>/dev/null
     for m in $(timeout 20 ollama ps 2>/dev/null | awk 'NR>1{print $1}'); do timeout 30 ollama stop "$m" >/dev/null 2>&1; done
+    [ -f "$dir/gpu_queue.py" ] && timeout 60 python3 "$dir/gpu_queue.py" --free  # llama.cpp's models, and their caches in RAM
     exit 0
   done
 ) </dev/null &
-exec -a "gpu-job:$name" flock ~/.cache/mentat/gpu.lock "$@"
+# Once the lock is ours, llama.cpp's idle models leave the GPU (Ollama frees its own). Then the job takes over the shell.
+exec -a "gpu-job:$name" flock ~/.cache/mentat/gpu.lock \
+  bash -c '[ -f "$0" ] && python3 "$0" --free; exec "$@"' "$dir/gpu_queue.py" "$@"

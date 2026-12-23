@@ -17,6 +17,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from . import llamacpp
 from .models import Tier
 from .system import Runner, root_via_wsl, sudo_prefix
 
@@ -72,7 +73,7 @@ def _port_open(base: str, timeout: float = 0.3) -> bool:
 def check_gate(every: float = 10.0) -> str:
     """Point API past a dead GPU gate (or back once it is up). Returns a one-line note when it switches."""
     global API
-    if API not in (DEFAULT_API, GATE_DIRECT) or DEFAULT_API != "http://127.0.0.1:11434" or not GATE_DROPIN.exists():
+    if llamacpp.on() or API not in (DEFAULT_API, GATE_DIRECT) or DEFAULT_API != "http://127.0.0.1:11434" or not GATE_DROPIN.exists():
         return ""
     now = time.time()
     if now - _gate["checked"] < every:
@@ -269,6 +270,8 @@ def api(path: str, payload: dict | None = None, timeout: float = 5) -> dict:
 
 
 def running() -> bool:
+    if llamacpp.on():
+        return llamacpp.running()
     try:
         api("/api/version", timeout=2)
         return True
@@ -286,6 +289,16 @@ def wait_ready(seconds: float = 30) -> None:
 
 
 def local_models() -> list[str]:
+    if llamacpp.on():
+        try:
+            return [m["name"] for m in llamacpp.models()]
+        except (OSError, ValueError):
+            return []
+    return own_models()
+
+
+def own_models() -> list[str]:
+    """Ollama's models, whichever engine mentat uses."""
     try:
         return [m["name"] for m in api("/api/tags").get("models", [])]
     except (urllib.error.URLError, OSError, ValueError):

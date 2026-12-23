@@ -11,21 +11,24 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import vscode
+from . import llamacpp, vscode
 from .system import Runner
 
 DISTRO = "Ubuntu"
 MAIN_SOURCE = "git+https://github.com/mentat-hq/mentat"
+RELEASES = "https://github.com/mentat-hq/mentat/releases/download/"
 
 
 def own_source() -> str | None:
-    """The git URL and exact commit this mentat was installed from (uv records it in direct_url.json), so the
-    copy that runs inside WSL is the same build, not whatever main is today."""
+    """The release wheel, or the git URL and exact commit, this mentat was installed from (uv records it in
+    direct_url.json), so the copy that runs inside WSL is the same build, not whatever main is today."""
     try:
         from importlib.metadata import distribution
         info = json.loads(distribution("mentat").read_text("direct_url.json") or "")
-    except Exception:  # not installed from a URL (editable, wheel, tests)
+    except Exception:  # not installed from a URL (editable, tests)
         return None
+    if str(info.get("url")).startswith(RELEASES) and info["url"].endswith(".whl"):
+        return info["url"]
     vcs = info.get("vcs_info") or {}
     if vcs.get("vcs") != "git" or not info.get("url"):
         return None
@@ -35,7 +38,7 @@ def own_source() -> str | None:
 DEFAULT_SOURCE = os.environ.get("MENTAT_SOURCE") or own_source() or MAIN_SOURCE
 
 
-# uv installs mentat from a git URL, so a fresh distro without git fails before setup starts.
+# uv may install mentat from a git URL, and a fresh distro without git would then fail before setup starts.
 # Use `wsl -u root` only if it really works from here (interop can be off); otherwise plain sudo and no env switch.
 def root_probe() -> str:
     return (
@@ -146,7 +149,7 @@ WSL_NET_KEYS = {"dnsTunneling": "true"}  # same as the known-working setup; no m
 NET_PROBE = """\
 getent hosts github.com >/dev/null 2>&1 || { echo "DNS lookup of github.com failed" >&2; exit 1; }
 command -v curl >/dev/null 2>&1 || exit 0  # cannot check without curl: not the same as offline
-for u in https://github.com https://registry.ollama.ai/v2/; do
+for u in https://github.com https://registry-1.docker.io/v2/; do
   # no -f: an HTTP 401/404 still means the server answered, so the network works
   err=$(curl -sS -o /dev/null --max-time 15 "$u" 2>&1) || { echo "$u: $(echo "$err" | tail -n1)" >&2; exit 1; }
 done
@@ -649,7 +652,8 @@ def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
             print("\n  Could not set up the Linux user. Run the same mentat setup command again.\n")
             return False
         print(f"  {DISTRO} is ready.")
-    # Ollama runs as a systemd service, so WSL needs systemd on.
+    if llamacpp.on():  # mentat starts llama.cpp itself; only Ollama runs as a systemd service
+        return True
     check = _wsl("--", "sh", "-c", "grep -qs '^systemd=true' /etc/wsl.conf && echo yes", user="root")
     if "yes" not in check.stdout:
         print("\n[1/4] Turning on systemd in WSL")
@@ -731,6 +735,23 @@ def inner_source(source: str) -> str:
     return source
 
 
+def setup_command(src: str, forward: list[str]) -> str:
+    """Run setup from `src` with uvx. A release can be older than what `mentat update` installed from main, so when
+    `src` is a release wheel and the mentat in Linux is newer, that one runs setup and is kept."""
+    args = "".join(" " + shlex.quote(a) for a in forward)
+    fetch = f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows{args} --source {shlex.quote(src)}"
+    wheel = re.search(r"/mentat-([0-9.]+)-py3-none-any\.whl$", src) if src.startswith(RELEASES) else None
+    if not wheel:
+        return fetch
+    return (
+        f"new={wheel[1]}; have=$(\"$HOME/.local/bin/mentat\" --version 2>/dev/null) || have=; "
+        "if [ -n \"$have\" ] && [ \"$have\" != \"$new\" ] "
+        "&& [ \"$(printf '%s\\n' \"$new\" \"$have\" | sort -V | tail -n 1)\" = \"$have\" ]; then "
+        "echo \"Keeping mentat $have in Linux: it is newer than the release ($new).\"; "
+        f"\"$HOME/.local/bin/mentat\" setup --from-windows{args}; else {fetch}; fi"
+    )
+
+
 def run_inside(r: Runner, source: str, forward: list[str]) -> int:
     print(f"\n[3/4] Running setup inside WSL ({DISTRO})")
     src = inner_source(source) if not r.dry_run else source
@@ -740,8 +761,7 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
         f"{git_install()} "
         "(command -v uv >/dev/null || [ -x \"$HOME/.local/bin/uv\" ]) || curl -LsSf https://astral.sh/uv/install.sh | sh; "
         "export PATH=\"$HOME/.local/bin:$PATH\"; "
-        f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows "
-        + " ".join(shlex.quote(a) for a in [*forward, "--source", src])
+        + setup_command(src, forward)
     )
     user = [] if r.dry_run else ["-u", _wsl("--", "id", "-un").stdout.strip() or "root"]  # the configured user, explicitly
     if user == ["-u", "root"]:

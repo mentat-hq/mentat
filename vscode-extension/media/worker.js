@@ -41,7 +41,9 @@
   root.append(liveLine.el, comp.el);
   const input = comp.input;
   let progOpen = false;
-  function setProgOpen(v) { progOpen = !!v; root.classList.toggle("prog-open", progOpen); progEl.setAttribute("aria-expanded", String(progOpen)); }
+  function setProgOpen(v) { progOpen = !!v; root.classList.toggle("prog-open", progOpen); progEl.setAttribute("aria-expanded", String(progOpen)); steadySpin(); }
+  // The step list is redrawn on every event: its spinner is pinned to the page's clock, so it never restarts (issue 529).
+  function steadySpin() { for (const a of checkEl.getAnimations({ subtree: true })) if (a.animationName === "wp-spin") a.startTime = 0; }
   progEl.onclick = () => setProgOpen(!progOpen);
   q(".wk-back").onclick = () => opts.onBack && opts.onBack();
   q(".wk-close").onclick = () => opts.onBack && opts.onBack();
@@ -53,6 +55,14 @@
     if (progOpen) { e.stopPropagation(); setProgOpen(false); return; }
     if (opts.onBack) { e.stopPropagation(); opts.onBack(); }
   });
+  // Is the person using this view right now? Text typed or selected, scrolled up, the steps open, or a touch in the last 4 s.
+  let touched = 0;
+  for (const t of ["pointerdown", "wheel", "keydown"]) root.addEventListener(t, () => { touched = Date.now(); }, { passive: true });
+  function reading() {
+    const sel = window.getSelection();
+    return Date.now() - touched < 4000 || progOpen || !!input.value.trim() || logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight > 40
+      || (!!sel && !sel.isCollapsed && root.contains(sel.anchorNode));
+  }
   let meta = null, jobId = 0;
   let last = null;          // the last timeline item: { kind: "say" | "steps" | "think", el, ... }
   let cur = null;           // the open step row
@@ -112,6 +122,7 @@
         row.dataset.tip = s.text;
         checkEl.appendChild(row);
       }
+      steadySpin();
     }
     const open = meta.status === "working" || meta.status === "needs";
     input.disabled = !open;
@@ -299,7 +310,7 @@
       runs: Array.from(logEl.querySelectorAll(".wk-run")).map((r) => r.textContent), canReply: !input.disabled };
   }
   function reply(text) { input.value = text; comp.sync(); comp.submit(); }
-  return { load, event, state, reply, live: setLive, sync: () => chat.sync(), focus: () => input.focus(), get job() { return jobId; },
+  return { load, event, state, reply, reading, live: setLive, sync: () => chat.sync(), focus: () => input.focus(), get job() { return jobId; },
     stop: () => clearInterval(timer) };
   }
 

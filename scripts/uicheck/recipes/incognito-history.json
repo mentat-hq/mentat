@@ -65,7 +65,7 @@
       "msg": "the corner ghost lights up; the logo and wordmark stay, with a ghost badge and the line that says what ghost means"
     },
     {
-      "assert": "window.__logo === JSON.stringify(['.w-sigil','.welcome-title'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }))",
+      "wait": "window.__logo === JSON.stringify(['.w-sigil','.welcome-title'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }))",
       "msg": "the mentat logo and wordmark keep their exact size and place when ghost turns on"
     },
     {

@@ -81,8 +81,8 @@ def test_review_eval_repeat_reviews_every_case_each_time(tmp_path, monkeypatch, 
         {"id": "a:reference", "label": "good", "request": "r", "diff": "d", "code": ""},
         {"id": "a:swap", "label": "bad", "request": "r", "diff": "d", "code": ""}]))
     asked = []
-    monkeypatch.setattr(review_eval, "_post", lambda *a, **k: {})
-    monkeypatch.setattr(review_eval, "_loaded", lambda: [review_eval.WORKER])
+    monkeypatch.setattr(review_eval, "_warm", lambda m: None)
+    monkeypatch.setattr(review_eval.llm, "loaded", lambda m: True)
     monkeypatch.setattr(review_eval.reviewer, "ask", lambda api, m, *a, **k: asked.append(m) or "PASS")
     assert review_eval.run(tmp_path, ["m:1", "m:2"], repeat=3) == 0
     assert asked == ["m:1"] * 6 + ["m:2"] * 6
@@ -181,6 +181,32 @@ def test_regression_ignores_reference_only_tests(tmp_path: Path, monkeypatch):
     ok, reg, _ = bench_run.check(task, clone, "rev")
     assert ok and reg
     assert seen == [("taskcheck", "reference\n", True), ("regression", "agent version\n", False)]
+
+
+def test_regression_leaves_rewritten_task_tests_to_the_task_check(tmp_path: Path, monkeypatch):
+    """#699: a fail_to_pass test the PR rewrote keeps its old body in the agent's tree; REGRESSION must skip it."""
+    import run as bench_run
+
+    seen: list[str] = []
+    monkeypatch.setattr(bench_run, "sh", lambda cmd, cwd, **k: (seen.append(cmd), (0, ""))[1])
+    monkeypatch.setattr(bench_run, "REGRESSION", ['uv run pytest -k "not x"', "node --check e.js"])
+    task = {"check": ["taskcheck"], "fail_to_pass": ["tests/test_plan.py::test_reject", "tests/test_a.py::test_b[1]"]}
+    assert bench_run.check(task, tmp_path, "rev")[:2] == (True, True)
+    assert seen == ["taskcheck", "uv run pytest -k \"not x\" --deselect tests/test_plan.py::test_reject "
+                    "--deselect 'tests/test_a.py::test_b[1]'", "node --check e.js"]
+
+
+def test_rewritten_tests_lists_changed_and_dropped_tests_only():
+    import run as bench_run
+
+    base = ("def helper():\n    return 1\n\n\ndef test_same():\n    assert helper()\n\n\n"
+            "def test_changed():\n    assert helper() == 1\n\n\ndef test_dropped():\n    pass\n\n\n"
+            "class TestBox:\n    def test_m(self):\n        assert 1\n")
+    hidden = ("def helper():\n    return 2\n\n\ndef test_same():\n    assert helper()\n\n\n"
+              "def test_changed():\n    assert helper() == 2\n\n\ndef test_new():\n    pass\n\n\n"
+              "class TestBox:\n    def test_m(self):\n        assert 2\n")
+    assert bench_run.rewritten_tests(base, hidden) == ["test_changed", "test_dropped", "TestBox::test_m"]
+    assert bench_run.rewritten_tests("def test_x(:\n", hidden) == []
 
 
 def test_main_survives_deleted_clone(tmp_path: Path, monkeypatch):
@@ -302,3 +328,70 @@ def test_mcnemar_exact():
     assert exp.mcnemar_p(0, 0) == 1.0
     assert abs(exp.mcnemar_p(6, 0) - 2 / 64) < 1e-12
     assert exp.mcnemar_p(3, 3) == 1.0
+
+
+def test_checks_run_without_the_benchs_mentat_env(tmp_path: Path, monkeypatch):
+    """Grading must not see MENTAT_SEED or switches meant for the agent: pr410's reference fix failed with the seed."""
+    import run as bench_run
+
+    monkeypatch.setenv("MENTAT_SEED", "42")
+    monkeypatch.setenv("MENTAT_TRIPWIRES", "1")
+    monkeypatch.setenv("KEEP_ME", "yes")
+    monkeypatch.setenv("MENTAT_UICHECK_CHROME", "/usr/bin/chromium")
+    code, out = bench_run.sh("env", tmp_path, env={"MENTAT_X": "1"})
+    assert code == 0
+    names = {ln.split("=", 1)[0] for ln in out.splitlines()}
+    assert {"KEEP_ME", "UV_OFFLINE", "MENTAT_UICHECK_CHROME", "MENTAT_X"} <= names
+    assert "MENTAT_SEED" not in names and "MENTAT_TRIPWIRES" not in names
+
+
+def test_engine_series_never_mix(tmp_path: Path):
+    """llama.cpp scores start a new series: --summary refuses to merge them with Ollama's (old summaries = Ollama)."""
+    import engine_facts
+
+    assert engine_facts.of({}) == "ollama" and engine_facts.of({"engine": {"name": "llamacpp"}}) == "llamacpp"
+    engine_facts.check_one_series([{}, {"engine": {"name": "ollama"}}], ["a", "b"])
+    with pytest.raises(SystemExit, match="different engines"):
+        engine_facts.check_one_series([{}, {"engine": {"name": "llamacpp"}}], ["old", "new"])
+
+
+def test_engine_facts_pin_llamacpp_build_and_model_files(tmp_path: Path, monkeypatch):
+    import engine_facts
+    from mentat import engine
+
+    server = tmp_path / "llama-server"
+    server.write_text("#!/bin/sh\necho 'version: 9999 (abc1234)' >&2\n")
+    server.chmod(0o755)
+    monkeypatch.setenv("MENTAT_LLAMA_SERVER", str(server))
+    monkeypatch.setattr(engine, "MODELS", tmp_path / "models")
+    (tmp_path / "models" / "gemma4-12b").mkdir(parents=True)
+    (tmp_path / "models" / "gemma4-12b" / "gemma.gguf").write_bytes(b"weights")
+    f = engine_facts.facts("llamacpp", "gemma4:12b", Path(__file__).resolve().parents[1])
+    assert f["name"] == "llamacpp" and f["version"] == "version: 9999 (abc1234)"
+    assert f["files"]["model"] == {"name": "gemma.gguf", "bytes": 7, "sha256": __import__("hashlib").sha256(b"weights").hexdigest()}
+    assert (tmp_path / "models" / "gemma4-12b" / "gemma.gguf.sha256").read_text().startswith(f["files"]["model"]["sha256"])
+    with pytest.raises(SystemExit, match="fetch the model"):
+        engine_facts.facts("llamacpp", "qwen3.5:4b", Path(__file__).resolve().parents[1])
+
+
+def test_engine_default_is_llamacpp_unless_named(monkeypatch, tmp_path):
+    """A bench run that names no engine uses llama.cpp, mentat's default; MENTAT_ENGINE still picks Ollama."""
+    import engine_facts
+
+    monkeypatch.delenv("MENTAT_ENGINE", raising=False)
+    assert engine_facts.default(tmp_path) == "llamacpp"
+    monkeypatch.setenv("MENTAT_ENGINE", "ollama")
+    assert engine_facts.default(tmp_path) == "ollama"
+
+
+def test_review_eval_warms_the_worker_through_the_engine(monkeypatch):
+    """No Ollama address: the warm-up starts mentat's engine if needed and sends one token through llm.chat."""
+    import review_eval
+
+    started, sent = [], []
+    monkeypatch.setattr(review_eval.llamacpp, "on", lambda: True)
+    monkeypatch.setattr(review_eval.llamacpp, "running", lambda: False)
+    monkeypatch.setattr(review_eval.engine, "start", lambda: started.append(1) or "")
+    monkeypatch.setattr(review_eval.llm, "chat", lambda payload, timeout: sent.append(payload) or {})
+    review_eval._warm("gemma4:12b")
+    assert started == [1] and sent[0]["model"] == "gemma4:12b" and sent[0]["options"]["num_predict"] == 1

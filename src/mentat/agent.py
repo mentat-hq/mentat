@@ -457,14 +457,6 @@ def _gpu_util() -> int | None:
         return None
 
 
-def _model_loaded(model: str) -> bool | None:
-    try:
-        out = subprocess.run(["ollama", "ps"], capture_output=True, text=True, timeout=2).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return any(line.split()[:1] == [model] for line in out.splitlines()[1:])
-
-
 class Progress:
     """Live state of one model request, sent to the panel about twice a second.
     Ollama streams thinking and reply text but not tool-call arguments, so a long silence after output
@@ -474,7 +466,7 @@ class Progress:
         self.a = agent
         self.t0 = self.last = time.monotonic()
         self.first: float | None = None
-        self.tokens = 0
+        self.tokens = self.drafted = 0
         self.phase = "reading"
         self.prompt_est = prompt_est
         self.rate = float(agent.stats.get("last_tok_s") or 0.0)
@@ -513,7 +505,7 @@ class Progress:
         phase = self.phase
         if self.first is None:
             if self.loaded is None and now - self.t0 > 3:
-                self._probe("loaded", lambda: _model_loaded(self.a.model) is not False)
+                self._probe("loaded", lambda: llm.in_memory(self.a.model) is not False)
             phase = "loading" if self.loaded is False else "reading"
         elif silent > 2.0:
             phase = "drafting"
@@ -532,7 +524,7 @@ class Progress:
         if fn:
             fn({"phase": phase, "tokens": self.tokens, "tok_s": round(self.rate, 1),
                 "silent": round(silent, 1), "elapsed": round(now - self.t0, 1),
-                "draft_est": int(silent * self.rate) if phase == "drafting" else 0,
+                "draft_est": (self.drafted or int(silent * self.rate)) if phase == "drafting" else 0,
                 "prompt_est": self.prompt_est, "gpu": self.gpu})
 
 
@@ -979,7 +971,6 @@ class Agent:
         self.code_map = codemap_mod.enabled()
         self.codemap = codemap_mod.CodeMap(self.ws.root) if self.code_map else None
         self.wm: memory_mod.WorkingMemory | None = None
-        self.test_first: switches.TestFirst | None = None  # MENTAT_TEST_FIRST, set per task in _run
         self._task_idx = 0
         self.ctx_cal = ctxguard.Calibration()  # chars per token, learned from Ollama's prompt_eval_count
         self.reset(clear_saved=False)
@@ -1245,7 +1236,7 @@ class Agent:
     def _wait_for_ollama(self, err: BaseException) -> None:
         """Ollama dropped mid-run: wait for it (it restarts under systemd, or reloads an evicted model),
         then redo the same step. Edits so far stay on disk. Stop still works while waiting."""
-        self.ui.info(f"(lost the connection to Ollama: {str(err)[:120]}. Waiting up to "
+        self.ui.info(f"(lost the connection to {llm.engine_name()}: {str(err)[:120]}. Waiting up to "
                      f"{OLLAMA_WAIT_SECONDS // 60} min for it to come back, then redoing this step)")
         start = time.monotonic()
         beat = getattr(self.ui, "heartbeat", None)
@@ -1253,15 +1244,15 @@ class Agent:
         while time.monotonic() - start < OLLAMA_WAIT_SECONDS:
             if self.cancel.is_set():
                 raise Cancelled()
-            if ollama.running():
-                self.ui.info("(Ollama is back; redoing the step)")
+            if llm.running():
+                self.ui.info(f"({llm.engine_name()} is back; redoing the step)")
                 return
             if beat and time.monotonic() >= next_beat:
                 next_beat = time.monotonic() + HEARTBEAT_SECONDS
                 beat({"what": "ollama", "elapsed": int(time.monotonic() - start)})
             self.cancel.wait(min(2.0, OLLAMA_WAIT_SECONDS / 10))
-        raise RuntimeError(f"Ollama did not come back within {OLLAMA_WAIT_SECONDS} s ({err}). "
-                           "Edits made so far are kept; start Ollama and say 'continue'.")
+        raise RuntimeError(f"{llm.engine_name()} did not come back within {OLLAMA_WAIT_SECONDS} s ({err}). "
+                           f"Edits made so far are kept; start {llm.engine_name()} and say 'continue'.")
 
     # ---- in-flight marker: lets a restarted mentat say which task was cut off (crash, kill, window reload)
     def _inflight_file(self) -> Path | None:
@@ -1457,8 +1448,7 @@ class Agent:
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
         all_tools = READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
             ([] if (self.plan or self.incognito) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
-            ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else []) + \
-            ([switches.SET_CHECK_TOOL] if (self.test_first is not None and not self.plan) else [])
+            ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
         return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
 
@@ -1512,6 +1502,10 @@ class Agent:
         for attempt in range(3):
             try:
                 return silence.once_more(self._chat_once, self._silent_note)
+            except KeyboardInterrupt:  # the reader thread must not go on, or wait for the GPU, without us
+                if hasattr(self, "_call"):
+                    llm.abort(*self._call)
+                raise
             except _ContextExceeded as e:
                 # Our estimate was too low for this text: count more tokens per character and fit again.
                 if attempt == 2:
@@ -1552,28 +1546,22 @@ class Agent:
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
         extra_opts, extra_body = worker_extra()  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
         opts = ctxguard.worker_options(ollama.chat_options(self.context), extra_opts, self.context, sent_est)
-        body = json.dumps(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
-                                   options=opts, **extra_body)).encode()
+        body = llm.wire(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
+                                 options=opts, **extra_body))
         conn, path = llm.open_stream(hardware.wait(900))
         lines: queue.Queue = queue.Queue()
-        socks: list = []
+        self._call = conn, (socks := [])
 
         def pump() -> None:
             try:
-                conn.request("POST", path, body=body, headers={"Content-Type": "application/json"})
-                socks.append(conn.sock)  # getresponse() may hand the socket to the response object
-                resp = conn.getresponse()
-                if resp.status != 200:
-                    raise RuntimeError(f"Ollama returned HTTP {resp.status}: {resp.read()[:300]!r}")
-                for raw in resp:
-                    if raw.strip():
-                        lines.put(("line", raw))
+                for chunk in llm.stream(conn, path, body, socks):
+                    lines.put(("chunk", chunk))
                 lines.put(("end", None))
             except Exception as e:  # noqa: BLE001 - handed to the main thread
                 lines.put(("err", e))
 
         silent, early = llm.armed(self.model)  # #429: a warm model, silent this long with an idle GPU, is stuck
-        prog = Progress(self, self.last_prompt_tokens or sum(len(json.dumps(m)) for m in self.messages) // 3)
+        prog = Progress(self, self.last_prompt_tokens or sum(map(ctxguard.message_chars, self.messages)) // 3)
         threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
         capped, think_cap = False, _think_cap()
@@ -1596,14 +1584,12 @@ class Agent:
             if kind == "err":
                 if _context_exceeded(val):
                     raise _ContextExceeded(str(val))
-                if isinstance(val, (OSError, RuntimeError)):
-                    raise val
-                raise RuntimeError(str(val))
+                raise val if isinstance(val, (OSError, RuntimeError)) else RuntimeError(str(val))
             if kind == "end":
                 if not finished:
-                    raise ConnectionResetError("Ollama closed the stream before the reply finished")
+                    raise ConnectionResetError("the engine closed the stream before the reply finished")
                 break
-            chunk = json.loads(val)
+            chunk = val
             if chunk.get("error"):
                 if _context_exceeded(chunk["error"]):
                     raise _ContextExceeded(str(chunk["error"]))
@@ -1623,18 +1609,21 @@ class Agent:
                 ev_cnt = int(chunk.get("eval_count") or 0)
                 ev_ns = int(chunk.get("eval_duration") or 0)
                 pf_ns = int(chunk.get("prompt_eval_duration") or 0)
-                tok_s = round(ev_cnt / (ev_ns / 1e9), 1) if (ev_cnt > 0 and ev_ns > 0) else 0.0
                 if ev_cnt > 0 and ev_ns > 0:
-                    self.stats["last_tok_s"] = tok_s
+                    tok_s = self.stats["last_tok_s"] = round(ev_cnt / (ev_ns / 1e9), 1)
                     self.stats["last_eval_tokens"] = ev_cnt
                     self.stats["total_eval_tokens"] += ev_cnt
                     hist_arr = self.stats["tok_s_history"]
                     hist_arr.append(tok_s)
-                    if len(hist_arr) > 12:
-                        del hist_arr[:-12]
+                    del hist_arr[:-12]
                     _record_historic(self.model, eval_tokens=ev_cnt, tok_s=tok_s)
                 if pf_ns > 0:
                     self.stats["last_prefill_s"] = round(pf_ns / 1e9, 2)
+            if "progress" in chunk:  # reading the prompt: slow on a CPU, but not silent
+                prog.last = time.monotonic()
+            if "drafting" in chunk:  # llama-server streams tool-call arguments; Ollama goes silent
+                prog.drafted = chunk["drafting"] // 4  # characters to tokens, roughly
+                prog.chunk("drafting")
             msg = chunk.get("message") or {}
             if msg.get("thinking") and think_cap and len(thinking) > think_cap and not calls:
                 capped = llm.abort(conn, socks) or True  # a reply that only thinks, at length, is stopped; the run asks for an action
@@ -1704,14 +1693,6 @@ class Agent:
                 return ("error: [fix-arg] search needs a pattern (the text to find). To see what a file holds, "
                         "use outline(path) or read_file(path, start, end).")
             return f"error: [fix-arg] {name} is missing required argument(s): {', '.join(missing)}."
-        if name == "set_check" and self.test_first is not None:
-            return self.test_first.set(args, self.ws.run_command)
-        if (name == "run_command" and switches.on("APPROACH") and self.work_plan is None and not self.plan
-                and not getattr(self, "approach", None) and not getattr(self, "approach_asked", False)
-                and not any(a.get("kind") == "edit" and a.get("status") == "ok" for a in self.actions)
-                and not ssh_mod.is_read_only(str(args.get("command") or ""))):
-            self.approach_asked = True
-            return 'NOT RUN: state your approach in one line first: call submit_plan(files=[], steps=["<how you will do it>"]), then run the command.'
         if name == "submit_plan":
             return self.submit_plan(args)
         if name == "checklist":
@@ -1810,7 +1791,7 @@ class Agent:
 
     def _review(self, task: str) -> tuple[str, list[str]] | None:
         """Ask a model from another family to review this run's diff. Returns (model, problems) or None."""
-        model = reviewer_mod.pick(self.model, ollama.local_models(), self.reviewer)
+        model = reviewer_mod.pick(self.model, llm.local_models(), self.reviewer)
         if not model:
             self.actions.append({"kind": "command", "what": "review", "status": "declined",
                                  "detail": "skipped: no model from another family installed"})
@@ -1882,16 +1863,6 @@ class Agent:
             return (f"The plan is already accepted; don't submit a new one. Do step {self.step}: "
                     f"{self.preset_plan.steps[(self.step or 1) - 1]}")
         plan = plan_mod.parse(args.get("files"), args.get("symbols"), args.get("steps"))
-        if switches.on("APPROACH") and not plan.files and plan.steps and self.work_plan is None:
-            text = " ".join(plan.steps)
-            if (msg := plan_mod.method_mismatch(plan_mod.request_of(self.ws.task_hint), text)) and getattr(self, "approach_rejects", 0) < 1:
-                self.approach_rejects = getattr(self, "approach_rejects", 0) + 1
-                return "NOT ACCEPTED: " + msg
-            self.approach = text
-            if isinstance(self.ui, JsonUI):
-                self.ui.emit({"type": "plan", "files": [], "symbols": [], "steps": plan.steps, "done": 0, "big": False})
-            self.ui.info("Approach: " + text)
-            return "approach accepted. Go ahead."
         ok, msg = plan_mod.check(plan, self._resolve_inside)
         if not ok:
             return msg
@@ -2026,17 +1997,7 @@ class Agent:
         return {"chats": chats[:limit], "total": total, "count": len(chats)}
 
     def get_stats(self) -> dict:
-        gpu_info = "idle"
-        try:
-            out = subprocess.run(["ollama", "ps"], capture_output=True, text=True, timeout=2).stdout
-            for line in out.splitlines()[1:]:
-                if self.model.split(":")[0] in line:
-                    parts = [p.strip() for p in re.split(r"\s{2,}", line.strip()) if p.strip()]
-                    if len(parts) >= 4:
-                        gpu_info = f"{parts[2]} · {parts[3]}"
-                    break
-        except (OSError, subprocess.TimeoutExpired):
-            pass
+        gpu_info = llm.memory_line(self.model)
         pct = round(100 * self.last_prompt_tokens / max(1, self.context), 1)
         if not self.mcp:
             mcp_names = ["off"]
@@ -2172,7 +2133,7 @@ class Agent:
             user_msg["mid"], self.next_mid = self.next_mid, None
         self.messages.append(user_msg)
         self._task_idx = len(self.messages) - 1
-        self.wm = memory_mod.WorkingMemory(self.ws.root) if (self.working_memory or guards.mode("AUTO_NOTES") == "on") else None
+        self.wm = memory_mod.WorkingMemory(self.ws.root) if self.working_memory else None
         loops = LoopGuard()
         nudges = 0
         failed_nudged = False
@@ -2184,20 +2145,13 @@ class Agent:
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
         self.trace = trace_mod.Trace(self.model, "worker" if getattr(self.ws, "in_worker", False) else "agent",
-                                     {**sw, **guards.trace_switches(sw["READ_LEDGER"]), "CODE_MAP": bool(self.codemap),
+                                     {**sw, **guards.trace_switches(), "CODE_MAP": bool(self.codemap),
                                       "SLIM_TOOLS": switches.slim_for(self), "WORKING_MEMORY": bool(self.working_memory)}, self.context,
                                      getattr(self, "trace_parent", ""))
         trip = switches.count_start(self.trace, task)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard(trip)   # #160 re-reads of masked lines, #382 TRIMMED_REREAD
         empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
-        ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
-        self.test_first = switches.TestFirst() if sw["TEST_FIRST"] and not switches.mid_step(self) else None
-        if self.test_first is not None and not self.plan:
-            self.messages[-1]["content"] = str(self.messages[-1]["content"]) + switches.TEST_FIRST_ASK
-            trip("test_first_ask")
         focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
-        swap = switches.StrategySwap() if sw["STRATEGY_SWAP"] else None
-        swaps = 0
         trails = switches.Trails(self.ws.root, task) if sw["TRAILS"] else None
         if trails is not None:
             trail = trails.for_task()
@@ -2215,16 +2169,12 @@ class Agent:
                     + f"\n\nLocated code & tests (verified on disk before Turn 1):\n{loc}"
                 )
         steps_done = 0
-        recent_tools: list[str] = []
-        edit_checked = not sw["CHECKLISTS"]
-        done_checked = not sw["CHECKLISTS"]
         self.actions = []
         self.ws.edit_check, self.ws.edit_reverts = None, []  # baselines are per task
         self.timeline, self._t0 = [], time.monotonic()
         run_t0, full_ok = time.time(), False  # #649: the done-gate's one full-suite run, skipped near the deadline
         steered: dict | None = None  # after a mid-run steer: model replies since, and len(ws.undo) then (#121, #649)
         self.work_plan = self.preset_plan
-        self.approach, self.approach_asked, self.approach_rejects = "", False, 0
         plan_nudged = False
         check_tries = 0
         reviewed, self.review_mark = False, None   # review_mark: undo point before the review fix-up (#296)
@@ -2249,7 +2199,7 @@ class Agent:
                 self.trace.compaction()
                 self.compact(quiet=True)
                 last_read_key, loops = None, LoopGuard()
-                guards.after_compaction(self)   # stale per-message maps; AUTO_NOTES restates its facts (#382)
+                guards.after_compaction(self)   # stale per-message maps (#382)
                 self.ui.info("(compacted the conversation to free up context; still working)")
             if not swa:
                 self.trim()
@@ -2383,9 +2333,7 @@ class Agent:
                         self.ui.info(f"(checks failed: {', '.join(l for l, _ in fails)}; asking it to fix them, "
                                      f"try {check_tries} of {checks_mod.MAX_TRIES})")
                         self.messages.append({"role": "user", "content": checks_mod.failure_note(
-                            fails, checks_mod.MAX_TRIES - check_tries)
-                            + (("\n\nThis is the same failure again. Do this instead: " + swap.next("run_command"))
-                               if (swap is not None and check_tries >= 2) else "")})
+                            fails, checks_mod.MAX_TRIES - check_tries)})
                         if trails is not None:
                             trails.leave(f"checks failed after an edit: {', '.join(l for l, _ in fails)}")
                         continue
@@ -2393,20 +2341,8 @@ class Agent:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
-                if not fails and self.test_first is not None and not self.plan:
-                    note = self.test_first.final(self.ws.run_command, len(self.ws.undo))
-                    if note:
-                        self.ui.info("(test first: the check still fails; continuing)")
-                        trip("test_first")
-                        self.messages.append({"role": "user", "content": note})
-                        continue
                 if not fails and (note := tripwires.at_done(self, task, trip) or newtest.at_done(self, task, trip, run_t0)):
                     self.messages.append({"role": "user", "content": note})
-                    continue
-                if not done_checked and changed and not self.plan:
-                    done_checked = True
-                    trip("before_done")
-                    self.messages.append({"role": "user", "content": switches.BEFORE_DONE})
                     continue
                 if not fails and not reviewed and self._review_due():
                     reviewed = True  # once per task: after a repair round there is no second review
@@ -2439,20 +2375,11 @@ class Agent:
                 rkey = (safe_args.get("path"), safe_args.get("start"), safe_args.get("end")) if name == "read_file" else None
                 paging = reads.check(safe_args) if name == "read_file" else ""
                 rpath = self._guard_path(safe_args) if name == "read_file" else None
-                again = rereads.check(safe_args, rpath) if (name == "read_file" and ledger is None) else ""
+                again = rereads.check(safe_args, rpath) if name == "read_file" else ""
                 canned = searches.check(name, safe_args, len(self.ws.undo))
                 fat = churn.fat_target_note(str(safe_args.get("command") or ""), self.ws.root) if name == "run_command" else ""
-                pointer = ledger.check(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args) \
-                    if (ledger is not None and name == "read_file") else ""
                 ran, bnote = False, ""   # ran=True once the tool really runs; a guard's answer leaves it False (#384)
-                if pointer:
-                    result = pointer
-                    trip("read_ledger")
-                elif not edit_checked and name in plan_mod.EDIT_TOOLS and not self.plan:
-                    edit_checked = True
-                    result = switches.BEFORE_EDIT
-                    trip("before_edit")
-                elif rkey is not None and rkey == last_read_key and ledger is None:
+                if rkey is not None and rkey == last_read_key:
                     result = (f"Already read {safe_args.get('path')} above with no changes since. "
                               "If what you need was past where the output was cut, use "
                               f"search(pattern, path='{safe_args.get('path')}') or read_file with start and end; "
@@ -2466,7 +2393,7 @@ class Agent:
                     trip("fat_target")
                 else:
                     ran = rereads.went_through(safe_args)   # shadow TRIMMED_REREAD counts only reads that ran
-                    result = switches.count(name, self.call(name, safe_args), trip)
+                    result = self.call(name, safe_args)
                     bnote = build_repeat.check(str(safe_args.get("command") or ""), result) if name == "run_command" else ""
                     # Tips go after the output: the result must still start with "exit code N" (#316: a tip in
                     # front made a grep that ran read, and get logged, as a failed command).
@@ -2477,10 +2404,6 @@ class Agent:
                         result = with_tip(result, scope_guard.check(str(safe_args.get("path") or "")))
                     if name == "run_command" and self.codemap is not None:
                         result = with_tip(result, self.codemap.grep_hint(str(safe_args.get("command") or "")))
-                    if name == "run_command" and sw["POKA_YOKE"] and not result.startswith("exit code 0"):
-                        result += switches.missing_path_hint(self.ws.root, result, trip)
-                    if ledger is not None and name == "read_file":
-                        ledger.record(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args, result, steps_done + 1)
                     if trails is not None:
                         trails.observe(name, safe_args, result)
                     if rkey is not None:
@@ -2505,7 +2428,6 @@ class Agent:
                         self.wm.by_msg[id(self.messages[-1])] = fact
                 loops.record(name, safe_args, result, len(self.ws.undo))
                 steps_done += 1
-                recent_tools = (recent_tools + [name])[-switches.POSITION_EVERY:]
                 entry = action_entry(name, safe_args, result)
                 self.trace.tool(name, safe_args, entry, ran)
                 if entry:
@@ -2539,16 +2461,10 @@ class Agent:
                     self.messages.append({"role": "assistant", "content": msg})
                     self.save_session()
                     return msg
-            if stuck == "stop" and swap is not None and swaps < 2:
-                stuck, loops.nudged = "nudge", False  # a strategy swap gets two more chances before the stop
             if stuck == "nudge":
                 trip("loop_nudge")
                 self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")
-                if swap is not None:
-                    swaps += 1
-                    self.messages.append({"role": "user", "content": swap.note(loops.what)})
-                else:
-                    self.messages.append({"role": "user", "content": LOOP_NUDGE.format(what=loops.what)})
+                self.messages.append({"role": "user", "content": LOOP_NUDGE.format(what=loops.what)})
                 if trails is not None:
                     trails.leave(f"repeated {loops.what} with no change: that path is a dead end")
             elif stuck == "stop":
@@ -2558,9 +2474,8 @@ class Agent:
                 self.messages.append({"role": "assistant", "content": msg})
                 self.save_session()
                 return msg
-            for kind, text in tripwires.between_steps(self, sw, task, steps_done, len(reply["tool_calls"]), recent_tools):
-                trip("tripwire_stop" if kind == "stop" else ("position_fix" if "Position fix at step" in text
-                                                             else "tripwire_note"))   # in the trace (#384)
+            for kind, text in tripwires.between_steps(self, task, steps_done, len(reply["tool_calls"])):
+                trip("tripwire_stop" if kind == "stop" else "tripwire_note")   # in the trace (#384)
                 self.messages.append({"role": "user" if kind == "note" else "assistant", "content": text})
                 if kind == "stop":  # #296: the watchdog tripped twice
                     self.save_session()
@@ -2645,7 +2560,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             box = tui.InputBox(tui.mode_of(agent.plan, ui.auto_edit),
                                f"{agent.model} · review {rev}", on_mode,
                                commands=[n for n, _, _ in COMMANDS] + ["/quit"],
-                               history=None if agent.incognito else tui.history_file())
+                               history=None if agent.incognito else tui.history_file(), root=agent.ws.root)
             rows = shutil.get_terminal_size((80, 24)).lines
             from .banner import SIGIL
             print("\n" * max(0, rows - len(SIGIL) - 4), end="")  # banner + 4-row box: the box starts at the bottom
@@ -2704,8 +2619,8 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
         elif cmd == "/model" or cmd.startswith("/model "):
             name = task.split(None, 1)[1].strip() if " " in task.strip() else ""
             if not name:
-                ui.info(f"model {agent.model} · installed: {', '.join(ollama.local_models()) or 'none found'}")
-            elif name not in ollama.local_models():
+                ui.info(f"model {agent.model} · installed: {', '.join(llm.local_models()) or 'none found'}")
+            elif name not in llm.local_models():
                 ui.info(f"{name} isn't installed (mentat use {name} downloads it)")
             else:
                 agent.model = name

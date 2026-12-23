@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="{{cssUri}}">
 <link rel="stylesheet" href="{{workerCssUri}}">
 </head>
-<body class="{{railCls}}">
+<body class="boot {{railCls}}">
   <div class="turn-rail" id="turnRail"><div class="turn-dots" id="turnDots"></div>
     <button class="jump-latest" id="jumpLatest" data-tip="Jump to latest" aria-label="Jump to latest"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button>
   </div>
@@ -24,12 +24,6 @@
       <button id="pickFileBtn">Pick file...</button>
       <button id="addDiffBtn">Git diff (uncommitted)</button>
       <button id="pickImgBtn">Attach image...</button>
-    </div>
-    <div class="ctx-menu model-menu" id="modelMenu">
-      <div class="ctx-menu-title">Model · Local</div>
-      <div id="modelList"></div>
-      <div class="menu-div"></div>
-      <button id="menuUnloadBtn"><span>Unload GPU</span></button>
     </div>
     <div class="stall-bar" id="stallBar"><span class="st-text" id="stallText"></span><button id="stallRetry" data-tip="Resend this model request">Retry step</button><button id="stallStop">Stop</button></div>
     <div class="queue-bar" id="queueBar"></div>
@@ -58,15 +52,13 @@
       <div class="al-tags" id="allowTags" aria-live="polite"></div>
       <div class="al-foot"><span class="al-status" id="allowStatus"></span><button class="al-all" id="allowAll">All settings…</button></div>
     </div>
-    <div class="composer-card edit-mode" id="composerCard">
+    <div class="composer-card edit-mode slim" id="composerCard">
+      <div class="quote-bar" id="quoteBar"></div>
       <div class="img-bar" id="imgBar"></div>
-      <textarea id="input" placeholder="Ask mentat... (Ctrl+V to paste screenshot)"></textarea>
+      <textarea id="input" placeholder="Ask mentat..."></textarea>
       <div class="composer-bar">
         <button id="addCtxBtn" class="icon-btn" data-tip="Add context (file or selection)">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
-        </button>
-        <button id="serverBtn" class="local-pill" data-tip="Switch local model">
-          <span class="m-ico" id="modelIconEl"></span><span class="model-name" id="modelBadge">gemma4:12b</span><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg>
         </button>
         <button id="stopBtn" class="icon-btn" data-tip="Stop current run (Esc)">
           <svg viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg>
@@ -75,6 +67,17 @@
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h9.5M8.5 4l4 4-4 4"/></svg>
         </button>
       </div>
+    </div>
+    <div class="model-line">
+      <div class="ctx-menu model-menu" id="modelMenu">
+        <div class="ctx-menu-title">Model · Local</div>
+        <div id="modelList"></div>
+        <div class="menu-div"></div>
+        <button id="menuUnloadBtn"><span>Unload GPU</span></button>
+      </div>
+      <button id="serverBtn" class="local-pill" data-tip="Switch local model">
+        <span class="m-ico" id="modelIconEl"></span><span class="model-name" id="modelBadge">gemma4:12b</span><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg>
+      </button>
     </div>
   </div>
 <div class="ov cx-page" id="cxPage" role="region" aria-label="Context">

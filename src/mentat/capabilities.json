@@ -235,6 +235,16 @@
    ]
   },
   {
+   "id": "engine",
+   "cli": [
+    "engine",
+    "engine --json"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "temporary while mentat moves off Ollama (#706): the panel follows the choice and starts the server itself"
+  },
+  {
    "id": "try-pr",
    "cli": [
     "try",
@@ -339,8 +349,11 @@
    "id": "demo",
    "cli": [
     "demo",
+    "demo --check",
+    "demo --model",
     "demo --no-open",
-    "demo --reset"
+    "demo --reset",
+    "demo --test"
    ],
    "ui": [],
    "exempt": "backlog",
@@ -375,6 +388,7 @@
     "uninstall",
     "uninstall --dry-run",
     "uninstall --models",
+    "uninstall --ollama",
     "uninstall --yes"
    ],
    "ui": [],

@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 from . import access as access_mod
 from . import outline as outline_mod
 from . import prtext as pr_mod
-from . import switches
 from . import worktree as worktree_mod
 from . import edittx
 from . import themecheck
@@ -690,10 +689,6 @@ class Workspace:
 
     def _write(self, p: Path, new: str) -> str:
         old = p.read_text() if p.exists() else None
-        if switches.on("POKA_YOKE"):
-            bad = switches.breaks_syntax(p, old, new, self._syntax_note)
-            if bad:
-                return bad
         diff = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
                                             f"a/{self.rel(p)}", f"b/{self.rel(p)}"))
         outside = not (p == self.root or self.root in p.parents)
@@ -1216,7 +1211,7 @@ def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
 
     The dev window (F5) and the benchmark start mentat with PYTHONPATH=<checkout>/src and MENTAT_* switch/tier
     vars. Commands inherit those, so `pytest` in a worker's worktree or a benchmark clone imported the harness's
-    mentat or ran with the parent's switches (e.g. MENTAT_STRATEGY_SWAP=1 breaking LoopGuard tests)."""
+    mentat or ran with the parent's switches (e.g. MENTAT_INTENT=1 changing the brief a tested agent gets)."""
     env = {k: v for k, v in (os.environ if base is None else base).items()
            if not k.startswith("MENTAT_") and k not in _GIT_LOCAL_VARS}
     parts = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]

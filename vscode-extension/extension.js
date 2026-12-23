@@ -10,39 +10,17 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const { SettingsPanel } = require("./settings/panel");
+const engine = require("./engine");
 // Turn rail look and worm shaping, shared with the Settings tab's preview (media/rail.*).
 const { buildPanelHtml, buildWorkerHtml } = require("./webview");
 // Same list as access.py _SYSTEM_DIRS: Shai-Hulud may never be given one of these as a whole.
 const WORM_SYSTEM_DIRS = new Set(["/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64", "/opt", "/proc", "/root", "/run",
   "/sbin", "/srv", "/sys", "/usr", "/var", "/mnt", "/media", "/snap", "/Users", "/System", "/Library", "/Applications", "/private"]);
 
-// Models Ollama currently holds in memory, via the local `ollama ps` CLI (no network code here).
-// Columns: NAME ID SIZE PROCESSOR CONTEXT RUNNER UNTIL. Returns [] when unavailable.
 /** A tooltip of six words at most (UI rule: details go in short tooltips). '' for empty text. */
 function shortTip(t) {
   const w = String(t || "").trim().split(/\s+/).filter(Boolean);
   return w.length > 6 ? w.slice(0, 6).join(" ") + "…" : w.join(" ");
-}
-
-function readOllamaPs() {
-  return new Promise((resolve) => {
-    cp.execFile("ollama", ["ps"], { encoding: "utf8", timeout: 2000, windowsHide: true }, (err, out) => {
-      if (err || !out) return resolve([]);
-      const lines = out.split("\n").filter((l) => l.trim());
-      if (lines.length < 2) return resolve([]);
-      const head = lines[0];
-      const col = (name) => head.indexOf(name);
-      const cut = (l, a, b) => (a < 0 ? "" : l.slice(a, b < 0 ? undefined : b).trim());
-      const iN = col("NAME"), iId = col("ID"), iS = col("SIZE"), iP = col("PROCESSOR"), iU = col("UNTIL");
-      const nextAfter = (i) => { const xs = [iId, iS, iP, col("CONTEXT"), col("RUNNER"), iU].filter((x) => x > i).sort((a, b) => a - b); return xs.length ? xs[0] : -1; };
-      resolve(lines.slice(1).map((l) => ({
-        name: cut(l, iN, nextAfter(iN)).split(/\s+/)[0],
-        size: cut(l, iS, nextAfter(iS)),
-        processor: cut(l, iP, nextAfter(iP)),
-        until: cut(l, iU, -1),
-      })).filter((m) => m.name));
-    });
-  });
 }
 
 // Local GPU memory via nvidia-smi (no network). Returns null when unavailable.
@@ -139,6 +117,18 @@ function resolveMentatCommand(configured) {
   return configured || "mentat";
 }
 
+/* The CLI that belongs to this panel, as [program, first arguments, environment]: a dev checkout, a channel's, or prod's. */
+function mentatCli() {
+  const env = { ...process.env };
+  const localBinDir = path.join(os.homedir(), ".local", "bin");
+  if (env.PATH && !env.PATH.includes(localBinDir)) env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
+  const dev = devAgent();
+  if (dev) env.PYTHONPATH = dev.src + (env.PYTHONPATH ? path.delimiter + env.PYTHONPATH : "");
+  const cmd = vscode.workspace.getConfiguration("mentat").get("command", "mentat");
+  return dev ? [dev.python, ["-m", "mentat"], env] : [resolveMentatCommand(cmd), [], env];
+}
+engine.setMentat(mentatCli);
+
 /* mentat.allowCommands is a string array (0.1.173+). Older configs hold one string, one command per
    line or comma-separated; migrateAllowCommands rewrites those. Commas split too because the CLI's
    --allow-add takes a comma list. */
@@ -217,7 +207,7 @@ class MentatViewProvider {
 
   newChat() {
     this._send({ type: "clear" });
-    this._post({ type: "cleared" });
+    this._post({ type: "cleared", fresh: true });
   }
 
   undoLast() {
@@ -231,6 +221,11 @@ class MentatViewProvider {
   showHistory() {
     this._awaitingSessions = true;
     this._send({ type: "list_sessions" });
+  }
+
+  newGhostChat() {
+    this.setIncognito(true);
+    this._post({ type: "cleared", fresh: true });
   }
 
   /** Start (or leave) an incognito chat: no session file, no history entry, no worker transcripts. */
@@ -740,12 +735,18 @@ class MentatViewProvider {
       { label: "$(discard) Rollback", description: "last turn", action: "rollback" },
       { label: "$(pulse) Stats for Nerds", description: "speed, VRAM", action: "stats" },
       { label: "$(output) Worker log", description: "last run", action: "worker_log" },
-      { label: "$(server) Ollama...", description: "GPU, models", action: "ollama" },
+      { label: `$(server) ${engine.label()}...`, description: "GPU, models", action: "ollama" },
       { label: "$(gear) Settings...", description: "rules, permissions", action: "settings" },
       { label: "$(beaker) Try PR", description: CHANNEL ? CHANNEL.label : "dev profile", action: "try_pr" },
       { label: "$(cloud-download) Update mentat", description: CHANNEL ? "back to main" : `v${this._extVersion()}`, action: "update" },
     ], { placeHolder: `mentat v${this._extVersion()} · ${CHANNEL ? `dev · ${CHANNEL.label}` : devAgent() ? "dev (working tree)" : "local"}` });
     if (pick) await this._menuAction(pick.action);
+  }
+
+  _unloadModel(model) {
+    engine.unload(model).then(
+      (gone) => this._post({ type: "info", text: gone ? `Unloaded ${gone} from GPU (will reload on next prompt).` : "Nothing was loaded." }),
+      (err) => this._post({ type: "error", text: `Could not unload ${model}: ${err.message}` }));
   }
 
   /** Runs one mentat menu action; also used by the Settings tab's Project and Ollama rows. */
@@ -755,9 +756,9 @@ class MentatViewProvider {
       const o = await vscode.window.showQuickPick([
         { label: "$(clear-all) Unload GPU", description: "free VRAM", action: "unload" },
         { label: "$(trash) Remove model...", description: "free disk", action: "remove_model" },
-        { label: "$(play) Start Ollama", action: "start" },
-        { label: "$(debug-stop) Stop Ollama", action: "stop" },
-      ], { placeHolder: "Ollama" });
+        { label: `$(play) Start ${engine.label()}`, action: "start" },
+        { label: `$(debug-stop) Stop ${engine.label()}`, action: "stop" },
+      ], { placeHolder: engine.label() });
       if (o) await this._menuAction(o.action);
       return;
     }
@@ -794,7 +795,7 @@ class MentatViewProvider {
       return;
     }
     if (pick.action === "incognito") {
-      this.setIncognito(true);
+      this.newGhostChat();
       return;
     }
     if (pick.action === "history") {
@@ -821,62 +822,49 @@ class MentatViewProvider {
     } else if (pick.action === "worker_log") {
       this._send({ type: "open_worker_log" });
     } else if (pick.action === "switch") {
-      cp.execFile("ollama", ["list"], async (err, stdout) => {
-        if (err) {
-          this._post({ type: "error", text: `Could not list Ollama models: ${err.message}` });
-          return;
-        }
-        const names = stdout.split(/\r?\n/).slice(1).map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
-        if (names.length === 0) {
-          this._post({ type: "info", text: "No local Ollama models found." });
-          return;
-        }
-        const chosen = await vscode.window.showQuickPick(names, { placeHolder: "Choose a local Ollama model" });
-        if (!chosen) return;
-        await vscode.workspace.getConfiguration("mentat").update("model", chosen, vscode.ConfigurationTarget.Global);
-        this._model = chosen;
-        this._stopProcess();
-        this._post({ type: "ready", model: chosen, plan: false });
-        this._ensureProcess();
-      });
+      let names;
+      try {
+        names = (await engine.list()).map((m) => m.name);
+      } catch (err) {
+        this._post({ type: "error", text: `Could not list ${engine.label()}'s models: ${err.message}` });
+        return;
+      }
+      if (names.length === 0) {
+        this._post({ type: "info", text: "No local models found." });
+        return;
+      }
+      const chosen = await vscode.window.showQuickPick(names, { placeHolder: "Choose a local model" });
+      if (!chosen) return;
+      await vscode.workspace.getConfiguration("mentat").update("model", chosen, vscode.ConfigurationTarget.Global);
+      this._model = chosen;
+      this._stopProcess();
+      this._post({ type: "ready", model: chosen, plan: false });
+      this._ensureProcess();
     } else if (pick.action === "remove_model") {
-      cp.execFile("ollama", ["list"], async (err, stdout) => {
-        if (err) {
-          vscode.window.showErrorMessage(`Could not list Ollama models: ${err.message}`);
-          return;
-        }
-        const rows = stdout.split(/\r?\n/).slice(1).map((l) => l.trim()).filter(Boolean).map((l) => {
-          const parts = l.split(/\s{2,}/);
-          return { label: parts[0], description: parts[2] || "" };
-        });
-        if (!rows.length) {
-          vscode.window.showInformationMessage("No local Ollama models installed.");
-          return;
-        }
-        const chosen = await vscode.window.showQuickPick(rows, { placeHolder: "Select a local model to delete (frees disk space)" });
-        if (!chosen) return;
-        const ok = await vscode.window.showWarningMessage(
-          `Delete local model ${chosen.label}?`,
-          { modal: true },
-          "Delete"
-        );
-        if (ok !== "Delete") return;
-        cp.execFile("ollama", ["rm", chosen.label], (rmErr) => {
-          if (rmErr) {
-            vscode.window.showErrorMessage(`Could not remove ${chosen.label}: ${rmErr.message}`);
-          } else {
-            vscode.window.showInformationMessage(`Removed ${chosen.label}.`);
-          }
-        });
-      });
+      let rows;
+      try {
+        rows = (await engine.list()).map((m) => ({ label: m.name, description: m.size }));
+      } catch (err) {
+        vscode.window.showErrorMessage(`Could not list ${engine.label()}'s models: ${err.message}`);
+        return;
+      }
+      if (!rows.length) {
+        vscode.window.showInformationMessage("No local models installed.");
+        return;
+      }
+      const chosen = await vscode.window.showQuickPick(rows, { placeHolder: "Select a local model to delete (frees disk space)" });
+      if (!chosen) return;
+      const ok = await vscode.window.showWarningMessage(`Delete local model ${chosen.label}?`, { modal: true }, "Delete");
+      if (ok !== "Delete") return;
+      engine.remove(chosen.label).then(
+        () => vscode.window.showInformationMessage(`Removed ${chosen.label}.`),
+        (err) => vscode.window.showErrorMessage(`Could not remove ${chosen.label}: ${err.message}`));
     } else if (pick.action === "unload") {
-      cp.execFile("ollama", ["stop", model], (err) => {
-        if (err) {
-          this._post({ type: "error", text: `Could not unload ${model}: ${err.message}` });
-        } else {
-          this._post({ type: "info", text: `Unloaded ${model} from GPU (will reload on next prompt).` });
-        }
-      });
+      this._unloadModel(this._model || "gemma4:12b");
+    } else if ((pick.action === "start" || pick.action === "stop") && engine.onLlamaCpp()) {
+      engine.power(pick.action).then(
+        (said) => vscode.window.setStatusBarMessage(said.trim(), 6000),
+        (err) => vscode.window.showErrorMessage(`Could not ${pick.action} llama.cpp: ${err.message}`));
     } else if (pick.action === "start" || pick.action === "stop") {
       const term = vscode.window.createTerminal("Mentat Ollama");
       term.show();
@@ -1141,7 +1129,7 @@ class MentatViewProvider {
     }
     if (ev.type === "stats" && ev.stats && !ev._augmented) {
       const base = ev;
-      readOllamaPs().then((loaded) => {
+      engine.loaded().then((loaded) => {
         this._onAgentEvent({ ...base, _augmented: true,
           stats: { ...base.stats, ext_version: this._extVersion(), vram: readVram(), loaded } });
       });
@@ -1256,11 +1244,11 @@ class MentatViewProvider {
         { name: "qwen3.5:9b", note: "8GB · 29/30 · 42 tok/s", tag: "Vision" },
         { name: "qwen3.5:4b", note: "6GB · lightweight", tag: "Fast" },
       ];
-      cp.execFile("ollama", ["list"], (err, stdout) => {
-        const names = err ? [] : stdout.split(/\r?\n/).slice(1).map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
+      engine.list().catch(() => []).then((models) => {
+        const names = models.map((m) => m.name);
         const have = new Set(names);
         const recommended = catalog.filter((c) => !have.has(c.name));
-        this._post({ type: "models_list", models: names, current: this._model || "gpt-oss:20b", recommended });
+        this._post({ type: "models_list", models: names, current: this._model || "gemma4:12b", recommended });
       });
     } else if (msg.type === "download_model" && msg.model) {
       const target = String(msg.model);
@@ -1323,21 +1311,12 @@ class MentatViewProvider {
       const target = String(msg.model);
       vscode.window.showWarningMessage(`Delete local model ${target}?`, { modal: true }, "Delete").then((ok) => {
         if (ok !== "Delete") return;
-        cp.execFile("ollama", ["rm", target], (rmErr) => {
-          if (rmErr) {
-            vscode.window.showErrorMessage(`Could not remove ${target}: ${rmErr.message}`);
-          } else {
-            vscode.window.setStatusBarMessage(`$(trash) Removed ${target}.`, 4000);
-          }
-        });
+        engine.remove(target).then(
+          () => vscode.window.setStatusBarMessage(`$(trash) Removed ${target}.`, 4000),
+          (err) => vscode.window.showErrorMessage(`Could not remove ${target}: ${err.message}`));
       });
     } else if (msg.type === "unload_gpu") {
-      const m = this._model || "gpt-oss:20b";
-      cp.execFile("ollama", ["stop", m], (err) => {
-        this._post(err
-          ? { type: "error", text: `Could not unload ${m}: ${err.message}` }
-          : { type: "info", text: `Unloaded ${m} from GPU (will reload on next prompt).` });
-      });
+      this._unloadModel(this._model || "gemma4:12b");
     } else if (msg.type === "answer") {
       this._send({ type: "answer", id: msg.id, text: String(msg.text || "") });
     } else if (msg.type === "set_plan") {
@@ -1694,7 +1673,7 @@ function activate(context) {
     vscode.commands.registerCommand("mentat.tryPrList", () => viewProvider._tryPrList()),
     vscode.commands.registerCommand("mentat.tryPrInstall", (ref) => viewProvider._tryPrInstall(String(ref || "main"))),
     vscode.commands.registerCommand("mentat.history", () => viewProvider.showHistory()),
-    vscode.commands.registerCommand("mentat.incognito", () => viewProvider.setIncognito(true)),
+    vscode.commands.registerCommand("mentat.incognito", () => viewProvider.newGhostChat()),
     vscode.commands.registerCommand("mentat.askSelection", () => viewProvider.askSelection()),
     vscode.commands.registerCommand("mentat.allowedCommands", () => viewProvider.openAllowedCommands()),
     vscode.commands.registerCommand("mentat.openSettings", async (focusKey) => {
@@ -1735,12 +1714,7 @@ function activate(context) {
 function ensureDefaultModels(viewProvider) {
   if (String(process.env.MENTAT_MODEL_ENSURE || "").toLowerCase() === "off") return;  // sandboxes (real-vscode check)
   const cfg = vscode.workspace.getConfiguration("mentat");
-  const env = { ...process.env };
-  const localBinDir = path.join(os.homedir(), ".local", "bin");
-  if (env.PATH && !env.PATH.includes(localBinDir)) env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
-  const dev = devAgent();
-  if (dev) env.PYTHONPATH = dev.src + (env.PYTHONPATH ? path.delimiter + env.PYTHONPATH : "");
-  const [cmd, base] = dev ? [dev.python, ["-m", "mentat"]] : [resolveMentatCommand(cfg.get("command", "mentat")), []];
+  const [cmd, base, env] = mentatCli();
   // The panel's own settings (profile, workspace, Remote-WSL), not the CLI's guess from the user settings file
   const pre = [...base, "models", "ensure", "--reviewer", String(cfg.get("reviewer", "auto") || "auto")];
   const model = String(cfg.get("model", "") || "").trim();

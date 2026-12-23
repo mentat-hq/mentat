@@ -1,6 +1,6 @@
 {
   "name": "edit-message",
-  "about": "Edit a sent message: a pencil left of the bubble on hover, the bubble becomes the editor, and sending it rewinds the chat (and the worker's files) to before that message and reruns. Edit while running stops the work first. The confirm card when files changed outside mentat.",
+  "about": "Edit a sent message: the pencil in its bar on hover, the bubble becomes the editor, and sending it rewinds the chat (and the worker's files) to before that message and reruns. Edit while running stops the work first. The confirm card when files changed outside mentat.",
   "orchestrator": true,
   "worktrees": true,
   "git": true,
@@ -209,8 +209,8 @@
       "sleep": 300
     },
     {
-      "msg": "the pencil is hidden until hover",
-      "assert": "getComputedStyle(document.querySelector('.msg.user ~ .msg.user .msg-edit')).opacity === '0'"
+      "msg": "the message bar is hidden until hover",
+      "assert": "getComputedStyle(document.querySelector('.msg.user ~ .msg.user .msg-bar')).opacity === '0'"
     },
     {
       "hover": ".msg.user ~ .msg.user"
@@ -219,8 +219,8 @@
       "sleep": 300
     },
     {
-      "msg": "hovering a sent message shows a pencil just left of the bubble, inside the chat",
-      "assert": "(() => { const b = document.querySelector('.msg.user ~ .msg.user'), p = b.querySelector('.msg-edit'), r = p.getBoundingClientRect(), br = b.getBoundingClientRect(), lr = document.getElementById('log').getBoundingClientRect(); return getComputedStyle(p).opacity > 0.5 && r.right <= br.left + 1 && r.left >= lr.left && r.top >= br.top && !p.hasAttribute('title') && p.dataset.tip.split(' ').length <= 6; })()"
+      "msg": "hovering a sent message shows its bar over the top edge: time, quote, copy, edit",
+      "assert": "(() => { const b = document.querySelector('.msg.user ~ .msg.user'), p = b.querySelector('.msg-bar'), r = p.getBoundingClientRect(), br = b.getBoundingClientRect(), prev = b.previousElementSibling.getBoundingClientRect(); return getComputedStyle(p).opacity === '1' && Math.abs(r.right - br.right) <= 1 && r.top >= prev.bottom && r.bottom > br.top && p.dataset.ago === 'now' && Array.from(p.children).map((x) => x.dataset.act).join() === 'quote,copy,edit' && !p.querySelector('[title]'); })()"
     },
     {
       "shot": "pencil-hover"

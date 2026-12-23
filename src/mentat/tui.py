@@ -96,8 +96,12 @@ class InputBox:
     Ctrl-C clears the line and twice in a row leaves, Ctrl-D on an empty line leaves. Pastes keep their lines."""
 
     def __init__(self, mode: str, right: str, on_mode, commands: list[str] | None = None,
-                 history: Path | None = None):
+                 history: Path | None = None, root: Path | None = None):
         import time
+
+        from . import demo
+        self.root = root
+        self.typed = demo.prefill(root) if root else ""  # the first message, typed in but never sent
 
         from prompt_toolkit import PromptSession
         from prompt_toolkit.completion import Completer, Completion, PathCompleter
@@ -194,12 +198,17 @@ class InputBox:
                 ("class:note" if self.note else "class:hint", hint), ("", " " * gap), ("class:right", right)]
 
     def read(self) -> str:
+        from . import demo
         from prompt_toolkit.formatted_text import FormattedText
         self.note = ""
-        return self.session.prompt(lambda: FormattedText(self._message()),
+        typed, self.typed = self.typed, ""
+        text = self.session.prompt(lambda: FormattedText(self._message()),
                                    bottom_toolbar=lambda: FormattedText(self._toolbar()),
                                    placeholder=FormattedText([("class:placeholder", 'Try "fix the failing test"')]),
-                                   reserve_space_for_menu=0)
+                                   reserve_space_for_menu=0, default=typed)
+        if self.root and text.strip() and not text.lstrip().startswith("/"):
+            demo.use_prefill(self.root)
+        return text
 
 
 def mode_of(plan: bool, auto_edit: bool) -> str:

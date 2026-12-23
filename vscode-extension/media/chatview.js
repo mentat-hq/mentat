@@ -3,7 +3,7 @@
 // built from these, so they cannot drift apart: a fix here shows in both.
 //   scroller(log, opts): the scroll area. No scrollbar, sticks to the bottom unless the person scrolls up, the turn
 //     rail (one dot per turn, rail.js shapes them) with the jump-to-latest arrow at its end.
-//   live(): the one-line live status (sigil, what it is doing, detail, elapsed time) above the composer.
+//   live(): the one-line live status (sigil, what it is doing, detail, elapsed time).
 //   composer(opts): the composer card (textarea, bar, send button) in its .composer-wrap.
 //   msg(cls, text): a chat message element (.msg.user / .msg.assistant).
 (function () {
@@ -41,7 +41,8 @@
       const ts = turns();
       const n = ts.length;
       const lr = log.getBoundingClientRect();
-      const on = n >= 2 && lr.height > 0;
+      // Under 40px (a long draft in a short panel) even two dots and the arrow spill out of the chat: hide the rail.
+      const on = n >= 2 && lr.height >= 40;
       rail.classList.toggle("on", on);
       if (!on) { dots.innerHTML = ""; dots.dataset.key = ""; return; }
       // Fit the rail (dots + the jump-to-latest arrow slot) inside the visible chat, not the whole window: centred
@@ -65,7 +66,7 @@
           const b = Math.min(n, a + per) - 1;
           const d = el("button", "turn-dot" + (per > 1 ? " range" : ""));
           // The tooltip is what the person asked in that turn (one line, ~60 chars), not a bare turn number.
-          d.dataset.tip = turnLabel(ts[a]) + (per > 1 ? "  (+" + (b - a) + " more)" : "");
+          d.dataset.tip = turnLabel(ts[a]) + (b > a ? "  (+" + (b - a) + " more)" : "");
           d.onclick = () => {
             const t = turns()[a];
             // The clicked turn stays selected until the person scrolls by hand. Without this, a short turn

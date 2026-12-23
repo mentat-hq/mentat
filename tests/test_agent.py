@@ -73,7 +73,7 @@ def test_agent_source_has_no_non_localhost_urls():
     # Installer/download/docs modules allowed to name external URLs; core runtime modules must stay localhost-only.
     allow_external = {
         "sources.py", "vscode.py", "windows.py", "devchannel.py", "demo.py", "vsix.py",
-        "ollama.py", "model_sources.py", "models.py", "dockerhub.py", "facts.py", "cli.py", "doctor.py", "setup.py",
+        "ollama.py", "model_sources.py", "models.py", "dockerhub.py", "enginebuild.py", "facts.py", "cli.py", "doctor.py", "setup.py",
     }
     src_dir = Path(agent.__file__).resolve().parent
     for py in sorted(src_dir.glob("*.py")):
@@ -367,7 +367,9 @@ def test_extension_js_badge_behavior():
     const mdJs = require("fs").readFileSync({json.dumps(str(ext_path.parent / "media" / "markdown.js"))}, "utf8");
     const m = [null, mdJs];
     new Function(m[1]);  // syntax-check the webview JS
-    const mdFn = new Function("escHtml", "COPY_SVG", m[1].match(/function renderMarkdown[\\s\\S]*?\\n  \\}}/)[0] + "; return renderMarkdown;")((s) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"), "<svg/>");
+    const win = {{}};
+    new Function("window", m[1])(win);
+    const mdFn = win.mentatMd.renderMarkdown;
     const out = mdFn("## Title\\n\\n| A | B |\\n|---|---|\\n| 1 | 2 |\\n\\n**bold** and *em* and `a * b`\\n```py\\nx = 1\\n```");
     assert(out.includes("<h2>Title</h2>"), out);
     assert(out.includes("<table>"), out);
@@ -376,6 +378,8 @@ def test_extension_js_badge_behavior():
     assert(out.includes("<code>a * b</code>"), out);
     assert(out.includes('class="code-block"'), out);
     assert(mdFn("```py\\nx = 1\\n", true).includes('class="code-block"'), "unclosed fence renders styled while streaming");
+    const q = mdFn("> 1. build\\n\\nwhich first?\\n>= 2 runs");
+    assert(q.startsWith('<div class="md-quote"><div class="li"') && q.endsWith("</div>which first?\\n&gt;= 2 runs"), q);
     provider._onAgentEvent({{ type: "done", text: "ok" }});
     assert.deepStrictEqual(view.badge, {{ value: 1, tooltip: "Mentat finished" }});
     view.visible = true; visCb();
@@ -392,6 +396,9 @@ def test_extension_js_badge_behavior():
     provider._pendingDiffs.set(1, {{ newUri: {{ toString: () => "mentat-diff:/1/new/calc.py" }} }});
     provider._onWebviewMessage({{ type: "approval", id: 1, approved: true }});
     setTimeout(() => {{ assert.strictEqual(closedTabs.length, 1); }}, 20);
+    let freed = null;
+    provider._unloadModel = (m) => {{ freed = m; }};
+    provider._menuAction("unload").then(() => assert.strictEqual(freed, "gemma4:12b"));  // a rejection fails the script
     """
     res = subprocess.run([node, "-e", script], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr
@@ -1202,7 +1209,7 @@ def test_command_env_drops_mentats_own_src_from_pythonpath(tmp_path, monkeypatch
 
 
 def test_command_env_strips_mentat_runtime_vars(monkeypatch):
-    monkeypatch.setenv("MENTAT_STRATEGY_SWAP", "1")
+    monkeypatch.setenv("MENTAT_TRAILS", "1")
     monkeypatch.setenv("MENTAT_TRIPWIRES", "on")
     monkeypatch.setenv("MENTAT_MAX_CTX", "8192")
     monkeypatch.setenv("KEEP_ME", "yes")
@@ -1257,33 +1264,23 @@ def test_command_env_caps_xdist_workers_by_ram(monkeypatch):
 
 
 def test_compact_quiet_replaces_prior_summary_instead_of_snowballing(tmp_path, monkeypatch):
-    from mentat import guards, memory
-
-    monkeypatch.setenv("MENTAT_AUTO_NOTES", "on")
     a = agent.Agent(tmp_path, "fake:x", ui=FakeUI(), enable_mcp=False, auto_checks=False, reviewer="off")
-    a.wm = memory.WorkingMemory(tmp_path)
     a.messages.append({"role": "user", "content": "Original task text."})
     a._task_idx = len(a.messages) - 1
     summaries = iter(["- first summary", "- second summary"])
     monkeypatch.setattr(a, "chat", lambda: {"content": next(summaries)})
 
-    a.wm.facts = {"k1": "fact one"}
     a.messages.append({"role": "assistant", "content": "step 1"})
     a.compact(quiet=True)
-    guards.after_compaction(a)
     assert "- first summary" in a.messages[a._task_idx]["content"]
-    assert "- fact one" in a.messages[a._task_idx]["content"]
 
-    a.wm.facts = {"k2": "fact two"}
     a.messages.append({"role": "assistant", "content": "step 2"})
     a.compact(quiet=True)
-    guards.after_compaction(a)
     text = a.messages[a._task_idx]["content"]
     assert text.startswith("Original task text.\n\n(Context was compacted.")
-    assert "- second summary" in text and "- fact two" in text
-    assert "- first summary" not in text and "- fact one" not in text
+    assert "- second summary" in text
+    assert "- first summary" not in text
     assert text.count("(Context was compacted.") == 1
-    assert text.count("(Notes mentat wrote from your tool results before the compaction.") == 1
 
 
 TOOLS = [{"function": {"name": n, "parameters": {"properties": p}}} for n, p in (

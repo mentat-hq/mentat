@@ -1,6 +1,9 @@
   const vscode = acquireVsCodeApi();
+  // What the first frame needs before the agent answers, so nothing moves when it does: the last model, and if there are chats.
+  const saved = () => (vscode.getState && vscode.getState()) || {};
+  const save = (part) => { if (vscode.setState) vscode.setState({ ...saved(), ...part }); };
   // Markdown and escaping live in markdown.js, shared with the worker transcript beside the chat (worker.js).
-  const { escHtml, renderMarkdown, COPY_SVG, CHECK_SVG } = window.mentatMd;
+  const { escHtml, renderMarkdown, ownWords, COPY_SVG, CHECK_SVG } = window.mentatMd;
   const log = document.getElementById("log");
   // The scroll area, turn rail and jump arrow are the shared chat parts (chatview.js), also used by the worker view.
   const chat = window.mentatChat.scroller(log, { rail: document.getElementById("turnRail") });
@@ -129,9 +132,13 @@
   const sendBtn = document.getElementById("sendBtn");
   const stopBtn = document.getElementById("stopBtn");
   // The live status line is a shared chat part (chatview.js); the worker view shows the same line for its worker.
+  // Here it is the last thing in the chat (issue 681), inside #turnLive: the running worker's line, then what it is
+  // doing now. CSS keeps #turnLive last however late a message is added.
   const live = window.mentatChat.live();
   live.el.id = "liveStatus";
-  document.body.insertBefore(live.el, document.querySelector(".composer-wrap"));
+  const turnLive = document.createElement("div");
+  turnLive.id = "turnLive"; turnLive.className = "turn-live";
+  turnLive.appendChild(live.el);
   const liveStatus = live.el, liveAction = live.act, liveLabel = live.quote, liveTime = live.time;
   liveAction.id = "liveAction"; liveLabel.id = "liveLabel"; liveTime.id = "liveTime";
   // At most 7 characters ("59m 59s", "12h 05m"), so the fixed time slots never wrap.
@@ -190,24 +197,36 @@
   document.getElementById("stallStop").onclick = () => stopBtn.click();
   const TOOL_LABELS = { run_command: "Running command", read_file: "Reading file", list_files: "Listing files", search: "Searching",
     write_file: "Writing file", append_file: "Appending to file", replace_in_file: "Editing file", ask_specialist: "Asking specialist" };
-  function waitingOnPerson() { curPhase = "person"; curAction = "Waiting for you"; stepWaiting(true); renderLive(); }
+  function waitingOnPerson() { curPhase = "person"; curAction = "Needs you"; stepWaiting(true); renderLive(); }
   function personAnswered() { if (curPhase === "person") { curPhase = "tool"; curAction = TOOL_LABELS[toolName] || "Working"; stepWaiting(false); } }
+  // An open card keeps its job on "needs", also when a late progress event has moved the phase on.
+  const needsPerson = () => curPhase === "person" || Boolean(curJob && curJob.status === "needs");
+  const STALE_STEP_MS = 180000;  // no new step for this long: the line says so, in place
+  function staleNote() {
+    if (!curJob || needsPerson()) return "";
+    const quiet = Date.now() - Math.max(curJob.start, curJob.toolAt || 0);
+    return quiet >= STALE_STEP_MS ? "no new step for " + Math.floor(quiet / 60000) + "m" : "";
+  }
   function renderLive() {
     if (!busy) return;
+    if (!turnLive.isConnected) { log.appendChild(turnLive); scroll(); }  // a restored chat replaced the log's content
+    turnLive.classList.toggle("needs", needsPerson() && !stopping);
     liveTime.textContent = fmtElapsed(Math.max(1, Math.round((Date.now() - (runStart || Date.now())) / 1000)));
     if (stopping) { liveAction.textContent = "Stopping"; setDetail("cancelling the current step"); }
     // One steady line (issue 310): a model phase keeps its numbers until the phase changes, a tool shows what it
     // runs. It used to drop back to a quote whenever progress paused for 4 s, then flip back on the next update.
-    else if (lastProgress && curPhase !== "tool" && curPhase !== "person") {
+    else if (lastProgress && curPhase !== "tool" && !needsPerson()) {
       // Streaming a reply to the person reads "Answering"; a worker streaming its own text is "Writing" (issue 305).
       liveAction.textContent = lastProgress.phase === "writing" && !curJob ? "Answering" : PHASES[lastProgress.phase] || "Working";
       setDetail(detailFor(lastProgress));
     } else {
-      liveAction.textContent = curAction;
-      const what = curPhase === "tool" ? firstLine(toolCmd).replace(/^\w+\(|\)$/g, "").slice(0, 120) : "";
+      liveAction.textContent = needsPerson() ? "Needs you" : curAction;
+      const what = curPhase === "tool" && !needsPerson() ? firstLine(toolCmd).replace(/^\w+\(|\)$/g, "").slice(0, 120) : "";
       if (what) setDetail(what);
       else if (liveLabel.classList.contains("detail")) { liveLabel.classList.remove("detail"); setQuote(pickQuote()); }
     }
+    const stale = stopping ? "" : staleNote();
+    if (stale) setDetail([liveLabel.classList.contains("detail") ? liveLabel.textContent : "", stale].filter(Boolean).join(" · "));
     // The worker view shows the same live line for its worker, so it never sits still between steps.
     if (curJob) { jobTick(curJob); if (popJob === curJob && pop.classList.contains("open")) renderPop(curJob); }
     if (splitJob && curJob && curJob.id === splitJob) workerView.live({ act: liveAction.textContent, detail: liveLabel.textContent, time: liveTime.textContent });
@@ -541,10 +560,53 @@
     }
     return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="currentColor" opacity="0.6"/></svg>';
   }
-  modelIconEl.innerHTML = modelIcon(modelBadge.textContent);
+  let modelName = "";
+  function setModel(name) {
+    modelName = String(name || "");
+    modelIconEl.innerHTML = modelIcon(modelName);
+    document.getElementById("serverBtn").setAttribute("aria-label", "Switch local model, now " + modelName);
+    fitModel();
+  }
+  // A name that does not fit loses its registry and owner first, then the middle: the tag always shows. The menu has it in full.
+  function fitModel() {
+    const at = modelName.lastIndexOf(":"), cut = at > modelName.lastIndexOf("/") ? at : modelName.length;
+    const stem = el("span", "mn-stem", modelName.slice(0, cut));
+    modelBadge.replaceChildren(stem, el("span", "mn-tag", modelName.slice(cut)));
+    // Fractions of a pixel count: scrollWidth rounds, and VS Code then cuts the name itself and leaves a gap.
+    const text = document.createRange();
+    const over = () => { text.selectNodeContents(stem); return text.getBoundingClientRect().width > stem.getBoundingClientRect().width + 0.05; };
+    if (over()) stem.textContent = stem.textContent.split("/").pop();
+    for (let t = stem.textContent; t.length > 1 && over();) { t = t.slice(0, -1); stem.textContent = t + "…"; }
+  }
+  setModel(saved().model || modelBadge.textContent);
   let pendingImages = [];
+  // Up/Down recall, open chat only, in memory. histIdx === promptHistory.length: the input is not a recalled prompt.
   const promptHistory = [];
-  let histIdx = -1;
+  let histIdx = 0, draft = "";
+  const recalled = () => histIdx < promptHistory.length && input.value === promptHistory[histIdx];
+  function remember(text) {
+    if (text && text !== promptHistory[promptHistory.length - 1]) promptHistory.push(text);
+    histIdx = promptHistory.length;
+    draft = "";
+    if (text && text[0] !== "/" && !incognito) save({ chats: true });
+  }
+  // fresh: the panel empties the chat itself, before the agent's own "cleared" comes back.
+  let clearsDrawn = 0;
+  function emptyChat(fresh) {
+    if (fresh && !busy) clearsDrawn++;  // while busy the agent answers after the old run ends: that one must clear what it still drew
+    if (recalled()) { input.value = draft; syncSendState(); }  // no prompt of the chat being left stays
+    forgetPrompts();
+    ctxEstimate = 0;
+    setRing(0, false);
+    if (curJob) finishJob(curJob, "stopped");
+    setReplyQuote("");
+    resetAssistant();
+    setBusy(false);
+    hidePop();
+    closeSplit(true);  // the worker belongs to the chat being left; its line opens it again there
+    showWelcome(fresh);
+  }
+  function forgetPrompts() { promptHistory.length = 0; histIdx = 0; draft = ""; }
   let isPlan = false;
   let busy = false;
   let curAssistant = null;
@@ -615,7 +677,7 @@
     "Reason is a blade kept sharp by use.",
     "Begin with the facts; end with proof."
   ];
-  let quotePin = -1;  // set by window.__mentat.pin() so mockups and their real renders show the same quote
+  let quotePin = saved().quotePin ?? -1;  // set by window.__mentat.pin() so mockups and their real renders show the same quote
   function pickQuote() { return MENTAT_QUOTES[quotePin >= 0 ? quotePin : Math.floor(Math.random() * MENTAT_QUOTES.length)]; }
 
   function setBusy(on) {
@@ -624,6 +686,8 @@
     sendBtn.style.display = on ? "none" : "inline-flex";
     stopBtn.style.display = on ? "inline-flex" : "none";
     liveStatus.classList.toggle("on", on);
+    if (on) { turnLive.classList.remove("needs"); log.appendChild(turnLive); scroll(); }
+    else { turnLive.querySelectorAll(".wchip").forEach((c) => c.remove()); turnLive.remove(); }  // a finished job took its line home
     if (on) {
       setQuote(pickQuote()); liveLabel.classList.remove("detail"); liveAction.textContent = "Thinking"; liveTime.textContent = "";
       runStart = Date.now(); lastEventAt = Date.now(); lastProgress = null; lastProgressAt = 0; curPhase = ""; toolCmd = "";
@@ -690,7 +754,9 @@
   }
   const GHOST_SVG = '<svg class="w-sigil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg>';
   let incognito = false;
-  const SIGIL_SVG = '<svg class="w-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>';
+  const SIGIL_SVG = '<svg class="w-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt">'
+    + '<g class="lg-turn"><g transform="rotate(-45 12 12)"><path class="lg-a" d="M22 7 H10 Q7 7 7 10 V17"/><path class="lg-b" d="M2 17 H14 Q17 17 17 14 V7"/></g><path class="lg-slash" pathLength="1" d="M14 4.5 10 19.5"/></g>'
+    + '<g class="lg-code"><g transform="rotate(-45 12 12)" stroke-dasharray="0 7.4 14 40"><path transform="translate(-2.1 -2.1)" d="M22 7 H10 Q7 7 7 10 V17"/><path transform="translate(2.1 2.1)" d="M2 17 H14 Q17 17 17 14 V7"/></g><path d="M14 4.5 10 19.5"/></g></svg>';
   // A ghost chat is still mentat: the logo and wordmark stay. A small ghost drifts onto the logo's corner and stays
   // as a badge (.w-ghost, shown by .welcome.ghost), and the line under the wordmark says what it means.
   // Ghost chat switch: the ghost in the panel's top right corner (.ghost-bar). It shows on the new-chat screen
@@ -704,10 +770,68 @@
     if (log.querySelector(".welcome")) vscode.postMessage({ type: "set_incognito", on: !incognito });
   };
   let welcomeQuote = "";
-  function showWelcome() {
-    // Re-rendering an already shown welcome (e.g. Ghost chat on/off) keeps its quote, so nothing moves.
-    const oldSub = log.querySelector(".welcome .welcome-sub");
-    welcomeQuote = oldSub && welcomeQuote ? welcomeQuote : pickQuote();
+  // The logo starts as </> and makes a half turn into itself (panel.css): once when mentat loads, once per new chat, and
+  // on hover, again after LOGO_REST while the pointer stays. Reduced motion (the system's, or VS Code's own setting) gets
+  // a fade instead, and no repeat.
+  const LOGO_REST = 3000;
+  let logoRest = 0, logoPlays = 0;
+  function playLogo(hover) {
+    const logo = log.querySelector(".w-sigil");
+    if (!logo || logo.dataset.play) return;
+    clearTimeout(logoRest);
+    logoPlays++;
+    const calm = document.body.classList.contains("vscode-reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    logo.dataset.play = (calm ? "fade" : "turn") + (hover ? "-hover" : "");
+    Promise.allSettled(logo.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => {
+      delete logo.dataset.play;
+      if (!calm) logoRest = setTimeout(() => { if (logo.parentElement.matches(":hover")) playLogo(true); }, LOGO_REST);
+    });
+  }
+  log.addEventListener("pointerover", (e) => {
+    const slot = e.target.closest(".w-sigil-slot");
+    if (slot && !slot.contains(e.relatedTarget)) playLogo(true);
+  });
+  // fresh: mentat just loaded or a new chat was opened (not a redraw), so the logo plays.
+  function showWelcome(fresh) {
+    const shown = log.querySelector(".welcome");
+    if (shown) {
+      // Already on screen (Ghost chat on/off, new starters): update it in place, so its quote stays and a playing logo is not cut.
+      for (const x of Array.from(log.children)) if (x !== shown) x.remove();
+      paintWelcomeGhost();
+      shown.querySelector(".chips.starters").innerHTML = getStarters().map(starterHtml).join("");
+    } else {
+      drawWelcome();
+      if (fresh) holdWelcome(logoPlays ? "sessions" : "starters");
+    }
+    syncJumpLatest();
+    vscode.postMessage({ type: "list_sessions" });
+    vscode.postMessage({ type: "get_starters" });
+    if (fresh) playLogo();
+  }
+  // Nothing on the new chat screen may move once it shows. It is centred, so a late list below would push it all up:
+  // it stays unseen for the few ms until that list (when mentat loads: the starters) is in. An answer slower than that
+  // gets the room of a full list kept free instead.
+  let heldFor = "", heldTimer = 0;
+  function holdWelcome(until) {
+    clearTimeout(heldTimer);
+    heldFor = until;
+    log.querySelector(".welcome").classList.add("held");
+    if (until === "starters") document.getElementById("recentChats").classList.toggle("keep", !!saved().chats);
+    heldTimer = setTimeout(() => {
+      const box = document.getElementById("recentChats");
+      if (box && heldFor === "sessions") box.classList.add("keep");
+      releaseWelcome(heldFor);
+    }, 250);
+  }
+  function releaseWelcome(by) {
+    if (heldFor !== by) return;
+    heldFor = "";
+    clearTimeout(heldTimer);
+    const w = log.querySelector(".welcome");
+    if (w) w.classList.remove("held");
+  }
+  function drawWelcome() {
+    welcomeQuote = pickQuote();
     log.innerHTML = '<div class="welcome' + (incognito ? ' ghost' : '') + '">'
       + '<span class="w-sigil-slot">' + SIGIL_SVG + GHOST_SVG.replace(' class="w-sigil"', ' class="w-ghost" aria-hidden="true"') + '</span>'
       + '<div class="welcome-title">mentat</div>'
@@ -715,9 +839,6 @@
       + '<div class="chips starters">'
       + getStarters().map(starterHtml).join("")
       + '</div><div class="recent" id="recentChats"></div></div>';
-    syncJumpLatest();
-    vscode.postMessage({ type: "list_sessions" });
-    vscode.postMessage({ type: "get_starters" });
   }
   function paintWelcomeGhost() {
     const w = log.querySelector(".welcome");
@@ -726,7 +847,7 @@
     const sub = w.querySelector(".welcome-sub:not(.note)");
     if (sub) sub.textContent = welcomeSubText();
   }
-  showWelcome();
+  showWelcome(true);
 
   // A short mode notice on the new chat screen: it takes the tagline's place (same height, one line), then
   // the quote comes back. Nothing moves and nothing is added to the chat.
@@ -777,10 +898,10 @@
     return { add, del };
   }
 
-  function runStarter(c, extra) {
+  function runStarter(c, extra, typed) {
     if (c.prompt === "/init") { input.value = "/init"; sendTask(); return; }
     input.value = c.prompt + (extra ? "\n\n" + extra : "");
-    sendTask(c.ctx || "");
+    sendTask(c.ctx || "", typed);
   }
   log.addEventListener("contextmenu", (e) => {
     const st = e.target.closest("[data-starter]");
@@ -830,6 +951,8 @@
     el.className = "msg " + cls;
     if (cls === "user" && text) {
       el.innerHTML = renderMarkdown(text, false);
+      // With a quote, the rail and the job title go by the person's own words.
+      if (el.querySelector(".md-quote")) el.dataset.turn = ownWords(text) || "Quote";
     } else {
       el.textContent = text;
     }
@@ -886,7 +1009,10 @@
   }
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function firstLine(t) { return (String(t || "").split("\n").map((x) => x.trim()).find(Boolean) || "").slice(0, 120); }
-  function lastUserText() { const u = log.querySelectorAll(".msg.user"); return u.length ? u[u.length - 1].textContent : ""; }
+  function lastUserText() {
+    const u = Array.from(log.querySelectorAll(".msg.user")).pop();
+    return u ? u.dataset.turn || u.textContent : "";
+  }
   function shortTitle(t) {
     t = firstLine(t).replace(/^\/\S+\s*/, "") || "Work on the request";
     if (t.length > 60) t = t.slice(0, 60).replace(/\s+\S*$/, "") + "…";
@@ -910,10 +1036,11 @@
     }
     // "Report back" is reached when the worker writes its answer after using tools (a read-only task never edits
     // or checks, so before this it sat on "Look at the code" 0/4 for the whole run).
-    const reached = [true, f.edit, f.check, fin || f.report];
+    // A command run before any edit is still looking, and an edit after a check is making changes again (issue 529).
+    const reached = [true, f.edit, f.checking, fin || f.report];
     let cur = reached.lastIndexOf(true);
     return AUTO_STEPS.map((text, i) => {
-      let state = i < cur ? (i === 1 && !f.edit ? "skip" : i === 2 && !f.check ? "skip" : "done") : i === cur ? "cur" : "todo";
+      let state = i < cur ? ((i === 1 && !f.edit) || (i === 2 && !f.check) ? "todo" : "done") : i === cur ? "cur" : "todo";
       if (fin) state = i === 3 ? (job.status === "done" ? "done" : "stopped") : (i === 0 || (i === 1 && f.edit) || (i === 2 && f.check)) ? "done" : "skip";
       return { text, state };
     });
@@ -931,6 +1058,7 @@
       if (!a) { a = el("div", "ack"); box.insertBefore(a, box.firstChild); }
       a.innerHTML = renderMarkdown(ack, false);
     }
+    // While it runs the line sits in #turnLive, last in the chat; finishJob puts it back under its ack.
     let chips = box.querySelector(":scope > .wchips");
     if (!chips) { chips = el("div", "wchips"); box.insertBefore(chips, curBody); }
     const chip = el("div", "wchip working");
@@ -944,10 +1072,10 @@
     // Live progress on the line itself (issues 313, 303): steps done and time, ticking every second while it works.
     const meta = el("span", "wc-meta");
     chip.append(t, meta, ind);
-    chips.appendChild(chip);
+    turnLive.insertBefore(chip, live.el);
     const asks = log.querySelectorAll(".msg.user");
-    const job = { id, title, ask: asks[asks.length - 1] || null, status: "working", steps: [], done: 0, flags: { edit: false, check: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
-      events: [], chip, ind, meta, now: "", stepAt: Date.now(), stepTools: 0 };
+    const job = { id, title, ask: asks[asks.length - 1] || null, status: "working", steps: [], done: 0, flags: { edit: false, check: false, checking: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
+      events: [], chip, home: chips, ind, meta, now: "", stepAt: Date.now(), stepTools: 0 };
     jobs.set(id, job);
     curJob = job;
     t.onclick = () => openSplit(job);
@@ -979,6 +1107,7 @@
     if (!job) return;
     job.end = job.end || Date.now();
     job.now = "";
+    job.home.appendChild(job.chip);
     setJobStatus(job, status);
     if (curJob === job) curJob = null;
   }
@@ -991,10 +1120,10 @@
     if (job.events.length > MAX_JOB_EVENTS) job.events.splice(0, job.events.length - MAX_JOB_EVENTS);
     if (ev.type === "tool_start") {
       const n = String(ev.name || "");
-      if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) job.flags.edit = true;
-      if (/^(run_command|review|remote_exec)$/.test(n)) job.flags.check = true;
+      if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) { job.flags.edit = true; job.flags.checking = false; }
+      if (/^(run_command|review|remote_exec)$/.test(n)) { job.flags.check = true; job.flags.checking = job.flags.edit; }
       if (/^(read_file|remote_read|outline)$/.test(n)) job.flags.read = true;
-      if (n !== "checklist") { job.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60); job.tools = (job.tools || 0) + 1; job.stepTools = (job.stepTools || 0) + 1; job.flags.report = false; }
+      if (n !== "checklist") { job.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60); job.tools = (job.tools || 0) + 1; job.stepTools = (job.stepTools || 0) + 1; job.flags.report = false; job.toolAt = ev.at; }
     } else if (ev.type === "say") {
       if (job.tools && String(ev.text || "").trim() && !job.flags.report) { job.flags.report = true; job.now = "Writing the report"; }
     } else if (ev.type === "checklist" || ev.type === "plan") {
@@ -1055,13 +1184,30 @@
     log.querySelectorAll(".wchip.viewing").forEach((c) => c.classList.remove("viewing"));
     job.chip.classList.add("viewing");
   }
-  function closeSplit() {
+  // auto: mentat closed it, so the keyboard stays where the person has it, unless that was in the closed view.
+  function closeSplit(auto) {
+    const refocus = !auto || workerViewEl.contains(document.activeElement);
     document.body.classList.remove("wv-open");  // Back always returns to the chat, even with no worker open
     const j = jobs.get(splitJob);
     if (j) j.chip.classList.remove("viewing");
     splitJob = 0;
     chat.syncSoon();
-    input.focus();
+    if (refocus) input.focus();
+  }
+  // A worker that finished well closes its view: the report is in the chat. It stays while the person is reading,
+  // selecting or typing in it. One that failed, stopped or did not finish stays too.
+  function closeDone(job) {
+    if (job && splitJob === job.id && job.status === "done" && !workerView.reading()) closeSplit(true);
+  }
+  // An opened chat gets the lines of its workers back (they live as long as this panel).
+  function homeJobs(ask, box) {
+    const mid = ask && ask.dataset.mid;
+    const mine = mid ? Array.from(jobs.values()).filter((j) => j.ask && j.ask.dataset.mid === mid) : [];
+    if (!mine.length) return;
+    const chips = el("div", "wchips");
+    for (const j of mine) { j.ask = ask; j.home = chips; chips.append(j.chip); }
+    box = box || addMsg("assistant", "");
+    box.prepend(chips);
   }
   // The step popover: one element, positioned over the chat under the mark. Hover shows it, click pins it.
   const pop = el("div", "wpop");
@@ -1070,8 +1216,8 @@
   let popJob = null;
   function showPop(job, pinned) {
     popJob = job;
+    pop.classList.add("open");  // shown first: a hidden spinner has no animation to keep steady
     renderPop(job);
-    pop.classList.add("open");
     pop.classList.toggle("pinned", !!pinned);
     const r = job.ind.getBoundingClientRect();
     const w = Math.min(280, window.innerWidth - 16);
@@ -1124,6 +1270,8 @@
     const open = el("button", "wp-open", "Open transcript");
     open.onclick = (e) => { e.stopPropagation(); openSplit(job); };
     pop.appendChild(open);
+    // Every render makes a new spinner. Pinned to the page's clock, it carries on where the last one was (issue 529).
+    for (const a of pop.getAnimations({ subtree: true })) if (a.animationName === "wp-spin") a.startTime = 0;
   }
   document.addEventListener("click", (e) => { if (pop.classList.contains("open") && !pop.contains(e.target)) hidePop(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") hidePop(); });
@@ -1257,15 +1405,7 @@
     const el = addMsg("user", text || "");
     msgText.set(el, text || "");
     if (mid) el.dataset.mid = mid;
-    if (text) {
-      const pen = document.createElement("button");
-      pen.className = "msg-edit";
-      pen.dataset.tip = "Edit and rerun";
-      pen.setAttribute("aria-label", "Edit and rerun");
-      pen.innerHTML = Q_EDIT_SVG;
-      pen.onclick = (e) => { e.stopPropagation(); startEdit(el); };
-      el.appendChild(pen);
-    }
+    if (text) addBar(el, text);
     if (images && images.length) {
       const box = document.createElement("div");
       box.className = "msg-imgs";
@@ -1313,6 +1453,88 @@
   const msgText = new WeakMap();  // bubble -> the text as sent (the bubble itself holds rendered markdown)
   let editing = null;  // {el, html, ta} while a bubble is open for editing
   function newMid() { return "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  // ---- Message bar (issue 674): time, quote, copy and, on the person's own messages, edit. Clicks are handled on the
+  // log, because editing a bubble rebuilds what is in it. The time is drawn by CSS, so it is never part of the text.
+  const BAR_ACTS = {
+    quote: ["Quote in your message", '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5 2.8 7.2l3.7 3.7M3 7.2h6.2a4 4 0 0 1 4 4v1"/></svg>'],
+    copy: ["Copy message", COPY_SVG],
+    edit: ["Edit and rerun", Q_EDIT_SVG],
+  };
+  function addBar(el, raw) {
+    const ack = el.querySelector(":scope > .ack");
+    raw = [ack ? ack.textContent.trim() : "", String(raw || "").trim()].filter(Boolean).join("\n\n");
+    if (!raw) return;
+    msgText.set(el, raw);
+    const sent = el.classList.contains("user");
+    const bar = document.createElement("div");
+    bar.className = "msg-bar";
+    bar.innerHTML = (sent ? ["quote", "copy", "edit"] : ["quote", "copy"]).map((k) =>
+      '<button class="msg-' + k + '" data-act="' + k + '" data-tip="' + BAR_ACTS[k][0] + '" aria-label="' + BAR_ACTS[k][0] + '">' + BAR_ACTS[k][1] + "</button>").join("");
+    el.appendChild(bar);
+  }
+  // A sent message's id starts with when it was sent, so its time survives a reload. Replies know theirs only live.
+  function addLiveBar(el, raw) { el.dataset.at = Date.now(); addBar(el, raw); }
+  function sentAt(el) {
+    const t = el.dataset.mid ? parseInt(el.dataset.mid.slice(1, 9), 36) : Number(el.dataset.at);
+    return t > 1.6e12 && t <= Date.now() + 60000 ? t : 0;
+  }
+  function ago(t) {
+    const m = Math.max(0, Math.floor((Date.now() - t) / 60000));
+    return m < 1 ? "now" : m < 60 ? m + "m" : m < 1440 ? Math.floor(m / 60) + "h" : Math.floor(m / 1440) + "d";
+  }
+  function stampBar(e) {
+    const el = e.target.closest && e.target.closest(".msg");
+    const bar = el && el.querySelector(":scope > .msg-bar"), t = bar ? sentAt(el) : 0;
+    if (t && bar.dataset.ago !== ago(t)) bar.dataset.ago = ago(t);
+  }
+  log.addEventListener("pointerover", stampBar);
+  log.addEventListener("focusin", stampBar);
+  log.addEventListener("click", (e) => {
+    const btn = e.target.closest(".msg-bar button");
+    if (!btn) return;
+    const el = btn.closest(".msg"), raw = msgText.get(el) || "";
+    if (btn.dataset.act === "edit") startEdit(el);
+    else if (btn.dataset.act === "quote") setReplyQuote(pickedIn(el) || raw);
+    else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(raw).then(() => {
+        btn.innerHTML = CHECK_SVG;
+        setTimeout(() => { btn.innerHTML = COPY_SVG; }, 1200);
+      });
+    }
+  });
+  // Text selected inside this message is quoted instead of the whole message.
+  function pickedIn(el) {
+    const s = window.getSelection();
+    return s && !s.isCollapsed && el.contains(s.anchorNode) && el.contains(s.focusNode) ? s.toString().trim() : "";
+  }
+  // The quote waits above the input and goes out as "> " lines before the typed text.
+  const MAX_QUOTE = 600;
+  const quoteBar = document.getElementById("quoteBar");
+  let quote = "";
+  function setReplyQuote(text) {
+    const own = ownWords(text) || String(text || "").trim();  // a quote inside the quoted message is left out
+    quote = own.length > MAX_QUOTE ? own.slice(0, MAX_QUOTE).trimEnd() + "\u2026" : own;
+    quoteBar.classList.toggle("has", Boolean(quote));
+    quoteBar.innerHTML = "";
+    if (!quote) { syncSendState(); return; }
+    const t = document.createElement("div");
+    t.className = "md-quote";
+    t.innerHTML = renderMarkdown(quote, false);
+    t.textContent = t.textContent.replace(/\s+/g, " ").trim();  // one plain line
+    const rm = document.createElement("button");
+    rm.dataset.tip = "Remove quote"; rm.setAttribute("aria-label", "Remove quote");
+    rm.innerHTML = Q_DEL_SVG;
+    rm.onclick = () => { setReplyQuote(""); input.focus(); };
+    quoteBar.append(t, rm);
+    syncSendState();
+    input.focus();
+  }
+  function takeQuote(text) {
+    if (!quote) return text;
+    const out = quote.split("\n").map((l) => ("> " + l).trimEnd()).join("\n") + (text ? "\n\n" + text : "");
+    setReplyQuote("");
+    return out;
+  }
   function userIndex(el) { return [...log.querySelectorAll(".msg.user")].indexOf(el); }
   function startEdit(el) {
     if (editing) cancelEdit();
@@ -1356,8 +1578,6 @@
     editing = null;
     el.classList.remove("editing", "edit-wait");
     el.innerHTML = html;
-    const pen = el.querySelector(":scope > .msg-edit");
-    if (pen) pen.onclick = (e) => { e.stopPropagation(); startEdit(el); };
     el.querySelectorAll(".msg-img").forEach((im) => { im.onclick = () => openLightbox(im.src); });
     log.querySelectorAll(".edit-card").forEach((c) => c.remove());
   }
@@ -1409,7 +1629,9 @@
   }
   function renderHistory(messages) {
     log.innerHTML = "";
+    forgetPrompts();
     clearWelcome();
+    let ask = null;  // the last message whose workers have no line yet
     for (const m of messages) {
       if (m.role === "user" && /^Summary of earlier work\b/i.test(String(m.content || ""))) {
         const det = document.createElement("details");
@@ -1424,16 +1646,24 @@
       } else if (m.role === "assistant" && String(m.content || "").trim() === "Understood. Ready to continue.") {
         continue;
       } else if (m.role === "user") {
-        addReaction(addUserMsg(m.content, m.images, m.mid), m.reaction);
+        homeJobs(ask);  // its run was stopped before a reply
+        ask = addUserMsg(m.content, m.images, m.mid);
+        addReaction(ask, m.reaction);
+        const typed = String(m.content || "").replace(/^\(From the person, typed while you work:\) /, "");
+        if (!(m.images && typed === "Inspect this image.")) remember(typed);  // the agent's text for a bare image
       } else if (m.role === "assistant") {
         // A saved report that answers an earlier ask (the person wrote in between) keeps its header.
         const prev = log.lastElementChild;
         const head = m.re && !(prev && prev.matches(".msg.user")) ? addReHead(String(m.re), null) : null;
         const el = addMsg("assistant", "");
         el.innerHTML = renderMarkdown(m.content, false);
+        addBar(el, m.content);
+        homeJobs(ask, el);
+        ask = null;
         if (head) { const ask = findAsk(head, m.re_ask); head.onclick = () => jumpToAsk(ask); }
       }
     }
+    homeJobs(ask);
     // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
     ctxEstimate = Math.round(messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
     setRing(ctxEstimate, true);
@@ -1478,13 +1708,51 @@
 
   function syncSendState() {
     sendBtn.classList.toggle("ready", input.value.trim().length > 0 || pendingImages.length > 0);
+    fitInput();
   }
   input.addEventListener("input", syncSendState);
+  // The input is one row (add, text, send) while the text fits on one line. Longer text, or an image, takes the full
+  // width above the buttons and grows a line at a time, up to 8 lines or 40% of the panel, then scrolls inside.
+  function fitInput() {
+    const top = input.scrollTop, logTop = log.scrollTop;
+    const atEnd = log.scrollHeight - logTop - log.clientHeight < 40;
+    // Always measured at the one-row width, so the layout never flips back and forth on the same text.
+    composerCard.classList.add("slim");
+    input.classList.remove("capped");
+    input.style.height = "";
+    const line = parseFloat(getComputedStyle(input).lineHeight);
+    let above = false;  // anything shown above the text (pasted images) needs the two-row layout
+    for (let e = input.previousElementSibling; e; e = e.previousElementSibling) if (e.offsetHeight) above = true;
+    const oneRow = !above && (!input.value || input.scrollHeight < input.clientHeight + line / 2);
+    if (!oneRow) {
+      composerCard.classList.remove("slim");
+      input.style.height = "0px";
+      const cs = getComputedStyle(input), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+      const cap = Math.floor(Math.max(line + pad, Math.min(8 * line + pad, window.innerHeight * 0.4)));
+      const full = input.scrollHeight;
+      input.classList.toggle("capped", full > cap + 1);
+      input.style.height = Math.min(full, cap) + "px";
+      input.scrollTop = top;
+    }
+    // Measuring resizes the chat for a moment, which can move it. A chat at its end stays there: a taller input never
+    // covers the last reply.
+    log.scrollTop = atEnd ? log.scrollHeight : logTop;
+  }
+  // Panel or split resized, or shown again. A frame later, because fitting resizes the card being observed.
+  let fitW = 0, fitH = 0;
+  const refit = () => requestAnimationFrame(() => {
+    if (composerCard.clientWidth === fitW && window.innerHeight === fitH) return;
+    fitW = composerCard.clientWidth; fitH = window.innerHeight;
+    fitInput(); fitModel();
+  });
+  new ResizeObserver(refit).observe(composerCard);
+  window.addEventListener("resize", refit);
 
-  function sendTask(ctx) {
+  function sendTask(ctx, expanded) {
     ctx = typeof ctx === "string" ? ctx : "";
     const text = input.value.trim();
     if (!text && pendingImages.length === 0) return;
+    if (!expanded) remember(text);  // as typed: a slash command, not the prompt it stands for
     if (text && pendingImages.length === 0) {
       const cmd = text.toLowerCase();
       if (cmd === "/plan" || cmd === "/act") {
@@ -1495,33 +1763,33 @@
       }
       if (cmd === "/init") {
         input.value = "Inspect this repository (structure, stack, build/test commands, key conventions) and write a concise .mentat/rules.md file (under 40 lines) so future sessions start grounded.";
-        sendTask();
+        sendTask("", true);
         return;
       }
       const slash = /^\/([a-z0-9][a-z0-9-]*)(?:\s+([^]*))?$/i.exec(text);
       const sc = slash && findStarter(slash[1].toLowerCase());
-      if (sc && sc.prompt !== "/init") { runStarter(sc, (slash[2] || "").trim()); return; }
+      if (sc && sc.prompt !== "/init") { runStarter(sc, (slash[2] || "").trim(), true); return; }
       if (cmd === "/undo" || cmd === "/rollback" || cmd === "/clear" || cmd === "/stats" || cmd === "/update") {
         input.value = ""; syncSendState();
-        if (cmd === "/clear") { resetAssistant(); setBusy(false); showWelcome(); }
-        vscode.postMessage({ type: cmd.slice(1) });
+        vscode.postMessage({ type: cmd.slice(1) });  // first: the new screen's list must hold the chat being left
+        if (cmd === "/clear") emptyChat(true);
         return;
       }
     }
-    if (text) { promptHistory.push(text); histIdx = promptHistory.length; }
+    const out = takeQuote(text);
     const imgs = pendingImages.slice();
     pendingImages = [];
     renderImgBar();
     input.value = "";
     syncSendState();
     if (busy && !hasOrchestrator) {
-      const t = { id: ++qSeq, text, images: imgs, mode: "steer", sent: false };
+      const t = { id: ++qSeq, text: out, images: imgs, mode: "steer", sent: false };
       queuedTasks.push(t);
       if (!stopping) postSteer(t);
       renderQueue();
       return;
     }
-    submitTask(text, imgs, ctx);
+    submitTask(out, imgs, ctx);
   }
   function submitTask(text, imgs, ctx) {
     const mid = newMid();
@@ -1585,18 +1853,32 @@
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
     if (e.key === "Escape" && splitJob) { closeSplit(); return; }
     if (e.key === "Escape" && busy) { stopBtn.click(); }
-    if (e.key === "ArrowUp" && input.selectionStart === 0 && promptHistory.length > 0) {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") recallPrompt(e);
+  });
+  function recallPrompt(e) {
+    if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+    const from = input.selectionStart, to = input.selectionEnd, len = input.value.length;
+    const atEnd = from === len && to === len;
+    if (e.key === "ArrowUp") {
+      if (!promptHistory.length || !((recalled() && atEnd) || to === 0)) return;
+      if (!recalled()) {
+        // A recalled prompt the person emptied keeps the earlier draft; anything they typed becomes the draft.
+        if (input.value || histIdx === promptHistory.length) draft = input.value;
+        histIdx = promptHistory.length;
+      }
       e.preventDefault();
-      histIdx = Math.max(0, histIdx - 1);
-      input.value = promptHistory[histIdx];
-      syncSendState();
-    } else if (e.key === "ArrowDown" && input.selectionEnd === input.value.length && histIdx >= 0 && histIdx < promptHistory.length) {
+      if (histIdx === 0) return;
+      histIdx--;
+    } else {
+      if (!atEnd || !recalled()) return;
       e.preventDefault();
       histIdx++;
-      input.value = histIdx < promptHistory.length ? promptHistory[histIdx] : "";
-      syncSendState();
     }
-  });
+    input.value = histIdx < promptHistory.length ? promptHistory[histIdx] : draft;
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.scrollTop = input.scrollHeight;
+    syncSendState();
+  }
   let pickedMode = "";  // a mode clicked before the agent's "ready" event: that event must not undo it
   function setMode(m) {
     if (m === "shai-hulud") { toggleModePop("worm"); return; }  // pick folders first; the agent's "mode" event switches us
@@ -1864,7 +2146,7 @@
   // only once the panel has been still, never after a longer sleep. See window.__mentat.quiet().
   let lastChange = Date.now();
   new MutationObserver((muts) => {
-    if (muts.some((m) => !(liveStatus && liveStatus.contains(m.target)))) lastChange = Date.now();
+    if (muts.some((m) => !turnLive.contains(m.target))) lastChange = Date.now();
   }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
 
 
@@ -1980,21 +2262,21 @@
   window.__mentat = {
     // Tests: always show the first quote, so a screenshot is the same every run (scripts/mockups).
     pin() {
-      quotePin = 0; welcomeQuote = MENTAT_QUOTES[0];
+      quotePin = 0; save({ quotePin }); welcomeQuote = MENTAT_QUOTES[0];
       const sub = log.querySelector(".welcome .welcome-sub:not(.note)");
       if (sub) sub.textContent = welcomeSubText();
       return true;
     },
-    // True once the panel has been still for ms and the Overview badge matches the cards on screen.
+    // True once the panel has been still for ms, the logo is at rest and the Overview badge matches the cards on screen.
     quiet(ms) {
       ovBadge();
-      return Date.now() - lastChange >= (ms || 400);
+      return !log.querySelector(".w-sigil[data-play]") && Date.now() - lastChange >= (ms || 400);
     },
     state() {
       const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
       const btns = (c) => Array.from(c.querySelectorAll("button")).filter((b) => !b.disabled).map((b) => b.textContent.trim() || b.getAttribute("aria-label") || "");
       return {
-        busy, mode: curMode, phase: curPhase, stopping,
+        busy, mode: curMode, phase: curPhase, stopping, logoPlays,
         queue: queuedTasks.map((t) => ({ text: t.text, mode: t.mode, sent: !!t.sent })),
         paused: queuePaused,
         live: shown(liveStatus) ? liveStatus.textContent.replace(/\s+/g, " ").trim().slice(0, 200) : "",
@@ -2003,7 +2285,7 @@
         jobs: Array.from(jobs.values()).map((j) => ({ id: j.id, title: j.title, status: j.status,
           chip: j.chip.isConnected ? j.chip.textContent.replace(/\s+/g, " ").trim() : "",
           h: Math.round(j.chip.getBoundingClientRect().height), steps: jobSteps(j).map((x) => x.state + ":" + x.text),
-          events: j.events.length, branch: j.branch || "", cps: (j.cps || []).map((c) => c.label), ack: ((j.chip.closest(".msg") || document).querySelector(".ack") || {}).textContent || "" })),
+          events: j.events.length, branch: j.branch || "", cps: (j.cps || []).map((c) => c.label), ack: ((j.home.closest(".msg") || document).querySelector(".ack") || {}).textContent || "" })),
         pop: pop.classList.contains("open") ? pop.textContent.replace(/\s+/g, " ").trim() : "",
         split: splitJob, editorJob,
         context: document.body.classList.contains("cx-open") ? Array.from(cxBody.querySelectorAll(".ov-sec")).map((x) => x.id + ":" + x.querySelectorAll(".cx-row:not(.cx-new)").length).join(",") : "",
@@ -2053,11 +2335,12 @@
     if (ev.type === "context" || ev.type === "context_changed") { onContext(ev); return; }
     lastEventAt = Date.now();
     if (ev.type === "ready") {
+      clearsDrawn = 0;  // a restarted agent never answers the old one's clears
       if (typeof ev.orchestrator === "boolean") hasOrchestrator = ev.orchestrator;
       if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
       if (document.getElementById("recentChats")) vscode.postMessage({ type: "list_sessions" });
-      modelBadge.textContent = ev.model;
-      modelIconEl.innerHTML = modelIcon(ev.model);
+      setModel(ev.model);
+      save({ model: modelName });
       // A ready without a mode means the host's saved mode was edit when it sent it; a click since then is newer.
       curMode = ev.mode || (ev.plan ? "ask" : pickedMode || "edit");
       isPlan = curMode === "ask";
@@ -2065,6 +2348,7 @@
     } else if (ev.type === "orch_reply" && ev.text) {
       const el = addMsg("assistant", "");
       el.innerHTML = renderMarkdown(ev.text, false);
+      addLiveBar(el, ev.text);
       scroll();
       isPlan = curMode === "ask";
       updatePlanBtn();
@@ -2077,6 +2361,7 @@
       pinnedStarters = Array.isArray(ev.pinned) ? ev.pinned : [];
       const grid = log.querySelector(".welcome .chips.starters");
       if (grid) grid.innerHTML = getStarters().map(starterHtml).join("");
+      releaseWelcome("starters");
     } else if (ev.type === "incognito") {
       setIncognito(Boolean(ev.on));
     } else if (ev.type === "rail_style") {
@@ -2158,7 +2443,10 @@
     } else if (ev.type === "sessions") {
       const box = document.getElementById("recentChats");
       const list = Array.isArray(ev.sessions) ? ev.sessions.slice(0, 3) : [];
-      if (box && !list.length) { box.innerHTML = ""; box.classList.remove("has"); }
+      save({ chats: list.length > 0 });
+      // On screen already: a list that got shorter keeps its height, so nothing above it moves.
+      if (box && heldFor !== "sessions") box.style.minHeight = box.offsetHeight ? box.offsetHeight + "px" : "";
+      if (box && !list.length) { box.innerHTML = ""; box.classList.toggle("has", !!box.style.minHeight); }
       if (box && list.length) {
         const ago = (ts) => {
           const d = Math.max(0, Date.now() / 1000 - ts);
@@ -2196,7 +2484,9 @@
           armT = setTimeout(() => { clr.classList.remove("armed"); clr.textContent = "Clear all"; }, window.__mentat && window.__mentat.armHold ? 120000 : 3000);  // armHold: tests keep it armed while a picture is taken
         };
       }
+      releaseWelcome("sessions");
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
+      setReplyQuote("");
       renderHistory(ev.messages);
     } else if (ev.type === "edit_confirm") {
       editConfirm(ev);
@@ -2204,13 +2494,15 @@
       // The agent dropped the edited message and everything after it, and put the files back: redraw the chat as
       // it now is, then send the edited text as a new message.
       editing = null;
+      setReplyQuote("");
       closeSplit(); hidePop();
       curJob = null; cpJob = null; jobs.clear();
       resetAssistant();
       setBusy(false);
       queuedTasks = []; queuePaused = false; renderQueue();
       if (Array.isArray(ev.messages) && ev.messages.length) renderHistory(ev.messages);
-      else { log.innerHTML = ""; clearWelcome(); }
+      else { log.innerHTML = ""; clearWelcome(); forgetPrompts(); }
+      remember(String(ev.text || ""));
       if (ev.note) {
         const n = document.createElement("div");
         n.className = "mode-note rewind-note";
@@ -2259,11 +2551,8 @@
       ctxEstimate = 0;
       setRing(Number(ev.prompt_tokens || 0), false);
     } else if (ev.type === "cleared") {
-      ctxEstimate = 0;
-      setRing(0, false);
-      resetAssistant();
-      setBusy(false);
-      showWelcome();
+      if (!ev.fresh && clearsDrawn) clearsDrawn--;  // already emptied: a message sent since then stays
+      else emptyChat(ev.fresh);
     } else if (ev.type === "think") {
       curAction = "Thinking";
       if (curJob) jobEvent(curJob, ev);
@@ -2416,17 +2705,17 @@
         const i = queuedTasks.findIndex((t) => t.id === id);
         if (i < 0) return;
         const t = queuedTasks.splice(i, 1)[0];
-        if (curBody && curRaw.trim()) curBody.innerHTML = renderMarkdown(curRaw.trim(), false);
+        if (curBody && curRaw.trim()) { curBody.innerHTML = renderMarkdown(curRaw.trim(), false); addLiveBar(curAssistant, curRaw); }
         const keepStart = runStart;
         resetAssistant();
-        addUserMsg(t.text, t.images);
+        addUserMsg(t.text, t.images).dataset.at = Date.now();
         if (!busy) setBusy(true); else runStart = keepStart;
         ensureWork();
       });
       renderQueue();
     } else if (ev.type === "cancelled") {
       if (ev.idle && !busy) return;
-      if (curBody && curRaw.trim()) curBody.innerHTML = renderMarkdown(curRaw.trim(), false);
+      if (curBody && curRaw.trim()) { curBody.innerHTML = renderMarkdown(curRaw.trim(), false); addLiveBar(curAssistant, curRaw); }
       log.querySelectorAll(".card-actions").forEach((a) => {
         if (a.querySelector("button")) a.innerHTML = '<span style="font-size:11px;opacity:0.6;">Cancelled by Stop</span>';
       });
@@ -2450,6 +2739,7 @@
     } else if (ev.type === "done" && ev.reacted && !String(ev.text || "").trim()) {
       // A reaction was the whole answer: drop the empty reply bubble, no footer.
       if (curAssistant && !curRaw.trim() && !curJob) curAssistant.remove();
+      if (curJob) { const j = curJob; finishJob(j, "done"); closeDone(j); }
       setBusy(false);
       resetAssistant();
       if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
@@ -2459,22 +2749,25 @@
       const job = curJob;
       if (job && finalTxt && curAssistant && userAfter(curAssistant)) {
         // The person wrote again while the worker ran: the report goes to the bottom, tied to its ask by a header.
-        if (curBody) { const out = curRaw.trim(); curBody.innerHTML = out ? renderMarkdown(out, false) : ""; curBody.dataset.shown = ""; }
+        if (curBody) { const out = curRaw.trim(); curBody.innerHTML = out ? renderMarkdown(out, false) : ""; curBody.dataset.shown = ""; addLiveBar(curAssistant, out); }
         addReHead(job.title, job.ask);
         const el = addMsg("assistant", "");
         el.innerHTML = reportHtml(finalTxt, job);
+        addLiveBar(el, finalTxt);
         scroll();
       } else if (curBody) {
         let out = curRaw.trim();
         if (finalTxt && !out.endsWith(finalTxt)) out = (out ? out + "\n\n" : "") + finalTxt;
         curBody.innerHTML = reportHtml(out, job);
         curBody.dataset.shown = "";
+        addLiveBar(curAssistant, out);
       } else if (finalTxt) {
         const el = addMsg("assistant", "");
         el.innerHTML = reportHtml(finalTxt, job);
+        addLiveBar(el, finalTxt);
       }
       const unfinished0 = (Array.isArray(ev.unfinished) && ev.unfinished.length) || /^(\*\*)?not finished/i.test(finalTxt);
-      if (job) { finishJob(job, unfinished0 ? "unfinished" : "done"); jobEvent(job, { type: "end", how: unfinished0 ? "Not finished" : "Done", text: finalTxt }); }
+      if (job) { finishJob(job, unfinished0 ? "unfinished" : "done"); jobEvent(job, { type: "end", how: unfinished0 ? "Not finished" : "Done", text: finalTxt }); closeDone(job); }
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();
@@ -2748,4 +3041,5 @@
       ans.focus();
     }
   });
+  document.body.classList.remove("boot");
   vscode.postMessage({ type: "webview_ready" });

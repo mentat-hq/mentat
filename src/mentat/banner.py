@@ -18,6 +18,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import llamacpp
+
 # The extension icon (media/icon.svg) drawn in quadrant blocks, 6 rows: its two hooks are two sandworms.
 SIGIL = (
     "    ▄█   ",
@@ -112,7 +114,7 @@ def _lines(version: str, model: str, api: str, folder: Path, plan: bool, reviewe
     return [
         _c(SAND, "mentat", color) + " " + _c(DIM, version, color),
         f"{model} · review {reviewer or 'off'}",   # the mode is on the input box's status line
-        f"{_short(folder)} · ollama {host}",
+        f"{_short(folder)} · {'llama.cpp' if llamacpp.on() else 'ollama'} {host}",
         _c(DIM, HINT, color),
     ]
 

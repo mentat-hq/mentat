@@ -122,6 +122,15 @@ def test_early_abort_drops_a_crawling_download_but_not_a_fast_one():
     assert guards.pull_rate(fast) == 80.0
 
 
+def test_a_finished_download_is_not_a_slow_host():
+    # The checksum and the tool-call test follow the download inside phase "pull": 5 min with nothing arriving.
+    for gb_s, size in ((0.025, 8.1), (0.06, 8.1), (0.11, 8.1), (0.08, 1.0)):
+        samples = []
+        for t in range(0, 700, 15):
+            samples.append((t, _probe("pull", min(size, t * gb_s))))
+            assert guards.early_abort(samples, t, 0) == "", (gb_s, size, t)
+
+
 def test_early_abort_drops_a_box_not_ready_in_time():
     samples = [(700, _probe("mentat", 8.1))]
     assert guards.early_abort(samples, 700, 0) == ""
@@ -384,7 +393,9 @@ def test_checks_within_30_seconds_share_one_listing(monkeypatch):
 def test_backoff_is_shared_and_doubles_to_a_ceiling(monkeypatch):
     clock, api = _clock(monkeypatch), _api(monkeypatch)
     api["limited"] = True
-    for n, wait in enumerate((30, 60, 120, 240, 300, 300), 1):
+    ranges, picks = [], iter([30, 60, 31, 45])
+    monkeypatch.setattr(vast.random, "uniform", lambda lo, hi: ranges.append((lo, hi)) or next(picks))
+    for n, wait in enumerate((30, 60, 31, 45), 1):
         with pytest.raises(vast.RateLimited):
             vast.listing()
         clock["t"] += wait - 1
@@ -392,8 +403,28 @@ def test_backoff_is_shared_and_doubles_to_a_ceiling(monkeypatch):
             vast.listing()  # still backing off: no call
         assert len(api["calls"]) == n
         clock["t"] += 1
+    assert ranges == [(30, 30), (30, 60), (30, 60), (30, 60)]
     api["limited"] = False
     assert vast.listing() == [] and json.loads(vast.CACHE.read_text())["backoff"] == 0
+
+
+def test_an_older_launchers_five_minute_wait_is_not_honoured(monkeypatch):
+    clock = _clock(monkeypatch)
+    _api(monkeypatch, BOX)
+    vast._write_cache({"limited_until": clock["t"] + 300, "backoff": 300})
+    assert vast.listing() == [BOX]
+
+
+def test_a_rejected_ssh_address_check_holds_the_listing_back_too(monkeypatch):
+    _clock(monkeypatch)
+    api = _api(monkeypatch, BOX)
+    api["limited"] = True
+    for _ in range(3):
+        with pytest.raises(vast.RateLimited):
+            vast.ssh_target(42)
+        with pytest.raises(vast.RateLimited):
+            vast.listing()
+    assert len(api["calls"]) == 1
 
 
 def test_a_box_missing_from_the_cache_is_asked_for_again_before_it_is_gone(monkeypatch):
@@ -410,7 +441,7 @@ def test_a_box_missing_from_the_cache_is_asked_for_again_before_it_is_gone(monke
 
 def test_destroy_asks_directly_even_during_the_backoff(monkeypatch):
     clock, api = _clock(monkeypatch), _api(monkeypatch)
-    vast._write_cache({"at": clock["t"], "rows": [], "limited_until": clock["t"] + 300})
+    vast._write_cache({"at": clock["t"], "rows": [], "limited_until": clock["t"] + vast.BACKOFF_MAX})
     api["rows"] = [BOX]  # the fresh cache says gone, Vast says not yet
     assert vast.destroy(42) is False
     api["rows"], ok, hung = [], vast.subprocess.run, iter([_hangs])
@@ -535,3 +566,55 @@ def test_the_reaper_destroys_while_rate_limited(monkeypatch, cap, deadline, due,
     monkeypatch.setattr(vast.signal, "signal", lambda *a: None)
     assert vast.reap(42, start + deadline, cap, 10.0, start, 0.5, 0.0) == 0
     assert len(gone) == 1 and due <= gone[0] <= due + 60 and any(why in m for m in logs)
+
+
+def test_llamacpp_box_uses_mentats_engine_and_never_ollama():
+    """--engine llamacpp: the pinned build and model store, `get` before `start`; the default stays Ollama."""
+    import argparse
+    a = argparse.Namespace(model="gemma4:12b", pull="qwen3.5:4b", sources="", ollama_env="", engine="llamacpp")
+    s = vast.setup_script(a, "c" * 40)
+    assert "ollama" not in s.lower()
+    assert "for m in gemma4:12b qwen3.5:4b;" in s
+    order = [s.index(x) for x in ("uv sync", "mentat engine install", "mentat engine get $m",
+                                  "mentat engine models --json", "mentat engine start",
+                                  "engine_probe.py gemma4:12b", "PHASE ready")]
+    assert order == sorted(order)
+    assert "|| pulled" in s and "model is not on the GPU" in s and "probe-toks.txt 2>&1 || true" not in s
+    a.engine = "ollama"
+    s = vast.setup_script(a, "c" * 40)
+    assert "ollama serve" in s and "ollama pull" in s and "mentat engine" not in s
+
+
+def test_llamacpp_box_is_refused_before_renting_when_the_commit_lacks_the_engine_commands():
+    import subprocess
+    head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    cli = subprocess.run(["git", "show", "HEAD:src/mentat/cli.py"], capture_output=True, text=True).stdout
+    why = vast.engine_missing(head)
+    assert ("install" in why) == ('"install"' not in cli.split('add_parser("engine"')[1].split("set_defaults")[0])
+    ev = subprocess.run(["git", "show", "HEAD:bench/selfhost/review_eval.py"], capture_output=True, text=True).stdout
+    assert ("talks to Ollama" in vast.engine_missing(head, review_eval=True)) == ("11434" in ev)
+    assert "can't read" in vast.engine_missing("0" * 40)
+
+
+def test_probe_counts_the_llamacpp_model_store():
+    """`mentat engine get` writes GGUFs to engine.MODELS; the pull-speed guard must see them arrive."""
+    assert "/root/.local/share/mentat/models" in guards.PROBE
+
+
+def test_llamacpp_engine_install_is_not_judged_as_a_slow_download():
+    """apt and the ~850 MB engine install add nothing PROBE counts: they get their own phase, before the pull."""
+    pull = vast.ENGINE_SETUP["llamacpp"]["pull"]
+    assert pull.index("PHASE engine") < pull.index("engine install") < pull.index("PHASE pull") < pull.index("engine get")
+    flat = [(t, {"phase": "engine", "bytes": 0}) for t in range(0, 120, 15)]
+    assert guards.early_abort(flat, 120, 0) == ""
+
+
+def test_ollama_box_is_refused_for_scripts_that_need_llama_server(tmp_path):
+    import subprocess
+    head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    ev = subprocess.run(["git", "show", "HEAD:bench/selfhost/review_eval.py"], capture_output=True, text=True).stdout
+    lap = subprocess.run(["git", "show", "HEAD:bench/selfhost/laptop_suite.py"], capture_output=True, text=True).stdout
+    a = argparse.Namespace(bench=["--suite", "laptop"], cells=None)
+    assert bool(vast.llama_only(head, False, a)) == ("11434" not in lap)
+    assert bool(vast.llama_only(head, True, argparse.Namespace(bench=[], cells=None))) == ("11434" not in ev)
+    assert vast.llama_only(head, False, argparse.Namespace(bench=[], cells=None)) == ""

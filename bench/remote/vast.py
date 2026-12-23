@@ -41,6 +41,7 @@ import fcntl
 import functools
 import json
 import os
+import random
 import re
 import shlex
 import signal
@@ -174,7 +175,7 @@ def instances(mine_only: bool = True, patient: bool = True) -> list[dict]:
 CACHE = Path.home() / ".cache" / "mentat-bench" / "instances.json"
 FIELDS = ("id", "label", "actual_status", "status_msg", "dph_total", "gpu_name", "start_date")
 LIST_FRESH = 30  # seconds a shared listing answers without asking again
-BACKOFF_MAX = 300
+BACKOFF_MAX = 60  # for the one shared listing: at 300 a booting box stayed unseen while older launchers took the quota
 
 
 def _read_cache() -> dict:
@@ -210,13 +211,19 @@ def _hold_back(cache: dict) -> None:
         raise RateLimited(f"vastai show instances: rate limited or down, next try in {left:.0f}s")
 
 
+def _note_limit(cache: dict) -> None:
+    """Hold every launcher's next question back: 30 s at first, then 30 to 60 s, uneven so as not to stay in step
+    with another poller."""
+    wait = min(max(2 * _num(cache, "backoff"), 30), BACKOFF_MAX)
+    _write_cache({**cache, "backoff": wait, "limited_until": time.time() + random.uniform(30, wait)})
+
+
 def _fetch(cache: dict) -> list[dict]:
     at = time.time()  # when the question was asked: a box rented after this may be missing from the answer
     try:
         rows = [{k: i[k] for k in FIELDS if k in i} for i in instances(mine_only=False, patient=False)]
     except (NoAnswer, subprocess.TimeoutExpired) as e:
-        wait = min(max(2 * _num(cache, "backoff"), 30), BACKOFF_MAX)
-        _write_cache({**cache, "backoff": wait, "limited_until": time.time() + wait})
+        _note_limit(cache)
         if isinstance(e, NoAnswer):
             raise
         raise NoAnswer(f"vastai show instances: {e}") from e
@@ -353,7 +360,11 @@ def ensure_key() -> None:
 def ssh_target(iid: int) -> tuple[str, int] | None:
     """root@host and port, or None while Vast has not published them yet (a fresh box can show running first)."""
     _hold_back(_read_cache())  # ssh-url is a full listing on the same quota
-    url = str(vast("ssh-url", str(iid), check=False, patient=False)).strip().strip('"')  # ssh://root@host:port
+    try:
+        url = str(vast("ssh-url", str(iid), check=False, patient=False)).strip().strip('"')  # ssh://root@host:port
+    except NoAnswer:
+        _note_limit(_read_cache())
+        raise
     host, _, port = url.removeprefix("ssh://").rpartition(":")
     return (host, int(port)) if host and port.isdigit() else None
 
@@ -421,9 +432,7 @@ echo PHASE install
 for c in git python3 node rsync curl zstd pgrep; do command -v $c >/dev/null || need=1; done
 [ -z "${{need:-}}" ] || (apt-get update -qq && apt-get install -y -qq git python3 nodejs rsync curl zstd ca-certificates procps >/dev/null)
 command -v uv >/dev/null || (curl -LsSf https://astral.sh/uv/install.sh | sh)
-command -v ollama >/dev/null || (curl -fsSL https://ollama.com/install.sh | sh 2>&1 | grep -v '^#' | tail -20)
-pgrep -x ollama >/dev/null || (env {ollama_env} nohup ollama serve >/root/ollama.log 2>&1 &)
-for i in $(seq 60); do curl -s 127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done
+{engine_install}
 echo PHASE mentat
 [ -d /root/mentat ] || git clone -q {repo} /root/mentat
 cd /root/mentat && git fetch -q origin && git checkout -q {commit}
@@ -431,11 +440,7 @@ export PATH=$HOME/.local/bin:$PATH
 uv sync -q --group dev
 echo PHASE pull
 {sources}
-# The same install path users get (#408): Docker Hub, then the Ollama library, then Hugging Face, each with
-# Ollama's renderer and a tool-call check. A prebuilt image that has the model already skips it.
-for m in {model} {extra}; do [ -n "$m" ] || continue; ollama show $m >/dev/null 2>&1 || {{ uv run -q python -m mentat.sources install $m >>/root/pull.log 2>&1 || ollama pull $m >>/root/pull.log 2>&1; }}; done
-cp ~/.local/share/mentat/model-sources.json /root/model-sources.json 2>/dev/null || true  # source per model, kept with the results
-ollama list >/root/models.txt  # digests, kept with the results
+{engine_pull}
 # The tasks' regression check runs `uv run` offline in a clone of the task's base commit, whose build backend
 # can differ from main's: fill uv's cache for each base now, while the network is on (Dec 19: every check failed).
 # The held-out PR tasks each have their own base, so theirs are filled too.
@@ -444,13 +449,95 @@ for b in $(python3 -c "import sys; sys.path.insert(0, 'bench/selfhost'); import 
   (cd /root/warm-$b && uv sync -q --group dev)
 done
 echo PHASE load
-echo "ready: $(git rev-parse --short HEAD), python $(python3 -V | cut -d' ' -f2), node $(node -v), $(ollama -v | tail -1)"
-ollama run {model} "Say ok." >/dev/null 2>&1 && ollama ps | tail -n +2  # loads it; shows GPU vs CPU split
-{{ echo "ollama ps: $(ollama ps | tail -n +2)"; ollama run --verbose {model} "Count from 1 to 200 separated by commas." 2>&1 >/dev/null | grep -E "eval rate|prompt eval rate"; }} >/root/probe-toks.txt 2>&1 || true  # tok/s on this box
+{engine_load}
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
 {{ nvidia-smi --query-gpu=pcie.link.gen.max,pcie.link.width.current --format=csv,noheader; grep -m1 'model name' /proc/cpuinfo; nproc; }} >/root/host.txt 2>&1 || true  # host specs: speed numbers are per host
 echo PHASE ready
 """
+
+# What a box runs per engine (docs/plans/llama-server.md). Ollama stays the default so runs pinned to older commits,
+# which have no llama.cpp engine, launch exactly as before.
+ENGINE_SETUP = {
+    "ollama": {
+        "install": """command -v ollama >/dev/null || (curl -fsSL https://ollama.com/install.sh | sh 2>&1 | grep -v '^#' | tail -20)
+pgrep -x ollama >/dev/null || (env {ollama_env} nohup ollama serve >/root/ollama.log 2>&1 &)
+for i in $(seq 60); do curl -s 127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done""",
+        "pull": """# The same install path users get (#408): Docker Hub, then the Ollama library, then Hugging Face, each with
+# Ollama's renderer and a tool-call check. A prebuilt image that has the model already skips it.
+for m in {model} {extra}; do [ -n "$m" ] || continue; ollama show $m >/dev/null 2>&1 || {{ uv run -q python -m mentat.sources install $m >>/root/pull.log 2>&1 || ollama pull $m >>/root/pull.log 2>&1; }}; done
+cp ~/.local/share/mentat/model-sources.json /root/model-sources.json 2>/dev/null || true  # source per model, kept with the results
+ollama list >/root/models.txt  # digests, kept with the results""",
+        "load": """echo "ready: $(git rev-parse --short HEAD), python $(python3 -V | cut -d' ' -f2), node $(node -v), $(ollama -v | tail -1)"
+ollama run {model} "Say ok." >/dev/null 2>&1 && ollama ps | tail -n +2  # loads it; shows GPU vs CPU split
+{{ echo "ollama ps: $(ollama ps | tail -n +2)"; ollama run --verbose {model} "Count from 1 to 200 separated by commas." 2>&1 >/dev/null | grep -E "eval rate|prompt eval rate"; }} >/root/probe-toks.txt 2>&1 || true  # tok/s on this box""",
+    },
+    # mentat's own pinned llama.cpp build and model store: the same path users get. `engine get` before `engine
+    # start`: the server reads its model list only when it starts.
+    "llamacpp": {
+        "install": "",  # needs the checkout: done after `uv sync`, in the pull phase
+        "pull": """export MENTAT_ENGINE=llamacpp
+pulled() {{ tail -40 /root/pull.log; exit 1; }}  # the reason goes into setup.log, which the launcher saves
+echo PHASE engine  # its own phase: the slow-download guard judges only the model files, which PROBE counts
+(apt-get update -qq && apt-get install -y -qq libgomp1 libstdc++6) >>/root/pull.log 2>&1 || pulled  # the image has neither
+uv run -q mentat engine install >>/root/pull.log 2>&1 || pulled
+echo PHASE pull
+for m in {model} {extra}; do [ -n "$m" ] || continue; uv run -q mentat engine get $m >>/root/pull.log 2>&1 || pulled; done
+uv run -q mentat engine models --json >/root/models.txt  # every file's sha256, kept with the results""",
+        "load": """export MENTAT_ENGINE=llamacpp
+uv run -q mentat engine start
+echo "ready: $(git rev-parse --short HEAD), python $(python3 -V | cut -d' ' -f2), node $(node -v), $(uv run -q mentat engine status | tr '\\n' ' ')"
+uv run -q python bench/remote/engine_probe.py {model} >/root/probe-toks.txt 2>&1 || {{ cat /root/probe-toks.txt; exit 1; }}  # loads it; tok/s
+cat /root/probe-toks.txt
+# A server that fell back to the CPU would pass every check and burn the cap at a tenth of the speed
+nvidia-smi --query-compute-apps=used_memory --format=csv,noheader | grep -q . || {{ echo "model is not on the GPU"; exit 1; }}""",
+    },
+}
+
+
+ENGINE_NAMES = {"ollama": "Ollama", "llamacpp": "llama.cpp"}
+
+
+def engine_missing(commit: str, review_eval: bool = False) -> str:
+    """Why a llama.cpp box can't work at this commit, checked before anything is rented ('' = it can)."""
+    if review_eval:
+        ev = subprocess.run(["git", "show", f"{commit}:bench/selfhost/review_eval.py"], capture_output=True, text=True,
+                            check=False)
+        if "11434" in ev.stdout:
+            return f"review_eval.py at {commit[:9]} talks to Ollama itself: pin a newer --commit or use --engine ollama"
+    cli = subprocess.run(["git", "show", f"{commit}:src/mentat/cli.py"], capture_output=True, text=True, check=False)
+    if cli.returncode:
+        return f"can't read src/mentat/cli.py at {commit[:9]} (fetch it first?)"
+    m = re.search(r'add_parser\("engine".*?choices=\[([^\]]*)\]', cli.stdout, re.DOTALL)
+    have = set(re.findall(r'"(\w+)"', m.group(1))) if m else set()
+    lack = [w for w in ("install", "get", "models", "start") if w not in have]
+    return f"mentat at {commit[:9]} has no `mentat engine {'|'.join(lack)}`: pin a newer --commit" if lack else ""
+
+
+def llama_only(commit: str, review_eval: bool, a: argparse.Namespace) -> str:
+    """Why an Ollama box can't run this at this commit ('' = it can): the reviewer eval and the laptop suite talk
+    to llama-server only once they no longer name Ollama's port."""
+    cells = Path(a.cells).read_text() if getattr(a, "cells", None) else ""
+    laptop = "laptop" in " ".join([*getattr(a, "bench", []), cells])
+    for on, script in ((review_eval, "review_eval.py"), (laptop, "laptop_suite.py")):
+        if not on:
+            continue
+        src = subprocess.run(["git", "show", f"{commit}:bench/selfhost/{script}"], capture_output=True, text=True,
+                             check=False).stdout
+        if src and "11434" not in src:
+            return f"{script} at {commit[:9]} needs mentat's llama.cpp engine: add --engine llamacpp"
+    return ""
+
+
+def setup_script(a: argparse.Namespace, commit: str) -> str:
+    """SETUP filled in for the run's engine."""
+    extra = " ".join(shlex.quote(m) for m in (getattr(a, "pull", "") or "").split(",") if m) or "''"
+    env = OLLAMA_ENV + (" " + a.ollama_env if getattr(a, "ollama_env", "") else "")
+    pick = getattr(a, "sources", "") or ""
+    blocks = ENGINE_SETUP[getattr(a, "engine", "ollama") or "ollama"]
+    fill = {"ollama_env": env, "model": shlex.quote(a.model), "extra": extra}
+    return SETUP.format(sources=f"export MENTAT_MODEL_SOURCES={shlex.quote(pick)}" if pick else "",
+                        repo=REPO_URL, commit=commit, model=fill["model"],
+                        **{f"engine_{k}": v.format(**fill) for k, v in blocks.items()})
 
 
 # ---------------------------------------------------------------- run
@@ -463,11 +550,7 @@ def setup(target: tuple[str, int], a: argparse.Namespace, commit: str, ssh_up: f
           dest: Path) -> str:
     """Run SETUP on the box in the background and watch it: a crawling model download, or a box not ready
     `--ready-within` seconds after ssh came up, is given up on at once (guards.early_abort). Returns the log."""
-    extra = " ".join(shlex.quote(m) for m in (getattr(a, "pull", "") or "").split(",") if m) or "''"
-    env = OLLAMA_ENV + (" " + a.ollama_env if getattr(a, "ollama_env", "") else "")
-    pick = getattr(a, "sources", "") or ""
-    script = SETUP.format(sources=f"export MENTAT_MODEL_SOURCES={shlex.quote(pick)}" if pick else "",
-                          ollama_env=env, model=shlex.quote(a.model), repo=REPO_URL, commit=commit, extra=extra)
+    script = setup_script(a, commit)
     wd_left = int(getattr(a, "_deadline", time.time() + 86400) - time.time()) + WATCHDOG_MARGIN
     wd_stale = int(os.environ.get("MENTAT_WATCHDOG_STALE") or WATCHDOG_STALE)  # a smaller one tests it
     launch = ("cat > /root/watchdog.sh <<'MENTAT_WD_EOF'\n" + WATCHDOG + "\nMENTAT_WD_EOF\n"
@@ -544,6 +627,7 @@ def gate(a: argparse.Namespace) -> tuple[dict | None, str]:
 
 
 def run(a: argparse.Namespace) -> int:
+    eng = getattr(a, "engine", "ollama")
     plan, why = gate(a)
     if plan is None:
         log(f"refusing to rent: {why}")
@@ -554,6 +638,10 @@ def run(a: argparse.Namespace) -> int:
         return 2
     commit = a.commit or plan.get("commit") or subprocess.run(
         ["git", "rev-parse", "origin/main"], capture_output=True, text=True, check=True).stdout.strip()
+    if (why := engine_missing(commit, bool(getattr(a, "review_eval", ""))) if eng != "ollama"
+            else llama_only(commit, bool(getattr(a, "review_eval", "")), a)):
+        log(f"refusing to rent: {why}")
+        return 2
     dest = RESULTS / f"{a.run}-vast-{a.tier}"
     dest.mkdir(parents=True, exist_ok=True)
     ensure_key()
@@ -568,7 +656,7 @@ def run(a: argparse.Namespace) -> int:
     iid = None
     meta: dict = {"run": a.run, "tier": a.tier, "commit": commit, "cap": a.cap, "hours": a.hours,
                   "interruptible": a.interruptible, "credit_before": credit0, "bench_args": a.bench,
-                  "plan": plan["id"]}
+                  "plan": plan["id"], "engine": eng}
     reaper = None
     full = plans.reserve(plan, run=a.run, cap=a.cap, pid=os.getpid(), now=time.time())
     if full:
@@ -680,7 +768,7 @@ def run(a: argparse.Namespace) -> int:
             time.sleep(10)
         ssh_up = time.time()
         meta["ssh_s"] = round(ssh_up - started)
-        log(f"ssh up after {meta['ssh_s']}s; setting up (Ollama, {a.model}, mentat {commit[:7]})")
+        log(f"ssh up after {meta['ssh_s']}s; setting up ({ENGINE_NAMES[eng]}, {a.model}, mentat {commit[:7]})")
         out = setup(target, a, commit, ssh_up, meta, guard, dest)
         meta["setup_s"] = round(time.time() - started)
         log(f"setup done after {meta['setup_s']}s"
@@ -688,6 +776,10 @@ def run(a: argparse.Namespace) -> int:
             + " | ".join(out.strip().splitlines()[-3:]))
         guard("setup")
         bench = ["python3", "bench/selfhost/run.py", "--model", a.model, "--out", f"/root/results/{a.run}", *a.bench]
+        if eng != "ollama":  # older run.py has no --engine: it is passed only when asked for
+            bench[2:2] = ["--engine", eng]
+        else:  # an Ollama box at a commit whose own default is llama.cpp must still use Ollama
+            bench[0:0] = ["env", "MENTAT_ENGINE=ollama"]
         if a.only:
             bench += ["--only", a.only]
         if getattr(a, "cells", None):
@@ -697,14 +789,15 @@ def run(a: argparse.Namespace) -> int:
                      and not ln.startswith("#")]
             steps = [f"{n} {rest}" if n == "export" else  # an `export A=1` line sets env for the cells after it
                      f"[ -f /root/results/{a.run}/{n}/summary.md ] || python3 bench/selfhost/run.py --model "
-                     f"{shlex.quote(a.model)} --out /root/results/{a.run}/{n} {rest}" for n, rest in lines]
-            bench = ["sh", "-c", "; ".join(steps)]
+                     f"{shlex.quote(a.model)} --out /root/results/{a.run}/{n} "
+                     f"{'' if eng == 'ollama' else '--engine ' + eng + ' '}{rest}" for n, rest in lines]
+            bench = ["sh", "-c", "; ".join(([] if eng != "ollama" else ["export MENTAT_ENGINE=ollama"]) + steps)]
         if a.review_eval:
             # The reviewer eval instead of the task suite: pull the candidates, build the cases, review them.
             models = [m for m in a.review_eval.split(",") if m]
             ev, d = "uv run python bench/selfhost/review_eval.py", shlex.quote(f"/root/results/{a.run}")
-            bench = ["sh", "-c", " && ".join([f"uv run -q python -m mentat.sources install {shlex.quote(m)} >>/root/pull.log 2>&1"
-                                              for m in models]
+            get = "python -m mentat.sources install" if eng == "ollama" else "mentat engine get"
+            bench = ["sh", "-c", " && ".join([f"uv run -q {get} {shlex.quote(m)} >>/root/pull.log 2>&1" for m in models]
                                              + [f"{ev} --build {d}", f"{ev} --run {d} --repeat {int(a.repeat)} "
                                                 + " ".join(map(shlex.quote, models))]
                                              + ([f"{ev} --fixup {d} " + " ".join(map(shlex.quote, models))]
@@ -718,12 +811,15 @@ def run(a: argparse.Namespace) -> int:
                    f">>/root/results/{a.run}/cgroup-mem.log' </dev/null >/dev/null 2>&1 &); ")
         sampler = (f"mkdir -p /root/results/{a.run} && " + sampler + f"cp /root/probe-toks.txt /root/models.txt /root/watchdog.log /root/host.txt "
                    f"/root/results/{a.run}/ 2>/dev/null; "
-                   f"(setsid nohup sh -c 'while sleep 30; do echo \"== $(date +%T)\"; ollama ps | tail -n +2; done "
-                   f">>/root/results/{a.run}/ollama-ps.log' </dev/null >/dev/null 2>&1 &); "
-                   # The server log (model loads/unloads, runner starts) synced with the results, for swap counts.
-                   f"(setsid nohup tail -n +1 -F /root/ollama.log >>/root/results/{a.run}/ollama.log "
-                   f"</dev/null 2>/dev/null &); "
-                   f"(setsid nohup sh -c 'while sleep 10; do echo \"$(date +%T) $(free -m | awk \"/Mem:/{{print \\$3}}\") "
+                   + (f"(setsid nohup sh -c 'while sleep 30; do echo \"== $(date +%T)\"; ollama ps | tail -n +2; done "
+                      f">>/root/results/{a.run}/ollama-ps.log' </dev/null >/dev/null 2>&1 &); "
+                      # The server log (model loads/unloads, runner starts) synced with the results, for swap counts.
+                      f"(setsid nohup tail -n +1 -F /root/ollama.log >>/root/results/{a.run}/ollama.log "
+                      f"</dev/null 2>/dev/null &); " if eng == "ollama" else
+                      f"(setsid nohup sh -c 'cd /root/mentat; export PATH=$HOME/.local/bin:$PATH MENTAT_ENGINE=llamacpp; "
+                      f"while sleep 30; do echo \"== $(date +%T)\"; uv run -q mentat engine status; done "
+                      f">>/root/results/{a.run}/engine-status.log' </dev/null >/dev/null 2>&1 &); ")
+                   + f"(setsid nohup sh -c 'while sleep 10; do echo \"$(date +%T) $(free -m | awk \"/Mem:/{{print \\$3}}\") "
                    f"$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits)\"; done "
                    f">>/root/results/{a.run}/mem-vram.log' </dev/null >/dev/null 2>&1 &); ")
         cmd = (f"{sampler}cd /root/mentat && export PATH=$HOME/.local/bin:$PATH && "
@@ -1065,6 +1161,10 @@ def main() -> int:
                    "fix-up run on each reviewer's notes and the task's check")
     r.add_argument("--cells", metavar="FILE", help="run several run.py runs in a row, one per line: <name> <args>; "
                    "each into <run>/<name> (role factorial, #366)")
+    r.add_argument("--engine", choices=list(ENGINE_SETUP), default="ollama",
+                   help="model engine on the box: llamacpp = mentat's pinned llama.cpp build and model store (needs a "
+                        "--commit that has `mentat engine install|get`); ollama (default) for older commits. Scores on "
+                        "different engines are separate series")
     r.add_argument("--pull", default="", metavar="MODELS", help="comma-separated models to pull besides --model")
     r.add_argument("--sources", default="", help="model sources on the box, e.g. 'ollama': the Docker Hub and Ollama "
                    "library builds of one model can differ in speed (default: mentat's order, Docker Hub first)")

@@ -45,7 +45,7 @@ def default_registry_path() -> Path:
 def _infer_suite(meta: dict, results: list[dict]) -> str:
     if meta.get("suite") in ("heldout", "repo", "laptop"):
         return str(meta["suite"])
-    if "fits_8gb_mb" in meta or "ollama_mb_peak" in meta:
+    if "fits_8gb_mb" in meta or "mb_peak" in meta or "ollama_mb_peak" in meta:
         return "laptop"
     ids = [str(r.get("id") or "") for r in results]
     if any(tid.startswith("pr") and tid[2:].isdigit() for tid in ids):
@@ -157,6 +157,9 @@ def build_record(summary_path: Path, results_dir: Path, vast_meta: dict | None =
         "commit": str(meta.get("commit") or meta.get("harness") or vast_meta.get("commit") or "")[:12],
         "suite": _infer_suite(meta, raw_results),
         "agent": str(meta.get("agent") or "mentat"),
+        # llama.cpp scores are their own series (bench/selfhost/engine_facts.py); older summaries are Ollama
+        "engine": str((meta.get("engine") or {}).get("name") if isinstance(meta.get("engine"), dict)
+                      else meta.get("engine") or "ollama"),
         "model": str(meta.get("model") or vast_meta.get("model") or ""),
         "conductor": str(meta.get("conductor") or ""),
         "reviewer": str(meta.get("reviewer") or ""),
@@ -300,6 +303,9 @@ def render_compare(rows: list[dict], pat_a: str, pat_b: str) -> str:
     gb_rows = [r for r in rows if pat_b in str(r.get("exp_id") or "")]
     if not ga_rows or not gb_rows:
         return f"Need matches for both patterns: {pat_a!r} ({len(ga_rows)}), {pat_b!r} ({len(gb_rows)})"
+    engines = {str(r.get("engine") or "ollama") for r in ga_rows + gb_rows}
+    if len(engines) > 1:
+        return f"Refusing to compare across engines ({', '.join(sorted(engines))}): each engine is its own series"
     a, b = _agg_group(ga_rows), _agg_group(gb_rows)
     set_a, set_b = set(a["tasks"]), set(b["tasks"])
     common = sorted(set_a & set_b)

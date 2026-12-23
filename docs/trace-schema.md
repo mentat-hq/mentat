@@ -115,23 +115,10 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `plan_untouched` | it stopped with files from its plan unchanged |
 | `whitespace_diff` | it stopped with a whitespace-only diff |
 | `checks_failed` | checks failed after its edits; asked to fix them |
-| `test_first` | TEST_FIRST: its named check still fails |
-| `test_first_ask` | TEST_FIRST: the task message asked for a check that fails now (once per run) |
-| `test_first_not_set` | TEST_FIRST: the named check passed already or didn't run |
-| `test_first_set` | TEST_FIRST: the worker named a check that fails now |
-| `test_first_waived` | TEST_FIRST: the worker said the task can't be tested |
-| `poka_yoke` | POKA_YOKE: an edit that would break the file's syntax was refused |
-| `poka_yoke_path` | POKA_YOKE: a failed command on a missing path got the closest real path (counted even if a long output is cut before it) |
-| `approach_ask` | APPROACH: a command was held back until the worker states its approach |
-| `approach_set` | APPROACH: the worker stated an approach (asked or not) and it was accepted |
-| `approach_reject` | APPROACH: the stated approach did not match the request's method or version |
 | `intent` | INTENT: the run's brief was in the goal / done-when / limits form (once per run) |
 | `slim_tools` | SLIM_TOOLS: the run got the trimmed tool list (once per run) |
-| `before_done` | CHECKLISTS: the before-done checklist |
-| `before_edit` | CHECKLISTS: the before-first-edit checklist |
 | `review` | the reviewer found problems |
 | `review_fixup_undone` | checks failed after the edits made for the reviewer's points; they were undone (#296) |
-| `read_ledger` | READ_LEDGER: a re-read got a pointer back |
 | `same_read` | the same read twice in a row with no change |
 | `reread` | lines already read twice got a note instead (#160) |
 | `read_paging` | open-ended paging through a big file got a note |
@@ -144,14 +131,12 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `empty_done_shadow` | EMPTY_DONE shadow: the same, only recorded |
 | `trimmed_reread` | TRIMMED_REREAD on: a read of lines whose output was removed got the saved note (#382) |
 | `trimmed_reread_shadow` | TRIMMED_REREAD shadow: the same, only recorded (the read went on as usual) |
-| `position_fix` | POSITION_FIX: the every-8-steps position note |
 | `tripwire_note` | TRIPWIRES: the #296 watchdog's first trip, a note asking for a plan |
 | `tripwire_stop` | TRIPWIRES: the watchdog tripped again and stopped the run |
 | `tripwire_diff` | TRIPWIRES: code checks of the final diff flagged something; a one-time note before done |
 | `focused_pass` | FOCUSED_DONE: the changed files' tests pass; told it can finish (#430) |
 | `focused_failed` | FOCUSED_DONE: the changed files' tests fail (apart from pre-existing ones) |
 | `pre_existing_skipped` | FOCUSED_DONE: the done-gate's pytest passed once pre-existing failures were deselected |
-| `auto_notes` | AUTO_NOTES: after a compaction, the code-written facts were added to the task message (#382) |
 | `fat_target` | `run_command` disk-image allocation targeting a FAT (`vfat`/`msdos`/`exfat`) directory was blocked (#632) |
 | `build_repeat` | the same `run_command` failed with the same last error line twice in a task; appended a prebuilt/ask note once (#633) |
 

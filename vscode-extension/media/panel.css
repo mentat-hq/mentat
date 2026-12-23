@@ -3,6 +3,9 @@
   /* One accent per mode (Ask Bene Gesserit violet, Edit oasis teal, Auto spice, Shai-Hulud Fremen blue): its button, the composer
      border and the active rail dot. Each keeps at least 3:1 on the chat background in dark and light. */
   html, body { overflow-x: hidden; }
+  /* Until panel.js has run: the bare page has no top bar and no model name yet. If it never finishes, the page shows after 3 s. */
+  body.boot { visibility: hidden; animation: boot-show 0s 3s forwards; }
+  @keyframes boot-show { to { visibility: visible; } }
   body {
     margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column;
     font-family: var(--vscode-font-family); font-size: 12.5px;
@@ -33,18 +36,19 @@
     border-radius: 999px; cursor: pointer;
   }
   .local-pill:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.16)); opacity: 1; }
-  .local-pill span.model-name {
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
+  .local-pill span.model-name { display: flex; min-width: 0; white-space: nowrap; }
+  .model-name span { overflow: hidden; text-overflow: ellipsis; }
+  .mn-stem { flex: 0 1 auto; min-width: 0; }
+  .mn-tag { flex: none; max-width: min(170px, 55vw); }  /* the tag stays; the name before it gives way */
   .local-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--m-teal); flex-shrink: 0; }
   .local-pill .chev { width: 10px; height: 10px; opacity: 0.6; flex-shrink: 0; margin-left: 1px; }
   button {
     background: transparent; color: var(--vscode-foreground); opacity: 0.82;
     border: 1px solid transparent; border-radius: 5px; padding: 2px 6px;
     cursor: pointer; font-size: 11px; font-family: inherit; white-space: nowrap; flex-shrink: 0;
-    transition: background 0.12s, opacity 0.12s;
+    transition: opacity 0.12s;
   }
-  button:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.16)); opacity: 1; }
+  button:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.16)); opacity: 1; transition: background 0.12s, opacity 0.12s; }
   button:disabled { opacity: 0.4; cursor: default; }
   /* mentat's primary action (Accept, Once): spice, tinted like the other themed buttons, not VS Code's stock blue */
   button.primary {
@@ -91,7 +95,9 @@
   body:not(.m-auto) .chip.starter svg { color: color-mix(in srgb, var(--mode-accent) 80%, var(--vscode-foreground)); }
   .chip.starter:hover svg { color: var(--mode-accent); }
   .recent { width: min(330px, 100%); margin-top: 6px; display: none; text-align: left; }
-  .recent.has { display: block; }
+  .recent.has, .recent.keep { display: block; }
+  .recent.keep { min-height: 98px; }  /* the head and three rows */
+  .welcome.held { visibility: hidden; }
   .recent-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; padding: 0 2px 4px; }
   .recent-head > span:first-child { opacity: 0.8; }
   .recent-head button { font-size: 10.5px; text-transform: none; letter-spacing: 0; padding: 0 2px; color: var(--mode-soft); opacity: 1; }
@@ -116,6 +122,34 @@
   @keyframes ghost-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .welcome.ghost .w-sigil-slot svg.w-ghost { animation: none; } }
   .w-sigil-slot svg { width: 28px; height: 28px; opacity: 0.9; color: var(--mode-accent); }
+  /* The logo plays (panel.js playLogo, issue 679): its tails trim to < and >, a slash makes it </>, and a half turn lands on
+     the same logo, since the mark looks the same upside down. At rest none of this applies. */
+  .w-sigil .lg-turn { transform-origin: 12px 12px; }
+  .w-sigil .lg-slash, .w-sigil .lg-code { opacity: 0; }
+  .w-sigil[data-play="turn"] .lg-turn { animation: logo-turn 0.85s; }
+  .w-sigil[data-play="turn"] .lg-a { animation: logo-a 0.85s; }
+  .w-sigil[data-play="turn"] .lg-b { animation: logo-b 0.85s; }
+  .w-sigil[data-play="turn"] .lg-slash { animation: logo-slash 0.85s; }
+  .w-sigil[data-play="turn-hover"] .lg-turn { animation: logo-turn-hover 1.1s; }
+  .w-sigil[data-play="turn-hover"] .lg-a { animation: logo-a-hover 1.1s; }
+  .w-sigil[data-play="turn-hover"] .lg-b { animation: logo-b-hover 1.1s; }
+  .w-sigil[data-play="turn-hover"] .lg-slash { animation: logo-slash-hover 1.1s; }
+  .w-sigil[data-play="fade"] .lg-turn { animation: logo-fade-in 0.6s ease-in-out; }
+  .w-sigil[data-play="fade"] .lg-code { animation: logo-fade-out 0.6s ease-in-out; }
+  .w-sigil[data-play="fade-hover"] .lg-turn { animation: logo-dip 1.4s ease-in-out; }
+  .w-sigil[data-play="fade-hover"] .lg-code { animation: logo-show 1.4s ease-in-out; }
+  @keyframes logo-turn { 0%, 16% { transform: rotate(-180deg); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { transform: none; } }
+  @keyframes logo-a { 0%, 16% { stroke-dasharray: 0 7.4 14 40; transform: translate(-2.1px, -2.1px); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { stroke-dasharray: 0 0 24 40; transform: none; } }
+  @keyframes logo-b { 0%, 16% { stroke-dasharray: 0 7.4 14 40; transform: translate(2.1px, 2.1px); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { stroke-dasharray: 0 0 24 40; transform: none; } }
+  @keyframes logo-slash { 0%, 16% { opacity: 1; stroke-dasharray: 0 0 1 2; } 36% { opacity: 1; stroke-dasharray: 0 0.5 0 2; } 37%, to { opacity: 0; stroke-dasharray: 0 0.5 0 2; } }
+  @keyframes logo-turn-hover { 0%, 42% { transform: rotate(-180deg); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { transform: none; } }
+  @keyframes logo-a-hover { 0% { stroke-dasharray: 0 0 24 40; transform: none; } 28%, 42% { stroke-dasharray: 0 7.4 14 40; transform: translate(-2.1px, -2.1px); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { stroke-dasharray: 0 0 24 40; transform: none; } }
+  @keyframes logo-b-hover { 0% { stroke-dasharray: 0 0 24 40; transform: none; } 28%, 42% { stroke-dasharray: 0 7.4 14 40; transform: translate(2.1px, 2.1px); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { stroke-dasharray: 0 0 24 40; transform: none; } }
+  @keyframes logo-slash-hover { 0%, 9% { opacity: 0; stroke-dasharray: 0 0.5 0 2; } 10% { opacity: 1; stroke-dasharray: 0 0.5 0 2; } 28%, 42% { opacity: 1; stroke-dasharray: 0 0 1 2; } 56% { opacity: 1; stroke-dasharray: 0 0.5 0 2; } 57%, to { opacity: 0; stroke-dasharray: 0 0.5 0 2; } }
+  @keyframes logo-fade-in { 0%, 20% { opacity: 0; } to { opacity: 1; } }
+  @keyframes logo-fade-out { 0%, 20% { opacity: 1; } to { opacity: 0; } }
+  @keyframes logo-dip { 0%, to { opacity: 1; } 35%, 60% { opacity: 0; } }
+  @keyframes logo-show { 0%, to { opacity: 0; } 35%, 60% { opacity: 1; } }
   .welcome.ghost .recent { visibility: hidden; }
   /* The sigil and wordmark take the mode's accent, like the composer and the Settings tab: Ask bene, Edit oasis,
      Shai-Hulud ibad. Auto keeps the spice-sand-ember gradient, which is its own colour. */
@@ -149,7 +183,7 @@
   .ghost-switch .gs-ico { width: 15px; height: 15px; }
   .ghost-switch:hover { opacity: 1; background: var(--vscode-toolbar-hoverBackground); }
   .ghost-switch:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: 1px; }
-  .ghost-switch.on { opacity: 1; color: var(--mode-accent); background: color-mix(in srgb, var(--mode-accent) 16%, transparent);
+  .ghost-switch.on { transition: opacity 0.15s; opacity: 1; color: var(--mode-accent); background: color-mix(in srgb, var(--mode-accent) 16%, transparent);
     border-color: color-mix(in srgb, var(--mode-accent) 45%, transparent); }
   /* In the chat it is a status mark, a step quieter; full colour again on hover. */
   body:not(:has(#log > .welcome)) .ghost-switch.on { cursor: default; opacity: 0.78; background: transparent; }
@@ -174,20 +208,35 @@
   }
   .msg.user { position: relative; }
   .msg.user.reacted { margin-bottom: 9px; }
-  /* Edit a sent message: a pencil just left of the bubble on hover (absolute, so nothing moves), and the bubble
-     itself becomes the editor. */
-  .msg-edit {
-    position: absolute; right: 100%; top: 3px; width: 24px; height: 22px; padding: 0;
-    display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 6px;
-    background: transparent; color: var(--vscode-descriptionForeground); opacity: 0; pointer-events: none;
-    transition: opacity 120ms ease-out;
-  }
-  .msg-edit svg { width: 13px; height: 13px; }
-  .msg.user:hover > .msg-edit, .msg-edit:focus-visible { opacity: 0.85; pointer-events: auto; }
-  .msg-edit:hover { opacity: 1; color: var(--mode-soft); background: color-mix(in srgb, var(--mode-soft) 14%, transparent); }
+  /* Message bar (issue 674): time, quote, copy, edit, shown on hover or focus. It floats over the bubble's top edge
+     (under a reply, its bottom edge), so nothing moves; the gap before a sent message is what keeps it off the text. */
+  .msg.assistant { position: relative; }
+  body #log .msg.user.msg:not(:first-child) { margin-top: 24px; }
+  #log > .msg.user:first-child { margin-top: 10px; }
+  .msg-bar { position: absolute; z-index: 1; right: 0; bottom: calc(100% - 5px); height: 26px; box-sizing: border-box;
+    display: flex; align-items: center; gap: 1px; padding: 0 4px; border-radius: 8px; white-space: nowrap;
+    border: 1px solid var(--vscode-panel-border); background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+    opacity: 0; pointer-events: none; transition: opacity 120ms ease-out; }
+  .msg.assistant > .msg-bar { bottom: auto; top: calc(100% - 2px); }
+  .msg:hover > .msg-bar, .msg-bar:focus-within { opacity: 1; pointer-events: auto; }
+  .msg-bar::before { content: attr(data-ago); font-size: 11px; line-height: 1; margin: 0 4px 0 5px; color: var(--vscode-descriptionForeground); }
+  .msg-bar:not([data-ago])::before { display: none; }
+  .msg-bar button { width: 23px; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+    border: none; border-radius: 6px; background: transparent; color: var(--vscode-descriptionForeground); opacity: 1; }
+  .msg-bar svg { width: 14px; height: 14px; }
+  .msg-bar button:hover, .msg-bar button:focus-visible { color: var(--mode-accent); background: color-mix(in srgb, var(--mode-accent) 14%, transparent); outline: none; }
+  /* Quoted text: in a bubble, and waiting above the input. */
+  .md-quote { border-left: 2px solid color-mix(in srgb, var(--mode-accent) 60%, transparent); padding-left: 8px; margin-bottom: 5px;
+    color: var(--vscode-descriptionForeground); }
+  .quote-bar { display: none; align-items: center; gap: 6px; padding: 7px 8px 0 10px; font-size: 11.5px; }
+  .quote-bar.has { display: flex; }
+  .quote-bar .md-quote { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .quote-bar button { flex-shrink: 0; width: 20px; height: 20px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+    border: none; border-radius: 5px; background: transparent; color: var(--vscode-descriptionForeground); }
+  .quote-bar svg { width: 11px; height: 11px; }
   .msg.user.editing { width: 88%; box-sizing: border-box; padding: 6px 8px 4px; white-space: normal;
     border-color: color-mix(in srgb, var(--mode-soft) 60%, var(--vscode-panel-border)); }
-  .msg.user.editing > .msg-edit, .msg.user.editing > .msg-react { display: none; }
+  .msg.user.editing > .msg-react { display: none; }
   .msg-edit-input {
     display: block; width: 100%; box-sizing: border-box; resize: none; border: none; outline: none; padding: 1px 3px;
     background: transparent; color: var(--vscode-input-foreground, var(--vscode-foreground));
@@ -323,6 +372,7 @@
     .composer-wrap { padding: 6px 6px 8px; }
     .composer-bar { padding: 3px 4px 5px; gap: 2px; }
     button { padding: 2px 4px; font-size: 10.5px; }
+    .model-menu .m-tag { display: none; }  /* the name needs the room; the tooltip says the same */
   }
   /* One fixed-height line: sigil · action · quote (ellipsis) · elapsed (fixed slot). Nothing reflows as it ticks. */
   .live-status {
@@ -347,7 +397,8 @@
     background: linear-gradient(to bottom, transparent, var(--vscode-sideBar-background));
   }
   .ctx-menu {
-    display: none; position: absolute; bottom: 48px; left: 10px; z-index: 20;
+    display: none; position: absolute; bottom: 66px; left: 19px; z-index: 20;  /* 6px above the add button */
+    max-height: calc(100vh - 80px); overflow-y: auto;
     min-width: 145px; padding: 4px; border-radius: 8px;
     background: var(--vscode-menu-background, var(--vscode-editor-background));
     border: 1px solid var(--vscode-panel-border);
@@ -388,7 +439,6 @@
     border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; overflow: hidden;
     background: var(--vscode-editor-background); display: flex; flex-direction: column;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
-    transition: border-color 0.15s, box-shadow 0.15s;
   }
   .composer-card:focus-within {
     border-color: rgba(255, 255, 255, 0.28);
@@ -404,6 +454,23 @@
   .composer-bar {
     display: flex; align-items: center; gap: 4px; padding: 4px 8px 7px; flex-wrap: nowrap;
   }
+  /* The chat's input (panel.js fitInput). Slim: one row while the text fits on one line. Without .slim the text sits above the
+     buttons. Both have the same insets, so the buttons stay put as the card grows. The worker view's input is not part of this. */
+  #composerCard.slim { flex-direction: row; align-items: center; gap: 4px; padding: 6px 8px; }
+  #composerCard.slim .composer-bar { display: contents; }
+  #composerCard.slim #addCtxBtn { order: 1; margin-right: 0; }
+  #composerCard.slim #input { order: 2; flex: 1 1 0; width: auto; min-width: 0; height: 26px; padding: 4px; }
+  #composerCard.slim #stopBtn { order: 3; }
+  #composerCard.slim #sendBtn { order: 4; }
+  #composerCard .composer-bar { padding: 4px 8px 6px; gap: 4px; }
+  #composerCard #addCtxBtn { margin-right: auto; }
+  #composerCard #input { min-height: 0; max-height: none; overflow: hidden; }
+  #composerCard #input.capped { overflow-y: auto; }
+  #input::placeholder { white-space: nowrap; }
+  /* The model on its own quiet line under the box, in one place whatever the box does. Its menu opens above it. */
+  body > .composer-wrap { padding-bottom: 5px; }
+  .model-line { display: flex; justify-content: flex-end; margin-top: 4px; position: relative; }
+  .model-line .local-pill { height: 18px; max-width: 100%; min-width: 0; margin: 0; padding: 0 8px; }
   .icon-btn {
     width: 26px; height: 26px; min-width: 26px; border-radius: 50%; padding: 0; flex-shrink: 0;
     display: inline-flex; align-items: center; justify-content: center;
@@ -687,11 +754,11 @@
   #sendBtn.ready:hover, .send-btn.ready:hover { opacity: 1; }
   #stopBtn { display: none; background: color-mix(in srgb, var(--m-danger) 22%, transparent); color: var(--m-danger); opacity: 1; }
   /* Fixed width so the menu never resizes with model names, hover or selection */
-  .model-menu { left: 32px; width: 220px; min-width: 0; max-width: calc(100% - 20px); }
+  .model-menu { left: auto; right: 0; bottom: calc(100% + 6px); width: 220px; min-width: 0; max-width: 100%; }
   .model-menu button { padding: 4px 6px 4px 8px; }
   .model-menu #modelList { display: flex; flex-direction: column; gap: 2px; }
   .model-menu #modelList button, .model-menu > button { width: 100%; }
-  .model-menu .m-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .model-menu .m-name { white-space: normal; overflow-wrap: anywhere; min-width: 0; }  /* a long name wraps: here it is always whole */
   .model-menu .m-slot { width: 18px; height: 18px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
   .model-menu .menu-div { height: 1px; background: var(--vscode-panel-border); margin: 4px 0; }
   .model-menu button { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -744,7 +811,7 @@
   }
   .mode-seg button {
     border: none; border-radius: 999px; padding: 2px 9px; font-size: 10.5px;
-    opacity: 0.8; font-weight: 500;  /* WCAG AA (4.5:1) in light themes too: docs/mockups.md */
+    opacity: 0.8; transition: opacity 0.12s; font-weight: 500;  /* WCAG AA (4.5:1) in light themes too: docs/mockups.md */
   }
   .mode-seg button.active {
     background: rgba(127, 127, 127, 0.28); color: var(--vscode-foreground); opacity: 1;
@@ -756,7 +823,6 @@
   /* Light: the track is a sand wash and the active mode a solid fill in its accent (cream label, 5:1 or more),
      so the current mode reads at a glance; a pale tint all but vanished on light backgrounds. */
   body.vscode-light .mode-seg { background: rgba(140, 101, 38, 0.12); }
-  body.vscode-light .mode-seg button { transition: opacity 0.12s; }  /* no fade through a cream-on-cream frame */
   body.vscode-light .mode-seg button.active { background: rgba(140, 101, 38, 0.22); }
   body.vscode-light .mode-seg button.active.plan, body.vscode-light .mode-seg button.active.edit,
   body.vscode-light .mode-seg button.active.auto, body.vscode-light .mode-seg button.worm.active {
@@ -860,6 +926,23 @@
   .live-status { position: relative; }
   .live-status .live-caret { display: none; }
   .live-status .live-quote.detail { font-style: normal; font-variant-numeric: tabular-nums; opacity: 1; }
+  /* The live turn, last in the chat (issue 681): the running worker's line, then what it is doing now. The rows have
+     fixed heights, so nothing moves as they tick. */
+  .turn-live { order: 1; flex-shrink: 0; min-width: 0; }
+  .wchips:empty { margin: 0; }
+  /* Right under its own ack the line sits where it will stay once the work ends, so finishing moves nothing. */
+  #log:has(> .msg.assistant:last-child > div:only-child:empty) > .turn-live { margin-top: -12px; }  /* no step yet: already there */
+  #log:has(> .msg.assistant:last-child > .wchips:empty) > .turn-live { margin: -12px 2px 0; }
+  #log:has(> .msg.assistant:last-child > .wchips:not(:empty)) > .turn-live:has(> .wchip) { margin: -18px 2px 0; }
+  .turn-live .live-status { z-index: auto; padding: 0 2px; background: none; }
+  .turn-live .wchip + .live-status { height: 18px; padding-left: 21px; }
+  .turn-live .wchip + .live-status .work-icon, .turn-live .wchip + .live-status .live-time,
+  .turn-live .wchip + .live-status .live-quote:not(.detail) { display: none; }
+  .turn-live .wchip + .live-status .live-act { font-weight: 400; color: inherit; opacity: 1; }
+  .turn-live.needs .live-status .live-act { font-weight: 500; color: var(--mode-accent); }
+  .turn-live.needs .wchip .wc-mark { display: none; }  /* the row below says it */
+  .turn-live.needs .wchip .wc-dots { display: inline-flex; }
+  .turn-live.needs .wchip .wc-dots i { animation: none; opacity: 0.4; }
   /* Worker line: one fixed 22px row per worker job (hook, title, status mark). Nothing here grows while it runs;
      the steps are an overlay (.wpop) and the transcript opens beside the chat (worker.html). */
   .ack { margin-bottom: 2px; }
@@ -1078,8 +1161,7 @@
       padding-left: var(--m-gutter);
       padding-right: var(--m-gutter);
     }
-    body:not(.wv-open) > .composer-wrap,
-    body:not(.wv-open) > .live-status {
+    body:not(.wv-open) > .composer-wrap {
       width: 100%;
       max-width: calc(var(--m-col-max) + 28px);
       margin: 0 auto;
@@ -1109,7 +1191,6 @@
       border-color: color-mix(in srgb, var(--mode-soft) 24%, var(--vscode-panel-border));
     }
     body:not(.wv-open) #log .msg.user.editing { width: min(78%, 520px); }
-    body:not(.wv-open) #log .msg.user:not(:first-child) { margin-top: 8px; }
   }
   @media (min-width: 1280px) {
     body.wv-open {
@@ -1125,8 +1206,7 @@
       padding-left: var(--m-gutter);
       padding-right: var(--m-gutter);
     }
-    body.wv-open > .composer-wrap,
-    body.wv-open > .live-status {
+    body.wv-open > .composer-wrap {
       width: 100%;
       max-width: calc(var(--m-col-max) + 28px);
       margin: 0 auto;
@@ -1156,5 +1236,4 @@
       border-color: color-mix(in srgb, var(--mode-soft) 24%, var(--vscode-panel-border));
     }
     body.wv-open #log .msg.user.editing { width: min(78%, 520px); }
-    body.wv-open #log .msg.user:not(:first-child) { margin-top: 8px; }
   }

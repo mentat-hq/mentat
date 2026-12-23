@@ -2,7 +2,11 @@
 
 The workflows "CI" (job `checks`) and "real-vscode" (job `real-vscode`) already run on the `merge_group` event, so
 the required checks report on the queue's temporary branch (`gh-readonly-queue/main/...`). Without that trigger a
-queue would wait forever. Nothing changes today: the queue is a branch-protection setting that is still off.
+queue would wait forever. The queue is **on** for main (seen on Dec 22: every merge goes through it), so an armed PR
+that passes its own checks is tested again there before it merges.
+
+When a PR enters the queue GitHub clears its `auto_merge` field. `scripts/pr_watch.py` therefore asks GitHub whether a
+PR is queued before it closes one as "not armed" (on Dec 23 it closed PR 705 while it was merging).
 
 ## What the queue needs (GitHub docs, checked Dec 19)
 - Only **public repos owned by an organization** (or private ones on Enterprise Cloud). The repo moved from `reshdesu/mentat`
@@ -12,10 +16,20 @@ queue would wait forever. Nothing changes today: the queue is a branch-protectio
   merge) survived, update clone URLs (GitHub redirects the old ones), `gh` calls using the old name
   (scripts, workflows read `GITHUB_REPOSITORY`; `OWNER` in scripts/pr_size.py and tools/pr-stall-check.sh name the
   repo), the Vast/odin timers, and the Claude project's repo setting.
-- Then Settings, Branches (or Rulesets), main: tick "Require merge queue", method squash, build concurrency 1-3,
+- Done since: Settings, Branches (or Rulesets), main: tick "Require merge queue", method squash, build concurrency 1-3,
   and set the status check timeout above the real-vscode time (about 15 min).
 
 ## What it replaces
 Auto-merge plus "merge main in, re-run CI" by hand. The queue tests each PR on top of main plus the PRs ahead of it,
 so a PR that would conflict or break with its neighbours fails in the queue, not on main. It does not stop textual
-conflicts before queueing (see the conflict poller), and a queue run costs one CI + real-vscode per PR.
+conflicts before queueing (see the conflict poller), and a queue run costs one CI per PR.
+
+The real VS Code check runs once if it can. When a PR passes, its run leaves an artifact `ui-pass-<hash>`, the hash
+of the code a picture or its score depends on: the extension, the agent, the recipes, the approved mockups, the
+drawing scripts, the workflow and the VS Code version (`INPUTS` in `scripts/ui_pass.py`). In the queue that pass counts
+only if the queue commit has the same hash and the run was this PR's own, on its current head, from this repo.
+Otherwise everything is drawn again, for example when another UI or agent change merged in between. Not in the hash:
+GitHub's runner image, its fonts and the Node version. The run on main after the merge always draws everything, so it
+shows a change in those.
+
+After a push, arm auto-merge only once GitHub shows the new commit as blocked. Earlier, the queue can take the old one.

@@ -59,7 +59,6 @@ An entry goes in when the person approves a design and comes out in the PR that 
 
 | Design | Issue | Recipe in `scripts/mockups/proposals/` |
 |---|---|---|
-| Slim input, model name under the box | #660 | `slim-composer-below.json` |
 | Chat that talks while mentat works, with the message bar | #681, #674 | `conversation.json` |
 | Active turn card | #570 | not pushed yet: on odin, branch `claude/recovered-ui-mockups` |
 | One status icon | #293 | not pushed yet: same branch |
@@ -78,6 +77,8 @@ the tree included), font size and text. Then `scripts/mockups/fidelity.mjs --rea
    look, so it is its own mockup and only quality defects can cost points;
 3. otherwise checks the commit out in a temporary worktree and draws the same recipes from it in real VS Code
    (`--ext <worktree>/vscode-extension`, its own agent), on the same machine, so only mentat's code differs.
+   In CI a mockup drawn by an earlier passing run is used again while its approval, recipe, drawing code, VS Code
+   and runner image are the same and it still passes the gate (`--cache`). The rest is drawn.
    `--engine headless` draws them in headless Chromium instead (quicker, a little less like VS Code);
 4. scores each state with `scripts/mockups/fidelity.py` and writes the table to the job summary.
 
@@ -130,6 +131,11 @@ Every UI PR run of the real-vscode job writes:
   score, uncovered ids) to `scores.jsonl` on the `fidelity-history` branch, since main itself is PR-only:
   `git fetch origin fidelity-history && git show FETCH_HEAD:scores.jsonl`.
 
+### Stacked UI pull requests
+
+Open the second one only after the first has merged, then move it with `git rebase --onto origin/main <first
+branch>`. Opened earlier, its pictures are drawn on a main without the first piece, and it goes red for nothing.
+
 ### When a state drops under 90
 
 - The change was not meant to change that state: fix the code.
@@ -139,6 +145,8 @@ Every UI PR run of the real-vscode job writes:
   node scripts/mockups/approve.mjs model-menu/menu        # or a whole recipe: approve.mjs model-menu
   git commit scripts/mockups/approved.json -m "Approve the new model menu mockup"
   ```
+  Main approved other states meanwhile, and approved.json conflicts in your merge or rebase? Keep both sides
+  with `node scripts/mockups/approve.mjs --resolve`. It stops if both approved the same state differently.
   Say in the PR which states were re-approved and why. Never loosen the scorer or the gate to pass.
 - A quality defect (contrast, clipped text) is a real flaw even if the mockup shares it: fix it.
 

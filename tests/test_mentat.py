@@ -1,5 +1,6 @@
 import io
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -368,76 +369,7 @@ def test_prereqs_dnf_and_unknown(monkeypatch):
         ollama.install_prereqs(r)
 
 
-# ---------- demo project ----------
-
-from mentat import demo
-import subprocess, sys
-
-
-def test_demo_create_keep_and_reset(tmp_path):
-    p = tmp_path / "d"
-    assert demo.create(p)
-    (p / "calc.py").write_text("changed")
-    assert not demo.create(p)  # leaves the person's work alone
-    assert (p / "calc.py").read_text() == "changed"
-    assert demo.create(p, reset=True)
-    assert "return a - b" in (p / "calc.py").read_text()
-
-
-def _run_tests(p):
-    return subprocess.run([sys.executable, "-m", "unittest", "-q"], cwd=p, capture_output=True, text=True)
-
-
-def test_demo_tests_fail_then_are_fixable(tmp_path):
-    demo.create(tmp_path)
-    assert _run_tests(tmp_path).returncode != 0  # the bugs are real
-    (tmp_path / "calc.py").write_text(
-        "def add(a, b):\n    return a + b\n\n\n"
-        "def average(numbers):\n    return sum(numbers) / len(numbers) if numbers else 0\n\n\n"
-        "def is_even(n):\n    return n % 2 == 0\n")
-    res = _run_tests(tmp_path)
-    assert res.returncode == 0, res.stderr
-
-
-def test_demo_command_no_open(monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(demo, "DEFAULT_PATH", tmp_path / "demo")
-    assert cli.main(["demo", "--no-open"]) == 0
-    assert (tmp_path / "demo" / "TRY.md").exists()
-    assert "created" in capsys.readouterr().out
-
-
-def test_demo_try_md_cpu_tier(monkeypatch, tmp_path):
-    monkeypatch.setenv("MENTAT_HW", "cpu")
-    p = tmp_path / "cpu-demo"
-    assert demo.create(p)
-    text = (p / "TRY.md").read_text()
-    assert "nvidia-smi" not in text
-    assert "CPU mode" in text
-
-
-@pytest.mark.parametrize("hw", ["full", "small"])
-def test_demo_try_md_gpu_tiers(monkeypatch, tmp_path, hw):
-    monkeypatch.setenv("MENTAT_HW", hw)
-    p = tmp_path / f"{hw}-demo"
-    assert demo.create(p)
-    text = (p / "TRY.md").read_text()
-    assert "nvidia-smi" in text
-
-
-def test_demo_try_md_explicit_tier_override(monkeypatch, tmp_path):
-    from mentat import hardware
-
-    monkeypatch.setenv("MENTAT_HW", "full")
-    p_cpu = tmp_path / "override-cpu"
-    assert demo.create(p_cpu, tier=hardware.pick(0, "cpu"))
-    cpu_text = (p_cpu / "TRY.md").read_text()
-    assert "nvidia-smi" not in cpu_text
-    assert "CPU mode" in cpu_text
-
-    monkeypatch.setenv("MENTAT_HW", "cpu")
-    p_gpu = tmp_path / "override-gpu"
-    assert demo.create(p_gpu, tier=hardware.pick(16, "full"))
-    assert "nvidia-smi" in (p_gpu / "TRY.md").read_text()
+from mentat import demo  # its own tests: tests/test_demo.py
 
 
 # Model downloads: tests/test_sources.py
@@ -711,8 +643,32 @@ def test_own_source_reads_uv_direct_url(monkeypatch):
     import importlib.metadata as md
     monkeypatch.setattr(md, "distribution", lambda name: Dist())
     assert windows.own_source() == "git+https://github.com/mentat-hq/mentat@abc123"
+    wheel = windows.RELEASES + "v0.2.9/mentat-0.2.9-py3-none-any.whl"
+    monkeypatch.setattr(Dist, "read_text", lambda self, name: '{"url": "%s", "archive_info": {}}' % wheel)
+    assert windows.own_source() == wheel
+    wheel = "file:///home/me/mentat-0.2.9-py3-none-any.whl"  # the offline bundle: no such path in another system
+    assert windows.own_source() is None
     monkeypatch.setattr(md, "distribution", lambda name: (_ for _ in ()).throw(md.PackageNotFoundError(name)))
     assert windows.own_source() is None
+
+
+@pytest.mark.skipif(not shutil.which("bash"), reason="runs the Linux side's shell")
+@pytest.mark.parametrize("have, runs", [("0.2.10", "kept"), ("0.2.9", "uvx"), ("0.2.8", "uvx"), ("", "uvx")])
+def test_release_wheel_never_replaces_a_newer_mentat_in_linux(tmp_path, have, runs):
+    import subprocess
+    bin_dir = tmp_path / ".local" / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "uvx").write_text('#!/bin/sh\necho "uvx $*"\n')
+    if have:
+        (bin_dir / "mentat").write_text(f'#!/bin/sh\n[ "$1" = --version ] && echo {have} || echo "kept $*"\n')
+    for f in bin_dir.iterdir():
+        f.chmod(0o755)
+    wheel = windows.RELEASES + "v0.2.9/mentat-0.2.9-py3-none-any.whl"
+    out = subprocess.run(["bash", "-c", "set -e; " + windows.setup_command(wheel, ["--yes"])], capture_output=True, text=True,
+                         env={"HOME": str(tmp_path), "PATH": f"{bin_dir}:/usr/bin:/bin"}, check=True).stdout
+    last = out.splitlines()[-1]
+    assert last.startswith(runs) and "setup --from-windows --yes" in last
+    assert (f"--source {wheel}" in last) == (runs == "uvx")
 
 
 def _fake_wsl(monkeypatch, listed, users, rc=0, group="sudo:x:27:", uids=("", "1000"), uid1000=""):

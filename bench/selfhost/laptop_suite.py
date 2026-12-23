@@ -8,9 +8,9 @@ Not repo-fixing. Four kinds of one-shot asks, each graded pass/fail without a pe
 - jsl: a JMP (JSL) script, checked statically for the platforms, columns and limits asked for.
 - quiz: manufacturing standards questions, graded against a key.
 
-The model is called straight through Ollama (no mentat agent), with the GPU hidden and the threads capped, to
-measure what the model can do at that size. Each task records wall time, prompt and reply tok/s, and the peak
-memory of the Ollama processes (sampled every second).
+The model runs in its own llama-server (mentat's pinned build, no mentat agent), with the GPU unused and the
+threads capped, to measure what the model can do at that size. Each task records wall time, prompt and reply tok/s,
+and the server's peak memory (sampled every second). Fetch the model first: `mentat engine get <model>`.
 
     python3 bench/selfhost/laptop_suite.py --model qwen3.5:4b --out DIR [--threads 4] [--gpu]
     python3 bench/selfhost/laptop_suite.py --selftest      # every grader passes its reference answer
@@ -24,7 +24,9 @@ import json
 import os
 import random
 import re
+import secrets
 import shutil
+import socket
 import sqlite3
 import statistics
 import subprocess
@@ -35,8 +37,8 @@ import time
 import urllib.request
 from pathlib import Path
 
-API = "http://127.0.0.1:11434"
-FITS_8GB_MB = 5000  # Ollama's share of an 8 GB laptop, leaving ~3 GB for the OS, VS Code and a browser
+REPO = Path(__file__).resolve().parent.parent.parent
+FITS_8GB_MB = 5000  # the model server's share of an 8 GB laptop, leaving ~3 GB for the OS, VS Code and a browser
 
 # ---------------------------------------------------------------- data (fixed seeds, so the answers are fixed)
 
@@ -381,19 +383,18 @@ def grade(task: dict, reply: str) -> tuple[bool, str]:
 
 
 class MemPeak:
-    """Peak resident memory of all Ollama processes (the server and its model runner), sampled every second."""
+    """Peak resident memory of the model server, sampled every second."""
 
-    def __init__(self) -> None:
-        self.peak_mb = 0
+    def __init__(self, pid: int) -> None:
+        self.pid, self.peak_mb = pid, 0
         self._stop = threading.Event()
         self._t = threading.Thread(target=self._run, daemon=True)
 
-    @staticmethod
-    def now_mb() -> int:
+    def now_mb(self) -> int:
         try:
-            out = subprocess.run(["ps", "-C", "ollama", "-o", "rss="], capture_output=True, text=True).stdout
-            return sum(int(x) for x in out.split()) // 1024
-        except (OSError, ValueError):
+            line = next(ln for ln in open(f"/proc/{self.pid}/status") if ln.startswith("VmRSS:"))
+            return int(line.split()[1]) // 1024
+        except (OSError, StopIteration, ValueError):
             return 0
 
     def _run(self) -> None:
@@ -409,13 +410,82 @@ class MemPeak:
         self._t.join(2)
 
 
-def ask(model: str, prompt: str, options: dict, timeout: float) -> dict:
-    body = {"model": model, "stream": False, "options": options, "think": False,
-            "messages": [{"role": "user", "content": prompt}]}
-    req = urllib.request.Request(f"{API}/api/chat", data=json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode())
+class Server:
+    """One model in its own llama-server on a free local port, with a fresh key; stopped on exit."""
+
+    def __init__(self, model: str, ctx: int, threads: int, gpu: bool) -> None:
+        sys.path.insert(0, str(REPO / "src"))
+        from mentat import engine
+        binary, files = engine.binary(), engine.files(model)
+        if not binary:
+            raise SystemExit("no llama-server: run `mentat engine install` or set MENTAT_LLAMA_SERVER")
+        if not files:
+            raise SystemExit(f"no GGUF files for {model}: run `mentat engine get {model}`")
+        self.dir = Path(tempfile.mkdtemp(prefix="laptop-suite-"))
+        self.key = secrets.token_urlsafe(24)
+        with os.fdopen(os.open(self.dir / "key", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+            f.write(self.key + "\n")
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            self.api = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        # The same lock-down as mentat's own server (engine.command): this machine only, a key, no web page, no
+        # downloads, no calls from websites. Never add --tools, --agent, --mcp-*, --props or --media-path.
+        self.cmd = [binary, "--host", "127.0.0.1", "--port", self.api.rsplit(":", 1)[1], "--api-key-file",
+                    str(self.dir / "key"), "--cors-origins", "localhost", "--no-ui", "--offline",
+                    "-m", str(files["model"]), "-c", str(ctx), "--parallel", "1", "-t", str(threads), *self.preset(gpu)]
+        self.gpu, self.proc, self.load_s, self.keep_log = gpu, None, 0.0, None
+
+    @staticmethod
+    def preset(gpu: bool) -> list[str]:
+        """mentat's own memory settings (engine.preset), so the peak is what mentat would use: the server's
+        defaults keep 8 GB of earlier prompts and 32 checkpoints."""
+        from mentat import engine
+        return ["-ngl", "999" if gpu else "0", "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0",
+                "--cache-ram", str(engine.CACHE_MB if gpu else engine.CACHE_MB_CPU), "--ctx-checkpoints", "8"]
+
+    def __enter__(self) -> "Server":
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("LLAMA_", "AIP_", "MENTAT_"))}
+        if not self.gpu:
+            env["CUDA_VISIBLE_DEVICES"] = ""  # as on a laptop: no GPU at all
+        t0 = time.time()
+        with open(self.dir / "server.log", "w") as log:
+            self.proc = subprocess.Popen(self.cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env,
+                                         start_new_session=True)
+        while self.proc.poll() is None and time.time() - t0 < 600:
+            try:
+                with _open(urllib.request.Request(self.api + "/health"), timeout=2) as r:
+                    if r.status == 200:
+                        self.load_s = round(time.time() - t0, 1)
+                        return self
+            except OSError:
+                time.sleep(0.5)
+        self.__exit__()
+        tail = (self.dir / "server.log").read_text(errors="replace").strip().splitlines()[-3:]
+        raise SystemExit("llama-server did not start: " + " / ".join(tail))
+
+    def __exit__(self, *_) -> None:
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(15)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        if self.keep_log:
+            shutil.copy(self.dir / "server.log", self.keep_log)
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def ask(self, prompt: str, timeout: float) -> dict:
+        """The reply and llama-server's timings for one non-streamed chat, greedy as before (temperature 0)."""
+        body = {"messages": [{"role": "user", "content": prompt}], "stream": False, "temperature": 0,
+                "chat_template_kwargs": {"enable_thinking": False}}
+        req = urllib.request.Request(self.api + "/v1/chat/completions", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.key}"})
+        with _open(req, timeout=timeout) as r:
+            return json.loads(r.read().decode())
+
+
+# Never through a proxy: the server is on this machine and the request carries its key.
+_open = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 
 
 def machine() -> dict:
@@ -429,41 +499,43 @@ def machine() -> dict:
     return info
 
 
-def rate(count, ns) -> float | None:
-    return round(count / ns * 1e9, 1) if count and ns else None
+def rate(count, ms) -> float | None:
+    return round(count / ms * 1e3, 1) if count and ms else None
 
 
 def run(a: argparse.Namespace) -> int:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    options = {"num_ctx": a.ctx, "temperature": 0}
-    if not a.gpu:
-        options.update(num_gpu=0, num_thread=a.threads)
+    options = {"ctx": a.ctx, "temperature": 0, "gpu": a.gpu} | ({} if a.gpu else {"threads": a.threads})
     pick = set(a.only.split(",")) if a.only else None
     tasks = [t for t in TASKS if not pick or t["id"] in pick]
-    summary = {"model": a.model, "options": options, "machine": machine(), "fits_8gb_mb": FITS_8GB_MB,
-               "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
-    with MemPeak() as mem:
+    summary = {"model": a.model, "engine": "llamacpp", "options": options, "machine": machine(),
+               "fits_8gb_mb": FITS_8GB_MB, "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
+    srv = Server(a.model, a.ctx, a.threads, a.gpu)
+    srv.keep_log = out / "server.log"
+    summary["server_args"] = srv.cmd[srv.cmd.index("-m") + 2:]
+    with srv, MemPeak(srv.proc.pid) as mem:
+        summary["load_s"] = srv.load_s
         for t in tasks:
             t0 = time.time()
             try:
-                resp = ask(a.model, t["prompt"], options, a.limit)
-                reply, err = resp.get("message", {}).get("content", ""), ""
-            except Exception as e:  # noqa: BLE001 - a timeout or a dropped Ollama is a failed task, not a crash
+                resp = srv.ask(t["prompt"], a.limit)
+                reply, err = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or "", ""
+            except Exception as e:  # noqa: BLE001 - a timeout or a dead server is a failed task, not a crash
                 resp, reply, err = {}, "", f"{type(e).__name__}: {e}"[:160]
             wall = round(time.time() - t0, 1)
             ok, why = grade(t, reply) if not err else (False, err)
+            tm = resp.get("timings") or {}
             r = {"id": t["id"], "kind": t["kind"], "pass": ok, "why": why, "wall_s": wall,
-                 "load_s": round((resp.get("load_duration") or 0) / 1e9, 1),
-                 "prompt_tokens": resp.get("prompt_eval_count"), "reply_tokens": resp.get("eval_count"),
-                 "prompt_tok_s": rate(resp.get("prompt_eval_count"), resp.get("prompt_eval_duration")),
-                 "reply_tok_s": rate(resp.get("eval_count"), resp.get("eval_duration")),
-                 "ollama_mb_peak_so_far": mem.peak_mb}
+                 "prompt_tokens": (resp.get("usage") or {}).get("prompt_tokens"), "reply_tokens": tm.get("predicted_n"),
+                 "prompt_tok_s": rate(tm.get("prompt_n"), tm.get("prompt_ms")),
+                 "reply_tok_s": rate(tm.get("predicted_n"), tm.get("predicted_ms")),
+                 "mb_peak_so_far": mem.peak_mb}
             summary["results"].append(r)
             (out / f"{t['id']}.reply.md").write_text(reply)
             print(f"{t['id']:18} {'pass' if ok else 'FAIL'} {wall:7.1f}s  {why}", flush=True)
             (out / "summary.json").write_text(json.dumps(summary, indent=1))
-        summary["ollama_mb_peak"] = max(mem.peak_mb, mem.now_mb())
+        summary["mb_peak"] = max(mem.peak_mb, mem.now_mb())
     summary["finished"] = time.strftime("%Y-%m-%d %H:%M:%S")
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
     (out / "summary.md").write_text(table(summary))
@@ -482,12 +554,12 @@ def table(s: dict) -> str:
     kinds = sorted({r["kind"] for r in res})
     per = ", ".join(f"{k} {sum(r['pass'] for r in res if r['kind'] == k)}/{sum(r['kind'] == k for r in res)}"
                     for k in kinds)
-    peak = s.get("ollama_mb_peak")
+    peak = s.get("mb_peak", s.get("ollama_mb_peak"))  # older summaries measured Ollama
     fits = "" if peak is None else (" (fits an 8 GB laptop)" if peak <= s["fits_8gb_mb"] else " (too big for 8 GB)")
     walls = sorted(r["wall_s"] for r in res)
     med = walls[len(walls) // 2] if walls else 0
     lines += ["", f"**{sum(r['pass'] for r in res)}/{len(res)} passed** ({per}). Median {med} s per ask. "
-              f"Ollama peak memory: {peak} MB{fits}.", ""]
+              f"Server peak memory: {peak} MB{fits}.", ""]
     return "\n".join(lines)
 
 
@@ -509,10 +581,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--model", default="qwen3.5:4b")
     ap.add_argument("--out", help="results folder")
     ap.add_argument("--only", help="comma-separated task ids")
-    ap.add_argument("--threads", type=int, default=4, help="CPU threads Ollama may use (a normal laptop: 4)")
+    ap.add_argument("--threads", type=int, default=4, help="CPU threads the model may use (a normal laptop: 4)")
     ap.add_argument("--ctx", type=int, default=8192)
     ap.add_argument("--limit", type=float, default=1800, help="seconds per ask")
-    ap.add_argument("--gpu", action="store_true", help="let Ollama use the GPU (default: hidden, as on a laptop)")
+    ap.add_argument("--gpu", action="store_true", help="put the model on the GPU (default: CPU only, as on a laptop)")
     ap.add_argument("--selftest", action="store_true", help="check every grader against its reference answer")
     a = ap.parse_args(argv)
     if a.selftest:

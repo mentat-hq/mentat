@@ -1,4 +1,4 @@
-"""#382: harness guards in code: EMPTY_DONE, TRIMMED_REREAD, AUTO_NOTES (off | shadow | on)."""
+"""#382: harness guards in code: EMPTY_DONE, TRIMMED_REREAD (off | shadow | on)."""
 from pathlib import Path
 
 from mentat import churn, guards
@@ -13,15 +13,12 @@ def test_modes_and_defaults(monkeypatch):
     for n in guards.NAMES:
         monkeypatch.delenv(f"MENTAT_{n}", raising=False)
     assert guards.mode("EMPTY_DONE") == "shadow" and guards.mode("TRIMMED_REREAD") == "shadow"
-    assert guards.mode("AUTO_NOTES") == "off"
     assert guards.trace_switches()["TRIMMED_REREAD_SHADOW"]
-    assert not guards.trace_switches(read_ledger=True)["TRIMMED_REREAD_SHADOW"]   # READ_LEDGER replaces it
     monkeypatch.setenv("MENTAT_EMPTY_DONE", "1")
     monkeypatch.setenv("MENTAT_TRIMMED_REREAD", "off")
     sw = guards.trace_switches()
     assert sw["EMPTY_DONE"] and not sw["EMPTY_DONE_SHADOW"]
     assert not sw["TRIMMED_REREAD"] and not sw["TRIMMED_REREAD_SHADOW"]
-    assert sw["AUTO_NOTES"] is False and "AUTO_NOTES_SHADOW" not in sw
 
 
 def test_empty_done_nudges_once_when_a_claimed_change_changed_nothing(monkeypatch):
@@ -149,39 +146,17 @@ def test_trimmed_reread_off_keeps_the_old_rule(tmp_path):
     assert got == [] and g.by_msg == []
 
 
-def test_auto_note_lists_the_newest_facts():
-    class WM:
-        facts = {str(i): f"fact {i}" for i in range(30)}
-    note = guards.auto_note(WM())
-    assert note.startswith("(Notes mentat wrote") and "- fact 29" in note
-    assert "- fact 9\n" not in note and note.count("\n- ") == guards.AUTO_NOTES_MAX
-    assert guards.auto_note(type("E", (), {"facts": {}})()) == ""
+def test_after_compaction_forgets_messages(tmp_path):
+    from mentat import agent as agent_mod, memory
 
-
-def test_after_compaction_adds_notes_to_the_task_and_forgets_messages(tmp_path, monkeypatch):
-    from mentat import agent as agent_mod, memory, trace
-
-    monkeypatch.setenv("MENTAT_AUTO_NOTES", "on")
     a = agent_mod.Agent(tmp_path, "m", agent_mod.JsonUI(auto_edit=True), incognito=True)
-    a.trace = trace.Trace("m", "agent")
     a.wm = memory.WorkingMemory(tmp_path)
-    a.wm.facts = {"k": "searched parse: no matches"}
     a.wm.by_msg = {1: "x"}
     a.rereads = churn.RereadGuard()
     a.rereads.by_msg = [({}, ("f.py", 1, 2, "h"))]
     a.messages = [{"role": "system", "content": ""}, {"role": "user", "content": "fix parse()"}]
     guards.after_compaction(a)
-    assert "- searched parse: no matches" in a.messages[-1]["content"]
-    assert a.wm.by_msg == {} and a.rereads.by_msg == [] and a.trace.guards == {"auto_notes": 1}
-    a.wm.facts = {"k2": "read parse.py: lines 1-20"}
-    guards.after_compaction(a)
-    assert a.messages[-1]["content"].count("(Notes mentat wrote from your tool results before the compaction.") == 1
-    assert "- read parse.py: lines 1-20" in a.messages[-1]["content"]
-    assert "- searched parse: no matches" not in a.messages[-1]["content"]
-    a.working_memory = True                                   # WORKING_MEMORY already uses the facts
-    a.messages[-1]["content"] = "fix parse()"
-    guards.after_compaction(a)
-    assert a.messages[-1]["content"] == "fix parse()"
+    assert a.wm.by_msg == {} and a.rereads.by_msg == [] and a.messages[-1]["content"] == "fix parse()"
 
 
 def test_agent_run_empty_done_nudge_is_in_the_trace(tmp_path, monkeypatch):

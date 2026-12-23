@@ -134,6 +134,7 @@ def test_gate_refuses_a_pre_approved_plan_over_the_limit(tmp_path, monkeypatch):
 
 def test_cost_ignores_account_wide_credit_drop_with_other_boxes(monkeypatch):
     """PR 222 stays fixed: six parallel boxes must not each count all six."""
+    monkeypatch.setattr(vast, "_hold_back", lambda *_: None)  # not this machine's real rate-limit state
     monkeypatch.setattr(vast, "credit", lambda **_: 4.0)  # $2 drop account-wide
     monkeypatch.setattr(vast, "listing", lambda since=None: [{"id": 1}, {"id": 2}])
     assert vast.spent({"dph_total": 0.4}, started=__import__("time").time() - 360, dph=0.4, credit0=6.0) < 0.1
