@@ -40,15 +40,6 @@
    ]
   },
   {
-   "id": "model-sources",
-   "cli": [
-    "sources"
-   ],
-   "ui": [],
-   "exempt": "cli-only",
-   "reason": "goes in the next PR: `mentat offline` stops downloads, and Docker Hub is the only source"
-  },
-  {
    "id": "mode",
    "cli": [
     "chat --plan",

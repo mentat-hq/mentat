@@ -19,5 +19,5 @@ Docker Hub only. mentat downloads the models it has a copy of there, pinned by d
 checksum. `mentat models` lists them, and `mentat use NAME` downloads one and switches to it.
 
 - Other models from ollama.com or Hugging Face don't work with mentat.
-- `mentat sources off docker` stops all model downloads, `mentat sources on docker` allows them again.
+- `mentat offline on` stops all downloads, `mentat offline off` allows them again.
 - `scripts/model_sources.py` prints which models are on Docker Hub (run weekly in CI).

@@ -6,7 +6,6 @@ mentat setup [--tier auto|cpu|small|medium|large] [--vision] [--model NAME] [--d
                  [--fresh] [--keep-copilot] [--update-vscode] [--skip-vscode]
 mentat update [--ext-only] update CLI + reinstall bundled VS Code extension
 mentat models              tiers, what fits, what's downloaded
-mentat sources [on|off SOURCE]   show or toggle model download sources
 mentat demo [--reset|--check]   open a small shop with three bugs to try the agent on; --check: which are fixed
 mentat demo --test [--model NAME]   mentat fixes a fresh copy alone, then the check (exit 0 = all fixed)
 mentat use MODEL           download a model and switch mentat to it
