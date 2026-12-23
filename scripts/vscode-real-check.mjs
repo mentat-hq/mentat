@@ -40,7 +40,7 @@ import { spawn, spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { engineEnv, REAL_MODEL } from "./uicheck/engine_env.mjs";
+import { engineEnv, homeEnv, REAL_MODEL } from "./uicheck/engine_env.mjs";
 import net from "node:net";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -287,9 +287,13 @@ async function startSandbox(theme, recipe = {}) {
   }
   await waitHttp(`${server}/health`);
   const port = await freePort();
-  const env = { ...process.env, ...engineEnv(ext.devRoot || ROOT, server, recipe.real) };
+  const home = path.join(tmp, "home");
+  const env = { ...process.env, ...homeEnv(home, recipe.real), ...engineEnv(ext.devRoot || ROOT, server, recipe.real) };
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
+  if (installed) {  // the extension looks for the installed `mentat` in ~/.local/bin
+    fs.symlinkSync(path.join(os.homedir(), ".local", "bin"), path.join(home, ".local", "bin"));
+  }
   env.XDG_DATA_HOME = path.join(tmp, "data");  // the Context page's store stays in the sandbox (src/mentat/context.py)
   env.MENTAT_SOURCES_FILE = path.join(tmp, "config", "sources.json");  // Settings > Model sources never edits the runner's own
   env.MENTAT_MODEL_ENSURE = "off";  // never start a real model download from a sandbox (#437)
