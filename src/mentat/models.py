@@ -28,11 +28,12 @@ TIERS: dict[str, Tier] = {
     ),
     "medium": Tier(
         "medium", "gemma4:12b", 9.6, 12, 32768,
-        "12-20 GB GPUs. 30/30 coding benchmark, 72 tok/s, and native Vision for screenshots.",
+        "12-15 GB GPUs. Quicker and weaker than the 16 GB model; reads screenshots.",
     ),
     "large": Tier(
-        "large", "qwen3-coder:30b", 19, 22, 32768,
-        "22 GB+ GPUs (or 16 GB GPU + 48 GB RAM, slower). Strongest at code.",
+        # 14.6 GB at its peak on a 16 GB card with a desktop on it (odin, Dec 23), so 15.5: such a card reports 16.0.
+        "large", "qwen3.8:27b-q3", 14.1, 15.5, 32768,
+        "16 GB+ GPUs. Strongest at code, slower to write; reads screenshots.",
     ),
 }
 
@@ -43,7 +44,7 @@ VISION: dict[str, tuple[str, float]] = {
     "cpu": ("qwen3.5:4b", 3.4),  # already reads images
     "small": ("qwen3.5:9b", 6.6),
     "medium": ("gemma4:12b", 9.6),
-    "large": ("gemma4:12b", 9.6),
+    "large": ("qwen3.8:27b-q3", 14.1),  # already reads images
 }
 
 

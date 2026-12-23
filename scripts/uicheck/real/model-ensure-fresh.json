@@ -5,7 +5,7 @@
   "MENTAT_STUB_ENSURE": "fresh"
  },
  "vscodeSettings": {
-  "mentat.model": "gemma4:12b",
+  "mentat.model": "qwen3.8:27b-q3",
   "mentat.reviewer": "auto"
  },
  "steps": [

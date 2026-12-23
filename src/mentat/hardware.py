@@ -1,7 +1,8 @@
 """Hardware tiers: what mentat runs on this machine's GPU (or CPU), picked from VRAM.
 
 | tier  | VRAM     | model           | reviewer | context | jobs                                  |
-| full  | 12 GB+   | gemma4:12b      | auto     | 32k     | as today                              |
+| full  | 16 GB+   | qwen3.8:27b-q3  | auto     | 32k     | as today                              |
+| full  | 12-15 GB | gemma4:12b      | auto     | 32k     | as today; the 16 GB model doesn't fit |
 | small | 6-12 GB  | 9b at 10 GB+, else 4b | off      | 16k     | as today; the checks are the safety net |
 | cpu   | <6 GB    | qwen3.5:4b      | off      | 16k     | short; Edit first; Auto warns it's slow |
 
@@ -18,6 +19,7 @@ from __future__ import annotations
 import os
 from dataclasses import asdict, dataclass
 
+from .models import pick_tier
 from .system import detect_gpu
 
 
@@ -47,7 +49,8 @@ def pick(vram_gb: float | None, forced: str | None = None) -> HwTier:
     if name not in ("full", "small", "cpu"):
         name = "full" if (vram_gb or 0) >= 12 else "small" if (vram_gb or 0) >= 6 else "cpu"
     if name == "full":
-        return HwTier("full", "GPU", "gemma4:12b", "auto", 32768, MAX_TURNS_FULL, "auto", vram_gb)
+        model = pick_tier(max(vram_gb or 0, 12)).model  # the one setup downloads; 12: this tier can be forced
+        return HwTier("full", "GPU", model, "auto", 32768, MAX_TURNS_FULL, "auto", vram_gb)
     if name == "small":
         model = "qwen3.5:9b" if (vram_gb or 0) >= 10 else "qwen3.5:4b"  # 9b at 16k needs ~8.5 GB
         return HwTier("small", "small GPU", model, "off", 16384, MAX_TURNS_FULL, "auto", vram_gb,

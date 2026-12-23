@@ -38,7 +38,7 @@ It is slower and less capable than cloud assistants.
 ## Try it
 
 You need a Windows 11 or Linux computer with an NVIDIA graphics card. It has been tested on two
-machines, both with 16 GB of graphics memory. The default model is a 9.6 GB download, and on cards
+machines, both with 16 GB of graphics memory. The default model is a 14 GB download, and on cards
 with 12 GB or more setup downloads a second, smaller model too.
 
 **Windows:** open PowerShell and paste this. It sets up everything, including VS Code if you don't
@@ -125,7 +125,7 @@ mentat uninstall       remove mentat's model server settings
 
 More commands and options: [Commands](docs/commands.md), or run `mentat --help`.
 
-**Models.** Setup picks a model that fits your graphics card (`gemma4:12b` on 12 to 20 GB). You can
+**Models.** Setup picks a model that fits your graphics card (`qwen3.8:27b-q3` on 16 GB or more). You can
 use any other local model: see [Models and download sources](docs/models.md).
 
 **Project rules.** mentat loads the first 3000 characters of `.mentat/rules.md` and of `AGENTS.md` from your project.

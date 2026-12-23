@@ -547,7 +547,7 @@ def _doctor_engine(args: argparse.Namespace) -> int:
     try:
         ok(engine.start())
         if args.speed:
-            model = _panel_settings(detect().os)[0]
+            model = models_in_use()[0]   # the panel's, else this machine's default
             model = model if model in [m["name"] for m in have] else have[0]["name"]
             res = engine.check(model)
             ok(f"{model}: {res['tok_s']} tokens/sec")
@@ -1012,7 +1012,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("setup", help="install and configure everything")
     s.add_argument("--tier", default="auto", choices=["auto", *ORDER], help="model size (default: auto)")
-    s.add_argument("--model", help="use this model instead of the tier's (e.g. gemma4:12b)")
+    s.add_argument("--model", help="use this model instead of the tier's (e.g. qwen3.8:27b-q3)")
     s.add_argument("--yes", "-y", action="store_true", help="don't ask before starting")
     s.add_argument("--dry-run", action="store_true", help="show what would run, change nothing")
     s.add_argument("--vision", action="store_true", help="use a model that can also read images")

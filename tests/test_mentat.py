@@ -13,7 +13,7 @@ from mentat.system import Runner
 
 @pytest.mark.parametrize("vram,expected", [
     (None, "cpu"), (4, "cpu"), (5.9, "cpu"), (6, "small"), (8, "small"), (12, "medium"),
-    (14, "medium"), (16, "medium"), (21.9, "medium"), (22, "large"), (80, "large"),
+    (15.4, "medium"), (15.5, "large"), (16, "large"), (24, "large"), (80, "large"),
 ])
 def test_pick_tier(vram, expected):
     assert models.pick_tier(vram).name == expected
@@ -21,7 +21,7 @@ def test_pick_tier(vram, expected):
 
 def test_get_tier_override_and_auto():
     assert models.get_tier("large", 4).name == "large"
-    assert models.get_tier("auto", 16).name == "medium"
+    assert models.get_tier("auto", 16).name == "large"
     with pytest.raises(ValueError):
         models.get_tier("huge", 16)
 
@@ -33,6 +33,8 @@ def test_setup_downloads_the_model_the_agent_runs_on_this_hardware():
         hw, tier = hardware.pick(vram), models.get_tier("auto", vram)
         assert hw.name == tier.name == "cpu" and (tier.model, tier.context) == (hw.model, hw.context)
     assert models.get_tier("cpu", None, vision=True).model == hardware.pick(None).model  # the cpu model reads images
+    for vram in (12, 15, 16, 24):  # setup's model is the one that runs, in the terminal and the panel
+        assert models.get_tier("auto", vram).model == hardware.pick(vram).model
     for vram in (6, 12, 24):  # where cpu ends agrees too (the models for 6-12 GB GPUs still differ: follow-up)
         assert (hardware.pick(vram).name == "cpu") == (models.pick_tier(vram).name == "cpu")
 
@@ -114,7 +116,7 @@ def test_setup_dry_run_linux(monkeypatch, capsys):
     monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
     assert cli.main(["setup", "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "Model gemma4:12b" in out and out.count("would download it for llama.cpp") == 2
+    assert "Model qwen3.8:27b-q3" in out and out.count("would download it for llama.cpp") == 2
     assert "Reviewer model nemotron-3-nano:4b" in out  # the reviewer model comes with setup on 12 GB or more
     assert "qwen3.5:4b" not in out  # the swap is downloaded only when someone switches to it
     assert "mentat-agent.vsix" in out
@@ -145,7 +147,7 @@ def test_setup_tier_override(monkeypatch, capsys):
     monkeypatch.setattr(ollama, "installed", lambda: True)
     assert cli.main(["setup", "--dry-run", "--tier", "large", "--skip-vscode"]) == 0
     out = capsys.readouterr().out
-    assert "qwen3-coder:30b" in out and "partly on the CPU" in out
+    assert "qwen3.8:27b-q3" in out and "partly on the CPU" in out
 
 
 def test_wsl_script_installs_git_when_missing(monkeypatch, capsys):
@@ -227,7 +229,7 @@ def test_models_command(monkeypatch, capsys):
     monkeypatch.setattr(cli, "detect", lambda: fake_machine(vram=24.0))
     assert cli.main(["models"]) == 0
     out = capsys.readouterr().out
-    assert "qwen3-coder:30b" in out and "<- fits" in out.split("qwen3-coder:30b")[1].splitlines()[0]
+    assert "qwen3.8:27b-q3" in out and "<- fits" in out.split("qwen3.8:27b-q3")[1].splitlines()[0]
 
 
 # ---------- VS Code version check and WSL fallback ----------
