@@ -183,8 +183,11 @@ class FakeApi(pw.Api):
         self.data, self.logs, self.calls = data, logs or {}, []
         self.comments: dict[int, list[dict]] = {}
         self._next = 100
+        self.graphql = {"data": {"repository": {"pullRequest": {"isInMergeQueue": False}}}}
 
     def call(self, method, path, body=None):
+        if path == "/graphql":  # a read, so not in calls
+            return self.graphql
         self.calls.append((method, path, body))
         if method == "GET":
             base = path.split("?")[0]
@@ -504,6 +507,23 @@ def test_sla_keeps_healthy_armed_pr_open(monkeypatch):
     api.data["/repos/o/r/pulls/5"] = pr
     monkeypatch.setattr(pw, "NOW", lambda: now)
     pw.conflict_scan(api, False)
+    assert not [c for c in api.calls if c[0] in ("POST", "PATCH")]
+
+
+def test_sla_never_closes_a_pr_in_the_merge_queue_or_on_a_guess(monkeypatch):
+    """GitHub clears auto_merge when a PR enters the merge queue: PR 705 was closed while it was merging (Dec 23)."""
+    import pytest
+    api = _fake()
+    pr, now = _sla_pr(43, auto_merge=None)
+    api.data["/repos/o/r/pulls"], api.data["/repos/o/r/pulls/5"] = [pr], pr
+    monkeypatch.setattr(pw, "NOW", lambda: now)
+    api.graphql = {"data": {"repository": {"pullRequest": {"isInMergeQueue": True}}}}
+    pw.conflict_scan(api, False)
+    for unclear in (None, {"errors": [{"message": "no"}]}, {"data": {"repository": {"pullRequest": None}}},
+                    {"data": {"repository": {"pullRequest": {"isInMergeQueue": None}}}}):
+        api.graphql = unclear
+        with pytest.raises(SystemExit):  # a red run, so a blind watcher is visible
+            pw.conflict_scan(api, False)
     assert not [c for c in api.calls if c[0] in ("POST", "PATCH")]
 
 

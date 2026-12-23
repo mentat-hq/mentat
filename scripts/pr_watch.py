@@ -458,12 +458,31 @@ def stale_sla_reason(api: Api, pr: dict, now: datetime | None = None,
     return None
 
 
+def in_merge_queue(api: Api, n: int) -> bool:
+    """Is the PR in the merge queue? GitHub clears `auto_merge` when a PR enters it, so there "not armed" means "merging".
+    REST has no such field. No clear answer raises, so a PR is never closed on a guess."""
+    owner, name = api.repo.split("/")
+    res = api.call("POST", "/graphql", {
+        "query": "query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { pullRequest(number: $n) { isInMergeQueue } } }",
+        "variables": {"o": owner, "r": name, "n": n}})
+    try:
+        queued = res["data"]["repository"]["pullRequest"]["isInMergeQueue"]
+    except (KeyError, TypeError):
+        queued = None
+    if not isinstance(queued, bool):
+        raise OSError(f"merge queue state unknown, not closing: {str(res)[:200]}")
+    return queued
+
+
 def enforce_sla(api: Api, pr: dict, dry: bool, now: datetime | None = None) -> bool:
     """Auto-close a PR that breached the 15m backstop SLA; returns True if closed (or would close in dry-run)."""
     reason = stale_sla_reason(api, pr, now=now)
     if not reason:
         return False
     n = pr["number"]
+    if in_merge_queue(api, n):
+        print(f"PR #{n}: in the merge queue, left open ({reason})")
+        return False
     branch = (pr.get("head") or {}).get("ref") or "?"
     sha = ((pr.get("head") or {}).get("sha") or "")[:7]
     note = (
