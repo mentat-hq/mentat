@@ -162,6 +162,11 @@
       "date": "2026-12-23",
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
+    "live-command/running": {
+      "sha": "9ce2696dd6cb4ef1a43e09be0a3b916b58457cb7",
+      "date": "2026-12-23",
+      "note": "Existing look (live line, #681), pictured on purpose for the coverage check"
+    },
     "message-bar/quote-sent": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
