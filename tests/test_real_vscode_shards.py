@@ -27,8 +27,3 @@ def test_the_shards_together_run_everything_once_and_take_about_as_long():
     times = json.loads((ROOT / "scripts/uicheck/durations.json").read_text(encoding="utf-8"))
     load = [sum(times.get(Path(w.split(" ", 1)[1]).stem, 20) for w in s) for s in shards]
     assert max(load) < 1.15 * max(sum(load) / n, *times.values()), load  # one recipe can't be split
-
-
-def test_a_shard_never_reuses_mockups_cached_for_another_split():
-    key = next(ln for ln in WORKFLOW.splitlines() if "key: mockups-" in ln)
-    assert "'scripts/real-vscode-ci.sh'" in key and "'scripts/uicheck/durations.json'" in key

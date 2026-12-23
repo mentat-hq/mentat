@@ -140,13 +140,15 @@ jobs:
         run: |
           scripts/real-vscode-ci.sh --shard ${{ matrix.shard }}/12 --regions --out "$RUNNER_TEMP/real-vscode"
           cp ~/vscode-deb/version "$RUNNER_TEMP/real-vscode/vscode-version" || true  # what really ran: a failed download falls back to an older one
-      # The key includes what decides which recipes a shard gets, so a shard never reuses another split's mockups.
-      - uses: actions/cache@v4
-        id: mock-cache
+      # Every state's approved mockup from the last run that passed, on this PR or on main. fidelity.mjs checks each
+      # one before it uses it and draws the rest.
+      - uses: actions/cache/restore@v4
         if: steps.real.outcome == 'success'
+        continue-on-error: true
         with:
-          path: ~/.cache/mentat-mockups-drawn
-          key: mockups-v1-${{ needs.changes.outputs.vscode }}-s${{ matrix.shard }}-12-${{ hashFiles('scripts/real-vscode-ci.sh', 'scripts/uicheck/durations.json', 'scripts/mockups/approved.json', 'scripts/mockups/regions.mjs', 'scripts/mockups/fidelity.mjs', 'scripts/vscode-real-check.mjs', 'scripts/uicheck/recipes/**', 'scripts/uicheck/real/**') }}
+          path: ~/.cache/mentat-mockups
+          key: mockups-v2-${{ needs.changes.outputs.vscode }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: mockups-v2-${{ needs.changes.outputs.vscode }}-
       # The approved mockup of every state this shard drew (docs/mockups.md); real-vscode scores them all.
       # Fail fast: if the real check failed, the run is red anyway, so don't spend minutes drawing mockups.
       # The upload below still keeps that shard's screenshots and report.json.
@@ -159,23 +161,9 @@ jobs:
           MENTAT_REAL_NO_GUARD: "1"
         run: |
           [ -f "$RUNNER_TEMP/real-vscode/report.json" ] || { echo "no recipes in this shard"; exit 0; }
-          if [ "${{ steps.mock-cache.outputs.cache-hit }}" = "true" ] && [ -d ~/.cache/mentat-mockups-drawn ] && [ -n "$(ls -A ~/.cache/mentat-mockups-drawn 2>/dev/null)" ]; then
-            echo "Using cached approved mockups for shard ${{ matrix.shard }}/12"
-            cp -a ~/.cache/mentat-mockups-drawn "$RUNNER_TEMP/real-vscode/mockups-drawn"
-            exit 0
-          fi
-          node scripts/mockups/fidelity.mjs --real "$RUNNER_TEMP/real-vscode" --out "$RUNNER_TEMP/fid" --draw-only
+          node scripts/mockups/fidelity.mjs --real "$RUNNER_TEMP/real-vscode" --out "$RUNNER_TEMP/fid" --draw-only \
+            --cache ~/.cache/mentat-mockups --vscode "$(cat "$RUNNER_TEMP/real-vscode/vscode-version")"
           mv "$RUNNER_TEMP/fid/mockups" "$RUNNER_TEMP/real-vscode/mockups-drawn"
-          rm -rf ~/.cache/mentat-mockups-drawn && cp -a "$RUNNER_TEMP/real-vscode/mockups-drawn" ~/.cache/mentat-mockups-drawn
-          python3 -c '
-          import glob, json, os
-          for p in glob.glob(os.path.expanduser("~/.cache/mentat-mockups-drawn/meta-*.json")):
-              with open(p) as f:
-                  d = json.load(f)
-              d["sameCode"] = []
-              with open(p, "w") as f:
-                  json.dump(d, f)
-          '
       - uses: actions/upload-artifact@v4
         with:
           name: shard-${{ matrix.shard }}
@@ -231,9 +219,19 @@ jobs:
       - name: UI fidelity vs approved mockups (gate 90)
         id: fidelity
         if: needs.changes.outputs.ui == 'true' && !needs.changes.outputs.reuse
-        run: >-
-          node scripts/mockups/fidelity.mjs --real "$RUNNER_TEMP/real-vscode"
-          --mockups "$RUNNER_TEMP/real-vscode/mockups-drawn" --out "$RUNNER_TEMP/real-vscode/fidelity" --gate 90
+        run: |
+          v=$(cat "$RUNNER_TEMP"/shards/shard-*/vscode-version | sort -u)
+          [ "$v" = "${{ needs.changes.outputs.vscode }}" ] || v=""  # a job fell back to another VS Code: keep no mockups
+          node scripts/mockups/fidelity.mjs --real "$RUNNER_TEMP/real-vscode" \
+            --mockups "$RUNNER_TEMP/real-vscode/mockups-drawn" --out "$RUNNER_TEMP/real-vscode/fidelity" --gate 90 \
+            --cache ~/.cache/mentat-mockups --vscode "$v"
+      # A queue branch's cache can be read by nobody else, so only PRs and main keep one.
+      - uses: actions/cache/save@v4
+        if: steps.fidelity.outcome == 'success' && github.event_name != 'merge_group'
+        continue-on-error: true
+        with:
+          path: ~/.cache/mentat-mockups
+          key: mockups-v2-${{ needs.changes.outputs.vscode }}-${{ github.run_id }}-${{ github.run_attempt }}
       # Only after the gate passed on a full run. The merge queue looks for it (scripts/ui_pass.py).
       - name: Leave a pass for the merge queue
         id: pass
