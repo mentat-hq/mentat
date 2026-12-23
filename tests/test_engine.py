@@ -1,0 +1,116 @@
+"""Starting and stopping llama.cpp's server (docs/plans/llama-server.md)."""
+import json
+import os
+import socket
+import stat
+import sys
+
+import pytest
+
+from mentat import cli, engine, hardware, llamacpp
+
+STUB = f"""#!{sys.executable}
+import http.server, json, os, sys
+a = sys.argv
+json.dump([a, sorted(k for k in os.environ if k.startswith(("LLAMA_", "MENTAT_")))], open("seen.json", "w"))
+if os.path.exists("broken"):
+    sys.exit("error: no such device")
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers()
+        self.wfile.write(b'{{"data": [{{"id": "gemma4-12b", "aliases": ["gemma4:12b"]}}]}}')
+http.server.HTTPServer(("127.0.0.1", int(a[a.index("--port") + 1])), H).serve_forever()
+"""
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    d = tmp_path / "engine"
+    monkeypatch.setattr(engine, "DIR", d)
+    monkeypatch.setattr(engine, "MODELS", tmp_path / "models")
+    monkeypatch.setattr(llamacpp, "KEY_FILE", d / "key")
+    monkeypatch.setattr(llamacpp, "CONFIG", tmp_path / "choice")
+    monkeypatch.setenv("MENTAT_LLAMACPP_API", f"http://127.0.0.1:{port}")
+    server = d / "llama.cpp" / "b1" / "llama-server"
+    server.parent.mkdir(parents=True)
+    server.write_text(STUB)
+    server.chmod(0o755)
+    for name in ("gemma4-12b/gemma-4-12b-it-Q4_K_M.gguf", "gemma4-12b/mtp-gemma.gguf", "gemma4-12b/mmproj-F16.gguf",
+                 "nemotron-3-nano-4b/n.gguf", "ornith-9b/mmproj-only.gguf"):
+        f = tmp_path / "models" / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.touch()
+    yield d
+    engine.stop()
+
+
+def test_start_is_private_and_stop_ends_it(home, monkeypatch):
+    monkeypatch.setenv("LLAMA_ARG_HOST", "0.0.0.0")
+    monkeypatch.setenv("LLAMA_ARG_TOOLS", "all")
+    assert "gemma4:12b, nemotron-3-nano:4b" in engine.start()
+    args, env = json.loads((home / "seen.json").read_text())
+    assert env == [] and args[args.index("--host") + 1] == "127.0.0.1"
+    assert {"--offline", "--no-ui", "--api-key-file"} <= set(args) and args[args.index("--cors-origins") + 1] == "localhost"
+    assert not {"--tools", "--agent", "--props", "--media-path", "--api-key"} & set(args)
+    key = (home / "key").read_text().strip()
+    assert len(key) > 30 and key not in " ".join(args) and llamacpp.headers()["Authorization"] == f"Bearer {key}"
+    assert all(stat.S_IMODE((home / f).stat().st_mode) == 0o600 for f in ("key", "models.ini", "server.log"))
+    assert "already runs" in engine.start() and "gemma4:12b  (loaded)" in engine.status()
+    assert engine.stop() == "llama.cpp stopped" and not llamacpp.running()
+    assert engine.stop() == "llama.cpp is not running"
+
+
+def test_preset_pins_memory_and_names(home):
+    text = engine.preset(["gemma4:12b", "nemotron-3-nano:4b"], hardware.pick(16))
+    gemma, reviewer = text.split("[gemma4-12b]")[1].split("[nemotron-3-nano-4b]")
+    for line in ("parallel = 1", "fit = off", "cache-ram = 2048", "n-gpu-layers = 999"):
+        assert line in text.split("[gemma4-12b]")[0]
+    assert "alias = gemma4:12b\n" in gemma and "ctx-size = 32768" in gemma and "spec-type = draft-mtp" in gemma
+    assert "mmproj = " in gemma and "ctx-size = 16384" in reviewer and "draft" not in reviewer
+    cpu = engine.preset([], hardware.pick(None))
+    assert "n-gpu-layers = 0" in cpu and "n-gpu-layers-draft = 0" in cpu and "ctx-size = 16384" in cpu
+
+
+def test_says_what_is_wrong(home, monkeypatch, tmp_path):
+    (home / "broken").touch()
+    with pytest.raises(RuntimeError, match="no such device"):
+        engine.start()
+    monkeypatch.setattr(engine, "MODELS", tmp_path / "none")
+    with pytest.raises(RuntimeError, match="no model files"):
+        engine.start()
+    monkeypatch.setenv("MENTAT_LLAMA_SERVER", str(tmp_path / "gone"))
+    with pytest.raises(RuntimeError, match="llama-server not found"):
+        engine.start()
+
+
+def test_never_replaces_a_server_it_cant_reach_or_trusts_a_stranger(home, monkeypatch):
+    engine.start()
+    key = (home / "key").read_text()
+    with monkeypatch.context() as m:
+        m.setattr(llamacpp, "running", lambda: False)  # alive, but not answering
+        with pytest.raises(RuntimeError, match="not answering"):
+            engine.start()
+    assert (home / "key").read_text() == key
+    with monkeypatch.context() as m:
+        m.setattr(llamacpp, "API", llamacpp.api())
+        m.delenv("MENTAT_LLAMACPP_API")
+        m.setattr(engine, "_pid", lambda: 0)
+        with pytest.raises(RuntimeError, match="another program"):
+            engine.start()
+
+
+def test_stop_leaves_a_reused_pid_alone(home):
+    (home / "pid").write_text(str(os.getpid()))
+    assert engine.stop() == "llama.cpp is not running"
+
+
+def test_use_and_cli(home, monkeypatch, capsys):
+    monkeypatch.delenv("MENTAT_ENGINE")
+    assert cli.main(["engine", "use", "llamacpp"]) == 0 and llamacpp.on()
+    assert cli.main(["engine"]) == 0 and "not running" in capsys.readouterr().out
+    assert cli.main(["engine", "use"]) == 2 and cli.main(["engine", "stop", "ollama"]) == 2
+    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
+    assert "wins" in engine.use("ollama")
