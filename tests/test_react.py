@@ -240,6 +240,38 @@ def test_a_worker_asks_again_after_an_unreadable_call(tmp_path: Path):
     assert classify_error(RuntimeError("EOF")) == "bad_tool_call"
 
 
+def test_a_task_that_quotes_call_tags_goes_to_a_worker_as_written(tmp_path: Path):
+    task = "Read calls written as text, such as `<function=search>\\n<parameter=query>\\nx\\n</parameter></function>`. " * 2
+    broken = RuntimeError("XML syntax error on line 15: element <function> closed by </parameter>")
+    orch, seen, briefs = _idle(tmp_path, *[broken] * 3)
+    assert _submit(orch, task) == (None, True) and len(seen) == 3 and task.strip() in briefs[0]
+    assert orch.reaction is None
+    orch, _, briefs = _idle(tmp_path, *[broken] * 3)
+    assert orch.run(task) and task.strip() in briefs[0]
+    orch, _, briefs = _idle(tmp_path, _react("👍"), *[broken] * 3)
+    assert _submit(orch, task) == (None, True) and len(briefs) == 1 and orch.reaction == "👍"
+    orch, _, briefs = _idle(tmp_path, *[broken] * 3)
+    with pytest.raises(RuntimeError, match="XML"):
+        orch.submit("thanks, that is lovely work, " * 4)
+    assert not briefs
+    orch, _, briefs = _idle(tmp_path, *[broken] * 3)
+    orch.busy = True
+    assert orch.submit(task)[1] and not briefs  # a worker is running: no second one
+    orch, _, briefs = _idle(tmp_path, *[RuntimeError("model not found")])
+    with pytest.raises(RuntimeError, match="not found"):
+        orch.submit(task)
+    assert not briefs
+
+
+def test_the_trace_counts_the_front_models_broken_calls(tmp_path: Path, monkeypatch):
+    saved = []
+    monkeypatch.setattr("mentat.trace.save", lambda rec, *a: saved.append(rec))
+    orch, _, _ = _idle(tmp_path, *[RuntimeError("EOF")] * 3)
+    _submit(orch, "read `<function=search>` calls")
+    rec = next(r for r in saved if r["role"] == "conductor")
+    assert rec["error_class"] == "bad_tool_call" and rec["guards"] == {"bad_call": 2}
+
+
 def test_a_front_tool_call_that_stays_broken_or_another_error_ends(tmp_path: Path):
     orch, seen, _ = _idle(tmp_path, *[RuntimeError("EOF")] * 4)
     with pytest.raises(RuntimeError, match="EOF"):

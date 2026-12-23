@@ -250,6 +250,7 @@ ONLY_REACTED = ("You only reacted, and no worker is running, so nothing will hap
                 "problem or asks for any work, call dispatch_worker now. If it asks a question, answer it. If it needs "
                 "nothing, react with 👍.")
 ACK_CHARS = 80  # a message longer than this is rarely just "thanks"
+QUOTES_CALL_TAGS = re.compile(r"</?(?:tool_?call|function|parameter)\b", re.I)  # no call can repeat these unbroken
 MAX_FRONT_BAD_CALLS = 2  # broken tool calls one front-model reply re-asks for
 
 
@@ -722,6 +723,8 @@ class Orchestrator:
                 if asked == MAX_FRONT_BAD_CALLS or not _bad_tool_call(e):
                     raise
                 asked += 1
+                if self._conductor_trace:
+                    self._conductor_trace.guard("bad_call")
                 self.ui.info("(the model's tool call was broken; asking it again)")
                 messages = [*messages, {"role": "user", "content": BAD_CALL_NOTE.format(err=str(e)[:200])}]
 
@@ -772,11 +775,27 @@ class Orchestrator:
         self.reaction = "👍"
         return "", []
 
+    def _stays_broken(self, user_text: str, e: Exception) -> bool:
+        """The model's call can't be read because the message itself quotes tool-call tags."""
+        if not (_bad_tool_call(e) and QUOTES_CALL_TAGS.search(user_text)):
+            return False
+        if self._conductor_trace:
+            self._conductor_trace.fail("bad_tool_call")
+        self.ui.info("(the model's tool call stayed broken; a worker gets your message as you wrote it)")
+        return True
+
     def _ask_front(self, user_text: str, messages: list[dict], idle: bool) -> tuple[str, list[dict]]:
         """The front model's words and tool calls for this message. idle: no worker is running, so a lone emoji ends
         the task. 👀 then promises a look nobody takes, and a long message is rarely an ack: the model is told so and
-        asked once more. 👀 again on a long message starts a worker (#733: Qwen gave a whole bug report a 👀)."""
-        content, calls = self._read_front(self._front_chat(messages), messages)
+        asked once more. 👀 again on a long message starts a worker (#733: Qwen gave a whole bug report a 👀). So does
+        a call that stays broken on a message that quotes tool-call tags: each call repeating them breaks (#734)."""
+        start = {"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}
+        try:
+            content, calls = self._read_front(self._front_chat(messages), messages)
+        except RuntimeError as e:
+            if not (idle and self._stays_broken(user_text, e)):
+                raise
+            return "", [start]
         first, long = self.reaction, len(user_text.strip()) > ACK_CHARS
         if not idle or calls or not first or not (first == "👀" or long) or _needs_dispatch(user_text, content):
             return content, calls
@@ -788,12 +807,12 @@ class Orchestrator:
             content, calls = self._read_front(self._front_chat(again), again)
         except agent_mod.Cancelled:
             raise
-        except Exception:  # noqa: BLE001 - the first answer still stands
-            content, calls, self.reaction = "", [], None
+        except Exception as e:  # noqa: BLE001 - the first answer still stands
+            content, calls, self.reaction = "", [start] if self._stays_broken(user_text, e) else [], None
         if not calls and not content:
             self.reaction = self.reaction or first
         if not calls and long and self.reaction == "👀":
-            calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]
+            calls = [start]
         if calls:
             self.reaction = self.reaction or first
         return content, calls
