@@ -2,7 +2,6 @@ import { render } from "@solidjs/web";
 import { Show } from "solid-js";
 import { ModelIcon } from "../../shared/chat";
 import { byId, watch } from "../../shared/dom";
-import type { Ev } from "../events";
 import { saved } from "../host";
 import { put, s } from "../store";
 
@@ -24,8 +23,6 @@ export function fitModel(): void {
   if (over()) stem.textContent = name.slice(name.lastIndexOf("/", cut) + 1, cut);
   for (let t = stem.textContent; t.length > 1 && over();) { t = t.slice(0, -1); stem.textContent = t + "…"; }
 }
-/** The menu is gone (PR 861); this goes with the message's name in events.json. */
-export function onModelsList(_ev: Ev<"models_list">): void {}
 
 export function mountModelMenu(): void {
   const pill = byId("serverBtn");

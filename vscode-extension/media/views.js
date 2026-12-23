@@ -33,19 +33,19 @@
 
   // src/panel/host.ts
   var vscode = acquireVsCodeApi();
-  function post(m) {
-    vscode.postMessage(JSON.parse(JSON.stringify(m)));
+  function post(m2) {
+    vscode.postMessage(JSON.parse(JSON.stringify(m2)));
   }
   function saved() {
     return vscode.getState() || {};
   }
-  function save(part2) {
-    vscode.setState({ ...saved(), ...part2 });
+  function save(part3) {
+    vscode.setState({ ...saved(), ...part3 });
   }
   function listen(on2) {
-    window.addEventListener("message", ({ data }) => {
-      const t = data?.type;
-      if (typeof t === "string") on2(data);
+    window.addEventListener("message", ({ data: data2 }) => {
+      const t = data2?.type;
+      if (typeof t === "string") on2(data2);
     });
   }
 
@@ -1260,7 +1260,7 @@
       let s3 = false;
       let u2 = false;
       let f = !r2;
-      const close = () => {
+      const close3 = () => {
         if (u2) return;
         u2 = true;
         try {
@@ -1270,8 +1270,8 @@
         } catch {
         }
       };
-      cleanup(close, r2);
-      ext(e).Se = close;
+      cleanup(close3, r2);
+      ext(e).Se = close3;
       const iterateOrRelease = () => {
         try {
           if (!settleAutodispose()) iterate();
@@ -2522,21 +2522,21 @@
         }
       }
       c -= u === -1 ? d : u;
-      let w = -1;
+      let w2 = -1;
       d = Math.min(32 - f.length, i - 1 - l, c);
       for (let i2 = 1; i2 <= d; i2++) {
         if (e[l + i2] === t2) {
-          w = i2;
+          w2 = i2;
           break;
         }
       }
-      c -= w === -1 ? d : w;
-      if (u !== -1 && (w === -1 || u <= w)) {
+      c -= w2 === -1 ? d : w2;
+      if (u !== -1 && (w2 === -1 || u <= w2)) {
         while (u-- > 0) o.push(a++);
         continue;
       }
-      if (w !== -1) {
-        while (w-- > 0) f.push(l++);
+      if (w2 !== -1) {
+        while (w2-- > 0) f.push(l++);
         continue;
       }
       if (c <= 0 || o.length === 32 || f.length === 32) return false;
@@ -2581,14 +2581,14 @@
     const l = t.ht;
     const u = t.ln;
     const d = l.slice(0, i);
-    const w = u.slice(0, i);
+    const w2 = u.slice(0, i);
     for (let t2 = 0; t2 < o.length; t2 += 3) {
       const e2 = o[t2];
       const i2 = o[t2 + 1];
       if (e2 !== i2) {
         for (let s3 = 0; s3 < o[t2 + 2]; s3++) {
           d[i2 + s3] = l[e2 + s3];
-          w[i2 + s3] = u[e2 + s3];
+          w2[i2 + s3] = u[e2 + s3];
         }
       }
     }
@@ -2596,10 +2596,10 @@
       const t2 = r[c] >> 6;
       const e2 = n[r[c] & 63];
       d[t2] = l[e2];
-      w[t2] = u[e2];
+      w2[t2] = u[e2];
     }
     t.ht = d;
-    t.ln = w;
+    t.ln = w2;
     t.it = i;
     t.ot = e;
     for (h = 0; h < n.length; h++) {
@@ -2613,17 +2613,17 @@
     const l = t.ln;
     const u = [];
     let d = i;
-    for (let w = i; w <= n; d++, w++) {
-      const n2 = c ? c(e[w]) : e[w];
+    for (let w2 = i; w2 <= n; d++, w2++) {
+      const n2 = c ? c(e[w2]) : e[w2];
       while (d <= s2 && (c ? c(a[d]) : a[d]) !== n2) u.push(l[d++]);
       if (d > s2) {
         o.fill(void 0);
         return null;
       }
-      r[w] = t.ht[d];
-      o[w - i] = l[d];
-      if (f) f[w - i] = t.ct[d];
-      if (h) h[w - i] = t.lt[d];
+      r[w2] = t.ht[d];
+      o[w2 - i] = l[d];
+      if (f) f[w2 - i] = t.ct[d];
+      if (h) h[w2 - i] = t.lt[d];
     }
     for (; d <= s2; d++) u.push(l[d]);
     return u;
@@ -2634,21 +2634,21 @@
     const l = t.lt;
     const u = t.it;
     const d = i - u;
-    let w, p;
+    let w2, p;
     if (d > 0) {
       c.length = i;
       if (a) a.length = i;
       if (l) l.length = i;
-      for (w = u - 1, p = i - 1; w > n; w--, p--) {
-        c[p] = c[w];
-        if (a) a[p] = a[w];
-        if (l) l[p] = l[w];
+      for (w2 = u - 1, p = i - 1; w2 > n; w2--, p--) {
+        c[p] = c[w2];
+        if (a) a[p] = a[w2];
+        if (l) l[p] = l[w2];
       }
     } else if (d < 0) {
-      for (w = n + 1, p = r + 1; w < u; w++, p++) {
-        c[p] = c[w];
-        if (a) a[p] = a[w];
-        if (l) l[p] = l[w];
+      for (w2 = n + 1, p = r + 1; w2 < u; w2++, p++) {
+        c[p] = c[w2];
+        if (a) a[p] = a[w2];
+        if (l) l[p] = l[w2];
       }
       c.length = i;
       if (a) a.length = i;
@@ -2749,7 +2749,7 @@
       this.ot = i;
       this.it = e;
     } else {
-      let t2, c, a, l, u, d, w, p, m, O;
+      let t2, c, a, l, u, d, w2, p, m2, O;
       for (t2 = 0, c = Math.min(this.it, e); t2 < c && (this.ot[t2] === i[t2] || this.ct && compare(this.Xe, this.ot[t2], i[t2])); t2++) {
         if (this.ct) writeRow(this.ct[t2], i[t2]);
       }
@@ -2777,12 +2777,12 @@
         if (g.length !== 0) p = g;
       } else {
         d = /* @__PURE__ */ new Map();
-        w = new Array(y);
+        w2 = new Array(y);
         for (n = a; n >= t2; n--) {
           l = i[n];
           u = this.Xe ? this.Xe(l) : l;
           s2 = d.get(u);
-          w[n - t2] = s2 === void 0 ? -1 : s2;
+          w2[n - t2] = s2 === void 0 ? -1 : s2;
           d.set(u, n);
         }
         for (s2 = t2; s2 <= c; s2++) {
@@ -2794,7 +2794,7 @@
             R[n - t2] = this.ln[s2];
             o && (o[n - t2] = this.ct[s2]);
             f && (f[n - t2] = this.lt[s2]);
-            n = w[n - t2];
+            n = w2[n - t2];
             d.set(u, n);
           } else {
             (p ??= []).push(this.ln[s2]);
@@ -2803,13 +2803,13 @@
         try {
           for (n = t2; n <= a; n++) {
             if (R[n - t2] !== void 0) continue;
-            (m ??= []).push(R[n - t2] = createOwner());
+            (m2 ??= []).push(R[n - t2] = createOwner());
             if (false) ;
             r = n - t2;
             A[n] = runWithOwner(R[n - t2], h);
           }
         } catch (t3) {
-          if (m) for (s2 = 0; s2 < m.length; s2++) disposeChildren(m[s2], true);
+          if (m2) for (s2 = 0; s2 < m2.length; s2++) disposeChildren(m2[s2], true);
           throw t3;
         }
       }
@@ -4253,14 +4253,14 @@
       equals: (a, b) => !a === !b,
       sync: true
     });
-    let shown2;
+    let shown3;
     return createMemo(() => {
-      const c = condition(), run2 = shown2 = {};
+      const c = condition(), run2 = shown3 = {};
       if (c) {
         const child2 = props.children;
         const fn = typeof child2 === "function" && child2.length > 0;
         return fn ? keyed ? untrack(() => child2(c), IS_DEV) : untrack(() => child2(() => {
-          verdict && shown2 === run2 || condition() || narrowedError("Show");
+          verdict && shown3 === run2 || condition() || narrowedError("Show");
           return conditionValue();
         }), IS_DEV) : child2;
       }
@@ -4295,15 +4295,15 @@
     }, {
       sync: true
     });
-    let shown2;
+    let shown3;
     return createMemo(() => {
-      const sel = shown2 = switchFunc()();
+      const sel = shown3 = switchFunc()();
       if (!sel) return props.fallback;
       const [index, value, conditionValue, mp] = sel;
       const child2 = mp.children;
       const fn = typeof child2 === "function" && child2.length > 0;
       return fn ? mp.keyed ? untrack(() => child2(value), IS_DEV) : untrack(() => child2(() => {
-        verdict && shown2 === sel || untrack(switchFunc)()?.[0] === index || narrowedError("Match");
+        verdict && shown3 === sel || untrack(switchFunc)()?.[0] === index || narrowedError("Match");
         return conditionValue();
       }), IS_DEV) : child2;
     }, {
@@ -4346,9 +4346,9 @@
     pastChats: [],
     chatNow: null
   });
-  function put2(change) {
+  function put2(change2) {
     set((x) => {
-      change(x);
+      change2(x);
     });
     flush();
   }
@@ -4385,10 +4385,10 @@
   var markEl = /* @__PURE__ */ new Map();
   var jobOf = (id) => s.jobs.find((j) => j.id === id);
   var curJob = () => s.curJob ? jobOf(s.curJob) : void 0;
-  function putJob(id, change) {
+  function putJob(id, change2) {
     put2((x) => {
       const j = x.jobs.find((y) => y.id === id);
-      if (j) change(j);
+      if (j) change2(j);
     });
   }
   var ids = 0;
@@ -4396,15 +4396,15 @@
   function add(item, after = 0) {
     const id = newId();
     put2((x) => {
-      const at = after ? x.log.findIndex((i) => i.id === after) : -1;
-      x.log.splice(at < 0 ? x.log.length : at + 1, 0, { ...item, id });
+      const at2 = after ? x.log.findIndex((i) => i.id === after) : -1;
+      x.log.splice(at2 < 0 ? x.log.length : at2 + 1, 0, { ...item, id });
     });
     return id;
   }
-  function putItem(id, k, change) {
+  function putItem(id, k, change2) {
     put2((x) => {
       const i = x.log.find((y) => y.id === id);
-      if (i && is(i, k)) change(i);
+      if (i && is(i, k)) change2(i);
     });
   }
   function is(i, k) {
@@ -4417,39 +4417,18 @@
   }
   function drop(id) {
     put2((x) => {
-      const at = x.log.findIndex((i) => i.id === id);
-      if (at >= 0) x.log.splice(at, 1);
+      const at2 = x.log.findIndex((i) => i.id === id);
+      if (at2 >= 0) x.log.splice(at2, 1);
     });
     itemEl.delete(id);
   }
-  function setLog(items) {
+  function setLog(items2) {
     itemEl.clear();
     put2((x) => {
-      x.log = items;
+      x.log = items2;
     });
   }
   var ovPending = () => all("card").filter((c) => c.state === "open");
-
-  // src/shared/dom.ts
-  function byId(id, kind = HTMLElement) {
-    const e = document.getElementById(id);
-    if (!(e instanceof kind)) throw new Error("no #" + id + " on this page");
-    return e;
-  }
-  function closest(e, sel) {
-    const x = e.target instanceof Element ? e.target.closest(sel) : null;
-    return x instanceof HTMLElement ? x : null;
-  }
-  function nodes(html) {
-    const t = document.createElement("template");
-    t.innerHTML = html;
-    return Array.from(t.content.childNodes);
-  }
-  function watch(value, apply3) {
-    createRoot2(() => createEffect2(value, (v2) => {
-      apply3(v2);
-    }));
-  }
 
   // node_modules/solid-js/dist/internal.js
   var sharedConfig2 = sharedConfig;
@@ -4652,7 +4631,7 @@
     for (let i = 0; i < handlers.length; i++) handlers[i](node);
   }
   function reclaimAttribute(node, name2) {
-    if (claimHandlers !== null && node._$claimed && claimAttributeSets.some((set2) => set2.includes(name2.slice(name2.indexOf(":") + 1)))) runClaimHandlers(claimHandlers, node);
+    if (claimHandlers !== null && node._$claimed && claimAttributeSets.some((set3) => set3.includes(name2.slice(name2.indexOf(":") + 1)))) runClaimHandlers(claimHandlers, node);
   }
   function setAttribute(node, name2, value) {
     if (isHydrating(node)) return;
@@ -4721,6 +4700,10 @@
       if (typeof k === "string") out[k] = value[k];
     }
     return out;
+  }
+  function setStyleProperty(node, name2, value) {
+    if (isHydrating(node)) return;
+    value != null ? node.style.setProperty(name2, value) : node.style.removeProperty(name2);
   }
   function applyRef(r, element) {
     Array.isArray(r) ? r.flat(Infinity).forEach((f) => f && f(element)) : r(element);
@@ -4837,8 +4820,8 @@
       const handler = node[key];
       if (handler && !node.disabled) {
         define("currentTarget", node);
-        const data = node[`${key}Data`];
-        data !== void 0 ? handler.call(node, data, e) : typeof handler === "function" ? handler.call(node, e) : handler.handleEvent(e);
+        const data2 = node[`${key}Data`];
+        data2 !== void 0 ? handler.call(node, data2, e) : typeof handler === "function" ? handler.call(node, e) : handler.handleEvent(e);
         if (e.cancelBubble) return;
       }
       const host = shadowHost(node);
@@ -4873,14 +4856,14 @@
   }
   function keepPending(value, current) {
     if (!sharedConfig2.boundaryScopes?.size || !current?.forEach) return value;
-    const items = [].concat(value ?? []);
+    const items2 = [].concat(value ?? []);
     let kept2;
     current.forEach((n, k) => {
-      const at = items.indexOf(current[k - 1]) + 1;
-      if (items.includes(n)) n._$u = 0;
-      else if (n._$u && n.data != "" + items[at]) {
-        items.splice(at, 0, n);
-        kept2 = items;
+      const at2 = items2.indexOf(current[k - 1]) + 1;
+      if (items2.includes(n)) n._$u = 0;
+      else if (n._$u && n.data != "" + items2[at2]) {
+        items2.splice(at2, 0, n);
+        kept2 = items2;
       }
     });
     return kept2 || value;
@@ -4906,8 +4889,8 @@
     if (value === current) return value;
     if (hydrationRt !== null && sharedConfig2.hydrating && value && value.length !== 0) {
       const tracked = [].concat(current ?? []);
-      const items = [].concat(value);
-      if (items.every((n) => (n === tracked[0] && tracked.shift(), n?.parentNode === parent)) && !tracked.length) return value;
+      const items2 = [].concat(value);
+      if (items2.every((n) => (n === tracked[0] && tracked.shift(), n?.parentNode === parent)) && !tracked.length) return value;
     }
     const t = typeof value;
     if (t === "string" || t === "number") {
@@ -5018,6 +5001,27 @@
     if (replacement && (marker || replacement[$$SLOT])) replacement[$$SLOT] = marker || parent;
   }
 
+  // src/shared/dom.ts
+  function byId(id, kind = HTMLElement) {
+    const e = document.getElementById(id);
+    if (!(e instanceof kind)) throw new Error("no #" + id + " on this page");
+    return e;
+  }
+  function closest(e, sel) {
+    const x = e.target instanceof Element ? e.target.closest(sel) : null;
+    return x instanceof HTMLElement ? x : null;
+  }
+  function nodes(html) {
+    const t = document.createElement("template");
+    t.innerHTML = html;
+    return Array.from(t.content.childNodes);
+  }
+  function watch(value, apply3) {
+    createRoot2(() => createEffect2(value, (v2) => {
+      apply3(v2);
+    }));
+  }
+
   // src/shared/chat/icons.tsx
   var _tmpl$ = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path>`);
   var _tmpl$2 = /* @__PURE__ */ template(`<svg class=ctx-ring viewBox="0 0 14 14"><circle class=bg cx=7 cy=7 r=5.2>`);
@@ -5100,7 +5104,7 @@
       input2.style.height = "";
       if (input2.value) input2.style.height = Math.min(MAX_HEIGHT, input2.scrollHeight) + "px";
     }
-    function put3(value) {
+    function put4(value) {
       if (input2) input2.value = value;
       setText(value);
     }
@@ -5108,7 +5112,7 @@
       const value = input2 ? input2.value.trim() : "";
       if (!value || p.disabled) return;
       p.onSend(value);
-      put3("");
+      put4("");
       fit();
     }
     var _el$ = _tmpl$8();
@@ -5132,7 +5136,7 @@
         p.handle({
           input: el,
           sendText: (t) => {
-            put3(t);
+            put4(t);
             submit();
           }
         });
@@ -5295,16 +5299,16 @@
           dots.appendChild(d);
         }
       }
-      const left = Math.max(0, log2.scrollHeight - log2.scrollTop - log2.clientHeight);
+      const left2 = Math.max(0, log2.scrollHeight - log2.scrollTop - log2.clientHeight);
       const span = Math.max(1, log2.clientHeight);
       let f = 0.35;
       if (log2.scrollTop < span) f = 0.35 * (log2.scrollTop / span);
-      if (left < span) f = Math.max(f, 0.35 + 0.65 * (1 - left / span));
+      if (left2 < span) f = Math.max(f, 0.35 + 0.65 * (1 - left2 / span));
       const mid = log2.scrollTop + log2.clientHeight * f;
       let activeIdx = 0;
       if (pinned !== null && pinned < n) {
         activeIdx = pinned;
-      } else if (left <= 4) {
+      } else if (left2 <= 4) {
         activeIdx = n - 1;
       } else {
         const top0 = lr.top - log2.scrollTop;
@@ -5436,8 +5440,8 @@
     return cur ? groupById(log2, cur.group)?.rows.find((r) => r.kind === "call" && r.id === cur.row) : void 0;
   }
   function openGroup(log2) {
-    const open = groupById(log2, log2.last);
-    if (open) return open;
+    const open3 = groupById(log2, log2.last);
+    if (open3) return open3;
     const id = ++log2.seq;
     log2.items.push({ kind: "group", id, open: false, rows: [] });
     log2.last = log2.lastGroup = id;
@@ -5447,44 +5451,44 @@
     group2.rows.push(...log2.held);
     log2.held = [];
   }
-  function closeStep(log2, status, detail, at) {
+  function closeStep(log2, status, detail, at2) {
     const cur = log2.cur, row = curRow(log2);
     if (!cur || !row) return;
-    const ran = at && cur.start ? Math.max(0, at - cur.start) : 0;
-    if (at) log2.lastEnd = at;
+    const ran = at2 && cur.start ? Math.max(0, at2 - cur.start) : 0;
+    if (at2) log2.lastEnd = at2;
     row.mark = MARK[status] || "✓";
     row.look = status === "ok" ? "ok" : status === "declined" || status === "stopped" ? "dim" : "bad";
     row.cur = false;
-    row.time = at && cur.start ? fmtDur(cur.think + ran) : "";
+    row.time = at2 && cur.start ? fmtDur(cur.think + ran) : "";
     row.timeTip = "thinking " + fmtDur(cur.think) + " + " + row.verb + " " + fmtDur(ran);
     if (detail && status !== "ok") row.rowTip = detail;
     delete row.tail;
     log2.cur = null;
   }
-  function sameAnswer(draft, report) {
+  function sameAnswer(draft2, report) {
     const words = (t) => t.toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
-    const a = words(draft), b = words(report.split("\n").filter((ln) => !/^\W*(Changed|Checks|Git|PR|Undone by mentat):/.test(ln)).join("\n"));
+    const a = words(draft2), b = words(report.split("\n").filter((ln) => !/^\W*(Changed|Checks|Git|PR|Undone by mentat):/.test(ln)).join("\n"));
     const share = (x, y) => {
       const has = new Set(y);
-      return x.filter((w) => has.has(w)).length / (x.length || 1);
+      return x.filter((w2) => has.has(w2)).length / (x.length || 1);
     };
     return a.length >= 12 && share(b, a) >= 0.8 && share(a, b) >= 0.5;
   }
   function apply(log2, ev, live, start) {
-    const at = Number(ev.at) || (live ? Date.now() : 0);
+    const at2 = Number(ev.at) || (live ? Date.now() : 0);
     switch (ev.type) {
       case "run_start": {
-        closeStep(log2, "ok", "", at);
-        log2.lastEnd = at;
+        closeStep(log2, "ok", "", at2);
+        log2.lastEnd = at2;
         log2.last = 0;
         if (!ev.kind || ev.kind === "new") return;
         log2.items.push({ kind: "run", id: ++log2.seq, text: runLabel(String(ev.kind)), ...ev.title ? { tip: String(ev.title) } : {} });
         return;
       }
       case "say": {
-        const open = log2.items.findLast((x) => x.kind === "say" && x.id === log2.last);
-        if (open) {
-          open.raw += str(ev.text);
+        const open3 = log2.items.findLast((x) => x.kind === "say" && x.id === log2.last);
+        if (open3) {
+          open3.raw += str(ev.text);
           return;
         }
         log2.last = ++log2.seq;
@@ -5500,7 +5504,7 @@
       case "tool_start": {
         const name2 = str(ev.name);
         if (name2 === "checklist") return;
-        closeStep(log2, "ok", "", at);
+        closeStep(log2, "ok", "", at2);
         const group2 = openGroup(log2);
         if (!group2) return;
         flushHeld(log2, group2);
@@ -5517,11 +5521,11 @@
           time: "",
           ...name2 === "run_command" || name2 === "remote_exec" ? { tail: [] } : {}
         });
-        log2.cur = { group: group2.id, row: id, start: at, think: at && log2.lastEnd ? Math.max(0, at - log2.lastEnd) : 0 };
+        log2.cur = { group: group2.id, row: id, start: at2, think: at2 && log2.lastEnd ? Math.max(0, at2 - log2.lastEnd) : 0 };
         return;
       }
       case "tool_end":
-        if (str(ev.name) !== "checklist") closeStep(log2, String(ev.status || "ok"), str(ev.detail), at);
+        if (str(ev.name) !== "checklist") closeStep(log2, String(ev.status || "ok"), str(ev.detail), at2);
         return;
       case "tool_output": {
         const row = curRow(log2);
@@ -5541,28 +5545,28 @@
         log2.last = 0;
         return;
       case "end": {
-        closeStep(log2, ev.how === "Stopped" ? "stopped" : "ok", "", at);
-        const text = str(ev.text).trim(), draft = lastSay(log2);
+        closeStep(log2, ev.how === "Stopped" ? "stopped" : "ok", "", at2);
+        const text = str(ev.text).trim(), draft2 = lastSay(log2);
         if (log2.held.length) {
           if (!log2.lastGroup) {
             log2.lastGroup = ++log2.seq;
-            const at2 = draft ? log2.items.findIndex((x) => x.id === draft.id) : log2.items.length;
-            log2.items.splice(at2, 0, { kind: "group", id: log2.lastGroup, open: false, rows: [] });
+            const at3 = draft2 ? log2.items.findIndex((x) => x.id === draft2.id) : log2.items.length;
+            log2.items.splice(at3, 0, { kind: "group", id: log2.lastGroup, open: false, rows: [] });
           }
           const group2 = groupById(log2, log2.lastGroup);
           if (group2) flushHeld(log2, group2);
         }
-        const said = draft ? draft.raw.trim() : "";
-        if (draft && said) {
-          draft.raw = said;
-          draft.streaming = false;
+        const said = draft2 ? draft2.raw.trim() : "";
+        if (draft2 && said) {
+          draft2.raw = said;
+          draft2.streaming = false;
         }
         if (text && !(said && said.endsWith(text))) {
-          if (draft && said && sameAnswer(said, text)) log2.items.splice(log2.items.findIndex((x) => x.id === draft.id), 1);
+          if (draft2 && said && sameAnswer(said, text)) log2.items.splice(log2.items.findIndex((x) => x.id === draft2.id), 1);
           log2.items.push({ kind: "say", id: ++log2.seq, raw: text, streaming: false });
         }
         const how = String(ev.how || "Done");
-        const took = at && start ? fmtElapsed(Math.max(1, Math.round((at - start) / 1e3))) : "";
+        const took = at2 && start ? fmtElapsed(Math.max(1, Math.round((at2 - start) / 1e3))) : "";
         log2.items.push({ kind: "end", id: ++log2.seq, text: how + (took ? " · " + took : ""), look: how === "Done" ? "done" : how === "Stopped" ? "stopped" : "bad" });
         log2.last = 0;
       }
@@ -5685,7 +5689,7 @@
   var noteRow = (r) => r.kind === "note" ? r : void 0;
   var thinkRow = (r) => r.kind === "think" ? r : void 0;
   function Group(p) {
-    const line = createMemo2(() => groupLine(p.item.rows));
+    const line2 = createMemo2(() => groupLine(p.item.rows));
     var _el$12 = _tmpl$62();
     var _el$13 = _el$12.firstChild;
     var _el$14 = _el$13.firstChild;
@@ -5693,18 +5697,18 @@
     _el$13.addEventListener("click", () => p.toggle(p.item.id));
     insert(_el$14, createComponent(For, {
       get each() {
-        return line();
+        return line2();
       },
       keyed: false,
-      children: (part2) => [memo(() => {
-        return part2().text;
+      children: (part3) => [memo(() => {
+        return part3().text;
       }), memo(() => {
         return memo(() => {
-          return !!part2().bad;
+          return !!part3().bad;
         })() ? [" ", (() => {
           var _el$16 = _tmpl$72();
           insert(_el$16, () => {
-            return part2().bad;
+            return part3().bad;
           });
           return _el$16;
         })()] : void 0;
@@ -5867,7 +5871,7 @@
   var _tmpl$15 = /* @__PURE__ */ template(`<div class=wk-empty>The worker is starting...`);
   var STEPS_SHOWN = 6;
   var TOUCH_MS = 4e3;
-  var isOpen = (m) => !!m && (m.status === "working" || m.status === "needs");
+  var isOpen = (m2) => !!m2 && (m2.status === "working" || m2.status === "needs");
   var since = (t) => fmtElapsed(Math.max(0, Math.round((Date.now() - t) / 1e3)));
   var plain = (e) => (e.textContent || "").replace(/\s+/g, " ").trim();
   var StepIcon = (p) => createComponent(Switch, {
@@ -5916,8 +5920,8 @@
   });
   function followSteps(list2, steps) {
     list2.scrollTop = 0;
-    const at = steps.findIndex((s2) => s2.state === "cur" || s2.state === "stopped" || s2.state === "todo");
-    const row = list2.children[at < 0 ? steps.length - 1 : at], first = list2.children[0];
+    const at2 = steps.findIndex((s2) => s2.state === "cur" || s2.state === "stopped" || s2.state === "todo");
+    const row = list2.children[at2 < 0 ? steps.length - 1 : at2], first = list2.children[0];
     if (steps.length > STEPS_SHOWN && row instanceof HTMLElement && first instanceof HTMLElement) list2.scrollTop = row.offsetTop - first.offsetTop - row.offsetHeight * (STEPS_SHOWN - 2);
     for (const a of list2.getAnimations({ subtree: true })) if (a instanceof CSSAnimation && a.animationName === "wp-spin") a.startTime = 0;
   }
@@ -6003,7 +6007,7 @@
     return _el$8;
   }
   function mountWorker(root, opts = {}) {
-    const [s2, set2] = createStore2({
+    const [s2, set3] = createStore2({
       meta: null,
       log: emptyLog(),
       empty: false,
@@ -6015,9 +6019,9 @@
       },
       loads: 0
     });
-    function put3(change) {
-      set2((d) => {
-        change(d);
+    function put4(change2) {
+      set3((d) => {
+        change2(d);
       });
       flush();
     }
@@ -6145,7 +6149,7 @@
             get items() {
               return s2.log.items;
             },
-            toggle
+            toggle: toggle2
           }), _el$17);
           insert(_el$15, (() => {
             var _c$6 = memo(() => {
@@ -6193,8 +6197,8 @@
         })
       ];
     }
-    function toggle(id) {
-      put3((d) => {
+    function toggle2(id) {
+      put4((d) => {
         const g = d.log.items.find((x) => x.id === id);
         if (g?.kind === "group") g.open = !g.open;
       });
@@ -6234,27 +6238,27 @@
       if (row && d.log.cur) row.time = since(d.log.cur.start);
     }
     const timer = setInterval(() => {
-      if (root.isConnected && root.offsetParent !== null) put3(tick);
+      if (root.isConnected && root.offsetParent !== null) put4(tick);
     }, 1e3);
-    function setLive(d, line) {
-      if (!line || !isOpen(d.meta)) {
+    function setLive(d, line2) {
+      if (!line2 || !isOpen(d.meta)) {
         d.live.on = false;
         return;
       }
-      d.live.act = line.act;
-      d.live.detail = line.detail;
+      d.live.act = line2.act;
+      d.live.detail = line2.detail;
       tick(d);
       d.live.on = true;
     }
     function metaChanged(d) {
-      const m = d.meta;
-      if (!m) return;
-      if (!isOpen(m)) d.live.on = false;
-      else if (opts.standalone) setLive(d, m.status === "needs" ? {
+      const m2 = d.meta;
+      if (!m2) return;
+      if (!isOpen(m2)) d.live.on = false;
+      else if (opts.standalone) setLive(d, m2.status === "needs" ? {
         act: "Needs you",
         detail: "in the chat"
       } : {
-        act: m.now || "Working",
+        act: m2.now || "Working",
         detail: ""
       });
       tick(d);
@@ -6264,7 +6268,7 @@
       jobId = meta ? meta.id : 0;
       for (const ev of job.events || []) apply(next, ev, false, meta?.start);
       chat2.auto = true;
-      put3((d) => {
+      put4((d) => {
         d.meta = meta;
         d.log = next;
         d.empty = !next.items.length;
@@ -6277,7 +6281,7 @@
     }
     function event(id, meta, ev) {
       if (id !== jobId) return;
-      put3((d) => {
+      put4((d) => {
         if (ev) {
           d.empty = false;
           apply(d.log, ev, true, d.meta?.start);
@@ -6320,7 +6324,7 @@
       },
       // The live line, fed by the chat panel from the worker's progress events (the same text as the chat's own line),
       // so the view shows what the model is doing between steps instead of sitting still. null hides it.
-      live: (line) => put3((d) => setLive(d, line)),
+      live: (line2) => put4((d) => setLive(d, line2)),
       sync: () => {
         flush();
         chat2.sync();
@@ -6339,41 +6343,925 @@
     };
   }
 
-  // src/panel/edit.ts
-  var editBox = () => s.editing && itemEl.get(s.editing.id)?.querySelector(".msg-edit-input") || null;
-  function dropConfirm() {
-    for (const c of all("confirm")) drop(c.id);
-  }
-  function startEdit(id) {
-    if (s.editing) cancelEdit();
-    put2((x) => {
-      x.editing = { id, wait: false };
+  // src/panel/views/OvParts.tsx
+  var _tmpl$16 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=3.6 fill=currentColor stroke=none></svg>`, 2);
+  var _tmpl$25 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=3.3></svg>`, 2);
+  var _tmpl$34 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=1 fill=currentColor stroke=none></svg>`, 2);
+  var _tmpl$44 = /* @__PURE__ */ template(`<svg><rect x=2.5 y=5 width=11 height=5.5 rx=1></svg>`, 2);
+  var _tmpl$54 = /* @__PURE__ */ template(`<svg><path d="M5.5 10.5v2M8 10.5v2M10.5 10.5v2"></svg>`, 2);
+  var _tmpl$64 = /* @__PURE__ */ template(`<svg><path d="M4 1.8h5.5L12 4.3v9.9H4z"></svg>`, 2);
+  var _tmpl$74 = /* @__PURE__ */ template(`<svg><path d="M9.5 1.8v2.5H12"></svg>`, 2);
+  var _tmpl$84 = /* @__PURE__ */ template(`<svg><path d="m4 6 4 4 4-4"></svg>`, 2);
+  var _tmpl$94 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=5.6></svg>`, 2);
+  var _tmpl$104 = /* @__PURE__ */ template(`<svg><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z"fill=currentColor></svg>`, 2);
+  var _tmpl$114 = /* @__PURE__ */ template(`<svg><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6"></svg>`, 2);
+  var _tmpl$123 = /* @__PURE__ */ template(`<svg><path d="M8 5v3.2l2 1.3"></svg>`, 2);
+  var _tmpl$133 = /* @__PURE__ */ template(`<svg><path d="m5.6 8.2 1.7 1.7 3.2-3.4"></svg>`, 2);
+  var _tmpl$142 = /* @__PURE__ */ template(`<svg><rect x=4.5 y=4.5 width=7 height=7 rx=1.2 fill=currentColor></svg>`, 2);
+  var _tmpl$152 = /* @__PURE__ */ template(`<svg><path d="M8 2.2 2.2 5.2 8 8.2l5.8-3z"></svg>`, 2);
+  var _tmpl$162 = /* @__PURE__ */ template(`<svg><path d="m2.2 8 5.8 3 5.8-3"></svg>`, 2);
+  var _tmpl$17 = /* @__PURE__ */ template(`<svg><path d="m2.2 10.8 5.8 3 5.8-3"></svg>`, 2);
+  var _tmpl$18 = /* @__PURE__ */ template(`<svg><path d="M2.5 9.5 4.2 3.5h7.6l1.7 6"></svg>`, 2);
+  var _tmpl$19 = /* @__PURE__ */ template(`<svg><path d="M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z"></svg>`, 2);
+  var _tmpl$20 = /* @__PURE__ */ template(`<svg><path d="M6.2 7h3.6M6.2 9.4h3.6M6.2 11.8h2.2"></svg>`, 2);
+  var _tmpl$21 = /* @__PURE__ */ template(`<svg><path d="M6 8h4M6 10.5h2.5"stroke-width=1.8></svg>`, 2);
+  var _tmpl$222 = /* @__PURE__ */ template(`<svg><path d="M1.8 4.2h4.3l1.5 1.5h6.6v7.5H1.8z"></svg>`, 2);
+  var _tmpl$232 = /* @__PURE__ */ template(`<svg><path d="M3 2.5h10v7.2L9.7 13H3z"></svg>`, 2);
+  var _tmpl$242 = /* @__PURE__ */ template(`<svg><path d="M9.7 13V9.7H13"></svg>`, 2);
+  var _tmpl$252 = /* @__PURE__ */ template(`<svg><rect x=1.8 y=3 width=12.4 height=10 rx=1.5></svg>`, 2);
+  var _tmpl$26 = /* @__PURE__ */ template(`<svg><circle cx=5.6 cy=6.6 r=1.2></svg>`, 2);
+  var _tmpl$27 = /* @__PURE__ */ template(`<svg><path d="m2.4 12 3.8-3.6 2.6 2.4 2-1.8 3 2.6"></svg>`, 2);
+  var _tmpl$28 = /* @__PURE__ */ template(`<svg><path d="M2.5 13.5h11"></svg>`, 2);
+  var _tmpl$29 = /* @__PURE__ */ template(`<svg><path d="M4.5 11V8M8 11V4.5M11.5 11V6.5"stroke-width=1.8></svg>`, 2);
+  var _tmpl$30 = /* @__PURE__ */ template(`<svg><path d="M6.5 4h7M6.5 8h7M6.5 12h7"></svg>`, 2);
+  var _tmpl$31 = /* @__PURE__ */ template(`<svg><path d="m2 4 1 1 1.6-1.8M2 8l1 1 1.6-1.8"></svg>`, 2);
+  var _tmpl$322 = /* @__PURE__ */ template(`<svg><circle cx=3 cy=12 r=.9></svg>`, 2);
+  var _tmpl$332 = /* @__PURE__ */ template(`<svg><path d="M4.5 2v12M11.5 2v12"></svg>`, 2);
+  var _tmpl$342 = /* @__PURE__ */ template(`<svg><path d="M2.5 6h4M9.5 6h4M11.5 4v4"stroke-width=1.5></svg>`, 2);
+  var _tmpl$35 = /* @__PURE__ */ template(`<svg><path d="M2.5 11h4"stroke-width=1.5></svg>`, 2);
+  var _tmpl$36 = /* @__PURE__ */ template(`<svg><path d="M8 3.5v9M3.5 8h9"></svg>`, 2);
+  var _tmpl$37 = /* @__PURE__ */ template(`<svg><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"></svg>`, 2);
+  var _tmpl$38 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=6.3></svg>`, 2);
+  var _tmpl$39 = /* @__PURE__ */ template(`<svg><path d="M5.3 8.2 7.2 10l3.5-3.8"></svg>`, 2);
+  var _tmpl$40 = /* @__PURE__ */ template(`<svg><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"></svg>`, 2);
+  var _tmpl$41 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=1.8></svg>`, 2);
+  var _tmpl$422 = /* @__PURE__ */ template(`<svg><path d="M6 6.2a2 2 0 1 1 2.6 1.9c-.4.2-.6.6-.6 1V10M8 12.4h.01"></svg>`, 2);
+  var _tmpl$432 = /* @__PURE__ */ template(`<svg><rect x=2 y=2.5 width=12 height=11 rx=1.5></svg>`, 2);
+  var _tmpl$442 = /* @__PURE__ */ template(`<svg><path d="M8 2.5v11M8 8h6"></svg>`, 2);
+  var _tmpl$45 = /* @__PURE__ */ template(`<svg><rect x=1.5 y=2.5 width=13 height=11 rx=1.6></svg>`, 2);
+  var _tmpl$46 = /* @__PURE__ */ template(`<svg><path d="M4.3 6.2 6.4 8l-2.1 1.8M8 10.2h3.6"></svg>`, 2);
+  var _tmpl$47 = /* @__PURE__ */ template(`<svg><rect x=4.5 y=4.5 width=7 height=7 rx=1.2 fill=currentColor stroke=none></svg>`, 2);
+  var _tmpl$48 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round>`);
+  var GPU_ICON = {
+    run: () => _tmpl$16(),
+    idle: () => _tmpl$25(),
+    lock: () => [_tmpl$25(), _tmpl$34()],
+    ram: () => [_tmpl$44(), _tmpl$54()]
+  };
+  var File = () => [_tmpl$64(), _tmpl$74()];
+  var ICON = {
+    chev: () => _tmpl$84(),
+    wait: () => [_tmpl$94(), _tmpl$104()],
+    work: () => _tmpl$114(),
+    queue: () => [_tmpl$94(), _tmpl$123()],
+    done: () => [_tmpl$94(), _tmpl$133()],
+    stop: () => _tmpl$142(),
+    hold: GPU_ICON.run,
+    idle: GPU_ICON.idle,
+    lock: GPU_ICON.lock,
+    ram: GPU_ICON.ram,
+    cx: () => [
+      _tmpl$152(),
+      _tmpl$162(),
+      _tmpl$17()
+    ],
+    inbox: () => [_tmpl$18(), _tmpl$19()],
+    rules: () => [_tmpl$64(), _tmpl$20()],
+    file: File,
+    file_saved: File,
+    lines: () => [_tmpl$64(), _tmpl$21()],
+    folder: () => _tmpl$222(),
+    note: () => [_tmpl$232(), _tmpl$242()],
+    screenshot: () => [
+      _tmpl$252(),
+      _tmpl$26(),
+      _tmpl$27()
+    ],
+    report: () => [_tmpl$28(), _tmpl$29()],
+    plan: () => [
+      _tmpl$30(),
+      _tmpl$31(),
+      _tmpl$322()
+    ],
+    diff: () => [
+      _tmpl$332(),
+      _tmpl$342(),
+      _tmpl$35()
+    ],
+    plus: () => _tmpl$36(),
+    x: () => _tmpl$37(),
+    on: () => [_tmpl$38(), _tmpl$39()],
+    look: () => [_tmpl$40(), _tmpl$41()],
+    ask: () => [_tmpl$422(), _tmpl$38()],
+    job: () => [_tmpl$432(), _tmpl$442()],
+    terminal: () => [_tmpl$45(), _tmpl$46()],
+    halt: () => _tmpl$47()
+  };
+  var isIcon = (name2) => Object.hasOwn(ICON, name2);
+  var Icon = (p) => (() => {
+    var _el$54 = _tmpl$48();
+    insert(_el$54, () => {
+      return ICON[p.name]();
+    });
+    effect2(() => p.w || 1.5, (_v$, _$p) => {
+      _v$ !== _$p && setAttribute(_el$54, "stroke-width", _v$);
+    });
+    return _el$54;
+  })();
+  function named(rows) {
+    const seen = /* @__PURE__ */ new Map();
+    return rows.map((r) => {
+      const n = seen.get(r.key) || 0;
+      seen.set(r.key, n + 1);
+      return n ? {
+        ...r,
+        key: r.key + "#" + n
+      } : r;
     });
   }
-  function cancelEdit() {
-    if (!s.editing) return;
-    put2((x) => {
-      x.editing = null;
-    });
-    dropConfirm();
+
+  // src/panel/views/Gpu.tsx
+  var _tmpl$49 = /* @__PURE__ */ template(`<span class=ov-vram><i>`);
+  var ASK_MS = 2e4;
+  var [gpuQueue, setQueue] = createSignal2(null);
+  var gpuOn = false;
+  var gpuTimer = 0;
+  function gpuDur(seconds) {
+    const s2 = Math.max(0, Math.floor(seconds));
+    return s2 < 60 ? s2 + "s" : s2 < 3600 ? Math.floor(s2 / 60) + "m" : Math.floor(s2 / 3600) + "h" + String(Math.floor(s2 % 3600 / 60)).padStart(2, "0");
   }
-  function submitEdit(code) {
-    const id = s.editing?.id, text = editBox()?.value.trim();
-    if (!id || !text) return;
-    const users = all("user"), index = users.findIndex((u) => u.id === id);
-    put2((x) => {
-      if (x.editing) x.editing.wait = true;
-    });
-    post({ type: "edit_message", mid: users[index]?.mid || null, index, text, code });
+  var askGpu = () => post({ type: "gpu_queue" });
+  function onGpuQueue(ev) {
+    gpuOn = !!ev.available;
+    setQueue((q) => gpuOn ? ev.snap || q : null);
+    flush();
+    if (gpuOn && !gpuTimer) gpuTimer = window.setInterval(() => {
+      if (!document.hidden) askGpu();
+    }, ASK_MS);
   }
-  function editConfirm(ev) {
-    dropConfirm();
-    if (!s.editing) return;
-    put2((x) => {
-      if (x.editing) x.editing.wait = false;
+  var hasGpuQueue = () => gpuOn;
+  function gpuRows() {
+    const snap = gpuQueue();
+    if (!snap) return null;
+    const row = (j, run2) => ({
+      key: "gpu:" + j.name,
+      k: run2 ? "hold" : "gw",
+      ico: run2 ? "hold" : j.on === "lock" ? "lock" : j.on === "ram" ? "ram" : "idle",
+      t: j.name,
+      s: "",
+      tm: gpuDur(j.seconds),
+      act: "",
+      tip: (j.where ? j.where + ", " : "") + (run2 ? "holds the GPU" : j.on === "lock" ? "waits for lock" : j.on === "ram" ? "waits for RAM" : "waits for idle GPU")
     });
-    const id = add({ k: "confirm", ev, cancelled: false }, s.editing.id);
-    itemEl.get(id)?.scrollIntoView({ block: "nearest" });
+    return [...snap.running.map((j) => row(j, true)), ...snap.waiting.map((j) => row(j, false))];
+  }
+  function gpuVram() {
+    const g = gpuQueue()?.gpu;
+    return g && g.total_mb ? {
+      used: g.used_mb,
+      total: g.total_mb
+    } : null;
+  }
+  var VramBar = (p) => createComponent(Show, {
+    get when() {
+      return p.vram;
+    },
+    children: (v2) => (() => {
+      var _el$ = _tmpl$49();
+      var _el$2 = _el$.firstChild;
+      effect2(() => {
+        return {
+          e: "VRAM " + (v2().used / 1024).toFixed(1) + " / " + Math.round(v2().total / 1024) + " GB",
+          t: Math.min(100, v2().used / v2().total * 100).toFixed(0) + "%"
+        };
+      }, ({ e, t }, _p$) => {
+        e !== _p$?.e && setAttribute(_el$, "data-tip", e);
+        t !== _p$?.t && setStyleProperty(_el$2, "width", t);
+      });
+      return _el$;
+    })()
+  });
+  function mountGpu() {
+    askGpu();
+  }
+
+  // src/panel/views/Hosts.tsx
+  var _tmpl$50 = /* @__PURE__ */ template(`<li><span class=hd></span><span class=n></span><button class=ht data-tip="Open terminal"></button><span class=hm role=radiogroup></span><!>`);
+  var _tmpl$210 = /* @__PURE__ */ template(`<span class=w>`);
+  var _tmpl$310 = /* @__PURE__ */ template(`<span class="w run"><!><!>`);
+  var _tmpl$410 = /* @__PURE__ */ template(`<button role=radio>`);
+  var _tmpl$55 = /* @__PURE__ */ template(`<button class=hx data-tip=Disconnect aria-label=Disconnect>`);
+  var _tmpl$65 = /* @__PURE__ */ template(`<button class="hx hs"data-tip="Stop it"aria-label=Stop>`);
+  var _tmpl$75 = /* @__PURE__ */ template(`<div class=hosts><ul>`);
+  var _tmpl$85 = /* @__PURE__ */ template(`<div class=err>`);
+  var HOST_MODES = [
+    {
+      mode: "normal",
+      tip: "Looks run, changes ask",
+      ico: "on"
+    },
+    {
+      mode: "read-only",
+      tip: "Read-only: changes refused",
+      ico: "look"
+    },
+    {
+      mode: "ask",
+      tip: "Asks for everything",
+      ico: "ask"
+    }
+  ];
+  var LOGIN_ASK_MS = 3e3;
+  var LOGIN_ASKS = 20;
+  var [hosts, setHosts] = createSignal2([]);
+  var [runs, setRuns] = createSignal2([]);
+  var [hostError, setError] = createSignal2("");
+  var sshSeq = -1;
+  var busyHosts = () => [...new Set(runs().map((a) => a.host))];
+  var hostRows = () => hosts().map((h) => ({
+    ...h,
+    runs: runs().filter((a) => a.host === h.alias)
+  }));
+  var askHosts = () => post({ type: "hosts" });
+  function onHosts(ev) {
+    const list2 = ev.hosts ?? [], seq = ev.activitySeq;
+    setHosts(list2);
+    setError(ev.error || "");
+    if (ev.hosts && (seq === void 0 || seq >= sshSeq)) {
+      setRuns(list2.flatMap((h) => (h.active ?? []).map((a) => ({
+        ...a,
+        host: h.alias
+      }))));
+      sshSeq = seq ?? sshSeq;
+    }
+    flush();
+  }
+  function onSshActivity(ev) {
+    if (ev.seq !== void 0) {
+      if (ev.seq < sshSeq) return;
+      sshSeq = ev.seq;
+    }
+    setRuns(ev.active ?? []);
+    flush();
+  }
+  var loginTimer = 0;
+  function awaitLogin(alias) {
+    let left2 = LOGIN_ASKS;
+    clearInterval(loginTimer);
+    loginTimer = window.setInterval(() => {
+      const h = hosts().find((x) => x.alias === alias);
+      if (!left2-- || !h || h.connected || !ovIsOpen()) clearInterval(loginTimer);
+      else askHosts();
+    }, LOGIN_ASK_MS);
+  }
+  function setRule(alias, mode) {
+    setHosts((list2) => list2.map((h) => h.alias === alias ? {
+      ...h,
+      mode
+    } : h));
+    flush();
+    post({
+      type: "host_rule",
+      alias,
+      mode
+    });
+  }
+  var port = (h) => h.port && h.port !== 22 ? ":" + h.port : "";
+  function HostLine(p) {
+    const run2 = () => p.host.runs[0];
+    var _el$ = _tmpl$50();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.nextSibling;
+    var _el$4 = _el$3.nextSibling;
+    var _el$5 = _el$4.nextSibling;
+    var _el$6 = _el$5.nextSibling;
+    insert(_el$3, () => {
+      return p.host.alias;
+    });
+    insert(_el$, createComponent(Show, {
+      get when() {
+        return run2();
+      },
+      get fallback() {
+        var _el$7 = _tmpl$210();
+        insert(_el$7, () => {
+          return p.host.hostname + port(p.host);
+        });
+        effect2(() => (p.host.user ? p.host.user + "@" : "") + p.host.hostname + port(p.host), (_v$, _$p) => {
+          _v$ !== _$p && setAttribute(_el$7, "data-tip", _v$);
+        });
+        return _el$7;
+      },
+      children: (r) => (() => {
+        var _el$8 = _tmpl$310();
+        var _el$9 = _el$8.firstChild;
+        var _el$10 = _el$9.nextSibling;
+        insert(_el$8, (() => {
+          var _c$ = memo(() => {
+            return r().kind === "job";
+          });
+          return () => {
+            return _c$() ? createComponent(Icon, { name: "job" }) : void 0;
+          };
+        })(), _el$9);
+        insert(_el$8, () => {
+          return "$ " + r().what + (p.host.runs.length > 1 ? " +" + (p.host.runs.length - 1) : "");
+        }, _el$10);
+        effect2(() => (r().kind === "job" ? "tmux job: " : "Running: ") + r().what, (_v$, _$p) => {
+          _v$ !== _$p && setAttribute(_el$8, "data-tip", _v$);
+        });
+        return _el$8;
+      })()
+    }), _el$4);
+    _el$4.addEventListener("click", () => {
+      const alias = p.host.alias;
+      post({
+        type: "host_terminal",
+        alias
+      });
+      awaitLogin(alias);
+    });
+    insert(_el$4, createComponent(Icon, { name: "terminal" }));
+    insert(_el$5, createComponent(For, {
+      each: HOST_MODES,
+      children: (m2) => (() => {
+        var _el$11 = _tmpl$410();
+        _el$11.addEventListener("click", () => setRule(p.host.alias, m2.mode));
+        insert(_el$11, createComponent(Icon, { get name() {
+          return m2.ico;
+        } }));
+        effect2(() => {
+          return {
+            e: p.host.mode === m2.mode ? "true" : "false",
+            t: !!(p.host.mode === m2.mode),
+            a: !!(m2.mode === "ask"),
+            o: m2.mode,
+            i: m2.tip,
+            n: m2.tip
+          };
+        }, ({ e, t, a, o, i, n }, _p$) => {
+          e !== _p$?.e && setAttribute(_el$11, "aria-checked", e);
+          t !== _p$?.t && _el$11.classList.toggle("on", t);
+          a !== _p$?.a && _el$11.classList.toggle("ask", a);
+          o !== _p$?.o && setAttribute(_el$11, "data-mode", o);
+          i !== _p$?.i && setAttribute(_el$11, "data-tip", i);
+          n !== _p$?.n && setAttribute(_el$11, "aria-label", n);
+        });
+        return _el$11;
+      })()
+    }));
+    insert(_el$, createComponent(Show, {
+      get when() {
+        return run2();
+      },
+      get fallback() {
+        var _el$12 = _tmpl$55();
+        _el$12.addEventListener("click", () => post({
+          type: "host_disconnect",
+          alias: p.host.alias
+        }));
+        insert(_el$12, createComponent(Icon, { name: "x" }));
+        return _el$12;
+      },
+      children: (r) => (() => {
+        var _el$13 = _tmpl$65();
+        _el$13.addEventListener("click", () => post({
+          type: "host_stop",
+          id: r().id
+        }));
+        insert(_el$13, createComponent(Icon, { name: "halt" }));
+        return _el$13;
+      })()
+    }), _el$6);
+    effect2(() => {
+      return {
+        e: !!p.host.connected,
+        t: !!run2(),
+        a: p.host.alias,
+        o: run2()?.id,
+        i: run2() ? "Running now" : p.host.connected ? "Connected" : "Not connected",
+        n: "Open terminal on " + p.host.alias,
+        s: "Rule for " + p.host.alias
+      };
+    }, ({ e, t, a, o, i, n, s: s2 }, _p$) => {
+      e !== _p$?.e && _el$.classList.toggle("live", e);
+      t !== _p$?.t && _el$.classList.toggle("busy", t);
+      a !== _p$?.a && setAttribute(_el$, "data-alias", a);
+      o !== _p$?.o && setAttribute(_el$, "data-run", o);
+      i !== _p$?.i && setAttribute(_el$2, "data-tip", i);
+      n !== _p$?.n && setAttribute(_el$4, "aria-label", n);
+      s2 !== _p$?.s && setAttribute(_el$5, "aria-label", s2);
+    });
+    return _el$;
+  }
+  var Hosts = (p) => (() => {
+    var _el$14 = _tmpl$75();
+    var _el$15 = _el$14.firstChild;
+    insert(_el$15, createComponent(For, {
+      get each() {
+        return p.hosts;
+      },
+      keyed: (h) => h.alias,
+      children: (h) => createComponent(HostLine, { get host() {
+        return h();
+      } })
+    }));
+    insert(_el$14, (() => {
+      var _c$2 = memo(() => {
+        return !!p.error;
+      });
+      return () => {
+        return _c$2() ? (() => {
+          var _el$16 = _tmpl$85();
+          insert(_el$16, () => {
+            return p.error;
+          });
+          return _el$16;
+        })() : void 0;
+      };
+    })(), null);
+    return _el$14;
+  })();
+  function mountHosts() {
+    askHosts();
+  }
+
+  // src/panel/views/StepPop.tsx
+  var _tmpl$51 = /* @__PURE__ */ template(`<div class="wp-head wp-cphead"><span class=wp-title>Checkpoints</span><span class="wp-count wp-branch">`);
+  var _tmpl$211 = /* @__PURE__ */ template(`<div class=wp-cp><span class=wp-cpn></span><span class=wp-tx>`);
+  var _tmpl$311 = /* @__PURE__ */ template(`<button class=wp-undo>Undo to here`);
+  var _tmpl$411 = /* @__PURE__ */ template(`<div class=wp-head><span class=wp-title></span><span class=wp-count>`);
+  var _tmpl$56 = /* @__PURE__ */ template(`<div class=wp-now>`);
+  var _tmpl$66 = /* @__PURE__ */ template(`<button class=wp-open>Open transcript`);
+  var _tmpl$76 = /* @__PURE__ */ template(`<div><span class=wp-ic></span><span class=wp-tx>`);
+  var _tmpl$86 = /* @__PURE__ */ template(`<span class=wp-sub>`);
+  var _tmpl$95 = /* @__PURE__ */ template(`<div role=dialog class=wpop>`);
+  var pop;
+  var popEl = () => pop;
+  function showPop(id, pinned) {
+    put2((x) => {
+      x.now = Date.now();
+      x.pop = {
+        job: id,
+        pinned
+      };
+    });
+    const mark = markEl.get(id);
+    if (!pop || !mark?.isConnected) return;
+    const r = mark.getBoundingClientRect(), w2 = Math.min(280, window.innerWidth - 16);
+    pop.style.width = w2 + "px";
+    pop.style.left = Math.max(8, Math.min(r.left - 12, window.innerWidth - w2 - 8)) + "px";
+    const h = pop.offsetHeight;
+    pop.style.top = (r.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
+    steady();
+  }
+  function hidePop() {
+    if (s.pop) put2((x) => {
+      x.pop = null;
+    });
+  }
+  function steady() {
+    for (const a of pop?.getAnimations({ subtree: true }) ?? []) if (a instanceof CSSAnimation && a.animationName === "wp-spin") a.startTime = 0;
+  }
+  var calls = (n) => n + (n === 1 ? " call" : " calls");
+  var spent = (j, _now) => j.steps.length ? calls(j.stepTools) + " · " + since2(j.stepAt) : calls(j.tools) + " · " + since2(j.start);
+  var Checkpoints = (p) => {
+    const rows = () => [...p.job.base ? [{
+      sha: p.job.base,
+      label: "Before the worker started",
+      n: 0
+    }] : [], ...p.job.cps.slice(-6)];
+    const stuck = () => s.busy && s.curJob === p.job.id;
+    const undo = (e, sha) => {
+      e.stopPropagation();
+      post({
+        type: "restore_checkpoint",
+        sha
+      });
+      hidePop();
+    };
+    return [(() => {
+      var _el$ = _tmpl$51();
+      var _el$2 = _el$.firstChild;
+      var _el$3 = _el$2.nextSibling;
+      insert(_el$3, () => {
+        return p.job.branch;
+      });
+      return _el$;
+    })(), createComponent(For, {
+      get each() {
+        return rows();
+      },
+      keyed: false,
+      children: (c, i) => (() => {
+        var _el$4 = _tmpl$211();
+        var _el$5 = _el$4.firstChild;
+        var _el$6 = _el$5.nextSibling;
+        insert(_el$5, () => {
+          return c().n;
+        });
+        insert(_el$6, () => {
+          return c().label;
+        });
+        insert(_el$4, (() => {
+          var _c$ = memo(() => {
+            return i < rows().length - 1;
+          });
+          return () => {
+            return _c$() ? (() => {
+              var _el$7 = _tmpl$311();
+              _el$7.addEventListener("click", (e) => undo(e, c().sha));
+              effect2(() => {
+                return {
+                  e: stuck(),
+                  t: stuck() ? "Stop the worker first" : "Restore the files here"
+                };
+              }, ({ e, t }, _p$) => {
+                e !== _p$?.e && setAttribute(_el$7, "disabled", e);
+                t !== _p$?.t && setAttribute(_el$7, "data-tip", t);
+              });
+              return _el$7;
+            })() : void 0;
+          };
+        })(), null);
+        effect2(() => c().label, (_v$, _$p) => {
+          _v$ !== _$p && setAttribute(_el$4, "data-tip", _v$);
+        });
+        return _el$4;
+      })()
+    })];
+  };
+  var Body = (p) => {
+    const steps = () => jobSteps(p.job);
+    return [
+      (() => {
+        var _el$8 = _tmpl$411();
+        var _el$9 = _el$8.firstChild;
+        var _el$10 = _el$9.nextSibling;
+        insert(_el$9, () => {
+          return p.job.steps.length ? "Steps" : "Progress";
+        });
+        insert(_el$10, () => {
+          return stepsDone(steps()) + "/" + steps().length;
+        });
+        return _el$8;
+      })(),
+      createComponent(For, {
+        get each() {
+          return steps();
+        },
+        keyed: false,
+        children: (x) => (() => {
+          var _el$13 = _tmpl$76();
+          var _el$14 = _el$13.firstChild;
+          var _el$15 = _el$14.nextSibling;
+          insert(_el$15, () => {
+            return x().text;
+          });
+          insert(_el$13, (() => {
+            var _c$3 = memo(() => {
+              return !!(isOpen2(p.job) && x().state === "cur");
+            });
+            return () => {
+              return _c$3() ? (() => {
+                var _el$16 = _tmpl$86();
+                insert(_el$16, () => {
+                  return spent(p.job, s.now);
+                });
+                return _el$16;
+              })() : void 0;
+            };
+          })(), null);
+          effect2(() => {
+            return {
+              e: readShallow(["wp-step", x().state]),
+              t: x().text
+            };
+          }, ({ e, t }, _p$) => {
+            className(_el$13, e, _p$?.e);
+            t !== _p$?.t && setAttribute(_el$13, "data-tip", t);
+          });
+          return _el$13;
+        })()
+      }),
+      memo(() => {
+        return memo(() => {
+          return !!p.job.cps.length;
+        })() ? createComponent(Checkpoints, { get job() {
+          return p.job;
+        } }) : void 0;
+      }),
+      (() => {
+        var _el$11 = _tmpl$56();
+        insert(_el$11, (() => {
+          var _c$2 = memo(() => {
+            return p.job.status === "needs";
+          });
+          return () => {
+            return _c$2() ? "Waiting for you in the chat" : memo(() => {
+              return !!p.job.now;
+            })() ? "Now: " + p.job.now : p.job.status === "working" ? "Thinking" : "";
+          };
+        })());
+        return _el$11;
+      })(),
+      (() => {
+        var _el$12 = _tmpl$66();
+        _el$12.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openSplit(p.job.id);
+        });
+        return _el$12;
+      })()
+    ];
+  };
+  function mountStepPop() {
+    const job = () => s.pop ? jobOf(s.pop.job) : void 0;
+    render(() => (() => {
+      var _el$17 = _tmpl$95();
+      ref(() => {
+        return (e) => {
+          pop = e;
+        };
+      }, _el$17);
+      insert(_el$17, createComponent(Show, {
+        get when() {
+          return job();
+        },
+        children: (j) => createComponent(Body, { get job() {
+          return j();
+        } })
+      }));
+      effect2(() => {
+        return {
+          e: !!s.pop,
+          t: !!s.pop?.pinned
+        };
+      }, ({ e, t }, _p$) => {
+        e !== _p$?.e && _el$17.classList.toggle("open", e);
+        t !== _p$?.t && _el$17.classList.toggle("pinned", t);
+      });
+      return _el$17;
+    })(), document.body);
+    document.addEventListener("click", (e) => {
+      if (s.pop && !(e.target instanceof Node && pop?.contains(e.target))) hidePop();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") hidePop();
+    });
+  }
+
+  // src/panel/views/Attach.tsx
+  var _tmpl$57 = /* @__PURE__ */ template(`<button class=starter><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round></svg><span class=s-label>`);
+  var _tmpl$212 = /* @__PURE__ */ template(`<span class=img-chip><img alt="pasted image"><button data-tip="Remove image">×`);
+  var SPARK = '<path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l2 2M10 10l2 2M12 4l-2 2M6 10l-2 2"/>';
+  var ICONS = {
+    folder: '<path d="M2 3.5h4.5l1.5 1.5H14v7.5H2z"/>',
+    file: '<path d="M4 2h5l3 3v9H4zM9 2v3h3"/>',
+    flask: '<path d="M6 2v4L2.8 12.2A1.2 1.2 0 0 0 3.9 14h8.2a1.2 1.2 0 0 0 1.1-1.8L10 6V2M5 2h6"/>',
+    branch: '<circle cx="4.5" cy="4" r="1.6"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="11.5" cy="8" r="1.6"/><path d="M4.5 5.6v4.8M6 4.3c3 .3 4 1.5 4.3 2.4"/>',
+    doc: '<path d="M3 2.5h7.5L13 5v8.5H3zM5.5 7h5M5.5 9.5h5"/>',
+    search: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 14 14"/>',
+    wrench: '<path d="M10.5 2.5a3 3 0 0 0-2.8 4L2.5 11.7l1.8 1.8 5.2-5.2a3 3 0 0 0 4-2.8l-1.7 1.2-1.6-.4-.4-1.6z"/>',
+    check: '<path d="M3 8.5 6.2 11.5 13 4.5"/>',
+    commit: '<circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/>',
+    spark: SPARK,
+    ghost: '<path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/>'
+  };
+  var DEFAULTS = [
+    {
+      id: "explain",
+      label: "Explain project",
+      hint: "Map the codebase",
+      icon: "folder",
+      prompt: "Summarize this project's structure and how the main pieces fit together."
+    },
+    {
+      id: "explain-file",
+      label: "Explain file",
+      hint: "The file open in the editor",
+      icon: "file",
+      ctx: "file",
+      prompt: "Explain what the active file does, its main parts, and how it fits into the project."
+    },
+    {
+      id: "fix-problems",
+      label: "Fix problems",
+      hint: "Errors and warnings from VS Code",
+      icon: "wrench",
+      ctx: "problems",
+      prompt: "Fix these problems reported by VS Code. Change as little as possible."
+    },
+    {
+      id: "fix-tests",
+      label: "Fix tests",
+      hint: "Run the tests, fix failures",
+      icon: "flask",
+      prompt: "Run the tests and fix any failures."
+    },
+    {
+      id: "write-tests",
+      label: "Write tests",
+      hint: "Tests for the open file",
+      icon: "check",
+      ctx: "file",
+      prompt: "Write focused tests for the active file, using the project's existing test style, and run them."
+    },
+    {
+      id: "review",
+      label: "Review changes",
+      icon: "branch",
+      prompt: "Review my uncommitted changes (git diff) for bugs and risks."
+    },
+    {
+      id: "commit-message",
+      label: "Draft commit",
+      hint: "Commit message only; doesn't commit",
+      icon: "commit",
+      prompt: "Write a commit message for my uncommitted changes (git diff): a short summary line, then a few bullet points. Don't commit."
+    },
+    {
+      id: "rules",
+      label: "Project rules",
+      hint: "Write .mentat/rules.md",
+      icon: "doc",
+      prompt: "/init"
+    }
+  ];
+  var MAX_STARTERS = 8;
+  var [st, setSt] = createStore2({
+    custom: [],
+    hidden: [],
+    pinned: [],
+    dirty: 0
+  });
+  function allStarters() {
+    const pin = (c) => {
+      const k = st.pinned.indexOf(c.id);
+      return k >= 0 ? k : c.pin ? 999 : -1;
+    };
+    const rank = (c) => pin(c) >= 0 ? pin(c) : c.source === "repo" ? 1001 : c.source === "user" ? 1002 : 1003;
+    const seen = /* @__PURE__ */ new Set();
+    return [...st.custom, ...DEFAULTS].sort((a, b) => rank(a) - rank(b)).filter((c) => !seen.has(c.id) && seen.add(c.id));
+  }
+  var findStarter = (id) => allStarters().find((c) => c.id === id);
+  function runStarter(c, extra, typed = false) {
+    if (c.prompt === "/init") {
+      input.value = "/init";
+      sendTask();
+      return;
+    }
+    input.value = c.prompt + (extra ? "\n\n" + extra : "");
+    sendTask(c.ctx || "", typed);
+  }
+  function onStarters(ev) {
+    setSt((x) => {
+      x.custom = ev.items ?? [];
+      x.hidden = ev.hidden ?? [];
+      x.pinned = ev.pinned ?? [];
+    });
+    flush();
+  }
+  function onStartersMenuRequest() {
+    post({
+      type: "starters_menu",
+      items: allStarters().map((c) => ({
+        id: c.id,
+        label: c.label,
+        source: c.source || "default",
+        hint: c.hint || "",
+        pin: !!c.pin,
+        file: c.file || ""
+      }))
+    });
+  }
+  function onRepoHints(ev) {
+    setSt((x) => {
+      x.dirty = Number(ev.dirtyCount) || 0;
+    });
+    flush();
+  }
+  function pick(c) {
+    const typed = input.value;
+    runStarter(c, typed.trim());
+    if (c.prompt === "/init" && typed) setInput(typed);
+  }
+  var StarterBtn = (p) => {
+    const hint = () => p.c.hint || (p.c.id !== "review" || p.c.source ? "" : st.dirty ? st.dirty + " uncommitted file" + (st.dirty === 1 ? "" : "s") : "Check the git diff");
+    var _el$ = _tmpl$57();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.nextSibling;
+    _el$.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      post({
+        type: "hide_starter",
+        id: p.c.id
+      });
+    });
+    _el$.addEventListener("click", () => pick(p.c));
+    insert(_el$3, () => {
+      return p.c.label;
+    });
+    effect2(() => {
+      return {
+        e: p.c.id,
+        t: (hint() ? hint() + " · " : "") + "/" + p.c.id,
+        a: ICONS[p.c.icon || ""] ?? SPARK
+      };
+    }, ({ e, t, a }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$, "data-starter", e);
+      t !== _p$?.t && setAttribute(_el$, "data-tip", t);
+      a !== _p$?.a && (_el$2.innerHTML = a);
+    });
+    return _el$;
+  };
+  var Starters = () => createComponent(For, {
+    get each() {
+      return allStarters().filter((c) => !st.hidden.includes(c.id)).slice(0, MAX_STARTERS);
+    },
+    keyed: (c) => c.id,
+    children: (c) => createComponent(StarterBtn, { get c() {
+      return c();
+    } })
+  });
+  function imgSrc(b64) {
+    return (b64.startsWith("/9j/") ? "data:image/jpeg;base64," : "data:image/png;base64,") + b64;
+  }
+  var lightbox = byId("lightbox");
+  function openLightbox(src) {
+    const im = lightbox.querySelector("img");
+    if (im) im.src = src;
+    lightbox.classList.add("open");
+  }
+  var MAX_SIDE = 1568;
+  var MAX_B64 = 25e5;
+  async function fitImage(b64) {
+    const im = new Image();
+    const loaded = new Promise((done) => {
+      im.onload = () => done(true);
+      im.onerror = () => done(false);
+    });
+    im.src = imgSrc(b64);
+    if (!await loaded) return b64;
+    const w2 = im.naturalWidth, h = im.naturalHeight, k = Math.min(1, MAX_SIDE / Math.max(w2, h));
+    if (k >= 1 && b64.length < MAX_B64) return b64;
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(w2 * k));
+    c.height = Math.max(1, Math.round(h * k));
+    c.getContext("2d")?.drawImage(im, 0, 0, c.width, c.height);
+    let out = c.toDataURL("image/png");
+    if (out.length > MAX_B64) out = c.toDataURL("image/jpeg", 0.88);
+    return out.split(",")[1] || b64;
+  }
+  async function addPendingImage(b64) {
+    const img = await fitImage(b64);
+    put2((x) => {
+      x.pendingImages.push(img);
+    });
+    syncSendState();
+  }
+  function dropImage(at2) {
+    put2((x) => {
+      x.pendingImages.splice(at2, 1);
+    });
+    syncSendState();
+  }
+  var Images = () => createComponent(For, {
+    get each() {
+      return s.pendingImages;
+    },
+    keyed: false,
+    children: (b, i) => (() => {
+      var _el$4 = _tmpl$212();
+      var _el$5 = _el$4.firstChild;
+      var _el$6 = _el$5.nextSibling;
+      _el$5.addEventListener("click", () => openLightbox(imgSrc(b())));
+      _el$6.addEventListener("click", () => dropImage(i));
+      effect2(() => imgSrc(b()), (_v$, _$p) => {
+        _v$ !== _$p && setAttribute(_el$5, "src", _v$);
+      });
+      return _el$4;
+    })()
+  });
+  var ctxMenu = byId("ctxMenu");
+  var closeMenu = () => ctxMenu.classList.remove("open");
+  function mountAttach() {
+    render(() => createComponent(Starters, {}), byId("startersMenu"));
+    const bar = byId("imgBar");
+    render(() => createComponent(Images, {}), bar);
+    watch(() => s.pendingImages.length > 0, (on2) => {
+      bar.classList.toggle("has", on2);
+    });
+    lightbox.onclick = () => lightbox.classList.remove("open");
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") lightbox.classList.remove("open");
+    });
+    byId("addCtxBtn").onclick = (e) => {
+      e.stopPropagation();
+      if (ctxMenu.classList.toggle("open")) fitPop(ctxMenu);
+    };
+    document.addEventListener("click", closeMenu);
+    byId("addFileBtn").onclick = () => post({
+      type: "attach_context",
+      selectionOnly: false
+    });
+    byId("addSelBtn").onclick = () => post({
+      type: "attach_context",
+      selectionOnly: true
+    });
+    byId("pickFileBtn").onclick = () => post({ type: "pick_file" });
+    byId("addDiffBtn").onclick = () => post({ type: "attach_diff" });
+    byId("pickImgBtn").onclick = () => post({ type: "pick_image" });
   }
 
   // src/panel/quotes.ts
@@ -6437,229 +7325,41 @@
     return MENTAT_QUOTES[v.quotePin >= 0 ? v.quotePin : Math.floor(Math.random() * MENTAT_QUOTES.length)] ?? "";
   }
 
-  // src/panel/views/StepPop.tsx
-  var _tmpl$16 = /* @__PURE__ */ template(`<div class="wp-head wp-cphead"><span class=wp-title>Checkpoints</span><span class="wp-count wp-branch">`);
-  var _tmpl$25 = /* @__PURE__ */ template(`<div class=wp-cp><span class=wp-cpn></span><span class=wp-tx>`);
-  var _tmpl$34 = /* @__PURE__ */ template(`<button class=wp-undo>Undo to here`);
-  var _tmpl$44 = /* @__PURE__ */ template(`<div class=wp-head><span class=wp-title></span><span class=wp-count>`);
-  var _tmpl$54 = /* @__PURE__ */ template(`<div class=wp-now>`);
-  var _tmpl$64 = /* @__PURE__ */ template(`<button class=wp-open>Open transcript`);
-  var _tmpl$74 = /* @__PURE__ */ template(`<div><span class=wp-ic></span><span class=wp-tx>`);
-  var _tmpl$84 = /* @__PURE__ */ template(`<span class=wp-sub>`);
-  var _tmpl$94 = /* @__PURE__ */ template(`<div role=dialog class=wpop>`);
-  var pop;
-  var popEl = () => pop;
-  function showPop(id, pinned) {
+  // src/panel/edit.ts
+  var editBox = () => s.editing && itemEl.get(s.editing.id)?.querySelector(".msg-edit-input") || null;
+  function dropConfirm() {
+    for (const c of all("confirm")) drop(c.id);
+  }
+  function startEdit(id) {
+    if (s.editing) cancelEdit();
     put2((x) => {
-      x.now = Date.now();
-      x.pop = {
-        job: id,
-        pinned
-      };
-    });
-    const mark2 = markEl.get(id);
-    if (!pop || !mark2?.isConnected) return;
-    const r = mark2.getBoundingClientRect(), w = Math.min(280, window.innerWidth - 16);
-    pop.style.width = w + "px";
-    pop.style.left = Math.max(8, Math.min(r.left - 12, window.innerWidth - w - 8)) + "px";
-    const h = pop.offsetHeight;
-    pop.style.top = (r.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
-    steady();
-  }
-  function hidePop() {
-    if (s.pop) put2((x) => {
-      x.pop = null;
+      x.editing = { id, wait: false };
     });
   }
-  function steady() {
-    for (const a of pop?.getAnimations({ subtree: true }) ?? []) if (a instanceof CSSAnimation && a.animationName === "wp-spin") a.startTime = 0;
+  function cancelEdit() {
+    if (!s.editing) return;
+    put2((x) => {
+      x.editing = null;
+    });
+    dropConfirm();
   }
-  var calls = (n) => n + (n === 1 ? " call" : " calls");
-  var spent = (j, _now) => j.steps.length ? calls(j.stepTools) + " · " + since2(j.stepAt) : calls(j.tools) + " · " + since2(j.start);
-  var Checkpoints = (p) => {
-    const rows = () => [...p.job.base ? [{
-      sha: p.job.base,
-      label: "Before the worker started",
-      n: 0
-    }] : [], ...p.job.cps.slice(-6)];
-    const stuck = () => s.busy && s.curJob === p.job.id;
-    const undo = (e, sha) => {
-      e.stopPropagation();
-      post({
-        type: "restore_checkpoint",
-        sha
-      });
-      hidePop();
-    };
-    return [(() => {
-      var _el$ = _tmpl$16();
-      var _el$2 = _el$.firstChild;
-      var _el$3 = _el$2.nextSibling;
-      insert(_el$3, () => {
-        return p.job.branch;
-      });
-      return _el$;
-    })(), createComponent(For, {
-      get each() {
-        return rows();
-      },
-      keyed: false,
-      children: (c, i) => (() => {
-        var _el$4 = _tmpl$25();
-        var _el$5 = _el$4.firstChild;
-        var _el$6 = _el$5.nextSibling;
-        insert(_el$5, () => {
-          return c().n;
-        });
-        insert(_el$6, () => {
-          return c().label;
-        });
-        insert(_el$4, (() => {
-          var _c$ = memo(() => {
-            return i < rows().length - 1;
-          });
-          return () => {
-            return _c$() ? (() => {
-              var _el$7 = _tmpl$34();
-              _el$7.addEventListener("click", (e) => undo(e, c().sha));
-              effect2(() => {
-                return {
-                  e: stuck(),
-                  t: stuck() ? "Stop the worker first" : "Restore the files here"
-                };
-              }, ({ e, t }, _p$) => {
-                e !== _p$?.e && setAttribute(_el$7, "disabled", e);
-                t !== _p$?.t && setAttribute(_el$7, "data-tip", t);
-              });
-              return _el$7;
-            })() : void 0;
-          };
-        })(), null);
-        effect2(() => c().label, (_v$, _$p) => {
-          _v$ !== _$p && setAttribute(_el$4, "data-tip", _v$);
-        });
-        return _el$4;
-      })()
-    })];
-  };
-  var Body = (p) => {
-    const steps = () => jobSteps(p.job);
-    return [
-      (() => {
-        var _el$8 = _tmpl$44();
-        var _el$9 = _el$8.firstChild;
-        var _el$10 = _el$9.nextSibling;
-        insert(_el$9, () => {
-          return p.job.steps.length ? "Steps" : "Progress";
-        });
-        insert(_el$10, () => {
-          return stepsDone(steps()) + "/" + steps().length;
-        });
-        return _el$8;
-      })(),
-      createComponent(For, {
-        get each() {
-          return steps();
-        },
-        keyed: false,
-        children: (x) => (() => {
-          var _el$13 = _tmpl$74();
-          var _el$14 = _el$13.firstChild;
-          var _el$15 = _el$14.nextSibling;
-          insert(_el$15, () => {
-            return x().text;
-          });
-          insert(_el$13, (() => {
-            var _c$3 = memo(() => {
-              return !!(isOpen2(p.job) && x().state === "cur");
-            });
-            return () => {
-              return _c$3() ? (() => {
-                var _el$16 = _tmpl$84();
-                insert(_el$16, () => {
-                  return spent(p.job, s.now);
-                });
-                return _el$16;
-              })() : void 0;
-            };
-          })(), null);
-          effect2(() => {
-            return {
-              e: readShallow(["wp-step", x().state]),
-              t: x().text
-            };
-          }, ({ e, t }, _p$) => {
-            className(_el$13, e, _p$?.e);
-            t !== _p$?.t && setAttribute(_el$13, "data-tip", t);
-          });
-          return _el$13;
-        })()
-      }),
-      memo(() => {
-        return memo(() => {
-          return !!p.job.cps.length;
-        })() ? createComponent(Checkpoints, { get job() {
-          return p.job;
-        } }) : void 0;
-      }),
-      (() => {
-        var _el$11 = _tmpl$54();
-        insert(_el$11, (() => {
-          var _c$2 = memo(() => {
-            return p.job.status === "needs";
-          });
-          return () => {
-            return _c$2() ? "Waiting for you in the chat" : memo(() => {
-              return !!p.job.now;
-            })() ? "Now: " + p.job.now : p.job.status === "working" ? "Thinking" : "";
-          };
-        })());
-        return _el$11;
-      })(),
-      (() => {
-        var _el$12 = _tmpl$64();
-        _el$12.addEventListener("click", (e) => {
-          e.stopPropagation();
-          openSplit(p.job.id);
-        });
-        return _el$12;
-      })()
-    ];
-  };
-  function mountStepPop() {
-    const job = () => s.pop ? jobOf(s.pop.job) : void 0;
-    render(() => (() => {
-      var _el$17 = _tmpl$94();
-      ref(() => {
-        return (e) => {
-          pop = e;
-        };
-      }, _el$17);
-      insert(_el$17, createComponent(Show, {
-        get when() {
-          return job();
-        },
-        children: (j) => createComponent(Body, { get job() {
-          return j();
-        } })
-      }));
-      effect2(() => {
-        return {
-          e: !!s.pop,
-          t: !!s.pop?.pinned
-        };
-      }, ({ e, t }, _p$) => {
-        e !== _p$?.e && _el$17.classList.toggle("open", e);
-        t !== _p$?.t && _el$17.classList.toggle("pinned", t);
-      });
-      return _el$17;
-    })(), document.body);
-    document.addEventListener("click", (e) => {
-      if (s.pop && !(e.target instanceof Node && pop?.contains(e.target))) hidePop();
+  function submitEdit(code) {
+    const id = s.editing?.id, text = editBox()?.value.trim();
+    if (!id || !text) return;
+    const users = all("user"), index = users.findIndex((u) => u.id === id);
+    put2((x) => {
+      if (x.editing) x.editing.wait = true;
     });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") hidePop();
+    post({ type: "edit_message", mid: users[index]?.mid || null, index, text, code });
+  }
+  function editConfirm(ev) {
+    dropConfirm();
+    if (!s.editing) return;
+    put2((x) => {
+      if (x.editing) x.editing.wait = false;
     });
+    const id = add({ k: "confirm", ev, cancelled: false }, s.editing.id);
+    itemEl.get(id)?.scrollIntoView({ block: "nearest" });
   }
 
   // src/panel/views/LiveLine.tsx
@@ -6857,85 +7557,38 @@
     }, 1e3);
   }
 
-  // src/panel/views/Welcome.tsx
-  var _tmpl$17 = /* @__PURE__ */ template(`<div class=welcome><div class=welcome-title>mentat</div><div class=welcome-sub>`);
-  var quote = "";
-  var WelcomeBox = () => (() => {
-    var _el$ = _tmpl$17();
-    var _el$2 = _el$.firstChild;
-    var _el$3 = _el$2.nextSibling;
-    insert(_el$3, quote);
-    return _el$;
-  })();
-  function showWelcome(_fresh) {
-    clearLog();
-    if (!s.welcome) {
-      quote = pickQuote();
-      put2((x) => {
-        x.welcome = true;
-      });
-    }
-    syncHint();
-    fitInput();
-    chat.syncJump();
-    post({ type: "list_sessions" });
-    post({ type: "get_starters" });
-  }
-  function clearWelcome() {
-    if (!s.welcome) return;
-    put2((x) => {
-      x.welcome = false;
-    });
-    syncHint();
-    fitInput();
-  }
-  function leaveWelcome() {
-    clearWelcome();
-  }
-  function flashWelcomeNote(_ev) {
-  }
-  function paintWelcomeGhost() {
-  }
-  function pinWelcome() {
-  }
-  var logoPlaying = () => false;
-  var logoPlays = () => 0;
-  function mountWelcome() {
-    showWelcome(true);
-  }
-
   // src/panel/views/Cards.tsx
-  var _tmpl$18 = /* @__PURE__ */ template(`<svg class=host-ico viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linejoin=round><rect x=2 y=2.5 width=12 height=4.5 rx=1.2></rect><rect x=2 y=9 width=12 height=4.5 rx=1.2>`);
-  var _tmpl$26 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>✓ Accepted`);
-  var _tmpl$35 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-danger)>✕ Rejected`);
-  var _tmpl$45 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>`);
-  var _tmpl$55 = /* @__PURE__ */ template(`<div class=card-actions>`);
-  var _tmpl$65 = /* @__PURE__ */ template(`<span style=font-size:11px;opacity:0.6>Cancelled by Stop`);
-  var _tmpl$75 = /* @__PURE__ */ template(`<button><svg width=14 height=14 viewBox="0 0 16 16"fill=currentColor aria-hidden=true><path>`);
-  var _tmpl$85 = /* @__PURE__ */ template(`<div class=card><div class=card-head><strong></strong><span class=stats><span class=stat-add></span> <span class=stat-del></span></span></div><pre>`);
-  var _tmpl$95 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$104 = /* @__PURE__ */ template(`<button class=primary>Once`);
-  var _tmpl$114 = /* @__PURE__ */ template(`<button class=outline>Session`);
-  var _tmpl$123 = /* @__PURE__ */ template(`<button class=outline>Always`);
-  var _tmpl$133 = /* @__PURE__ */ template(`<button class=outline>Decline`);
-  var _tmpl$142 = /* @__PURE__ */ template(`<div class=card><pre class=wrap></pre><!><!>`);
-  var _tmpl$152 = /* @__PURE__ */ template(`<div class=cmd-label><!><!>`);
-  var _tmpl$162 = /* @__PURE__ */ template(`<div class=cmd-why>`);
+  var _tmpl$58 = /* @__PURE__ */ template(`<svg class=host-ico viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linejoin=round><rect x=2 y=2.5 width=12 height=4.5 rx=1.2></rect><rect x=2 y=9 width=12 height=4.5 rx=1.2>`);
+  var _tmpl$213 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>✓ Accepted`);
+  var _tmpl$312 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-danger)>✕ Rejected`);
+  var _tmpl$412 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>`);
+  var _tmpl$59 = /* @__PURE__ */ template(`<div class=card-actions>`);
+  var _tmpl$67 = /* @__PURE__ */ template(`<span style=font-size:11px;opacity:0.6>Cancelled by Stop`);
+  var _tmpl$77 = /* @__PURE__ */ template(`<button><svg width=14 height=14 viewBox="0 0 16 16"fill=currentColor aria-hidden=true><path>`);
+  var _tmpl$87 = /* @__PURE__ */ template(`<div class=card><div class=card-head><strong></strong><span class=stats><span class=stat-add></span> <span class=stat-del></span></span></div><pre>`);
+  var _tmpl$96 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$105 = /* @__PURE__ */ template(`<button class=primary>Once`);
+  var _tmpl$115 = /* @__PURE__ */ template(`<button class=outline>Session`);
+  var _tmpl$124 = /* @__PURE__ */ template(`<button class=outline>Always`);
+  var _tmpl$134 = /* @__PURE__ */ template(`<button class=outline>Decline`);
+  var _tmpl$143 = /* @__PURE__ */ template(`<div class=card><pre class=wrap></pre><!><!>`);
+  var _tmpl$153 = /* @__PURE__ */ template(`<div class=cmd-label><!><!>`);
+  var _tmpl$163 = /* @__PURE__ */ template(`<div class=cmd-why>`);
   var _tmpl$172 = /* @__PURE__ */ template(`<div class=card><div class=cmd-label></div><div>`);
   var _tmpl$182 = /* @__PURE__ */ template(`<button>`);
-  var _tmpl$19 = /* @__PURE__ */ template(`<input class=ask-input placeholder="Type your reply and press Enter...">`);
-  var _tmpl$20 = /* @__PURE__ */ template(`<button class=ask-reply-btn>Reply`);
-  var _tmpl$21 = /* @__PURE__ */ template(`<div class="card ask-card"><div class=ask-label>Question</div><div class=ask-q>`);
-  var _tmpl$222 = /* @__PURE__ */ template(`<button class=primary>Trust`);
-  var _tmpl$232 = /* @__PURE__ */ template(`<div class="card ssh-card"><div class="cmd-label host-label"><!><!></div><div class=ssh-q></div><!><!><!>`);
-  var _tmpl$242 = /* @__PURE__ */ template(`<pre class="wrap ssh-fp">`);
-  var _tmpl$252 = /* @__PURE__ */ template(`<span class=ssh-kt>`);
+  var _tmpl$192 = /* @__PURE__ */ template(`<input class=ask-input placeholder="Type your reply and press Enter...">`);
+  var _tmpl$202 = /* @__PURE__ */ template(`<button class=ask-reply-btn>Reply`);
+  var _tmpl$214 = /* @__PURE__ */ template(`<div class="card ask-card"><div class=ask-label>Question</div><div class=ask-q>`);
+  var _tmpl$223 = /* @__PURE__ */ template(`<button class=primary>Trust`);
+  var _tmpl$233 = /* @__PURE__ */ template(`<div class="card ssh-card"><div class="cmd-label host-label"><!><!></div><div class=ssh-q></div><!><!><!>`);
+  var _tmpl$243 = /* @__PURE__ */ template(`<pre class="wrap ssh-fp">`);
+  var _tmpl$253 = /* @__PURE__ */ template(`<span class=ssh-kt>`);
   var _tmpl$262 = /* @__PURE__ */ template(`<div class=ssh-pw><input type=password autocomplete=off spellcheck=false><button class="icon-btn ssh-go"data-tip="Send once, never saved"aria-label="Send password"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M3 8h9.5M8.5 4l4 4-4 4">`);
-  var _tmpl$27 = /* @__PURE__ */ template(`<div class="card edit-card"><div class=card-head></div><ul class=edit-risks></ul><div class=card-actions>`);
-  var _tmpl$28 = /* @__PURE__ */ template(`<li>`);
-  var _tmpl$29 = /* @__PURE__ */ template(`<button class=primary data-tip="Saved first, can be undone">Roll back`);
-  var _tmpl$30 = /* @__PURE__ */ template(`<button class=outline data-tip="Rewind the chat only">Keep files`);
-  var _tmpl$31 = /* @__PURE__ */ template(`<button class=outline>Cancel`);
+  var _tmpl$272 = /* @__PURE__ */ template(`<div class="card edit-card"><div class=card-head></div><ul class=edit-risks></ul><div class=card-actions>`);
+  var _tmpl$282 = /* @__PURE__ */ template(`<li>`);
+  var _tmpl$292 = /* @__PURE__ */ template(`<button class=primary data-tip="Saved first, can be undone">Roll back`);
+  var _tmpl$302 = /* @__PURE__ */ template(`<button class=outline data-tip="Rewind the chat only">Keep files`);
+  var _tmpl$313 = /* @__PURE__ */ template(`<button class=outline>Cancel`);
   var { renderMarkdown } = window.mentatMd;
   var sshTitle = (ev) => {
     const who = (ev.user ? ev.user + "@" : "") + (ev.host || "");
@@ -6999,9 +7652,9 @@
     });
     scroll();
   }
-  var HostIcon = () => _tmpl$18();
+  var HostIcon = () => _tmpl$58();
   var Buttons = (p) => (() => {
-    var _el$2 = _tmpl$55();
+    var _el$2 = _tmpl$59();
     insert(_el$2, createComponent(Switch, {
       get fallback() {
         return p.children;
@@ -7013,7 +7666,7 @@
               return p.item.state === "accepted";
             },
             get children() {
-              return _tmpl$26();
+              return _tmpl$213();
             }
           }),
           createComponent(Match, {
@@ -7021,7 +7674,7 @@
               return p.item.state === "rejected";
             },
             get children() {
-              return _tmpl$35();
+              return _tmpl$312();
             }
           }),
           createComponent(Match, {
@@ -7029,7 +7682,7 @@
               return p.item.state === "replied";
             },
             get children() {
-              var _el$5 = _tmpl$45();
+              var _el$5 = _tmpl$412();
               insert(_el$5, () => {
                 return "✓ Replied: " + (p.item.answer || "(empty)");
               });
@@ -7049,14 +7702,14 @@
     }));
     return _el$2;
   })();
-  var Cancelled = () => _tmpl$65();
+  var Cancelled = () => _tmpl$67();
   var CODICON = {
     check: "M13.6572 3.13573C13.8583 2.9465 14.175 2.95614 14.3643 3.15722C14.5535 3.35831 14.5438 3.675 14.3428 3.86425L5.84277 11.8642C5.64597 12.0494 5.33756 12.0446 5.14648 11.8535L1.64648 8.35351C1.45121 8.15824 1.45121 7.84174 1.64648 7.64647C1.84174 7.45121 2.15825 7.45121 2.35351 7.64647L5.50976 10.8027L13.6572 3.13573Z",
     close: "M13.85 13.1502C14.05 13.3502 14.05 13.6602 13.85 13.8602C13.75 13.9602 13.62 14.0102 13.5 14.0102C13.38 14.0102 13.24 13.9602 13.15 13.8602L8 8.71023L2.85 13.8602C2.75 13.9602 2.62 14.0102 2.5 14.0102C2.38 14.0102 2.24 13.9602 2.15 13.8602C1.95 13.6602 1.95 13.3502 2.15 13.1502L7.3 8.00023L2.15 2.85023C1.95 2.65023 1.95 2.34023 2.15 2.14023C2.35 1.94023 2.66 1.94023 2.86 2.14023L8.01 7.29023L13.16 2.14023C13.36 1.94023 13.67 1.94023 13.87 2.14023C14.07 2.34023 14.07 2.65023 13.87 2.85023L8.72 8.00023L13.87 13.1502H13.85Z",
     diff: "M5.5 2H2.5C1.673 2 1 2.673 1 3.5V12.5C1 13.327 1.673 14 2.5 14H5.5C6.327 14 7 13.327 7 12.5V3.5C7 2.673 6.327 2 5.5 2ZM2.5 3H5.5C5.775 3 6 3.224 6 3.5V5H2V3.5C2 3.224 2.225 3 2.5 3ZM5.5 13H2.5C2.225 13 2 12.776 2 12.5V6H6V12.5C6 12.776 5.775 13 5.5 13ZM13.5 2H10.5C9.673 2 9 2.673 9 3.5V12.5C9 13.327 9.673 14 10.5 14H13.5C14.327 14 15 13.327 15 12.5V3.5C15 2.673 14.327 2 13.5 2ZM10.5 3H13.5C13.775 3 14 3.224 14 3.5V8H10V3.5C10 3.224 10.225 3 10.5 3ZM13.5 13H10.5C10.225 13 10 12.776 10 12.5V10H14V12.5C14 12.776 13.775 13 13.5 13Z"
   };
   var IconButton = (p) => (() => {
-    var _el$7 = _tmpl$75();
+    var _el$7 = _tmpl$77();
     var _el$8 = _el$7.firstChild;
     var _el$9 = _el$8.firstChild;
     _el$7.addEventListener("click", () => p.onPress());
@@ -7090,7 +7743,7 @@
         approved
       });
     };
-    var _el$10 = _tmpl$85();
+    var _el$10 = _tmpl$87();
     var _el$11 = _el$10.firstChild;
     var _el$12 = _el$11.firstChild;
     var _el$13 = _el$12.nextSibling;
@@ -7118,7 +7771,7 @@
       },
       keyed: false,
       children: (l) => (() => {
-        var _el$18 = _tmpl$95();
+        var _el$18 = _tmpl$96();
         insert(_el$18, () => {
           return l() || " ";
         });
@@ -7166,12 +7819,12 @@
     }), null);
     return _el$10;
   };
-  function answered2(id, m) {
+  function answered2(id, m2) {
     drop(id);
     personAnswered();
     post({
       type: "approval",
-      ...m
+      ...m2
     });
   }
   var CommandCard = (p) => {
@@ -7183,7 +7836,7 @@
     });
     const chatTip = () => p.ev.host ? "Allow on " + p.ev.host + " this chat" : prefix() !== void 0 ? "Allow in this chat:\n" + prefix() : "Allow this command in this chat";
     const alwaysTip = () => p.ev.host ? "Always allow on " + p.ev.host + ":\n" + rule()?.rule + (prefix() !== void 0 ? " ..." : "") : prefix() !== void 0 ? "Always allow in this project:\n" + prefix() : "Always allow this command here";
-    var _el$19 = _tmpl$142();
+    var _el$19 = _tmpl$143();
     var _el$20 = _el$19.firstChild;
     var _el$21 = _el$20.nextSibling;
     var _el$26 = _el$21.nextSibling;
@@ -7198,7 +7851,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$27 = _tmpl$152();
+          var _el$27 = _tmpl$153();
           var _el$28 = _el$27.firstChild;
           var _el$29 = _el$28.nextSibling;
           insert(_el$27, (() => {
@@ -7228,7 +7881,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$30 = _tmpl$162();
+          var _el$30 = _tmpl$163();
           insert(_el$30, () => {
             return p.ev.remember?.why;
           });
@@ -7243,7 +7896,7 @@
       get children() {
         return [
           (() => {
-            var _el$22 = _tmpl$104();
+            var _el$22 = _tmpl$105();
             _el$22.addEventListener("click", () => resolve2(true));
             return _el$22;
           })(),
@@ -7252,7 +7905,7 @@
               return p.ev.remember?.chat;
             },
             get children() {
-              var _el$23 = _tmpl$114();
+              var _el$23 = _tmpl$115();
               _el$23.addEventListener("click", () => resolve2(true, "chat"));
               effect2(() => chatTip(), (_v$, _$p) => {
                 _v$ !== _$p && setAttribute(_el$23, "data-tip", _v$);
@@ -7265,7 +7918,7 @@
               return rule();
             },
             get children() {
-              var _el$24 = _tmpl$123();
+              var _el$24 = _tmpl$124();
               _el$24.addEventListener("click", () => resolve2(true, "project"));
               effect2(() => alwaysTip(), (_v$, _$p) => {
                 _v$ !== _$p && setAttribute(_el$24, "data-tip", _v$);
@@ -7274,7 +7927,7 @@
             }
           }),
           (() => {
-            var _el$25 = _tmpl$133();
+            var _el$25 = _tmpl$134();
             _el$25.addEventListener("click", () => resolve2(false));
             return _el$25;
           })()
@@ -7336,7 +7989,7 @@
             return _el$35;
           })()
         }), (() => {
-          var _el$34 = _tmpl$133();
+          var _el$34 = _tmpl$134();
           _el$34.addEventListener("click", () => resolve2("no"));
           return _el$34;
         })()];
@@ -7363,7 +8016,7 @@
     onSettled(() => {
       ans?.focus();
     });
-    var _el$36 = _tmpl$21();
+    var _el$36 = _tmpl$214();
     var _el$37 = _el$36.firstChild;
     var _el$38 = _el$37.nextSibling;
     ref(() => {
@@ -7380,7 +8033,7 @@
       },
       get children() {
         return [(() => {
-          var _el$39 = _tmpl$19();
+          var _el$39 = _tmpl$192();
           _el$39.addEventListener("keydown", (e) => {
             if (e.key === "Enter") {
               e.preventDefault();
@@ -7394,7 +8047,7 @@
           }, _el$39);
           return _el$39;
         })(), (() => {
-          var _el$40 = _tmpl$20();
+          var _el$40 = _tmpl$202();
           _el$40.addEventListener("click", submit);
           return _el$40;
         })()];
@@ -7406,10 +8059,10 @@
     let pw;
     const isKey = () => p.ev.kind === "hostkey";
     const prints = () => (isKey() ? p.ev.fingerprints ?? [] : []).map((f) => {
-      const m = /(SHA256:\S+).*\((\w+)\)\s*$/.exec(f);
+      const m2 = /(SHA256:\S+).*\((\w+)\)\s*$/.exec(f);
       return {
-        kind: m?.[2] ?? "",
-        hash: m?.[1] ?? f
+        kind: m2?.[2] ?? "",
+        hash: m2?.[1] ?? f
       };
     });
     const resolve2 = (approved) => {
@@ -7427,7 +8080,7 @@
     onSettled(() => {
       setTimeout(() => pw?.focus(), 0);
     });
-    var _el$41 = _tmpl$232();
+    var _el$41 = _tmpl$233();
     var _el$42 = _el$41.firstChild;
     var _el$43 = _el$42.firstChild;
     var _el$44 = _el$43.nextSibling;
@@ -7453,7 +8106,7 @@
       });
       return () => {
         return _c$4() ? (() => {
-          var _el$51 = _tmpl$242();
+          var _el$51 = _tmpl$243();
           insert(_el$51, createComponent(Show, {
             get when() {
               return prints()[0];
@@ -7464,7 +8117,7 @@
               })() ? "(no key)" : "$ " + p.ev.command;
             },
             children: (x) => [(() => {
-              var _el$52 = _tmpl$252();
+              var _el$52 = _tmpl$253();
               insert(_el$52, () => {
                 return x().kind;
               });
@@ -7518,7 +8171,7 @@
             return isKey();
           },
           get children() {
-            var _el$48 = _tmpl$222();
+            var _el$48 = _tmpl$223();
             _el$48.addEventListener("click", () => resolve2(true));
             effect2(() => "Save this key for " + (p.ev.host || "host"), (_v$, _$p) => {
               _v$ !== _$p && setAttribute(_el$48, "data-tip", _v$);
@@ -7526,7 +8179,7 @@
             return _el$48;
           }
         }), (() => {
-          var _el$49 = _tmpl$133();
+          var _el$49 = _tmpl$134();
           _el$49.addEventListener("click", () => resolve2(false));
           return _el$49;
         })()];
@@ -7534,7 +8187,7 @@
     }), _el$50);
     return _el$41;
   };
-  function pick(ev, t) {
+  function pick2(ev, t) {
     return is2(ev, t) ? ev : void 0;
   }
   function is2(ev, t) {
@@ -7544,7 +8197,7 @@
     return [
       createComponent(Match, {
         get when() {
-          return pick(p.item.ev, "approve_edit");
+          return pick2(p.item.ev, "approve_edit");
         },
         children: (ev) => createComponent(EditCard, {
           get item() {
@@ -7557,7 +8210,7 @@
       }),
       createComponent(Match, {
         get when() {
-          return pick(p.item.ev, "approve_command");
+          return pick2(p.item.ev, "approve_command");
         },
         children: (ev) => createComponent(CommandCard, {
           get item() {
@@ -7570,7 +8223,7 @@
       }),
       createComponent(Match, {
         get when() {
-          return pick(p.item.ev, "approve_access");
+          return pick2(p.item.ev, "approve_access");
         },
         children: (ev) => createComponent(AccessCard, {
           get item() {
@@ -7583,7 +8236,7 @@
       }),
       createComponent(Match, {
         get when() {
-          return pick(p.item.ev, "ask");
+          return pick2(p.item.ev, "ask");
         },
         children: (ev) => createComponent(AskCard, {
           get item() {
@@ -7596,7 +8249,7 @@
       }),
       createComponent(Match, {
         get when() {
-          return pick(p.item.ev, "ssh_prompt");
+          return pick2(p.item.ev, "ssh_prompt");
         },
         children: (ev) => createComponent(SshCard, {
           get item() {
@@ -7610,11 +8263,11 @@
     ];
   } });
   var EditConfirm = (p) => {
-    const choose = (code) => {
+    const choose2 = (code) => {
       drop(p.item.id);
       submitEdit(code);
     };
-    var _el$56 = _tmpl$27();
+    var _el$56 = _tmpl$272();
     var _el$57 = _el$56.firstChild;
     var _el$58 = _el$57.nextSibling;
     var _el$59 = _el$58.nextSibling;
@@ -7632,7 +8285,7 @@
       },
       keyed: false,
       children: (r) => (() => {
-        var _el$60 = _tmpl$28();
+        var _el$60 = _tmpl$282();
         insert(_el$60, r);
         return _el$60;
       })()
@@ -7648,18 +8301,18 @@
               return !p.item.ev.keep_only;
             },
             get children() {
-              var _el$61 = _tmpl$29();
-              _el$61.addEventListener("click", () => choose("rollback"));
+              var _el$61 = _tmpl$292();
+              _el$61.addEventListener("click", () => choose2("rollback"));
               return _el$61;
             }
           }),
           (() => {
-            var _el$62 = _tmpl$30();
-            _el$62.addEventListener("click", () => choose("keep"));
+            var _el$62 = _tmpl$302();
+            _el$62.addEventListener("click", () => choose2("keep"));
             return _el$62;
           })(),
           (() => {
-            var _el$63 = _tmpl$31();
+            var _el$63 = _tmpl$313();
             _el$63.addEventListener("click", () => cancelEdit());
             return _el$63;
           })()
@@ -7670,14 +8323,14 @@
   };
 
   // src/panel/views/Notes.tsx
-  var _tmpl$36 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$210 = /* @__PURE__ */ template(`<div><!><!>`);
-  var _tmpl$37 = /* @__PURE__ */ template(`<button class=re-head data-tip="Jump to the question"><svg class=re-curve viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M2.5 13V9.5a5 5 0 0 1 5-5H12"></path></svg><span class=re-title>`);
-  var _tmpl$46 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path d="M.8 15h1.4M6.2 15h9"stroke-width=1.3></path><path d="M3.5 15C3.5 8 6 4 10 3.2"stroke-width=3></path><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3"stroke-width=2.2>`);
-  var _tmpl$56 = /* @__PURE__ */ template(`<div class=mode-note role=status><span>`);
-  var _tmpl$66 = /* @__PURE__ */ template(`<div class=mcp-note>`);
-  var _tmpl$76 = /* @__PURE__ */ template(`<div class="mode-note rewind-note"role=status><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M3 3v4h4"></path><path d="M3.5 7A5 5 0 1 1 5 11.5"></path></svg><span>`);
-  var _tmpl$86 = /* @__PURE__ */ template(`<details class=work><summary>Earlier conversation compacted</summary><div class=work-body>`);
+  var _tmpl$60 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$215 = /* @__PURE__ */ template(`<div><!><!>`);
+  var _tmpl$314 = /* @__PURE__ */ template(`<button class=re-head data-tip="Jump to the question"><svg class=re-curve viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M2.5 13V9.5a5 5 0 0 1 5-5H12"></path></svg><span class=re-title>`);
+  var _tmpl$413 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path d="M.8 15h1.4M6.2 15h9"stroke-width=1.3></path><path d="M3.5 15C3.5 8 6 4 10 3.2"stroke-width=3></path><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3"stroke-width=2.2>`);
+  var _tmpl$510 = /* @__PURE__ */ template(`<div class=mode-note role=status><span>`);
+  var _tmpl$68 = /* @__PURE__ */ template(`<div class=mcp-note>`);
+  var _tmpl$78 = /* @__PURE__ */ template(`<div class="mode-note rewind-note"role=status><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M3 3v4h4"></path><path d="M3.5 7A5 5 0 1 1 5 11.5"></path></svg><span>`);
+  var _tmpl$88 = /* @__PURE__ */ template(`<details class=work><summary>Earlier conversation compacted</summary><div class=work-body>`);
   var ActsParts = (p) => createComponent(For, {
     get each() {
       return p.acts?.parts ?? [];
@@ -7688,7 +8341,7 @@
         return !!(p.lead || i > 0);
       })() ? " · " : void 0;
     }), (() => {
-      var _el$ = _tmpl$36();
+      var _el$ = _tmpl$60();
       insert(_el$, () => {
         return x().t;
       });
@@ -7699,7 +8352,7 @@
     })()]
   });
   var Foot = (p) => (() => {
-    var _el$2 = _tmpl$210();
+    var _el$2 = _tmpl$215();
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$3.nextSibling;
     insert(_el$2, () => {
@@ -7725,7 +8378,7 @@
     return _el$2;
   })();
   var ReplyHead = (p) => (() => {
-    var _el$5 = _tmpl$37();
+    var _el$5 = _tmpl$314();
     var _el$6 = _el$5.firstChild;
     var _el$7 = _el$6.nextSibling;
     _el$5.addEventListener("click", () => jumpToAsk(p.item.ask));
@@ -7737,9 +8390,9 @@
     });
     return _el$5;
   })();
-  var WormIcon = () => _tmpl$46();
+  var WormIcon = () => _tmpl$413();
   var ModeNote = (p) => (() => {
-    var _el$9 = _tmpl$56();
+    var _el$9 = _tmpl$510();
     var _el$10 = _el$9.firstChild;
     insert(_el$9, (() => {
       var _c$ = memo(() => {
@@ -7764,14 +8417,14 @@
     return _el$9;
   })();
   var McpNote = (p) => (() => {
-    var _el$11 = _tmpl$66();
+    var _el$11 = _tmpl$68();
     insert(_el$11, () => {
       return p.text;
     });
     return _el$11;
   })();
   var RewindNote = (p) => (() => {
-    var _el$12 = _tmpl$76();
+    var _el$12 = _tmpl$78();
     var _el$13 = _el$12.firstChild;
     var _el$14 = _el$13.nextSibling;
     insert(_el$14, () => {
@@ -7780,7 +8433,7 @@
     return _el$12;
   })();
   var Summary = (p) => (() => {
-    var _el$15 = _tmpl$86();
+    var _el$15 = _tmpl$88();
     var _el$16 = _el$15.firstChild;
     var _el$17 = _el$16.nextSibling;
     effect2(() => p.html, (_v$) => {
@@ -7790,9 +8443,9 @@
   })();
 
   // src/panel/views/JobLine.tsx
-  var _tmpl$38 = /* @__PURE__ */ template(`<div><svg class=wc-hook viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M3 1.5v4.5a4 4 0 0 0 4 4h5"></path></svg><button class=wc-title data-tip="Open the worker's transcript"></button><button class=wc-ind><span class=wc-dots><i></i><i></i><i></i></span><span class=wc-mark></span></button><span class=wc-more><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="m6 4 4 4-4 4">`);
-  var _tmpl$211 = /* @__PURE__ */ template(`<span class=wc-meta data-tip-kind=list><!><span class=wc-took>`);
-  var _tmpl$39 = /* @__PURE__ */ template(`<span class=wc-meta>`);
+  var _tmpl$61 = /* @__PURE__ */ template(`<div><svg class=wc-hook viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M3 1.5v4.5a4 4 0 0 0 4 4h5"></path></svg><button class=wc-title data-tip="Open the worker's transcript"></button><button class=wc-ind><span class=wc-dots><i></i><i></i><i></i></span><span class=wc-mark></span></button><span class=wc-more><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="m6 4 4 4-4 4">`);
+  var _tmpl$216 = /* @__PURE__ */ template(`<span class=wc-meta data-tip-kind=list><!><span class=wc-took>`);
+  var _tmpl$315 = /* @__PURE__ */ template(`<span class=wc-meta>`);
   var MARK2 = {
     working: "",
     needs: "needs you",
@@ -7815,12 +8468,12 @@
   };
   var ended = (j) => [HOW[j.status], j.steps.length && j.status !== "done" ? Math.min(j.done, j.steps.length) + "/" + j.steps.length : ""].filter(Boolean).join(" · ");
   var JobLine = (p) => {
-    const mark2 = (e) => {
+    const mark = (e) => {
       e.stopPropagation();
       if (s.pop?.job === p.job.id && s.pop.pinned) hidePop();
       else showPop(p.job.id, true);
     };
-    var _el$ = _tmpl$38();
+    var _el$ = _tmpl$61();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     var _el$4 = _el$3.nextSibling;
@@ -7831,7 +8484,7 @@
     insert(_el$3, () => {
       return p.job.title;
     });
-    _el$4.addEventListener("click", mark2);
+    _el$4.addEventListener("click", mark);
     _el$4.addEventListener("mouseleave", () => {
       if (!s.pop?.pinned) hidePop();
     });
@@ -7850,7 +8503,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$8 = _tmpl$211();
+          var _el$8 = _tmpl$216();
           var _el$9 = _el$8.firstChild;
           var _el$10 = _el$9.nextSibling;
           insert(_el$8, () => {
@@ -7872,7 +8525,7 @@
           });
           return _el$8;
         })() : (() => {
-          var _el$11 = _tmpl$39();
+          var _el$11 = _tmpl$315();
           insert(_el$11, () => {
             return running(p.job, s.now);
           });
@@ -7898,34 +8551,9 @@
     return _el$;
   };
 
-  // src/panel/views/Attach.tsx
-  function imgSrc(b64) {
-    return (b64.startsWith("/9j/") ? "data:image/jpeg;base64," : "data:image/png;base64,") + b64;
-  }
-  var lightbox = byId("lightbox");
-  function openLightbox(src) {
-    const im = lightbox.querySelector("img");
-    if (im) im.src = src;
-    lightbox.classList.add("open");
-  }
-  async function addPendingImage(b64) {
-    put2((x) => {
-      x.pendingImages.push(b64);
-    });
-    syncSendState();
-  }
-  function onStarters(_ev) {
-  }
-  function onStartersMenuRequest() {
-  }
-  function onRepoHints(_ev) {
-  }
-  function mountAttach() {
-  }
-
   // src/panel/views/EditMessage.tsx
-  var _tmpl$40 = /* @__PURE__ */ template(`<textarea class=msg-edit-input rows=1 aria-label="Edit message">`);
-  var _tmpl$212 = /* @__PURE__ */ template(`<div class=msg-edit-bar><button class=msg-edit-btn data-tip=Cancel aria-label=Cancel><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8"></path></svg></button><button class="msg-edit-btn go"data-tip="Rerun from here"aria-label="Rerun from here"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round stroke-linejoin=round><path d="M3 8.5 6.2 11.5 13 4.5">`);
+  var _tmpl$69 = /* @__PURE__ */ template(`<textarea class=msg-edit-input rows=1 aria-label="Edit message">`);
+  var _tmpl$217 = /* @__PURE__ */ template(`<div class=msg-edit-bar><button class=msg-edit-btn data-tip=Cancel aria-label=Cancel><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8"></path></svg></button><button class="msg-edit-btn go"data-tip="Rerun from here"aria-label="Rerun from here"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round stroke-linejoin=round><path d="M3 8.5 6.2 11.5 13 4.5">`);
   var EditBox = (p) => {
     let ta, go;
     const fit = () => {
@@ -7941,7 +8569,7 @@
       ta.focus();
       ta.setSelectionRange(ta.value.length, ta.value.length);
     });
-    const onKey = (e) => {
+    const onKey2 = (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
         cancelEdit();
@@ -7951,8 +8579,8 @@
       }
     };
     return [(() => {
-      var _el$ = _tmpl$40();
-      _el$.addEventListener("keydown", onKey);
+      var _el$ = _tmpl$69();
+      _el$.addEventListener("keydown", onKey2);
       _el$.addEventListener("input", fit);
       ref(() => {
         return (e) => {
@@ -7964,7 +8592,7 @@
       });
       return _el$;
     })(), (() => {
-      var _el$2 = _tmpl$212();
+      var _el$2 = _tmpl$217();
       var _el$3 = _el$2.firstChild;
       var _el$4 = _el$3.nextSibling;
       _el$3.addEventListener("click", (e) => {
@@ -7985,8 +8613,8 @@
   };
 
   // src/panel/views/MessageBar.tsx
-  var _tmpl$41 = /* @__PURE__ */ template(`<div class=msg-bar>`);
-  var _tmpl$213 = /* @__PURE__ */ template(`<button>`);
+  var _tmpl$70 = /* @__PURE__ */ template(`<div class=msg-bar>`);
+  var _tmpl$218 = /* @__PURE__ */ template(`<button>`);
   var ACTS = {
     quote: {
       tip: "Quote in your message",
@@ -8021,13 +8649,13 @@
         setTimeout(() => setCopied(false), 1200);
       });
     };
-    var _el$ = _tmpl$41();
+    var _el$ = _tmpl$70();
     insert(_el$, createComponent(For, {
       get each() {
         return p.sent ? SENT : GOT;
       },
       children: (k) => (() => {
-        var _el$2 = _tmpl$213();
+        var _el$2 = _tmpl$218();
         _el$2.addEventListener("click", () => act(k));
         setAttribute(_el$2, "data-act", k);
         effect2(() => {
@@ -8053,8 +8681,8 @@
     return t > 16e11 && t <= Date.now() + 6e4 ? t : 0;
   }
   function ago(t) {
-    const m = Math.max(0, Math.floor((Date.now() - t) / 6e4));
-    return m < 1 ? "now" : m < 60 ? m + "m" : m < 1440 ? Math.floor(m / 60) + "h" : Math.floor(m / 1440) + "d";
+    const m2 = Math.max(0, Math.floor((Date.now() - t) / 6e4));
+    return m2 < 1 ? "now" : m2 < 60 ? m2 + "m" : m2 < 1440 ? Math.floor(m2 / 60) + "h" : Math.floor(m2 / 1440) + "d";
   }
   function stamp(el, item) {
     const bar = el.querySelector(":scope > .msg-bar"), t = bar ? sentAt(item) : 0;
@@ -8062,27 +8690,27 @@
   }
 
   // src/panel/views/Message.tsx
-  var _tmpl$47 = /* @__PURE__ */ template(`<div class=msg-imgs>`);
-  var _tmpl$214 = /* @__PURE__ */ template(`<img class=msg-img alt="pasted image">`);
-  var _tmpl$310 = /* @__PURE__ */ template(`<div class="msg user"><!><!>`);
-  var _tmpl$48 = /* @__PURE__ */ template(`<span class=msg-react role=img>`);
-  var _tmpl$57 = /* @__PURE__ */ template(`<div class="msg assistant"><!><!><!><!><!>`);
-  var _tmpl$67 = /* @__PURE__ */ template(`<div class=ack>`);
-  var _tmpl$77 = /* @__PURE__ */ template(`<div class=wchips>`);
-  var _tmpl$87 = /* @__PURE__ */ template(`<div>`);
+  var _tmpl$71 = /* @__PURE__ */ template(`<div class=msg-imgs>`);
+  var _tmpl$219 = /* @__PURE__ */ template(`<img class=msg-img alt="pasted image">`);
+  var _tmpl$316 = /* @__PURE__ */ template(`<div class="msg user"><!><!>`);
+  var _tmpl$414 = /* @__PURE__ */ template(`<span class=msg-react role=img>`);
+  var _tmpl$511 = /* @__PURE__ */ template(`<div class="msg assistant"><!><!><!><!><!>`);
+  var _tmpl$610 = /* @__PURE__ */ template(`<div class=ack>`);
+  var _tmpl$79 = /* @__PURE__ */ template(`<div class=wchips>`);
+  var _tmpl$89 = /* @__PURE__ */ template(`<div>`);
   var { renderMarkdown: renderMarkdown2 } = window.mentatMd;
-  var Images = (p) => memo(() => {
+  var Images2 = (p) => memo(() => {
     return memo(() => {
       return !!p.images.length;
     })() ? (() => {
-      var _el$ = _tmpl$47();
+      var _el$ = _tmpl$71();
       insert(_el$, createComponent(For, {
         get each() {
           return p.images;
         },
         keyed: false,
         children: (b) => (() => {
-          var _el$2 = _tmpl$214();
+          var _el$2 = _tmpl$219();
           _el$2.addEventListener("click", () => openLightbox(imgSrc(b())));
           effect2(() => imgSrc(b()), (_v$, _$p) => {
             _v$ !== _$p && setAttribute(_el$2, "src", _v$);
@@ -8102,7 +8730,7 @@
   var meaning = (emoji) => REACTION_MEANINGS[emoji.replace(/\uFE0F/g, "")];
   var User = (p) => {
     const editing = () => s.editing?.id === p.item.id;
-    var _el$3 = _tmpl$310();
+    var _el$3 = _tmpl$316();
     var _el$4 = _el$3.firstChild;
     var _el$5 = _el$4.nextSibling;
     _el$3.addEventListener("focusin", (e) => stamp(e.currentTarget, p.item));
@@ -8112,7 +8740,7 @@
         itemEl.set(p.item.id, e);
       };
     }, _el$3);
-    insert(_el$3, createComponent(Images, { get images() {
+    insert(_el$3, createComponent(Images2, { get images() {
       return p.item.images;
     } }), _el$4);
     insert(_el$3, (() => {
@@ -8145,7 +8773,7 @@
               return p.item.reaction;
             },
             get children() {
-              var _el$6 = _tmpl$48();
+              var _el$6 = _tmpl$414();
               insert(_el$6, () => {
                 return p.item.reaction;
               });
@@ -8188,7 +8816,7 @@
     return _el$3;
   };
   var Reply = (p) => (() => {
-    var _el$7 = _tmpl$57();
+    var _el$7 = _tmpl$511();
     var _el$8 = _el$7.firstChild;
     var _el$9 = _el$8.nextSibling;
     var _el$10 = _el$9.nextSibling;
@@ -8207,7 +8835,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$13 = _tmpl$67();
+          var _el$13 = _tmpl$610();
           effect2(() => renderMarkdown2(p.item.ack, false), (_v$) => {
             _el$13.innerHTML = _v$;
           });
@@ -8221,7 +8849,7 @@
       });
       return () => {
         return _c$3() ? (() => {
-          var _el$14 = _tmpl$77();
+          var _el$14 = _tmpl$79();
           insert(_el$14, createComponent(For, {
             get each() {
               return s.jobs.filter((j) => j.home === p.item.id && !j.live);
@@ -8244,7 +8872,7 @@
       });
       return () => {
         return _c$4() ? (() => {
-          var _el$15 = _tmpl$87();
+          var _el$15 = _tmpl$89();
           effect2(() => p.item.body ?? "", (_v$) => {
             _el$15.innerHTML = _v$;
           });
@@ -8272,19 +8900,19 @@
   })();
 
   // src/panel/views/Log.tsx
-  var _tmpl$49 = /* @__PURE__ */ template(`<div class="msg error">`);
-  var _tmpl$215 = /* @__PURE__ */ template(`<div id=turnLive class=turn-live><!><!>`);
+  var _tmpl$80 = /* @__PURE__ */ template(`<div class="msg error">`);
+  var _tmpl$220 = /* @__PURE__ */ template(`<div id=turnLive class=turn-live><!><!>`);
   var log = byId("log");
   var chat = scroller(log, { rail: byId("turnRail") });
   var scroll = chat.scroll;
-  function pick2(i, k) {
+  function pick3(i, k) {
     return is(i, k) ? i : void 0;
   }
   var Entry = (p) => createComponent(Switch, { get children() {
     return [
       createComponent(Match, {
         get when() {
-          return pick2(p.item, "user");
+          return pick3(p.item, "user");
         },
         children: (i) => createComponent(User, { get item() {
           return i();
@@ -8292,7 +8920,7 @@
       }),
       createComponent(Match, {
         get when() {
-          return pick2(p.item, "reply");
+          return pick3(p.item, "reply");
         },
         children: (i) => createComponent(Reply, { get item() {
           return i();
@@ -8308,10 +8936,10 @@
       }),
       createComponent(Match, {
         get when() {
-          return pick2(p.item, "error");
+          return pick3(p.item, "error");
         },
         children: (i) => (() => {
-          var _el$ = _tmpl$49();
+          var _el$ = _tmpl$80();
           insert(_el$, () => {
             return i().text;
           });
@@ -8320,7 +8948,7 @@
       }),
       createComponent(Match, {
         get when() {
-          return pick2(p.item, "card");
+          return pick3(p.item, "card");
         },
         children: (i) => createComponent(ApprovalCard, { get item() {
           return i();
@@ -8328,7 +8956,7 @@
       }),
       createComponent(Match, {
         get when() {
-          return pick2(p.item, "confirm");
+          return pick3(p.item, "confirm");
         },
         children: (i) => createComponent(EditConfirm, { get item() {
           return i();
@@ -8336,7 +8964,7 @@
       }),
       createComponent(Match, {
         get when() {
-          return pick2(p.item, "head");
+          return pick3(p.item, "head");
         },
         children: (i) => createComponent(ReplyHead, { get item() {
           return i();
@@ -8344,7 +8972,7 @@
       }),
       createComponent(Match, {
         get when() {
-          return pick2(p.item, "foot");
+          return pick3(p.item, "foot");
         },
         children: (i) => createComponent(Foot, { get item() {
           return i();
@@ -8352,7 +8980,7 @@
       }),
       createComponent(Match, {
         get when() {
-          return pick2(p.item, "mode");
+          return pick3(p.item, "mode");
         },
         children: (i) => createComponent(ModeNote, { get item() {
           return i();
@@ -8360,7 +8988,7 @@
       }),
       createComponent(Match, {
         get when() {
-          return pick2(p.item, "mcp");
+          return pick3(p.item, "mcp");
         },
         children: (i) => createComponent(McpNote, { get text() {
           return i().text;
@@ -8368,7 +8996,7 @@
       }),
       createComponent(Match, {
         get when() {
-          return pick2(p.item, "rewound");
+          return pick3(p.item, "rewound");
         },
         children: (i) => createComponent(RewindNote, { get text() {
           return i().text;
@@ -8376,7 +9004,7 @@
       }),
       createComponent(Match, {
         get when() {
-          return pick2(p.item, "summary");
+          return pick3(p.item, "summary");
         },
         children: (i) => createComponent(Summary, { get html() {
           return i().html;
@@ -8385,7 +9013,7 @@
     ];
   } });
   var TurnLive = () => (() => {
-    var _el$2 = _tmpl$215();
+    var _el$2 = _tmpl$220();
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$3.nextSibling;
     insert(_el$2, createComponent(For, {
@@ -8414,7 +9042,7 @@
       });
       return;
     }
-    const full = closest(e, ".full-report"), job = full && jobOf(Number(full.dataset.job));
+    const full2 = closest(e, ".full-report"), job = full2 && jobOf(Number(full2.dataset.job));
     if (job) {
       openSplit(job.id);
       return;
@@ -8456,67 +9084,267 @@
     });
   }
 
-  // src/panel/views/FullScreen.tsx
-  function sideSync() {
-    const b = document.body.classList;
-    b.toggle("side-open", b.contains("wv-open") || b.contains("ov-open") || b.contains("cx-open"));
-    chat.syncSoon();
+  // src/panel/views/Welcome.tsx
+  var _tmpl$81 = /* @__PURE__ */ template(`<svg class=w-sigil viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=butt><g class=lg-turn><g transform="rotate(-45 12 12)"><path class=lg-a d="M22 7 H10 Q7 7 7 10 V17"></path><path class=lg-b d="M2 17 H14 Q17 17 17 14 V7"></path></g><path class=lg-slash pathLength=1 d="M14 4.5 10 19.5"></path></g><g class=lg-code><g transform="rotate(-45 12 12)"stroke-dasharray="0 7.4 14 40"><path transform="translate(-2.1 -2.1)"d="M22 7 H10 Q7 7 7 10 V17"></path><path transform="translate(2.1 2.1)"d="M2 17 H14 Q17 17 17 14 V7"></path></g><path d="M14 4.5 10 19.5">`);
+  var _tmpl$221 = /* @__PURE__ */ template(`<svg class=w-ghost aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linejoin=round><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z"fill=currentColor fill-opacity=.16></path><ellipse cx=6 cy=7.6 rx=1 ry=1.3 fill=currentColor stroke=none></ellipse><ellipse cx=10 cy=7.6 rx=1 ry=1.3 fill=currentColor stroke=none>`);
+  var _tmpl$317 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path d="M.8 15h1.4M6.2 15h9"stroke-width=1.3></path><path d="M3.5 15C3.5 8 6 4 10 3.2"stroke-width=3></path><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3"stroke-width=2.2>`);
+  var _tmpl$415 = /* @__PURE__ */ template(`<div class=welcome><span class=w-sigil-slot><!><!></span><div class=welcome-title>mentat</div><div class=welcome-sub>`);
+  var _tmpl$512 = /* @__PURE__ */ template(`<span>`);
+  var [w, setW] = createStore2({
+    quote: "",
+    ghost: false,
+    note: null,
+    height: "",
+    width: ""
+  });
+  function set2(change2) {
+    setW((x) => {
+      change2(x);
+    });
+    flush();
   }
-  function fsToggle(_what) {
+  var line = () => w.ghost ? "Nothing in this chat is saved." : w.quote;
+  var box;
+  var sub;
+  var logo;
+  function hold() {
+    if (!box || !sub || w.height) return;
+    const height = sub.offsetHeight + "px", width = getComputedStyle(box).flexDirection === "row" ? sub.getBoundingClientRect().width + "px" : "";
+    set2((x) => {
+      x.height = height;
+      x.width = width;
+    });
   }
-  function fsChats() {
+  var LOGO_REST = 3e3;
+  var lessMotion = () => document.body.classList.contains("vscode-reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var resting = 0;
+  var plays = 0;
+  function playLogo(hover) {
+    const it = logo;
+    if (!it?.isConnected || it.dataset.play) return;
+    clearTimeout(resting);
+    plays++;
+    const calm = lessMotion();
+    it.dataset.play = (calm ? "fade" : "turn") + (hover ? "-hover" : "");
+    void Promise.allSettled(it.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => {
+      delete it.dataset.play;
+      if (!calm) resting = window.setTimeout(() => {
+        if (it.parentElement?.matches(":hover")) playLogo(true);
+      }, LOGO_REST);
+    });
   }
-  function fsTurn(_on) {
+  var logoPlaying = () => !!logo?.isConnected && !!logo.dataset.play;
+  var logoPlays = () => plays;
+  var Sigil2 = () => (() => {
+    var _el$ = _tmpl$81();
+    ref(() => {
+      return (e) => {
+        logo = e;
+      };
+    }, _el$);
+    return _el$;
+  })();
+  var Ghost = () => _tmpl$221();
+  var Worm = () => _tmpl$317();
+  var WelcomeBox = () => (() => {
+    var _el$4 = _tmpl$415();
+    var _el$5 = _el$4.firstChild;
+    var _el$6 = _el$5.firstChild;
+    var _el$7 = _el$6.nextSibling;
+    var _el$8 = _el$5.nextSibling;
+    var _el$9 = _el$8.nextSibling;
+    ref(() => {
+      return (e) => {
+        box = e;
+      };
+    }, _el$4);
+    _el$5.addEventListener("pointerenter", () => playLogo(true));
+    insert(_el$5, createComponent(Sigil2, {}), _el$6);
+    insert(_el$5, createComponent(Ghost, {}), _el$7);
+    ref(() => {
+      return (e) => {
+        sub = e;
+      };
+    }, _el$9);
+    insert(_el$9, (() => {
+      var _c$ = memo(() => {
+        return !!w.note;
+      });
+      return () => {
+        return _c$() ? [memo(() => {
+          return memo(() => {
+            return !!w.note.worm;
+          })() ? createComponent(Worm, {}) : void 0;
+        }), (() => {
+          var _el$10 = _tmpl$512();
+          insert(_el$10, () => {
+            return w.note.text;
+          });
+          return _el$10;
+        })()] : line();
+      };
+    })());
+    effect2(() => {
+      return {
+        e: !!w.ghost,
+        t: !!w.note,
+        a: !!w.note?.worm,
+        o: w.note ? "status" : void 0,
+        i: w.note?.folders.join("\n") || void 0,
+        n: w.height || void 0,
+        s: w.width || void 0
+      };
+    }, ({ e, t, a, o, i, n, s: s2 }, _p$) => {
+      e !== _p$?.e && _el$4.classList.toggle("ghost", e);
+      t !== _p$?.t && _el$9.classList.toggle("note", t);
+      a !== _p$?.a && _el$9.classList.toggle("worm", a);
+      o !== _p$?.o && setAttribute(_el$9, "role", o);
+      i !== _p$?.i && setAttribute(_el$9, "data-tip", i);
+      n !== _p$?.n && setStyleProperty(_el$9, "min-height", n);
+      s2 !== _p$?.s && setStyleProperty(_el$9, "--sub-w", s2);
+    });
+    return _el$4;
+  })();
+  function showWelcome(fresh2) {
+    if (s.log.length) clearLog();
+    if (s.welcome) paintWelcomeGhost();
+    else {
+      for (const a of wrap2.getAnimations()) a.cancel();
+      for (const e of document.querySelectorAll(".welcome.leaving")) e.remove();
+      set2((x) => {
+        x.quote = pickQuote();
+        x.ghost = s.incognito;
+        x.note = null;
+        x.height = x.width = "";
+      });
+      put2((x) => {
+        x.welcome = true;
+      });
+    }
+    syncHint();
+    fitInput();
+    chat.syncJump();
+    post({ type: "list_sessions" });
+    post({ type: "get_starters" });
+    if (fresh2) playLogo(false);
   }
-  function onSessions(ev) {
+  function clearWelcome() {
+    if (!s.welcome) return;
+    clearTimeout(noteTimer);
     put2((x) => {
-      x.pastChats = ev.sessions ?? [];
-      x.chatNow = ev.current ?? null;
+      x.welcome = false;
+    });
+    syncHint();
+    fitInput();
+  }
+  function leaveWelcome() {
+    if (!s.welcome || !box || lessMotion()) {
+      clearWelcome();
+      return;
+    }
+    const at2 = box.getBoundingClientRect(), from2 = wrap2.getBoundingClientRect().top, opacity = getComputedStyle(box).opacity;
+    const copy = box.cloneNode(true);
+    clearWelcome();
+    const dy = from2 - wrap2.getBoundingClientRect().top;
+    if (!dy || !(copy instanceof HTMLElement)) return;
+    const timing = {
+      duration: 200,
+      easing: "ease-out"
+    };
+    wrap2.animate([{ transform: "translateY(" + dy + "px)" }, { transform: "none" }], timing);
+    copy.querySelector("[data-play]")?.removeAttribute("data-play");
+    copy.classList.add("leaving");
+    Object.assign(copy.style, {
+      left: at2.left + "px",
+      top: at2.top + "px",
+      width: at2.width + "px",
+      height: at2.height + "px"
+    });
+    document.body.append(copy);
+    void copy.animate([{ opacity }, { opacity: 0 }], timing).finished.catch(() => {
+    }).then(() => copy.remove());
+  }
+  var noteTimer = 0;
+  function flashWelcomeNote(ev) {
+    if (!s.welcome) return;
+    clearTimeout(noteTimer);
+    hold();
+    set2((x) => {
+      x.note = {
+        text: ev.text || "",
+        worm: ev.mode === "shai-hulud",
+        folders: ev.folders ?? []
+      };
+    });
+    noteTimer = window.setTimeout(() => set2((x) => {
+      x.note = null;
+    }), 3500);
+  }
+  function paintWelcomeGhost() {
+    if (!s.welcome || w.ghost === s.incognito) return;
+    if (!w.note) hold();
+    set2((x) => {
+      x.ghost = s.incognito;
     });
   }
-  function mountFullScreen() {
-  }
-
-  // src/panel/views/Context.tsx
-  function cxSend(m) {
-    post({
-      type: "context",
-      ...m
+  function pinWelcome() {
+    set2((x) => {
+      x.quote = MENTAT_QUOTES[0] ?? "";
+      if (!x.note) x.height = x.width = "";
     });
   }
-  function cxClose() {
-    document.body.classList.remove("cx-open");
-    sideSync();
-  }
-  function onContext(_ev) {
-  }
-  function mountContext() {
-  }
-
-  // src/panel/views/Overview.tsx
-  function ovOpen() {
-  }
-  function ovClose() {
-    document.body.classList.remove("ov-open");
-    byId("ovBtn").classList.remove("open");
-    sideSync();
-  }
-  function ovBadge() {
-  }
-  function mountOverview() {
+  function mountWelcome() {
+    showWelcome(true);
   }
 
   // src/panel/views/ModeStrip.tsx
-  var ACCENT = {
-    ask: "m-ask",
-    edit: "m-edit",
-    auto: "m-auto",
-    "shai-hulud": "m-worm"
+  var _tmpl$90 = /* @__PURE__ */ template(`<span class=preset>`);
+  var modeBtn = {
+    ask: byId("askModeBtn"),
+    edit: byId("editModeBtn"),
+    auto: byId("autoModeBtn"),
+    "shai-hulud": byId("wormModeBtn")
   };
+  var LOOK = {
+    ask: {
+      accent: "m-ask",
+      card: "plan-mode",
+      btn: "plan"
+    },
+    edit: {
+      accent: "m-edit",
+      card: "edit-mode",
+      btn: "edit"
+    },
+    auto: {
+      accent: "m-auto",
+      card: "auto-mode",
+      btn: "auto"
+    },
+    "shai-hulud": {
+      accent: "m-worm",
+      card: "worm-mode",
+      btn: ""
+    }
+  };
+  var MODES = [
+    "ask",
+    "edit",
+    "auto",
+    "shai-hulud"
+  ];
+  var WORM_TIP = modeBtn["shai-hulud"].dataset.tip ?? "";
+  var AUTO_TIP = modeBtn.auto.dataset.tip ?? "";
+  var ghost = byId("ghostSwitch");
   var shownMode = "";
   function updatePlanBtn() {
-    document.body.classList.remove(...Object.values(ACCENT));
-    document.body.classList.add(ACCENT[s.curMode]);
+    const cards = document.querySelectorAll(".composer-card");
+    for (const m2 of MODES) {
+      const on2 = m2 === s.curMode, look = LOOK[m2];
+      modeBtn[m2].className = (m2 === "shai-hulud" ? "worm " : "") + (on2 ? "active " + look.btn : "");
+      document.body.classList.toggle(look.accent, on2);
+      for (const c of cards) c.classList.toggle(look.card, on2);
+    }
     if (s.curMode !== shownMode) {
       shownMode = s.curMode;
       post({
@@ -8525,6 +9353,22 @@
       });
     }
   }
+  function setMode(m2) {
+    if (m2 === "shai-hulud") {
+      toggleModePop("worm");
+      return;
+    }
+    v.pickedMode = m2;
+    v.isPlan = m2 === "ask";
+    put2((x) => {
+      x.curMode = m2;
+    });
+    updatePlanBtn();
+    post({
+      type: "set_mode",
+      mode: m2
+    });
+  }
   function setIncognito(on2) {
     put2((x) => {
       x.incognito = on2;
@@ -8532,296 +9376,2063 @@
     syncHint();
     paintWelcomeGhost();
   }
+  var own = () => s.autoPreset && s.autoPreset.name !== "default" ? s.autoPreset : null;
+  var AutoLabel = () => ["Auto", createComponent(Show, {
+    get when() {
+      return own();
+    },
+    children: (p) => [" ", (() => {
+      var _el$ = _tmpl$90();
+      insert(_el$, (() => {
+        var _c$ = memo(() => {
+          return p().label.length > 12;
+        });
+        return () => {
+          return _c$() ? p().label.slice(0, 11) + "…" : p().label;
+        };
+      })());
+      effect2(() => !!(p().name === "aggressive"), (_v$, _$p) => {
+        _v$ !== _$p && _el$.classList.toggle("hot", _v$);
+      });
+      return _el$;
+    })()]
+  })];
   function mountModeStrip() {
     document.body.classList.add("m-edit");
-  }
-
-  // src/panel/jobs.ts
-  var AUTO_STEPS = ["Look at the code", "Make the changes", "Run checks", "Report back"];
-  var READ_STEPS = ["Find the relevant files", "Read them", "Write the answer"];
-  var READ_ASK = /^\s*(?:\/explain\b|summari[sz]e|explain|describe|what\b|what's|why\b|how (?:does|do|is|are|can|would)|where\b|which\b|who\b|list\b|show me|tell me|give me an? (?:overview|summary)|walk me through|review|find\b|look at|check (?:what|how|whether|if)|is there|are there|does\b|do we|can you (?:explain|summari[sz]e|tell|describe|find|show))/i;
-  var CHANGE_WORDS = /\b(?:fix|add|change|edit|write|create|implement|refactor|rename|remove|delete|update|make|bump|install|commit|push|merge|apply|replace|move|convert|generate|set up|run)\b/i;
-  function readOnlyAsk(text) {
-    if (s.curMode === "ask") return true;
-    const t = firstLine(text);
-    return READ_ASK.test(t) && !CHANGE_WORDS.test(t.replace(/^\s*\S+/, ""));
-  }
-  var isOpen2 = (j) => j.status === "working" || j.status === "needs";
-  function jobSteps(job) {
-    const fin = !isOpen2(job), f = job.flags;
-    if (job.steps.length) return job.steps.map((text, i) => ({
-      text,
-      state: i < job.done || job.status === "done" ? "done" : i === job.done ? fin ? "stopped" : "cur" : "todo"
-    }));
-    if (job.kind === "read" && !f.edit) {
-      const cur2 = [true, f.read, f.report].lastIndexOf(true);
-      return READ_STEPS.map((text, i) => ({
-        text,
-        state: i < cur2 || job.status === "done" ? "done" : i === cur2 ? fin ? "stopped" : "cur" : "todo"
-      }));
-    }
-    const cur = [true, f.edit, f.checking, fin || f.report].lastIndexOf(true);
-    return AUTO_STEPS.map((text, i) => {
-      const did = i === 0 || i === 1 && f.edit || i === 2 && f.check;
-      if (fin) return { text, state: i === 3 ? job.status === "done" ? "done" : "stopped" : did ? "done" : "skip" };
-      return { text, state: i < cur ? did ? "done" : "todo" : i === cur ? "cur" : "todo" };
+    modeBtn.auto.textContent = "";
+    render(() => createComponent(AutoLabel, {}), modeBtn.auto);
+    watch(() => own() ? "Auto: " + own()?.label + " preset" : s.curMode === "auto" ? "Click to pick a preset" : AUTO_TIP, (tip) => {
+      modeBtn.auto.dataset.tip = tip;
     });
-  }
-  var stepsDone = (steps) => steps.filter((x) => x.state === "done" || x.state === "skip").length;
-  function jobMeta(job) {
-    return {
-      id: job.id,
-      title: job.title,
-      status: job.status,
-      steps: jobSteps(job),
-      auto: !job.steps.length,
-      start: job.start,
-      end: job.end,
-      now: job.now,
-      model: job.model,
-      ctx: job.ctx ? { used: job.ctx.used, total: job.ctx.total } : null
+    watch(() => s.wormFolders ? "Shai-Hulud loose in:\n" + s.wormFolders.join("\n") : WORM_TIP, (tip) => {
+      modeBtn["shai-hulud"].dataset.tip = tip;
+    });
+    watch(() => s.incognito, (on2) => {
+      ghost.classList.toggle("on", on2);
+      ghost.setAttribute("aria-checked", String(on2));
+      byId("fsGhost").classList.toggle("on", on2);
+      card.classList.toggle("ghost", on2);
+    });
+    modeBtn.ask.onclick = () => setMode("ask");
+    modeBtn.edit.onclick = () => setMode("edit");
+    modeBtn.auto.onclick = (e) => {
+      if (s.curMode === "auto") {
+        e.stopPropagation();
+        toggleModePop("auto");
+      } else setMode("auto");
+    };
+    modeBtn["shai-hulud"].onclick = (e) => {
+      e.stopPropagation();
+      toggleModePop("worm");
+    };
+    ghost.onclick = (e) => {
+      e.stopPropagation();
+      if (s.welcome) post({
+        type: "set_incognito",
+        on: !s.incognito
+      });
     };
   }
-  var jobSeq = 0;
-  function startJob(title, ack) {
-    if (s.curJob) {
-      const id2 = s.curJob;
-      finishJob(id2, "done");
-      jobEvent(id2, { type: "end", how: "Done" });
-    }
-    ensureWork();
-    const home = ensureReply(), id = ++jobSeq, now = Date.now(), ask = all("user").pop();
-    putItem(home, "reply", (i) => {
-      if (ack) i.ack = ack;
-      i.chips = true;
-    });
-    jobEvents.set(id, []);
-    const kind = readOnlyAsk(lastUserText()) ? "read" : "change";
-    put2((x) => {
-      x.now = now;
-      x.jobs.push({
-        id,
-        title,
-        status: "working",
-        kind,
-        model: x.hasOrchestrator ? "" : x.modelName,
-        now: "",
-        ask: ask?.id ?? 0,
-        askMid: ask?.mid ?? "",
-        home,
-        live: true,
-        steps: [],
-        done: 0,
-        flags: { edit: false, check: false, checking: false, read: false, report: false },
-        start: now,
-        end: 0,
-        stepAt: now,
-        stepTools: 0,
-        tools: 0,
-        toolAt: 0,
-        ctx: null,
-        acts: null,
-        branch: "",
-        base: "",
-        cps: []
-      });
-      x.curJob = id;
-    });
-    if (v.pendingThink) {
-      jobEvent(id, { type: "think", text: v.pendingThink });
-      v.pendingThink = "";
-    }
-    scroll();
-  }
-  function ensureJob() {
-    if (s.curJob) return s.curJob;
-    startJob(shortTitle(lastUserText()), "");
-    if (v.curRaw.trim()) {
-      jobEvent(s.curJob, { type: "say", text: v.curRaw });
-      v.curRaw = "";
-      v.curShown = 0;
-      putItem(v.curReply, "reply", (i) => {
-        i.body = "";
-      });
-    }
-    return s.curJob;
-  }
-  function setJobStatus(id, status) {
-    if (!id || jobOf(id)?.status === status) return;
-    put2((x) => {
-      x.now = Date.now();
-      for (const j of x.jobs) if (j.id === id) j.status = status;
-    });
-    jobChanged(id);
-  }
-  function finishJob(id, status) {
-    if (!id) return;
-    putJob(id, (j) => {
-      j.end = j.end || Date.now();
-      j.now = "";
-      j.live = false;
-    });
-    setJobStatus(id, status);
-    if (s.curJob === id) put2((x) => {
-      x.curJob = 0;
-    });
-  }
-  var STEP_VERB2 = {
-    run_command: "Run",
-    read_file: "Read",
-    list_files: "List",
-    search: "Search",
-    outline: "Outline",
-    write_file: "Write",
-    append_file: "Append",
-    replace_in_file: "Edit",
-    replace_lines: "Edit",
-    ask_specialist: "Ask",
-    review: "Review",
-    submit_plan: "Plan",
-    remote_read: "Read",
-    remote_write: "Write",
-    remote_exec: "Run"
-  };
-  var MAX_JOB_EVENTS = 4e3;
-  function apply2(j, ev, at) {
-    if (ev.type === "tool_start") {
-      const n = ev.name || "";
-      if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) {
-        j.flags.edit = true;
-        j.flags.checking = false;
-      }
-      if (/^(run_command|review|remote_exec)$/.test(n)) {
-        j.flags.check = true;
-        j.flags.checking = j.flags.edit;
-      }
-      if (/^(read_file|remote_read|outline)$/.test(n)) j.flags.read = true;
-      if (n !== "checklist") {
-        j.now = (STEP_VERB2[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60);
-        j.tools++;
-        j.stepTools++;
-        j.flags.report = false;
-        j.toolAt = at;
-      }
-    } else if (ev.type === "say") {
-      if (j.tools && ev.text.trim() && !j.flags.report) {
-        j.flags.report = true;
-        j.now = "Writing the report";
-      }
-    } else if (ev.type === "checklist" || ev.type === "plan") {
-      if (ev.steps?.length) j.steps = ev.steps.map(String).slice(0, 12);
-      const done = Math.max(0, Number(ev.done) || 0);
-      if (done !== j.done) {
-        j.stepAt = at;
-        j.stepTools = 0;
-      }
-      j.done = done;
-    } else if (ev.type === "run_start") {
-      if (ev.model) j.model = ev.model;
-    } else if (ev.type === "worktree") {
-      j.branch = ev.branch || "";
-      j.base = ev.base || "";
-    } else if (ev.type === "checkpoint") {
-      j.cps.push({ sha: ev.sha || "", label: ev.label || "", n: Number(ev.n) || j.cps.length + 1 });
-      if (ev.branch) j.branch = ev.branch;
-    }
-  }
-  function jobEvent(id, event) {
-    const job = jobOf(id), events = jobEvents.get(id);
-    if (!job || !events) return;
-    const at = event.at ?? Date.now(), ev = { ...event, at };
-    events.push(ev);
-    if (events.length > MAX_JOB_EVENTS) events.splice(0, events.length - MAX_JOB_EVENTS);
-    put2((x) => {
-      x.now = Date.now();
-      const j = x.jobs.find((y) => y.id === id);
-      if (j) apply2(j, ev, at);
-    });
-    if (s.splitJob === id) workerView.event(id, jobMeta(job), ev);
-    if (s.editorJob === id) post({ type: "worker_event", job: id, meta: jobMeta(job), ev });
-  }
-  function jobChanged(id) {
-    const job = jobOf(id);
-    if (!job) return;
-    if (s.splitJob === id) workerView.event(id, jobMeta(job), null);
-    if (s.editorJob === id) post({ type: "worker_event", job: id, meta: jobMeta(job), ev: null });
-  }
-  function stepWaiting(on2) {
-    const j = curJob();
-    if (j && on2 && j.status === "working") setJobStatus(j.id, "needs");
-    else if (j && !on2 && j.status === "needs") setJobStatus(j.id, "working");
-  }
-  var workerViewEl = document.getElementById("workerView") ?? document.body;
-  var workerView = mountWorker(workerViewEl.appendChild(document.createElement("div")), {
-    post: (m) => post({ type: "worker_steer", job: m.job, text: m.text }),
-    onBack: () => closeSplit(),
-    onNeeds: () => {
-      const card = itemEl.get(ovPending().pop()?.id ?? 0);
-      if (!card) return;
-      if (window.innerWidth < 600) {
-        v.ovFrom = false;
-        closeSplit();
-      } else if (document.body.classList.contains("fs-full")) fsToggle("wide");
-      chat.unpin();
-      card.scrollIntoView({ block: "center" });
-      card.querySelector(".card-actions button, .card-actions input")?.focus({ preventScroll: true });
-    },
-    onPopOut: (id) => {
-      const j = jobOf(id);
-      if (!j) return;
-      closeSplit();
-      put2((x) => {
-        x.editorJob = id;
-      });
-      post({ type: "open_worker", job: { meta: jobMeta(j), events: jobEvents.get(id) } });
-    }
+
+  // src/panel/views/ModePop.tsx
+  var _tmpl$91 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round>`);
+  var _tmpl$224 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$318 = /* @__PURE__ */ template(`<button class=mp-add>`);
+  var _tmpl$416 = /* @__PURE__ */ template(`<div class=mp-row role=checkbox tabindex=0><!><span class=mp-path>`);
+  var _tmpl$513 = /* @__PURE__ */ template(`<div class=mp-title><span class=mp-title-t>Acts without asking in</span><span class="mp-ico mp-info"role=img data-tip="Elsewhere, everything still asks"aria-label="Elsewhere, everything still asks">`);
+  var _tmpl$611 = /* @__PURE__ */ template(`<div class=mp-list role=group>`);
+  var _tmpl$710 = /* @__PURE__ */ template(`<div class=mp-warn id=mpWarn>`);
+  var _tmpl$810 = /* @__PURE__ */ template(`<div class=mp-foot><button class=mp-go data-tip="Release the worm"aria-label="Release the worm"><span>Release`);
+  var _tmpl$97 = /* @__PURE__ */ template(`<button class="mp-row mp-chip"><!><!>`);
+  var _tmpl$106 = /* @__PURE__ */ template(`<span class=mp-name>`);
+  var _tmpl$116 = /* @__PURE__ */ template(`<div class=mp-strip><span class=mp-sep></span><!>`);
+  var pop2 = byId("modePop");
+  var asked = "";
+  var home = "";
+  var [m, setM] = createStore2({
+    kind: "",
+    folders: [],
+    refused: [],
+    presets: [],
+    current: ""
   });
-  function openSplit(id) {
-    const job = jobOf(id);
-    if (!job) return;
-    hidePop();
-    ovClose();
-    cxClose();
-    v.ovFrom = v.rightHidden = false;
-    document.body.classList.add("wv-open");
-    put2((x) => {
-      x.splitJob = id;
+  function put3(change2) {
+    setM((x) => {
+      change2(x);
     });
-    sideSync();
-    workerView.load({ meta: jobMeta(job), events: jobEvents.get(id) ?? [] });
-    updatePlanBtn();
-    requestAnimationFrame(() => {
-      workerView.sync();
-      chat.sync();
-    });
-    renderLive();
+    flush();
   }
-  function closeSplit(auto = false) {
-    const refocus = !auto || workerViewEl.contains(document.activeElement);
-    const back = v.ovFrom && !auto;
-    v.ovFrom = false;
-    document.body.classList.remove("wv-open");
-    put2((x) => {
-      x.splitJob = 0;
-    });
-    sideSync();
-    if (back) ovOpen();
-    else if (refocus) input.focus();
+  function close() {
+    pop2.classList.remove("open", "worm", "auto");
+    asked = "";
   }
-  function closeDone(id) {
-    if (id && s.splitJob === id && jobOf(id)?.status === "done" && !workerView.reading()) closeSplit(true);
+  function toggleModePop(kind) {
+    if (asked === kind) {
+      close();
+      return;
+    }
+    asked = kind;
+    post({ type: kind === "worm" ? "worm_menu" : "auto_menu" });
+  }
+  function place(btn) {
+    const wr = (pop2.offsetParent ?? pop2.parentElement ?? pop2).getBoundingClientRect(), br = btn.getBoundingClientRect();
+    const mid = br.left - wr.left + br.width / 2;
+    const left2 = Math.max(8, Math.min(mid - 24, wr.width - pop2.offsetWidth - 8));
+    pop2.style.left = left2 + "px";
+    pop2.style.maxHeight = Math.max(90, wr.top - 12) + "px";
+    pop2.style.setProperty("--mp-arrow", Math.max(10, mid - left2 - 4) + "px");
+  }
+  function fitPop(p) {
+    p.classList.remove("down");
+    let room = p.getBoundingClientRect().bottom - 8;
+    if (p === ctxMenu && s.welcome) {
+      p.classList.add("down");
+      const below = window.innerHeight - 8 - p.getBoundingClientRect().top;
+      if (below >= p.scrollHeight || below >= room) room = below;
+      else p.classList.remove("down");
+    }
+    p.style.setProperty("--room", Math.max(90, room) + "px");
+  }
+  function onWormMenu(ev) {
+    if (ev.home) home = ev.home;
+    if (asked !== "worm") return;
+    put3((x) => {
+      x.kind = "worm";
+      x.folders = ev.items ?? [];
+      x.refused = [];
+    });
+    pop2.className = "mode-pop worm open";
+    place(modeBtn["shai-hulud"]);
+  }
+  function onWormAdded(ev) {
+    if (asked !== "worm") return;
+    put3((x) => {
+      for (const it of ev.items ?? []) {
+        const old = x.folders.find((f) => f.path === it.path);
+        if (old) old.on = true;
+        else x.folders.push(it);
+      }
+      x.refused = ev.refused ?? [];
+    });
+  }
+  function onAutoMenu(ev) {
+    if (asked !== "auto") return;
+    put3((x) => {
+      x.kind = "auto";
+      x.presets = ev.items ?? [];
+      x.current = ev.current || "default";
+    });
+    pop2.className = "mode-pop auto strip open";
+    place(modeBtn.auto);
+  }
+  var FOLDER = '<path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H7.5L6 3.5H2.5a1 1 0 0 0-1 1z"/>';
+  var ICONS2 = {
+    folder: FOLDER,
+    git: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="4.5" r="1.5"/><path d="M4.5 5v6M11.5 6c0 3-7 2.5-7 5"/>',
+    download: '<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11"/>',
+    temp: '<circle cx="8" cy="8" r="6"/><path d="M8 5v3l2 1.5"/>',
+    cache: '<path d="M2 3h12v3H2zM3 6v7h10V6M6.5 9h3"/>',
+    add: '<path d="M1.5 4.5v8a1 1 0 0 0 1 1h6M14.5 8V6a1 1 0 0 0-1-1H7.5L6 3.5H2.5a1 1 0 0 0-1 1M12.5 10v4.5M10.25 12.25h4.5"/>',
+    check: '<path d="M3.5 8.5 6.5 11.5 12.5 4.5"/>',
+    info: '<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v4M8 4.9v.1"/>',
+    shield: '<path d="M8 1.5 13 3.5v4c0 3.2-2.2 5.5-5 7-2.8-1.5-5-3.8-5-7v-4z"/>',
+    flame: '<path d="M8 14.5c-2.5 0-4.5-1.8-4.5-4.3 0-2.8 2.5-4 2.5-7.7 2 1.2 3 3 3 4.5.6-.5 1-1.4 1-2.2 1.6 1.4 2.5 3.2 2.5 5.4 0 2.5-2 4.3-4.5 4.3z"/>',
+    person: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3 14c0-2.8 2.2-4.5 5-4.5s5 1.7 5 4.5"/>',
+    edit: '<path d="M10.5 2.5l3 3L6 13H3v-3z"/>',
+    worm: '<path d="M.8 15h1.4M6.2 15h9" stroke-width="1.3"/><path d="M3.5 15C3.5 8 6 4 10 3.2" stroke-width="3"/><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3" stroke-width="2.2"/>'
+  };
+  var Svg = (p) => (() => {
+    var _el$ = _tmpl$91();
+    effect2(() => ICONS2[p.name] ?? FOLDER, (_v$) => {
+      _el$.innerHTML = _v$;
+    });
+    return _el$;
+  })();
+  var Ico = (p) => (() => {
+    var _el$2 = _tmpl$224();
+    insert(_el$2, createComponent(Svg, { get name() {
+      return p.name;
+    } }));
+    effect2(() => readShallow(p.cls ?? "mp-ico"), (_v$, _$p) => {
+      className(_el$2, _v$, _$p);
+    });
+    return _el$2;
+  })();
+  var IconBtn = (p) => (() => {
+    var _el$3 = _tmpl$318();
+    _el$3.addEventListener("click", () => p.onGo());
+    insert(_el$3, createComponent(Ico, {
+      get name() {
+        return p.icon;
+      },
+      cls: "mp-bico"
+    }));
+    effect2(() => {
+      return {
+        e: p.label,
+        t: p.label
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$3, "data-tip", e);
+      t !== _p$?.t && setAttribute(_el$3, "aria-label", t);
+    });
+    return _el$3;
+  })();
+  function shortPath(p) {
+    const t = home && (p === home || p.startsWith(home + "/")) ? "~" + p.slice(home.length) : p;
+    return t.length > 38 ? "…" + t.slice(-37) : t;
+  }
+  var flip = (path) => put3((x) => {
+    for (const f of x.folders) if (f.path === path) f.on = !f.on;
+  });
+  var Folder = (p) => (() => {
+    var _el$4 = _tmpl$416();
+    var _el$5 = _el$4.firstChild;
+    var _el$6 = _el$5.nextSibling;
+    _el$4.addEventListener("keydown", (e) => {
+      if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        flip(p.it.path);
+      }
+    });
+    _el$4.addEventListener("click", () => flip(p.it.path));
+    insert(_el$4, createComponent(Ico, {
+      name: "check",
+      cls: "mp-check"
+    }), _el$5);
+    insert(_el$4, createComponent(Ico, { get name() {
+      return p.it.kind || "folder";
+    } }), _el$6);
+    insert(_el$6, () => {
+      return shortPath(p.it.path);
+    });
+    effect2(() => {
+      return {
+        e: p.it.path,
+        t: p.it.on ? "true" : "false",
+        a: p.it.path + (p.it.why ? "\n" + p.it.why : "")
+      };
+    }, ({ e, t, a }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$4, "data-path", e);
+      t !== _p$?.t && setAttribute(_el$4, "aria-checked", t);
+      a !== _p$?.a && setAttribute(_el$4, "data-tip", a);
+    });
+    return _el$4;
+  })();
+  var Worm2 = () => {
+    const picked = () => m.folders.filter((f) => f.on).map((f) => f.path);
+    const release2 = () => {
+      const folders = picked();
+      if (!folders.length) return;
+      close();
+      post({
+        type: "set_mode",
+        mode: "shai-hulud",
+        folders
+      });
+    };
+    return [
+      (() => {
+        var _el$7 = _tmpl$513();
+        var _el$8 = _el$7.firstChild;
+        var _el$9 = _el$8.nextSibling;
+        insert(_el$7, createComponent(Ico, { name: "worm" }), _el$8);
+        insert(_el$9, createComponent(Svg, { name: "info" }));
+        return _el$7;
+      })(),
+      (() => {
+        var _el$10 = _tmpl$611();
+        insert(_el$10, createComponent(For, {
+          get each() {
+            return m.folders;
+          },
+          keyed: (f) => f.path,
+          children: (f) => createComponent(Folder, { get it() {
+            return f();
+          } })
+        }));
+        return _el$10;
+      })(),
+      (() => {
+        var _el$11 = _tmpl$710();
+        insert(_el$11, () => {
+          return m.refused.map((r) => "Not allowed: " + r).join(" · ");
+        });
+        return _el$11;
+      })(),
+      (() => {
+        var _el$12 = _tmpl$810();
+        var _el$13 = _el$12.firstChild;
+        var _el$14 = _el$13.firstChild;
+        insert(_el$12, createComponent(IconBtn, {
+          icon: "add",
+          label: "Add folder",
+          onGo: () => post({ type: "worm_add_folder" })
+        }), _el$13);
+        _el$13.addEventListener("click", release2);
+        insert(_el$13, createComponent(Ico, {
+          name: "worm",
+          cls: "mp-bico"
+        }), _el$14);
+        effect2(() => !picked().length, (_v$, _$p) => {
+          _v$ !== _$p && setAttribute(_el$13, "disabled", _v$);
+        });
+        return _el$12;
+      })()
+    ];
+  };
+  var choose = (id) => {
+    close();
+    post({
+      type: "set_auto_preset",
+      id
+    });
+  };
+  var PresetBtn = (p) => {
+    const own2 = () => p.it.id !== "default" && !p.it.hot, cur = () => p.it.id === m.current;
+    var _el$15 = _tmpl$97();
+    var _el$16 = _el$15.firstChild;
+    var _el$17 = _el$16.nextSibling;
+    _el$15.addEventListener("click", () => choose(p.it.id));
+    insert(_el$15, createComponent(Ico, { get name() {
+      return memo(() => {
+        return p.it.id === "default";
+      })() ? "shield" : p.it.hot ? "flame" : "person";
+    } }), _el$16);
+    insert(_el$15, (() => {
+      var _c$ = memo(() => {
+        return !!own2();
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$18 = _tmpl$106();
+          insert(_el$18, () => {
+            return p.it.label;
+          });
+          return _el$18;
+        })() : void 0;
+      };
+    })(), _el$17);
+    effect2(() => {
+      return {
+        e: !!cur(),
+        t: !!p.it.hot,
+        a: !!own2(),
+        o: p.it.detail || p.it.label,
+        i: p.it.label,
+        n: cur() ? "true" : void 0
+      };
+    }, ({ e, t, a, o, i, n }, _p$) => {
+      e !== _p$?.e && _el$15.classList.toggle("cur", e);
+      t !== _p$?.t && _el$15.classList.toggle("hot", t);
+      a !== _p$?.a && _el$15.classList.toggle("own", a);
+      o !== _p$?.o && setAttribute(_el$15, "data-tip", o);
+      i !== _p$?.i && setAttribute(_el$15, "aria-label", i);
+      n !== _p$?.n && setAttribute(_el$15, "aria-current", n);
+    });
+    return _el$15;
+  };
+  var Presets = () => (() => {
+    var _el$19 = _tmpl$116();
+    var _el$20 = _el$19.firstChild;
+    var _el$21 = _el$20.nextSibling;
+    insert(_el$19, createComponent(For, {
+      get each() {
+        return m.presets;
+      },
+      keyed: (x) => x.id,
+      children: (x) => createComponent(PresetBtn, { get it() {
+        return x();
+      } })
+    }), _el$20);
+    insert(_el$19, createComponent(IconBtn, {
+      icon: "edit",
+      label: "Add or edit presets",
+      onGo: () => choose("__edit")
+    }), _el$21);
+    return _el$19;
+  })();
+  function mountModePop() {
+    render(() => createComponent(Switch, { get children() {
+      return [createComponent(Match, {
+        get when() {
+          return m.kind === "worm";
+        },
+        get children() {
+          return createComponent(Worm2, {});
+        }
+      }), createComponent(Match, {
+        get when() {
+          return m.kind === "auto";
+        },
+        get children() {
+          return createComponent(Presets, {});
+        }
+      })];
+    } }), pop2);
+    pop2.addEventListener("click", (e) => e.stopPropagation());
+    document.addEventListener("click", () => {
+      if (asked) close();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && asked) {
+        close();
+        input.focus();
+      }
+    });
   }
 
   // src/panel/views/Usage.tsx
+  var _tmpl$98 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$225 = /* @__PURE__ */ template(`<div><span class=k></span><span class=v>`);
+  var _tmpl$319 = /* @__PURE__ */ template(`<div class=up-row><span class=k>Context<button class=up-ico id=upCompact data-tip="Summarize older messages"aria-label="Compact now"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M5 2.5 8 5.5 11 2.5M5 13.5 8 10.5 11 13.5M2.5 8h11"></path></svg></button></span><span class=v>`);
+  var _tmpl$417 = /* @__PURE__ */ template(`<div class=up-bar><div></div><div class=tick>`);
+  var _tmpl$514 = /* @__PURE__ */ template(`<div class=up-row><span class=k>VRAM</span><span class=v>`);
+  var _tmpl$612 = /* @__PURE__ */ template(`<div class=up-bar><div>`);
+  var _tmpl$711 = /* @__PURE__ */ template(`<span class=sub>`);
+  var _tmpl$811 = /* @__PURE__ */ template(`<div class=up-sep>`);
+  var _tmpl$99 = /* @__PURE__ */ template(`<div class="up-row up-sec"><span>Chats using the most</span><span>`);
+  var _tmpl$107 = /* @__PURE__ */ template(`<div class=up-chat><span class=dot></span><span class=t></span><span class=v>`);
+  var _tmpl$117 = /* @__PURE__ */ template(`<div class=up-head><strong>Usage</strong><span class=up-acts><button id=upDetails data-tip="Stats for Nerds"aria-label="Stats for Nerds"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M1.5 8.5h3l2-5 3 9 2-4h3">`);
+  var _tmpl$125 = /* @__PURE__ */ template(`<span class=stats-k>`);
+  var _tmpl$135 = /* @__PURE__ */ template(`<span class=stats-v>`);
+  var _tmpl$144 = /* @__PURE__ */ template(`<div class=up-head><strong>Stats for Nerds</strong><span class=up-acts style=margin-left:auto><button id=closeStatsPop data-tip=Close>✕`);
+  var _tmpl$154 = /* @__PURE__ */ template(`<div class=stats-grid><div class=stats-sec>Session</div><!><!><!><!><div class=stat-bar-wrap><div class=stat-bar-track><div></div></div></div><!><!><!><div class=stats-sec>All-Time (local)</div><!><!><!><!><!>`);
+  var _tmpl$164 = /* @__PURE__ */ template(`<div class=stat-bar-wrap><svg class=spark-svg viewBox="0 0 100 26"preserveAspectRatio=none><polyline fill=none stroke=var(--m-teal) stroke-width=1.8 stroke-linecap=round stroke-linejoin=round>`);
+  var _tmpl$173 = /* @__PURE__ */ template(`<div class=stats-sec>Models Used`);
+  var _tmpl$183 = /* @__PURE__ */ template(`<div class=mb-row><div class=mb-head><span></span><span></span></div><div class=stat-bar-track><div class=stat-bar-fill>`);
+  var ring = byId("ctxUsage");
+  var pop3 = byId("usagePop");
+  var COMPACT_AT = 85;
   function setRing(used, _estimated) {
     put2((x) => {
       x.ctxUsed = used;
     });
   }
-  function onStats(_s) {
+  var estimated = () => s.ctxEstimate > 0;
+  var full = () => Math.min(1, Math.max(0, s.ctxUsed / s.ctxTotal));
+  var RingLabel = () => [createComponent(Ring, { get pct() {
+    return full();
+  } }), (() => {
+    var _el$ = _tmpl$98();
+    insert(_el$, () => {
+      return (estimated() ? "~" : "") + Math.round(full() * 100) + "%";
+    });
+    return _el$;
+  })()];
+  function ringTip() {
+    const used = s.ctxUsed >= 1e3 ? (s.ctxUsed / 1e3).toFixed(1) + "k" : String(s.ctxUsed);
+    return (estimated() ? "Context (estimated): ~" : "Context: ") + used + " / " + Math.round(s.ctxTotal / 1024) + "k (" + Math.round(full() * 100) + "%) — click for usage";
+  }
+  var [shown, setShown] = createSignal2(null);
+  var usage = () => {
+    const x = shown();
+    return x?.kind === "usage" ? x.d : void 0;
+  };
+  var nerd = () => {
+    const x = shown();
+    return x?.kind === "stats" ? x.d : void 0;
+  };
+  var wanted = false;
+  function setOpen(on2) {
+    pop3.classList.toggle("open", on2);
+    ring.classList.toggle("open", on2);
+  }
+  function closeUsage() {
+    setOpen(false);
+  }
+  function onStats(x) {
+    const real = Number(x.prompt_tokens) || 0, rough = !(real > 0) && estimated();
+    setShown(wanted ? {
+      kind: "usage",
+      d: {
+        stats: x,
+        used: rough ? s.ctxEstimate : real,
+        total: Number(x.context) || s.ctxTotal,
+        rough
+      }
+    } : {
+      kind: "stats",
+      d: x
+    });
+    flush();
+    wanted = false;
+    setOpen(true);
+    fitPop(pop3);
+  }
+  function tok(n) {
+    return n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + "k" : String(n);
+  }
+  var part2 = (n, of) => of ? Math.min(100, Math.round(100 * n / of)) : 0;
+  var level = (pct, warn, crit) => ({
+    warn: pct >= warn && pct < crit,
+    crit: pct >= crit
+  });
+  function left(until2) {
+    const t = (until2 || "").replace(/ from now$/, "").replace(/^about an? /i, "1 ").replace(/ (second|minute|hour)s?$/, (_, x) => x.charAt(0));
+    return /forever/i.test(t) ? " · kept" : t && !/stopping/i.test(t) ? " · " + t : "";
+  }
+  var Row = (p) => (() => {
+    var _el$2 = _tmpl$225();
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$3.nextSibling;
+    insert(_el$3, () => {
+      return p.k;
+    });
+    insert(_el$4, () => {
+      return p.v;
+    });
+    effect2(() => readShallow(["up-row", p.cls]), (_v$, _$p) => {
+      className(_el$2, _v$, _$p);
+    });
+    return _el$2;
+  })();
+  function Context(p) {
+    const pct = () => part2(p.d.used, p.d.total), at2 = () => Number(p.d.stats.compact_at_pct) || COMPACT_AT;
+    return [(() => {
+      var _el$5 = _tmpl$319();
+      var _el$6 = _el$5.firstChild;
+      var _el$7 = _el$6.firstChild;
+      var _el$8 = _el$7.nextSibling;
+      var _el$9 = _el$6.nextSibling;
+      _el$8.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeUsage();
+        post({ type: "compact" });
+      });
+      insert(_el$9, () => {
+        return (p.d.rough ? "~" : "") + tok(p.d.used) + " / " + tok(p.d.total) + " · " + pct() + "%";
+      });
+      return _el$5;
+    })(), (() => {
+      var _el$10 = _tmpl$417();
+      var _el$11 = _el$10.firstChild;
+      var _el$12 = _el$11.nextSibling;
+      effect2(() => {
+        return {
+          e: readShallow(["fill", level(pct(), 70, at2())]),
+          t: pct() + "%",
+          a: `calc(${at2()}% - 1px)`,
+          o: "Auto-compacts at " + at2() + "% (" + tok(p.d.total * at2() / 100) + " tokens)"
+        };
+      }, ({ e, t, a, o }, _p$) => {
+        className(_el$11, e, _p$?.e);
+        t !== _p$?.t && setStyleProperty(_el$11, "width", t);
+        a !== _p$?.a && setStyleProperty(_el$12, "left", a);
+        o !== _p$?.o && setAttribute(_el$12, "data-tip", o);
+      });
+      return _el$10;
+    })()];
+  }
+  function Vram(p) {
+    const pct = () => part2(p.v.used_mb, p.v.total_mb), gpu = () => (p.v.name || "").replace(/^NVIDIA (GeForce )?/, "");
+    return [(() => {
+      var _el$13 = _tmpl$514();
+      var _el$14 = _el$13.firstChild;
+      var _el$16 = _el$14.nextSibling;
+      insert(_el$14, (() => {
+        var _c$ = memo(() => {
+          return !!gpu();
+        });
+        return () => {
+          return _c$() ? [" ", (() => {
+            var _el$19 = _tmpl$711();
+            insert(_el$19, () => {
+              return "· " + gpu();
+            });
+            return _el$19;
+          })()] : void 0;
+        };
+      })(), null);
+      insert(_el$16, () => {
+        return (p.v.used_mb / 1024).toFixed(1) + " / " + (p.v.total_mb / 1024).toFixed(1) + " GB · " + pct() + "%";
+      });
+      return _el$13;
+    })(), (() => {
+      var _el$17 = _tmpl$612();
+      var _el$18 = _el$17.firstChild;
+      effect2(() => {
+        return {
+          e: readShallow(["fill", level(pct(), 75, 90)]),
+          t: pct() + "%"
+        };
+      }, ({ e, t }, _p$) => {
+        className(_el$18, e, _p$?.e);
+        t !== _p$?.t && setStyleProperty(_el$18, "width", t);
+      });
+      return _el$17;
+    })()];
+  }
+  function Loaded(p) {
+    const mine = () => p.loaded.find((m2) => m2.name === p.model);
+    return [createComponent(Row, {
+      get k() {
+        return p.model;
+      },
+      get v() {
+        return memo(() => {
+          return !!mine();
+        })() ? mine()?.size + left(mine()?.until) : "loads on next message";
+      },
+      cls: "up-model"
+    }), createComponent(For, {
+      get each() {
+        return p.loaded.filter((m2) => m2.name !== p.model);
+      },
+      children: (m2) => createComponent(Row, {
+        get k() {
+          return m2.name;
+        },
+        get v() {
+          return m2.size + left(m2.until);
+        },
+        cls: "up-model other"
+      })
+    })];
+  }
+  var TopChats = (p) => [
+    _tmpl$811(),
+    (() => {
+      var _el$21 = _tmpl$99();
+      var _el$22 = _el$21.firstChild;
+      var _el$23 = _el$22.nextSibling;
+      insert(_el$23, () => {
+        return "share of ~" + tok(p.total) + " tokens";
+      });
+      return _el$21;
+    })(),
+    createComponent(For, {
+      get each() {
+        return p.chats;
+      },
+      children: (c) => (() => {
+        var _el$24 = _tmpl$107();
+        var _el$25 = _el$24.firstChild;
+        var _el$26 = _el$25.nextSibling;
+        var _el$27 = _el$26.nextSibling;
+        insert(_el$26, () => {
+          return c.title;
+        });
+        insert(_el$27, () => {
+          return tok(c.tokens) + " · " + Math.round(100 * c.tokens / p.total) + "%";
+        });
+        effect2(() => {
+          return {
+            e: !!c.current,
+            t: c.title + (c.current ? " (open now)" : "")
+          };
+        }, ({ e, t }, _p$) => {
+          e !== _p$?.e && _el$24.classList.toggle("cur", e);
+          t !== _p$?.t && setAttribute(_el$24, "data-tip", t);
+        });
+        return _el$24;
+      })()
+    })
+  ];
+  var Usage = (p) => [
+    (() => {
+      var _el$28 = _tmpl$117();
+      var _el$29 = _el$28.firstChild;
+      var _el$30 = _el$29.nextSibling;
+      var _el$31 = _el$30.firstChild;
+      _el$31.addEventListener("click", (e) => {
+        e.stopPropagation();
+        post({ type: "stats" });
+      });
+      return _el$28;
+    })(),
+    memo(() => {
+      return memo(() => {
+        return !!p.d.total;
+      })() ? createComponent(Context, { get d() {
+        return p.d;
+      } }) : void 0;
+    }),
+    createComponent(Show, {
+      get when() {
+        return memo(() => {
+          return !!p.d.stats.vram?.total_mb;
+        })() ? p.d.stats.vram : void 0;
+      },
+      children: (x) => createComponent(Vram, { get v() {
+        return x();
+      } })
+    }),
+    createComponent(Show, {
+      get when() {
+        return memo(() => {
+          return !!p.d.stats.model;
+        })() ? p.d.stats.loaded : void 0;
+      },
+      children: (x) => createComponent(Loaded, {
+        get model() {
+          return p.d.stats.model;
+        },
+        get loaded() {
+          return x();
+        }
+      })
+    }),
+    memo(() => {
+      return memo(() => {
+        return !!(p.d.stats.top_chats?.total && p.d.stats.top_chats.chats?.length);
+      })() ? createComponent(TopChats, {
+        get total() {
+          return p.d.stats.top_chats?.total ?? 1;
+        },
+        get chats() {
+          return p.d.stats.top_chats?.chats ?? [];
+        }
+      }) : void 0;
+    })
+  ];
+  var Cell = (p) => [(() => {
+    var _el$32 = _tmpl$125();
+    insert(_el$32, () => {
+      return p.k;
+    });
+    return _el$32;
+  })(), (() => {
+    var _el$33 = _tmpl$135();
+    insert(_el$33, () => {
+      return p.v;
+    });
+    return _el$33;
+  })()];
+  function spark(history) {
+    const pts = (history ?? []).filter((x) => x > 0);
+    if (pts.length < 2) return "";
+    const low = Math.min(...pts), span = Math.max(1, Math.max(...pts) - low);
+    return pts.map((y, i) => (i / (pts.length - 1) * 100).toFixed(1) + "," + (22 - (y - low) / span * 18).toFixed(1)).join(" ");
+  }
+  function Nerds(p) {
+    const all2 = () => p.d.historic ?? {}, pct = () => Math.min(100, Math.max(0, Number(p.d.context_pct) || 0));
+    const models = () => Object.entries(all2().models ?? {}).filter(([n]) => !n.startsWith("fake:")).sort((a, b) => (b[1].turns || 0) - (a[1].turns || 0)).slice(0, 5);
+    const most = () => Math.max(1, ...models().map(([, x]) => x.turns || 0));
+    const saved2 = () => (all2().total_eval_tokens || 0) * 15 / 1e6 + (all2().turns || 0) * 4e3 * 3 / 1e6;
+    return [(() => {
+      var _el$34 = _tmpl$144();
+      var _el$35 = _el$34.firstChild;
+      var _el$36 = _el$35.nextSibling;
+      var _el$37 = _el$36.firstChild;
+      _el$37.addEventListener("click", closeUsage);
+      return _el$34;
+    })(), (() => {
+      var _el$38 = _tmpl$154();
+      var _el$39 = _el$38.firstChild;
+      var _el$40 = _el$39.nextSibling;
+      var _el$41 = _el$40.nextSibling;
+      var _el$42 = _el$41.nextSibling;
+      var _el$43 = _el$42.nextSibling;
+      var _el$44 = _el$43.nextSibling;
+      var _el$45 = _el$44.firstChild;
+      var _el$46 = _el$45.firstChild;
+      var _el$47 = _el$44.nextSibling;
+      var _el$48 = _el$47.nextSibling;
+      var _el$49 = _el$48.nextSibling;
+      var _el$50 = _el$49.nextSibling;
+      var _el$51 = _el$50.nextSibling;
+      var _el$52 = _el$51.nextSibling;
+      var _el$53 = _el$52.nextSibling;
+      var _el$54 = _el$53.nextSibling;
+      var _el$55 = _el$54.nextSibling;
+      insert(_el$38, createComponent(Cell, {
+        k: "mentat",
+        get v() {
+          return "v" + (p.d.ext_version || "0.1");
+        }
+      }), _el$40);
+      insert(_el$38, createComponent(Cell, {
+        k: "Model",
+        get v() {
+          return p.d.model + " (" + p.d.profile + " · " + p.d.mode + ")";
+        }
+      }), _el$41);
+      insert(_el$38, createComponent(Cell, {
+        k: "Speed",
+        get v() {
+          return (p.d.last_tok_s ? p.d.last_tok_s + " tok/s" : "—") + (p.d.last_prefill_s ? " · prefill " + p.d.last_prefill_s + "s" : "");
+        }
+      }), _el$42);
+      insert(_el$38, createComponent(Show, {
+        get when() {
+          return spark(p.d.tok_s_history);
+        },
+        children: (points) => (() => {
+          var _el$56 = _tmpl$164();
+          var _el$57 = _el$56.firstChild;
+          var _el$58 = _el$57.firstChild;
+          effect2(() => points(), (_v$, _$p) => {
+            _v$ !== _$p && setAttribute(_el$58, "points", _v$);
+          });
+          return _el$56;
+        })()
+      }), _el$43);
+      insert(_el$38, createComponent(Cell, {
+        k: "Context",
+        get v() {
+          return (p.d.prompt_tokens / 1e3).toFixed(1) + "k / " + Math.round(p.d.context / 1e3) + "k (" + pct() + "%)";
+        }
+      }), _el$44);
+      insert(_el$38, createComponent(Cell, {
+        k: "Activity",
+        get v() {
+          return p.d.turns + " turns · " + p.d.tool_calls + " tools · " + p.d.files_edited + " edits";
+        }
+      }), _el$47);
+      insert(_el$38, createComponent(Cell, {
+        k: "Output",
+        get v() {
+          return p.d.total_eval_tokens + " tok";
+        }
+      }), _el$48);
+      insert(_el$38, createComponent(Cell, {
+        k: "GPU",
+        get v() {
+          return p.d.gpu || "idle";
+        }
+      }), _el$49);
+      insert(_el$38, createComponent(Cell, {
+        k: "MCP",
+        get v() {
+          return p.d.mcp_servers?.join(", ") || "none";
+        }
+      }), _el$50);
+      insert(_el$38, createComponent(Cell, {
+        k: "Totals",
+        get v() {
+          return (all2().turns || 0) + " turns · " + (all2().tool_calls || 0) + " tools";
+        }
+      }), _el$51);
+      insert(_el$38, createComponent(Cell, {
+        k: "Output",
+        get v() {
+          return (all2().total_eval_tokens || 0) + " tok";
+        }
+      }), _el$52);
+      insert(_el$38, createComponent(Cell, {
+        k: "API saved",
+        get v() {
+          return "$" + saved2().toFixed(2) + " est. vs cloud API";
+        }
+      }), _el$53);
+      insert(_el$38, createComponent(Cell, {
+        k: "Peak",
+        get v() {
+          return memo(() => {
+            return !!all2().peak_tok_s;
+          })() ? all2().peak_tok_s + " tok/s" : "—";
+        }
+      }), _el$54);
+      insert(_el$38, (() => {
+        var _c$2 = memo(() => {
+          return !!models().length;
+        });
+        return () => {
+          return _c$2() ? [_tmpl$173(), createComponent(For, {
+            get each() {
+              return models();
+            },
+            keyed: ([name2]) => name2,
+            children: (x) => (() => {
+              var _el$60 = _tmpl$183();
+              var _el$61 = _el$60.firstChild;
+              var _el$62 = _el$61.firstChild;
+              var _el$63 = _el$62.nextSibling;
+              var _el$64 = _el$61.nextSibling;
+              var _el$65 = _el$64.firstChild;
+              insert(_el$62, () => {
+                return x()[0];
+              });
+              insert(_el$63, () => {
+                return (x()[1].turns || 0) + " turns" + (x()[1].peak_tok_s ? " · " + x()[1].peak_tok_s + " tok/s" : "");
+              });
+              effect2(() => Math.max(6, Math.round(100 * (x()[1].turns || 0) / most())) + "%", (_v$) => {
+                setStyleProperty(_el$65, "width", _v$);
+              });
+              return _el$60;
+            })()
+          })] : void 0;
+        };
+      })(), _el$55);
+      effect2(() => {
+        return {
+          e: readShallow(["stat-bar-fill", level(pct(), 70, 85)]),
+          t: pct() + "%"
+        };
+      }, ({ e, t }, _p$) => {
+        className(_el$46, e, _p$?.e);
+        t !== _p$?.t && setStyleProperty(_el$46, "width", t);
+      });
+      return _el$38;
+    })()];
   }
   function mountUsage() {
-    setRing(0, false);
+    render(() => createComponent(RingLabel, {}), ring);
+    watch(ringTip, (tip) => {
+      ring.dataset.tip = tip;
+    });
+    watch(full, (pct) => {
+      ring.classList.toggle("warn", pct >= 0.7 && pct < 0.85);
+      ring.classList.toggle("crit", pct >= 0.85);
+    });
+    render(() => createComponent(Switch, { get children() {
+      return [createComponent(Match, {
+        get when() {
+          return usage();
+        },
+        children: (d) => createComponent(Usage, { get d() {
+          return d();
+        } })
+      }), createComponent(Match, {
+        get when() {
+          return nerd();
+        },
+        children: (d) => createComponent(Nerds, { get d() {
+          return d();
+        } })
+      })];
+    } }), pop3);
+    ring.onclick = (e) => {
+      e.stopPropagation();
+      if (pop3.classList.contains("open")) {
+        closeUsage();
+        return;
+      }
+      wanted = true;
+      post({ type: "stats" });
+    };
+    document.addEventListener("click", (e) => {
+      if (!(e.target instanceof Node && pop3.contains(e.target))) closeUsage();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeUsage();
+    });
+  }
+
+  // src/panel/views/Overview.tsx
+  var _tmpl$100 = /* @__PURE__ */ template(`<li><span class=ov-ico></span><span class=ov-txt><div class=ov-t></div></span><span class=ov-tm>`);
+  var _tmpl$226 = /* @__PURE__ */ template(`<div class=ov-s>`);
+  var _tmpl$320 = /* @__PURE__ */ template(`<ul class=ov-rows>`);
+  var _tmpl$418 = /* @__PURE__ */ template(`<section><button class=ov-sh><span></span><span class=ov-n></span><!>`);
+  var _tmpl$515 = /* @__PURE__ */ template(`<div class=ov-empty><span>Nothing running`);
+  var _tmpl$613 = /* @__PURE__ */ template(`<div class=ov-rows>`);
+  var _tmpl$712 = /* @__PURE__ */ template(`<ul class="ov-rows ov-cx">`);
+  var DONE_SHOWN = 20;
+  var HOW2 = {
+    done: "Done",
+    stopped: "Stopped",
+    failed: "Failed",
+    unfinished: "Not finished"
+  };
+  var ovBtn = byId("ovBtn");
+  var [open, setOpen2] = createSignal2(false);
+  var [shut, setShut] = createSignal2([]);
+  var ovAgo = (t) => t ? gpuDur((s.now - t) / 1e3) : "";
+  function openCard(id) {
+    ovClose();
+    jumpToAsk(id);
+    itemEl.get(id)?.querySelector(".card-actions input, .card-actions button.primary")?.focus({ preventScroll: true });
+  }
+  function openJob(id) {
+    ovClose();
+    if (jobOf(id)) {
+      openSplit(id);
+      v.ovFrom = true;
+    }
+  }
+  function ovModel() {
+    const wait = ovPending().map(({ id, waits: w2 }, i) => ({
+      key: "card:" + id,
+      k: "wait",
+      ico: "wait",
+      t: w2.title,
+      s: w2.kind + (w2.job ? " · " + w2.job : ""),
+      tm: ovAgo(w2.at),
+      act: "card:" + i,
+      open: () => openCard(id)
+    }));
+    const work = s.jobs.filter(isOpen2).map((j) => {
+      const st2 = j.steps.length ? " · " + Math.min(j.done, j.steps.length) + "/" + j.steps.length : "", needs = j.status === "needs";
+      return {
+        key: "job:" + j.id,
+        k: needs ? "wait" : "work",
+        ico: needs ? "wait" : "work",
+        t: j.title,
+        s: (needs ? "Needs you" : j.now || "Starting") + st2,
+        tm: ovAgo(j.start),
+        act: "job:" + j.id,
+        open: () => openJob(j.id)
+      };
+    });
+    if (s.busy && !s.curJob) work.push({
+      key: "reply",
+      k: "work",
+      ico: "work",
+      t: shortTitle(lastUserText()) || "Reply",
+      s: s.curAction || "Thinking",
+      tm: ovAgo(v.workStart),
+      act: ""
+    });
+    const queue = s.queuedTasks.map((t) => ({
+      key: "queue:" + t.id,
+      k: "queue",
+      ico: "queue",
+      t: t.text || "Image",
+      s: t.mode === "steer" ? "Steers this run" : s.queuePaused ? "Paused" : "After this run",
+      tm: "",
+      act: "queue",
+      open: () => {
+        ovClose();
+        input.focus();
+      }
+    }));
+    const done = s.jobs.filter((j) => HOW2[j.status]).sort((a, b) => b.end - a.end).slice(0, DONE_SHOWN).map((j) => ({
+      key: "job:" + j.id,
+      k: j.status === "done" ? "done" : "stop",
+      ico: j.status === "done" ? "done" : "stop",
+      t: j.title,
+      s: HOW2[j.status] + (j.tools ? " · " + j.tools + (j.tools === 1 ? " step" : " steps") : ""),
+      tm: ovAgo(j.end),
+      act: "job:" + j.id,
+      open: () => openJob(j.id)
+    }));
+    const gpu = gpuRows(), hosts2 = hostRows();
+    return {
+      wait,
+      work,
+      queue,
+      done,
+      gpu: gpu && named(gpu),
+      vram: gpuVram(),
+      hosts: hosts2,
+      hostError: hostError(),
+      cx: {
+        key: "cx",
+        k: "cx",
+        ico: "cx",
+        t: "Context",
+        s: cxCounts(),
+        tm: "",
+        act: "cx:",
+        open: cxOpen
+      },
+      nothing: !wait.length && !work.length && !queue.length && !done.length && !busyHosts().length
+    };
+  }
+  var Row2 = (p) => (() => {
+    var _el$ = _tmpl$100();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.nextSibling;
+    var _el$4 = _el$3.firstChild;
+    var _el$5 = _el$3.nextSibling;
+    _el$.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && p.row.act) {
+        e.preventDefault();
+        e.currentTarget.click();
+      }
+    });
+    _el$.addEventListener("click", () => p.row.open?.());
+    insert(_el$2, createComponent(Icon, { get name() {
+      return p.row.ico;
+    } }));
+    insert(_el$4, () => {
+      return p.row.t;
+    });
+    insert(_el$3, (() => {
+      var _c$ = memo(() => {
+        return !!p.row.s;
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$6 = _tmpl$226();
+          insert(_el$6, () => {
+            return p.row.s;
+          });
+          return _el$6;
+        })() : void 0;
+      };
+    })(), null);
+    insert(_el$5, () => {
+      return p.row.tm;
+    });
+    effect2(() => {
+      return {
+        e: readShallow([
+          "ov-row",
+          "k-" + p.row.k,
+          { inert: !p.row.act }
+        ]),
+        t: p.row.act ? 0 : void 0,
+        a: p.row.act || void 0,
+        o: p.row.tip || void 0
+      };
+    }, ({ e, t, a, o }, _p$) => {
+      className(_el$, e, _p$?.e);
+      t !== _p$?.t && setAttribute(_el$, "tabindex", t);
+      a !== _p$?.a && setAttribute(_el$, "data-act", a);
+      o !== _p$?.o && setAttribute(_el$, "data-tip", o);
+    });
+    return _el$;
+  })();
+  var Rows = (p) => (() => {
+    var _el$7 = _tmpl$320();
+    insert(_el$7, createComponent(For, {
+      get each() {
+        return p.rows;
+      },
+      keyed: (r) => r.key,
+      children: (r) => createComponent(Row2, { get row() {
+        return r();
+      } })
+    }));
+    return _el$7;
+  })();
+  var toggle = (id) => {
+    setShut((x) => x.includes(id) ? x.filter((y) => y !== id) : [...x, id]);
+  };
+  function Section(p) {
+    const isShut = () => shut().includes(p.id);
+    var _el$8 = _tmpl$418();
+    var _el$9 = _el$8.firstChild;
+    var _el$10 = _el$9.firstChild;
+    var _el$11 = _el$10.nextSibling;
+    var _el$12 = _el$11.nextSibling;
+    _el$9.addEventListener("click", () => toggle(p.id));
+    insert(_el$9, createComponent(Icon, {
+      name: "chev",
+      w: 1.6
+    }), _el$10);
+    insert(_el$10, () => {
+      return p.name;
+    });
+    insert(_el$11, () => {
+      return "· " + p.count;
+    });
+    insert(_el$9, () => {
+      return p.extra;
+    }, _el$12);
+    insert(_el$8, () => {
+      return p.children;
+    }, null);
+    effect2(() => {
+      return {
+        e: readShallow([
+          "ov-sec",
+          p.cls,
+          { shut: isShut() }
+        ]),
+        t: p.id,
+        a: p.id,
+        o: isShut() ? "false" : "true"
+      };
+    }, ({ e, t, a, o }, _p$) => {
+      className(_el$8, e, _p$?.e);
+      t !== _p$?.t && setAttribute(_el$8, "id", t);
+      a !== _p$?.a && setAttribute(_el$9, "data-sec", a);
+      o !== _p$?.o && setAttribute(_el$9, "aria-expanded", o);
+    });
+    return _el$8;
+  }
+  var List = (p) => memo(() => {
+    return memo(() => {
+      return !!p.rows.length;
+    })() ? createComponent(Section, {
+      get id() {
+        return p.id;
+      },
+      get name() {
+        return p.name;
+      },
+      get count() {
+        return p.rows.length;
+      },
+      get children() {
+        return createComponent(Rows, { get rows() {
+          return p.rows;
+        } });
+      }
+    }) : void 0;
+  });
+  var Top = (p) => [
+    createComponent(List, {
+      id: "ovWait",
+      name: "Waiting on you",
+      get rows() {
+        return p.m.wait;
+      }
+    }),
+    createComponent(List, {
+      id: "ovWork",
+      name: "Working",
+      get rows() {
+        return p.m.work;
+      }
+    }),
+    createComponent(List, {
+      id: "ovQueue",
+      name: "Queued",
+      get rows() {
+        return p.m.queue;
+      }
+    }),
+    createComponent(List, {
+      id: "ovDone",
+      name: "Done",
+      get rows() {
+        return p.m.done;
+      }
+    }),
+    memo(() => {
+      return memo(() => {
+        return !!p.m.nothing;
+      })() ? (() => {
+        var _el$13 = _tmpl$515();
+        var _el$14 = _el$13.firstChild;
+        insert(_el$13, createComponent(Icon, {
+          name: "inbox",
+          w: 1.3
+        }), _el$14);
+        return _el$13;
+      })() : void 0;
+    })
+  ];
+  var Mid = (p) => memo(() => {
+    return memo(() => {
+      return !!p.m.hosts.length;
+    })() ? createComponent(Section, {
+      id: "ovHosts",
+      name: "SSH hosts",
+      get count() {
+        return p.m.hosts.length;
+      },
+      get children() {
+        var _el$15 = _tmpl$613();
+        insert(_el$15, createComponent(Hosts, {
+          get hosts() {
+            return p.m.hosts;
+          },
+          get error() {
+            return p.m.hostError;
+          }
+        }));
+        return _el$15;
+      }
+    }) : createComponent(Show, {
+      get when() {
+        return p.m.hostError;
+      },
+      get children() {
+        return createComponent(Hosts, {
+          hosts: [],
+          get error() {
+            return p.m.hostError;
+          }
+        });
+      }
+    });
+  });
+  var FREE = {
+    key: "free",
+    k: "gw",
+    ico: "idle",
+    t: "GPU free",
+    s: "",
+    tm: "",
+    act: ""
+  };
+  var End = (p) => [(() => {
+    var _el$16 = _tmpl$712();
+    insert(_el$16, createComponent(Row2, { get row() {
+      return p.m.cx;
+    } }));
+    return _el$16;
+  })(), createComponent(Show, {
+    get when() {
+      return p.m.gpu;
+    },
+    children: (rows) => createComponent(Section, {
+      id: "ovGpu",
+      name: "GPU",
+      get count() {
+        return rows().length;
+      },
+      cls: "ov-gpu",
+      get extra() {
+        return createComponent(VramBar, { get vram() {
+          return p.m.vram;
+        } });
+      },
+      get children() {
+        return createComponent(Rows, { get rows() {
+          return memo(() => {
+            return !!rows().length;
+          })() ? rows() : [FREE];
+        } });
+      }
+    })
+  })];
+  var ovIsOpen = () => document.body.classList.contains("ov-open");
+  function ovBadge() {
+    flush();
+  }
+  var badgeCount = (n) => n > 9 ? "9+" : n > 0 ? String(n) : "";
+  var waiting = () => ovPending().length || s.jobs.filter((j) => j.status === "needs").length;
+  function ovTip() {
+    const n = waiting(), on2 = busyHosts(), gpu = gpuQueue(), run2 = gpu?.running[0], behind = gpu?.waiting.length;
+    if (n) return n + " waiting on you";
+    if (on2.length) return "Running on " + (on2.length === 1 ? on2[0] : on2.length + " hosts");
+    return run2 ? "GPU: " + run2.name + (behind ? ", " + behind + " waiting" : "") : "Overview";
+  }
+  function ovOpen() {
+    hidePop();
+    closeUsage();
+    cxClose();
+    setOpen2(true);
+    put2((x) => {
+      x.now = Date.now();
+    });
+    showRight("ov-open");
+    ovBtn.classList.add("open");
+    sideSync();
+    askHosts();
+    cxSend({ op: "get" });
+    if (hasGpuQueue()) askGpu();
+    byId("ovBack").focus();
+  }
+  function ovClose() {
+    document.body.classList.remove("ov-open");
+    ovBtn.classList.remove("open");
+    sideSync();
+    setOpen2(false);
+    flush();
+  }
+  function ovPress() {
+    if (ovIsOpen()) ovClose();
+    else ovOpen();
+  }
+  function mountOverview() {
+    createRoot2(() => {
+      const model = createMemo2((last) => open() ? ovModel() : last);
+      render(() => memo(() => {
+        return memo(() => {
+          return !!model();
+        })() ? createComponent(Top, { get m() {
+          return model();
+        } }) : void 0;
+      }), byId("ovTop"));
+      render(() => memo(() => {
+        return memo(() => {
+          return !!model();
+        })() ? createComponent(Mid, { get m() {
+          return model();
+        } }) : void 0;
+      }), byId("ovMid"));
+      render(() => memo(() => {
+        return memo(() => {
+          return !!model();
+        })() ? createComponent(End, { get m() {
+          return model();
+        } }) : void 0;
+      }), byId("ovEnd"));
+    });
+    watch(waiting, (n) => {
+      ovBtn.classList.toggle("needs", n > 0);
+      byId("ovBtnN").textContent = byId("fsOvN").textContent = badgeCount(n);
+    });
+    watch(() => !!s.curJob || busyHosts().length > 0, (on2) => ovBtn.classList.toggle("running", on2));
+    watch(ovTip, (tip) => {
+      ovBtn.dataset.tip = tip;
+    });
+    ovBtn.onclick = (e) => {
+      e.stopPropagation();
+      ovPress();
+    };
+    ovBtn.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        e.stopPropagation();
+        ovPress();
+      }
+    };
+    byId("ovBack").onclick = () => {
+      ovClose();
+      input.focus();
+    };
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && ovIsOpen() && escFor("overview", e)) {
+        ovClose();
+        input.focus();
+      }
+    });
+  }
+
+  // src/panel/views/Context.tsx
+  var _tmpl$101 = /* @__PURE__ */ template(`<li tabindex=0><span class=ov-ico></span><span class=ov-txt><div class=ov-t></div><div class=ov-s></div></span><span class=ov-tm>`);
+  var _tmpl$227 = /* @__PURE__ */ template(`<button class=cx-rm>`);
+  var _tmpl$321 = /* @__PURE__ */ template(`<section class=ov-sec><div class="ov-sh cx-sh"><button class=cx-shb><span></span><span class=ov-n></span></button></div><ul class=ov-rows><!><!>`);
+  var _tmpl$419 = /* @__PURE__ */ template(`<button class=cx-add>`);
+  var _tmpl$516 = /* @__PURE__ */ template(`<div class=cx-empty>`);
+  var _tmpl$614 = /* @__PURE__ */ template(`<li class="ov-row cx-row cx-new"id=cxNewNote><span class=ov-ico></span><input class=cx-in id=cxNoteIn type=text spellcheck=false maxlength=300 placeholder="Note for mentat"aria-label="Note for mentat"><span class="ov-tm cx-enter">↵`);
+  var WINDOW = 32768;
+  var BUDGET = 3e3;
+  var HOW3 = {
+    whole: "",
+    outline: "outline",
+    lines: "",
+    list: "file list",
+    missing: "missing"
+  };
+  var [data, setData] = createSignal2(null);
+  var [open2, setOpen3] = createSignal2(false);
+  var [noteOpen, setNoteOpen] = createSignal2(false);
+  var [shut2, setShut2] = createSignal2([]);
+  function cxSend(m2) {
+    post({
+      ...m2,
+      type: "context"
+    });
+  }
+  var cxIsOpen = () => document.body.classList.contains("cx-open");
+  function cxCounts() {
+    const pins = data()?.pins.length || 0, notes = data()?.notes.length || 0;
+    return pins + " pinned · " + notes + (notes === 1 ? " note" : " notes");
+  }
+  var cxK = (n) => n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "k" : String(n || 0);
+  function cxAgo(at2, now) {
+    const sec = Math.max(0, now / 1e3 - (at2 || 0));
+    return sec < 60 ? "now" : sec < 3600 ? Math.floor(sec / 60) + " m" : sec < 86400 ? Math.floor(sec / 3600) + " h" : Math.floor(sec / 86400) + " d";
+  }
+  var parts = (path) => path.replace(/\/+$/, "").split("/");
+  var cxBase = (path) => parts(path).pop() || path;
+  var cxDir = (path) => parts(path).slice(0, -1).join("/");
+  var capital = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  var ruleRows = (d) => d.rules.map((r, i) => ({
+    key: "rules:" + i,
+    ico: "rules",
+    t: r.label,
+    s: r.sub + (r.rules ? " · " + r.rules + (r.rules === 1 ? " rule" : " rules") : ""),
+    tm: cxK(r.tokens),
+    act: "rules:" + i,
+    open: () => cxSend({
+      op: "open",
+      what: "rules",
+      index: i
+    })
+  }));
+  var pinRows = (d) => named(d.pins.map((p, i) => ({
+    key: [
+      p.kind,
+      p.path,
+      p.start,
+      p.end
+    ].join(":"),
+    ico: p.kind === "folder" ? "folder" : p.kind === "lines" ? "lines" : "file",
+    t: p.kind === "folder" ? cxBase(p.path) + "/" : cxBase(p.path) + (p.start ? " " + p.start + "–" + (p.end || p.start) : ""),
+    s: [cxDir(p.path), HOW3[p.how]].filter(Boolean).join(" · ") || "Project folder",
+    tm: p.how === "missing" ? "" : cxK(p.tokens),
+    tip: p.how === "outline" ? "Big file: names and lines only" : "",
+    cls: p.how === "missing" ? "missing" : "",
+    act: "pin:" + i,
+    open: () => cxSend({
+      op: "open",
+      what: "pin",
+      index: i
+    }),
+    rm: {
+      id: "pin:" + i,
+      tip: "Unpin",
+      go: () => cxSend({
+        op: "unpin",
+        index: i
+      })
+    }
+  })));
+  var noteRows = (d, now) => named(d.notes.map((n, i) => ({
+    key: "note:" + n.at + ":" + n.text,
+    ico: "note",
+    t: n.text,
+    s: (n.by === "mentat" ? "mentat" : "You") + " · " + cxAgo(n.at, now),
+    tm: "",
+    cls: n.by === "mentat" ? "by-mentat" : "",
+    act: "note:" + i,
+    rm: {
+      id: "note:" + i,
+      tip: "Delete",
+      go: () => cxSend({
+        op: "unnote",
+        index: i
+      })
+    }
+  })));
+  var savedRows = (d, now) => named(d.saved.map((x) => ({
+    key: "saved:" + x.name,
+    ico: isIcon(x.kind) ? x.kind : "file",
+    t: x.title || x.name,
+    s: capital(x.kind) + " · " + (x.by === "mentat" ? "mentat" : "you"),
+    tm: cxAgo(x.at, now),
+    act: "saved:" + x.name,
+    open: () => cxSend({
+      op: "open",
+      what: "saved",
+      name: x.name
+    }),
+    rm: {
+      id: "saved:" + x.name,
+      tip: "Delete",
+      go: () => cxSend({
+        op: "unsave",
+        name: x.name
+      })
+    }
+  })));
+  var Row3 = (p) => (() => {
+    var _el$ = _tmpl$101();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.nextSibling;
+    var _el$4 = _el$3.firstChild;
+    var _el$5 = _el$4.nextSibling;
+    var _el$6 = _el$3.nextSibling;
+    _el$.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+        e.preventDefault();
+        e.currentTarget.click();
+      }
+    });
+    _el$.addEventListener("click", (e) => {
+      if (!closest(e, ".cx-rm")) p.row.open?.();
+    });
+    insert(_el$2, createComponent(Icon, {
+      get name() {
+        return p.row.ico;
+      },
+      w: 1.4
+    }));
+    insert(_el$4, () => {
+      return p.row.t;
+    });
+    insert(_el$5, () => {
+      return p.row.s;
+    });
+    insert(_el$6, () => {
+      return p.row.tm;
+    });
+    insert(_el$, createComponent(Show, {
+      get when() {
+        return p.row.rm;
+      },
+      children: (rm) => (() => {
+        var _el$7 = _tmpl$227();
+        _el$7.addEventListener("click", () => rm().go());
+        insert(_el$7, createComponent(Icon, {
+          name: "x",
+          w: 1.6
+        }));
+        effect2(() => {
+          return {
+            e: rm().id,
+            t: rm().tip,
+            a: rm().tip
+          };
+        }, ({ e, t, a }, _p$) => {
+          e !== _p$?.e && setAttribute(_el$7, "data-rm", e);
+          t !== _p$?.t && setAttribute(_el$7, "data-tip", t);
+          a !== _p$?.a && setAttribute(_el$7, "aria-label", a);
+        });
+        return _el$7;
+      })()
+    }), null);
+    effect2(() => {
+      return {
+        e: readShallow([
+          "ov-row",
+          "cx-row",
+          p.row.cls
+        ]),
+        t: p.row.act,
+        a: p.row.tip || void 0
+      };
+    }, ({ e, t, a }, _p$) => {
+      className(_el$, e, _p$?.e);
+      t !== _p$?.t && setAttribute(_el$, "data-act", t);
+      a !== _p$?.a && setAttribute(_el$, "data-tip", a);
+    });
+    return _el$;
+  })();
+  function Section2(p) {
+    const isShut = () => shut2().includes(p.id);
+    var _el$8 = _tmpl$321();
+    var _el$9 = _el$8.firstChild;
+    var _el$10 = _el$9.firstChild;
+    var _el$11 = _el$10.firstChild;
+    var _el$12 = _el$11.nextSibling;
+    var _el$13 = _el$9.nextSibling;
+    var _el$14 = _el$13.firstChild;
+    var _el$15 = _el$14.nextSibling;
+    _el$10.addEventListener("click", () => setShut2((x) => x.includes(p.id) ? x.filter((y) => y !== p.id) : [...x, p.id]));
+    insert(_el$10, createComponent(Icon, {
+      name: "chev",
+      w: 1.6
+    }), _el$11);
+    insert(_el$11, () => {
+      return p.name;
+    });
+    insert(_el$12, () => {
+      return "· " + p.rows.length;
+    });
+    insert(_el$9, createComponent(Show, {
+      get when() {
+        return p.add;
+      },
+      children: (add3) => (() => {
+        var _el$16 = _tmpl$419();
+        _el$16.addEventListener("click", () => add3().go());
+        insert(_el$16, createComponent(Icon, {
+          name: "plus",
+          w: 1.6
+        }));
+        effect2(() => {
+          return {
+            e: p.id,
+            t: add3().tip,
+            a: add3().tip
+          };
+        }, ({ e, t, a }, _p$) => {
+          e !== _p$?.e && setAttribute(_el$16, "data-add", e);
+          t !== _p$?.t && setAttribute(_el$16, "data-tip", t);
+          a !== _p$?.a && setAttribute(_el$16, "aria-label", a);
+        });
+        return _el$16;
+      })()
+    }), null);
+    insert(_el$13, () => {
+      return p.first;
+    }, _el$14);
+    insert(_el$13, createComponent(For, {
+      get each() {
+        return p.rows;
+      },
+      keyed: (r) => r.key,
+      children: (r) => createComponent(Row3, { get row() {
+        return r();
+      } })
+    }), _el$15);
+    insert(_el$8, (() => {
+      var _c$ = memo(() => {
+        return !!(!p.rows.length && !p.hasFirst);
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$17 = _tmpl$516();
+          insert(_el$17, () => {
+            return p.empty;
+          });
+          return _el$17;
+        })() : void 0;
+      };
+    })(), null);
+    effect2(() => {
+      return {
+        e: !!isShut(),
+        t: p.id,
+        a: p.id,
+        o: isShut() ? "false" : "true"
+      };
+    }, ({ e, t, a, o }, _p$) => {
+      e !== _p$?.e && _el$8.classList.toggle("shut", e);
+      t !== _p$?.t && setAttribute(_el$8, "id", t);
+      a !== _p$?.a && setAttribute(_el$10, "data-sec", a);
+      o !== _p$?.o && setAttribute(_el$10, "aria-expanded", o);
+    });
+    return _el$8;
+  }
+  function noteKey(e) {
+    const text = e.currentTarget.value.trim();
+    if (e.key === "Enter" && text) {
+      e.preventDefault();
+      cxSend({
+        op: "note",
+        text
+      });
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setNoteOpen(false);
+    }
+  }
+  var NewNote = () => (() => {
+    var _el$18 = _tmpl$614();
+    var _el$19 = _el$18.firstChild;
+    var _el$20 = _el$19.nextSibling;
+    insert(_el$19, createComponent(Icon, {
+      name: "note",
+      w: 1.4
+    }));
+    _el$20.addEventListener("keydown", noteKey);
+    return _el$18;
+  })();
+  function addNote() {
+    setNoteOpen(true);
+    setShut2((x) => x.filter((y) => y !== "cxNotes"));
+    flush();
+    byId("cxNoteIn").focus();
+  }
+  function Page(p) {
+    return [
+      createComponent(Section2, {
+        id: "cxRules",
+        name: "Instructions",
+        get rows() {
+          return ruleRows(p.data);
+        },
+        empty: "",
+        hasFirst: true
+      }),
+      createComponent(Section2, {
+        id: "cxPins",
+        name: "Pinned",
+        get rows() {
+          return pinRows(p.data);
+        },
+        empty: "Pin files mentat should always see",
+        add: {
+          tip: "Pin file or folder",
+          go: () => cxSend({ op: "pin_pick" })
+        }
+      }),
+      createComponent(Section2, {
+        id: "cxNotes",
+        name: "Notes",
+        get rows() {
+          return noteRows(p.data, p.now);
+        },
+        empty: "Facts mentat should remember",
+        get hasFirst() {
+          return noteOpen();
+        },
+        add: {
+          tip: "Add note",
+          go: addNote
+        },
+        get first() {
+          return createComponent(Show, {
+            get when() {
+              return noteOpen();
+            },
+            get children() {
+              return createComponent(NewNote, {});
+            }
+          });
+        }
+      }),
+      createComponent(Section2, {
+        id: "cxSaved",
+        name: "Saved",
+        get rows() {
+          return savedRows(p.data, p.now);
+        },
+        empty: "Reports and plans mentat saves"
+      })
+    ];
+  }
+  function meter(d) {
+    if (!d) return;
+    const win = d.window || WINDOW;
+    byId("cxTok").textContent = cxK(d.tokens) + " / " + Math.round(win / 1024) + "k";
+    byId("cxBarFill").style.width = Math.min(100, d.tokens / win * 100).toFixed(1) + "%";
+    byId("cxMeter").classList.toggle("over", d.tokens > (d.budget || BUDGET) + d.rules.reduce((a, r) => a + r.tokens, 0));
+  }
+  function cxOpen() {
+    hidePop();
+    closeUsage();
+    ovClose();
+    showRight("cx-open");
+    sideSync();
+    setOpen3(true);
+    put2((x) => {
+      x.now = Date.now();
+    });
+    cxSend({ op: "get" });
+    byId("cxBack").focus();
+  }
+  function cxClose() {
+    document.body.classList.remove("cx-open");
+    sideSync();
+    setOpen3(false);
+    setNoteOpen(false);
+    flush();
+  }
+  function onContext(ev) {
+    if (ev.type === "context_changed") {
+      if (cxIsOpen()) cxSend({ op: "get" });
+      return;
+    }
+    if (ev.context) setData(ev.context);
+    if (ev.op === "note" && !ev.error) setNoteOpen(false);
+    flush();
+  }
+  function mountContext() {
+    createRoot2(() => {
+      const shown3 = createMemo2((last) => open2() ? {
+        data: data(),
+        now: s.now
+      } : last);
+      render(() => createComponent(Show, {
+        get when() {
+          return shown3()?.data;
+        },
+        children: (d) => createComponent(Page, {
+          get data() {
+            return d();
+          },
+          get now() {
+            return shown3()?.now ?? 0;
+          }
+        })
+      }), byId("cxBody"));
+      watch(() => shown3()?.data, meter);
+    });
+    byId("cxBack").onclick = ovOpen;
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && cxIsOpen() && escFor("cxPage", e)) {
+        cxClose();
+        input.focus();
+      }
+    });
+  }
+
+  // src/panel/views/FullScreen.tsx
+  var _tmpl$108 = /* @__PURE__ */ template(`<div class="fs-row fs-chat"role=button tabindex=0><span>`);
+  var _tmpl$228 = /* @__PURE__ */ template(`<div class=fs-h>`);
+  var _tmpl$323 = /* @__PURE__ */ template(`<button class=r-del data-tip="Delete chat"aria-label="Delete chat"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
+  var NARROW = 600;
+  var RIGHT = [
+    "wv-open",
+    "ov-open",
+    "cx-open"
+  ];
+  var fsMq = matchMedia("(min-width: 1200px)");
+  var body = document.body.classList;
+  var leaving = false;
+  var [chats, setChats] = createSignal2([]);
+  var rightHas = () => RIGHT.some((c) => body.contains(c));
+  function showRight(page) {
+    v.rightHidden = false;
+    body.add(page);
+  }
+  var escFor = (id, e) => window.innerWidth < NARROW || e.target instanceof Node && byId(id).contains(e.target) || e.target === document.body || e.target === document;
+  function sideSync() {
+    fsSync();
+    body.toggle("side-open", rightHas() && !(v.rightHidden && fsMq.matches));
+    chat.syncSoon();
+  }
+  function fsSync() {
+    const has = rightHas();
+    if (!has && !leaving && (v.rightHidden || body.contains("fs-full"))) {
+      leaving = true;
+      queueMicrotask(() => {
+        leaving = false;
+        if (rightHas()) return;
+        body.remove("fs-full");
+        v.rightHidden = false;
+        fsSync();
+      });
+    }
+    const mac = /Mac/.test(navigator.platform);
+    const btn = (id, tip, keys, on2) => {
+      const b = byId(id);
+      b.dataset.tip = tip + (keys ? " (" + keys + ")" : "");
+      b.setAttribute("aria-label", tip);
+      b.setAttribute("aria-disabled", String(!on2));
+    };
+    btn("fsLeft", (body.contains("fs-noleft") ? "Show" : "Hide") + " left side", mac ? "⌃⌘B" : "Alt+B", true);
+    btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has);
+    btn("fsWide", body.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden);
+    btn("fsFiles", "Your files", "", true);
+    byId("fsOv").classList.toggle("on", body.contains("ov-open"));
+  }
+  function fsToggle(what) {
+    if (!fsMq.matches) return;
+    const has = rightHas(), on2 = document.activeElement;
+    if (what === "left") post({
+      type: "left_side",
+      hidden: body.toggle("fs-noleft")
+    });
+    else if (what === "right" && has) v.rightHidden = !v.rightHidden;
+    else if (what === "wide" && has && !v.rightHidden) body.toggle("fs-full");
+    sideSync();
+    if (what === "left" || !has) return;
+    if (v.rightHidden) {
+      if (!on2 || on2.closest(".ov, .worker-view")) input.focus();
+    } else if (body.contains("fs-full")) {
+      const right = byId(body.contains("cx-open") ? "cxPage" : body.contains("ov-open") ? "overview" : "workerView");
+      if (right.id === "workerView") workerView.focus();
+      if (!right.contains(document.activeElement)) right.querySelector("button")?.focus();
+    }
+  }
+  function fsChats() {
+    const first = all("user")[0];
+    const now = s.incognito || !first ? null : s.chatNow || {
+      ts: Date.now() / 1e3,
+      title: first.said.replace(/\s+/g, " ").trim().slice(0, 80)
+    };
+    const day = /* @__PURE__ */ new Date();
+    day.setHours(0, 0, 0, 0);
+    const today = day.getTime() / 1e3;
+    day.setDate(day.getDate() - 1);
+    const yesterday = day.getTime() / 1e3;
+    const group2 = (t) => t >= today ? "Today" : t >= yesterday ? "Yesterday" : "Earlier";
+    const rows = [...now ? [{
+      id: "",
+      title: now.title,
+      ts: now.ts,
+      on: true
+    }] : [], ...s.pastChats.map((x) => ({
+      id: x.id,
+      title: x.title,
+      ts: x.ts,
+      on: false
+    }))].sort((a, b) => b.ts - a.ts);
+    let last = "";
+    setChats(rows.map((x) => {
+      const g = group2(x.ts), head = g === last ? "" : g;
+      last = g;
+      return {
+        id: x.id,
+        title: x.title || "Untitled chat",
+        on: x.on,
+        head
+      };
+    }));
+    flush();
+  }
+  function onSessions(ev) {
+    put2((x) => {
+      x.pastChats = ev.sessions ?? [];
+      x.chatNow = ev.current ?? null;
+    });
+    fsChats();
+  }
+  function fsTurn(on2) {
+    if (on2) put2((x) => {
+      if (x.chatNow) x.chatNow.ts = Date.now() / 1e3;
+    });
+    if (on2) fsChats();
+    else if (fsMq.matches) fsAsk();
+  }
+  var fsAsk = () => post({ type: "list_sessions" });
+  function openChat(e, id) {
+    if (!id || s.busy) return;
+    if (closest(e, ".r-del")) post({
+      type: "delete_sessions",
+      ids: [id]
+    });
+    else {
+      post({
+        type: "load_session",
+        id
+      });
+      input.focus();
+    }
+  }
+  function chatKey(e, id) {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      e.currentTarget.click();
+    } else if (e.key === "Delete" && id) {
+      e.preventDefault();
+      e.currentTarget.querySelector(".r-del")?.click();
+    }
+  }
+  function mountFullScreen() {
+    watch(() => s.incognito, (on2) => byId("fsGhost").classList.toggle("on", on2));
+    render(() => createComponent(For, {
+      get each() {
+        return chats();
+      },
+      keyed: (c) => c.id,
+      children: (c) => [memo(() => {
+        return memo(() => {
+          return !!c().head;
+        })() ? (() => {
+          var _el$3 = _tmpl$228();
+          insert(_el$3, () => {
+            return c().head;
+          });
+          return _el$3;
+        })() : void 0;
+      }), (() => {
+        var _el$ = _tmpl$108();
+        var _el$2 = _el$.firstChild;
+        _el$.addEventListener("keydown", (e) => chatKey(e, c().id));
+        _el$.addEventListener("click", (e) => openChat(e, c().id));
+        insert(_el$2, () => {
+          return c().title;
+        });
+        insert(_el$, (() => {
+          var _c$ = memo(() => {
+            return !c().on;
+          });
+          return () => {
+            return _c$() ? _tmpl$323() : void 0;
+          };
+        })(), null);
+        effect2(() => {
+          return {
+            e: !!c().on,
+            t: c().on ? "true" : void 0,
+            a: c().on ? void 0 : c().id
+          };
+        }, ({ e, t, a }, _p$) => {
+          e !== _p$?.e && _el$.classList.toggle("on", e);
+          t !== _p$?.t && setAttribute(_el$, "aria-current", t);
+          a !== _p$?.a && setAttribute(_el$, "data-sid", a);
+        });
+        return _el$;
+      })()]
+    }), byId("fsList"));
+    byId("fsNew").onclick = () => {
+      post({ type: "clear" });
+      emptyChat(true);
+      input.focus();
+    };
+    byId("fsFind").onclick = () => post({ type: "show_history" });
+    byId("fsGhost").onclick = () => {
+      if (s.busy) return;
+      post({
+        type: "set_incognito",
+        on: true
+      });
+      input.focus();
+    };
+    byId("fsOv").onclick = () => {
+      if (ovIsOpen() && v.rightHidden) fsToggle("right");
+      else ovPress();
+    };
+    byId("fsSet").onclick = () => post({ type: "open_settings" });
+    byId("fsLeft").onclick = () => fsToggle("left");
+    byId("fsRight").onclick = () => fsToggle("right");
+    byId("fsWide").onclick = () => fsToggle("wide");
+    byId("fsFiles").onclick = () => post({ type: "show_files" });
+    for (const on2 of [true, false]) window.addEventListener(on2 ? "focus" : "blur", () => post({
+      type: "panel_focus",
+      on: on2
+    }));
+    if (document.hasFocus()) post({
+      type: "panel_focus",
+      on: true
+    });
+    fsMq.addEventListener("change", () => {
+      if (!fsMq.matches && v.rightHidden) {
+        closeSplit(true);
+        ovClose();
+        cxClose();
+      }
+      sideSync();
+      if (fsMq.matches) fsAsk();
+    });
+    fsSync();
   }
 
   // src/panel/run.ts
@@ -8930,28 +11541,364 @@
     fsChats();
   }
 
+  // src/panel/jobs.ts
+  var AUTO_STEPS = ["Look at the code", "Make the changes", "Run checks", "Report back"];
+  var READ_STEPS = ["Find the relevant files", "Read them", "Write the answer"];
+  var READ_ASK = /^\s*(?:\/explain\b|summari[sz]e|explain|describe|what\b|what's|why\b|how (?:does|do|is|are|can|would)|where\b|which\b|who\b|list\b|show me|tell me|give me an? (?:overview|summary)|walk me through|review|find\b|look at|check (?:what|how|whether|if)|is there|are there|does\b|do we|can you (?:explain|summari[sz]e|tell|describe|find|show))/i;
+  var CHANGE_WORDS = /\b(?:fix|add|change|edit|write|create|implement|refactor|rename|remove|delete|update|make|bump|install|commit|push|merge|apply|replace|move|convert|generate|set up|run)\b/i;
+  function readOnlyAsk(text) {
+    if (s.curMode === "ask") return true;
+    const t = firstLine(text);
+    return READ_ASK.test(t) && !CHANGE_WORDS.test(t.replace(/^\s*\S+/, ""));
+  }
+  var isOpen2 = (j) => j.status === "working" || j.status === "needs";
+  function jobSteps(job) {
+    const fin = !isOpen2(job), f = job.flags;
+    if (job.steps.length) return job.steps.map((text, i) => ({
+      text,
+      state: i < job.done || job.status === "done" ? "done" : i === job.done ? fin ? "stopped" : "cur" : "todo"
+    }));
+    if (job.kind === "read" && !f.edit) {
+      const cur2 = [true, f.read, f.report].lastIndexOf(true);
+      return READ_STEPS.map((text, i) => ({
+        text,
+        state: i < cur2 || job.status === "done" ? "done" : i === cur2 ? fin ? "stopped" : "cur" : "todo"
+      }));
+    }
+    const cur = [true, f.edit, f.checking, fin || f.report].lastIndexOf(true);
+    return AUTO_STEPS.map((text, i) => {
+      const did = i === 0 || i === 1 && f.edit || i === 2 && f.check;
+      if (fin) return { text, state: i === 3 ? job.status === "done" ? "done" : "stopped" : did ? "done" : "skip" };
+      return { text, state: i < cur ? did ? "done" : "todo" : i === cur ? "cur" : "todo" };
+    });
+  }
+  var stepsDone = (steps) => steps.filter((x) => x.state === "done" || x.state === "skip").length;
+  function jobMeta(job) {
+    return {
+      id: job.id,
+      title: job.title,
+      status: job.status,
+      steps: jobSteps(job),
+      auto: !job.steps.length,
+      start: job.start,
+      end: job.end,
+      now: job.now,
+      model: job.model,
+      ctx: job.ctx ? { used: job.ctx.used, total: job.ctx.total } : null
+    };
+  }
+  var jobSeq = 0;
+  function startJob(title, ack) {
+    if (s.curJob) {
+      const id2 = s.curJob;
+      finishJob(id2, "done");
+      jobEvent(id2, { type: "end", how: "Done" });
+    }
+    ensureWork();
+    const home2 = ensureReply(), id = ++jobSeq, now = Date.now(), ask = all("user").pop();
+    putItem(home2, "reply", (i) => {
+      if (ack) i.ack = ack;
+      i.chips = true;
+    });
+    jobEvents.set(id, []);
+    const kind = readOnlyAsk(lastUserText()) ? "read" : "change";
+    put2((x) => {
+      x.now = now;
+      x.jobs.push({
+        id,
+        title,
+        status: "working",
+        kind,
+        model: x.hasOrchestrator ? "" : x.modelName,
+        now: "",
+        ask: ask?.id ?? 0,
+        askMid: ask?.mid ?? "",
+        home: home2,
+        live: true,
+        steps: [],
+        done: 0,
+        flags: { edit: false, check: false, checking: false, read: false, report: false },
+        start: now,
+        end: 0,
+        stepAt: now,
+        stepTools: 0,
+        tools: 0,
+        toolAt: 0,
+        ctx: null,
+        acts: null,
+        branch: "",
+        base: "",
+        cps: []
+      });
+      x.curJob = id;
+    });
+    if (v.pendingThink) {
+      jobEvent(id, { type: "think", text: v.pendingThink });
+      v.pendingThink = "";
+    }
+    scroll();
+  }
+  function ensureJob() {
+    if (s.curJob) return s.curJob;
+    startJob(shortTitle(lastUserText()), "");
+    if (v.curRaw.trim()) {
+      jobEvent(s.curJob, { type: "say", text: v.curRaw });
+      v.curRaw = "";
+      v.curShown = 0;
+      putItem(v.curReply, "reply", (i) => {
+        i.body = "";
+      });
+    }
+    return s.curJob;
+  }
+  function setJobStatus(id, status) {
+    if (!id || jobOf(id)?.status === status) return;
+    put2((x) => {
+      x.now = Date.now();
+      for (const j of x.jobs) if (j.id === id) j.status = status;
+    });
+    jobChanged(id);
+  }
+  function finishJob(id, status) {
+    if (!id) return;
+    putJob(id, (j) => {
+      j.end = j.end || Date.now();
+      j.now = "";
+      j.live = false;
+    });
+    setJobStatus(id, status);
+    if (s.curJob === id) put2((x) => {
+      x.curJob = 0;
+    });
+  }
+  var STEP_VERB2 = {
+    run_command: "Run",
+    read_file: "Read",
+    list_files: "List",
+    search: "Search",
+    outline: "Outline",
+    write_file: "Write",
+    append_file: "Append",
+    replace_in_file: "Edit",
+    replace_lines: "Edit",
+    ask_specialist: "Ask",
+    review: "Review",
+    submit_plan: "Plan",
+    remote_read: "Read",
+    remote_write: "Write",
+    remote_exec: "Run"
+  };
+  var MAX_JOB_EVENTS = 4e3;
+  function apply2(j, ev, at2) {
+    if (ev.type === "tool_start") {
+      const n = ev.name || "";
+      if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) {
+        j.flags.edit = true;
+        j.flags.checking = false;
+      }
+      if (/^(run_command|review|remote_exec)$/.test(n)) {
+        j.flags.check = true;
+        j.flags.checking = j.flags.edit;
+      }
+      if (/^(read_file|remote_read|outline)$/.test(n)) j.flags.read = true;
+      if (n !== "checklist") {
+        j.now = (STEP_VERB2[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60);
+        j.tools++;
+        j.stepTools++;
+        j.flags.report = false;
+        j.toolAt = at2;
+      }
+    } else if (ev.type === "say") {
+      if (j.tools && ev.text.trim() && !j.flags.report) {
+        j.flags.report = true;
+        j.now = "Writing the report";
+      }
+    } else if (ev.type === "checklist" || ev.type === "plan") {
+      if (ev.steps?.length) j.steps = ev.steps.map(String).slice(0, 12);
+      const done = Math.max(0, Number(ev.done) || 0);
+      if (done !== j.done) {
+        j.stepAt = at2;
+        j.stepTools = 0;
+      }
+      j.done = done;
+    } else if (ev.type === "run_start") {
+      if (ev.model) j.model = ev.model;
+    } else if (ev.type === "worktree") {
+      j.branch = ev.branch || "";
+      j.base = ev.base || "";
+    } else if (ev.type === "checkpoint") {
+      j.cps.push({ sha: ev.sha || "", label: ev.label || "", n: Number(ev.n) || j.cps.length + 1 });
+      if (ev.branch) j.branch = ev.branch;
+    }
+  }
+  function jobEvent(id, event) {
+    const job = jobOf(id), events = jobEvents.get(id);
+    if (!job || !events) return;
+    const at2 = event.at ?? Date.now(), ev = { ...event, at: at2 };
+    events.push(ev);
+    if (events.length > MAX_JOB_EVENTS) events.splice(0, events.length - MAX_JOB_EVENTS);
+    put2((x) => {
+      x.now = Date.now();
+      const j = x.jobs.find((y) => y.id === id);
+      if (j) apply2(j, ev, at2);
+    });
+    if (s.splitJob === id) workerView.event(id, jobMeta(job), ev);
+    if (s.editorJob === id) post({ type: "worker_event", job: id, meta: jobMeta(job), ev });
+  }
+  function jobChanged(id) {
+    const job = jobOf(id);
+    if (!job) return;
+    if (s.splitJob === id) workerView.event(id, jobMeta(job), null);
+    if (s.editorJob === id) post({ type: "worker_event", job: id, meta: jobMeta(job), ev: null });
+  }
+  function stepWaiting(on2) {
+    const j = curJob();
+    if (j && on2 && j.status === "working") setJobStatus(j.id, "needs");
+    else if (j && !on2 && j.status === "needs") setJobStatus(j.id, "working");
+  }
+  var workerViewEl = document.getElementById("workerView") ?? document.body;
+  var workerView = mountWorker(workerViewEl.appendChild(document.createElement("div")), {
+    post: (m2) => post({ type: "worker_steer", job: m2.job, text: m2.text }),
+    onBack: () => closeSplit(),
+    onNeeds: () => {
+      const card2 = itemEl.get(ovPending().pop()?.id ?? 0);
+      if (!card2) return;
+      if (window.innerWidth < 600) {
+        v.ovFrom = false;
+        closeSplit();
+      } else if (document.body.classList.contains("fs-full")) fsToggle("wide");
+      chat.unpin();
+      card2.scrollIntoView({ block: "center" });
+      card2.querySelector(".card-actions button, .card-actions input")?.focus({ preventScroll: true });
+    },
+    onPopOut: (id) => {
+      const j = jobOf(id);
+      if (!j) return;
+      closeSplit();
+      put2((x) => {
+        x.editorJob = id;
+      });
+      post({ type: "open_worker", job: { meta: jobMeta(j), events: jobEvents.get(id) } });
+    }
+  });
+  function openSplit(id) {
+    const job = jobOf(id);
+    if (!job) return;
+    hidePop();
+    ovClose();
+    cxClose();
+    v.ovFrom = false;
+    showRight("wv-open");
+    put2((x) => {
+      x.splitJob = id;
+    });
+    sideSync();
+    workerView.load({ meta: jobMeta(job), events: jobEvents.get(id) ?? [] });
+    updatePlanBtn();
+    requestAnimationFrame(() => {
+      workerView.sync();
+      chat.sync();
+    });
+    renderLive();
+  }
+  function closeSplit(auto = false) {
+    const refocus = !auto || workerViewEl.contains(document.activeElement);
+    const back = v.ovFrom && !auto;
+    v.ovFrom = false;
+    document.body.classList.remove("wv-open");
+    put2((x) => {
+      x.splitJob = 0;
+    });
+    sideSync();
+    if (back) ovOpen();
+    else if (refocus) input.focus();
+  }
+  function closeDone(id) {
+    if (id && s.splitJob === id && jobOf(id)?.status === "done" && !workerView.reading()) closeSplit(true);
+  }
+
+  // src/panel/views/ModelMenu.tsx
+  var badge = byId("modelBadge");
+  function setModel(name2) {
+    put2((x) => {
+      x.modelName = name2;
+    });
+    fitModel();
+  }
+  function fitModel() {
+    const name2 = s.modelName, at2 = name2.lastIndexOf(":"), cut = at2 > name2.lastIndexOf("/") ? at2 : name2.length;
+    const part3 = (cls, text2) => {
+      const e = document.createElement("span");
+      e.className = cls;
+      e.textContent = text2;
+      return e;
+    };
+    const stem = part3("mn-stem", name2.slice(0, cut));
+    badge.replaceChildren(stem, part3("mn-tag", name2.slice(cut)));
+    const text = document.createRange();
+    const over = () => {
+      text.selectNodeContents(stem);
+      return text.getBoundingClientRect().width > stem.getBoundingClientRect().width + 0.05;
+    };
+    if (over()) stem.textContent = name2.slice(name2.lastIndexOf("/", cut) + 1, cut);
+    for (let t = stem.textContent; t.length > 1 && over(); ) {
+      t = t.slice(0, -1);
+      stem.textContent = t + "…";
+    }
+  }
+  function mountModelMenu() {
+    const pill = byId("serverBtn");
+    render(() => memo(() => {
+      return memo(() => {
+        return !!s.modelName;
+      })() ? createComponent(ModelIcon, { get name() {
+        return s.modelName;
+      } }) : void 0;
+    }), byId("modelIconEl"));
+    watch(() => s.modelName, (name2) => {
+      pill.dataset.tip = name2;
+    });
+    setModel(saved().model || "");
+  }
+
   // src/panel/views/QueueBar.tsx
-  var mark = (id, sent) => put2((x) => {
-    for (const t of x.queuedTasks) if (t.id === id) t.sent = sent;
+  var _tmpl$109 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M10.5 2.5l3 3L6 13H3v-3z">`);
+  var _tmpl$229 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
+  var _tmpl$324 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><circle cx=8 cy=8 r=6></circle><path d="M8 5v3l2 1.5">`);
+  var _tmpl$420 = /* @__PURE__ */ template(`<div class=queue-head><span></span><!>`);
+  var _tmpl$517 = /* @__PURE__ */ template(`<span class=q-spacer>`);
+  var _tmpl$615 = /* @__PURE__ */ template(`<button class=q-ctl data-tip="Send the next queued message">Send next`);
+  var _tmpl$713 = /* @__PURE__ */ template(`<button class=q-ctl data-tip="Resume the queue">Resume`);
+  var _tmpl$812 = /* @__PURE__ */ template(`<div class=queue-item><button class=q-mode></button><div class=q-text></div><span class=q-acts><button data-tip="Edit in the input"></button><button data-tip="Remove from queue">`);
+  var _tmpl$910 = /* @__PURE__ */ template(`<span class=q-img>`);
+  var change = (id, to) => put2((x) => {
+    for (const t of x.queuedTasks) if (t.id === id) Object.assign(t, to);
   });
   function postSteer(id) {
     const t = s.queuedTasks.find((x) => x.id === id);
     if (!t) return;
-    mark(id, true);
+    change(id, { sent: true });
     post({
       type: "steer",
       id,
       text: t.text,
-      images: [...t.images]
+      images: t.images
     });
   }
   function unsteer(id) {
     if (!s.queuedTasks.find((x) => x.id === id)?.sent) return;
-    mark(id, false);
+    change(id, { sent: false });
     post({
       type: "unsteer",
       id
     });
+  }
+  function takeOut(id) {
+    unsteer(id);
+    put2((x) => {
+      x.queuedTasks = x.queuedTasks.filter((t) => t.id !== id);
+    });
+    queueChanged();
   }
   function sendNextQueued() {
     const next = s.queuedTasks[0];
@@ -8978,51 +11925,331 @@
       x.queuePaused = false;
     });
   }
+  function flip2(t) {
+    const { id } = t, after = t.mode === "steer";
+    if (after) unsteer(id);
+    change(id, { mode: after ? "after" : "steer" });
+    if (!after && s.busy && !s.queuePaused) postSteer(id);
+  }
+  function edit(t) {
+    const text = t.text, images = [...t.images];
+    takeOut(t.id);
+    put2((x) => {
+      x.pendingImages.push(...images);
+    });
+    setInput(text);
+    input.focus();
+  }
+  var EditIcon = () => _tmpl$109();
+  var RemoveIcon = () => _tmpl$229();
+  var ClockIcon = () => _tmpl$324();
+  var Head = () => {
+    const n = () => s.queuedTasks.length;
+    var _el$4 = _tmpl$420();
+    var _el$5 = _el$4.firstChild;
+    var _el$6 = _el$5.nextSibling;
+    insert(_el$4, createComponent(ClockIcon, {}), _el$5);
+    insert(_el$5, (() => {
+      var _c$ = memo(() => {
+        return !!s.queuePaused;
+      });
+      return () => {
+        return _c$() ? "Paused · " + n() + " queued" : memo(() => {
+          return n() === 1;
+        })() ? "Queued" : n() + " queued";
+      };
+    })());
+    insert(_el$4, (() => {
+      var _c$2 = memo(() => {
+        return !!(s.queuePaused && !s.busy);
+      });
+      return () => {
+        return _c$2() ? [
+          _tmpl$517(),
+          (() => {
+            var _el$8 = _tmpl$615();
+            _el$8.addEventListener("click", () => sendNextQueued());
+            return _el$8;
+          })(),
+          (() => {
+            var _el$9 = _tmpl$713();
+            _el$9.addEventListener("click", () => {
+              put2((x) => {
+                x.queuePaused = false;
+              });
+              sendNextQueued();
+            });
+            return _el$9;
+          })()
+        ] : void 0;
+      };
+    })(), _el$6);
+    return _el$4;
+  };
+  var Row4 = (p) => (() => {
+    var _el$10 = _tmpl$812();
+    var _el$11 = _el$10.firstChild;
+    var _el$12 = _el$11.nextSibling;
+    var _el$13 = _el$12.nextSibling;
+    var _el$14 = _el$13.firstChild;
+    var _el$15 = _el$14.nextSibling;
+    _el$11.addEventListener("click", () => flip2(p.t));
+    insert(_el$11, () => {
+      return p.t.mode === "steer" ? "Steer" : "After";
+    });
+    insert(_el$12, () => {
+      return p.t.text || "Image";
+    });
+    insert(_el$10, (() => {
+      var _c$3 = memo(() => {
+        return !!p.t.images.length;
+      });
+      return () => {
+        return _c$3() ? (() => {
+          var _el$16 = _tmpl$910();
+          insert(_el$16, (() => {
+            var _c$4 = memo(() => {
+              return p.t.images.length === 1;
+            });
+            return () => {
+              return _c$4() ? "+1 image" : "+" + p.t.images.length + " images";
+            };
+          })());
+          return _el$16;
+        })() : void 0;
+      };
+    })(), _el$13);
+    _el$14.addEventListener("click", () => edit(p.t));
+    insert(_el$14, createComponent(EditIcon, {}));
+    _el$15.addEventListener("click", () => takeOut(p.t.id));
+    insert(_el$15, createComponent(RemoveIcon, {}));
+    effect2(() => {
+      return {
+        e: !!(p.t.mode === "steer"),
+        t: p.t.mode === "steer" ? "Steers now; click to send after" : "Sends after; click to steer now",
+        a: p.t.text
+      };
+    }, ({ e, t, a }, _p$) => {
+      e !== _p$?.e && _el$11.classList.toggle("steer", e);
+      t !== _p$?.t && setAttribute(_el$11, "data-tip", t);
+      a !== _p$?.a && setAttribute(_el$12, "data-tip", a);
+    });
+    return _el$10;
+  })();
   function mountQueueBar() {
+    const bar = byId("queueBar");
+    render(() => memo(() => {
+      return memo(() => {
+        return !!s.queuedTasks.length;
+      })() ? [createComponent(Head, {}), createComponent(For, {
+        get each() {
+          return s.queuedTasks;
+        },
+        keyed: (t) => t.id,
+        children: (t) => createComponent(Row4, { get t() {
+          return t();
+        } })
+      })] : void 0;
+    }), bar);
+    watch(() => s.queuedTasks.length > 0, (on2) => {
+      bar.classList.toggle("has", on2);
+    });
+    watch(() => s.queuePaused && s.queuedTasks.length > 0, (on2) => {
+      bar.classList.toggle("paused", on2);
+    });
   }
 
   // src/panel/views/Composer.tsx
+  var _tmpl$110 = /* @__PURE__ */ template(`<div class=md-quote>`);
+  var _tmpl$230 = /* @__PURE__ */ template(`<button data-tip="Remove quote"aria-label="Remove quote">`);
+  var { renderMarkdown: renderMarkdown4, ownWords } = window.mentatMd;
   var input = byId("input", HTMLTextAreaElement);
+  var card = byId("composerCard");
+  var wrap2 = card.parentElement ?? card;
   var sendBtn = byId("sendBtn");
   var stopBtn = byId("stopBtn");
-  var qSeq = 0;
+  var quoteBar = byId("quoteBar");
   function fitInput() {
+    const top = input.scrollTop, logTop = log.scrollTop;
+    const atEnd = log.scrollHeight - logTop - log.clientHeight < 40;
+    card.classList.add("slim");
+    input.classList.remove("capped");
+    input.style.height = "";
+    const line2 = parseFloat(getComputedStyle(input).lineHeight);
+    const above = !!s.quote || s.pendingImages.length > 0;
+    if (above || input.value && input.scrollHeight >= input.clientHeight + line2 / 2) {
+      card.classList.remove("slim");
+      input.style.height = "0px";
+      const cs = getComputedStyle(input), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+      const box2 = card.getBoundingClientRect(), at2 = input.getBoundingClientRect();
+      const room = s.welcome ? window.innerHeight - at2.top - (box2.bottom - at2.bottom) - (wrap2.getBoundingClientRect().bottom - box2.bottom) : Infinity;
+      const cap = Math.floor(Math.max(line2 + pad, Math.min(8 * line2 + pad, window.innerHeight * 0.4, room)));
+      const full2 = input.scrollHeight;
+      input.classList.toggle("capped", full2 > cap + 1);
+      input.style.height = Math.min(full2, cap) + "px";
+      input.scrollTop = top;
+    }
+    log.scrollTop = atEnd ? log.scrollHeight : logTop;
   }
   function syncSendState() {
     sendBtn.classList.toggle("ready", input.value.trim().length > 0 || s.pendingImages.length > 0);
     fitInput();
   }
-  function syncHint() {
+  function refitOnResize() {
+    let w2 = 0, h = 0;
+    const refit = () => requestAnimationFrame(() => {
+      if (card.clientWidth === w2 && window.innerHeight === h) return;
+      w2 = card.clientWidth;
+      h = window.innerHeight;
+      fitInput();
+      fitModel();
+    });
+    new ResizeObserver(refit).observe(card);
+    window.addEventListener("resize", refit);
   }
-  function setInput(text, add2 = false) {
-    input.value = (add2 && input.value ? input.value + "\n" : "") + text;
+  var PLACEHOLDER = input.placeholder;
+  function syncHint() {
+    input.placeholder = s.incognito ? "Ghost chat" : s.welcome && !saved().chats ? "Try: explain this project" : PLACEHOLDER;
+  }
+  function setInput(text, add3 = false) {
+    input.value = (add3 && input.value ? input.value + "\n" : "") + text;
     syncSendState();
   }
-  function remember(_text) {
+  var prompts = [];
+  var at = 0;
+  var draft = "";
+  var recalled = () => at < prompts.length && input.value === prompts[at];
+  function remember(text) {
+    if (text && text !== prompts.at(-1)) prompts.push(text);
+    at = prompts.length;
+    draft = "";
+    if (text && !text.startsWith("/") && !s.incognito) save({ chats: true });
   }
   function forgetPrompts() {
+    prompts.length = 0;
+    at = 0;
+    draft = "";
   }
   function restoreDraft() {
+    if (recalled()) setInput(draft);
   }
+  function recallPrompt(e) {
+    if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+    const from2 = input.selectionStart, to = input.selectionEnd, len = input.value.length;
+    const atEnd = from2 === len && to === len;
+    if (e.key === "ArrowUp") {
+      if (!prompts.length || !(recalled() && atEnd || to === 0)) return;
+      if (!recalled()) {
+        if (input.value || at === prompts.length) draft = input.value;
+        at = prompts.length;
+      }
+      e.preventDefault();
+      if (at === 0) return;
+      at--;
+    } else {
+      if (!atEnd || !recalled()) return;
+      e.preventDefault();
+      at++;
+    }
+    input.value = prompts[at] ?? draft;
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.scrollTop = input.scrollHeight;
+    syncSendState();
+  }
+  var MAX_QUOTE = 600;
   function setReplyQuote(text) {
+    const own2 = ownWords(text) || text.trim();
     put2((x) => {
-      x.quote = text;
+      x.quote = own2.length > MAX_QUOTE ? own2.slice(0, MAX_QUOTE).trimEnd() + "…" : own2;
     });
+    syncSendState();
+    if (own2) input.focus();
   }
-  function sendTask(ctx = "", _expanded = false) {
+  function takeQuote(text) {
+    if (!s.quote) return text;
+    const out = s.quote.split("\n").map((l) => ("> " + l).trimEnd()).join("\n") + (text ? "\n\n" + text : "");
+    setReplyQuote("");
+    return out;
+  }
+  function oneLine(md) {
+    const t = document.createElement("template");
+    t.innerHTML = renderMarkdown4(md, false);
+    return (t.content.textContent ?? "").replace(/\s+/g, " ").trim();
+  }
+  var Quote = () => memo(() => {
+    return memo(() => {
+      return !!s.quote;
+    })() ? [(() => {
+      var _el$ = _tmpl$110();
+      insert(_el$, () => {
+        return oneLine(s.quote);
+      });
+      return _el$;
+    })(), (() => {
+      var _el$2 = _tmpl$230();
+      _el$2.addEventListener("click", () => {
+        setReplyQuote("");
+        input.focus();
+      });
+      insert(_el$2, createComponent(RemoveIcon, {}));
+      return _el$2;
+    })()] : void 0;
+  });
+  var INIT = "Inspect this repository (structure, stack, build/test commands, key conventions) and write a concise .mentat/rules.md file (under 40 lines) so future sessions start grounded.";
+  function slashCommand(text) {
+    const cmd = text.toLowerCase();
+    switch (cmd) {
+      case "/plan":
+      case "/act":
+        setInput("");
+        v.isPlan = cmd === "/plan";
+        updatePlanBtn();
+        post({
+          type: "set_plan",
+          plan: v.isPlan
+        });
+        return true;
+      case "/init":
+        input.value = INIT;
+        sendTask("", true);
+        return true;
+    }
+    const slash = /^\/([a-z0-9][a-z0-9-]*)(?:\s+([^]*))?$/i.exec(text);
+    const starter = slash?.[1] && findStarter(slash[1].toLowerCase());
+    if (starter && starter.prompt !== "/init") {
+      runStarter(starter, (slash[2] || "").trim(), true);
+      return true;
+    }
+    switch (cmd) {
+      case "/undo":
+      case "/rollback":
+      case "/clear":
+      case "/stats":
+      case "/update":
+        setInput("");
+        post({ type: cmd === "/undo" ? "undo" : cmd === "/rollback" ? "rollback" : cmd === "/clear" ? "clear" : cmd === "/stats" ? "stats" : "update" });
+        if (cmd === "/clear") emptyChat(true);
+        return true;
+    }
+    return false;
+  }
+  var queueIds = 0;
+  function sendTask(ctx = "", expanded = false) {
     const text = input.value.trim(), imgs = [...s.pendingImages];
     if (!text && !imgs.length) return;
+    if (!expanded) remember(text);
+    if (text && !imgs.length && slashCommand(text)) return;
+    const out = takeQuote(text);
     put2((x) => {
       x.pendingImages = [];
     });
-    input.value = "";
-    syncSendState();
+    setInput("");
     if (s.busy && !s.hasOrchestrator) {
-      const id = ++qSeq;
+      const id = ++queueIds;
       put2((x) => {
         x.queuedTasks.push({
           id,
-          text,
+          text: out,
           images: imgs,
           mode: "steer",
           sent: false
@@ -9031,11 +12258,11 @@
       if (!s.stopping) postSteer(id);
       return;
     }
-    submitTask(text, imgs, ctx);
+    submitTask(out, imgs, ctx);
   }
   function stopRun() {
     if (!s.busy) return;
-    for (const t of s.queuedTasks) unsteer(t.id);
+    for (const id of s.queuedTasks.map((t) => t.id)) unsteer(id);
     put2((x) => {
       x.stopping = true;
       x.queuePaused = x.queuedTasks.length > 0;
@@ -9043,7 +12270,47 @@
     renderLive();
     post({ type: "stop" });
   }
+  var NEXT = {
+    ask: "edit",
+    edit: "auto",
+    auto: "ask",
+    "shai-hulud": "ask"
+  };
+  function onKey(e) {
+    if (e.key === "Tab" && e.shiftKey) {
+      e.preventDefault();
+      setMode(NEXT[s.curMode]);
+      return;
+    }
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendTask();
+    }
+    if (e.key === "Escape") {
+      if (s.splitJob && document.body.classList.contains("side-open")) closeSplit();
+      else stopRun();
+    }
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") recallPrompt(e);
+  }
+  function onPaste(e) {
+    for (const item of e.clipboardData?.items ?? []) {
+      if (!item.type.startsWith("image/")) continue;
+      e.preventDefault();
+      const file = item.getAsFile();
+      if (!file) continue;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const b64 = String(reader.result || "").split(",").pop();
+        if (b64) void addPendingImage(b64);
+      };
+      reader.readAsDataURL(file);
+    }
+  }
   function mountComposer() {
+    render(() => createComponent(Quote, {}), quoteBar);
+    watch(() => !!s.quote, (on2) => {
+      quoteBar.classList.toggle("has", on2);
+    });
     watch(() => s.busy, (on2) => {
       sendBtn.style.display = on2 ? "none" : "inline-flex";
       stopBtn.style.display = on2 ? "inline-flex" : "none";
@@ -9051,16 +12318,13 @@
     sendBtn.onclick = () => sendTask();
     stopBtn.onclick = () => stopRun();
     input.addEventListener("input", syncSendState);
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        sendTask();
-      }
-    });
+    input.addEventListener("keydown", onKey);
+    input.addEventListener("paste", onPaste);
+    refitOnResize();
   }
 
   // src/panel/chat.ts
-  var { renderMarkdown: renderMarkdown4, ownWords } = window.mentatMd;
+  var { renderMarkdown: renderMarkdown5, ownWords: ownWords2 } = window.mentatMd;
   function newMid() {
     return "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   }
@@ -9069,29 +12333,29 @@
     t.innerHTML = html;
     return t.content.textContent ?? "";
   }
-  function userItem(text, images, mid, at, reaction = "") {
-    const html = text ? renderMarkdown4(text, false) : "", quotes = html.includes('<div class="md-quote">');
-    return { k: "user", id: newId(), text, images, mid, at, reaction, html, quotes, said: quotes ? ownWords(text) || "Quote" : plain2(html) };
+  function userItem(text, images, mid, at2, reaction = "") {
+    const html = text ? renderMarkdown5(text, false) : "", quotes = html.includes('<div class="md-quote">');
+    return { k: "user", id: newId(), text, images, mid, at: at2, reaction, html, quotes, said: quotes ? ownWords2(text) || "Quote" : plain2(html) };
   }
-  function replyItem(html, raw, at) {
-    return { k: "reply", id: newId(), ack: "", chips: false, body: null, html, raw, settled: !!raw, at };
+  function replyItem(html, raw, at2) {
+    return { k: "reply", id: newId(), ack: "", chips: false, body: null, html, raw, settled: !!raw, at: at2 };
   }
   function lastUserText() {
     return all("user").pop()?.said ?? "";
   }
   function ownText(i) {
-    return [i.ack ? plain2(renderMarkdown4(i.ack, false)).trim() : "", i.raw.trim()].filter(Boolean).join("\n\n");
+    return [i.ack ? plain2(renderMarkdown5(i.ack, false)).trim() : "", i.raw.trim()].filter(Boolean).join("\n\n");
   }
-  function addUserMsg(text, images = [], mid = "", at = 0) {
+  function addUserMsg(text, images = [], mid = "", at2 = 0) {
     clearWelcome();
-    const id = add(userItem(text, images, mid, at));
+    const id = add(userItem(text, images, mid, at2));
     scroll();
     chat.sync();
     return id;
   }
-  function addReply(html, raw = "", at = Date.now()) {
+  function addReply(html, raw = "", at2 = Date.now()) {
     clearWelcome();
-    const id = add(replyItem(html, raw, at));
+    const id = add(replyItem(html, raw, at2));
     scroll();
     return id;
   }
@@ -9108,23 +12372,23 @@
   function actionsSummary(acts) {
     if (!acts?.length) return null;
     const cmds = acts.filter((a) => a.kind !== "edit" && !a.review), edits = acts.filter((a) => a.kind === "edit");
-    const bad = (xs, st) => xs.filter((a) => a.status === st).length;
-    const parts = [];
+    const bad = (xs, st2) => xs.filter((a) => a.status === st2).length;
+    const parts2 = [];
     if (cmds.length) {
       let t = cmds.length + (cmds.length === 1 ? " command" : " commands");
       const f = bad(cmds, "failed") + bad(cmds, "timed out"), d = bad(cmds, "declined");
       if (f) t += ", " + f + " failed";
       if (d) t += ", " + d + " not run";
-      parts.push({ t, bad: f + d > 0 });
+      parts2.push({ t, bad: f + d > 0 });
     }
     if (edits.length) {
       const ok = edits.filter((a) => a.status === "ok").length;
-      parts.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits.length ? ", " + (edits.length - ok) + " rejected" : ""), bad: ok < edits.length });
+      parts2.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits.length ? ", " + (edits.length - ok) + " rejected" : ""), bad: ok < edits.length });
     }
-    if (acts.some((a) => a.review && a.status !== "ok")) parts.push({ t: "not reviewed", bad: true });
-    const mark2 = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
-    const title = acts.map((a) => a.review && a.status !== "ok" ? "– " + a.what + " (not reviewed)" : (mark2[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
-    return { parts, title };
+    if (acts.some((a) => a.review && a.status !== "ok")) parts2.push({ t: "not reviewed", bad: true });
+    const mark = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
+    const title = acts.map((a) => a.review && a.status !== "ok" ? "– " + a.what + " (not reviewed)" : (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
+    return { parts: parts2, title };
   }
   function addFoot(how, acts) {
     add({
@@ -9136,8 +12400,8 @@
     scroll();
   }
   function userAfter(id) {
-    const at = s.log.findIndex((i) => i.id === id);
-    return at >= 0 && s.log.some((i, n) => n > at && i.k === "user");
+    const at2 = s.log.findIndex((i) => i.id === id);
+    return at2 >= 0 && s.log.some((i, n) => n > at2 && i.k === "user");
   }
   var flashing = /* @__PURE__ */ new WeakMap();
   function jumpToAsk(id) {
@@ -9162,35 +12426,35 @@
     const users = () => log2.filter((i) => is(i, "user"));
     const homeJobs = (ask2, reply2) => {
       if (!ask2?.mid || !s.jobs.some((j) => j.askMid === ask2.mid)) return;
-      const home = reply2 ?? replyItem("", "", 0);
-      if (!reply2) log2.push(home);
-      home.chips = true;
-      homes.set(ask2.mid, { ask: ask2.id, home: home.id });
+      const home2 = reply2 ?? replyItem("", "", 0);
+      if (!reply2) log2.push(home2);
+      home2.chips = true;
+      homes.set(ask2.mid, { ask: ask2.id, home: home2.id });
     };
     let ask;
-    for (const m of messages) {
-      const content = String(m.content || "");
-      if (m.role === "user" && /^Summary of earlier work\b/i.test(content)) {
-        log2.push({ k: "summary", id: newId(), html: renderMarkdown4(content.replace(/^Summary of earlier work[^:\n]*:\s*/i, ""), false) });
-      } else if (m.role === "user") {
+    for (const m2 of messages) {
+      const content = String(m2.content || "");
+      if (m2.role === "user" && /^Summary of earlier work\b/i.test(content)) {
+        log2.push({ k: "summary", id: newId(), html: renderMarkdown5(content.replace(/^Summary of earlier work[^:\n]*:\s*/i, ""), false) });
+      } else if (m2.role === "user") {
         homeJobs(ask);
-        ask = userItem(content, m.images ?? [], m.mid ?? "", 0, m.reaction);
+        ask = userItem(content, m2.images ?? [], m2.mid ?? "", 0, m2.reaction);
         log2.push(ask);
         const typed = content.replace(/^\(From the person, typed while you work:\) /, "");
-        if (!(m.images && typed === "Inspect this image.")) remember(typed);
-      } else if (m.role === "assistant" && content.trim() !== "Understood. Ready to continue.") {
-        if (m.re && log2.at(-1)?.k !== "user") {
-          const want = norm(m.re_ask || "");
-          log2.push({ k: "head", id: newId(), title: m.re, ask: want && users().reverse().find((u) => norm(plain2(u.html)) === want)?.id || 0 });
+        if (!(m2.images && typed === "Inspect this image.")) remember(typed);
+      } else if (m2.role === "assistant" && content.trim() !== "Understood. Ready to continue.") {
+        if (m2.re && log2.at(-1)?.k !== "user") {
+          const want = norm(m2.re_ask || "");
+          log2.push({ k: "head", id: newId(), title: m2.re, ask: want && users().reverse().find((u) => norm(plain2(u.html)) === want)?.id || 0 });
         }
-        const reply2 = replyItem(renderMarkdown4(content, false), content, 0);
+        const reply2 = replyItem(renderMarkdown5(content, false), content, 0);
         log2.push(reply2);
         homeJobs(ask, reply2);
         ask = void 0;
       }
     }
     homeJobs(ask);
-    const estimate = Math.round(messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
+    const estimate = Math.round(messages.reduce((n, m2) => n + String(m2.content || "").length, 0) / 4);
     setLog(log2);
     put2((x) => {
       x.ctxEstimate = estimate;
@@ -9222,72 +12486,122 @@
   }
 
   // src/panel/views/Allowed.tsx
-  function openAllow() {
+  var _tmpl$111 = /* @__PURE__ */ template(`<span class=al-empty>No extra commands yet.`);
+  var _tmpl$231 = /* @__PURE__ */ template(`<span class=al-tag><span></span><button><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
+  var allowPop = byId("allowPop");
+  var allowTags = byId("allowTags");
+  var allowStatus = byId("allowStatus");
+  var allowInput = byId("allowInput", HTMLInputElement);
+  var FLASH_MS = 700;
+  var [items, setItems] = createSignal2([]);
+  function show(list2) {
+    setItems(list2);
+    flush();
+    byId("allowCount").textContent = String(list2.length);
   }
-  function onAllowList(_ev) {
-  }
-  function mountAllowed() {
-  }
-
-  // src/panel/views/Gpu.tsx
-  function onGpuQueue(_ev) {
-  }
-  function mountGpu() {
-    post({ type: "gpu_queue" });
-  }
-
-  // src/panel/views/Hosts.tsx
-  function onHosts(_ev) {
-  }
-  function onSshActivity(_ev) {
-  }
-  function mountHosts() {
-    post({ type: "hosts" });
-  }
-
-  // src/panel/views/ModePop.tsx
-  function onWormMenu(_ev) {
-  }
-  function onWormAdded(_ev) {
-  }
-  function onAutoMenu(_ev) {
-  }
-  function mountModePop() {
-  }
-
-  // src/panel/views/ModelMenu.tsx
-  var badge = byId("modelBadge");
-  function setModel(name2) {
-    put2((x) => {
-      x.modelName = name2;
+  function save2(list2, note) {
+    show(list2);
+    allowStatus.textContent = note + " · saving…";
+    allowStatus.classList.remove("saved");
+    post({
+      type: "set_allow",
+      items: list2
     });
-    fitModel();
   }
-  function fitModel() {
+  function add2() {
+    const have = items(), fresh2 = [];
+    for (const raw of allowInput.value.split(/[\n,]/)) {
+      const c = raw.trim().replace(/\s+/g, " ");
+      if (!c) continue;
+      const tag = have.includes(c) ? allowTags.children[have.indexOf(c)] : void 0;
+      if (tag) {
+        tag.classList.add("flash");
+        tag.scrollIntoView({ block: "nearest" });
+        setTimeout(() => tag.classList.remove("flash"), FLASH_MS);
+      } else if (!fresh2.includes(c)) fresh2.push(c);
+    }
+    allowInput.value = "";
+    allowInput.focus();
+    if (!fresh2.length) return;
+    save2([...have, ...fresh2], "Added " + fresh2.join(", "));
+    allowTags.scrollTop = allowTags.scrollHeight;
   }
-  function onModelsList(_ev) {
+  function onAllowList(ev) {
+    const wasSaving = /saving…$/.test(allowStatus.textContent || "");
+    show(ev.items ?? []);
+    if (!wasSaving) return;
+    allowStatus.textContent = ev.pending ? "Saved · applies next turn" : "Saved";
+    allowStatus.classList.add("saved");
   }
-  function mountModelMenu() {
-    setModel(saved().model || badge.textContent);
+  function openAllow() {
+    closeUsage();
+    allowStatus.textContent = "";
+    allowStatus.classList.remove("saved");
+    allowPop.classList.add("open");
+    fitPop(allowPop);
+    setTimeout(() => allowInput.focus(), 0);
+  }
+  var close2 = () => allowPop.classList.remove("open");
+  function mountAllowed() {
+    render(() => createComponent(For, {
+      get each() {
+        return items();
+      },
+      get fallback() {
+        return _tmpl$111();
+      },
+      children: (cmd, i) => (() => {
+        var _el$2 = _tmpl$231();
+        var _el$3 = _el$2.firstChild;
+        var _el$4 = _el$3.nextSibling;
+        setAttribute(_el$2, "data-tip", cmd);
+        insert(_el$3, cmd);
+        _el$4.addEventListener("click", (e) => {
+          e.stopPropagation();
+          save2(items().filter((_, at2) => at2 !== i()), "Removed " + cmd);
+        });
+        setAttribute(_el$4, "data-tip", "Remove " + cmd);
+        setAttribute(_el$4, "aria-label", "Remove " + cmd);
+        return _el$2;
+      })()
+    }), allowTags);
+    show([]);
+    byId("allowAddBtn").onclick = add2;
+    allowInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        add2();
+      }
+    });
+    byId("allowClose").onclick = close2;
+    byId("allowAll").onclick = () => post({ type: "open_settings" });
+    allowPop.addEventListener("click", (e) => e.stopPropagation());
+    document.addEventListener("click", close2);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && allowPop.classList.contains("open")) {
+        close2();
+        input.focus();
+      }
+    });
   }
 
   // src/panel/views/Report.ts
-  var { renderMarkdown: renderMarkdown5 } = window.mentatMd;
+  var { renderMarkdown: renderMarkdown6 } = window.mentatMd;
   var REPORT_SHOW = 450;
   function reportHtml(text, job) {
     const t = text.trim();
-    if (!job || t.length <= REPORT_SHOW) return renderMarkdown5(t, false);
+    if (!job || t.length <= REPORT_SHOW) return renderMarkdown6(t, false);
     const blocks = t.split(/\n\s*\n/);
     let head = blocks[0] ?? "", i = 1;
     if (/:\s*$/.test(head) && blocks[1]) head += "\n" + blocks[i++];
     for (let b = blocks[i]; b !== void 0 && !/^```/.test(b) && head.length + b.length <= REPORT_SHOW; b = blocks[++i]) head += "\n\n" + b;
-    if (i >= blocks.length) return renderMarkdown5(t, false);
+    if (i >= blocks.length) return renderMarkdown6(t, false);
     if (head.length > 500 || /^```/.test(head)) head = head.slice(0, 400).replace(/\s+\S*$/, "") + "…";
-    return renderMarkdown5(head, false) + '<button class="full-report" data-job="' + job.id + '">Full report</button>';
+    return renderMarkdown6(head, false) + '<button class="full-report" data-job="' + job.id + '">Full report</button>';
   }
 
   // src/panel/on.ts
-  var { renderMarkdown: renderMarkdown6 } = window.mentatMd;
+  var { renderMarkdown: renderMarkdown7 } = window.mentatMd;
   function on(ev) {
     switch (ev.type) {
       case "gpu_queue":
@@ -9365,9 +12679,6 @@
       case "allow_list":
         onAllowList(ev);
         break;
-      case "models_list":
-        onModelsList(ev);
-        break;
       case "worm_menu":
         onWormMenu(ev);
         break;
@@ -9396,7 +12707,7 @@
       }
       case "orch_reply":
         if (!ev.text) break;
-        addReply(renderMarkdown6(ev.text, false), ev.text);
+        addReply(renderMarkdown7(ev.text, false), ev.text);
         v.isPlan = s.curMode === "ask";
         updatePlanBtn();
         break;
@@ -9675,7 +12986,7 @@
     const job = curJob();
     if (job && text && v.curReply && userAfter(v.curReply)) {
       const said = v.curRaw.trim();
-      settleReply(said ? renderMarkdown6(said, false) : "", said);
+      settleReply(said ? renderMarkdown7(said, false) : "", said);
       add({ k: "head", title: job.title, ask: job.ask });
       addReply(reportHtml(text, job), text);
     } else if (v.curReply) {
@@ -9683,7 +12994,7 @@
       if (text && !out.endsWith(text)) out = (out ? out + "\n\n" : "") + text;
       settleReply(reportHtml(out, job), out);
     } else if (text) addReply(reportHtml(text, job), text);
-    const left = ev.unfinished ?? [], unfinished = left.length > 0 || /^(\*\*)?not finished/i.test(text);
+    const left2 = ev.unfinished ?? [], unfinished = left2.length > 0 || /^(\*\*)?not finished/i.test(text);
     const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0;
     putJob(s.curJob, (j) => {
       j.acts = acts;
@@ -9692,17 +13003,17 @@
     setBusy(false);
     resetAssistant();
     if (job) scroll();
-    else if (hadWork || ev.actions?.length || left.length) addFoot(unfinished ? "Not finished" : "Done", ev.actions);
+    else if (hadWork || ev.actions?.length || left2.length) addFoot(unfinished ? "Not finished" : "Done", ev.actions);
     nextInQueue();
   }
 
   // src/panel/testhook.ts
   var each = (root, sel) => Array.from(root.querySelectorAll(sel));
   var flat = (e) => (e?.textContent ?? "").replace(/\s+/g, " ").trim();
-  var shown = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+  var shown2 = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
   var name = (b) => b.textContent.trim() || b.getAttribute("aria-label") || "";
   var enabled = (b) => !(b instanceof HTMLButtonElement && b.disabled);
-  var place = (e) => {
+  var place2 = (e) => {
     const r = e.getBoundingClientRect();
     return [Math.round(r.left), Math.round(r.width)];
   };
@@ -9718,8 +13029,8 @@
       logoPlays: logoPlays(),
       queue: s.queuedTasks.map((t) => ({ text: t.text, mode: t.mode, sent: t.sent })),
       paused: s.queuePaused,
-      live: shown(document.getElementById("liveStatus")) ? flat(document.getElementById("liveStatus")).slice(0, 200) : "",
-      stall: shown(byId("stallBar")),
+      live: shown2(document.getElementById("liveStatus")) ? flat(document.getElementById("liveStatus")).slice(0, 200) : "",
+      stall: shown2(byId("stallBar")),
       cards: each(log, ".card").map((c) => ({ text: flat(c).slice(0, 200), buttons: each(c, "button").filter(enabled).map(name) })),
       jobs: s.jobs.map((j) => {
         const chip = chipOf(j.id);
@@ -9744,12 +13055,12 @@
       ovBadge: byId("ovBtnN").textContent,
       worker: s.splitJob ? workerView.state() : null,
       workerShown: workerViewEl.getClientRects().length > 0,
-      workerRect: s.splitJob ? place(workerViewEl) : null,
-      logRect: place(log),
-      messages: each(log, ".msg").map((m) => ({
-        role: m.classList.contains("user") ? "user" : "assistant",
-        text: flat(m).slice(0, 300),
-        reaction: m.querySelector(":scope > .msg-react")?.textContent ?? ""
+      workerRect: s.splitJob ? place2(workerViewEl) : null,
+      logRect: place2(log),
+      messages: each(log, ".msg").map((m2) => ({
+        role: m2.classList.contains("user") ? "user" : "assistant",
+        text: flat(m2).slice(0, 300),
+        reaction: m2.querySelector(":scope > .msg-react")?.textContent ?? ""
       })),
       editing: editBox()?.value ?? null,
       notes: all("rewound").map((n) => n.text),
@@ -9765,7 +13076,7 @@
   function mountTestHook() {
     new MutationObserver((muts) => {
       const live = document.getElementById("turnLive");
-      if (muts.some((m) => !live?.contains(m.target))) lastChange = Date.now();
+      if (muts.some((m2) => !live?.contains(m2.target))) lastChange = Date.now();
     }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
     window.__mentat = {
       /** Always show the first quote, so a screenshot is the same every run (scripts/mockups). */
@@ -9788,6 +13099,11 @@
       stop() {
         stopRun();
       },
+      /** The host's own new chat: nothing is typed in the panel. */
+      clear() {
+        post({ type: "clear" });
+        return true;
+      },
       replyWorker(text) {
         workerView.reply(text);
       },
@@ -9807,8 +13123,8 @@
         if (j) showPop(j.id, true);
         return !!j;
       },
-      context(m) {
-        cxSend(m);
+      context(m2) {
+        cxSend(m2);
         return true;
       },
       openChat(i) {
@@ -9854,23 +13170,23 @@
   });
 
   // src/shared/selftest.tsx
-  var _tmpl$50 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$118 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
-    const box = document.createElement("div"), shown2 = [];
+    const box2 = document.createElement("div"), shown3 = [];
     const stop = render(() => (() => {
-      var _el$ = _tmpl$50();
+      var _el$ = _tmpl$118();
       _el$.addEventListener("click", () => setN((x) => x + 1));
       insert(_el$, n);
       effect2(() => n(), (_v$, _$p) => {
         _v$ !== _$p && setAttribute(_el$, "data-n", _v$);
       });
       return _el$;
-    })(), box);
-    const button = box.querySelector("button");
+    })(), box2);
+    const button = box2.querySelector("button");
     const look = () => {
       flush();
-      shown2.push(`${button?.dataset.n}${box.textContent}`);
+      shown3.push(`${button?.dataset.n}${box2.textContent}`);
     };
     look();
     setN(5);
@@ -9878,7 +13194,7 @@
     button?.click();
     look();
     stop();
-    return shown2.join();
+    return shown3.join();
   }
 
   // src/panel/panel.js

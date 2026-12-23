@@ -65,7 +65,6 @@ export interface Shapes {
   job_start: { title?: string; ack?: string };
   mode: { mode?: Mode; preset?: Preset; plan?: boolean; folders?: string[] };
   mode_note: { mode?: Mode; text?: string; folders?: string[] };
-  models_list: { models?: string[]; current?: string; recommended?: { name: string; note: string; tag: string }[] };
   open_allow: object;
   orch_reply: { text?: string };
   plan: { steps?: string[]; done?: number };

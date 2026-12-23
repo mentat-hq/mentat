@@ -17,7 +17,7 @@ import { onHosts, onSshActivity } from "./views/Hosts";
 import { onProgress, renderLive, TOOL_LABELS, waitingOnPerson } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
 import { onAutoMenu, onWormAdded, onWormMenu } from "./views/ModePop";
-import { onModelsList, setModel } from "./views/ModelMenu";
+import { setModel } from "./views/ModelMenu";
 import { setIncognito, updatePlanBtn } from "./views/ModeStrip";
 import { queueChanged, sendNextQueued } from "./views/QueueBar";
 import { reportHtml } from "./views/Report";
@@ -60,7 +60,6 @@ export function on(ev: Msg): void {
     case "run_init": setInput("/init"); sendTask(); break;
     case "open_allow": openAllow(); break;
     case "allow_list": onAllowList(ev); break;
-    case "models_list": onModelsList(ev); break;
     case "worm_menu": onWormMenu(ev); break;
     case "worm_added": onWormAdded(ev); break;
     case "auto_menu": onAutoMenu(ev); break;
