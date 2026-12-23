@@ -201,8 +201,9 @@ async function connect(port) {
     return r.result?.result?.value;
   };
   let panel = null; // { sid, id } of the frame that steps run in: the chat panel (window.__mentat), or another webview
-  // Recipe step {"frame": "settings"} moves steps into the mentat Settings tab; {"frame": "panel"} moves them back.
-  const FRAMES = { panel: "typeof window.__mentat === 'object'", settings: "!!document.querySelector('main.wrap #sections .row')" };
+  // Recipe step {"frame": "settings"} moves steps into the mentat Settings tab, {"frame": "worker"} into the editor tab
+  // with a worker's transcript (window.__worker); {"frame": "panel"} moves them back.
+  const FRAMES = { panel: "typeof window.__mentat === 'object'", settings: "!!document.querySelector('main.wrap #sections .row')", worker: "typeof window.__worker === 'object'" };
   let frame = "panel";
   const findPanel = async (ms = 30000) => {
     const t = Date.now() + ms;
@@ -514,7 +515,13 @@ async function runOne(recipe, theme) {
           await sleep(200);
         }
       }
-      else if ("workbenchAssert" in step) { if (!(await c.top(step.workbenchAssert))) failures.push(`${label}: ${step.msg || "assert failed"}`); }
+      else if ("workbenchAssert" in step) {
+        // Polls for up to the step's timeout: VS Code's own tabs and pickers open a moment after the click.
+        const until = Date.now() + ms;
+        let ok;
+        while (!(ok = await c.top(step.workbenchAssert)) && Date.now() < until) await sleep(100);
+        if (!ok) failures.push(`${label}: ${step.msg || "assert failed"}`);
+      }
       else if ("js" in step) { const v = await c.inPanel(step.js); if (v !== undefined && v !== null) log(`   js -> ${JSON.stringify(v).slice(0, 300)}`); }
       else if ("press" in step) {
         const js = `(() => { const b = Array.from(document.querySelectorAll("button")).find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(step.press)})); if (b) b.click(); return !!b; })()`;

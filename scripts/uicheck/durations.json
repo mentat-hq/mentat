@@ -2,6 +2,7 @@
  "allowed-commands": 8,
  "approval-remembered": 6,
  "attach-menu": 6,
+ "attach-rows": 9,
  "cards-and-errors": 9,
  "checkpoints": 8,
  "context-pane": 12,
@@ -17,6 +18,7 @@
  "model-ensure-fresh": 16,
  "model-menu": 6,
  "overview": 10,
+ "overview-clicks": 12,
  "own-preset": 7,
  "prompt-recall": 9,
  "rail-edges": 15,
@@ -46,6 +48,7 @@
  "ssh-prompts": 7,
  "ssh-terminal": 13,
  "stall-bar": 157,
+ "stall-retry": 6,
  "starters": 8,
  "status-chips": 7,
  "status-cluster": 12,
@@ -58,5 +61,7 @@
  "wide-chat": 9,
  "worker-chat": 12,
  "worker-chips": 10,
+ "worker-stream-still": 13,
+ "worker-tab": 9,
  "worker-terminal": 6
 }
