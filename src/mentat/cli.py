@@ -12,7 +12,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, banner, daemons, demo, devchannel, gpuqueue, offline, ollama, reviewer, sources, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, engine, gpuqueue, llamacpp, offline, ollama, reviewer, sources, vscode, windows
 from .models import ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 from .working import WorkingUI
@@ -194,6 +194,18 @@ def _missing(defaults: list[str]) -> list[str]:
     return [x for x in defaults if x not in have and f"{x}:latest" not in have]
 
 
+def cmd_engine(args) -> int:
+    if (args.what == "use") != bool(args.name):
+        bad("say `mentat engine use llamacpp` or `mentat engine use ollama`")
+        return 2
+    try:
+        print(engine.use(args.name) if args.name else getattr(engine, args.what)())
+    except (OSError, RuntimeError) as e:
+        bad(str(e))
+        return 1
+    return 0
+
+
 def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str | None = None,
                     reviewer_setting: str | None = None) -> int:
     """Install any missing default model, without asking. A local check comes first, so nothing touches the
@@ -201,8 +213,8 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
     def say(obj: dict) -> None:
         if emit:
             emit(obj)
-    if os.environ.get("MENTAT_MODEL_ENSURE", "").lower() == "off" or offline.is_on():
-        say({"missing": [], "skipped": True})  # sandboxes, tests, or Ollama kept off the internet
+    if os.environ.get("MENTAT_MODEL_ENSURE", "").lower() == "off" or llamacpp.on() or offline.is_on():
+        say({"missing": [], "skipped": True})  # sandboxes, tests, llama.cpp (it doesn't use Ollama's files), or no internet
         return 0
     if not r.dry_run and not ollama.running():
         bad("Ollama isn't running (try: sudo systemctl restart ollama)")
@@ -773,13 +785,20 @@ def cmd_agent(args: argparse.Namespace) -> int:
     rev = None
     try:
         if chat:
-            intro.step("connecting to Ollama")
-        up = ollama.running()
+            intro.step("connecting to " + ("llama.cpp" if llamacpp.on() else "Ollama"))
+        if llamacpp.on():  # starts it when needed, and refuses a stranger on its port
+            try:
+                engine.start()
+                up = True
+            except (OSError, RuntimeError) as e:
+                up, why = False, str(e)
+        else:
+            up = ollama.running()
         installed = ollama.local_models() if up and chat else []
         if up and chat:
             from . import reviewer as reviewer_mod
             rev = reviewer_mod.pick(model, installed, getattr(args, "reviewer", "auto"))
-            intro.show(model, ollama.API, root, plan=plan, reviewer=rev)
+            intro.show(model, llamacpp.api() if llamacpp.on() else ollama.API, root, plan=plan, reviewer=rev)
     except BaseException:
         if intro:
             intro.done()
@@ -787,7 +806,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if not up:
         if intro:
             intro.done()
-        bad(f"Ollama isn't answering on {ollama.API} (try: sudo systemctl restart ollama)")
+        bad(f"{why} (to go back to Ollama: mentat engine use ollama)" if llamacpp.on() else
+            f"Ollama isn't answering on {ollama.API} (try: sudo systemctl restart ollama)")
         return 1
     ctx = hardware.max_ctx(args.context or _dropin_context())
     allow = agent.split_allow(args.allow, sysops=sysops)
@@ -990,6 +1010,11 @@ def build_parser() -> argparse.ArgumentParser:
     gq = sub.add_parser("gpu", help="show the GPU queue: running job, waiting jobs, loaded model, VRAM")
     gq.add_argument("--json", action="store_true", help="print JSON instead of text")
     gq.set_defaults(func=lambda a: gpuqueue.main(["--json"] if a.json else []))
+
+    en = sub.add_parser("engine", help="llama.cpp's server: status, start, stop, or use llamacpp|ollama")
+    en.add_argument("what", nargs="?", default="status", choices=["status", "start", "stop", "use"])
+    en.add_argument("name", nargs="?", choices=["llamacpp", "ollama"], help="with use: the engine mentat talks to")
+    en.set_defaults(func=cmd_engine)
 
     lp = sub.add_parser("loops", help="show open loops: launched jobs and promises not yet collected")
     lp.add_argument("what", nargs="*", metavar="done TARGET",

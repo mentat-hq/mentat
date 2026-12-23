@@ -122,6 +122,15 @@ def test_early_abort_drops_a_crawling_download_but_not_a_fast_one():
     assert guards.pull_rate(fast) == 80.0
 
 
+def test_a_finished_download_is_not_a_slow_host():
+    # The checksum and the tool-call test follow the download inside phase "pull": 5 min with nothing arriving.
+    for gb_s, size in ((0.025, 8.1), (0.06, 8.1), (0.11, 8.1), (0.08, 1.0)):
+        samples = []
+        for t in range(0, 700, 15):
+            samples.append((t, _probe("pull", min(size, t * gb_s))))
+            assert guards.early_abort(samples, t, 0) == "", (gb_s, size, t)
+
+
 def test_early_abort_drops_a_box_not_ready_in_time():
     samples = [(700, _probe("mentat", 8.1))]
     assert guards.early_abort(samples, 700, 0) == ""

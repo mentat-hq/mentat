@@ -26,6 +26,7 @@ def _same_hardware_tier_everywhere(monkeypatch):
         if (k.startswith(("MENTAT_", "OLLAMA_", "GIT_"))) and k not in keep:
             monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("MENTAT_HW", "full")
+    monkeypatch.setenv("MENTAT_ENGINE", "ollama")  # not whatever this machine's ~/.config/mentat/engine says
     monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")
     monkeypatch.setenv("MENTAT_TRACE", "0")
     yield
