@@ -41,29 +41,6 @@ def test_all_off_by_default(monkeypatch):
     assert Orchestrator.build_worker_brief("fix it") == "fix it"
 
 
-def test_read_ledger_points_back_then_lets_a_second_ask_through(tmp_path, monkeypatch):
-    monkeypatch.setenv("MENTAT_READ_LEDGER", "1")
-    (tmp_path / "a.py").write_text("def f():\n    return 1\n")
-    a = agent.Agent(tmp_path, "m", FakeUI())
-    out, _ = _run(a, [_call("read_file", path="a.py"), _call("read_file", path="a.py", start=1, end=1),
-                      _call("read_file", path="a.py"), {"role": "assistant", "content": "done"}])
-    first, second, third = _tool_results(a)
-    assert "def f" in first
-    assert second.startswith("UNCHANGED since step 1: a.py (lines 1-1)") and "Defines: f" in second
-    assert "def f" in third  # asked again right away: maybe trimmed, so it gets the text
-
-
-def test_read_ledger_rereads_after_a_change(tmp_path, monkeypatch):
-    monkeypatch.setenv("MENTAT_READ_LEDGER", "1")
-    p = tmp_path / "a.txt"
-    p.write_text("one\n")
-    led = switches.ReadLedger()
-    led.record(p, {"path": "a.txt"}, "    1 one", 1)
-    assert led.check(p, {"path": "a.txt"}).startswith("UNCHANGED")
-    p.write_text("two\n")
-    assert led.check(p, {"path": "a.txt"}) == ""
-
-
 def _calc(tmp_path, monkeypatch) -> agent.Agent:
     monkeypatch.setenv("MENTAT_TEST_FIRST", "1")
     monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
@@ -145,22 +122,6 @@ def test_intent_brief_does_not_change_what_the_plan_must_cover(monkeypatch):
         assert plan.request_of(brief) == plan.request_of(plain) == asked
 
 
-def test_strategy_swap_gives_a_different_concrete_step_each_time():
-    s = switches.StrategySwap()
-    a, b = s.note("`search`"), s.note("`search`")
-    assert a != b and "outline" in a
-    assert "replace_lines" in s.next("replace_in_file")
-
-
-def test_strategy_swap_replaces_the_stop(tmp_path, monkeypatch):
-    monkeypatch.setenv("MENTAT_STRATEGY_SWAP", "1")
-    (tmp_path / "a.txt").write_text("x\n")
-    a = agent.Agent(tmp_path, "m", FakeUI())
-    out, _ = _run(a, [_call("search", pattern="nope")] * 12 + [{"role": "assistant", "content": "gave up"}])
-    nudges = [m["content"] for m in a.messages if m.get("role") == "user" and "Do this instead" in str(m["content"])]
-    assert len(nudges) >= 2 and nudges[0] != nudges[1]
-
-
 def test_poka_yoke_refuses_an_edit_that_breaks_syntax(tmp_path, monkeypatch):
     monkeypatch.setenv("MENTAT_POKA_YOKE", "1")
     (tmp_path / "m.py").write_text("def f():\n    return 1\n")
@@ -193,17 +154,6 @@ def test_trails_reach_the_next_attempt_at_the_same_task(tmp_path):
     assert "turn-dot" in text and "rail.css failed" in text
     assert switches.Trails(tmp_path, "write a haiku about ssh hosts").for_task() == ""
     assert not (tmp_path / "mentat-trails.jsonl").exists()  # kept in .git, not the work tree
-
-
-def test_position_fix_every_eight_steps(tmp_path, monkeypatch):
-    monkeypatch.setenv("MENTAT_POSITION_FIX", "1")
-    (tmp_path / "a.txt").write_text("x\n")
-    a = agent.Agent(tmp_path, "m", FakeUI())
-    reads = [_call("list_files", path=str(i)) for i in range(9)]
-    _run(a, reads + [{"role": "assistant", "content": "done"}], task="make the dots round")
-    fixes = [m["content"] for m in a.messages if "Position fix" in str(m.get("content"))]
-    assert len(fixes) == 1 and "step 8" in fixes[0] and "make the dots round" in fixes[0]
-    assert "8 look-ups and 0 edits" in fixes[0]
 
 
 def test_intent_brief(monkeypatch):
@@ -263,24 +213,6 @@ def test_fired_is_silent_for_ordinary_results():
     assert switches.fired("read_file", "NOT WRITTEN: test first. quoted in a file") == ""
     assert switches.fired("submit_plan", "NOT ACCEPTED: the plan leaves out what the person asked for:") == ""
     assert switches.fired("run_command", "exit code 0") == ""
-
-
-def test_checklists_before_first_edit_and_before_done(tmp_path, monkeypatch):
-    monkeypatch.setenv("MENTAT_CHECKLISTS", "1")
-    (tmp_path / "a.txt").write_text("x\n")
-    a = agent.Agent(tmp_path, "m", FakeUI())
-    a.ui.auto_edit = True
-    a.auto_checks = True
-    a.ws.ensure_branch = lambda: (True, "")  # type: ignore[method-assign]
-    a._changed_files = lambda: ["a.txt"]  # type: ignore[method-assign]
-    a._run_checks = lambda changed: []  # type: ignore[method-assign]
-    edit = _call("replace_in_file", path="a.txt", old="x", new="y")
-    out, _ = _run(a, [edit, edit, {"role": "assistant", "content": "done"},
-                      {"role": "assistant", "content": "done, checked"}])
-    res = _tool_results(a)
-    assert res[0] == switches.BEFORE_EDIT and res[1].startswith("updated")
-    assert out == "done, checked"
-    assert any(m.get("content") == switches.BEFORE_DONE for m in a.messages)
 
 
 @pytest.mark.parametrize("name", switches.NAMES)

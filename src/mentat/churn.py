@@ -354,7 +354,7 @@ class RereadGuard:
 
     def record(self, args: dict, p: Path | None, result: str) -> None:
         path, r = str(args.get("path") or ""), self._range(args)
-        if r is None or not path or not result or result.startswith(("error", "NOT ", "UNCHANGED", "Already")):
+        if r is None or not path or not result or result.startswith(("error", "NOT ", "Already")):
             return
         self.pointed.pop(path, None)
         rec = self._rec(path, p)

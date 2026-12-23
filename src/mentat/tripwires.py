@@ -367,15 +367,11 @@ def mode() -> str:
     return "shadow" if v == "shadow" else ("on" if v in ("1", "on", "true", "yes") else "off")
 
 
-def between_steps(agent, sw: dict, task: str, steps_done: int, n_calls: int, recent: list[str]) -> list[tuple[str, str]]:
+def between_steps(agent, task: str, steps_done: int, n_calls: int) -> list[tuple[str, str]]:
     """Called by the worker loop after each batch of tool calls: [(kind, text)], kind 'note' (user message) or
-    'stop' (final assistant message). Holds the position-fix switch too, so agent.py stays one hook."""
-    from . import switches
+    'stop' (final assistant message)."""
     out: list[tuple[str, str]] = []
     before = steps_done - n_calls
-    if sw.get("POSITION_FIX") and before // switches.POSITION_EVERY < steps_done // switches.POSITION_EVERY:
-        plan_text = agent.work_plan.text() if agent.work_plan is not None else ""
-        out.append(("note", switches.position_fix(steps_done, task, plan_text, agent.actions, recent)))
     m = mode()
     if m == "off" or getattr(agent, "plan", False):   # plan mode never edits: nothing to watch
         return out
@@ -386,8 +382,8 @@ def between_steps(agent, sw: dict, task: str, steps_done: int, n_calls: int, rec
     if not Watchdog.due(before, steps_done):
         return out
     last_msg = agent.messages[-1] if agent.messages else {}
-    if last_msg.get("role") == "user" or out:
-        return out   # a loop/search guard (or the position fix) already spoke this step: one note at a time
+    if last_msg.get("role") == "user":
+        return out   # a loop/search guard already spoke this step: one note at a time
     from . import llm, ollama, reviewer
     model = reviewer.pick(agent.model, llm.local_models(), agent.reviewer)
     if model is None:

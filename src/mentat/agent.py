@@ -2165,20 +2165,17 @@ class Agent:
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
         self.trace = trace_mod.Trace(self.model, "worker" if getattr(self.ws, "in_worker", False) else "agent",
-                                     {**sw, **guards.trace_switches(sw["READ_LEDGER"]), "CODE_MAP": bool(self.codemap),
+                                     {**sw, **guards.trace_switches(), "CODE_MAP": bool(self.codemap),
                                       "SLIM_TOOLS": switches.slim_for(self), "WORKING_MEMORY": bool(self.working_memory)}, self.context,
                                      getattr(self, "trace_parent", ""))
         trip = switches.count_start(self.trace, task)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard(trip)   # #160 re-reads of masked lines, #382 TRIMMED_REREAD
         empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
-        ledger = switches.ReadLedger() if sw["READ_LEDGER"] else None
         self.test_first = switches.TestFirst() if sw["TEST_FIRST"] and not switches.mid_step(self) else None
         if self.test_first is not None and not self.plan:
             self.messages[-1]["content"] = str(self.messages[-1]["content"]) + switches.TEST_FIRST_ASK
             trip("test_first_ask")
         focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
-        swap = switches.StrategySwap() if sw["STRATEGY_SWAP"] else None
-        swaps = 0
         trails = switches.Trails(self.ws.root, task) if sw["TRAILS"] else None
         if trails is not None:
             trail = trails.for_task()
@@ -2196,9 +2193,6 @@ class Agent:
                     + f"\n\nLocated code & tests (verified on disk before Turn 1):\n{loc}"
                 )
         steps_done = 0
-        recent_tools: list[str] = []
-        edit_checked = not sw["CHECKLISTS"]
-        done_checked = not sw["CHECKLISTS"]
         self.actions = []
         self.ws.edit_check, self.ws.edit_reverts = None, []  # baselines are per task
         self.timeline, self._t0 = [], time.monotonic()
@@ -2364,9 +2358,7 @@ class Agent:
                         self.ui.info(f"(checks failed: {', '.join(l for l, _ in fails)}; asking it to fix them, "
                                      f"try {check_tries} of {checks_mod.MAX_TRIES})")
                         self.messages.append({"role": "user", "content": checks_mod.failure_note(
-                            fails, checks_mod.MAX_TRIES - check_tries)
-                            + (("\n\nThis is the same failure again. Do this instead: " + swap.next("run_command"))
-                               if (swap is not None and check_tries >= 2) else "")})
+                            fails, checks_mod.MAX_TRIES - check_tries)})
                         if trails is not None:
                             trails.leave(f"checks failed after an edit: {', '.join(l for l, _ in fails)}")
                         continue
@@ -2383,11 +2375,6 @@ class Agent:
                         continue
                 if not fails and (note := tripwires.at_done(self, task, trip) or newtest.at_done(self, task, trip, run_t0)):
                     self.messages.append({"role": "user", "content": note})
-                    continue
-                if not done_checked and changed and not self.plan:
-                    done_checked = True
-                    trip("before_done")
-                    self.messages.append({"role": "user", "content": switches.BEFORE_DONE})
                     continue
                 if not fails and not reviewed and self._review_due():
                     reviewed = True  # once per task: after a repair round there is no second review
@@ -2420,20 +2407,11 @@ class Agent:
                 rkey = (safe_args.get("path"), safe_args.get("start"), safe_args.get("end")) if name == "read_file" else None
                 paging = reads.check(safe_args) if name == "read_file" else ""
                 rpath = self._guard_path(safe_args) if name == "read_file" else None
-                again = rereads.check(safe_args, rpath) if (name == "read_file" and ledger is None) else ""
+                again = rereads.check(safe_args, rpath) if name == "read_file" else ""
                 canned = searches.check(name, safe_args, len(self.ws.undo))
                 fat = churn.fat_target_note(str(safe_args.get("command") or ""), self.ws.root) if name == "run_command" else ""
-                pointer = ledger.check(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args) \
-                    if (ledger is not None and name == "read_file") else ""
                 ran, bnote = False, ""   # ran=True once the tool really runs; a guard's answer leaves it False (#384)
-                if pointer:
-                    result = pointer
-                    trip("read_ledger")
-                elif not edit_checked and name in plan_mod.EDIT_TOOLS and not self.plan:
-                    edit_checked = True
-                    result = switches.BEFORE_EDIT
-                    trip("before_edit")
-                elif rkey is not None and rkey == last_read_key and ledger is None:
+                if rkey is not None and rkey == last_read_key:
                     result = (f"Already read {safe_args.get('path')} above with no changes since. "
                               "If what you need was past where the output was cut, use "
                               f"search(pattern, path='{safe_args.get('path')}') or read_file with start and end; "
@@ -2460,8 +2438,6 @@ class Agent:
                         result = with_tip(result, self.codemap.grep_hint(str(safe_args.get("command") or "")))
                     if name == "run_command" and sw["POKA_YOKE"] and not result.startswith("exit code 0"):
                         result += switches.missing_path_hint(self.ws.root, result, trip)
-                    if ledger is not None and name == "read_file":
-                        ledger.record(self.ws.raw_path(str(safe_args.get("path") or "")), safe_args, result, steps_done + 1)
                     if trails is not None:
                         trails.observe(name, safe_args, result)
                     if rkey is not None:
@@ -2486,7 +2462,6 @@ class Agent:
                         self.wm.by_msg[id(self.messages[-1])] = fact
                 loops.record(name, safe_args, result, len(self.ws.undo))
                 steps_done += 1
-                recent_tools = (recent_tools + [name])[-switches.POSITION_EVERY:]
                 entry = action_entry(name, safe_args, result)
                 self.trace.tool(name, safe_args, entry, ran)
                 if entry:
@@ -2520,16 +2495,10 @@ class Agent:
                     self.messages.append({"role": "assistant", "content": msg})
                     self.save_session()
                     return msg
-            if stuck == "stop" and swap is not None and swaps < 2:
-                stuck, loops.nudged = "nudge", False  # a strategy swap gets two more chances before the stop
             if stuck == "nudge":
                 trip("loop_nudge")
                 self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")
-                if swap is not None:
-                    swaps += 1
-                    self.messages.append({"role": "user", "content": swap.note(loops.what)})
-                else:
-                    self.messages.append({"role": "user", "content": LOOP_NUDGE.format(what=loops.what)})
+                self.messages.append({"role": "user", "content": LOOP_NUDGE.format(what=loops.what)})
                 if trails is not None:
                     trails.leave(f"repeated {loops.what} with no change: that path is a dead end")
             elif stuck == "stop":
@@ -2539,9 +2508,8 @@ class Agent:
                 self.messages.append({"role": "assistant", "content": msg})
                 self.save_session()
                 return msg
-            for kind, text in tripwires.between_steps(self, sw, task, steps_done, len(reply["tool_calls"]), recent_tools):
-                trip("tripwire_stop" if kind == "stop" else ("position_fix" if "Position fix at step" in text
-                                                             else "tripwire_note"))   # in the trace (#384)
+            for kind, text in tripwires.between_steps(self, task, steps_done, len(reply["tool_calls"])):
+                trip("tripwire_stop" if kind == "stop" else "tripwire_note")   # in the trace (#384)
                 self.messages.append({"role": "user" if kind == "note" else "assistant", "content": text})
                 if kind == "stop":  # #296: the watchdog tripped twice
                     self.save_session()

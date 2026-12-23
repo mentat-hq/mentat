@@ -548,14 +548,14 @@ def main() -> int:
     ap.add_argument("--compact-at", type=float, help="mentat: auto-compact at this share of the context "
                     "(MENTAT_COMPACT_AT, default 0.85)")
     ap.add_argument("--switch", default="", help="mentat: comma-separated harness switches to turn on, e.g. "
-                    "READ_LEDGER,TEST_FIRST (src/mentat/switches.py); the rest are forced off. "
+                    "INTENT,TEST_FIRST (src/mentat/switches.py); the rest are forced off. "
                     "NO_SLIM_TOOLS turns off that default-on one")
     ap.add_argument("--prs", action="store_true", help="only the reviewed dev-pr tasks made from merged PRs (pr_tasks.json; blind ones need --heldout)")
     ap.add_argument("--heldout", action="store_true",
                     help="only the held-out PR tasks (\"heldout\": true in pr_tasks.json): never tune a harness on these")
     ap.add_argument("--sweep", help="mentat: semicolon-separated switch sets run one after another on the same "
                     "tasks, each into OUT/<set>; 'base' (or base1, base2...) is all off "
-                    "(SLIM_TOOLS stays on), e.g. 'base1;READ_LEDGER;base2;TEST_FIRST,INTENT'. A set whose summary is finished is skipped (resume)")
+                    "(SLIM_TOOLS stays on), e.g. 'base1;REPOMAP;base2;TEST_FIRST,INTENT'. A set whose summary is finished is skipped (resume)")
     ap.add_argument("--hardware", choices=["full", "small", "cpu"],
                     help="mentat: simulate a hardware tier (src/mentat/hardware.py); the model defaults to the tier's")
     ap.add_argument("--vram-gb", type=float, help="mentat: pretend the GPU has this many GB (with --hardware)")
