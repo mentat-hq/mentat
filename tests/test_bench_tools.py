@@ -374,11 +374,11 @@ def test_engine_facts_pin_llamacpp_build_and_model_files(tmp_path: Path, monkeyp
         engine_facts.facts("llamacpp", "qwen3.5:4b", Path(__file__).resolve().parents[1])
 
 
-def test_engine_default_is_named_never_the_harness_default(monkeypatch, tmp_path):
-    """mentat's own default turns to llama.cpp; a bench run that names no engine must stay on Ollama, not drift."""
+def test_engine_default_is_llamacpp_unless_named(monkeypatch, tmp_path):
+    """A bench run that names no engine uses llama.cpp, mentat's default; MENTAT_ENGINE still picks Ollama."""
     import engine_facts
 
     monkeypatch.delenv("MENTAT_ENGINE", raising=False)
-    assert engine_facts.default(tmp_path) == "ollama"
-    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
     assert engine_facts.default(tmp_path) == "llamacpp"
+    monkeypatch.setenv("MENTAT_ENGINE", "ollama")
+    assert engine_facts.default(tmp_path) == "ollama"
