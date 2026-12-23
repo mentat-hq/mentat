@@ -26,7 +26,7 @@ def test_the_shards_together_run_everything_once_and_take_about_as_long():
     assert sorted(w for s in shards for w in s) == sorted(everything)
     times = json.loads((ROOT / "scripts/uicheck/durations.json").read_text(encoding="utf-8"))
     load = [sum(times.get(Path(w.split(" ", 1)[1]).stem, 20) for w in s) for s in shards]
-    assert max(load) < 1.15 * sum(load) / n, load
+    assert max(load) < 1.15 * max(sum(load) / n, *times.values()), load  # one recipe can't be split
 
 
 def test_a_shard_never_reuses_mockups_cached_for_another_split():
