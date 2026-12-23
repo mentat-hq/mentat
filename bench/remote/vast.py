@@ -26,9 +26,10 @@ tasks; offers are ranked by what the whole run costs on that host (download spee
 a box whose model download crawls, or that isn't running tasks 10 min after ssh came up, is destroyed at once;
 every run ends with a report (spent vs estimate, tasks done, dollars that bought nothing) kept in the ledger.
 
-Three things destroy the machine, whatever happens: a finally/signal handler in this process, a detached
+Four things destroy the machine, whatever happens: a finally/signal handler in this process, a detached
 reaper process that outlives it (wall-clock deadline and dollar cap, checked through `vastai show instances`),
-and the same two checks in the main loop.
+the same two checks in the main loop, and a watchdog on the box itself from the moment its container starts.
+A run moves itself into its own systemd scope, so a kill of the app that started it doesn't take it along.
 Many launchers share one API quota, so those checks read one cached listing with a shared backoff (listing()).
 A 429 or an outage says nothing about a box: it never counts toward giving it up, and the cap and deadline still apply.
 """
@@ -44,6 +45,7 @@ import os
 import random
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -80,6 +82,7 @@ def default_image() -> str:
 DOWNLOAD_GB = 11  # gemma4:12b (8 GB) + packages, for the bandwidth part of the price
 KEY = Path.home() / ".ssh" / "vast_bench"
 RESULTS = Path.home() / ".cache" / "mentat-bench" / "results"
+LOST_LOG = RESULTS.parent / "logs" / "vast-lost-output.log"  # output of runs whose terminal or parent went away
 LEDGER = Path.home() / ".cache" / "mentat-bench" / "vast-spend.jsonl"  # one line per run: what it cost
 RESERVE = 1.0  # dollars of credit no run may eat into (person's rule, Dec 18)
 # Limits, so a cap never loses finished work: at WIND_DOWN of the cap (or of the hours) no new task starts and the
@@ -112,7 +115,30 @@ SSH_OPTS = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/nul
 
 
 def log(msg: str) -> None:
-    print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+    line = f"[{time.strftime('%H:%M:%S')}] {msg}"
+    try:
+        print(line, flush=True)
+    except OSError:  # whoever read our output was killed: a box must not be lost over a log line
+        with contextlib.suppress(OSError):
+            LOST_LOG.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(LOST_LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+            os.dup2(fd, 1), os.dup2(fd, 2)
+            print(line, flush=True)
+
+
+def own_scope() -> None:
+    """Re-run this command in a systemd scope of its own. systemd-oomd kills a whole control group at once: on Dec 23
+    it stopped the Claude app and, inside its group, every launcher and reaper. Without a user systemd: no change."""
+    if os.environ.get("MENTAT_OWN_SCOPE") or not shutil.which("systemd-run"):
+        return
+    os.environ["MENTAT_OWN_SCOPE"] = "1"
+    cmd = ["systemd-run", "--user", "--scope", "--quiet", "--collect"]
+    try:
+        if subprocess.run([*cmd, "true"], capture_output=True, timeout=20).returncode:
+            return
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    os.execvp(cmd[0], [*cmd, "--", sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
 
 
 class NoAnswer(RuntimeError):
@@ -400,7 +426,8 @@ def pull(target: tuple[str, int], remote: str, dest: Path) -> None:
 # per-instance key Vast puts in CONTAINER_API_KEY (it can only start, stop or destroy this one instance), past the
 # deadline or when nothing has ssh'd in for STALE seconds. Args: deadline epoch, stale seconds.
 WATCHDOG = r"""
-LEFT=$1; STALE=$2; IDLE=${3:-2700}
+LEFT=$1; STALE=$2; IDLE=${3:-2700}; UNTIL=${4:-9999999999}
+exec 9>/root/.watchdog.lock; ! command -v flock >/dev/null || flock -n 9 || exit 0  # one per box
 up() { cut -d. -f1 /proc/uptime; }  # monotonic: a clock change can't move the deadline
 DEADLINE=$(( $(up) + LEFT ))
 # progress: the newest of setup.log and any results summary; nothing new for IDLE s = a stuck box
@@ -411,7 +438,7 @@ touch /root/.hb
 echo "$(date +%T) watchdog: id=$ID key=$([ -n "$KEY" ] && echo yes || echo no) deadline=$DEADLINE stale=$STALE"
 while sleep 30; do
   now=$(date +%s); hb=$(stat -c %Y /root/.hb 2>/dev/null || echo 0); pg=$(prog); pg=${pg:-$now}
-  if [ "$(up)" -gt "$DEADLINE" ] || [ $((now - hb)) -gt "$STALE" ] || [ $((now - pg)) -gt "$IDLE" ]; then
+  if [ "$(up)" -gt "$DEADLINE" ] || [ "$now" -gt "$UNTIL" ] || [ $((now - hb)) -gt "$STALE" ] || [ $((now - pg)) -gt "$IDLE" ]; then
     echo "$(date +%T) destroying: uptime=$(up) deadline=$DEADLINE heartbeat_age=$((now - hb)) progress_age=$((now - pg))"
     command -v curl >/dev/null || apt-get install -y -qq curl >/dev/null 2>&1
     curl -s -m 60 -X DELETE -H "Authorization: Bearer $KEY" "https://console.vast.ai/api/v0/instances/$ID/"; echo
@@ -422,6 +449,19 @@ done
 WATCHDOG_STALE = 1800  # no ssh from the launcher for 30 min: launcher, reaper and odin are all gone
 WATCHDOG_MARGIN = 600  # past the launcher's deadline: the launcher and its reaper act first
 WATCHDOG_IDLE = 2700  # no setup line or finished task for 45 min (a task is capped at 10 min + hang): stuck
+
+
+def watchdog_start(deadline: float) -> str:
+    """Shell that starts the on-box watchdog. The box is rented with it (--onstart-cmd), so a box whose launcher dies
+    before the first ssh still ends itself (Dec 23: three ran for 6 h). A restarted container starts it again, so it
+    also gets the deadline as a date, an hour late in case the box's clock is off."""
+    left = int(deadline - time.time()) + WATCHDOG_MARGIN
+    stale = int(os.environ.get("MENTAT_WATCHDOG_STALE") or WATCHDOG_STALE)  # a smaller one tests it
+    return ("cat > /root/watchdog.new <<'MENTAT_WD_EOF'\n" + WATCHDOG + "\nMENTAT_WD_EOF\n"
+            "mv /root/watchdog.new /root/watchdog.sh\n"  # a new file: a running watchdog keeps reading its own
+            f"(setsid nohup bash /root/watchdog.sh {left} {stale} {WATCHDOG_IDLE} {int(deadline) + WATCHDOG_MARGIN + 3600} "
+            ">>/root/watchdog.log 2>&1 </dev/null &)\n")
+
 
 SETUP = r"""
 PS4='+ $(date +%T) '
@@ -551,21 +591,18 @@ def setup(target: tuple[str, int], a: argparse.Namespace, commit: str, ssh_up: f
     """Run SETUP on the box in the background and watch it: a crawling model download, or a box not ready
     `--ready-within` seconds after ssh came up, is given up on at once (guards.early_abort). Returns the log."""
     script = setup_script(a, commit)
-    wd_left = int(getattr(a, "_deadline", time.time() + 86400) - time.time()) + WATCHDOG_MARGIN
-    wd_stale = int(os.environ.get("MENTAT_WATCHDOG_STALE") or WATCHDOG_STALE)  # a smaller one tests it
-    launch = ("cat > /root/watchdog.sh <<'MENTAT_WD_EOF'\n" + WATCHDOG + "\nMENTAT_WD_EOF\n"
-              f"(setsid nohup bash /root/watchdog.sh {wd_left} {wd_stale} {WATCHDOG_IDLE} >>/root/watchdog.log 2>&1 "
-              "</dev/null &); sleep 1; "
+    launch = (watchdog_start(getattr(a, "_deadline", time.time() + 86400)) + "sleep 1; "  # no-op if onstart ran it
               "cat > /root/setup.sh <<'MENTAT_SETUP_EOF'\n" + script + "\nMENTAT_SETUP_EOF\n"
               "rm -f /root/setup.rc; (setsid nohup bash -c 'bash /root/setup.sh >/root/setup.log 2>&1; "
               "echo rc=$? >/root/setup.rc' </dev/null >/dev/null 2>&1 &); echo launched")
     code, out = ssh(target, launch, timeout=60)
     if code or "launched" not in out:
         raise Stop(f"setup did not start: {out[-300:]}")
-    _, wd = ssh(target, "cat /root/watchdog.log", timeout=60, quiet=True)
+    _, wd = ssh(target, "cat /root/watchdog.log; command -v flock >/dev/null && flock -n /root/.watchdog.lock true "
+                "&& echo NOT RUNNING", timeout=60, quiet=True)
     meta["watchdog"] = wd.strip()[-200:]
-    if "key=yes" not in wd or "id=" not in wd or "id= " in wd:
-        raise Stop(f"on-box watchdog has no instance key, so the box could outlive this launcher: {wd[-200:]}")
+    if "key=yes" not in wd or "id=" not in wd or "id= " in wd or "NOT RUNNING" in wd:
+        raise Stop(f"on-box watchdog has no instance key or isn't running, so the box could outlive this launcher: {wd[-200:]}")
     samples: list = []
     st: dict = {}
     while True:
@@ -676,7 +713,7 @@ def run(a: argparse.Namespace) -> int:
                 continue
             args = ["create", "instance", str(o["id"]), "--image", getattr(a, "image", None) or default_image(), "--disk", str(DISK_GB), "--ssh", "--direct",
                     "--label", f"{LABEL}-{a.run}-{plan['id']}-until{time.strftime('%H%MZ', time.gmtime(deadline))}",
-                    "--cancel-unavail"]
+                    "--onstart-cmd", watchdog_start(deadline), "--cancel-unavail"]
             if a.interruptible:
                 args += ["--bid_price", f"{o['min_bid'] * 1.2:.4f}"]
             r = "rate limited"
@@ -1188,6 +1225,7 @@ def main() -> int:
         show_offers(offers(a.tier, a.interruptible, a.hours, a.allow_cn), a.hours)
         return 0
     if a.cmd == "run":
+        own_scope()
         return run_with_retry(a)
     if a.cmd == "plan":
         return make_plan(a)

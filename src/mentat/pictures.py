@@ -54,10 +54,28 @@ def from_clipboard() -> tuple[str | None, str]:
         if res.returncode == 0 and res.stdout:
             return base64.b64encode(res.stdout).decode("ascii"), ""
     if slow:
-        return None, "the clipboard didn't answer in time; try /paste again"
+        return None, "the clipboard didn't answer; try again"
     if windows and not answered:
-        return None, "can't read the Windows clipboard: PowerShell is missing or failed"
+        return None, "PowerShell is missing or failed"
     return None, ("" if windows else _missing_tool()) or "no image found in clipboard"
+
+
+def clipboard_text() -> str:
+    """The clipboard's text, "" when there is none. For Ctrl+V and Alt+V, which reach mentat instead of the terminal."""
+    tools = [["wl-paste", "--no-newline", "--type", "text"], ["xclip", "-selection", "clipboard", "-o"]]
+    if os.environ.get("WSL_DISTRO_NAME") or os.name == "nt":
+        tools.insert(0, ["powershell.exe", "-NoProfile", "-Command", "[Console]::OutputEncoding="
+                         "[Text.Encoding]::UTF8; [Console]::Write((Get-Clipboard -Raw))"])
+    for tool in tools:
+        if shutil.which(tool[0]):
+            try:
+                res = subprocess.run(tool, capture_output=True, stdin=subprocess.DEVNULL,
+                                     timeout=POWERSHELL_S if "powershell" in tool[0] else TOOL_S)
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            if res.returncode == 0 and res.stdout:
+                return res.stdout.decode("utf-8", "replace").lstrip("\ufeff")
+    return ""
 
 
 def _missing_tool() -> str:
@@ -70,8 +88,8 @@ def _missing_tool() -> str:
     elif x11:
         tool, package = "xclip", "xclip"
     else:
-        return "can't read a clipboard here: this terminal has no desktop (SSH?)"
-    return "" if shutil.which(tool) else f"can't read the clipboard: {tool} is missing (install the {package} package)"
+        return "no clipboard here (SSH?): paste a path"
+    return "" if shutil.which(tool) else f"{tool} is missing: install {package}"
 
 
 def path_of(text: str, root: Path | None = None) -> Path | None:

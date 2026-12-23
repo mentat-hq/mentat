@@ -2502,7 +2502,7 @@ COMMANDS = [
 ]
 KEYS = ("Keys:\n  Enter sends · Alt+Enter new line · Tab completes · Up/Down history\n"
         "  Shift+Tab ask/edit/auto · Ctrl-L clears · Ctrl-C stops or clears, twice leaves\n"
-        "  Paste or drop a picture file to attach it · Backspace on its tag gives the path back")
+        "  Ctrl+V or Alt+V attaches a copied picture · so does pasting or dropping its file")
 HELP = "Commands:\n" + "\n".join(f"  {n + (' ' + a if a else ''):<20} {d}" for n, a, d in COMMANDS) + "\n" + KEYS
 
 

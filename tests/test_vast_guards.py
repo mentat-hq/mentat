@@ -5,8 +5,10 @@ import argparse
 import fcntl
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -165,7 +167,7 @@ def _fake_box(monkeypatch, mbs, rc_at=None, watchdog_log="12:00:00 watchdog: id=
         sent.append(cmd)
         if "MENTAT_SETUP_EOF" in cmd:
             return 0, "launched\n"
-        if cmd == "cat /root/watchdog.log":
+        if cmd.startswith("cat /root/watchdog.log"):
             return 0, watchdog_log
         if cmd == guards.PROBE:
             el = clock["t"] - 1000.0
@@ -211,14 +213,12 @@ def test_setup_starts_the_on_box_watchdog_first(monkeypatch, tmp_path):
     assert "CONTAINER_API_KEY" in sent[0] and "key=yes" in meta["watchdog"]
 
 
-def test_a_box_without_an_instance_key_is_given_up(monkeypatch, tmp_path):
-    _fake_box(monkeypatch, mbs=90, rc_at=240, watchdog_log="12:00:00 watchdog: id= key=no deadline=9 stale=1800\n")
-    try:
+@pytest.mark.parametrize("log", ["12:00:00 watchdog: id= key=no deadline=9 stale=1800\n",
+                                 "12:00:00 watchdog: id=42 key=yes deadline=9 stale=1800\nNOT RUNNING\n"])
+def test_a_box_without_a_working_watchdog_is_given_up(monkeypatch, tmp_path, log):
+    _fake_box(monkeypatch, mbs=90, rc_at=240, watchdog_log=log)
+    with pytest.raises(vast.Stop, match="watchdog"):  # a box that can't destroy itself must not run unwatched
         vast.setup(("root@h", 22), _args(), "a" * 40, 1000.0, {}, lambda where: None, tmp_path)
-    except vast.Stop as e:
-        assert "watchdog" in str(e)
-    else:
-        raise AssertionError("a box that can't destroy itself must not run unwatched")
 
 
 def test_sources_choice_reaches_the_setup(monkeypatch, tmp_path):
@@ -618,3 +618,73 @@ def test_ollama_box_is_refused_for_scripts_that_need_llama_server(tmp_path):
     assert bool(vast.llama_only(head, False, a)) == ("11434" not in lap)
     assert bool(vast.llama_only(head, True, argparse.Namespace(bench=[], cells=None))) == ("11434" not in ev)
     assert vast.llama_only(head, False, argparse.Namespace(bench=[], cells=None)) == ""
+
+
+def _start_box(tmp_path, monkeypatch, deadline, stale="1"):
+    """The box's start-up script, run here with /root in tmp_path, fast clocks and a curl that only notes its call."""
+    monkeypatch.setenv("MENTAT_WATCHDOG_STALE", stale)
+    box, bin_ = tmp_path / "root", tmp_path / "bin"
+    box.mkdir(), bin_.mkdir()
+    (bin_ / "curl").write_text(f"#!/bin/sh\necho \"$@\" >> {box}/curl.txt\nkill $PPID\n")
+    (bin_ / "curl").chmod(0o755)
+    script = vast.watchdog_start(deadline).replace("/root/", f"{box}/").replace("sleep 30", "sleep 0.2")
+    env = {"PATH": f"{bin_}:/usr/bin:/bin", "CONTAINER_ID": "77", "CONTAINER_API_KEY": "k"}
+    return box, lambda: subprocess.run(["bash", "-c", script], env=env, check=True, timeout=10)
+
+
+def _wait_for(path, seconds=10):
+    end = time.time() + seconds
+    while not path.exists() and time.time() < end:
+        time.sleep(0.05)
+    return path.exists()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the box is Linux")
+def test_a_box_nobody_ever_reached_destroys_itself(tmp_path, monkeypatch):
+    box, start = _start_box(tmp_path, monkeypatch, time.time() + 3600)
+    start(), start()  # onstart, then setup(): the second one leaves the first alone
+    assert _wait_for(box / "curl.txt")
+    assert "-X DELETE" in (box / "curl.txt").read_text() and "/instances/77/" in (box / "curl.txt").read_text()
+    log = (box / "watchdog.log").read_text()
+    assert "id=77 key=yes" in log and log.count("watchdog: id=") == (1 if shutil.which("flock") else 2)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the box is Linux")
+def test_a_restarted_box_still_has_its_old_deadline(tmp_path, monkeypatch):
+    box, start = _start_box(tmp_path, monkeypatch, time.time() - 2 * 3600, stale="9999")
+    start()
+    assert _wait_for(box / "curl.txt")
+
+
+def test_the_startup_script_is_small_and_part_of_the_rent_request():
+    assert len(vast.watchdog_start(time.time())) < 4000
+    src = (REMOTE / "vast.py").read_text()
+    assert '"--onstart-cmd", watchdog_start(deadline)' in src
+
+
+def test_a_run_moves_into_its_own_scope_once(monkeypatch):
+    went = []
+    monkeypatch.setattr(vast.os, "execvp", lambda f, argv: went.append(argv))
+    monkeypatch.setattr(vast.shutil, "which", lambda c: "/usr/bin/" + c)
+    monkeypatch.setattr(vast.sys, "argv", ["vast.py", "run", "--run", "x"])
+    monkeypatch.setenv("MENTAT_OWN_SCOPE", "")
+    rc = {"rc": 1}
+    monkeypatch.setattr(vast.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, rc["rc"]))
+    vast.own_scope()
+    assert not went  # no user systemd: goes on where it is
+    monkeypatch.setenv("MENTAT_OWN_SCOPE", "")
+    rc["rc"] = 0
+    vast.own_scope(), vast.own_scope()
+    assert len(went) == 1 and "--scope" in went[0] and went[0][-3:] == ["run", "--run", "x"]
+
+
+def test_a_log_line_survives_a_dead_reader(tmp_path):
+    code = (f"import sys, pathlib; sys.path.insert(0, {str(REMOTE)!r}); import vast; "
+            f"vast.LOST_LOG = pathlib.Path({str(tmp_path / 'l' / 'lost.log')!r}); sys.stdin.read(); "
+            "vast.log('one'); vast.log('two')")
+    p = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    p.stdout.close(), p.stdin.close()
+    assert p.wait(20) == 0, p.stderr.read()
+    p.stderr.close()
+    text = (tmp_path / "l" / "lost.log").read_text()
+    assert "one" in text and "two" in text
