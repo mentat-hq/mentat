@@ -1,55 +1,30 @@
 """#429: a warm model call that goes silent with an idle GPU is aborted and asked once more, not waited on."""
-import http.server
-import json
 import threading
 import time
 
 import pytest
 
 from mentat import agent, llm, orchestrator, silence
+import fake_llama
 from test_agent import FakeUI
 
 
-class _Ollama(http.server.BaseHTTPRequestHandler):
-    loaded = True     # what /api/ps says
-    vram = 100        # size_vram of size 100
+class _Fake(fake_llama.Handler):
     pause = 0.0       # silence before the reply, in seconds
     closed = threading.Event()
 
-    def do_GET(self):  # noqa: N802 - /api/ps
-        models = [{"name": "m:latest", "model": "m:latest", "size": 100, "size_vram": _Ollama.vram}] if _Ollama.loaded else []
-        self._send(json.dumps({"models": models}).encode())
-
-    def do_POST(self):  # noqa: N802 - /api/chat, streamed
-        self.rfile.read(int(self.headers["Content-Length"]))
-        self.send_response(200)
-        self.send_header("Content-Type", "application/x-ndjson")
-        self.end_headers()
+    def do_POST(self):  # noqa: N802
+        self.body()
+        self.start()
         try:
-            self._line({"message": {"role": "assistant", "thinking": "hm"}})
-            deadline = time.monotonic() + _Ollama.pause
+            self.chunk({"message": {"thinking": "hm"}})
+            deadline = time.monotonic() + _Fake.pause
             while time.monotonic() < deadline:
                 time.sleep(0.05)
-            self._line({"message": {"role": "assistant", "content": "ok",
-                                    "tool_calls": [{"function": {"name": "react", "arguments": {}}}]}})
-            self._line({"message": {"role": "assistant", "content": ""}, "done": True, "done_reason": "stop",
-                        "prompt_eval_count": 7, "eval_count": 2})
+            self.chunk({"message": {"content": "ok", "tool_calls": [{"function": {"name": "react", "arguments": {}}}]}})
+            self.chunk({"done": True, "prompt_eval_count": 7, "eval_count": 2})
         except (BrokenPipeError, ConnectionResetError):
-            _Ollama.closed.set()
-
-    def _line(self, obj):
-        self.wfile.write((json.dumps(obj) + "\n").encode())
-        self.wfile.flush()
-
-    def _send(self, data):
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
-    def log_message(self, *a):
-        pass
+            _Fake.closed.set()
 
 
 @pytest.fixture
@@ -57,11 +32,10 @@ def base(monkeypatch):
     monkeypatch.setenv("MENTAT_SILENT_SECONDS", "0.5")
     monkeypatch.delenv("MENTAT_SLOW", raising=False)
     monkeypatch.delenv("MENTAT_NUM_GPU", raising=False)
-    _Ollama.loaded, _Ollama.pause, _Ollama.vram = True, 0.0, 100
-    _Ollama.closed.clear()
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Ollama)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{srv.server_port}"
+    _Fake.loaded, _Fake.pause = True, 0.0
+    _Fake.closed.clear()
+    srv = fake_llama.serve(monkeypatch, _Fake)
+    yield
     srv.shutdown()
 
 
@@ -70,47 +44,42 @@ def _body():
 
 
 def test_streamed_reply_has_the_non_streamed_shape(base):
-    data = llm.chat_streamed(_body(), 10, base, silent=True)
+    data = llm.chat_streamed(_body(), 10, silent=True)
     assert data["done"] and data["prompt_eval_count"] == 7 and data["done_reason"] == "stop"
     assert data["message"]["content"] == "ok" and data["message"]["thinking"] == "hm"
     assert data["message"]["tool_calls"][0]["function"]["name"] == "react"
 
 
 def test_silent_warm_model_with_idle_gpu_is_aborted(base):
-    _Ollama.pause = 5
+    _Fake.pause = 5
     t0 = time.monotonic()
     with pytest.raises(llm.Silent):
-        llm.chat_streamed(_body(), 10, base, silent=True, idle=lambda: True)
+        llm.chat_streamed(_body(), 10, silent=True, idle=lambda: True)
     assert time.monotonic() - t0 < 2
-    assert _Ollama.closed.wait(7)  # the connection was dropped, so Ollama stops generating
+    assert _Fake.closed.wait(7)  # the connection was dropped, so the engine stops generating
 
 
 def test_busy_gpu_is_not_silence(base):
-    _Ollama.pause = 1.2  # e.g. a tool call being drafted
-    data = llm.chat_streamed(_body(), 10, base, silent=True, idle=lambda: False)
+    _Fake.pause = 1.2  # e.g. a tool call being drafted
+    data = llm.chat_streamed(_body(), 10, silent=True, idle=lambda: False)
     assert data["message"]["content"] == "ok"
 
 
-def test_cpu_run_cold_and_gate_queued_calls_are_not_armed(base, monkeypatch):
-    assert llm.armed("m", base) == (0.5, True)
-    _Ollama.vram = 40                      # mostly on the CPU: the GPU idles while it works
-    assert llm.armed("m", base) == (0.0, False)
-    _Ollama.vram, _Ollama.loaded = 100, False
-    assert llm.armed("m", base)[0] == 0    # cold: loading may take minutes
-    _Ollama.loaded = True
+def test_cpu_run_and_cold_calls_are_not_armed(base, monkeypatch):
+    assert llm.armed("m") == (0.5, True)
+    _Fake.loaded = False
+    assert llm.armed("m")[0] == 0    # cold: loading may take minutes
+    _Fake.loaded = True
     monkeypatch.setenv("MENTAT_NUM_GPU", "0")
-    assert llm.armed("m", base)[0] == 0
-    monkeypatch.delenv("MENTAT_NUM_GPU")
-    monkeypatch.setattr(llm, "behind_gate", lambda b=None: True)
-    assert llm.armed("m", base) == (0.5, False)  # queued at odin's GPU gate: only after the first chunk
+    assert llm.armed("m")[0] == 0
 
 
-def test_loaded_reads_api_ps(base):
-    assert llm.loaded("m", base) is True
-    _Ollama.loaded = False
-    assert llm.loaded("m", base) is False
-    assert llm.loaded("m", "http://127.0.0.1:9") is None
-    assert llm.loaded("host:5000/m", base) is False  # a registry port is not a tag
+def test_loaded_reads_the_servers_models(base, monkeypatch):
+    assert llm.loaded("m") is True and llm.loaded("other") is False
+    _Fake.loaded = False
+    assert llm.loaded("m") is False
+    monkeypatch.setenv("MENTAT_LLAMACPP_API", "http://127.0.0.1:9")
+    assert llm.loaded("m") is None
 
 
 def test_silent_limit_reads_env_and_slow_tier(monkeypatch):

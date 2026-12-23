@@ -8,9 +8,10 @@ import pytest
 @pytest.fixture(autouse=True)
 def _no_real_ollama_models(monkeypatch):
     """Tests must never reach a real Ollama (e.g. the cross-family reviewer on a dev machine)."""
-    from mentat import ollama
+    from mentat import gpuqueue, ollama
 
     monkeypatch.setattr(ollama, "local_models", lambda: [])
+    monkeypatch.setattr(gpuqueue, "LOCK", "/dev/null/none")  # not this machine's real GPU queue
     # The extension's activate() (node tests) and `mentat models ensure` never start a real download (#437)
     monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")
 
@@ -33,3 +34,9 @@ def _same_hardware_tier_everywhere(monkeypatch):
     for k in list(os.environ):
         if (k.startswith(("MENTAT_", "OLLAMA_", "GIT_"))) and k not in keep:
             os.environ.pop(k, None)
+
+
+@pytest.fixture
+def on_ollama(monkeypatch):
+    """For a test of the Ollama path itself. It goes away with that path (#706)."""
+    monkeypatch.setenv("MENTAT_ENGINE", "ollama")

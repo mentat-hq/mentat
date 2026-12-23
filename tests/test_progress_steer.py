@@ -1,5 +1,4 @@
 """Stop without losing the chat, steering mid-run, live progress, and write_file guards."""
-import http.server
 import io
 import json
 import threading
@@ -8,6 +7,7 @@ from pathlib import Path
 
 from mentat import agent
 from mentat import steer as steer_mod
+import fake_llama
 from test_agent import FakeUI
 
 
@@ -151,34 +151,28 @@ def test_cancel_mid_tool_keeps_conversation_valid(tmp_path: Path):
     assert not a.cancel.is_set() and not a.busy
 
 
-class _SlowOllama(http.server.BaseHTTPRequestHandler):
-    """Streams a few thinking chunks, then goes silent like a model drafting a tool call."""
+class _Slow(fake_llama.Handler):
+    """Streams a few thinking chunks, then a tool call piece by piece, as llama-server does."""
     closed = threading.Event()
 
     def do_POST(self):  # noqa: N802
-        self.rfile.read(int(self.headers["Content-Length"]))
-        self.send_response(200)
-        self.send_header("Content-Type", "application/x-ndjson")
-        self.end_headers()
+        self.body()
+        self.start()
         try:
             for w in ["The", " user", " wants"]:
-                self.wfile.write((json.dumps({"message": {"role": "assistant", "thinking": w}}) + "\n").encode())
-                self.wfile.flush()
-            for _ in range(100):
+                self.chunk({"message": {"thinking": w}})
+            for i in range(100):
                 time.sleep(0.1)
-                self.wfile.write(b"\n")
+                fn = {"arguments": '"content": '} if i else {"name": "write_file", "arguments": "{"}
+                self.wfile.write(b"data: " + json.dumps({"choices": [{"index": 0, "finish_reason": None, "delta": {
+                    "tool_calls": [{"index": 0, "function": fn}]}}]}).encode() + b"\n\n")
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
-            _SlowOllama.closed.set()
-
-    def log_message(self, *a):
-        pass
+            _Slow.closed.set()
 
 
 def test_chat_reports_drafting_and_stop_closes_connection(tmp_path: Path, monkeypatch):
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _SlowOllama)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    monkeypatch.setattr(agent.ollama, "API", f"http://127.0.0.1:{srv.server_port}")
+    srv = fake_llama.serve(monkeypatch, _Slow)
     monkeypatch.setattr(agent, "_gpu_util", lambda: 93)
     out = io.StringIO()
     ui = agent.JsonUI(out=out)
@@ -195,8 +189,8 @@ def test_chat_reports_drafting_and_stop_closes_connection(tmp_path: Path, monkey
     events = [json.loads(x) for x in out.getvalue().splitlines()]
     prog = [e for e in events if e["type"] == "progress"]
     assert any(e["phase"] == "thinking" for e in prog)
-    assert prog[-1]["phase"] == "drafting" and prog[-1]["tokens"] == 3
-    assert _SlowOllama.closed.wait(3)
+    assert prog[-1]["phase"] == "drafting" and prog[-1]["draft_est"] > 20
+    assert _Slow.closed.wait(3)
     srv.shutdown()
 
 
