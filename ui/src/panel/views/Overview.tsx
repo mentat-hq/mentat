@@ -136,10 +136,9 @@ export function ovClose(): void { document.body.classList.remove("ov-open"); ovB
 export function ovPress(): void { if (ovIsOpen()) ovClose(); else ovOpen(); }
 
 export function mountOverview(): void {
-  const part = (id: string, view: (m: OvModel) => JSX.Element) => render(() => <Show when={model()}>{(m) => view(m())}</Show>, byId(id));
-  part("ovTop", (m) => <Top m={m} />);
-  part("ovMid", (m) => <Mid m={m} />);
-  part("ovEnd", (m) => <End m={m} />);
+  render(() => <Show when={model()}>{(m) => <Top m={m()} />}</Show>, byId("ovTop"));
+  render(() => <Show when={model()}>{(m) => <Mid m={m()} />}</Show>, byId("ovMid"));
+  render(() => <Show when={model()}>{(m) => <End m={m()} />}</Show>, byId("ovEnd"));
   flush();
   ovBtn.onclick = (e) => { e.stopPropagation(); ovPress(); };
   ovBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); ovPress(); } };

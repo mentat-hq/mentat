@@ -4,7 +4,7 @@ import { createSignal, flush, For, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import { byId } from "../../shared/dom";
 import { post } from "../host";
-import { chat, closeSplit, emptyChat, focusInput, put, s, workerView } from "../store";
+import { chat, closeSplit, emptyChat, focusInput, s, workerView } from "../store";
 import { cxClose } from "./Context";
 import { ovClose, ovIsOpen, ovPress } from "./Overview";
 import { within } from "./OvParts";
@@ -126,7 +126,7 @@ export function mountFullScreen(): void {
   byId("fsNew").onclick = () => { post({ type: "clear" }); emptyChat(true); focusInput(); };
   byId("fsFind").onclick = () => post({ type: "show_history" });
   byId("fsGhost").onclick = () => { if (s.busy) return; post({ type: "set_incognito", on: true }); focusInput(); };
-  byId("fsOv").onclick = (e) => { if (ovIsOpen() && rightHidden) fsToggle("right"); else { e.stopPropagation(); ovPress(); } };
+  byId("fsOv").onclick = () => { if (ovIsOpen() && rightHidden) fsToggle("right"); else ovPress(); };
   byId("fsSet").onclick = () => post({ type: "open_settings" });
   byId("fsLeft").onclick = () => fsToggle("left");
   byId("fsRight").onclick = () => fsToggle("right");
