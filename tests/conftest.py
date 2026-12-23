@@ -8,7 +8,7 @@ import pytest
 @pytest.fixture(autouse=True)
 def _no_real_engine(monkeypatch, tmp_path_factory):
     """Tests must never reach, start or download into this machine's own engine."""
-    from mentat import dockerhub, engine, enginebuild, gpuqueue, llamacpp, offline, ollama
+    from mentat import demo, dockerhub, engine, enginebuild, gpuqueue, llamacpp, offline, ollama
 
     def no_download(repo):
         raise OSError(f"a test tried to download {repo}")
@@ -20,6 +20,7 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(llamacpp, "KEY_FILE", none / "key")
     monkeypatch.setattr(llamacpp, "CONFIG", none / "choice")
     monkeypatch.setattr(offline, "FLAG", none / "offline")
+    monkeypatch.setattr(demo, "_prefill_file", lambda: none / "prefill.json")  # the message typed into the person's panel
     monkeypatch.setattr(gpuqueue, "LOCK", str(none / "gpu.lock"))  # not this machine's real GPU queue
     monkeypatch.setattr(dockerhub, "token", no_download)
     monkeypatch.setattr(enginebuild, "URL", "http://127.0.0.1:9/")

@@ -1,5 +1,6 @@
 {
   "name": "shai-hulud",
+  "git": true,
   "about": "Shai-Hulud mode: the sandworm button turns it on (its popover lists the workspace folder; Release the worm). On the new chat screen the welcome stays, its sigil and wordmark turn Fremen blue and the notice shows in the tagline's place; turning it off there keeps the welcome too. In a chat, a command inside it runs without a card, one reaching outside still asks, and Edit turns it off with a blue-free mode line.",
   "model": {
     "model": "fake:1b",

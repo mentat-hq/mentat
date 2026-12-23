@@ -287,7 +287,10 @@ async function startSandbox(theme, recipe = {}) {
   }
   await waitHttp(`${server}/health`);
   const port = await freePort();
-  const home = path.join(tmp, "home");
+  // Not under the temp folder: Shai-Hulud refuses any folder that contains the home, and it offers Temp.
+  const homes = path.join(os.homedir(), ".cache", "mentat", "tmp");
+  fs.mkdirSync(homes, { recursive: true });
+  const home = fs.mkdtempSync(path.join(homes, "mentat-home-"));
   const env = { ...process.env, ...homeEnv(home, recipe.real), ...engineEnv(ext.devRoot || ROOT, server, recipe.real) };
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
@@ -317,7 +320,7 @@ async function startSandbox(theme, recipe = {}) {
     .concat(visible ? [] : ["--ozone-platform=headless"])
     .concat(process.getuid && process.getuid() === 0 ? ["--no-sandbox"] : []);  // Electron refuses root without it (cloud containers)
   const codeProc = spawn(findCode(), args, { env, stdio: ["ignore", fs.openSync(path.join(tmp, "vscode.log"), "a"), fs.openSync(path.join(tmp, "vscode.log"), "a")], detached: true });
-  const sb = { tmp, ud, work, port, server, ext: ext.label, extDir: ext.dir, profile, scale: SCALE || 0, pids: [codeProc.pid, modelProc && modelProc.pid].filter(Boolean), theme };
+  const sb = { tmp, home, ud, work, port, server, ext: ext.label, extDir: ext.dir, profile, scale: SCALE || 0, pids: [codeProc.pid, modelProc && modelProc.pid].filter(Boolean), theme };
   try {
     const c = await connect(port);
     await c.cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: SCALE || 0, mobile: false });
@@ -364,7 +367,7 @@ function stopSandbox(sb) {
   while (Date.now() < t) { try { execFileSync("pgrep", ["-f", sb.ud]); } catch { break; } execFileSync("sleep", ["0.2"]); }
   try { execFileSync("pkill", ["-9", "-f", sb.ud]); } catch {}
   for (const pid of sb.pids || []) { try { process.kill(-pid, "SIGKILL"); } catch {} }
-  try { fs.rmSync(sb.tmp, { recursive: true, force: true }); } catch {}
+  for (const d of [sb.tmp, sb.home]) try { if (d) fs.rmSync(d, { recursive: true, force: true }); } catch {}
 }
 
 // ---------- screenshots and measurements ----------
