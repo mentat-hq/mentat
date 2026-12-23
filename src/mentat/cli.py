@@ -463,6 +463,13 @@ def install_self(r: Runner, source: str | None = None) -> bool:
 
 def cmd_demo(args: argparse.Namespace) -> int:
     path = demo.DEFAULT_PATH
+    if args.test:
+        return demo.test(args.model)
+    if args.check:
+        if not (path / "checkout.py").is_file():
+            bad(f"no demo in {path} (mentat demo --reset writes it)")
+            return 2
+        return 0 if demo.report(*demo.check(path)) else 1
     if demo.create(path, reset=args.reset):
         ok(f"{'reset' if args.reset else 'created'} {path}")
     else:
@@ -1108,6 +1115,10 @@ def build_parser() -> argparse.ArgumentParser:
     de = sub.add_parser("demo", help="open a small project with bugs to try the agent on")
     de.add_argument("--reset", action="store_true", help="put the demo files back to the start")
     de.add_argument("--no-open", action="store_true", help="don't open VS Code")
+    de.add_argument("--check", action="store_true", help="tell which of the demo's three bugs are fixed")
+    de.add_argument("--test", action="store_true",
+                    help="let mentat fix a fresh copy alone, then check it (exit code 0 = all fixed)")
+    de.add_argument("--model", help="with --test: use this model")
     de.set_defaults(func=cmd_demo)
 
     d = sub.add_parser("doctor", help="check that everything works")

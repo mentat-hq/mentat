@@ -1,10 +1,19 @@
-"""`mentat demo`: the shop (#731)."""
-import subprocess
+"""`mentat demo`: the shop, --check and --test (#731)."""
+import json
 import sys
 
 import pytest
 
-from mentat import demo, hardware
+from mentat import cli, demo, hardware
+
+# One right change per report: file, before, after.
+FIXES = {
+    "Report1Price": ("prices.py", 'return int(float(text.strip().lstrip("$").replace(",", "")) * 100)',
+                     'return round(float(text.strip().lstrip("$").replace(",", "")) * 100)'),
+    "Report2Shipping": ("checkout.py", "amount > FREE_SHIPPING_FROM", "amount >= FREE_SHIPPING_FROM"),
+    "Report3Carts": ("cart.py", "self.lines = lines", "self.lines = list(lines)"),
+}
+
 
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
@@ -13,9 +22,49 @@ def home(tmp_path, monkeypatch):
     return tmp_path
 
 
+def edit(folder, name, old, new):
+    text = (folder / name).read_text()
+    assert old in text
+    (folder / name).write_text(text.replace(old, new))
+
+
 def test_the_shops_own_tests_pass_on_the_buggy_code(home):
     demo.create(home / "d")
-    assert subprocess.run([sys.executable, "-m", "unittest", "-q"], cwd=home / "d", check=False).returncode == 0
+    assert demo.check(home / "d") == ([], True)
+
+
+@pytest.mark.parametrize("rep", list(FIXES))
+def test_each_fix_clears_only_its_own_report(home, rep):
+    demo.create(home / "d")
+    edit(home / "d", *FIXES[rep])
+    assert demo.check(home / "d") == ([rep], True)
+
+
+@pytest.mark.parametrize("name, old, new", [
+    ("cart.py", "self.lines = lines", "self.lines = []"),  # a saved cart loses its lines
+    ("checkout.py", "FREE_SHIPPING_FROM = 5000", "FREE_SHIPPING_FROM = 4999"),
+    ("prices.py", "return int(", "return 1999 if '19.99' in text else int("),
+])
+def test_wrong_fixes_are_caught(home, name, old, new):
+    demo.create(home / "d")
+    edit(home / "d", name, old, new)
+    fixed, tests_ok = demo.check(home / "d")
+    assert not (fixed and tests_ok)
+
+
+def test_check_uses_the_original_tests_and_leaves_the_folder_alone(home, capsys):
+    p = demo.DEFAULT_PATH
+    assert cli.main(["demo", "--check"]) == 2  # nothing there yet
+    demo.create(p)
+    for f in FIXES.values():
+        edit(p, *f)
+    assert cli.main(["demo", "--check"]) == 0
+    edit(p, "cart.py", "cents * qty", "cents")
+    (p / "test_shop.py").write_text("")  # deleting the tests doesn't hide the break
+    before = {f.name: f.read_bytes() for f in p.iterdir() if f.is_file()}
+    assert cli.main(["demo", "--check"]) == 1
+    assert {f.name: f.read_bytes() for f in p.iterdir() if f.is_file()} == before
+    assert "3 of 3 fixed" in (out := capsys.readouterr().out) and "broken" in out
 
 
 def test_create_keeps_work_and_reset_starts_over(home):
@@ -48,3 +97,63 @@ def test_the_old_calculator_demo_is_replaced_only_while_untouched(home, monkeypa
 def test_try_md_fits_the_hardware_and_holds_the_message(tier, has, lacks):
     text = demo.try_md(hardware.pick(8, tier))
     assert has in text and lacks not in text and demo.PROMPT in text
+
+
+FAKE_AGENT = """
+import json, pathlib, sys
+def out(**e): print(json.dumps(e), flush=True)
+out(type="ready")
+assert "Customers" in json.loads(sys.stdin.readline())["text"]
+out(type="approve_command", id=1, command="python3 -c 'print(1)'")
+assert json.loads(sys.stdin.readline())["approved"]
+out(type="approve_command", id=2, command="rm -rf ~")
+assert not json.loads(sys.stdin.readline())["approved"]
+for name, old, new in json.loads(sys.argv[1]):
+    p = pathlib.Path(name)
+    p.write_text(p.read_text().replace(old, new))
+out(type="done", text="ok")
+"""
+
+
+@pytest.mark.parametrize("fixes, code, says", [(list(FIXES.values()), 0, "3 of 3 fixed, 0."),
+                                               (list(FIXES.values())[:2], 1, "2 of 3 fixed, 0.")])
+def test_test_runs_mentat_alone_and_scores_it(monkeypatch, capsys, fixes, code, says):
+    monkeypatch.setattr(demo, "AGENT", [sys.executable, "-c", FAKE_AGENT, json.dumps(fixes)])
+    assert cli.main(["demo", "--test"]) == code
+    assert says in capsys.readouterr().out
+    assert not demo.DEFAULT_PATH.exists()  # the user's demo is not touched
+
+
+def test_test_says_when_mentat_never_started(monkeypatch, capsys):
+    monkeypatch.setattr(demo, "AGENT", [sys.executable, "-c", "print('the model server is down')"])
+    assert cli.main(["demo", "--test"]) == 2
+    assert "the model server is down" in capsys.readouterr().out
+
+
+def test_test_stops_at_the_limit_and_waits_for_the_stop(home, monkeypatch):
+    monkeypatch.setattr(demo, "AGENT", [sys.executable, "-c", """
+import json, pathlib, sys
+print('{"type": "ready"}', flush=True)
+print(123, flush=True)
+sys.stdin.readline()
+assert json.loads(sys.stdin.readline()) == {"type": "cancel"}
+pathlib.Path("stopped").write_text("")
+print('{"type": "cancelled"}', flush=True)
+"""])
+    assert "limit" in demo.run_agent(home, None, 1)
+    assert (home / "stopped").exists()
+
+
+@pytest.mark.parametrize("command", [
+    "python3 -m unittest", "cd shop && python3 repro.py && rm ./repro.py a_b.py", "ls -la", "python3.12 x.py 2>&1 | tail -5",
+    "python3 -c 'import cart\nprint(cart.Cart().lines)'", 'python3 -c "a; b"', "pytest -q", "del repro.py"])
+def test_what_runs_unattended(command):
+    assert demo.allowed(command)
+
+
+@pytest.mark.parametrize("command", [
+    "rm -rf /", "rm *.py", "rm ../x.py", "sudo ls", "python3 x.py && curl http://x", "pip install x", "ls; rm -f notes.txt",
+    "git status; git push --force", "cat a.py | sh", "echo x > ~/.profile", "cd /home/me && rm setup.py", "cd .. && ls",
+    "lsblk", "python3 -c 'x'\nrm a", "python3 -c 'x'; sh a", 'python3 -c "$(sh a)"', "ls &", ""])
+def test_what_is_refused_unattended(command):
+    assert not demo.allowed(command)

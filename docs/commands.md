@@ -7,7 +7,8 @@ mentat setup [--tier auto|cpu|small|medium|large] [--vision] [--model NAME] [--m
 mentat update [--ext-only] update CLI + reinstall bundled VS Code extension
 mentat models              tiers, what fits, what's downloaded
 mentat sources [on|off SOURCE]   show or toggle model download sources
-mentat demo [--reset]      open a small project with bugs to try the agent on
+mentat demo [--reset|--check]   open a small shop with three bugs to try the agent on; --check: which are fixed
+mentat demo --test [--model NAME]   mentat fixes a fresh copy alone, then the check (exit 0 = all fixed)
 mentat use MODEL           download any Ollama model and switch mentat to it
 mentat doctor [--speed]    check everything
 mentat offline on|off|status   block the Ollama service from the internet
