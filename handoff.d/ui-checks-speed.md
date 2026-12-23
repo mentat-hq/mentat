@@ -8,6 +8,4 @@ Know this:
 
 Next: patches in the project files, handoff/queue-reuse/ (its README has the state of each). Apply with `git am`, one PR each:
 1. 0004: `approve.mjs --resolve` for conflicts in approved.json.
-2. 0003: score on every core, 49 s to 17 s.
-3. 0006: draw only mockups that changed. Not ready, Fable's fixes are listed in that README.
 Delete this file when they are in.

@@ -29,6 +29,8 @@ import argparse
 import json
 import math
 import sys
+from concurrent.futures import ProcessPoolExecutor
+from itertools import repeat
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "uicheck"))
@@ -221,6 +223,13 @@ def shown(score: float) -> str:
     return f"{math.floor(score * 10) / 10:g}"
 
 
+def score_row(st: str, mock_dir: Path, real_dir: Path) -> dict:
+    mj, aj = mock_dir / f"{st}.regions.json", real_dir / f"{st}.regions.json"
+    if not mj.exists() or not aj.exists():
+        return {"state": st, "score": 0, "error": "no mockup" if not mj.exists() else "no real render"}
+    return {"state": st, **score_state(json.loads(mj.read_text()), json.loads(aj.read_text()), mock_dir / f"{st}.png", real_dir / f"{st}.panel.png")}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("mock_dir")
@@ -235,14 +244,9 @@ def main() -> int:
     for s in filter(None, args.states.split(",")):
         if s not in states:
             states.append(s)
-    rows = []
-    for st in states:
-        mj, aj = mock_dir / f"{st}.regions.json", real_dir / f"{st}.regions.json"
-        if not mj.exists() or not aj.exists():
-            rows.append({"state": st, "score": 0, "error": "no mockup" if not mj.exists() else "no real render"})
-            continue
-        r = score_state(json.loads(mj.read_text()), json.loads(aj.read_text()), mock_dir / f"{st}.png", real_dir / f"{st}.panel.png")
-        rows.append({"state": st, **r})
+    # One process per core: decoding the pictures for SSIM in plain Python is nearly all of the time.
+    with ProcessPoolExecutor() as pool:
+        rows = list(pool.map(score_row, states, repeat(mock_dir), repeat(real_dir), chunksize=4))
     bad = [r for r in rows if r["score"] < args.gate]
     lines = ["| State | Score | Structure | Layout | Style | SSIM | Defects | Worst region |", "|---|---|---|---|---|---|---|---|"]
     for r in sorted(rows, key=lambda r: (r["score"], r["state"])):
