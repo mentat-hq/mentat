@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from mentat import cli, dockerhub, engine, hardware, llamacpp, offline, sources
+from mentat import cli, dockerhub, engine, hardware, llamacpp, llm, offline, reviewer, sources
 
 STUB = f"""#!{sys.executable}
 import http.server, json, os, sys
@@ -236,3 +236,30 @@ def test_setup_on_llamacpp_never_touches_ollama(home, monkeypatch, capsys):
         monkeypatch.setattr(cli.ollama, name, lambda *a, **k: pytest.fail("Ollama isn't needed"))
     assert cli.main(["setup", "--dry-run", "--tier", "medium", "--skip-vscode"]) == 0
     assert "[1/4] llama.cpp" in capsys.readouterr().out
+
+
+def test_callers_find_models_and_restart_a_dead_server(home, monkeypatch):
+    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
+    for name in ("local_models", "running", "read_dropin"):
+        monkeypatch.setattr(cli.ollama, name, lambda *a: pytest.fail("Ollama isn't needed"))
+    assert llm.local_models() == ["gemma4:12b", "nemotron-3-nano:4b"] and llm.engine_name() == "llama.cpp"
+    assert reviewer.pick("gemma4:12b", llm.local_models(), "auto") == "nemotron-3-nano:4b"
+    assert cli._dropin_context() == hardware.detect().context
+    engine.start()
+
+    def crash():
+        os.kill(engine._pid(), 9)
+        os.wait()
+    crash()
+    assert not llamacpp.running() and llm.running() and llamacpp.running() and (home / "server.log.1").exists()
+    crash()
+    with pytest.raises(RuntimeError, match="HTTP 501"):  # the stub can't chat, but it was started again and asked
+        llm.chat(llm.body("gemma4:12b", [{"role": "user", "content": "hi"}], 8192), 10)
+    assert llamacpp.running()
+    engine.stop()
+    assert not llm.running()  # stopped on purpose: a run that waits doesn't start it behind the person's back
+    engine.start()
+    crash()
+    monkeypatch.setattr(engine, "binary", lambda: None)
+    with pytest.raises(RuntimeError, match="not found"):  # said at once, not after a three-minute wait
+        llm.running()

@@ -39,3 +39,12 @@ def test_ask_marks_no(tmp_path):
         return {"response": "no"}
 
     assert ask_marks(str(img_path), marks, "Is element 1 visible?", chat=fake_chat) is False
+
+
+def test_ask_marks_sends_the_picture_through_the_engine(tmp_path, monkeypatch):
+    from mentat import vision
+    (tmp_path / "a.png").write_bytes(b"png")
+    sent = []
+    monkeypatch.setattr(vision.llm, "chat", lambda body, timeout: sent.append(body) or {"message": {"content": "Yes."}})
+    assert ask_marks(str(tmp_path / "a.png"), [], "Is it there?") is True
+    assert sent[0]["messages"][0]["images"] == ["cG5n"] and "Is it there?" in sent[0]["messages"][0]["content"]

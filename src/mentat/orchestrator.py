@@ -1437,7 +1437,7 @@ class Orchestrator:
         from . import ollama, reviewer
         if (self.reviewer or "auto").lower() in ("off", "none", "false", "no", ""):
             return ""
-        model = reviewer.pick(self.worker_model, ollama.local_models(), self.reviewer)
+        model = reviewer.pick(self.worker_model, llm.local_models(), self.reviewer)
         diff = reviewer.diff_from_undo(self.root, self._undo_all)
         code = reviewer.touched_code(self.root, self._undo_all)
         if not model or not diff.strip():
