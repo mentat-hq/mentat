@@ -1,4 +1,5 @@
 """`mentat demo`: the shop, the message typed in for the user, --check and --test (#731)."""
+import io
 import json
 import sys
 
@@ -154,15 +155,27 @@ for name, old, new in json.loads(sys.argv[1]):
     p = pathlib.Path(name)
     p.write_text(p.read_text().replace(old, new))
 out(type="done", text="ok")
+retry = json.loads(sys.argv[2])
+if retry:
+    assert "Still wrong: a new cart" in json.loads(sys.stdin.readline())["text"]
+    p = pathlib.Path(retry[0])
+    p.write_text(p.read_text().replace(*retry[1:]))
+    out(type="done", text="ok")
+elif len(json.loads(sys.argv[1])) < 3:
+    sys.stdin.readline()
+    out(type="done", text="nothing more")
 """
 
 
-@pytest.mark.parametrize("fixes, code, says", [(list(FIXES.values()), 0, "3 of 3 fixed, 0."),
-                                               (list(FIXES.values())[:2], 1, "2 of 3 fixed, 0.")])
-def test_test_runs_mentat_alone_and_scores_it(monkeypatch, capsys, fixes, code, says):
-    monkeypatch.setattr(demo, "AGENT", [sys.executable, "-c", FAKE_AGENT, json.dumps(fixes)])
+@pytest.mark.parametrize("fixes, retry, code, first, says", [
+    (list(FIXES.values()), None, 0, "first try: 3 of 3 fixed, 0.", "\n3 of 3 fixed, 0."),
+    (list(FIXES.values())[:2], None, 1, "first try: 2 of 3 fixed, 0.", "\n2 of 3 fixed, 0."),
+    (list(FIXES.values())[:2], FIXES["Report3Carts"], 0, "first try: 2 of 3 fixed, 0.", "\n3 of 3 fixed, 0.")])
+def test_test_runs_mentat_alone_and_scores_it(monkeypatch, capsys, fixes, retry, code, first, says):
+    monkeypatch.setattr(demo, "AGENT", [sys.executable, "-c", FAKE_AGENT, json.dumps(fixes), json.dumps(retry)])
     assert cli.main(["demo", "--test"]) == code
-    assert says in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert first in out and says in out
     assert not demo.DEFAULT_PATH.exists() and not demo._prefill_file().exists()  # the user's demo is not touched
 
 
@@ -199,3 +212,42 @@ def test_what_runs_unattended(command):
     "lsblk", "python3 -c 'x'\nrm a", "python3 -c 'x'; sh a", 'python3 -c "$(sh a)"', "ls &", ""])
 def test_what_is_refused_unattended(command):
     assert not demo.allowed(command)
+
+
+def test_the_retry_names_what_is_still_wrong():
+    assert demo.retry_text(list(demo.REPORTS), True) == ""
+    text = demo.retry_text([], True)
+    assert text.startswith("Still wrong: 1. A $19.99") and "2. An order" in text and "3. A new cart" in text
+    text = demo.retry_text(["Report1Price", "Report2Shipping"], False)
+    assert text.startswith("test_shop.py passed before") and "Still wrong: a new cart" in text
+
+
+def test_each_message_of_the_test_has_its_own_deadline(tmp_path, monkeypatch):
+    """#649's late guard reads MENTAT_DEADLINE, so a retry must not run under the first message's."""
+    out = tmp_path / "seen"
+    fake = ("import json, os, sys\n"
+            "say = lambda **e: print(json.dumps(e), flush=True)\n"
+            "say(type='ready')\n"
+            "tasks = [json.loads(sys.stdin.readline())]\nsay(type='done', text='')\n"
+            "tasks.append(json.loads(sys.stdin.readline()))\n"
+            f"open({str(out)!r}, 'w').write(json.dumps([os.environ['MENTAT_DEADLINE'], tasks]))\nsay(type='done', text='')\n")
+    monkeypatch.setattr(demo, "AGENT", [sys.executable, "-c", fake])
+    more = iter(["again", ""])
+
+    def again():
+        demo.time.sleep(1.1)
+        return next(more)
+    assert demo.run_agent(tmp_path, None, 30, again) == ""
+    first, tasks = json.loads(out.read_text())
+    assert "deadline" not in tasks[0] and tasks[1]["text"] == "again" and tasks[1]["deadline"] > int(first)
+
+
+def test_the_json_agent_takes_the_deadline_sent_with_a_message(tmp_path, monkeypatch):
+    from mentat import agent
+    from test_reply_to import FakeOrch
+    monkeypatch.setenv("MENTAT_DEADLINE", "1")
+    ui = agent.JsonUI()
+    ui.emit = lambda _e: None
+    a = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
+    agent.json_repl(a, io.StringIO(json.dumps({"type": "task", "text": "again", "deadline": 99}) + "\n"), orchestrator=FakeOrch())
+    assert demo.os.environ["MENTAT_DEADLINE"] == "99"
