@@ -3,7 +3,7 @@ name: Windows
 # mentat's Windows step runs natively before it hands off to WSL; keep that path importable and runnable.
 on:
   pull_request:
-    paths: ["install.ps1", "scripts/test_install_ps1.ps1", "src/**", "tests/**", "pyproject.toml", ".github/workflows/windows.yml"]
+    paths: ["install.ps1", "scripts/test_install_ps1.ps1", "scripts/build_offline_bundle.py", "src/**", "tests/**", "pyproject.toml", ".github/workflows/windows.yml"]
   workflow_dispatch:
 
 permissions:
@@ -37,3 +37,19 @@ jobs:
       - name: install.ps1 picks the release wheel, or git without one
         shell: powershell  # Windows PowerShell 5.1, what a fresh PC has
         run: ./scripts/test_install_ps1.ps1
+      - name: install.ps1 downloads, checks and starts a real release (dry run)
+        shell: powershell
+        run: |
+          # v0.2.611 filled in the way a release fills it in, so this asks GitHub's rate-limited API nothing
+          $url = "https://github.com/mentat-hq/mentat/releases/download/v0.2.611/mentat-0.2.611-py3-none-any.whl"
+          $sha = "02b225b80910a2534f24ad30f2d716f1ccb5080f7ec5378c5ac713e0494e78a3"
+          $text = [IO.File]::ReadAllText("$PWD/install.ps1").Replace('$pinnedWheel = ""', "`$pinnedWheel = `"$url`"")
+          $good = $text.Replace('$pinnedSha256 = ""', "`$pinnedSha256 = `"$sha`"")
+          $out = & ([scriptblock]::Create($good)) -Yes --dry-run 6>&1 | Out-String
+          $code = $LASTEXITCODE
+          $out
+          if ($code -ne 0 -or $out -notmatch "SHA256 matches" -or $out -notmatch "mentat 0\.2\.611") { exit 1 }
+          $out = & ([scriptblock]::Create($text)) -Yes --dry-run 6>&1 | Out-String  # no hash filled in: must not run
+          $out
+          if ($out -notmatch "Stopped:" -or $out -match "Machine:") { exit 1 }
+          exit 0

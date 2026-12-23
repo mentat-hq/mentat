@@ -23,7 +23,8 @@ irm https://raw.githubusercontent.com/mentat-hq/mentat/main/install.ps1 | iex
 
 This installs uv if it is missing, then runs `mentat setup` from the latest release. It asks to install git on
 Windows only if that release has no wheel or can't be read, or if you picked a branch with `MENTAT_REF`. If winget can't
-install git, download it from https://git-scm.com/download/win. Setup still installs git, tar and curl inside WSL if
+install git, download it from https://git-scm.com/download/win. The installer checks the release's SHA256 before it
+starts setup on Windows, and stops if it differs. The Linux side then downloads the same release over HTTPS. Setup still installs git, tar and curl inside WSL if
 they are missing.
 
 On Windows this sets up WSL, VS Code and its WSL extension, then runs the Linux setup
