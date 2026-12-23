@@ -284,6 +284,7 @@ async function startSandbox(theme, recipe = {}) {
   await waitHttp(`${ollama}/api/version`);
   const port = await freePort();
   const env = { ...process.env, MENTAT_OLLAMA_API: ollama };
+  if (!recipe.real) env.MENTAT_ENGINE = "ollama";  // the fake model speaks Ollama's API, whatever engine this machine uses
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
   env.XDG_DATA_HOME = path.join(tmp, "data");  // the Context page's store stays in the sandbox (src/mentat/context.py)
