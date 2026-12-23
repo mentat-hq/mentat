@@ -13,21 +13,6 @@ from mentat.system import Runner
 TOKEN = dockerhub.token  # conftest replaces it: no test downloads
 
 
-@pytest.fixture(autouse=True)
-def _home(tmp_path, monkeypatch):
-    monkeypatch.setattr(sources, "CONFIG", tmp_path / "sources.json")
-    monkeypatch.delenv("MENTAT_MODEL_SOURCES", raising=False)
-
-
-def test_sources_can_be_turned_off(monkeypatch):
-    assert sources.set_enabled("hf", False) == ["docker", "ollama"]
-    assert json.loads(sources.CONFIG.read_text()) == {"off": ["hf"]}
-    sources.set_enabled("docker", False)
-    with pytest.raises(ValueError):
-        sources.set_enabled("ollama", False)  # one must stay on
-    assert sources.set_enabled("docker", True) == ["docker", "ollama"]
-
-
 # ---------- default models install without asking (#437) ----------
 
 def _machine(monkeypatch, tmp_path, vram):
@@ -139,12 +124,6 @@ def test_ensure_never_downloads_in_sandboxes_or_offline(monkeypatch, tmp_path):
     assert cli.ensure_defaults(Runner()) == 0
 
 
-def test_cli_sources_command(capsys):
-    assert cli.main(["sources", "off", "hf"]) == 0
-    out = capsys.readouterr().out
-    assert "hf      off" in out and "docker  on" in out
-
-
 # ---------- catalog ----------
 
 def test_every_model_mentat_installs_is_in_the_catalog():
@@ -219,12 +198,6 @@ def test_modelfiles_dir_has_no_orphans():
     used = {e["modelfile"] for e in sources.catalog().values() if e.get("modelfile")}
     shipped = {p.name.removesuffix(".Modelfile") for p in (Path(dockerhub.__file__).parent / "modelfiles").iterdir()}
     assert shipped == used
-
-
-def test_env_typo_is_an_error(monkeypatch):
-    monkeypatch.setenv("MENTAT_MODEL_SOURCES", "dokcer,ollama")
-    with pytest.raises(ValueError, match="dokcer"):
-        sources.enabled()
 
 
 def test_manifest_digest_is_hash_of_bytes(monkeypatch):

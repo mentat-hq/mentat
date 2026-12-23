@@ -10,6 +10,6 @@ Issue #706. Plan: `docs/plans/llama-server.md`. The person decided: llama.cpp re
 - The weekly "Model sources" workflow installs each listed model and makes it call a tool.
 
 ## Left
-- Settings' "Model sources" row has little left to choose. Changing it needs a mockup and the person's yes.
+- An old `~/.config/mentat/sources.json` does nothing now: only `mentat offline` stops downloads. Its switch in Settings is issue #415.
 - Qwen 27B (`qwen3.8:27b-q3`): on Docker Hub, installs with `mentat engine get`. 28 to 46 tokens per second on odin, against 55 to 74 for gemma.
   About 1 GB of GPU memory stays free, the reviewer takes turns with it, and a long chat hasn't been tested. No default changed here.

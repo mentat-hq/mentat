@@ -12,7 +12,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, ollama_removal, reviewer, sources, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, ollama_removal, reviewer, vscode, windows
 from .models import ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 from .working import WorkingUI
@@ -261,20 +261,6 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
             if download_model(r, x) is None:
                 failed.append(x)
     return 1 if failed else 0
-
-
-def cmd_sources(args: argparse.Namespace) -> int:
-    try:
-        if args.action in ("on", "off"):
-            if not args.source:
-                bad("name a source: docker, ollama or hf")
-                return 1
-            sources.set_enabled(args.source, args.action == "on")
-    except ValueError as e:
-        bad(str(e))
-        return 1
-    print(sources.describe())
-    return 0
 
 
 # ---------- setup ----------
@@ -1060,11 +1046,6 @@ def build_parser() -> argparse.ArgumentParser:
     us.add_argument("model", help="model name, e.g. qwen3.5:9b (`mentat models` lists them)")
     us.add_argument("--dry-run", action="store_true")
     us.set_defaults(func=cmd_use)
-
-    so = sub.add_parser("sources", help="show or turn on/off where models download from (docker, ollama, hf)")
-    so.add_argument("action", nargs="?", choices=["on", "off"])
-    so.add_argument("source", nargs="?", choices=list(sources.SOURCES))
-    so.set_defaults(func=cmd_sources)
 
     de = sub.add_parser("demo", help="open a small project with bugs to try the agent on")
     de.add_argument("--reset", action="store_true", help="put the demo files back to the start")
