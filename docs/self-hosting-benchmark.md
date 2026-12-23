@@ -345,17 +345,19 @@ The person's choice, Dec 23 ([why and the odds](decisions/2026-12-23-fail-fast-t
 these steps and stops at the first one that ends it. It is never quoted as a score. This is for new ideas. A bug fix for one
 named failure uses the after-score below. Every model run here and in the score uses `--limit 1800`.
 
-1. **Rule.** Name at most 8 target tasks the baseline fails on seed 42, and an end date. An idea that "helps a bit
+**Every test starts from the latest main** (the person, Dec 23). Both arms run on that one commit; older runs are never the baseline.
+
+1. **Rule.** Name at most 8 target tasks that failed in the last score, and an end date. An idea that "helps a bit
    everywhere" isn't benchmarked: this bench can't see it.
 2. **Replay** on saved runs, no GPU: does it act where it should and stay quiet in passes? Set the threshold first. A miss deletes it.
 3. **Check every box:** `run.py --selftest --only <its tasks>` (no model: can it grade?), then a model run of the easiest task,
    `MENTAT_SEED=42 run.py --only pr204`. If either doesn't pass, replace the box once. A second failure is "broken, no score",
    never failed tasks.
 4. **Screen:** the targets once, seed 42. No target passes: delete.
-5. **Confirm:** seeds 43 and 44 on each target that passed, and on the baseline if it lacks them. Won = the idea passes 2 of 3
-   and the baseline 0 of 3. No task won: delete.
+5. **Confirm:** seeds 43 and 44 on each target that passed, and all 3 seeds without the idea. Won = 2 of 3 with it and 0 of 3
+   without it. No task won: delete.
 6. **Guard:** the solid tasks (Qwen: pr201, pr204, pr206, pr264, pr326, pr261), seed 42. A lost one runs again on 43 and 44. Broken =
-   lost all 3. Keep if won minus broken is at least 1, else delete.
+   lost all 3, while main without the idea passes at least one. Keep if won minus broken is at least 1, else delete.
 
 - An idea that only saves time or context skips steps 4 and 5. Keep it if step 6's runs show the saving written down first and
   no solid task is broken, else delete.
@@ -369,7 +371,7 @@ named failure uses the after-score below. Every model run here and in the score 
 - Stop a task, a step or the test once its remaining runs can't change the decision, in the best and the worst case for the idea.
   "Looks lost" stops only at a readout, on a number written in the plan before the first run, and decides delete. "Looks won"
   never stops a test.
-- Run first what can decide soonest. Pair runs by task and seed; read a saved arm before the first run.
+- Run first what can decide soonest. Pair runs by task and seed.
 - Report a stopped test as "decided after k of n runs" with the decision. Its pass rate is never quoted as a score.
 
 **A score to quote** is a full round, read out along the way like any test:
@@ -386,7 +388,7 @@ A fix aimed at one named failure gets a small after-score. Write the rule down b
 5 runs per task is not a rule: with nothing changed it fails about 7 times in 10, because a task at 5/5 can only stay
 or drop (#696: 16/20 against 17/20 meant nothing).
 
-1. **Baseline:** the fix's parent commit, same box type, `--limit` and seeds as the fix run. Never an older run on
+1. **Baseline:** the fix's parent commit (the latest main), same box type, `--limit` and seeds as the fix run. Never an older run on
    another commit. Both arms together cost about $3 for 5 tasks x 5 seeds.
 2. **Target:** the named failure appears in 0 of the 5 runs of the task it hit.
 3. **Total guard:** the other tasks together may fall by at most 3 of 20. Luck gives a fall of 4 or more about 1
