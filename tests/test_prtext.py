@@ -512,3 +512,37 @@ def test_run_command_unlinks_pr_body_file_after_gh_create(tmp_path, monkeypatch)
     body_file = seen_cmds[0].split("--body-file ")[1].split()[0]
     assert not os.path.exists(body_file)
     assert set(prtext.OWN_BODY_FILES) == before
+
+
+def test_a_check_of_an_undone_edit_does_not_count_for_the_next_edit(tmp_path, monkeypatch):
+    root = _repo(tmp_path)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, body in (("gh", "#!/bin/sh\necho merged\n"), ("pytest", "#!/bin/sh\necho '1 passed'\n")):
+        (bin_dir / name).write_text(body)
+        (bin_dir / name).chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    ui = agent.JsonUI(out=io.StringIO(), allow=["gh"])
+    ui.approve_command = lambda c: True
+    ui.approve_edit = lambda *a, **k: True
+    ui.check_diagnostics = lambda *a, **k: None
+    ws = agent.Agent(root, "gemma4:12b", ui=ui, enable_mcp=False).ws
+    ws.use_worktree = False
+    ws.ensure_branch = lambda: (True, "")
+    merge = "gh pr merge 42 --auto --squash"
+
+    ws.write_file("n.txt", "one\n")
+    assert "1 passed" in ws.run_command("pytest -q")
+    ws.write_file("n.txt", "two\n")
+    ws.undo_last()
+    assert "merged" in ws.run_command(merge), "back to the tested code: its pass still counts"
+
+    ws.undo_last()
+    ws.write_file("n.txt", "three\n")   # same number of edits as when the tests passed, other code
+    assert "no test run has passed since your last edit" in ws.run_command(merge)
+    assert not any("pytest" in name for name in ws.final_checks())
+
+    ws.prepush_failed_at = len(ws.undo)
+    ws.undo_last()
+    ws.write_file("n.txt", "four\n")
+    assert "no test run has passed since your last edit" in ws.run_command(merge)
