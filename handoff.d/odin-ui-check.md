@@ -1,15 +1,22 @@
-# Odin check of the UI branches (Dec 22 2026)
+# UI pieces: what is left (Dec 22 2026, 10 PM ET, claude)
 
-All passed in real VS Code on odin, dark, light and `--my-profile`. Merge one at a time, in this order:
+On main: slim input (#705), Up arrow (#703).
 
-1. #529 spinner: merged (PR 698)
-2. #660 slim input: PR 705
-3. #673 Up arrow: PR 703, holds this file
-4. #681/#674 live line, message bar: `claude/live-line-681-1797981242`, needs fidelity approvals and its PR
-5. #679 logo: `claude/logo-679-1797981888`, the build with every piece, needs its PR
-6. #582, #320, #156: odin checks not run, commands on each issue
+Order, one PR at a time, each armed:
+1. #727 live line + message bar: open and armed. Red on pictures? Look at them, then `approve.mjs RECIPE/SHOT`.
+2. Logo (#679) + still new chat screen: `claude/logo-679-1797981888`, no PR yet. All pieces are in it. Passed odin in
+   dark, light and `--my-profile` (welcome-still, clear-send, logo-plays, logo-fade, starters, incognito-history).
+   After #727: merge main in, approve `incognito-history/clear-armed` (the list keeps its height when a chat is deleted),
+   open with `Refs #679`.
+3. #582 `claude/project-thread-m02hew` and #320 `claude/try-pr-window-320`: both passed odin. Merge main in, open.
+4. #156 `claude/rail-edges-156`: merge main in (3 conflicts from the slim input), then its odin check.
+5. Push `claude/recovered-ui-mockups` (only on odin, 93ac7bf). Redraw #293, #301 and #570 with the slim input.
+6. Small PR: pictures say which commit they show.
 
-- Then push `claude/recovered-ui-mockups` (93ac7bf, only on odin). Its 10.0.4.x addresses are samples. Redraw #293, #301, #570 with the slim input.
-- Then a small PR: vscode-real-check.mjs records which build a picture came from.
-- Pictures for the person come from one build with every approved piece (their rule).
-- `git push` on odin: leave TMPDIR unset, or six tests fail.
+Learned:
+- Nothing may jump (the person, Dec 22). Measure over time: see `live-still` and `welcome-still`.
+- `real/` recipes (context-pane, ssh-activity) are drawn only by CI's real VS Code: check those pictures too.
+- Give each fidelity.mjs run its own `--out` when running several.
+- `stall-bar` fails on odin while another job uses the GPU. That is by design.
+- Review points still open for the logo: a CSS fallback if panel.js throws (`body.boot`), the page's own model name first,
+  and no `chats: true` for slash commands.
