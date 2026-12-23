@@ -216,12 +216,12 @@ class MentatViewProvider {
     this._send({ type: "list_sessions" });
   }
 
-  /** Start (or leave) an incognito chat: no session file, no history entry, no worker transcripts. */
   newGhostChat() {
     this.setIncognito(true);
     this._post({ type: "cleared", fresh: true });
   }
 
+  /** Start (or leave) an incognito chat: no session file, no history entry, no worker transcripts. */
   setIncognito(on) {
     this._ensureProcess();
     this._send({ type: "set_incognito", on: Boolean(on) });

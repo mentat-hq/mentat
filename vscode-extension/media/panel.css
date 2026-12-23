@@ -3,7 +3,9 @@
   /* One accent per mode (Ask Bene Gesserit violet, Edit oasis teal, Auto spice, Shai-Hulud Fremen blue): its button, the composer
      border and the active rail dot. Each keeps at least 3:1 on the chat background in dark and light. */
   html, body { overflow-x: hidden; }
-  body.boot { visibility: hidden; }  /* until panel.js has run: the bare page has no top bar and no model name yet */
+  /* Until panel.js has run: the bare page has no top bar and no model name yet. If it never finishes, the page shows after 3 s. */
+  body.boot { visibility: hidden; animation: boot-show 0s 3s forwards; }
+  @keyframes boot-show { to { visibility: visible; } }
   body {
     margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column;
     font-family: var(--vscode-font-family); font-size: 12.5px;

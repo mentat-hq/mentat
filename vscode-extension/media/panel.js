@@ -588,7 +588,7 @@
     if (text && text !== promptHistory[promptHistory.length - 1]) promptHistory.push(text);
     histIdx = promptHistory.length;
     draft = "";
-    if (text && !incognito) save({ chats: true });
+    if (text && text[0] !== "/" && !incognito) save({ chats: true });
   }
   // fresh: the panel empties the chat itself, before the agent's own "cleared" comes back.
   let clearsDrawn = 0;
@@ -603,20 +603,6 @@
     resetAssistant();
     setBusy(false);
     showWelcome(fresh);
-  }
-  // fresh: the panel empties the chat itself, before the agent's own "cleared" comes back.
-  let clearsDrawn = 0;
-  function emptyChat(fresh) {
-    if (fresh && !busy) clearsDrawn++;  // while busy the agent answers after the old run ends: that one must clear what it still drew
-    if (recalled()) { input.value = draft; syncSendState(); }  // no prompt of the chat being left stays
-    forgetPrompts();
-    ctxEstimate = 0;
-    setRing(0, false);
-    if (curJob) finishJob(curJob, "stopped");
-    setReplyQuote("");
-    resetAssistant();
-    setBusy(false);
-    showWelcome();
   }
   function forgetPrompts() { promptHistory.length = 0; histIdx = 0; draft = ""; }
   let isPlan = false;
