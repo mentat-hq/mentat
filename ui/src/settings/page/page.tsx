@@ -31,7 +31,7 @@ function status(spec: Spec): string {
 
 function Row(p: { spec: Spec }) {
   const is = (...kinds: string[]) => kinds.includes(p.spec.control);
-  const wide = () => is("chips", "segmented", "sources");
+  const wide = () => is("chips", "segmented");
   // One line per row: a fixed description is the label's tooltip; live status (Ollama, version) stays visible.
   const live = () => is("service", "version");
   const Control = () => <Show when={CONTROLS[p.spec.control] || CONTROLS.text} keyed>{(C) => <C spec={p.spec} />}</Show>;

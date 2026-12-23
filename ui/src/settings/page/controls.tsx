@@ -177,21 +177,4 @@ const Version: Control = (p) => {
   </div>;
 };
 
-// Model sources: separate pills, each on or off on its own, numbered by the order the on ones are tried.
-// The last one on stays on.
-const Sources: Control = (p) => {
-  const on = () => list(p.spec.value);
-  const stuck = (v: string) => Boolean(p.spec.locked) || (on().includes(v) && on().length === 1);
-  return <div>
-    <div class="pills" role="group" aria-label={p.spec.label}>
-      <For each={p.spec.options} keyed={(o: Option) => o.value}>{(o) =>
-        <button class="pill" data-source={o().value} aria-pressed={tf(on().includes(o().value))} aria-disabled={stuck(o().value) ? "true" : undefined}
-          onClick={() => { const v = o().value; if (!stuck(v)) send({ type: "source", source: v, on: !on().includes(v) }); }}>
-          <span class="pill-n">{on().includes(o().value) ? on().indexOf(o().value) + 1 : ""}</span><span>{o().label}</span>
-        </button>}</For>
-    </div>
-    <div class="pill-about" role="status">{!p.spec.locked && on().length === 1 ? "One must stay on" : ""}</div>
-  </div>;
-};
-
-export const CONTROLS: Record<string, Control> = { toggle: Toggle, text: Text, segmented: Segmented, chips: Chips, action: Action, version: Version, service: Service, unload: Unload, sources: Sources, prs: Prs };
+export const CONTROLS: Record<string, Control> = { toggle: Toggle, text: Text, segmented: Segmented, chips: Chips, action: Action, version: Version, service: Service, unload: Unload, prs: Prs };

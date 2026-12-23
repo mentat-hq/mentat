@@ -103,7 +103,6 @@
         "settings-unified-menu",
         "settings-mode-accent",
         "settings-version",
-        "settings-sources",
         "settings-try-pr",
         "settings-tabs"
       ]
@@ -162,7 +161,6 @@
     "settings-mode-accent/settings-ask": "Settings in Ask mode (bene)",
     "settings-mode-accent/settings-shai-hulud": "Settings in Shai-Hulud mode (ibad)",
     "settings-mode-accent/window": "Settings beside the chat",
-    "settings-sources/window": "Settings: Model sources pills (Docker Hub, Ollama, Hugging Face)",
     "settings-try-pr/nav-update": "Settings: Update icon at the end of the section strip",
     "settings-try-pr/pr-list": "Settings: Try a PR list open in place (Back to main current)",
     "settings-try-pr/pr-installed": "Settings: Try a PR after installing #482",
