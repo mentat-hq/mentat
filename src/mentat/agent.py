@@ -91,8 +91,8 @@ def _ollama_transient(e: BaseException) -> bool:
     """Ollama went away (crash, restart, model evicted mid-stream), as opposed to a request it rejected."""
     if isinstance(e, OSError):  # refused, reset, timed out, RemoteDisconnected
         return True
-    text = str(e)
-    return bool(re.search(r"HTTP 5\d\d|connection|EOF|reset|unexpected end", text, re.I))  # panel replies to a question a run is waiting on
+    text = str(e)  # a rejected call or a repeat-limit stop is no outage: waiting can't fix it (#813)
+    return not (_bad_tool_call(e) or _REPEAT_RX.search(text)) and bool(re.search(r"HTTP 5\d\d|connection|EOF|reset|unexpected end", text, re.I))  # panel replies to a question a run is waiting on
 
 
 def _is_activity(event: dict) -> bool:
@@ -2225,8 +2225,8 @@ class Agent:
                 outages += 1
                 self._wait_for_ollama(e)
                 continue
-            done_reason = reply.pop("done_reason", "")
-            capped = reply.pop("think_capped", False)
+            bad_calls = 0  # the cap counts broken calls in a row: a long run may meet a few, far apart (#813)
+            done_reason, capped = reply.pop("done_reason", ""), reply.pop("think_capped", False)
             self.messages.append(reply)
             if steered is not None:
                 steered["replies"] += 1
