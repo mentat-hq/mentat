@@ -1,5 +1,5 @@
 {
-  "_comment": "Where mentat downloads each model it uses. Every model installs under its Ollama name whatever the source. docker = Docker Hub model pinned by manifest digest (tag@sha256:...): Docker's official ai/ copy, or reshdesu/<model> re-hosted by scripts/publish_docker_model.py when ai/ lacks it (README in the image names the source); hf = Hugging Face GGUF; modelfile = src/mentat/modelfiles/<name>.Modelfile, Ollama's own renderer/template, applied to docker and hf copies so tool calls parse. ollama: false = not in the Ollama library; text_only = an hf copy is installed without its vision projector, to save VRAM. Checked weekly by scripts/model_sources.py (.github/workflows/model-sources.yml).",
+  "_comment": "Where mentat downloads each model it uses. Every model installs under its Ollama name whatever the source. docker = Docker Hub model pinned by manifest digest (tag@sha256:...): Docker's official ai/ copy, or reshdesu/<model> re-hosted by scripts/publish_docker_model.py when ai/ lacks it (README in the image names the source); hf = Hugging Face GGUF; modelfile = src/mentat/modelfiles/<name>.Modelfile, Ollama's own renderer/template, applied to docker and hf copies so tool calls parse. ollama: false = not in the Ollama library; drafter = llama.cpp only, a second pinned image with the model's drafter (mtp-*.gguf); text_only = an hf copy is installed without its vision projector, to save VRAM. Checked weekly by scripts/model_sources.py (.github/workflows/model-sources.yml).",
   "models": {
     "qwen3:8b": {
       "uses": "small tier",
@@ -10,6 +10,7 @@
     "gemma4:12b": {
       "uses": "medium tier, vision",
       "docker": "ai/gemma4:12b-q4_K_M@sha256:0223c5ed72c656e27b8fe18d5f8b2f62ce0c0e664d3b9378b30ef89bba9dd1e2",
+      "drafter": "ai/gemma4:12b-mtp@sha256:40f0a418e13be654ae615515bfed59a46c0e9ef33e69ac097962577265c1a5e8",
       "hf": "hf.co/unsloth/gemma-4-12b-it-GGUF:Q4_K_M",
       "modelfile": "gemma4"
     },
