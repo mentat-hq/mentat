@@ -8,14 +8,14 @@
       "modelfile": "qwen3"
     },
     "gemma4:12b": {
-      "uses": "medium tier, vision",
+      "uses": "medium tier (12-15 GB GPU), vision",
       "docker": "ai/gemma4:12b-q4_K_M@sha256:0223c5ed72c656e27b8fe18d5f8b2f62ce0c0e664d3b9378b30ef89bba9dd1e2",
       "drafter": "ai/gemma4:12b-mtp@sha256:40f0a418e13be654ae615515bfed59a46c0e9ef33e69ac097962577265c1a5e8",
       "hf": "hf.co/unsloth/gemma-4-12b-it-GGUF:Q4_K_M",
       "modelfile": "gemma4"
     },
     "qwen3-coder:30b": {
-      "uses": "large tier",
+      "uses": "not a default; `mentat use` only",
       "docker": "ai/qwen3-coder:30b-a3b-q4_K_M@sha256:69e23c1bad6893adf5e80a41b14151d7cb8cdd0bb5498248ca91fb99dfabc68b",
       "hf": "hf.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q4_K_M",
       "modelfile": "qwen3-coder"
@@ -52,7 +52,7 @@
       "modelfile": "nemotron-3-nano"
     },
     "qwen3.8:27b-q3": {
-      "uses": "eval candidate (worker, 16 GB GPU)",
+      "uses": "large tier (16 GB GPU and up), vision",
       "ollama": false,
       "docker": "reshdesu/qwen3.8:27b-q3-20261223@sha256:0e81a8f512f5e860c65bbeae5998852e226065c5c9e35c1471712fa5ed23b6e6",
       "hf": "hf.co/unsloth/Qwen3.8-27B-GGUF:UD-Q3_K_XL",

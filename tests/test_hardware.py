@@ -6,7 +6,10 @@ from mentat import hardware, llm
 
 
 def test_tiers_by_vram():
-    assert hardware.pick(16).name == "full" and hardware.pick(16).model == "gemma4:12b"
+    assert hardware.pick(16).name == "full" and hardware.pick(16).model == "qwen3.8:27b-q3"
+    for vram in (12, 15):  # the 16 GB model doesn't fit there
+        assert hardware.pick(vram).name == "full" and hardware.pick(vram).model == "gemma4:12b"
+    assert hardware.pick(None, "full").model == "gemma4:12b" and hardware.pick(8, "full").context == 32768
     assert hardware.pick(12).reviewer == "auto"
     small = hardware.pick(8)
     assert small.name == "small" and small.model == "qwen3.5:4b" and small.reviewer == "off"

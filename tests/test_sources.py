@@ -43,11 +43,11 @@ def _machine(monkeypatch, tmp_path, vram):
 
 def test_default_models_follow_the_tier_and_the_panel_settings(monkeypatch, tmp_path):
     _machine(monkeypatch, tmp_path, 16)
-    assert cli.default_models() == ["gemma4:12b", reviewer.PREFERRED[0]]
-    assert cli.default_models(model="gemma4:12b")[0] == "gemma4:12b"
+    assert cli.default_models() == ["qwen3.8:27b-q3", reviewer.PREFERRED[0]]
+    assert cli.default_models(model="qwen3.8:27b-q3")[0] == "qwen3.8:27b-q3"
     assert cli.models_in_use(model="qwen3.5:9b")[0] == "qwen3.5:9b"
-    assert cli.default_models(reviewer_setting="off") == ["gemma4:12b"]
-    assert cli.default_models(reviewer_setting="gemma4:12b") == ["gemma4:12b"]
+    assert cli.default_models(reviewer_setting="off") == ["qwen3.8:27b-q3"]
+    assert cli.default_models(reviewer_setting="qwen3.8:27b-q3") == ["qwen3.8:27b-q3"]
     _machine(monkeypatch, tmp_path, 8)
     assert cli.default_models() == ["qwen3:8b"]  # no reviewer under 12 GB, as in setup
 
@@ -56,7 +56,7 @@ def test_only_mentats_own_defaults_install_without_asking(monkeypatch, tmp_path)
     _machine(monkeypatch, tmp_path, 16)
     # a huge model or a typo in Settings never downloads silently: it goes through `mentat use` (asks)
     assert cli.default_models(model="llama3.1:405b", reviewer_setting="off") == []
-    assert cli.default_models(model="gemma4:12b", reviewer_setting="qwen3:4bb") == ["gemma4:12b"]
+    assert cli.default_models(model="qwen3.8:27b-q3", reviewer_setting="qwen3:4bb") == ["qwen3.8:27b-q3"]
     # another tier's model is not this machine's default: a 30B model on a small machine asks first
     _machine(monkeypatch, tmp_path, 8)
     big = cli.TIERS["large"].model
@@ -87,14 +87,14 @@ def test_terminal_update_follows_the_panel_settings(monkeypatch, tmp_path):
 
 def test_ensure_is_local_when_everything_is_present(monkeypatch, tmp_path):
     _machine(monkeypatch, tmp_path, 16)
-    monkeypatch.setattr(cli.llm, "local_models", lambda: ["gemma4:12b", reviewer.PREFERRED[0], "x:1"])
+    monkeypatch.setattr(cli.llm, "local_models", lambda: ["qwen3.8:27b-q3", reviewer.PREFERRED[0], "x:1"])
     monkeypatch.setattr(cli, "download_model", lambda *a, **k: pytest.fail("nothing to download"))
     assert cli.ensure_defaults(Runner()) == 0
 
 
 def test_ensure_installs_only_missing_defaults_without_asking(monkeypatch, tmp_path, capsys):
     _machine(monkeypatch, tmp_path, 16)
-    monkeypatch.setattr(cli.llm, "local_models", lambda: ["gemma4:12b"])
+    monkeypatch.setattr(cli.llm, "local_models", lambda: ["qwen3.8:27b-q3"])
     got = []
     monkeypatch.setattr(cli, "download_model", lambda r, m, source="auto": got.append(m) or m)
     assert cli.main(["models", "ensure", "--check", "--json"]) == 0

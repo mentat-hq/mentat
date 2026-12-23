@@ -39,6 +39,7 @@ def _same_hardware_tier_everywhere(monkeypatch, tmp_path_factory):
         if (k.startswith(("MENTAT_", "OLLAMA_", "GIT_"))) and k not in keep:
             monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("MENTAT_HW", "full")
+    monkeypatch.setenv("MENTAT_VRAM_GB", "16")  # the full tier has two models, by the card's memory
     monkeypatch.setenv("MENTAT_LLAMACPP_API", "http://127.0.0.1:9")  # nothing listens: never this machine's own server
     monkeypatch.setenv("MENTAT_MODELS_DIR", str(tmp_path_factory.getbasetemp() / "no-engine" / "models"))
     monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")

@@ -251,7 +251,7 @@ def test_cli_agent_parser_and_defaults(tmp_path: Path):
         rc = cli.cmd_agent(args)
         assert rc == 0
         passed_agent = fake_repl.call_args.args[0]
-        assert passed_agent.model == "gemma4:12b"
+        assert passed_agent.model == "qwen3.8:27b-q3"
         assert passed_agent.context == 32768
         assert passed_agent.plan is True
 

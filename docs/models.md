@@ -6,8 +6,8 @@
 |---|---|---|---|---|
 | cpu | `qwen3.5:4b` (Vision) | 3.4 GB | 0–6 GB / CPU | 16k |
 | small | `qwen3:8b` (`--vision`: `qwen3.5:9b`, 6.6 GB) | 5.2 GB | 6–12 GB | 16k |
-| medium | `gemma4:12b` (Vision) | 9.6 GB | 12–20 GB *(default)* | 32k |
-| large | `qwen3-coder:30b` (`--vision`: `gemma4:12b`, 9.6 GB) | 19 GB | 22 GB+ | 32k |
+| medium | `gemma4:12b` (Vision) | 9.6 GB | 12–15 GB | 32k |
+| large | `qwen3.8:27b-q3` (Vision) | 14.1 GB | 16 GB+ | 32k |
 
 `auto` (the default) picks the largest tier that fits your GPU. `mentat models` shows what fits your machine and what's downloaded. You can also download, switch, or remove models directly from the **Model · Local** popover in VS Code.
 
