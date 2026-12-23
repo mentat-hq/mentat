@@ -618,3 +618,4 @@
 {"attempt": 1, "event": "pull_request", "pr": [843], "result": "pass", "run": 51390357251, "sha": "4613651e9e1ad49ffd4639208883904936ab8210", "ts": "2026-12-23T17:08:49Z", "workflow": "real-vscode"}
 {"attempt": 1, "error": "FAIL shai-hulud (light)", "event": "pull_request", "job": "uicheck (4)", "kind": "test-fail", "pr": [843], "result": "fail", "run": 51390357293, "sha": "4613651e9e1ad49ffd4639208883904936ab8210", "sig": "test-fail:fail shai-hulud (light)", "step": "UI self-test (uicheck shard 4/4)", "ts": "2026-12-23T17:11:52Z", "workflow": "CI"}
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 51389030658, "sha": "94a618cf46de38cf1053828c1e8f1b96a10d701c", "ts": "2026-12-23T17:12:24Z", "workflow": "real-vscode"}
+{"attempt": 1, "event": "pull_request", "pr": [844], "result": "pass", "run": 51391373778, "sha": "bd6ff8c5acff39e5568567e449c831779d4e6b46", "ts": "2026-12-23T17:13:40Z", "workflow": "real-vscode"}
