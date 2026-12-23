@@ -617,8 +617,10 @@ if (cmd === "open") {
       sidebar = w;
       const label = ws.length > 1 ? `${theme}, sidebar ${w || "default"}` : theme;
       log(`RUN ${recipe.name} (${label})`);
+      const t0 = Date.now();
       const r = await runOne(recipe, theme);
       r.sidebar = w;
+      r.seconds = Math.round((Date.now() - t0) / 1000);  // for scripts/uicheck/durations.json
       results.push(r);
       log(`${r.ok ? "PASS" : "FAIL"} ${r.recipe} (${label})`);
       for (const f of r.failures) log("   - " + f);

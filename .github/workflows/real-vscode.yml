@@ -3,8 +3,8 @@ name: real-vscode
 # The real VS Code check (scripts/vscode-real-check.mjs, docs/real-vscode-testing.md) on a GitHub runner:
 # real VS Code, headless, with the fake model (scripts/uicheck/fake_ollama.py). Required on main.
 # A PR that changes no UI file passes in a few seconds, so only UI PRs wait for it.
-# A UI run draws ALL recipes and scores ALL states, split across 12 parallel "draw i/12" jobs (each runs every
-# 12th recipe in real VS Code, then draws those states' approved mockups). The job named "real-vscode" (the
+# A UI run draws ALL recipes and scores ALL states, split across 12 parallel "draw i/12" jobs (each runs its
+# share of the recipes in real VS Code, dealt out by measured time, then draws those states' approved mockups). The job named "real-vscode" (the
 # required check) merges their folders, scores every state against its mockup (gate 90) and checks coverage,
 # exactly as one job would, and fails if any shard failed or did not finish.
 
@@ -61,6 +61,10 @@ jobs:
           fi
           if [ -z "$changed" ]; then echo "No UI files changed: nothing to check."; echo "ui=false" >> "$GITHUB_OUTPUT"
           else echo "UI files changed:"; echo "$changed"; echo "ui=true" >> "$GITHUB_OUTPUT"; fi
+      # Seconds here instead of 10 minutes of drawing: a palette colour changed after a mockup was approved.
+      - name: Reference pictures up to date?
+        if: steps.ui.outputs.ui == 'true'
+        run: node scripts/mockups/check-refs.mjs ${{ github.event_name == 'pull_request' && '--base HEAD^1' || '' }}
 
   draw:
     name: draw ${{ matrix.shard }}/12
@@ -118,12 +122,13 @@ jobs:
           MENTAT_REAL_NO_GUARD: "1"
           MENTAT_KEEP_SSH_HOSTS: "1"  # the mockup step below draws the same SSH recipes; the runner is thrown away
         run: scripts/real-vscode-ci.sh --shard ${{ matrix.shard }}/12 --regions --out "$RUNNER_TEMP/real-vscode"
+      # The key includes what decides which recipes a shard gets, so a shard never reuses another split's mockups.
       - uses: actions/cache@v4
         id: mock-cache
         if: steps.real.outcome == 'success'
         with:
           path: ~/.cache/mentat-mockups-drawn
-          key: mockups-v1-${{ steps.vsc.outputs.version }}-s${{ matrix.shard }}-12-${{ hashFiles('scripts/mockups/approved.json', 'scripts/mockups/regions.mjs', 'scripts/mockups/fidelity.mjs', 'scripts/vscode-real-check.mjs', 'scripts/uicheck/recipes/**', 'scripts/uicheck/real/**') }}
+          key: mockups-v1-${{ steps.vsc.outputs.version }}-s${{ matrix.shard }}-12-${{ hashFiles('scripts/real-vscode-ci.sh', 'scripts/uicheck/durations.json', 'scripts/mockups/approved.json', 'scripts/mockups/regions.mjs', 'scripts/mockups/fidelity.mjs', 'scripts/vscode-real-check.mjs', 'scripts/uicheck/recipes/**', 'scripts/uicheck/real/**') }}
       # The approved mockup of every state this shard drew (docs/mockups.md); real-vscode scores them all.
       # Fail fast: if the real check failed, the run is red anyway, so don't spend minutes drawing mockups.
       # The upload below still keeps that shard's screenshots and report.json.
@@ -172,7 +177,7 @@ jobs:
     steps:
       - name: UI files changed?
         run: |
-          [ "${{ needs.changes.result }}" = success ] || { echo "UI file check: ${{ needs.changes.result }}"; exit 1; }
+          [ "${{ needs.changes.result }}" = success ] || { echo "The changes job: ${{ needs.changes.result }}. Its log says why."; exit 1; }
           echo "UI files changed: ${{ needs.changes.outputs.ui }}"
       # Fail fast: a failed real check is already red, so nothing is scored. Its screenshots and report.json
       # are in that shard's shard-N artifact.

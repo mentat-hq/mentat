@@ -78,6 +78,12 @@ def test_state_with_no_mockup_is_a_stale_approval():
     assert r.states == ["settings-version-light-window"]
 
 
+def test_an_old_reference_is_a_stale_approval():
+    r = cc.classify_job(job="changes", conclusion="failure", failed_step="Reference pictures up to date?",
+                        log="2026-12-23T01:00:00.0000000Z reference out of date: 3 of 135 states were approved before palette.css changed\n")
+    assert r.kind == "stale-approval" and r.error_line.startswith("reference out of date: 3") and not r.may_retry
+
+
 def test_a_mix_of_stale_and_new_drift_is_still_fidelity():
     r = cc.classify_job(job="real-vscode", conclusion="failure", log=log("fidelity-no-mockup.txt") + "\n" + log("fidelity-below.txt"),
                         failed_step="UI fidelity vs approved mockups (gate 90)")
