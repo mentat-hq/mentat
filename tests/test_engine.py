@@ -68,7 +68,7 @@ def test_start_is_private_and_stop_ends_it(home, monkeypatch):
 def test_preset_pins_memory_and_names(home):
     text = engine.preset(["gemma4:12b", "nemotron-3-nano:4b"], hardware.pick(16))
     gemma, reviewer = text.split("[gemma4-12b]")[1].split("[nemotron-3-nano-4b]")
-    for line in ("parallel = 1", "fit = off", "cache-ram = 2048", "n-gpu-layers = 999"):
+    for line in ("parallel = 1", "fit = off", "cache-ram = 2048", "ctx-checkpoints = 8", "n-gpu-layers = 999"):
         assert line in text.split("[gemma4-12b]")[0]
     assert "alias = gemma4:12b\n" in gemma and "ctx-size = 32768" in gemma and "spec-type = draft-mtp" in gemma
     assert "mmproj = " in gemma and "ctx-size = 16384" in reviewer and "draft" not in reviewer

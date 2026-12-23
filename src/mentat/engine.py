@@ -58,6 +58,7 @@ def preset(names: list[str], tier: hardware.HwTier) -> str:
     cpu = tier.name == "cpu"
     out = ["version = 1", "", "[*]", "parallel = 1", "fit = off", f"n-gpu-layers = {0 if cpu else 999}", "flash-attn = on",
            "cache-type-k = q8_0", "cache-type-v = q8_0", f"cache-ram = {CACHE_MB_CPU if cpu else CACHE_MB}",
+           "ctx-checkpoints = 8",  # default 32, each up to ~170 MB of RAM at 32k: they froze a 31 GB PC (Dec 18)
            f"ctx-size = {tier.context}"]
     if cpu:
         out += ["n-gpu-layers-draft = 0", "no-mmproj-offload = true"]
