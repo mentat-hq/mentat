@@ -127,8 +127,8 @@ def test_setup_dry_run_linux(monkeypatch, capsys):
     monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
     assert cli.main(["setup", "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "gemma4:12b from docker: ai/gemma4:12b-q4_K_M" in out and "ollama create gemma4:12b" in out
-    assert "ollama create nemotron-3-nano:4b" in out  # the reviewer model comes with setup on 12 GB or more
+    assert "Model gemma4:12b" in out and out.count("would download it for llama.cpp") == 2
+    assert "Reviewer model nemotron-3-nano:4b" in out  # the reviewer model comes with setup on 12 GB or more
     assert "qwen3.5:4b" not in out  # the swap is downloaded only when someone switches to it
     assert "mentat-agent.vsix" in out
 
@@ -147,8 +147,7 @@ def test_use_sets_the_extensions_model(monkeypatch, tmp_path):
     settings = tmp_path / "settings.json"
     settings.write_text('{"editor.fontSize": 14}')
     monkeypatch.setattr(cli, "detect", lambda: fake_machine())
-    monkeypatch.setattr(ollama, "running", lambda: True)
-    monkeypatch.setattr(ollama, "has_model", lambda m: True)
+    monkeypatch.setattr(cli.engine, "complete", lambda m: True)
     monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: settings)
     assert cli.main(["use", "qwen3:4b"]) == 0
     assert json.loads(settings.read_text()) == {"editor.fontSize": 14, "mentat.model": "qwen3:4b"}
@@ -473,11 +472,11 @@ def test_install_self_failure_stops_setup_linux(monkeypatch, tmp_path, capsys):
     assert cli.install_self(r) is False
 
     # 3. setup_linux returns 1 without printing "Done. Try it:"
-    monkeypatch.setattr(cli.ollama, "installed", lambda: True)
-    monkeypatch.setattr(cli.ollama, "configure", lambda *a: None)
+    for name, reply in (("install", "installed"), ("start", ""), ("check", {"tok_s": 50, "tools": True})):
+        monkeypatch.setattr(cli.engine, name, lambda *a, reply=reply: reply)
+    monkeypatch.setattr(cli.enginebuild, "system_libraries", lambda r: None)
     monkeypatch.setattr(cli, "download_model", lambda r, m, *a: m)
-    monkeypatch.setattr(cli.ollama, "warm_check", lambda m: {"tokens_per_sec": 50, "gpu_percent": 100})
-    args = argparse.Namespace(skip_vscode=True, from_hf=False, source_models="auto", from_windows=True, source=None)
+    args = argparse.Namespace(skip_vscode=True, from_hf=False, source_models="auto", from_windows=True, source="git+x")
     capsys.readouterr()
     rc = cli.setup_linux(r, cli.TIERS["small"], fake_machine("wsl", 8.0), args)
     out = capsys.readouterr().out
@@ -866,22 +865,6 @@ def test_windows_side_only_forwards_fresh(monkeypatch):
     monkeypatch.setattr("builtins.input", lambda *_: "y")
     assert cli.cmd_setup(_fresh_args()) == 0
     assert "--fresh" in got[0] and log == []  # nothing removed on the Windows side
-
-
-def test_fresh_removes_only_this_runs_model(monkeypatch):
-    from mentat import cli
-    ran = []
-    class R:
-        dry_run = False
-        def run(self, cmd, **kw):
-            import subprocess
-            ran.append(cmd)
-            return subprocess.CompletedProcess(cmd, 0, "", "")
-    monkeypatch.setattr(cli.offline, "is_on", lambda: False)
-    monkeypatch.setattr(cli.ollama, "installed", lambda: True)
-    monkeypatch.setattr(cli.ollama, "local_models", lambda: ["gemma4:12b", "qwen3-coder:30b"])
-    assert cli.fresh_reset(R(), "gemma4:12b") is False
-    assert ran == [["ollama", "rm", "gemma4:12b"]]
 
 
 def test_git_install_script_is_valid_and_handles_apt_and_dnf():

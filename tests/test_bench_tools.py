@@ -234,6 +234,7 @@ def test_main_survives_deleted_clone(tmp_path: Path, monkeypatch):
             shutil.rmtree(clone)
         return {"end": "done", "wall_s": 1.0, "tool_calls": 1, "invalid_tool_calls": 0, "stalls": 0, "asks": 0}
 
+    monkeypatch.setattr(bench_run.engine_facts, "facts", lambda *a: {"name": "llamacpp"})
     monkeypatch.setattr(bench_run, "prepare", fake_prepare)
     monkeypatch.setattr(bench_run, "run_mentat", fake_run_mentat)
     monkeypatch.setattr(bench_run, "changed_files", lambda clone, rev: ["a.py"])
@@ -258,6 +259,7 @@ def test_switch_flag_sets_the_default_on_slim_tools(tmp_path: Path, monkeypatch)
     import run as bench_run
 
     monkeypatch.setattr(bench_run, "TASKS", [])
+    monkeypatch.setattr(bench_run.engine_facts, "facts", lambda *a: {"name": "llamacpp"})
 
     def slim(name: str, *argv: str) -> str:
         monkeypatch.setattr(sys, "argv", ["run.py", "--out", str(tmp_path / name), *argv])
@@ -266,7 +268,7 @@ def test_switch_flag_sets_the_default_on_slim_tools(tmp_path: Path, monkeypatch)
 
     monkeypatch.delenv("MENTAT_SLIM_TOOLS", raising=False)
     assert slim("default") == "1"
-    assert slim("off", "--switch", "NO_SLIM_TOOLS,INTENT") == "0"
+    assert slim("off", "--switch", "NO_SLIM_TOOLS,NEW_TEST") == "0"
     monkeypatch.setenv("MENTAT_SLIM_TOOLS", "0")
     assert slim("env") == "0" and slim("named", "--switch", "SLIM_TOOLS") == "1"
     with pytest.raises(SystemExit):
@@ -290,6 +292,7 @@ def test_prs_run_leaves_blind_tasks_to_heldout(tmp_path: Path, monkeypatch):
     import run as bench_run
 
     seen: dict[str, list[str]] = {}
+    monkeypatch.setattr(bench_run.engine_facts, "facts", lambda *a: {"name": "llamacpp"})
 
     def fake_run(argv: list[str]) -> list[str]:
         ids: list[str] = []

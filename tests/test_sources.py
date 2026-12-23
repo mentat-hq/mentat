@@ -10,6 +10,8 @@ import pytest
 from mentat import cli, dockerhub, models, ollama, reviewer, sources
 from mentat.system import Runner
 
+TOKEN = dockerhub.token  # conftest replaces it: no test downloads
+
 
 @pytest.fixture(autouse=True)
 def _home(tmp_path, monkeypatch):
@@ -139,13 +141,6 @@ def test_dry_run_prints_without_network(monkeypatch):
     assert sources.install(Runner(dry_run=True), "qwen3:8b", say=lambda s: None).source == "docker"
 
 
-def test_cli_download_model_uses_resolver(monkeypatch):
-    log = _fake(monkeypatch, up=("ollama",))
-    monkeypatch.setattr(Runner, "run", lambda self, cmd, **kw: log.append(("run", *cmd)))
-    assert cli.download_model(Runner(), "qwen3:8b") == "qwen3:8b"
-    assert cli.download_model(Runner(), "qwen3:8b", "docker") is None
-
-
 # ---------- default models install without asking (#437) ----------
 
 def _machine(monkeypatch, tmp_path, vram):
@@ -153,7 +148,8 @@ def _machine(monkeypatch, tmp_path, vram):
     monkeypatch.setattr(cli, "detect", lambda: Machine("linux", "GPU", vram, 32))
     monkeypatch.delenv("MENTAT_MODEL_ENSURE", raising=False)
     monkeypatch.setattr(cli.offline, "is_on", lambda: False)
-    monkeypatch.setattr(cli.ollama, "running", lambda: True)
+    monkeypatch.setattr(cli.engine, "binary", lambda: "llama-server")
+    monkeypatch.setattr(cli.engine, "complete", lambda m: True)  # weights, vision file and drafter
     monkeypatch.setattr(Path, "home", lambda: tmp_path)  # the install lock
     monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: tmp_path / "none.json")
 
@@ -183,7 +179,7 @@ def test_only_mentats_own_defaults_install_without_asking(monkeypatch, tmp_path)
 
 def test_a_missing_model_that_is_not_a_default_is_asked_about_not_downloaded(monkeypatch, tmp_path, capsys):
     _machine(monkeypatch, tmp_path, 16)
-    monkeypatch.setattr(cli.ollama, "local_models", lambda: [])
+    monkeypatch.setattr(cli.llm, "local_models", lambda: [])
     monkeypatch.setattr(cli, "download_model", lambda *a, **k: pytest.fail("never without a yes"))
     assert cli.main(["models", "ensure", "--json", "--model", "llama3.1:405b", "--reviewer", "off"]) == 0
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == {"missing": [], "ask": ["llama3.1:405b"]}
@@ -204,7 +200,7 @@ def test_terminal_update_follows_the_panel_settings(monkeypatch, tmp_path):
 
 def test_ensure_is_local_when_everything_is_present(monkeypatch, tmp_path):
     _machine(monkeypatch, tmp_path, 16)
-    monkeypatch.setattr(cli.ollama, "local_models", lambda: ["gemma4:12b", reviewer.PREFERRED[0], "x:1"])
+    monkeypatch.setattr(cli.llm, "local_models", lambda: ["gemma4:12b", reviewer.PREFERRED[0], "x:1"])
     monkeypatch.setattr(cli, "download_model", lambda *a, **k: pytest.fail("nothing to download"))
     monkeypatch.setattr(sources, "_reachable", lambda s: pytest.fail("no network when all defaults are present"))
     assert cli.ensure_defaults(Runner()) == 0
@@ -212,7 +208,7 @@ def test_ensure_is_local_when_everything_is_present(monkeypatch, tmp_path):
 
 def test_ensure_installs_only_missing_defaults_without_asking(monkeypatch, tmp_path, capsys):
     _machine(monkeypatch, tmp_path, 16)
-    monkeypatch.setattr(cli.ollama, "local_models", lambda: ["gemma4:12b"])
+    monkeypatch.setattr(cli.llm, "local_models", lambda: ["gemma4:12b"])
     got = []
     monkeypatch.setattr(cli, "download_model", lambda r, m, source="auto": got.append(m) or m)
     assert cli.main(["models", "ensure", "--check", "--json"]) == 0
@@ -231,7 +227,7 @@ def test_fresh_machine_update_installs_the_missing_default_reviewer(monkeypatch,
     path = tmp_path / "settings.json"
     path.write_text('{"mentat.model": "gemma4:12b"}')
     monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: path)
-    monkeypatch.setattr(cli.ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(cli.llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     vsix = tmp_path / "m.vsix"
     vsix.write_text("x")
     monkeypatch.setattr(cli.vscode, "bundled_vsix", lambda: vsix)
@@ -249,7 +245,7 @@ def test_fresh_machine_update_installs_the_missing_default_reviewer(monkeypatch,
 def test_ensure_never_downloads_in_sandboxes_or_offline(monkeypatch, tmp_path):
     _machine(monkeypatch, tmp_path, 16)
     monkeypatch.setattr(cli, "download_model", lambda *a, **k: pytest.fail("no download"))
-    monkeypatch.setattr(cli.ollama, "local_models", lambda: [])
+    monkeypatch.setattr(cli.llm, "local_models", lambda: [])
     monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")
     assert cli.ensure_defaults(Runner()) == 0
     monkeypatch.delenv("MENTAT_MODEL_ENSURE")
@@ -338,7 +334,7 @@ def test_token_uses_credentials_when_set(monkeypatch):
     monkeypatch.setattr(dockerhub.urllib.request, "urlopen", urlopen)
     monkeypatch.setenv("DOCKERHUB_USERNAME", "u")
     monkeypatch.setenv("DOCKERHUB_TOKEN", "s")
-    assert dockerhub.token("ai/x") == "t" and seen["Authorization"].startswith("Basic ")
+    assert TOKEN("ai/x") == "t" and seen["Authorization"].startswith("Basic ")
 
 
 def test_main_reports_source(monkeypatch, capsys):

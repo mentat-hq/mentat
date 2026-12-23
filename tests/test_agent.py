@@ -245,8 +245,7 @@ def test_cli_agent_parser_and_defaults(tmp_path: Path):
     assert args.once is True
     assert args.task == "inspect"
 
-    with mock.patch.object(cli.ollama, "running", return_value=True), \
-         mock.patch.object(cli.ollama, "read_dropin", return_value='Environment="OLLAMA_CONTEXT_LENGTH=32768"\n'), \
+    with mock.patch.object(cli.engine, "start"), \
          mock.patch.object(cli, "detect", return_value=mock.Mock(vram_gb=16.0)), \
          mock.patch.object(cli.agent, "repl", return_value=0) as fake_repl:
         rc = cli.cmd_agent(args)
@@ -463,8 +462,7 @@ def test_cli_update_ext_only_dry_run(monkeypatch, capsys):
 
 def test_sysops_mode_defaults_to_plan_and_readonly_allowlist(tmp_path: Path):
     args = cli.build_parser().parse_args(["agent", "--dir", str(tmp_path), "--sysops"])
-    with mock.patch.object(cli.ollama, "running", return_value=True), \
-         mock.patch.object(cli.ollama, "read_dropin", return_value=""), \
+    with mock.patch.object(cli.engine, "start"), \
          mock.patch.object(cli.agent, "repl", return_value=0) as fake_repl:
         assert cli.cmd_agent(args) == 0
         passed = fake_repl.call_args.args[0]
@@ -1600,41 +1598,24 @@ def test_build_repeat_guard_and_agent_append_once(tmp_path: Path, monkeypatch):
 
 def test_chat_once_caps_num_predict_and_think_cap_triggers_with_partial_content(tmp_path: Path, monkeypatch):
     """#605: _chat_once sends capped num_predict and aborts runaway thinking even if partial content streamed."""
-    import http.server
-    import threading
+    import fake_llama
 
     seen_bodies: list[dict] = []
 
-    class _Handler(http.server.BaseHTTPRequestHandler):
+    class _Handler(fake_llama.Handler):
         def do_POST(self):  # noqa: N802
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            seen_bodies.append(body)
-            self.send_response(200)
-            self.send_header("Content-Type", "application/x-ndjson")
-            self.end_headers()
-            chunks = [
-                {"message": {"role": "assistant", "content": "Hmm, "}, "done": False},
-                {"message": {"role": "assistant", "thinking": "t" * 60}, "done": False},
-                {"message": {"role": "assistant", "thinking": "t" * 60}, "done": False},
-                {"message": {"role": "assistant", "content": "never reached"}, "done": True, "done_reason": "stop"},
-            ]
-            for ch in chunks:
-                try:
-                    self.wfile.write((json.dumps(ch) + "\n").encode())
-                    self.wfile.flush()
-                except OSError:
-                    break
+            seen_bodies.append(self.body())
+            self.start()
+            try:
+                self.chunk({"message": {"content": "Hmm, "}})
+                self.chunk({"message": {"thinking": "t" * 60}})
+                self.chunk({"message": {"thinking": "t" * 60}})
+                self.chunk({"message": {"content": "never reached"}, "done": True})
+            except OSError:
+                pass
 
-        def log_message(self, *a):
-            pass
-
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    srv = fake_llama.serve(monkeypatch, _Handler)
     try:
-        url = f"http://127.0.0.1:{srv.server_port}"
-        monkeypatch.setattr(agent.ollama, "API", url)
-        monkeypatch.setenv("MENTAT_OLLAMA_API", url)
-        monkeypatch.setattr(agent.ollama, "running", lambda: True)
         monkeypatch.setattr(agent, "_gpu_util", lambda: None)
         monkeypatch.setenv("MENTAT_THINK_CAP", "50")
         monkeypatch.delenv("MENTAT_WORKER_OPTIONS", raising=False)
@@ -1643,6 +1624,6 @@ def test_chat_once_caps_num_predict_and_think_cap_triggers_with_partial_content(
         a.messages.append({"role": "user", "content": "hi"})
         reply = a._chat_once()
         assert reply.get("think_capped") is True
-        assert seen_bodies and seen_bodies[0]["options"]["num_predict"] == 9600
+        assert seen_bodies and seen_bodies[0]["max_tokens"] == 9600
     finally:
         srv.shutdown()

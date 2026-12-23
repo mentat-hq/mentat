@@ -22,7 +22,6 @@ from pathlib import Path
 from typing import Callable
 
 from . import hardware
-from . import switches
 from . import version as version_mod
 from . import agent as agent_mod, replytext, silence
 from . import facts as facts_mod
@@ -763,12 +762,9 @@ class Orchestrator:
         """Always pass the user's original request verbatim so edge-case requirements are never lost.
         history: the last few turns, so "continue" or "fix that" means something to a fresh worker."""
         notes = (notes or "").strip()
-        raw_request = original_request
-        if switches.on("INTENT"):  # commander's intent: goal, done-when and limits instead of the bare request
-            original_request = switches.intent_brief(original_request)
         parts = []
         if history:
-            if raw_request.strip().lower().rstrip(".!") in Orchestrator._BARE_CONTINUATIONS:
+            if original_request.strip().lower().rstrip(".!") in Orchestrator._BARE_CONTINUATIONS:
                 header = ("Earlier in this chat (the request below means: carry on with the latest unfinished "
                           "request here from where it stopped; reuse the files, paths and findings named here, "
                           "do not start over):\n")
@@ -776,7 +772,7 @@ class Orchestrator:
                 header = ("Earlier in this chat (context only: do NOT redo or resume an earlier request, above all one "
                           "marked STOPPED, unless the request below asks for it):\n")
             parts.append(header + history)
-        if not notes or notes == raw_request.strip():
+        if not notes or notes == original_request.strip():
             if not parts:
                 brief = original_request
             else:
@@ -787,7 +783,7 @@ class Orchestrator:
             brief = "\n\n".join(parts)
         if root is not None:
             from . import localise
-            loc = localise.locate(root, raw_request)
+            loc = localise.locate(root, original_request)
             if loc:
                 brief = f"{brief}\n\nLocated code & tests (verified on disk before Turn 1):\n{loc}"
         return brief

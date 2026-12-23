@@ -2168,7 +2168,7 @@ class Agent:
                                      {**sw, **guards.trace_switches(), "CODE_MAP": bool(self.codemap),
                                       "SLIM_TOOLS": switches.slim_for(self), "WORKING_MEMORY": bool(self.working_memory)}, self.context,
                                      getattr(self, "trace_parent", ""))
-        trip = switches.count_start(self.trace, task)   # self.trace.guard, with the once-per-run switches counted
+        trip = switches.count_start(self.trace)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard(trip)   # #160 re-reads of masked lines, #382 TRIMMED_REREAD
         empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
         focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
