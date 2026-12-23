@@ -1,13 +1,13 @@
 # Flake ledger
 
-Last 7 days, updated 2026-12-23 08:21 UTC: 327 finished runs, 17 failed jobs, 5 flakes (a commit that failed and also passed).
+Last 7 days, updated 2026-12-23 08:21 UTC: 328 finished runs, 18 failed jobs, 6 flakes (a commit that failed and also passed).
 
 **Bold** = flaked 3 or more times: worth an issue.
 
 | Flakes | Job | Step | Kind | Last error | Last run |
 |---|---|---|---|---|---|
+| 2 | `draw 5/12 ` | `Shard result ` | test-fail | `FAIL worker-chat (dark) ` | [51284157719](https://github.com/mentat-hq/mentat/actions/runs/51284157719) |
 | 1 | `uicheck (3) ` | `UI self-test (uicheck shard 3/4) ` | test-fail | `FAIL model-menu (dark) ` | [51193278117](https://github.com/mentat-hq/mentat/actions/runs/51193278117) |
 | 1 | `real-vscode ` | `UI fidelity vs approved mockups (gate 90) ` | fidelity | `UI fidelity vs approved mockups: 268/272 states at 90.0+ ` | [51219228882](https://github.com/mentat-hq/mentat/actions/runs/51219228882) |
 | 1 | `uicheck (4) ` | `UI self-test (uicheck shard 4/4) ` | test-fail | `FAIL worker-wide (light) ` | [51262107146](https://github.com/mentat-hq/mentat/actions/runs/51262107146) |
 | 1 | `draw 10/12 ` | `Shard result ` | test-fail | `FAIL worker-chat (light) ` | [51271496917](https://github.com/mentat-hq/mentat/actions/runs/51271496917) |
-| 1 | `draw 5/12 ` | `Shard result ` | test-fail | `FAIL worker-chat (dark) ` | [51279756436](https://github.com/mentat-hq/mentat/actions/runs/51279756436) |
