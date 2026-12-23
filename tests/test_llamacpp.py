@@ -64,12 +64,12 @@ def engine(monkeypatch, tmp_path):
     srv.server_close()
 
 
-def test_on_by_default_and_only_this_machine(monkeypatch, tmp_path):
-    assert not llamacpp.on()  # conftest chose Ollama
+def test_on_by_default_and_only_this_machine(monkeypatch, tmp_path, on_ollama):
+    assert not llamacpp.on()  # MENTAT_ENGINE=ollama
     conf = tmp_path / "engine"
     conf.write_text("llamacpp\n")
     monkeypatch.setattr(llamacpp, "CONFIG", conf)
-    assert not llamacpp.on()  # MENTAT_ENGINE=ollama (conftest) wins over the file
+    assert not llamacpp.on()  # MENTAT_ENGINE=ollama wins over the file
     monkeypatch.delenv("MENTAT_ENGINE")
     assert llamacpp.on()
     conf.unlink()
