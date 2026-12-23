@@ -1209,7 +1209,7 @@ def test_command_env_drops_mentats_own_src_from_pythonpath(tmp_path, monkeypatch
 
 
 def test_command_env_strips_mentat_runtime_vars(monkeypatch):
-    monkeypatch.setenv("MENTAT_TEST_FIRST", "1")
+    monkeypatch.setenv("MENTAT_TRAILS", "1")
     monkeypatch.setenv("MENTAT_TRIPWIRES", "on")
     monkeypatch.setenv("MENTAT_MAX_CTX", "8192")
     monkeypatch.setenv("KEEP_ME", "yes")

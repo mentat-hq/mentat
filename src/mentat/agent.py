@@ -971,7 +971,6 @@ class Agent:
         self.code_map = codemap_mod.enabled()
         self.codemap = codemap_mod.CodeMap(self.ws.root) if self.code_map else None
         self.wm: memory_mod.WorkingMemory | None = None
-        self.test_first: switches.TestFirst | None = None  # MENTAT_TEST_FIRST, set per task in _run
         self._task_idx = 0
         self.ctx_cal = ctxguard.Calibration()  # chars per token, learned from Ollama's prompt_eval_count
         self.reset(clear_saved=False)
@@ -1449,8 +1448,7 @@ class Agent:
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
         all_tools = READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
             ([] if (self.plan or self.incognito) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
-            ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else []) + \
-            ([switches.SET_CHECK_TOOL] if (self.test_first is not None and not self.plan) else [])
+            ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
         return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
 
@@ -1695,14 +1693,6 @@ class Agent:
                 return ("error: [fix-arg] search needs a pattern (the text to find). To see what a file holds, "
                         "use outline(path) or read_file(path, start, end).")
             return f"error: [fix-arg] {name} is missing required argument(s): {', '.join(missing)}."
-        if name == "set_check" and self.test_first is not None:
-            return self.test_first.set(args, self.ws.run_command)
-        if (name == "run_command" and switches.on("APPROACH") and self.work_plan is None and not self.plan
-                and not getattr(self, "approach", None) and not getattr(self, "approach_asked", False)
-                and not any(a.get("kind") == "edit" and a.get("status") == "ok" for a in self.actions)
-                and not ssh_mod.is_read_only(str(args.get("command") or ""))):
-            self.approach_asked = True
-            return 'NOT RUN: state your approach in one line first: call submit_plan(files=[], steps=["<how you will do it>"]), then run the command.'
         if name == "submit_plan":
             return self.submit_plan(args)
         if name == "checklist":
@@ -1873,16 +1863,6 @@ class Agent:
             return (f"The plan is already accepted; don't submit a new one. Do step {self.step}: "
                     f"{self.preset_plan.steps[(self.step or 1) - 1]}")
         plan = plan_mod.parse(args.get("files"), args.get("symbols"), args.get("steps"))
-        if switches.on("APPROACH") and not plan.files and plan.steps and self.work_plan is None:
-            text = " ".join(plan.steps)
-            if (msg := plan_mod.method_mismatch(plan_mod.request_of(self.ws.task_hint), text)) and getattr(self, "approach_rejects", 0) < 1:
-                self.approach_rejects = getattr(self, "approach_rejects", 0) + 1
-                return "NOT ACCEPTED: " + msg
-            self.approach = text
-            if isinstance(self.ui, JsonUI):
-                self.ui.emit({"type": "plan", "files": [], "symbols": [], "steps": plan.steps, "done": 0, "big": False})
-            self.ui.info("Approach: " + text)
-            return "approach accepted. Go ahead."
         ok, msg = plan_mod.check(plan, self._resolve_inside)
         if not ok:
             return msg
@@ -2171,10 +2151,6 @@ class Agent:
         trip = switches.count_start(self.trace, task)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard(trip)   # #160 re-reads of masked lines, #382 TRIMMED_REREAD
         empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
-        self.test_first = switches.TestFirst() if sw["TEST_FIRST"] and not switches.mid_step(self) else None
-        if self.test_first is not None and not self.plan:
-            self.messages[-1]["content"] = str(self.messages[-1]["content"]) + switches.TEST_FIRST_ASK
-            trip("test_first_ask")
         focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
         trails = switches.Trails(self.ws.root, task) if sw["TRAILS"] else None
         if trails is not None:
@@ -2199,7 +2175,6 @@ class Agent:
         run_t0, full_ok = time.time(), False  # #649: the done-gate's one full-suite run, skipped near the deadline
         steered: dict | None = None  # after a mid-run steer: model replies since, and len(ws.undo) then (#121, #649)
         self.work_plan = self.preset_plan
-        self.approach, self.approach_asked, self.approach_rejects = "", False, 0
         plan_nudged = False
         check_tries = 0
         reviewed, self.review_mark = False, None   # review_mark: undo point before the review fix-up (#296)
@@ -2366,13 +2341,6 @@ class Agent:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
-                if not fails and self.test_first is not None and not self.plan:
-                    note = self.test_first.final(self.ws.run_command, len(self.ws.undo))
-                    if note:
-                        self.ui.info("(test first: the check still fails; continuing)")
-                        trip("test_first")
-                        self.messages.append({"role": "user", "content": note})
-                        continue
                 if not fails and (note := tripwires.at_done(self, task, trip) or newtest.at_done(self, task, trip, run_t0)):
                     self.messages.append({"role": "user", "content": note})
                     continue
