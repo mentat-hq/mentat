@@ -3,7 +3,6 @@ turned on (docs/self-hosting-benchmark.md, "Harness switches"). Turn one on with
 orchestrator starts inherit it) or bench/selfhost/run.py --switch NAME. None of them depends on the model.
 
   TRAILS         notes left by earlier attempts at the same task ("searched X: nothing") go to the next worker
-  INTENT         worker briefs state goal, done-when and limits (commander's intent), not just the request
   TRIPWIRES      every 15 tool calls with no saved edit, the reviewer model answers yes/no "circling?"; code acts (#296);
                  when done, code-only diff checks (debug left, asserts removed, named file untouched) send one note
   FOCUSED_DONE   after an edit, code runs the changed files' tests: pass + progress = "finish now"; the done-gate
@@ -22,7 +21,7 @@ import subprocess
 import time
 from pathlib import Path
 
-NAMES = ["TRAILS", "INTENT", "TRIPWIRES", "FOCUSED_DONE", "REPOMAP", "NEW_TEST"]
+NAMES = ["TRAILS", "TRIPWIRES", "FOCUSED_DONE", "REPOMAP", "NEW_TEST"]
 DEFAULT_ON = ["SLIM_TOOLS", "SWA_TRIM", "EDITTX_RUFF", "ERROR_REWIND"]  # graduated: MENTAT_<NAME>=0 (run.py --switch NO_<NAME>) turns one off for an A/B
 NOTE = "(Automatic note from mentat, not the person.) "
 _TESTISH = re.compile(r"(^|/)(tests?/|test_[^/]*$|[^/]*_test\.\w+$|[^/]*\.test\.\w+$|[^/]*\.spec\.\w+$)")   # test files
@@ -34,11 +33,9 @@ def on(name: str) -> bool:
 
 # ---------------------------------------------------------------- fire counts (#366)
 
-def count_start(trace, task: str):
+def count_start(trace):
     """The trace's guard function, after counting the switches that act once, before the first turn."""
     trip = trace.guard
-    if trace.switches.get("INTENT") and INTENT_HEAD in task:
-        trip("intent")
     if trace.switches.get("SLIM_TOOLS"):
         trip("slim_tools")
     return trip
@@ -109,26 +106,6 @@ class Trails:
             self.leave(f"edit to {args.get('path')} failed: {first}")
         elif name == "read_file" and first.startswith("error"):
             self.leave(f"read {args.get('path')}: {first}")
-
-
-# ---------------------------------------------------------------- 9. commander's intent
-
-INTENT_HEAD = "Goal (the person's words):\n"
-
-
-def intent_brief(request: str) -> str:
-    return (INTENT_HEAD + request.strip() + "\n\nDone when: the goal is met in the code and the "
-            "project's checks pass.\nLimits: change only what the goal needs; no commits, merges or pushes on main; "
-            "don't ask the person unless you're blocked.\nIf a plan step doesn't fit the code, act on the goal, not "
-            "the step.")
-
-
-def intent_request(text: str) -> str:
-    """The person's words out of intent_brief(); any other text comes back unchanged. Plan checks compare the
-    worker's plan with the request, and must not count the brief's own lines as things the person asked for."""
-    if not text.startswith(INTENT_HEAD):
-        return text
-    return text[len(INTENT_HEAD):].split("\n\nDone when: the goal is met", 1)[0].strip()
 
 
 # ---------------------------------------------------------------- 11. slim worker tool schemas (#483)
