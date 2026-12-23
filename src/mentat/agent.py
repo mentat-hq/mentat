@@ -2146,7 +2146,7 @@ class Agent:
                                       "SLIM_TOOLS": switches.slim_for(self), "WORKING_MEMORY": bool(self.working_memory)}, self.context,
                                      getattr(self, "trace_parent", ""))
         trip = switches.count_start(self.trace)   # self.trace.guard, with the once-per-run switches counted
-        rereads = self.rereads = guards.reread_guard(trip)   # #160 re-reads of masked lines, #382 TRIMMED_REREAD
+        rereads = self.rereads = guards.reread_guard()   # #160 re-reads of masked lines
         empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
         focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
         trails = switches.Trails(self.ws.root, task) if sw["TRAILS"] else None
@@ -2384,12 +2384,12 @@ class Agent:
                     trip("same_read")
                 elif again or paging or canned:
                     result = again or paging or canned
-                    trip(rereads.kind if again else ("read_paging" if paging else "search_repeat"))
+                    trip("reread" if again else ("read_paging" if paging else "search_repeat"))
                 elif fat:
                     result = fat
                     trip("fat_target")
                 else:
-                    ran = rereads.went_through(safe_args)   # shadow TRIMMED_REREAD counts only reads that ran
+                    ran = True
                     result = self.call(name, safe_args)
                     bnote = build_repeat.check(str(safe_args.get("command") or ""), result) if name == "run_command" else ""
                     # Tips go after the output: the result must still start with "exit code N" (#316: a tip in

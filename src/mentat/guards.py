@@ -9,9 +9,6 @@ Each guard has a mode, set with MENTAT_<NAME>=off|shadow|on:
                   no saved edit, no command that writes. Once per task it is asked to make the edit or say plainly
                   that nothing needed changing. Not for questions; any tool or command that may write
                   (whatever its exit code) counts as a change.
-  TRIMMED_REREAD  (default shadow) a read of lines whose output was later removed to save space, file unchanged,
-                  gets the saved note of what they held. Asking for the same lines again right away gets the text
-                  (churn.RereadGuard, which already does this after the 2nd read; this makes it the 1st).
 
 Defaults are shadow until the guards-on vs off runs (docs/trace-schema.md has the trip names) show they help.
 """
@@ -25,8 +22,8 @@ from typing import Callable
 
 from . import churn
 
-NAMES = ("EMPTY_DONE", "TRIMMED_REREAD")
-DEFAULTS = {"EMPTY_DONE": "shadow", "TRIMMED_REREAD": "shadow"}
+NAMES = ("EMPTY_DONE",)
+DEFAULTS = {"EMPTY_DONE": "shadow"}
 
 
 def mode(name: str) -> str:
@@ -197,5 +194,5 @@ def after_compaction(agent) -> None:
         wm.by_msg.clear()
 
 
-def reread_guard(trip: Callable[[str], None]) -> churn.RereadGuard:
-    return churn.RereadGuard(trimmed=mode("TRIMMED_REREAD"), trip=trip)
+def reread_guard() -> churn.RereadGuard:
+    return churn.RereadGuard()

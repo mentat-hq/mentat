@@ -1,4 +1,4 @@
-"""#382: harness guards in code: EMPTY_DONE, TRIMMED_REREAD (off | shadow | on)."""
+"""#382: harness guards in code: EMPTY_DONE (off | shadow | on), and the re-read guard."""
 from pathlib import Path
 
 from mentat import churn, guards
@@ -12,13 +12,11 @@ def _trips():
 def test_modes_and_defaults(monkeypatch):
     for n in guards.NAMES:
         monkeypatch.delenv(f"MENTAT_{n}", raising=False)
-    assert guards.mode("EMPTY_DONE") == "shadow" and guards.mode("TRIMMED_REREAD") == "shadow"
-    assert guards.trace_switches()["TRIMMED_REREAD_SHADOW"]
+    assert guards.mode("EMPTY_DONE") == "shadow"
+    assert "TRIMMED_REREAD" not in guards.trace_switches()   # deleted Dec 23: failed its deciding test
     monkeypatch.setenv("MENTAT_EMPTY_DONE", "1")
-    monkeypatch.setenv("MENTAT_TRIMMED_REREAD", "off")
     sw = guards.trace_switches()
     assert sw["EMPTY_DONE"] and not sw["EMPTY_DONE_SHADOW"]
-    assert not sw["TRIMMED_REREAD"] and not sw["TRIMMED_REREAD_SHADOW"]
 
 
 def test_empty_done_nudges_once_when_a_claimed_change_changed_nothing(monkeypatch):
@@ -89,59 +87,23 @@ def _read(g: churn.RereadGuard, p: Path, a: int, b: int) -> tuple[str, dict]:
     note = g.check(args, p)
     msg = {"role": "tool", "content": "x"}
     if not note:
-        g.went_through(args)
         g.record(args, p, "\n".join(f"{n}: def f{n}():" for n in range(a, b + 1)))
         g.bind(msg)
     return note, msg
 
 
-def test_trimmed_reread_gives_the_saved_note_then_the_text(tmp_path):
+def test_a_masked_read_counts_as_unread(tmp_path):
     p = tmp_path / "f.py"
     p.write_text("\n".join(f"def f{n}(): pass" for n in range(1, 60)))
     got, trip = _trips()
-    g = churn.RereadGuard(trimmed="on", trip=trip)
+    g = churn.RereadGuard()
     _, msg = _read(g, p, 1, 40)
     g.masked({"role": "tool", "content": "x"})      # another message (equal, not the same): nothing removed
-    assert _read(g, p, 5, 30)[0] == ""
-    g = churn.RereadGuard(trimmed="on", trip=trip)
-    _, msg = _read(g, p, 1, 40)
-    g.masked(msg)                                   # trim() removed that output
-    note, _ = _read(g, p, 5, 30)
-    assert note.startswith("NOT READ") and "removed to save space" in note and g.kind == "trimmed_reread"
-    assert _read(g, p, 5, 30)[0] == ""              # asking again right away gets the text
-    assert g.masked_reads["f.py"] == [(1, 4), (31, 40)]   # lines in view again are not "removed" any more
-    assert _read(g, p, 32, 40)[0].startswith("NOT READ")   # the rest of the removed range still is
-    p.write_text(p.read_text() + "\n# changed\n")   # a changed file: removals no longer apply
-    assert _read(g, p, 32, 40)[0] == ""
-    assert got == []
-
-
-def test_trimmed_reread_shadow_counts_only_reads_that_ran(tmp_path):
-    p = tmp_path / "f.py"
-    p.write_text("\n".join(f"def f{n}(): pass" for n in range(1, 60)))
-    got, trip = _trips()
-    g = churn.RereadGuard(trimmed="shadow", trip=trip)
-    _, msg = _read(g, p, 1, 40)
-    g.masked(msg)
-    assert _read(g, p, 1, 40)[0] == "" and got == ["trimmed_reread_shadow"]
-    _, msg = _read(g, p, 1, 40)                      # in view again: no new trip
-    assert got == ["trimmed_reread_shadow"]
-    g.masked(msg)
-    g.check({"path": "f.py", "start": 1, "end": 40}, p)   # would trip, but another guard answered it
-    g.went_through({"command": "ls"})                     # the next call is something else
-    assert got == ["trimmed_reread_shadow"]
-
-
-def test_trimmed_reread_off_keeps_the_old_rule(tmp_path):
-    p = tmp_path / "f.py"
-    p.write_text("\n".join(f"def f{n}(): pass" for n in range(1, 60)))
-    got, trip = _trips()
-    g = churn.RereadGuard(trip=trip)
-    _, msg = _read(g, p, 1, 40)
+    assert g.files["f.py"]["reads"] != []
     g.masked(msg)
     assert _read(g, p, 1, 40)[0] == ""
     assert _read(g, p, 1, 40)[0] == ""
-    assert _read(g, p, 1, 40)[0].startswith("NOT READ") and g.kind == "reread"   # 3rd unmasked read
+    assert _read(g, p, 1, 40)[0].startswith("NOT READ")   # 3rd unmasked read
     g.forget_messages()
     assert got == [] and g.by_msg == []
 
