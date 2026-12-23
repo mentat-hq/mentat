@@ -4,10 +4,18 @@ import json
 import threading
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from mentat import devchannel, vscode, vsix
+from mentat import cli, demo, devchannel, offline, vscode, vsix
+
+
+@pytest.fixture(autouse=True)
+def _online_with_tmp_dev_dir(tmp_path_factory, monkeypatch):
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setattr(offline, "is_on", lambda: False)
+    monkeypatch.setattr(devchannel, "dev_dir", lambda: home / "dev")
 
 
 def test_repack_vsix_gives_dev_identity_and_channel(tmp_path):
@@ -43,18 +51,73 @@ def test_extension_reads_channel_and_uses_prod_cli_for_try():
     assert 'cp.execFile(prodMentat(), ["try"' in js
 
 
-def test_running_vscode_creates_profile_from_an_empty_window(tmp_path, monkeypatch):
+def test_running_vscode_creates_profile_from_a_demo_window(tmp_path, monkeypatch):
     # A folder already open in prod only focuses that window and never makes the profile (the
-    # "Profile 'mentat dev' not found" bug), so the profile window must open with no folder.
+    # "Profile 'mentat dev' not found" bug), so the profile window opens on the demo project.
     user = tmp_path / "User"
     opened = []
     monkeypatch.setattr(vscode, "vscode_running", lambda os_name: True)
     monkeypatch.setattr(devchannel, "open_window", lambda code, folder=None: (opened.append(folder), devchannel.add_profile(user)))
     assert devchannel.ensure_profile("code", user, "linux") is True
-    assert opened == [None]
+    folder = devchannel.dev_dir().parent / "mentat-dev-demo"
+    assert opened == [str(folder)] and folder.name != demo.DEFAULT_PATH.name and (folder / "cart.py").is_file()
+    assert "demo --reset" not in (folder / "TRY.md").read_text(encoding="utf-8")  # that resets ~/mentat-demo
     assert devchannel.profile_exists(user)
     assert devchannel.ensure_profile("code", user, "linux") is False  # already there: no new window
-    assert opened == [None]
+    assert len(opened) == 1
+
+
+@pytest.mark.parametrize("arg, folder", [([], None), (["--open"], "demo"), (["--open", "/work/x"], "/work/x")])
+def test_install_opens_the_demo_folder_or_the_given_one(tmp_path, monkeypatch, arg, folder):
+    user, opened, seen = tmp_path / "User", [], []
+    own = devchannel.dev_dir().parent / "mentat-dev-demo"
+    own.mkdir()
+    (own / "cart.py").write_text("mine")  # the user's own work is never overwritten
+    monkeypatch.setattr(devchannel, "resolve", lambda ref: {"pr": 7, "title": "T", "sha": "abc"})
+    monkeypatch.setattr(devchannel, "install_cli", lambda sha, log: tmp_path / "venv")
+    monkeypatch.setattr(devchannel, "bundled_vsix_in", lambda venv: vscode.bundled_vsix())
+    monkeypatch.setattr(devchannel, "code_user_dir", lambda os_name: user)
+    monkeypatch.setattr(vscode, "find_code", lambda os_name: "code")
+    monkeypatch.setattr(vscode, "vscode_running", lambda os_name: True)
+    monkeypatch.setattr(devchannel, "open_window", lambda code, folder=None: (
+        opened.append(folder), seen.append(devchannel.load_state().get("sha")), devchannel.add_profile(user)))
+    monkeypatch.setattr(devchannel.subprocess, "run", lambda *a, **k: None)
+    assert cli.main(["try", "7", *arg, "--json"]) == 0
+    first = str(own)  # the window that makes the profile
+    assert opened == [first] + ([first if folder == "demo" else folder] if folder else [])
+    assert (own / "cart.py").read_text() == "mine"
+    opened.clear()
+    assert cli.main(["try", "7", *arg, "--json"]) == 0  # profile already there: only the asked-for window
+    assert opened == ([first if folder == "demo" else folder] if folder else [])
+    assert not opened or seen[-1] == "abc"  # state.json is written first: an open dev window reloads from it
+
+
+@pytest.mark.parametrize("enabled, on", [(0, True), (1, False)])
+def test_offline_is_seen_without_root(tmp_path, monkeypatch, enabled, on):
+    monkeypatch.undo()  # the real is_on, not the fixture's
+    monkeypatch.setattr(offline, "FLAG", tmp_path / "offline")
+    monkeypatch.setattr(offline.llamacpp, "on", lambda: False)
+    monkeypatch.setattr(offline.subprocess, "run", lambda cmd, **k: SimpleNamespace(  # sudo wants a password
+        returncode=enabled if cmd[0] == "systemctl" else 1, stderr="", stdout=""))
+    assert offline.is_on() is on
+
+
+def test_offline_mode_makes_no_call(monkeypatch, capsys):
+    def boom(*a, **k):
+        raise AssertionError("network or process call while offline")
+    monkeypatch.setattr(offline, "is_on", lambda: True)
+    monkeypatch.setattr(devchannel, "_api", boom)
+    monkeypatch.setattr(devchannel.subprocess, "run", boom)
+    monkeypatch.setattr(devchannel.subprocess, "Popen", boom)
+    monkeypatch.setattr(devchannel.urllib.request, "urlopen", boom)
+    for argv in (["try", "--list", "--json"], ["try", "7", "--json"], ["try", "main", "--open", "--json"]):
+        assert cli.main(argv) == 1
+        out = json.loads(capsys.readouterr().out)
+        assert out == {"error": "offline mode is on; run 'mentat offline off' first", "offline": True}
+    monkeypatch.setattr(cli.sys, "prefix", str(devchannel.dev_dir() / "abc" / "venv"))  # Update in the dev window
+    assert cli.main(["update"]) == 1
+    assert "offline mode is on" in capsys.readouterr().out
+    assert cli.main(["try", "--status", "--json"]) == 0
 
 
 def test_profile_that_never_appears_gives_a_clear_error(tmp_path, monkeypatch):
