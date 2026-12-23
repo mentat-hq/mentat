@@ -1563,7 +1563,7 @@ class Agent:
                 lines.put(("err", e))
 
         silent, early = llm.armed(self.model)  # #429: a warm model, silent this long with an idle GPU, is stuck
-        prog = Progress(self, self.last_prompt_tokens or sum(len(json.dumps(m)) for m in self.messages) // 3)
+        prog = Progress(self, self.last_prompt_tokens or sum(map(ctxguard.message_chars, self.messages)) // 3)
         threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
         capped, think_cap = False, _think_cap()

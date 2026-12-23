@@ -517,3 +517,14 @@ def test_orchestrator_mid_run_overflow_reraises_and_drops_msg(tmp_path):
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
         orch.submit("mid-run huge message")
     assert [m for m in orch.messages if m.get("role") == "user"] == []
+
+
+def test_a_pasted_screenshot_is_not_counted_as_text():
+    shot = {"role": "user", "content": "What does this say?", "images": ["A" * 82_000]}  # a 61 KB PNG
+    messages = [{"role": "system", "content": "s" * 3000}, shot]
+    assert ctxguard.estimate(messages) < 1000 + ctxguard.IMAGE_TOKENS + 100
+    assert ctxguard.fit(messages, 32768) == [] and messages[1]["images"] == shot["images"]
+    cal = ctxguard.Calibration()
+    ctxguard.verify_reply(ctxguard.prompt_chars(messages), 2000, {"prompt_eval_count": 1500}, 32768, cal)
+    assert cal.cpt == ctxguard.CHARS_PER_TOKEN  # the picture's tokens must not count as dense text
+    assert not ctxguard.is_over_high(messages, 32768, swa=False)
