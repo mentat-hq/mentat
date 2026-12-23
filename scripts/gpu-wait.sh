@@ -23,6 +23,9 @@ n=0
 while true; do
   busy=$(journalctl -u ollama --since "-${idle} sec" --no-pager 2>/dev/null | grep -c "print_timing\|POST")
   bench=$(pgrep -f "^[^ ]*python[^ ]* [^ ]*bench/selfhost/run.py" | wc -l)
+  # llama.cpp's calls leave no line in Ollama's log: mentat stamps the lock file after each one (gputurn.py).
+  last=$(stat -c %Y ~/.cache/mentat/gpu.lock 2>/dev/null || echo 0)
+  [ $(( $(date +%s) - last )) -lt "$idle" ] && busy=1
   [ "$busy" = 0 ] && [ "$bench" = 0 ] && exit 0
   [ $((n % 10)) = 0 ] && show
   n=$((n + 1))

@@ -17,6 +17,7 @@
 //   {"attachImage": {"name": "a.png", "b64": "..."}}  attach an image via attach_image message
 //   {"reload": true}            reload the webview page and wait for it to reconnect
 //   {"host": {...}}             deliver a message to the webview as if the extension host sent it
+//   {"key": "ArrowUp"}          a real key press on the focused element (ArrowUp, ArrowDown; "shift": true holds Shift)
 //   {"type": ["#sel", "text"]}  set an input's value (then use click/press to submit)
 // Recipe "width": 900 makes the panel that wide (a maximized sidebar); the default is a 300 px sidebar.
 // Recipe "orchestrator": true runs the agent in conductor + worker mode (both roles use the fake model).
@@ -310,7 +311,7 @@ async function runOne(recipe, theme, browser, width = 0) {
   const panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work,
     "--model", (recipe.model && recipe.model.model) || "fake:1b", "--ollama", ollamaUrl]
     .concat(recipe.orchestrator ? ["--orchestrator"] : []).concat(recipe.worktrees ? ["--worktrees"] : []),
-    { env: { ...process.env, ...(recipe.real ? {} : { MENTAT_NO_GPU_PROBE: "1" }), ...(recipe.env || {}) } });  // recipe "env": e.g. MENTAT_HW=cpu to show a hardware tier
+    { env: { ...process.env, ...(recipe.real ? {} : { MENTAT_NO_GPU_PROBE: "1", MENTAT_ENGINE: "ollama" }), ...(recipe.env || {}) } });  // recipe "env": e.g. MENTAT_HW=cpu to show a hardware tier
   const pageUrl = `http://127.0.0.1:${wport}/?theme=${theme}` + (panelW !== 300 ? "&wide=1" : "");
   await waitHttp(pageUrl);
   const { cdp, evaluate, events } = browser;
@@ -345,6 +346,10 @@ async function runOne(recipe, theme, browser, width = 0) {
       else if ("clickCard" in step) { if (!(await waitFor(`window.__mentat.clickCard(${JSON.stringify(step.clickCard)})`, ms))) failures.push(`${label}: no card button "${step.clickCard}"`); }
       else if ("host" in step) await evaluate(`window.postMessage(${JSON.stringify(step.host)}, "*")`);
       else if ("type" in step) await evaluate(`(() => { const e = ${QS}(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);
+      else if ("key" in step) {
+        const k = step.key, modifiers = step.shift ? 8 : 0;
+        for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: k, code: k, modifiers, windowsVirtualKeyCode: { ArrowUp: 38, ArrowDown: 40 }[k] || 0 });
+      }
       // A real mouse press hides mentat's tooltip and leaves no keyboard focus ring; .click() does neither, so focus
       // moved by the click (e.g. Overview's back button) armed its tip, which the settle wait then caught on screen.
       else if ("click" in step) await evaluate(`${QS}(${JSON.stringify(step.click)}).click(); window.__mTip && window.__mTip.hide()`);

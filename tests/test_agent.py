@@ -73,7 +73,7 @@ def test_agent_source_has_no_non_localhost_urls():
     # Installer/download/docs modules allowed to name external URLs; core runtime modules must stay localhost-only.
     allow_external = {
         "sources.py", "vscode.py", "windows.py", "devchannel.py", "demo.py", "vsix.py",
-        "ollama.py", "model_sources.py", "models.py", "dockerhub.py", "facts.py", "cli.py", "doctor.py", "setup.py",
+        "ollama.py", "model_sources.py", "models.py", "dockerhub.py", "enginebuild.py", "facts.py", "cli.py", "doctor.py", "setup.py",
     }
     src_dir = Path(agent.__file__).resolve().parent
     for py in sorted(src_dir.glob("*.py")):
@@ -367,7 +367,9 @@ def test_extension_js_badge_behavior():
     const mdJs = require("fs").readFileSync({json.dumps(str(ext_path.parent / "media" / "markdown.js"))}, "utf8");
     const m = [null, mdJs];
     new Function(m[1]);  // syntax-check the webview JS
-    const mdFn = new Function("escHtml", "COPY_SVG", m[1].match(/function renderMarkdown[\\s\\S]*?\\n  \\}}/)[0] + "; return renderMarkdown;")((s) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"), "<svg/>");
+    const win = {{}};
+    new Function("window", m[1])(win);
+    const mdFn = win.mentatMd.renderMarkdown;
     const out = mdFn("## Title\\n\\n| A | B |\\n|---|---|\\n| 1 | 2 |\\n\\n**bold** and *em* and `a * b`\\n```py\\nx = 1\\n```");
     assert(out.includes("<h2>Title</h2>"), out);
     assert(out.includes("<table>"), out);
@@ -376,6 +378,8 @@ def test_extension_js_badge_behavior():
     assert(out.includes("<code>a * b</code>"), out);
     assert(out.includes('class="code-block"'), out);
     assert(mdFn("```py\\nx = 1\\n", true).includes('class="code-block"'), "unclosed fence renders styled while streaming");
+    const q = mdFn("> 1. build\\n\\nwhich first?\\n>= 2 runs");
+    assert(q.startsWith('<div class="md-quote"><div class="li"') && q.endsWith("</div>which first?\\n&gt;= 2 runs"), q);
     provider._onAgentEvent({{ type: "done", text: "ok" }});
     assert.deepStrictEqual(view.badge, {{ value: 1, tooltip: "Mentat finished" }});
     view.visible = true; visCb();

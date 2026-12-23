@@ -224,7 +224,7 @@
       "timeout": 5000
     },
     {
-      "wait": "s.busy && document.getElementById('liveAction').textContent === 'Drafting tool call'",
+      "wait": "s.busy && s.phase === 'drafting'",
       "timeout": 10000
     },
     {
@@ -249,7 +249,7 @@
       "sleep": 200
     },
     {
-      "wait": "s.busy && document.getElementById('liveAction').textContent === 'Drafting tool call'",
+      "wait": "s.busy && s.phase === 'drafting'",
       "timeout": 10000
     },
     {

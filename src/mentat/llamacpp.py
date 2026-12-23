@@ -63,14 +63,21 @@ def headers() -> dict[str, str]:
 
 # ---------------------------------------------------------------- which models
 
-def models(timeout: float = 3) -> list[dict]:
+def models(timeout: float = 3, reload: bool = False) -> list[dict]:
     """The server's models: {"name", "loaded"}. A server started for one model gives no status: it is loaded.
-    Raises OSError or ValueError when it doesn't answer."""
-    with _open(urllib.request.Request(api() + "/models", headers=headers()), timeout=timeout) as resp:
+    `reload` makes it read its preset file again. Raises OSError or ValueError when it doesn't answer."""
+    with _open(urllib.request.Request(api() + "/models" + "?reload=1" * reload, headers=headers()), timeout=timeout) as resp:
         data = json.loads(resp.read() or b"{}").get("data") or []
     # The server rewrites a name like "x:0.8b" as if it named a quantization; an alias keeps mentat's own name.
     return [{"name": (m.get("aliases") or [m.get("id")])[0],
              "loaded": (m.get("status") or {}).get("value", "loaded") == "loaded"} for m in data]
+
+
+def unload(model: str) -> None:
+    """Take a model off the GPU and wait until it is gone; the next chat loads it again. Raises OSError or ValueError."""
+    body = json.dumps({"model": model}).encode()
+    with _open(urllib.request.Request(api() + "/models/unload?wait=1", data=body, headers=headers()), timeout=30) as resp:
+        json.loads(resp.read())
 
 
 def running() -> bool:

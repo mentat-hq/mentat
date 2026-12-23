@@ -18,7 +18,7 @@ const report = [];
 const seen = new Map();
 const copy = (from, toDir, shard) => {
   for (const f of fs.readdirSync(from, { withFileTypes: true })) {
-    if (!f.isFile() || f.name === "report.json" || f.name === "session.json") continue;
+    if (!f.isFile() || f.name === "report.json" || f.name === "session.json" || f.name === "vscode-version") continue;
     // Every shard names its mockup meta file meta-<pid>.json, and fresh runners can share a pid.
     const dest = path.join(toDir, f.name.startsWith("meta-") ? `meta-${shard}.json` : f.name);
     if (seen.has(dest)) { console.error(`${f.name} is in both ${seen.get(dest)} and ${shard}`); process.exit(1); }
