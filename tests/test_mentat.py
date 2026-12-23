@@ -1070,6 +1070,18 @@ def test_install_ps1_isolates_uv_config_and_uses_system_certs():
     assert re.search(native_tls, legacy_help) and not re.search(native_tls, modern_help) and not re.search(native_tls, false_help)
 
 
+def test_a_releases_install_ps1_is_fixed_to_its_own_wheel(tmp_path):
+    import hashlib
+    import runpy
+    bundle = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts" / "build_offline_bundle.py"))
+    whl = tmp_path / "mentat-0.2.9-py3-none-any.whl"
+    whl.write_bytes(b"wheel")
+    text = bundle["pinned_installer"](whl)
+    assert f'$pinnedWheel = "{windows.RELEASES}v0.2.9/{whl.name}"' in text  # the URL Linux is told to install from
+    assert f'$pinnedSha256 = "{hashlib.sha256(b"wheel").hexdigest()}"' in text
+    assert text.isascii() and text.endswith("}\nInstall-Mentat @args\n")  # called on the last line: a cut-off copy runs nothing
+
+
 def test_choose_distro_always_prompts_defaults_to_existing_and_allows_adding_rhel(monkeypatch, capsys):
     monkeypatch.delenv("MENTAT_DISTRO", raising=False)
     ubuntu_only = [("Ubuntu", True, 2)]
