@@ -51,7 +51,7 @@ COPILOT_DISABLE_SETTINGS = {
 
 
 # Oldest VS Code the extensions accept.
-MIN_VERSION = (1, 101, 0)
+MIN_VERSION = (1, 106, 0)
 
 
 # ---------- finding and installing VS Code ----------

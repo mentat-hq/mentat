@@ -7,7 +7,7 @@
   "icon": "media/icon.png",
   "license": "Apache-2.0",
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.106.0"
   },
   "extensionKind": [
     "workspace"
@@ -17,12 +17,13 @@
     "Other"
   ],
   "activationEvents": [
-    "onView:mentat.chatView"
+    "onView:mentat.chatView",
+    "onStartupFinished"
   ],
   "main": "./extension.js",
   "contributes": {
     "viewsContainers": {
-      "activitybar": [
+      "secondarySidebar": [
         {
           "id": "mentat",
           "title": "mentat",
