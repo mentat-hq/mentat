@@ -935,6 +935,13 @@ def remove_ollama(r: Runner, yes: bool = False, offer: bool = False) -> int:
 
 def cmd_uninstall(args: argparse.Namespace) -> int:
     r = Runner(dry_run=args.dry_run)
+    if args.keep_ollama:
+        ollama_removal.keep()
+        return 0
+    if args.ollama and args.json:  # the panel: may it ask? Without loading a model; the removal itself checks that
+        ask = ollama_removal.offered() and not ollama_removal.blocked(models_in_use())
+        print(json.dumps({"ask": ask, "bytes": ollama_removal.plan()["bytes"] if ask else 0}))
+        return 0
     if args.ollama:
         return remove_ollama(r, args.yes)
     if ollama.installed():
@@ -1150,6 +1157,8 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--yes", "-y", action="store_true")
     u.add_argument("--dry-run", action="store_true")
     u.add_argument("--ollama", action="store_true", help="remove Ollama itself and its models from this computer; mentat stays")
+    u.add_argument("--keep-ollama", action="store_true", help="keep Ollama and don't offer to remove it again")
+    u.add_argument("--json", action="store_true", help="with --ollama: only say whether removing it can be offered (for the VS Code panel)")
     u.set_defaults(func=cmd_uninstall)
     return p
 

@@ -1731,6 +1731,17 @@ function activate(context) {
   }
 }
 
+function offerOllamaRemoval() {
+  engine.offerOllamaRemoval(
+    (text, ...buttons) => vscode.window.showInformationMessage(text, ...buttons),
+    (cmd, args, env) => {
+      // A shell, not the command itself: the window stays open to read what happened
+      const term = vscode.window.createTerminal({ name: "mentat", env: env.PYTHONPATH ? { PYTHONPATH: env.PYTHONPATH } : {} });
+      term.show();
+      term.sendText([cmd, ...args].map((a) => (/^[\w./:@=-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`)).join(" "));
+    });
+}
+
 /* Default models install without asking (#437). `mentat models ensure --check --json` is a local check (no
    network when every default is present); only when one is missing does the install run, with progress. */
 function ensureDefaultModels(viewProvider) {
@@ -1751,7 +1762,7 @@ function ensureDefaultModels(viewProvider) {
       vscode.window.showInformationMessage(`${name} is set as a mentat model but isn't downloaded. Download it?`, "Download")
         .then((pick) => { if (pick === "Download" && viewProvider) viewProvider._onWebviewMessage({ type: "download_model", model: name }); });
     }
-    if (!missing.length) return;
+    if (!missing.length) { offerOllamaRemoval(); return; }
     vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: "Downloading default model", cancellable: true },
       (progress, token) => new Promise((resolve) => {
@@ -1787,6 +1798,7 @@ function ensureDefaultModels(viewProvider) {
           else {
             vscode.window.setStatusBarMessage(`$(check) Downloaded ${missing.join(", ")}.`, 4000);
             if (viewProvider) viewProvider._markRestart();  // the agent picks the new models up before its next message
+            offerOllamaRemoval();
           }
         });
       })

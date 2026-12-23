@@ -585,6 +585,17 @@ def test_llamacpp_box_uses_mentats_engine_and_never_ollama():
     assert "ollama serve" in s and "ollama pull" in s and "mentat engine" not in s
 
 
+def test_install_test_box_gets_the_wheel_and_nothing_else():
+    """--install-test: no engine and no model before the test itself, or it would not be a first install."""
+    import argparse
+    s = vast.setup_script(argparse.Namespace(model="gemma4:12b", engine="ollama", install_test=True), "c" * 40)
+    assert "ollama" not in s.lower() and "mentat engine" not in s and "gemma4" not in s
+    assert s.index("git checkout -q " + "c" * 40) < s.index("uv build") < s.index("PHASE ready")
+    test = (Path(vast.__file__).parent / "install_test.sh").read_text()
+    steps = [test.index(f"step {n} ") for n in ("uv", "setup", "version", "doctor", "no-ollama", "demo")]
+    assert steps == sorted(steps)
+
+
 def test_llamacpp_box_is_refused_before_renting_when_the_commit_lacks_the_engine_commands():
     import subprocess
     head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
