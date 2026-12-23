@@ -128,8 +128,6 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `loop_stop` | the loop guard stopped the run |
 | `empty_done` | EMPTY_DONE on: the reply claimed a change but nothing changed in the task; asked to make it (#382) |
 | `empty_done_shadow` | EMPTY_DONE shadow: the same, only recorded |
-| `trimmed_reread` | TRIMMED_REREAD on: a read of lines whose output was removed got the saved note (#382) |
-| `trimmed_reread_shadow` | TRIMMED_REREAD shadow: the same, only recorded (the read went on as usual) |
 | `tripwire_note` | TRIPWIRES: the #296 watchdog's first trip, a note asking for a plan |
 | `tripwire_stop` | TRIPWIRES: the watchdog tripped again and stopped the run |
 | `tripwire_diff` | TRIPWIRES: code checks of the final diff flagged something; a one-time note before done |

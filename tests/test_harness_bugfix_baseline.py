@@ -237,28 +237,6 @@ def test_read_budget_blocks_third_open_ended_read_after_mask_and_forget():
     assert rb.check(args) == ""
 
 
-def test_reread_guard_masked_evicts_reads_while_preserving_trimmed_skeleton(tmp_path: Path):
-    p = tmp_path / "f.py"
-    p.write_text("\n".join(f"def fn_{i}(): pass" for i in range(1, 60)))
-    g = churn.RereadGuard(trimmed="on")
-
-    args = {"path": "f.py", "start": 1, "end": 40}
-    msg = {"role": "tool", "content": "x"}
-    assert g.check(args, p) == ""
-    g.went_through(args)
-    g.record(args, p, "\n".join(f"{i:4d} def fn_{i}(): pass" for i in range(1, 41)))
-    g.bind(msg)
-
-    assert len(g.files["f.py"]["reads"]) == 1
-    g.masked(msg)
-    assert g.files["f.py"]["reads"] == []
-    assert len(g._masked_skeletons["f.py"]) == 1
-
-    note = g.check({"path": "f.py", "start": 5, "end": 30}, p)
-    assert note.startswith("NOT READ") and "removed to save space" in note and "def fn_" in note
-    assert g.kind == "trimmed_reread"
-
-
 def test_agent_trim_notifies_both_reads_and_rereads(tmp_path: Path):
     p = tmp_path / "big.py"
     content = "\n".join(f"def fn_{i}(): return {i}" for i in range(1, 401))
@@ -268,7 +246,7 @@ def test_agent_trim_notifies_both_reads_and_rereads(tmp_path: Path):
     a.context = 200   # high = 450 chars, target = 330 chars
     a.working_memory = False
     a.reads = churn.ReadBudget()
-    a.rereads = churn.RereadGuard(trimmed="on")
+    a.rereads = churn.RereadGuard()
 
     args = {"path": "big.py", "start": 1, "end": 400}
     tool_text = _paged_output(1, 400)
@@ -289,7 +267,6 @@ def test_agent_trim_notifies_both_reads_and_rereads(tmp_path: Path):
 
     assert "big.py" not in a.reads.seen
     assert a.rereads.files["big.py"]["reads"] == []
-    assert "big.py" in a.rereads.masked_reads
 
 
 def test_after_compaction_clears_reads_by_msg_and_preserves_seen(tmp_path: Path):
@@ -317,7 +294,7 @@ def test_agent_trim_working_memory_rebuild_evicts_folded_only(tmp_path: Path):
     a.working_memory = True
     a.wm = memory.WorkingMemory(tmp_path)
     a.reads = churn.ReadBudget()
-    a.rereads = churn.RereadGuard(trimmed="on")
+    a.rereads = churn.RereadGuard()
 
     old_args = {"path": "old.py", "start": 1, "end": 100}
     old_text = _paged_output(1, 100)
@@ -350,6 +327,5 @@ def test_agent_trim_working_memory_rebuild_evicts_folded_only(tmp_path: Path):
 
     assert "old.py" not in a.reads.seen
     assert a.rereads.files["old.py"]["reads"] == []
-    assert "old.py" in a.rereads.masked_reads
     assert a.reads.seen == {"tail.py": 10}
     assert len(a.reads.by_msg) == 1 and a.reads.by_msg[0][0] is tail_msg
