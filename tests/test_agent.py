@@ -1222,6 +1222,7 @@ def test_command_env_drops_mentats_own_src_from_pythonpath(tmp_path, monkeypatch
     stripped.pop("PYTEST_XDIST_AUTO_NUM_WORKERS", None)
     assert stripped == {"PYTHONPATH": "/x", "A": "1"}
     ws_agent = agent.Agent(tmp_path, "fake:x", ui=agent.JsonUI(out=io.StringIO(), allow=["python3"]), enable_mcp=False)
+    monkeypatch.setattr(ws_agent.ws.ui, "approve_command", lambda c: True)  # without bwrap, inline code asks
     monkeypatch.setenv("PYTHONPATH", own)
     r = ws_agent.ws.run_command('python3 -c "import os; print(os.environ.get(\'PYTHONPATH\', \'none\'))"')
     assert r.rstrip().endswith("none"), r
