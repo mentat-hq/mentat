@@ -27,7 +27,9 @@ OWNER = "reshdesu"  # approver login, not the repo owner (repo is mentat-hq): do
 MARK = "<!-- mentat-pr-size -->"
 EXEMPT, LOOK = "size-exempt", "needs-maintainer-look"
 EXCLUDE = ("*.lock", "uv.lock", "package-lock.json", "*.png", "*.jpg", "*.gif", "*.svg", "*.vsix", "*.snap",
-           "*/__snapshots__/*", "tests/fixtures/*", "scripts/mockups/approved.json", "*.min.js")
+           "*/__snapshots__/*", "tests/fixtures/*", "scripts/mockups/approved.json", "*.min.js",
+           # compiled from ui/src by ui/build.mjs; CI fails when they differ from their source (npm run check)
+           "vscode-extension/media/views.js", "vscode-extension/media/worker/views.js", "vscode-extension/settings/views.js")
 
 
 def counted(path: str) -> bool:
