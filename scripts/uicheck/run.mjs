@@ -62,7 +62,16 @@ if (!recipes.length) { console.error("usage: run.mjs RECIPE.json... [--theme dar
 fs.mkdirSync(outDir, { recursive: true });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((r) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
+const pickPort = () => new Promise((r) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
+// A picked port is free again until its server starts, so the system can hand it out twice. The second server
+// then fails to start and its recipe loads the first one's panel. Ports stay in the set for the whole run.
+const usedPorts = new Set();
+async function freePort() {
+  let p;
+  do { p = await pickPort(); } while (usedPorts.has(p));
+  usedPorts.add(p);
+  return p;
+}
 const children = [];
 const activeTemps = new Set();
 function rmTemp(p) {
