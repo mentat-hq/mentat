@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import random
 import sys
 import time
@@ -30,6 +31,7 @@ REPO = HERE.parent.parent
 sys.path.insert(0, str(REPO / "src"))
 from mentat import tripwires as tw  # noqa: E402
 
+os.environ.setdefault("MENTAT_ENGINE", "ollama")  # loads its models in Ollama itself
 OUT = Path.home() / ".cache" / "mentat-bench" / "tripwires"
 API = "http://127.0.0.1:11434"
 

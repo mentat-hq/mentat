@@ -15,7 +15,7 @@ odin has one GPU, shared by mentat, agy, Claude threads and benchmarks. Jobs tak
 llama.cpp's server has no gate in front of it. mentat takes the lock itself for each call (`src/mentat/gputurn.py`), waits
 while a job holds it, and passes when it runs inside that job. Before its model loads, it unloads Ollama's idle ones.
 `gpu-run.sh` does the reverse: once it holds the lock, it unloads llama.cpp's models. A job starts once llama.cpp has been
-quiet for 90 s, like Ollama. A queued job talks to Ollama unless it sets `MENTAT_ENGINE=llamacpp` itself. Run `scripts/gpu-wait.sh --install` after updating.
+quiet for 90 s, like Ollama. A queued job uses the machine's engine (llama.cpp unless you chose Ollama), or the one it sets in `MENTAT_ENGINE`. Run `scripts/gpu-wait.sh --install` after updating.
 
 ## The Ollama gate
 
