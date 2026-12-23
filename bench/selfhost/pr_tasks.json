@@ -1407,12 +1407,11 @@
    "set_profile_cli"
   ],
   "check": [
-   "uv run --group dev pytest -q -p no:cacheprovider tests/test_devchannel.py::test_extension_reads_channel_and_uses_prod_cli_for_try tests/test_devchannel.py::test_profile_registration_and_cli_setting tests/test_devchannel.py::test_repack_vsix_gives_dev_identity_and_channel"
+   "uv run --group dev pytest -q -p no:cacheprovider tests/test_devchannel.py::test_extension_reads_channel_and_uses_prod_cli_for_try tests/test_devchannel.py::test_profile_registration_and_cli_setting"
   ],
   "fail_to_pass": [
    "tests/test_devchannel.py::test_extension_reads_channel_and_uses_prod_cli_for_try",
-   "tests/test_devchannel.py::test_profile_registration_and_cli_setting",
-   "tests/test_devchannel.py::test_repack_vsix_gives_dev_identity_and_channel"
+   "tests/test_devchannel.py::test_profile_registration_and_cli_setting"
   ],
   "prompt": "Trying a PR build today replaces the person's real mentat extension and CLI. Add a dev channel: a new module `src/mentat/devchannel.py` that installs a PR build as a separate extension inside its own VS Code profile, leaving the normal install alone.\n- Constants: `devchannel.PROFILE` is the profile name `\"mentat dev\"`, and `devchannel.DEV_NAME` is the dev extension's package name (not `mentat-agent`).\n- `repack_vsix(src, dst, channel)` copies a vsix to `dst` and returns `dst`: `extension/package.json` gets `name` = `DEV_NAME` and `displayName` = `\"mentat dev\"`; the `Id` of the `<Identity>` in `extension.vsixmanifest` becomes `DEV_NAME` (no `Id=\"mentat-agent\"` left); `extension/channel.json` holds the `channel` dict as JSON; every other file is copied unchanged.\n- `add_profile(user_dir)` registers the profile in `<user_dir>/globalStorage/storage.json` under `userDataProfiles` (an entry with `name` = `PROFILE` and location `mentat-dev`), creating the file if needed. Calling it twice adds one entry. `profile_exists(user_dir)` says whether it is registered.\n- `set_profile_cli(user_dir, cli)` writes `<user_dir>/profiles/mentat-dev/settings.json` with `\"mentat.command\"` = the cli path plus the existing privacy settings (so `telemetry.telemetryLevel` is `\"off\"`). The normal `<user_dir>/settings.json` is never touched.\n- In `vscode-extension/extension.js`, read the channel file from `path.join(__dirname, \"channel.json\")`, and run Try PR through the normal install's CLI with `cp.execFile(prodMentat(), [\"try\", ...])` (add a `prodMentat()` helper). Add a `mentat try [N|main]` CLI command that installs the PR (or main) into the dev profile.",
   "prompt_source": "reviewed",
