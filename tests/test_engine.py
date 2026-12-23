@@ -83,6 +83,18 @@ def test_preset_pins_memory_and_names(home):
     assert "n-gpu-layers = 0" in cpu and "n-gpu-layers-draft = 0" in cpu and "ctx-size = 16384" in cpu
 
 
+def test_qwen_27b_reads_pictures_on_the_processor(home, tmp_path):
+    """On a 16 GB GPU its vision part does not fit beside it: the server crashed on the first picture."""
+    folder = tmp_path / "models" / "qwen3.8-27b-q3"
+    folder.mkdir()
+    for name in ("Qwen3.8-27B-UD-Q3_K_XL.gguf", "mmproj-F16.gguf"):
+        (folder / name).touch()
+    qwen = engine.preset(["qwen3.8:27b-q3"], hardware.pick(16)).split("[qwen3.8-27b-q3]")[1]
+    assert "mmproj = " in qwen and "\nmmproj-offload = false\n" in qwen and "image-max-tokens = 512" in qwen
+    assert "spec-type = ngram-mod,draft-mtp" in qwen and "model-draft" not in qwen  # its drafter is in the weights
+    assert "mmproj-offload" not in engine.preset(["gemma4:12b"], hardware.pick(16))
+
+
 def test_says_what_is_wrong(home, monkeypatch, tmp_path):
     (home / "broken").touch()
     with pytest.raises(RuntimeError, match="no such device"):
