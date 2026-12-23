@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator
 
-from . import ctxguard, hardware, llamacpp, ollama
+from . import ctxguard, gputurn, hardware, llamacpp, ollama
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SILENT_SECONDS = 60.0  # #429: a warm model that sends nothing this long is stuck; abort and ask once more
@@ -174,6 +174,7 @@ def chat_streamed(payload: dict, timeout: float, base: str | None = None, silent
                     reply["tool_calls"] = calls
                 return {**chunk, "message": reply}
     finally:
+        conn.auto_open = 0  # as in abort: Ctrl+C while it waits for the GPU
         conn.close()
 
 
@@ -185,14 +186,19 @@ def wire(payload: dict) -> bytes:
 def stream(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list) -> Iterator[dict]:
     """Send a streamed request and yield its reply chunk by chunk, in one shape for both engines. `socks` gets the
     socket, so another thread can `abort` the call."""
-    conn.request("POST", path, body=data,
-                 headers=llamacpp.headers() if llamacpp.on() else {"Content-Type": "application/json"})
+    call = _send(conn, path, data, socks)
+    return gputurn.turn(conn, json.loads(data)["model"], call) if llamacpp.on() else call
+
+
+def _send(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list) -> Iterator[dict]:
+    on = llamacpp.on()
+    conn.request("POST", path, body=data, headers=llamacpp.headers() if on else {"Content-Type": "application/json"})
     socks.append(conn.sock)  # getresponse() may hand the socket to the response object
     resp = conn.getresponse()
     if resp.status != 200:
-        name = "llama-server" if llamacpp.on() else "Ollama"
+        name = "llama-server" if on else "Ollama"
         raise RuntimeError(f"{name} returned HTTP {resp.status}: {resp.read()[:300]!r}")
-    if llamacpp.on():
+    if on:
         yield from llamacpp.chunks(resp)
     else:
         yield from (json.loads(raw) for raw in resp if raw.strip())
@@ -200,6 +206,7 @@ def stream(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list
 
 def abort(conn: http.client.HTTPConnection, socks: list) -> None:
     """End a streamed request now: the engine stops generating when the client goes away."""
+    conn.auto_open = 0  # a call still waiting for the GPU must not connect later
     for sk in socks or [conn.sock]:
         try:
             if sk:
