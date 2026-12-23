@@ -228,9 +228,9 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "prompt-recall/draft-back": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "37ed1e43b335bc0e0fca4b7c9fa2a47ac9392fa6",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "Up recall (#673): same view, but the taller input no longer covers the last reply (the old picture caught that bug); the person OK'd updating these saved pictures and asked that nothing jumps"
     },
     "prompt-recall/oldest": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
