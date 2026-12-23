@@ -413,9 +413,9 @@
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "review-unread/worker": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "sha": "40ac61aee2a31dfd8de0ea845c7688f250b892b8",
       "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Model name without the menu arrow (#832): the person approved \"Yes, name and one icon\" on Dec 23; the icon sits a few pixels further along"
     },
     "settings-mode-accent/settings-ask": {
       "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
@@ -823,9 +823,9 @@
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-thread/finished": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "sha": "40ac61aee2a31dfd8de0ea845c7688f250b892b8",
       "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Model name without the menu arrow (#832): the person approved \"Yes, name and one icon\" on Dec 23; the icon sits a few pixels further along"
     },
     "worker-thread/needs": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
