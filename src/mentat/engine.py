@@ -309,9 +309,12 @@ def uninstall() -> None:
     llamacpp.CONFIG.unlink(missing_ok=True)
 
 
-def unload(model: str = "") -> str:
-    """Take one model, or every loaded one, off the GPU. The next chat loads it again."""
+def unload(model: str = "", force: bool = False) -> str:
+    """Take one model, or every loaded one, off the GPU. The next chat loads it again. A model that is answering stays,
+    and so do the others: every window and terminal shares this server."""
     gone = [m["name"] for m in models() if m["loaded"] and model in ("", m["name"])]
+    if not force and any(llamacpp.busy(name) for name in gone):
+        raise RuntimeError("The GPU is in use. Try again when mentat has finished, also in other windows")
     for name in gone:
         llamacpp.unload(name)
     return f"unloaded {', '.join(gone)}" if gone else f"{model or 'nothing'} was {'not ' if model else ''}loaded"

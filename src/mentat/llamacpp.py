@@ -63,6 +63,18 @@ def models(timeout: float = 3, reload: bool = False) -> list[dict]:
              "loaded": (m.get("status") or {}).get("value", "loaded") == "loaded"} for m in data]
 
 
+def busy(model: str) -> bool:
+    """Is a loaded model answering someone right now? Any window, terminal or job counts: they share this server."""
+    query = urllib.parse.urlencode({"model": model, "autoload": "false"})
+    try:
+        with _open(urllib.request.Request(f"{api()}/slots?{query}", headers=headers()), timeout=5) as resp:
+            return any(slot.get("is_processing") for slot in json.loads(resp.read()))
+    except TimeoutError:  # it answers between two steps of its work
+        return True
+    except (OSError, ValueError, AttributeError):  # it can't say
+        return False
+
+
 def unload(model: str) -> None:
     """Take a model off the GPU and wait until it is gone; the next chat loads it again. Raises OSError or ValueError."""
     body = json.dumps({"model": model}).encode()

@@ -240,6 +240,7 @@
    "id": "engine",
    "cli": [
     "engine",
+    "engine --force",
     "engine --json"
    ],
    "ui": [],
