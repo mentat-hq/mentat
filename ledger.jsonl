@@ -521,3 +521,4 @@
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 51362355959, "sha": "3d89b0a0c48ece5488dda6c55c038f85e304c390", "ts": "2026-12-23T14:58:10Z", "workflow": "real-vscode"}
 {"attempt": 1, "error": "FAIL gpu-queue (light)", "event": "merge_group", "job": "uicheck (2)", "kind": "test-fail", "pr": [], "result": "fail", "run": 51361945554, "sha": "0871053bca763d4611c222e6a4dece1ba383ea35", "sig": "test-fail:fail gpu-queue (light)", "step": "UI self-test (uicheck shard 2/4)", "ts": "2026-12-23T14:59:39Z", "workflow": "CI"}
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 51362754252, "sha": "546b5d96a91bdfd3374201370d7c20e18dc2cd8a", "ts": "2026-12-23T15:00:55Z", "workflow": "real-vscode"}
+{"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 51362355764, "sha": "3d89b0a0c48ece5488dda6c55c038f85e304c390", "ts": "2026-12-23T15:02:01Z", "workflow": "CI"}
