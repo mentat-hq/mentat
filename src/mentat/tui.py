@@ -93,21 +93,26 @@ class InputBox:
 
     Keys, as in most agent CLIs: Enter sends, Alt+Enter adds a line, Tab completes /commands and
     paths, Up/Down walk the history (kept across sessions unless incognito), Ctrl-L clears the screen,
-    Ctrl-C clears the line and twice in a row leaves, Ctrl-D on an empty line leaves. Pastes keep their lines."""
+    Ctrl-C clears the line and twice in a row leaves, Ctrl-D on an empty line leaves. Pastes keep their lines; a pasted path of a picture
+    becomes an [Image #1] tag."""
 
     def __init__(self, mode: str, right: str, on_mode, commands: list[str] | None = None,
                  history: Path | None = None, root: Path | None = None):
         import time
 
-        from . import demo
+        from . import demo, pictures
         self.root = root
+        self.pictures = pictures.Tray(root, history)
         self.typed = demo.prefill(root) if root else ""  # the first message, typed in but never sent
 
         from prompt_toolkit import PromptSession
         from prompt_toolkit.completion import Completer, Completion, PathCompleter
         from prompt_toolkit.document import Document
+        from prompt_toolkit.filters import has_selection
         from prompt_toolkit.history import FileHistory, InMemoryHistory
         from prompt_toolkit.key_binding import KeyBindings
+        from prompt_toolkit.key_binding.bindings.named_commands import get_by_name
+        from prompt_toolkit.keys import Keys
         from prompt_toolkit.styles import Style
 
         self.mode, self.right, self.on_mode = mode, right, on_mode
@@ -173,6 +178,20 @@ class InputBox:
                 self._last_cc = time.monotonic()
                 self.note = "press Ctrl-C again to exit"
             event.app.invalidate()
+
+        @kb.add(Keys.BracketedPaste)
+        def _(event):
+            buf, data = event.current_buffer, event.data.replace("\r\n", "\n").replace("\r", "\n")
+            buf.insert_text(data if buf.text.startswith("/") else self.pictures.paste(data))  # /add-folder PATH stays
+
+        @kb.add("backspace", filter=~has_selection)
+        def _(event):
+            buf = event.current_buffer
+            tag = self.pictures.before(buf.document.text_before_cursor)
+            if not tag:
+                return get_by_name("backward-delete-char").call(event)
+            buf.delete_before_cursor(tag[0])
+            buf.insert_text(tag[1])
 
         if history:
             history.parent.mkdir(parents=True, exist_ok=True)

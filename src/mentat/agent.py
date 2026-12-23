@@ -2501,7 +2501,8 @@ COMMANDS = [
     ("/exit", "", "leave (also /quit, Ctrl-D)"),
 ]
 KEYS = ("Keys:\n  Enter sends · Alt+Enter new line · Tab completes · Up/Down history\n"
-        "  Shift+Tab ask/edit/auto · Ctrl-L clears · Ctrl-C stops or clears, twice leaves")
+        "  Shift+Tab ask/edit/auto · Ctrl-L clears · Ctrl-C stops or clears, twice leaves\n"
+        "  Paste or drop a picture file to attach it · Backspace on its tag gives the path back")
 HELP = "Commands:\n" + "\n".join(f"  {n + (' ' + a if a else ''):<20} {d}" for n, a, d in COMMANDS) + "\n" + KEYS
 
 
@@ -2610,12 +2611,9 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             ui.info("conversation compacted")
         elif cmd == "/paste" or cmd.startswith("/paste "):
             try:
-                b64, why = during(ui, pictures.from_clipboard)
+                b64 = pictures.paste_command(ui, None if once else box, task[6:].strip())
                 if b64:
-                    ui.info("attached clipboard screenshot")
                     during(ui, agent.run, task[6:].strip() or "Inspect this screenshot.", images=[b64])
-                else:
-                    ui.info(why)
             except KeyboardInterrupt:
                 ui.info("\n(stopped)")
             except (OSError, RuntimeError) as e:
@@ -2624,7 +2622,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             ui.info(HELP)
         else:
             try:
-                during(ui, agent.run, task)
+                during(ui, agent.run, task, images=box.pictures.of(task) if box else None)
             except KeyboardInterrupt:
                 ui.info("\n(stopped)")
             except (OSError, RuntimeError) as e:
