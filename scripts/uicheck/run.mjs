@@ -35,7 +35,7 @@ import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { engineEnv, homeEnv, REAL_MODEL } from "./engine_env.mjs";
+import { engineEnv, homeEnv, writePrefill, REAL_MODEL } from "./engine_env.mjs";
 import net from "node:net";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -320,6 +320,7 @@ async function runOne(recipe, theme, browser, width = 0) {
     "--log", path.join(work, ".fake-requests.jsonl")]);
   const modelUrl = recipe.real ? REAL_MODEL : `http://127.0.0.1:${oport}`;
   await waitHttp(`${modelUrl}/health`);
+  if (recipe.prefill) writePrefill(path.join(workData, "home"), work, recipe.prefill);
   const panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work,
     "--model", (recipe.model && recipe.model.model) || "fake:1b"]
     .concat(recipe.orchestrator ? ["--orchestrator"] : []).concat(recipe.worktrees ? ["--worktrees"] : []),

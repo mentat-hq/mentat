@@ -547,6 +547,14 @@
     draft = "";
     if (text && text[0] !== "/" && !incognito) save({ chats: true });
   }
+  // What `mentat demo` left for this folder: typed into the empty box of a new chat until a message is sent, never sent by itself.
+  let firstMsg = input.value;
+  function offerFirst() { if (!input.value) input.value = firstMsg; }
+  function focusFirst() {  // Enter is all that is left to do
+    if (!firstMsg || input.value !== firstMsg || document.activeElement !== document.body) return;
+    input.setSelectionRange(firstMsg.length, firstMsg.length);
+    input.focus({ preventScroll: true });
+  }
   // fresh: the panel empties the chat itself, before the agent's own "cleared" comes back.
   let clearsDrawn = 0;
   function emptyChat(fresh) {
@@ -562,6 +570,7 @@
     hidePop();
     closeSplit(true);  // the worker belongs to the chat being left; its line opens it again there
     chatNow = null;
+    offerFirst();
     showWelcome(fresh);
     fsChats();
   }
@@ -761,7 +770,8 @@
       paintWelcomeGhost();
     } else drawWelcome();
     syncHint();
-    fitInput();
+    syncSendState();
+    if (fresh) focusFirst();
     syncJumpLatest();
     vscode.postMessage({ type: "list_sessions" });
     vscode.postMessage({ type: "get_starters" });
@@ -1763,6 +1773,7 @@
       }
     }
     const out = takeQuote(text);
+    firstMsg = "";
     const imgs = pendingImages.slice();
     pendingImages = [];
     renderImgBar();
@@ -2585,6 +2596,7 @@
       fsChats();
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
       setReplyQuote("");
+      if (firstMsg && input.value === firstMsg) { input.value = ""; syncSendState(); }  // it is for a new chat, not an old one
       renderHistory(ev.messages);
     } else if (ev.type === "edit_confirm") {
       editConfirm(ev);
@@ -2650,8 +2662,12 @@
       setRing(Number(ev.prompt_tokens || 0), false);
       if (curJob) { curJob.ctx = { used: Number(ev.prompt_tokens) || 0, total: ctxTotal }; jobChanged(curJob); }
     } else if (ev.type === "cleared") {
-      if (!ev.fresh && clearsDrawn) clearsDrawn--;  // already emptied: a message sent since then stays
-      else emptyChat(ev.fresh);
+      const sent = !ev.fresh && clearsDrawn && !log.querySelector(".welcome");
+      if (!sent) firstMsg = String(ev.first || "");
+      if (!ev.fresh && clearsDrawn) {  // already emptied: a message sent since then stays
+        clearsDrawn--;
+        if (!sent) { offerFirst(); syncSendState(); }
+      } else emptyChat(ev.fresh);
     } else if (ev.type === "think") {
       curAction = "Thinking";
       if (curJob) jobEvent(curJob, ev);
@@ -3144,4 +3160,7 @@
     }
   });
   document.body.classList.remove("boot");
+  // A hidden box can't take the focus, and VS Code hides the page while it loads: again once it is drawn or focused.
+  requestAnimationFrame(focusFirst);
+  window.addEventListener("focus", focusFirst);
   vscode.postMessage({ type: "webview_ready" });
