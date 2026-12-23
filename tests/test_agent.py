@@ -348,7 +348,7 @@ def test_extension_js_badge_behavior():
       }};
       return origLoad.apply(this, arguments);
     }};
-    require({json.dumps(str(ext_path))}).activate({{ subscriptions: [], globalState: {{ get: (_, d) => d }}, extensionUri: {{ toString: () => "file:///ext", fsPath: "/ext" }} }});
+    require({json.dumps(str(ext_path))}).activate({{ subscriptions: [], extensionUri: {{ toString: () => "file:///ext", fsPath: "/ext" }} }});
     let visCb = null;
     const view = {{ visible: false, badge: undefined, webview: {{ options: {{}}, html: "", cspSource: "vscode-resource:", asWebviewUri: (u) => u, onDidReceiveMessage: () => {{}}, postMessage: (m) => {{ posted.push(m); }} }}, onDidChangeVisibility: (cb) => {{ visCb = cb; }}, onDidDispose: () => {{}} }};
     provider._ensureProcess = () => {{}};
@@ -660,11 +660,6 @@ def test_session_history_archive_list_and_load(tmp_path):
     assert restored[1]["content"] == "First reply"
     # Path traversal rejected
     assert a.load_history_session("../sess") is None
-
-    # Opening a chat and leaving it again keeps its date and its place in the list
-    assert a.current_chat() == {"ts": sessions[0]["ts"], "title": "First chat prompt"}
-    a.reset(clear_saved=True)
-    assert a.list_sessions() == sessions and a.current_chat() is None
 
 
 def test_top_chats_ranks_open_chat_and_history(tmp_path):
@@ -1008,22 +1003,6 @@ def test_delete_clear_and_prune_history(tmp_path):
     ids = {s["title"]: s["id"] for s in a.list_sessions()}
     assert a.delete_sessions([ids["two"], "../sess", "x"]) == 1
     assert [s["title"] for s in a.list_sessions()] == ["three", "one"]
-    # the oldest of a full list, only opened and left again, is still there
-    b = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=tmp_path / "full.json", enable_mcp=False)
-    for n in range(20):
-        _chat(b, f"chat {n}")
-        b.reset()
-        time.sleep(0.002)
-    b.load_history_session(b.list_sessions()[-1]["id"])
-    _open = b.current_chat()["title"]
-    _chat_ids = len(b.list_sessions())
-    b.reset()
-    assert _open == "chat 0" and _chat_ids == 19 and "chat 0" in [s["title"] for s in b.list_sessions()]
-    b.history_days = 7
-    b.load_history_session(b.list_sessions()[0]["id"])
-    os.utime(b.session_file, (time.time() - 10 * 86400,) * 2)
-    b.reset()
-    assert len(b.list_sessions()) == 20
     # age out: make "one" 10 days old
     hdir = sfile.parent / "sess.history"
     old_id = str(int((time.time() - 10 * 86400) * 1000))

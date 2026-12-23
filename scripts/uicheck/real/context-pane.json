@@ -59,14 +59,7 @@
       "timeout": 15000
     },
     {
-      "click": "#ovBtn"
-    },
-    {
-      "wait": "/1 note/.test(document.querySelector('[data-act=\"cx:\"]').textContent)",
-      "timeout": 8000
-    },
-    {
-      "click": "[data-act=\"cx:\"]"
+      "click": "#cxBtn"
     },
     {
       "wait": "document.body.classList.contains('cx-open') && !!document.getElementById('cxSaved')",
@@ -104,6 +97,10 @@
     {
       "measure": "#cxPage",
       "as": "page"
+    },
+    {
+      "measure": "#cxBtn",
+      "as": "icon"
     },
     {
       "measure": "#composerCard",
@@ -183,14 +180,7 @@
       "click": "#cxBack"
     },
     {
-      "wait": "document.body.classList.contains('ov-open')",
-      "timeout": 3000
-    },
-    {
-      "click": "#ovBack"
-    },
-    {
-      "wait": "!document.body.classList.contains('cx-open') && !document.body.classList.contains('ov-open')",
+      "wait": "!document.body.classList.contains('cx-open')",
       "timeout": 3000
     },
     {

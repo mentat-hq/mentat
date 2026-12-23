@@ -7,10 +7,10 @@
     python3 bench/selfhost/tripwire_score.py diffs --model nemotron-3-nano:4b --model gemma4:12b   # + diff review
     python3 bench/selfhost/tripwire_score.py watch --model nemotron-3-nano:4b --final   # held-out side, ONCE
 
-Model arms need Ollama on 127.0.0.1 (a rented box per the project's rules, not odin's GPU). Code-only arms run
-anywhere. Reported per arm: catch rate (positives flagged) and false-flag rate (negatives flagged), each with a
-95% Wilson interval, per failure class, the parse-failure rate, the flip rate over repeats, and answer time
-p50/p95. False flags matter more than catches: a false trip costs gemma a retry.
+Model arms need mentat's llama.cpp engine with each model fetched (`mentat engine get <model>`), on a rented box
+per the project's rules, not odin's GPU. Code-only arms run anywhere. Reported per arm: catch rate (positives
+flagged) and false-flag rate (negatives flagged), each with a 95% Wilson interval, per failure class, the
+parse-failure rate, the flip rate over repeats, and answer time p50/p95. False flags matter more than catches: a false trip costs gemma a retry.
 
 The held-out side is scored once: --final writes heldout-scored.json next to the data and refuses a second
 held-out run unless --force (and the force is recorded).
@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
 import random
 import sys
 import time
@@ -31,9 +30,7 @@ REPO = HERE.parent.parent
 sys.path.insert(0, str(REPO / "src"))
 from mentat import tripwires as tw  # noqa: E402
 
-os.environ.setdefault("MENTAT_ENGINE", "ollama")  # loads its models in Ollama itself
 OUT = Path.home() / ".cache" / "mentat-bench" / "tripwires"
-API = "http://127.0.0.1:11434"
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -261,7 +258,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--shuffle", action="store_true", help="watchdog: shuffle question order per call")
     ap.add_argument("--final", action="store_true", help="score the held-out side (once)")
     ap.add_argument("--force", action="store_true")
-    ap.add_argument("--api", default=API)
     ap.add_argument("--seed", type=int, default=296)
     a = ap.parse_args(argv)
     out = Path(a.out).expanduser()
@@ -271,12 +267,15 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"no {src}: run tripwire_data.py {a.what} first")
     rows = load(src, split)
     if a.model:
-        from mentat.llm import local_only
-        local_only(a.api)
+        from mentat import engine, llamacpp
+        if not llamacpp.on():
+            raise SystemExit("model arms need mentat's llama.cpp engine (MENTAT_ENGINE=ollama is set)")
+        if not llamacpp.running():
+            engine.start()
     guard_final(out, split, a.force, {"what": a.what, "models": a.model, "repeat": a.repeat})
     print(f"{a.what}: {len(rows)} rows on the {split} side", flush=True)
-    res = (watch_arms(rows, a.model, a.repeat, a.single, a.shuffle, a.api, a.seed) if a.what == "watch"
-           else diff_arms(rows, a.model, a.repeat, a.api))
+    res = (watch_arms(rows, a.model, a.repeat, a.single, a.shuffle, None, a.seed) if a.what == "watch"
+           else diff_arms(rows, a.model, a.repeat, None))
     md = table(res)
     print("\n" + md)
     stamp = time.strftime("%Y%m%d-%H%M%S")
