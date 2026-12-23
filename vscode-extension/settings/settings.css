@@ -193,6 +193,7 @@ code { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.92
 }
 .pv { position: absolute; inset: 0; }
 .pv .turn-rail { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); }
+.pv.rail-dots .turn-rail { padding: 0; }  /* 8 dots and the arrow are exactly the box's height */
 .pv-bars { position: absolute; left: 30px; right: 10px; top: 14px; display: flex; flex-direction: column; gap: 9px; }
 .pv-bars span { display: block; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--vscode-foreground) 16%, transparent); }
 

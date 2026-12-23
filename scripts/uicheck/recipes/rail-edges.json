@@ -1,6 +1,6 @@
 {
   "name": "rail-edges",
-  "about": "Turn rail edge cases in all three styles: a 2-turn chat, a 200-turn chat at the bottom, and scrolled to the top with the jump-to-latest arrow showing. Every dot and the arrow must sit inside the visible chat (above the composer, below the top), and no dot may overlap the arrow. The active dot and its glow must also fit inside the rail's masked box, or its edge is cut off.",
+  "about": "Turn rail edge cases in all three styles: a 2-turn chat, a 200-turn chat at the bottom, and scrolled to the top with the jump-to-latest arrow showing. Also range dots and their tooltips, the unfaded first dot, a grown composer and panels of 300 px and less. Every dot and the arrow must sit inside the visible chat (above the composer, below the top), and no dot may overlap the arrow. The active dot and its glow must also fit inside the rail's masked box, or its edge is cut off.",
   "model": {
     "model": "fake:1b",
     "turns": [
@@ -207,6 +207,28 @@
     },
     {
       "shot": "long chat scrolled up-sandworm"
-    }
+    },
+    {"js": "window.__q = (s) => [...document.querySelectorAll(s)];\nwindow.__at = (style, top) => { const l = document.getElementById('log'); l.scrollTop = top ? 0 : l.scrollHeight;\n  window.dispatchEvent(new MessageEvent('message', { data: { type: 'rail_style', value: style } })); };\nwindow.__styles = (fn) => ['line', 'dots', 'sandworm'].forEach((s) => [false, true].forEach((top) => { window.__at(s, top); fn(`${s} ${top ? 'top' : 'bottom'}`, top); }));\nwindow.__short = (label) => { for (const h of [300, 200, 150]) { document.body.style.height = h + 'px';\n    window.__styles((w) => window.__railCheck(`${label} ${h}px ${w}`)); } document.body.style.height = '300px'; return true; };\nwindow.__ranges = () => window.__styles((w, top) => {\n  const ts = window.__q('#log .msg.user'), N = () => ts.length;\n  const read = () => { const d = window.__q('#turnDots .turn-dot'); return { d, per: 1 + Number((d[0].dataset.tip.match(/\\(\\+(\\d+) more\\)$/) || [0, 0])[1]) }; };\n  for (let { per } = read(); per > 1 && N() % per !== 1; ) { window.__addTurns(1); window.__at(w.split(' ')[0], top); ts.splice(0, ts.length, ...window.__q('#log .msg.user')); per = read().per; }\n  const { d, per } = read(), box = document.getElementById('turnDots');\n  if (per < 2 || d.length !== Math.ceil(N() / per)) throw new Error(`${w}: no ranges (${N()} turns, ${d.length} dots)`);\n  d.forEach((x, j) => { const more = Math.min(per, N() - j * per) - 1, t = ts[j * per]; const want = (t.dataset.turn || t.textContent) + (more ? `  (+${more} more)` : '');\n    if (x.dataset.tip !== want) throw new Error(`${w}: dot ${j} tip \"${x.dataset.tip}\", want \"${want}\"`); });\n  const a = d.findIndex((x) => x.classList.contains('active'));\n  if (a !== (top ? 0 : d.length - 1) || !d[a].classList.contains('range')) throw new Error(`${w}: active dot ${a} of ${d.length}`);\n  if (top && !(box.classList.contains('no-fade') && getComputedStyle(box).maskImage === 'none')) throw new Error(`${w}: the active first dot is faded`);\n  window.__railCheck(w);\n});\nwindow.__sliver = () => document.getElementById('log').clientHeight < 48 && !document.getElementById('turnRail').classList.contains('on');\nwindow.__draft = (n) => { const i = document.getElementById('input'); i.value = Array(n).fill('line').join('\\n'); i.dispatchEvent(new Event('input')); };"},
+    {"assert": "window.__ranges() || true", "msg": "range dots in all styles: tips name each range (none for a one-turn last one), the active end dot is whole, and the first is not faded at the top"},
+    {"js": "window.__at('dots', false); new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))"},
+    {"js": "window.__q('#turnDots .turn-dot').at(-1).dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))"},
+    {"wait": "document.querySelector('#mTip.on')"},
+    {"assert": "document.querySelector('#mTip.on')?.textContent === window.__q('#turnDots .turn-dot').at(-1).dataset.tip", "msg": "hovering the last range dot shows mentat's tooltip with that text"},
+    {"js": "window.__mTip.hide(); window.__tall = [document.getElementById('log').clientHeight, window.__q('#turnDots .turn-dot').length]; window.__draft(20)", "allowShift": true},
+    {"sleep": 300},
+    {"assert": "(() => { const l = document.getElementById('log').getBoundingClientRect(), t = document.getElementById('turnRail').getBoundingClientRect(); return l.height < window.__tall[0] - 50 && window.__q('#turnDots .turn-dot').length < window.__tall[1] && Math.abs(t.top + t.bottom - l.top - l.bottom) <= 2 && window.__railCheck('composer grown'); })()", "msg": "a grown composer: the rail takes fewer dots, re-centres and stays inside the shorter chat"},
+    {"js": "document.body.style.height = '280px'; window.__at('dots', false)", "allowShift": true},
+    {"assert": "window.__sliver()", "msg": "a chat too short for the rail (long draft in a short panel) hides it instead of spilling over"},
+    {"js": "window.__draft(0)", "allowShift": true},
+    {"sleep": 300},
+    {"assert": "document.getElementById('turnRail').classList.contains('on') && window.__railCheck('rail back')", "msg": "the rail comes back when the chat has room again"},
+    {"js": "{ const l = document.getElementById('log'); document.body.style.height = (document.body.clientHeight - l.clientHeight + 40) + 'px'; }", "allowShift": true},
+    {"assert": "window.__styles((w) => window.__railCheck('40px chat ' + w)) || document.getElementById('log').clientHeight === 40", "msg": "the shortest chat that keeps the rail (40px) still holds dots and arrow"},
+    {"assert": "window.__short('long chat')", "msg": "long chat, panels of 300, 200 and 150 px: dots and arrow inside the chat, apart", "allowShift": true},
+    {"js": "window.__q('#log .msg').slice(4).forEach((m) => m.remove())"},
+    {"assert": "window.__short('2 turns')", "msg": "2 turns, panels of 300, 200 and 150 px: dots and arrow inside the chat, apart", "allowShift": true},
+    {"js": "document.body.style.height = '130px'; window.__at('line', false)", "allowShift": true},
+    {"assert": "window.__sliver()", "msg": "2 turns, 130 px panel: no room, no rail"},
+    {"js": "document.body.style.height = ''; window.dispatchEvent(new Event('resize'))", "allowShift": true}
   ]
 }
