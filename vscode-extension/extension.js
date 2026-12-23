@@ -85,6 +85,23 @@ function readChannel() {
 }
 const CHANNEL = readChannel();
 
+/* A dev window that was already open keeps running the old build after an install from the prod window. When it
+   comes forward and state.json names another build, reload it, once per build so it can never loop. */
+function reloadOnNewBuild(context) {
+  if (!CHANNEL || !CHANNEL.cli) return;
+  const file = path.resolve(CHANNEL.cli, "..", "..", "..", "..", "state.json");  // DEV_DIR/<sha>/venv/bin/mentat
+  const check = async () => {
+    if (!vscode.window.state.focused) return;
+    let sha = "";
+    try { sha = JSON.parse(fs.readFileSync(file, "utf8")).sha || ""; } catch (_) { return; }
+    if (!sha || sha === CHANNEL.sha || context.workspaceState.get("mentat.devReloadedFor") === sha) return;
+    await context.workspaceState.update("mentat.devReloadedFor", sha);
+    vscode.commands.executeCommand("workbench.action.reloadWindow");
+  };
+  context.subscriptions.push(vscode.window.onDidChangeWindowState(check));
+  check();
+}
+
 /* The prod CLI runs `mentat try`: a PR's own CLI may predate it. */
 function prodMentat() {
   if (process.env.MENTAT_TRY_CLI) return process.env.MENTAT_TRY_CLI;  // the real VS Code check's stub (never installs)
@@ -890,16 +907,17 @@ class MentatViewProvider {
     vscode.commands.executeCommand("mentat.openSettings", "action:try_pr");
   }
 
-  /** Open PRs with green CI and what the dev profile runs now: {prs, current} or {error}, within 20 s. */
-  _tryPrList() {
-    return this._mentatTry(["--list"], undefined, 20000);
+  /** Open PRs with green CI and what the dev profile runs now: {prs, current} or {error}, within 20 s.
+      dev: this window is the "mentat dev" one. */
+  async _tryPrList() {
+    return { ...(await this._mentatTry(["--list"], undefined, 20000)), dev: Boolean(CHANNEL) };
   }
 
   /** Install a PR (or "main") into the "mentat dev" profile. From prod, a dev window opens; inside the
       dev window, it reloads. Resolves with the CLI's result ({current} or {error}). */
   async _tryPrInstall(ref) {
     const args = [ref];
-    if (!CHANNEL) args.push("--open", this._workspaceRoot());
+    if (!CHANNEL) args.push("--open");  // the CLI picks a demo folder: the prod one would only focus this window
     const res = await this._mentatTry(args, `Installing ${ref === "main" ? "main" : "PR " + ref}...`);
     if (res.error) {
       vscode.window.showErrorMessage(`Try PR: ${res.error}`);
@@ -1632,6 +1650,7 @@ const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "rev
 function activate(context) {
   migrateRailStyle();
   migrateAllowCommands();
+  reloadOnNewBuild(context);
   const diffProvider = new DiffContentProvider();
   const viewProvider = new MentatViewProvider(context, diffProvider);
   SettingsPanel.setMode((context.workspaceState && context.workspaceState.get("mentat.mode", "edit")) || "edit");  // until the chat reports its mode

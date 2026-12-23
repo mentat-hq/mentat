@@ -9,8 +9,7 @@ import sys
 
 import pytest
 
-from mentat import cli, ollama
-from mentat.system import Machine
+from mentat import ollama
 
 sockets = pytest.mark.skipif(not (sys.platform == "linux" or (sys.platform == "darwin" and shutil.which("lsof"))),
                              reason="needs /proc/net/tcp or lsof")
@@ -110,20 +109,7 @@ def test_parse_proc():
 
 @sockets
 @pytest.mark.parametrize("host,flagged", [("0.0.0.0", True), ("127.0.0.1", False), ("::", True), ("::1", False)])
-def test_real_listener_and_doctor(listen, monkeypatch, capsys, host, flagged):
+def test_real_listener(listen, host, flagged):
     port = listen(host)
     address = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
     assert ollama.exposed() == ([address] if flagged else [])
-    for name, value in (("installed", True), ("running", True), ("read_dropin", None), ("local_models", ["m"])):
-        monkeypatch.setattr(ollama, name, lambda value=value: value)
-    monkeypatch.setattr(cli, "detect", lambda: Machine("linux", None, None, 32))
-    monkeypatch.setattr(cli.vscode, "find_code", lambda os_name: None)
-    monkeypatch.setattr(cli.offline, "is_on", lambda: False)
-    monkeypatch.setattr(cli, "_doctor_mcp", lambda path: None)
-    assert cli.cmd_doctor(argparse.Namespace(speed=False, fix=False)) == int(flagged)
-    out = capsys.readouterr().out
-    if flagged:
-        assert f"[fail] Other machines can reach Ollama at {address}." in out
-        assert f"set OLLAMA_HOST=127.0.0.1:{port} where Ollama is started" in out and "1 problem(s) found." in out
-    else:
-        assert "ther machines" not in out and "All good." in out

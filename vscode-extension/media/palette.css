@@ -13,6 +13,13 @@ body.vscode-light { --m-spice: #b0500c; --m-sand: #8a6526; --m-ember: #a63d16; -
    on-accent (text on a solid accent fill) and the light theme's warm diff lines. */
 body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-on-accent: #fffbf4; }
 body.vscode-light { --m-diff-add: #145c43; --m-diff-add-bg: #d3ead9; --m-diff-del: #9a2f15; --m-diff-del-bg: #f6d5c6; }
+/* Registered as colours so a mode change cross-fades them once, here: every tint, border and icon mixed from them moves in
+   lockstep. A rule that also transitions such a colour lags behind this fade, so don't add one (settings.css .toggle). */
+@property --mode-accent { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --mode-soft { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --mode-ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
+body { transition: --mode-accent 0.15s ease, --mode-soft 0.15s ease, --mode-ink 0.15s ease; }
+@media (prefers-reduced-motion: reduce) { body { transition: none; } }
 body { --m-ink: #3d2810; --mode-accent: var(--m-spice); --mode-soft: var(--m-sand); --mode-ink: var(--mode-accent); }
 body.m-ask { --mode-accent: var(--m-bene); }
 body.m-edit { --mode-accent: var(--m-oasis); }

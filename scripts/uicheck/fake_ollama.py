@@ -1,7 +1,8 @@
-"""Scripted fake Ollama for deterministic UI tests. Stdlib only, listens on 127.0.0.1.
+"""Scripted fake model server for deterministic UI tests. Stdlib only, listens on 127.0.0.1.
 
 Usage: python3 fake_ollama.py SCRIPT.json [--port 11999] [--log requests.jsonl]
-Point the agent at it with MENTAT_OLLAMA_API=http://127.0.0.1:11999.
+Point the agent at it with MENTAT_LLAMACPP_API=http://127.0.0.1:11999. It speaks llama-server's API, and still Ollama's
+(MENTAT_ENGINE=ollama MENTAT_OLLAMA_API=...) until mentat drops that engine (#706).
 
 SCRIPT.json:
 {
@@ -13,7 +14,7 @@ SCRIPT.json:
   ],
   "default": "OK."
 }
-Each /api/chat request uses the first unused turn whose "when" matches the last user message (turns
+Each chat request uses the first unused turn whose "when" matches the last user message (turns
 without "when" match anything, in order). "think"/"say" text is streamed word by word, "ms" apart.
 When no turn is left, the reply is "default". With --log, every request is appended there so a test
 can check what the agent sent.
@@ -74,12 +75,57 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         model = self.script.get("model", "fake:1b")
-        if self.path.startswith("/api/tags"):
+        if self.path.startswith("/models"):
+            self._json({"data": [{"id": model, "status": {"value": "loaded"}}]})
+        elif self.path.startswith("/api/tags"):
             self._json({"models": [{"name": model, "model": model, "size": 1}]})
         elif self.path.startswith("/api/ps"):
             self._json({"models": [{"name": model, "model": model}]})
         else:
             self._json({"version": "0.0.0-fake"})
+
+    def _steps(self, req: dict) -> list:
+        said = next((m.get("content", "") for m in reversed(req.get("messages", [])) if m.get("role") == "user"), "")
+        if isinstance(said, list):  # text and pictures
+            said = " ".join(p.get("text", "") for p in said)
+        return pick(self.script, str(said))
+
+    def _openai(self, req: dict) -> None:
+        """The reply as llama-server streams it: events, then the counts, then [DONE]."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+        def emit(obj) -> None:
+            self.wfile.write(f"data: {obj if isinstance(obj, str) else json.dumps(obj)}\n\n".encode())
+            self.wfile.flush()
+
+        def delta(finish=None, **d) -> None:
+            emit({"choices": [{"index": 0, "delta": d, "finish_reason": finish}]})
+
+        tokens = calls = 0
+        try:
+            for s in self._steps(req):
+                if "pause" in s:
+                    time.sleep(s["pause"] / 1000)
+                for key, field in (("think", "reasoning_content"), ("say", "content")):
+                    for w in words(s[key]) if key in s else ():
+                        delta(**{field: w})
+                        tokens += 1
+                        time.sleep(s.get("ms", 25) / 1000)
+                if "tool" in s:
+                    args = s["tool"].get("arguments") or {}
+                    delta(tool_calls=[{"index": calls, "id": f"call_{calls}", "type": "function", "function": {
+                        "name": s["tool"]["name"], "arguments": json.dumps(args)}}])
+                    calls += 1
+            delta("tool_calls" if calls else "stop")
+            emit({"choices": [], "usage": {"prompt_tokens": 500, "completion_tokens": tokens},
+                  "timings": {"predicted_ms": max(tokens, 1) * 20}})
+            emit("[DONE]")
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the agent hung up (Stop); that is expected
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
@@ -87,14 +133,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.log_path:
             with LOCK, self.log_path.open("a") as f:
                 f.write(json.dumps({"path": self.path, "messages": req.get("messages", [])[-3:],
-                                    "options": req.get("options") or {}}) + "\n")
+                                    "options": req.get("options") or
+                                    {k: req[k] for k in ("temperature", "seed") if k in req}}) + "\n")
+        if self.path.startswith("/v1/chat/completions"):
+            return self._openai(req)
         if self.path.startswith("/api/show"):
             return self._json({"model_info": {"general.context_length": 32768}, "capabilities": ["completion", "tools"]})
         if not self.path.startswith("/api/chat"):
             return self._json({"response": "ok", "done": True})
-        msgs = req.get("messages", [])
-        last_user = next((str(m.get("content", "")) for m in reversed(msgs) if m.get("role") == "user"), "")
-        steps = pick(self.script, last_user)
+        steps = self._steps(req)
         model = req.get("model", self.script.get("model", "fake:1b"))
         if req.get("stream") is False:
             text = "".join(s.get("say", "") for s in steps)
@@ -139,7 +186,7 @@ def main() -> None:
     Handler.script = load(Path(a.script))
     Handler.log_path = Path(a.log) if a.log else None
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
-    print(f"fake ollama on 127.0.0.1:{a.port}", flush=True)
+    print(f"fake model on 127.0.0.1:{a.port}", flush=True)
     srv.serve_forever()
 
 

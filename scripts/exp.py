@@ -45,7 +45,7 @@ def default_registry_path() -> Path:
 def _infer_suite(meta: dict, results: list[dict]) -> str:
     if meta.get("suite") in ("heldout", "repo", "laptop"):
         return str(meta["suite"])
-    if "fits_8gb_mb" in meta or "ollama_mb_peak" in meta:
+    if "fits_8gb_mb" in meta or "mb_peak" in meta or "ollama_mb_peak" in meta:
         return "laptop"
     ids = [str(r.get("id") or "") for r in results]
     if any(tid.startswith("pr") and tid[2:].isdigit() for tid in ids):

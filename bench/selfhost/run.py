@@ -534,7 +534,7 @@ def main() -> int:
     ap.add_argument("--no-steer", action="store_true", help="mentat: don't send the mid-run steer probe")
     ap.add_argument("--hang", type=int, default=300, help="mentat: end a task after this many silent seconds")
     ap.add_argument("--engine", choices=engine_facts.ENGINES,
-                    help="mentat: model engine (default: MENTAT_ENGINE, else ollama). Scores on different engines are "
+                    help="mentat: model engine (default: MENTAT_ENGINE, else llamacpp). Scores on different engines are "
                          "separate series, never compared")
     ap.add_argument("--reviewer", default="auto", help="mentat: reviewer model, off, or auto (default) (#123 A/B)")
     ap.add_argument("--conductor", help="mentat: conductor model when it differs from --model (role factorial, #366)")
@@ -569,7 +569,7 @@ def main() -> int:
                     help="print the table of earlier run(s); with several, later folders win per task (for reruns)")
     ap.add_argument("--suite", choices=["repo", "laptop"], default="repo",
                     help="laptop: the one-shot engineer asks of laptop_suite.py instead of the repo tasks")
-    ap.add_argument("--threads", type=int, default=4, help="laptop suite: CPU threads for Ollama")
+    ap.add_argument("--threads", type=int, default=4, help="laptop suite: CPU threads for the model")
     a = ap.parse_args()
     if a.suite == "laptop":  # vast.py runs run.py, so `-- --suite laptop` brings the laptop suite to a rented box
         import laptop_suite

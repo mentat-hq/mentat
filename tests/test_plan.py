@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mentat import agent, plan
+from mentat import agent, llm, plan
 from mentat.orchestrator import Orchestrator
 from test_agent import FakeUI
 
@@ -165,9 +165,9 @@ class _EditingStepWorker(_StepWorker):
 
 
 def test_step_run_gets_one_review_of_the_whole_diff(tmp_path: Path, monkeypatch):
-    from mentat import ollama, reviewer
+    from mentat import reviewer
     _StepWorker.briefs = []
-    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     seen = []
 
     def fake_ask(api, model, request, plan_text, diff, timeout=300, code="", full=False, num_ctx=None):
@@ -277,9 +277,9 @@ class _BreakingFixWorker(_EditingStepWorker):
 
 def test_step_run_review_fixup_that_breaks_checks_is_undone(tmp_path: Path, monkeypatch):
     """#296: snapshot before the reviewer-driven fix-up; checks red after it -> its edits are undone."""
-    from mentat import ollama, reviewer
+    from mentat import reviewer
     _StepWorker.briefs = []
-    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     monkeypatch.setattr(reviewer, "ask", lambda *a, **k: {"text": "PROBLEMS:\n- huge.js: wrong", "eval_count": 9})
     events: list[dict] = []
 
@@ -301,9 +301,9 @@ def test_step_run_review_fixup_that_breaks_checks_is_undone(tmp_path: Path, monk
 
 
 def test_step_run_unreadable_review_is_not_a_pass(tmp_path: Path, monkeypatch):
-    from mentat import ollama, reviewer
+    from mentat import reviewer
     _StepWorker.briefs = []
-    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     monkeypatch.setattr(reviewer, "ask", lambda *a, **k: {"text": '{"verdict": "pro', "done_reason": "length"})
 
     def chat(model, messages, tools):

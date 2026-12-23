@@ -45,7 +45,7 @@ def _edit(old: str, new: str) -> dict:
 
 def test_review_problems_get_exactly_one_repair_round(tmp_path: Path, monkeypatch):
     (tmp_path / "a.py").write_text("x = 1\n")
-    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     asked = []
 
     def fake_ask(api, model, request, plan_text, diff, timeout=300, code="", full=False, num_ctx=None):
@@ -66,14 +66,14 @@ def test_review_problems_get_exactly_one_repair_round(tmp_path: Path, monkeypatc
 
 def test_review_pass_and_skip(tmp_path: Path, monkeypatch):
     (tmp_path / "a.py").write_text("x = 1\n")
-    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     monkeypatch.setattr(reviewer, "ask", lambda *a, **k: "PASS")
     a = _agent(tmp_path)
     replies = iter([_edit("x = 1", "x = 2"), {"role": "assistant", "content": "Done."}])
     a.chat = lambda: next(replies)
     assert a.run("set x") == "Done."
     assert {"kind": "command", "what": "review: qwen3.5:9b", "status": "ok", "detail": "PASS"} in a.actions
-    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b"])
+    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b"])
     b = _agent(tmp_path)
     replies = iter([_edit("x = 2", "x = 4"), {"role": "assistant", "content": "Done."}])
     b.chat = lambda: next(replies)
@@ -83,15 +83,9 @@ def test_review_pass_and_skip(tmp_path: Path, monkeypatch):
 
 def test_reviewer_stays_loaded_with_a_small_context_and_json(monkeypatch):
     """#123: the reviewer is kept loaded beside the worker (no swap), at REVIEW_CTX, answering JSON."""
-    import io
-    import json as _json
     sent = []
-
-    def fake_urlopen(req, timeout=0):
-        sent.append(_json.loads(req.data))
-        return io.BytesIO(_json.dumps({"message": {"content": '{"verdict": "pass", "problems": []}'}}).encode())
-
-    monkeypatch.setattr(llm.urllib.request, "urlopen", fake_urlopen)
+    reply = {"message": {"content": '{"verdict": "pass", "problems": []}'}}
+    monkeypatch.setattr(llm, "chat", lambda payload, *a: sent.append(payload) or reply)
     out = reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "r", "", "d", code="--- a.py: f\n    1 x")
     (body,) = sent
     assert body["keep_alive"] == reviewer.REVIEW_KEEP_ALIVE and body["format"] == "json"
@@ -164,16 +158,9 @@ def test_verdict_never_turns_an_unreadable_reply_into_a_pass():
 
 
 def test_ask_caps_the_reply_and_the_plan(monkeypatch):
-    import io
-    import json as _json
     sent = []
-
-    def fake_urlopen(req, timeout=0):
-        sent.append(_json.loads(req.data))
-        return io.BytesIO(_json.dumps({"message": {"content": "{}"}, "done_reason": "stop", "eval_count": 3,
-                                       "load_duration": 2_000_000_000}).encode())
-
-    monkeypatch.setattr(llm.urllib.request, "urlopen", fake_urlopen)
+    reply = {"message": {"content": "{}"}, "done_reason": "stop", "eval_count": 3, "load_duration": 2_000_000_000}
+    monkeypatch.setattr(llm, "chat", lambda payload, *a: sent.append(payload) or reply)
     got = reviewer.ask("http://127.0.0.1:11434", "m", "r", "p" * 9000, "d", full=True)
     (body,) = sent
     assert body["options"]["num_predict"] == reviewer.NUM_PREDICT == 800
@@ -184,7 +171,7 @@ def test_ask_caps_the_reply_and_the_plan(monkeypatch):
 def _traced(tmp_path: Path, monkeypatch, ask):
     from mentat import trace
     (tmp_path / "a.py").write_text("x = 1\n")
-    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     monkeypatch.setattr(reviewer, "ask", ask)
     a = _agent(tmp_path)
     replies = iter([_edit("x = 1", "x = 2"), {"role": "assistant", "content": "Done."}])
@@ -214,7 +201,7 @@ def test_a_failed_review_call_is_recorded_as_an_error(tmp_path: Path, monkeypatc
 def test_a_review_fixup_that_breaks_checks_is_undone(tmp_path: Path, monkeypatch):
     """#296: snapshot before the reviewer-driven fix-up, checks after it, undo if they fail."""
     (tmp_path / "a.py").write_text("x = 1\n")
-    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     monkeypatch.setattr(reviewer, "ask", lambda *a, **k: "PROBLEMS:\n- a.py: should be 3")
     a = _agent(tmp_path)
     a.auto_checks = True
@@ -241,7 +228,7 @@ def test_a_review_fixup_that_breaks_checks_is_undone(tmp_path: Path, monkeypatch
 def test_a_fixup_left_unchecked_by_a_stop_is_checked_and_undone(tmp_path: Path, monkeypatch):
     """#296: the fix-up round ended by the step limit (no checked "done"): settle_fixup checks it at the end."""
     (tmp_path / "a.py").write_text("x = 1\n")
-    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     monkeypatch.setattr(reviewer, "ask", lambda *a, **k: "PROBLEMS:\n- a.py: should be 3")
     monkeypatch.setattr(agent.hardware, "max_turns", lambda n: 3)
     a = _agent(tmp_path)
@@ -257,7 +244,7 @@ def test_a_fixup_left_unchecked_by_a_stop_is_checked_and_undone(tmp_path: Path, 
 
 def test_a_timed_out_check_alone_does_not_undo_the_fixup(tmp_path: Path, monkeypatch):
     (tmp_path / "a.py").write_text("x = 1\n")
-    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     monkeypatch.setattr(reviewer, "ask", lambda *a, **k: "PROBLEMS:\n- a.py: should be 3")
     a = _agent(tmp_path)
     a.auto_checks = True
@@ -311,7 +298,7 @@ def test_reviewer_overflow_ends_as_error_not_pass(monkeypatch):
 
 
 def test_agent_review_passes_peer_ctx_to_avoid_ollama_reload(tmp_path, monkeypatch):
-    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "nemotron-3-nano:4b"])
+    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "nemotron-3-nano:4b"])
     seen: list[int | None] = []
 
     def fake_run_review(api, model, task, plan_text, diff, code, wait, num_ctx=None):

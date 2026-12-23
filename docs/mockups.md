@@ -20,7 +20,7 @@ Every state of the chat panel has a mockup: a picture of it drawn from the real 
 ## A state
 
 A state is one `{"shot": "name"}` step of a recipe in `scripts/uicheck/recipes/` or `scripts/uicheck/real/`
-(not `"real": true`, which needs Ollama). Its id is `<recipe>/<shot>`. To add a state, add a shot to a recipe or
+(not `"real": true`, which needs a real model). Its id is `<recipe>/<shot>`. To add a state, add a shot to a recipe or
 write a new recipe; `host` steps can put the panel in any state the extension can send (see
 `recipes/cards-and-errors.json`). A recipe with `"engine": "real"` (the Settings tab, the view title: parts run.mjs's fake host has no copy of) is drawn in
 real VS Code by `vscode-real-check.mjs` instead, one window at VS Code's default sidebar width; its `{"frame": "settings"}`
@@ -60,9 +60,10 @@ An entry goes in when the person approves a design and comes out in the PR that 
 | Design | Issue | Recipe in `scripts/mockups/proposals/` |
 |---|---|---|
 | Chat that talks while mentat works, with the message bar | #681, #674 | `conversation.json` |
-| Active turn card | #570 | not pushed yet: on odin, branch `claude/recovered-ui-mockups` |
-| One status icon | #293 | not pushed yet: same branch |
-| Worker view that matches the chat | #301 | not pushed yet: same branch |
+| Worker view that matches the chat | #301 | `proposals/worker-thread.json` |
+| Finished worker's line in the chat, with what it did | #570 | `proposals/worker-thread.json` (replaces the turn card) |
+| One status icon, Overview in the worker's column | #293 | `proposals/worker-thread.json` |
+| Full screen: left side, hide and show buttons | #762 | `proposals/full-screen.json` |
 
 ## The fidelity gate
 
