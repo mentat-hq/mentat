@@ -604,7 +604,8 @@ def _calc(tmp_path: Path, monkeypatch, yes=False):
     "awk '{s+=$1} END {print s}' n.txt", "awk '{s+=$1}\nEND {print s}' n.txt", "cat n.txt | awk '{s+=$1} END {print s}'",
     "python3 -c \"print(sum(int(x) for x in open('n.txt')))\"",
     "python3 -c \"\nimport csv, statistics as st\nprint(sum(int(r[0]) for r in csv.reader(open('n.txt'))))\n\"",
-    "python3 -c 'print(12+30+7)' && echo ok | tail -1", "awk '{s+=$1} END {print s}' $PWD/n.txt 2>/dev/null"])
+    "python3 -c 'print(12+30+7)' && echo ok | tail -1",
+    "sed 1d n.txt | awk '{s+=$1} END {print s+12}'", "awk '{s+=$1} END {print s}' $PWD/n.txt 2>/dev/null"])
 def test_a_calculation_never_asks(tmp_path: Path, monkeypatch, cmd):
     a, ui, asked, home, proj = _calc(tmp_path, monkeypatch)
     (proj / "uv.lock").write_text("")  # a uv project: these need no packages, so they stay plain python3
@@ -641,7 +642,7 @@ def test_a_calculation_reaches_nothing_else(tmp_path: Path, monkeypatch):
                                  "python3 -c \"import os; os.remove('n' + '.txt')\"",
                                  "python3 -c \"open('/tm' + 'p/calc-left-over', 'w')\"",
                                  "python3 -c \"open('/de' + 'v/shm/x', 'w')\"",
-                                 "python3 -c \"open('/pro' + 'c/sys/kernel/core_pattern', 'r+')\"", "echo 1 | awk '{system(\"touch new.txt\")}; END {exit 1}'"])
+ "echo 1 | awk '{system(\"touch new.txt\")}; END {exit 1}'"])
 def test_a_calculation_that_writes_asks(tmp_path: Path, monkeypatch, cmd):
     a, ui, asked, home, proj = _calc(tmp_path, monkeypatch)
     out = a.ws.run_command(cmd)
@@ -696,3 +697,11 @@ def test_a_calculation_works_in_a_subfolder_of_a_worktree(tmp_path: Path):
     (sub / "n.txt").write_text("3\n4\n")
     argv = agent.sandbox_argv("awk '{s+=$1} END {print s}' n.txt", approvals.ReadOnly(), sub)
     assert subprocess.run(argv, capture_output=True, text=True).stdout == "7\n"
+
+
+@needs_calc
+def test_a_calculation_cannot_change_kernel_settings(tmp_path: Path):
+    """As root /proc/sys would be writable; for anyone else it never is."""
+    argv = agent.sandbox_argv("python3 -c \"open('/proc/sys/kernel/core_pattern', 'r+')\"", approvals.ReadOnly(), tmp_path)
+    r = subprocess.run(argv, capture_output=True, text=True)
+    assert r.returncode == 1 and ("Read-only file system" in r.stderr or "Permission denied" in r.stderr), r.stderr

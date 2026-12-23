@@ -857,7 +857,7 @@ def _read_only_argv(command: str, folders: list[Path], cwd: Path) -> list[str]:
 
 # Programs that only compute here, and the ones that may feed them or trim what they print.
 _CALC = ("awk", "gawk", "mawk", "bc", "python -c", "python3 -c")
-_CALC_HELPERS = (*sorted(_FILTERS), "echo", "printf", "tr", "paste", "seq")
+_CALC_HELPERS = (*sorted(_FILTERS), "echo", "printf", "sed", "tr", "paste", "seq")
 _QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
 
 def is_calculation(ui, command: str) -> bool:
