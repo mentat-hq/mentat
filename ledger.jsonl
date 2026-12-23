@@ -764,3 +764,4 @@
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 51457062509, "sha": "7ea8ecdd1282bc9ed0f6193f414c788d7f7bb290", "ts": "2026-12-23T22:49:49Z", "workflow": "real-vscode"}
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 51457062404, "sha": "7ea8ecdd1282bc9ed0f6193f414c788d7f7bb290", "ts": "2026-12-23T22:53:17Z", "workflow": "CI"}
 {"attempt": 1, "event": "push", "pr": [], "result": "pass", "run": 51457765365, "sha": "7ea8ecdd1282bc9ed0f6193f414c788d7f7bb290", "ts": "2026-12-23T22:54:52Z", "workflow": "real-vscode"}
+{"attempt": 1, "event": "pull_request", "pr": [878], "result": "pass", "run": 51459482061, "sha": "b7cb1f2ff4777f077b7e59d2186424a8356df42b", "ts": "2026-12-23T23:04:55Z", "workflow": "real-vscode"}
