@@ -6,6 +6,7 @@ To move to a newer build: change BUILD and the checksums, then run a chat, a wor
 """
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import os
 import platform
@@ -18,6 +19,7 @@ import urllib.request
 from pathlib import Path
 
 from . import offline, system
+from .system import Runner, sudo_prefix
 
 BUILD = "b13638"
 URL = f"https://github.com/ggml-org/llama.cpp/releases/download/{BUILD}/"
@@ -60,6 +62,31 @@ def _fetch(name: str, sha: str, size: int, dest: Path) -> None:
         raise RuntimeError(f"checksum mismatch for {name}; nothing was installed")
 
 
+def missing_libraries() -> str:
+    """What to do about system libraries that the build needs and this computer lacks (a bare Linux, a new WSL), or ''."""
+    def there(name: str) -> bool:
+        try:
+            ctypes.CDLL(name)
+            return True
+        except OSError:
+            return False
+    names = [n for n in ("libgomp.so.1", "libstdc++.so.6") if not there(n)]
+    return (f"llama.cpp needs {' and '.join(names)}, missing on this computer. Install with: sudo "
+            + ("dnf install libgomp libstdc++" if shutil.which("dnf") and not shutil.which("apt-get")
+               else "apt-get install libgomp1 libstdc++6")) if names else ""
+
+
+def system_libraries(r: Runner) -> None:
+    """Install them if they are missing; sudo is asked for only then. install() says so if that didn't work."""
+    if not missing_libraries():
+        return
+    if shutil.which("apt-get"):
+        r.run([*sudo_prefix(), "apt-get", "update", "-q"], check=False)
+        r.run([*sudo_prefix(), "apt-get", "install", "-y", "libgomp1", "libstdc++6"], check=False)
+    elif shutil.which("dnf"):
+        r.run([*sudo_prefix(), "dnf", "install", "-y", "libgomp", "libstdc++"], check=False)
+
+
 def _runs(server: Path, what: str) -> str:
     """Why this build can't be used here, or ''."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("LLAMA_", "LD_"))}
@@ -80,6 +107,8 @@ def install(root: Path, what: str = "") -> str:
         return f"llama.cpp {BUILD} is already installed"
     if offline.is_on():
         raise RuntimeError("downloads are off (`mentat offline off` turns them on)")
+    if why := missing_libraries():  # before the download, which would only fail at its first start
+        raise RuntimeError(why)
     root.mkdir(parents=True, exist_ok=True)
     need = 4 * sum(size for *_, size in ARCHIVES[what])  # the archive, and what comes out of it
     if shutil.disk_usage(root).free < need:

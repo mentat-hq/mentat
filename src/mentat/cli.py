@@ -12,7 +12,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, gpuqueue, hardware, llamacpp, llm, offline, ollama, reviewer, sources, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, reviewer, sources, vscode, windows
 from .models import ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 from .working import WorkingUI
@@ -314,6 +314,7 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     steps = 4 if args.skip_vscode else 5
     if llamacpp.on():
         print(f"\n[1/{steps}] llama.cpp")
+        enginebuild.system_libraries(r)
         ok("would install it" if r.dry_run else engine.install())
         print(f"\n[2/{steps}] Settings: {hardware.detect().context // 1024}k context, this computer only")
     elif not _setup_ollama(r, tier, m, steps):
@@ -575,6 +576,9 @@ def _doctor_mcp(root: Path) -> None:
 def _doctor_llamacpp(args: argparse.Namespace) -> int:
     server, have = engine.binary(), engine.models()
     (ok if server else bad)(f"llama.cpp: {server or 'not installed (run: mentat setup)'}")
+    if why := enginebuild.missing_libraries():
+        bad(why)
+        return 1
     (ok if have else bad)(f"models: {', '.join(m['name'] for m in have) or 'none downloaded (run: mentat setup)'}")
     if not server or not have:
         return 1
