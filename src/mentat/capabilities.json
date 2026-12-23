@@ -388,6 +388,7 @@
     "uninstall",
     "uninstall --dry-run",
     "uninstall --models",
+    "uninstall --ollama",
     "uninstall --yes"
    ],
    "ui": [],

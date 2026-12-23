@@ -1,4 +1,7 @@
   const vscode = acquireVsCodeApi();
+  // What the first frame needs before the agent answers, so nothing moves when it does: the last model, and if there are chats.
+  const saved = () => (vscode.getState && vscode.getState()) || {};
+  const save = (part) => { if (vscode.setState) vscode.setState({ ...saved(), ...part }); };
   // Markdown and escaping live in markdown.js, shared with the worker transcript beside the chat (worker.js).
   const { escHtml, renderMarkdown, ownWords, COPY_SVG, CHECK_SVG } = window.mentatMd;
   const log = document.getElementById("log");
@@ -575,7 +578,7 @@
     if (over()) stem.textContent = stem.textContent.split("/").pop();
     for (let t = stem.textContent; t.length > 1 && over();) { t = t.slice(0, -1); stem.textContent = t + "…"; }
   }
-  setModel(modelBadge.textContent);
+  setModel(saved().model || modelBadge.textContent);
   let pendingImages = [];
   // Up/Down recall, open chat only, in memory. histIdx === promptHistory.length: the input is not a recalled prompt.
   const promptHistory = [];
@@ -585,6 +588,7 @@
     if (text && text !== promptHistory[promptHistory.length - 1]) promptHistory.push(text);
     histIdx = promptHistory.length;
     draft = "";
+    if (text && text[0] !== "/" && !incognito) save({ chats: true });
   }
   // fresh: the panel empties the chat itself, before the agent's own "cleared" comes back.
   let clearsDrawn = 0;
@@ -598,7 +602,7 @@
     setReplyQuote("");
     resetAssistant();
     setBusy(false);
-    showWelcome();
+    showWelcome(fresh);
   }
   function forgetPrompts() { promptHistory.length = 0; histIdx = 0; draft = ""; }
   let isPlan = false;
@@ -671,7 +675,7 @@
     "Reason is a blade kept sharp by use.",
     "Begin with the facts; end with proof."
   ];
-  let quotePin = -1;  // set by window.__mentat.pin() so mockups and their real renders show the same quote
+  let quotePin = saved().quotePin ?? -1;  // set by window.__mentat.pin() so mockups and their real renders show the same quote
   function pickQuote() { return MENTAT_QUOTES[quotePin >= 0 ? quotePin : Math.floor(Math.random() * MENTAT_QUOTES.length)]; }
 
   function setBusy(on) {
@@ -748,7 +752,9 @@
   }
   const GHOST_SVG = '<svg class="w-sigil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg>';
   let incognito = false;
-  const SIGIL_SVG = '<svg class="w-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>';
+  const SIGIL_SVG = '<svg class="w-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt">'
+    + '<g class="lg-turn"><g transform="rotate(-45 12 12)"><path class="lg-a" d="M22 7 H10 Q7 7 7 10 V17"/><path class="lg-b" d="M2 17 H14 Q17 17 17 14 V7"/></g><path class="lg-slash" pathLength="1" d="M14 4.5 10 19.5"/></g>'
+    + '<g class="lg-code"><g transform="rotate(-45 12 12)" stroke-dasharray="0 7.4 14 40"><path transform="translate(-2.1 -2.1)" d="M22 7 H10 Q7 7 7 10 V17"/><path transform="translate(2.1 2.1)" d="M2 17 H14 Q17 17 17 14 V7"/></g><path d="M14 4.5 10 19.5"/></g></svg>';
   // A ghost chat is still mentat: the logo and wordmark stay. A small ghost drifts onto the logo's corner and stays
   // as a badge (.w-ghost, shown by .welcome.ghost), and the line under the wordmark says what it means.
   // Ghost chat switch: the ghost in the panel's top right corner (.ghost-bar). It shows on the new-chat screen
@@ -762,10 +768,68 @@
     if (log.querySelector(".welcome")) vscode.postMessage({ type: "set_incognito", on: !incognito });
   };
   let welcomeQuote = "";
-  function showWelcome() {
-    // Re-rendering an already shown welcome (e.g. Ghost chat on/off) keeps its quote, so nothing moves.
-    const oldSub = log.querySelector(".welcome .welcome-sub");
-    welcomeQuote = oldSub && welcomeQuote ? welcomeQuote : pickQuote();
+  // The logo starts as </> and makes a half turn into itself (panel.css): once when mentat loads, once per new chat, and
+  // on hover, again after LOGO_REST while the pointer stays. Reduced motion (the system's, or VS Code's own setting) gets
+  // a fade instead, and no repeat.
+  const LOGO_REST = 3000;
+  let logoRest = 0, logoPlays = 0;
+  function playLogo(hover) {
+    const logo = log.querySelector(".w-sigil");
+    if (!logo || logo.dataset.play) return;
+    clearTimeout(logoRest);
+    logoPlays++;
+    const calm = document.body.classList.contains("vscode-reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    logo.dataset.play = (calm ? "fade" : "turn") + (hover ? "-hover" : "");
+    Promise.allSettled(logo.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => {
+      delete logo.dataset.play;
+      if (!calm) logoRest = setTimeout(() => { if (logo.parentElement.matches(":hover")) playLogo(true); }, LOGO_REST);
+    });
+  }
+  log.addEventListener("pointerover", (e) => {
+    const slot = e.target.closest(".w-sigil-slot");
+    if (slot && !slot.contains(e.relatedTarget)) playLogo(true);
+  });
+  // fresh: mentat just loaded or a new chat was opened (not a redraw), so the logo plays.
+  function showWelcome(fresh) {
+    const shown = log.querySelector(".welcome");
+    if (shown) {
+      // Already on screen (Ghost chat on/off, new starters): update it in place, so its quote stays and a playing logo is not cut.
+      for (const x of Array.from(log.children)) if (x !== shown) x.remove();
+      paintWelcomeGhost();
+      shown.querySelector(".chips.starters").innerHTML = getStarters().map(starterHtml).join("");
+    } else {
+      drawWelcome();
+      if (fresh) holdWelcome(logoPlays ? "sessions" : "starters");
+    }
+    syncJumpLatest();
+    vscode.postMessage({ type: "list_sessions" });
+    vscode.postMessage({ type: "get_starters" });
+    if (fresh) playLogo();
+  }
+  // Nothing on the new chat screen may move once it shows. It is centred, so a late list below would push it all up:
+  // it stays unseen for the few ms until that list (when mentat loads: the starters) is in. An answer slower than that
+  // gets the room of a full list kept free instead.
+  let heldFor = "", heldTimer = 0;
+  function holdWelcome(until) {
+    clearTimeout(heldTimer);
+    heldFor = until;
+    log.querySelector(".welcome").classList.add("held");
+    if (until === "starters") document.getElementById("recentChats").classList.toggle("keep", !!saved().chats);
+    heldTimer = setTimeout(() => {
+      const box = document.getElementById("recentChats");
+      if (box && heldFor === "sessions") box.classList.add("keep");
+      releaseWelcome(heldFor);
+    }, 250);
+  }
+  function releaseWelcome(by) {
+    if (heldFor !== by) return;
+    heldFor = "";
+    clearTimeout(heldTimer);
+    const w = log.querySelector(".welcome");
+    if (w) w.classList.remove("held");
+  }
+  function drawWelcome() {
+    welcomeQuote = pickQuote();
     log.innerHTML = '<div class="welcome' + (incognito ? ' ghost' : '') + '">'
       + '<span class="w-sigil-slot">' + SIGIL_SVG + GHOST_SVG.replace(' class="w-sigil"', ' class="w-ghost" aria-hidden="true"') + '</span>'
       + '<div class="welcome-title">mentat</div>'
@@ -773,9 +837,6 @@
       + '<div class="chips starters">'
       + getStarters().map(starterHtml).join("")
       + '</div><div class="recent" id="recentChats"></div></div>';
-    syncJumpLatest();
-    vscode.postMessage({ type: "list_sessions" });
-    vscode.postMessage({ type: "get_starters" });
   }
   function paintWelcomeGhost() {
     const w = log.querySelector(".welcome");
@@ -784,7 +845,7 @@
     const sub = w.querySelector(".welcome-sub:not(.note)");
     if (sub) sub.textContent = welcomeSubText();
   }
-  showWelcome();
+  showWelcome(true);
 
   // A short mode notice on the new chat screen: it takes the tagline's place (same height, one line), then
   // the quote comes back. Nothing moves and nothing is added to the chat.
@@ -2176,21 +2237,21 @@
   window.__mentat = {
     // Tests: always show the first quote, so a screenshot is the same every run (scripts/mockups).
     pin() {
-      quotePin = 0; welcomeQuote = MENTAT_QUOTES[0];
+      quotePin = 0; save({ quotePin }); welcomeQuote = MENTAT_QUOTES[0];
       const sub = log.querySelector(".welcome .welcome-sub:not(.note)");
       if (sub) sub.textContent = welcomeSubText();
       return true;
     },
-    // True once the panel has been still for ms and the Overview badge matches the cards on screen.
+    // True once the panel has been still for ms, the logo is at rest and the Overview badge matches the cards on screen.
     quiet(ms) {
       ovBadge();
-      return Date.now() - lastChange >= (ms || 400);
+      return !log.querySelector(".w-sigil[data-play]") && Date.now() - lastChange >= (ms || 400);
     },
     state() {
       const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
       const btns = (c) => Array.from(c.querySelectorAll("button")).filter((b) => !b.disabled).map((b) => b.textContent.trim() || b.getAttribute("aria-label") || "");
       return {
-        busy, mode: curMode, phase: curPhase, stopping,
+        busy, mode: curMode, phase: curPhase, stopping, logoPlays,
         queue: queuedTasks.map((t) => ({ text: t.text, mode: t.mode, sent: !!t.sent })),
         paused: queuePaused,
         live: shown(liveStatus) ? liveStatus.textContent.replace(/\s+/g, " ").trim().slice(0, 200) : "",
@@ -2254,6 +2315,7 @@
       if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
       if (document.getElementById("recentChats")) vscode.postMessage({ type: "list_sessions" });
       setModel(ev.model);
+      save({ model: modelName });
       // A ready without a mode means the host's saved mode was edit when it sent it; a click since then is newer.
       curMode = ev.mode || (ev.plan ? "ask" : pickedMode || "edit");
       isPlan = curMode === "ask";
@@ -2274,6 +2336,7 @@
       pinnedStarters = Array.isArray(ev.pinned) ? ev.pinned : [];
       const grid = log.querySelector(".welcome .chips.starters");
       if (grid) grid.innerHTML = getStarters().map(starterHtml).join("");
+      releaseWelcome("starters");
     } else if (ev.type === "incognito") {
       setIncognito(Boolean(ev.on));
     } else if (ev.type === "rail_style") {
@@ -2355,7 +2418,10 @@
     } else if (ev.type === "sessions") {
       const box = document.getElementById("recentChats");
       const list = Array.isArray(ev.sessions) ? ev.sessions.slice(0, 3) : [];
-      if (box && !list.length) { box.innerHTML = ""; box.classList.remove("has"); }
+      save({ chats: list.length > 0 });
+      // On screen already: a list that got shorter keeps its height, so nothing above it moves.
+      if (box && heldFor !== "sessions") box.style.minHeight = box.offsetHeight ? box.offsetHeight + "px" : "";
+      if (box && !list.length) { box.innerHTML = ""; box.classList.toggle("has", !!box.style.minHeight); }
       if (box && list.length) {
         const ago = (ts) => {
           const d = Math.max(0, Date.now() / 1000 - ts);
@@ -2393,6 +2459,7 @@
           armT = setTimeout(() => { clr.classList.remove("armed"); clr.textContent = "Clear all"; }, window.__mentat && window.__mentat.armHold ? 120000 : 3000);  // armHold: tests keep it armed while a picture is taken
         };
       }
+      releaseWelcome("sessions");
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
       setReplyQuote("");
       renderHistory(ev.messages);
@@ -2949,4 +3016,5 @@
       ans.focus();
     }
   });
+  document.body.classList.remove("boot");
   vscode.postMessage({ type: "webview_ready" });

@@ -12,7 +12,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, reviewer, sources, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, ollama_removal, reviewer, sources, vscode, windows
 from .models import ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 from .working import WorkingUI
@@ -131,6 +131,15 @@ def download_model(r: Runner, model: str, source: str = "auto") -> str | None:
     Face (sources.py; `mentat sources` turns one off). It installs under its own name whatever the source and
     must pass a tool-call check. Returns the installed name."""
     if llamacpp.on():
+        if not r.dry_run and not engine.binary():
+            moving = ollama.installed()
+            print("  mentat now runs its models with llama.cpp instead of Ollama. It downloads llama.cpp and its own copy of the models."
+                  if moving else "  llama.cpp")
+            try:
+                ok(engine.install())
+            except (OSError, RuntimeError, ValueError) as e:
+                bad(str(e) + (". To stay on Ollama for now: mentat engine use ollama" if moving else ""))
+                return None
         if source not in ("auto", "docker"):
             warn(f"llama.cpp's files come from Docker Hub only, not from {source}")
         try:
@@ -207,6 +216,8 @@ def default_models(m: Machine | None = None, model: str | None = None, reviewer_
 
 def _missing(defaults: list[str]) -> list[str]:
     have = {x for x in llm.local_models() if not llamacpp.on() or engine.complete(x)}  # weights without vision aren't done
+    if llamacpp.on() and not engine.binary():
+        have = set()  # download_model() gets the engine first
     return [x for x in defaults if x not in have and f"{x}:latest" not in have]
 
 
@@ -475,15 +486,14 @@ def cmd_demo(args: argparse.Namespace) -> int:
         ok(f"{'reset' if args.reset else 'created'} {path}")
     else:
         ok(f"using {path} (start over with --reset)")
-    print(f"  Open it, click Trust, click the Mentat icon, and follow {path / 'TRY.md'}")
-    if args.no_open:
-        return 0
-    code = vscode.find_code(detect().os)
-    if not code:
-        warn(f"VS Code not found; open {path} in VS Code yourself")
-        return 0
-    subprocess.Popen(vscode.code_cmd(code, str(path), str(path / "TRY.md")),
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    code = None if args.no_open else vscode.find_code(detect().os)
+    if code:
+        print(f"  In VS Code: click Trust, click the mentat icon, and follow {path / 'TRY.md'}")
+        subprocess.Popen(vscode.code_cmd(code, str(path), str(path / "TRY.md")),
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif not args.no_open and banner.is_tty() and sys.stdin.isatty():  # no VS Code: try it right here
+        return cmd_agent(build_parser().parse_args([CHAT, "--dir", str(path)]))
+    print(f"  In a terminal: cd {path} && mentat")
     return 0
 
 
@@ -498,7 +508,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     if args.model:  # any Ollama model, keeping the tier's context size
         tier = Tier(tier.name, args.model, 0, 0, tier.context, "custom model")
     if m.os == "macos":
-        bad("macOS isn't supported yet. Install Ollama from ollama.com")
+        bad("macOS isn't supported yet.")
         return 1
 
     print(f"mentat {__version__}")
@@ -511,7 +521,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
         warn(f"{tier.name} wants {tier.min_vram_gb:g} GB of GPU memory; you have {m.vram_gb:g} GB. "
              "It will run partly on the CPU (slower).")
     if m.os == "windows":
-        print("Plan:    WSL + Linux (Ubuntu unless you pick another), VS Code + WSL extension, then Ollama, the model inside WSL")
+        print("Plan:    WSL + Linux (Ubuntu unless you pick another), VS Code + WSL extension, then the model engine and the model inside WSL")
     else:
         print(f"Plan:    {'llama.cpp' if llamacpp.on() else 'Ollama (needs sudo)'}, the model, VS Code, privacy settings")
     fresh_here = args.fresh and m.os != "windows"  # the word is typed where the removal happens, even from WSL
@@ -521,6 +531,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     elif not args.from_windows and not confirm("\nContinue?", args.yes or args.dry_run):
         return 1
 
+    was_offline = False
     try:
         if m.os == "windows":
             forward = ["--tier", tier.name, "--yes"] + (["--model", args.model] if args.model else [])
@@ -539,6 +550,8 @@ def cmd_setup(args: argparse.Namespace) -> int:
         return rc
     except Exception as e:  # show a plain message instead of a traceback
         bad(f"{type(e).__name__}: {e}")
+        if was_offline:
+            warn("offline mode is off now, turn it back on with 'mentat offline on'")
         return 1
 
 
@@ -720,6 +733,12 @@ def _remote_commit() -> str | None:
         return None
 
 
+def _models_after_update(r: Runner) -> None:
+    """A release can change the default models or the engine. A failure here doesn't fail the update."""
+    if ensure_defaults(r) == 0 and sys.stdin.isatty() and ollama_removal.offered():
+        remove_ollama(r, offer=True)
+
+
 def cmd_update(args: argparse.Namespace) -> int:
     """Update the mentat CLI from GitHub and reinstall the bundled VS Code extension."""
     import shutil
@@ -739,7 +758,7 @@ def cmd_update(args: argparse.Namespace) -> int:
                 ok("mentat is already up to date.")
                 _warn_stale_daemons(write_stamp=False)
                 if _engine_up():
-                    ensure_defaults(r)
+                    _models_after_update(r)
                 return 0
         if not shutil.which("uv"):
             bad("uv not found; install uv first")
@@ -760,7 +779,7 @@ def cmd_update(args: argparse.Namespace) -> int:
         if not r.dry_run:
             _warn_stale_daemons(write_stamp=True)
             if _engine_up():
-                ensure_defaults(r)  # terminal-only machines get the default models too
+                _models_after_update(r)  # terminal-only machines get the default models too
         return 0
     vscode.install_extension(r, code, str(vsix))
     settings = vscode.user_settings_path(os_name)
@@ -770,7 +789,7 @@ def cmd_update(args: argparse.Namespace) -> int:
     if not r.dry_run:
         _warn_stale_daemons(write_stamp=True)
         if _engine_up():
-            ensure_defaults(r)  # a release can change the defaults; a failure here doesn't fail the update
+            _models_after_update(r)
     return 0
 
 
@@ -983,22 +1002,77 @@ def cmd_offline(args: argparse.Namespace) -> int:
         return 0
     if args.state == "on":
         offline.turn_on(r)
-        print("Offline mode on: Ollama can only talk over localhost. 'mentat offline off' to pull models.")
+        print("Offline mode on: " + ("mentat downloads no models." if llamacpp.on() else "Ollama can only talk over localhost.") +
+              " 'mentat offline off' to download again.")
     else:
         offline.turn_off(r)
         print("Offline mode off.")
     return 0
 
 
+def remove_ollama(r: Runner, yes: bool = False, offer: bool = False) -> int:
+    """Show what would go, ask, remove it. `offer`: `mentat update` asks, once; a no is remembered."""
+    needed = models_in_use()
+    why = ollama_removal.blocked(needed)
+    if not why and not r.dry_run:
+        print("Checking that llama.cpp answers before Ollama goes...")
+        why = ollama_removal.answers(needed[0])
+    if why:
+        if not offer:
+            bad(why)
+        return 0 if offer else 1
+    p = ollama_removal.plan()
+    print(f"\nmentat runs on llama.cpp now, so it doesn't need Ollama any more. Removing Ollama frees about {p['bytes'] / 1e9:.1f} GB{' or more' if p['models'] is None else ''}:")
+    for path, size in p["paths"]:
+        print("     ?     " if size is None else f"  {size / 1e9:6.1f} GB", f" {path}")
+    if p["elsewhere"]:
+        print(f"  Its models stay where they are: {p['elsewhere']}")
+    elif p["models"] is None:
+        print("  All its models are deleted too. Ollama isn't running, so they can't be listed.")
+    elif p["models"]:
+        print(f"  Its models are deleted too: {', '.join(p['models'])}")
+    print("  Other apps that use Ollama (Zed, Cline and others) stop working with it. mentat's own models stay.")
+    if not r.dry_run and not yes:
+        if not sys.stdin.isatty():
+            print("  Not a terminal: nothing removed. Run `mentat uninstall --ollama` in one.")
+            return 0 if offer else 1
+        try:
+            said = input("Remove Ollama? [y/N] ").strip().lower()
+        except EOFError:
+            said = ""
+        if said not in ("y", "yes"):
+            ollama_removal.keep()
+            print("  Ollama stays. `mentat uninstall --ollama` removes it later.")
+            return 0
+    try:
+        left = ollama_removal.remove(r)
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as e:
+        bad(f"Ollama is only partly removed: {e}" if isinstance(e, subprocess.CalledProcessError) else str(e))
+        return 1
+    (bad if left else ok)(f"still there: {', '.join(left)}" if left else "Ollama removed" if not r.dry_run else "nothing changed")
+    return 1 if left else 0
+
+
 def cmd_uninstall(args: argparse.Namespace) -> int:
     r = Runner(dry_run=args.dry_run)
-    if not confirm("Remove mentat's Ollama settings and offline rule" +
-                   (" and downloaded tier models" if args.models else "") + "?", args.yes):
+    if args.ollama:
+        return remove_ollama(r, args.yes)
+    if not confirm(("Remove llama.cpp, its settings" if llamacpp.on() else "Remove mentat's Ollama settings") + " and offline mode" +
+                   (" and the downloaded models" if args.models else "") + "?", args.yes):
         return 1
     offline.turn_off(r)
+    if llamacpp.on() or engine.DIR.exists():  # also when Ollama was chosen again since
+        for m in engine.models() if args.models else []:
+            print("  would remove " + m["name"] if r.dry_run else "  " + engine.remove(m["name"]))
+        only = llamacpp.on() and not ollama.installed()
+        if not r.dry_run:
+            engine.uninstall()
+        if only:
+            print("Done. VS Code stays installed" + ("." if args.models else f", and so do the models in {engine.MODELS}."))
+            return 0
     ollama.remove_config(r)
     if args.models:
-        have = set(ollama.local_models())
+        have = set(ollama.own_models())
         for t in TIERS.values():
             if t.model in have:
                 r.run(["ollama", "rm", t.model], check=False)
@@ -1012,7 +1086,7 @@ def confirm_fresh(model: str, dry_run: bool) -> bool:
         print(f"\n(dry run) Fresh start would remove the offline rule and the downloaded model {model}, then set up again.")
         return True
     print(f"\nFresh start: mentat's offline rule and the downloaded model {model} are removed, then setup runs again.")
-    print("Ollama, VS Code, WSL, your projects, your Linux user and every other model stay as they are.")
+    print(f"{llm.engine_name()}, VS Code, WSL, your projects, your Linux user and every other model stay as they are.")
     if not sys.stdin.isatty():
         print("  Not a terminal: --fresh needs you to type the word, so run it in a terminal window.")
         return False
@@ -1024,7 +1098,12 @@ def fresh_reset(r: Runner, model: str) -> bool:
     was_on = offline.is_on()
     if was_on:
         offline.turn_off(r)  # downloads need the network
-    if ollama.installed() and (r.dry_run or model in ollama.local_models()):
+    if llamacpp.on():
+        if r.dry_run or model not in llm.local_models():
+            print(f"  would remove {model}" if r.dry_run else f"  no downloaded {model} to remove")
+        else:
+            print("  " + engine.remove(model))
+    elif ollama.installed() and (r.dry_run or model in ollama.local_models()):
         if r.run(["ollama", "rm", model], check=False).returncode == 0:
             print(f"  removed {model}")
         else:
@@ -1054,7 +1133,7 @@ def _sampling(kind):
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="mentat",
-                                description="Private local-only AI coding: Ollama + open model + VS Code extension.")
+                                description="Private local-only AI coding: llama.cpp + open model + VS Code extension.")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
@@ -1200,7 +1279,7 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for the VS Code panel)")
     ag.set_defaults(func=cmd_agent)
 
-    o = sub.add_parser("offline", help="block Ollama from the internet (on/off/status)")
+    o = sub.add_parser("offline", help="download no models or engine; blocks an Ollama service too (on/off/status)")
     o.add_argument("state", choices=["on", "off", "status"])
     o.add_argument("--dry-run", action="store_true")
     o.set_defaults(func=cmd_offline)
@@ -1209,6 +1288,7 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--models", action="store_true", help="also delete the tier models")
     u.add_argument("--yes", "-y", action="store_true")
     u.add_argument("--dry-run", action="store_true")
+    u.add_argument("--ollama", action="store_true", help="remove Ollama itself and its models from this computer; mentat stays")
     u.set_defaults(func=cmd_uninstall)
     return p
 

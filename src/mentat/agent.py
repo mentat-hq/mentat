@@ -2560,7 +2560,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             box = tui.InputBox(tui.mode_of(agent.plan, ui.auto_edit),
                                f"{agent.model} · review {rev}", on_mode,
                                commands=[n for n, _, _ in COMMANDS] + ["/quit"],
-                               history=None if agent.incognito else tui.history_file())
+                               history=None if agent.incognito else tui.history_file(), root=agent.ws.root)
             rows = shutil.get_terminal_size((80, 24)).lines
             from .banner import SIGIL
             print("\n" * max(0, rows - len(SIGIL) - 4), end="")  # banner + 4-row box: the box starts at the bottom

@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from mentat import cli, dockerhub, engine, hardware, llamacpp, llm, offline, reviewer, sources
+from mentat import cli, dockerhub, engine, gpuqueue, hardware, llamacpp, llm, offline, reviewer, sources
 
 STUB = f"""#!{sys.executable}
 import http.server, json, os, sys
@@ -35,9 +35,11 @@ def home(tmp_path, monkeypatch):
         port = s.getsockname()[1]
     d = tmp_path / "engine"
     monkeypatch.setattr(engine, "DIR", d)
+    monkeypatch.setattr(gpuqueue, "LOCK", str(tmp_path / "no-lock"))  # not this machine's real GPU queue
     monkeypatch.setattr(engine, "MODELS", tmp_path / "models")
     monkeypatch.setattr(llamacpp, "KEY_FILE", d / "key")
     monkeypatch.setattr(llamacpp, "CONFIG", tmp_path / "choice")
+    monkeypatch.setattr(offline, "FLAG", tmp_path / "offline")
     monkeypatch.setenv("MENTAT_LLAMACPP_API", f"http://127.0.0.1:{port}")
     server = d / "llama.cpp" / "b1" / "llama-server"
     server.parent.mkdir(parents=True)
@@ -193,6 +195,17 @@ def test_use_and_ensure_get_models_for_llamacpp(home, monkeypatch, tmp_path, cap
     assert cli.main(["use", "gemma4:12b"]) == 0 and "gemma4:12b" in settings.read_text()
 
 
+def test_downloading_a_model_brings_the_engine(home, monkeypatch, capsys):
+    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
+    folder, got = home.parent / "models" / "gemma4-12b", []
+    (folder / "sha256.json").write_text(json.dumps({f.name: "x" for f in folder.glob("*.gguf")}))
+    assert cli._missing(["gemma4:12b"]) == []
+    monkeypatch.setattr(engine, "binary", lambda: None)
+    monkeypatch.setattr(engine, "install", lambda: got.append("engine") or "installed")
+    assert cli._missing(["gemma4:12b"]) == ["gemma4:12b"]  # the panel's start-up check fetches both
+    assert cli.download_model(cli.Runner(dry_run=False), "gemma4:12b") == "gemma4:12b" and got == ["engine"]
+
+
 def test_a_failed_check_keeps_a_model_that_works(home, monkeypatch, capsys):
     monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
     def no_internet(*a):
@@ -264,3 +277,36 @@ def test_callers_find_models_and_restart_a_dead_server(home, monkeypatch):
     monkeypatch.setattr(engine, "binary", lambda: None)
     with pytest.raises(RuntimeError, match="not found"):  # said at once, not after a three-minute wait
         llm.running()
+
+
+def test_offline_uninstall_and_fresh_without_ollama(home, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(offline, "RULES_PATH", tmp_path / "none.nft")
+    monkeypatch.setattr(offline, "was_enabled", lambda: True)
+    engine.use("llamacpp")
+    monkeypatch.delenv("MENTAT_ENGINE", raising=False)
+    monkeypatch.setattr(offline, "_rule_on", lambda: pytest.fail("needs sudo"))
+    monkeypatch.setattr(cli.ollama, "installed", lambda: False)
+    monkeypatch.setattr(cli, "detect", lambda: cli.Machine("linux", None, None, 16))
+    assert llamacpp.on() and offline.is_on()  # Ollama's rule was on: the choice moves along
+    with pytest.raises(RuntimeError, match="offline"):
+        engine.get("gemma4:12b")
+    monkeypatch.setattr(offline, "was_enabled", lambda: False)
+    assert "offline on" in engine.use("ollama") and offline.is_on()  # one flag for both engines
+    engine.use("llamacpp")
+    assert cli.main(["offline", "off"]) == 0 and not offline.is_on()
+    assert cli.main(["offline", "on"]) == 0 and offline.is_on() and "downloads no models" in capsys.readouterr().out
+    run = cli.Runner(dry_run=False)
+    assert cli.fresh_reset(run, "nemotron-3-nano:4b") is True and llm.local_models() == ["gemma4:12b"]
+    engine.start()
+    assert cli.main(["uninstall", "--yes"]) == 0 and not llamacpp.running()
+    assert not home.exists() and not llamacpp.CONFIG.exists()
+    assert (tmp_path / "models" / "gemma4-12b").exists()  # only `--models` deletes those
+
+
+def test_offline_mode_from_ollama_survives_the_move(monkeypatch, tmp_path):
+    monkeypatch.setattr(offline, "FLAG", tmp_path / "offline")  # an older mentat set the firewall rule, not the flag
+    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
+    monkeypatch.setattr(offline, "was_enabled", lambda: True)
+    assert offline.is_on()
+    monkeypatch.setattr(offline, "was_enabled", lambda: False)
+    assert not offline.is_on()

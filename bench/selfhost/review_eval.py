@@ -34,6 +34,7 @@ from tasks import TASKS  # noqa: E402
 
 from mentat import reviewer  # noqa: E402
 
+os.environ.setdefault("MENTAT_ENGINE", "ollama")  # loads its models in Ollama itself
 API = "http://127.0.0.1:11434"
 WORKER = os.environ.get("REVIEW_EVAL_WORKER") or "gemma4:12b"
 
