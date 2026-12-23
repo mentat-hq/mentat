@@ -233,6 +233,8 @@ def command(agent: str, exe: str, model: str, url: str, prompt: str, home: Path,
         cfg.write_text(json.dumps(opencode_config(model, url), indent=1))
         env = {f"XDG_{k}_HOME": str(home / k.lower()) for k in ("CONFIG", "DATA", "STATE")}
         env["XDG_CACHE_HOME"] = str(TOOLS / "opencode-cache")  # what it fetches on first use is fetched once per box
+        # uv keeps its packages under XDG_CACHE_HOME too: without this no `uv run pytest` works in OpenCode's shell
+        env["UV_CACHE_DIR"] = subprocess.run(["uv", "cache", "dir"], capture_output=True, text=True).stdout.strip()
         env |= {f"OPENCODE_DISABLE_{k}": "1" for k in ("AUTOUPDATE", "MODELS_FETCH", "FREE_MODELS")}
         return [exe, "run", "--standalone", "--print-logs", "--auto", "--format", "json", "-m", f"ollama/{model}",
                 prompt], env
