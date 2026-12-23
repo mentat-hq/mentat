@@ -3,6 +3,7 @@
   "about": "mentat in full screen (issue 762), 1200px and wider: chats, New chat, Search, Ghost chat, Overview and Settings on the left, the worker or the Overview on the right. Three buttons hide and show the sides and never move; a side the person hid stays hidden. Chat titles in the pictures are example data.",
   "width": 1500,
   "sidebar": 1500,
+  "size": "1700x900",
   "orchestrator": true,
   "fixed": ["#fsLeft", "#fsFiles", "#fsRight", "#fsWide"],
   "files": {"calc.py": "def add(a, b):\n    return a - b\n\n\ndef average(xs):\n    return sum(xs) / len(xs)\n", "test_calc.py": "import unittest\n\nimport calc\n\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(calc.add(2, 3), 5)\n\n    def test_average_empty(self):\n        self.assertEqual(calc.average([]), 0)\n"},
