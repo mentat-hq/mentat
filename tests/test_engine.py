@@ -38,6 +38,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(engine, "MODELS", tmp_path / "models")
     monkeypatch.setattr(llamacpp, "KEY_FILE", d / "key")
     monkeypatch.setattr(llamacpp, "CONFIG", tmp_path / "choice")
+    monkeypatch.setattr(offline, "FLAG", tmp_path / "offline")
     monkeypatch.setenv("MENTAT_LLAMACPP_API", f"http://127.0.0.1:{port}")
     server = d / "llama.cpp" / "b1" / "llama-server"
     server.parent.mkdir(parents=True)
@@ -264,3 +265,36 @@ def test_callers_find_models_and_restart_a_dead_server(home, monkeypatch):
     monkeypatch.setattr(engine, "binary", lambda: None)
     with pytest.raises(RuntimeError, match="not found"):  # said at once, not after a three-minute wait
         llm.running()
+
+
+def test_offline_uninstall_and_fresh_without_ollama(home, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(offline, "RULES_PATH", tmp_path / "none.nft")
+    monkeypatch.setattr(offline, "was_enabled", lambda: True)
+    engine.use("llamacpp")
+    monkeypatch.delenv("MENTAT_ENGINE", raising=False)
+    monkeypatch.setattr(offline, "_rule_on", lambda: pytest.fail("needs sudo"))
+    monkeypatch.setattr(cli.ollama, "installed", lambda: False)
+    monkeypatch.setattr(cli, "detect", lambda: cli.Machine("linux", None, None, 16))
+    assert llamacpp.on() and offline.is_on()  # Ollama's rule was on: the choice moves along
+    with pytest.raises(RuntimeError, match="offline"):
+        engine.get("gemma4:12b")
+    monkeypatch.setattr(offline, "was_enabled", lambda: False)
+    assert "offline on" in engine.use("ollama") and offline.is_on()  # one flag for both engines
+    engine.use("llamacpp")
+    assert cli.main(["offline", "off"]) == 0 and not offline.is_on()
+    assert cli.main(["offline", "on"]) == 0 and offline.is_on() and "downloads no models" in capsys.readouterr().out
+    run = cli.Runner(dry_run=False)
+    assert cli.fresh_reset(run, "nemotron-3-nano:4b") is True and llm.local_models() == ["gemma4:12b"]
+    engine.start()
+    assert cli.main(["uninstall", "--yes"]) == 0 and not llamacpp.running()
+    assert not home.exists() and not llamacpp.CONFIG.exists() and llm.engine_name() == "Ollama"
+    assert (tmp_path / "models" / "gemma4-12b").exists()  # only `--models` deletes those
+
+
+def test_offline_mode_from_ollama_survives_the_move(monkeypatch, tmp_path):
+    monkeypatch.setattr(offline, "FLAG", tmp_path / "offline")  # an older mentat set the firewall rule, not the flag
+    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
+    monkeypatch.setattr(offline, "was_enabled", lambda: True)
+    assert offline.is_on()
+    monkeypatch.setattr(offline, "was_enabled", lambda: False)
+    assert not offline.is_on()
