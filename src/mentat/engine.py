@@ -19,7 +19,7 @@ from pathlib import Path
 from . import ctxguard, dockerhub, enginebuild, hardware, llamacpp, llm, offline, reviewer, sources
 
 DIR = llamacpp.KEY_FILE.parent
-MODELS = DIR.parent / "models"  # one folder per model, "gemma4:12b" -> gemma4-12b/
+MODELS = Path(os.environ.get("MENTAT_MODELS_DIR") or DIR.parent / "models")  # one folder per model, "gemma4:12b" -> gemma4-12b/
 IDLE_SECONDS = 600              # then a model leaves the GPU; the next request loads it again
 MARGIN_MB = 1024                # GPU memory kept free; the server doesn't count a model's vision file (~0.2-1 GB)
 IMAGE_TOKENS = 512              # gemma's default shows a 300 px panel at ~100 tokens and misreads it; 512 enlarges it and fits one batch
@@ -80,10 +80,11 @@ def preset(names: list[str], tier: hardware.HwTier) -> str:
 
 def command(server: str) -> list[str]:
     """Only this machine, a key, no web page, no downloads, no calls from websites. Never add --tools, --agent, --mcp-*,
-    --props or --media-path: they let a caller read files or run commands."""
+    --props or --media-path: they let a caller read files or run commands.
+    No context shift: a chat that outgrows its window is an error, never a silently forgotten task."""
     port = llamacpp.api().rsplit(":", 1)[1]
     return [server, "--host", "127.0.0.1", "--port", port, "--api-key-file", str(DIR / "key"), "--cors-origins", "localhost",
-            "--no-ui", "--offline", "--models-preset", str(DIR / "models.ini"), "--models-max", "2",
+            "--no-ui", "--offline", "--no-context-shift", "--models-preset", str(DIR / "models.ini"), "--models-max", "2",
             "--models-memory-margin", str(MARGIN_MB), "--sleep-idle-seconds", str(IDLE_SECONDS)]
 
 
@@ -114,6 +115,8 @@ def _lock(name: str = "lock"):
 def start(wait: float = 20) -> str:
     """Start the server unless it runs. Returns one line for the person; raises RuntimeError with what to fix."""
     with _lock():
+        with contextlib.suppress(OSError):  # an old choice of Ollama no longer counts
+            llamacpp.CONFIG.unlink(missing_ok=True)
         up, ours = llamacpp.running(), _pid()
         if up and (ours or os.environ.get("MENTAT_LLAMACPP_API")):  # the variable names a server started by hand
             return f"llama.cpp already runs on {llamacpp.api()}"
@@ -179,16 +182,8 @@ def stop(wait: float = 15) -> str:
         return "llama.cpp stopped"
 
 
-def use(name: str) -> str:
-    """Choose the engine for this user: the CLI and the VS Code panel both follow this file."""
-    llamacpp.CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    llamacpp.CONFIG.write_text(name + "\n")
-    env = os.environ.get("MENTAT_ENGINE", "").strip()
-    return f"engine: {name}" + (f" (but MENTAT_ENGINE={env} is set here and wins)" if env and env != name else "")
-
-
 def status() -> str:
-    lines = [f"engine: {'llamacpp' if llamacpp.on() else 'ollama'}", f"build: {binary() or 'not installed'}"]
+    lines = ["engine: llamacpp", f"build: {binary() or 'not installed'}"]
     if not llamacpp.running():
         return "\n".join([*lines, "llama.cpp: not running"])
     lines.append(f"llama.cpp: running on {llamacpp.api()}")
@@ -199,14 +194,16 @@ def status() -> str:
 
 
 def models() -> list[dict]:
-    """The models on disk: {"name", "bytes", "loaded", "files" (name to sha256)}. A stopped server has none loaded."""
+    """The models on disk: {"name", "bytes", "loaded", "files" (name to sha256)}. A stopped server has none loaded.
+    A server started by hand (MENTAT_LLAMACPP_API) can have more."""
     try:
-        loaded = {m["name"] for m in llamacpp.models() if m["loaded"]}
+        served = {m["name"]: m["loaded"] for m in llamacpp.models()}
     except (OSError, ValueError):
-        loaded = set()
-    return [{"name": n, "bytes": sum(f.stat().st_size for f in files(n).values()), "loaded": n in loaded,
-             "files": checksums(n)}
-            for n in sources.catalog() if files(n)]
+        served = {}
+    here = [n for n in sources.catalog() if files(n)]
+    extra = [n for n in served if n not in here] if os.environ.get("MENTAT_LLAMACPP_API") else []
+    return [{"name": n, "bytes": sum(f.stat().st_size for f in files(n).values()), "loaded": served.get(n, False),
+             "files": checksums(n)} for n in here] + [{"name": n, "bytes": 0, "loaded": served[n], "files": {}} for n in extra]
 
 
 def checksums(model: str) -> dict[str, str]:
@@ -299,6 +296,13 @@ def check(model: str) -> dict:
     seconds = out["eval_duration"] / 1e9
     return {"tok_s": round(out["eval_count"] / seconds, 1) if seconds else 0.0,
             "tools": any(c["name"] == "read_file" and "calc.py" in str(c["arguments"].get("path")) for c in calls)}
+
+
+def uninstall() -> None:
+    """Stop the server and delete its program, key and settings. The models stay: remove() deletes those."""
+    stop()
+    shutil.rmtree(DIR, ignore_errors=True)
+    llamacpp.CONFIG.unlink(missing_ok=True)
 
 
 def unload(model: str = "") -> str:

@@ -62,9 +62,9 @@ uvx --from "$(curl -fsSL https://api.github.com/repos/mentat-hq/mentat/releases/
 mentat demo
 ```
 
-This opens a small practice project with a few bugs in VS Code. If VS Code says Restricted Mode,
-click **Trust**. Click the mentat icon, and ask it to run the
-tests and fix what fails. The demo lives in its own folder, `~/mentat-demo`, and `mentat demo --reset`
+This opens a small shop in VS Code. Its customers reported three problems. If VS Code says Restricted Mode,
+click **Trust**. Click the mentat icon, and follow `TRY.md` to hand it the reports.
+`mentat demo --check` tells which ones are really fixed. The demo lives in its own folder, `~/mentat-demo`, and `mentat demo --reset`
 puts it back to the start.
 
 Something not working? Run `mentat doctor`, or see [Install help and repair](docs/install.md).
@@ -82,8 +82,7 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 - mentat can work over SSH, only on hosts already in your `~/.ssh/config`.
 - A command you let mentat run, such as `git push` or `pip install`, can use the internet like any
   command you type.
-- `mentat offline on` blocks the model server from the internet. It works on Linux and WSL, needs
-  sudo, and covers the default engine only.
+- `mentat offline on` stops mentat's own downloads of models and the engine.
 - mentat has no account and sends no telemetry. Setup also turns off VS Code's telemetry, its
   update checks and extension auto-updates, and offers to disable Copilot.
 - Need a machine that never touches the internet? See [Offline install](docs/offline.md).
@@ -118,7 +117,7 @@ mentat doctor          check that everything works
 mentat models          what fits your machine, what's downloaded
 mentat use MODEL       download a model and make it VS Code's model
 mentat update          install the newest code from GitHub (needs git)
-mentat offline on|off  block the model server from the internet
+mentat offline on|off  download no models and no engine
 mentat uninstall       remove mentat's model server settings
 ```
 

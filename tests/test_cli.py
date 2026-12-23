@@ -54,7 +54,7 @@ def fake(tmp_path):
                 time.sleep(0.05)
         home = tmp_path / "home"
         home.mkdir(exist_ok=True)
-        return {**os.environ, "HOME": str(home), "MENTAT_OLLAMA_API": f"http://127.0.0.1:{port}",
+        return {**os.environ, "HOME": str(home), "MENTAT_LLAMACPP_API": f"http://127.0.0.1:{port}",
                 "NO_COLOR": "1", "PYTHONUNBUFFERED": "1", "TERM": "dumb"}
 
     yield start
@@ -170,7 +170,7 @@ SMOKE = {
     "loops": (["loops"], "No open loops."),
     "use": (["use", "fake:1b", "--dry-run"], "mentat now uses fake:1b"),
     "sources": (["sources"], "Model sources, tried in this order:"),
-    "demo": None,  # writes ~/mentat-demo; covered by test_demo_command_no_open
+    "demo": None,  # writes ~/mentat-demo; covered by test_demo.py
     "doctor": (["doctor"], "Machine:"),
     "update": (["update", "--dry-run"], "uv tool install"),
     "try": (["try", "--status"], "dev:"),
@@ -222,16 +222,18 @@ def test_version(fake, tmp_path):
 
 
 def test_gpu_reads_the_configured_ollama(fake, tmp_path):
-    r = run(["gpu", "--json"], fake({}), tmp_path)
+    env = fake({})
+    r = run(["gpu", "--json"], {**env, "MENTAT_OLLAMA_API": env["MENTAT_LLAMACPP_API"]}, tmp_path)
     data = json.loads(r.stdout)
     assert data["ollama"]["up"] is True, data
 
 
-def test_agent_without_ollama_says_so(tmp_path):
-    env = {**os.environ, "HOME": str(tmp_path), "MENTAT_OLLAMA_API": f"http://127.0.0.1:{_free_port()}"}
+def test_agent_without_an_engine_says_so(tmp_path):
+    env = {**os.environ, "HOME": str(tmp_path), "MENTAT_LLAMACPP_API": f"http://127.0.0.1:{_free_port()}",
+           "MENTAT_LLAMA_SERVER": str(tmp_path / "none")}
     r = run(AGENT + ["hi"], env, tmp_path)
     assert r.returncode == 1
-    assert "Ollama isn't answering" in r.stdout + r.stderr
+    assert "[fail] llama-server not found. Run `mentat engine install`" in r.stdout + r.stderr
 
 
 # ---------- banner ----------
@@ -426,13 +428,13 @@ def test_repo_map_stops_in_a_huge_folder(tmp_path):
 
 
 def test_piped_once_prints_only_the_answer_and_fixes_sampling(fake, proj, tmp_path):
-    """#375: banner and thinking go to stderr when stdout is a pipe. #376: --temperature/--seed reach Ollama."""
+    """#375: banner and thinking go to stderr when stdout is a pipe. #376: --temperature/--seed reach the engine."""
     env = fake({"turns": [{"when": "triage", "steps": [{"think": "pondering the labels"}, {"say": '{"Type": "Bug"}'}]}]})
     r = run([*AGENT, "--plan", "--once", "--temperature", "0", "--seed", "7", "triage this"], env, proj)
     assert r.returncode == 0, r.stderr
     assert r.stdout == '{"Type": "Bug"}\n', repr(r.stdout)
     assert "pondering" in r.stderr and "mentat" in r.stderr
-    chats = [json.loads(l) for l in (tmp_path / "requests.jsonl").read_text().splitlines() if '"/api/chat' in l]
+    chats = [json.loads(l) for l in (tmp_path / "requests.jsonl").read_text().splitlines() if '/chat/completions' in l]
     assert chats and all(c["options"].get("temperature") == 0 and c["options"].get("seed") == 7 for c in chats)
 
 

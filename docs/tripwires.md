@@ -13,7 +13,7 @@ comment on issue 296.
    tokens. The same function builds packets live and from logs, so offline scores match live behaviour.
 2. **Code decides what it can.** If an edit was saved in the window, or fewer than 15 calls passed since the last
    one, the model is not asked at all.
-3. **One batched call** asks the remaining questions, packet first (so Ollama's prefix cache hits), numbered,
+3. **One batched call** asks the remaining questions, packet first (so the prompt cache hits), numbered,
    answered as JSON `{"1": "yes", ...}`. Same `num_ctx` and keep-alive as the diff reviewer, so the small model
    stays loaded beside gemma and costs no swap.
 4. **Code acts.** A model "yes" counts only with code's own evidence (2+ repeated calls in the window, or 30+

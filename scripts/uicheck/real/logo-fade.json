@@ -1,0 +1,31 @@
+{
+  "name": "logo-fade",
+  "about": "With reduced motion (here VS Code's own workbench.reduceMotion setting) the logo fades in from a still </>: nothing turns or moves, and hover plays once with no repeat (issue 679).",
+  "slowSeconds": 10,
+  "model": {
+    "model": "fake:1b",
+    "turns": [],
+    "default": "OK."
+  },
+  "vscodeSettings": {
+    "workbench.reduceMotion": "on"
+  },
+  "steps": [
+    {"wait": "s.logoPlays === 1 && !document.querySelector('.w-sigil').dataset.play"},
+    {"assert": "['.lg-turn', '.lg-a', '.lg-b'].every((q) => { const c = getComputedStyle(document.querySelector('.w-sigil ' + q)); return c.transform === 'none' && c.strokeDasharray === 'none' && c.opacity === '1'; }) && ['.lg-slash', '.lg-code'].every((q) => getComputedStyle(document.querySelector('.w-sigil ' + q)).opacity === '0')", "msg": "at rest it is the plain logo"},
+    {"js": "document.getElementById('log').addEventListener('animationstart', () => document.querySelector('.w-sigil').getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = 360; }), { once: true })"},
+    {"workbench": ".part.sidebar .action-label.codicon-add"},
+    {"wait": "s.logoPlays === 2 && document.querySelector('.w-sigil').dataset.play === 'fade'"},
+    {"assert": "['.lg-turn', '.lg-a', '.lg-b'].every((q) => { const c = getComputedStyle(document.querySelector('.w-sigil ' + q)); return c.transform === 'none' && c.strokeDasharray === 'none'; })", "msg": "nothing turns or moves"},
+    {"shot": "fade", "crop": ".w-sigil-slot", "pad": 8, "zoom": 8},
+    {"js": "document.querySelector('.w-sigil').getAnimations({ subtree: true }).forEach((a) => a.play())"},
+    {"wait": "!document.querySelector('.w-sigil').dataset.play"},
+    {"assert": "['.lg-turn', '.lg-a', '.lg-b'].every((q) => { const c = getComputedStyle(document.querySelector('.w-sigil ' + q)); return c.transform === 'none' && c.strokeDasharray === 'none' && c.opacity === '1'; }) && ['.lg-slash', '.lg-code'].every((q) => getComputedStyle(document.querySelector('.w-sigil ' + q)).opacity === '0')", "msg": "at rest it is the plain logo"},
+    {"hover": ".w-sigil-slot"},
+    {"wait": "s.logoPlays === 3 && document.querySelector('.w-sigil').dataset.play === 'fade-hover'"},
+    {"wait": "!document.querySelector('.w-sigil').dataset.play"},
+    {"sleep": 3600},
+    {"assert": "s.logoPlays === 3", "msg": "no repeat on hover"},
+    {"hover": null}
+  ]
+}

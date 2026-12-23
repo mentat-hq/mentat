@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from mentat import agent
+import fake_llama
 from test_agent import FakeUI
 
 
@@ -30,7 +31,7 @@ def _agent(tmp_path, ui=None, session=None):
 def test_ollama_drop_mid_run_waits_and_redoes_the_step(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(agent, "OLLAMA_WAIT_SECONDS", 5)
     ups = iter([False, False, True])
-    monkeypatch.setattr(agent.ollama, "running", lambda: next(ups))
+    monkeypatch.setattr(agent.llm, "running", lambda: next(ups))
     calls = []
 
     def chat():
@@ -44,12 +45,12 @@ def test_ollama_drop_mid_run_waits_and_redoes_the_step(tmp_path: Path, monkeypat
     assert a.run("do it") == "All done."
     assert len(calls) == 2
     infos = " ".join(a.ui.infos)
-    assert "lost the connection to Ollama" in infos and "Ollama is back; redoing the step" in infos
+    assert "lost the connection to llama.cpp" in infos and "llama.cpp is back; redoing the step" in infos
 
 
 def test_ollama_that_never_returns_gives_a_clear_error(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(agent, "OLLAMA_WAIT_SECONDS", 0.3)
-    monkeypatch.setattr(agent.ollama, "running", lambda: False)
+    monkeypatch.setattr(agent.llm, "running", lambda: False)
 
     def chat():
         raise RuntimeError("Ollama returned HTTP 500: model runner has unexpectedly stopped")
@@ -61,7 +62,7 @@ def test_ollama_that_never_returns_gives_a_clear_error(tmp_path: Path, monkeypat
 
 
 def test_a_rejected_request_is_not_retried(tmp_path: Path, monkeypatch):
-    monkeypatch.setattr(agent.ollama, "running", lambda: pytest.fail("should not wait for Ollama"))
+    monkeypatch.setattr(agent.llm, "running", lambda: pytest.fail("should not wait for Ollama"))
     a = _agent(tmp_path)
 
     def chat():
@@ -74,7 +75,7 @@ def test_a_rejected_request_is_not_retried(tmp_path: Path, monkeypatch):
 
 def test_stop_works_while_waiting_for_ollama(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(agent, "OLLAMA_WAIT_SECONDS", 30)
-    monkeypatch.setattr(agent.ollama, "running", lambda: False)
+    monkeypatch.setattr(agent.llm, "running", lambda: False)
     a = _agent(tmp_path)
 
     def chat():
@@ -143,39 +144,27 @@ def test_incognito_writes_no_marker(tmp_path: Path):
     assert not session.with_suffix(".inflight.json").exists()
 
 
-class _FlakyOllama(__import__("http.server").server.BaseHTTPRequestHandler):
-    """First request: a few tokens, then the connection drops (Ollama killed mid-stream). Then normal."""
+class _Flaky(fake_llama.Handler):
+    """First request: a few tokens, then the connection drops (the engine killed mid-stream). Then normal."""
     calls = 0
 
     def do_POST(self):  # noqa: N802
-        self.rfile.read(int(self.headers["Content-Length"]))
-        _FlakyOllama.calls += 1
-        self.send_response(200)
-        self.send_header("Content-Type", "application/x-ndjson")
-        self.end_headers()
-        self.wfile.write((json.dumps({"message": {"role": "assistant", "content": "Sta"}}) + "\n").encode())
-        if _FlakyOllama.calls == 1:
-            return  # stream just stops: no done chunk
-        self.wfile.write((json.dumps({"message": {"role": "assistant", "content": "rted over."}, "done": True,
-                                      "done_reason": "stop"}) + "\n").encode())
-
-    def log_message(self, *a):
-        pass
+        self.body()
+        _Flaky.calls += 1
+        self.start()
+        self.chunk({"message": {"content": "Sta"}})
+        if _Flaky.calls > 1:  # else the stream just stops: no finish reason
+            self.chunk({"message": {"content": "rted over."}, "done": True})
 
 
 def test_stream_cut_mid_reply_is_an_outage_not_an_empty_answer(tmp_path: Path, monkeypatch):
     """Found on odin: killing Ollama mid-stream ended the task with an empty 'done'."""
-    import http.server
-    import threading
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _FlakyOllama)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    monkeypatch.setattr(agent.ollama, "API", f"http://127.0.0.1:{srv.server_port}")
-    monkeypatch.setattr(agent.ollama, "running", lambda: True)
+    srv = fake_llama.serve(monkeypatch, _Flaky)
     monkeypatch.setattr(agent, "_gpu_util", lambda: None)
     a = _agent(tmp_path)
     assert a.run("say something") == "Started over."
-    assert _FlakyOllama.calls == 2
-    assert any("lost the connection to Ollama" in t for t in a.ui.infos)
+    assert _Flaky.calls == 2
+    assert any("lost the connection to llama.cpp" in t for t in a.ui.infos)
     srv.shutdown()
 
 

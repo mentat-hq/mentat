@@ -214,18 +214,18 @@ def parse_answers(text: str, n: int) -> list[bool | None]:
     return out
 
 
-def ask_yes_no(api: str, model: str, packet: str, questions: list[str], timeout: float = ASK_TIMEOUT,
+def ask_yes_no(model: str, packet: str, questions: list[str], timeout: float = ASK_TIMEOUT,
                num_ctx: int | None = None) -> tuple[str, dict]:
-    """(raw text, timing fields) of one batched question call. Same num_ctx and keep-alive as the diff reviewer,
+    """(raw text, timing fields) of one batched question call. Same num_ctx as the diff reviewer,
     so the small model stays loaded beside the worker and costs no swap."""
-    from . import llm, ollama, reviewer
+    from . import llm, reviewer
     ctx = num_ctx or reviewer.review_ctx(model)
-    opts = ollama.chat_options(ctx, temperature=0, num_predict=60)
+    opts = llm.chat_options(ctx, temperature=0, num_predict=60)
     ctx = opts["num_ctx"]
     messages = [{"role": "user", "content": prompt(packet, questions)}]
     _, sent_chars, sent_est = ctxguard.prepare(messages, ctx, cal=_CAL, reserve=60)
     data = llm.chat(llm.body(model, messages, ctx, options=opts,
-                             keep_alive=reviewer.REVIEW_KEEP_ALIVE, format="json", think=False), timeout, api)
+                             format="json", think=False), timeout)
     ctxguard.verify_reply(sent_chars, sent_est, data, ctx, _CAL)
     timing = {k: data.get(k) for k in ("load_duration", "prompt_eval_count", "prompt_eval_duration",
                                        "eval_count", "eval_duration", "total_duration")}
@@ -384,7 +384,7 @@ def between_steps(agent, task: str, steps_done: int, n_calls: int) -> list[tuple
     last_msg = agent.messages[-1] if agent.messages else {}
     if last_msg.get("role") == "user":
         return out   # a loop/search guard already spoke this step: one note at a time
-    from . import llm, ollama, reviewer
+    from . import llm, reviewer
     model = reviewer.pick(agent.model, llm.local_models(), agent.reviewer)
     if model is None:
         return out
@@ -395,7 +395,7 @@ def between_steps(agent, task: str, steps_done: int, n_calls: int) -> list[tuple
     ctx = reviewer.review_ctx(model, {**getattr(agent, "peer_ctx", {}), agent.model: agent.context})
 
     def ask(packet: str, questions: list[str]) -> str:
-        return _cancellable(lambda: ask_yes_no(llm.local_only(ollama.API), model, packet, questions, num_ctx=ctx)[0],
+        return _cancellable(lambda: ask_yes_no(model, packet, questions, num_ctx=ctx)[0],
                             agent.cancel, ASK_TIMEOUT + 5)
 
     trips_before = wd.trips

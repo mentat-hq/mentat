@@ -108,7 +108,7 @@
       "ms": 10
      },
      {
-      "pause": 12000
+      "hold": "last-step"
      },
      {
       "tool": {
@@ -241,11 +241,32 @@
    "msg": "a second click on the progress line does not close the list"
   },
   {
+   "assert": "s.busy && s.split === 1",
+   "msg": "the worker should still run here, its view open"
+  },
+  {
+   "release": "last-step"
+  },
+  {
    "wait": "!s.busy",
    "timeout": 40000
   },
   {
    "sleep": 800
+  },
+  {
+   "assert": "s.split === 0",
+   "msg": "the finished worker's view did not close"
+  },
+  {
+   "mouse": ".wc-title"
+  },
+  {
+   "wait": "s.split === 1",
+   "timeout": 3000
+  },
+  {
+   "sleep": 500
   },
   {
    "shot": "worker-done",

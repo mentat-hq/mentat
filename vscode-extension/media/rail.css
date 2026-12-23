@@ -37,7 +37,7 @@
   width: 12px; height: 12px; padding: 0; margin-top: 3px; border: none; border-radius: 3px;
   display: inline-flex; align-items: center; justify-content: center;
   background: transparent; color: var(--mode-soft); opacity: 0; pointer-events: none;
-  transition: opacity 0.15s, color 0.12s, transform 0.15s;
+  transition: opacity 0.15s, transform 0.15s;
 }
 .jump-latest.on { opacity: 0.75; pointer-events: auto; }
 .jump-latest:hover { opacity: 1; color: var(--mode-accent); background: transparent; transform: translateY(1px); }
@@ -47,7 +47,7 @@
      list bullets). Fixed 10x9 hit area; only padding changes between states, so nothing shifts. */
   position: relative; width: 10px; height: 9px; border-radius: 1px; border: none; padding: 2px 4px;
   background-color: var(--mode-soft); background-clip: content-box; opacity: 0.28; cursor: pointer;
-  transition: opacity 0.15s, padding 0.15s, background 0.15s;
+  transition: opacity 0.15s, padding 0.15s;
 }
 .turn-dot:hover { opacity: 0.95; background-color: var(--mode-soft); background-clip: content-box; }
 .turn-dot.range { padding: 0.5px 4px; }

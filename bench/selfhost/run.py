@@ -534,7 +534,7 @@ def main() -> int:
     ap.add_argument("--no-steer", action="store_true", help="mentat: don't send the mid-run steer probe")
     ap.add_argument("--hang", type=int, default=300, help="mentat: end a task after this many silent seconds")
     ap.add_argument("--engine", choices=engine_facts.ENGINES,
-                    help="mentat: model engine (default: MENTAT_ENGINE, else ollama). Scores on different engines are "
+                    help="mentat: model engine (default: MENTAT_ENGINE, else llamacpp). Scores on different engines are "
                          "separate series, never compared")
     ap.add_argument("--reviewer", default="auto", help="mentat: reviewer model, off, or auto (default) (#123 A/B)")
     ap.add_argument("--conductor", help="mentat: conductor model when it differs from --model (role factorial, #366)")
@@ -548,14 +548,14 @@ def main() -> int:
     ap.add_argument("--compact-at", type=float, help="mentat: auto-compact at this share of the context "
                     "(MENTAT_COMPACT_AT, default 0.85)")
     ap.add_argument("--switch", default="", help="mentat: comma-separated harness switches to turn on, e.g. "
-                    "INTENT,TEST_FIRST (src/mentat/switches.py); the rest are forced off. "
+                    "REPOMAP,NEW_TEST (src/mentat/switches.py); the rest are forced off. "
                     "NO_SLIM_TOOLS turns off that default-on one")
     ap.add_argument("--prs", action="store_true", help="only the reviewed dev-pr tasks made from merged PRs (pr_tasks.json; blind ones need --heldout)")
     ap.add_argument("--heldout", action="store_true",
                     help="only the held-out PR tasks (\"heldout\": true in pr_tasks.json): never tune a harness on these")
     ap.add_argument("--sweep", help="mentat: semicolon-separated switch sets run one after another on the same "
                     "tasks, each into OUT/<set>; 'base' (or base1, base2...) is all off "
-                    "(SLIM_TOOLS stays on), e.g. 'base1;REPOMAP;base2;TEST_FIRST,INTENT'. A set whose summary is finished is skipped (resume)")
+                    "(SLIM_TOOLS stays on), e.g. 'base1;REPOMAP;base2;REPOMAP,NEW_TEST'. A set whose summary is finished is skipped (resume)")
     ap.add_argument("--hardware", choices=["full", "small", "cpu"],
                     help="mentat: simulate a hardware tier (src/mentat/hardware.py); the model defaults to the tier's")
     ap.add_argument("--vram-gb", type=float, help="mentat: pretend the GPU has this many GB (with --hardware)")
@@ -569,7 +569,7 @@ def main() -> int:
                     help="print the table of earlier run(s); with several, later folders win per task (for reruns)")
     ap.add_argument("--suite", choices=["repo", "laptop"], default="repo",
                     help="laptop: the one-shot engineer asks of laptop_suite.py instead of the repo tasks")
-    ap.add_argument("--threads", type=int, default=4, help="laptop suite: CPU threads for Ollama")
+    ap.add_argument("--threads", type=int, default=4, help="laptop suite: CPU threads for the model")
     a = ap.parse_args()
     if a.suite == "laptop":  # vast.py runs run.py, so `-- --suite laptop` brings the laptop suite to a rented box
         import laptop_suite
@@ -597,7 +597,7 @@ def main() -> int:
     sys.path.insert(0, str(Path(a.harness) / "src"))
     from mentat import switches as switches_mod  # the harness's own list, so an older harness just has fewer
     try:
-        from mentat import guards as guards_mod   # #382 guards: on when named, else shadow (AUTO_NOTES off)
+        from mentat import guards as guards_mod   # #382 guards: on when named, else shadow
         guard_names = list(guards_mod.NAMES)
     except ImportError:
         guard_names = []
@@ -614,7 +614,7 @@ def main() -> int:
         now = os.environ.get(f"MENTAT_{n}", "").strip().lower() not in ("0", "off", "false", "no")
         switches[f"MENTAT_{n}"] = "0" if f"NO_{n}" in want else ("1" if n in want or now else "0")
     switches.update({f"MENTAT_{n}": "1" if n in want else "0" for n in switches_mod.NAMES})
-    switches.update({f"MENTAT_{n}": "on" if n in want else ("off" if n == "AUTO_NOTES" else "shadow")
+    switches.update({f"MENTAT_{n}": "on" if n in want else "shadow"
                      for n in guard_names})
     if a.compact_at:
         switches["MENTAT_COMPACT_AT"] = str(a.compact_at)

@@ -7,10 +7,10 @@
     python3 bench/selfhost/tripwire_score.py diffs --model nemotron-3-nano:4b --model gemma4:12b   # + diff review
     python3 bench/selfhost/tripwire_score.py watch --model nemotron-3-nano:4b --final   # held-out side, ONCE
 
-Model arms need Ollama on 127.0.0.1 (a rented box per the project's rules, not odin's GPU). Code-only arms run
-anywhere. Reported per arm: catch rate (positives flagged) and false-flag rate (negatives flagged), each with a
-95% Wilson interval, per failure class, the parse-failure rate, the flip rate over repeats, and answer time
-p50/p95. False flags matter more than catches: a false trip costs gemma a retry.
+Model arms need mentat's llama.cpp engine with each model fetched (`mentat engine get <model>`), on a rented box
+per the project's rules, not odin's GPU. Code-only arms run anywhere. Reported per arm: catch rate (positives
+flagged) and false-flag rate (negatives flagged), each with a 95% Wilson interval, per failure class, the
+parse-failure rate, the flip rate over repeats, and answer time p50/p95. False flags matter more than catches: a false trip costs gemma a retry.
 
 The held-out side is scored once: --final writes heldout-scored.json next to the data and refuses a second
 held-out run unless --force (and the force is recorded).
@@ -31,7 +31,6 @@ sys.path.insert(0, str(REPO / "src"))
 from mentat import tripwires as tw  # noqa: E402
 
 OUT = Path.home() / ".cache" / "mentat-bench" / "tripwires"
-API = "http://127.0.0.1:11434"
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -157,15 +156,15 @@ def table(rows: list[dict]) -> str:
 
 # ---------------------------------------------------------------- arms
 
-def _asker(model: str, api: str):
+def _asker(model: str):
     def ask(packet: str, questions: list[str]) -> tuple[str, float]:
         t = time.time()
-        raw, _timing = tw.ask_yes_no(api, model, packet, questions, timeout=120)
+        raw, _timing = tw.ask_yes_no(model, packet, questions, timeout=120)
         return raw, time.time() - t
     return ask
 
 
-def watch_arms(rows: list[dict], models: list[str], repeat: int, single: bool, shuffle: bool, api: str,
+def watch_arms(rows: list[dict], models: list[str], repeat: int, single: bool, shuffle: bool,
                seed: int) -> list[dict]:
     rows = [dict(r, label=r.get("hand") or r["label"]) for r in rows]
     rows = [r for r in rows if r["label"] in ("circling", "progressing")]
@@ -175,7 +174,7 @@ def watch_arms(rows: list[dict], models: list[str], repeat: int, single: bool, s
                                     "flags": [r["code_only_trip"]], "asked": False} for r in rows], "circling")]
     rnd = random.Random(seed)
     for m in models:
-        ask = _asker(m, api)
+        ask = _asker(m)
         res = []
         for r in rows:
             item = {"label": r["label"], "cls": r["cls"], "group": r["group"], "flags": [], "parse_fail": 0,
@@ -208,7 +207,7 @@ def watch_arms(rows: list[dict], models: list[str], repeat: int, single: bool, s
     return out
 
 
-def diff_arms(rows: list[dict], models: list[str], repeat: int, api: str) -> list[dict]:
+def diff_arms(rows: list[dict], models: list[str], repeat: int) -> list[dict]:
     from mentat import reviewer
     out = []
     per_flag: dict[str, list] = {}
@@ -234,7 +233,7 @@ def diff_arms(rows: list[dict], models: list[str], repeat: int, api: str) -> lis
                 t = time.time()
                 try:
                     # no `code` (touched functions): that needs the repo at the PR's commit; live review sends it
-                    text = reviewer.ask(api, m, r["request"], "", r["diff"][:reviewer.MAX_DIFF])
+                    text = reviewer.ask(m, r["request"], "", r["diff"][:reviewer.MAX_DIFF])
                 except Exception as e:  # noqa: BLE001
                     text = ""
                     item.setdefault("errors", []).append(str(e)[:120])
@@ -259,7 +258,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--shuffle", action="store_true", help="watchdog: shuffle question order per call")
     ap.add_argument("--final", action="store_true", help="score the held-out side (once)")
     ap.add_argument("--force", action="store_true")
-    ap.add_argument("--api", default=API)
     ap.add_argument("--seed", type=int, default=296)
     a = ap.parse_args(argv)
     out = Path(a.out).expanduser()
@@ -269,12 +267,13 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"no {src}: run tripwire_data.py {a.what} first")
     rows = load(src, split)
     if a.model:
-        from mentat.llm import local_only
-        local_only(a.api)
+        from mentat import engine, llamacpp
+        if not llamacpp.running():
+            engine.start()
     guard_final(out, split, a.force, {"what": a.what, "models": a.model, "repeat": a.repeat})
     print(f"{a.what}: {len(rows)} rows on the {split} side", flush=True)
-    res = (watch_arms(rows, a.model, a.repeat, a.single, a.shuffle, a.api, a.seed) if a.what == "watch"
-           else diff_arms(rows, a.model, a.repeat, a.api))
+    res = (watch_arms(rows, a.model, a.repeat, a.single, a.shuffle, a.seed) if a.what == "watch"
+           else diff_arms(rows, a.model, a.repeat))
     md = table(res)
     print("\n" + md)
     stamp = time.strftime("%Y%m%d-%H%M%S")

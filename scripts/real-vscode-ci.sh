@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run every recipe that works in real VS Code with the fake model: scripts/uicheck/recipes/*.json and
-# scripts/uicheck/real/*.json, minus "real": true (needs the real Ollama) and "realSkip": "why" (uses a
+# scripts/uicheck/real/*.json, minus "real": true (needs a real model) and "realSkip": "why" (uses a
 # run.mjs-only step). Dark and light. CI job "real-vscode" runs this; it runs the same on odin.
 # Extra arguments go to vscode-real-check.mjs, e.g. --out DIR.
 #

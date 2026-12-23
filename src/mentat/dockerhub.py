@@ -1,10 +1,9 @@
-"""Get a model from Docker Hub's official `ai/` models, mentat's first model source (see sources.py).
+"""Download models from Docker Hub, the only place mentat gets them from (engine.get).
 
 Docker Hub stores each model as GGUF files (weights, and a vision projector for models that read images) inside
-an OCI artifact. We download them with the registry's own checksums, from a manifest pinned by digest in
-model_sources.json, then `ollama create` them with Ollama's settings for the same model (src/mentat/modelfiles),
-so it behaves like the ollama.com version, tool calling included. DOCKERHUB_USERNAME + DOCKERHUB_TOKEN (a
-read-only access token), when set, lift the anonymous pull limit that shared rental IPs hit.
+an OCI artifact. They are downloaded with the registry's own checksums, from a manifest pinned by digest in
+model_sources.json. DOCKERHUB_USERNAME + DOCKERHUB_TOKEN (a read-only access token), when set, lift the anonymous
+pull limit that shared rental IPs hit.
 """
 
 from __future__ import annotations
@@ -13,20 +12,14 @@ import hashlib
 import base64
 import json
 import os
-import shutil
-import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
 from importlib import resources
 from pathlib import Path
 
-from .system import Runner
-
 REGISTRY = "https://registry-1.docker.io"
 AUTH = "https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repo}:pull"
-PROBE = "https://registry-1.docker.io/v2/"
-CACHE = Path.home() / ".cache" / "mentat"
 
 
 class _DropAuthOnHostChange(urllib.request.HTTPRedirectHandler):
@@ -49,16 +42,6 @@ def _get(url: str, token: str | None = None, accept: str | None = None, timeout:
     if accept:
         headers["Accept"] = accept
     return _opener.open(urllib.request.Request(url, headers=headers), timeout=timeout)
-
-
-def reachable() -> bool:
-    try:
-        _get(PROBE, timeout=15)
-        return True
-    except urllib.error.HTTPError as e:
-        return e.code == 401  # the registry answers 401 without a token: reachable
-    except (urllib.error.URLError, OSError):
-        return False
 
 
 def token(repo: str) -> str:
@@ -128,49 +111,3 @@ def download_layer(repo: str, layer: dict, tok: str, dest: Path) -> Path:
 
 def modelfile_text(family: str) -> str:
     return resources.files("mentat").joinpath("modelfiles", f"{family}.Modelfile").read_text()
-
-
-def modelfile(family: str, *ggufs: Path) -> str:
-    """FROM lines (weights, then projector) plus Ollama's settings for the model family. The files sit beside
-    the Modelfile (create() writes it in CACHE), so FROM names are bare: no path with spaces to quote."""
-    text = modelfile_text(family) if family else ""
-    return "".join(f"FROM ./{Path(g).name}\n" for g in ggufs) + text
-
-
-def create(r: Runner, name: str, text: str) -> None:
-    """`ollama create` from a Modelfile written in CACHE, beside any GGUF files it names."""
-    CACHE.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile("w", suffix=".Modelfile", dir=CACHE, delete=False) as f:
-        f.write(text)
-    try:
-        r.run(["ollama", "create", name, "-f", f.name])
-    finally:
-        Path(f.name).unlink(missing_ok=True)
-
-
-def install(r: Runner, ref: str, family: str, name: str) -> bool:
-    """ref is 'ai/<model>:<tag>[@sha256:...]'; installs it into Ollama as `name` with the family's Modelfile.
-    With a pin, the manifest is fetched by that digest and its bytes are hashed to match, so a re-pushed tag
-    can't change the model. Returns True if it came with a vision projector."""
-    repo, tag, pinned = parse_ref(ref)
-    print(f"  Downloading {repo}:{tag} from Docker Hub")
-    if r.dry_run:
-        r.run(["ollama", "create", name, "-f", "<Modelfile>"])
-        return False
-    tok = token(repo)
-    man, digest = manifest(repo, pinned or tag, tok)
-    if pinned and digest != pinned:
-        raise RuntimeError(f"{repo}:{tag} manifest digest {digest[:19]} is not the pinned {pinned[:19]}")
-    layers = gguf_layers(man)
-    need = sum(l["size"] for l in layers)
-    if shutil.disk_usage(Path.home()).free < 2.2 * need:
-        print(f"  [warn] less than {2.2 * need / 1e9:.0f} GB free; the download and Ollama's copy need about twice the model size")
-    files = []
-    try:
-        for i, layer in enumerate(layers):
-            files.append(download_layer(repo, layer, tok, CACHE / f"{repo.replace('/', '_')}-{tag}-{i}.gguf"))
-        create(r, name, modelfile(family, *files))
-    finally:
-        for f in files:
-            f.unlink(missing_ok=True)  # Ollama keeps its own copy
-    return len(layers) > 1

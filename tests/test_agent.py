@@ -245,8 +245,7 @@ def test_cli_agent_parser_and_defaults(tmp_path: Path):
     assert args.once is True
     assert args.task == "inspect"
 
-    with mock.patch.object(cli.ollama, "running", return_value=True), \
-         mock.patch.object(cli.ollama, "read_dropin", return_value='Environment="OLLAMA_CONTEXT_LENGTH=32768"\n'), \
+    with mock.patch.object(cli.engine, "start"), \
          mock.patch.object(cli, "detect", return_value=mock.Mock(vram_gb=16.0)), \
          mock.patch.object(cli.agent, "repl", return_value=0) as fake_repl:
         rc = cli.cmd_agent(args)
@@ -396,6 +395,9 @@ def test_extension_js_badge_behavior():
     provider._pendingDiffs.set(1, {{ newUri: {{ toString: () => "mentat-diff:/1/new/calc.py" }} }});
     provider._onWebviewMessage({{ type: "approval", id: 1, approved: true }});
     setTimeout(() => {{ assert.strictEqual(closedTabs.length, 1); }}, 20);
+    let freed = null;
+    provider._unloadModel = (m) => {{ freed = m; }};
+    provider._menuAction("unload").then(() => assert.strictEqual(freed, "gemma4:12b"));  // a rejection fails the script
     """
     res = subprocess.run([node, "-e", script], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr
@@ -460,8 +462,7 @@ def test_cli_update_ext_only_dry_run(monkeypatch, capsys):
 
 def test_sysops_mode_defaults_to_plan_and_readonly_allowlist(tmp_path: Path):
     args = cli.build_parser().parse_args(["agent", "--dir", str(tmp_path), "--sysops"])
-    with mock.patch.object(cli.ollama, "running", return_value=True), \
-         mock.patch.object(cli.ollama, "read_dropin", return_value=""), \
+    with mock.patch.object(cli.engine, "start"), \
          mock.patch.object(cli.agent, "repl", return_value=0) as fake_repl:
         assert cli.cmd_agent(args) == 0
         passed = fake_repl.call_args.args[0]
@@ -573,7 +574,7 @@ def test_run_command_streams_output_and_images_attached(tmp_path: Path):
     assert a.messages[1]["images"] == ["AAAA"]
 
     # Test /paste command in repl()
-    with mock.patch.object(agent, "clipboard_image_b64", return_value="BBBB"):
+    with mock.patch("mentat.pictures.from_clipboard", return_value=("BBBB", "")):
         assert agent.repl(a, first_task="/paste fix alignment", once=True) == 0
     assert a.messages[-2]["content"] == "fix alignment"
     assert a.messages[-2]["images"] == ["BBBB"]
@@ -1035,7 +1036,7 @@ def test_json_repl_incognito_and_delete(tmp_path):
 
 def test_kv_cache_prefix_options_and_chunked_trim(tmp_path):
     """#83 stable system prefix, #84 unified Ollama options, #85 chunked tool-output masking."""
-    from mentat import ollama as ollama_mod
+    from mentat import llm
 
     # #83: project_context omits volatile git status so system prompt stays byte-identical
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
@@ -1045,8 +1046,8 @@ def test_kv_cache_prefix_options_and_chunked_trim(tmp_path):
     assert "dirty.txt" in agent.git_status_note(tmp_path)
 
     # #84: unified Ollama options
-    assert ollama_mod.chat_options() == {"num_ctx": ollama_mod.DEFAULT_NUM_CTX}
-    assert ollama_mod.chat_options(16384, temperature=0) == {"num_ctx": 16384, "temperature": 0}
+    assert llm.chat_options() == {"num_ctx": llm.DEFAULT_NUM_CTX}
+    assert llm.chat_options(16384, temperature=0) == {"num_ctx": 16384, "temperature": 0}
 
     # #85: chunked trim drops from >75% to <=55% in one pass instead of trimming 1 item per turn
     a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), context=1000, enable_mcp=False)
@@ -1206,7 +1207,7 @@ def test_command_env_drops_mentats_own_src_from_pythonpath(tmp_path, monkeypatch
 
 
 def test_command_env_strips_mentat_runtime_vars(monkeypatch):
-    monkeypatch.setenv("MENTAT_TEST_FIRST", "1")
+    monkeypatch.setenv("MENTAT_TRAILS", "1")
     monkeypatch.setenv("MENTAT_TRIPWIRES", "on")
     monkeypatch.setenv("MENTAT_MAX_CTX", "8192")
     monkeypatch.setenv("KEEP_ME", "yes")
@@ -1261,33 +1262,23 @@ def test_command_env_caps_xdist_workers_by_ram(monkeypatch):
 
 
 def test_compact_quiet_replaces_prior_summary_instead_of_snowballing(tmp_path, monkeypatch):
-    from mentat import guards, memory
-
-    monkeypatch.setenv("MENTAT_AUTO_NOTES", "on")
     a = agent.Agent(tmp_path, "fake:x", ui=FakeUI(), enable_mcp=False, auto_checks=False, reviewer="off")
-    a.wm = memory.WorkingMemory(tmp_path)
     a.messages.append({"role": "user", "content": "Original task text."})
     a._task_idx = len(a.messages) - 1
     summaries = iter(["- first summary", "- second summary"])
     monkeypatch.setattr(a, "chat", lambda: {"content": next(summaries)})
 
-    a.wm.facts = {"k1": "fact one"}
     a.messages.append({"role": "assistant", "content": "step 1"})
     a.compact(quiet=True)
-    guards.after_compaction(a)
     assert "- first summary" in a.messages[a._task_idx]["content"]
-    assert "- fact one" in a.messages[a._task_idx]["content"]
 
-    a.wm.facts = {"k2": "fact two"}
     a.messages.append({"role": "assistant", "content": "step 2"})
     a.compact(quiet=True)
-    guards.after_compaction(a)
     text = a.messages[a._task_idx]["content"]
     assert text.startswith("Original task text.\n\n(Context was compacted.")
-    assert "- second summary" in text and "- fact two" in text
-    assert "- first summary" not in text and "- fact one" not in text
+    assert "- second summary" in text
+    assert "- first summary" not in text
     assert text.count("(Context was compacted.") == 1
-    assert text.count("(Notes mentat wrote from your tool results before the compaction.") == 1
 
 
 TOOLS = [{"function": {"name": n, "parameters": {"properties": p}}} for n, p in (
@@ -1586,41 +1577,24 @@ def test_build_repeat_guard_and_agent_append_once(tmp_path: Path, monkeypatch):
 
 def test_chat_once_caps_num_predict_and_think_cap_triggers_with_partial_content(tmp_path: Path, monkeypatch):
     """#605: _chat_once sends capped num_predict and aborts runaway thinking even if partial content streamed."""
-    import http.server
-    import threading
+    import fake_llama
 
     seen_bodies: list[dict] = []
 
-    class _Handler(http.server.BaseHTTPRequestHandler):
+    class _Handler(fake_llama.Handler):
         def do_POST(self):  # noqa: N802
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            seen_bodies.append(body)
-            self.send_response(200)
-            self.send_header("Content-Type", "application/x-ndjson")
-            self.end_headers()
-            chunks = [
-                {"message": {"role": "assistant", "content": "Hmm, "}, "done": False},
-                {"message": {"role": "assistant", "thinking": "t" * 60}, "done": False},
-                {"message": {"role": "assistant", "thinking": "t" * 60}, "done": False},
-                {"message": {"role": "assistant", "content": "never reached"}, "done": True, "done_reason": "stop"},
-            ]
-            for ch in chunks:
-                try:
-                    self.wfile.write((json.dumps(ch) + "\n").encode())
-                    self.wfile.flush()
-                except OSError:
-                    break
+            seen_bodies.append(self.body())
+            self.start()
+            try:
+                self.chunk({"message": {"content": "Hmm, "}})
+                self.chunk({"message": {"thinking": "t" * 60}})
+                self.chunk({"message": {"thinking": "t" * 60}})
+                self.chunk({"message": {"content": "never reached"}, "done": True})
+            except OSError:
+                pass
 
-        def log_message(self, *a):
-            pass
-
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    srv = fake_llama.serve(monkeypatch, _Handler)
     try:
-        url = f"http://127.0.0.1:{srv.server_port}"
-        monkeypatch.setattr(agent.ollama, "API", url)
-        monkeypatch.setenv("MENTAT_OLLAMA_API", url)
-        monkeypatch.setattr(agent.ollama, "running", lambda: True)
         monkeypatch.setattr(agent, "_gpu_util", lambda: None)
         monkeypatch.setenv("MENTAT_THINK_CAP", "50")
         monkeypatch.delenv("MENTAT_WORKER_OPTIONS", raising=False)
@@ -1629,6 +1603,6 @@ def test_chat_once_caps_num_predict_and_think_cap_triggers_with_partial_content(
         a.messages.append({"role": "user", "content": "hi"})
         reply = a._chat_once()
         assert reply.get("think_capped") is True
-        assert seen_bodies and seen_bodies[0]["options"]["num_predict"] == 9600
+        assert seen_bodies and seen_bodies[0]["max_tokens"] == 9600
     finally:
         srv.shutdown()

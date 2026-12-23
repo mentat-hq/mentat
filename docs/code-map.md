@@ -28,5 +28,4 @@
   `_onWebviewMessage`, menus) + the whole webview in `_getHtml` (one template literal: no backticks or
   `${` in webview code; double every backslash, e.g. "\\n" and /\\s+/).
 - `bench/selfhost/`: self-hosting benchmark (docs/self-hosting-benchmark.md).
-- `bench/`: hard bench (`run.py`, `tasks_hard.py`) and `bench_orchestrator.py` (model-pairing matrix).
 - `scripts/uicheck/`: headless UI tests (see docs/testing.md). `scripts/build_vsix.py`: build/bump/install.

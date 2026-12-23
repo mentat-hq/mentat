@@ -477,7 +477,10 @@ ollama run {model} "Say ok." >/dev/null 2>&1 && ollama ps | tail -n +2  # loads 
         "install": "",  # needs the checkout: done after `uv sync`, in the pull phase
         "pull": """export MENTAT_ENGINE=llamacpp
 pulled() {{ tail -40 /root/pull.log; exit 1; }}  # the reason goes into setup.log, which the launcher saves
+echo PHASE engine  # its own phase: the slow-download guard judges only the model files, which PROBE counts
+(apt-get update -qq && apt-get install -y -qq libgomp1 libstdc++6) >>/root/pull.log 2>&1 || pulled  # the image has neither
 uv run -q mentat engine install >>/root/pull.log 2>&1 || pulled
+echo PHASE pull
 for m in {model} {extra}; do [ -n "$m" ] || continue; uv run -q mentat engine get $m >>/root/pull.log 2>&1 || pulled; done
 uv run -q mentat engine models --json >/root/models.txt  # every file's sha256, kept with the results""",
         "load": """export MENTAT_ENGINE=llamacpp
@@ -497,7 +500,10 @@ ENGINE_NAMES = {"ollama": "Ollama", "llamacpp": "llama.cpp"}
 def engine_missing(commit: str, review_eval: bool = False) -> str:
     """Why a llama.cpp box can't work at this commit, checked before anything is rented ('' = it can)."""
     if review_eval:
-        return "--review-eval still installs its models through Ollama; run it with --engine ollama"
+        ev = subprocess.run(["git", "show", f"{commit}:bench/selfhost/review_eval.py"], capture_output=True, text=True,
+                            check=False)
+        if "11434" in ev.stdout:
+            return f"review_eval.py at {commit[:9]} talks to Ollama itself: pin a newer --commit or use --engine ollama"
     cli = subprocess.run(["git", "show", f"{commit}:src/mentat/cli.py"], capture_output=True, text=True, check=False)
     if cli.returncode:
         return f"can't read src/mentat/cli.py at {commit[:9]} (fetch it first?)"
@@ -505,6 +511,21 @@ def engine_missing(commit: str, review_eval: bool = False) -> str:
     have = set(re.findall(r'"(\w+)"', m.group(1))) if m else set()
     lack = [w for w in ("install", "get", "models", "start") if w not in have]
     return f"mentat at {commit[:9]} has no `mentat engine {'|'.join(lack)}`: pin a newer --commit" if lack else ""
+
+
+def llama_only(commit: str, review_eval: bool, a: argparse.Namespace) -> str:
+    """Why an Ollama box can't run this at this commit ('' = it can): the reviewer eval and the laptop suite talk
+    to llama-server only once they no longer name Ollama's port."""
+    cells = Path(a.cells).read_text() if getattr(a, "cells", None) else ""
+    laptop = "laptop" in " ".join([*getattr(a, "bench", []), cells])
+    for on, script in ((review_eval, "review_eval.py"), (laptop, "laptop_suite.py")):
+        if not on:
+            continue
+        src = subprocess.run(["git", "show", f"{commit}:bench/selfhost/{script}"], capture_output=True, text=True,
+                             check=False).stdout
+        if src and "11434" not in src:
+            return f"{script} at {commit[:9]} needs mentat's llama.cpp engine: add --engine llamacpp"
+    return ""
 
 
 def setup_script(a: argparse.Namespace, commit: str) -> str:
@@ -557,9 +578,7 @@ def setup(target: tuple[str, int], a: argparse.Namespace, commit: str, ssh_up: f
             if st["rc"] is not None:
                 break
         why = guards.early_abort(samples, time.time(), ssh_up, getattr(a, "ready_within", guards.READY_WITHIN),
-                                   # guards.PROBE counts Ollama's folders only, so a llama.cpp pull looks like 0 MB/s:
-                                   # its boxes rely on --ready-within until PROBE counts the engine's model store
-                                   getattr(a, "min_mbs", guards.MIN_MBPS) if getattr(a, "engine", "ollama") == "ollama" else 0)
+                                   getattr(a, "min_mbs", guards.MIN_MBPS))
         if why:
             meta["aborted"], meta["pull_mbs"] = why, guards.pull_rate(samples)
             ssh(target, "cat /root/setup.log", timeout=60, quiet=True)
@@ -619,7 +638,8 @@ def run(a: argparse.Namespace) -> int:
         return 2
     commit = a.commit or plan.get("commit") or subprocess.run(
         ["git", "rev-parse", "origin/main"], capture_output=True, text=True, check=True).stdout.strip()
-    if eng != "ollama" and (why := engine_missing(commit, bool(getattr(a, "review_eval", "")))):
+    if (why := engine_missing(commit, bool(getattr(a, "review_eval", ""))) if eng != "ollama"
+            else llama_only(commit, bool(getattr(a, "review_eval", "")), a)):
         log(f"refusing to rent: {why}")
         return 2
     dest = RESULTS / f"{a.run}-vast-{a.tier}"
@@ -776,8 +796,8 @@ def run(a: argparse.Namespace) -> int:
             # The reviewer eval instead of the task suite: pull the candidates, build the cases, review them.
             models = [m for m in a.review_eval.split(",") if m]
             ev, d = "uv run python bench/selfhost/review_eval.py", shlex.quote(f"/root/results/{a.run}")
-            bench = ["sh", "-c", " && ".join([f"uv run -q python -m mentat.sources install {shlex.quote(m)} >>/root/pull.log 2>&1"
-                                              for m in models]
+            get = "python -m mentat.sources install" if eng == "ollama" else "mentat engine get"
+            bench = ["sh", "-c", " && ".join([f"uv run -q {get} {shlex.quote(m)} >>/root/pull.log 2>&1" for m in models]
                                              + [f"{ev} --build {d}", f"{ev} --run {d} --repeat {int(a.repeat)} "
                                                 + " ".join(map(shlex.quote, models))]
                                              + ([f"{ev} --fixup {d} " + " ".join(map(shlex.quote, models))]
