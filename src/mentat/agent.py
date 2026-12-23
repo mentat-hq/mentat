@@ -939,7 +939,7 @@ class Agent:
         self.ws.cancel = self.cancel
         self.ws.retry = self.retry
         self.busy = False
-        self.quiet = False               # set during mid-run compaction: don't stream the summary as a reply
+        self.quiet = self.condensing = False  # compact(): summary not shown (mid-run); read as text, not calls (#696)
         self.owns_cancel = True          # False when an orchestrator shares its Stop event and clears it itself
         self.was_cancelled = False
         self.actions: list[dict] = []    # what the last run actually did (from tool results)
@@ -1643,7 +1643,7 @@ class Agent:
         conn.close()
         if content or thinking:
             (self.ui.say if content else self.ui.think)("\n")
-        calls, content, more = after_stream(self.ui, content, calls, tools, capped, len(thinking))  # toolfmt, #366
+        calls, content, more = after_stream(self.ui, content, calls, () if self.condensing else tools, capped, len(thinking))
         reply = {"role": "assistant", "content": _CHANNEL_RX.sub("", content), **more}
         if thinking:
             reply["thinking"] = thinking
@@ -1914,7 +1914,7 @@ class Agent:
         self.messages.append(prompt)
         saved_plan = self.plan
         self.plan = True
-        self.quiet = quiet
+        self.quiet, self.condensing = quiet, True
         try:
             reply = self.chat()
         except BaseException:
@@ -1923,7 +1923,7 @@ class Agent:
             raise
         finally:
             self.plan = saved_plan
-            self.quiet = False
+            self.quiet = self.condensing = False
         summary = reply.get("content", "").strip()
         task = dict(self.messages[self._task_idx]) if quiet and 0 < self._task_idx < len(self.messages) else None
         self.reset()
