@@ -195,11 +195,19 @@ def _missing(defaults: list[str]) -> list[str]:
 
 
 def cmd_engine(args) -> int:
-    if (args.what == "use") != bool(args.name):
+    if args.what == "use" and args.name not in ("llamacpp", "ollama"):
         bad("say `mentat engine use llamacpp` or `mentat engine use ollama`")
         return 2
+    if (args.what == "remove") > bool(args.name) or (args.name and args.what not in ("use", "unload", "remove")):
+        bad("say `mentat engine remove MODEL`" if args.what == "remove" else f"`mentat engine {args.what}` takes no name")
+        return 2
     try:
-        print(engine.use(args.name) if args.name else getattr(engine, args.what)())
+        if args.what == "models":
+            have = engine.models()
+            print(json.dumps(have) if args.json else "\n".join(
+                f"{m['name']}  {m['bytes'] / 1e9:.1f} GB{'  (loaded)' if m['loaded'] else ''}" for m in have) or "no models")
+        else:
+            print(getattr(engine, args.what)(*([args.name] if args.name else [])))
     except (OSError, RuntimeError) as e:
         bad(str(e))
         return 1
@@ -1011,9 +1019,10 @@ def build_parser() -> argparse.ArgumentParser:
     gq.add_argument("--json", action="store_true", help="print JSON instead of text")
     gq.set_defaults(func=lambda a: gpuqueue.main(["--json"] if a.json else []))
 
-    en = sub.add_parser("engine", help="llama.cpp's server: status, start, stop, or use llamacpp|ollama")
-    en.add_argument("what", nargs="?", default="status", choices=["status", "start", "stop", "use"])
-    en.add_argument("name", nargs="?", choices=["llamacpp", "ollama"], help="with use: the engine mentat talks to")
+    en = sub.add_parser("engine", help="llama.cpp's server and its models")
+    en.add_argument("what", nargs="?", default="status", choices=["status", "start", "stop", "use", "models", "unload", "remove"])
+    en.add_argument("name", nargs="?", help="with use: llamacpp or ollama; with unload or remove: a model")
+    en.add_argument("--json", action="store_true", help="with models: print JSON")
     en.set_defaults(func=cmd_engine)
 
     lp = sub.add_parser("loops", help="show open loops: launched jobs and promises not yet collected")

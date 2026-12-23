@@ -73,6 +73,13 @@ def models(timeout: float = 3) -> list[dict]:
              "loaded": (m.get("status") or {}).get("value", "loaded") == "loaded"} for m in data]
 
 
+def unload(model: str) -> None:
+    """Take a model off the GPU and wait until it is gone; the next chat loads it again. Raises OSError or ValueError."""
+    body = json.dumps({"model": model}).encode()
+    with _open(urllib.request.Request(api() + "/models/unload?wait=1", data=body, headers=headers()), timeout=30) as resp:
+        json.loads(resp.read())
+
+
 def running() -> bool:
     try:
         with _open(api() + "/health", timeout=2) as resp:

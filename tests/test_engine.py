@@ -114,3 +114,20 @@ def test_use_and_cli(home, monkeypatch, capsys):
     assert cli.main(["engine", "use"]) == 2 and cli.main(["engine", "stop", "ollama"]) == 2
     monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
     assert "wins" in engine.use("ollama")
+
+
+def test_models_are_listed_unloaded_and_removed(home, monkeypatch, capsys):
+    folder = home.parent / "models" / "gemma4-12b"
+    (folder / "notes.txt").write_text("mine")
+    gone = []
+    monkeypatch.setattr(llamacpp, "models", lambda timeout=3: [{"name": "gemma4:12b", "loaded": not gone}])
+    monkeypatch.setattr(llamacpp, "unload", gone.append)
+    assert cli.main(["engine", "models", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == [{"name": "gemma4:12b", "bytes": 0, "loaded": True},
+                                                   {"name": "nemotron-3-nano:4b", "bytes": 0, "loaded": False}]
+    assert engine.unload("nemotron-3-nano:4b").endswith("not loaded") and gone == []
+    assert cli.main(["engine", "remove", "gemma4:12b"]) == 0 and gone == ["gemma4:12b"]
+    assert [f.name for f in folder.iterdir()] == ["notes.txt"]  # only the model's files, never someone else's
+    for args in (["remove"], ["remove", "../engine"], ["use"], ["use", "x"], ["stop", "gemma4:12b"]):
+        assert cli.main(["engine", *args]) in (1, 2), args
+    assert (home / "llama.cpp").is_dir()

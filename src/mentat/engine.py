@@ -171,3 +171,35 @@ def status() -> str:
         return "\n".join(lines + [f"  {m['name']}{'  (loaded)' if m['loaded'] else ''}" for m in llamacpp.models()])
     except (OSError, ValueError) as e:
         return "\n".join([*lines, f"  can't list its models: {e}"])
+
+
+def models() -> list[dict]:
+    """The models on disk: {"name", "bytes", "loaded"}. A stopped server has none loaded."""
+    try:
+        loaded = {m["name"] for m in llamacpp.models() if m["loaded"]}
+    except (OSError, ValueError):
+        loaded = set()
+    return [{"name": n, "bytes": sum(f.stat().st_size for f in files(n).values()), "loaded": n in loaded}
+            for n in sources.catalog() if files(n)]
+
+
+def unload(model: str = "") -> str:
+    """Take one model, or every loaded one, off the GPU. The next chat loads it again."""
+    gone = [m["name"] for m in models() if m["loaded"] and model in ("", m["name"])]
+    for name in gone:
+        llamacpp.unload(name)
+    return f"unloaded {', '.join(gone)}" if gone else f"{model or 'nothing'} was {'not ' if model else ''}loaded"
+
+
+def remove(model: str) -> str:
+    """Delete a model's own files (only names mentat knows, only .gguf files) and its folder when that leaves it empty."""
+    if model not in sources.catalog() or not files(model):
+        raise RuntimeError(f"no model {model} in {MODELS}")
+    unload(model)
+    folder = files(model)["model"].parent
+    size = sum(f.stat().st_size for f in folder.glob("*.gguf"))
+    for f in folder.glob("*.gguf"):
+        f.unlink()
+    with contextlib.suppress(OSError):
+        folder.rmdir()
+    return f"removed {model} ({size / 1e9:.1f} GB)"

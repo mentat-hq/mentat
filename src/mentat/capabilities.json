@@ -237,7 +237,8 @@
   {
    "id": "engine",
    "cli": [
-    "engine"
+    "engine",
+    "engine --json"
    ],
    "ui": [],
    "exempt": "cli-only",
