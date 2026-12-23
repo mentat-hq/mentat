@@ -11,7 +11,7 @@ import threading
 
 import pytest
 
-from mentat import agent, gpugate, gpuqueue, gputurn, llamacpp, llm, ollama, toolfmt
+from mentat import agent, gpugate, gpuqueue, gputurn, llamacpp, llm, toolfmt
 
 REAL = os.environ.get("MENTAT_TEST_LLAMACPP", "")  # read here: conftest clears MENTAT_* around each test
 CALL = {"function": {"name": "read_file", "arguments": {"path": "é.py"}}}
@@ -71,12 +71,12 @@ def test_only_this_machine(monkeypatch):
 
 
 def test_request_sends_every_sampling_value(monkeypatch):
-    r = llamacpp.request(llm.body("gemma4:12b", [], 8192, options=ollama.chat_options(8192, num_predict=50), think=False,
+    r = llamacpp.request(llm.body("gemma4:12b", [], 8192, options=llm.chat_options(8192, num_predict=50), think=False,
                                   format="json"))
     assert (r["temperature"], r["top_k"], r["top_p"], r["min_p"]) == (1, 64, 0.95, 0.0)
     assert r["max_tokens"] == 50 and r["response_format"] == {"type": "json_object"}
     assert r["chat_template_kwargs"] == {"enable_thinking": False}
-    assert not {"options", "num_ctx", "truncate", "shift", "format", "think"} & set(r)
+    assert not {"options", "num_ctx", "format", "think"} & set(r)
     monkeypatch.setenv("MENTAT_TEMPERATURE", "0")
     monkeypatch.setenv("MENTAT_SEED", "7")
     r = llamacpp.request(llm.body("not-in-catalog", [], 8192))

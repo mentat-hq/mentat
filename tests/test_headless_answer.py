@@ -2,7 +2,7 @@
 import io
 from pathlib import Path
 
-from mentat import agent, nudges, ollama
+from mentat import agent, llm, nudges
 from test_agent import FakeUI
 
 
@@ -50,11 +50,11 @@ def test_piped_stdout_gets_only_the_answer(monkeypatch):
 
 def test_temperature_and_seed_reach_every_call(monkeypatch):
     monkeypatch.delenv("MENTAT_TEMPERATURE", raising=False)
-    assert "temperature" not in ollama.chat_options()
+    assert "temperature" not in llm.chat_options()
     monkeypatch.setenv("MENTAT_TEMPERATURE", "0")
     monkeypatch.setenv("MENTAT_SEED", "42")
-    o = ollama.chat_options()
+    o = llm.chat_options()
     assert o["temperature"] == 0.0 and o["seed"] == 42
     for bad in ("warm", "nan", "inf", "-1"):
         monkeypatch.setenv("MENTAT_TEMPERATURE", bad)
-        assert "temperature" not in ollama.chat_options()
+        assert "temperature" not in llm.chat_options()

@@ -22,32 +22,6 @@ from .models import Tier
 from .system import Runner, root_via_wsl, sudo_prefix
 
 API = "http://127.0.0.1:11434"
-DEFAULT_NUM_CTX = 32768
-# Sent with every conductor call (#366): Ollama's 5 min default unloads an idle conductor during a long worker
-# run, and the next handoff reloads it. Each loaded model keeps its own runner and prefix cache, so on 16 GB the
-# conductor, worker and a small reviewer all stay resident. Workers keep Ollama's default, so a big worker model
-# doesn't hold the GPU for long after a session.
-KEEP_ALIVE = "30m"
-
-
-def chat_options(num_ctx: int = DEFAULT_NUM_CTX, **extra) -> dict:
-    """Unified Ollama options dict (#84) so identical num_ctx is sent on every call and KV cache is preserved."""
-    from .hardware import max_ctx
-    opts: dict = {"num_ctx": max_ctx(int(num_ctx or DEFAULT_NUM_CTX))}
-    if os.environ.get("MENTAT_NUM_GPU", "").isdigit():  # hardware tiers: 0 = simulate a machine without a GPU
-        opts["num_gpu"] = int(os.environ["MENTAT_NUM_GPU"])
-    if os.environ.get("MENTAT_SEED", "").isdigit():  # bench: a fixed sampling seed (#366)
-        opts["seed"] = int(os.environ["MENTAT_SEED"])
-    temp = os.environ.get("MENTAT_TEMPERATURE", "").strip()
-    if temp:  # headless runs that must repeat (#376); unset = the model's own default
-        try:
-            t = float(temp)
-            if 0 <= t < float("inf"):  # nan and inf would make the request invalid JSON
-                opts["temperature"] = t
-        except ValueError:
-            pass
-    opts.update(extra)
-    return opts
 # Tests (scripts/uicheck) point the agent at a scripted fake Ollama. Only this machine is accepted.
 _override = os.environ.get("MENTAT_OLLAMA_API", "").rstrip("/")
 if _override.startswith(("http://127.0.0.1:", "http://localhost:")):
