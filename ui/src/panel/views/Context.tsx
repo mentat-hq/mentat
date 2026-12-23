@@ -1,6 +1,6 @@
 // Context page (a row of the Overview): what the model gets with every message (instructions, pins, notes) and saved
 // items, from the folder's store (src/mentat/context.py). Same frame as the Overview.
-import { createMemo, createSignal, flush, For, Show } from "solid-js";
+import { createMemo, createRoot, createSignal, flush, For, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { byId, closest, watch } from "../../shared/dom";
@@ -96,18 +96,16 @@ function addNote(): void {
   byId("cxNoteIn").focus();
 }
 
-function Page(p: { data: ContextData }): JSX.Element {
-  // Ages stand still while the page is hidden.
-  const now = createMemo((last?: number) => (open() ? s.now : last ?? 0));
+function Page(p: { data: ContextData; now: number }): JSX.Element {
   return <>
     <Section id="cxRules" name="Instructions" rows={ruleRows(p.data)} empty="" hasFirst={true} />
     <Section id="cxPins" name="Pinned" rows={pinRows(p.data)} empty="Pin files mentat should always see" add={{ tip: "Pin file or folder", go: () => cxSend({ op: "pin_pick" }) }} />
-    <Section id="cxNotes" name="Notes" rows={noteRows(p.data, now())} empty="Facts mentat should remember" hasFirst={noteOpen()}
+    <Section id="cxNotes" name="Notes" rows={noteRows(p.data, p.now)} empty="Facts mentat should remember" hasFirst={noteOpen()}
       add={{ tip: "Add note", go: addNote }} first={<Show when={noteOpen()}><NewNote /></Show>} />
-    <Section id="cxSaved" name="Saved" rows={savedRows(p.data, now())} empty="Reports and plans mentat saves" />
+    <Section id="cxSaved" name="Saved" rows={savedRows(p.data, p.now)} empty="Reports and plans mentat saves" />
   </>;
 }
-function meter(d: ContextData | null): void {
+function meter(d: ContextData | null | undefined): void {
   if (!d) return;
   const win = d.window || WINDOW;
   byId("cxTok").textContent = cxK(d.tokens) + " / " + Math.round(win / 1024) + "k";
@@ -137,8 +135,12 @@ export function onContext(ev: Ev<"context"> | Ev<"context_changed">): void {
 }
 
 export function mountContext(): void {
-  render(() => <Show when={data()}>{(d) => <Page data={d()} />}</Show>, byId("cxBody"));
-  watch(data, meter);
+  createRoot(() => {
+    // While the page is closed it keeps what it last showed, so a ticking time costs nothing then.
+    const shown = createMemo((last?: { data: ContextData | null; now: number }) => (open() ? { data: data(), now: s.now } : last));
+    render(() => <Show when={shown()?.data}>{(d) => <Page data={d()} now={shown()?.now ?? 0} />}</Show>, byId("cxBody"));
+    watch(() => shown()?.data, meter);
+  });
   byId("cxBack").onclick = ovOpen;
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && cxIsOpen() && escFor("cxPage", e)) { cxClose(); input.focus(); } });
 }

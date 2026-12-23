@@ -110,7 +110,6 @@ const End = (p: { m: OvModel }): JSX.Element => <>
 export const ovIsOpen = (): boolean => document.body.classList.contains("ov-open");
 /** Everything the page and the badge show is state, so they follow a change by themselves; this draws what is still due. */
 export function ovBadge(): void { flush(); }
-export const ovChanged = ovBadge;
 
 const badgeCount = (n: number): string => (n > 9 ? "9+" : n > 0 ? String(n) : "");  // status icon badges stay one glyph wide
 const waiting = (): number => ovPending().length || s.jobs.filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
