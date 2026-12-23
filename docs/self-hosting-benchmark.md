@@ -321,7 +321,6 @@ a date at most two weeks out. The date goes in `switches.ENDS`; past it, `script
 | --- | --- | --- |
 | `TRIPWIRES` | every 15 tool calls with no saved edit, the reviewer model (nemotron-3-nano:4b) answers 3 fixed yes/no questions about a code-built fact packet; code trips on "repeating itself": first a plan/edit-now note, then a stop (docs/tripwires.md) | circling with no edit (#296, self-fix #8) |
 | `SLIM_TOOLS` | trims worker Turn-0 tool schemas to core coding tools (`read_file`, `outline`, `search`, `find_symbol`, `replace_in_file`, `replace_lines`, `write_file`, `append_file`, `run_command`, `ask_user`, `submit_plan`), loading SSH and `gpu_status` tools only when the task mentions them. On by default: `--switch NO_SLIM_TOOLS` turns it off for an A/B | Turn-0 prompt bloat on 8k–16k contexts and diluted 12B attention (#483) |
-| `NEW_TEST` | at done, when the task's diff adds a public function or class in a non-test `.py` file and no test file gained a test or assert, asks once for one test that fails without the change, called the way the request says; never blocks, skipped near `MENTAT_DEADLINE`; `shadow` logs only (src/mentat/newtest.py) | wrong_fix: wrong contract, wrong module, set on one object and called on another (#650) |
 
 **Did it fire?** Every switch above counts itself in the trace's `guards`
 (names: docs/trace-schema.md). A switch that never fired in a run gets no credit or blame for that run.
