@@ -15,6 +15,7 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
 
     none = tmp_path_factory.getbasetemp() / "no-engine"
     monkeypatch.setattr(ollama, "local_models", lambda: [])
+    monkeypatch.setattr(ollama, "DROPIN", none / "ollama.conf")  # `mentat uninstall` removes the real one with sudo
     monkeypatch.setattr(engine, "DIR", none)
     monkeypatch.setattr(engine, "MODELS", none / "models")
     monkeypatch.setattr(llamacpp, "KEY_FILE", none / "key")
