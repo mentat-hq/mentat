@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
-from mentat import agent, checks
+from mentat import agent, checks, facts
 from test_agent import FakeUI
 
 
@@ -426,6 +427,15 @@ def test_pytest_check_uses_the_projects_venv_and_only_the_check_does(tmp_path: P
     assert "venv python" not in a.ws.run_command("python3 -c 'print(1)'")   # the model's own commands: as before
 
 
+def test_the_venv_goes_in_front_of_the_projects_own_direnv_path(tmp_path: Path):
+    _venv(tmp_path)
+    (tmp_path / ".venv" / "bin" / "python3").write_text('#!/bin/sh\necho "PATH=$PATH KEEP=$KEEP"\n')
+    a = _agent(tmp_path)
+    a.ws.access = SimpleNamespace(mask=lambda s: s, direnv_env=lambda: {"PATH": "/nix/tools:/usr/bin:/bin", "KEEP": "1"})
+    out = checks.run(a.ws, "pytest", "python3 -m pytest -q -x")
+    assert f"PATH={tmp_path}/.venv/bin:/nix/tools:/usr/bin:/bin KEEP=1" in out
+
+
 def test_a_worktree_borrows_the_checkouts_venv_but_tests_its_own_code(tmp_path: Path):
     home, wt = tmp_path / "home", tmp_path / "wt"
     (wt / "src").mkdir(parents=True)
@@ -446,5 +456,13 @@ def test_a_missing_pytest_is_not_a_failure_for_the_model(tmp_path: Path):
     assert a._run_checks(["a.py"]) == []
     last = a.actions[-1]
     assert (last["what"], last["status"]) == ("check: pytest", "declined") and "isn't installed" in last["detail"]
-    say["out"] = "exit code 1\nE   ModuleNotFoundError: No module named pytest"   # a test's own output still fails
-    assert [f[0] for f in a._run_checks(["a.py"])] == ["pytest"]
+    got = facts.gather(tmp_path, a.actions)
+    assert "`pytest` NOT RUN (pytest isn't installed for this project)" in facts.bullets(got)[-1]   # said, not hidden
+    assert facts.unbacked("All tests pass.", got) == "the tests did not run (see Checks)"
+    own = got | {"checks": got["checks"] | {".venv/bin/python -m pytest": (True, "2 passed")}}
+    assert facts.unbacked("All tests pass.", own) == ""   # the model's own passing run still counts
+    for out in ("E   ModuleNotFoundError: No module named pytest", "python3: No module named pytest\n1 failed in 0.02s"):
+        say["out"] = "exit code 1\n" + out   # a test's own output is still a failure
+        assert [f[0] for f in a._run_checks(["a.py"])] == ["pytest"]
+    say["out"] = "exit code 2\nerror: Failed to spawn: `pytest`\n  Caused by: No such file"   # the same in a uv project
+    assert a._run_checks(["a.py"]) == []

@@ -130,14 +130,15 @@ def _has_pytest(root: Path) -> bool:
 
 
 def _venv_env(ws) -> dict[str, str]:
-    """PATH (and PYTHONPATH, so a worktree tests its own code) that make `python3 -m pytest` use the project's .venv.
+    """What goes in front of PATH (and PYTHONPATH, so a worktree tests its own code) to make `python3 -m pytest` use
+    the project's .venv.
 
     The command itself stays the allowlisted `python3 -m pytest`, so nothing new is asked, and the model's own
     commands never get this PATH (#827). {} when no .venv of the project has pytest."""
     for home in dict.fromkeys(h for h in (ws.root, ws.home) if h):
         bin_dir = home / ".venv" / "bin"
         if (bin_dir / "python3").exists() and any((home / ".venv").glob("lib/python*/site-packages/pytest/__init__.py")):
-            env = {"PATH": os.pathsep.join([str(bin_dir), os.environ.get("PATH", os.defpath)])}
+            env = {"PATH": str(bin_dir)}
             if home != ws.root:   # the checkout's .venv may hold an editable install of the checkout's code
                 own = [str(d) for d in (ws.root / "src", ws.root) if d.is_dir()]
                 env["PYTHONPATH"] = os.pathsep.join(own)
@@ -146,6 +147,7 @@ def _venv_env(ws) -> dict[str, str]:
 
 
 NO_PYTEST = re.compile(r"^(?:\S*python\S*: No module named pytest|error: Failed to spawn: `pytest`)\s*$", re.M)
+TESTS_RAN = re.compile(r"\b\d+ (?:passed|failed|errors?|skipped)\b")   # a test may print that line itself
 
 
 def run(ws, label: str, cmd: str) -> str:
@@ -155,7 +157,9 @@ def run(ws, label: str, cmd: str) -> str:
         result = ws.run_command(cmd, timeout=300)
     finally:
         ws.check_env = {}
-    if label == "pytest" and not passed(result) and NO_PYTEST.search(result):
+    if label == "pytest" and not passed(result) and NO_PYTEST.search(result) and not TESTS_RAN.search(result):
+        from . import prtext
+        ws.checks_seen.pop(prtext.check_label(cmd), None)   # not a failed test run either
         return "NOT RUN: pytest isn't installed for this project\n" + result
     return result
 
