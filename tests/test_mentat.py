@@ -369,76 +369,7 @@ def test_prereqs_dnf_and_unknown(monkeypatch):
         ollama.install_prereqs(r)
 
 
-# ---------- demo project ----------
-
-from mentat import demo
-import subprocess, sys
-
-
-def test_demo_create_keep_and_reset(tmp_path):
-    p = tmp_path / "d"
-    assert demo.create(p)
-    (p / "calc.py").write_text("changed")
-    assert not demo.create(p)  # leaves the person's work alone
-    assert (p / "calc.py").read_text() == "changed"
-    assert demo.create(p, reset=True)
-    assert "return a - b" in (p / "calc.py").read_text()
-
-
-def _run_tests(p):
-    return subprocess.run([sys.executable, "-m", "unittest", "-q"], cwd=p, capture_output=True, text=True)
-
-
-def test_demo_tests_fail_then_are_fixable(tmp_path):
-    demo.create(tmp_path)
-    assert _run_tests(tmp_path).returncode != 0  # the bugs are real
-    (tmp_path / "calc.py").write_text(
-        "def add(a, b):\n    return a + b\n\n\n"
-        "def average(numbers):\n    return sum(numbers) / len(numbers) if numbers else 0\n\n\n"
-        "def is_even(n):\n    return n % 2 == 0\n")
-    res = _run_tests(tmp_path)
-    assert res.returncode == 0, res.stderr
-
-
-def test_demo_command_no_open(monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(demo, "DEFAULT_PATH", tmp_path / "demo")
-    assert cli.main(["demo", "--no-open"]) == 0
-    assert (tmp_path / "demo" / "TRY.md").exists()
-    assert "created" in capsys.readouterr().out
-
-
-def test_demo_try_md_cpu_tier(monkeypatch, tmp_path):
-    monkeypatch.setenv("MENTAT_HW", "cpu")
-    p = tmp_path / "cpu-demo"
-    assert demo.create(p)
-    text = (p / "TRY.md").read_text()
-    assert "nvidia-smi" not in text
-    assert "CPU mode" in text
-
-
-@pytest.mark.parametrize("hw", ["full", "small"])
-def test_demo_try_md_gpu_tiers(monkeypatch, tmp_path, hw):
-    monkeypatch.setenv("MENTAT_HW", hw)
-    p = tmp_path / f"{hw}-demo"
-    assert demo.create(p)
-    text = (p / "TRY.md").read_text()
-    assert "nvidia-smi" in text
-
-
-def test_demo_try_md_explicit_tier_override(monkeypatch, tmp_path):
-    from mentat import hardware
-
-    monkeypatch.setenv("MENTAT_HW", "full")
-    p_cpu = tmp_path / "override-cpu"
-    assert demo.create(p_cpu, tier=hardware.pick(0, "cpu"))
-    cpu_text = (p_cpu / "TRY.md").read_text()
-    assert "nvidia-smi" not in cpu_text
-    assert "CPU mode" in cpu_text
-
-    monkeypatch.setenv("MENTAT_HW", "cpu")
-    p_gpu = tmp_path / "override-gpu"
-    assert demo.create(p_gpu, tier=hardware.pick(16, "full"))
-    assert "nvidia-smi" in (p_gpu / "TRY.md").read_text()
+from mentat import demo  # its own tests: tests/test_demo.py
 
 
 # Model downloads: tests/test_sources.py
