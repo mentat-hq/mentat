@@ -698,9 +698,9 @@
     if (!on && workTimer) { clearInterval(workTimer); workTimer = null; }
   }
 
-  // New-chat screen chips. Defaults are this list (label 2 words max, hint = tooltip). Custom starters are
+  // Starters: the group in the + menu. Defaults are this list (label 2 words max, hint = tooltip). Custom starters are
   // markdown files in .mentat/starters/ (repo) and ~/.mentat/starters/ (user), sent by the extension host.
-  // Order: pinned, repo, user, defaults; at most 8; never reordered by use. Right-click hides a chip.
+  // Order: pinned, repo, user, defaults; at most 8; never reordered by use. Right-click hides one.
   // Each starter also runs as /id in chat. ctx asks the host to add context: "file" (active file),
   // "problems" (VS Code diagnostics).
   const ICON = {
@@ -746,12 +746,12 @@
   function findStarter(id) { return allStarters().find((c) => c.id === id); }
   function starterHtml(c) {
     const hint = typeof c.hint === "function" ? c.hint() : (c.hint || "");
-    const on = c.kind === "toggle" && c.on();
-    return '<button class="chip starter' + (c.kind === "toggle" ? " toggle" : "") + (on ? " on" : "") + '" data-starter="' + escHtml(c.id) + '"'
-      + ' data-tip="' + escHtml(hint + (hint ? " · " : "") + "/" + c.id) + '"' + (c.kind === "toggle" ? ' aria-pressed="' + on + '"' : "") + '>'
+    return '<button class="starter" data-starter="' + escHtml(c.id) + '" data-tip="' + escHtml(hint + (hint ? " · " : "") + "/" + c.id) + '">'
       + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + (ICON[c.icon] || ICON.spark) + '</svg>'
       + '<span class="s-label">' + escHtml(c.label) + '</span></button>';
   }
+  function paintStarters() { document.getElementById("startersMenu").innerHTML = getStarters().map(starterHtml).join(""); }
+  paintStarters();
   const GHOST_SVG = '<svg class="w-sigil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg>';
   let incognito = false;
   const SIGIL_SVG = '<svg class="w-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt">'
@@ -774,13 +774,14 @@
   // on hover, again after LOGO_REST while the pointer stays. Reduced motion (the system's, or VS Code's own setting) gets
   // a fade instead, and no repeat.
   const LOGO_REST = 3000;
+  const lessMotion = () => document.body.classList.contains("vscode-reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
   let logoRest = 0, logoPlays = 0;
   function playLogo(hover) {
     const logo = log.querySelector(".w-sigil");
     if (!logo || logo.dataset.play) return;
     clearTimeout(logoRest);
     logoPlays++;
-    const calm = document.body.classList.contains("vscode-reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const calm = lessMotion();
     logo.dataset.play = (calm ? "fade" : "turn") + (hover ? "-hover" : "");
     Promise.allSettled(logo.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => {
       delete logo.dataset.play;
@@ -795,50 +796,22 @@
   function showWelcome(fresh) {
     const shown = log.querySelector(".welcome");
     if (shown) {
-      // Already on screen (Ghost chat on/off, new starters): update it in place, so its quote stays and a playing logo is not cut.
+      // Already on screen (Ghost chat on/off): update it in place, so its quote stays and a playing logo is not cut.
       for (const x of Array.from(log.children)) if (x !== shown) x.remove();
       paintWelcomeGhost();
-      shown.querySelector(".chips.starters").innerHTML = getStarters().map(starterHtml).join("");
-    } else {
-      drawWelcome();
-      if (fresh) holdWelcome(logoPlays ? "sessions" : "starters");
-    }
+    } else drawWelcome();
     syncJumpLatest();
     vscode.postMessage({ type: "list_sessions" });
     vscode.postMessage({ type: "get_starters" });
     if (fresh) playLogo();
   }
-  // Nothing on the new chat screen may move once it shows. It is centred, so a late list below would push it all up:
-  // it stays unseen for the few ms until that list (when mentat loads: the starters) is in. An answer slower than that
-  // gets the room of a full list kept free instead.
-  let heldFor = "", heldTimer = 0;
-  function holdWelcome(until) {
-    clearTimeout(heldTimer);
-    heldFor = until;
-    log.querySelector(".welcome").classList.add("held");
-    if (until === "starters") document.getElementById("recentChats").classList.toggle("keep", !!saved().chats);
-    heldTimer = setTimeout(() => {
-      const box = document.getElementById("recentChats");
-      if (box && heldFor === "sessions") box.classList.add("keep");
-      releaseWelcome(heldFor);
-    }, 250);
-  }
-  function releaseWelcome(by) {
-    if (heldFor !== by) return;
-    heldFor = "";
-    clearTimeout(heldTimer);
-    const w = log.querySelector(".welcome");
-    if (w) w.classList.remove("held");
-  }
+  let pastChats = [];
   function drawWelcome() {
     welcomeQuote = pickQuote();
     log.innerHTML = '<div class="welcome' + (incognito ? ' ghost' : '') + '">'
       + '<span class="w-sigil-slot">' + SIGIL_SVG + GHOST_SVG.replace(' class="w-sigil"', ' class="w-ghost" aria-hidden="true"') + '</span>'
       + '<div class="welcome-title">mentat</div>'
-      + '<div class="welcome-sub">' + escHtml(welcomeSubText()) + '</div>'
-      + '<div class="chips starters">'
-      + getStarters().map(starterHtml).join("")
-      + '</div><div class="recent" id="recentChats"></div></div>';
+      + '<div class="welcome-sub">' + escHtml(welcomeSubText()) + '</div></div>';
   }
   function paintWelcomeGhost() {
     const w = log.querySelector(".welcome");
@@ -903,29 +876,11 @@
     input.value = c.prompt + (extra ? "\n\n" + extra : "");
     sendTask(c.ctx || "", typed);
   }
-  log.addEventListener("contextmenu", (e) => {
-    const st = e.target.closest("[data-starter]");
-    if (!st) return;
-    e.preventDefault();
-    vscode.postMessage({ type: "hide_starter", id: st.getAttribute("data-starter") });
-  });
   log.addEventListener("click", (e) => {
     const fl = e.target.closest(".file-link");
     if (fl) {
       e.preventDefault();
       vscode.postMessage({ type: "open_file", path: fl.getAttribute("data-path"), line: Number(fl.getAttribute("data-line") || 1) });
-      return;
-    }
-    const st = e.target.closest("[data-starter]");
-    if (st) {
-      const c = findStarter(st.getAttribute("data-starter"));
-      if (c) runStarter(c, "");
-      return;
-    }
-    const chip = e.target.closest(".chip");
-    if (chip) {
-      input.value = chip.getAttribute("data-prompt") || "";
-      sendTask();
       return;
     }
     const runBtn = e.target.closest(".run-code-btn");
@@ -1842,6 +1797,20 @@
   document.getElementById("pickFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "pick_file" }); };
   document.getElementById("addDiffBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_diff" }); };
   document.getElementById("pickImgBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "pick_image" }); };
+  const startersMenu = document.getElementById("startersMenu");
+  startersMenu.onclick = (e) => {
+    const st = e.target.closest("[data-starter]"), c = st && findStarter(st.dataset.starter);
+    if (!c) return;
+    const typed = input.value;
+    runStarter(c, typed.trim());  // like "/id text": what was already typed goes along
+    if (c.prompt === "/init" && typed) { input.value = typed; syncSendState(); }  // it takes no text, so the draft stays
+  };
+  startersMenu.oncontextmenu = (e) => {
+    const st = e.target.closest("[data-starter]");
+    if (!st) return;
+    e.preventDefault();
+    vscode.postMessage({ type: "hide_starter", id: st.dataset.starter });
+  };
   input.addEventListener("keydown", (e) => {
     if (e.key === "Tab" && e.shiftKey) {
       e.preventDefault();
@@ -2300,7 +2269,7 @@
         editing: editing ? editing.ta.value : null,
         notes: Array.from(log.querySelectorAll(".rewind-note")).map((n) => n.textContent.trim()),
         input: input.value, images: pendingImages.length, incognito,
-        recent: Array.from(log.querySelectorAll(".recent-row .r-title")).map((t) => t.textContent),
+        recent: pastChats.map((x) => x.title || "Untitled chat"),
         reHeads: Array.from(log.querySelectorAll(".re-head")).map((h) => ({ text: h.textContent.trim(), h: Math.round(h.getBoundingClientRect().height),
           below: (h.nextElementSibling || {}).textContent || "" })),
         flash: Array.from(log.querySelectorAll(".msg.user.re-flash")).map((u) => u.textContent.trim()).join("|"),
@@ -2319,6 +2288,7 @@
     clickReHead(i) { const h = log.querySelectorAll(".re-head")[i]; if (h) h.click(); return !!h; },
     hoverJob(i) { const j = Array.from(jobs.values())[i]; if (j) showPop(j, true); return !!j; },
     context(m) { cxSend(m); return true; },
+    openChat(i) { vscode.postMessage({ type: "load_session", id: pastChats[i].id }); },
     clickCard(label) {
       const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && (x.textContent.trim() || x.getAttribute("aria-label") || "").startsWith(label));
       if (b) b.click();
@@ -2338,7 +2308,7 @@
       clearsDrawn = 0;  // a restarted agent never answers the old one's clears
       if (typeof ev.orchestrator === "boolean") hasOrchestrator = ev.orchestrator;
       if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
-      if (document.getElementById("recentChats")) vscode.postMessage({ type: "list_sessions" });
+      if (log.querySelector(".welcome")) vscode.postMessage({ type: "list_sessions" });
       setModel(ev.model);
       save({ model: modelName });
       // A ready without a mode means the host's saved mode was edit when it sent it; a click since then is newer.
@@ -2359,9 +2329,7 @@
       customStarters = Array.isArray(ev.items) ? ev.items : [];
       hiddenStarters = Array.isArray(ev.hidden) ? ev.hidden : [];
       pinnedStarters = Array.isArray(ev.pinned) ? ev.pinned : [];
-      const grid = log.querySelector(".welcome .chips.starters");
-      if (grid) grid.innerHTML = getStarters().map(starterHtml).join("");
-      releaseWelcome("starters");
+      paintStarters();
     } else if (ev.type === "incognito") {
       setIncognito(Boolean(ev.on));
     } else if (ev.type === "rail_style") {
@@ -2441,50 +2409,7 @@
         }
       }
     } else if (ev.type === "sessions") {
-      const box = document.getElementById("recentChats");
-      const list = Array.isArray(ev.sessions) ? ev.sessions.slice(0, 3) : [];
-      save({ chats: list.length > 0 });
-      // On screen already: a list that got shorter keeps its height, so nothing above it moves.
-      if (box && heldFor !== "sessions") box.style.minHeight = box.offsetHeight ? box.offsetHeight + "px" : "";
-      if (box && !list.length) { box.innerHTML = ""; box.classList.toggle("has", !!box.style.minHeight); }
-      if (box && list.length) {
-        const ago = (ts) => {
-          const d = Math.max(0, Date.now() / 1000 - ts);
-          if (d < 3600) return Math.max(1, Math.round(d / 60)) + "m ago";
-          if (d < 86400) return Math.round(d / 3600) + "h ago";
-          return Math.round(d / 86400) + "d ago";
-        };
-        const DEL_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
-        box.innerHTML = '<div class="recent-head"><span>Recent chats</span><span class="rh-acts">'
-          + '<button id="recentClear" data-tip="Delete all past chats">Clear all</button>'
-          + '<button id="recentAll" data-tip="All chats for this workspace">View all</button></span></div>'
-          + list.map((x) => '<div class="recent-row" role="button" tabindex="0" data-sid="' + escHtml(x.id) + '" data-tip="' + escHtml(x.title || "Untitled chat") + " · " + (x.turns || 0) + ' turns">'
-            + '<span class="r-title">' + escHtml(x.title || "Untitled chat") + '</span><span class="r-when">' + (x.ts ? ago(x.ts) : "") + "</span>"
-            + '<button class="r-del" data-tip="Delete chat" aria-label="Delete chat">' + DEL_SVG + "</button></div>").join("");
-        box.classList.add("has");
-        box.querySelectorAll(".recent-row").forEach((b) => {
-          const sid = b.getAttribute("data-sid");
-          b.onclick = (e) => {
-            if (e.target.closest(".r-del")) { e.stopPropagation(); vscode.postMessage({ type: "delete_sessions", ids: [sid] }); return; }
-            vscode.postMessage({ type: "load_session", id: sid });
-          };
-          b.onkeydown = (e) => {
-            if (e.target !== b) return;
-            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); vscode.postMessage({ type: "load_session", id: sid }); }
-            else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); vscode.postMessage({ type: "delete_sessions", ids: [sid] }); }
-          };
-        });
-        document.getElementById("recentAll").onclick = () => vscode.postMessage({ type: "show_history" });
-        // Two clicks: "Clear all" arms to "Confirm" (same width) for 3 s, the second click deletes.
-        const clr = document.getElementById("recentClear");
-        let armT = null;
-        clr.onclick = () => {
-          if (clr.classList.contains("armed")) { clearTimeout(armT); vscode.postMessage({ type: "clear_history" }); return; }
-          clr.classList.add("armed"); clr.textContent = "Confirm";
-          armT = setTimeout(() => { clr.classList.remove("armed"); clr.textContent = "Clear all"; }, window.__mentat && window.__mentat.armHold ? 120000 : 3000);  // armHold: tests keep it armed while a picture is taken
-        };
-      }
-      releaseWelcome("sessions");
+      pastChats = Array.isArray(ev.sessions) ? ev.sessions : [];
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
       setReplyQuote("");
       renderHistory(ev.messages);
@@ -2538,7 +2463,7 @@
       addPendingImage(ev.b64);
     } else if (ev.type === "repo_hints") {
       repoHints = { dirtyCount: Number(ev.dirtyCount || 0) };
-      if (log.querySelector(".welcome")) showWelcome();
+      paintStarters();
     } else if (ev.type === "run_init") {
       input.value = "/init";
       sendTask();

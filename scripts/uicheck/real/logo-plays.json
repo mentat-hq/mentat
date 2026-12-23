@@ -19,7 +19,7 @@
     {"js": "window.__lg = document.querySelector('.w-sigil')"},
     {"host": {"type": "repo_hints", "dirtyCount": 3}},
     {"host": {"type": "cleared"}},
-    {"wait": "document.querySelector('.chips.starters [data-starter=review]').dataset.tip.startsWith('3 uncommitted')"},
+    {"wait": "document.querySelector('#startersMenu [data-starter=review]').dataset.tip.startsWith('3 uncommitted')"},
     {"assert": "document.querySelector('.w-sigil') === window.__lg && document.querySelector('.w-sigil').dataset.play === 'turn' && document.querySelector('.w-sigil').getAnimations({ subtree: true }).every((a) => a.currentTime === 400) && s.logoPlays === 2", "msg": "a redraw leaves the playing logo alone"},
     {"shot": "half-turn", "crop": ".w-sigil-slot", "pad": 8, "zoom": 8},
     {"js": "document.querySelector('.w-sigil').getAnimations({ subtree: true }).forEach((a) => a.play())"},

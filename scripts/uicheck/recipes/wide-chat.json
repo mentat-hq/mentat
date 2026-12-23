@@ -1,6 +1,6 @@
 {
   "name": "wide-chat",
-  "about": "Wide-screen chat layout (#526): at 640px and wider, constrains chat reading measure to 720px while keeping #log full-bleed for scrolling, centers the composer and mode strip to match, scales welcome starters and recent chats to 520px, caps and groups user turns, and docks #turnRail 18px left of the reading column. Zero change below 640px.",
+  "about": "Wide-screen chat layout (#526): at 640px and wider, constrains chat reading measure to 720px while keeping #log full-bleed for scrolling, centers the composer and mode strip to match, centers the welcome, caps and groups user turns, and docks #turnRail 18px left of the reading column. Zero change below 640px.",
   "sidebar": 800,
   "fixed": [
     "#composerCard"
@@ -40,20 +40,14 @@
   },
   "steps": [
     {
-      "wait": "document.querySelectorAll('.chips.starters [data-starter]').length >= 6"
+      "wait": "!!document.querySelector('.welcome')"
     },
     {
       "sleep": 500
     },
     {
-      "js": "(() => { const now = Math.floor(Date.now() / 1000); window.postMessage({ type: 'sessions', sessions: [{ id: 's1', title: 'Audit wide panel layout', turns: 6, ts: now - 900 }, { id: 's2', title: 'Fix linen theme contrast', turns: 4, ts: now - 7200 }, { id: 's3', title: 'Add Shai-Hulud shortcut', turns: 9, ts: now - 86400 }] }, '*'); })()"
-    },
-    {
-      "wait": "document.querySelectorAll('#recentChats.has .recent-row').length === 3"
-    },
-    {
-      "assert": "(() => { const w = window.innerWidth; const st = document.querySelector('.chips.starters').getBoundingClientRect(); const rc = document.getElementById('recentChats').getBoundingClientRect(); const cc = document.getElementById('composerCard').getBoundingClientRect(); if (w < 640) return st.width <= 342 && rc.width <= 332; return st.width > 480 && st.width <= 522 && rc.width > 480 && rc.width <= 522 && cc.width <= 726 && Math.abs((cc.left + cc.right) / 2 - w / 2) <= 2; })()",
-      "msg": "welcome screen scales starters and recent chats to 520px and centers composer at >= 640px while staying compact below 640px"
+      "assert": "(() => { const c = document.getElementById('composerCard').getBoundingClientRect(); return c.width <= 726 && Math.abs((c.left + c.right) / 2 - innerWidth / 2) <= 2; })()",
+      "msg": "the composer is capped and centred at >= 640px"
     },
     {
       "shot": "welcome-wide"

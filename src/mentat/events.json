@@ -88,8 +88,7 @@
    "extension"
   ],
   "clear_history": [
-   "extension",
-   "panel"
+   "extension"
   ],
   "cleared": [
    "agent",
@@ -110,8 +109,7 @@
    "panel"
   ],
   "delete_sessions": [
-   "extension",
-   "panel"
+   "extension"
   ],
   "diagnostics": [
    "extension"
@@ -447,8 +445,7 @@
    "panel"
   ],
   "show_history": [
-   "extension",
-   "panel"
+   "extension"
   ],
   "show_rules": [
    "extension"
