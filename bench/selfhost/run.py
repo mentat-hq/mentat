@@ -593,6 +593,7 @@ def main() -> int:
             "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
     tool = harnesses.prepare(a.agent) if a.agent in harnesses.AGENTS else {}
     if tool:
+        tool.update(harnesses.loaded(model))
         meta.update(tool=tool, orchestrator=False, reviewer="off", switches={}, seed=os.environ.get("MENTAT_SEED"))
     for n, t in enumerate(tasks):
         if a.stop_zero and n >= a.stop_zero and not any(r["pass"] for r in meta["results"]):

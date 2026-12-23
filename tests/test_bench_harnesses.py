@@ -137,3 +137,18 @@ def test_closing_the_tap_ends_a_call_in_progress(tmp_path):
     t.join(5)
     srv.close()
     assert not t.is_alive() and "error" in tap.calls[0]
+
+
+def test_opencode_keeps_its_own_summary_settings_in_a_big_window(monkeypatch):
+    monkeypatch.setattr(harnesses, "CTX", 65536)
+    cfg = harnesses.opencode_config("m", "u")
+    assert "compaction" not in cfg
+    assert cfg["providers"]["ollama"]["models"]["m"]["limit"]["context"] == 65536
+    monkeypatch.setattr(harnesses, "CTX", 32768)
+    assert harnesses.opencode_config("m", "u")["compaction"] == {"buffer": 4915}
+
+
+def test_opencode_shell_keeps_uvs_own_folders(tmp_path):
+    env = harnesses.command("opencode", "x", "m", "u", "p", tmp_path, tmp_path)[1]
+    assert env["UV_CACHE_DIR"] and env["UV_PYTHON_INSTALL_DIR"]
+    assert not env["UV_PYTHON_INSTALL_DIR"].startswith(str(tmp_path))

@@ -18,8 +18,10 @@ from compare_harnesses import load
 
 EDIT = re.compile(r"sed -i|<<\s*-?['\"\\]*\w+|write_text|\.write\(|\bpatch\b|git apply|\btee\b|[^2&>]>\s*[\w./]+\.\w+")
 CANT = re.compile(r"(can(no|')t|unable to|do(n'| no)t have (the )?(ability|access|tools?)|no (tool|access))[^.\n]{0,60}"
-                  r"(run|execut|command|tool|file|shell|access)", re.I)
-RAW = re.compile(r"<\|?/?tool_call|tool_code|```(json|tool)?\s*\{\s*\"(name|tool|function|command)\"|\bcall:\w+\{", re.I)
+                  r"(run|execut|command|tool|file|shell|access)", re.IGNORECASE)
+RAW = re.compile(r"<\|?/?tool_call|tool_code|```(json|tool)?\s*\{\s*\"(name|tool|function|command)\"|\bcall:\w+\{", re.IGNORECASE)
+NO_TESTS = re.compile(r"No interpreter found|connectivity is disabled|No module named '?pytest|pytest: (command )?not found")
+TESTED = re.compile(r"\b\d+ (passed|failed)\b")
 FILE_TOOLS = ("edit", "write", "patch", "apply_patch", "multiedit")
 
 
@@ -42,9 +44,11 @@ def edits(call: dict) -> int:
 
 def tap(calls: list[dict]) -> dict:
     ok = [c for c in calls if c.get("status") == 200 and "tool_calls" in c]
-    work = [c for c in ok if c.get("tools")]
-    side = [c for c in ok if not c.get("tools")]  # titles and summaries carry no tool list
-    summ = [c for c in side if c["chars"] > 12000]
+    # OpenCode sends its tool list with a summary request too; what tells it apart is one extra message at the end
+    # (an odd count) and a plain text reply. A request without tools is the chat title.
+    summ = [c for c in ok if c.get("tools") and c.get("messages", 0) % 2 and not c["tool_calls"] and c["text"] and c["finish"] == "stop"]
+    work = [c for c in ok if c.get("tools") and c not in summ]
+    side = [c for c in ok if not c.get("tools")]
     first = next((c["t"] for c in work if edits(c)), None)
     return {"calls": len(work), "with_tool": sum(bool(c["tool_calls"]) for c in work),
             "asked_tools": sum(len(c["tool_calls"]) for c in work),
@@ -72,6 +76,9 @@ def main() -> None:
             t = tap(lines(d / tid / "calls.jsonl"))
             ev = lines(d / tid / "events.jsonl")
             texts = [str((e.get("part") or {}).get("text") or "") for e in ev if e.get("type") == "text"]
+            outs = [json.dumps((e.get("part") or {}).get("state") or {}) for e in ev if e.get("type") == "tool_use"]
+            t["tests_ran"] = sum(bool(TESTED.search(x)) for x in outs)
+            t["tests_broken"] = sum(bool(NO_TESTS.search(x)) for x in outs)
             t["ran_tools"] = r["tool_calls"]
             t["cant"] = sum(bool(CANT.search(x)) for x in texts + [r.get("final") or ""])
             t["raw_call"] = sum(bool(RAW.search(x)) for x in texts + [r.get("final") or ""])

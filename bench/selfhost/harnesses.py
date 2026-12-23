@@ -31,7 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 OLLAMA = "http://127.0.0.1:11434"
-CTX = 32768  # what vast.py's OLLAMA_CONTEXT_LENGTH gives every arm
+CTX = 32768  # vast.py's OLLAMA_CONTEXT_LENGTH; `loaded` puts the window the server really gives here
 OUT_LIMIT = 8192  # most tokens one reply may use when the harness sets no limit (mentat caps its workers at 9600)
 SAMPLING = {"temperature": 1.0, "top_p": 0.95}  # gemma4.Modelfile; top_k 64 still comes from the Modelfile itself
 TOOLS = Path(os.environ.get("BENCH_TOOLS") or Path.home() / ".cache" / "mentat-bench" / "tools")
@@ -45,7 +45,7 @@ AGENTS = ("opencode", "mini")
 CMD_TIMEOUT = 300  # mini's 30 s default would kill this repo's own test suite
 # The commands run.py's DENY refuses for mentat, refused here through shims early in PATH.
 DENIED = ("sudo", "ssh", "scp", "rsync", "curl", "wget", "gh", "code", "systemctl", "npm", "pip", "pip3")
-BAD_CALL = re.compile(r"invalid|unknown tool|schema|not found: tool|expected", re.I)
+BAD_CALL = re.compile(r"invalid|unknown tool|schema|not found: tool|expected", re.IGNORECASE)
 OLLAMA_LOG = Path(os.environ.get("BENCH_OLLAMA_LOG") or "/root/ollama.log")
 
 
@@ -73,8 +73,20 @@ def prepare(agent: str) -> dict:
                         f"mini-swe-agent=={MINI}"], check=True)
     freeze = subprocess.run(["uv", "pip", "freeze", "--python", str(venv / "bin" / "python")],
                             capture_output=True, text=True).stdout
-    lite = re.search(r"^litellm==(\S+)", freeze, re.M)
+    lite = re.search(r"^litellm==(\S+)", freeze, re.MULTILINE)
     return {"version": MINI, "litellm": lite.group(1) if lite else "?", "cmd": str(exe)}
+
+
+def loaded(model: str, upstream: str = OLLAMA) -> dict:
+    """Load the model as the server is set up and say what it got: the window, and that all of it is on the GPU."""
+    global CTX
+    ask = json.dumps({"model": model, "prompt": "hi", "stream": False, "options": {"num_predict": 1}}).encode()
+    urllib.request.urlopen(urllib.request.Request(f"{upstream}/api/generate", ask), timeout=900).read()
+    ps = json.loads(urllib.request.urlopen(f"{upstream}/api/ps", timeout=30).read())["models"][0]
+    if ps["size_vram"] < ps["size"]:
+        raise RuntimeError(f"only {ps['size_vram']} of {ps['size']} bytes of the model are on the GPU")
+    CTX = ps["context_length"]
+    return {"context": CTX, "vram": ps["size_vram"]}
 
 
 # ---------------------------------------------------------------- the pass-through
@@ -212,12 +224,13 @@ class Tap:
 # ---------------------------------------------------------------- per harness: command, config, reading its log
 
 def opencode_config(model: str, url: str) -> dict:
-    """OpenCode's documented Ollama provider with the model's real limits. Its default compaction buffer is 15%
-    of the window but at least 16k tokens, half of this one, so the plain 15% is set (mentat also compacts at 85%). Nobody is there to answer a
-    permission question, so everything is allowed except the web, as in mentat's arm."""
+    """OpenCode's documented Ollama provider with the model's real limits. It keeps its own summary settings, except
+    in a window under 48k: there its smallest buffer (16k tokens) would take a third or more, so the plain 15% is set.
+    Nobody is there to answer a permission question, so everything is allowed except the web, as in mentat's arm."""
+    small = {"compaction": {"buffer": CTX * 15 // 100}} if CTX < 49152 else {}
     return {
         "$schema": "https://opencode.ai/config.json", "model": f"ollama/{model}", "update": "disable",
-        "share": "disabled", "compaction": {"keep": {"tokens": 6000}, "buffer": CTX * 15 // 100},
+        "share": "disabled", **small,
         "permissions": [{"action": "*", "resource": "*", "effect": "allow"},
                         *({"action": x, "resource": "*", "effect": "deny"} for x in ("webfetch", "websearch", "question"))],
         "providers": {"ollama": {"name": "Ollama", "package": "aisdk:@ai-sdk/openai-compatible",
