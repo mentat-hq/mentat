@@ -29,7 +29,7 @@ def test_reviewer_reaches_the_server(monkeypatch):
             self.chunk({"message": {"content": '{"verdict": "pass", "problems": []}'}, "done": True})
 
     srv = fake_llama.serve(monkeypatch, Server)
-    out = reviewer.ask("http://127.0.0.1:11434", "m", "r", "", "d")
+    out = reviewer.ask("m", "r", "", "d")
     srv.shutdown()
     (path, body), = sent
     assert reviewer.parse(out) == (True, []) and path == "/v1/chat/completions"

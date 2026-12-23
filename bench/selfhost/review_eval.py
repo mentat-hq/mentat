@@ -108,8 +108,6 @@ def build(out: Path) -> int:
 
 def _warm(model: str) -> None:
     """Load the worker first, so each reviewer is timed beside it as in real use (the server keeps at most two)."""
-    if not llamacpp.on():
-        raise SystemExit("model arms need mentat's llama.cpp engine (MENTAT_ENGINE=ollama is set)")
     if not llamacpp.running():
         engine.start()
     ctx = int(os.environ.get("REVIEW_EVAL_CTX") or 32768)
@@ -126,7 +124,7 @@ def run(out: Path, models: list[str], repeat: int = 1) -> int:
         for c in cases:
             t = time.time()
             try:
-                text = reviewer.ask(None, m, c["request"], "", c["diff"], code=c["code"])
+                text = reviewer.ask(m, c["request"], "", c["diff"], code=c["code"])
                 err = ""
             except Exception as e:  # noqa: BLE001
                 text, err = "", str(e)

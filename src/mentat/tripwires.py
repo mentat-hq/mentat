@@ -214,7 +214,7 @@ def parse_answers(text: str, n: int) -> list[bool | None]:
     return out
 
 
-def ask_yes_no(api: str, model: str, packet: str, questions: list[str], timeout: float = ASK_TIMEOUT,
+def ask_yes_no(model: str, packet: str, questions: list[str], timeout: float = ASK_TIMEOUT,
                num_ctx: int | None = None) -> tuple[str, dict]:
     """(raw text, timing fields) of one batched question call. Same num_ctx and keep-alive as the diff reviewer,
     so the small model stays loaded beside the worker and costs no swap."""
@@ -384,7 +384,7 @@ def between_steps(agent, task: str, steps_done: int, n_calls: int) -> list[tuple
     last_msg = agent.messages[-1] if agent.messages else {}
     if last_msg.get("role") == "user":
         return out   # a loop/search guard already spoke this step: one note at a time
-    from . import llm, ollama, reviewer
+    from . import llm, reviewer
     model = reviewer.pick(agent.model, llm.local_models(), agent.reviewer)
     if model is None:
         return out
@@ -395,7 +395,7 @@ def between_steps(agent, task: str, steps_done: int, n_calls: int) -> list[tuple
     ctx = reviewer.review_ctx(model, {**getattr(agent, "peer_ctx", {}), agent.model: agent.context})
 
     def ask(packet: str, questions: list[str]) -> str:
-        return _cancellable(lambda: ask_yes_no(llm.local_only(ollama.API), model, packet, questions, num_ctx=ctx)[0],
+        return _cancellable(lambda: ask_yes_no(model, packet, questions, num_ctx=ctx)[0],
                             agent.cancel, ASK_TIMEOUT + 5)
 
     trips_before = wd.trips
