@@ -1227,20 +1227,22 @@
     .fs-corner { display: flex; }
   }
   .fs-pane { position: fixed; inset: 0 auto 0 0; z-index: 41; width: 232px; flex-direction: column; padding: 40px 8px 8px;
-    border-right: 1px solid var(--vscode-panel-border); background: color-mix(in srgb, var(--vscode-foreground) 2.5%, var(--vscode-sideBar-background)); }
+    border-right: 1px solid color-mix(in srgb, var(--mode-soft) 28%, var(--vscode-panel-border)); background: color-mix(in srgb, var(--mode-soft) 5%, var(--vscode-sideBar-background)); }
   .fs-row { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 30px; flex-shrink: 0; margin: 0; padding: 0 8px; border: 0; border-radius: 7px;
     background: none; color: var(--vscode-foreground); font: inherit; text-align: left; opacity: 1; cursor: pointer; }
-  .fs-row svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--vscode-descriptionForeground); }
+  .fs-row svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--mode-soft); }
   .fs-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body.busy .fs-chat[data-sid], body.busy #fsGhost { opacity: 0.5; cursor: default; }
-  .fs-row:hover { background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent); }
-  .fs-row.on { background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent); }
+  .fs-row:hover { background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
+  .fs-row.on { background: color-mix(in srgb, var(--mode-accent) 14%, transparent); color: var(--mode-ink); }
+  .fs-row.on svg { color: var(--mode-ink); }
   .fs-row:focus-visible, .fs-corner button:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: -1px; }
   #fsGhost.on svg { color: var(--mode-accent); }
-  .fs-row .n { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--mode-accent); }
-  .fs-h { height: 26px; margin-top: 12px; padding: 0 8px; line-height: 26px; font-size: 11px; color: var(--vscode-descriptionForeground); }
+  .fs-row .n { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--mode-ink); }
+  .fs-h { height: 26px; margin-top: 12px; padding: 0 8px; line-height: 26px; font-size: 11px;
+    color: color-mix(in srgb, var(--mode-soft) 85%, var(--vscode-foreground)); }  /* 4.5:1 in every mode, dark and light */
   .fs-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
-  .fs-foot { margin: 0 -8px; padding: 8px 8px 0; border-top: 1px solid var(--vscode-panel-border); }
+  .fs-foot { margin: 0 -8px; padding: 8px 8px 0; border-top: 1px solid color-mix(in srgb, var(--mode-soft) 18%, var(--vscode-panel-border)); }
   .fs-chat .r-del { position: absolute; right: 6px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center; visibility: hidden; }
   .fs-chat:hover .r-del, .fs-chat:focus-within .r-del { visibility: visible; }
@@ -1251,6 +1253,7 @@
   .fs-corner.l { left: 8px; } .fs-corner.r { right: 10px; }
   .fs-corner button { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; display: inline-flex; align-items: center; justify-content: center;
     opacity: 1; color: var(--vscode-descriptionForeground); cursor: pointer; }
-  .fs-corner button:hover { background: var(--vscode-toolbar-hoverBackground); color: var(--vscode-foreground); }
+  .fs-corner.l button { color: var(--mode-soft); }
+  .fs-corner button:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--mode-accent) 10%, transparent); color: var(--mode-ink); }
   .fs-corner button[aria-disabled="true"] { opacity: 0.35; background: none; cursor: default; }
   .fs-corner svg { width: 15px; height: 15px; }
