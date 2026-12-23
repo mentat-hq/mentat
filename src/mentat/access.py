@@ -239,21 +239,60 @@ class Access:
 
     # ---------- shell commands ----------
 
-    def command_paths_ok(self, command: str) -> bool:
+    def command_paths_ok(self, command: str, attached: bool = True) -> bool:
         """For auto-run read commands: every path-like argument must be in the project or an extra
-        folder, and not a credential or .env file. Otherwise the command needs approval."""
+        folder, and not a credential or .env file. Otherwise the command needs approval. `attached` also
+        reads paths stuck to an option or a NAME= (off for ssh and docker, whose paths are elsewhere)."""
         try:
             words = shlex.split(command)
         except ValueError:
             return False
         for w in words[1:]:
-            if w.startswith("-") and "=" not in w:
-                continue
-            val = w.split("=", 1)[1] if w.startswith("-") else w
+            if w.count("=") > 50:
+                return False
+            if attached:
+                vals = self._path_readings(w)
+            else:
+                vals = w.split("=", 1)[1:] if w.startswith("-") else [w]
+            if not all(self._path_ok(v) for v in vals):
+                return False
+        return True
+
+    def _path_ok(self, val: str) -> bool:
+        """False when `val` reads as a path that leaves the allowed folders, or that can't be resolved (~+)."""
+        try:
             if not val or not ("/" in val or val.startswith(("~", ".")) or (self.root / val).exists()):
-                continue
+                return True
             p = (self.root / Path(val).expanduser()).resolve()
-            if self.is_secret(p) or is_env_file(p) or self.where(p) == "outside":
+        except (OSError, RuntimeError, ValueError):
+            return False
+        return not (self.is_secret(p) or is_env_file(p) or self.where(p) == "outside")
+
+    def _path_readings(self, w: str) -> list[str]:
+        """Every part of an argument that a program may take as a path: the word, what follows each `=`, and
+        the value attached to a short option (-C../x, or -xf/tmp/a after bundled letters)."""
+        out = [] if w.startswith("-") else [w]
+        if w.startswith("-") and not w.startswith("--") and w not in ("-d/", "-t/", "-F/"):  # cut, sort, awk
+            out.append(w[2:])
+            if m := _ATTACHED_PATH.match(w):
+                rest = w[m.end():]
+                # -Isrc/a and -Sfoo/bar aren't a path starting at the slash; -xf/tmp/a is.
+                if rest[0] == "." or (_real_root_path(rest) and not (self.root / w[2:].split("/")[0]).exists()):
+                    out.append(rest)
+        parts = w.split("=")
+        return out + ["=".join(parts[i:]) for i in range(1, len(parts))]
+
+    def code_paths_ok(self, text: str, shell: bool = False) -> bool:
+        """The same check for each path-like piece of a word that a program may run as code. An absolute piece
+        counts when its top folder exists, so a regex like /foo/ isn't read as a path."""
+        if _ENV_PATH.search(text):
+            return False
+        for piece in re.findall(r"[^\s'\"(){}\[\];|&<>,=`]+", text):
+            if piece == "/dev/null" or not ("/" in piece or piece.startswith(("~", ".."))):
+                continue
+            if piece.startswith("/") and not (_real_root_path(piece) if piece.strip("/") else shell):
+                continue
+            if not self._path_ok(piece):
                 return False
         return True
 
@@ -325,6 +364,20 @@ def _mask_env_line(line: str) -> str:
 
 # ---------- auto-run safety ----------
 
+# Short options with a path attached (-C../x, -xf/tmp/a): the option letters before a possible path.
+_ATTACHED_PATH = re.compile(r"^-[A-Za-z0-9]+?(?=/|\.{1,2}(?:/|$))")
+# $HOME, ${HOME} or $(...)/x inside code (awk's $NF and $NR are fields)
+_ENV_PATH = re.compile(r"\$(?:(?!N[FR]\b)[A-Z]|\{[A-Z]|\((?!N[FR]\b)[^)]*\)/)")
+
+
+def _real_root_path(p: str) -> bool:
+    """An absolute path whose top folder exists here, or can't be told (a wildcard or a variable)."""
+    top = p.lstrip("/").split("/")[0]
+    try:
+        return any(c in top for c in "*?$\\") or Path("/", top).exists()
+    except (OSError, ValueError):
+        return True
+
 _FIND_DANGER = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}
 _GIT_BRANCH_DANGER = {"-d", "-D", "--delete", "-m", "-M", "--move", "-c", "-C", "--copy", "-f", "--force",
                       "-u", "--set-upstream-to", "--unset-upstream", "--edit-description", "-t", "--track",
@@ -353,6 +406,8 @@ def auto_run_ok(command: str) -> bool:
         return False
     if w[0] == "find" and any(x in _FIND_DANGER for x in w):
         return False
+    if w[0] == "rg" and any(x.split("=")[0] in ("--pre", "--hostname-bin") for x in w):
+        return False  # runs a program on every file
     if w[:2] == ["git", "branch"]:
         return _git_listing_only(w[2:], _GIT_BRANCH_DANGER)
     if w[:2] == ["git", "tag"]:
