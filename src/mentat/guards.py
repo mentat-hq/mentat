@@ -12,9 +12,6 @@ Each guard has a mode, set with MENTAT_<NAME>=off|shadow|on:
   TRIMMED_REREAD  (default shadow) a read of lines whose output was later removed to save space, file unchanged,
                   gets the saved note of what they held. Asking for the same lines again right away gets the text
                   (churn.RereadGuard, which already does this after the 2nd read; this makes it the 1st).
-  AUTO_NOTES      (default off) code writes a one-line fact per tool result (memory.WorkingMemory's distiller);
-                  removed output keeps its fact, and after a compaction the latest facts come back as one note.
-                  Does nothing while MENTAT_WORKING_MEMORY is on (that switch already uses the same facts).
 
 Defaults are shadow until the guards-on vs off runs (docs/trace-schema.md has the trip names) show they help.
 """
@@ -28,9 +25,8 @@ from typing import Callable
 
 from . import churn
 
-NAMES = ("EMPTY_DONE", "TRIMMED_REREAD", "AUTO_NOTES")
-DEFAULTS = {"EMPTY_DONE": "shadow", "TRIMMED_REREAD": "shadow", "AUTO_NOTES": "off"}
-AUTO_NOTES_MAX = 20     # facts in the note after a compaction (the newest)
+NAMES = ("EMPTY_DONE", "TRIMMED_REREAD")
+DEFAULTS = {"EMPTY_DONE": "shadow", "TRIMMED_REREAD": "shadow"}
 
 
 def mode(name: str) -> str:
@@ -42,15 +38,13 @@ def mode(name: str) -> str:
     return "shadow" if v == "shadow" else DEFAULTS[name]
 
 
-def trace_switches(read_ledger: bool = False) -> dict[str, bool]:
-    """For the trace's switches field (bools): NAME = acts, NAME_SHADOW = only records. TRIMMED_REREAD lives in
-    churn.RereadGuard, which READ_LEDGER replaces, so with READ_LEDGER on it is reported off."""
+def trace_switches() -> dict[str, bool]:
+    """For the trace's switches field (bools): NAME = acts, NAME_SHADOW = only records."""
     out: dict[str, bool] = {}
     for n in NAMES:
-        m = "off" if (n == "TRIMMED_REREAD" and read_ledger) else mode(n)
+        m = mode(n)
         out[n] = m == "on"
-        if n != "AUTO_NOTES":
-            out[f"{n}_SHADOW"] = m == "shadow"
+        out[f"{n}_SHADOW"] = m == "shadow"
     return out
 
 
@@ -178,31 +172,20 @@ class EmptyDone:
         return EMPTY_DONE_NOTE if self.mode == "on" else ""
 
 
-# ---------------------------------------------------------------- AUTO_NOTES
+# ---------------------------------------------------------------- compaction
 
 COMPACT_HEAD = ("\n\n(Context was compacted. Summary of your work on this task so far; "
                 "it may be stale, verify git/files for the current state:)\n")
-AUTO_NOTES_HEAD = ("\n\n(Notes mentat wrote from your tool results before the compaction. "
-                   "Use them to avoid searching or reading again; check a file before editing it.)\n")
 
 
 def compacted_task(content: str, summary: str) -> str:
-    """Attach the latest compaction summary to the protected task message, replacing any prior compaction/notes."""
-    orig = content.split(COMPACT_HEAD, 1)[0].split(AUTO_NOTES_HEAD, 1)[0]
+    """Attach the latest compaction summary to the protected task message, replacing any prior one."""
+    orig = content.split(COMPACT_HEAD, 1)[0]
     return f"{orig}{COMPACT_HEAD}{summary or '(no summary)'}\n\nContinue the task."
 
 
-def auto_note(wm) -> str:
-    """The newest facts the code wrote, as one paragraph for after a compaction ("" when there are none)."""
-    facts = list(getattr(wm, "facts", {}).values())[-AUTO_NOTES_MAX:]
-    if not facts:
-        return ""
-    return AUTO_NOTES_HEAD.lstrip("\n") + "\n".join(f"- {f}" for f in facts)
-
-
 def after_compaction(agent) -> None:
-    """An in-run compaction dropped every message: forget per-message bookkeeping, and with AUTO_NOTES on add the
-    notes to the task message (it is the last message right after a mid-run compaction)."""
+    """An in-run compaction dropped every message: forget per-message bookkeeping."""
     rr = getattr(agent, "rereads", None)
     if rr is not None:
         rr.forget_messages()
@@ -210,16 +193,8 @@ def after_compaction(agent) -> None:
     if rd is not None:
         rd.forget_messages()
     wm = getattr(agent, "wm", None)
-    if wm is None:
-        return
-    wm.by_msg.clear()
-    note = "" if getattr(agent, "working_memory", False) else auto_note(wm)
-    last = agent.messages[-1] if agent.messages else {}
-    if note and last.get("role") == "user":
-        base = (last.get("content") or "").split(AUTO_NOTES_HEAD, 1)[0]
-        last["content"] = f"{base}\n\n{note}"
-        trip = agent.trace.guard if getattr(agent, "trace", None) is not None else (lambda _n: None)
-        trip("auto_notes")
+    if wm is not None:
+        wm.by_msg.clear()
 
 
 def reread_guard(trip: Callable[[str], None]) -> churn.RereadGuard:

@@ -319,7 +319,7 @@ a date at most two weeks out. Stop as soon as the result can't change. It ends o
 
 Code guards in `src/mentat/guards.py`, each `MENTAT_<NAME>=off|shadow|on`. Shadow leaves the run unchanged and only
 records a trip in its trace (`<name>_shadow`, docs/trace-schema.md). In the bench, `--switch EMPTY_DONE` (or a
-`--sweep` arm) turns one on; unnamed guards run in shadow (AUTO_NOTES off), so every run records where they would
+`--sweep` arm) turns one on; unnamed guards run in shadow, so every run records where they would
 have spoken. Test one guard per arm, and compare pass rates on the tasks where the shadow arm tripped (paired):
 trips are rare, so whole-set pass rates hide the effect.
 
@@ -328,8 +328,6 @@ trips are rare, so whole-set pass rates hide the effect.
   Not for questions.
 - `TRIMMED_REREAD` (default shadow): a read of lines whose output was removed to save space, file unchanged, gets
   the saved note first; the same read again gets the text.
-- `AUTO_NOTES` (default off): working-memory facts replace removed output, and after a compaction the newest 20
-  are added to the task message (trip `auto_notes`). Does nothing while `WORKING_MEMORY` is on.
 
 ### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)
 

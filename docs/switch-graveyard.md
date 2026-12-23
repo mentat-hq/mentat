@@ -9,6 +9,7 @@ the commit named. How a switch earns its place: self-hosting-benchmark.md, "Harn
 | `STRATEGY_SWAP` | a stuck worker got one concrete different approach | 3 of 10, same as baseline, about twice the tool calls (Dec 18) | gemma4:12b | b3bd14d |
 | `POSITION_FIX` | a two-line "where you are" note every 8 steps | 3 of 10, same as baseline, more tool calls (Dec 18) | gemma4:12b | b3bd14d |
 | `CHECKLISTS` | a short checklist before the first edit and before done | 1 of 4 before its box was lost; missed two tasks the baseline passes 2 of 3 times (Dec 18) | gemma4:12b | b3bd14d |
+| `AUTO_NOTES` | code-written facts put back after a compaction | never tested alone; part of the all-switches run that passed 6 of 74 against 11 of 67 (Dec 20) | gemma4:12b | b3bd14d |
 
 One seed on ten tasks (Dec 18) can't separate small effects from luck. These were deleted because nothing showed they help, not
 because they were proven harmful.
