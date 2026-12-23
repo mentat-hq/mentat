@@ -2185,6 +2185,9 @@
   fsEl("fsRight").onclick = () => fsToggle("right");
   fsEl("fsWide").onclick = () => fsToggle("wide");
   fsEl("fsFiles").onclick = () => vscode.postMessage({ type: "show_files" });
+  // For the shortcuts' "when" in package.json: VS Code's own focusedView stays empty while a webview has the keyboard.
+  for (const t of ["focus", "blur"]) window.addEventListener(t, () => vscode.postMessage({ type: "panel_focus", on: t === "focus" }));
+  if (document.hasFocus()) vscode.postMessage({ type: "panel_focus", on: true });
   fsMq.addEventListener("change", () => { sideSync(); if (fsMq.matches) fsAsk(); });
   fsSync();
   const ovIsOpen = () => document.body.classList.contains("ov-open");

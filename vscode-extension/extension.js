@@ -1392,6 +1392,8 @@ class MentatViewProvider {
       this._send({ type: "clear_history" });
     } else if (msg.type === "left_side") {
       this._context.globalState.update("mentat.leftHidden", Boolean(msg.hidden));
+    } else if (msg.type === "panel_focus") {
+      vscode.commands.executeCommand("setContext", "mentat.chatFocused", Boolean(msg.on));
     } else if (msg.type === "show_files") {
       this.showFiles();
     } else if (msg.type === "show_history") {

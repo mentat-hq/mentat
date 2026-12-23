@@ -293,6 +293,10 @@
    "agent",
    "panel"
   ],
+  "panel_focus": [
+   "extension",
+   "panel"
+  ],
   "pick_file": [
    "extension",
    "panel"
