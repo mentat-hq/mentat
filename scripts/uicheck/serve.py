@@ -1,6 +1,6 @@
 """Serve the mentat webview outside VS Code for UI tests, bridged to a real `mentat --json`.
 
-Usage: python3 serve.py --port 8011 --dir /tmp/ws [--model fake:1b] [--ollama http://127.0.0.1:11999]
+Usage: python3 serve.py --port 8011 --dir /tmp/ws [--model fake:1b]
 Open http://127.0.0.1:PORT/?theme=dark (or light). Theme variables are the real VS Code Dark Modern and
 Light Modern values, captured from code serve-web into themes/*.json.
 
@@ -87,8 +87,6 @@ class Bridge:
         self.env.setdefault("MENTAT_HW", "full")  # same tier on every machine (CI has no GPU); a recipe's "env" overrides
         # The Context page's store (~/.local/share/mentat/context) goes next to the test workspace, so runs don't mix.
         self.env["XDG_DATA_HOME"] = str(Path(args.dir).resolve()) + "-data"
-        if args.ollama:
-            self.env["MENTAT_OLLAMA_API"] = args.ollama
         self.cmd = [sys.executable, "-c", "import sys; from mentat.cli import main; sys.exit(main())",
                     "--json", "--dir", args.dir]
         if args.model:
@@ -357,7 +355,6 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8011)
     ap.add_argument("--dir", required=True)
     ap.add_argument("--model", default="")
-    ap.add_argument("--ollama", default="")
     ap.add_argument("--orchestrator", action="store_true")
     ap.add_argument("--worktrees", action="store_true")
     a = ap.parse_args()

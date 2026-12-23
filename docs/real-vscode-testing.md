@@ -167,7 +167,7 @@ all of panel.js are available. Always run `stop` when done; `open` refuses to st
 
 VS Code's Electron binary is started with `--ozone-platform=headless --remote-debugging-port=<free port>
 --force-device-scale-factor=1 --user-data-dir=<tmp> --extensions-dir=<tmp> --extensionDevelopmentPath=<ext>`
-and `MENTAT_OLLAMA_API` pointing at the fake model (`MENTAT_DEV_ROOT` too, unless `--installed`). The script
+and `MENTAT_LLAMACPP_API` pointing at the fake model (`MENTAT_DEV_ROOT` too, unless `--installed`). The script
 speaks the Chrome DevTools Protocol to the workbench page, sets the window size, clicks the mentat icon,
 auto-attaches to the webview frames and finds the one with `window.__mentat`. Everything binds 127.0.0.1.
 Teardown kills the process group and anything still using the temporary profile, then deletes it.
