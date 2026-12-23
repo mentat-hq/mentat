@@ -183,7 +183,7 @@ class FakeApi(pw.Api):
         self.data, self.logs, self.calls = data, logs or {}, []
         self.comments: dict[int, list[dict]] = {}
         self._next = 100
-        self.graphql = {"data": {"repository": {"pullRequest": {"isInMergeQueue": False}}}}
+        self.graphql = {"data": {"repository": {"pullRequest": {"state": "OPEN", "isInMergeQueue": False}}}}
 
     def call(self, method, path, body=None):
         if path == "/graphql":  # a read, so not in calls
@@ -517,10 +517,11 @@ def test_sla_never_closes_a_pr_in_the_merge_queue_or_on_a_guess(monkeypatch):
     pr, now = _sla_pr(43, auto_merge=None)
     api.data["/repos/o/r/pulls"], api.data["/repos/o/r/pulls/5"] = [pr], pr
     monkeypatch.setattr(pw, "NOW", lambda: now)
-    api.graphql = {"data": {"repository": {"pullRequest": {"isInMergeQueue": True}}}}
-    pw.conflict_scan(api, False)
+    for state, queued in (("OPEN", True), ("MERGED", False)):  # merged since the list was read
+        api.graphql = {"data": {"repository": {"pullRequest": {"state": state, "isInMergeQueue": queued}}}}
+        pw.conflict_scan(api, False)
     for unclear in (None, {"errors": [{"message": "no"}]}, {"data": {"repository": {"pullRequest": None}}},
-                    {"data": {"repository": {"pullRequest": {"isInMergeQueue": None}}}}):
+                    {"data": {"repository": {"pullRequest": {"state": "OPEN", "isInMergeQueue": None}}}}):
         api.graphql = unclear
         with pytest.raises(SystemExit):  # a red run, so a blind watcher is visible
             pw.conflict_scan(api, False)
