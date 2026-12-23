@@ -53,12 +53,12 @@
       }
     },
     {
-      "wait": "document.getElementById('ovBtn').classList.contains('on') && document.getElementById('ovBtn').dataset.tip === 'Overview'",
+      "wait": "document.getElementById('hostsQ').classList.contains('on') && document.getElementById('ovBtn').classList.contains('on') && document.getElementById('ovBtn').dataset.tip === 'Overview'",
       "timeout": 8000
     },
     {
-      "assert": "!document.getElementById('ovBtn').classList.contains('running') && !document.getElementById('ovBtn').classList.contains('needs')",
-      "msg": "the icon is idle"
+      "assert": "!document.getElementById('hostsQ').classList.contains('live') && !document.getElementById('ovBtn').classList.contains('needs')",
+      "msg": "both icons idle"
     },
     {
       "shot": "idle"
@@ -136,7 +136,7 @@
       }
     },
     {
-      "wait": "document.getElementById('ovBtn').dataset.tip === 'GPU: bench git-fix-push, 2 waiting'",
+      "wait": "document.getElementById('hostsQ').classList.contains('live') && document.getElementById('ovBtn').dataset.tip === 'GPU: bench git-fix-push, 2 waiting'",
       "timeout": 8000
     },
     {

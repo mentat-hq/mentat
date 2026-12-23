@@ -208,10 +208,6 @@
    "agent",
    "panel"
   ],
-  "left_side": [
-   "extension",
-   "panel"
-  ],
   "list_models": [
    "extension",
    "panel"
@@ -289,10 +285,6 @@
   ],
   "orch_reply": [
    "agent",
-   "panel"
-  ],
-  "panel_focus": [
-   "extension",
    "panel"
   ],
   "pick_file": [
@@ -452,13 +444,6 @@
    "extension",
    "panel"
   ],
-  "show_files": [
-   "extension",
-   "panel"
-  ],
-  "show_history": [
-   "extension"
-  ],
   "show_rules": [
    "extension"
   ],
@@ -521,10 +506,6 @@
   ],
   "think": [
    "agent",
-   "panel"
-  ],
-  "toggle_side": [
-   "extension",
    "panel"
   ],
   "tool_end": [
