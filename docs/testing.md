@@ -1,8 +1,8 @@
 # How to test
 
 ## Order: cheapest check first
-Before any experiment write its kill rule, the one result that ends it, and an end date. It ends on by default or deleted, with a
-line in [switch-graveyard.md](switch-graveyard.md).
+Before any experiment write its kill rule, the one result that ends it, and an end date. Grade runs as they finish and stop once the
+rest can't change the decision. It ends on by default or deleted, with a line in [switch-graveyard.md](switch-graveyard.md).
 
 1. **Seconds:** compile, ruff, `scripts/ci_guards.py`, `node --check`, webcheck. Stop at the first failure.
 2. **Python tests** (about 90 s): run them all without `-x`, then fix every failure at once.

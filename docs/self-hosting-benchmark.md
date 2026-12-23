@@ -362,10 +362,21 @@ named failure uses the after-score below. Every model run here and in the score 
 - One plan per idea, at most $2.50. Seeds are set with `MENTAT_SEED`. On odin every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`.
 - A new detector that stops runs early needs a replay with no stop in any saved pass. Two have failed that.
 
-**A score to quote** is never cut short to save time:
+**Early readout** (the person, Dec 23: "in general this should be the normal way of logic"). Every model test, comparisons included:
+- Before the first run the plan names the decision as a rule on counts, the readout points and the stop rule. Without them it doesn't start.
+- Finished runs are graded as they come in, by a script, never only at the end. Readouts come at least after the box check, after
+  each step, and each time a third of the planned runs is done.
+- Stop a task, a step or the test once its remaining runs can't change the decision, in the best and the worst case for the idea.
+  "Looks lost" stops only at a readout, on a number written in the plan before the first run, and decides delete. "Looks won"
+  never stops a test.
+- Run first what can decide soonest. Pair runs by task and seed; read a saved arm before the first run.
+- Report a stopped test as "decided after k of n runs" with the decision. Its pass rate is never quoted as a score.
+
+**A score to quote** is a full round, read out along the way like any test:
+- It stops early only when it is certainly broken (below), or when the decision it was run for is settled. Then it is not a score.
 - All 21 `--prs` tasks on seed 42, quoted alone. Seeds 43 and 44 run only on tasks that passed, to find the solid ones, and never
   count in the pass rate.
-- Over 10% of runs ending in an error, crash or hang: broken, no score.
+- 3 of the 21 runs ending in an error, crash or hang: broken, no score, stop.
 - Score again only after a new model, engine or task set, or 3 newly won tasks.
 - `--heldout` tasks are not part of this: they are for a milestone claim against Haiku (plans/beat-haiku.md), never for picking ideas.
 

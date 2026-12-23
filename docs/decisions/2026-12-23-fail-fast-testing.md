@@ -3,7 +3,8 @@
 Date: 2026-12-23
 
 **Decision:** An idea is screened once on at most 8 named tasks that fail today. No pass deletes it. Passes are confirmed on two more
-seeds, then the solid tasks are guarded. A quoted score is separate: one full round, never cut short.
+seeds, then the solid tasks are guarded. A quoted score is separate: one full round. Every test has early readouts and stops once the
+rest can't change the decision. A stopped test is never quoted as a score.
 
 **Why:** The person asked for all testing to be designed around failing fast, and chose one screen over three. Paired runs of 124 a side
 (248 runs) never showed a difference beyond luck, and on past runs a task that failed its first seed almost never passed later.
