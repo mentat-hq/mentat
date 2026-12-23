@@ -91,6 +91,7 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
     reverted = list(reverts or []) or [{"path": a.get("what"), "why": ""} for a in actions if a.get("kind") == "edit"
                                        and str(a.get("detail", "")).startswith("REVERTED")]
     checks: dict[str, tuple[bool, str]] = {}
+    not_run: dict[str, str] = {}   # mentat's own checks that could not run (#827)
     for a in actions:
         if a.get("kind") != "command":
             continue
@@ -99,6 +100,8 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
                  else (str(a.get("check") or "") or prtext.check_label(what)))
         if label and a.get("status") in ("ok", "failed", "timed out"):
             checks[label] = (a.get("status") == "ok", str(a.get("result") or a.get("detail", "")))
+        elif what.startswith("check: ") and a.get("status") == "declined":
+            not_run[label] = str(a.get("detail", "")).removeprefix("NOT RUN: ")
     git = {"commits": len(_ok(actions, r"\bgit\s+commit\b")), "pushes": len(_ok(actions, r"\bgit\s+push\b")),
            "prs": [a.get("url") or "" for a in _ok(actions, r"\bgh\s+pr\s+create\b")],
            "auto_merge": bool(_ok(actions, r"\bgh\s+pr\s+merge\b.*--auto")),
@@ -110,7 +113,8 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
         code, n = _git(root, "rev-list", "--count", "@{u}..HEAD")
         git["upstream"] = code == 0
         git["unpushed"] = int(n) if code == 0 and n.isdigit() else 0
-    return {"files": files, "reverted": reverted, "checks": checks, "git": git}
+    return {"files": files, "reverted": reverted, "checks": checks, "git": git,
+            "not_run": {k: v for k, v in not_run.items() if k not in checks}}
 
 
 def _backed(kind: str, git: dict) -> bool:
@@ -137,6 +141,8 @@ def unbacked(sentence: str, facts: dict) -> str:
             return why
     if _TEST_CLAIM.search(sentence):
         checks = facts["checks"]
+        if facts.get("not_run") and not any(ok and "test" in label for label, (ok, _) in checks.items()):
+            return "the tests did not run (see Checks)"
         if not checks:
             return "no test or check ran in this task"
         if not all(ok for ok, _ in checks.values()):
@@ -213,10 +219,11 @@ def bullets(facts: dict, removed: list[tuple[str, str]] | None = None) -> list[s
         why_ = _short(first.get("why") or "", 120)
         out.append(f"Undone by mentat: {n} edit{'s' if n > 1 else ''} that broke what worked "
                    f"(first: `{first.get('path')}`" + (f": {why_})" if why_ else ")"))
-    if facts["checks"]:
+    if facts["checks"] or facts.get("not_run"):
         parts = [f"`{_short(cmd, 50)}` {'passed' if ok else 'FAILED'}"
                  + (f" ({_short(line, 40)})" if line and line not in ("OK", "exit code 0") else "")
                  for cmd, (ok, line) in facts["checks"].items()]
+        parts += [f"`{_short(label, 50)}` NOT RUN ({_short(line, 60)})" for label, line in facts.get("not_run", {}).items()]
         out.append("Checks: " + ", ".join(parts))
     elif files:
         out.append("Checks: none ran")

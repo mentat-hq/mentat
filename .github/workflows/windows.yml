@@ -52,4 +52,9 @@ jobs:
           $out = & ([scriptblock]::Create($text)) -Yes --dry-run 6>&1 | Out-String  # no hash filled in: must not run
           $out
           if ($out -notmatch "Stopped:" -or $out -match "Machine:") { exit 1 }
+          # The line in the README, as people paste it: the latest release's own installer, stopped by the dry run
+          $live = irm https://github.com/mentat-hq/mentat/releases/latest/download/install.ps1
+          $out = & ([scriptblock]::Create($live)) -Yes --dry-run 6>&1 | Out-String
+          $out
+          if ($LASTEXITCODE -ne 0 -or $out -notmatch "SHA256 matches") { exit 1 }
           exit 0

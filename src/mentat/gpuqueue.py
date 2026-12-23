@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The GPU queue: the job holding ~/.cache/mentat/gpu.lock, the jobs waiting in gpu-wait.sh or on the
-lock, the model Ollama has loaded and VRAM use. It never touches a job or the lock.
+lock, the models llama.cpp has loaded and VRAM use. It never touches a job or the lock.
 Standard library only, so it also runs as a plain file (gpu-wait.sh --install copies it beside itself).
 
     mentat gpu [--json]                        # installed CLI
@@ -169,66 +169,50 @@ def jobs(now=None):
             cmd = " ".join(p["argv"])
             running.append({"name": _label(cmd), "where": _where(p["cwd"]), "pid": pid,
                             "since": p["start"], "seconds": int(now - p["start"]), "cmd": cmd})
-    _merge_gate(running, waiting, procs, now)
     waiting.sort(key=lambda w: w["since"])
     return running, waiting
 
 
-GATE_STATE = os.environ.get("MENTAT_GPU_GATE_STATE") or os.path.expanduser("~/.cache/mentat/gpu-gate.json")
+def under_lock(pid):
+    """True if pid runs under a lock holder: a child of `flock gpu.lock CMD`. Our own turn on the lock doesn't count."""
+    held, procs = _lock_holders()[0] - {os.getpid()}, _procs()
+    for _ in range(64):
+        if pid in held:
+            return True
+        pid = procs.get(pid, {}).get("ppid", 0)
+    return False
 
 
-def _merge_gate(running, waiting, procs, now):
-    """Calls queued in the Ollama gate (gpugate.py): its turn shows the caller, its queue joins ours."""
+def _llamacpp(path, body=None, timeout=30):
+    """Ask mentat's llama.cpp server on this machine. Raises OSError or ValueError when there is none."""
+    with open(os.path.expanduser("~/.local/share/mentat/engine/key")) as f:
+        key = f.read().strip()
+    api = os.environ.get("MENTAT_LLAMACPP_API", "").rstrip("/")
+    api = api if api.startswith("http://127.0.0.1:") and api[17:].isdigit() else "http://127.0.0.1:11435"
+    req = urllib.request.Request(api + path, data=body and json.dumps(body).encode(),
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def _loaded(timeout=30):
+    """(id, mentat's name) of the models in memory. The server rewrites a name that looks like a quantization."""
+    return [(m["id"], (m.get("aliases") or [m["id"]])[0]) for m in _llamacpp("/models", timeout=timeout).get("data") or []
+            if (m.get("status") or {}).get("value", "loaded") in ("loaded", "loading", "sleeping")]
+
+
+def engine():
     try:
-        with open(GATE_STATE) as f:
-            gate = json.load(f)
-    except (OSError, ValueError):
-        return
-    gpid = gate.get("pid")
-    if gpid not in procs:
-        return
-    running[:] = [r for r in running if r["pid"] != gpid]
-    r = gate.get("running")
-    if r:
-        running.append({"name": r.get("name") or "ollama call", "where": r.get("where", ""), "pid": r.get("pid") or gpid,
-                        "since": r.get("since", now), "seconds": int(now - r.get("since", now)), "cmd": r.get("path", ""),
-                        "via": "gate"})
-    for w in gate.get("waiting") or []:
-        waiting.append({"name": w.get("name") or "ollama call", "where": w.get("where", ""), "pid": w.get("pid") or gpid,
-                        "on": "gate", "since": w.get("queued", now), "seconds": int(now - w.get("queued", now)),
-                        "cmd": w.get("path", "")})
-
-
-def ollama():
-    try:
-        api = os.environ.get("MENTAT_OLLAMA_API", "").rstrip("/") or "http://127.0.0.1:11434"
-        with urllib.request.urlopen(api + "/api/ps", timeout=3) as r:
-            data = json.load(r)
-    except Exception as e:  # noqa: BLE001 - Ollama down is a state, not an error
+        return {"up": True, "models": [name for _, name in _loaded(timeout=3)]}
+    except (OSError, ValueError, KeyError) as e:  # stopped is a state, not an error
         return {"up": False, "error": str(e), "models": []}
-    models = [{"name": m.get("name"), "vram_mb": round(m.get("size_vram", 0) / 2**20),
-               "size_mb": round(m.get("size", 0) / 2**20), "context": m.get("context_length"),
-               "until": m.get("expires_at")} for m in data.get("models", [])]
-    return {"up": True, "models": models}
 
 
 def free_llamacpp():
     """Unload the models of mentat's llama.cpp server, so a job gets the whole GPU. The next chat loads them again."""
     try:
-        with open(os.path.expanduser("~/.local/share/mentat/engine/key")) as f:
-            key = f.read().strip()
-        api = os.environ.get("MENTAT_LLAMACPP_API", "").rstrip("/")
-        api = api if api.startswith("http://127.0.0.1:") and api[17:].isdigit() else "http://127.0.0.1:11435"
-
-        def call(path, body=None):
-            req = urllib.request.Request(api + path, data=body and json.dumps(body).encode(),
-                                         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-            with opener.open(req, timeout=30) as r:
-                return json.load(r)
-        for m in call("/models").get("data") or []:
-            if (m.get("status") or {}).get("value") in ("loaded", "loading", "sleeping"):
-                call("/models/unload?wait=1", {"model": m["id"]})
+        for model, _ in _loaded():
+            _llamacpp("/models/unload?wait=1", {"model": model})
     except (OSError, ValueError, KeyError):  # no such server here, or it is stopped
         pass
 
@@ -249,7 +233,7 @@ def snapshot():
     now = time.time()
     running, waiting = jobs(now)
     return {"time": now, "host": os.uname().nodename, "running": running, "waiting": waiting,
-            "ollama": ollama(), "gpu": gpu()}
+            "engine": engine(), "gpu": gpu()}
 
 
 def _dur(s):
@@ -266,12 +250,8 @@ def text(snap):
     g = snap["gpu"]
     if g:
         lines.append(f"gpu  {g['used_mb'] / 1024:.1f}/{g['total_mb'] / 1024:.0f} GB  {g['util']}%  {g['name']}")
-    o = snap["ollama"]
-    if not o["up"]:
-        lines.append("ollama  down")
-    else:
-        lines.append("ollama  " + (", ".join(f"{m['name']} ({m['vram_mb'] / 1024:.1f} GB)" for m in o["models"])
-                                   or "no model loaded"))
+    e = snap["engine"]
+    lines.append("llama.cpp  " + ((", ".join(e["models"]) or "no model loaded") if e["up"] else "not running"))
     if snap["running"]:
         for r in snap["running"]:
             lines.append(f"run  {r['name']}  [{r['where']}]  {_dur(r['seconds'])}  pid {r['pid']}")

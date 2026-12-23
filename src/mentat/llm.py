@@ -190,7 +190,7 @@ def wire(payload: dict) -> bytes:
 def stream(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list) -> Iterator[dict]:
     """Send a streamed request and yield its reply chunk by chunk. `socks` gets the
     socket, so another thread can `abort` the call."""
-    return gputurn.turn(conn, json.loads(data)["model"], _send(conn, path, data, socks))
+    return gputurn.turn(conn, _send(conn, path, data, socks))
 
 
 def _send(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list) -> Iterator[dict]:

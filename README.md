@@ -45,7 +45,7 @@ with 12 GB or more setup downloads a second, smaller model too.
 have it. If Windows asks for a restart, restart and paste it again.
 
 ```powershell
-irm https://raw.githubusercontent.com/mentat-hq/mentat/main/install.ps1 | iex
+irm https://github.com/mentat-hq/mentat/releases/latest/download/install.ps1 | iex
 ```
 
 **Linux:** paste this in a terminal.

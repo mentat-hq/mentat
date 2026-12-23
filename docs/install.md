@@ -18,7 +18,7 @@ installs the latest release instead and needs no git.
 **Windows (PowerShell)**
 
 ```powershell
-irm https://raw.githubusercontent.com/mentat-hq/mentat/main/install.ps1 | iex
+irm https://github.com/mentat-hq/mentat/releases/latest/download/install.ps1 | iex
 ```
 
 This installs uv if it is missing, then runs `mentat setup` from the latest release. It asks to install git on
@@ -32,9 +32,22 @@ inside WSL. Setup always asks which WSL distro to use, defaulting to an Ubuntu o
 (Enter keeps it), while still letting you install RHEL (AlmaLinux 10, free and compatible) or Ubuntu alongside it
 (`MENTAT_DISTRO=AlmaLinux-10` or an installed distro name picks without asking; `--yes` only skips the question when there is no terminal). If Windows asks for a restart after installing WSL, restart and run the same command again.
 
+**Check the installer before you run it.** Each release lists the SHA256 of its files. Download the installer, read
+it, and run it only if the two hashes are the same:
+
+```powershell
+$release = "https://github.com/mentat-hq/mentat/releases/latest/download"
+irm "$release/install.ps1" -OutFile install.ps1
+irm "$release/SHA256SUMS" -OutFile SHA256SUMS
+notepad install.ps1
+(Get-FileHash install.ps1).Hash
+Select-String install.ps1 SHA256SUMS
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
 **Repair or start over.** Running the install command again is the repair: it only fills in what is
 missing and leaves a working network setup, your models and your Linux user alone. To start over, run
-`$env:MENTAT_FRESH=1; irm https://raw.githubusercontent.com/mentat-hq/mentat/main/install.ps1 | iex` in
+`$env:MENTAT_FRESH=1; irm https://github.com/mentat-hq/mentat/releases/latest/download/install.ps1 | iex` in
 PowerShell, or `mentat setup --fresh` inside Ubuntu. It removes the offline rule and the model setup is
 about to download (and downloads it again), then turns offline mode back on if it was on. You have to type
 `fresh` first, and `--yes` does not skip that. It never deletes WSL, your Linux distro, your projects or

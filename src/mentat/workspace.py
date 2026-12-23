@@ -433,6 +433,7 @@ class Workspace:
     pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
     # Edit transactions (edittx): each edit is compiled/imported/tested on save and undone if it broke what worked.
     edit_check: "edittx.EditCheck | None" = None
+    check_env: dict = field(default_factory=dict)  # {variable: dirs put in front} for mentat's own check (checks.run)
     edit_reverts: list = field(default_factory=list)  # [{path, why}] edits the harness undid in this task
 
     def final_checks(self) -> dict:
@@ -993,6 +994,8 @@ class Workspace:
                     for k, v in direnv.items():
                         if k.startswith("MENTAT_") and os.environ.get(k) != v:
                             env[k] = v
+                for k, dirs in self.check_env.items():
+                    env[k] = os.pathsep.join(x for x in (dirs, env.get(k)) if x)
                 zones = None if _ask else getattr(self.ui, "sandbox", None)
                 argv = sandbox_argv(command, zones, self.root) if zones else None
                 proc = subprocess.Popen(

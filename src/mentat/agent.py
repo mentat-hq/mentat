@@ -332,7 +332,7 @@ READ_SAVED_TOOL = _tool("read_saved", "Open a saved item listed under 'Saved ite
                         file="its name")
 GPU_TOOL = _tool(
     "gpu_status",
-    "Show the GPU queue: the job holding the GPU lock, jobs waiting for it, the model Ollama has loaded, "
+    "Show the GPU queue: the job holding the GPU lock, jobs waiting for it, the models llama.cpp has loaded, "
     "VRAM use. Check it before starting a benchmark or any long GPU job.",
 )
 ASK_TOOL = _tool("ask_user", "Ask the person a question and wait for the answer.", question="the question")
@@ -1764,7 +1764,7 @@ class Agent:
             fn = getattr(self.ui, "tool_start", None)
             if fn:
                 fn("run_command", cmd)
-            result = self.ws.run_command(cmd, timeout=300)
+            result = checks_mod.run(self.ws, label, cmd)
             if self.cancel.is_set():
                 raise Cancelled()
             first = result.split("\n", 1)[0]
