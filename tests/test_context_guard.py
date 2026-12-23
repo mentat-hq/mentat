@@ -120,10 +120,12 @@ def test_a_summary_that_names_tool_call_tags_stays_text(tmp_path, fake, summary)
     # the same text as an ordinary reply is still read as a call, or asked again
     if summary != TAGS:
         a.tools = lambda: [{"function": {"name": "read_file", "parameters": {}}}]  # type: ignore[method-assign]
-        try:
+        if "</tool_call>" in summary:  # a whole call: read as one
             assert a.chat()["tool_calls"]
-        except RuntimeError as e:
-            assert agent._bad_tool_call(e)
+        else:  # a cut-off call: the error that asks the model again
+            with pytest.raises(RuntimeError) as e:
+                a.chat()
+            assert agent._bad_tool_call(e.value)
 
 
 def test_untouchable_parts_too_big_is_a_clear_error_not_a_silent_loss():
