@@ -71,7 +71,7 @@ function runLabel(kind: string): string {
   return kind.replace(/^step /, "Step ");
 }
 
-const groupById = (log: WorkerLog, id: number): GroupItem | undefined => log.items.find((x): x is GroupItem => x.kind === "group" && x.id === id);
+const groupById = (log: WorkerLog, id: number): GroupItem | undefined => log.items.findLast((x): x is GroupItem => x.kind === "group" && x.id === id);
 const lastSay = (log: WorkerLog): SayItem | undefined => log.items.findLast((x): x is SayItem => x.kind === "say");
 /** The step that runs now, as its row. */
 export function curRow(log: WorkerLog): CallRow | undefined {
@@ -131,7 +131,7 @@ export function apply(log: WorkerLog, ev: WorkerEvent, live: boolean, start?: nu
       return;
     }
     case "say": {
-      const open = log.items.find((x): x is SayItem => x.kind === "say" && x.id === log.last);
+      const open = log.items.findLast((x): x is SayItem => x.kind === "say" && x.id === log.last);
       if (open) { open.raw += str(ev.text); return; }
       log.last = ++log.seq;
       log.items.push({ kind: "say", id: log.last, raw: str(ev.text), streaming: true });

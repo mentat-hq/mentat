@@ -90,6 +90,8 @@ function Model(p: { name: string; pct: number }): JSX.Element {
 /** Draws the view into root. load(job) shows a job, event(id, meta, ev) adds one live event. */
 export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): WorkerView {
   const [s, set] = createStore<Store>({ meta: null, log: emptyLog(), empty: false, live: { on: false, act: "Thinking", detail: undefined, time: "" }, loads: 0 });
+  // Every change is drawn at once: the code after it reads and measures the page.
+  function put(change: (d: Store) => void): void { set((d) => { change(d); }); flush(); }
   let logEl: HTMLElement | undefined, railEl: HTMLElement | undefined, composer: ComposerHandle | undefined;
   let jobId = 0;
 
@@ -130,7 +132,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
   }
 
   function toggle(id: number) {
-    set((d) => { const g = d.log.items.find((x) => x.id === id); if (g?.kind === "group") g.open = !g.open; });
+    put((d) => { const g = d.log.items.find((x) => x.id === id); if (g?.kind === "group") g.open = !g.open; });
   }
 
   root.classList.add("wk");
@@ -159,7 +161,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     const row = curRow(d.log);
     if (row && d.log.cur) row.time = since(d.log.cur.start);
   }
-  const timer = setInterval(() => { if (root.isConnected && root.offsetParent !== null) set((d) => { tick(d); }); }, 1000);
+  const timer = setInterval(() => { if (root.isConnected && root.offsetParent !== null) put(tick); }, 1000);
 
   function setLive(d: Store, line: { act: string; detail: string } | null): void {
     if (!line || !isOpen(d.meta)) { d.live.on = false; return; }
@@ -182,7 +184,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     jobId = meta ? meta.id : 0;
     for (const ev of job.events || []) apply(next, ev, false, meta?.start);
     chat.auto = true;
-    set((d) => {
+    put((d) => {
       d.meta = meta;
       d.log = next;
       d.empty = !next.items.length;
@@ -190,17 +192,15 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
       d.loads++;
       metaChanged(d);
     });
-    flush();
     chat.toLatestSoon();
     chat.syncSoon();
   }
   function event(id: number, meta: WorkerMeta | null, ev: WorkerEvent | null): void {
     if (id !== jobId) return;
-    set((d) => {
+    put((d) => {
       if (ev) { d.empty = false; apply(d.log, ev, true, d.meta?.start); }
       if (meta) { d.meta = meta; metaChanged(d); }
     });
-    flush();
     chat.scroll();
     chat.syncSoon();
   }
@@ -218,7 +218,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     reply: (text) => { flush(); sendText(text); flush(); },
     // The live line, fed by the chat panel from the worker's progress events (the same text as the chat's own line),
     // so the view shows what the model is doing between steps instead of sitting still. null hides it.
-    live: (line) => { set((d) => { setLive(d, line); }); flush(); },
+    live: (line) => put((d) => setLive(d, line)),
     sync: () => { flush(); chat.sync(); }, focus: () => { flush(); input.focus(); },
     get job() { return jobId; },
     stop: () => { clearInterval(timer); dispose(); } };
