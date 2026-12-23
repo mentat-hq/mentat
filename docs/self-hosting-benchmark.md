@@ -303,7 +303,6 @@ a date at most two weeks out. Stop as soon as the result can't change. It ends o
 | --- | --- | --- |
 | `TRAILS` | failed searches, failed edits, loops and failing checks are noted in `.git/mentat-trails.jsonl` for a day; the next attempt at a similar task (retry, fresh worker) starts with them | retries starting from zero |
 | `TRIPWIRES` | every 15 tool calls with no saved edit, the reviewer model (nemotron-3-nano:4b) answers 3 fixed yes/no questions about a code-built fact packet; code trips on "repeating itself": first a plan/edit-now note, then a stop (docs/tripwires.md) | circling with no edit (#296, self-fix #8) |
-| `FOCUSED_DONE` | after a turn that saved an edit, code runs the changed files' tests (edittx.nearest_tests). Pass, a non-empty git diff and progress (a test failing on base passes now, or a test file was edited) give a "finish now" note, twice at most. Base = HEAD in a throwaway worktree. In the done-gate, a pytest failure that fails the same way on base, is outside the changed files' tests and isn't named in the task is deselected and the suite re-run; the final reply names it (src/mentat/focused.py). Compare with `pass_on_disk` (always recorded) as well as `pass` | chasing unrelated failures after the fix is in (#430, checks-bash) |
 | `SLIM_TOOLS` | trims worker Turn-0 tool schemas to core coding tools (`read_file`, `outline`, `search`, `find_symbol`, `replace_in_file`, `replace_lines`, `write_file`, `append_file`, `run_command`, `ask_user`, `submit_plan`), loading SSH and `gpu_status` tools only when the task mentions them. On by default: `--switch NO_SLIM_TOOLS` turns it off for an A/B | Turn-0 prompt bloat on 8k–16k contexts and diluted 12B attention (#483) |
 | `REPOMAP` | merges a deterministic, offline BM25 + import-graph repository map (`src/mentat/repomap.py`) into pre-Turn-1 localisation (`src/mentat/localise.py`) in the Turn-1 user message, never mutating `messages[0]` | exploratory SLR tool-call bloat and multi-file localisation misses (#432) |
 | `NEW_TEST` | at done, when the task's diff adds a public function or class in a non-test `.py` file and no test file gained a test or assert, asks once for one test that fails without the change, called the way the request says; never blocks, skipped near `MENTAT_DEADLINE`; `shadow` logs only (src/mentat/newtest.py) | wrong_fix: wrong contract, wrong module, set on one object and called on another (#650) |
@@ -327,6 +326,9 @@ trips are rare, so whole-set pass rates hide the effect.
 
 Not switches: they move checks out of the model into the harness, which is what helped so far.
 
+- Done-gate exemption (#430, `src/mentat/focused.py`): a pytest failure that fails the same way on HEAD, is outside the changed
+  files' tests and isn't named in the task is deselected, and the final reply names it. `pass_on_disk` is always recorded too:
+  compare it with `pass` to see right fixes that ran out of time.
 - **Edit check** (`src/mentat/edittx.py`): each saved edit is compiled (Python, `node --check`, JSON), imported when
   it is a package module, and its nearest test file (`tests/test_<stem>.py`) runs before and after. An edit that
   breaks something that worked is undone and the model gets `REVERTED: ...` with the error. A new failing test in a

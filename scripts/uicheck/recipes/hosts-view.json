@@ -39,18 +39,10 @@
       }
     },
     {
-      "wait": "document.getElementById('hostsQ').classList.contains('on') && document.getElementById('hostsQn').textContent === ''",
-      "timeout": 8000
-    },
-    {
-      "assert": "document.getElementById('hostsQ').classList.contains('live')",
-      "msg": "chip is spice while a host is connected"
-    },
-    {
       "js": "window.__stripW = document.querySelector('.mode-strip').getBoundingClientRect().height"
     },
     {
-      "click": "#hostsQ"
+      "click": "#ovBtn"
     },
     {
       "host": {
@@ -84,39 +76,39 @@
       }
     },
     {
-      "wait": "document.querySelectorAll('#hostsPop.open li[data-alias]').length === 3",
+      "wait": "document.querySelectorAll('#ovHosts li[data-alias]').length === 3",
       "timeout": 5000
     },
     {
-      "assert": "(() => { const r = document.getElementById('hostsPop').getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth && r.top >= 0; })()",
-      "msg": "popover must fit inside the panel"
+      "assert": "(() => { const r = document.getElementById('ovHosts').getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth && r.top >= 0; })()",
+      "msg": "the hosts must fit inside the panel"
     },
     {
-      "assert": "document.querySelector('#hostsPop li[data-alias=\"nas\"] button.on').dataset.mode === 'read-only'",
+      "assert": "document.querySelector('#ovHosts li[data-alias=\"nas\"] button.on').dataset.mode === 'read-only'",
       "msg": "nas shows read-only"
     },
     {
-      "assert": "(() => { const rows = [...document.querySelectorAll('#hostsPop li[data-alias]')]; const xs = rows.map((li) => li.querySelector('.hm').getBoundingClientRect().left); return xs.every((x) => Math.abs(x - xs[0]) < 1); })()",
+      "assert": "(() => { const rows = [...document.querySelectorAll('#ovHosts li[data-alias]')]; const xs = rows.map((li) => li.querySelector('.hm').getBoundingClientRect().left); return xs.every((x) => Math.abs(x - xs[0]) < 1); })()",
       "msg": "rule switches line up in every row (no shift from long names)"
     },
     {
-      "assert": "getComputedStyle(document.querySelector('#hostsPop li[data-alias=\"nas\"] .hx')).visibility === 'hidden' && getComputedStyle(document.querySelector('#hostsPop li[data-alias=\"loki\"] .hx')).visibility === 'visible'",
+      "assert": "getComputedStyle(document.querySelector('#ovHosts li[data-alias=\"nas\"] .hx')).visibility === 'hidden' && getComputedStyle(document.querySelector('#ovHosts li[data-alias=\"loki\"] .hx')).visibility === 'visible'",
       "msg": "disconnect only for live hosts, slot kept"
     },
     {
-      "assert": "!document.querySelector('#hostsPop input, #hostsPop select')",
+      "assert": "!document.querySelector('#ovHosts input, #ovHosts select')",
       "msg": "no native controls"
     },
     {
-      "assert": "document.querySelectorAll('#hostsPop li[data-alias] .ht').length === 3",
+      "assert": "document.querySelectorAll('#ovHosts li[data-alias] .ht').length === 3",
       "msg": "every host has a terminal button"
     },
     {
-      "assert": "(() => { const xs = [...document.querySelectorAll('#hostsPop .ht')].map((b) => b.getBoundingClientRect().left); return xs.every((x) => Math.abs(x - xs[0]) < 1); })()",
+      "assert": "(() => { const xs = [...document.querySelectorAll('#ovHosts .ht')].map((b) => b.getBoundingClientRect().left); return xs.every((x) => Math.abs(x - xs[0]) < 1); })()",
       "msg": "terminal buttons line up"
     },
     {
-      "assert": "!document.querySelector('#hostsPop .hm button[data-mode=\"normal\"] path[d^=\"M2.5 4.5\"]')",
+      "assert": "!document.querySelector('#ovHosts .hm button[data-mode=\"normal\"] path[d^=\"M2.5 4.5\"]')",
       "msg": "the normal rule no longer looks like a terminal prompt"
     },
     {
@@ -144,24 +136,24 @@
       }
     },
     {
-      "wait": "document.getElementById('hostsQ').classList.contains('running') && document.querySelectorAll('#hostsPop li.busy').length === 2",
+      "wait": "document.getElementById('ovBtn').classList.contains('running') && document.querySelectorAll('#ovHosts li.busy').length === 2",
       "timeout": 3000
     },
     {
-      "assert": "document.querySelector('#hostsPop li[data-alias=\"loki\"] .w.run').textContent.startsWith('$ journalctl')",
+      "assert": "document.querySelector('#ovHosts li[data-alias=\"loki\"] .w.run').textContent.startsWith('$ journalctl')",
       "msg": "row shows what runs"
     },
     {
-      "assert": "!!document.querySelector('#hostsPop li[data-alias=\"nas\"] .hs') && getComputedStyle(document.querySelector('#hostsPop li[data-alias=\"nas\"] .hs')).visibility === 'visible'",
+      "assert": "!!document.querySelector('#ovHosts li[data-alias=\"nas\"] .hs') && getComputedStyle(document.querySelector('#ovHosts li[data-alias=\"nas\"] .hs')).visibility === 'visible'",
       "msg": "Stop shows in the disconnect slot, even on a host with no live connection"
     },
     {
-      "assert": "(() => { const a = document.querySelector('#hostsPop li[data-alias=\"loki\"] .hm').getBoundingClientRect().left, b = document.querySelector('#hostsPop li[data-alias=\"vault-with-a-long-name\"] .hm').getBoundingClientRect().left; return Math.abs(a - b) < 1; })()",
+      "assert": "(() => { const a = document.querySelector('#ovHosts li[data-alias=\"loki\"] .hm').getBoundingClientRect().left, b = document.querySelector('#ovHosts li[data-alias=\"vault-with-a-long-name\"] .hm').getBoundingClientRect().left; return Math.abs(a - b) < 1; })()",
       "msg": "running rows don't shift the rule switch"
     },
     {
-      "assert": "document.getElementById('hostsQ').dataset.tip === 'Running on 2 hosts'",
-      "msg": "chip tip says where"
+      "assert": "document.getElementById('ovBtn').dataset.tip === 'Running on 2 hosts'",
+      "msg": "the Overview icon's tip says where"
     },
     {
       "shot": "running"
@@ -173,18 +165,11 @@
       }
     },
     {
-      "wait": "!document.getElementById('hostsQ').classList.contains('running') && !document.querySelector('#hostsPop li.busy')",
+      "wait": "!document.getElementById('ovBtn').classList.contains('running') && !document.querySelector('#ovHosts li.busy')",
       "timeout": 3000
     },
     {
-      "click": "#hostsPop li[data-alias=\"loki\"] .ht"
-    },
-    {
-      "wait": "!document.getElementById('hostsPop').classList.contains('open')",
-      "timeout": 3000
-    },
-    {
-      "click": "#hostsQ"
+      "click": "#ovHosts li[data-alias=\"loki\"] .ht"
     },
     {
       "host": {
@@ -218,25 +203,25 @@
       }
     },
     {
-      "wait": "document.querySelectorAll('#hostsPop.open li[data-alias]').length === 3",
+      "wait": "document.querySelectorAll('#ovHosts li[data-alias]').length === 3",
       "timeout": 5000
     },
     {
-      "click": "#hostsPop li[data-alias=\"loki\"] button[data-mode=\"ask\"]"
+      "click": "#ovHosts li[data-alias=\"loki\"] button[data-mode=\"ask\"]"
     },
     {
-      "wait": "document.querySelector('#hostsPop li[data-alias=\"loki\"] button.on').dataset.mode === 'ask'",
+      "wait": "document.querySelector('#ovHosts li[data-alias=\"loki\"] button.on').dataset.mode === 'ask'",
       "timeout": 3000
     },
     {
-      "assert": "document.getElementById('hostsPop').classList.contains('open')",
+      "assert": "document.body.classList.contains('ov-open')",
       "msg": "choosing a rule keeps the list open"
     },
     {
       "js": "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))"
     },
     {
-      "wait": "!document.getElementById('hostsPop').classList.contains('open')",
+      "wait": "!document.body.classList.contains('ov-open')",
       "timeout": 3000
     },
     {
@@ -288,12 +273,15 @@
       }
     },
     {
-      "wait": "!document.getElementById('hostsQ').classList.contains('on')",
+      "click": "#ovBtn"
+    },
+    {
+      "wait": "document.body.classList.contains('ov-open') && !document.getElementById('ovHosts')",
       "timeout": 3000
     },
     {
       "assert": "Math.abs(document.querySelector('.mode-strip').getBoundingClientRect().height - window.__stripW) < 0.5",
-      "msg": "mode strip height does not change when the chip hides"
+      "msg": "mode strip height does not change when the hosts are gone"
     }
   ]
 }

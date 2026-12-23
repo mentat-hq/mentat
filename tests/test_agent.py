@@ -1236,7 +1236,7 @@ def test_command_env_strips_mentat_runtime_vars(monkeypatch):
     env = agent.command_env()
     assert not any(k.startswith("MENTAT_") for k in env)
     assert env["KEEP_ME"] == "yes"
-    stripped = agent.command_env({"MENTAT_FOCUSED_DONE": "1", "A": "1"})
+    stripped = agent.command_env({"MENTAT_TRAILS": "1", "A": "1"})
     stripped.pop("PYTEST_XDIST_AUTO_NUM_WORKERS", None)
     assert stripped == {"A": "1"}
 

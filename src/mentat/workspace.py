@@ -28,7 +28,7 @@ from .toolfmt import CALL_TAGS
 if TYPE_CHECKING:
     from .agent import TerminalUI
 from . import ssh as ssh_mod
-from .approvals import _auto_allowed, sandbox_argv
+from .approvals import ReadOnly, _auto_allowed, runs_unasked, sandbox_argv
 
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
@@ -960,14 +960,16 @@ class Workspace:
         try:
             check = pr_mod.check_label(command)
             worktree_note = ""
-            if self.use_worktree and self.worktree is None and not _auto_allowed(self.ui, command):
+            calc = not _ask and runs_unasked(self.ui, command) == "calc"  # reads only: no worktree needed
+            self.ui.sandbox = None  # approve_command decides it again, for the command as it will run
+            if self.use_worktree and self.worktree is None and not calc and not _auto_allowed(self.ui, command):
                 _, worktree_note = self.ensure_worktree()  # a command may change files: move off the checkout first
             if self.worktree is not None and self.home is not None:
                 # A path into the person's checkout, seen before the move, runs in the worktree instead.
                 command = re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)",
                                  lambda m: str(self.root), command)
             command = ssh_batch_mode(command)
-            uv_cmd = uv_python(command, self.root)
+            uv_cmd = command if calc else uv_python(command, self.root)  # a calculation needs no packages
             uv_note = ("\n(mentat ran python as `uv run python`: this is a uv project, so its code and packages "
                        "import without PYTHONPATH.)") if uv_cmd != command else ""
             command = uv_cmd
@@ -1078,9 +1080,9 @@ class Workspace:
             out = "".join(chunks).strip()
             if argv and rc != 0 and "read-only file system" in out.lower():
                 # Outside the allowed folders always asks, even when the words of the command looked inside.
-                self.ui.info("This command tried to write outside the allowed folders. Asking before running it again.")
+                self.ui.info("This command tried to write where it may not without asking. Asking before running it again.")
                 again = self.run_command(orig, timeout, _ask=True)
-                return (f"The command tried to write outside the allowed folders, so the sandbox stopped that write "
+                return (f"The command tried to write where it may not without asking, so the sandbox stopped that write "
                         f"(exit code {rc}) and mentat asked the person before running it again.\n"
                         f"First run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
             if len(out) > MAX_TOOL_OUTPUT:  # keep the end: that's where test failures and errors are
@@ -1099,6 +1101,9 @@ class Workspace:
             out += warning_note(out)
             out += worktree_note + uv_note
             if rc != 0:
+                if argv and isinstance(zones, ReadOnly):
+                    out += ("\nnote: it ran in a read-only sandbox: only this project's files (no .env) and the "
+                            "system's programs, no network and no environment variables.")
                 if "is already checked out at" in out or "is already used by worktree" in out:
                     m = re.search(r"'([^']+)' is already (?:checked out at|used by worktree)", out)
                     br = (m.group(1) if m else self.target_branch

@@ -2438,9 +2438,6 @@ class Agent:
                                                     keep_paths=set(unfinished_edits(self.actions, self.ws.root)))
                 if self.cancel.is_set():
                     raise Cancelled()
-            note = focus.after_turn(self, trip) if sw["FOCUSED_DONE"] else ""   # #430 focused tests
-            if note:
-                self.messages.append({"role": "user", "content": note})
             stuck = loops.check()
             if not stuck:
                 churned = searches.verdict()
@@ -2855,7 +2852,7 @@ class JsonUI(TerminalUI):
         self.sandbox = None
         forced = getattr(self, "force_card", False)
         if not forced and (why := runs_unasked(self, command)):
-            who = {"worm": "Shai-Hulud: ", "preset": f"Auto ({(self.auto_preset or {}).get('label')}): "}.get(why, "")
+            who = {"worm": "Shai-Hulud: ", "calc": "Read-only: ", "preset": f"Auto ({(self.auto_preset or {}).get('label')}): "}.get(why, "")
             self.emit({"type": "info", "text": f"{who}$ {command}"})
             return True
         req_id = self._next_id()

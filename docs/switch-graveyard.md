@@ -15,6 +15,7 @@ the commit named. How a switch earns its place: self-hosting-benchmark.md, "Harn
 | `POKA_YOKE` | refused an edit that breaks syntax; suggested the closest real path | 74 of 124 with it, 72 without (Dec 22). The edit check (`edittx.py`) already undoes broken .py, .js and .json edits; a broken .yml edit is saved with a warning | gemma4:12b | b3bd14d |
 | `INTENT` | worker briefs stated goal, done-when and limits | 2 of 10, baseline 3 of 10 (Dec 18). 76 of 124 with it, 70 without (Dec 22); a gap this big is luck 23% of the time. A last test (96 runs, about $5) had only a 45% chance of proving a real effect that size, so it wasn't run | gemma4:12b | b3bd14d |
 | `TRIMMED_REREAD` | a read of lines trim() had removed, file unchanged, got a saved note first (shadow only) | in 57 of 64 looping timeouts it tripped, but it covered only 0.37 of their late repeated reads; the test needed 0.5 (Dec 23, 143 saved runs) | gemma4:12b | b13c77c |
+| `FOCUSED_DONE` | ran the changed files' tests after an edit and said "finish now" when they passed | on saved runs it would have fired in 2 of the 5 that timed out with a right fix, and in 2 of 8 with a wrong one; the test needed at least 3 and none (Dec 23). The done-gate's exemption for tests that failed before the task stays | qwen3.8:27b-q3 | 83c2909 |
 
 One seed on ten tasks (Dec 18) can't separate small effects from luck. These were deleted because nothing showed they help, not
 because they were proven harmful.
