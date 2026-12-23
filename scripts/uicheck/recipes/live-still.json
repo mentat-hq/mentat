@@ -1,0 +1,16 @@
+{
+  "name": "live-still",
+  "about": "While mentat works, the message above the live line and the chat box never move, and the line itself stays put when the first step appears (issue 681). Positions are sampled on every frame: a still picture cannot show a jump.",
+  "model": {"model": "fake:1b", "turns": [
+    {"when": "go", "steps": [{"think": "the worm turns in the deep sand", "ms": 60}, {"tool": {"name": "read_file", "arguments": {"path": "README.md"}}}]},
+    {"when": "go", "steps": [{"think": "the worm turns in the deep sand", "ms": 60}, {"say": "Read it.", "ms": 20}]}
+  ], "default": "OK."},
+  "files": {"README.md": "a\n"},
+  "steps": [
+    {"js": "window.__y = {}; (function f() { for (const q of ['.msg.user', '#composerCard', '.turn-live']) { const e = document.querySelector(q); if (e && e.getClientRects().length) (window.__y[q] = window.__y[q] || new Set()).add(Math.round(e.getBoundingClientRect().top)); } requestAnimationFrame(f); })()"},
+    {"send": "go"},
+    {"wait": "!!document.querySelector('.turn-live .wchip')", "timeout": 15000},
+    {"wait": "!s.busy", "timeout": 20000},
+    {"assert": "Object.keys(window.__y).length === 3 && Object.values(window.__y).every((v) => v.size === 1)", "msg": "something moved while mentat worked"}
+  ]
+}

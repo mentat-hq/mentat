@@ -586,6 +586,20 @@
     histIdx = promptHistory.length;
     draft = "";
   }
+  // fresh: the panel empties the chat itself, before the agent's own "cleared" comes back.
+  let clearsDrawn = 0;
+  function emptyChat(fresh) {
+    if (fresh) clearsDrawn++;
+    if (recalled()) { input.value = draft; syncSendState(); }  // no prompt of the chat being left stays
+    forgetPrompts();
+    ctxEstimate = 0;
+    setRing(0, false);
+    if (curJob) finishJob(curJob, "stopped");
+    setReplyQuote("");
+    resetAssistant();
+    setBusy(false);
+    showWelcome();
+  }
   function forgetPrompts() { promptHistory.length = 0; histIdx = 0; draft = ""; }
   let isPlan = false;
   let busy = false;
@@ -1671,8 +1685,8 @@
       if (sc && sc.prompt !== "/init") { runStarter(sc, (slash[2] || "").trim(), true); return; }
       if (cmd === "/undo" || cmd === "/rollback" || cmd === "/clear" || cmd === "/stats" || cmd === "/update") {
         input.value = ""; syncSendState();
-        if (cmd === "/clear") { resetAssistant(); setBusy(false); showWelcome(); }
-        vscode.postMessage({ type: cmd.slice(1) });
+        vscode.postMessage({ type: cmd.slice(1) });  // first: the new screen's list must hold the chat being left
+        if (cmd === "/clear") emptyChat(true);
         return;
       }
     }
@@ -2444,15 +2458,8 @@
       ctxEstimate = 0;
       setRing(Number(ev.prompt_tokens || 0), false);
     } else if (ev.type === "cleared") {
-      if (recalled()) { input.value = draft; syncSendState(); }  // no prompt of the chat being left stays
-      forgetPrompts();
-      ctxEstimate = 0;
-      setRing(0, false);
-      if (curJob) finishJob(curJob, "stopped");
-      setReplyQuote("");
-      resetAssistant();
-      setBusy(false);
-      showWelcome();
+      if (!ev.fresh && clearsDrawn) clearsDrawn--;  // already emptied: a message sent since then stays
+      else emptyChat(ev.fresh);
     } else if (ev.type === "think") {
       curAction = "Thinking";
       if (curJob) jobEvent(curJob, ev);

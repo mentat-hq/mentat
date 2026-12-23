@@ -900,6 +900,7 @@
   .turn-live { order: 1; flex-shrink: 0; min-width: 0; }
   .wchips:empty { margin: 0; }
   /* Right under its own ack the line sits where it will stay once the work ends, so finishing moves nothing. */
+  #log:has(> .msg.assistant:last-child > div:only-child:empty) > .turn-live { margin-top: -12px; }  /* no step yet: already there */
   #log:has(> .msg.assistant:last-child > .wchips:empty) > .turn-live { margin: -12px 2px 0; }
   #log:has(> .msg.assistant:last-child > .wchips:not(:empty)) > .turn-live:has(> .wchip) { margin: -18px 2px 0; }
   .turn-live .live-status { z-index: auto; padding: 0 2px; background: none; }
