@@ -28,7 +28,8 @@ type SecId = "ovWait" | "ovWork" | "ovQueue" | "ovDone" | "ovHosts" | "ovGpu";
 
 const DONE_SHOWN = 20, TICK_MS = 1000;
 const HOW: Record<string, string> = { done: "Done", stopped: "Stopped", failed: "Failed", unfinished: "Not finished" };
-const log = byId("log"), ovBtn = byId("ovBtn"), ovBtnN = byId("ovBtnN");
+// Looked up when used: the worker's own page loads this file too, and has none of them.
+const log = () => byId("log"), ovBtn = () => byId("ovBtn");
 
 const [model, setModel] = createSignal<OvModel | null>(null);
 const [shut, setShut] = createSignal<readonly SecId[]>([]);
@@ -38,7 +39,7 @@ export function ovTag(card: HTMLElement, kind: string, title: string): void {
   const j = Array.from(s.jobs.values()).findLast((x) => x.status === "working" || x.status === "needs");
   Object.assign(card.dataset, { ovKind: kind, ovTitle: title.replace(/\s+/g, " ").trim().slice(0, 200), ovAt: String(Date.now()), ovJob: j ? j.title : "" });
 }
-export const ovPending = (): HTMLElement[] => nodes(log, ".card[data-ov-kind]").filter((c) => c.querySelector(".card-actions button, .card-actions input"));
+export const ovPending = (): HTMLElement[] => nodes(log(), ".card[data-ov-kind]").filter((c) => c.querySelector(".card-actions button, .card-actions input"));
 const ovAgo = (t: number | undefined): string => (t ? gpuDur((Date.now() - t) / 1000) : "");
 
 function openCard(card: HTMLElement): void {
@@ -117,21 +118,21 @@ export function ovChanged(): void { ovBadge(); if (ovIsOpen()) ovRender(); }
 const badgeCount = (n: number): string => (n > 9 ? "9+" : n > 0 ? String(n) : "");  // status icon badges stay one glyph wide
 export function ovBadge(): void {
   const n = ovPending().length || Array.from(s.jobs.values()).filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
-  ovBtn.classList.toggle("needs", n > 0);
-  ovBtnN.textContent = byId("fsOvN").textContent = badgeCount(n);
+  ovBtn().classList.toggle("needs", n > 0);
+  byId("ovBtnN").textContent = byId("fsOvN").textContent = badgeCount(n);
   const snap = gpuQueue(), run = snap?.running[0], gw = snap ? snap.waiting.length : 0, on = busyHosts();
-  ovBtn.classList.toggle("running", !!s.curJob || on.length > 0);
-  ovBtn.dataset.tip = n ? n + " waiting on you" : on.length ? "Running on " + (on.length === 1 ? on[0] : on.length + " hosts") : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : "Overview";
+  ovBtn().classList.toggle("running", !!s.curJob || on.length > 0);
+  ovBtn().dataset.tip = n ? n + " waiting on you" : on.length ? "Running on " + (on.length === 1 ? on[0] : on.length + " hosts") : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : "Overview";
 }
 export function ovOpen(): void {
   hidePop(); closeUsage(); cxClose();
   ovRender();
-  showRight("ov-open"); ovBtn.classList.add("open"); sideSync();
+  showRight("ov-open"); ovBtn().classList.add("open"); sideSync();
   askHosts(); cxSend({ op: "get" });
   if (hasGpuQueue()) askGpu();
   byId("ovBack").focus();
 }
-export function ovClose(): void { document.body.classList.remove("ov-open"); ovBtn.classList.remove("open"); sideSync(); }
+export function ovClose(): void { document.body.classList.remove("ov-open"); ovBtn().classList.remove("open"); sideSync(); }
 /** The Overview's button in the mode strip. */
 export function ovPress(): void { if (ovIsOpen()) ovClose(); else ovOpen(); }
 
@@ -140,8 +141,8 @@ export function mountOverview(): void {
   render(() => <Show when={model()}>{(m) => <Mid m={m()} />}</Show>, byId("ovMid"));
   render(() => <Show when={model()}>{(m) => <End m={m()} />}</Show>, byId("ovEnd"));
   flush();
-  ovBtn.onclick = (e) => { e.stopPropagation(); ovPress(); };
-  ovBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); ovPress(); } };
+  ovBtn().onclick = (e) => { e.stopPropagation(); ovPress(); };
+  ovBtn().onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); ovPress(); } };
   byId("ovBack").onclick = () => { ovClose(); focusInput(); };
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ovIsOpen() && escFor("overview", e)) { ovClose(); focusInput(); } });
   setInterval(() => { if (document.hidden) return; ovBadge(); if (ovIsOpen()) ovRender(); }, TICK_MS);
@@ -149,7 +150,7 @@ export function mountOverview(): void {
   // that second showed the icon lit or not depending on timing). The interval above stays for job changes.
   let queued = false;
   new MutationObserver(() => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; ovBadge(); }); })
-    .observe(log, { childList: true, subtree: true });
+    .observe(log(), { childList: true, subtree: true });
   askGpu();
   askHosts();
 }

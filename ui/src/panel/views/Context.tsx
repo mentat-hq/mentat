@@ -23,7 +23,6 @@ interface CxRow { key: string; ico: IconName; t: string; s: string; tm: string; 
 
 const WINDOW = 32768, BUDGET = 3000;
 const HOW: Record<string, string> = { whole: "", outline: "outline", lines: "", list: "file list", missing: "missing" };
-const cxPage = byId("cxPage"), cxBody = byId("cxBody"), cxTok = byId("cxTok"), cxBarFill = byId("cxBarFill"), cxMeter = byId("cxMeter");
 
 // now: when it was drawn, so every "5 m" on the page is from the same moment.
 const [view, setView] = createSignal<{ data: ContextData; noteOpen: boolean; shut: readonly SecId[]; now: number } | null>(null);
@@ -109,10 +108,10 @@ function cxRender(): void {
   flush();
   if (!d) return;
   const win = d.window || WINDOW;
-  cxTok.textContent = cxK(d.tokens) + " / " + Math.round(win / 1024) + "k";
-  cxBarFill.style.width = Math.min(100, (d.tokens / win) * 100).toFixed(1) + "%";
-  cxMeter.classList.toggle("over", d.tokens > (d.budget || BUDGET) + d.rules.reduce((a, r) => a + r.tokens, 0));
-  cxBody.querySelector<HTMLElement>("#cxNoteIn")?.focus();
+  byId("cxTok").textContent = cxK(d.tokens) + " / " + Math.round(win / 1024) + "k";
+  byId("cxBarFill").style.width = Math.min(100, (d.tokens / win) * 100).toFixed(1) + "%";
+  byId("cxMeter").classList.toggle("over", d.tokens > (d.budget || BUDGET) + d.rules.reduce((a, r) => a + r.tokens, 0));
+  document.getElementById("cxNoteIn")?.focus();
 }
 export function cxOpen(): void {
   hidePop(); closeUsage(); ovClose();
@@ -130,8 +129,8 @@ export function onContext(ev: { type: string; context?: ContextData; op?: string
 }
 
 export function mountContext(): void {
-  render(() => <Show when={view()}>{(v) => <Page data={v().data} noteOpen={v().noteOpen} shut={v().shut} now={v().now} />}</Show>, cxBody);
+  render(() => <Show when={view()}>{(v) => <Page data={v().data} noteOpen={v().noteOpen} shut={v().shut} now={v().now} />}</Show>, byId("cxBody"));
   flush();
   byId("cxBack").onclick = ovOpen;
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && cxIsOpen() && escFor(cxPage.id, e)) { cxClose(); focusInput(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && cxIsOpen() && escFor("cxPage", e)) { cxClose(); focusInput(); } });
 }

@@ -18,7 +18,6 @@ const NARROW = 600;
 const RIGHT: readonly RightPage[] = ["wv-open", "ov-open", "cx-open"];
 const fsMq = matchMedia("(min-width: 1200px)");
 const body = document.body.classList;
-const log = byId("log");
 let rightHidden = false, leaving = false;
 let chatNow: Partial<PastChat> & { ts: number } | null = null;
 const [chats, setChats] = createSignal<ChatRow[]>([]);
@@ -80,7 +79,7 @@ export function fsToggle(what: Side): void {
 
 // Past chats by day. The open chat keeps its place until a message is sent in it.
 export function fsChats(): void {
-  const first = log.querySelector<HTMLElement>(".msg.user");
+  const first = byId("log").querySelector<HTMLElement>(".msg.user");
   const now = s.incognito || !first ? null : chatNow || { ts: Date.now() / 1000, title: (first.dataset.turn || first.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80) };
   const day = new Date(); day.setHours(0, 0, 0, 0);
   const today = day.getTime() / 1000; day.setDate(day.getDate() - 1);
