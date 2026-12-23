@@ -15,7 +15,10 @@ wheel=$home/$(basename "$wheel")
 
 step() {  # name, minutes, command: run as the new user, in a new login shell each time
   local t0=$SECONDS rc=0
-  timeout "$((60 * $2))" su - "$user" -c "export PATH=\"\$HOME/.local/bin:\$PATH\"; $3" >"$out/$1.log" 2>&1 </dev/null || rc=$?
+  # env -i, not `su -`: a rented box can set HOME=/root for every user (/etc/environment), and nothing of root's may leak
+  timeout "$((60 * $2))" sudo -u "$user" env -i HOME="$home" USER="$user" LOGNAME="$user" SHELL=/bin/bash LANG=C.UTF-8 \
+    PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    bash -lc "cd && export PATH=\"\$HOME/.local/bin:\$PATH\"; $3" >"$out/$1.log" 2>&1 </dev/null || rc=$?
   [ "$rc" = 0 ] && echo "- pass: $1 ($((SECONDS - t0)) s)" >>"$out/summary.md" ||
     { bad=1; echo "- FAIL: $1 (exit $rc, $((SECONDS - t0)) s)"; tail -n 5 "$out/$1.log" | cut -c1-200 | sed 's/^/    /'; } >>"$out/summary.md"
 }
