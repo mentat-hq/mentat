@@ -3,14 +3,8 @@
 The person approved both designs on Dec 23 ("Build both", then "once done, push it through"). Mockups:
 `scripts/mockups/proposals/worker-thread.json` and `full-screen.json`.
 
-Pieces, one PR each, all on `claude/project-thread-89zsn2`:
-
-1. Worker view (#301, #755): one header line, steps card, one quiet line per group of calls, live line, slim input, model
-   label with its context ring. On top of #752.
-2. Finished worker's line in the chat (#570): what it did, failures included, a click reopens the worker.
-3. One status icon, Overview in the worker's column (#293).
-4. Full screen at 1200 px and wider: left side, three hide and show buttons with shortcuts, state remembered.
-5. A files button in full screen. The mentat icon in VS Code's editor bar is the way back.
+Landed in six PRs on Dec 23: 814, 818, 822 (worker view #301, #755, finished line #570), 824 and 836 (one status
+icon #293), then full screen (#762).
 
 Learned:
 - A cloud container can run the real VS Code check: unpack the `code` .deb from packages.microsoft.com and set

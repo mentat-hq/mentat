@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "src"))
 ROWS = json.loads((ROOT / "src" / "mentat" / "capabilities.json").read_text())["capabilities"]
 # panel events that are plumbing, not something a user does
 PLUMBING = {"webview_ready", "worker_event", "mode_shown", "access_status", "quit", "open_file", "open_output",
-            "run_in_terminal", "hosts"}
+            "run_in_terminal", "hosts", "panel_focus"}
 KEYS = {"key:Ctrl-C", "key:y/N prompt"}  # terminal keys: named, not discoverable
 # Known gaps (issue 415). Closing one removes its row's `exempt`; nothing may be added here.
 BACKLOG = {"chat-context-window", "chat-sampling", "chat-hardware", "chat-working-memory", "doctor", "offline",
