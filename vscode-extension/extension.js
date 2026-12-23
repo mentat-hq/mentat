@@ -647,7 +647,8 @@ class MentatViewProvider {
     const newUri = vscode.Uri.parse(`${DIFF_SCHEME}:/${reqId}/new/${encodeURIComponent(relPath)}`);
     this._diffProvider.set(newUri, newText || "");
     this._pendingDiffs.set(reqId, { oldUri, newUri, relPath });
-    await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `Mentat proposed: ${relPath}`);
+    // Any editor that opens ends full screen, and the card in the chat shows the change already.
+    if (!this._fullScreen) await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `Mentat proposed: ${relPath}`);
   }
 
   async _closeDiffTab(modifiedUri) {
@@ -1359,6 +1360,8 @@ class MentatViewProvider {
       this._send({ type: "delete_sessions", ids: msg.ids.map(String) });
     } else if (msg.type === "left_side") {
       this._context.globalState.update("mentat.leftHidden", Boolean(msg.hidden));
+    } else if (msg.type === "full_screen") {
+      this._fullScreen = Boolean(msg.on);
     } else if (msg.type === "panel_focus") {
       vscode.commands.executeCommand("setContext", "mentat.chatFocused", Boolean(msg.on));
     } else if (msg.type === "show_files") {
