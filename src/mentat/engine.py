@@ -1,0 +1,173 @@
+"""Starts and stops llama.cpp's server for mentat (docs/plans/llama-server.md).
+
+One server in router mode, run by this user on 127.0.0.1: it loads a model on first use and frees it when idle. mentat
+writes its preset file, so each model's context, drafter and memory use are fixed there, not guessed by the server.
+"""
+from __future__ import annotations
+
+import contextlib
+import os
+import secrets
+import shutil
+import signal
+import subprocess
+import time
+from pathlib import Path
+
+from . import hardware, llamacpp, reviewer, sources
+
+DIR = llamacpp.KEY_FILE.parent
+MODELS = DIR.parent / "models"  # one folder per model, "gemma4:12b" -> gemma4-12b/
+IDLE_SECONDS = 600              # then a model leaves the GPU; the next request loads it again
+MARGIN_MB = 1024                # GPU memory kept free; the server doesn't count a model's vision file (~0.2-1 GB)
+CACHE_MB, CACHE_MB_CPU = 2048, 512  # RAM per model for earlier prompts. The server's own default is 8 GB
+
+
+def binary() -> str | None:
+    """llama-server: MENTAT_LLAMA_SERVER, else the newest build in mentat's engine folder, else the one on PATH."""
+    if named := os.environ.get("MENTAT_LLAMA_SERVER", "").strip():
+        return os.path.abspath(named) if os.access(named, os.X_OK) else None
+    own = [p for p in (DIR / "llama.cpp").glob("**/llama-server") if os.access(p, os.X_OK)]
+    return str(max(own, key=lambda p: p.stat().st_mtime)) if own else shutil.which("llama-server")
+
+
+def files(model: str) -> dict[str, Path]:
+    """The model's files on disk: weights, and a vision file and a drafter when there are any. Empty: not here."""
+    found = {}
+    for f in sorted((MODELS / model.replace(":", "-").replace("/", "-")).glob("*.gguf")):
+        found.setdefault("mmproj" if f.name.startswith("mmproj") else "draft" if f.name.startswith("mtp-") else "model", f)
+    return found if "model" in found else {}
+
+
+def preset(names: list[str], tier: hardware.HwTier) -> str:
+    """The server's preset file. Everything the server would otherwise pick from free memory is pinned."""
+    cpu = tier.name == "cpu"
+    out = ["version = 1", "", "[*]", "parallel = 1", "fit = off", f"n-gpu-layers = {0 if cpu else 999}", "flash-attn = on",
+           "cache-type-k = q8_0", "cache-type-v = q8_0", f"cache-ram = {CACHE_MB_CPU if cpu else CACHE_MB}",
+           f"ctx-size = {tier.context}"]
+    if cpu:
+        out += ["n-gpu-layers-draft = 0", "no-mmproj-offload = true"]
+    for name in names:
+        f = files(name)
+        # The reviewer's smaller window keeps it small beside the worker. Any other model may be the worker.
+        ctx = min(tier.context, reviewer.REVIEW_CTX) if name == reviewer.PREFERRED[0] else tier.context
+        # The alias is mentat's name: the server reads the part after ":" in a section name as a quantization.
+        out += ["", f"[{name.replace(':', '-')}]", f"alias = {name}", f"model = {f['model']}", f"ctx-size = {ctx}"]
+        if "mmproj" in f:
+            out.append(f"mmproj = {f['mmproj']}")
+        if "draft" in f:
+            out += [f"model-draft = {f['draft']}", "spec-type = draft-mtp", "spec-draft-n-max = 3"]
+    return "\n".join(out) + "\n"
+
+
+def command(server: str) -> list[str]:
+    """Only this machine, a key, no web page, no downloads, no calls from websites. Never add --tools, --agent, --mcp-*,
+    --props or --media-path: they let a caller read files or run commands."""
+    port = llamacpp.api().rsplit(":", 1)[1]
+    return [server, "--host", "127.0.0.1", "--port", port, "--api-key-file", str(DIR / "key"), "--cors-origins", "localhost",
+            "--no-ui", "--offline", "--models-preset", str(DIR / "models.ini"), "--models-max", "2",
+            "--models-memory-margin", str(MARGIN_MB), "--sleep-idle-seconds", str(IDLE_SECONDS)]
+
+
+def _private(path: Path, text: str) -> None:
+    """Write a file only this user can read, from the first byte."""
+    path.unlink(missing_ok=True)
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        f.write(text)
+
+
+@contextlib.contextmanager
+def _lock():
+    """Two windows opening at once must not start two servers."""
+    DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with open(DIR / "lock", "w") as f:
+        with contextlib.suppress(ImportError):  # native Windows has no fcntl
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def start(wait: float = 20) -> str:
+    """Start the server unless it runs. Returns one line for the person; raises RuntimeError with what to fix."""
+    with _lock():
+        up, ours = llamacpp.running(), _pid()
+        if up and (ours or os.environ.get("MENTAT_LLAMACPP_API")):  # the variable names a server started by hand
+            return f"llama.cpp already runs on {llamacpp.api()}"
+        if up:
+            raise RuntimeError(f"another program answers on {llamacpp.api()}; mentat won't send your chats to it")
+        if ours:  # a new key would lock everyone out of it, and its models would stay in GPU memory
+            raise RuntimeError("llama.cpp is running but not answering; run `mentat engine stop`, then try again")
+        server = binary()
+        if not server:
+            raise RuntimeError(f"llama-server not found. Put a build in {DIR / 'llama.cpp'} or set MENTAT_LLAMA_SERVER")
+        names = [n for n in sources.catalog() if files(n)]
+        if not names:
+            raise RuntimeError(f"no model files in {MODELS} (one folder per model, e.g. gemma4-12b)")
+        _private(DIR / "key", secrets.token_urlsafe(32) + "\n")
+        _private(DIR / "models.ini", preset(names, hardware.detect()))
+        _private(DIR / "server.log", "")
+        # LLAMA_* and AIP_* variables set the server's flags too, so one left in the shell could open it up.
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("LLAMA_", "AIP_", "MENTAT_"))}
+        with open(DIR / "server.log", "a") as log:
+            proc = subprocess.Popen(command(server), stdout=log, stderr=log, stdin=subprocess.DEVNULL, env=env, cwd=DIR,
+                                    start_new_session=True)
+        _private(DIR / "pid", f"{proc.pid}\n")
+        end = time.monotonic() + wait
+        while time.monotonic() < end and proc.poll() is None:
+            if llamacpp.running():
+                return f"llama.cpp started on {llamacpp.api()}: {', '.join(names)}"
+            time.sleep(0.2)
+        if proc.poll() is None:
+            proc.terminate()
+        tail = (DIR / "server.log").read_text(errors="replace").strip().splitlines()[-3:]
+        raise RuntimeError("llama-server did not start: " + (" / ".join(tail) or f"exit code {proc.returncode}"))
+
+
+def _pid() -> int:
+    """The running server mentat started, or 0. A reused pid is not ours: its command line lacks our preset file."""
+    try:
+        pid = int((DIR / "pid").read_text())
+        cmd = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except (OSError, ValueError):
+        return 0
+    return pid if str(DIR / "models.ini").encode() in cmd else 0
+
+
+def stop(wait: float = 15) -> str:
+    """Stop the server mentat started. It stops its models itself, so ask first and kill the group only if it hangs."""
+    with _lock():
+        pid = _pid()
+        if not pid:
+            return "llama.cpp was not started by mentat; left alone" if llamacpp.running() else "llama.cpp is not running"
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGTERM)
+        end = time.monotonic() + wait
+        while _pid() and time.monotonic() < end:
+            with contextlib.suppress(ChildProcessError):  # reap it when this process started it
+                os.waitpid(pid, os.WNOHANG)
+            time.sleep(0.1)
+        if _pid():
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(pid, signal.SIGKILL)
+        for f in ("pid", "key"):
+            (DIR / f).unlink(missing_ok=True)
+        return "llama.cpp stopped"
+
+
+def use(name: str) -> str:
+    """Choose the engine for this user: the CLI and the VS Code panel both follow this file."""
+    llamacpp.CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    llamacpp.CONFIG.write_text(name + "\n")
+    env = os.environ.get("MENTAT_ENGINE", "").strip()
+    return f"engine: {name}" + (f" (but MENTAT_ENGINE={env} is set here and wins)" if env and env != name else "")
+
+
+def status() -> str:
+    lines = [f"engine: {'llamacpp' if llamacpp.on() else 'ollama'}"]
+    if not llamacpp.running():
+        return "\n".join([*lines, "llama.cpp: not running"])
+    lines.append(f"llama.cpp: running on {llamacpp.api()}")
+    try:
+        return "\n".join(lines + [f"  {m['name']}{'  (loaded)' if m['loaded'] else ''}" for m in llamacpp.models()])
+    except (OSError, ValueError) as e:
+        return "\n".join([*lines, f"  can't list its models: {e}"])
