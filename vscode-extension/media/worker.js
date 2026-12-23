@@ -283,8 +283,9 @@
       drawTail(cur);
     } else if (t === "info") {
       const row = el("div", "st note");
-      row.append(el("span", "ic dim", "·"), el("span", "tg", String(ev.text || "")));
-      row.dataset.tip = String(ev.text || "");
+      const tg = el("span", "tg", String(ev.text || ""));
+      tg.dataset.tip = tg.textContent;
+      row.append(el("span", "ic dim", "·"), tg);
       if (last && last.kind === "group") last.rows.appendChild(row);
       else held.push(row);
     } else if (t === "reply") {

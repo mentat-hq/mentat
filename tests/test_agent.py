@@ -14,7 +14,7 @@ from unittest import mock
 
 import pytest
 
-from mentat import agent, cli, vscode
+from mentat import agent, chatdates, cli, vscode
 
 
 class FakeUI(agent.TerminalUI):
@@ -660,9 +660,9 @@ def test_session_history_archive_list_and_load(tmp_path):
     assert a.load_history_session("../sess") is None
 
     # Opening a chat and leaving it again keeps its date and its place in the list
-    assert a.current_chat() == {"ts": sessions[0]["ts"], "title": "First chat prompt"}
+    assert chatdates.current(a) == {"ts": sessions[0]["ts"], "title": "First chat prompt"}
     a.reset(clear_saved=True)
-    assert a.list_sessions() == sessions and a.current_chat() is None
+    assert a.list_sessions() == sessions and chatdates.current(a) is None
 
 
 def test_top_chats_ranks_open_chat_and_history(tmp_path):
@@ -1013,7 +1013,7 @@ def test_delete_clear_and_prune_history(tmp_path):
         b.reset()
         time.sleep(0.002)
     b.load_history_session(b.list_sessions()[-1]["id"])
-    _open = b.current_chat()["title"]
+    _open = chatdates.current(b)["title"]
     _chat_ids = len(b.list_sessions())
     b.reset()
     assert _open == "chat 0" and _chat_ids == 19 and "chat 0" in [s["title"] for s in b.list_sessions()]
