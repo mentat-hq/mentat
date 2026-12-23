@@ -10,13 +10,14 @@ SCRIPT.json:
   "turns": [
     {"when": "regex on the last user message (optional)",
      "steps": [{"think": "text", "ms": 40}, {"say": "Hello there", "ms": 30},
-               {"pause": 3000}, {"tool": {"name": "run_command", "arguments": {"command": "echo hi"}}}]}
+               {"pause": 3000}, {"hold": "name"}, {"tool": {"name": "run_command", "arguments": {"command": "echo hi"}}}]}
   ],
   "default": "OK."
 }
 Each chat request uses the first unused turn whose "when" matches the last user message (turns
 without "when" match anything, in order). "think"/"say" text is streamed word by word, "ms" apart.
-When no turn is left, the reply is "default". With --log, every request is appended there so a test
+"hold" waits until POST /release/name (a recipe's {"release": "name"} step), so a slow machine can't race the reply;
+after HOLD_MAX_S it goes on by itself. When no turn is left, the reply is "default". With --log, every request is appended there so a test
 can check what the agent sent.
 """
 
@@ -31,6 +32,20 @@ import time
 from pathlib import Path
 
 LOCK = threading.Lock()
+HOLD_MAX_S = 120
+HOLDS: dict[str, threading.Event] = {}
+
+
+def hold(name: str) -> threading.Event:
+    with LOCK:
+        return HOLDS.setdefault(name, threading.Event())
+
+
+def wait(step: dict) -> None:
+    if "pause" in step:
+        time.sleep(step["pause"] / 1000)
+    if "hold" in step:
+        hold(step["hold"]).wait(HOLD_MAX_S)
 
 
 def load(path: Path) -> dict:
@@ -108,8 +123,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         tokens = calls = 0
         try:
             for s in self._steps(req):
-                if "pause" in s:
-                    time.sleep(s["pause"] / 1000)
+                wait(s)
                 for key, field in (("think", "reasoning_content"), ("say", "content")):
                     for w in words(s[key]) if key in s else ():
                         delta(**{field: w})
@@ -128,6 +142,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             pass  # the agent hung up (Stop); that is expected
 
     def do_POST(self):
+        if self.path.startswith("/release/"):
+            hold(self.path.removeprefix("/release/")).set()
+            return self._json({})
         n = int(self.headers.get("Content-Length", 0))
         req = json.loads(self.rfile.read(n) or b"{}")
         if self.log_path:
@@ -161,8 +178,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             for s in steps:
                 ms = s.get("ms", 25) / 1000
-                if "pause" in s:
-                    time.sleep(s["pause"] / 1000)
+                wait(s)
                 for key, field in (("think", "thinking"), ("say", "content")):
                     if key in s:
                         for w in words(s[key]):

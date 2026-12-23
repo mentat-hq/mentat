@@ -108,7 +108,7 @@
       "ms": 10
      },
      {
-      "pause": 12000
+      "hold": "last-step"
      },
      {
       "tool": {
@@ -239,6 +239,13 @@
   {
    "assert": "!s.worker.progOpen",
    "msg": "a second click on the progress line does not close the list"
+  },
+  {
+   "assert": "s.busy && s.split === 1",
+   "msg": "the worker should still run here, its view open"
+  },
+  {
+   "release": "last-step"
   },
   {
    "wait": "!s.busy",

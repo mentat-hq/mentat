@@ -14,6 +14,7 @@
 //   {"assert": "expr", "msg"}   fail the recipe if expr is false
 //   {"shot": "name"}            screenshot -> OUT/<recipe>-<theme>-<name>.png
 //   {"sleep": ms}
+//   {"release": "name"}         let a fake model reply go on that waits at {"hold": "name"} (fake_ollama.py)
 //   {"attachImage": {"name": "a.png", "b64": "..."}}  attach an image via attach_image message
 //   {"reload": true}            reload the webview page and wait for it to reconnect
 //   {"host": {...}}             deliver a message to the webview as if the extension host sent it
@@ -345,6 +346,7 @@ async function runOne(recipe, theme, browser, width = 0) {
       if ("send" in step) await evaluate(`window.__mentat.send(${JSON.stringify(step.send)})`);
       else if ("stop" in step) await evaluate("window.__mentat.stop()");
       else if ("clickCard" in step) { if (!(await waitFor(`window.__mentat.clickCard(${JSON.stringify(step.clickCard)})`, ms))) failures.push(`${label}: no card button "${step.clickCard}"`); }
+      else if ("release" in step) await fetch(`${modelUrl}/release/${step.release}`, { method: "POST" });
       else if ("host" in step) await evaluate(`window.postMessage(${JSON.stringify(step.host)}, "*")`);
       else if ("type" in step) await evaluate(`(() => { const e = ${QS}(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);
       else if ("key" in step) {
