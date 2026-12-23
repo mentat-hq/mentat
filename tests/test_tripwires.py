@@ -168,7 +168,7 @@ def test_watchdog_counts_survive_compaction(tmp_path, monkeypatch):
         if i == 20:   # compact() runs at the top of a turn and leaves only the task
             a.messages = [{"role": "user", "content": "fix src/x.py (compacted)"}]
         a.messages += _msgs([("list_files", {"path": str(i)}, "a")])
-        tw.between_steps(a, {}, "fix src/x.py", i + 1, 1, [])
+        tw.between_steps(a, "fix src/x.py", i + 1, 1)
     assert len(seen) == 2 and "TOOL CALLS SO FAR: 30." in seen[1]
 
 

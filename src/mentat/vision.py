@@ -2,7 +2,7 @@
 
 import base64
 from typing import List, Dict, Any, Optional, Callable
-from . import ollama
+from . import hardware, llm
 
 def ask_marks(
     image_path: str,
@@ -12,7 +12,7 @@ def ask_marks(
     chat: Optional[Callable[[dict], dict]] = None
 ) -> bool:
     """
-    Query an Ollama model about a numbered screenshot and a list of marks.
+    Query a local model about a numbered screenshot and a list of marks.
     Returns True if the response starts with "yes".
     """
     with open(image_path, "rb") as f:
@@ -45,8 +45,8 @@ Answer only yes or no.
     if chat:
         res = chat(payload)
     else:
-        res = ollama.api("/api/generate", payload, timeout=120)
+        ask = [{"role": "user", "content": prompt, "images": [img_b64]}]
+        res = {"response": llm.chat(llm.body(model, ask, hardware.detect().context), 120)["message"]["content"]}
 
-    # Use the "response" field from Ollama's /api/generate
     response = res.get("response", "").lower().strip()
     return response.startswith("yes")

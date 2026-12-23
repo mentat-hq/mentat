@@ -2,15 +2,11 @@
 turned on (docs/self-hosting-benchmark.md, "Harness switches"). Turn one on with MENTAT_<NAME>=1 (workers the
 orchestrator starts inherit it) or bench/selfhost/run.py --switch NAME. None of them depends on the model.
 
-  READ_LEDGER    a re-read of an unchanged file returns "unchanged since step N" and a 3-line summary (#160)
   TEST_FIRST     the task asks once for a check that fails now (set_check); edits are never refused, and "done" is
                  sent back once if that check still fails
-  STRATEGY_SWAP  when stuck, one concrete different approach from a short list instead of "try something else"
   POKA_YOKE      an edit that would break a file's syntax is refused unsaved; a missing path gets the closest one
   TRAILS         notes left by earlier attempts at the same task ("searched X: nothing") go to the next worker
-  POSITION_FIX   every 8 steps, a 2-line note from the harness: what the task and plan say, what is done so far
   INTENT         worker briefs state goal, done-when and limits (commander's intent), not just the request
-  CHECKLISTS     a tiny fixed checklist before the first edit and before saying done
   TRIPWIRES      every 15 tool calls with no saved edit, the reviewer model answers yes/no "circling?"; code acts (#296);
                  when done, code-only diff checks (debug left, asserts removed, named file untouched) send one note
   FOCUSED_DONE   after an edit, code runs the changed files' tests: pass + progress = "finish now"; the done-gate
@@ -24,7 +20,6 @@ orchestrator starts inherit it) or bench/selfhost/run.py --switch NAME. None of 
 from __future__ import annotations
 
 import difflib
-import hashlib
 import json
 import os
 import re
@@ -34,8 +29,7 @@ import tempfile
 import time
 from pathlib import Path
 
-NAMES = ["READ_LEDGER", "TEST_FIRST", "STRATEGY_SWAP", "POKA_YOKE", "TRAILS", "POSITION_FIX", "INTENT", "CHECKLISTS",
-         "TRIPWIRES", "FOCUSED_DONE", "REPOMAP", "APPROACH", "NEW_TEST"]
+NAMES = ["TEST_FIRST", "POKA_YOKE", "TRAILS", "INTENT", "TRIPWIRES", "FOCUSED_DONE", "REPOMAP", "APPROACH", "NEW_TEST"]
 DEFAULT_ON = ["SLIM_TOOLS", "SWA_TRIM", "EDITTX_RUFF", "ERROR_REWIND"]  # graduated: MENTAT_<NAME>=0 (run.py --switch NO_<NAME>) turns one off for an A/B
 NOTE = "(Automatic note from mentat, not the person.) "
 
@@ -79,77 +73,6 @@ def count_start(trace, task: str):
     if trace.switches.get("SLIM_TOOLS"):
         trip("slim_tools")
     return trip
-
-
-# ---------------------------------------------------------------- 3. read ledger
-
-def _summary(path: str, text: str) -> str:
-    try:
-        from . import outline
-        syms, _ = outline.symbols(path, text)
-        names = [s.name for s in syms][:10]
-    except Exception:
-        names = []
-    first = next((ln.strip()[:100] for ln in text.splitlines() if ln.strip()), "")
-    return (f"{len(text.splitlines())} lines. " + (f"Defines: {', '.join(names)}." if names else f"Starts: {first}"))
-
-
-class ReadLedger:
-    """Remembers what was read, by content hash. A re-read of the same, unchanged range gets a pointer back
-    instead of the text. Asking again right away gets the text: the earlier copy may have been trimmed."""
-
-    def __init__(self) -> None:
-        self.seen: dict[str, dict] = {}   # path -> {hash, step, ranges: [(a, b)], summary}
-        self.pointed: set[str] = set()    # paths that just got a pointer: the next identical read goes through
-
-    @staticmethod
-    def _hash(p: Path) -> str:
-        try:
-            return hashlib.sha256(p.read_bytes()).hexdigest()
-        except OSError:
-            return ""
-
-    @staticmethod
-    def _range(args: dict) -> tuple[int, int]:
-        try:
-            a = int(args.get("start") or 1)
-            b = int(args["end"]) if args.get("end") is not None else 10**9
-        except (TypeError, ValueError):
-            return 1, 10**9
-        return a, b
-
-    def check(self, p: Path, args: dict) -> str:
-        key = str(args.get("path") or "")
-        rec = self.seen.get(key)
-        if not rec or not rec["hash"] or self._hash(p) != rec["hash"]:
-            return ""
-        a, b = self._range(args)
-        if not any(x <= a and b <= y for x, y in rec["ranges"]):
-            return ""
-        if key in self.pointed:
-            self.pointed.discard(key)
-            return ""
-        self.pointed.add(key)
-        span = "" if b >= 10**9 and a == 1 else f" (lines {a}-{b})"
-        return (f"UNCHANGED since step {rec['step']}: {key}{span} is exactly as you read it then; the text is above.\n"
-                f"{rec['summary']}\nUse what you read: make the edit or move on. If that text is no longer in "
-                "your context, call read_file again with the same arguments and you'll get it.")
-
-    def record(self, p: Path, args: dict, result: str, step: int) -> None:
-        key = str(args.get("path") or "")
-        self.pointed.discard(key)
-        if not result or result.startswith(("error", "NOT ", "UNCHANGED")):
-            return
-        h = self._hash(p)
-        rec = self.seen.get(key)
-        if not rec or rec["hash"] != h:
-            try:
-                text = p.read_text(errors="replace")
-            except OSError:
-                return
-            rec = self.seen[key] = {"hash": h, "step": step, "ranges": [], "summary": _summary(key, text)}
-        rec["ranges"].append(self._range(args))
-        rec["step"] = step
 
 
 # ---------------------------------------------------------------- 4. test first
@@ -233,46 +156,6 @@ class TestFirst:
         self.final_tries += 1
         return (NOTE + f"Your check `{self.command}` still fails, so the task isn't done. Fix the code until it "
                 f"passes:\n{out[-1500:]}")
-
-
-# ---------------------------------------------------------------- 5. strategy swap
-
-STRATEGIES = {
-    "search": ["Stop searching text. Call outline(path) on the file most likely to hold it (or find_symbol(name) "
-               "if you have that tool), then read_file only that range.",
-               "Search for one short, distinctive word from the request (a label, a setting name, an error text) "
-               "with glob set to the file type, instead of a long pattern."],
-    "read": ["You already have this file's text. Name the exact lines to change and make the edit now with "
-             "replace_lines (first_line copied from what you read).",
-             "Work on the smallest file first: change it, run its check, then come back to the rest."],
-    "edit": ["Your edit doesn't match the file. read_file just the lines you want to change (start/end at most 30 "
-             "apart), then use replace_lines with first_line copied exactly.",
-             "Make the smallest change that could work, run the check, and read its error before the next edit."],
-    "command": ["The command keeps giving the same result. Read the error line by line, change the code it "
-                "points at, and only then run it again.",
-                "Run a narrower check (one test with -k NAME, or one file) to get a clearer error."],
-    "other": ["Step back: write in two lines what you know and what is missing, then take a different first step.",
-              "Do the smallest piece of the task you can finish now, check it, then continue from there."],
-}
-_KIND = {"search": "search", "list_files": "search", "find_symbol": "search", "read_file": "read", "outline": "read",
-         "replace_in_file": "edit", "replace_lines": "edit", "write_file": "edit", "append_file": "edit",
-         "run_command": "command"}
-
-
-class StrategySwap:
-    def __init__(self) -> None:
-        self.used: dict[str, int] = {}
-
-    def next(self, tool: str) -> str:
-        kind = _KIND.get(tool.strip("`"), "other")
-        i = self.used.get(kind, 0)
-        self.used[kind] = i + 1
-        pool = STRATEGIES[kind] + STRATEGIES["other"]
-        return pool[i % len(pool)]
-
-    def note(self, what: str) -> str:
-        return (NOTE + f"You have repeated {what} with the same result. Don't repeat it again. Do this instead: "
-                + self.next(what))
 
 
 # ---------------------------------------------------------------- 6. mistake-proofing
@@ -398,23 +281,6 @@ class Trails:
             self.leave(f"read {args.get('path')}: {first}")
 
 
-# ---------------------------------------------------------------- 8. position fixes
-
-POSITION_EVERY = 8
-
-
-def position_fix(step: int, task: str, plan_text: str, actions: list[dict], recent: list[str]) -> str:
-    edited = sorted({a.get("what", "") for a in actions if a.get("kind") == "edit" and a.get("status") == "ok"})
-    checks = [a for a in actions if a.get("kind") == "command"]
-    last = (f"last command {'failed' if checks[-1].get('status') != 'ok' else 'passed'}" if checks else "no command run")
-    reads = sum(1 for n in recent if n in ("read_file", "outline", "search", "list_files", "find_symbol"))
-    edits = sum(1 for n in recent if _KIND.get(n) == "edit")
-    goal = re.sub(r"\s+", " ", task).strip()[:160]
-    return (NOTE + f"Position fix at step {step}. Goal: {goal}" + (f" Plan: {plan_text[:160]}" if plan_text else "")
-            + f"\nDone so far: edited {', '.join(edited) or 'nothing'}; {last}; last {len(recent)} steps were "
-            f"{reads} look-ups and {edits} edits. If that's drifting from the goal, correct course now; else carry on.")
-
-
 # ---------------------------------------------------------------- 9. commander's intent
 
 INTENT_HEAD = "Goal (the person's words):\n"
@@ -433,16 +299,6 @@ def intent_request(text: str) -> str:
     if not text.startswith(INTENT_HEAD):
         return text
     return text[len(INTENT_HEAD):].split("\n\nDone when: the goal is met", 1)[0].strip()
-
-
-# ---------------------------------------------------------------- 10. phase checklists
-
-BEFORE_EDIT = ("NOT WRITTEN yet: pre-edit checklist (once per task). 1) You read the exact lines you are changing. "
-               "2) Exact strings from the request are copied character for character. 3) You know which check you "
-               "will run after. If all three hold, send the same edit again.")
-BEFORE_DONE = (NOTE + "Before you say done (once per task): 1) run `git status` and delete scratch files you created; "
-               "2) run the check and see it pass; 3) every exact string from the request is in your change. If all "
-               "three hold, give your final answer again.")
 
 
 # ---------------------------------------------------------------- 11. slim worker tool schemas (#483)
