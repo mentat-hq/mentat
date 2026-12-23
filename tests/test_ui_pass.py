@@ -18,7 +18,8 @@ REF = "refs/heads/gh-readonly-queue/main/pr-5-" + "b" * 40
 class Api:
     repo = "o/r"
 
-    def __init__(self, artifact=f"ui-pass-{HASH}", **run):
+    def __init__(self, artifact=f"ui-pass-{HASH}", expired=False, **run):
+        self.expired = expired
         self.asked = []
         self.artifact = artifact
         self.run = {"id": 9, "head_sha": HEAD, "event": "pull_request", "conclusion": "success", "path": ui_pass.WORKFLOW,
@@ -30,7 +31,7 @@ class Api:
             return {"head": {"sha": HEAD}}
         if "/artifacts" in path:
             assert "/runs/9/" in path
-            return {"artifacts": [{"name": self.artifact}]}
+            return {"artifacts": [{"name": self.artifact, "expired": self.expired}]}
         return {"workflow_runs": [self.run]}
 
 
@@ -42,6 +43,7 @@ def test_the_queue_reuses_the_prs_own_pass_on_the_same_inputs():
 
 @pytest.mark.parametrize("api", [
     Api(artifact="ui-pass-" + "0" * 64),                    # main changed an input since
+    Api(expired=True),
     Api(head_sha="c" * 40),                                 # another commit
     Api(event="workflow_dispatch"), Api(conclusion="failure"),
     Api(head_repository={"full_name": "fork/r"}), Api(head_repository=None),
@@ -56,7 +58,7 @@ def test_odd_branches_and_unknown_versions_draw_again():
     assert ui_pass.input_hash("unknown", ROOT) == ""
 
 
-def test_an_api_error_is_no_answer_not_a_failure(monkeypatch, capsys):
+def test_an_api_error_gives_no_answer(monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
     monkeypatch.setenv("GITHUB_TOKEN", "t")
     monkeypatch.setattr(ui_pass, "input_hash", lambda v: HASH)
@@ -64,7 +66,7 @@ def test_an_api_error_is_no_answer_not_a_failure(monkeypatch, capsys):
     def boom(*a):
         raise OSError("down")
     monkeypatch.setattr(ui_pass, "find", boom)
-    assert ui_pass.main(["find", REF]) == 0 and capsys.readouterr().out.strip() == ""
+    assert ui_pass.main(["find", REF]) == 1 and capsys.readouterr().out.strip() == ""
 
 
 def test_the_hash_follows_every_input(tmp_path):
@@ -98,7 +100,7 @@ def test_every_file_that_starts_a_ui_run_is_an_input():
 
 def test_only_a_full_passed_pr_run_leaves_a_pass():
     wf = (ROOT / ui_pass.WORKFLOW).read_text(encoding="utf-8")
-    step = wf[wf.index("- name: Leave a pass"):][:400]
+    step = wf[wf.index("- name: Leave a pass"):][:500]
     assert "github.event_name == 'pull_request'" in step and "steps.fidelity.outcome == 'success'" in step
     assert "always()" not in step and wf.index("--gate 90") < wf.index("- name: Leave a pass")
     assert re.search(r"id: reuse\n\s+if: .*github.event_name == 'merge_group'", wf)

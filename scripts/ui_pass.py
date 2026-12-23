@@ -50,7 +50,7 @@ def find(api: pw.Api, ref: str, want: str) -> int | None:
         if (r.get("head_repository") or {}).get("full_name") != api.repo:
             continue
         found = api.get(f"/repos/{api.repo}/actions/runs/{r['id']}/artifacts?name=ui-pass-{want}")["artifacts"]
-        if any(a["name"] == f"ui-pass-{want}" for a in found):
+        if any(a["name"] == f"ui-pass-{want}" and not a["expired"] for a in found):
             return int(r["id"])
     return None
 
@@ -62,8 +62,9 @@ def main(argv: list[str]) -> int:
     elif len(argv) == 2 and argv[0] == "find":
         try:
             print(find(pw.Api(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_TOKEN"]), argv[1], input_hash(vscode)) or "")
-        except Exception as e:  # noqa: BLE001  no answer is not a failure: the queue then runs the full check
+        except Exception as e:  # noqa: BLE001  the workflow warns and runs the full check
             print(f"could not look for the PR's pass: {type(e).__name__}: {e}", file=sys.stderr)
+            return 1
     else:
         print(__doc__, file=sys.stderr)
         return 2

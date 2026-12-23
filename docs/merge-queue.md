@@ -25,7 +25,9 @@ so a PR that would conflict or break with its neighbours fails in the queue, not
 conflicts before queueing (see the conflict poller), and a queue run costs one CI per PR.
 
 The real VS Code check runs once if it can. When a PR passes, its run leaves an artifact `ui-pass-<hash>`, the hash
-of everything a picture or its score depends on: the extension, the agent, the recipes, the approved mockups, the
+of the code a picture or its score depends on: the extension, the agent, the recipes, the approved mockups, the
 drawing scripts, the workflow and the VS Code version (`INPUTS` in `scripts/ui_pass.py`). In the queue that pass counts
 only if the queue commit has the same hash and the run was this PR's own, on its current head, from this repo.
-Otherwise everything is drawn again. The run on main after the merge always draws everything.
+Otherwise everything is drawn again, for example when another UI or agent change merged in between. Not in the hash:
+GitHub's runner image, its fonts and the Node version. The run on main after the merge always draws everything, so it
+shows a change in those.

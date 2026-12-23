@@ -28,7 +28,7 @@ concurrency:
 jobs:
   changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read        # the PR's earlier run and its ui-pass artifact
@@ -83,7 +83,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           VSCODE_VERSION: ${{ steps.vsc.outputs.version }}
         run: |
-          run=$(python3 scripts/ui_pass.py find "$GITHUB_REF" || true)
+          run=$(timeout 60 python3 scripts/ui_pass.py find "$GITHUB_REF") || echo "::warning::could not look for the PR's pass, see this step's log"
           if [[ "$run" =~ ^[0-9]+$ ]]; then echo "Same inputs as run $run, which passed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"; echo "run=$run" >> "$GITHUB_OUTPUT"
           else echo "No earlier pass on exactly this code: drawing everything."; fi
 
@@ -137,7 +137,9 @@ jobs:
           MENTAT_VSCODE: /usr/share/code/code
           MENTAT_REAL_NO_GUARD: "1"
           MENTAT_KEEP_SSH_HOSTS: "1"  # the mockup step below draws the same SSH recipes; the runner is thrown away
-        run: scripts/real-vscode-ci.sh --shard ${{ matrix.shard }}/12 --regions --out "$RUNNER_TEMP/real-vscode"
+        run: |
+          scripts/real-vscode-ci.sh --shard ${{ matrix.shard }}/12 --regions --out "$RUNNER_TEMP/real-vscode"
+          cp ~/vscode-deb/version "$RUNNER_TEMP/real-vscode/vscode-version" || true  # what really ran: a failed download falls back to an older one
       # The key includes what decides which recipes a shard gets, so a shard never reuses another split's mockups.
       - uses: actions/cache@v4
         id: mock-cache
@@ -197,6 +199,7 @@ jobs:
         run: |
           [ "${{ needs.changes.result }}" = success ] || { echo "UI file check: ${{ needs.changes.result }}"; exit 1; }
           echo "UI files changed: ${{ needs.changes.outputs.ui }}"
+          if [ -n "$REUSE" ] && [ "$GITHUB_EVENT_NAME/${{ needs.draw.result }}" != merge_group/skipped ]; then echo "A reused pass outside the merge queue"; exit 1; fi
           [ -z "$REUSE" ] || echo "This PR passed on exactly this code: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$REUSE" | tee -a "$GITHUB_STEP_SUMMARY"
       # Fail fast: a failed real check is already red, so nothing is scored. Its screenshots and report.json
       # are in that shard's shard-N artifact.
@@ -239,6 +242,7 @@ jobs:
         env:
           VSCODE_VERSION: ${{ needs.changes.outputs.vscode }}
         run: |
+          [ "$(cat "$RUNNER_TEMP"/shards/shard-*/vscode-version | sort -u)" = "$VSCODE_VERSION" ] || { echo "Not every job ran VS Code $VSCODE_VERSION: no pass left"; exit 0; }
           h=$(python3 scripts/ui_pass.py hash); echo "hash=$h" >> "$GITHUB_OUTPUT"
           echo "$h" > "$RUNNER_TEMP/ui-pass.txt"; echo "inputs hash: ${h:-unknown VS Code version, no pass left}"
       - uses: actions/upload-artifact@v4
