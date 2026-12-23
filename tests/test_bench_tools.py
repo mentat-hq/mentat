@@ -343,3 +343,32 @@ def test_checks_run_without_the_benchs_mentat_env(tmp_path: Path, monkeypatch):
     names = {ln.split("=", 1)[0] for ln in out.splitlines()}
     assert {"KEEP_ME", "UV_OFFLINE", "MENTAT_UICHECK_CHROME", "MENTAT_X"} <= names
     assert "MENTAT_SEED" not in names and "MENTAT_TRIPWIRES" not in names
+
+
+def test_engine_series_never_mix(tmp_path: Path):
+    """llama.cpp scores start a new series: --summary refuses to merge them with Ollama's (old summaries = Ollama)."""
+    import engine_facts
+
+    assert engine_facts.of({}) == "ollama" and engine_facts.of({"engine": {"name": "llamacpp"}}) == "llamacpp"
+    engine_facts.check_one_series([{}, {"engine": {"name": "ollama"}}], ["a", "b"])
+    with pytest.raises(SystemExit, match="different engines"):
+        engine_facts.check_one_series([{}, {"engine": {"name": "llamacpp"}}], ["old", "new"])
+
+
+def test_engine_facts_pin_llamacpp_build_and_model_files(tmp_path: Path, monkeypatch):
+    import engine_facts
+    from mentat import engine
+
+    server = tmp_path / "llama-server"
+    server.write_text("#!/bin/sh\necho 'version: 9999 (abc1234)' >&2\n")
+    server.chmod(0o755)
+    monkeypatch.setenv("MENTAT_LLAMA_SERVER", str(server))
+    monkeypatch.setattr(engine, "MODELS", tmp_path / "models")
+    (tmp_path / "models" / "gemma4-12b").mkdir(parents=True)
+    (tmp_path / "models" / "gemma4-12b" / "gemma.gguf").write_bytes(b"weights")
+    f = engine_facts.facts("llamacpp", "gemma4:12b", Path(__file__).resolve().parents[1])
+    assert f["name"] == "llamacpp" and f["version"] == "version: 9999 (abc1234)"
+    assert f["files"]["model"] == {"name": "gemma.gguf", "bytes": 7, "sha256": __import__("hashlib").sha256(b"weights").hexdigest()}
+    assert (tmp_path / "models" / "gemma4-12b" / "gemma.gguf.sha256").read_text().startswith(f["files"]["model"]["sha256"])
+    with pytest.raises(SystemExit, match="fetch the model"):
+        engine_facts.facts("llamacpp", "qwen3.5:4b", Path(__file__).resolve().parents[1])
