@@ -59,6 +59,17 @@
     {"assert": "s.worker.says.filter((x) => x.includes('returns 0 for an empty list')).length === 1 && s.worker.says.some((x) => x.includes('returns 0 for an empty list') && x.includes('Changed:'))", "msg": "the answer shows once, with the facts mentat adds"},
     {"assert": "!s.worker.live && !document.querySelector('.worker-view .composer-card').offsetHeight && /^Done \\u00b7 \\d+s$/.test(document.querySelector('.wk-end').textContent) && s.worker.model === 'gemma4:12b'", "msg": "finished: a closing line, no input, the model still named"},
     {"assert": "!s.worker.groups.includes('Details')", "msg": "no empty line of details after the answer"},
-    {"shot": "finished"}
+    {"shot": "finished"},
+    {"click": "#ovBtn"},
+    {"wait": "document.body.classList.contains('ov-open')", "timeout": 3000},
+    {"sleep": 300},
+    {"assert": "document.getElementById('overview').getBoundingClientRect().left === document.getElementById('workerView').getBoundingClientRect().left", "msg": "the Overview takes the worker's column"},
+    {"shot": "overview"},
+    {"click": "#ovDone .ov-row"},
+    {"wait": "s.split === 1 && !document.body.classList.contains('ov-open')", "timeout": 3000},
+    {"click": ".wk-back"},
+    {"wait": "document.body.classList.contains('ov-open') && !s.split", "timeout": 3000},
+    {"js": "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))"},
+    {"assert": "!document.body.classList.contains('side-open')", "msg": "Back returns to the Overview it came from, Esc to the chat"}
   ]
 }
