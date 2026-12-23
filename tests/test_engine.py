@@ -63,7 +63,8 @@ def test_start_is_private_and_stop_ends_it(home, monkeypatch):
     key = (home / "key").read_text().strip()
     assert len(key) > 30 and key not in " ".join(args) and llamacpp.headers()["Authorization"] == f"Bearer {key}"
     assert all(stat.S_IMODE((home / f).stat().st_mode) == 0o600 for f in ("key", "models.ini", "server.log"))
-    assert "already runs" in engine.start() and "gemma4:12b  (loaded)" in engine.status()
+    assert "already runs" in engine.start() and "  gemma4:12b  (loaded)" in engine.status()
+    assert "\nllama.cpp: running on http" in engine.status()  # the panel reads both lines (vscode-extension/engine.js)
     assert engine.stop() == "llama.cpp stopped" and not llamacpp.running()
     assert engine.stop() == "llama.cpp is not running"
 
