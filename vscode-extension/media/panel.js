@@ -229,7 +229,7 @@
     if (stale) setDetail([liveLabel.classList.contains("detail") ? liveLabel.textContent : "", stale].filter(Boolean).join(" · "));
     // The worker view shows the same live line for its worker, so it never sits still between steps.
     if (curJob) { jobTick(curJob); if (popJob === curJob && pop.classList.contains("open")) renderPop(curJob); }
-    if (splitJob && curJob && curJob.id === splitJob) workerView.live({ act: liveAction.textContent, detail: needsPerson() && !stopping ? (ovPending().pop() || log).dataset.ovTitle || "" : liveLabel.textContent });
+    if (splitJob && curJob && curJob.id === splitJob) workerView.live({ act: liveAction.textContent, detail: liveLabel.textContent, time: liveTime.textContent });
     else if (splitJob) workerView.live(null);
     checkStall();
   }
@@ -484,9 +484,13 @@
     const total = ctxTotal;
     const pct = Math.min(1, Math.max(0, used / total));
     const pctInt = Math.round(pct * 100);
+    const circ = 2 * Math.PI * 5.2;
+    const dash = (circ * (1 - pct)).toFixed(2);
     const usedStr = used >= 1000 ? (used / 1000).toFixed(1) + "k" : String(used);
     ctxUsage.dataset.tip = (estimated ? "Context (estimated): ~" : "Context: ") + usedStr + " / " + Math.round(total / 1024) + "k (" + pctInt + "%) — click for usage";
-    ctxUsage.innerHTML = mentatChat.ring(pct) + "<span>" + (estimated ? "~" : "") + pctInt + "%</span>";
+    ctxUsage.innerHTML = '<svg class="ctx-ring" viewBox="0 0 14 14"><circle class="bg" cx="7" cy="7" r="5.2"/>'
+      + (used > 0 ? '<circle class="fg" cx="7" cy="7" r="5.2" stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + dash + '"/>' : "")
+      + "</svg><span>" + (estimated ? "~" : "") + pctInt + "%</span>";
     ctxUsage.className = "ctx-usage" + (pct >= 0.85 ? " crit" : pct >= 0.7 ? " warn" : "");
   }
   setRing(0, false);
@@ -543,7 +547,19 @@
   const imgBar = document.getElementById("imgBar");
   const modelBadge = document.getElementById("modelBadge");
   const modelIconEl = document.getElementById("modelIconEl");
-  const modelIcon = mentatChat.modelIcon;
+  function modelIcon(n) {
+    const low = String(n || "").toLowerCase();
+    if (low.includes("gemma") || low.includes("gemini")) {
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z" fill="currentColor"/></svg>';
+    }
+    if (low.includes("qwen")) {
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z" fill="currentColor"/></svg>';
+    }
+    if (low.includes("gpt")) {
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none" stroke="var(--m-teal)" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2" opacity="0.85"/><circle cx="12" cy="12" r="2.6" fill="var(--vscode-editor-background)"/></svg>';
+    }
+    return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="currentColor" opacity="0.6"/></svg>';
+  }
   let modelName = "";
   function setModel(name) {
     modelName = String(name || "");
@@ -1006,7 +1022,7 @@
   // ticked off from what the worker actually did.
   function jobSteps(job) {
     if (job.steps.length) {
-      return job.steps.map((text, i) => ({ text, state: i < job.done ? "done" : (i === job.done && job.status !== "done" ? (job.status === "working" || job.status === "needs" ? "cur" : "stopped") : (job.status === "done" ? "done" : "todo")) }));
+      return job.steps.map((text, i) => ({ text, state: i < job.done ? "done" : (i === job.done && job.status !== "done" ? (job.status === "stopped" ? "stopped" : "cur") : (job.status === "done" ? "done" : "todo")) }));
     }
     const f = job.flags, fin = job.status !== "working" && job.status !== "needs";
     if (job.kind === "read" && !f.edit) {
@@ -1031,10 +1047,10 @@
   }
   function jobMeta(job) {
     return { id: job.id, title: job.title, status: job.status, steps: jobSteps(job), auto: !job.steps.length,
-      start: job.start, end: job.end, now: job.now, model: job.model, ctx: job.ctx };
+      start: job.start, end: job.end, now: job.now };
   }
   function startJob(title, ack) {
-    if (curJob) { const j = curJob; finishJob(j, "done"); jobEvent(j, { type: "end", how: "Done" }); }
+    if (curJob) finishJob(curJob, "done");
     const box = ensureWork();
     const id = ++jobSeq;
     if (ack) {
@@ -1059,7 +1075,7 @@
     turnLive.insertBefore(chip, live.el);
     const asks = log.querySelectorAll(".msg.user");
     const job = { id, title, ask: asks[asks.length - 1] || null, status: "working", steps: [], done: 0, flags: { edit: false, check: false, checking: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
-      events: [], chip, home: chips, ind, meta, now: "", stepAt: Date.now(), stepTools: 0, model: hasOrchestrator ? "" : modelName, ctx: null };
+      events: [], chip, home: chips, ind, meta, now: "", stepAt: Date.now(), stepTools: 0 };
     jobs.set(id, job);
     curJob = job;
     t.onclick = () => openSplit(job);
@@ -1082,7 +1098,7 @@
     if (!job || job.status === status) return;
     job.status = status;
     jobTick(job);
-    job.chip.className = "wchip " + status + (splitJob === job.id ? " viewing" : "");
+    job.chip.className = "wchip " + status;
     job.ind.querySelector(".wc-mark").textContent = STATUS_MARK[status] || "";
     job.ind.setAttribute("aria-label", "Worker " + (status === "working" ? "working" : status) + " · steps");
     jobChanged(job);
@@ -1115,8 +1131,6 @@
       const done = Math.max(0, Number(ev.done) || 0);
       if (done !== job.done) { job.stepAt = ev.at; job.stepTools = 0; }  // a new step: its own call count and time (issue 300)
       job.done = done;
-    } else if (ev.type === "run_start") {
-      if (ev.model) job.model = String(ev.model);
     } else if (ev.type === "worktree") {
       job.branch = String(ev.branch || "");
       job.base = String(ev.base || "");
@@ -1157,22 +1171,13 @@
   const workerView = window.mentatWorker.mount(workerViewEl.appendChild(document.createElement("div")), {
     post: (m) => vscode.postMessage({ type: "worker_steer", job: m.job, text: m.text }),
     onBack: () => closeSplit(),
-    onNeeds: () => {  // its question waits in the chat: go to that card
-      const card = ovPending().pop();
-      if (!card) return;
-      if (window.innerWidth < 600) closeSplit();
-      chat.unpin();
-      card.scrollIntoView({ block: "center" });
-      const b = card.querySelector(".card-actions button, .card-actions input");
-      if (b) b.focus({ preventScroll: true });
-    },
     onPopOut: (id) => { const j = jobs.get(id); if (!j) return; closeSplit(); editorJob = id; vscode.postMessage({ type: "open_worker", job: { meta: jobMeta(j), events: j.events } }); },
   });
   function openSplit(job) {
     hidePop();
     splitJob = job.id;
-    document.body.classList.add("wv-open");  // shown first: a hidden list of steps can't scroll to the current one
     workerView.load({ meta: jobMeta(job), events: job.events });
+    document.body.classList.add("wv-open");
     updatePlanBtn();
     requestAnimationFrame(() => { workerView.sync(); chat.sync(); });
     renderLive();
@@ -2545,7 +2550,6 @@
       ctxTotal = Number(ev.context) || ctxTotal;
       ctxEstimate = 0;
       setRing(Number(ev.prompt_tokens || 0), false);
-      if (curJob) { curJob.ctx = { used: Number(ev.prompt_tokens) || 0, total: ctxTotal }; jobChanged(curJob); }
     } else if (ev.type === "cleared") {
       if (!ev.fresh && clearsDrawn) clearsDrawn--;  // already emptied: a message sent since then stays
       else emptyChat(ev.fresh);
@@ -2735,7 +2739,7 @@
     } else if (ev.type === "done" && ev.reacted && !String(ev.text || "").trim()) {
       // A reaction was the whole answer: drop the empty reply bubble, no footer.
       if (curAssistant && !curRaw.trim() && !curJob) curAssistant.remove();
-      if (curJob) { const j = curJob; finishJob(j, "done"); jobEvent(j, { type: "end", how: "Done" }); closeDone(j); }
+      if (curJob) { const j = curJob; finishJob(j, "done"); closeDone(j); }
       setBusy(false);
       resetAssistant();
       if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
