@@ -59,6 +59,7 @@ def create(path: Path = DEFAULT_PATH, reset: bool = False, tier: hardware.HwTier
     if path.exists() and any(path.iterdir()) and not (reset or old):
         return False
     write(path, tier)
+    save_prefill(path)
     return True
 
 
@@ -68,6 +69,39 @@ def write(path: Path, tier: hardware.HwTier | None = None) -> None:
         (path / name).unlink(missing_ok=True)
     for name, text in {**SHOP, "TRY.md": try_md(tier)}.items():
         (path / name).write_text(text, encoding="utf-8")
+
+
+# ---------- the first message, typed in for the user ----------
+
+def _prefill_file() -> Path:
+    # Outside the project, so a cloned repo can't put words in the user's input box.
+    return Path.home() / ".local" / "share" / "mentat" / "prefill.json"
+
+
+def save_prefill(root: Path) -> None:
+    try:
+        _prefill_file().parent.mkdir(parents=True, exist_ok=True)
+        _prefill_file().write_text(json.dumps({"root": str(root.resolve()), "text": PROMPT}))
+    except OSError:
+        pass  # TRY.md has the text too
+
+
+def prefill(root: Path) -> str:
+    """The message waiting for this folder, or ''."""
+    try:
+        d = json.loads(_prefill_file().read_text())
+        return str(d["text"]) if Path(d["root"]) == root.resolve() else ""
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+
+
+def use_prefill(root: Path) -> None:
+    """A first message was sent from this folder: don't offer the text again."""
+    if prefill(root):
+        try:
+            _prefill_file().unlink()
+        except OSError:
+            pass  # it shows once more
 
 
 # ---------- is it fixed? ----------
