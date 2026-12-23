@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from mentat import cli, dockerhub, engine, hardware, llamacpp, llm, offline, reviewer, sources
+from mentat import cli, dockerhub, engine, gpuqueue, hardware, llamacpp, llm, offline, reviewer, sources
 
 STUB = f"""#!{sys.executable}
 import http.server, json, os, sys
@@ -34,6 +34,7 @@ def home(tmp_path, monkeypatch):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     d = tmp_path / "engine"
+    monkeypatch.setattr(gpuqueue, "LOCK", str(tmp_path / "no-lock"))  # not this machine's real GPU queue
     monkeypatch.setattr(engine, "DIR", d)
     monkeypatch.setattr(engine, "MODELS", tmp_path / "models")
     monkeypatch.setattr(llamacpp, "KEY_FILE", d / "key")
