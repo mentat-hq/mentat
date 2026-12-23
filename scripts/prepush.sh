@@ -60,8 +60,13 @@ if command -v flock >/dev/null; then
   turn=(flock -o -w 1800 -E 75 "$lock")
   flock -n "$lock" true || echo "prepush: waiting for another full test run on this machine" >&2
 fi
+# In the background with a trap: a stopped push must also stop its tests, or its place in the queue.
+stop() { local c; for c in $(pgrep -P "$1"); do stop "$c"; done; kill "$1" 2>/dev/null; }
+trap 'stop "$tests"; exit 143' TERM INT HUP
 ${turn[@]+"${turn[@]}"} bash -c 'date +%s >"$0"; exec "$@"' "$started_at" ${limit[@]+"${limit[@]}"} \
-  uv run --group dev pytest -q -n "${workers:-8}" --dist worksteal >"$log" 2>&1; rc=$?
+  uv run --group dev pytest -q -n "${workers:-8}" --dist worksteal >"$log" 2>&1 &
+tests=$!; wait "$tests"; rc=$?
+trap - TERM INT HUP
 [ -s "$started_at" ] || fail "another full test run kept $lock for 30 min"
 [ $rc -ne 124 ] || fail "tests hung: stopped after 30 min"
 secs=$(( $(date +%s) - $(cat "$started_at") ))
