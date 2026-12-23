@@ -115,7 +115,7 @@ CORE_WORKER_TOOLS = frozenset({
     "replace_in_file", "replace_lines", "write_file", "append_file",
     "run_command", "ask_user", "submit_plan", "checklist",
 })
-_GPU_HINT = re.compile(r"\b(gpu|vram|ollama|nvidia-smi|gpu_status|rental|vast)\b", re.I)
+_GPU_HINT = re.compile(r"\b(gpu|vram|ollama|llama\.cpp|nvidia-smi|gpu_status|rental|vast)\b", re.I)
 
 
 def slim_tools_enabled() -> bool:

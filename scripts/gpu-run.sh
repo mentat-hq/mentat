@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run one GPU job in the queue: wait for Ollama to go idle, then hold ~/.cache/mentat/gpu.lock while CMD runs.
+# Run one GPU job in the queue: wait for the engine to go idle, then hold ~/.cache/mentat/gpu.lock while CMD runs.
 # NAME is what `mentat gpu` and the live page show for it.
 #   gpu-run.sh NAME CMD [ARGS...]
 [ $# -ge 2 ] || { echo "usage: gpu-run.sh NAME CMD [ARGS...]" >&2; exit 2; }
@@ -36,11 +36,10 @@ job=$$; stop_kb=$(( ${GPU_STOP_FREE_GB:-2} * 1048576 )); log=~/.cache/mentat/gpu
     echo "$msg" >&2; echo "$msg" >>"$log"
     pids=$(tree "$job"); [ -n "$pids" ] && kill -TERM $pids 2>/dev/null
     sleep 5; pids=$(tree "$job"); [ -n "$pids" ] && kill -KILL $pids 2>/dev/null
-    for m in $(timeout 20 ollama ps 2>/dev/null | awk 'NR>1{print $1}'); do timeout 30 ollama stop "$m" >/dev/null 2>&1; done
     [ -f "$dir/gpu_queue.py" ] && timeout 60 python3 "$dir/gpu_queue.py" --free  # llama.cpp's models, and their caches in RAM
     exit 0
   done
 ) </dev/null &
-# Once the lock is ours, llama.cpp's idle models leave the GPU (Ollama frees its own). Then the job takes over the shell.
+# Once the lock is ours, llama.cpp's idle models leave the GPU. Then the job takes over the shell.
 exec -a "gpu-job:$name" flock ~/.cache/mentat/gpu.lock \
   bash -c '[ -f "$0" ] && python3 "$0" --free; exec "$@"' "$dir/gpu_queue.py" "$@"

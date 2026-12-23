@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GPU queue</title>
-<meta name="claude:search" content="A compact live status strip of one machine's GPU queue: one row per job, the running job first, then the jobs waiting and for how long, with a thin video memory bar and the loaded Ollama model. Desert-night colours, icons over text. Also known as a job queue monitor or GPU status board.">
+<meta name="claude:search" content="A compact live status strip of one machine's GPU queue: one row per job, the running job first, then the jobs waiting and for how long, with a thin video memory bar and the loaded models. Desert-night colours, icons over text. Also known as a job queue monitor or GPU status board.">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..700&display=swap" rel="stylesheet">
 <style>
@@ -49,9 +49,9 @@ button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 <div class="top">
   <span class="g" id="state" title="Snapshot or live"><span class="dot"></span><span id="stamp">…</span></span>
   <span class="g" id="vram" title="VRAM used"></span>
-  <span class="bar" title="VRAM: model, other"><i class="m" id="bm"></i><i class="o" id="bo"></i></span>
+  <span class="bar" title="VRAM in use"><i class="m" id="bm"></i></span>
   <span class="g" id="util" title="GPU busy"></span>
-  <span class="g" id="model" title="Loaded in Ollama"></span>
+  <span class="g" id="model" title="Loaded in llama.cpp"></span>
 </div>
 <ul id="jobs"></ul>
 <div id="cta"></div>
@@ -78,20 +78,18 @@ let snap = null, live = false, desktop = null;
 function draw() {
   if (!snap) return;
   const now = live ? Date.now()/1000 : snap.time;
-  const g = snap.gpu, o = snap.ollama || {models: []};
-  const model = (o.models || []).reduce((a, m) => a + (m.vram_mb || 0), 0);
+  const g = snap.gpu, e = snap.engine || {models: []};
   if (g) {
     $("vram").innerHTML = `<b>${gb(g.used_mb)}</b>/${Math.round(g.total_mb/1024)} GB`;
-    $("bm").style.width = Math.min(100, model / g.total_mb * 100) + "%";
-    $("bo").style.width = Math.max(0, (g.used_mb - model) / g.total_mb * 100) + "%";
+    $("bm").style.width = Math.min(100, g.used_mb / g.total_mb * 100) + "%";
     $("util").innerHTML = `${icon("chip")}<b>${g.util}%</b>`;
   }
-  const names = (o.models || []).map(m => esc(m.name)).join(", ");
-  $("model").innerHTML = o.up === false ? `${icon("model")}down` : `${icon("model")}${names || "none"}`;
+  const names = (e.models || []).map(esc).join(", ");
+  $("model").innerHTML = e.up === false ? `${icon("model")}down` : `${icon("model")}${names || "none"}`;
   const max = Math.max(1, ...snap.waiting.map(j => j.seconds));
   const row = (j, run) => {
     const s = j.seconds + (now - snap.time);
-    const tip = `pid ${j.pid}, ${run ? "holds the GPU lock" : j.on === "lock" ? "waits for the lock" : j.on === "ram" ? "waits for free RAM" : j.on === "gate" ? "Ollama call, waits its turn" : "waits for idle GPU"}`;
+    const tip = `pid ${j.pid}, ${run ? "holds the GPU lock" : j.on === "lock" ? "waits for the lock" : j.on === "ram" ? "waits for free RAM" : "waits for idle GPU"}`;
     return `<li class="${run ? "run" : ""}" title="${esc(tip)}">${run ? "" : `<span class="f" style="width:${Math.min(100, j.seconds / max * 100)}%"></span>`}
       <span class="ic">${icon(run ? "play" : j.on === "lock" ? "lock" : j.on === "ram" ? "ram" : "wait")}</span>
       <span class="n">${esc(j.name)}</span><span class="w">${esc(j.where)}</span><span class="t">${dur(s)}</span></li>`;
