@@ -22,7 +22,7 @@ from collections import Counter
 from pathlib import Path
 
 READS = {"read_file", "read", "view", "open_file", "cat", "search", "grep", "list_dir", "ls", "find", "glob"}
-EDITS = {"write_file", "replace_in_file", "edit_file", "apply_patch", "edit", "create_file", "insert"}
+EDITS = {"write_file", "replace_in_file", "replace_lines", "append_file", "edit_file", "apply_patch", "edit", "create_file", "insert"}
 RUNS = {"run", "run_command", "shell", "bash", "run_tests", "test", "exec"}
 
 
@@ -37,11 +37,15 @@ def target(name: str, detail: str) -> str:
 
 def load_events(path: Path):
     starts, ends = [], []
+    guards: Counter = Counter()
+    switches: dict = {}
     with path.open(errors="replace") as f:
         for line in f:
             try:
                 e = json.loads(line)
             except ValueError:
+                continue
+            if not isinstance(e, dict):
                 continue
             k = e.get("type")
             if k == "tool_start" and e.get("name") not in ("review", "tripwire"):
@@ -50,10 +54,14 @@ def load_events(path: Path):
                 ends.append((str(e.get("name", "")), str(e.get("status", "")), str(e.get("detail", ""))))
             elif k == "info" and "compacted" in str(e.get("text", "")):
                 starts.append((e.get("t", 0), "#compaction", ""))
-    return starts, ends
+            elif k == "trace" and isinstance(e.get("trace"), dict):
+                tr = e["trace"]
+                guards.update({g: int(c or 0) for g, c in (tr.get("guards") or {}).items()})
+                switches.update(tr.get("switches") or {})
+    return starts, ends, guards, switches
 
 
-def digest(starts, ends) -> dict:
+def digest(starts, ends, guards=None, switches=None) -> dict:
     calls = [(n, target(n, d)) for _, n, d in starts if n != "#compaction"]
     keys = [f"{n}:{t}" for n, t in calls]
     pairs = Counter(keys)
@@ -77,11 +85,16 @@ def digest(starts, ends) -> dict:
     third = keys[len(keys) * 2 // 3:]
     first_two = Counter(keys[:len(keys) * 2 // 3])
     late_repeats = sum(1 for k in third if first_two[k] or third.count(k) > 1)
+    late_reads = sum(1 for k in third if k.split(":", 1)[0] in READS and (first_two[k] or third.count(k) > 1))
+    guards = guards or Counter()
     kinds = Counter("edit" if n in EDITS else "read" if n in READS else "run" if n in RUNS else n for n, _ in calls)
     return {"calls": len(calls), "distinct": len(pairs), "compactions": sum(1 for _, n, _ in starts if n == "#compaction"),
             "kinds": dict(kinds), "top_pairs": pairs.most_common(5), "top_cycles": cycles.most_common(3),
             "rereads_no_edit": reread, "repeat_failures": [(k, c) for k, c in fails.most_common(3) if c > 1],
-            "late_repeat_share": round(late_repeats / len(third), 2) if third else 0.0}
+            "late_repeat_share": round(late_repeats / len(third), 2) if third else 0.0,
+            "late_repeated_reads": late_reads, "guards": dict(guards),
+            "trimmed_reread_shadow": guards.get("trimmed_reread_shadow", 0) + guards.get("trimmed_reread", 0),
+            "guard_recorded": any(str(k).upper().startswith("TRIMMED_REREAD") for k in (switches or {}))}
 
 
 def main() -> int:
@@ -96,8 +109,8 @@ def main() -> int:
     tasks = set(a.tasks.split(","))
     globs = a.runs.split(",")
     rows = []
-    for summ in sorted(root.glob("*/summary.json")):
-        run = summ.parent.name
+    for summ in sorted(root.glob("**/summary.json")):  # rental runs keep it one folder deeper
+        run = str(summ.parent.relative_to(root))
         if not any(fnmatch.fnmatch(run, g) for g in globs):
             continue
         try:
@@ -110,7 +123,7 @@ def main() -> int:
             if tid not in tasks:
                 continue
             end = str(r.get("end", ""))
-            if not a.all_ends and "timeout" not in end and "time" not in end:
+            if not a.all_ends and "timeout" not in end:
                 continue
             ev = summ.parent / tid / "events.jsonl"
             if not ev.exists():
@@ -141,6 +154,24 @@ def main() -> int:
     for (t, m), rs in sorted(groups.items()):
         print(f"| {t} | {m} | {len(rs)} | {med([x['calls'] for x in rs])} | {med([x['distinct'] for x in rs])} | "
               f"{med([x['rereads_no_edit'] for x in rs])} | {med([x['late_repeat_share'] for x in rs])} |")
+    # Step 1 of the TRIMMED_REREAD test (run with --all-ends): trips in timeouts vs passing runs, and coverage =
+    # trips / repeated reads in the last third (an upper bound: trips are counted per run, not per call).
+    rec = [r for r in rows if not r.get("missing") and r.get("guard_recorded")]
+    if rec:
+        to = [r for r in rec if "timeout" in r["end"]]
+        ok = [r for r in rec if r.get("pass")]
+        tripped = sum(1 for r in to if r["trimmed_reread_shadow"])
+        cov = sorted(min(1.0, r["trimmed_reread_shadow"] / r["late_repeated_reads"]) for r in to if r["late_repeated_reads"])
+        print(f"\nSTEP 1: runs with the guard recorded: {len(rec)} (timeouts {len(to)}, passes {len(ok)})")
+        print(f"  timeouts where it tripped: {tripped}/{len(to)}; passes where it tripped: "
+              f"{sum(1 for r in ok if r['trimmed_reread_shadow'])}/{len(ok)}")
+        print(f"  median trips per timeout {med([r['trimmed_reread_shadow'] for r in to])}, per pass "
+              f"{med([r['trimmed_reread_shadow'] for r in ok])}; median coverage of late repeated reads "
+              f"{med(cov) if cov else '-'} (upper bound)")
+        passed = to and tripped * 2 >= len(to) and cov and med(cov) >= 0.5
+        print(f"  rule (trips in >= half the timeouts AND median coverage >= 0.5): {'PASS' if passed else 'FAIL'}")
+    else:
+        print("\nSTEP 1: no run recorded TRIMMED_REREAD in its trace switches")
     if a.json:
         Path(a.json).write_text(json.dumps(rows, indent=1))
     return 0
