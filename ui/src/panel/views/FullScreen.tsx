@@ -3,7 +3,6 @@
 import { createSignal, flush, For, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import { byId, closest, watch } from "../../shared/dom";
-import { userText } from "../chat";
 import type { Ev } from "../events";
 import { post } from "../host";
 import { closeSplit, workerView } from "../jobs";
@@ -81,7 +80,7 @@ export function fsToggle(what: string): void {
 // Past chats by day. The open chat keeps its place until a message is sent in it.
 export function fsChats(): void {
   const first = all("user")[0];
-  const now = s.incognito || !first ? null : s.chatNow || { ts: Date.now() / 1000, title: userText(first).replace(/\s+/g, " ").trim().slice(0, 80) };
+  const now = s.incognito || !first ? null : s.chatNow || { ts: Date.now() / 1000, title: first.said.replace(/\s+/g, " ").trim().slice(0, 80) };
   const day = new Date(); day.setHours(0, 0, 0, 0);
   const today = day.getTime() / 1000; day.setDate(day.getDate() - 1);
   const yesterday = day.getTime() / 1000;
