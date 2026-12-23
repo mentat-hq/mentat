@@ -457,14 +457,6 @@ def _gpu_util() -> int | None:
         return None
 
 
-def _model_loaded(model: str) -> bool | None:
-    try:
-        out = subprocess.run(["ollama", "ps"], capture_output=True, text=True, timeout=2).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return any(line.split()[:1] == [model] for line in out.splitlines()[1:])
-
-
 class Progress:
     """Live state of one model request, sent to the panel about twice a second.
     Ollama streams thinking and reply text but not tool-call arguments, so a long silence after output
@@ -474,7 +466,7 @@ class Progress:
         self.a = agent
         self.t0 = self.last = time.monotonic()
         self.first: float | None = None
-        self.tokens = 0
+        self.tokens = self.drafted = 0
         self.phase = "reading"
         self.prompt_est = prompt_est
         self.rate = float(agent.stats.get("last_tok_s") or 0.0)
@@ -513,7 +505,7 @@ class Progress:
         phase = self.phase
         if self.first is None:
             if self.loaded is None and now - self.t0 > 3:
-                self._probe("loaded", lambda: _model_loaded(self.a.model) is not False)
+                self._probe("loaded", lambda: llm.in_memory(self.a.model) is not False)
             phase = "loading" if self.loaded is False else "reading"
         elif silent > 2.0:
             phase = "drafting"
@@ -532,7 +524,7 @@ class Progress:
         if fn:
             fn({"phase": phase, "tokens": self.tokens, "tok_s": round(self.rate, 1),
                 "silent": round(silent, 1), "elapsed": round(now - self.t0, 1),
-                "draft_est": int(silent * self.rate) if phase == "drafting" else 0,
+                "draft_est": (self.drafted or int(silent * self.rate)) if phase == "drafting" else 0,
                 "prompt_est": self.prompt_est, "gpu": self.gpu})
 
 
@@ -1552,22 +1544,16 @@ class Agent:
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
         extra_opts, extra_body = worker_extra()  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
         opts = ctxguard.worker_options(ollama.chat_options(self.context), extra_opts, self.context, sent_est)
-        body = json.dumps(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
-                                   options=opts, **extra_body)).encode()
+        body = llm.wire(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
+                                 options=opts, **extra_body))
         conn, path = llm.open_stream(hardware.wait(900))
         lines: queue.Queue = queue.Queue()
         socks: list = []
 
         def pump() -> None:
             try:
-                conn.request("POST", path, body=body, headers={"Content-Type": "application/json"})
-                socks.append(conn.sock)  # getresponse() may hand the socket to the response object
-                resp = conn.getresponse()
-                if resp.status != 200:
-                    raise RuntimeError(f"Ollama returned HTTP {resp.status}: {resp.read()[:300]!r}")
-                for raw in resp:
-                    if raw.strip():
-                        lines.put(("line", raw))
+                for chunk in llm.stream(conn, path, body, socks):
+                    lines.put(("chunk", chunk))
                 lines.put(("end", None))
             except Exception as e:  # noqa: BLE001 - handed to the main thread
                 lines.put(("err", e))
@@ -1601,9 +1587,9 @@ class Agent:
                 raise RuntimeError(str(val))
             if kind == "end":
                 if not finished:
-                    raise ConnectionResetError("Ollama closed the stream before the reply finished")
+                    raise ConnectionResetError("the engine closed the stream before the reply finished")
                 break
-            chunk = json.loads(val)
+            chunk = val
             if chunk.get("error"):
                 if _context_exceeded(chunk["error"]):
                     raise _ContextExceeded(str(chunk["error"]))
@@ -1635,6 +1621,11 @@ class Agent:
                     _record_historic(self.model, eval_tokens=ev_cnt, tok_s=tok_s)
                 if pf_ns > 0:
                     self.stats["last_prefill_s"] = round(pf_ns / 1e9, 2)
+            if "progress" in chunk:  # reading the prompt: slow on a CPU, but not silent
+                prog.last = time.monotonic()
+            if "drafting" in chunk:  # llama-server streams tool-call arguments; Ollama goes silent
+                prog.drafted = chunk["drafting"] // 4  # characters to tokens, roughly
+                prog.chunk("drafting")
             msg = chunk.get("message") or {}
             if msg.get("thinking") and think_cap and len(thinking) > think_cap and not calls:
                 capped = llm.abort(conn, socks) or True  # a reply that only thinks, at length, is stopped; the run asks for an action

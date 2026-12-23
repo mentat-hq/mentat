@@ -1,4 +1,4 @@
-"""The one place mentat talks to Ollama's /api/chat (issue 349).
+"""The one place mentat sends a chat to its engine: Ollama's /api/chat, or llama.cpp's server (llamacpp.py).
 
 Every caller (the worker loop, specialists, the orchestrator, the reviewer) builds its request with `body` and
 sends it with `chat` (one JSON reply), `chat_streamed` (the same reply, streamed so a silent model is caught) or
@@ -11,13 +11,14 @@ import json
 import os
 import queue
 import socket
+import subprocess
 import threading
 import time
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
-from . import ctxguard, hardware, ollama
+from . import ctxguard, hardware, llamacpp, ollama
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SILENT_SECONDS = 60.0  # #429: a warm model that sends nothing this long is stuck; abort and ask once more
@@ -44,6 +45,11 @@ def loaded(model: str, base: str | None = None) -> bool | None:
     None when Ollama can't say."""
     if os.environ.get("MENTAT_NUM_GPU", "").strip() == "0":
         return False
+    if llamacpp.on():
+        try:
+            return any(m["name"] == model and m["loaded"] for m in llamacpp.models(2))
+        except (OSError, ValueError):
+            return None
     want = model if ":" in model.rsplit("/", 1)[-1] else model + ":latest"
     try:
         url = local_only((base or ollama.API).rstrip("/") + "/api/ps")
@@ -55,10 +61,21 @@ def loaded(model: str, base: str | None = None) -> bool | None:
                for m in models)
 
 
+def in_memory(model: str) -> bool | None:
+    """Is the model in memory at all, on the GPU or not? For the panel's "loading" line. None when it can't be told."""
+    if llamacpp.on():
+        return loaded(model)
+    try:
+        out = subprocess.run(["ollama", "ps"], capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return any(line.split()[:1] == [model] for line in out.splitlines()[1:])
+
+
 def behind_gate(base: str | None = None) -> bool:
     """odin's GPU gate holds a chat request while another job has the GPU, and that job may be busy on the CPU.
     Waiting there is a queue, not silence, so nothing counts before the first chunk (#429)."""
-    return (base or ollama.API).rstrip("/") == ollama.DEFAULT_API and ollama.GATE_DROPIN.exists()
+    return not llamacpp.on() and (base or ollama.API).rstrip("/") == ollama.DEFAULT_API and ollama.GATE_DROPIN.exists()
 
 
 def armed(model: str, base: str | None = None) -> tuple[float, bool]:
@@ -89,11 +106,15 @@ def body(model: str, messages: list[dict], num_ctx: int, *, tools: list[dict] | 
 
 
 def _url(base: str | None) -> str:
+    if llamacpp.on():  # callers name Ollama's address; this engine has its own
+        return local_only(llamacpp.api() + "/v1/chat/completions")
     return local_only((base or ollama.API).rstrip("/") + "/api/chat")
 
 
 def chat(payload: dict, timeout: float, base: str | None = None) -> dict:
-    """Send a non-streaming request and return Ollama's parsed JSON reply."""
+    """Send a non-streaming request and return the parsed JSON reply."""
+    if llamacpp.on():
+        return chat_streamed(payload, timeout, base)
     req = urllib.request.Request(_url(base), data=json.dumps(payload).encode(),
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -112,15 +133,8 @@ def chat_streamed(payload: dict, timeout: float, base: str | None = None, silent
 
     def pump() -> None:
         try:
-            conn.request("POST", path, body=json.dumps({**payload, "stream": True}).encode(),
-                         headers={"Content-Type": "application/json"})
-            socks.append(conn.sock)  # getresponse() may hand the socket to the response object
-            resp = conn.getresponse()
-            if resp.status != 200:
-                raise RuntimeError(f"Ollama returned HTTP {resp.status}: {resp.read()[:300]!r}")
-            for raw in resp:
-                if raw.strip():
-                    lines.put(("line", raw))
+            for chunk in stream(conn, path, wire({**payload, "stream": True}), socks):
+                lines.put(("chunk", chunk))
             lines.put(("end", None))
         except Exception as e:  # noqa: BLE001 - handed to the caller's thread
             lines.put(("err", e))
@@ -143,9 +157,9 @@ def chat_streamed(payload: dict, timeout: float, base: str | None = None, silent
             if kind == "err":
                 raise val
             if kind == "end":
-                raise ConnectionResetError("Ollama closed the stream before the reply finished")
+                raise ConnectionResetError("the engine closed the stream before the reply finished")
             last, got = time.monotonic(), True
-            chunk = json.loads(val)
+            chunk = val
             if chunk.get("error"):
                 raise RuntimeError(chunk["error"])
             msg = chunk.get("message") or {}
@@ -163,8 +177,29 @@ def chat_streamed(payload: dict, timeout: float, base: str | None = None, silent
         conn.close()
 
 
+def wire(payload: dict) -> bytes:
+    """The bytes to send for a payload from `body`, in the engine's own format."""
+    return json.dumps(llamacpp.request(payload) if llamacpp.on() else payload).encode()
+
+
+def stream(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list) -> Iterator[dict]:
+    """Send a streamed request and yield its reply chunk by chunk, in one shape for both engines. `socks` gets the
+    socket, so another thread can `abort` the call."""
+    conn.request("POST", path, body=data,
+                 headers=llamacpp.headers() if llamacpp.on() else {"Content-Type": "application/json"})
+    socks.append(conn.sock)  # getresponse() may hand the socket to the response object
+    resp = conn.getresponse()
+    if resp.status != 200:
+        name = "llama-server" if llamacpp.on() else "Ollama"
+        raise RuntimeError(f"{name} returned HTTP {resp.status}: {resp.read()[:300]!r}")
+    if llamacpp.on():
+        yield from llamacpp.chunks(resp)
+    else:
+        yield from (json.loads(raw) for raw in resp if raw.strip())
+
+
 def abort(conn: http.client.HTTPConnection, socks: list) -> None:
-    """End a streamed request now: Ollama stops generating when the client goes away."""
+    """End a streamed request now: the engine stops generating when the client goes away."""
     for sk in socks or [conn.sock]:
         try:
             if sk:
