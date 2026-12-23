@@ -30,7 +30,7 @@ def test_every_guard_trip_in_the_loop_is_documented():
 
 def test_record_counts_turns_tokens_searches_edits_and_guards(tmp_path, monkeypatch):
     monkeypatch.setenv("MENTAT_TRACE_SOURCE", "bench")
-    t = trace.Trace("gemma4:12b", "worker", {"TRAILS": False}, context=32768, parent_id="req1")
+    t = trace.Trace("gemma4:12b", "worker", {"TRIPWIRES": False}, context=32768, parent_id="req1")
     t.model_call({"prompt_eval_count": 900, "prompt_eval_duration": 2_500_000_000, "eval_count": 40,
                   "eval_duration": 1_000_000_000, "done_reason": "stop"}, prompt_chars=3000)
     t.compaction()

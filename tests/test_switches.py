@@ -1,5 +1,4 @@
 """Experimental harness switches (src/mentat/switches.py): each off by default, each does what it says when on."""
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -29,28 +28,11 @@ def _tool_results(a: agent.Agent) -> list[str]:
     return [m["content"] for m in a.messages if m.get("role") == "tool"]
 
 
-def _git(root: Path) -> None:
-    for c in (["init", "-q"], ["config", "user.email", "t@local"], ["config", "user.name", "t"]):
-        subprocess.run(["git", *c], cwd=root, check=True)
-
-
 def test_all_off_by_default(monkeypatch):
     for n in switches.NAMES:
         monkeypatch.delenv(f"MENTAT_{n}", raising=False)
         assert not switches.on(n)
     assert Orchestrator.build_worker_brief("fix it") == "fix it"
-
-
-def test_trails_reach_the_next_attempt_at_the_same_task(tmp_path):
-    _git(tmp_path)
-    t = switches.Trails(tmp_path, "make the dots rail amber in rail.css")
-    t.observe("search", {"pattern": "turn-dot", "path": "src"}, "(no matches)")
-    t.observe("replace_in_file", {"path": "rail.css"}, "error: old text not found")
-    again = switches.Trails(tmp_path, "Original request:\nmake the dots rail amber in rail.css")
-    text = again.for_task()
-    assert "turn-dot" in text and "rail.css failed" in text
-    assert switches.Trails(tmp_path, "write a haiku about ssh hosts").for_task() == ""
-    assert not (tmp_path / "mentat-trails.jsonl").exists()  # kept in .git, not the work tree
 
 
 @pytest.mark.parametrize("worker,env,slim", [(False, "", False), (True, "", True), (True, "0", False)])

@@ -2,7 +2,6 @@
 turned on (docs/self-hosting-benchmark.md, "Harness switches"). Turn one on with MENTAT_<NAME>=1 (workers the
 orchestrator starts inherit it) or bench/selfhost/run.py --switch NAME. None of them depends on the model.
 
-  TRAILS         notes left by earlier attempts at the same task ("searched X: nothing") go to the next worker
   TRIPWIRES      every 15 tool calls with no saved edit, the reviewer model answers yes/no "circling?"; code acts (#296);
                  when done, code-only diff checks (debug left, asserts removed, named file untouched) send one note
   REPOMAP        deterministic BM25 + import-graph repo map merged into pre-Turn-1 localisation (#432, repomap.py)
@@ -12,14 +11,10 @@ orchestrator starts inherit it) or bench/selfhost/run.py --switch NAME. None of 
 
 from __future__ import annotations
 
-import json
 import os
 import re
-import subprocess
-import time
-from pathlib import Path
 
-NAMES = ["TRAILS", "TRIPWIRES", "REPOMAP", "NEW_TEST"]
+NAMES = ["TRIPWIRES", "REPOMAP", "NEW_TEST"]
 DEFAULT_ON = ["SLIM_TOOLS", "SWA_TRIM", "EDITTX_RUFF", "ERROR_REWIND"]  # graduated: MENTAT_<NAME>=0 (run.py --switch NO_<NAME>) turns one off for an A/B
 NOTE = "(Automatic note from mentat, not the person.) "
 _TESTISH = re.compile(r"(^|/)(tests?/|test_[^/]*$|[^/]*_test\.\w+$|[^/]*\.test\.\w+$|[^/]*\.spec\.\w+$)")   # test files
@@ -37,73 +32,6 @@ def count_start(trace):
     if trace.switches.get("SLIM_TOOLS"):
         trip("slim_tools")
     return trip
-
-
-# ---------------------------------------------------------------- 7. trail markers
-
-def _trail_file(root: Path) -> Path | None:
-    try:
-        d = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=root, capture_output=True, text=True,
-                           timeout=5).stdout.strip()
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return ((root / d) if d and not Path(d).is_absolute() else Path(d)) / "mentat-trails.jsonl" if d else None
-
-
-def _words(text: str) -> set[str]:
-    return {w for w in re.findall(r"[a-z0-9_.-]{4,}", (text or "").lower())}
-
-
-class Trails:
-    """Notes about where earlier attempts at the same task went: what a search didn't find, which edit failed,
-    which check still failed. Kept in .git (not the work tree) for a day, shown to the next worker or retry."""
-
-    KEEP_S = 86400
-
-    def __init__(self, root: Path, task: str) -> None:
-        self.file = _trail_file(root)
-        self.task = task[:600]
-
-    def _load(self) -> list[dict]:
-        if not self.file or not self.file.is_file():
-            return []
-        out = []
-        for ln in self.file.read_text(errors="replace").splitlines():
-            try:
-                out.append(json.loads(ln))
-            except json.JSONDecodeError:
-                pass
-        return [e for e in out if time.time() - e.get("at", 0) < self.KEEP_S]
-
-    def leave(self, note: str) -> None:
-        if not self.file:
-            return
-        try:
-            with self.file.open("a") as f:
-                f.write(json.dumps({"at": time.time(), "task": self.task, "note": note[:200]}) + "\n")
-        except OSError:
-            pass
-
-    def for_task(self, limit: int = 10) -> str:
-        mine = _words(self.task)
-        notes = []
-        for e in self._load():
-            theirs = _words(e.get("task", ""))
-            if mine and len(mine & theirs) / max(1, len(mine | theirs)) >= 0.35 and e["note"] not in notes:
-                notes.append(e["note"])
-        if not notes:
-            return ""
-        return ("\n\n(Trail from earlier attempts at this task, from mentat: follow it instead of starting over.)\n"
-                + "\n".join(f"- {n}" for n in notes[-limit:]))
-
-    def observe(self, name: str, args: dict, result: str) -> None:
-        first = (result or "").split("\n", 1)[0][:120]
-        if name == "search" and (result or "").strip() == "(no matches)":
-            self.leave(f"search `{args.get('pattern')}` in {args.get('path') or 'the project'}: no matches")
-        elif name in ("replace_in_file", "replace_lines") and first.startswith(("error", "NOT ")):
-            self.leave(f"edit to {args.get('path')} failed: {first}")
-        elif name == "read_file" and first.startswith("error"):
-            self.leave(f"read {args.get('path')}: {first}")
 
 
 # ---------------------------------------------------------------- 11. slim worker tool schemas (#483)

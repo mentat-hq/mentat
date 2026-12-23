@@ -2144,11 +2144,6 @@ class Agent:
         rereads = self.rereads = guards.reread_guard()   # #160 re-reads of masked lines
         empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
         focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
-        trails = switches.Trails(self.ws.root, task) if sw["TRAILS"] else None
-        if trails is not None:
-            trail = trails.for_task()
-            if trail:
-                self.messages[-1]["content"] = str(self.messages[-1]["content"]) + trail
         hosts_note = self.ssh_task_note(task)
         if hosts_note:
             self.messages[-1]["content"] = str(self.messages[-1]["content"]) + hosts_note
@@ -2326,8 +2321,6 @@ class Agent:
                                      f"try {check_tries} of {checks_mod.MAX_TRIES})")
                         self.messages.append({"role": "user", "content": checks_mod.failure_note(
                             fails, checks_mod.MAX_TRIES - check_tries)})
-                        if trails is not None:
-                            trails.leave(f"checks failed after an edit: {', '.join(l for l, _ in fails)}")
                         continue
                     if fails:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
@@ -2396,8 +2389,6 @@ class Agent:
                         result = with_tip(result, scope_guard.check(str(safe_args.get("path") or "")))
                     if name == "run_command" and self.codemap is not None:
                         result = with_tip(result, self.codemap.grep_hint(str(safe_args.get("command") or "")))
-                    if trails is not None:
-                        trails.observe(name, safe_args, result)
                     if rkey is not None:
                         last_read_key = rkey
                         reads.record(safe_args, result)
@@ -2454,8 +2445,6 @@ class Agent:
                 trip("loop_nudge")
                 self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")
                 self.messages.append({"role": "user", "content": LOOP_NUDGE.format(what=loops.what)})
-                if trails is not None:
-                    trails.leave(f"repeated {loops.what} with no change: that path is a dead end")
             elif stuck == "stop":
                 trip("loop_stop")
                 msg = (f"Stopped: {loops.what} kept giving the same result. "
