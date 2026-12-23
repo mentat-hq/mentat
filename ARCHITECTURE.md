@@ -1,6 +1,6 @@
 # mentat architecture
 
-Everything runs on the person's own machine. The only network traffic goes to Ollama on 127.0.0.1.
+Everything runs on the person's own machine. The only network traffic goes to llama.cpp's server on 127.0.0.1.
 Solid boxes and lines exist today. Dashed ones are planned; each links to a GitHub issue.
 When a planned part ships, make it solid and remove it from the Planned row.
 
@@ -35,15 +35,15 @@ flowchart LR
 
   rules[("Rules<br/>DEFAULT_RULES or<br/>~/.config/mentat/rules.md")]
   projnotes[(".mentat/rules.md, AGENTS.md,<br/>git status, repo map")]
-  ollama[["Ollama on 127.0.0.1:11434<br/>gemma4:12b (default),<br/>qwen3.5:9b / 4b"]]
+  engine[["llama.cpp server on 127.0.0.1:11435<br/>gemma4:12b (default),<br/>nemotron-3-nano:4b (reviewer)"]]
   fs[("Project files and shell<br/>on this machine")]
 
   person <--> webview
   host <-->|"JSON lines over stdin/stdout"| orch
   rules --> prompt
   projnotes --> prompt
-  loop <-->|"/api/chat streaming"| ollama
-  orch <-->|"/api/chat"| ollama
+  loop <-->|"/v1/chat/completions, streamed"| engine
+  orch <-->|"/v1/chat/completions"| engine
   guard -->|"approved calls only"| fs
   guard -.->|"approval cards"| host
 
@@ -53,7 +53,7 @@ flowchart LR
     uicheck["scripts/uicheck<br/>serve.py + run.mjs recipes<br/>+ fake_ollama.py, dark and light"]
     ci["GitHub CI job 'checks'<br/>pytest, node --check, webcheck"]
   end
-  uicheck -.->|"MENTAT_OLLAMA_API"| loop
+  uicheck -.->|"MENTAT_LLAMACPP_API"| loop
   uicheck -.->|"window.__mentat hook"| webview
 
   subgraph PLANNED["Planned"]
@@ -83,16 +83,16 @@ flowchart LR
 | System prompt | `SYSTEM`, `DEFAULT_RULES`, `project_context()` | Base instructions, the rules list, mode/profile, project notes and git status. |
 | Approvals and access | `agent.py` (`_ALWAYS_ASK`, `remember*`), `src/mentat/access.py` | Decides what runs without asking; destructive and secret commands ask every time. |
 | MCP hub | `src/mentat/mcp.py` | Starts local MCP servers found in other tools' configs, after one approval. |
-| Ollama | odin, RTX 4060 Ti 16 GB | Local models only. No other outbound calls (CI test enforces it for the extension). |
-| Test harness | `tests/`, `scripts/uicheck/`, `.github/workflows/ci.yml` | Unit tests, headless UI recipes against a fake Ollama, CI on every PR. |
+| llama.cpp | odin, RTX 4060 Ti 16 GB | Local models only. No other outbound calls (CI test enforces it for the extension). |
+| Test harness | `tests/`, `scripts/uicheck/`, `.github/workflows/ci.yml` | Unit tests, headless UI recipes against a fake model server, CI on every PR. |
 | Planned (dashed) | issues #62, #8, #9 | Async worker thread, SSH phase 2, model catalog. |
 
-Data flow for one turn: person types → webview → host → orchestrator (stdin) → worker → Ollama → tool call → approval check
+Data flow for one turn: person types → webview → host → orchestrator (stdin) → worker → llama.cpp → tool call → approval check
 → tool runs → result back to the model → progress/messages to host (stdout) → webview.
 
 ## Decisions
 
-- **100% local, zero runtime dependencies:** pure Python stdlib + zero-dependency VS Code extension. Talks only to local Ollama (`127.0.0.1`).
+- **100% local, zero runtime dependencies:** pure Python stdlib + zero-dependency VS Code extension. Talks only to its own llama.cpp server (`127.0.0.1`).
 - **Single-model `orchestrator` + disposable `worker` (depth=1 flat):** same loaded model (`gemma4:12b` on 12–16 GB GPUs) serves both roles via two contexts — avoids VRAM swapping and beats mixed `4b`/`12b` pairings on routing (`6/6`) and total latency. Workers cannot spawn sub-workers.
 - **Verbatim user request passthrough:** when `orchestrator` dispatches a `worker`, Python always includes the user's original message verbatim alongside orchestrator notes so edge-case requirements are never lost to paraphrasing.
 - **Compact repo map:** `repo_map()` in `src/mentat/agent.py` injects file paths and top symbols into `project_context()` up front (~500 tokens) to save exploratory turns.
@@ -108,7 +108,7 @@ sequenceDiagram
   participant Panel as VS Code Panel
   participant Orch as orchestrator (mentat)
   participant Work as worker (disposable)
-  participant LLM as Ollama (127.0.0.1)
+  participant LLM as llama.cpp (127.0.0.1)
 
   User->>Panel: message / prompt
   Panel->>Orch: task (JSON over stdio)
