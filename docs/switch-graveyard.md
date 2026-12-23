@@ -1,0 +1,14 @@
+# Switch graveyard
+
+Harness switches that didn't earn their place and were deleted. Read this before building a similar idea. The code is in git at
+the commit named. How a switch earns its place: self-hosting-benchmark.md, "Harness switches".
+
+| switch | what it did | result | model | last in |
+| --- | --- | --- | --- | --- |
+| `READ_LEDGER` | a re-read of an unchanged file got a pointer and a summary | 2 of 10, baseline 3 of 10, about 60% more tool calls (Dec 18) | gemma4:12b | b3bd14d |
+| `STRATEGY_SWAP` | a stuck worker got one concrete different approach | 3 of 10, same as baseline, about twice the tool calls (Dec 18) | gemma4:12b | b3bd14d |
+| `POSITION_FIX` | a two-line "where you are" note every 8 steps | 3 of 10, same as baseline, more tool calls (Dec 18) | gemma4:12b | b3bd14d |
+| `CHECKLISTS` | a short checklist before the first edit and before done | 1 of 4 before its box was lost; missed two tasks the baseline passes 2 of 3 times (Dec 18) | gemma4:12b | b3bd14d |
+
+One seed on ten tasks (Dec 18) can't separate small effects from luck. These were deleted because nothing showed they help, not
+because they were proven harmful.

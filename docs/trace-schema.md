@@ -127,11 +127,8 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `approach_reject` | APPROACH: the stated approach did not match the request's method or version |
 | `intent` | INTENT: the run's brief was in the goal / done-when / limits form (once per run) |
 | `slim_tools` | SLIM_TOOLS: the run got the trimmed tool list (once per run) |
-| `before_done` | CHECKLISTS: the before-done checklist |
-| `before_edit` | CHECKLISTS: the before-first-edit checklist |
 | `review` | the reviewer found problems |
 | `review_fixup_undone` | checks failed after the edits made for the reviewer's points; they were undone (#296) |
-| `read_ledger` | READ_LEDGER: a re-read got a pointer back |
 | `same_read` | the same read twice in a row with no change |
 | `reread` | lines already read twice got a note instead (#160) |
 | `read_paging` | open-ended paging through a big file got a note |
@@ -144,7 +141,6 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `empty_done_shadow` | EMPTY_DONE shadow: the same, only recorded |
 | `trimmed_reread` | TRIMMED_REREAD on: a read of lines whose output was removed got the saved note (#382) |
 | `trimmed_reread_shadow` | TRIMMED_REREAD shadow: the same, only recorded (the read went on as usual) |
-| `position_fix` | POSITION_FIX: the every-8-steps position note |
 | `tripwire_note` | TRIPWIRES: the #296 watchdog's first trip, a note asking for a plan |
 | `tripwire_stop` | TRIPWIRES: the watchdog tripped again and stopped the run |
 | `tripwire_diff` | TRIPWIRES: code checks of the final diff flagged something; a one-time note before done |
