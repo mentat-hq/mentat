@@ -54,7 +54,7 @@
     "qwen3.8:27b-q3": {
       "uses": "eval candidate (worker, 16 GB GPU)",
       "ollama": false,
-      "docker_pending": true,
+      "docker": "reshdesu/qwen3.8:27b-q3-20261223@sha256:0e81a8f512f5e860c65bbeae5998852e226065c5c9e35c1471712fa5ed23b6e6",
       "hf": "hf.co/unsloth/Qwen3.8-27B-GGUF:UD-Q3_K_XL",
       "drafter_built_in": true,
       "vision_cpu": true,
