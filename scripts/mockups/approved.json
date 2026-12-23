@@ -447,11 +447,6 @@
       "date": "2026-12-19",
       "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
     },
-    "settings-sources/window": {
-      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
-      "date": "2026-12-19",
-      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
-    },
     "settings-tabs/access": {
       "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
       "date": "2026-12-20",

@@ -1,5 +1,5 @@
 // What the Settings page and the extension (settings/panel.js) say to each other.
-export interface Option { value: string; about?: string; label?: string }
+export interface Option { value: string; about?: string }
 export interface Engine { known?: boolean; running?: boolean; loaded?: string[] }
 
 /** One row, as settings/panel.js state() sends it. */
@@ -27,7 +27,6 @@ export interface Spec {
   ollama?: Engine;
   model?: string;
   agentVersion?: string;
-  locked?: boolean;
 }
 export interface State { type: "state"; sections: { id: string; title: string; rows: Spec[] }[]; hasWorkspace: boolean; models?: string[] }
 
@@ -48,7 +47,6 @@ export type PageMsg =
   | { type: "set"; key: string; value: unknown; reload: boolean }
   | { type: "reset"; key: string; scope: "user" | "workspace" }
   | { type: "action"; action: string }
-  | { type: "source"; source: string; on: boolean }
   | { type: "pr_list" }
   | { type: "pr_try"; ref: string }
   | { type: "reload_window" }
