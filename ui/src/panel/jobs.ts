@@ -8,7 +8,7 @@ import type { Job, JobStatus } from "./store";
 import { all, curJob, itemEl, jobEvents, jobOf, ovPending, put, putItem, putJob, s, v } from "./store";
 import { input } from "./views/Composer";
 import { cxClose } from "./views/Context";
-import { fsToggle, sideSync } from "./views/FullScreen";
+import { fsToggle, showRight, sideSync } from "./views/FullScreen";
 import { renderLive } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
 import { ovClose, ovOpen } from "./views/Overview";
@@ -191,8 +191,8 @@ export function openSplit(id: number): void {
   if (!job) return;
   hidePop();
   ovClose(); cxClose();
-  v.ovFrom = v.rightHidden = false;
-  document.body.classList.add("wv-open");  // shown first: a hidden list of steps can't scroll to the current one
+  v.ovFrom = false;
+  showRight("wv-open");  // shown first: a hidden list of steps can't scroll to the current one
   put((x) => { x.splitJob = id; });
   sideSync();
   workerView.load({ meta: jobMeta(job), events: jobEvents.get(id) ?? [] });
