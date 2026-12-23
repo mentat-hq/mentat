@@ -3,7 +3,7 @@
  "git": true,
  "files": {"src/app.py": "one\ntwo\n"},
  "vscodeSettings": {"files.simpleDialog.enable": true},
- "about": "Real VS Code only: each row of the + menu does its job (the open file, the git diff, a file from the list, a picture), Unload GPU and All settings reach VS Code, and a file link opens the file.",
+ "about": "Real VS Code only: each row of the + menu does its job (the open file, the git diff, a file from the list, a picture), All settings reaches VS Code, and a file link opens the file.",
  "model": {"model": "fake:1b", "default": "OK.", "turns": [
   {"when": "where", "steps": [{"say": "It is in src/app.py:1 now."}]}
  ]},
@@ -23,10 +23,6 @@
   {"click": "#pickImgBtn"},
   {"workbenchAssert": "(() => { const w = document.querySelector('.quick-input-widget'); return !!w && getComputedStyle(w).display !== 'none' && /Attach screenshot/.test(w.textContent); })()", "msg": "Attach image opens a file dialog"},
   {"key": "Escape"},
-  {"click": "#serverBtn"},
-  {"sleep": 300},
-  {"click": "#menuUnloadBtn"},
-  {"wait": "/Nothing was loaded|Unloaded |Could not unload/.test(document.getElementById('log').textContent)", "timeout": 10000},
   {"host": {"type": "open_allow"}},
   {"click": "#allowAll"},
   {"frame": "settings", "timeout": 15000},

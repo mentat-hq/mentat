@@ -68,7 +68,7 @@
     {"assert": "window.__jump", "msg": "reduced motion: the box is at the bottom at once, with no slide"},
     {"wait": "!s.busy && s.messages.some((m) => m.text === 'OK.')", "timeout": 15000},
     {"js": "window.__mentat.send('/clear')"},
-    {"wait": "s.recent.length > 0"},
+    {"wait": "s.recent.includes('third chat')"},
     {"js": "window.__same = true"},
     {"reload": true},
     {"wait": "s.recent.length > 0", "timeout": 10000},
