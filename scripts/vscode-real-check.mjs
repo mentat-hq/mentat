@@ -225,7 +225,10 @@ async function connect(port) {
     return top(`(() => { const sz = ${JSON.stringify(sz)}; const fs = [...document.querySelectorAll('iframe.webview')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); if (!fs.length) return null; const d = (r) => sz ? Math.abs(r.width - sz[0]) + Math.abs(r.height - sz[1]) : 0; const f = fs.sort((a, b) => d(a) - d(b))[0]; return [f.left, f.top, f.width, f.height]; })()`);
   };
   const mouse = async (x, y) => { for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
-  const key = async (k) => { for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: { Escape: 27, Enter: 13, Tab: 9, F1: 112 }[k] || 0 }); };
+  const key = async (k, shift) => {
+    const modifiers = shift ? 8 : 0;
+    for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: k, code: k, modifiers, windowsVirtualKeyCode: { Escape: 27, Enter: 13, Tab: 9, F1: 112, ArrowUp: 38, ArrowDown: 40 }[k] || 0 });
+  };
   return { cdp, ev, top, inPanel, findPanel, useFrame, panelOffset, mouse, key, errors, close: () => { try { ws.close(); } catch {} } };
 }
 
@@ -284,6 +287,7 @@ async function startSandbox(theme, recipe = {}) {
   await waitHttp(`${ollama}/api/version`);
   const port = await freePort();
   const env = { ...process.env, MENTAT_OLLAMA_API: ollama };
+  if (!recipe.real) env.MENTAT_ENGINE = "ollama";  // the fake model speaks Ollama's API, whatever engine this machine uses
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
   env.XDG_DATA_HOME = path.join(tmp, "data");  // the Context page's store stays in the sandbox (src/mentat/context.py)
@@ -446,7 +450,7 @@ async function runOne(recipe, theme) {
           await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 });
         } }
       }
-      else if ("key" in step) await c.key(step.key);
+      else if ("key" in step) await c.key(step.key, step.shift);
       else if ("frame" in step) await c.useFrame(step.frame, ms);
       else if ("workbench" in step) {
         // A real click on a workbench element (outside the webviews), e.g. a view title action.
@@ -473,7 +477,10 @@ async function runOne(recipe, theme) {
         // Older panels (mockups drawn from an approved commit) have no quiet(); their badge timer is 1 s.
         // (The Settings tab has no window.__mentat: it keeps the plain wait.)
         const kind = await c.inPanel("!window.__mentat ? 'none' : typeof window.__mentat.quiet === 'function' ? 'quiet' : 'old'");
-        if (kind === "quiet") { if (!(await waitFor("window.__mentat.quiet(400)", 4000))) log("   (panel still changing after 4 s; shooting anyway)"); }
+        // quiet() redraws the badge, which counts as a change itself: asked again within its 400 ms it never says yes
+        // (until Dec 23 nearly every picture waited the full 4 s). So ask, stay away for longer than that, ask again.
+        const still = async () => { for (const end = Date.now() + 4000; Date.now() < end; await sleep(450)) if (await c.inPanel("window.__mentat.quiet(400)").catch(() => false)) return true; return false; };
+        if (kind === "quiet") { if (!(await still())) log("   (panel still changing after 4 s; shooting anyway)"); }
         else await sleep(kind === "old" ? 1100 : 400);
         const r = await shot(c, path.join(outDir, `${tag}-${step.shot}.png`), step.crop, step.pad ?? 8, step.zoom || 0);
         shots.push(...r.files); log(`   shot ${r.files.join(" ")}${r.clip ? ` (crop at ${r.clip.x},${r.clip.y} ${r.clip.width}x${r.clip.height})` : ""}`);
@@ -617,8 +624,10 @@ if (cmd === "open") {
       sidebar = w;
       const label = ws.length > 1 ? `${theme}, sidebar ${w || "default"}` : theme;
       log(`RUN ${recipe.name} (${label})`);
+      const t0 = Date.now();
       const r = await runOne(recipe, theme);
       r.sidebar = w;
+      r.seconds = Math.round((Date.now() - t0) / 1000);  // for scripts/uicheck/durations.json
       results.push(r);
       log(`${r.ok ? "PASS" : "FAIL"} ${r.recipe} (${label})`);
       for (const f of r.failures) log("   - " + f);

@@ -34,8 +34,8 @@ def _run(tmp_path, env, *cmd, timeout=60):
 
 
 def test_exit_code_and_output_pass_through(tmp_path):
-    r = _run(tmp_path, {"GPU_STOP_FREE_GB": "0"}, "sh", "-c", "sleep 2; echo done; exit 7")
-    assert (r.returncode, r.stdout.strip()) == (7, "done")
+    r = _run(tmp_path, {"GPU_STOP_FREE_GB": "0", "MENTAT_ENGINE": ""}, "sh", "-c", "sleep 2; echo done $MENTAT_ENGINE; exit 7")
+    assert (r.returncode, r.stdout.strip()) == (7, "done ollama")  # jobs keep Ollama unless they say otherwise
     assert not (tmp_path / "home/.cache/mentat/gpu-run.log").exists()
 
 

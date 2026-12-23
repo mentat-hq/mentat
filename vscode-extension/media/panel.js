@@ -561,8 +561,16 @@
   }
   setModel(modelBadge.textContent);
   let pendingImages = [];
+  // Up/Down recall, open chat only, in memory. histIdx === promptHistory.length: the input is not a recalled prompt.
   const promptHistory = [];
-  let histIdx = -1;
+  let histIdx = 0, draft = "";
+  const recalled = () => histIdx < promptHistory.length && input.value === promptHistory[histIdx];
+  function remember(text) {
+    if (text && text !== promptHistory[promptHistory.length - 1]) promptHistory.push(text);
+    histIdx = promptHistory.length;
+    draft = "";
+  }
+  function forgetPrompts() { promptHistory.length = 0; histIdx = 0; draft = ""; }
   let isPlan = false;
   let busy = false;
   let curAssistant = null;
@@ -795,10 +803,10 @@
     return { add, del };
   }
 
-  function runStarter(c, extra) {
+  function runStarter(c, extra, typed) {
     if (c.prompt === "/init") { input.value = "/init"; sendTask(); return; }
     input.value = c.prompt + (extra ? "\n\n" + extra : "");
-    sendTask(c.ctx || "");
+    sendTask(c.ctx || "", typed);
   }
   log.addEventListener("contextmenu", (e) => {
     const st = e.target.closest("[data-starter]");
@@ -1430,6 +1438,7 @@
   }
   function renderHistory(messages) {
     log.innerHTML = "";
+    forgetPrompts();
     clearWelcome();
     for (const m of messages) {
       if (m.role === "user" && /^Summary of earlier work\b/i.test(String(m.content || ""))) {
@@ -1446,6 +1455,8 @@
         continue;
       } else if (m.role === "user") {
         addReaction(addUserMsg(m.content, m.images, m.mid), m.reaction);
+        const typed = String(m.content || "").replace(/^\(From the person, typed while you work:\) /, "");
+        if (!(m.images && typed === "Inspect this image.")) remember(typed);  // the agent's text for a bare image
       } else if (m.role === "assistant") {
         // A saved report that answers an earlier ask (the person wrote in between) keeps its header.
         const prev = log.lastElementChild;
@@ -1506,6 +1517,7 @@
   // width above the buttons and grows a line at a time, up to 8 lines or 40% of the panel, then scrolls inside.
   function fitInput() {
     const top = input.scrollTop, logTop = log.scrollTop;
+    const atEnd = log.scrollHeight - logTop - log.clientHeight < 40;
     // Always measured at the one-row width, so the layout never flips back and forth on the same text.
     composerCard.classList.add("slim");
     input.classList.remove("capped");
@@ -1524,7 +1536,9 @@
       input.style.height = Math.min(full, cap) + "px";
       input.scrollTop = top;
     }
-    log.scrollTop = logTop;  // measuring resizes the chat for a moment, which can move it
+    // Measuring resizes the chat for a moment, which can move it. A chat at its end stays there: a taller input never
+    // covers the last reply.
+    log.scrollTop = atEnd ? log.scrollHeight : logTop;
   }
   // Panel or split resized, or shown again. A frame later, because fitting resizes the card being observed.
   let fitW = 0, fitH = 0;
@@ -1536,10 +1550,11 @@
   new ResizeObserver(refit).observe(composerCard);
   window.addEventListener("resize", refit);
 
-  function sendTask(ctx) {
+  function sendTask(ctx, expanded) {
     ctx = typeof ctx === "string" ? ctx : "";
     const text = input.value.trim();
     if (!text && pendingImages.length === 0) return;
+    if (!expanded) remember(text);  // as typed: a slash command, not the prompt it stands for
     if (text && pendingImages.length === 0) {
       const cmd = text.toLowerCase();
       if (cmd === "/plan" || cmd === "/act") {
@@ -1550,12 +1565,12 @@
       }
       if (cmd === "/init") {
         input.value = "Inspect this repository (structure, stack, build/test commands, key conventions) and write a concise .mentat/rules.md file (under 40 lines) so future sessions start grounded.";
-        sendTask();
+        sendTask("", true);
         return;
       }
       const slash = /^\/([a-z0-9][a-z0-9-]*)(?:\s+([^]*))?$/i.exec(text);
       const sc = slash && findStarter(slash[1].toLowerCase());
-      if (sc && sc.prompt !== "/init") { runStarter(sc, (slash[2] || "").trim()); return; }
+      if (sc && sc.prompt !== "/init") { runStarter(sc, (slash[2] || "").trim(), true); return; }
       if (cmd === "/undo" || cmd === "/rollback" || cmd === "/clear" || cmd === "/stats" || cmd === "/update") {
         input.value = ""; syncSendState();
         if (cmd === "/clear") { resetAssistant(); setBusy(false); showWelcome(); }
@@ -1563,7 +1578,6 @@
         return;
       }
     }
-    if (text) { promptHistory.push(text); histIdx = promptHistory.length; }
     const imgs = pendingImages.slice();
     pendingImages = [];
     renderImgBar();
@@ -1640,18 +1654,32 @@
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
     if (e.key === "Escape" && splitJob) { closeSplit(); return; }
     if (e.key === "Escape" && busy) { stopBtn.click(); }
-    if (e.key === "ArrowUp" && input.selectionStart === 0 && promptHistory.length > 0) {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") recallPrompt(e);
+  });
+  function recallPrompt(e) {
+    if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+    const from = input.selectionStart, to = input.selectionEnd, len = input.value.length;
+    const atEnd = from === len && to === len;
+    if (e.key === "ArrowUp") {
+      if (!promptHistory.length || !((recalled() && atEnd) || to === 0)) return;
+      if (!recalled()) {
+        // A recalled prompt the person emptied keeps the earlier draft; anything they typed becomes the draft.
+        if (input.value || histIdx === promptHistory.length) draft = input.value;
+        histIdx = promptHistory.length;
+      }
       e.preventDefault();
-      histIdx = Math.max(0, histIdx - 1);
-      input.value = promptHistory[histIdx];
-      syncSendState();
-    } else if (e.key === "ArrowDown" && input.selectionEnd === input.value.length && histIdx >= 0 && histIdx < promptHistory.length) {
+      if (histIdx === 0) return;
+      histIdx--;
+    } else {
+      if (!atEnd || !recalled()) return;
       e.preventDefault();
       histIdx++;
-      input.value = histIdx < promptHistory.length ? promptHistory[histIdx] : "";
-      syncSendState();
     }
-  });
+    input.value = histIdx < promptHistory.length ? promptHistory[histIdx] : draft;
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.scrollTop = input.scrollHeight;
+    syncSendState();
+  }
   let pickedMode = "";  // a mode clicked before the agent's "ready" event: that event must not undo it
   function setMode(m) {
     if (m === "shai-hulud") { toggleModePop("worm"); return; }  // pick folders first; the agent's "mode" event switches us
@@ -2264,7 +2292,8 @@
       setBusy(false);
       queuedTasks = []; queuePaused = false; renderQueue();
       if (Array.isArray(ev.messages) && ev.messages.length) renderHistory(ev.messages);
-      else { log.innerHTML = ""; clearWelcome(); }
+      else { log.innerHTML = ""; clearWelcome(); forgetPrompts(); }
+      remember(String(ev.text || ""));
       if (ev.note) {
         const n = document.createElement("div");
         n.className = "mode-note rewind-note";
@@ -2313,6 +2342,8 @@
       ctxEstimate = 0;
       setRing(Number(ev.prompt_tokens || 0), false);
     } else if (ev.type === "cleared") {
+      if (recalled()) { input.value = draft; syncSendState(); }  // no prompt of the chat being left stays
+      forgetPrompts();
       ctxEstimate = 0;
       setRing(0, false);
       resetAssistant();
