@@ -198,6 +198,43 @@ def test_tool_call_that_keeps_failing_to_parse_still_ends(tmp_path: Path):
         a.run("do it")
 
 
+def test_broken_calls_far_apart_never_use_up_the_cap(tmp_path: Path):
+    """#813: the cap of 3 counted the whole run, so a long run's 4th broken call, 100 calls later, ended it."""
+    err = 'invalid arguments in call to tool "write_file": invalid character \'i\' after object key:value pair'
+    calls = []
+
+    def chat():
+        calls.append(1)
+        n = len(calls)
+        if n % 2 and n < 10:  # five broken calls, each followed by a good turn
+            raise RuntimeError(err)
+        if n < 10:
+            return {"role": "assistant", "content": "", "tool_calls": [
+                {"function": {"name": "read_file", "arguments": {"path": "a.py"}}}]}
+        return {"role": "assistant", "content": "All done."}
+
+    (tmp_path / "a.py").write_text("x = 1\n")
+    a = _agent(tmp_path)
+    a.chat = chat  # type: ignore[method-assign]
+    assert a.run("do it") == "All done."
+    assert sum(1 for m in a.messages if m["role"] == "user" and "could not be read" in str(m["content"])) == 5
+
+
+def test_a_broken_call_in_an_http_500_is_not_an_outage(tmp_path: Path, monkeypatch):
+    """#813: a broken call can come back as HTTP 500; once the cap was spent it was waited out as a lost connection."""
+    waited = []
+    monkeypatch.setattr(agent.Agent, "_wait_for_ollama", lambda self, e: waited.append(e))
+
+    def chat():
+        raise RuntimeError('llama-server returned HTTP 500: b\'{"error":"invalid arguments in call to tool \\"write_file\\""}\'')
+
+    a = _agent(tmp_path)
+    a.chat = chat  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError, match="invalid arguments"):
+        a.run("do it")
+    assert waited == []
+
+
 def test_token_repeat_limit_is_asked_again(tmp_path: Path):
     # Dec 18, mentat on #122: Ollama's repeat guard ended the worker mid-plan with this error.
     calls = []
