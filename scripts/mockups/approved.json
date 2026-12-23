@@ -178,9 +178,9 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "mode-accents/window": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "mode-popovers/window": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
@@ -208,9 +208,9 @@
       "note": "PR 333: worker line meta moves .wc-mark (17-43px vs main, otherwise 95-100); person approved the look 03:13 UTC"
     },
     "own-preset/ask-card": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "pasted-image/chip": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
@@ -283,14 +283,14 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "rail-end-dot/window": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "rail-narrow/window": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "rail-styles/dots": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
@@ -448,84 +448,84 @@
       "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
     },
     "shai-hulud-escapes/case0": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case1": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case10": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case11": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case12": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case14": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case15": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case16": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case2": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case3": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case4": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case5": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case6": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case7": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case8": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case9": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "date": "2026-12-23",
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-sticks/after-first": {
       "sha": "82ad8dbbe971ecd5eac4a4c756a60ea1a2939141",
