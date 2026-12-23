@@ -126,7 +126,7 @@ def test_off_by_default_never_calls_a_model(tmp_path, monkeypatch):
 
 def test_switch_on_trips_twice_and_stops_the_run(tmp_path, monkeypatch):
     monkeypatch.setenv("MENTAT_TRIPWIRES", "1")
-    monkeypatch.setattr(agent.ollama, "local_models", lambda: ["gemma4:12b", "nemotron-3-nano:4b"])
+    monkeypatch.setattr(agent.llm, "local_models", lambda: ["gemma4:12b", "nemotron-3-nano:4b"])
     asked = []
 
     def fake(api, model, packet, questions, timeout=60, num_ctx=None):
@@ -146,7 +146,7 @@ def test_switch_on_trips_twice_and_stops_the_run(tmp_path, monkeypatch):
 
 def test_shadow_mode_logs_but_never_acts(tmp_path, monkeypatch):
     monkeypatch.setenv("MENTAT_TRIPWIRES", "shadow")
-    monkeypatch.setattr(agent.ollama, "local_models", lambda: ["gemma4:12b", "nemotron-3-nano:4b"])
+    monkeypatch.setattr(agent.llm, "local_models", lambda: ["gemma4:12b", "nemotron-3-nano:4b"])
     monkeypatch.setattr(tw, "ask_yes_no", lambda *a, **k: ('{"1": "yes", "2": "no", "3": "no"}', {}))
     a = agent.Agent(tmp_path, "gemma4:12b", FakeUI())
     calls = [_call("list_files", path=str(i)) for i in range(60)]
@@ -158,7 +158,7 @@ def test_shadow_mode_logs_but_never_acts(tmp_path, monkeypatch):
 def test_watchdog_counts_survive_compaction(tmp_path, monkeypatch):
     """The packet comes from the watchdog's own step log, not from messages compaction can wipe."""
     monkeypatch.setenv("MENTAT_TRIPWIRES", "1")
-    monkeypatch.setattr(agent.ollama, "local_models", lambda: ["gemma4:12b", "nemotron-3-nano:4b"])
+    monkeypatch.setattr(agent.llm, "local_models", lambda: ["gemma4:12b", "nemotron-3-nano:4b"])
     seen = []
     monkeypatch.setattr(tw, "ask_yes_no", lambda api, m, packet, q, timeout=60, num_ctx=None: (seen.append(packet) or "{}", {}))
     a = agent.Agent(tmp_path, "gemma4:12b", FakeUI())

@@ -133,7 +133,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.log_path:
             with LOCK, self.log_path.open("a") as f:
                 f.write(json.dumps({"path": self.path, "messages": req.get("messages", [])[-3:],
-                                    "options": req.get("options") or {}}) + "\n")
+                                    "options": req.get("options") or
+                                    {k: req[k] for k in ("temperature", "seed") if k in req}}) + "\n")
         if self.path.startswith("/v1/chat/completions"):
             return self._openai(req)
         if self.path.startswith("/api/show"):
