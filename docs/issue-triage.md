@@ -10,7 +10,7 @@ gaps on odin with the local Ollama model, so nobody has to.
 - **Through mentat's own CLI:** by default each question goes through the headless `mentat --json` (PLAN mode, an
   empty temp folder, `--incognito`, reviewer and checks off), so every triage run also tests the CLI. The answer is
   read from the last `done` event and checked against the allowed values (one retry if it is malformed). A CLI
-  failure is logged in `runs.jsonl`: file it as a bug. `--via direct` asks mentat's engine directly (JSON schema on Ollama, JSON mode on llama.cpp).
+  failure is logged in `runs.jsonl`: file it as a bug. `--via ollama` asks Ollama directly with a JSON schema.
   Known CLI gaps: issues 375 (piped `--once` output mixes thinking into the answer) and 376 (no temperature
   option, so answers vary between runs).
 - **Large issues:** for Effort L it also comments a one-line suggested split (steps in order).

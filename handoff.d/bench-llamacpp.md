@@ -18,3 +18,6 @@
    about $19; B: plus the SWA_TRIM, EDITTX_RUFF and ERROR_REWIND factorial, about $41). It needs PR 711 and 729 merged
    and the person's yes. Start with the canary.
 3. Make guards.PROBE count the engine's model folder, so llama.cpp boxes get the slow-download check back.
+4. Triage through mentat's engine (`triage.py --via direct` via llm.py, starts the server, one retry). It was cut from PR
+   729 for the size limit and saved as `bench-llamacpp/triage-via-engine.patch` in project files: `git apply` it on a
+   fresh branch.
