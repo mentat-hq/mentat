@@ -597,15 +597,10 @@ def main() -> int:
                 "MENTAT_EDIT_CHECK": "1" if a.edit_check == "on" else "0"}
     sys.path.insert(0, str(Path(a.harness) / "src"))
     from mentat import switches as switches_mod  # the harness's own list, so an older harness just has fewer
-    try:
-        from mentat import guards as guards_mod   # #382 guards: on when named, else shadow
-        guard_names = list(guards_mod.NAMES)
-    except ImportError:
-        guard_names = []
     want = {x.strip().upper() for x in a.switch.split(",") if x.strip()}
     # default-on switches: NAME or NO_NAME sets one; unnamed keeps the environment's value, written down in meta
     graduated = list(getattr(switches_mod, "DEFAULT_ON", []))
-    known = switches_mod.NAMES + guard_names + graduated + [f"NO_{n}" for n in graduated]
+    known = switches_mod.NAMES + graduated + [f"NO_{n}" for n in graduated]
     unknown = want - set(known)
     if unknown:
         ap.error(f"unknown switch(es) {', '.join(sorted(unknown))}; known: {', '.join(known)}")
@@ -615,8 +610,6 @@ def main() -> int:
         now = os.environ.get(f"MENTAT_{n}", "").strip().lower() not in ("0", "off", "false", "no")
         switches[f"MENTAT_{n}"] = "0" if f"NO_{n}" in want else ("1" if n in want or now else "0")
     switches.update({f"MENTAT_{n}": "1" if n in want else "0" for n in switches_mod.NAMES})
-    switches.update({f"MENTAT_{n}": "on" if n in want else "shadow"
-                     for n in guard_names})
     if a.compact_at:
         switches["MENTAT_COMPACT_AT"] = str(a.compact_at)
     if a.conductor:

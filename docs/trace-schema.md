@@ -49,7 +49,7 @@ names. From version 2, `reviews[].raw` and `reviews[].error` hold the reviewer's
 | `edits_declined` | int | edits the person rejected |
 | `files_edited` | int | distinct files with a saved edit |
 | `guards` | {str: int} | how often each harness guard spoke (names below) |
-| `switches` | {str: bool} | harness switches in force for the run: `switches.NAMES`, `WORKING_MEMORY`, `CODE_MAP`, `SLIM_TOOLS` (on by default, workers only; records before Dec 22 lack it), and the `guards.py` guards (`NAME` = acts, `NAME_SHADOW` = only records) |
+| `switches` | {str: bool} | harness switches in force for the run: `switches.NAMES`, `WORKING_MEMORY`, `CODE_MAP`, and `SLIM_TOOLS` (on by default, workers only; records before Dec 22 lack it) |
 
 The per-turn lists have one entry per turn, in order: tokens per turn is `eval_tokens[i]`, and leaving out the
 indexes in `compactions` gives the work turns only.
@@ -126,8 +126,6 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `search_stop` | the search budget ran out; the run stopped |
 | `loop_nudge` | the same call kept giving the same result; asked to try something else |
 | `loop_stop` | the loop guard stopped the run |
-| `empty_done` | EMPTY_DONE on: the reply claimed a change but nothing changed in the task; asked to make it (#382) |
-| `empty_done_shadow` | EMPTY_DONE shadow: the same, only recorded |
 | `tripwire_note` | TRIPWIRES: the #296 watchdog's first trip, a note asking for a plan |
 | `tripwire_stop` | TRIPWIRES: the watchdog tripped again and stopped the run |
 | `tripwire_diff` | TRIPWIRES: code checks of the final diff flagged something; a one-time note before done |

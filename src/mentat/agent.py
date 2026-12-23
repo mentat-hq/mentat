@@ -2139,12 +2139,11 @@ class Agent:
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
         self.trace = trace_mod.Trace(self.model, "worker" if getattr(self.ws, "in_worker", False) else "agent",
-                                     {**sw, **guards.trace_switches(), "CODE_MAP": bool(self.codemap),
+                                     {**sw, "CODE_MAP": bool(self.codemap),
                                       "SLIM_TOOLS": switches.slim_for(self), "WORKING_MEMORY": bool(self.working_memory)}, self.context,
                                      getattr(self, "trace_parent", ""))
         trip = switches.count_start(self.trace)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard()   # #160 re-reads of masked lines
-        empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
         focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
         hosts_note = self.ssh_task_note(task)
         if hosts_note:
@@ -2267,10 +2266,6 @@ class Agent:
                     self.ui.info(f"(continuing: the edit to {', '.join(failed)} failed and wasn't redone)")
                     self.messages.append({"role": "user", "content": UNFINISHED_NUDGE.format(paths=", ".join(failed))})
                     trip("unfinished_edit")
-                    continue
-                if empty_done.check(str(reply.get("content") or ""), self.actions, len(self.ws.undo), self.trace.tools,
-                                    trip):
-                    self.messages.append({"role": "user", "content": guards.EMPTY_DONE_NOTE})
                     continue
                 left = plan_mod.untouched(self.work_plan, self.actions) if (self.work_plan and self.step is None
                                                                             and not self.plan) else []
