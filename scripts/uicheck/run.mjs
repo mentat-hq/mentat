@@ -33,6 +33,7 @@ import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { engineEnv, REAL_MODEL } from "./engine_env.mjs";
 import net from "node:net";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -302,16 +303,16 @@ async function runOne(recipe, theme, browser, width = 0) {
     g("commit", "-q", "-m", "init");
   }
   const oport = await freePort(), wport = await freePort();
-  // Recipe "real": true talks to the real local Ollama (127.0.0.1:11434) with recipe.model.model, e.g. gemma4:12b.
-  // Only for manual runs on a machine with the model (scripts/uicheck/real/); CI has no Ollama.
+  // Recipe "real": true talks to this machine's real llama.cpp (127.0.0.1:11435) with recipe.model.model, e.g. gemma4:12b.
+  // Only for manual runs on a machine with the model (scripts/uicheck/real/); CI has no model.
   const model = recipe.real ? { kill() {} } : start("python3", [path.join(HERE, "fake_ollama.py"), path.join(work, ".fake-model.json"), "--port", String(oport),
     "--log", path.join(work, ".fake-requests.jsonl")]);
-  const ollamaUrl = recipe.real ? "http://127.0.0.1:11434" : `http://127.0.0.1:${oport}`;
-  await waitHttp(`${ollamaUrl}/api/version`);
+  const modelUrl = recipe.real ? REAL_MODEL : `http://127.0.0.1:${oport}`;
+  await waitHttp(`${modelUrl}/health`);
   const panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work,
-    "--model", (recipe.model && recipe.model.model) || "fake:1b", "--ollama", ollamaUrl]
+    "--model", (recipe.model && recipe.model.model) || "fake:1b"]
     .concat(recipe.orchestrator ? ["--orchestrator"] : []).concat(recipe.worktrees ? ["--worktrees"] : []),
-    { env: { ...process.env, ...(recipe.real ? {} : { MENTAT_NO_GPU_PROBE: "1", MENTAT_ENGINE: "ollama" }), ...(recipe.env || {}) } });  // recipe "env": e.g. MENTAT_HW=cpu to show a hardware tier
+    { env: { ...process.env, ...engineEnv(process.env.MENTAT_UICHECK_ROOT || path.join(HERE, "..", ".."), modelUrl, recipe.real), ...(recipe.real ? {} : { MENTAT_NO_GPU_PROBE: "1" }), ...(recipe.env || {}) } });  // recipe "env": e.g. MENTAT_HW=cpu to show a hardware tier
   const pageUrl = `http://127.0.0.1:${wport}/?theme=${theme}` + (panelW !== 300 ? "&wide=1" : "");
   await waitHttp(pageUrl);
   const { cdp, evaluate, events } = browser;

@@ -20,7 +20,7 @@ Every state of the chat panel has a mockup: a picture of it drawn from the real 
 ## A state
 
 A state is one `{"shot": "name"}` step of a recipe in `scripts/uicheck/recipes/` or `scripts/uicheck/real/`
-(not `"real": true`, which needs Ollama). Its id is `<recipe>/<shot>`. To add a state, add a shot to a recipe or
+(not `"real": true`, which needs a real model). Its id is `<recipe>/<shot>`. To add a state, add a shot to a recipe or
 write a new recipe; `host` steps can put the panel in any state the extension can send (see
 `recipes/cards-and-errors.json`). A recipe with `"engine": "real"` (the Settings tab, the view title: parts run.mjs's fake host has no copy of) is drawn in
 real VS Code by `vscode-real-check.mjs` instead, one window at VS Code's default sidebar width; its `{"frame": "settings"}`

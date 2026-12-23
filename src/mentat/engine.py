@@ -19,7 +19,7 @@ from pathlib import Path
 from . import ctxguard, dockerhub, enginebuild, hardware, llamacpp, llm, offline, reviewer, sources
 
 DIR = llamacpp.KEY_FILE.parent
-MODELS = DIR.parent / "models"  # one folder per model, "gemma4:12b" -> gemma4-12b/
+MODELS = Path(os.environ.get("MENTAT_MODELS_DIR") or DIR.parent / "models")  # one folder per model, "gemma4:12b" -> gemma4-12b/
 IDLE_SECONDS = 600              # then a model leaves the GPU; the next request loads it again
 MARGIN_MB = 1024                # GPU memory kept free; the server doesn't count a model's vision file (~0.2-1 GB)
 IMAGE_TOKENS = 512              # gemma's default shows a 300 px panel at ~100 tokens and misreads it; 512 enlarges it and fits one batch
@@ -203,14 +203,16 @@ def status() -> str:
 
 
 def models() -> list[dict]:
-    """The models on disk: {"name", "bytes", "loaded", "files" (name to sha256)}. A stopped server has none loaded."""
+    """The models on disk: {"name", "bytes", "loaded", "files" (name to sha256)}. A stopped server has none loaded.
+    A server started by hand (MENTAT_LLAMACPP_API) can have more."""
     try:
-        loaded = {m["name"] for m in llamacpp.models() if m["loaded"]}
+        served = {m["name"]: m["loaded"] for m in llamacpp.models()}
     except (OSError, ValueError):
-        loaded = set()
-    return [{"name": n, "bytes": sum(f.stat().st_size for f in files(n).values()), "loaded": n in loaded,
-             "files": checksums(n)}
-            for n in sources.catalog() if files(n)]
+        served = {}
+    here = [n for n in sources.catalog() if files(n)]
+    extra = [n for n in served if n not in here] if os.environ.get("MENTAT_LLAMACPP_API") else []
+    return [{"name": n, "bytes": sum(f.stat().st_size for f in files(n).values()), "loaded": served.get(n, False),
+             "files": checksums(n)} for n in here] + [{"name": n, "bytes": 0, "loaded": served[n], "files": {}} for n in extra]
 
 
 def checksums(model: str) -> dict[str, str]:
