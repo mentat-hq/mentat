@@ -991,6 +991,9 @@ class Agent:
             return None
         hdir.mkdir(parents=True, exist_ok=True)
         ms = self._last_active_ms()
+        kept = sorted((int(f.stem) for f in hdir.glob("*.json") if f.stem.isdigit()), reverse=True)[:20]
+        if (len(kept) == 20 and ms < kept[-1]) or (self.history_days and ms < (time.time() - self.history_days * 86400) * 1000):
+            ms = int(time.time() * 1000)  # an old chat just looked at: with its own date it would be deleted right away
         ts = ms / 1000
         while (hdir / f"{ms}.json").exists():  # two chats filed in the same millisecond
             ms += 1

@@ -547,6 +547,7 @@
     closeSplit(true);  // the worker belongs to the chat being left; its line opens it again there
     chatNow = null;
     showWelcome(fresh);
+    fsChats();
   }
   function forgetPrompts() { promptHistory.length = 0; histIdx = 0; draft = ""; }
   let isPlan = false;
@@ -1105,6 +1106,7 @@
       job.meta.replaceChildren(...bits.flatMap((b, i) => (i ? [" \u00b7 ", b] : [b])),
         el("span", "wc-took", (bits.length ? " \u00b7 " : "") + since(job.start, job.end)));
       job.meta.dataset.tip = job.acts ? job.acts.title : "";
+      job.meta.dataset.tipKind = "list";  // a list of what ran, one line each
       return;
     }
     const steps = job.steps.length ? jobSteps(job) : [];
@@ -1131,7 +1133,8 @@
     onNeeds: () => {  // its question waits in the chat: go to that card
       const card = ovPending().pop();
       if (!card) return;
-      if (window.innerWidth < 600) closeSplit();
+      if (window.innerWidth < 600) { ovFrom = false; closeSplit(); }
+      else if (fsBody.contains("fs-full")) fsToggle("wide");  // the question must be in view before a key can answer it
       chat.unpin();
       card.scrollIntoView({ block: "center" });
       const b = card.querySelector(".card-actions button, .card-actions input");
@@ -1823,8 +1826,7 @@
       return;
     }
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
-    if (e.key === "Escape" && (ovIsOpen() || cxIsOpen())) return;  // they close themselves
-    if (e.key === "Escape" && splitJob) { closeSplit(); return; }
+    if (e.key === "Escape" && splitJob && fsBody.contains("side-open")) { closeSplit(); return; }
     if (e.key === "Escape" && busy) { stopBtn.click(); }
     if (e.key === "ArrowUp" || e.key === "ArrowDown") recallPrompt(e);
   });
@@ -2079,13 +2081,15 @@
     const g = gpuSnap && gpuSnap.gpu;
     if (m.gpu && g && g.total_mb) vram = '<span class="ov-vram" data-tip="VRAM ' + (g.used_mb / 1024).toFixed(1) + " / " + Math.round(g.total_mb / 1024) + ' GB"><i style="width:' + Math.min(100, g.used_mb / g.total_mb * 100).toFixed(0) + '%"></i></span>';
     let html = sec("ovWait", "Waiting on you", m.wait) + sec("ovWork", "Working", m.work) + sec("ovQueue", "Queued", m.queue) + sec("ovDone", "Done", m.done);
-    if (!html && !sshActive.length && !(gpuOn && gpuSnap && gpuSnap.running.length)) html = '<div class="ov-empty">' + OV_SVG(OV_ICON.inbox, 1.3) + "<span>Nothing running</span></div>";
+    if (!html && !sshActive.length) html = '<div class="ov-empty">' + OV_SVG(OV_ICON.inbox, 1.3) + "<span>Nothing running</span></div>";
     ovPut("ovTop", html);
-    ovPut("ovMid", sec("ovHosts", "SSH hosts", hostsList, "", "", hostsHtml()));
+    ovPut("ovMid", hostsList.length ? sec("ovHosts", "SSH hosts", hostsList, "", "", hostsHtml()) : hostsErr ? hostsHtml() : "");
     const n = (k, word) => { const x = cxData && cxData[k] ? cxData[k].length : 0; return x + " " + word + (word === "note" && x !== 1 ? "s" : ""); };
     ovPut("ovEnd", '<ul class="ov-rows ov-cx">' + row({ k: "cx", ico: "cx", t: "Context", s: n("pins", "pinned") + " \u00b7 " + n("notes", "note"), tm: "", act: "cx:" }) + "</ul>"
       + sec("ovGpu", "GPU", m.gpu, "ov-gpu", vram));
   }
+  // Beside the chat, Esc closes the column only when the keyboard is in it; over the chat (narrow), always.
+  const escFor = (id, e) => window.innerWidth < 600 || document.getElementById(id).contains(e.target) || e.target === document.body || e.target === document;
   function ovChanged() { ovBadge(); if (ovIsOpen()) ovRender(); }
   function ovBadge() {
     const n = ovPending().length || Array.from(jobs.values()).filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
@@ -2118,9 +2122,19 @@
   const fsBody = document.body.classList;
   const fsEl = (id) => document.getElementById(id);
   let rightHidden = false, chatRows = [], chatNow = null;
+  let fsLeaving = false;
+  const fsRightHas = () => ["wv-open", "ov-open", "cx-open"].some((c) => fsBody.contains(c));
   function fsSync() {
-    const has = fsBody.contains("wv-open") || fsBody.contains("ov-open") || fsBody.contains("cx-open");
-    if (!has) { fsBody.remove("fs-full"); rightHidden = false; }
+    const has = fsRightHas();
+    if (!has && !fsLeaving && (rightHidden || fsBody.contains("fs-full"))) {  // not at once: a worker opened from the Overview closes one and opens the other
+      fsLeaving = true;
+      queueMicrotask(() => {
+        fsLeaving = false;
+        if (fsRightHas()) return;
+        fsBody.remove("fs-full"); rightHidden = false;
+        fsSync();
+      });
+    }
     const mac = /Mac/.test(navigator.platform);
     const btn = (id, tip, keys, on) => {
       const b = fsEl(id);
@@ -2136,11 +2150,19 @@
   }
   function fsToggle(what) {
     if (!fsMq.matches) return;
-    const has = fsEl("fsRight").getAttribute("aria-disabled") === "false";
+    const has = fsRightHas(), on = document.activeElement;
     if (what === "left") vscode.postMessage({ type: "left_side", hidden: fsBody.toggle("fs-noleft") });
     else if (what === "right" && has) rightHidden = !rightHidden;
     else if (what === "wide" && has && !rightHidden) fsBody.toggle("fs-full");
     sideSync();
+    // The keyboard never stays in a part that is covered or put away.
+    if (what === "left" || !has) return;
+    if (rightHidden) { if (!on || on.closest(".ov, .worker-view")) input.focus(); }
+    else if (fsBody.contains("fs-full")) {
+      const right = fsEl(fsBody.contains("cx-open") ? "cxPage" : fsBody.contains("ov-open") ? "overview" : "workerView");
+      if (right === workerViewEl) workerView.focus();
+      if (!right.contains(document.activeElement)) right.querySelector("button").focus();
+    }
   }
   // Past chats by day. The open chat keeps its place until a message is sent in it.
   function fsChats() {
@@ -2167,9 +2189,9 @@
   const fsAsk = () => vscode.postMessage({ type: "list_sessions" });
   fsEl("fsList").addEventListener("click", (e) => {
     const r = e.target.closest(".fs-chat[data-sid]");
-    if (!r) return;
+    if (!r || busy) return;  // the agent would only do it when the run ends
     if (e.target.closest(".r-del")) vscode.postMessage({ type: "delete_sessions", ids: [r.dataset.sid] });
-    else vscode.postMessage({ type: "load_session", id: r.dataset.sid });
+    else { vscode.postMessage({ type: "load_session", id: r.dataset.sid }); input.focus(); }
   });
   fsEl("fsList").addEventListener("keydown", (e) => {
     if (!e.target.matches(".fs-chat")) return;
@@ -2178,8 +2200,8 @@
   });
   fsEl("fsNew").onclick = () => { vscode.postMessage({ type: "clear" }); emptyChat(true); input.focus(); };
   fsEl("fsFind").onclick = () => vscode.postMessage({ type: "show_history" });
-  fsEl("fsGhost").onclick = () => { vscode.postMessage({ type: "set_incognito", on: true }); input.focus(); };
-  fsEl("fsOv").onclick = () => ovBtn.click();
+  fsEl("fsGhost").onclick = () => { if (busy) return; vscode.postMessage({ type: "set_incognito", on: true }); input.focus(); };
+  fsEl("fsOv").onclick = () => { if (ovIsOpen() && rightHidden) fsToggle("right"); else ovBtn.click(); };
   fsEl("fsSet").onclick = () => vscode.postMessage({ type: "open_settings" });
   fsEl("fsLeft").onclick = () => fsToggle("left");
   fsEl("fsRight").onclick = () => fsToggle("right");
@@ -2188,7 +2210,10 @@
   // For the shortcuts' "when" in package.json: VS Code's own focusedView stays empty while a webview has the keyboard.
   for (const t of ["focus", "blur"]) window.addEventListener(t, () => vscode.postMessage({ type: "panel_focus", on: t === "focus" }));
   if (document.hasFocus()) vscode.postMessage({ type: "panel_focus", on: true });
-  fsMq.addEventListener("change", () => { sideSync(); if (fsMq.matches) fsAsk(); });
+  fsMq.addEventListener("change", () => {
+    if (!fsMq.matches && rightHidden) { closeSplit(true); ovClose(); cxClose(); }  // narrow has one column: the chat, not what was put away
+    sideSync(); if (fsMq.matches) fsAsk();
+  });
   fsSync();
   const ovIsOpen = () => document.body.classList.contains("ov-open");
   ovBtn.onclick = (e) => { e.stopPropagation(); if (ovIsOpen()) ovClose(); else ovOpen(); };
@@ -2207,7 +2232,7 @@
     else if (kind === "queue") { ovClose(); input.focus(); }
   });
   ovBody.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.closest(".ov-row[data-act]")) { e.preventDefault(); e.target.click(); } });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ovIsOpen()) ovClose(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ovIsOpen() && escFor("overview", e)) { ovClose(); input.focus(); } });
   setInterval(() => { if (document.hidden) return; ovBadge(); if (ovIsOpen()) ovRender(); }, 1000);
   // The badge follows the cards the moment they appear or go, not up to a second later (a picture taken in
   // that second showed the icon lit or not depending on timing). The interval above stays for job changes.
@@ -2327,7 +2352,7 @@
     }
     if ((e.key === "Enter" || e.key === " ") && e.target.matches(".cx-row[data-act]")) { e.preventDefault(); e.target.click(); }
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && cxIsOpen()) cxClose(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && cxIsOpen() && escFor("cxPage", e)) { cxClose(); input.focus(); } });
 
   // Test hook for scripts/uicheck: read-only panel state plus a few actions. Nothing calls it in normal use.
   window.__mentat = {
