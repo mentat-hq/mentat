@@ -1,7 +1,7 @@
   /* Worker transcript beside the chat (split view). Loads after panel.css. Its scroll area (.chat-log), turn rail,
      live line and composer are the main chat's own parts (chatview.js), styled by panel.css and rail.css; this file
-     only adds the header, the progress line and the step rows. Every row has a fixed height; command output is a
-     fixed 3-line tail; thoughts are folded. */
+     only adds the header, the steps card, the tool lines and the model label. Every row has a fixed height; command
+     output is a fixed 3-line tail; calls and thoughts are folded. */
   body.worker-page { background: var(--vscode-editor-background); font-size: 12.5px; }
   body.worker-page #wkRoot { flex: 1 1 auto; min-height: 0; }
   .wk { display: flex; flex-direction: column; min-height: 0; min-width: 0; container-type: inline-size;
@@ -12,41 +12,8 @@
   .wk-head button svg { width: 14px; height: 14px; }
   .wk-head { display: flex; align-items: center; gap: 8px; height: 36px; flex-shrink: 0; padding: 0 10px 0 8px;
     border-bottom: 1px solid var(--vscode-panel-border); min-width: 0; }
-  .wk-sigil { width: 13px; height: 13px; flex-shrink: 0; color: var(--mode-soft); }
-  .wk.st-working .wk-sigil { color: var(--m-teal); animation: mentat-pulse 1.4s ease-in-out infinite; }
-  .wk-who { font-size: 11px; font-weight: 600; color: var(--mode-soft); letter-spacing: 0.02em; }
   .wk-title { min-width: 0; flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--vscode-descriptionForeground); }
-  .wk-status { flex-shrink: 0; width: 74px; text-align: center; font-size: 10.5px; line-height: 16px; border-radius: 999px; border: 1px solid; }
-  .wk-status.working { color: var(--m-teal); border-color: color-mix(in srgb, var(--m-teal) 50%, transparent); }
-  .wk-status.needs { color: var(--mode-accent); border-color: color-mix(in srgb, var(--mode-accent) 60%, transparent); }
-  .wk-status.done { color: var(--m-teal); border-color: color-mix(in srgb, var(--m-teal) 35%, transparent); opacity: 0.85; }
-  .wk-status.stopped, .wk-status.failed, .wk-status.unfinished { color: var(--m-ember); border-color: color-mix(in srgb, var(--m-ember) 50%, transparent); }
-  .wk-time { flex-shrink: 0; width: 56px; white-space: nowrap; text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--vscode-descriptionForeground); }
   .wk-body { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-  /* Progress: one fixed 28px line under the header, always visible however long the transcript gets.
-     Ring · label · current step · segment bar · count · chevron. Click opens the full list over the transcript. */
-  .wk-prog { display: none; flex-shrink: 0; align-items: center; gap: 8px; height: 28px; width: 100%; padding: 0 10px 0 12px; margin: 0;
-    border: 0; border-bottom: 1px solid color-mix(in srgb, var(--mode-soft) 18%, var(--vscode-panel-border)); border-radius: 0;
-    background: color-mix(in srgb, var(--mode-soft) 5%, transparent); color: var(--vscode-foreground); font: inherit; font-size: 11.5px;
-    text-align: left; cursor: pointer; opacity: 1; text-transform: none; letter-spacing: 0; }
-  .wk.has-prog .wk-prog { display: flex; }
-  .wk-prog:hover { background: color-mix(in srgb, var(--mode-soft) 10%, transparent); }
-  .wk-prog .wp-ring { flex-shrink: 0; width: 11px; height: 11px; border-radius: 50%;
-    border: 1.5px solid color-mix(in srgb, var(--mode-accent) 25%, transparent); border-top-color: var(--mode-accent); animation: wp-spin 0.9s linear infinite; }
-  .wk-prog.fin .wp-ring { animation: none; border-color: var(--m-teal); background: var(--m-teal); transform: scale(0.7); }
-  .wk.st-stopped .wk-prog .wp-ring, .wk.st-failed .wk-prog .wp-ring, .wk.st-unfinished .wk-prog .wp-ring { border-color: var(--m-ember); background: var(--m-ember); border-radius: 2px; }
-  .wk-prog.needs .wp-ring { animation: mentat-pulse 1.6s ease-in-out infinite; border-color: var(--mode-accent); }
-  .wk-prog .wp-label { flex-shrink: 0; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--vscode-descriptionForeground); }
-  .wk-prog .wp-cur { min-width: 0; flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-  .wk-prog .wp-bar { flex-shrink: 0; display: inline-flex; gap: 2px; }
-  .wk-prog .wp-bar i { width: 10px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--vscode-descriptionForeground) 30%, transparent); }
-  .wk-prog .wp-bar i.done { background: var(--m-teal); }
-  .wk-prog .wp-bar i.skip { background: color-mix(in srgb, var(--m-teal) 35%, transparent); }
-  .wk-prog .wp-bar i.cur { background: var(--mode-accent); }
-  .wk-prog .wp-bar i.stopped { background: var(--m-ember); }
-  .wk-prog .wp-count { flex-shrink: 0; width: 30px; text-align: right; font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--vscode-descriptionForeground); }
-  .wk-prog .wp-chev { flex-shrink: 0; width: 12px; height: 12px; color: var(--vscode-descriptionForeground); transition: transform 0.12s; }
-  .wk.prog-open .wk-prog .wp-chev { transform: rotate(180deg); }
   /* Steps the worker set itself: one card, ticked in place, above the thread, which scrolls under it. */
   .wk-check { flex-shrink: 0; margin: 12px 10px 0 22px; box-sizing: border-box; max-height: 158px; overflow-y: auto; scrollbar-width: none;
     padding: 0 12px; border-block: 7px solid transparent; border-radius: 10px; background: color-mix(in srgb, var(--vscode-foreground) 4%, var(--vscode-sideBar-background)); }
@@ -117,16 +84,15 @@
   .wk-card { flex-direction: row; align-items: flex-end; gap: 4px; padding: 6px 8px; }
   .wk-card .composer-bar { padding: 0; }
   .wk-card textarea { flex: 1 1 0; width: auto; min-width: 0; min-height: 0; height: 26px; padding: 4px; }
-  .wk-hint { flex: 1 1 auto; font-size: 10.5px; color: var(--vscode-descriptionForeground); padding-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wk-model { display: flex; justify-content: flex-end; align-items: center; gap: 6px; height: 18px; margin-top: 4px; padding: 0 8px; font-size: 11px; opacity: 0.85; }
   .wk-model span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wk-model svg { width: 12px; height: 12px; }
   .wk-model i { display: inline-flex; margin-left: 3px; }
-  /* Narrow (a 300px sidebar): drop the label, tighten columns so the title keeps room. */
-  @container (max-width: 420px) {
-    .wk-head .wk-who { display: none; }
-    .wk-status { width: 64px; }
-    .wk-time { width: auto; min-width: 44px; }
-    .wk-prog .wp-label { display: none; }
-    .wk-steps .st { grid-template-columns: 14px 46px minmax(0, 1fr) 44px; padding: 0 8px; }
+  @container (max-width: 420px) { .wk-steps .st { grid-template-columns: 14px 46px minmax(0, 1fr) 44px; padding: 0 8px; } }
+  /* Wide: the chat's own column, gutter and gaps (panel.css). */
+  @media (min-width: 1280px) {
+    .wk { --wk-g: max(24px, calc((100% - 720px) / 2)); }
+    .wk .wk-log { padding: 12px var(--wk-g) 12px calc(var(--wk-g) + 14px); }
+    .wk-check { margin: 12px var(--wk-g) 0 calc(var(--wk-g) + 14px); }
+    .wk > .composer-wrap { width: 100%; max-width: 748px; margin: 0 auto; padding-inline: 12px; box-sizing: border-box; }
   }

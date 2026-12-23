@@ -209,6 +209,10 @@
       "sleep": 300
     },
     {
+      "msg": "a finished answer is in view to its last line",
+      "assert": "(() => { const l = document.getElementById('log'); return l.scrollHeight > l.clientHeight && l.scrollHeight - l.scrollTop - l.clientHeight < 3; })()"
+    },
+    {
       "msg": "the message bar is hidden until hover",
       "assert": "getComputedStyle(document.querySelector('.msg.user ~ .msg.user .msg-bar')).opacity === '0'"
     },
