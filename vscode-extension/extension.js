@@ -168,6 +168,7 @@ class MentatViewProvider {
     webviewView.onDidDispose(() => this._stopProcess());
 
     this._ensureProcess();
+    if (!this._modelsChecked) { this._modelsChecked = true; ensureDefaultModels(this); }
   }
 
   /* Hosts view terminal button: an interactive ssh in the editor area (can be split, dragged out or maximised;
@@ -1715,7 +1716,7 @@ function activate(context) {
       }
     })
   );
-  ensureDefaultModels(viewProvider);
+  showOnce(context);
   // F5 dev window: close the Welcome tab and open the mentat panel, so testing starts right away.
   if (devAgent()) {
     setTimeout(() => {
@@ -1738,6 +1739,15 @@ function offerOllamaRemoval() {
       term.show();
       term.sendText([cmd, ...args].map((a) => (/^[\w./:@=-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`)).join(" "));
     });
+}
+
+/* The right side bar starts hidden and has no icon in the left bar, so mentat shows itself once after the install
+   (or the update that moved it there). The focus command opens it wherever the user keeps it. */
+function showOnce(context) {
+  const gs = context.globalState;
+  if (!gs || gs.get("mentat.shown", false)) return;
+  gs.update("mentat.shown", true);
+  vscode.commands.executeCommand("mentat.chatView.focus", { preserveFocus: true }).then(undefined, () => {});
 }
 
 /* Default models install without asking (#437). `mentat models ensure --check --json` is a local check (no
