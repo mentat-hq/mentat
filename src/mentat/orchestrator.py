@@ -52,8 +52,6 @@ def conductor_sampling(model: str) -> dict:
 
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
                   num_ctx: int = ollama_mod.DEFAULT_NUM_CTX) -> dict:
-    ollama_mod.check_gate()
-    base = (os.environ.get("MENTAT_OLLAMA_API") or ollama_mod.API).rstrip("/")
     opts = ollama_mod.chat_options(num_ctx, **conductor_sampling(model))
     num_ctx = opts["num_ctx"]
     # The orchestrator's chat only grows: fit a copy into the window (its stored history stays whole), and ask
@@ -65,7 +63,7 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
         messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
     payload = llm.body(model, messages, num_ctx, tools=tools, options=opts, keep_alive=ollama_mod.KEEP_ALIVE)
     # #429: streamed, so a warm model that goes silent with an idle GPU is asked once more, not waited on for 180 s
-    data = silence.once_more(lambda: llm.chat_streamed(payload, hardware.wait(180), base, True,
+    data = silence.once_more(lambda: llm.chat_streamed(payload, hardware.wait(180), True,
                                                        silence.gpu_idle(agent_mod._gpu_util)))
     ctxguard.verify_reply(sent_chars, sent_est, data, num_ctx, _CAL,
                           lambda w: agent_mod._log_overflow("orchestrator: " + w))

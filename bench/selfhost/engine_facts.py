@@ -61,6 +61,9 @@ def facts(name: str, model: str, harness: Path) -> dict:
     Raises SystemExit with what to do when llama.cpp can't run the model here."""
     out: dict = {"name": name}
     if name == "ollama":
+        llm = harness / "src" / "mentat" / "llm.py"
+        if llm.exists() and "def behind_gate" not in llm.read_text():
+            raise SystemExit("this mentat has no Ollama engine any more: use --engine llamacpp, or an older --harness")
         ver = _out(["ollama", "-v"]).strip().splitlines()
         row = [ln for ln in _out(["ollama", "list"]).splitlines() if ln.split()[:1] == [model]]
         out.update(version=ver[-1] if ver else "", digest=row[0].split()[1] if row else "")

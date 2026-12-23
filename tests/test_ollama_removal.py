@@ -22,7 +22,6 @@ def pc(monkeypatch, tmp_path):
     mine = tmp_path / "home/engine/model.gguf"  # mentat's own
     mine.parent.mkdir()
     mine.write_text("x")
-    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
     for name, value in {"PROGRAM": system[0], "SHARE": system[2], "UNIT": system[3], "SYSTEM": system, "OWN": [own, tmp_path / "gate"], "KEPT": tmp_path / "keep"}.items():
         monkeypatch.setattr(rem, name, value)
     monkeypatch.setattr(rem.ollama, "DROPIN", system[4] / "mentat.conf")
@@ -31,7 +30,6 @@ def pc(monkeypatch, tmp_path):
     monkeypatch.setattr(rem, "_get", lambda path: {"models": [{"name": "old:7b", "size": 4_700_000_000}]} if path == "/api/tags" else {})
     monkeypatch.setattr(rem, "_models_elsewhere", lambda: "")
     monkeypatch.setattr(rem.gpuqueue, "jobs", lambda: ([], []))
-    monkeypatch.setattr(rem.llamacpp, "CONFIG", tmp_path / "engine")
     monkeypatch.delenv("SUDO_USER", raising=False)
     monkeypatch.setattr(cli, "models_in_use", lambda: ["gemma4:12b"])
     monkeypatch.setattr(engine, "complete", lambda m: True)
@@ -100,14 +98,11 @@ def test_refuses_until_llamacpp_answers_or_while_in_use(pc, monkeypatch, capsys)
     assert "Missing: gemma4:12b" in rem.blocked(["gemma4:12b"])
     monkeypatch.setattr(rem.gpuqueue, "jobs", lambda: ([], ["job"]))
     assert "GPU job" in rem.blocked([])
-    rem.llamacpp.CONFIG.write_text("ollama")  # the panel still uses it, whatever this terminal's environment says
-    assert "set to use Ollama" in rem.blocked([])
     monkeypatch.setenv("SUDO_USER", "me")
     assert "without sudo" in rem.blocked([])
     monkeypatch.setattr(rem.shutil, "which", lambda name: "/snap/bin/ollama")
     assert "/snap/bin/ollama" in rem.blocked([])
-    monkeypatch.setenv("MENTAT_ENGINE", "ollama")
-    assert not rem.offered() and pc.ran == []
+    assert pc.ran == []
 
 
 def test_nothing_is_deleted_while_ollama_still_runs(pc, monkeypatch, capsys):

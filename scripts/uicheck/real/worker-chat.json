@@ -247,6 +247,13 @@
    "release": "last-step"
   },
   {
+   "assert": "s.busy && s.split === 1",
+   "msg": "the worker should still run here, its view open"
+  },
+  {
+   "release": "last-step"
+  },
+  {
    "wait": "!s.busy",
    "timeout": 40000
   },

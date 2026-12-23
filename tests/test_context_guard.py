@@ -84,11 +84,6 @@ def test_big_tool_outputs_never_push_the_task_out(tmp_path, fake):
     assert a.messages[a._task_idx]["content"] == TASK
 
 
-def test_every_request_asks_ollama_to_refuse_not_truncate(on_ollama):
-    sent = json.loads(llm.wire(llm.body("m", [{"role": "user", "content": "hi"}], 8192)))
-    assert sent["truncate"] is False and sent["shift"] is False
-
-
 def test_estimate_too_low_is_refused_then_fixed_not_lost(tmp_path, fake):
     """Text that packs more tokens per character than the estimate: the server refuses, mentat counts
     more conservatively, shortens and asks again. Nothing is ever dropped silently."""
@@ -296,7 +291,6 @@ def test_conductor_default_chat_uses_precall_estimate_and_refuses_overflow(monke
     """#485: orchestrator._default_chat refuses pre-flight, checks pre-call sent_est, and raises on overflow."""
     logged: list[str] = []
     monkeypatch.setattr(agent, "_log_overflow", logged.append)
-    monkeypatch.setattr(orchestrator.ollama_mod, "check_gate", lambda: None)
     monkeypatch.setattr(orchestrator, "_CAL", ctxguard.Calibration())
 
     # Pre-flight: untouchable user message exceeds window -> refuses before chat_streamed.
@@ -391,7 +385,6 @@ def test_max_ctx_clamp_applies_to_all_guard_paths(monkeypatch):
     """#485: MENTAT_MAX_CTX clamps options['num_ctx']; prepare and verify_reply must enforce the clamped window."""
     monkeypatch.setenv("MENTAT_MAX_CTX", "8192")
     monkeypatch.setattr(agent, "_log_overflow", lambda _line: None)
-    monkeypatch.setattr(orchestrator.ollama_mod, "check_gate", lambda: None)
     monkeypatch.setattr(orchestrator, "_CAL", ctxguard.Calibration())
     monkeypatch.setattr(reviewer, "_CAL", ctxguard.Calibration())
     monkeypatch.setattr(tripwires, "_CAL", ctxguard.Calibration())
