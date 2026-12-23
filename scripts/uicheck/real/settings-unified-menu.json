@@ -26,11 +26,11 @@
       "msg": "five tabs, no Other card"
     },
     {
-      "assert": "(() => { const rows = [...document.querySelectorAll('.row, .card h2')].map((r) => r.textContent); const need = ['Starters', 'Update mentat', 'Try a PR', 'Model', 'Unload model', 'Remove model', 'Ollama', 'Auto presets', 'Worker worktrees', 'Orchestrator']; const gone = ['Ghost chat', 'Rollback', 'Stats for nerds', 'Worker log']; window.__missing = need.filter((n) => !rows.some((r) => r.includes(n))).concat(gone.filter((n) => rows.some((r) => r.includes(n)))); return !window.__missing.length; })()",
+      "assert": "(() => { const rows = [...document.querySelectorAll('.row, .card h2')].map((r) => r.textContent); const need = ['Starters', 'Update mentat', 'Try a PR', 'Model', 'Unload model', 'Remove model', 'llama.cpp', 'Auto presets', 'Worker worktrees', 'Orchestrator']; const gone = ['Ghost chat', 'Rollback', 'Stats for nerds', 'Worker log']; window.__missing = need.filter((n) => !rows.some((r) => r.includes(n))).concat(gone.filter((n) => rows.some((r) => r.includes(n)))); return !window.__missing.length; })()",
       "msg": "Settings keeps values and tools; one-shot chat actions live in the chat"
     },
     {
-      "assert": "[...document.querySelectorAll('.row .label > span:first-child')].every((l) => !/[a-z][A-Z]/.test(l.textContent) && /^[A-Z.]/.test(l.textContent.trim()) || /^mentat /.test(l.textContent.trim())) && ![...document.querySelectorAll('.desc')].some((d) => /\\*\\*|`/.test(d.textContent))",
+      "assert": "[...document.querySelectorAll('.row .label > span:first-child')].every((l) => !/[a-z][A-Z]/.test(l.textContent) && /^[A-Z.]/.test(l.textContent.trim()) || /^(mentat |llama\\.cpp$)/.test(l.textContent.trim())) && ![...document.querySelectorAll('.desc')].some((d) => /\\*\\*|`/.test(d.textContent))",
       "msg": "plain labels (no camelCase keys) and no raw markdown"
     },
     {
