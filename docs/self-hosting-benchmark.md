@@ -60,6 +60,11 @@ For each task:
 5. Stop at `done`/`error`, or cancel at the time limit (default 15 min), then copy `hidden` tests in and
    run `check` + regression check.
 
+**Engine.** `--engine ollama|llamacpp` picks mentat's model engine (default: `MENTAT_ENGINE` if set, else Ollama, never the harness's own default,
+so a run that names no engine never changes series). `summary.json` records it under `engine`: for llama.cpp the
+`llama-server` build and each GGUF's size and sha256, for Ollama its version and the model digest. Summaries without the
+field are Ollama. Scores on different engines are separate series and are never compared: `--summary` refuses to merge them.
+
 ### On a rented GPU (Vast.ai)
 
 `bench/remote/vast.py` runs the same runner on a rented card and always destroys it: `search --tier high|low`
@@ -72,6 +77,12 @@ rsyncs `results/<run>` into `~/.cache/mentat-bench/results/<run>-vast-<tier>` ev
 with `vast.json` (offer, instance, cost). A finally/signal handler, a detached reaper process and the main
 loop each destroy the box at the dollar cap or the wall-clock limit. Remote cards need their own baseline:
 compare pass/fail with odin, never timings.
+
+`run --engine llamacpp` sets the box up with mentat's own engine instead of Ollama: `mentat engine install` (the
+pinned llama.cpp build), `mentat engine get` for each model, `mentat engine models --json` saved as `models.txt`
+(every file's sha256), `mentat engine start`, then `bench/remote/engine_probe.py` for tok/s. It needs a `--commit` that
+has those commands. Ollama stays the default, so runs pinned to older commits launch as before. Until `guards.PROBE`
+counts the engine's model folder, a llama.cpp box skips the slow-download check and relies on `--ready-within`.
 
 Spending needs the person's approval (rule, Dec 18). `plan` (same tier/cap/hours flags plus `--why`, `--what`,
 `--boxes`, optional `--ceiling`, default boxes x cap) checks the credit keeps the $1 reserve, prices the cheapest
