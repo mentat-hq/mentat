@@ -9117,16 +9117,22 @@
   var resting = 0;
   var plays = 0;
   function playLogo(hover) {
-    const it = logo;
-    if (!it?.isConnected || it.dataset.play) return;
+    if (!logo?.isConnected || logo.dataset.play) return;
     clearTimeout(resting);
     plays++;
     const calm = lessMotion();
-    it.dataset.play = (calm ? "fade" : "turn") + (hover ? "-hover" : "");
-    void Promise.allSettled(it.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => {
+    if (calm) runLogo(hover ? "fade-hover" : w.ghost ? "haunt-fade" : "fade");
+    else runLogo((w.ghost ? "haunt" : "turn") + (hover ? "-hover" : ""));
+  }
+  function runLogo(play) {
+    const it = logo, slot2 = it?.parentElement;
+    if (!it || !slot2) return;
+    it.dataset.play = play;
+    void Promise.allSettled(slot2.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => {
+      if (it.dataset.play !== play) return;
       delete it.dataset.play;
-      if (!calm) resting = window.setTimeout(() => {
-        if (it.parentElement?.matches(":hover")) playLogo(true);
+      if (!lessMotion()) resting = window.setTimeout(() => {
+        if (slot2.matches(":hover")) playLogo(true);
       }, LOGO_REST);
     });
   }
@@ -9283,6 +9289,11 @@
     set2((x) => {
       x.ghost = s.incognito;
     });
+    const now = logo?.dataset.play;
+    if (!now) {
+      if (w.ghost) playLogo(false);
+    } else if (w.ghost) runLogo(lessMotion() ? "haunt-fade" : "haunt");
+    else runLogo(lessMotion() ? "fade" : "turn");
   }
   function pinWelcome() {
     set2((x) => {
