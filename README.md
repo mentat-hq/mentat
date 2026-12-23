@@ -62,7 +62,8 @@ uvx --from "$(curl -fsSL https://api.github.com/repos/mentat-hq/mentat/releases/
 mentat demo
 ```
 
-This opens a small practice project with a few bugs. Click the mentat icon, and ask it to run the
+This opens a small practice project with a few bugs in VS Code. If VS Code says Restricted Mode,
+click **Trust**. Click the mentat icon, and ask it to run the
 tests and fix what fails. The demo lives in its own folder, `~/mentat-demo`, and `mentat demo --reset`
 puts it back to the start.
 
@@ -121,7 +122,7 @@ mentat offline on|off  block the model server from the internet
 mentat uninstall       remove mentat's model server settings
 ```
 
-Full list: [Commands](docs/commands.md).
+More commands and options: [Commands](docs/commands.md), or run `mentat --help`.
 
 **Models.** Setup picks a model that fits your graphics card (`gemma4:12b` on 12 to 20 GB). You can
 use any other local model: see [Models and download sources](docs/models.md).
