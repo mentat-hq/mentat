@@ -126,6 +126,7 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `approach_set` | APPROACH: the worker stated an approach (asked or not) and it was accepted |
 | `approach_reject` | APPROACH: the stated approach did not match the request's method or version |
 | `intent` | INTENT: the run's brief was in the goal / done-when / limits form (once per run) |
+| `means` | MEANS: the run's brief carried the conductor's one-line reading of the request (once per run) |
 | `slim_tools` | SLIM_TOOLS: the run got the trimmed tool list (once per run) |
 | `before_done` | CHECKLISTS: the before-done checklist |
 | `before_edit` | CHECKLISTS: the before-first-edit checklist |

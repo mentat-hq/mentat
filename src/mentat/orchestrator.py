@@ -28,7 +28,7 @@ from . import agent as agent_mod, replytext, silence
 from . import facts as facts_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, ollama as ollama_mod
-from . import ctxguard, llm
+from . import ctxguard, llm, meaning
 from .checks import deadline_low
 
 _CAL = ctxguard.Calibration()
@@ -417,6 +417,7 @@ class Orchestrator:
         self.worktrees = worktrees
         self.worktree: worktree_mod.Worktree | None = None
         self.job_title = ""  # names a new worktree's branch
+        self.job_means = ""  # the conductor's one-line reading of the request (switch MEANS)
         self.target_branch = ""  # existing branch to work on, e.g. a PR head branch
         self.trace_id = ""  # #384: set per request in run()
         self.transcript_dir = transcript_dir  # worker logs (#69); None = don't save (incognito)
@@ -713,7 +714,7 @@ class Orchestrator:
 
         def call() -> None:
             try:
-                box["resp"] = self._chat_fn(self.front_model, messages, ORCHESTRATOR_TOOLS)
+                box["resp"] = self._chat_fn(self.front_model, messages, meaning.tools(ORCHESTRATOR_TOOLS))
             except Exception as e:  # noqa: BLE001 - re-raised on the caller's thread
                 box["err"] = e
 
@@ -759,7 +760,8 @@ class Orchestrator:
     })
 
     @staticmethod
-    def build_worker_brief(original_request: str, notes: str = "", history: str = "", root: Path | None = None) -> str:
+    def build_worker_brief(original_request: str, notes: str = "", history: str = "", root: Path | None = None,
+                           means: str = "") -> str:
         """Always pass the user's original request verbatim so edge-case requirements are never lost.
         history: the last few turns, so "continue" or "fix that" means something to a fresh worker."""
         notes = (notes or "").strip()
@@ -785,9 +787,11 @@ class Orchestrator:
         else:
             parts.append(f"Original request:\n{original_request}\n\nOrchestrator notes:\n{notes}")
             brief = "\n\n".join(parts)
+        if means:
+            brief = f"{brief}\n\n{meaning.MEANS_HEAD}{means}"
         if root is not None:
             from . import localise
-            loc = localise.locate(root, raw_request)
+            loc = localise.locate(root, f"{raw_request}\n{means}" if means else raw_request)
             if loc:
                 brief = f"{brief}\n\nLocated code & tests (verified on disk before Turn 1):\n{loc}"
         return brief
@@ -852,6 +856,9 @@ class Orchestrator:
             del self.messages[idx]
 
     def _run(self, user_text: str, images: list[str] | None = None) -> str:
+        user_text, go = self._settle(user_text)
+        if not go:
+            return user_text
         msg: dict = {"role": "user", "content": user_text}
         if images:
             msg["images"] = images
@@ -893,7 +900,9 @@ class Orchestrator:
 
         # Default tool path: dispatch_worker (fresh disposable context)
         notes = str(args.get("notes") or "").strip()
-        brief = self.build_worker_brief(user_text, notes, self.recent_history(), root=self._work_root())
+        self.job_means = meaning.line(args.get("means"))
+        brief = self.build_worker_brief(user_text, notes, self.recent_history(), root=self._work_root(),
+                                        means=self.job_means)
         self._start_job(args, user_text, content)
         started = time.time()
         summary, plan = self._run_worker(brief, images=images, take_early=True, title=user_text)
@@ -905,7 +914,7 @@ class Orchestrator:
             # #87: one fresh-worker retry with a clean context after the repair loop gives up
             self.ui.info("(starting one fresh worker to fix remaining check failures)")
             retry_brief = (
-                f"Original request:\n{user_text}\n\n"
+                f"{self._request(user_text)}\n\n"
                 f"Previous worker left failing checks:\n{summary[:1500]}\n\n"
                 "Inspect the current diff/files and fix the remaining failure cleanly."
             )
@@ -926,6 +935,10 @@ class Orchestrator:
                on_done: Callable[[str, bool, list[dict]], None] | None = None) -> tuple[str | None, bool]:
         """Async entry point (#62): replies directly or steers immediately; dispatches workers on a background thread.
         Returns (immediate_reply_or_None, worker_is_running)."""
+        if not self.busy:
+            user_text, go = self._settle(user_text)
+            if not go:
+                return user_text, False
         msg: dict = {"role": "user", "content": user_text}
         if images:
             msg["images"] = images
@@ -1028,7 +1041,9 @@ class Orchestrator:
             return "", True
 
         notes = str(args.get("notes") or "").strip()
-        brief = self.build_worker_brief(user_text, notes, self.recent_history(), root=self._work_root())
+        self.job_means = meaning.line(args.get("means"))
+        brief = self.build_worker_brief(user_text, notes, self.recent_history(), root=self._work_root(),
+                                        means=self.job_means)
         self._start_job(args, user_text, content)
 
         def _bg() -> None:
@@ -1068,12 +1083,12 @@ class Orchestrator:
                                  if self.worktree is not None and self.worktree.base else "")
                     where = self._where_stopped()
                     if note == FRESH_NOTE:  # the brief is the request, not the failure that used up the restarts
-                        again = (f"Original request:\n{user_text}\n\nEarlier workers on this request got stuck and "
+                        again = (f"{self._request(user_text)}\n\nEarlier workers on this request got stuck and "
                                  f"were stopped. Their file edits are kept.\n{where}Start fresh: read the request again, check "
                                  f"`git status`, `git diff`{base_hint}, decide what is still needed to finish it, then "
                                  "do that in small steps, running the checks after each.")
                     else:
-                        again = (f"Original request:\n{user_text}\n\nA previous worker on this request was stopped and "
+                        again = (f"{self._request(user_text)}\n\nA previous worker on this request was stopped and "
                                  f"restarted because: {note}\nWhat it had done: {done}\n{where}\nIts file edits are kept. "
                                  f"Check `git status`, `git diff`{base_hint}, and the current files, then finish the "
                                  "request. Don't repeat the step that got it stuck.")
@@ -1089,7 +1104,7 @@ class Orchestrator:
                 elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
                     self.ui.info("(starting one fresh worker to fix remaining check failures)")
                     retry_brief = (
-                        f"Original request:\n{user_text}\n\n"
+                        f"{self._request(user_text)}\n\n"
                         f"Previous worker left failing checks:\n{summary[:1500]}\n\n"
                         "Inspect the current diff/files and fix the remaining failure cleanly."
                     )
@@ -1121,6 +1136,26 @@ class Orchestrator:
         t.start()
         return None, True
 
+    def _meant(self, user_text: str) -> str:
+        """The request with the reading the first worker had, for the briefs of later workers on it."""
+        return f"{user_text}\n\n{meaning.MEANS_HEAD}{self.job_means}" if self.job_means else user_text
+
+    def _request(self, user_text: str) -> str:
+        return f"Original request:\n{self._meant(user_text)}"
+
+    def _settle(self, user_text: str) -> tuple[str, bool]:
+        """(request, True) once the person has picked what it applies to (switch CHOOSE), else (reply, False)."""
+        if not switches.on("CHOOSE"):
+            return user_text, True
+        self.cancel.clear()
+        talk = "\n".join(str(m.get("content") or "") for m in self.messages[1:][-6:])
+        text, go = meaning.choose(user_text, talk, self._work_root(), self.ui.ask)
+        self.cancel.clear()  # Stop on the question ends the question only
+        if not go:  # the next message may name one of these
+            with self.lock:
+                self.messages += [{"role": "user", "content": user_text}, {"role": "assistant", "content": text}]
+        return text, go
+
     def _start_job(self, args: dict, user_text: str, content: str) -> None:
         """A request goes to a worker: the panel shows the conductor's one-line ack, then one fixed line for the
         worker (title + status mark); its transcript opens beside the chat."""
@@ -1128,12 +1163,14 @@ class Orchestrator:
         title = job_title_for(args.get("title"), user_text)
         self.job_title = title
         self.target_branch = str(args.get("branch") or "").strip().removeprefix("refs/heads/")
-        ack = ack_line(content)
+        ack = meaning.shown(self.job_means) if self.job_means else ack_line(content)
         with self.lock:
             self.messages.append({"role": "assistant", "content": f"{ack} (started a worker: {title})"})
         emit = getattr(self.ui, "emit", None)
         if callable(emit):
             emit({"type": "job_start", "job": self.jobs, "title": title, "ack": ack})
+        elif self.job_means:
+            self.ui.info(ack)
 
     def _worktree_file(self) -> Path | None:
         return Path(self.transcript_dir) / "worktree.json" if self.transcript_dir else None
@@ -1269,7 +1306,7 @@ class Orchestrator:
                 pass
         diff_block = f"\n\nCurrent `git diff`:\n```diff\n{diff[:4000]}\n```" if diff else ""
         return (
-            f"Original request:\n{user_text}\n\n"
+            f"{self._request(user_text)}\n\n"
             f"Previous worker stopped mid-edit before running final checks:\n{summary[:1500]}"
             f"{diff_block}\n\n"
             "Inspect `git status`, `git diff`, and the edited files, finish the changes cleanly, "
@@ -1395,7 +1432,7 @@ class Orchestrator:
                 emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
                       "done": k - 1, "big": True})
             self.ui.info(f"(step {k} of {len(plan.steps)}: {plan.steps[k - 1]})")
-            summary, _ = self._run_worker(self.step_brief(original_request, plan, k, notes), plan=plan, step=k,
+            summary, _ = self._run_worker(self.step_brief(self._meant(original_request), plan, k, notes), plan=plan, step=k,
                                           kind=f"step {k}/{len(plan.steps)}", title=plan.steps[k - 1])
             notes.append(summary)
             if self.was_cancelled:
@@ -1455,7 +1492,7 @@ class Orchestrator:
             if rv.outcome != "pass":
                 self.ui.info(f"(review by {model}: {rv.action()['detail']}; the change stands without a review)")
             return ""
-        brief = (f"Original request:\n{original_request}\n\nThe accepted plan (all steps done):\n{plan.text(len(plan.steps))}"
+        brief = (f"{self._request(original_request)}\n\nThe accepted plan (all steps done):\n{plan.text(len(plan.steps))}"
                  f"\n\n{reviewer.note(model, rv.problems)}")
         mark, acts = len(self._undo_all), len(self.actions)
         summary, _ = self._run_worker(brief, plan=plan, step=None, review="off", kind="review", title=original_request)

@@ -2788,7 +2788,7 @@ class JsonUI(TerminalUI):
             orchestrator.steer_spill = spill
 
         def busy() -> bool:
-            return agent.busy or bool(orchestrator is not None and orchestrator.busy)
+            return agent.busy or bool(orchestrator is not None and (orchestrator.busy or self.waiting))  # waiting: CHOOSE
 
         def retry_target():
             w = orchestrator.active_worker if orchestrator is not None else None
