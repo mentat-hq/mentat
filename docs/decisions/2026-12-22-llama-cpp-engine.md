@@ -21,6 +21,6 @@ Date: 2026-12-22
 
 **Baseline:** 27 of 75 (Dec 22) was measured on Ollama. The next benchmark on llama.cpp is the new baseline. A change between the two can't be put down to the engine alone.
 
-**Going back:** `MENTAT_ENGINE=ollama` until llama.cpp has held up for a few days as the default. Then Ollama is removed.
+**Going back:** `MENTAT_ENGINE=ollama`, until Ollama is removed. Changed on Dec 23: the developer wants no waiting period ("just remove it please", "yes do it so we can catch issues"), so Ollama goes as soon as downloads, images and setup work on llama.cpp.
 
 **Links:** [plan](../plans/llama-server.md)

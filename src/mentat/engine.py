@@ -16,7 +16,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import dockerhub, hardware, llamacpp, offline, reviewer, sources
+from . import dockerhub, enginebuild, hardware, llamacpp, offline, reviewer, sources
 
 DIR = llamacpp.KEY_FILE.parent
 MODELS = DIR.parent / "models"  # one folder per model, "gemma4:12b" -> gemma4-12b/
@@ -26,11 +26,19 @@ CACHE_MB, CACHE_MB_CPU = 2048, 512  # RAM per model for earlier prompts. The ser
 
 
 def binary() -> str | None:
-    """llama-server: MENTAT_LLAMA_SERVER, else the newest build in mentat's engine folder, else the one on PATH."""
+    """llama-server: MENTAT_LLAMA_SERVER, else mentat's pinned build, else the newest in its engine folder, else the one on PATH."""
     if named := os.environ.get("MENTAT_LLAMA_SERVER", "").strip():
         return os.path.abspath(named) if os.access(named, os.X_OK) else None
+    if os.access(pinned := DIR / "llama.cpp" / enginebuild.BUILD / "llama-server", os.X_OK):
+        return str(pinned)
     own = [p for p in (DIR / "llama.cpp").glob("**/llama-server") if os.access(p, os.X_OK)]
     return str(max(own, key=lambda p: p.stat().st_mtime)) if own else shutil.which("llama-server")
+
+
+def install() -> str:
+    """Install the pinned llama-server build. A running server keeps the old one until it restarts."""
+    with _lock("install.lock"):
+        return enginebuild.install(DIR / "llama.cpp")
 
 
 def _folder(model: str) -> Path:
@@ -105,10 +113,10 @@ def start(wait: float = 20) -> str:
             raise RuntimeError("llama.cpp is running but not answering; run `mentat engine stop`, then try again")
         server = binary()
         if not server:
-            raise RuntimeError(f"llama-server not found. Put a build in {DIR / 'llama.cpp'} or set MENTAT_LLAMA_SERVER")
+            raise RuntimeError("llama-server not found. Run `mentat engine install`, or set MENTAT_LLAMA_SERVER")
         names = [n for n in sources.catalog() if files(n)]
         if not names:
-            raise RuntimeError(f"no model files in {MODELS} (one folder per model, e.g. gemma4-12b)")
+            raise RuntimeError(f"no model files in {MODELS}; run `mentat engine get gemma4:12b`")
         _private(DIR / "key", secrets.token_urlsafe(32) + "\n")
         _private(DIR / "models.ini", preset(names, hardware.detect()))
         _private(DIR / "server.log", "")
@@ -169,7 +177,7 @@ def use(name: str) -> str:
 
 
 def status() -> str:
-    lines = [f"engine: {'llamacpp' if llamacpp.on() else 'ollama'}"]
+    lines = [f"engine: {'llamacpp' if llamacpp.on() else 'ollama'}", f"build: {binary() or 'not installed'}"]
     if not llamacpp.running():
         return "\n".join([*lines, "llama.cpp: not running"])
     lines.append(f"llama.cpp: running on {llamacpp.api()}")

@@ -16,19 +16,19 @@ removed a few days after that. Until then it is off unless `MENTAT_ENGINE=llamac
   the drafter as its own file.
 
 ## Slices (each its own PR, under 400 lines and 15 files)
-1. **Chat adapter** (built, two PRs). `MENTAT_LLAMACPP_API` points at a server someone else started.
-2. **The process, for the person's own machine.** `mentat engine status|start|stop` with a llama-server that is already there:
-   preset file, private key, three model files. Then the first real run on odin.
-   After that, the pinned build: a pinned llama.cpp build with checksums (Linux and WSL: CUDA, Vulkan, CPU; then Windows).
-3. **Model store.** Weights, vision file and drafter from Docker Hub or Hugging Face, checksums kept, tool check.
-   `mentat models list|remove`.
-4. **Callers that skip `llm.py`:** `vision.py`, `sources._has_vision`, `gpuqueue`, the GPU gate, bench runner, triage, rentals.
-5. **Doctor, setup, `mentat offline`,** and the Linux, WSL and Windows installers.
-6. **VS Code panel:** model menu, status, unload and remove through the `mentat` command instead of `ollama`, plus the UI
-   test fakes. Live reading and drafting progress needs a mockup first if it looks different.
-7. **Real run on odin, then the default flips:** a chat, a worker task, a model change, the reviewer, and the panel in real
-   VS Code. The PR says the score wasn't measured and links the decision.
-8. **Remove Ollama** a few days later: `ollama.py`, Modelfiles, the "Ollama library" source, systemd settings, words in docs and UI.
+On Dec 23 the person decided to remove Ollama without a waiting period, so problems show up early. The order keeps every step usable:
+
+1. Chat, the server process, turns on the GPU, model list and unload (merged). GPU test on odin passed.
+2. **`mentat engine install` and `mentat engine get MODEL`:** the pinned build, and weights, vision file and drafter with checksums.
+   Then the person's own mentat switches, and Ollama goes from their machine once pasted images work there.
+3. **Callers that skip `llm.py`:** `vision.py`, `sources._has_vision`, `gpuqueue`, model checks in `cli.py`.
+4. **Doctor, setup and `mentat offline`** for llama.cpp. `mentat setup` runs `engine install` and `engine get`.
+5. **VS Code panel:** model menu, status, unload and remove through `mentat engine`, plus the UI test fakes.
+6. **Installers** for Linux, WSL and Windows.
+7. **The default flips.** The PR says the score wasn't measured and links the decision.
+8. **Remove Ollama:** `ollama.py`, Modelfiles, the "Ollama library" source, systemd settings, the GPU gate, words in docs and UI.
+
+The bench runner, rentals and triage move in a separate lane (issue 706) and use the same two commands. Slice 8 waits for it.
 
 ## Rules for the server (slice 2)
 - Flags: `--host 127.0.0.1 --offline --no-ui --cors-origins localhost --api-key-file` (file readable by the user only).

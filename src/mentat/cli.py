@@ -198,7 +198,7 @@ def cmd_engine(args) -> int:
     if args.what == "use" and args.name not in ("llamacpp", "ollama"):
         bad("say `mentat engine use llamacpp` or `mentat engine use ollama`")
         return 2
-    if args.what in ("get", "remove") and not args.name or args.name and args.what in ("status", "start", "stop", "models"):
+    if args.what in ("get", "remove") and not args.name or args.name and args.what in ("status", "start", "stop", "install", "models"):
         bad(f"`mentat engine {args.what}` " + ("takes no name" if args.name else "needs a model"))
         return 2
     try:
@@ -1020,7 +1020,7 @@ def build_parser() -> argparse.ArgumentParser:
     gq.set_defaults(func=lambda a: gpuqueue.main(["--json"] if a.json else []))
 
     en = sub.add_parser("engine", help="llama.cpp's server and its models")
-    en.add_argument("what", nargs="?", default="status", choices=["status", "start", "stop", "use", "models", "get", "unload", "remove"])
+    en.add_argument("what", nargs="?", default="status", choices=["status", "start", "stop", "use", "install", "models", "get", "unload", "remove"])
     en.add_argument("name", nargs="?", help="with use: llamacpp or ollama; with get, unload or remove: a model")
     en.add_argument("--json", action="store_true", help="with models: print JSON")
     en.set_defaults(func=cmd_engine)
