@@ -128,37 +128,42 @@
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "full-screen/both-hidden": {
-      "sha": "eb05856e1fef467ef859d85b2e0fbd8d1ff9563f",
+      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
       "date": "2026-12-23",
       "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
     },
     "full-screen/finished": {
-      "sha": "eb05856e1fef467ef859d85b2e0fbd8d1ff9563f",
+      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
       "date": "2026-12-23",
       "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
     },
     "full-screen/full-width": {
-      "sha": "eb05856e1fef467ef859d85b2e0fbd8d1ff9563f",
+      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
       "date": "2026-12-23",
       "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
     },
     "full-screen/ghost": {
-      "sha": "eb05856e1fef467ef859d85b2e0fbd8d1ff9563f",
+      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
+      "date": "2026-12-23",
+      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+    },
+    "full-screen/needs-you": {
+      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
       "date": "2026-12-23",
       "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
     },
     "full-screen/new-chat": {
-      "sha": "eb05856e1fef467ef859d85b2e0fbd8d1ff9563f",
+      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
       "date": "2026-12-23",
       "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
     },
     "full-screen/overview": {
-      "sha": "eb05856e1fef467ef859d85b2e0fbd8d1ff9563f",
+      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
       "date": "2026-12-23",
       "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
     },
     "full-screen/running": {
-      "sha": "eb05856e1fef467ef859d85b2e0fbd8d1ff9563f",
+      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
       "date": "2026-12-23",
       "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
     },
