@@ -128,44 +128,49 @@
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "full-screen/both-hidden": {
-      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
+      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
       "date": "2026-12-23",
-      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
     },
     "full-screen/finished": {
-      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
+      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
       "date": "2026-12-23",
-      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
     },
     "full-screen/full-width": {
-      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
+      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
       "date": "2026-12-23",
-      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
     },
     "full-screen/ghost": {
-      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
+      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
       "date": "2026-12-23",
-      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
     },
     "full-screen/needs-you": {
-      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
+      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
       "date": "2026-12-23",
-      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
     },
     "full-screen/new-chat": {
-      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
+      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
       "date": "2026-12-23",
-      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
+    },
+    "full-screen/new-chat-left-hidden": {
+      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
+      "date": "2026-12-23",
+      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
     },
     "full-screen/overview": {
-      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
+      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
       "date": "2026-12-23",
-      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
     },
     "full-screen/running": {
-      "sha": "4badd3840fdb8528e45fcbd4abce0aab007ff83b",
+      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
       "date": "2026-12-23",
-      "note": "Full screen (#762): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
     },
     "gpu-queue/overview": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
