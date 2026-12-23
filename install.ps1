@@ -1,5 +1,5 @@
 # mentat installer for Windows. Run in PowerShell:
-#   irm https://raw.githubusercontent.com/mentat-hq/mentat/main/install.ps1 | iex
+#   irm https://github.com/mentat-hq/mentat/releases/latest/download/install.ps1 | iex
 # Set MENTAT_YES=1 (or pass -Yes) to skip the git question.
 # Running it again repairs a setup (it only fills in what is missing). MENTAT_FRESH=1 (or -Fresh) starts over:
 # it removes mentat's settings and downloaded models, then sets up again, and asks you to type "fresh" first.
