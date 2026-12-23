@@ -40,14 +40,11 @@
         <button id="wormModeBtn" class="worm" data-tip="Shai-Hulud: no asking, picked folders" aria-label="Shai-Hulud mode"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M.8 15h1.4M6.2 15h9" stroke-width="1.3"/><path d="M3.5 15C3.5 8 6 4 10 3.2" stroke-width="3"/><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3" stroke-width="2.2"/></svg></button>
       </div>
       <span class="status-cluster">
-        <span class="st-btn hosts-q" id="hostsQ" role="button" tabindex="0" data-tip="SSH hosts" aria-label="SSH hosts"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="4.5" rx="1.25"/><rect x="2.5" y="9" width="11" height="4.5" rx="1.25"/><path d="M5 4.75h.01M5 11.25h.01" stroke-width="1.9"/></svg><span class="st-n" id="hostsQn"></span></span>
-        <span class="st-btn cx-q on" id="cxBtn" role="button" tabindex="0" data-tip="Context" aria-label="Context"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2 2.2 5.2 8 8.2l5.8-3z"/><path d="m2.2 8 5.8 3 5.8-3"/><path d="m2.2 10.8 5.8 3 5.8-3"/></svg></span>
         <span class="st-btn ov-q on" id="ovBtn" role="button" tabindex="0" data-tip="Overview" aria-label="Overview"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5 4.2 3.5h7.6l1.7 6"/><path d="M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z"/></svg><span class="st-n" id="ovBtnN"></span></span>
         <span class="ctx-usage" id="ctxUsage" data-tip="Context window usage"></span>
       </span>
     </div>
     <div class="usage-pop" id="usagePop" role="dialog" aria-label="Usage"></div>
-    <div class="usage-pop hosts-pop" id="hostsPop" role="dialog" aria-label="SSH hosts"></div>
     <div class="mode-pop" id="modePop" role="dialog" aria-label="Mode options"></div>
     <div class="allow-pop" id="allowPop" role="dialog" aria-label="Allowed commands">
       <div class="up-head"><strong>Allowed commands</strong><span class="al-count" id="allowCount">0</span>
@@ -86,15 +83,27 @@
     </div>
   </div>
 <div class="ov cx-page" id="cxPage" role="region" aria-label="Context">
-  <div class="ov-head"><button id="cxBack" data-tip="Back to chat" aria-label="Back to chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><span class="ov-title">Context</span>
+  <div class="ov-head"><button id="cxBack" data-tip="Back to Overview" aria-label="Back to Overview"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><span class="ov-title">Context</span>
     <span class="cx-meter" id="cxMeter" data-tip="Sent with every message"><span class="cx-bar"><i id="cxBarFill"></i></span><span class="cx-tok" id="cxTok"></span></span></div>
   <div class="ov-body" id="cxBody"></div>
 </div>
 <div class="ov" id="overview" role="region" aria-label="Overview">
   <div class="ov-head"><button id="ovBack" data-tip="Back to chat" aria-label="Back to chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><span class="ov-title">Overview</span></div>
-  <div class="ov-body" id="ovBody"></div>
+  <div class="ov-body" id="ovBody"><div id="ovTop"></div><div id="ovMid"></div><div id="ovEnd"></div></div>
 </div>
 <div class="worker-view" id="workerView" role="region" aria-label="Worker transcript"></div>
+<nav class="fs-pane" id="fsPane" aria-label="Chats">
+  <button class="fs-row" id="fsNew"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M3 8h10"/></svg><span>New chat</span></button>
+  <button class="fs-row" id="fsFind"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.4"/><path d="m10.3 10.3 3.2 3.2"/></svg><span>Search chats</span></button>
+  <button class="fs-row" id="fsGhost"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z"/><path d="M6.3 7.6v.6M9.7 7.6v.6" stroke-width="1.8"/></svg><span>Ghost chat</span></button>
+  <button class="fs-row" id="fsOv"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5 4.2 3.5h7.6l1.7 6"/><path d="M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z"/></svg><span>Overview</span><span class="n" id="fsOvN"></span></button>
+  <div class="fs-list" id="fsList"></div>
+  <div class="fs-foot">
+    <button class="fs-row" id="fsSet"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2"/><path d="M8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M3.6 12.4l1.2-1.2M11.2 4.8l1.2-1.2"/></svg><span>Settings</span></button>
+  </div>
+</nav>
+<div class="fs-corner l"><button id="fsLeft"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.8" width="12" height="10.4" rx="1.8"/><path d="M6.2 2.8v10.4"/></svg></button><button id="fsFiles"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 4.5 2.2 8l3.4 3.5M10.4 4.5 13.8 8l-3.4 3.5"/></svg></button></div>
+<div class="fs-corner r"><button id="fsWide"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3H13v3.5M13 3 9 7M6.5 13H3V9.5M3 13l4-4"/></svg></button><button id="fsRight"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.8" width="12" height="10.4" rx="1.8"/><path d="M9.8 2.8v10.4"/></svg></button></div>
 <script nonce="{{nonce}}" src="{{railJsUri}}"></script>
 <script nonce="{{nonce}}" src="{{mdJsUri}}"></script>
 <script nonce="{{nonce}}" src="{{chatJsUri}}"></script>

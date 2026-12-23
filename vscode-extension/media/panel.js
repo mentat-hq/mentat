@@ -282,7 +282,6 @@
   ctxUsage.onclick = (e) => {
     e.stopPropagation();
     if (usagePop.classList.contains("open")) { usagePop.classList.remove("open"); return; }
-    closeStatusPops();
     wantUsagePop = true;
     vscode.postMessage({ type: "stats" });
   };
@@ -290,13 +289,8 @@
     if (usagePop.classList.contains("open") && !usagePop.contains(e.target)) usagePop.classList.remove("open");
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") usagePop.classList.remove("open"); });
-  // One status popover at a time (usage, SSH hosts); its icon shows pressed while open.
-  const closeStatusPops = (keep) => { for (const id of ["usagePop", "hostsPop"]) { const p = document.getElementById(id); if (p && p !== keep) p.classList.remove("open"); } };
-  for (const [pop, btn] of [["usagePop", "ctxUsage"], ["hostsPop", "hostsQ"]]) {
-    const p = document.getElementById(pop), q = document.getElementById(btn);
-    if (p && q) new MutationObserver(() => q.classList.toggle("open", p.classList.contains("open"))).observe(p, { attributes: true, attributeFilter: ["class"] });
-  }
-  // ---- GPU queue (odin): who holds the GPU lock and who waits. Shown as the GPU section of the Overview page. ----
+  new MutationObserver(() => ctxUsage.classList.toggle("open", usagePop.classList.contains("open"))).observe(usagePop, { attributes: true, attributeFilter: ["class"] });
+  // ---- GPU queue (odin): who holds the GPU lock and who waits. Shown as the GPU section of the Overview. ----
   let gpuSnap = null, gpuOn = false, gpuTimer = null;
   const gpuDur = (s) => { s = Math.max(0, Math.floor(s)); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s % 3600 / 60)).padStart(2, "0"); };
   const GPU_ICON = { run: '<circle cx="8" cy="8" r="3.6" fill="currentColor" stroke="none"/>', idle: '<circle cx="8" cy="8" r="3.3"/>',
@@ -311,10 +305,7 @@
   vscode.postMessage({ type: "gpu_queue" });
   // ---- SSH hosts (~/.ssh/config): live connections and each host's rule (looks run / read-only / asks) ----
   const badgeCount = (n) => (n > 9 ? "9+" : n > 0 ? String(n) : "");  // status icon badges stay one glyph wide
-  const hostsQ = document.getElementById("hostsQ");
-  const hostsQn = document.getElementById("hostsQn");
-  const hostsPop = document.getElementById("hostsPop");
-  let hostsList = [], hostsErr = "", sshActive = [], sshSeq = -1, hostsPopHtml = "";  // sshSeq: newest activity list seen (events race)
+  let hostsList = [], hostsErr = "", sshActive = [], sshSeq = -1;  // sshSeq: newest activity list seen (events race)
   const HOST_SVG = (p) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + p + "</svg>";
   const HOST_MODES = [
     ["normal", "Looks run, changes ask", '<circle cx="8" cy="8" r="6.3"/><path d="M5.3 8.2 7.2 10l3.5-3.8"/>'],
@@ -322,9 +313,9 @@
     ["ask", "Asks for everything", '<path d="M6 6.2a2 2 0 1 1 2.6 1.9c-.4.2-.6.6-.6 1V10M8 12.4h.01"/><circle cx="8" cy="8" r="6.3"/>'],
   ];
   // What mentat runs on a host right now (a command, or a tmux job until it ends): the row shows it in spice
-  // with a Stop in the disconnect slot, and the chip pulses while anything runs.
+  // with a Stop in the disconnect slot, and the Overview icon pulses while anything runs.
   const hostRuns = (alias) => sshActive.filter((a) => a.host === alias);
-  function renderHostsPop() {
+  function hostsHtml() {
     const rows = hostsList.map((h) => {
       const runs = hostRuns(h.alias), r = runs[0];
       const addr = escHtml(h.hostname + (h.port && h.port !== 22 ? ":" + h.port : ""));
@@ -342,51 +333,33 @@
       + "</span>" + (r ? '<button class="hx hs" data-tip="Stop it" aria-label="Stop">' + HOST_SVG('<rect x="4.5" y="4.5" width="7" height="7" rx="1.2" fill="currentColor" stroke="none"/>') + "</button>"
         : '<button class="hx" data-tip="Disconnect" aria-label="Disconnect">' + HOST_SVG('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>') + "</button>") + "</li>";
     });
-    const html = "<ul>" + (rows.length ? rows.join("") : '<li class="none">No hosts in ~/.ssh/config</li>') + "</ul>"
-      + (hostsErr ? '<div class="err">' + escHtml(hostsErr) + "</div>" : "");
-    // Same rows: keep the DOM, so a click that lands during a refresh still hits its button.
-    if (html !== hostsPopHtml || !hostsPop.firstChild) { hostsPopHtml = html; hostsPop.innerHTML = html; }
+    return '<div class="hosts"><ul>' + rows.join("") + "</ul>" + (hostsErr ? '<div class="err">' + escHtml(hostsErr) + "</div>" : "") + "</div>";
   }
   function onHosts(ev) {
     hostsList = Array.isArray(ev.hosts) ? ev.hosts : [];
     hostsErr = String(ev.error || "");
-    const live = hostsList.filter((h) => h.connected).length;
-    hostsQ.classList.toggle("on", hostsList.length > 0);
-    hostsQ.classList.toggle("live", live > 0);
-    if (!hostsList.length) hostsPop.classList.remove("open");
     const fresh = typeof ev.activitySeq !== "number" || ev.activitySeq >= sshSeq;
     if (Array.isArray(ev.hosts) && fresh) {
       sshActive = hostsList.flatMap((h) => (h.active || []).map((a) => ({ ...a, host: h.alias })));
       if (typeof ev.activitySeq === "number") sshSeq = ev.activitySeq;
     }
-    showSshActive();
-    if (hostsPop.classList.contains("open")) renderHostsPop();
-  }
-  function showSshActive() {
-    const hosts = [...new Set(sshActive.map((a) => a.host))];
-    hostsQ.classList.toggle("running", hosts.length > 0);
-    hostsQn.textContent = badgeCount(hosts.length);  // a number only while something runs; a kept-open connection is a dot
-    if (hosts.length) hostsQ.dataset.tip = "Running on " + (hosts.length === 1 ? hosts[0] : hosts.length + " hosts");
-    else { const live = hostsList.filter((h) => h.connected).length; hostsQ.dataset.tip = live ? live + " connected, idle" : "SSH hosts"; }
+    ovChanged();
   }
   function onSshActivity(ev) {
     if (typeof ev.seq === "number") { if (ev.seq < sshSeq) return; sshSeq = ev.seq; }
     sshActive = Array.isArray(ev.active) ? ev.active : [];
-    if (sshActive.length && !hostsQ.classList.contains("on") && hostsList.length) hostsQ.classList.add("on");
-    showSshActive();
-    if (hostsPop.classList.contains("open")) renderHostsPop();
+    ovChanged();
   }
-  hostsPop.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const li = e.target.closest("li[data-alias]"); if (!li) return;
+  function hostClick(li, e) {
     const alias = li.dataset.alias, mb = e.target.closest("button[data-mode]");
     if (mb) {
       const h = hostsList.find((x) => x.alias === alias); if (h) h.mode = mb.dataset.mode;
-      renderHostsPop();  // show the choice at once; the agent's answer confirms it
+      ovChanged();  // show the choice at once; the agent's answer confirms it
       vscode.postMessage({ type: "host_rule", alias, mode: mb.dataset.mode });
-    } else if (e.target.closest(".hs")) { vscode.postMessage({ type: "host_stop", id: li.dataset.run }); }
-    else if (e.target.closest(".ht")) { hostsPop.classList.remove("open"); vscode.postMessage({ type: "host_terminal", alias }); }
+    } else if (e.target.closest(".hs")) vscode.postMessage({ type: "host_stop", id: li.dataset.run });
+    else if (e.target.closest(".ht")) vscode.postMessage({ type: "host_terminal", alias });
     else if (e.target.closest(".hx")) vscode.postMessage({ type: "host_disconnect", alias });
+<<<<<<< 4a9ea24cab0486b03991639278cf57f1ff50dc49
   });
   const toggleHostsPop = (e) => {
     e.stopPropagation();
@@ -403,6 +376,9 @@
     if (hostsPop.classList.contains("open") && !hostsPop.contains(e.target)) hostsPop.classList.remove("open");
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") hostsPop.classList.remove("open"); });
+=======
+  }
+>>>>>>> full-build
   vscode.postMessage({ type: "hosts" });
   // ---- Allowed commands manager (mentat.allowCommands) ----
   const allowPop = document.getElementById("allowPop");
@@ -539,7 +515,6 @@
       }
     }
     usagePop.innerHTML = html;
-    closeStatusPops(usagePop);
     usagePop.classList.add("open");
     fitPop(usagePop);
     const cb = document.getElementById("upCompact");
@@ -594,7 +569,9 @@
     setBusy(false);
     hidePop();
     closeSplit(true);  // the worker belongs to the chat being left; its line opens it again there
+    chatNow = null;
     showWelcome(fresh);
+    fsChats();
   }
   function forgetPrompts() { promptHistory.length = 0; histIdx = 0; draft = ""; }
   let isPlan = false;
@@ -672,6 +649,7 @@
 
   function setBusy(on) {
     document.body.classList.toggle("busy", !!on);
+    if (busy !== on) setTimeout(() => fsTurn(on), 0);
     busy = on;
     sendBtn.style.display = on ? "none" : "inline-flex";
     stopBtn.style.display = on ? "inline-flex" : "none";
@@ -1172,7 +1150,8 @@
     onNeeds: () => {  // its question waits in the chat: go to that card
       const card = ovPending().pop();
       if (!card) return;
-      if (window.innerWidth < 600) closeSplit();
+      if (window.innerWidth < 600) { ovFrom = false; closeSplit(); }
+      else if (fsBody.contains("fs-full")) fsToggle("wide");  // the question must be in view before a key can answer it
       chat.unpin();
       card.scrollIntoView({ block: "center" });
       const b = card.querySelector(".card-actions button, .card-actions input");
@@ -1182,8 +1161,10 @@
   });
   function openSplit(job) {
     hidePop();
-    splitJob = job.id;
+    ovClose(); cxClose();
+    splitJob = job.id; ovFrom = rightHidden = false;
     document.body.classList.add("wv-open");  // shown first: a hidden list of steps can't scroll to the current one
+    sideSync();
     workerView.load({ meta: jobMeta(job), events: job.events });
     updatePlanBtn();
     requestAnimationFrame(() => { workerView.sync(); chat.sync(); });
@@ -1194,12 +1175,15 @@
   // auto: mentat closed it, so the keyboard stays where the person has it, unless that was in the closed view.
   function closeSplit(auto) {
     const refocus = !auto || workerViewEl.contains(document.activeElement);
+    const back = ovFrom && !auto;
+    ovFrom = false;
     document.body.classList.remove("wv-open");  // Back always returns to the chat, even with no worker open
     const j = jobs.get(splitJob);
     if (j) j.chip.classList.remove("viewing");
     splitJob = 0;
-    chat.syncSoon();
-    if (refocus) input.focus();
+    sideSync();
+    if (back) ovOpen();
+    else if (refocus) input.focus();
   }
   // A worker that finished well closes its view: the report is in the chat. It stays while the person is reading,
   // selecting or typing in it. One that failed, stopped or did not finish stays too.
@@ -1828,6 +1812,7 @@
   function setIncognito(on) {
     incognito = on;
     ghostSwitch.classList.toggle("on", on);
+    fsEl("fsGhost").classList.toggle("on", on);
     ghostSwitch.setAttribute("aria-checked", String(on));
     composerCardEl.classList.toggle("ghost", on);
     syncHint();
@@ -1876,7 +1861,7 @@
       return;
     }
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
-    if (e.key === "Escape" && splitJob) { closeSplit(); return; }
+    if (e.key === "Escape" && splitJob && fsBody.contains("side-open")) { closeSplit(); return; }
     if (e.key === "Escape" && busy) { stopBtn.click(); }
     if (e.key === "ArrowUp" || e.key === "ArrowDown") recallPrompt(e);
   });
@@ -2081,8 +2066,9 @@
     renderAutoBtn();
   }
 
-  // ---- Overview (inbox icon in the mode strip): this chat's work grouped like Claude's Overview — Waiting on you
-  // (open cards), Working, Queued, Done — and the GPU queue (odin). A page over the panel, so opening it moves nothing.
+  // ---- Overview (inbox icon in the mode strip), the one place for status (issue 293): this chat's work grouped like
+  // Claude's Overview (Waiting on you, Working, Queued, Done), then SSH hosts, the context and the GPU queue (odin). It
+  // opens beside the chat when there is room, else over it, so opening it moves nothing.
   const ovBtn = document.getElementById("ovBtn"), ovBtnN = document.getElementById("ovBtnN");
   const ovEl = document.getElementById("overview"), ovBody = document.getElementById("ovBody");
   const OV_SVG = (d, w) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="' + (w || 1.5) + '" stroke-linecap="round" stroke-linejoin="round">' + d + "</svg>";
@@ -2094,10 +2080,11 @@
     done: '<circle cx="8" cy="8" r="5.6"/><path d="m5.6 8.2 1.7 1.7 3.2-3.4"/>',
     stop: '<rect x="4.5" y="4.5" width="7" height="7" rx="1.2" fill="currentColor"/>',
     hold: GPU_ICON.run, idle: GPU_ICON.idle, lock: GPU_ICON.lock, ram: GPU_ICON.ram,
+    cx: '<path d="M8 2.2 2.2 5.2 8 8.2l5.8-3z"/><path d="m2.2 8 5.8 3 5.8-3"/><path d="m2.2 10.8 5.8 3 5.8-3"/>',
     inbox: '<path d="M2.5 9.5 4.2 3.5h7.6l1.7 6"/><path d="M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z"/>',
   };
   const ovShut = new Set();
-  let ovCards = [], ovHtml = "";
+  let ovCards = [], ovFrom = false;  // ovFrom: the open worker was opened from here, so Back returns here
   // Cards that wait on the person carry what they are about (ovTag at creation); answered ones lose their buttons.
   function ovTag(card, kind, title) {
     const j = Array.from(jobs.values()).reverse().find((x) => x.status === "working" || x.status === "needs");
@@ -2127,52 +2114,172 @@
     }
     return { wait, work, queue, done, gpu };
   }
+  // Each part is redrawn only when it changed, so a ticking time never takes a host's button away under a click.
+  function ovPut(id, html) { const p = document.getElementById(id); if (p._html !== html) { p._html = html; p.innerHTML = html; } }
   function ovRender() {
     const m = ovModel();
     const row = (r) => '<li class="ov-row k-' + r.k + (r.act ? "" : " inert") + '"' + (r.act ? ' tabindex="0" data-act="' + r.act + '"' : "") + (r.tip ? ' data-tip="' + escHtml(r.tip) + '"' : "") + ">"
       + '<span class="ov-ico">' + OV_SVG(OV_ICON[r.ico]) + '</span><span class="ov-txt"><div class="ov-t">' + escHtml(r.t) + "</div>"
       + (r.s ? '<div class="ov-s">' + escHtml(r.s) + "</div>" : "") + '</span><span class="ov-tm">' + escHtml(r.tm) + "</span></li>";
-    const sec = (id, name, rows, cls, extra) => !rows || !rows.length && id !== "ovGpu" ? "" : '<section class="ov-sec' + (cls ? " " + cls : "") + (ovShut.has(id) ? " shut" : "") + '" id="' + id + '">'
+    const sec = (id, name, rows, cls, extra, body) => !rows || !rows.length && id !== "ovGpu" ? "" : '<section class="ov-sec' + (cls ? " " + cls : "") + (ovShut.has(id) ? " shut" : "") + '" id="' + id + '">'
       + '<button class="ov-sh" data-sec="' + id + '" aria-expanded="' + !ovShut.has(id) + '">' + OV_SVG(OV_ICON.chev, 1.6) + "<span>" + name + '</span><span class="ov-n">· ' + rows.length + "</span>" + (extra || "") + "</button>"
-      + '<ul class="ov-rows">' + (rows.length ? rows.map(row).join("") : '<li class="ov-row inert k-gw"><span class="ov-ico">' + OV_SVG(OV_ICON.idle) + '</span><span class="ov-txt"><div class="ov-t">GPU free</div></span><span class="ov-tm"></span></li>') + "</ul></section>";
+      + (body ? '<div class="ov-rows">' + body + "</div></section>" : '<ul class="ov-rows">' + (rows.length ? rows.map(row).join("") : '<li class="ov-row inert k-gw"><span class="ov-ico">' + OV_SVG(OV_ICON.idle) + '</span><span class="ov-txt"><div class="ov-t">GPU free</div></span><span class="ov-tm"></span></li>') + "</ul></section>");
     let vram = "";
     const g = gpuSnap && gpuSnap.gpu;
     if (m.gpu && g && g.total_mb) vram = '<span class="ov-vram" data-tip="VRAM ' + (g.used_mb / 1024).toFixed(1) + " / " + Math.round(g.total_mb / 1024) + ' GB"><i style="width:' + Math.min(100, g.used_mb / g.total_mb * 100).toFixed(0) + '%"></i></span>';
     let html = sec("ovWait", "Waiting on you", m.wait) + sec("ovWork", "Working", m.work) + sec("ovQueue", "Queued", m.queue) + sec("ovDone", "Done", m.done);
-    if (!html) html = '<div class="ov-empty">' + OV_SVG(OV_ICON.inbox, 1.3) + "<span>Nothing running</span></div>";
-    html += sec("ovGpu", "GPU", m.gpu, "ov-gpu", vram);
-    if (html !== ovHtml) { ovBody.innerHTML = html; ovHtml = html; }
+    if (!html && !sshActive.length) html = '<div class="ov-empty">' + OV_SVG(OV_ICON.inbox, 1.3) + "<span>Nothing running</span></div>";
+    ovPut("ovTop", html);
+    ovPut("ovMid", hostsList.length ? sec("ovHosts", "SSH hosts", hostsList, "", "", hostsHtml()) : hostsErr ? hostsHtml() : "");
+    const n = (k, word) => { const x = cxData && cxData[k] ? cxData[k].length : 0; return x + " " + word + (word === "note" && x !== 1 ? "s" : ""); };
+    ovPut("ovEnd", '<ul class="ov-rows ov-cx">' + row({ k: "cx", ico: "cx", t: "Context", s: n("pins", "pinned") + " \u00b7 " + n("notes", "note"), tm: "", act: "cx:" }) + "</ul>"
+      + sec("ovGpu", "GPU", m.gpu, "ov-gpu", vram));
   }
+  // Beside the chat, Esc closes the column only when the keyboard is in it; over the chat (narrow), always.
+  const escFor = (id, e) => window.innerWidth < 600 || document.getElementById(id).contains(e.target) || e.target === document.body || e.target === document;
+  function ovChanged() { ovBadge(); if (ovIsOpen()) ovRender(); }
   function ovBadge() {
     const n = ovPending().length || Array.from(jobs.values()).filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
     ovBtn.classList.toggle("needs", n > 0);
-    ovBtnN.textContent = badgeCount(n);
+    ovBtnN.textContent = fsEl("fsOvN").textContent = badgeCount(n);
     const run = gpuOn && gpuSnap && gpuSnap.running[0], gw = gpuOn && gpuSnap ? gpuSnap.waiting.length : 0;
-    ovBtn.dataset.tip = n ? n + " waiting on you" : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : "Overview";
+    const on = [...new Set(sshActive.map((a) => a.host))];
+    ovBtn.classList.toggle("running", !!curJob || on.length > 0);
+    ovBtn.dataset.tip = n ? n + " waiting on you" : on.length ? "Running on " + (on.length === 1 ? on[0] : on.length + " hosts") : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : "Overview";
   }
   function ovOpen() {
-    hidePop(); closeStatusPops(null); if (typeof cxClose === "function") cxClose();
-    ovHtml = ""; ovRender();
-    document.body.classList.add("ov-open");
+    hidePop(); usagePop.classList.remove("open"); cxClose();
+    ovRender();
+    rightHidden = false; document.body.classList.add("ov-open"); ovBtn.classList.add("open"); sideSync();
+    vscode.postMessage({ type: "hosts" }); cxSend({ op: "get" });
     if (gpuOn) vscode.postMessage({ type: "gpu_queue" });
     const back = document.getElementById("ovBack"); if (back) back.focus();
   }
-  function ovClose() { document.body.classList.remove("ov-open"); }
+  function ovClose() { document.body.classList.remove("ov-open"); ovBtn.classList.remove("open"); sideSync(); }
+  // The column beside the chat holds one thing at a time: a worker, the Overview or the context (panel.css .side-open).
+  function sideSync() {
+    const b = document.body.classList;
+    fsSync();
+    b.toggle("side-open", (b.contains("wv-open") || b.contains("ov-open") || b.contains("cx-open")) && !(rightHidden && fsMq.matches));
+    chat.syncSoon();
+  }
+  // ---- mentat in full screen (issue 762; layout in panel.css). The left side's state is the person's, for every
+  // window (the extension keeps it); the right side comes back when they open something in it.
+  const fsMq = matchMedia("(min-width: 1200px)");
+  const fsBody = document.body.classList;
+  const fsEl = (id) => document.getElementById(id);
+  let rightHidden = false, chatNow = null;
+  let fsLeaving = false;
+  const fsRightHas = () => ["wv-open", "ov-open", "cx-open"].some((c) => fsBody.contains(c));
+  function fsSync() {
+    const has = fsRightHas();
+    if (!has && !fsLeaving && (rightHidden || fsBody.contains("fs-full"))) {  // not at once: a worker opened from the Overview closes one and opens the other
+      fsLeaving = true;
+      queueMicrotask(() => {
+        fsLeaving = false;
+        if (fsRightHas()) return;
+        fsBody.remove("fs-full"); rightHidden = false;
+        fsSync();
+      });
+    }
+    const mac = /Mac/.test(navigator.platform);
+    const btn = (id, tip, keys, on) => {
+      const b = fsEl(id);
+      b.dataset.tip = tip + (keys ? " (" + keys + ")" : "");
+      b.setAttribute("aria-label", tip);
+      b.setAttribute("aria-disabled", String(!on));
+    };
+    btn("fsLeft", (fsBody.contains("fs-noleft") ? "Show" : "Hide") + " left side", mac ? "\u2303\u2318B" : "Alt+B", true);
+    btn("fsRight", (rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "\u21e7\u2303\u2318B" : "Alt+Shift+B", has);
+    btn("fsWide", fsBody.contains("fs-full") ? "Back to half" : "Full width", mac ? "\u2303\u2318M" : "Alt+M", has && !rightHidden);
+    btn("fsFiles", "Your files", "", true);
+    fsEl("fsOv").classList.toggle("on", fsBody.contains("ov-open"));
+  }
+  function fsToggle(what) {
+    if (!fsMq.matches) return;
+    const has = fsRightHas(), on = document.activeElement;
+    if (what === "left") vscode.postMessage({ type: "left_side", hidden: fsBody.toggle("fs-noleft") });
+    else if (what === "right" && has) rightHidden = !rightHidden;
+    else if (what === "wide" && has && !rightHidden) fsBody.toggle("fs-full");
+    sideSync();
+    // The keyboard never stays in a part that is covered or put away.
+    if (what === "left" || !has) return;
+    if (rightHidden) { if (!on || on.closest(".ov, .worker-view")) input.focus(); }
+    else if (fsBody.contains("fs-full")) {
+      const right = fsEl(fsBody.contains("cx-open") ? "cxPage" : fsBody.contains("ov-open") ? "overview" : "workerView");
+      if (right === workerViewEl) workerView.focus();
+      if (!right.contains(document.activeElement)) right.querySelector("button").focus();
+    }
+  }
+  // Past chats by day. The open chat keeps its place until a message is sent in it.
+  function fsChats() {
+    const first = log.querySelector(".msg.user");
+    const now = incognito || !first ? null : chatNow || { ts: Date.now() / 1000, title: (first.dataset.turn || first.textContent).replace(/\s+/g, " ").trim().slice(0, 80) };
+    const rows = (now ? [{ ...now, on: true }] : []).concat(pastChats).sort((a, b) => b.ts - a.ts);
+    const day = new Date(); day.setHours(0, 0, 0, 0);
+    const today = day.getTime() / 1000; day.setDate(day.getDate() - 1);
+    const group = (t) => (t >= today ? "Today" : t >= day.getTime() / 1000 ? "Yesterday" : "Earlier");
+    let last = "";
+    fsEl("fsList").innerHTML = rows.map((x) => {
+      const g = group(x.ts), head = g === last ? "" : '<div class="fs-h">' + g + "</div>";
+      last = g;
+      const t = escHtml(x.title || "Untitled chat");
+      return head + '<div class="fs-row fs-chat' + (x.on ? ' on" aria-current="true"' : '" data-sid="' + escHtml(x.id) + '"') + ' role="button" tabindex="0"><span>' + t + "</span>"
+        + (x.on ? "" : '<button class="r-del" data-tip="Delete chat" aria-label="Delete chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>') + "</div>";
+    }).join("");
+  }
+  // A message moves the chat to the top of the list at once; when the answer is in, the agent's own list replaces it.
+  function fsTurn(on) {
+    if (on && chatNow) chatNow.ts = Date.now() / 1000;
+    if (on) fsChats(); else if (fsMq.matches) fsAsk();
+  }
+  const fsAsk = () => vscode.postMessage({ type: "list_sessions" });
+  fsEl("fsList").addEventListener("click", (e) => {
+    const r = e.target.closest(".fs-chat[data-sid]");
+    if (!r || busy) return;  // the agent would only do it when the run ends
+    if (e.target.closest(".r-del")) vscode.postMessage({ type: "delete_sessions", ids: [r.dataset.sid] });
+    else { vscode.postMessage({ type: "load_session", id: r.dataset.sid }); input.focus(); }
+  });
+  fsEl("fsList").addEventListener("keydown", (e) => {
+    if (!e.target.matches(".fs-chat")) return;
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.target.click(); }
+    else if (e.key === "Delete" && e.target.dataset.sid) { e.preventDefault(); e.target.querySelector(".r-del").click(); }
+  });
+  fsEl("fsNew").onclick = () => { vscode.postMessage({ type: "clear" }); emptyChat(true); input.focus(); };
+  fsEl("fsFind").onclick = () => vscode.postMessage({ type: "show_history" });
+  fsEl("fsGhost").onclick = () => { if (busy) return; vscode.postMessage({ type: "set_incognito", on: true }); input.focus(); };
+  fsEl("fsOv").onclick = () => { if (ovIsOpen() && rightHidden) fsToggle("right"); else ovBtn.click(); };
+  fsEl("fsSet").onclick = () => vscode.postMessage({ type: "open_settings" });
+  fsEl("fsLeft").onclick = () => fsToggle("left");
+  fsEl("fsRight").onclick = () => fsToggle("right");
+  fsEl("fsWide").onclick = () => fsToggle("wide");
+  fsEl("fsFiles").onclick = () => vscode.postMessage({ type: "show_files" });
+  // For the shortcuts' "when" in package.json: VS Code's own focusedView stays empty while a webview has the keyboard.
+  for (const t of ["focus", "blur"]) window.addEventListener(t, () => vscode.postMessage({ type: "panel_focus", on: t === "focus" }));
+  if (document.hasFocus()) vscode.postMessage({ type: "panel_focus", on: true });
+  fsMq.addEventListener("change", () => {
+    if (!fsMq.matches && rightHidden) { closeSplit(true); ovClose(); cxClose(); }  // narrow has one column: the chat, not what was put away
+    sideSync(); if (fsMq.matches) fsAsk();
+  });
+  fsSync();
   const ovIsOpen = () => document.body.classList.contains("ov-open");
   ovBtn.onclick = (e) => { e.stopPropagation(); if (ovIsOpen()) ovClose(); else ovOpen(); };
   ovBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ovBtn.onclick(e); } };
   document.getElementById("ovBack").onclick = () => { ovClose(); input.focus(); };
   ovBody.addEventListener("click", (e) => {
     const h = e.target.closest(".ov-sh");
-    if (h) { const id = h.dataset.sec; if (ovShut.has(id)) ovShut.delete(id); else ovShut.add(id); ovHtml = ""; ovRender(); return; }
+    if (h) { const id = h.dataset.sec; if (ovShut.has(id)) ovShut.delete(id); else ovShut.add(id); ovRender(); return; }
+    const li = e.target.closest("li[data-alias]");
+    if (li) { hostClick(li, e); return; }
     const r = e.target.closest(".ov-row[data-act]"); if (!r) return;
     const [kind, arg] = r.dataset.act.split(":");
     if (kind === "card") { const c = ovCards[Number(arg)]; ovClose(); if (c) { jumpToAsk(c); const f = c.querySelector(".card-actions input, .card-actions button.primary"); if (f) f.focus({ preventScroll: true }); } }
-    else if (kind === "job") { const j = jobs.get(Number(arg)); ovClose(); if (j) openSplit(j); }
+    else if (kind === "job") { const j = jobs.get(Number(arg)); ovClose(); if (j) { openSplit(j); ovFrom = true; } }
+    else if (kind === "cx") cxOpen();
     else if (kind === "queue") { ovClose(); input.focus(); }
   });
   ovBody.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.closest(".ov-row[data-act]")) { e.preventDefault(); e.target.click(); } });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ovIsOpen()) ovClose(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ovIsOpen() && escFor("overview", e)) { ovClose(); input.focus(); } });
   setInterval(() => { if (document.hidden) return; ovBadge(); if (ovIsOpen()) ovRender(); }, 1000);
   // The badge follows the cards the moment they appear or go, not up to a second later (a picture taken in
   // that second showed the icon lit or not depending on timing). The interval above stays for job changes.
@@ -2187,9 +2294,9 @@
   }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
 
 
-  // Context page (stack icon): what the model gets with every message (instructions, pins, notes) and saved
+  // Context page (a row of the Overview): what the model gets with every message (instructions, pins, notes) and saved
   // items, from the folder's store (src/mentat/context.py). Same frame as Overview.
-  const cxBtn = document.getElementById("cxBtn"), cxBody = document.getElementById("cxBody");
+  const cxBody = document.getElementById("cxBody");
   const cxTok = document.getElementById("cxTok"), cxBarFill = document.getElementById("cxBarFill"), cxMeter = document.getElementById("cxMeter");
   const CX_ICON = {
     rules: '<path d="M4 1.8h5.5L12 4.3v9.9H4z"/><path d="M6.2 7h3.6M6.2 9.4h3.6M6.2 11.8h2.2"/>',
@@ -2245,22 +2352,21 @@
   }
   const cxSend = (m) => vscode.postMessage(Object.assign({ type: "context" }, m));
   function cxOpen() {
-    hidePop(); closeStatusPops(null); ovClose();
-    document.body.classList.add("cx-open"); cxBtn.classList.add("open");
+    hidePop(); usagePop.classList.remove("open"); ovClose();
+    rightHidden = false; document.body.classList.add("cx-open"); sideSync();
     cxRender(); cxSend({ op: "get" });
     const back = document.getElementById("cxBack"); if (back) back.focus();
   }
-  function cxClose() { document.body.classList.remove("cx-open"); cxBtn.classList.remove("open"); cxNoteOpen = false; }
+  function cxClose() { document.body.classList.remove("cx-open"); sideSync(); cxNoteOpen = false; }
   const cxIsOpen = () => document.body.classList.contains("cx-open");
   function onContext(ev) {
     if (ev.type === "context_changed") { if (cxIsOpen()) cxSend({ op: "get" }); return; }
     if (ev.context) cxData = ev.context;
     if (ev.op === "note" && !ev.error) cxNoteOpen = false;
     if (cxIsOpen()) cxRender();
+    else ovChanged();
   }
-  cxBtn.onclick = (e) => { e.stopPropagation(); if (cxIsOpen()) cxClose(); else cxOpen(); };
-  cxBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); cxBtn.onclick(e); } };
-  document.getElementById("cxBack").onclick = () => { cxClose(); input.focus(); };
+  document.getElementById("cxBack").onclick = () => ovOpen();
   cxBody.addEventListener("click", (e) => {
     const h = e.target.closest(".cx-shb");
     if (h) { const id = h.dataset.sec; if (cxShut.has(id)) cxShut.delete(id); else cxShut.add(id); cxRender(); return; }
@@ -2293,7 +2399,7 @@
     }
     if ((e.key === "Enter" || e.key === " ") && e.target.matches(".cx-row[data-act]")) { e.preventDefault(); e.target.click(); }
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && cxIsOpen()) cxClose(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && cxIsOpen() && escFor("cxPage", e)) { cxClose(); input.focus(); } });
 
   // Test hook for scripts/uicheck: read-only panel state plus a few actions. Nothing calls it in normal use.
   window.__mentat = {
@@ -2477,10 +2583,17 @@
           modelList.appendChild(b);
         }
       }
+    } else if (ev.type === "toggle_side") {
+      fsToggle(ev.side);
     } else if (ev.type === "sessions") {
       pastChats = Array.isArray(ev.sessions) ? ev.sessions : [];
+<<<<<<< 4a9ea24cab0486b03991639278cf57f1ff50dc49
       save({ chats: pastChats.length > 0 });
       syncHint();
+=======
+      chatNow = ev.current || null;
+      fsChats();
+>>>>>>> full-build
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
       setReplyQuote("");
       renderHistory(ev.messages);
@@ -2670,7 +2783,6 @@
       usagePop.innerHTML = '<div class="up-head"><strong>Stats for Nerds</strong><span class="up-acts" style="margin-left:auto;">'
         + '<button id="closeStatsPop" data-tip="Close">✕</button></span></div>'
         + '<div class="stats-grid">' + html + '</div>';
-      closeStatusPops(usagePop);
       usagePop.classList.add("open");
     fitPop(usagePop);
       const cb = document.getElementById("closeStatsPop");

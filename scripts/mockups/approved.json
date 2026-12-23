@@ -8,9 +8,9 @@
       "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
     },
     "allowed-commands/ran": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "allowed-commands/removed": {
       "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
@@ -28,9 +28,9 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "approval-remembered/remembered": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "attach-menu/menu": {
       "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
@@ -73,44 +73,44 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "checkpoints/after-undo": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
-      "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
+      "date": "2026-12-22",
+      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "checkpoints/checkpoints": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "context-pane/closed": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "02960e48f67b1096ad3fe8842cdd9d01553b6a7e",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live line and message gap (#681, #674): the approved conversation design; 24 px above sent messages, the line sits in the chat"
     },
     "edit-message/after-edit": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "edit-message/confirm-card": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "edit-message/edit-while-running": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "edit-message/editing": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "edit-message/pencil-hover": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "gpu-queue/overview": {
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
@@ -168,9 +168,9 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "mode-accents/window": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "mode-popovers/window": {
       "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
@@ -183,9 +183,9 @@
       "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
     },
     "overview/badge": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "overview/empty": {
       "sha": "5242d08d9c5e4f4c8e14c723438b97cafe134fdc",
@@ -198,9 +198,9 @@
       "note": "PR 333: worker line meta moves .wc-mark (17-43px vs main, otherwise 95-100); person approved the look 03:13 UTC"
     },
     "own-preset/ask-card": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "pasted-image/chip": {
       "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
@@ -323,24 +323,24 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "reply-to/jumped": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "reply-to/late-report": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "reply-to/restored": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "report-look/chat": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "report-look/worker": {
       "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
@@ -351,11 +351,6 @@
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
       "date": "2026-12-22",
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
-    },
-    "review-unread/worker": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
-      "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
     },
     "settings-mode-accent/settings-ask": {
       "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
@@ -448,79 +443,79 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case1": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case10": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case11": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case12": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case14": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case15": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case16": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case2": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case3": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case4": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case5": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case6": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case7": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case8": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-escapes/case9": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud-sticks/after-first": {
       "sha": "82ad8dbbe971ecd5eac4a4c756a60ea1a2939141",
@@ -538,9 +533,9 @@
       "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
     },
     "shai-hulud/outside-asks": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud/popover": {
       "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
@@ -553,9 +548,9 @@
       "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
     },
     "short-reply/reply": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "slim-input/image": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
@@ -668,9 +663,9 @@
       "note": "Live line (#681): 12 px higher from the start, so it no longer hops when the first step appears; the person asked that nothing jumps"
     },
     "steer-mid-run/steered": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "stop-keeps-queue/paused": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
@@ -708,9 +703,9 @@
       "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-chips/after-stop-new-job": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "worker-chips/live-line": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
@@ -718,9 +713,9 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "worker-chips/needs-you": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "worker-chips/popover": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
@@ -733,9 +728,9 @@
       "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
     },
     "worker-closes/closed-when-done": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "7e22cedf8d7454ee729b9c4b08f631c472cd4492",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Worker view closes when done or on a new chat (#752): the person asked for it on Dec 23; same look, no new design"
     },
     "worker-split/back-in-chat": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
@@ -757,20 +752,15 @@
       "date": "2026-12-23",
       "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
     },
-    "worker-thread/after": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
-      "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
-    },
     "worker-thread/details": {
       "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
       "date": "2026-12-23",
       "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-thread/finished": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-thread/needs": {
       "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
