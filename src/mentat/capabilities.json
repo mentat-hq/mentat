@@ -216,7 +216,10 @@
    "cli": [
     "update",
     "update --dry-run",
-    "update --ext-only"
+    "update --ext-only",
+    "uninstall --ollama",
+    "uninstall --keep-ollama",
+    "uninstall --json"
    ],
    "ui": [
     "command:mentat.update",
@@ -386,7 +389,6 @@
     "uninstall",
     "uninstall --dry-run",
     "uninstall --models",
-    "uninstall --ollama",
     "uninstall --yes"
    ],
    "ui": [],

@@ -55,4 +55,18 @@ const remove = (model) => engine(["remove", model], 60000);
 /** Start or stop the server. */
 const power = (what) => engine([what], 60000);
 
-module.exports = { setMentat, label, list, loaded, status, unload, remove, power };
+/** After the move to llama.cpp: offer once to remove Ollama. `ask(text, yes, no)` gives the button pressed, or undefined
+ *  when closed. Yes runs the command in a terminal (`open`), which lists what goes and lets sudo ask for the password. */
+async function offerOllamaRemoval(ask, open) {
+  const [cmd, base, env] = mentat();
+  const cli = (...args) => run(cmd, [...base, "uninstall", ...args], 60000, env);
+  let offer = {};
+  try { offer = JSON.parse((await cli("--ollama", "--json")).trim().split("\n").pop()); } catch (_) {}  // an older mentat: stay quiet
+  if (!offer.ask) return;
+  const pick = await ask(`mentat runs on llama.cpp now. Remove Ollama and its models? That frees about ${gb(offer.bytes)}. `
+    + "Other apps that use Ollama stop working with it.", "Remove Ollama", "Keep it");
+  if (pick === "Remove Ollama") open(cmd, [...base, "uninstall", "--ollama"], env);
+  else await cli("--keep-ollama").catch(() => {});
+}
+
+module.exports = { offerOllamaRemoval, setMentat, label, list, loaded, status, unload, remove, power };

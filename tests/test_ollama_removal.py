@@ -133,3 +133,12 @@ def test_a_second_run_finishes_a_removal_that_stopped_half_way(pc, monkeypatch):
     for p in pc.system:
         Runner().run(["rm", "-rf", str(p)])
     assert cli.main(["uninstall", "--ollama", "--yes"]) == 0 and not pc.own.exists()
+
+
+def test_the_panel_can_ask_without_loading_a_model(pc, monkeypatch, capsys):
+    monkeypatch.setattr(engine, "check", lambda m: pytest.fail("loaded a model"))
+    assert cli.main(["uninstall", "--ollama", "--json"]) == 0
+    assert '"ask": true' in capsys.readouterr().out and pc.ran == []
+    cli.main(["uninstall", "--keep-ollama"])
+    cli.main(["uninstall", "--ollama", "--json"])
+    assert '"ask": false' in capsys.readouterr().out and pc.system[0].exists()
