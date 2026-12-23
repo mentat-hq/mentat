@@ -19,10 +19,10 @@ the merged PRs. Edit it with small replace_in_file changes. Never paste read_fil
 5. Test before saying it works (see docs/testing.md). Say what you did not verify. Warnings are never
    ignored: fix them or report them.
 6. Write files in small parts: replace_in_file for edits; for a big new file, write_file the first part
-   and append_file the rest. Ollama does not stream tool-call arguments, so one huge write looks like
-   minutes of silence.
-7. Fully offline at runtime: the agent and extension talk only to 127.0.0.1 (Ollama). No http modules in
-   the extension (a test bans them); use CLIs like `ollama ps` and `nvidia-smi`.
+   and append_file the rest. The panel shows no text while a tool call is being written, so one huge
+   write looks like minutes of silence.
+7. Fully offline at runtime: the agent and extension talk only to 127.0.0.1 (llama.cpp's server). No http
+   modules in the extension (a test bans them); use CLIs like `mentat engine` and `nvidia-smi`.
 8. Dune theme, readable in dark and light (use the `--m-*` palette vars). No layout shift: fixed sizes,
    reserved slots, overlays.
 9. Never put the person's email in external requests. Git identity is repo-local.
