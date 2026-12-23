@@ -88,8 +88,8 @@
       "msg": "the report is at most 12 visible lines in a 300 px sidebar"
     },
     {
-      "assert": "[...document.querySelectorAll('.wchip.unfinished')].pop().textContent.includes('Not finished')",
-      "msg": "the worker's line says Not finished"
+      "assert": "[...document.querySelectorAll('.done-foot')].pop().textContent.includes('Not finished')",
+      "msg": "the footer says Not finished, not Done"
     },
     {
       "shot": "reply"

@@ -25,7 +25,7 @@
 //   --scale N        device scale factor (default 1; with --my-profile your display's, read from GNOME)
 //
 // Recipes use the scripts/uicheck step format (send, stop, click, press, clickCard, type, host, wait, assert,
-// js, sleep, shot) plus: {"shot": "name", "crop": "#sel", "pad": 8, "zoom": 8} (1x crop, nearest-neighbour
+// js, sleep, release, shot) plus: {"shot": "name", "crop": "#sel", "pad": 8, "zoom": 8} (1x crop, nearest-neighbour
 // zoom), {"measure": "#sel", "as": "name"} (bounding rects in window pixels, saved to report.json),
 // {"mouse": "#sel"} (a real mouse click through VS Code, not element.click()), {"key": "Escape"}.
 // Recipe "vscodeSettings": {...} adds VS Code settings; "files" and "model" work as in uicheck.
@@ -313,7 +313,7 @@ async function startSandbox(theme, recipe = {}) {
     .concat(visible ? [] : ["--ozone-platform=headless"])
     .concat(process.getuid && process.getuid() === 0 ? ["--no-sandbox"] : []);  // Electron refuses root without it (cloud containers)
   const codeProc = spawn(findCode(), args, { env, stdio: ["ignore", fs.openSync(path.join(tmp, "vscode.log"), "a"), fs.openSync(path.join(tmp, "vscode.log"), "a")], detached: true });
-  const sb = { tmp, ud, work, port, ext: ext.label, extDir: ext.dir, profile, scale: SCALE || 0, pids: [codeProc.pid, modelProc && modelProc.pid].filter(Boolean), theme };
+  const sb = { tmp, ud, work, port, server, ext: ext.label, extDir: ext.dir, profile, scale: SCALE || 0, pids: [codeProc.pid, modelProc && modelProc.pid].filter(Boolean), theme };
   try {
     const c = await connect(port);
     await c.cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: SCALE || 0, mobile: false });
@@ -434,6 +434,7 @@ async function runOne(recipe, theme) {
       const ms = step.timeout || 15000;
       if ("send" in step) await c.inPanel(`window.__mentat.send(${JSON.stringify(step.send)})`);
       else if ("stop" in step) await c.inPanel("window.__mentat.stop()");
+      else if ("release" in step) await fetch(`${sb.server}/release/${step.release}`, { method: "POST" });
       else if ("clickCard" in step) { if (!(await waitFor(`window.__mentat.clickCard(${JSON.stringify(step.clickCard)})`, ms))) failures.push(`${label}: no card button "${step.clickCard}"`); }
       else if ("host" in step) await c.inPanel(`window.postMessage(${JSON.stringify(step.host)}, "*")`);
       else if ("type" in step) await c.inPanel(`(() => { const e = ${QS}(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);

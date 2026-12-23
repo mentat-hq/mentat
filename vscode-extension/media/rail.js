@@ -70,6 +70,6 @@ function shapeDots(dots) {
   document.addEventListener("mouseout", (e) => { if (!e.relatedTarget) hide(); }, true);
   document.addEventListener("focusin", (e) => { const el = target(e.target); if (el && e.target.matches(":focus-visible")) arm(el); }, true);
   document.addEventListener("focusout", hide, true);
-  for (const ev of ["mousedown", "keydown", "wheel", "scroll", "blur", "resize"]) (ev === "blur" || ev === "resize" ? window : document).addEventListener(ev, hide, true);
+  for (const ev of ["mousedown", "keydown", "wheel", "scroll", "blur"]) (ev === "blur" ? window : document).addEventListener(ev, hide, true);
   window.__mTip = { show, hide };
 })();

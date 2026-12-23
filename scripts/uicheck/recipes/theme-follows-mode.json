@@ -38,7 +38,7 @@
       }
     },
     {
-      "wait": "document.getElementById('ovBtn').classList.contains('running')",
+      "wait": "document.getElementById('hostsQ').classList.contains('running')",
       "timeout": 5000
     },
     {
@@ -52,7 +52,7 @@
       "sleep": 350
     },
     {
-      "js": "(() => { const acc = (() => { const a = document.createElement('i'); a.style.color = 'var(--mode-accent)'; document.body.appendChild(a); const c = getComputedStyle(a).color; a.remove(); return c; })(); const cs = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : null; }; const light = document.body.classList.contains('vscode-light'); const seg = cs('.mode-seg button.active'); const exact = { 'Overview icon (running)': cs('#ovBtn').color, 'active mode button': light ? seg.backgroundColor : seg.color }; const tinted = { 'starter chip icon': (cs('.chip.starter svg') || {}).color || '', 'wordmark': (cs('.welcome-title') || {}).color || '', 'composer border': cs('#composerCard').borderTopColor }; const off = Object.keys(exact).filter((k) => exact[k] !== acc); (window.__theme = window.__theme || {})['ask'] = { acc, tinted, off }; return 'ask' + ' accent ' + acc + (off.length ? ' NOT FOLLOWING: ' + off.join(', ') : ' ok'); })()"
+      "js": "(() => { const acc = (() => { const a = document.createElement('i'); a.style.color = 'var(--mode-accent)'; document.body.appendChild(a); const c = getComputedStyle(a).color; a.remove(); return c; })(); const cs = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : null; }; const light = document.body.classList.contains('vscode-light'); const seg = cs('.mode-seg button.active'); const exact = { 'SSH icon (running)': cs('#hostsQ').color, 'SSH count badge': cs('#hostsQn').backgroundColor, 'active mode button': light ? seg.backgroundColor : seg.color }; const tinted = { 'starter chip icon': (cs('.chip.starter svg') || {}).color || '', 'Context icon (idle)': cs('#cxBtn').color, 'wordmark': (cs('.welcome-title') || {}).color || '', 'composer border': cs('#composerCard').borderTopColor }; const off = Object.keys(exact).filter((k) => exact[k] !== acc); (window.__theme = window.__theme || {})['ask'] = { acc, tinted, off }; return 'ask' + ' accent ' + acc + (off.length ? ' NOT FOLLOWING: ' + off.join(', ') : ' ok'); })()"
     },
     {
       "assert": "window.__theme['ask'].off.length === 0",
@@ -69,7 +69,7 @@
       "sleep": 350
     },
     {
-      "js": "(() => { const acc = (() => { const a = document.createElement('i'); a.style.color = 'var(--mode-accent)'; document.body.appendChild(a); const c = getComputedStyle(a).color; a.remove(); return c; })(); const cs = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : null; }; const light = document.body.classList.contains('vscode-light'); const seg = cs('.mode-seg button.active'); const exact = { 'Overview icon (running)': cs('#ovBtn').color, 'active mode button': light ? seg.backgroundColor : seg.color }; const tinted = { 'starter chip icon': (cs('.chip.starter svg') || {}).color || '', 'wordmark': (cs('.welcome-title') || {}).color || '', 'composer border': cs('#composerCard').borderTopColor }; const off = Object.keys(exact).filter((k) => exact[k] !== acc); (window.__theme = window.__theme || {})['edit'] = { acc, tinted, off }; return 'edit' + ' accent ' + acc + (off.length ? ' NOT FOLLOWING: ' + off.join(', ') : ' ok'); })()"
+      "js": "(() => { const acc = (() => { const a = document.createElement('i'); a.style.color = 'var(--mode-accent)'; document.body.appendChild(a); const c = getComputedStyle(a).color; a.remove(); return c; })(); const cs = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : null; }; const light = document.body.classList.contains('vscode-light'); const seg = cs('.mode-seg button.active'); const exact = { 'SSH icon (running)': cs('#hostsQ').color, 'SSH count badge': cs('#hostsQn').backgroundColor, 'active mode button': light ? seg.backgroundColor : seg.color }; const tinted = { 'starter chip icon': (cs('.chip.starter svg') || {}).color || '', 'Context icon (idle)': cs('#cxBtn').color, 'wordmark': (cs('.welcome-title') || {}).color || '', 'composer border': cs('#composerCard').borderTopColor }; const off = Object.keys(exact).filter((k) => exact[k] !== acc); (window.__theme = window.__theme || {})['edit'] = { acc, tinted, off }; return 'edit' + ' accent ' + acc + (off.length ? ' NOT FOLLOWING: ' + off.join(', ') : ' ok'); })()"
     },
     {
       "assert": "window.__theme['edit'].off.length === 0",
@@ -86,7 +86,7 @@
       "sleep": 350
     },
     {
-      "js": "(() => { const acc = (() => { const a = document.createElement('i'); a.style.color = 'var(--mode-accent)'; document.body.appendChild(a); const c = getComputedStyle(a).color; a.remove(); return c; })(); const cs = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : null; }; const light = document.body.classList.contains('vscode-light'); const seg = cs('.mode-seg button.active'); const exact = { 'Overview icon (running)': cs('#ovBtn').color, 'active mode button': light ? seg.backgroundColor : seg.color }; const tinted = { 'starter chip icon': (cs('.chip.starter svg') || {}).color || '', 'wordmark': (cs('.welcome-title') || {}).color || '', 'composer border': cs('#composerCard').borderTopColor }; const off = Object.keys(exact).filter((k) => exact[k] !== acc); (window.__theme = window.__theme || {})['auto'] = { acc, tinted, off }; return 'auto' + ' accent ' + acc + (off.length ? ' NOT FOLLOWING: ' + off.join(', ') : ' ok'); })()"
+      "js": "(() => { const acc = (() => { const a = document.createElement('i'); a.style.color = 'var(--mode-accent)'; document.body.appendChild(a); const c = getComputedStyle(a).color; a.remove(); return c; })(); const cs = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : null; }; const light = document.body.classList.contains('vscode-light'); const seg = cs('.mode-seg button.active'); const exact = { 'SSH icon (running)': cs('#hostsQ').color, 'SSH count badge': cs('#hostsQn').backgroundColor, 'active mode button': light ? seg.backgroundColor : seg.color }; const tinted = { 'starter chip icon': (cs('.chip.starter svg') || {}).color || '', 'Context icon (idle)': cs('#cxBtn').color, 'wordmark': (cs('.welcome-title') || {}).color || '', 'composer border': cs('#composerCard').borderTopColor }; const off = Object.keys(exact).filter((k) => exact[k] !== acc); (window.__theme = window.__theme || {})['auto'] = { acc, tinted, off }; return 'auto' + ' accent ' + acc + (off.length ? ' NOT FOLLOWING: ' + off.join(', ') : ' ok'); })()"
     },
     {
       "assert": "window.__theme['auto'].off.length === 0",
@@ -94,7 +94,7 @@
     },
     {
       "assert": "(() => { const t = window.__theme, m = ['ask', 'edit', 'auto']; window.__same = Object.keys(t.ask.tinted).filter((k) => new Set(m.map((x) => t[x].tinted[k])).size < 3); return new Set(m.map((x) => t[x].acc)).size === 3 && window.__same.length === 0; })()",
-      "msg": "tinted elements (starter icons, wordmark, composer border) must change colour with every mode"
+      "msg": "tinted elements (starter icons, idle status icons, wordmark, composer border) must change colour with every mode"
     },
     {
       "js": "'same in two modes: ' + JSON.stringify(window.__same)"
