@@ -38,7 +38,7 @@ def uses() -> dict[str, set[str]]:
     return {
         "agent": _py(),
         "extension": _js([ext / "extension.js"]),
-        "panel": _js(sorted((ext / "media").glob("*.js")) + sorted((ext / "settings").glob("*.js")) + [ext / "webview.js"]),
+        "panel": _js(sorted((ext / "media").rglob("*.js")) + sorted((ext / "settings").glob("*.js")) + [ext / "webview.js"]),
     }
 
 

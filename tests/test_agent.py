@@ -359,7 +359,7 @@ def test_extension_js_badge_behavior():
     assert(view.webview.options.localResourceRoots[0].toString() === "file:///ext/media");
     assert(viewsJs.includes("renderMarkdown"));
     assert(view.webview.html.includes('src="file:///ext/media/markdown.js"'));
-    assert(viewsJs.includes("renderDiffHtml"));
+    assert(viewsJs.includes("diff-hunk"));
     assert(view.webview.html.includes("addFileBtn"));
     assert(view.webview.html.includes("addSelBtn"));
     assert(view.webview.html.includes("serverBtn"));
