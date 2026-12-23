@@ -301,6 +301,14 @@
     ]
    },
    {
+    "when": "^You check a code change",
+    "steps": [
+     {
+      "say": "{\"verdict\": \"pass\", \"problems\": []}"
+     }
+    ]
+   },
+   {
     "when": "case14",
     "steps": [
      {
