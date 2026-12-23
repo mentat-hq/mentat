@@ -8,6 +8,7 @@
   "files": {"README.md": "a\n"},
   "steps": [
     {"send": "hi"}, {"wait": "!s.busy && s.messages.some((m) => m.text === 'OK.')", "timeout": 15000},
+    {"wait": "!document.querySelector('.composer-wrap').getAnimations().length", "timeout": 2000},
     {"js": "window.__y = {}; (function f() { for (const q of ['.msg.user', '#composerCard', '.turn-live']) { const e = q === '.msg.user' ? document.querySelectorAll(q)[1] : document.querySelector(q); if (e && e.getClientRects().length) (window.__y[q] = window.__y[q] || new Set()).add(Math.round(e.getBoundingClientRect().top)); } requestAnimationFrame(f); })()"},
     {"send": "go"},
     {"wait": "!!document.querySelector('.turn-live .wchip')", "timeout": 15000}, {"wait": "!s.busy", "timeout": 20000},
