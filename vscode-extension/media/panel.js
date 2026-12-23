@@ -359,26 +359,7 @@
     } else if (e.target.closest(".hs")) vscode.postMessage({ type: "host_stop", id: li.dataset.run });
     else if (e.target.closest(".ht")) vscode.postMessage({ type: "host_terminal", alias });
     else if (e.target.closest(".hx")) vscode.postMessage({ type: "host_disconnect", alias });
-<<<<<<< 4a9ea24cab0486b03991639278cf57f1ff50dc49
-  });
-  const toggleHostsPop = (e) => {
-    e.stopPropagation();
-    if (hostsPop.classList.contains("open")) { hostsPop.classList.remove("open"); return; }
-    closeStatusPops(hostsPop);
-    renderHostsPop();
-    hostsPop.classList.add("open");
-    fitPop(hostsPop);
-    vscode.postMessage({ type: "hosts" });
-  };
-  hostsQ.onclick = toggleHostsPop;
-  hostsQ.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleHostsPop(e); } };
-  document.addEventListener("click", (e) => {
-    if (hostsPop.classList.contains("open") && !hostsPop.contains(e.target)) hostsPop.classList.remove("open");
-  });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hostsPop.classList.remove("open"); });
-=======
   }
->>>>>>> full-build
   vscode.postMessage({ type: "hosts" });
   // ---- Allowed commands manager (mentat.allowCommands) ----
   const allowPop = document.getElementById("allowPop");
@@ -2587,13 +2568,10 @@
       fsToggle(ev.side);
     } else if (ev.type === "sessions") {
       pastChats = Array.isArray(ev.sessions) ? ev.sessions : [];
-<<<<<<< 4a9ea24cab0486b03991639278cf57f1ff50dc49
       save({ chats: pastChats.length > 0 });
       syncHint();
-=======
       chatNow = ev.current || null;
       fsChats();
->>>>>>> full-build
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
       setReplyQuote("");
       renderHistory(ev.messages);

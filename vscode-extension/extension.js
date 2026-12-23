@@ -1396,12 +1396,8 @@ class MentatViewProvider {
       vscode.window.setStatusBarMessage("Starter hidden · mentat menu › Starters", 4000);
     } else if (msg.type === "set_incognito") {
       this.setIncognito(Boolean(msg.on));
-<<<<<<< 4a9ea24cab0486b03991639278cf57f1ff50dc49
-=======
     } else if (msg.type === "delete_sessions" && Array.isArray(msg.ids)) {
       this._send({ type: "delete_sessions", ids: msg.ids.map(String) });
-    } else if (msg.type === "clear_history") {
-      this._send({ type: "clear_history" });
     } else if (msg.type === "left_side") {
       this._context.globalState.update("mentat.leftHidden", Boolean(msg.hidden));
     } else if (msg.type === "panel_focus") {
@@ -1410,7 +1406,6 @@ class MentatViewProvider {
       this.showFiles();
     } else if (msg.type === "show_history") {
       this.showHistory();
->>>>>>> full-build
     } else if (msg.type === "stop") {
       // Ask the agent to cancel the run (keeps the chat and the process). Kill only if it doesn't answer.
       if (!this._proc) { this._post({ type: "cancelled", idle: true }); return; }

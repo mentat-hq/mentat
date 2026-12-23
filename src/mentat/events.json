@@ -452,8 +452,6 @@
    "extension",
    "panel"
   ],
-<<<<<<< 4a9ea24cab0486b03991639278cf57f1ff50dc49
-=======
   "show_files": [
    "extension",
    "panel"
@@ -461,7 +459,6 @@
   "show_history": [
    "extension"
   ],
->>>>>>> full-build
   "show_rules": [
    "extension"
   ],

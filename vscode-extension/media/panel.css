@@ -1126,13 +1126,8 @@
   .cx-empty { padding: 4px 10px 8px 34px; font-size: 11px; color: var(--vscode-descriptionForeground); }
   @media (max-width: 220px) { .cx-shb { padding-left: 6px; } .cx-empty { padding-left: 28px; } }
   /* Wide-screen chat layout (issue 526): below 640px (or 640px..1279px while split worker view halves #log), zero visual
-<<<<<<< 4a9ea24cab0486b03991639278cf57f1ff50dc49
-     change. Once the chat pane is 640px+ (640px+ full panel, or 1280px+ with body.wv-open), cap the reading column
-     at 720px with full-bleed #log scroll hit-area, centered composer/live status, the welcome in one row, and grouped turns. */
-=======
      change. Once the chat pane is 640px+ (640px+ full panel, or 1280px+ with body.side-open), cap the reading column
-     at 720px with full-bleed #log scroll hit-area, centered composer/live status, scaled welcome, and grouped turns. */
->>>>>>> full-build
+     at 720px with full-bleed #log scroll hit-area, centered composer/live status, the welcome in one row, and grouped turns. */
   @media (min-width: 640px) {
     body:not(.side-open) {
       --m-col-max: 720px;
@@ -1158,19 +1153,14 @@
       color: var(--vscode-descriptionForeground);
       opacity: 1;
     }
-<<<<<<< 4a9ea24cab0486b03991639278cf57f1ff50dc49
     /* The line beside the logo. --sub-w: panel.js holdSub. */
-    body:not(.wv-open) .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
-    body:not(.wv-open) .welcome > .welcome-title { text-indent: 0; }
-    body:not(.wv-open) .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }
-    body:not(.wv-open) .welcome > .welcome-sub.note { justify-content: flex-start; max-width: none; }
-    body:not(.wv-open) .welcome > .welcome-sub.note span { overflow: visible; }
-    body:not(.wv-open) #log .msg.user { max-width: min(78%, 520px); }
-    body:not(.wv-open) #log .msg.user:not(.img-only) {
-=======
+    body:not(.side-open) .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
+    body:not(.side-open) .welcome > .welcome-title { text-indent: 0; }
+    body:not(.side-open) .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }
+    body:not(.side-open) .welcome > .welcome-sub.note { justify-content: flex-start; max-width: none; }
+    body:not(.side-open) .welcome > .welcome-sub.note span { overflow: visible; }
     body:not(.side-open) #log .msg.user { max-width: min(78%, 520px); }
     body:not(.side-open) #log .msg.user:not(.img-only) {
->>>>>>> full-build
       background: color-mix(in srgb, var(--mode-soft) 7%, var(--vscode-input-background));
     }
     body:not(.side-open) #log .msg.user:not(.img-only):not(.editing) {
@@ -1203,19 +1193,14 @@
       color: var(--vscode-descriptionForeground);
       opacity: 1;
     }
-<<<<<<< 4a9ea24cab0486b03991639278cf57f1ff50dc49
     /* The line beside the logo. --sub-w: panel.js holdSub. */
-    body.wv-open .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
-    body.wv-open .welcome > .welcome-title { text-indent: 0; }
-    body.wv-open .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }
-    body.wv-open .welcome > .welcome-sub.note { justify-content: flex-start; max-width: none; }
-    body.wv-open .welcome > .welcome-sub.note span { overflow: visible; }
-    body.wv-open #log .msg.user { max-width: min(78%, 520px); }
-    body.wv-open #log .msg.user:not(.img-only) {
-=======
+    body.side-open .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
+    body.side-open .welcome > .welcome-title { text-indent: 0; }
+    body.side-open .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }
+    body.side-open .welcome > .welcome-sub.note { justify-content: flex-start; max-width: none; }
+    body.side-open .welcome > .welcome-sub.note span { overflow: visible; }
     body.side-open #log .msg.user { max-width: min(78%, 520px); }
     body.side-open #log .msg.user:not(.img-only) {
->>>>>>> full-build
       background: color-mix(in srgb, var(--mode-soft) 7%, var(--vscode-input-background));
     }
     body.side-open #log .msg.user:not(.img-only):not(.editing) {
