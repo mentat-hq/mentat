@@ -93,7 +93,7 @@
     const wkInput = wkRoot.querySelector(".wk-input");
     const wkSend = wkRoot.querySelector(".wk-send");
     if (wkInput) {
-      if (wkInput.rows !== 2) wkInput.rows = 2;
+      if (wkInput.rows !== 1) wkInput.rows = 1;
       const wantPh = wkInput.disabled ? "Worker finished — continue in chat" : "Steer this worker...";
       if (wkInput.placeholder !== wantPh) wkInput.placeholder = wantPh;
     }

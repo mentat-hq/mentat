@@ -557,9 +557,21 @@ body.vscode-light .wk .wk-status.done {
   background: linear-gradient(to bottom, transparent, var(--vscode-sideBar-background));
 }
 
+/* The slim input of the main chat: one row while the text fits */
+.wk .composer-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+}
+
 .wk .composer-card textarea {
-  min-height: 44px;
-  padding: 10px 12px 4px;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  height: 26px;
+  padding: 4px;
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--vscode-foreground);
@@ -572,8 +584,7 @@ body.vscode-light .wk .wk-status.done {
 }
 
 .wk .composer-bar {
-  padding: 4px 8px 7px;
-  gap: 4px;
+  padding: 0;
 }
 
 .wk .wk-hint {
