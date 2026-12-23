@@ -16,3 +16,5 @@
   4. Every box is destroyed at its cap or hours. `vast.py list` shows boxes, plans and per-run cost;
      `vast.py sweep` destroys mentat-bench boxes no live run or reaper watches. Details:
      docs/self-hosting-benchmark.md.
+  5. Before a release: `vast.py run ... --install-test` builds the commit's wheel on a clean box and installs it as a
+     new user, then runs doctor and the demo test. Results: `summary.md` and one log per step.

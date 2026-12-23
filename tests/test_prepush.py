@@ -1,7 +1,11 @@
 import os
+import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+import pytest
 
 from mentat import workspace
 
@@ -91,7 +95,7 @@ def test_prepush_failure_reports_failed_lines_and_rerun_hint(tmp_path: Path):
     assert r.returncode == 1
     assert "FAILED tests/test_a.py::test_x" in r.stderr
     assert "ERROR tests/test_b.py" in r.stderr
-    assert "uv run --group dev pytest -q -n auto" in r.stderr
+    assert "uv run --group dev pytest -q -n 8" in r.stderr
 
 
 def test_real_recipes_filters_manual_and_skipped(tmp_path: Path):
@@ -120,3 +124,66 @@ def test_real_recipes_filters_manual_and_skipped(tmp_path: Path):
     assert "rail-end-dot.json" in repo_kept
     assert "gemma-ssh-tmux.json" not in repo_kept
     assert "short-reply-gemma.json" not in repo_kept
+
+
+@pytest.mark.parametrize("script", ["prepush.sh", "gpu-run.sh"])
+def test_heavy_scripts_move_into_their_own_scope_once(tmp_path: Path, script):
+    """A fake systemd-run notes its arguments, then runs the command: the second start must not ask again."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "systemd-run").write_text(
+        f'#!/bin/bash\necho "$*" >>{tmp_path}/calls\n[ "${{@: -1}}" = true ] && exit 0\n'
+        f'echo "scope=$MENTAT_PREPUSH_SCOPE$MENTAT_GPU_SCOPE" >>{tmp_path}/calls\n')
+    (bin_ / "systemd-run").chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "MENTAT_PREPUSH_SCOPE": "", "MENTAT_GPU_SCOPE": ""}
+    run = subprocess.run(["bash", str(ROOT / "scripts" / script), "job", "cmd"], env=env, cwd=ROOT, timeout=30,
+                         capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    probe, real, seen = (tmp_path / "calls").read_text().splitlines()
+    assert probe.endswith(" true") and "--scope" in real and real.endswith("job cmd") and seen == "scope=1"
+    assert ("MemoryMax=12G" in real) == (script == "prepush.sh")  # a model file counts as cache: no limit there
+
+
+def test_a_stopped_push_leaves_no_test_run_or_place_in_the_queue(tmp_path: Path):
+    """SIGTERM to the script alone, once while its tests run and once while it waits for another run."""
+    repo, bin_ = tmp_path / "repo", tmp_path / "bin"
+    (repo / "scripts").mkdir(parents=True)
+    bin_.mkdir()
+    shutil.copy(ROOT / "scripts" / "prepush.sh", repo / "scripts" / "prepush.sh")
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    fakes = {"python3": 'case "$*" in *docs_only*) exit 1;; esac', "node": "exit 0",
+             "uv": f'case "$*" in *pytest*) echo $$ >{tmp_path}/tests; exec sleep 60;; esac'}
+    for name, body in fakes.items():
+        (bin_ / name).write_text(f"#!/bin/bash\n{body}\n")
+        (bin_ / name).chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "XDG_CACHE_HOME": str(tmp_path / "cache"),
+           "MENTAT_PREPUSH_SCOPE": "1"}
+
+    def push(err):
+        return subprocess.Popen(["bash", "scripts/prepush.sh"], cwd=repo, env=env, stdout=subprocess.DEVNULL, stderr=err)
+
+    def until(check):
+        end = time.time() + 20
+        while not check():
+            assert time.time() < end
+            time.sleep(0.05)
+
+    def children(pid):
+        return subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout.split()
+
+    pid_file = tmp_path / "tests"
+    first = push(subprocess.DEVNULL)
+    until(lambda: pid_file.exists() and pid_file.read_text().strip())
+    with open(tmp_path / "err", "w") as err:
+        second = push(err)
+    until(lambda: "waiting for another" in (tmp_path / "err").read_text() and children(second.pid))
+    queued = children(second.pid)
+    for script, left in ((second, queued), (first, [pid_file.read_text().strip()])):
+        script.terminate()
+        assert script.wait(10) == 143
+        until(lambda pids=left: not any(_running(p) for p in pids))
+
+
+def _running(pid: str) -> bool:
+    out = subprocess.run(["ps", "-o", "stat=", "-p", pid], capture_output=True, text=True).stdout.strip()
+    return bool(out) and not out.startswith("Z")
