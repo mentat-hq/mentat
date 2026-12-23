@@ -596,6 +596,14 @@ def test_install_test_box_gets_the_wheel_and_nothing_else():
     assert steps == sorted(steps)
 
 
+@pytest.mark.parametrize("text, ok", [("- pass: setup\n- pass: demo (9 s)\n", True), ("- FAIL: uv\n- pass: demo\n", False),
+                                      ("- pass: setup\n", False), (None, False)])
+def test_install_test_with_a_failed_or_missing_step_is_not_done(tmp_path, text, ok):
+    if text:
+        (tmp_path / "summary.md").write_text(text)
+    assert vast.install_passed(tmp_path) is ok
+
+
 def test_llamacpp_box_is_refused_before_renting_when_the_commit_lacks_the_engine_commands():
     import subprocess
     head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()

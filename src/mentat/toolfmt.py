@@ -117,10 +117,11 @@ def text_tool_calls(content: str, tools: list[dict]) -> tuple[list[dict], str]:
     return calls, head.strip()
 
 
-def after_stream(ui, content: str, calls: list, tools: list[dict], capped: bool, think_len: int) -> tuple:
-    """(calls, content, extra reply fields) once a streamed reply ends: calls written as text are read, and a
-    reply stopped for thinking too long is marked so the run asks for an action."""
-    if not calls and content:
+def after_stream(ui, content: str, calls: list, tools: list[dict] | tuple, capped: bool, think_len: int) -> tuple:
+    """(calls, content, extra reply fields) once a streamed reply ends: calls written as text are read (#366), and
+    a reply stopped for thinking too long is marked so the run asks for an action. No tools means the reply holds
+    no call: a summary that names the tool-call tags is just text (#696)."""
+    if not calls and content and tools:
         calls, content = text_tool_calls(content, tools)
         if calls:
             ui.info(f"(read {len(calls)} tool call(s) the model wrote as text)")

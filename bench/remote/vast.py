@@ -929,6 +929,10 @@ def run(a: argparse.Namespace) -> int:
                 meta["end"] = "wound down near the cap; finished tasks synced"
                 log(meta["end"])
                 return 0
+        if fresh and not install_passed(dest):
+            meta["end"] = "install test FAILED"
+            log("install test FAILED; results synced")
+            return 1
         meta["end"] = "done"
         log("bench finished; results synced")
         return 0
@@ -993,6 +997,12 @@ def run(a: argparse.Namespace) -> int:
             post_spend(f"Run `{a.run}` (plan {plan['id']}{', pre-approved' if plan.get('auto') else ''}): "
                        f"{meta.get('end')}, ${cost if cost is not None else float('nan'):.2f} of the ${a.cap:.2f} cap "
                        f"on {meta['offer']['gpu_name']}.")
+
+
+def install_passed(dest: Path) -> bool:
+    """The install test reached its last step and no step failed."""
+    text = (dest / "summary.md").read_text() if (dest / "summary.md").is_file() else ""
+    return "- pass: demo" in text and "FAIL" not in text
 
 
 def write_status(dest: Path, meta: dict, phase: str) -> None:
