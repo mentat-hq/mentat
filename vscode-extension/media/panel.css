@@ -1247,3 +1247,47 @@
     }
     body.side-open #log .msg.user.editing { width: min(78%, 520px); }
   }
+  /* mentat in full screen (issue 762), 1200px and wider: chats on the left, the chat in the middle, a worker or the
+     Overview on the right. A 36px strip on top holds the hide/show buttons, which stay where they are in every state. */
+  .fs-pane, .fs-corner { display: none; }
+  @media (min-width: 1200px) {
+    body { --fs-w: 232px; padding: 36px 0 0 var(--fs-w); }
+    body.fs-noleft { --fs-w: 0px; }
+    body.side-open { padding-right: calc((100% - var(--fs-w)) / 2); }
+    .worker-view, body.side-open .ov { left: calc(var(--fs-w) + (100% - var(--fs-w)) / 2); }
+    body.fs-full .worker-view, body.fs-full.side-open .ov { left: var(--fs-w); border-left: 0; }
+    body:not(.side-open) .worker-view, body:not(.side-open) .ov { visibility: hidden; }  /* put away, still open */
+    .wk-head, .ov-head { padding-right: 74px; }
+    .wk-pop, #ovBtn, .recent { display: none !important; }  /* full width and the left side do their work here */
+    body .ghost-bar { position: fixed; top: 3px; left: 68px; z-index: 60; padding: 0; }
+    body:not(.fs-noleft) .ghost-bar { display: none !important; }
+    body:not(.fs-noleft) .fs-pane { display: flex; }
+    .fs-corner { display: flex; }
+  }
+  .fs-pane { position: fixed; inset: 0 auto 0 0; z-index: 41; width: 232px; flex-direction: column; padding: 40px 8px 8px;
+    border-right: 1px solid var(--vscode-panel-border); background: color-mix(in srgb, var(--vscode-foreground) 2.5%, var(--vscode-sideBar-background)); }
+  .fs-row { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 30px; flex-shrink: 0; margin: 0; padding: 0 8px; border: 0; border-radius: 7px;
+    background: none; color: var(--vscode-foreground); font: inherit; text-align: left; opacity: 1; cursor: pointer; }
+  .fs-row svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--vscode-descriptionForeground); }
+  .fs-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fs-row:hover { background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent); }
+  .fs-row.on { background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent); }
+  .fs-row:focus-visible, .fs-corner button:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: -1px; }
+  #fsGhost.on svg { color: var(--mode-accent); }
+  .fs-row .n { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--mode-accent); }
+  .fs-h { height: 26px; margin-top: 12px; padding: 0 8px; line-height: 26px; font-size: 11px; color: var(--vscode-descriptionForeground); }
+  .fs-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+  .fs-foot { margin: 0 -8px; padding: 8px 8px 0; border-top: 1px solid var(--vscode-panel-border); }
+  .fs-chat .r-del { position: absolute; right: 6px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; visibility: hidden; }
+  .fs-chat:hover .r-del, .fs-chat:focus-within .r-del { visibility: visible; }
+  .fs-chat:not(.on):hover > span, .fs-chat:not(.on):focus-within > span { margin-right: 20px; }
+  .fs-chat .r-del:hover, .fs-chat .r-del:focus-visible { color: var(--m-ember); }
+  .fs-chat .r-del svg { width: 11px; height: 11px; color: inherit; }
+  .fs-corner { position: fixed; top: 5px; z-index: 60; gap: 2px; }
+  .fs-corner.l { left: 8px; } .fs-corner.r { right: 10px; }
+  .fs-corner button { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; display: inline-flex; align-items: center; justify-content: center;
+    opacity: 1; color: var(--vscode-descriptionForeground); cursor: pointer; }
+  .fs-corner button:hover { background: var(--vscode-toolbar-hoverBackground); color: var(--vscode-foreground); }
+  .fs-corner button[aria-disabled="true"] { opacity: 0.35; background: none; cursor: default; }
+  .fs-corner svg { width: 15px; height: 15px; }

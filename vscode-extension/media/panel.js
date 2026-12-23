@@ -545,6 +545,7 @@
     setBusy(false);
     hidePop();
     closeSplit(true);  // the worker belongs to the chat being left; its line opens it again there
+    chatNow = null;
     showWelcome(fresh);
   }
   function forgetPrompts() { promptHistory.length = 0; histIdx = 0; draft = ""; }
@@ -623,6 +624,7 @@
 
   function setBusy(on) {
     document.body.classList.toggle("busy", !!on);
+    if (busy !== on) setTimeout(() => fsTurn(on), 0);
     busy = on;
     sendBtn.style.display = on ? "none" : "inline-flex";
     stopBtn.style.display = on ? "inline-flex" : "none";
@@ -1140,7 +1142,7 @@
   function openSplit(job) {
     hidePop();
     ovClose(); cxClose();
-    splitJob = job.id; ovFrom = false;
+    splitJob = job.id; ovFrom = rightHidden = false;
     document.body.classList.add("wv-open");  // shown first: a hidden list of steps can't scroll to the current one
     sideSync();
     workerView.load({ meta: jobMeta(job), events: job.events });
@@ -1787,6 +1789,7 @@
   function setIncognito(on) {
     incognito = on;
     ghostSwitch.classList.toggle("on", on);
+    fsEl("fsGhost").classList.toggle("on", on);
     ghostSwitch.setAttribute("aria-checked", String(on));
     composerCardEl.classList.toggle("ghost", on);
     input.placeholder = on ? "Ghost chat" : BASE_PLACEHOLDER;
@@ -2087,7 +2090,7 @@
   function ovBadge() {
     const n = ovPending().length || Array.from(jobs.values()).filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
     ovBtn.classList.toggle("needs", n > 0);
-    ovBtnN.textContent = badgeCount(n);
+    ovBtnN.textContent = fsEl("fsOvN").textContent = badgeCount(n);
     const run = gpuOn && gpuSnap && gpuSnap.running[0], gw = gpuOn && gpuSnap ? gpuSnap.waiting.length : 0;
     const on = [...new Set(sshActive.map((a) => a.host))];
     ovBtn.classList.toggle("running", !!curJob || on.length > 0);
@@ -2096,7 +2099,7 @@
   function ovOpen() {
     hidePop(); usagePop.classList.remove("open"); cxClose();
     ovRender();
-    document.body.classList.add("ov-open"); ovBtn.classList.add("open"); sideSync();
+    rightHidden = false; document.body.classList.add("ov-open"); ovBtn.classList.add("open"); sideSync();
     vscode.postMessage({ type: "hosts" }); cxSend({ op: "get" });
     if (gpuOn) vscode.postMessage({ type: "gpu_queue" });
     const back = document.getElementById("ovBack"); if (back) back.focus();
@@ -2105,9 +2108,85 @@
   // The column beside the chat holds one thing at a time: a worker, the Overview or the context (panel.css .side-open).
   function sideSync() {
     const b = document.body.classList;
-    b.toggle("side-open", b.contains("wv-open") || b.contains("ov-open") || b.contains("cx-open"));
+    fsSync();
+    b.toggle("side-open", (b.contains("wv-open") || b.contains("ov-open") || b.contains("cx-open")) && !(rightHidden && fsMq.matches));
     chat.syncSoon();
   }
+  // ---- mentat in full screen (issue 762; layout in panel.css). The left side's state is the person's, for every
+  // window (the extension keeps it); the right side comes back when they open something in it.
+  const fsMq = matchMedia("(min-width: 1200px)");
+  const fsBody = document.body.classList;
+  const fsEl = (id) => document.getElementById(id);
+  let rightHidden = false, chatRows = [], chatNow = null;
+  function fsSync() {
+    const has = fsBody.contains("wv-open") || fsBody.contains("ov-open") || fsBody.contains("cx-open");
+    if (!has) { fsBody.remove("fs-full"); rightHidden = false; }
+    const mac = /Mac/.test(navigator.platform);
+    const btn = (id, tip, keys, on) => {
+      const b = fsEl(id);
+      b.dataset.tip = tip + (keys ? " (" + keys + ")" : "");
+      b.setAttribute("aria-label", tip);
+      b.setAttribute("aria-disabled", String(!on));
+    };
+    btn("fsLeft", (fsBody.contains("fs-noleft") ? "Show" : "Hide") + " left side", mac ? "\u2303\u2318B" : "Alt+B", true);
+    btn("fsRight", (rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "\u21e7\u2303\u2318B" : "Alt+Shift+B", has);
+    btn("fsWide", fsBody.contains("fs-full") ? "Back to half" : "Full width", mac ? "\u2303\u2318M" : "Alt+M", has && !rightHidden);
+    btn("fsFiles", "Your files", "", true);
+    fsEl("fsOv").classList.toggle("on", fsBody.contains("ov-open"));
+  }
+  function fsToggle(what) {
+    if (!fsMq.matches) return;
+    const has = fsEl("fsRight").getAttribute("aria-disabled") === "false";
+    if (what === "left") vscode.postMessage({ type: "left_side", hidden: fsBody.toggle("fs-noleft") });
+    else if (what === "right" && has) rightHidden = !rightHidden;
+    else if (what === "wide" && has && !rightHidden) fsBody.toggle("fs-full");
+    sideSync();
+  }
+  // Past chats by day. The open chat keeps its place until a message is sent in it.
+  function fsChats() {
+    const first = log.querySelector(".msg.user");
+    const now = incognito || !first ? null : chatNow || { ts: Date.now() / 1000, title: (first.dataset.turn || first.textContent).replace(/\s+/g, " ").trim().slice(0, 80) };
+    const rows = (now ? [{ ...now, on: true }] : []).concat(chatRows).sort((a, b) => b.ts - a.ts);
+    const day = new Date(); day.setHours(0, 0, 0, 0);
+    const today = day.getTime() / 1000; day.setDate(day.getDate() - 1);
+    const group = (t) => (t >= today ? "Today" : t >= day.getTime() / 1000 ? "Yesterday" : "Earlier");
+    let last = "";
+    fsEl("fsList").innerHTML = rows.map((x) => {
+      const g = group(x.ts), head = g === last ? "" : '<div class="fs-h">' + g + "</div>";
+      last = g;
+      const t = escHtml(x.title || "Untitled chat");
+      return head + '<div class="fs-row fs-chat' + (x.on ? ' on" aria-current="true"' : '" data-sid="' + escHtml(x.id) + '"') + ' role="button" tabindex="0"><span>' + t + "</span>"
+        + (x.on ? "" : '<button class="r-del" data-tip="Delete chat" aria-label="Delete chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>') + "</div>";
+    }).join("");
+  }
+  // A message moves the chat to the top of the list at once; when the answer is in, the agent's own list replaces it.
+  function fsTurn(on) {
+    if (on && chatNow) chatNow.ts = Date.now() / 1000;
+    if (on) fsChats(); else if (fsMq.matches) fsAsk();
+  }
+  const fsAsk = () => vscode.postMessage({ type: "list_sessions" });
+  fsEl("fsList").addEventListener("click", (e) => {
+    const r = e.target.closest(".fs-chat[data-sid]");
+    if (!r) return;
+    if (e.target.closest(".r-del")) vscode.postMessage({ type: "delete_sessions", ids: [r.dataset.sid] });
+    else vscode.postMessage({ type: "load_session", id: r.dataset.sid });
+  });
+  fsEl("fsList").addEventListener("keydown", (e) => {
+    if (!e.target.matches(".fs-chat")) return;
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.target.click(); }
+    else if (e.key === "Delete" && e.target.dataset.sid) { e.preventDefault(); e.target.querySelector(".r-del").click(); }
+  });
+  fsEl("fsNew").onclick = () => { vscode.postMessage({ type: "clear" }); emptyChat(true); input.focus(); };
+  fsEl("fsFind").onclick = () => vscode.postMessage({ type: "show_history" });
+  fsEl("fsGhost").onclick = () => { vscode.postMessage({ type: "set_incognito", on: true }); input.focus(); };
+  fsEl("fsOv").onclick = () => ovBtn.click();
+  fsEl("fsSet").onclick = () => vscode.postMessage({ type: "open_settings" });
+  fsEl("fsLeft").onclick = () => fsToggle("left");
+  fsEl("fsRight").onclick = () => fsToggle("right");
+  fsEl("fsWide").onclick = () => fsToggle("wide");
+  fsEl("fsFiles").onclick = () => vscode.postMessage({ type: "show_files" });
+  fsMq.addEventListener("change", () => { sideSync(); if (fsMq.matches) fsAsk(); });
+  fsSync();
   const ovIsOpen = () => document.body.classList.contains("ov-open");
   ovBtn.onclick = (e) => { e.stopPropagation(); if (ovIsOpen()) ovClose(); else ovOpen(); };
   ovBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ovBtn.onclick(e); } };
@@ -2199,7 +2278,7 @@
   const cxSend = (m) => vscode.postMessage(Object.assign({ type: "context" }, m));
   function cxOpen() {
     hidePop(); usagePop.classList.remove("open"); ovClose();
-    document.body.classList.add("cx-open"); sideSync();
+    rightHidden = false; document.body.classList.add("cx-open"); sideSync();
     cxRender(); cxSend({ op: "get" });
     const back = document.getElementById("cxBack"); if (back) back.focus();
   }
@@ -2429,7 +2508,12 @@
           modelList.appendChild(b);
         }
       }
+    } else if (ev.type === "toggle_side") {
+      fsToggle(ev.side);
     } else if (ev.type === "sessions") {
+      chatRows = Array.isArray(ev.sessions) ? ev.sessions : [];
+      chatNow = ev.current || null;
+      fsChats();
       const box = document.getElementById("recentChats");
       const list = Array.isArray(ev.sessions) ? ev.sessions.slice(0, 3) : [];
       save({ chats: list.length > 0 });

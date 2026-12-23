@@ -210,6 +210,10 @@
    "agent",
    "panel"
   ],
+  "left_side": [
+   "extension",
+   "panel"
+  ],
   "list_models": [
    "extension",
    "panel"
@@ -446,6 +450,10 @@
    "extension",
    "panel"
   ],
+  "show_files": [
+   "extension",
+   "panel"
+  ],
   "show_history": [
    "extension",
    "panel"
@@ -512,6 +520,10 @@
   ],
   "think": [
    "agent",
+   "panel"
+  ],
+  "toggle_side": [
+   "extension",
    "panel"
   ],
   "tool_end": [

@@ -661,6 +661,11 @@ def test_session_history_archive_list_and_load(tmp_path):
     # Path traversal rejected
     assert a.load_history_session("../sess") is None
 
+    # Opening a chat and leaving it again keeps its date and its place in the list
+    assert a.current_chat() == {"ts": sessions[0]["ts"], "title": "First chat prompt"}
+    a.reset(clear_saved=True)
+    assert a.list_sessions() == sessions and a.current_chat() is None
+
 
 def test_top_chats_ranks_open_chat_and_history(tmp_path):
     sfile = tmp_path / "sess.json"
