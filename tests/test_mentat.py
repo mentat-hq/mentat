@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import cli, models, system, vscode, windows, ollama, offline
+from mentat import cli, models, system, vscode, windows, ollama
 from mentat.system import Runner
 
 
@@ -91,19 +91,6 @@ def test_merge_dry_run_writes_nothing(tmp_path):
 def test_code_cmd_windows_shim():
     assert vscode.code_cmd("C:/x/code.cmd", "--list-extensions")[:2] == ["cmd", "/c"]
     assert vscode.code_cmd("/usr/bin/code", "-v") == ["/usr/bin/code", "-v"]
-
-
-# ---------- Ollama / offline text ----------
-
-def test_dropin_has_tier_context_and_localhost():
-    text = ollama.dropin_content(models.TIERS["small"])
-    assert "OLLAMA_CONTEXT_LENGTH=16384" in text and "127.0.0.1:11434" in text
-    assert text.splitlines()[1] == "[Service]"
-
-
-def test_offline_rules_block_ollama_user_off_loopback():
-    rules = offline.rules()
-    assert 'meta skuid "ollama" oifname != "lo"' in rules and "drop" in rules
 
 
 # ---------- Windows helpers ----------
@@ -319,8 +306,6 @@ def test_ask_needs_flag_without_terminal(monkeypatch):
 
 # ---------- CLI ----------
 
-# ---------- Ollama / offline text ----------
-
 
 
 def test_privacy_hides_copilot():
@@ -331,41 +316,6 @@ def test_vision_tiers():
     assert models.get_tier("medium", 16, vision=True).model == "gemma4:12b"
     assert models.get_tier("auto", 8, vision=True).model == "qwen3.5:9b"
     assert models.get_tier("large", 8, vision=True).context == models.TIERS["large"].context
-
-
-# ---------- Ollama installer prerequisites ----------
-
-def _which(present):
-    return lambda name: f"/usr/bin/{name}" if name in present else None
-
-
-def test_prereqs_installs_zstd_with_apt(monkeypatch):
-    monkeypatch.setattr(ollama.shutil, "which", _which({"curl", "apt-get"}))
-    calls = []
-    r = Runner()
-    monkeypatch.setattr(r, "run", lambda cmd, **kw: calls.append(cmd))
-    ollama.install_prereqs(r)
-    assert calls[0][-2:] == ["update", "-q"]
-    assert calls[1][-1] == "zstd" and "apt-get" in calls[1]
-
-
-def test_prereqs_nothing_missing(monkeypatch):
-    monkeypatch.setattr(ollama.shutil, "which", _which({"curl", "zstd", "apt-get"}))
-    r = Runner()
-    monkeypatch.setattr(r, "run", lambda cmd, **kw: pytest.fail("should not run"))
-    ollama.install_prereqs(r)
-
-
-def test_prereqs_dnf_and_unknown(monkeypatch):
-    monkeypatch.setattr(ollama.shutil, "which", _which({"dnf"}))
-    calls = []
-    r = Runner()
-    monkeypatch.setattr(r, "run", lambda cmd, **kw: calls.append(cmd))
-    ollama.install_prereqs(r)
-    assert calls == [[*ollama.sudo_prefix(), "dnf", "install", "-y", "curl", "zstd"]]
-    monkeypatch.setattr(ollama.shutil, "which", _which(set()))
-    with pytest.raises(RuntimeError, match="zstd"):
-        ollama.install_prereqs(r)
 
 
 from mentat import demo  # its own tests: tests/test_demo.py
@@ -476,7 +426,7 @@ def test_install_self_failure_stops_setup_linux(monkeypatch, tmp_path, capsys):
         monkeypatch.setattr(cli.engine, name, lambda *a, reply=reply: reply)
     monkeypatch.setattr(cli.enginebuild, "system_libraries", lambda r: None)
     monkeypatch.setattr(cli, "download_model", lambda r, m, *a: m)
-    args = argparse.Namespace(skip_vscode=True, from_hf=False, source_models="auto", from_windows=True, source="git+x")
+    args = argparse.Namespace(skip_vscode=True, from_windows=True, source="git+x")
     capsys.readouterr()
     rc = cli.setup_linux(r, cli.TIERS["small"], fake_machine("wsl", 8.0), args)
     out = capsys.readouterr().out
@@ -600,7 +550,7 @@ def test_root_steps_go_through_wsl_root_when_started_from_windows(monkeypatch):
     assert system.sudo_prefix(non_interactive=True)[-1:] in (["-n"], [])
 
 
-def test_setup_in_windows_mode_never_shells_out_to_sudo(monkeypatch, tmp_path):
+def test_root_steps_in_windows_mode_never_shells_out_to_sudo(monkeypatch, tmp_path):
     """Started from Windows (MENTAT_ROOT_VIA_WSL set), every root step must go through `wsl.exe -u root`."""
     import subprocess
     monkeypatch.setenv("MENTAT_ROOT_VIA_WSL", "Ubuntu")
@@ -610,10 +560,9 @@ def test_setup_in_windows_mode_never_shells_out_to_sudo(monkeypatch, tmp_path):
         return subprocess.CompletedProcess(cmd, 0, "", "")
     monkeypatch.setattr(subprocess, "run", fake_run)
     monkeypatch.setattr(ollama, "DROPIN", tmp_path / "override.conf")
-    monkeypatch.setattr(ollama, "wait_ready", lambda *a, **k: None)
+    ollama.DROPIN.write_text("")
     r = Runner()
-    tier = models.get_tier("small", None)
-    ollama.configure(r, tier)
+    ollama.remove_config(r)
     r.write(tmp_path / "x" / "f", "data", sudo=True)
     offline_cmds = [*system.sudo_prefix(), "systemctl", "daemon-reload"]
     assert offline_cmds[:6] == ["wsl.exe", "-d", "Ubuntu", "-u", "root", "--"]
@@ -818,7 +767,7 @@ def _no_real_wsl(monkeypatch):
 
 def _fresh_args(**kw):
     import argparse
-    base = dict(tier="auto", model=None, yes=True, dry_run=False, vision=False, from_hf=False, source_models="auto",
+    base = dict(tier="auto", model=None, yes=True, dry_run=False, vision=False, 
                 skip_vscode=True, keep_copilot=False, update_vscode=False, source=None, from_windows=False, fresh=True)
     return argparse.Namespace(**{**base, **kw})
 
@@ -1119,6 +1068,18 @@ def test_install_ps1_isolates_uv_config_and_uses_system_certs():
     assert re.search(no_cfg, modern_help) and re.search(no_cfg, legacy_help) and not re.search(no_cfg, false_help)
     assert re.search(sys_certs, modern_help) and not re.search(sys_certs, legacy_help) and not re.search(sys_certs, false_help)
     assert re.search(native_tls, legacy_help) and not re.search(native_tls, modern_help) and not re.search(native_tls, false_help)
+
+
+def test_a_releases_install_ps1_is_fixed_to_its_own_wheel(tmp_path):
+    import hashlib
+    import runpy
+    bundle = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts" / "build_offline_bundle.py"))
+    whl = tmp_path / "mentat-0.2.9-py3-none-any.whl"
+    whl.write_bytes(b"wheel")
+    text = bundle["pinned_installer"](whl)
+    assert f'$pinnedWheel = "{windows.RELEASES}v0.2.9/{whl.name}"' in text  # the URL Linux is told to install from
+    assert f'$pinnedSha256 = "{hashlib.sha256(b"wheel").hexdigest()}"' in text
+    assert text.isascii() and text.endswith("}\nInstall-Mentat @args\n")  # called on the last line: a cut-off copy runs nothing
 
 
 def test_choose_distro_always_prompts_defaults_to_existing_and_allows_adding_rhel(monkeypatch, capsys):

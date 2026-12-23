@@ -16,10 +16,30 @@ import time
 import urllib.parse
 from collections.abc import Callable, Iterator
 
-from . import ctxguard, gputurn, hardware, llamacpp, ollama
+from . import gputurn, hardware, llamacpp
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+DEFAULT_NUM_CTX = 32768
 SILENT_SECONDS = 60.0  # #429: a warm model that sends nothing this long is stuck; abort and ask once more
+
+
+def chat_options(num_ctx: int = DEFAULT_NUM_CTX, **extra) -> dict:
+    """One options dict for every call (#84) so identical num_ctx is sent on every call and KV cache is preserved."""
+    opts: dict = {"num_ctx": hardware.max_ctx(int(num_ctx or DEFAULT_NUM_CTX))}
+    if os.environ.get("MENTAT_NUM_GPU", "").isdigit():  # hardware tiers: 0 = simulate a machine without a GPU
+        opts["num_gpu"] = int(os.environ["MENTAT_NUM_GPU"])
+    if os.environ.get("MENTAT_SEED", "").isdigit():  # bench: a fixed sampling seed (#366)
+        opts["seed"] = int(os.environ["MENTAT_SEED"])
+    temp = os.environ.get("MENTAT_TEMPERATURE", "").strip()
+    if temp:  # headless runs that must repeat (#376); unset = the model's own default
+        try:
+            t = float(temp)
+            if 0 <= t < float("inf"):  # nan and inf would make the request invalid JSON
+                opts["temperature"] = t
+        except ValueError:
+            pass
+    opts.update(extra)
+    return opts
 
 
 class Silent(TimeoutError):
@@ -91,10 +111,10 @@ def local_only(url: str) -> str:
 
 def body(model: str, messages: list[dict], num_ctx: int, *, tools: list[dict] | None = None,
          stream: bool = False, options: dict | None = None, **extra) -> dict:
-    """The request payload: the same options and never-drop-silently flags on every call."""
+    """The request payload, with the same options on every call. llamacpp.request turns it into the server's own."""
     payload: dict = {"model": model, "messages": messages, "stream": stream,
-                     "options": options if options is not None else ollama.chat_options(num_ctx),
-                     **ctxguard.NO_SILENT_LOSS, **extra}
+                     "options": options if options is not None else chat_options(num_ctx),
+                     **extra}
     if tools:
         payload["tools"] = tools
     return payload

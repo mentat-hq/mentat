@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mentat import agent, llm, ollama, reviewer
+from mentat import agent, llm, reviewer
 from test_agent import FakeUI
 
 
@@ -48,7 +48,7 @@ def test_review_problems_get_exactly_one_repair_round(tmp_path: Path, monkeypatc
     monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     asked = []
 
-    def fake_ask(api, model, request, plan_text, diff, timeout=300, code="", full=False, num_ctx=None):
+    def fake_ask(model, request, plan_text, diff, timeout=300, code="", full=False, num_ctx=None):
         asked.append((model, diff))
         return "PROBLEMS:\n- a.py: should be 3"
 
@@ -81,14 +81,14 @@ def test_review_pass_and_skip(tmp_path: Path, monkeypatch):
     assert any(x["what"] == "review" and x["status"] == "declined" for x in b.actions)
 
 
-def test_reviewer_stays_loaded_with_a_small_context_and_json(monkeypatch):
-    """#123: the reviewer is kept loaded beside the worker (no swap), at REVIEW_CTX, answering JSON."""
+def test_reviewer_asks_with_a_small_context_and_json(monkeypatch):
+    """#123: a small window, so the reviewer fits beside the worker (no swap), answering JSON."""
     sent = []
     reply = {"message": {"content": '{"verdict": "pass", "problems": []}'}}
     monkeypatch.setattr(llm, "chat", lambda payload, *a: sent.append(payload) or reply)
-    out = reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "r", "", "d", code="--- a.py: f\n    1 x")
+    out = reviewer.ask("qwen3:4b", "r", "", "d", code="--- a.py: f\n    1 x")
     (body,) = sent
-    assert body["keep_alive"] == reviewer.REVIEW_KEEP_ALIVE and body["format"] == "json"
+    assert body["format"] == "json"
     assert body["options"]["num_ctx"] == reviewer.REVIEW_CTX == 16384
     assert "CODE AROUND THE CHANGES" in body["messages"][0]["content"]
     assert reviewer.parse(out) == (True, [])
@@ -129,10 +129,10 @@ def test_a_same_family_reviewer_runs_only_when_the_bench_asks(monkeypatch):
 def test_review_ctx_and_seed_follow_the_bench_env(monkeypatch):
     monkeypatch.delenv("MENTAT_REVIEW_CTX", raising=False)
     monkeypatch.delenv("MENTAT_SEED", raising=False)
-    assert reviewer.review_ctx() == reviewer.REVIEW_CTX and "seed" not in ollama.chat_options()
+    assert reviewer.review_ctx() == reviewer.REVIEW_CTX and "seed" not in llm.chat_options()
     monkeypatch.setenv("MENTAT_REVIEW_CTX", "32768")
     monkeypatch.setenv("MENTAT_SEED", "7")
-    assert reviewer.review_ctx() == 32768 and ollama.chat_options()["seed"] == 7
+    assert reviewer.review_ctx() == 32768 and llm.chat_options()["seed"] == 7
 
 
 def test_verdict_never_turns_an_unreadable_reply_into_a_pass():
@@ -161,7 +161,7 @@ def test_ask_caps_the_reply_and_the_plan(monkeypatch):
     sent = []
     reply = {"message": {"content": "{}"}, "done_reason": "stop", "eval_count": 3, "load_duration": 2_000_000_000}
     monkeypatch.setattr(llm, "chat", lambda payload, *a: sent.append(payload) or reply)
-    got = reviewer.ask("http://127.0.0.1:11434", "m", "r", "p" * 9000, "d", full=True)
+    got = reviewer.ask("m", "r", "p" * 9000, "d", full=True)
     (body,) = sent
     assert body["options"]["num_predict"] == reviewer.NUM_PREDICT == 800
     assert "...(plan cut)" in body["messages"][0]["content"] and "p" * (reviewer.MAX_PLAN + 1) not in body["messages"][0]["content"]
@@ -283,8 +283,8 @@ def test_reviewer_overflow_ends_as_error_not_pass(monkeypatch):
         "prompt_eval_count": 16380, "eval_count": 10, "done_reason": "stop",
     })
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
-        reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "fix it", "", "+x=1", num_ctx=16384, full=True)
-    rv = reviewer.run_review("http://127.0.0.1:11434", "qwen3:4b", "fix it", "", "+x=1", "", lambda th: th.join(),
+        reviewer.ask("qwen3:4b", "fix it", "", "+x=1", num_ctx=16384, full=True)
+    rv = reviewer.run_review("qwen3:4b", "fix it", "", "+x=1", "", lambda th: th.join(),
                              num_ctx=16384)
     assert rv.outcome == "error" and "ContextOverflow" in rv.error
 
@@ -293,7 +293,7 @@ def test_reviewer_overflow_ends_as_error_not_pass(monkeypatch):
         "message": {"content": '{"verdict": "pass", "problems": []}'},
         "prompt_eval_count": 400, "eval_count": 12, "done_reason": "stop",
     })
-    got = reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "fix it", "", "+x=1", num_ctx=16384, full=True)
+    got = reviewer.ask("qwen3:4b", "fix it", "", "+x=1", num_ctx=16384, full=True)
     assert reviewer.verdict(got["text"], got["done_reason"]) == ("pass", [])
 
 
@@ -301,7 +301,7 @@ def test_agent_review_passes_peer_ctx_to_avoid_ollama_reload(tmp_path, monkeypat
     monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "nemotron-3-nano:4b"])
     seen: list[int | None] = []
 
-    def fake_run_review(api, model, task, plan_text, diff, code, wait, num_ctx=None):
+    def fake_run_review(model, task, plan_text, diff, code, wait, num_ctx=None):
         seen.append(num_ctx)
         rv = reviewer.Review(model)
         rv.finish({"text": '{"verdict": "pass", "problems": []}', "done_reason": "stop"}, None)

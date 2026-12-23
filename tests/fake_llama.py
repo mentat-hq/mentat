@@ -67,6 +67,5 @@ def serve(monkeypatch, handler: type[Handler]) -> http.server.ThreadingHTTPServe
     srv.key.write(KEY)
     srv.key.flush()
     monkeypatch.setenv("MENTAT_LLAMACPP_KEY_FILE", srv.key.name)
-    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
     monkeypatch.setenv("MENTAT_LLAMACPP_API", f"http://127.0.0.1:{srv.server_port}")
     return srv

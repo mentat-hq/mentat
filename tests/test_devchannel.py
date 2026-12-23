@@ -96,7 +96,6 @@ def test_install_opens_the_demo_folder_or_the_given_one(tmp_path, monkeypatch, a
 def test_offline_is_seen_without_root(tmp_path, monkeypatch, enabled, on):
     monkeypatch.undo()  # the real is_on, not the fixture's
     monkeypatch.setattr(offline, "FLAG", tmp_path / "offline")
-    monkeypatch.setattr(offline.llamacpp, "on", lambda: False)
     monkeypatch.setattr(offline.subprocess, "run", lambda cmd, **k: SimpleNamespace(  # sudo wants a password
         returncode=enabled if cmd[0] == "systemctl" else 1, stderr="", stdout=""))
     assert offline.is_on() is on

@@ -60,7 +60,7 @@ def test_start_is_private_and_stop_ends_it(home, monkeypatch):
     assert "gemma4:12b, nemotron-3-nano:4b" in engine.start()
     args, env = json.loads((home / "seen.json").read_text())
     assert env == [] and args[args.index("--host") + 1] == "127.0.0.1"
-    assert {"--offline", "--no-ui", "--api-key-file"} <= set(args) and args[args.index("--cors-origins") + 1] == "localhost"
+    assert {"--offline", "--no-ui", "--api-key-file", "--no-context-shift"} <= set(args) and args[args.index("--models-max") + 1] == "2" and args[args.index("--cors-origins") + 1] == "localhost"
     assert not {"--tools", "--agent", "--props", "--media-path", "--api-key"} & set(args)
     key = (home / "key").read_text().strip()
     assert len(key) > 30 and key not in " ".join(args) and llamacpp.headers()["Authorization"] == f"Bearer {key}"
@@ -116,13 +116,12 @@ def test_stop_leaves_a_reused_pid_alone(home):
     assert engine.stop() == "llama.cpp is not running"
 
 
-def test_use_and_cli(home, monkeypatch, capsys):
-    monkeypatch.delenv("MENTAT_ENGINE")
-    assert cli.main(["engine", "use", "llamacpp"]) == 0 and llamacpp.on()
+def test_cli_and_an_old_choice_of_ollama(home, monkeypatch, capsys):
     assert cli.main(["engine"]) == 0 and "not running" in capsys.readouterr().out
-    assert cli.main(["engine", "use"]) == 2 and cli.main(["engine", "stop", "ollama"]) == 2
-    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
-    assert "wins" in engine.use("ollama")
+    assert cli.main(["engine", "stop", "ollama"]) == 2
+    llamacpp.CONFIG.write_text("ollama\n")  # a machine that once went back to Ollama
+    engine.start()
+    assert not llamacpp.CONFIG.exists()
 
 
 def test_models_are_listed_unloaded_and_removed(home, monkeypatch, capsys):
@@ -137,7 +136,7 @@ def test_models_are_listed_unloaded_and_removed(home, monkeypatch, capsys):
     assert engine.unload("nemotron-3-nano:4b").endswith("not loaded") and gone == []
     assert cli.main(["engine", "remove", "gemma4:12b"]) == 0 and gone == ["gemma4:12b"]
     assert [f.name for f in folder.iterdir()] == ["notes.txt"]  # only the model's files, never someone else's
-    for args in (["remove"], ["remove", "../engine"], ["use"], ["use", "x"], ["stop", "gemma4:12b"]):
+    for args in (["remove"], ["remove", "../engine"], ["stop", "gemma4:12b"]):
         assert cli.main(["engine", *args]) in (1, 2), args
     assert (home / "llama.cpp").is_dir()
 
@@ -237,16 +236,16 @@ def test_doctor_checks_llamacpp(home, monkeypatch, capsys):
     monkeypatch.setattr(cli.ollama, "installed", lambda: pytest.fail("Ollama isn't needed"))
     monkeypatch.setattr(engine, "check", lambda m: {"tok_s": 69.0, "tools": True})
     args = cli.build_parser().parse_args(["doctor", "--speed"])
-    assert cli._doctor_llamacpp(args) == 0
+    assert cli._doctor_engine(args) == 0
     out = capsys.readouterr().out
     assert "llama.cpp started" in out and "69.0 tokens/sec" in out and "calls tools correctly" in out
     monkeypatch.setattr(engine, "binary", lambda: None)
-    assert cli._doctor_llamacpp(args) == 1 and "mentat setup" in capsys.readouterr().out
+    assert cli._doctor_engine(args) == 1 and "mentat setup" in capsys.readouterr().out
 
 
 def test_setup_on_llamacpp_never_touches_ollama(home, monkeypatch, capsys):
     monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
-    for name in ("install", "configure", "warm_check"):
+    for name in ("api", "installed"):
         monkeypatch.setattr(cli.ollama, name, lambda *a, **k: pytest.fail("Ollama isn't needed"))
     assert cli.main(["setup", "--dry-run", "--tier", "medium", "--skip-vscode"]) == 0
     assert "[1/4] llama.cpp" in capsys.readouterr().out
@@ -254,11 +253,10 @@ def test_setup_on_llamacpp_never_touches_ollama(home, monkeypatch, capsys):
 
 def test_callers_find_models_and_restart_a_dead_server(home, monkeypatch):
     monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
-    for name in ("local_models", "running", "read_dropin"):
+    for name in ("api", "installed"):
         monkeypatch.setattr(cli.ollama, name, lambda *a: pytest.fail("Ollama isn't needed"))
     assert llm.local_models() == ["gemma4:12b", "nemotron-3-nano:4b"] and llm.engine_name() == "llama.cpp"
     assert reviewer.pick("gemma4:12b", llm.local_models(), "auto") == "nemotron-3-nano:4b"
-    assert cli._dropin_context() == hardware.detect().context
     engine.start()
 
     def crash():
@@ -282,17 +280,14 @@ def test_callers_find_models_and_restart_a_dead_server(home, monkeypatch):
 def test_offline_uninstall_and_fresh_without_ollama(home, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(offline, "RULES_PATH", tmp_path / "none.nft")
     monkeypatch.setattr(offline, "was_enabled", lambda: True)
-    engine.use("llamacpp")
-    monkeypatch.delenv("MENTAT_ENGINE", raising=False)
-    monkeypatch.setattr(offline, "_rule_on", lambda: pytest.fail("needs sudo"))
     monkeypatch.setattr(cli.ollama, "installed", lambda: False)
     monkeypatch.setattr(cli, "detect", lambda: cli.Machine("linux", None, None, 16))
-    assert llamacpp.on() and offline.is_on()  # Ollama's rule was on: the choice moves along
+    assert offline.is_on()  # Ollama's rule was on: it still counts
     with pytest.raises(RuntimeError, match="offline"):
         engine.get("gemma4:12b")
     monkeypatch.setattr(offline, "was_enabled", lambda: False)
-    assert "offline on" in engine.use("ollama") and offline.is_on()  # one flag for both engines
-    engine.use("llamacpp")
+    monkeypatch.setattr(offline, "remove_rule", lambda r: pytest.fail("no old rule, so nothing needs sudo"))
+    assert cli.main(["offline", "on"]) == 0 and offline.is_on()
     assert cli.main(["offline", "off"]) == 0 and not offline.is_on()
     assert cli.main(["offline", "on"]) == 0 and offline.is_on() and "downloads no models" in capsys.readouterr().out
     run = cli.Runner(dry_run=False)
@@ -310,3 +305,33 @@ def test_offline_mode_from_ollama_survives_the_move(monkeypatch, tmp_path):
     assert offline.is_on()
     monkeypatch.setattr(offline, "was_enabled", lambda: False)
     assert not offline.is_on()
+
+
+@pytest.mark.parametrize("sudo_works", [True, False])
+def test_offline_off_takes_the_old_ollama_rule_away(monkeypatch, tmp_path, capsys, sudo_works):
+    rule, unit = tmp_path / "offline.nft", tmp_path / "mentat-offline.service"
+    rule.write_text("")
+    unit.write_text("")
+    monkeypatch.setattr(offline, "RULES_PATH", rule)
+    monkeypatch.setattr(offline, "UNIT_PATH", unit)
+    monkeypatch.setattr(offline, "was_enabled", unit.exists)
+    monkeypatch.setattr(cli, "detect", lambda: cli.Machine("linux", None, None, 16))
+
+    def run(self, cmd, **kw):
+        if sudo_works and "rm" in cmd:
+            for path in cmd[cmd.index("-f") + 1:]:
+                os.unlink(path)
+    monkeypatch.setattr(cli.Runner, "run", run)
+    assert cli.main(["offline", "off"]) == (0 if sudo_works else 1)
+    assert offline.is_on() is not sudo_works and ("still on" in capsys.readouterr().out) is not sudo_works
+
+
+def test_uninstall_takes_mentats_ollama_settings_along(home, monkeypatch, tmp_path, capsys):
+    dropin, gone = tmp_path / "mentat.conf", []
+    dropin.write_text("")
+    monkeypatch.setattr(cli.ollama, "DROPIN", dropin)
+    monkeypatch.setattr(cli.ollama, "installed", lambda: True)
+    monkeypatch.setattr(cli.ollama, "remove_config", lambda r: gone.append(1))
+    monkeypatch.setattr(offline, "turn_off", lambda r: None)
+    assert cli.main(["uninstall", "--yes"]) == 0 and gone == [1]
+    assert "run `mentat uninstall --ollama` first" in capsys.readouterr().out

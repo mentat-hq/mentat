@@ -104,7 +104,7 @@ def test_system_libraries_are_installed_only_when_missing(monkeypatch, capsys):
     monkeypatch.setattr(enginebuild.ctypes, "CDLL", missing)
     enginebuild.system_libraries(run)
     assert ran[1:] == [["sudo", "apt-get", "install", "-y", "libgomp1", "libstdc++6"]] and "update" in ran[0]
-    assert cli._doctor_llamacpp(None) == 1 and "sudo apt-get install libgomp1" in capsys.readouterr().out
+    assert cli._doctor_engine(None) == 1 and "sudo apt-get install libgomp1" in capsys.readouterr().out
 
 
 def test_missing_libraries_stop_the_install_before_the_download(monkeypatch, tmp_path):

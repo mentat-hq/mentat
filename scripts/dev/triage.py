@@ -162,12 +162,11 @@ def ask_direct(issue, model):
     prompt = f"Issue #{issue['number']}: {issue['title']}\n\n{issue['body'][:3000]}"
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src"))  # timer runs python3
     from mentat import engine, llamacpp, llm  # the same door to a model as mentat itself, so it follows `mentat engine`
-    if llamacpp.on() and not llamacpp.running():
+    if not llamacpp.running():
         engine.start()
     msgs = [{"role": "system", "content": RULES}, {"role": "user", "content": prompt}]
-    # Ollama holds the answer to the schema; llama.cpp's adapter takes JSON mode only, so check() catches bad values
-    req = llm.body(model, msgs, 8192, options={"temperature": 0}, think=False,
-                   format="json" if llamacpp.on() else SCHEMA)
+    # JSON mode doesn't hold the answer to SCHEMA, so check() catches bad values
+    req = llm.body(model, msgs, 8192, options={"temperature": 0}, think=False, format="json")
     return check_pick(json.loads(llm.chat(req, timeout=300)["message"]["content"]))
 
 

@@ -33,11 +33,11 @@ names. From version 2, `reviews[].raw` and `reviews[].error` hold the reviewer's
 | `end` | str | `done`, `unfinished` (ended with a `NOT finished` or `Plan check` prefix), `max_turns`, `loop_stop`, `search_stop`, `cancelled` or `error` |
 | `turns` | int | model calls of the loop, compaction summaries included (see `compactions`); a call whose tool call had broken arguments still counts |
 | `prompt_chars` | [int] | characters sent per turn (messages + tools): the prompt size, whatever the cache did |
-| `prompt_tokens` | [int] | Ollama `prompt_eval_count` per turn, as Ollama reports it (whether a prefix-cache hit lowers it depends on the Ollama version: compare with `prompt_chars` before reading it as prompt size) |
-| `prompt_eval_ms` | [int] | Ollama `prompt_eval_duration` per turn, ms (prefill time) |
-| `eval_tokens` | [int] | Ollama `eval_count` per turn (tokens generated) |
-| `eval_ms` | [int] | Ollama `eval_duration` per turn, ms |
-| `done_reasons` | [str] | Ollama `done_reason` per turn (`stop`, `length` = cut off, ...) |
+| `prompt_tokens` | [int] | the server's `prompt_eval_count` per turn, the whole prompt, cached part included (runs before Dec 23 2026 used Ollama, where a cache hit could lower it) |
+| `prompt_eval_ms` | [int] | the server's `prompt_eval_duration` per turn, ms (prefill time) |
+| `eval_tokens` | [int] | the server's `eval_count` per turn (tokens generated) |
+| `eval_ms` | [int] | the server's `eval_duration` per turn, ms |
+| `done_reasons` | [str] | the server's `done_reason` per turn (`stop`, `length` = cut off, ...) |
 | `compactions` | [int] | indexes into the per-turn lists of the turns that were compaction summaries, not work |
 | `trims` | int | old tool outputs masked to save space ("old output removed") |
 | `tool_calls` | int | tool calls the model made, `guarded_calls` included |
@@ -106,7 +106,7 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | name | when it trips |
 |---|---|
 | `bad_call` | the model's tool call had broken arguments; asked again |
-| `repeat_limit` | Ollama stopped on its token-repeat limit; asked again |
+| `repeat_limit` | the server stopped on its token-repeat limit; asked again |
 | `silent_retry` | a warm model sent nothing for 60 s with an idle GPU; aborted and asked once more (#429) |
 | `steer_continue` | a mid-run message got a short answer; the run went on (#121) |
 | `cut_continue` | the reply was cut off at the length limit; asked to continue |

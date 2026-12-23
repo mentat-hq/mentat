@@ -1,4 +1,4 @@
-"""Model sources: Docker Hub first, then the Ollama library, then Hugging Face (src/mentat/sources.py)."""
+"""The model list, its Docker Hub copies and the default models (sources.py, dockerhub.py)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import cli, dockerhub, models, ollama, reviewer, sources
+from mentat import cli, dockerhub, models, reviewer, sources
 from mentat.system import Runner
 
 TOKEN = dockerhub.token  # conftest replaces it: no test downloads
@@ -16,94 +16,7 @@ TOKEN = dockerhub.token  # conftest replaces it: no test downloads
 @pytest.fixture(autouse=True)
 def _home(tmp_path, monkeypatch):
     monkeypatch.setattr(sources, "CONFIG", tmp_path / "sources.json")
-    monkeypatch.setattr(sources, "INSTALLED", tmp_path / "model-sources.json")
     monkeypatch.delenv("MENTAT_MODEL_SOURCES", raising=False)
-
-
-def _fake(monkeypatch, *, up=("docker", "ollama", "hf"), docker_ok=True, pull_ok=True, tools_ok=True):
-    """Every source reachable unless left out of `up`; records what each source was asked for."""
-    log = []
-    monkeypatch.setattr(sources, "_reachable", lambda s: s in up)
-    monkeypatch.setattr(ollama, "has_model", lambda n: False)
-
-    def docker_install(r, ref, family, name):
-        log.append(("docker", ref, family, name))
-        if not docker_ok:
-            raise RuntimeError("checksum mismatch")
-    monkeypatch.setattr(dockerhub, "install", docker_install)
-
-    def pull(r, name, check=True):
-        log.append(("pull", name))
-        return pull_ok
-    monkeypatch.setattr(ollama, "pull", pull)
-    monkeypatch.setattr(dockerhub, "create", lambda r, name, text: log.append(("create", name, text.splitlines()[0])))
-    monkeypatch.setattr(ollama, "tool_check", lambda m: (tools_ok, "calls tools correctly" if tools_ok else "no call"))
-    return log
-
-
-def _runner(log):
-    r = Runner()
-    r.run = lambda cmd, **kw: log.append(("run", *cmd))
-    return r
-
-
-def test_docker_is_tried_first():
-    assert sources.enabled() == ["docker", "ollama", "hf"]
-    c = sources.candidates("gemma4:12b")
-    assert [x.source for x in c] == ["docker", "ollama", "hf"]
-    assert c[0].ref.startswith("ai/gemma4:12b-q4_K_M@sha256:") and c[0].modelfile == "gemma4"
-
-
-def test_docker_install_records_source(monkeypatch):
-    log = _fake(monkeypatch)
-    got = sources.install(_runner(log), "gemma4:12b", say=lambda s: None)
-    assert got.source == "docker" and log[0][0] == "docker" and log[0][3] == "gemma4:12b"
-    assert sources.installed_from("gemma4:12b")["source"] == "docker"
-
-
-def test_falls_back_loudly_when_docker_fails(monkeypatch):
-    log, said = _fake(monkeypatch, docker_ok=False), []
-    got = sources.install(_runner(log), "gemma4:12b", say=said.append)
-    assert got.source == "ollama" and ("pull", "gemma4:12b") in log
-    assert any("falling back to ollama" in s for s in said)
-
-
-def test_unreachable_docker_goes_to_ollama(monkeypatch):
-    log = _fake(monkeypatch, up=("ollama", "hf"))
-    assert sources.install(_runner(log), "qwen3:8b", say=lambda s: None).source == "ollama"
-    assert not any(e[0] == "docker" for e in log)
-
-
-def test_text_only_hf_copy_leaves_the_projector_out(monkeypatch, tmp_path):
-    log = _fake(monkeypatch)
-    weights, projector = tmp_path / "weights", tmp_path / "projector"
-    weights.write_bytes(b"w" * 100)
-    projector.write_bytes(b"p" * 10)
-    monkeypatch.setattr(ollama, "api", lambda *a, **k: {"modelfile": f"# made by ollama\nFROM {projector}\nFROM {weights}\n"})
-    assert sources.install(_runner(log), "qwen3.8:27b-q3", say=lambda s: None).source == "hf"
-    assert ("create", "qwen3.8:27b-q3", f"FROM {weights}") in log
-
-
-def test_text_only_never_falls_back_to_the_copy_with_vision(monkeypatch):
-    log = _fake(monkeypatch)
-    monkeypatch.setattr(ollama, "api", lambda *a, **k: {"modelfile": ""})
-    assert sources.install(_runner(log), "qwen3.8:27b-q3", say=lambda s: None) is None
-    assert not any(e[0] == "create" for e in log)
-
-
-def test_failed_tool_check_removes_and_moves_on(monkeypatch):
-    log, said = _fake(monkeypatch, tools_ok=False), []
-    assert sources.install(_runner(log), "qwen3:8b", say=said.append) is None
-    assert ("run", "ollama", "rm", "qwen3:8b") in log
-    assert sum("tool-call check" in s for s in said) == 3
-
-
-def test_hf_installs_under_the_ollama_name_with_renderer(monkeypatch):
-    log = _fake(monkeypatch, up=("hf",))
-    got = sources.install(_runner(log), "qwen3.5:9b", say=lambda s: None)
-    assert got.source == "hf"
-    assert ("create", "qwen3.5:9b", "FROM hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M") in log
-    assert ("run", "ollama", "rm", "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M") in log
 
 
 def test_sources_can_be_turned_off(monkeypatch):
@@ -113,32 +26,6 @@ def test_sources_can_be_turned_off(monkeypatch):
     with pytest.raises(ValueError):
         sources.set_enabled("ollama", False)  # one must stay on
     assert sources.set_enabled("docker", True) == ["docker", "ollama"]
-    log = _fake(monkeypatch, up=("hf",))
-    assert sources.install(_runner(log), "qwen3:8b", say=lambda s: None) is None  # hf is off
-
-
-def test_env_overrides_order(monkeypatch):
-    monkeypatch.setenv("MENTAT_MODEL_SOURCES", "ollama,docker")
-    assert [c.source for c in sources.candidates("qwen3:8b")] == ["ollama", "docker"]
-
-
-def test_models_outside_the_catalog_skip_docker():
-    assert [c.source for c in sources.candidates("phi4-mini:3.8b")] == ["ollama"]
-    assert [c.source for c in sources.candidates("hf.co/x/y:Q4_K_M")] == ["hf"]
-
-
-def test_not_in_ollama_library():
-    assert [c.source for c in sources.candidates("nemotron-nano-9b-v2")] == ["docker", "hf"]
-
-
-def test_only_forces_one_source(monkeypatch):
-    log = _fake(monkeypatch)
-    assert sources.install(_runner(log), "qwen3:8b", only="hf", say=lambda s: None).source == "hf"
-
-
-def test_dry_run_prints_without_network(monkeypatch):
-    monkeypatch.setattr(sources, "_reachable", lambda s: pytest.fail("no network in a dry run"))
-    assert sources.install(Runner(dry_run=True), "qwen3:8b", say=lambda s: None).source == "docker"
 
 
 # ---------- default models install without asking (#437) ----------
@@ -202,7 +89,6 @@ def test_ensure_is_local_when_everything_is_present(monkeypatch, tmp_path):
     _machine(monkeypatch, tmp_path, 16)
     monkeypatch.setattr(cli.llm, "local_models", lambda: ["gemma4:12b", reviewer.PREFERRED[0], "x:1"])
     monkeypatch.setattr(cli, "download_model", lambda *a, **k: pytest.fail("nothing to download"))
-    monkeypatch.setattr(sources, "_reachable", lambda s: pytest.fail("no network when all defaults are present"))
     assert cli.ensure_defaults(Runner()) == 0
 
 
@@ -302,17 +188,9 @@ def test_gguf_layers_weights_then_projector():
 
 
 @pytest.mark.parametrize("family", ["qwen3", "qwen3-coder", "gemma4", "qwen3.5", "nemotron-3-nano", "ornith", "qwen3.8"])
-def test_modelfiles_ship_with_package(family, tmp_path):
-    text = dockerhub.modelfile(family, tmp_path / "my dir" / "m.gguf", tmp_path / "p.gguf")
-    assert text.startswith("FROM ./m.gguf\nFROM ./p.gguf\n")  # beside the Modelfile: no paths to quote
+def test_modelfiles_ship_with_package(family):
+    text = dockerhub.modelfile_text(family)
     assert ("TEMPLATE" in text) or ("RENDERER" in text and "PARSER" in text)
-
-
-def test_pinned_digest_mismatch_refuses(monkeypatch, tmp_path):
-    monkeypatch.setattr(dockerhub, "token", lambda repo: "t")
-    monkeypatch.setattr(dockerhub, "manifest", lambda repo, ref, tok: ({"layers": []}, "sha256:other"))
-    with pytest.raises(RuntimeError, match="not the pinned"):
-        dockerhub.install(Runner(), "ai/x:1b@sha256:pinned", "qwen3", "x:1b")
 
 
 def test_token_uses_credentials_when_set(monkeypatch):
@@ -337,43 +215,10 @@ def test_token_uses_credentials_when_set(monkeypatch):
     assert TOKEN("ai/x") == "t" and seen["Authorization"].startswith("Basic ")
 
 
-def test_main_reports_source(monkeypatch, capsys):
-    log = _fake(monkeypatch, up=("ollama",))
-    monkeypatch.setattr(Runner, "run", lambda self, cmd, **kw: log.append(("run", *cmd)))
-    assert sources.main(["install", "qwen3:8b"]) == 0
-    assert "source=ollama" in capsys.readouterr().out
-    assert sources.main(["install", "qwen3:8b", "--only", "docker"]) == 1
-
-
 def test_modelfiles_dir_has_no_orphans():
     used = {e["modelfile"] for e in sources.catalog().values() if e.get("modelfile")}
     shipped = {p.name.removesuffix(".Modelfile") for p in (Path(dockerhub.__file__).parent / "modelfiles").iterdir()}
     assert shipped == used
-
-
-def test_tool_check_that_cannot_run_keeps_the_model(monkeypatch):
-    log, said = _fake(monkeypatch), []
-    monkeypatch.setattr(ollama, "tool_check", lambda m: (False, "request failed: timed out"))
-    assert sources.install(_runner(log), "qwen3:8b", say=said.append).source == "docker"
-    assert not any(e[:3] == ("run", "ollama", "rm") for e in log) and any("unchecked" in s for s in said)
-
-
-def test_lost_projector_falls_back(monkeypatch):
-    log = _fake(monkeypatch)
-    monkeypatch.setattr(dockerhub, "install", lambda r, ref, family, name: True)  # came with a projector
-    monkeypatch.setattr(sources, "_has_vision", lambda m: False)
-    assert sources.install(_runner(log), "gemma4:12b", say=lambda s: None).source == "ollama"
-    assert ("run", "ollama", "rm", "gemma4:12b") in log
-
-
-def test_hf_copy_removed_even_if_create_fails(monkeypatch):
-    log = _fake(monkeypatch, up=("hf",))
-
-    def boom(r, name, text):
-        raise RuntimeError("bad renderer")
-    monkeypatch.setattr(dockerhub, "create", boom)
-    assert sources.install(_runner(log), "qwen3:8b", say=lambda s: None) is None
-    assert ("run", "ollama", "rm", "hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M") in log
 
 
 def test_env_typo_is_an_error(monkeypatch):

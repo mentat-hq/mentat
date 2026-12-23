@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, llm, ollama, reviewer, tripwires as tw
+from mentat import agent, llm, reviewer, tripwires as tw
 from test_agent import FakeUI
 from test_switches import _call, _run
 
@@ -129,7 +129,7 @@ def test_switch_on_trips_twice_and_stops_the_run(tmp_path, monkeypatch):
     monkeypatch.setattr(agent.llm, "local_models", lambda: ["gemma4:12b", "nemotron-3-nano:4b"])
     asked = []
 
-    def fake(api, model, packet, questions, timeout=60, num_ctx=None):
+    def fake(model, packet, questions, timeout=60, num_ctx=None):
         asked.append((model, packet))
         return '{"1": "yes", "2": "no", "3": "no"}', {}
     monkeypatch.setattr(tw, "ask_yes_no", fake)
@@ -160,7 +160,7 @@ def test_watchdog_counts_survive_compaction(tmp_path, monkeypatch):
     monkeypatch.setenv("MENTAT_TRIPWIRES", "1")
     monkeypatch.setattr(agent.llm, "local_models", lambda: ["gemma4:12b", "nemotron-3-nano:4b"])
     seen = []
-    monkeypatch.setattr(tw, "ask_yes_no", lambda api, m, packet, q, timeout=60, num_ctx=None: (seen.append(packet) or "{}", {}))
+    monkeypatch.setattr(tw, "ask_yes_no", lambda m, packet, q, timeout=60, num_ctx=None: (seen.append(packet) or "{}", {}))
     a = agent.Agent(tmp_path, "gemma4:12b", FakeUI())
     a.plan, a._t0, a._task_idx, a.work_plan = False, 1.0, 0, None
     a.messages = [{"role": "user", "content": "fix src/x.py"}]
@@ -195,10 +195,10 @@ def test_ask_uses_the_reviewer_context_so_no_reload(monkeypatch):
         sent.update(payload)
         return {"message": {"content": '{"1": "no"}'}, "total_duration": 5}
     monkeypatch.setattr(llm, "chat", chat)
-    raw, timing = tw.ask_yes_no("http://127.0.0.1:11434", "nemotron-3-nano:4b", "P", ["q?"])
+    raw, timing = tw.ask_yes_no("nemotron-3-nano:4b", "P", ["q?"])
     assert raw == '{"1": "no"}' and timing["total_duration"] == 5
-    assert sent["options"]["num_ctx"] == ollama.chat_options(reviewer.REVIEW_CTX)["num_ctx"]
-    assert sent["keep_alive"] == reviewer.REVIEW_KEEP_ALIVE and sent["format"] == "json" and sent["think"] is False
+    assert sent["options"]["num_ctx"] == llm.chat_options(reviewer.REVIEW_CTX)["num_ctx"]
+    assert sent["format"] == "json" and sent["think"] is False
 
 
 # ---------------------------------------------------------------- diff checks

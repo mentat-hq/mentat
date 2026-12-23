@@ -1,6 +1,6 @@
 """A coding agent that runs entirely on this machine.
 
-It talks to one server only, Ollama on 127.0.0.1, and to nothing on the internet. The model asks for
+It talks to one server only, llama.cpp's on 127.0.0.1, and to nothing on the internet. The model asks for
 tools (list, read, search, edit, write, run a command); the agent runs them inside the project folder,
 asking you before any edit or command, and sends the results back until the task is done.
 """
@@ -29,7 +29,7 @@ from . import churn, focused
 from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import hardware
+from . import hardware, pictures
 from . import reviewer as reviewer_mod
 from . import switches
 from . import version as version_mod
@@ -42,7 +42,7 @@ from . import codemap as codemap_mod
 from . import gpuqueue
 from .repomap import repo_map
 from . import trace as trace_mod, guards
-from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, ollama, silence, ssh as ssh_mod, tripwires, newtest
+from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod, tripwires, newtest
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,
@@ -1562,7 +1562,7 @@ class Agent:
         sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
         extra_opts, extra_body = worker_extra()  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
-        opts = ctxguard.worker_options(ollama.chat_options(self.context), extra_opts, self.context, sent_est)
+        opts = ctxguard.worker_options(llm.chat_options(self.context), extra_opts, self.context, sent_est)
         body = llm.wire(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
                                  options=opts, **extra_body))
         conn, path = llm.open_stream(hardware.wait(900))
@@ -1832,7 +1832,7 @@ class Agent:
                     return
                 th.join(0.2)
 
-        rv = reviewer_mod.run_review(local_only(ollama.API), model, task, plan_text, diff, code, wait, num_ctx=reviewer_mod.review_ctx(model, getattr(self, "peer_ctx", None)))
+        rv = reviewer_mod.run_review(model, task, plan_text, diff, code, wait, num_ctx=reviewer_mod.review_ctx(model, getattr(self, "peer_ctx", None)))
         if self.trace is not None:
             self.trace.reviews.append(rv.record())
         self.actions.append(rv.action())
@@ -2502,29 +2502,6 @@ class Agent:
         return f"Stopped after {turns} steps. Say 'continue' to keep going."
 
 
-def clipboard_image_b64() -> str | None:
-    """Grab a PNG screenshot directly from the Windows (WSL) or Linux clipboard as base64."""
-    if os.environ.get("WSL_DISTRO_NAME") or os.name == "nt":
-        ps = shutil.which("powershell.exe") or shutil.which("powershell")
-        if ps:
-            cmd = (
-                "Add-Type -AssemblyName System.Windows.Forms; "
-                "$img=[System.Windows.Forms.Clipboard]::GetImage(); "
-                "if($img){$ms=New-Object IO.MemoryStream; "
-                "$img.Save($ms,[System.Drawing.Imaging.ImageFormat]::Png); "
-                "[Convert]::ToBase64String($ms.ToArray())}"
-            )
-            res = subprocess.run([ps, "-NoProfile", "-Command", cmd], capture_output=True, text=True, timeout=10)
-            b64 = res.stdout.strip()
-            return b64 or None
-    for tool in (["wl-paste", "--type", "image/png"], ["xclip", "-selection", "clipboard", "-t", "image/png", "-o"]):
-        if shutil.which(tool[0]):
-            res = subprocess.run(tool, capture_output=True, timeout=5)
-            if res.returncode == 0 and res.stdout:
-                return base64.b64encode(res.stdout).decode("ascii")
-    return None
-
-
 # The terminal chat's slash commands, one name each (shown by /help, completed with Tab).
 COMMANDS = [
     ("/help", "", "show commands and keys"),
@@ -2652,18 +2629,17 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             during(ui, agent.compact)
             ui.info("conversation compacted")
         elif cmd == "/paste" or cmd.startswith("/paste "):
-            b64 = clipboard_image_b64()
-            if not b64:
-                ui.info("no image found in clipboard")
-            else:
-                prompt = task[6:].strip() or "Inspect this screenshot."
-                ui.info("attached clipboard screenshot")
-                try:
-                    during(ui, agent.run, prompt, images=[b64])
-                except KeyboardInterrupt:
-                    ui.info("\n(stopped)")
-                except (OSError, RuntimeError) as e:
-                    ui.info(f"error talking to Ollama: {e}. Is it running? (mentat doctor)")
+            try:
+                b64, why = during(ui, pictures.from_clipboard)
+                if b64:
+                    ui.info("attached clipboard screenshot")
+                    during(ui, agent.run, task[6:].strip() or "Inspect this screenshot.", images=[b64])
+                else:
+                    ui.info(why)
+            except KeyboardInterrupt:
+                ui.info("\n(stopped)")
+            except (OSError, RuntimeError) as e:
+                ui.info(f"error talking to {llm.engine_name()}: {e}. Is it running? (mentat doctor)")
         elif cmd.startswith("/"):
             ui.info(HELP)
         else:
@@ -2672,7 +2648,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             except KeyboardInterrupt:
                 ui.info("\n(stopped)")
             except (OSError, RuntimeError) as e:
-                ui.info(f"error talking to Ollama: {e}. Is it running? (mentat doctor)")
+                ui.info(f"error talking to {llm.engine_name()}: {e}. Is it running? (mentat doctor)")
         if once:
             return 0
         task = None
@@ -3296,7 +3272,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     ui.emit({"type": "done", "text": out, "actions": actions,
                              "unfinished": unfinished_edits(actions, _edit_root(agent))})
             except (OSError, RuntimeError) as e:
-                ui.emit({"type": "error", "text": f"error talking to Ollama: {e}"})
+                ui.emit({"type": "error", "text": f"error talking to {llm.engine_name()}: {e}"})
     daemons.unregister()
     return 0
 

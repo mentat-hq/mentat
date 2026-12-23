@@ -2,10 +2,13 @@
 
 Contains the zero-dependency Python wheel, the standalone VS Code .vsix extension,
 install.sh (Linux/WSL), install.ps1 (Windows), and README-OFFLINE.txt.
+Also writes dist/install.ps1: the online Windows installer, fixed to this build's release and wheel checksum.
 """
 
 from __future__ import annotations
 
+import hashlib
+import re
 import subprocess
 import tarfile
 import zipfile
@@ -69,10 +72,24 @@ Windows (VS Code extension only; run install.sh inside WSL for the CLI):
   Expand-Archive / tar -xzf mentat-offline.tar.gz
   .\\mentat-offline\\install.ps1
 
-Loading a local GGUF model into Ollama offline:
-  echo 'FROM ./your-model.gguf' > Modelfile
-  ollama create my-model -f Modelfile
+The model engine and a model are not in this bundle. Copy both from a computer where mentat already works:
+  the folders engine and models in ~/.local/share/mentat (inside WSL on Windows)
 """
+
+
+def pinned_installer(whl: Path) -> str:
+    """install.ps1 with this wheel's release URL and SHA256 filled in, so it installs this release and no other."""
+    text = (ROOT / "install.ps1").read_text(encoding="utf-8")
+    version = re.fullmatch(r"mentat-([0-9.]+)-py3-none-any\.whl", whl.name)
+    if not version:
+        raise ValueError(f"unexpected wheel name: {whl.name}")
+    url = f"https://github.com/mentat-hq/mentat/releases/download/v{version[1]}/{whl.name}"
+    for name, value in (("pinnedWheel", url), ("pinnedSha256", hashlib.sha256(whl.read_bytes()).hexdigest())):
+        empty = f'${name} = ""\n'
+        if text.count(empty) != 1:
+            raise ValueError(f"install.ps1 must have one line: {empty.strip()}")
+        text = text.replace(empty, f'${name} = "{value}"\n')
+    return text
 
 
 def build_bundle() -> Path:
@@ -85,6 +102,8 @@ def build_bundle() -> Path:
     # The same vsix the wheel carries (hatch_build.py packs it at build time; nothing is committed).
     with zipfile.ZipFile(whl) as zf:
         VSIX.write_bytes(zf.read("mentat/ext/mentat-agent.vsix"))
+
+    (DIST / "install.ps1").write_text(pinned_installer(whl), encoding="utf-8", newline="")
 
     out = DIST / "mentat-offline.tar.gz"
     stage = DIST / "mentat-offline"
