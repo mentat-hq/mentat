@@ -60,7 +60,6 @@ An entry goes in when the person approves a design and comes out in the PR that 
 | Design | Issue | Recipe in `scripts/mockups/proposals/` |
 |---|---|---|
 | Chat that talks while mentat works, with the message bar | #681, #674 | `conversation.json` |
-| Settings inside mentat, files inside full screen (`docs/full-screen-dedicated.md`) | none yet | `settings-inside.json`, `settings-inside-narrow.json`, `full-screen-files.json` |
 
 ## The fidelity gate
 

@@ -149,6 +149,10 @@
    "extension",
    "panel"
   ],
+  "full_screen": [
+   "extension",
+   "panel"
+  ],
   "gpu_queue": [
    "extension",
    "panel"

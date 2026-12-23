@@ -138,7 +138,10 @@ export function mountFullScreen(): void {
   // For the shortcuts' "when" in package.json: VS Code's own focusedView stays empty while a webview has the keyboard.
   for (const on of [true, false]) window.addEventListener(on ? "focus" : "blur", () => post({ type: "panel_focus", on }));
   if (document.hasFocus()) post({ type: "panel_focus", on: true });
+  const tellHost = () => post({ type: "full_screen", on: fsMq.matches });
+  tellHost();
   fsMq.addEventListener("change", () => {
+    tellHost();
     if (!fsMq.matches && v.rightHidden) { closeSplit(true); ovClose(); cxClose(); }  // narrow has one column: the chat, not what was put away
     sideSync(); if (fsMq.matches) fsAsk();
   });

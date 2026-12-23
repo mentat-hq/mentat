@@ -11420,7 +11420,13 @@
       type: "panel_focus",
       on: true
     });
+    const tellHost = () => post({
+      type: "full_screen",
+      on: fsMq.matches
+    });
+    tellHost();
     fsMq.addEventListener("change", () => {
+      tellHost();
       if (!fsMq.matches && v.rightHidden) {
         closeSplit(true);
         ovClose();

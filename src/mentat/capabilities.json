@@ -561,6 +561,7 @@
     "command:mentat.toggleLeft",
     "command:mentat.toggleRight",
     "command:mentat.toggleWide",
+    "event:full_screen",
     "event:left_side",
     "event:show_files"
    ],

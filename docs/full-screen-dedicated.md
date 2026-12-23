@@ -1,15 +1,14 @@
 # Full screen as a dedicated mode: build note
 
-Status Dec 23 2026: designed with Fable and drawn; the person accepted Fable's design in advance. Not built. Starts once the
-move to Solid is on main; write it as Solid views, not in panel.js.
+Designed with Fable, accepted by the person on Dec 23 2026 (also the left side in the theme's colours). Slice 1 is built;
+2 and 3 follow in ui/src. Pictures and the mockup's source: /mnt/project-files/mentat-ui/full-screen-dedicated/ (they draw over the
+panel as it was before Solid, so they no longer run).
 
 **Rule.** In full screen (panel 1200 px or wider) reading stays in mentat. Only editing by hand or a terminal leaves, through
 one "Open in editor" icon (`{}` stands for itself; its tip says "in the editor"). Below 1200 px files open in the editor as today. Settings opens in the panel at every width.
 
 **Out and back.** Out: VS Code's own restore button in mentat's title bar, always there, or "Open in editor" on a file.
 Back: that same button, or the mentat icon in the editor bar. The files button no longer leaves.
-
-Pictures: `node scripts/uicheck/run.mjs scripts/mockups/proposals/{settings-inside,settings-inside-narrow,full-screen-files}.json`
 
 ## What leaves full screen today
 VS Code un-maximizes mentat whenever an editor opens.
@@ -33,8 +32,8 @@ accent tint, all from palette.css. Colours only, nothing moves. Contrast is 4.5:
 and light. Approve the full-screen states again.
 
 ## Slices
-1. **No diff editor by itself.** The panel tells the extension whether it is 1200 px or wider; `_openDiff` then keeps the
-   pending diff but skips `vscode.diff`. About 15 lines, no new look.
+1. **No diff editor by itself.** Built: the panel tells the extension whether it is 1200 px or wider (`full_screen`), and
+   `_openDiff` then keeps the pending diff but skips `vscode.diff`. Recipe: real/full-screen-approval.json.
 2. **Settings inside.** One page in the panel's own document (the mockup uses a frame only to draw it; a frame would break
    Alt+B and Alt+M). Turn the width media queries into container queries. Host side: keep `SettingsPanel`'s message handling
    and its checks. Scope the styles: `.card` and `.wrap` exist in panel.css too. "Generate" (project rules) starts a chat run, so
