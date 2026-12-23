@@ -3,39 +3,39 @@
   "default": "03867fcd6a24b828b21b55111e2a1cfdc0641ac2",
   "states": {
     "allowed-commands/empty": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "allowed-commands/ran": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "allowed-commands/removed": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "allowed-commands/tags": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "approval-remembered/card": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "approval-remembered/remembered": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "attach-menu/menu": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "auto-presets/aggressive": {
       "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
@@ -48,134 +48,149 @@
       "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "cards-and-errors/access-card": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "cards-and-errors/ask-card": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "cards-and-errors/command-card": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "cards-and-errors/edit-card": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "cards-and-errors/error": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "checkpoints/after-undo": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "checkpoints/checkpoints": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+    },
+    "context-pane/add-note": {
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "context-pane/closed": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+    },
+    "context-pane/hover-unpin": {
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+    },
+    "context-pane/open": {
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "edit-message/after-edit": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "edit-message/confirm-card": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "edit-message/edit-while-running": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "edit-message/editing": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "edit-message/pencil-hover": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "gpu-queue/overview": {
-      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
-      "date": "2026-12-18",
-      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "hosts-view/cards": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "hosts-view/popover": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "hosts-view/running": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "incognito-history/ghost-chat": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "incognito-history/ghost-welcome": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "incognito-history/new-chat": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "message-bar/quote-sent": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "message-bar/quote-waiting": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "message-bar/reply-bar": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "message-bar/sent-bar": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "mode-accents/window": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "mode-popovers/window": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "model-menu/menu": {
       "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
@@ -183,24 +198,24 @@
       "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
     },
     "overview/badge": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "overview/empty": {
-      "sha": "5242d08d9c5e4f4c8e14c723438b97cafe134fdc",
-      "date": "2026-12-19",
-      "note": "Covered regions skipped (#289); same picture. Person tapped Yes on the card (Dec 19 04:14 UTC)"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "overview/open": {
-      "sha": "02da00f66c7a197cc6de4c2a65ac7bb54393de78",
-      "date": "2026-12-19",
-      "note": "PR 333: worker line meta moves .wc-mark (17-43px vs main, otherwise 95-100); person approved the look 03:13 UTC"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "own-preset/ask-card": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "pasted-image/chip": {
       "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
@@ -213,134 +228,134 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "prompt-recall/after-ghost": {
-      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "prompt-recall/draft-back": {
-      "sha": "452382d2c143547a4d3f1a83bb99cd5c830fa30c",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Up recall (#673) with this piece's 24 px gap above sent messages (#674)"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "prompt-recall/oldest": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "rail-edges/2 turns-dots": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "rail-edges/2 turns-line": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "rail-edges/2 turns-sandworm": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "rail-edges/long chat at bottom-dots": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "rail-edges/long chat at bottom-line": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "rail-edges/long chat at bottom-sandworm": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "rail-edges/long chat scrolled up-dots": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "rail-edges/long chat scrolled up-line": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "rail-edges/long chat scrolled up-sandworm": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "rail-end-dot/window": {
-      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "rail-narrow/window": {
-      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "rail-styles/dots": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "rail-styles/dots-clicked": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "rail-styles/line": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "rail-styles/sandworm": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "reactions/ack-reaction": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "reactions/ack-reaction-hover": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "reactions/steer-reaction": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "reply-streams/done": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "reply-to/jumped": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "reply-to/late-report": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "reply-to/restored": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "report-look/chat": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "report-look/worker": {
       "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
@@ -348,14 +363,14 @@
       "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
     },
     "restore-at-bottom/restored": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "review-unread/worker": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "settings-mode-accent/settings-ask": {
       "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
@@ -433,9 +448,9 @@
       "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
     },
     "settings-unified-menu/window": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "settings-version/window": {
       "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
@@ -443,134 +458,134 @@
       "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
     },
     "shai-hulud-escapes/case0": {
-      "sha": "5570cf7580df7834a1b21bc87a94a9699075fe63",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-escapes/case1": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-escapes/case10": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-escapes/case11": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-escapes/case12": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-escapes/case14": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-escapes/case15": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-escapes/case16": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-escapes/case2": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-escapes/case3": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-escapes/case4": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-escapes/case5": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-escapes/case6": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-escapes/case7": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-escapes/case8": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-escapes/case9": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-sticks/after-first": {
-      "sha": "82ad8dbbe971ecd5eac4a4c756a60ea1a2939141",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud-sticks/after-second": {
-      "sha": "82ad8dbbe971ecd5eac4a4c756a60ea1a2939141",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud/on": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud/outside-asks": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud/popover": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "shai-hulud/welcome-worm": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "short-reply/reply": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "slim-input/image": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "slim-input/long": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "slim-input/long-model": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "slim-input/long-model-menu": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
@@ -578,109 +593,109 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "slim-input/one-line": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "ssh-activity/running": {
-      "sha": "02960e48f67b1096ad3fe8842cdd9d01553b6a7e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live line and message gap (#681, #674): the approved conversation design; 24 px above sent messages, the line sits in the chat"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "ssh-prompts/hostkey": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "ssh-prompts/password": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "ssh-prompts/sudo": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "ssh-terminal/connected": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "ssh-terminal/terminal": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "stall-bar/stalled": {
-      "sha": "452382d2c143547a4d3f1a83bb99cd5c830fa30c",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live line (#681): 12 px higher from the start, so it no longer hops when the first step appears; the person asked that nothing jumps"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "starters/ghost-on": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "starters/hidden-one": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "starters/slash-ran": {
-      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "starters/welcome": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "status-chips/idle": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "status-chips/live": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "status-cluster/overview": {
-      "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
-      "date": "2026-12-18",
-      "note": "Ghost switch in the top right corner, logo kept (person tapped Ship it, Dec 18); ghost pill slot gone from the mode row"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "status-cluster/window": {
-      "sha": "82ad8dbbe971ecd5eac4a4c756a60ea1a2939141",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "steady-spinner/popover": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "steer-mid-run/queued-steer": {
-      "sha": "452382d2c143547a4d3f1a83bb99cd5c830fa30c",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live line (#681): 12 px higher from the start, so it no longer hops when the first step appears; the person asked that nothing jumps"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "steer-mid-run/steered": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "stop-keeps-queue/paused": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "stop-keeps-queue/queued": {
-      "sha": "452382d2c143547a4d3f1a83bb99cd5c830fa30c",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live line (#681): 12 px higher from the start, so it no longer hops when the first step appears; the person asked that nothing jumps"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "usage-popover/popover": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
@@ -693,14 +708,14 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "wide-chat/conversation-wide": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "date": "2026-12-23",
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "wide-chat/welcome-wide": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-chat/worker-live": {
       "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
@@ -708,34 +723,34 @@
       "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-chips/after-stop-new-job": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-chips/live-line": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-chips/needs-you": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-chips/popover": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-closes/back-in-old-chat": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-closes/closed-when-done": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-split/back-in-chat": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
@@ -758,34 +773,34 @@
       "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-thread/after": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-thread/details": {
-      "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-thread/finished": {
-      "sha": "8d808419c2dc41d0235e75567a34971a25ff5cf6",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "A finished worker says what it did on its own line, no \"Done\" line under the answer (#570): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-thread/needs": {
-      "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-thread/overview": {
-      "sha": "887a5b15253a49bba48eacb987afefee0f0d1781",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "The Overview opens beside the chat (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-thread/running": {
-      "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
+      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
-      "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-wide/two-column-done": {
       "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
