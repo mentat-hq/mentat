@@ -106,7 +106,7 @@ def cmd_use(args: argparse.Namespace) -> int:
             bad("offline mode is on; run 'mentat offline off' to download, then turn it back on")
             return 1
         print(f"Downloading {model}")
-        model = download_model(r, model, "hf" if args.from_hf else args.source_models)
+        model = download_model(r, model)
         if model is None:
             return 1
     args.model = model
@@ -119,7 +119,7 @@ def cmd_use(args: argparse.Namespace) -> int:
 
 # ---------- downloading ----------
 
-def download_model(r: Runner, model: str, source: str = "auto") -> str | None:
+def download_model(r: Runner, model: str) -> str | None:
     """Get `model` from mentat's pinned Docker Hub copies, and llama.cpp first when it isn't there. Returns the name."""
     if not r.dry_run and not engine.binary():
         moving = ollama.installed()
@@ -130,8 +130,6 @@ def download_model(r: Runner, model: str, source: str = "auto") -> str | None:
         except (OSError, RuntimeError, ValueError) as e:
             bad(str(e))
             return None
-    if source not in ("auto", "docker"):
-        warn(f"llama.cpp's files come from Docker Hub only, not from {source}")
     try:
         ok("would download it for llama.cpp" if r.dry_run else
            f"already downloaded: {model}" if engine.complete(model) else engine.get(model))
@@ -286,7 +284,7 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     print(f"\n[2/{steps}] Settings: {hardware.detect().context // 1024}k context, this computer only")
 
     print(f"\n[3/{steps}] Model {tier.model}")
-    model = download_model(r, tier.model, "hf" if args.from_hf else args.source_models)
+    model = download_model(r, tier.model)
     if model is None:
         return 1
     tier = replace(tier, model=model)
@@ -295,13 +293,13 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     rev = reviewer.PREFERRED[0]
     if (m.vram_gb or 0) >= 12 and reviewer.family(rev) != reviewer.family(tier.model):
         print(f"  Reviewer model {rev}")
-        if download_model(r, rev, args.source_models) is None:
+        if download_model(r, rev) is None:
             warn(f"could not download {rev}; mentat works without it (no reviewer)")
     if (not r.dry_run and (m.vram_gb or 0) >= 12 and tier.model != "qwen3.5:9b"
             and "qwen3.5:9b" not in llm.local_models() and sys.stdin.isatty()):
         ans = input("  Also download lightweight Vision companion qwen3.5:9b (~6.6 GB, 29/30)? [y/N] ").strip().lower()
         if ans in ("y", "yes"):
-            download_model(r, "qwen3.5:9b", args.source_models)
+            download_model(r, "qwen3.5:9b")
 
     if not args.skip_vscode:
         print(f"\n[4/{steps}] VS Code and Mentat extension")
@@ -481,8 +479,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
         if m.os == "windows":
             forward = ["--tier", tier.name, "--yes"] + (["--model", args.model] if args.model else [])
             forward += (["--skip-vscode"] if args.skip_vscode else []) + (["--vision"] if args.vision else [])
-            forward += (["--models-from", args.source_models] if args.source_models != "auto" else [])
-            forward += (["--from-hf"] if args.from_hf else []) + (["--fresh"] if args.fresh else [])
+            forward += (["--fresh"] if args.fresh else [])
             return windows.setup(r, args.source, forward, make_ask(args), assume_yes=args.yes)
         was_offline = fresh_reset(r, tier.model) if fresh_here else False
         rc = setup_linux(r, tier, m, args)
@@ -1012,9 +1009,6 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--yes", "-y", action="store_true", help="don't ask before starting")
     s.add_argument("--dry-run", action="store_true", help="show what would run, change nothing")
     s.add_argument("--vision", action="store_true", help="use a model that can also read images")
-    s.add_argument("--from-hf", action="store_true", help=argparse.SUPPRESS)
-    s.add_argument("--models-from", dest="source_models", default="auto", choices=["auto", "ollama", "docker", "hf"],
-                   help="where to download the model (default auto: Docker Hub, then ollama.com, then Hugging Face)")
     s.add_argument("--skip-vscode", action="store_true", help="only the engine and the model")
     s.add_argument("--keep-copilot", action="store_true", help="leave VS Code Copilot / built-in AI features enabled")
     s.add_argument("--update-vscode", action="store_true",
@@ -1053,9 +1047,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     us = sub.add_parser("use", help="download a model if needed")
     us.add_argument("model", help="model name, e.g. qwen3.5:9b (`mentat models` lists them)")
-    us.add_argument("--from-hf", action="store_true", help=argparse.SUPPRESS)
-    us.add_argument("--models-from", dest="source_models", default="auto", choices=["auto", "ollama", "docker", "hf"],
-                    help="where to download tier models from (default auto)")
     us.add_argument("--dry-run", action="store_true")
     us.set_defaults(func=cmd_use)
 

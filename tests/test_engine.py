@@ -60,7 +60,7 @@ def test_start_is_private_and_stop_ends_it(home, monkeypatch):
     assert "gemma4:12b, nemotron-3-nano:4b" in engine.start()
     args, env = json.loads((home / "seen.json").read_text())
     assert env == [] and args[args.index("--host") + 1] == "127.0.0.1"
-    assert {"--offline", "--no-ui", "--api-key-file", "--no-context-shift"} <= set(args) and args[args.index("--cors-origins") + 1] == "localhost"
+    assert {"--offline", "--no-ui", "--api-key-file", "--no-context-shift"} <= set(args) and args[args.index("--models-max") + 1] == "2" and args[args.index("--cors-origins") + 1] == "localhost"
     assert not {"--tools", "--agent", "--props", "--media-path", "--api-key"} & set(args)
     key = (home / "key").read_text().strip()
     assert len(key) > 30 and key not in " ".join(args) and llamacpp.headers()["Authorization"] == f"Bearer {key}"

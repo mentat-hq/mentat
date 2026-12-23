@@ -2,14 +2,10 @@
 
 from __future__ import annotations
 
-import contextlib
-import ipaddress
 import json
-import shlex
 import socket
 import os
 import shutil
-import sys
 import subprocess
 import tempfile
 import time
@@ -61,100 +57,6 @@ def check_gate(every: float = 10.0) -> str:
         API, _gate["direct"] = DEFAULT_API, False
         return "GPU gate back: Ollama calls take turns again"
     return ""
-
-
-# `mentat doctor` (#463): Ollama's API has no login, so find addresses that other machines can reach.
-
-def _loopback(host: str) -> bool:
-    if host.lower() == "localhost":
-        return True
-    try:
-        ip = ipaddress.ip_address(host.split("%")[0])
-    except ValueError:
-        return False  # any other name could point anywhere
-    return (getattr(ip, "ipv4_mapped", None) or ip).is_loopback
-
-
-def _parse_proc(text: str, ports: set[int]) -> list[tuple[str, int]]:
-    """Listening (state 0A) sockets on `ports` from /proc/net/tcp or tcp6 text."""
-    found = []
-    for line in text.splitlines()[1:]:
-        try:
-            _, local, _, state = line.split()[:4]
-            addr, port = local.split(":")
-            # the address is a run of 32-bit words, each written in the machine's byte order
-            raw = b"".join(int(addr[i:i + 8], 16).to_bytes(4, sys.byteorder) for i in range(0, len(addr), 8))
-            if state == "0A" and int(port, 16) in ports:
-                found.append((str(ipaddress.ip_address(raw)), int(port, 16)))
-        except ValueError:
-            continue
-    return found
-
-
-def _listening(ports: set[int]) -> list[tuple[str, int]]:
-    """(address, port) of the real listening sockets; empty when none are found or they can't be read."""
-    texts = []
-    for path in ("/proc/net/tcp", "/proc/net/tcp6"):  # Linux and WSL
-        with contextlib.suppress(OSError):
-            texts.append(Path(path).read_text(errors="replace"))
-    if texts:
-        return [s for t in texts for s in _parse_proc(t, ports)]
-    found = []
-    if shutil.which("lsof"):
-        for port in ports:
-            try:
-                out = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN"],
-                                     capture_output=True, text=True, errors="replace", timeout=5).stdout
-            except (OSError, subprocess.TimeoutExpired):
-                continue
-            for f in (line.split() for line in out.splitlines()):
-                if len(f) > 5 and f[-1] == "(LISTEN)":
-                    host = f[-2].rsplit(":", 1)[0].strip("[]")
-                    if host == "*":
-                        host = "::" if f[4] == "IPv6" else "0.0.0.0"
-                    found.append((host, port))
-    return found
-
-
-def _parse_host(value: str) -> tuple[str, int]:
-    """An OLLAMA_HOST value as (host, port): [scheme://]host[:port], [v6], bare v6 or ":port"."""
-    s = value.strip().strip("\"'").strip()
-    if not s:
-        return "127.0.0.1", 11434
-    scheme, sep, rest = s.partition("://")
-    s = (rest if sep else s).split("/")[0]
-    default = {"http": 80, "https": 443}.get(scheme.lower(), 11434) if sep else 11434
-    if s.startswith("["):
-        host, _, tail = s[1:].partition("]")
-        port = tail[1:]
-    elif s.count(":") == 1:
-        host, port = s.split(":")
-    else:
-        host, port = s, ""
-    return host or "0.0.0.0", int(port) if port.isdecimal() else default
-
-
-def _systemd_host() -> str:
-    """The address the ollama service is set to (Ollama's default when unset), or "" without such a service."""
-    try:
-        out = subprocess.run(["systemctl", "show", "ollama", "-p", "LoadState", "-p", "Environment"],
-                             capture_output=True, text=True, errors="replace", timeout=5).stdout
-        if "LoadState=loaded" not in out.splitlines():
-            return ""
-        env = next((ln for ln in out.splitlines() if ln.startswith("Environment=")), "")
-        pairs = shlex.split(env.removeprefix("Environment="))
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return ""
-    return dict(p.split("=", 1) for p in pairs if "=" in p).get("OLLAMA_HOST") or "127.0.0.1"
-
-
-def exposed() -> list[str]:
-    """Non-loopback addresses Ollama listens on, such as "0.0.0.0:11434". Never raises, no network requests."""
-    configured = _parse_host(_systemd_host() or os.environ.get("OLLAMA_HOST", ""))
-    urls = [API, *([GATE_DIRECT] if GATE_DROPIN.exists() else [])]
-    ports = {configured[1], *(_parse_host(url)[1] for url in urls)}
-    found = _listening(ports) or [configured]   # the setting only counts when no real socket says otherwise
-    return sorted({f"[{h}]:{p}" if ":" in h else f"{h}:{p}" for h, p in found if not _loopback(h)})
 
 
 INSTALL_URL = "https://ollama.com/install.sh"
@@ -282,64 +184,6 @@ def own_models() -> list[str]:
 def has_model(model: str) -> bool:
     names = local_models()
     return model in names or (":" not in model and f"{model}:latest" in names)
-
-
-def pull(r: Runner, model: str, check: bool = True) -> bool:
-    return r.run(["ollama", "pull", model], check=check).returncode == 0
-
-
-# A small, permanent file in Ollama's registry (qwen3:0.6b's config). Fetching it goes through the
-# same redirect to Cloudflare R2 storage that model downloads use, so it tells us quickly whether
-# downloads from ollama.com will work on this network.
-PROBE_BLOB = ("https://registry.ollama.ai/v2/library/qwen3/blobs/"
-              "sha256:b0830f4ff6a0220cfd995455206353b0ed23c0aee865218b154b7a75087b4e55")
-HF_PROBE = "https://huggingface.co/api/models/Qwen/Qwen3-8B-GGUF"
-
-
-def reachable(url: str, timeout: float = 15) -> bool:
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "mentat"}),
-                                    timeout=timeout) as resp:
-            resp.read(256)
-            return 200 <= resp.status < 300
-    except (urllib.error.URLError, OSError, ValueError):
-        return False
-
-
-def tool_check(model: str) -> tuple[bool, str]:
-    """Ask the model a question it can only answer by calling a tool. True if it calls the tool
-    with valid arguments, which mentat depends on."""
-    tools = [{"type": "function", "function": {
-        "name": "read_file", "description": "Read a file from the project and return its text.",
-        "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}}]
-    try:
-        out = api("/api/chat", {"model": model, "stream": False, "tools": tools, "options": {"temperature": 0},
-                                "messages": [{"role": "user", "content":
-                                              "What is in the file calc.py? Use the read_file tool."}]},
-                  timeout=600)
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        return False, f"request failed: {e}"
-    calls = (out.get("message") or {}).get("tool_calls") or []
-    for c in calls:
-        fn = c.get("function") or {}
-        args = fn.get("arguments") or {}
-        if fn.get("name") == "read_file" and isinstance(args, dict) and "calc.py" in str(args.get("path", "")):
-            return True, "calls tools correctly"
-    text = ((out.get("message") or {}).get("content") or "").strip().replace("\n", " ")
-    return False, f"no valid tool call (replied: {text[:80]!r})"
-
-
-def warm_check(model: str) -> dict:
-    """Load the model with a tiny prompt; return speed and where it ran."""
-    out = api("/api/generate", {"model": model, "prompt": "Reply with: ok", "stream": False,
-                                "options": {"num_predict": 16}}, timeout=600)
-    tps = out["eval_count"] / out["eval_duration"] * 1e9 if out.get("eval_duration") else 0.0
-    loaded = {m["name"]: m for m in api("/api/ps").get("models", [])}
-    info = loaded.get(model, {})
-    size, vram = info.get("size", 0), info.get("size_vram", 0)
-    gpu_pct = round(100 * vram / size) if size else 0
-    return {"tokens_per_sec": round(tps, 1), "gpu_percent": gpu_pct,
-            "context": info.get("context_length")}
 
 
 def read_dropin() -> str | None:

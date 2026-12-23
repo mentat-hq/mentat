@@ -471,7 +471,7 @@ def test_install_self_failure_stops_setup_linux(monkeypatch, tmp_path, capsys):
         monkeypatch.setattr(cli.engine, name, lambda *a, reply=reply: reply)
     monkeypatch.setattr(cli.enginebuild, "system_libraries", lambda r: None)
     monkeypatch.setattr(cli, "download_model", lambda r, m, *a: m)
-    args = argparse.Namespace(skip_vscode=True, from_hf=False, source_models="auto", from_windows=True, source="git+x")
+    args = argparse.Namespace(skip_vscode=True, from_windows=True, source="git+x")
     capsys.readouterr()
     rc = cli.setup_linux(r, cli.TIERS["small"], fake_machine("wsl", 8.0), args)
     out = capsys.readouterr().out
@@ -813,7 +813,7 @@ def _no_real_wsl(monkeypatch):
 
 def _fresh_args(**kw):
     import argparse
-    base = dict(tier="auto", model=None, yes=True, dry_run=False, vision=False, from_hf=False, source_models="auto",
+    base = dict(tier="auto", model=None, yes=True, dry_run=False, vision=False, 
                 skip_vscode=True, keep_copilot=False, update_vscode=False, source=None, from_windows=False, fresh=True)
     return argparse.Namespace(**{**base, **kw})
 
