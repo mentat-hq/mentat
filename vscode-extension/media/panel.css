@@ -65,9 +65,18 @@
     flex: 1; overflow-y: auto; padding: 12px 10px 12px 22px; display: flex; flex-direction: column; gap: 10px;
   }
   .welcome {
-    margin: auto 0; padding: 16px 2px; display: flex; flex-direction: column; align-items: center;
+    margin: auto 0 0; padding: 0 2px 14px; display: flex; flex-direction: column; align-items: center;
     text-align: center; gap: 10px; opacity: 0.9;
   }
+  /* New chat screen (issue 721): the box sits in the middle of the panel, the logo and its line right above it, nothing under
+     it but the model. The log's height is fixed, so a growing box grows down and nothing above it moves. 56px = the
+     composer's padding, its mode strip and half the one-row box. */
+  body:has(#log > .welcome) #log { flex: 0 1 calc(50vh - 56px); flex-basis: calc(round(down, 50vh, 1px) - 56px); padding-block: 0; overflow: hidden; }
+  body:has(#log > .welcome) > .composer-wrap { border-top-color: transparent; }
+  body:has(#log > .welcome) > .composer-wrap::before { display: none; }
+  body:has(#log > .welcome) .ghost-bar { position: absolute; top: 0; right: 0; z-index: 3; }
+  .welcome.leaving { position: fixed; margin: 0; pointer-events: none; }
+  @media (max-height: 340px) { .welcome { visibility: hidden; } }  /* no room for the logo above the box */
   .welcome-title {
     font-size: 26px; font-weight: 300; letter-spacing: 0.14em; text-indent: 0.14em; line-height: 1.15;
     color: var(--mode-accent);
@@ -351,7 +360,7 @@
   }
   .ctx-menu {
     display: none; position: absolute; bottom: 66px; left: 19px; z-index: 20;  /* 6px above the add button */
-    max-height: calc(100vh - 80px); overflow-y: auto;
+    max-height: min(100vh - 80px, var(--room, 100vh)); overflow-y: auto;
     min-width: 145px; padding: 4px; border-radius: 8px;
     background: var(--vscode-menu-background, var(--vscode-editor-background));
     border: 1px solid var(--vscode-panel-border);
@@ -362,8 +371,10 @@
   .ctx-menu-title { font-size: 10px; opacity: 0.55; padding: 3px 7px 2px; }
   .ctx-menu button { text-align: left; padding: 5px 8px; border-radius: 5px; font-size: 11.5px; }
   .ctx-menu .menu-div { height: 1px; background: var(--vscode-panel-border); margin: 4px 0; }
-  /* Context and starters: the + menu's two groups, in two columns so the whole menu fits. */
+  /* Context and starters: the + menu's two groups, in two columns so the whole menu fits. On the new chat screen the menu
+     opens into the free space under the box (.down). --room: panel.js fitPop. */
   #ctxMenu { width: min(300px, calc(100vw - 38px)); }
+  #ctxMenu.down { bottom: auto; top: calc(100% - 20px); }
   .menu-cols { display: grid; grid-template-columns: auto auto; gap: 2px; }
   .menu-cols button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .starter { display: flex; align-items: center; gap: 6px; }
@@ -460,7 +471,7 @@
     border: 1px solid color-mix(in srgb, var(--mode-soft) 30%, var(--vscode-panel-border));
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
     display: none; font-size: 11.5px;
-    max-height: min(320px, 60vh); overflow-y: auto;
+    max-height: min(320px, 60vh, var(--room, 100vh)); overflow-y: auto;
   }
   .usage-pop.open { display: block; }
   /* Status cluster (right of the mode row): SSH hosts, Overview (with the GPU queue), context ring. One right-anchored group,
@@ -613,6 +624,7 @@
     color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
     border: 1px solid color-mix(in srgb, var(--mode-soft) 30%, var(--vscode-panel-border));
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    max-height: var(--room, 100vh); overflow-y: auto;
     display: none; flex-direction: column; gap: 8px; font-size: 11.5px;
   }
   .allow-pop.open { display: flex; }
@@ -1107,7 +1119,7 @@
   @media (max-width: 220px) { .cx-shb { padding-left: 6px; } .cx-empty { padding-left: 28px; } }
   /* Wide-screen chat layout (issue 526): below 640px (or 640px..1279px while split worker view halves #log), zero visual
      change. Once the chat pane is 640px+ (640px+ full panel, or 1280px+ with body.wv-open), cap the reading column
-     at 720px with full-bleed #log scroll hit-area, centered composer/live status, scaled welcome, and grouped turns. */
+     at 720px with full-bleed #log scroll hit-area, centered composer/live status, the welcome in one row, and grouped turns. */
   @media (min-width: 640px) {
     body:not(.wv-open) {
       --m-col-max: 720px;
@@ -1133,6 +1145,12 @@
       color: var(--vscode-descriptionForeground);
       opacity: 1;
     }
+    /* The line beside the logo. --sub-w: panel.js holdSub. */
+    body:not(.wv-open) .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
+    body:not(.wv-open) .welcome > .welcome-title { text-indent: 0; }
+    body:not(.wv-open) .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }
+    body:not(.wv-open) .welcome > .welcome-sub.note { justify-content: flex-start; max-width: none; }
+    body:not(.wv-open) .welcome > .welcome-sub.note span { overflow: visible; }
     body:not(.wv-open) #log .msg.user { max-width: min(78%, 520px); }
     body:not(.wv-open) #log .msg.user:not(.img-only) {
       background: color-mix(in srgb, var(--mode-soft) 7%, var(--vscode-input-background));
@@ -1167,6 +1185,12 @@
       color: var(--vscode-descriptionForeground);
       opacity: 1;
     }
+    /* The line beside the logo. --sub-w: panel.js holdSub. */
+    body.wv-open .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
+    body.wv-open .welcome > .welcome-title { text-indent: 0; }
+    body.wv-open .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }
+    body.wv-open .welcome > .welcome-sub.note { justify-content: flex-start; max-width: none; }
+    body.wv-open .welcome > .welcome-sub.note span { overflow: visible; }
     body.wv-open #log .msg.user { max-width: min(78%, 520px); }
     body.wv-open #log .msg.user:not(.img-only) {
       background: color-mix(in srgb, var(--mode-soft) 7%, var(--vscode-input-background));
