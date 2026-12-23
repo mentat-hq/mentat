@@ -28,7 +28,8 @@ def _py() -> set[str]:
 def _js(paths) -> set[str]:
     found: set[str] = set()
     for f in paths:
-        for m in JS.findall(f.read_text()):
+        code = re.sub(r'typeof [\w.]+ ?={2,3} ?"\w+"', "", f.read_text())  # typeof x.type === "string" names no event
+        for m in JS.findall(code):
             found |= {x for x in m if x}
     return found
 
