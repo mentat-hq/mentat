@@ -79,3 +79,4 @@ foreach ($cut in $cuts) {
     if ($script:calls -or $script:uvx) { throw "cut off after $cut characters, it still ran: $($script:calls) $($script:uvx)" }
 }
 Write-Host "ok: $($cuts.Count) cut-off downloads run nothing"
+exit 0  # every failure above throws; without this, 5.1 reports 1 for the errors the last loop expects
