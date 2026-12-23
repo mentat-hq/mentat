@@ -40,17 +40,20 @@ def test_exit_code_and_output_pass_through(tmp_path):
 
 
 def test_job_is_stopped_and_models_unloaded_when_ram_runs_out(tmp_path):
-    marker = tmp_path / "finished"
+    marker, freed = tmp_path / "finished", tmp_path / "freed"
+    (tmp_path / "box").mkdir()  # stands in for gpuqueue.py: `--free` runs before the job, and again when RAM runs out
+    (tmp_path / "box" / "gpu_queue.py").write_text(f"import sys\nopen({str(freed)!r}, 'a').write(sys.argv[1] + '\\n')\n")
     t = time.time()
     r = _run(tmp_path, {"GPU_STOP_FREE_GB": "99999"}, "sh", "-c", f"sleep 40 & sleep 40; touch {marker}")
     assert r.returncode != 0 and time.time() - t < 30 and not marker.exists()
     log = tmp_path / "home/.cache/mentat/gpu-run.log"
     for _ in range(100):  # the watcher unloads the models after the job is gone
-        if (tmp_path / "ollama.calls").exists() and "stop" in (tmp_path / "ollama.calls").read_text():
+        if freed.exists() and freed.read_text().count("--free") == 2:
             break
         time.sleep(0.2)
     assert "gpu-run: stopped job" in log.read_text() and "RAM free" in r.stderr
     assert (tmp_path / "ollama.calls").read_text().split("\n")[:2] == ["ps", "stop gemma4:12b"]
+    assert freed.read_text() == "--free\n--free\n"  # llama.cpp's models too
 
 
 def test_memory_watch_is_not_listed_as_a_waiting_job(monkeypatch):
