@@ -9,7 +9,9 @@
 | medium | `gemma4:12b` (Vision) | 9.6 GB | 12–15 GB | 32k |
 | large | `qwen3.8:27b-q3` (Vision) | 14.1 GB | 16 GB+ | 32k |
 
-`auto` (the default) picks the largest tier that fits your GPU. `mentat models` shows what fits your machine and what's downloaded. You can also download, switch, or remove models directly from the **Model · Local** popover in VS Code.
+`auto` (the default) picks the largest tier that fits your GPU. `mentat models` shows what fits your machine and what's downloaded. The name under the chat box says which model runs.
+
+To use another model, set **Model** in mentat's Settings, or run `mentat use NAME`. In a terminal chat, `/model NAME` switches for that chat. Settings can also remove a model or free the GPU (`mentat engine remove NAME`, `mentat engine unload`).
 
 ## Where models download from
 

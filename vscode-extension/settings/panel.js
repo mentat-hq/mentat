@@ -60,7 +60,7 @@ function sourcesOn() {
 // each row names its card; a tab shows its cards side by side so no tab scrolls (person, Dec 19).
 const SECTIONS = [
   { id: "agent", title: "Agent", rows: [
-    { card: "Who works", key: "model", label: "Model", control: "text", placeholder: "mentat's default", suggest: "models", fixed: [""], description: "Blank uses mentat's default" },
+    { card: "Who works", key: "model", label: "Model", control: "text", placeholder: "mentat's default", suggest: "models", fixed: [""], description: "Blank picks for your graphics card" },
     { card: "Who works", key: "reviewer", label: "Reviewer", control: "text", placeholder: "auto", suggest: "models", fixed: ["auto", "off"], description: "A second model checks each diff" },
     { card: "Who works", key: "orchestrator", label: "Orchestrator", control: "toggle", description: "A conductor plans, workers do steps" },
     { card: "Who works", key: "workerWorktrees", label: "Worker worktrees", control: "toggle", description: "Each worker on its own branch" },
@@ -85,7 +85,7 @@ const SECTIONS = [
   ] },
   { id: "models", title: "Models", rows: [
     { card: "Ollama", action: "start", label: "Ollama", control: "service", description: "" },
-    { card: "Ollama", action: "unload", label: "Unload model", control: "unload", description: "Free GPU memory until next prompt", button: "Unload", icon: "eject" },
+    { card: "Ollama", action: "unload", label: "Free the GPU", control: "unload", description: "Reloads with your next message", button: "Free", icon: "eject" },
     { card: "Ollama", action: "remove_model", label: "Remove model", description: "Delete a model to free disk", button: "Remove", icon: "trash", danger: true },
     { card: "Sources", info: "sources", label: "Model sources", description: "Tried left to right" },
   ] },

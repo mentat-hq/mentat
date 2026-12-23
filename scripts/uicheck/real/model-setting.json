@@ -1,0 +1,21 @@
+{
+  "name": "model-setting",
+  "about": "Real VS Code check: another model is a setting. Changed in mentat's Settings, an idle chat takes it at once: the name under the box changes and the next message goes to that model (issue 832). Before, the change waited for a window reload. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/model-setting.json",
+  "engine": "real",
+  "model": {"model": "fake:1b", "turns": [], "default": "OK."},
+  "steps": [
+    {"send": "hello"},
+    {"wait": "!s.busy && s.messages.length >= 2", "timeout": 20000},
+    {"assert": "document.getElementById('modelBadge').textContent === 'fake:1b' && document.getElementById('serverBtn').tagName === 'SPAN'", "msg": "the model's name is a label"},
+    {"workbench": ".mentat-part .action-label.codicon-gear"},
+    {"frame": "settings", "timeout": 15000},
+    {"sleep": 300},
+    {"js": "(() => { const i = document.querySelector('#set-model input'); i.value = 'fake:2b'; i.dispatchEvent(new Event('change')); i.blur(); return i.value; })()"},
+    {"frame": "panel"},
+    {"wait": "document.getElementById('modelBadge').textContent === 'fake:2b'", "timeout": 15000},
+    {"assert": "document.getElementById('serverBtn').dataset.tip === 'fake:2b' && s.messages.length >= 2", "msg": "the new name shows at once and the chat is still there"},
+    {"send": "and now?"},
+    {"wait": "!s.busy && s.messages.length >= 4", "timeout": 20000},
+    {"assert": "document.getElementById('modelBadge').textContent === 'fake:2b'", "msg": "the next message runs on the model from Settings"}
+  ]
+}
