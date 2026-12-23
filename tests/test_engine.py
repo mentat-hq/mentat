@@ -19,6 +19,9 @@ if os.path.exists("broken"):
     sys.exit("error: no such device")
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if os.path.exists("deaf") and "reload" in self.path:
+            return self.send_error(500)
+        open("paths", "a").write(self.path + "\\n")
         self.send_response(200); self.end_headers()
         self.wfile.write(b'{{"data": [{{"id": "gemma4-12b", "aliases": ["gemma4:12b"]}}]}}')
 http.server.HTTPServer(("127.0.0.1", int(a[a.index("--port") + 1])), H).serve_forever()
@@ -168,3 +171,67 @@ def test_get_downloads_only_what_is_missing(home, monkeypatch, capsys):
     for name in ("gemma4:12b", "no-such:1b", "../x"):
         with pytest.raises(RuntimeError):
             engine.get(name)
+
+
+def test_use_and_ensure_get_models_for_llamacpp(home, monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
+    monkeypatch.delenv("MENTAT_MODEL_ENSURE")
+    monkeypatch.setattr(offline, "is_on", lambda: False)
+    monkeypatch.setattr(cli.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(cli, "models_in_use", lambda *a: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(cli, "mentat_defaults", lambda *a: {"gemma4:12b", "qwen3.5:9b"})
+    settings, got = tmp_path / "settings.json", []
+    monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: settings)
+    monkeypatch.setattr(engine, "get", lambda m: got.append(m) or f"{m}: downloaded")
+    assert cli.main(["models", "ensure"]) == 0 and got == ["gemma4:12b", "qwen3.5:9b"]  # gemma was never checked
+    folder = home.parent / "models" / "gemma4-12b"
+    (folder / "sha256.json").write_text(json.dumps({f.name: "x" for f in folder.glob("*.gguf")}))
+    got.clear()
+    assert cli.main(["models", "ensure"]) == 0 and got == ["qwen3.5:9b"]  # gemma is on disk, though no server runs
+    assert cli.main(["use", "gemma4:12b"]) == 0 and "gemma4:12b" in settings.read_text()
+
+
+def test_a_failed_check_keeps_a_model_that_works(home, monkeypatch, capsys):
+    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
+    def no_internet(*a):
+        raise OSError("no internet")
+    monkeypatch.setattr(engine, "_wanted", no_internet)
+    monkeypatch.setattr(offline, "is_on", lambda: False)
+    run = cli.Runner(dry_run=False)
+    assert cli.download_model(run, "gemma4:12b") == "gemma4:12b" and "no internet" in capsys.readouterr().out
+    assert cli.download_model(run, "qwen3.5:9b") is None
+    folder = home.parent / "models" / "gemma4-12b"
+    (folder / "sha256.json").write_text(json.dumps({f.name: "x" for f in folder.glob("*.gguf")}))
+    assert engine.complete("gemma4:12b") and cli.download_model(run, "gemma4:12b") == "gemma4:12b"
+    assert "already downloaded" in capsys.readouterr().out
+    (folder / "mmproj-F16.gguf").unlink()
+    assert not engine.complete("gemma4:12b")
+
+
+def test_refresh_tells_a_running_server(home):
+    assert engine.refresh() == "" and not (home / "models.ini").exists()  # nothing runs, nothing to tell
+    engine.start()
+    assert "removed" in engine.remove("nemotron-3-nano:4b")
+    assert "/models?reload=1" in (home / "paths").read_text() and "nemotron" not in (home / "models.ini").read_text()
+    (home / "deaf").touch()
+    assert "engine stop" in engine.refresh()
+
+
+def test_doctor_checks_llamacpp(home, monkeypatch, capsys):
+    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
+    monkeypatch.setattr(cli.ollama, "installed", lambda: pytest.fail("Ollama isn't needed"))
+    monkeypatch.setattr(engine, "check", lambda m: {"tok_s": 69.0, "tools": True})
+    args = cli.build_parser().parse_args(["doctor", "--speed"])
+    assert cli._doctor_llamacpp(args) == 0
+    out = capsys.readouterr().out
+    assert "llama.cpp started" in out and "69.0 tokens/sec" in out and "calls tools correctly" in out
+    monkeypatch.setattr(engine, "binary", lambda: None)
+    assert cli._doctor_llamacpp(args) == 1 and "mentat setup" in capsys.readouterr().out
+
+
+def test_setup_on_llamacpp_never_touches_ollama(home, monkeypatch, capsys):
+    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
+    for name in ("install", "configure", "warm_check"):
+        monkeypatch.setattr(cli.ollama, name, lambda *a, **k: pytest.fail("Ollama isn't needed"))
+    assert cli.main(["setup", "--dry-run", "--tier", "medium", "--skip-vscode"]) == 0
+    assert "[1/4] llama.cpp" in capsys.readouterr().out

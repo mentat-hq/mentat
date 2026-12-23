@@ -16,7 +16,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import dockerhub, enginebuild, hardware, llamacpp, offline, reviewer, sources
+from . import dockerhub, enginebuild, hardware, llamacpp, llm, offline, reviewer, sources
 
 DIR = llamacpp.KEY_FILE.parent
 MODELS = DIR.parent / "models"  # one folder per model, "gemma4:12b" -> gemma4-12b/
@@ -91,6 +91,12 @@ def _private(path: Path, text: str) -> None:
         f.write(text)
 
 
+def _write_preset() -> list[str]:
+    names = [n for n in sources.catalog() if files(n)]
+    _private(DIR / "models.ini", preset(names, hardware.detect()))
+    return names
+
+
 @contextlib.contextmanager
 def _lock(name: str = "lock"):
     """Two windows opening at once must not start two servers."""
@@ -115,11 +121,10 @@ def start(wait: float = 20) -> str:
         server = binary()
         if not server:
             raise RuntimeError("llama-server not found. Run `mentat engine install`, or set MENTAT_LLAMA_SERVER")
-        names = [n for n in sources.catalog() if files(n)]
+        names = _write_preset()
         if not names:
             raise RuntimeError(f"no model files in {MODELS}; run `mentat engine get gemma4:12b`")
         _private(DIR / "key", secrets.token_urlsafe(32) + "\n")
-        _private(DIR / "models.ini", preset(names, hardware.detect()))
         _private(DIR / "server.log", "")
         # LLAMA_* and AIP_* variables set the server's flags too, so one left in the shell could open it up.
         env = {k: v for k, v in os.environ.items() if not k.startswith(("LLAMA_", "AIP_", "MENTAT_"))}
@@ -207,6 +212,12 @@ def checksums(model: str) -> dict[str, str]:
         return {}
 
 
+def complete(model: str) -> bool:
+    """True when get() finished for this model and its files are still here. Needs no network."""
+    names = checksums(model)
+    return bool(names) and all((_folder(model) / n).exists() for n in names)
+
+
 def _wanted(model: str) -> dict[str, tuple[str, dict]]:
     """The files a model needs: name to (Docker Hub repo, layer), read from the pinned manifests."""
     entry, out = sources.catalog()[model], {}
@@ -225,8 +236,8 @@ def _wanted(model: str) -> dict[str, tuple[str, dict]]:
 
 
 def get(model: str) -> str:
-    """Download a model's missing files from Docker Hub, each checked against the pinned manifest. A running server reads
-    its model list at start, so it needs a restart to see a new model."""
+    """Download a model's missing files from Docker Hub, each checked against the pinned manifest. A running server
+    is told about them."""
     if not (sources.catalog().get(model) or {}).get("docker"):
         raise RuntimeError(f"mentat has no Docker Hub copy of {model}")
     if offline.is_on() or "docker" not in sources.enabled():
@@ -255,7 +266,34 @@ def get(model: str) -> str:
                 part.unlink(missing_ok=True)
             have[name] = layer["digest"].split(":", 1)[1]
         (folder / "sha256.json").write_text(json.dumps({n: have[n] for n in want}, indent=1) + "\n")
-    return f"{model}: " + (f"downloaded {', '.join(new)}" if new else "nothing missing")
+    return f"{model}: " + (f"downloaded {', '.join(new)}{refresh()}" if new else "nothing missing")
+
+
+def refresh() -> str:
+    """Tell a running server about models that came or went. The ones that stay keep running. Returns what to add to
+    the message: the files are fine even when the server doesn't answer."""
+    with _lock():
+        if not _pid():
+            return ""
+        try:
+            _write_preset()
+            llamacpp.models(10, reload=True)
+            return ""
+        except (OSError, ValueError):
+            return " (llama.cpp didn't answer: run `mentat engine stop`, the next chat starts it with the new list)"
+
+
+def check(model: str) -> dict:
+    """One small question that needs a tool, as `mentat doctor --speed` and setup ask it: {"tok_s", "tools"}."""
+    tool = {"type": "function", "function": {
+        "name": "read_file", "description": "Read a file from the project and return its text.",
+        "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}}
+    ask = [{"role": "user", "content": "What is in the file calc.py? Use the read_file tool."}]
+    out = llm.chat(llm.body(model, ask, hardware.detect().context, tools=[tool], options={"temperature": 0}), 600)
+    calls = [c["function"] for c in out["message"].get("tool_calls") or []]
+    seconds = out["eval_duration"] / 1e9
+    return {"tok_s": round(out["eval_count"] / seconds, 1) if seconds else 0.0,
+            "tools": any(c["name"] == "read_file" and "calc.py" in str(c["arguments"].get("path")) for c in calls)}
 
 
 def unload(model: str = "") -> str:
@@ -278,4 +316,4 @@ def remove(model: str) -> str:
     (folder / "sha256.json").unlink(missing_ok=True)
     with contextlib.suppress(OSError):
         folder.rmdir()
-    return f"removed {model} ({size / 1e9:.1f} GB)"
+    return f"removed {model} ({size / 1e9:.1f} GB){refresh()}"
