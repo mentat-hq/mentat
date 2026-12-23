@@ -216,24 +216,35 @@ class StdioMCPClient:
         return " ".join(text[-n:].split())
 
     def _notify(self, method: str, params: dict) -> None:
+        self._send({"jsonrpc": "2.0", "method": method, "params": params})
+
+    def _send(self, msg: dict) -> None:
         assert self._proc.stdin
-        self._proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": method, "params": params}) + "\n")
-        self._proc.stdin.flush()
+        try:
+            self._proc.stdin.write(json.dumps(msg) + "\n")
+            self._proc.stdin.flush()
+        except OSError:  # a broken pipe (EINVAL on Windows): it ended before this write, so say why it stopped
+            try:
+                self._proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                pass
+            raise self._exited() from None
+
+    def _exited(self) -> RuntimeError:
+        tail = self.stderr_tail()
+        return RuntimeError("server exited" + (f": {tail}" if tail else ""))
 
     def _rpc(self, method: str, params: dict, timeout: float = CALL_TIMEOUT) -> dict:
-        assert self._proc.stdin
         self._seq += 1
         req_id = self._seq
-        self._proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params}) + "\n")
-        self._proc.stdin.flush()
+        self._send({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params})
         while True:
             try:
                 line = self._lines.get(timeout=timeout)
             except queue.Empty:
                 raise RuntimeError(f"no answer to {method} after {int(timeout)}s") from None
             if line is None:
-                tail = self.stderr_tail()
-                raise RuntimeError("server exited" + (f": {tail}" if tail else ""))
+                raise self._exited()
             line = line.strip()
             if not line:
                 continue
