@@ -8,6 +8,7 @@
   "fixed": ["#fsLeft", "#fsFiles", "#fsRight", "#fsWide"],
   "files": {"calc.py": "def add(a, b):\n    return a - b\n\n\ndef average(xs):\n    return sum(xs) / len(xs)\n", "test_calc.py": "import unittest\n\nimport calc\n\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(calc.add(2, 3), 5)\n\n    def test_average_empty(self):\n        self.assertEqual(calc.average([]), 0)\n"},
   "model": {"model": "gemma4:12b", "default": "OK.", "turns": [
+      {"when": "^Delete the old", "steps": [{"say": "On it."}, {"tool": {"name": "dispatch_worker", "arguments": {"notes": "old-notes", "title": "Delete the old folder"}}}]}, {"when": "old-notes", "steps": [{"tool": {"name": "run_command", "arguments": {"command": "rm -r old"}}}]},
       {"when": "^Find and fix", "steps": [{"say": "On it."}, {"tool": {"name": "dispatch_worker", "arguments": {"notes": "calc-notes", "title": "Fix calc.py and add median"}}}]},
       {"when": "calc-notes", "steps": [{"tool": {"name": "checklist", "arguments": {"steps": "Run the tests\nFix the bugs in calc.py\nAdd median with a test\nRun the tests again"}}}]},
       {"when": "calc-notes", "steps": [{"think": "The tests tell me which functions are broken, so run them first."}, {"say": "I'll run the tests first."}, {"tool": {"name": "run_command", "arguments": {"command": "python3 -m unittest"}}}]},
@@ -96,6 +97,10 @@
     {"wait": "document.getElementById('fsGhost').classList.contains('on') && !document.querySelector('.fs-chat.on')", "timeout": 5000},
     {"js": "__chats(null)"},
     {"sleep": 300},
-    {"shot": "ghost"}
+    {"shot": "ghost"},
+    {"click": "#fsNew"}, {"click": "#editModeBtn", "allowShift": true}, {"send": "Delete the old folder."},
+    {"wait": "document.getElementById('fsOvN').textContent === '1' && document.querySelector('.card-actions button')", "timeout": 15000, "msg": "the Overview row counts what waits on the person"},
+    {"js": "__chats({title: 'Delete the old folder.', ts: Date.now() / 1000})"},
+    {"sleep": 300}, {"shot": "needs-you"}, {"click": "#stopBtn"}, {"wait": "!s.busy", "timeout": 20000}
   ]
 }
