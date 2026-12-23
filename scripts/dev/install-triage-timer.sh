@@ -20,6 +20,8 @@ Description=mentat issue triage (local model fills Type, Priority, Effort, Agent
 Type=oneshot
 Nice=10
 MemoryMax=2G
+# Stay in this service, under its limit: gpu-run.sh would move itself out.
+Environment=MENTAT_GPU_SCOPE=1
 ExecStart=/bin/bash -c 'python3 $repo/scripts/dev/triage.py --check || exit 0; exec flock -n %h/.cache/mentat/triage.lock timeout 1200 %h/.cache/mentat/gpu-run.sh triage python3 $repo/scripts/dev/triage.py >>%h/.local/share/mentat/triage/service.log 2>&1'
 EOF
 cat >"$unit/mentat-triage.timer" <<EOF

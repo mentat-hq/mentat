@@ -26,9 +26,10 @@ tasks; offers are ranked by what the whole run costs on that host (download spee
 a box whose model download crawls, or that isn't running tasks 10 min after ssh came up, is destroyed at once;
 every run ends with a report (spent vs estimate, tasks done, dollars that bought nothing) kept in the ledger.
 
-Three things destroy the machine, whatever happens: a finally/signal handler in this process, a detached
+Four things destroy the machine, whatever happens: a finally/signal handler in this process, a detached
 reaper process that outlives it (wall-clock deadline and dollar cap, checked through `vastai show instances`),
-and the same two checks in the main loop.
+the same two checks in the main loop, and a watchdog on the box itself from the moment its container starts.
+A run moves itself into its own systemd scope, so a kill of the app that started it doesn't take it along.
 Many launchers share one API quota, so those checks read one cached listing with a shared backoff (listing()).
 A 429 or an outage says nothing about a box: it never counts toward giving it up, and the cap and deadline still apply.
 """
@@ -44,6 +45,7 @@ import os
 import random
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -80,6 +82,7 @@ def default_image() -> str:
 DOWNLOAD_GB = 11  # gemma4:12b (8 GB) + packages, for the bandwidth part of the price
 KEY = Path.home() / ".ssh" / "vast_bench"
 RESULTS = Path.home() / ".cache" / "mentat-bench" / "results"
+LOST_LOG = RESULTS.parent / "logs" / "vast-lost-output.log"  # output of runs whose terminal or parent went away
 LEDGER = Path.home() / ".cache" / "mentat-bench" / "vast-spend.jsonl"  # one line per run: what it cost
 RESERVE = 1.0  # dollars of credit no run may eat into (person's rule, Dec 18)
 # Limits, so a cap never loses finished work: at WIND_DOWN of the cap (or of the hours) no new task starts and the
@@ -112,7 +115,30 @@ SSH_OPTS = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/nul
 
 
 def log(msg: str) -> None:
-    print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+    line = f"[{time.strftime('%H:%M:%S')}] {msg}"
+    try:
+        print(line, flush=True)
+    except OSError:  # whoever read our output was killed: a box must not be lost over a log line
+        with contextlib.suppress(OSError):
+            LOST_LOG.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(LOST_LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+            os.dup2(fd, 1), os.dup2(fd, 2)
+            print(line, flush=True)
+
+
+def own_scope() -> None:
+    """Re-run this command in a systemd scope of its own. systemd-oomd kills a whole control group at once: on Dec 23
+    it stopped the Claude app and, inside its group, every launcher and reaper. Without a user systemd: no change."""
+    if os.environ.get("MENTAT_OWN_SCOPE") or not shutil.which("systemd-run"):
+        return
+    os.environ["MENTAT_OWN_SCOPE"] = "1"
+    cmd = ["systemd-run", "--user", "--scope", "--quiet", "--collect"]
+    try:
+        if subprocess.run([*cmd, "true"], capture_output=True, timeout=20).returncode:
+            return
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    os.execvp(cmd[0], [*cmd, "--", sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
 
 
 class NoAnswer(RuntimeError):
@@ -400,7 +426,8 @@ def pull(target: tuple[str, int], remote: str, dest: Path) -> None:
 # per-instance key Vast puts in CONTAINER_API_KEY (it can only start, stop or destroy this one instance), past the
 # deadline or when nothing has ssh'd in for STALE seconds. Args: deadline epoch, stale seconds.
 WATCHDOG = r"""
-LEFT=$1; STALE=$2; IDLE=${3:-2700}
+LEFT=$1; STALE=$2; IDLE=${3:-2700}; UNTIL=${4:-9999999999}
+exec 9>/root/.watchdog.lock; ! command -v flock >/dev/null || flock -n 9 || exit 0  # one per box
 up() { cut -d. -f1 /proc/uptime; }  # monotonic: a clock change can't move the deadline
 DEADLINE=$(( $(up) + LEFT ))
 # progress: the newest of setup.log and any results summary; nothing new for IDLE s = a stuck box
@@ -411,7 +438,7 @@ touch /root/.hb
 echo "$(date +%T) watchdog: id=$ID key=$([ -n "$KEY" ] && echo yes || echo no) deadline=$DEADLINE stale=$STALE"
 while sleep 30; do
   now=$(date +%s); hb=$(stat -c %Y /root/.hb 2>/dev/null || echo 0); pg=$(prog); pg=${pg:-$now}
-  if [ "$(up)" -gt "$DEADLINE" ] || [ $((now - hb)) -gt "$STALE" ] || [ $((now - pg)) -gt "$IDLE" ]; then
+  if [ "$(up)" -gt "$DEADLINE" ] || [ "$now" -gt "$UNTIL" ] || [ $((now - hb)) -gt "$STALE" ] || [ $((now - pg)) -gt "$IDLE" ]; then
     echo "$(date +%T) destroying: uptime=$(up) deadline=$DEADLINE heartbeat_age=$((now - hb)) progress_age=$((now - pg))"
     command -v curl >/dev/null || apt-get install -y -qq curl >/dev/null 2>&1
     curl -s -m 60 -X DELETE -H "Authorization: Bearer $KEY" "https://console.vast.ai/api/v0/instances/$ID/"; echo
@@ -422,6 +449,19 @@ done
 WATCHDOG_STALE = 1800  # no ssh from the launcher for 30 min: launcher, reaper and odin are all gone
 WATCHDOG_MARGIN = 600  # past the launcher's deadline: the launcher and its reaper act first
 WATCHDOG_IDLE = 2700  # no setup line or finished task for 45 min (a task is capped at 10 min + hang): stuck
+
+
+def watchdog_start(deadline: float) -> str:
+    """Shell that starts the on-box watchdog. The box is rented with it (--onstart-cmd), so a box whose launcher dies
+    before the first ssh still ends itself (Dec 23: three ran for 6 h). A restarted container starts it again, so it
+    also gets the deadline as a date, an hour late in case the box's clock is off."""
+    left = int(deadline - time.time()) + WATCHDOG_MARGIN
+    stale = int(os.environ.get("MENTAT_WATCHDOG_STALE") or WATCHDOG_STALE)  # a smaller one tests it
+    return ("cat > /root/watchdog.new <<'MENTAT_WD_EOF'\n" + WATCHDOG + "\nMENTAT_WD_EOF\n"
+            "mv /root/watchdog.new /root/watchdog.sh\n"  # a new file: a running watchdog keeps reading its own
+            f"(setsid nohup bash /root/watchdog.sh {left} {stale} {WATCHDOG_IDLE} {int(deadline) + WATCHDOG_MARGIN + 3600} "
+            ">>/root/watchdog.log 2>&1 </dev/null &)\n")
+
 
 SETUP = r"""
 PS4='+ $(date +%T) '
@@ -452,6 +492,24 @@ echo PHASE load
 {engine_load}
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
 {{ nvidia-smi --query-gpu=pcie.link.gen.max,pcie.link.width.current --format=csv,noheader; grep -m1 'model name' /proc/cpuinfo; nproc; }} >/root/host.txt 2>&1 || true  # host specs: speed numbers are per host
+echo PHASE ready
+"""
+
+# --install-test: only what builds the wheel. install_test.sh installs the rest the way a new user does.
+INSTALL_SETUP = r"""
+set -eux
+touch ~/.no_auto_tmux
+export DEBIAN_FRONTEND=noninteractive
+echo PHASE install
+(apt-get update -qq && apt-get install -y -qq git python3 rsync curl ca-certificates procps sudo) >/dev/null
+curl -LsSf https://astral.sh/uv/install.sh | sh
+export PATH=$HOME/.local/bin:$PATH
+echo PHASE mentat
+[ -d /root/mentat ] || git clone -q {repo} /root/mentat
+cd /root/mentat && git fetch -q origin && git checkout -q {commit}
+uv build -q --wheel --out-dir /root/wheel
+nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader | tee /root/host.txt
+ls /root/wheel
 echo PHASE ready
 """
 
@@ -530,6 +588,8 @@ def llama_only(commit: str, review_eval: bool, a: argparse.Namespace) -> str:
 
 def setup_script(a: argparse.Namespace, commit: str) -> str:
     """SETUP filled in for the run's engine."""
+    if getattr(a, "install_test", False):
+        return INSTALL_SETUP.format(repo=REPO_URL, commit=commit)
     extra = " ".join(shlex.quote(m) for m in (getattr(a, "pull", "") or "").split(",") if m) or "''"
     env = OLLAMA_ENV + (" " + a.ollama_env if getattr(a, "ollama_env", "") else "")
     pick = getattr(a, "sources", "") or ""
@@ -551,21 +611,18 @@ def setup(target: tuple[str, int], a: argparse.Namespace, commit: str, ssh_up: f
     """Run SETUP on the box in the background and watch it: a crawling model download, or a box not ready
     `--ready-within` seconds after ssh came up, is given up on at once (guards.early_abort). Returns the log."""
     script = setup_script(a, commit)
-    wd_left = int(getattr(a, "_deadline", time.time() + 86400) - time.time()) + WATCHDOG_MARGIN
-    wd_stale = int(os.environ.get("MENTAT_WATCHDOG_STALE") or WATCHDOG_STALE)  # a smaller one tests it
-    launch = ("cat > /root/watchdog.sh <<'MENTAT_WD_EOF'\n" + WATCHDOG + "\nMENTAT_WD_EOF\n"
-              f"(setsid nohup bash /root/watchdog.sh {wd_left} {wd_stale} {WATCHDOG_IDLE} >>/root/watchdog.log 2>&1 "
-              "</dev/null &); sleep 1; "
+    launch = (watchdog_start(getattr(a, "_deadline", time.time() + 86400)) + "sleep 1; "  # no-op if onstart ran it
               "cat > /root/setup.sh <<'MENTAT_SETUP_EOF'\n" + script + "\nMENTAT_SETUP_EOF\n"
               "rm -f /root/setup.rc; (setsid nohup bash -c 'bash /root/setup.sh >/root/setup.log 2>&1; "
               "echo rc=$? >/root/setup.rc' </dev/null >/dev/null 2>&1 &); echo launched")
     code, out = ssh(target, launch, timeout=60)
     if code or "launched" not in out:
         raise Stop(f"setup did not start: {out[-300:]}")
-    _, wd = ssh(target, "cat /root/watchdog.log", timeout=60, quiet=True)
+    _, wd = ssh(target, "cat /root/watchdog.log; command -v flock >/dev/null && flock -n /root/.watchdog.lock true "
+                "&& echo NOT RUNNING", timeout=60, quiet=True)
     meta["watchdog"] = wd.strip()[-200:]
-    if "key=yes" not in wd or "id=" not in wd or "id= " in wd:
-        raise Stop(f"on-box watchdog has no instance key, so the box could outlive this launcher: {wd[-200:]}")
+    if "key=yes" not in wd or "id=" not in wd or "id= " in wd or "NOT RUNNING" in wd:
+        raise Stop(f"on-box watchdog has no instance key or isn't running, so the box could outlive this launcher: {wd[-200:]}")
     samples: list = []
     st: dict = {}
     while True:
@@ -638,7 +695,8 @@ def run(a: argparse.Namespace) -> int:
         return 2
     commit = a.commit or plan.get("commit") or subprocess.run(
         ["git", "rev-parse", "origin/main"], capture_output=True, text=True, check=True).stdout.strip()
-    if (why := engine_missing(commit, bool(getattr(a, "review_eval", ""))) if eng != "ollama"
+    fresh = getattr(a, "install_test", False)
+    if not fresh and (why := engine_missing(commit, bool(getattr(a, "review_eval", ""))) if eng != "ollama"
             else llama_only(commit, bool(getattr(a, "review_eval", "")), a)):
         log(f"refusing to rent: {why}")
         return 2
@@ -674,9 +732,10 @@ def run(a: argparse.Namespace) -> int:
             if o["_price"] * a.hours > a.cap:
                 log(f"offer {o['id']} at ${o['_price']:.3f}/h could exceed the ${a.cap} cap in {a.hours} h; skipped")
                 continue
-            args = ["create", "instance", str(o["id"]), "--image", getattr(a, "image", None) or default_image(), "--disk", str(DISK_GB), "--ssh", "--direct",
+            args = ["create", "instance", str(o["id"]), "--image",
+                    getattr(a, "image", None) or (BASE_IMAGE if fresh else default_image()), "--disk", str(DISK_GB), "--ssh", "--direct",
                     "--label", f"{LABEL}-{a.run}-{plan['id']}-until{time.strftime('%H%MZ', time.gmtime(deadline))}",
-                    "--cancel-unavail"]
+                    "--onstart-cmd", watchdog_start(deadline), "--cancel-unavail"]
             if a.interruptible:
                 args += ["--bid_price", f"{o['min_bid'] * 1.2:.4f}"]
             r = "rate limited"
@@ -768,7 +827,8 @@ def run(a: argparse.Namespace) -> int:
             time.sleep(10)
         ssh_up = time.time()
         meta["ssh_s"] = round(ssh_up - started)
-        log(f"ssh up after {meta['ssh_s']}s; setting up ({ENGINE_NAMES[eng]}, {a.model}, mentat {commit[:7]})")
+        log(f"ssh up after {meta['ssh_s']}s; setting up ("
+            + ("install test" if fresh else f"{ENGINE_NAMES[eng]}, {a.model}") + f", mentat {commit[:7]})")
         out = setup(target, a, commit, ssh_up, meta, guard, dest)
         meta["setup_s"] = round(time.time() - started)
         log(f"setup done after {meta['setup_s']}s"
@@ -802,6 +862,8 @@ def run(a: argparse.Namespace) -> int:
                                                 + " ".join(map(shlex.quote, models))]
                                              + ([f"{ev} --fixup {d} " + " ".join(map(shlex.quote, models))]
                                                 if a.fixup else []))]
+        if fresh:
+            bench = ["sh", "-c", f"bash bench/remote/install_test.sh /root/wheel/mentat-*.whl /root/results/{shlex.quote(a.run)}"]
         # Peak system RAM, VRAM and Ollama's split, sampled every 10 s next to the results (synced with them).
         # RAM from the container's cgroup (v2 memory.peak/current, v1 max_usage): free shows the whole shared host.
         cg = ("$(cat /sys/fs/cgroup/memory.peak 2>/dev/null || cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes "
@@ -811,7 +873,8 @@ def run(a: argparse.Namespace) -> int:
                    f">>/root/results/{a.run}/cgroup-mem.log' </dev/null >/dev/null 2>&1 &); ")
         sampler = (f"mkdir -p /root/results/{a.run} && " + sampler + f"cp /root/probe-toks.txt /root/models.txt /root/watchdog.log /root/host.txt "
                    f"/root/results/{a.run}/ 2>/dev/null; "
-                   + (f"(setsid nohup sh -c 'while sleep 30; do echo \"== $(date +%T)\"; ollama ps | tail -n +2; done "
+                   + ("" if fresh else
+                      f"(setsid nohup sh -c 'while sleep 30; do echo \"== $(date +%T)\"; ollama ps | tail -n +2; done "
                       f">>/root/results/{a.run}/ollama-ps.log' </dev/null >/dev/null 2>&1 &); "
                       # The server log (model loads/unloads, runner starts) synced with the results, for swap counts.
                       f"(setsid nohup tail -n +1 -F /root/ollama.log >>/root/results/{a.run}/ollama.log "
@@ -1156,6 +1219,8 @@ def main() -> int:
     r.add_argument("--sync-every", type=int, default=300, help="seconds between partial result syncs")
     r.add_argument("--review-eval", metavar="MODELS", help="run bench/selfhost/review_eval.py with these "
                    "comma-separated reviewer models instead of the task suite (--model is loaded beside them)")
+    r.add_argument("--install-test", action="store_true", help="instead of the task suite: build the commit's wheel "
+                   "and install it as a new user would, then doctor and the demo test (install_test.sh)")
     r.add_argument("--repeat", type=int, default=1, help="with --review-eval: review every case this many times")
     r.add_argument("--fixup", action="store_true", help="with --review-eval: also stage two, the worker's "
                    "fix-up run on each reviewer's notes and the task's check")
@@ -1188,6 +1253,7 @@ def main() -> int:
         show_offers(offers(a.tier, a.interruptible, a.hours, a.allow_cn), a.hours)
         return 0
     if a.cmd == "run":
+        own_scope()
         return run_with_retry(a)
     if a.cmd == "plan":
         return make_plan(a)

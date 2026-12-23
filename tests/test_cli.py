@@ -11,6 +11,7 @@ import json
 import os
 import select
 import socket
+import signal
 import subprocess
 import sys
 import time
@@ -86,6 +87,7 @@ class Term:
         self.buf = b""
         self.pid, self.fd = pty.fork()
         if self.pid == 0:  # child
+            signal.signal(signal.SIGINT, signal.SIG_DFL)  # the pre-push hook runs us in the background, where Ctrl+C is ignored
             os.chdir(cwd)
             os.execvpe(sys.executable, [sys.executable, "-m", "mentat", *args], env)
         import fcntl
