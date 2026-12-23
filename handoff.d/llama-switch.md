@@ -6,14 +6,10 @@ Issue #706. Plan: `docs/plans/llama-server.md`. The person decided: llama.cpp re
 - llama.cpp is the only engine. The code for Ollama as an engine went out in small PRs, #772 to #788.
 - `mentat uninstall --ollama` removes Ollama, and `mentat update` offers it once in a terminal. That code stays, for other machines.
 - Only models in mentat's own list can be installed. `--models-from` and `--from-hf` are gone.
+- Ollama is off odin, and the GPU gate that served it is gone. The panel asks once, like the update (#757).
 - The weekly "Model sources" workflow installs each listed model and makes it call a tool.
 
 ## Left
-- Panel question "Remove Ollama?" (#757): written, needs the real VS Code check on odin. It also fixes the "not streamed by Ollama" text in `media/panel.js`.
-- Ollama on odin (approved: "Remove all of it"): the person runs `mentat uninstall --ollama` with their password, once the GPU queue is empty.
-  Zed, marimo and Cline there point to Ollama and lose it; the person knows.
-- After that, the GPU gate: `gpugate.py`, `scripts/gpu-gate.sh`, `gputurn._free_ollama` and the Ollama part of `gpuqueue.py`.
-  They stay until then because an idle Ollama model can still fill odin's GPU.
 - Settings' "Model sources" row has little left to choose. Changing it needs a mockup and the person's yes.
-- Qwen 27B (`qwen3.8:27b-q3`) on odin: 28 to 49 tokens per second, all on the GPU. Not tested yet: pictures, a reviewer beside it, a bug fix against gemma.
-  Then its licence check, the upload to Docker Hub and its preset (built-in MTP plus ngram-mod).
+- Qwen 27B (`qwen3.8:27b-q3`): on Docker Hub, installs with `mentat engine get`. 28 to 46 tokens per second on odin, against 55 to 74 for gemma.
+  About 1 GB of GPU memory stays free, the reviewer takes turns with it, and a long chat hasn't been tested. No default changed here.
