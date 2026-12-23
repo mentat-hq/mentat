@@ -1,0 +1,62 @@
+#!/bin/sh
+# mentat installer for Linux (and inside WSL). Run in a terminal:
+#   curl -fsSL https://github.com/mentat-hq/mentat/releases/latest/download/install.sh | sh
+# Options for `mentat setup` go after `sh -s --`, for example: ... | sh -s -- --yes
+# Running it again repairs a setup (it only fills in what is missing).
+# The copy attached to a release installs exactly that release (scripts/build_offline_bundle.py fills in the two
+# values below) and stops if the wheel's SHA256 is not the published one. This copy, without them, installs nothing.
+
+# Everything is in one function, called on the last line: a download that was cut off runs nothing.
+install_mentat() {
+    set -eu
+    wheel=""
+    sha256=""
+
+    stop() { echo "$*" >&2; exit 1; }
+    [ "$(uname -s)" = Linux ] || stop "This installer is for Linux. For Windows see https://github.com/mentat-hq/mentat#try-it"
+    [ -n "$wheel" ] || stop "This copy belongs to no release. Use https://github.com/mentat-hq/mentat/releases/latest/download/install.sh"
+
+    bin="$HOME/.local/bin"
+    case ":$PATH:" in *":$bin:"*) on_path=1 ;; *) on_path= ;; esac
+    PATH="$bin:$PATH"; export PATH
+    if ! command -v uv >/dev/null; then
+        echo "Installing uv..."
+        curl -LsSf https://astral.sh/uv/install.sh | sh
+        command -v uv >/dev/null || stop "uv did not install; see the messages above. Then run this again."
+    fi
+
+    # `mentat update` installs from main, which can be newer than the release: that one is kept and runs setup.
+    file=${wheel##*/}
+    new=${file#mentat-}; new=${new%%-*}
+    have=$("$bin/mentat" --version 2>/dev/null) || have=
+    if [ -n "$have" ] && [ "$have" != "$new" ] &&
+        [ "$(printf '%s\n' "$new" "$have" | sort -V | tail -n 1)" = "$have" ]; then
+        echo "Keeping mentat $have: it is newer than the release ($new)."
+        set -- "$bin/mentat" setup "$@"
+    else
+        # uv does not check a hash given with a URL, so download the wheel here, check it, and give uv that file.
+        echo "Installing mentat from $wheel"
+        dir=$(mktemp -d)
+        trap 'rm -rf "$dir" || :' EXIT
+        trap 'exit 130' HUP INT TERM
+        curl -fsSL -o "$dir/$file" "$wheel" || stop "Could not download mentat. Nothing was installed. Run this again."
+        got=$(sha256sum "$dir/$file"); got=${got%% *}
+        [ "$got" = "$sha256" ] || stop "Stopped: the downloaded mentat is not the published one, so it was not installed.
+  published SHA256: $sha256
+  downloaded:       $got
+Run this again. If it stops again, report it: https://github.com/mentat-hq/mentat/issues"
+        echo "The download matches the published SHA256."
+        # --source: the lasting `mentat` command is installed from the release's URL (over HTTPS, without this check),
+        # because mentat recognises a release build by that URL
+        set -- uv tool run --from "$dir/$file" mentat setup --source "$wheel" "$@"
+    fi
+
+    # Under `curl | sh` stdin is this script, so setup's questions read from the terminal itself.
+    rc=0
+    if [ ! -t 0 ] && (: </dev/tty) 2>/dev/null; then "$@" </dev/tty || rc=$?; else "$@" || rc=$?; fi
+    if [ "$rc" = 0 ] && [ -z "$on_path" ]; then
+        echo "To use mentat in this terminal too, run:  export PATH=\"\$HOME/.local/bin:\$PATH\""
+    fi
+    exit "$rc"
+}
+{ install_mentat "$@"; }
