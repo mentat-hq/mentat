@@ -74,7 +74,7 @@
   body:has(#log > .welcome) #log { flex: 0 1 calc(50vh - 56px); flex-basis: calc(round(down, 50vh, 1px) - 56px); padding-block: 0; overflow: hidden; }
   body:has(#log > .welcome) > .composer-wrap { border-top-color: transparent; }
   body:has(#log > .welcome) > .composer-wrap::before { display: none; }
-  body:has(#log > .welcome) .ghost-bar { position: absolute; top: 0; right: 0; z-index: 3; }
+  body:where(:has(#log > .welcome)) .ghost-bar { position: absolute; top: 0; right: 0; z-index: 3; }
   .welcome.leaving { position: fixed; margin: 0; pointer-events: none; }
   @media (max-height: 340px) { .welcome { visibility: hidden; } }  /* no room for the logo above the box */
   .welcome-title {
@@ -1222,7 +1222,8 @@
     .worker-view .wk-head, .ov-head { padding-right: 74px; }
     body.fs-noleft.fs-full .worker-view .wk-head, body.fs-noleft.fs-full .ov-head { padding-left: 68px; }
     .worker-view .wk-pop, body:not(.fs-noleft) #ovBtn { display: none !important; }  /* full width and the left side do their work here */
-    body .ghost-bar { position: fixed; top: 3px; left: 68px; z-index: 60; padding: 0; }
+    body .ghost-bar { position: fixed; top: 3px; right: auto; left: 64px; z-index: 60; padding: 0; }  /* third in the left group */
+    body.fs-noleft.fs-full:is(:has(#log > .welcome), :has(.ghost-switch.on)) :is(.wk-head, .ov-head) { padding-left: 94px; }
     body:not(.fs-noleft) .ghost-bar { display: none !important; }
     body:not(.fs-noleft) .fs-pane { display: flex; }
     .fs-corner { display: flex; }
