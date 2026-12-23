@@ -1487,7 +1487,6 @@ class MentatViewProvider {
       workerJsUri: media("worker.js"),
       chatJsUri: media("chatview.js"),
       viewsJsUri: media("views.js"),
-      jsUri: media("panel.js"),
     });
   }
 
@@ -1515,7 +1514,7 @@ class MentatViewProvider {
         workerCssUri: media("worker.css"),
         mdJsUri: media("markdown.js"),
         chatJsUri: media("chatview.js"),
-        viewsJsUri: media("views.js"),
+        workerViewsJsUri: media("worker/views.js"),
         workerJsUri: media("worker.js"),
       });
       panel.webview.onDidReceiveMessage((m) => this._onWorkerMessage(m));

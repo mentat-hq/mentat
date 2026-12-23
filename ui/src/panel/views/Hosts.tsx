@@ -1,15 +1,13 @@
 // SSH hosts (~/.ssh/config): live connections and each host's rule (looks run / read-only / asks). A section of the Overview.
-import { For, Show } from "solid-js";
+import { createSignal, flush, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
+import type { Ev, SshHost, SshRun } from "../events";
 import { post } from "../host";
-import { ovChanged, ovIsOpen } from "./Overview";
+import { ovIsOpen } from "./Overview";
 import { Icon } from "./OvParts";
 import type { IconName } from "./OvParts";
 
-/** What mentat runs on a host right now: a command, or a tmux job until it ends. */
-export interface SshRun { id: string; host: string; what: string; kind?: string }
-export interface Host { alias: string; hostname: string; user?: string; port?: number; connected?: boolean; mode?: string; active?: Omit<SshRun, "host">[] }
-export interface HostRow extends Host { runs: SshRun[] }
+export interface HostRow extends SshHost { runs: SshRun[] }
 
 const HOST_MODES: readonly { mode: string; tip: string; ico: IconName }[] = [
   { mode: "normal", tip: "Looks run, changes ask", ico: "on" },
@@ -18,30 +16,32 @@ const HOST_MODES: readonly { mode: string; tip: string; ico: IconName }[] = [
 ];
 const LOGIN_ASK_MS = 3000, LOGIN_ASKS = 20;
 
-let hostsList: Host[] = [], hostsErr = "", sshActive: SshRun[] = [];
+const [hosts, setHosts] = createSignal<SshHost[]>([]);
+/** What mentat runs on the hosts right now: commands, and tmux jobs until they end. */
+const [runs, setRuns] = createSignal<SshRun[]>([]);
+export const [hostError, setError] = createSignal("");
 let sshSeq = -1;  // newest activity list seen (events race)
 
 /** The hosts mentat runs something on right now. */
-export const busyHosts = (): string[] => [...new Set(sshActive.map((a) => a.host))];
-export const hostError = (): string => hostsErr;
-/** New rows every time, so a changed host is drawn. The row of a busy host shows its run in spice. */
-export const hostRows = (): HostRow[] => hostsList.map((h) => ({ ...h, runs: sshActive.filter((a) => a.host === h.alias) }));
+export const busyHosts = (): string[] => [...new Set(runs().map((a) => a.host))];
+/** The row of a busy host shows its run in spice. */
+export const hostRows = (): HostRow[] => hosts().map((h) => ({ ...h, runs: runs().filter((a) => a.host === h.alias) }));
 
 export const askHosts = (): void => post({ type: "hosts" });
-export function onHosts(ev: { hosts?: Host[]; error?: string; activitySeq?: number }): void {
-  hostsList = Array.isArray(ev.hosts) ? ev.hosts : [];
-  hostsErr = String(ev.error || "");
-  const fresh = typeof ev.activitySeq !== "number" || ev.activitySeq >= sshSeq;
-  if (Array.isArray(ev.hosts) && fresh) {
-    sshActive = hostsList.flatMap((h) => (h.active || []).map((a) => ({ ...a, host: h.alias })));
-    if (typeof ev.activitySeq === "number") sshSeq = ev.activitySeq;
+export function onHosts(ev: Ev<"hosts">): void {
+  const list = ev.hosts ?? [], seq = ev.activitySeq;
+  setHosts(list);
+  setError(ev.error || "");
+  if (ev.hosts && (seq === undefined || seq >= sshSeq)) {
+    setRuns(list.flatMap((h) => (h.active ?? []).map((a) => ({ ...a, host: h.alias }))));
+    sshSeq = seq ?? sshSeq;
   }
-  ovChanged();
+  flush();
 }
-export function onSshActivity(ev: { seq?: number; active?: SshRun[] }): void {
-  if (typeof ev.seq === "number") { if (ev.seq < sshSeq) return; sshSeq = ev.seq; }
-  sshActive = Array.isArray(ev.active) ? ev.active : [];
-  ovChanged();
+export function onSshActivity(ev: Ev<"ssh_activity">): void {
+  if (ev.seq !== undefined) { if (ev.seq < sshSeq) return; sshSeq = ev.seq; }
+  setRuns(ev.active ?? []);
+  flush();
 }
 
 // The terminal logs in on its own, and nobody says when: ask every 3 s, for up to a minute, until the host is connected.
@@ -50,19 +50,18 @@ function awaitLogin(alias: string): void {
   let left = LOGIN_ASKS;
   clearInterval(loginTimer);
   loginTimer = window.setInterval(() => {
-    const h = hostsList.find((x) => x.alias === alias);
+    const h = hosts().find((x) => x.alias === alias);
     if (!left-- || !h || h.connected || !ovIsOpen()) clearInterval(loginTimer);
     else askHosts();
   }, LOGIN_ASK_MS);
 }
 function setRule(alias: string, mode: string): void {
-  const h = hostsList.find((x) => x.alias === alias);
-  if (h) h.mode = mode;
-  ovChanged();  // show the choice at once; the agent's answer confirms it
+  setHosts((list) => list.map((h) => (h.alias === alias ? { ...h, mode } : h)));  // the choice shows at once; the agent's answer confirms it
+  flush();
   post({ type: "host_rule", alias, mode });
 }
 
-const port = (h: Host): string => (h.port && h.port !== 22 ? ":" + h.port : "");
+const port = (h: SshHost): string => (h.port && h.port !== 22 ? ":" + h.port : "");
 
 function HostLine(p: { host: HostRow }): JSX.Element {
   const run = () => p.host.runs[0];
@@ -90,3 +89,5 @@ export const Hosts = (p: { hosts: HostRow[]; error: string }): JSX.Element =>
     <ul><For each={p.hosts} keyed={(h) => h.alias}>{(h) => <HostLine host={h()} />}</For></ul>
     <Show when={p.error}><div class="err">{p.error}</div></Show>
   </div>;
+
+export function mountHosts(): void { askHosts(); }

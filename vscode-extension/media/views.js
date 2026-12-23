@@ -23,16 +23,53 @@
    SOFTWARE. */
 (() => {
   var __defProp = Object.defineProperty;
-  var __export = (target, all) => {
-    for (var name in all)
-      __defProp(target, name, { get: all[name], enumerable: true });
+  var __export = (target, all2) => {
+    for (var name2 in all2)
+      __defProp(target, name2, { get: all2[name2], enumerable: true });
   };
 
-  // src/panel/selftest.tsx
-  var selftest_exports = {};
-  __export(selftest_exports, {
-    draws: () => draws
-  });
+  // src/panel/main.tsx
+  var main_exports = {};
+
+  // src/panel/host.ts
+  var vscode = acquireVsCodeApi();
+  function post(m) {
+    vscode.postMessage(m);
+  }
+  function saved() {
+    return vscode.getState() || {};
+  }
+  function save(part2) {
+    vscode.setState({ ...saved(), ...part2 });
+  }
+  function listen(on2) {
+    window.addEventListener("message", ({ data }) => {
+      const t = data?.type;
+      if (typeof t === "string") on2(data);
+    });
+  }
+
+  // src/shared/format.ts
+  function fmtElapsed(sec) {
+    if (sec < 60) return sec + "s";
+    if (sec < 3600) return Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
+    return Math.floor(sec / 3600) + "h " + String(Math.floor(sec / 60) % 60).padStart(2, "0") + "m";
+  }
+  function fmtDur(ms) {
+    const s2 = ms / 1e3;
+    return s2 < 10 ? s2.toFixed(1) + "s" : fmtElapsed(Math.round(s2));
+  }
+  function firstLine(t) {
+    return ((t || "").split("\n").map((x) => x.trim()).find(Boolean) || "").slice(0, 120);
+  }
+  function shortTitle(text) {
+    let t = firstLine(text).replace(/^\/\S+\s*/, "") || "Work on the request";
+    if (t.length > 60) t = t.slice(0, 60).replace(/\s+\S*$/, "") + "…";
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  function cleanOut(t) {
+    return (t || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r\n/g, "\n").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
+  }
 
   // node_modules/@solidjs/signals/dist/prod/core/error.js
   var NotReadyError = class extends Error {
@@ -230,6 +267,9 @@
     const r = n.toString(36), t = r.length - 1;
     return e + (t ? String.fromCharCode(64 + t) : "") + r;
   }
+  function getObserver() {
+    return tracking ? context : null;
+  }
   function getOwner() {
     return context;
   }
@@ -239,6 +279,9 @@
     else if (Array.isArray(n.ke)) n.ke.push(e);
     else n.ke = [n.ke, e];
     return e;
+  }
+  function isDisposed(e) {
+    return !!(e.R & REACTIVE_DISPOSED);
   }
   function park(e) {
     const n = e.Ke, r = n?.R & REACTIVE_RECOMPUTING_DEPS && !(e.R & REACTIVE_DISPOSED) && ext(n);
@@ -307,6 +350,10 @@
   var heldRunHook = null;
   var storeParkHook = null;
   var storeCommitHook = null;
+  function installStoreHooks(e, o) {
+    storeParkHook = e;
+    storeCommitHook = o;
+  }
   var releaseMarksHook = null;
   var releaseAmbientMarksHook = null;
   var observeFlightHook = null;
@@ -469,6 +516,9 @@
   var syncDepth = 0;
   var actionDepth = 0;
   var question = 0;
+  function setQuestion(e) {
+    question = e;
+  }
   var MAINLINE_QUESTION = 2147483647;
   function schedule() {
     if (halted) {
@@ -597,10 +647,10 @@
       storeCommitHook?.();
       const l = o && liveTx(o);
       releaseAmbientMarksHook?.(l);
-      const s = l !== null;
+      const s2 = l !== null;
       for (let e2 = 0; e2 < 2; e2++) {
-        if (s) append(l.rn[e2], n[e2]);
-        this.rn[e2] = s || t?.[e2].length || this.rn[e2].length ? (t ? t[e2] : []).concat(s ? [] : n[e2], this.rn[e2]) : n[e2];
+        if (s2) append(l.rn[e2], n[e2]);
+        this.rn[e2] = s2 || t?.[e2].length || this.rn[e2].length ? (t ? t[e2] : []).concat(s2 ? [] : n[e2], this.rn[e2]) : n[e2];
       }
       if (deferredZombies.length !== 0) {
         const e2 = deferredZombies.splice(0).sort((e3, o2) => e3.he - o2.he);
@@ -722,9 +772,9 @@
     insertSubs(e);
     for (let n = e.o; n !== null; n = n.t) {
       const t = n.u;
-      let l = t.T?.Re, s = t.i === EFFECT_RENDER;
+      let l = t.T?.Re, s2 = t.i === EFFECT_RENDER;
       if ((t.m & (STATUS_PENDING | STATUS_UNINITIALIZED)) === STATUS_PENDING && !(t.l & CONFIG_OVERRIDE) && (reasks(t) || !t.i && l && !l.P && resolveTx(l) === resolveTx(o._parent))) list(t, l = o);
-      if (s && e.l & CONFIG_VERDICT) t.l |= CONFIG_VERDICT, t.R &= ~REACTIVE_LANE_DIRTY;
+      if (s2 && e.l & CONFIG_VERDICT) t.l |= CONFIG_VERDICT, t.R &= ~REACTIVE_LANE_DIRTY;
       if (l?.P ? sameLane(l, o) || t.R & REACTIVE_ZOMBIE : t.i) t.R |= REACTIVE_LANE_DIRTY;
     }
   }
@@ -917,14 +967,17 @@
 
   // node_modules/@solidjs/signals/dist/prod/core/graph.js
   var slotUnobservedHook;
+  function setSlotUnobserved(e) {
+    slotUnobservedHook = e;
+  }
   function unlinkSubs(e) {
     const n = e.S;
     const l = e.G;
     const o = e.t;
-    const s = e.en;
-    if (o !== null) o.en = s;
-    else n.Ze = s;
-    if (s !== null) s.t = o;
+    const s2 = e.en;
+    if (o !== null) o.en = s2;
+    else n.Ze = s2;
+    if (s2 !== null) s2.t = o;
     else {
       n.o = o;
       if (o === null) {
@@ -973,8 +1026,8 @@
     const l = n._;
     if (l !== null && l.S === e) return;
     let o = null;
-    const s = n.R & REACTIVE_RECOMPUTING_DEPS;
-    if (s) {
+    const s2 = n.R & REACTIVE_RECOMPUTING_DEPS;
+    if (s2) {
       o = l !== null ? l.G : n.C;
       if (o !== null && o.S === e) {
         o.Ne = n.de;
@@ -982,7 +1035,7 @@
       }
     }
     const r = e.Ze;
-    if (r !== null && r.u === n && (!s || r.Ne === n.de)) return;
+    if (r !== null && r.u === n && (!s2 || r.Ne === n.de)) return;
     const t = n._ = e.Ze = {
       S: e,
       u: n,
@@ -1085,8 +1138,8 @@
     removePendingSource(e, n);
     let t = false;
     let r;
-    walkDependents(e, (o, s) => {
-      if (s || // Another dependency may still carry the source. Not marked visited: that
+    walkDependents(e, (o, s2) => {
+      if (s2 || // Another dependency may still carry the source. Not marked visited: that
       // dependency may be a later branch of this walk.
       n !== e && retryReaches(o, n) || !removePendingSource(o, n))
         return holdWorkHook && (o.l & CONFIG_VERDICT ? enqueueSub(o) : stageMarkHook(o, e)), false;
@@ -1121,16 +1174,30 @@
       n();
     }
   }
+  function landBySetter(e, n, t, r, o) {
+    try {
+      t(n);
+    } catch (e2) {
+      o(e2);
+      return false;
+    }
+    if (!(e.l & CONFIG_HELD)) {
+      e.T.Te = null;
+      e.l &= ~CONFIG_INPUTS_PUBLISHED;
+    }
+    if (r) landStatus(e, true);
+    return true;
+  }
   function handleAsync(e, n, t, r) {
     let o = false;
-    let s = false;
+    let s2 = false;
     if (typeof n === "object" && n !== null) {
       untrack(() => {
         o = n[Symbol.asyncIterator];
-        s = !o && isThenable(n);
+        s2 = !o && isThenable(n);
       });
     }
-    if (!s && !o) {
+    if (!s2 && !o) {
       if (e.T !== null) {
         e.T.Ee = null;
         if (holdWorkHook) e.l &= ~CONFIG_ASYNC;
@@ -1164,7 +1231,7 @@
     const asyncWrite = (r2, o2) => {
       if (e.T?.Ee !== n) return;
       if (e.R & REACTIVE_DIRTY && !(holdWorkHook && e.m & STATUS_UNINITIALIZED)) return;
-      const s2 = holdWorkHook && pendingNodes.some((e2) => e2.ue !== NOT_PENDING);
+      const s3 = holdWorkHook && pendingNodes.some((e2) => e2.ue !== NOT_PENDING);
       const i2 = e.m & STATUS_UNINITIALIZED;
       landStatus(e);
       if (t) {
@@ -1178,7 +1245,7 @@
       }
       settlePendingSource(e);
       schedule();
-      if (o2 || !s2) flush();
+      if (o2 || !s3) flush();
       o2?.();
     };
     const settleAutodispose = () => {
@@ -1190,7 +1257,7 @@
     };
     const consumeIterator = (t2, r2) => {
       const o2 = t2[Symbol.asyncIterator]();
-      let s2 = false;
+      let s3 = false;
       let u2 = false;
       let f = !r2;
       const close = () => {
@@ -1226,11 +1293,11 @@
           } else if (e.T?.Ee !== n) {
             return;
           } else if (!r4.done) {
-            s2 = true;
+            s3 = true;
             asyncWrite(r4.value, iterateOrRelease);
           } else {
             u2 = true;
-            if (s2) {
+            if (s3) {
               schedule();
               flush();
             } else {
@@ -1257,14 +1324,14 @@
         }
         if (l2 && !t3.done) {
           i = t3.value;
-          s2 = true;
+          s3 = true;
           return iterate();
         }
         return l2 && t3.done;
       };
       const l = iterate();
       f = false;
-      return s2 || l;
+      return s3 || l;
     };
     let u = null;
     const flattenIfIterable = (e2, n2) => {
@@ -1280,10 +1347,10 @@
       if (!n2) u = r2;
       return true;
     };
-    if (s) {
-      let t2 = false, r2 = false, o2, s2 = true;
+    if (s2) {
+      let t2 = false, r2 = false, o2, s3 = true;
       n.then((r3) => {
-        if (s2) {
+        if (s3) {
           i = r3;
           t2 = true;
         } else {
@@ -1296,7 +1363,7 @@
           settleAutodispose();
         }
       }, (e2) => {
-        if (s2) {
+        if (s3) {
           o2 = e2;
           r2 = true;
         } else {
@@ -1304,7 +1371,7 @@
           settleAutodispose();
         }
       });
-      s2 = false;
+      s3 = false;
       if (r2) {
         handleError(o2);
         throw o2;
@@ -1368,9 +1435,9 @@
   }
   function propagateStatus(e, n, t) {
     const r = n === STATUS_PENDING && t instanceof NotReadyError && t.source;
-    forEachDependent(e, (o, s) => {
+    forEachDependent(e, (o, s2) => {
       o.ie = clock;
-      if (o.l & CONFIG_REDERIVE || holdWorkHook && (o.l & CONFIG_VERDICT || r && o.l & CONFIG_STAGED_ERROR) && !(r && holdWorkHook(o, e)) || n === STATUS_PENDING && s.Ne !== o.de) {
+      if (o.l & CONFIG_REDERIVE || holdWorkHook && (o.l & CONFIG_VERDICT || r && o.l & CONFIG_STAGED_ERROR) && !(r && holdWorkHook(o, e)) || n === STATUS_PENDING && s2.Ne !== o.de) {
         if (n !== STATUS_PENDING && removePendingSource(o, e)) settlePendingSource(o, e);
         enqueueSub(o);
         schedule();
@@ -1427,9 +1494,9 @@
     const n = e.i;
     let o;
     let E = NOT_PENDING;
-    const s = passLane;
+    const s2 = passLane;
     const r = laneRoot;
-    const l = laneStageHook && (laneRoot = t && (s || r));
+    const l = laneStageHook && (laneRoot = t && (s2 || r));
     if (laneAdoptHook && !t && e.T) {
       const t2 = e.T.He;
       if (t2 ? t2 !== e.T.Ee && (e.T.He = void 0, 1) : e.l & CONFIG_OVERRIDE && !(e.R & REACTIVE_LANE_DIRTY)) laneAdoptHook(e, 2);
@@ -1440,7 +1507,7 @@
       if (o2 & REACTIVE_PROBED || n2 && (n2.l & CONFIG_MOUNT_AHEAD && n2.m & STATUS_UNINITIALIZED || n2.i === EFFECT_RENDER && n2._ && hasDep(n2, (e2) => e2.l & CONFIG_VERDICT, n2._))) e.l |= CONFIG_MOUNT_AHEAD;
       setPassLane((e.R & REACTIVE_LANE_DIRTY || (e.l & (CONFIG_OVERRIDE | CONFIG_GUESS)) === CONFIG_OVERRIDE) && e.T?.Re?.P ? e.T.Re : (
         // Loose `!=`: false with no creator lane (undefined == null).
-        s?._parent.Pe != s && o2 & REACTIVE_RECOMPUTING_DEPS ? s : null
+        s2?._parent.Pe != s2 && o2 & REACTIVE_RECOMPUTING_DEPS ? s2 : null
       ));
     }
     const i = e.l & CONFIG_STAGED_ERROR;
@@ -1538,7 +1605,7 @@
       tracking = p;
       if (laneStageHook) laneRoot = r;
       d = (e.R & REACTIVE_MISSED_WAKE) !== 0;
-      D = !!(e.R & (l ? s || n || !(e.m & STATUS_PENDING) ? REACTIVE_JOINED | REACTIVE_STAGED_READ : 0 : REACTIVE_JOINED));
+      D = !!(e.R & (l ? s2 || n || !(e.m & STATUS_PENDING) ? REACTIVE_JOINED | REACTIVE_STAGED_READ : 0 : REACTIVE_JOINED));
       if (observeFlightHook) e.l = e.l & 1073709055 | e.R & REACTIVE_PROBED | (e.R & REACTIVE_WINDOW) << 9 | (e.R & REACTIVE_AHEAD) << 11;
       e.R = e.R & (REACTIVE_ZOMBIE | REACTIVE_DISPOSED | REACTIVE_FRAME_READ | REACTIVE_STAGED_READ | REACTIVE_LANE_READ | REACTIVE_SCREEN_READ | REACTIVE_PROBE_UNANSWERED) | (t ? e.R & REACTIVE_SNAPSHOT_STALE : 0);
       context = A;
@@ -1549,7 +1616,7 @@
     if (e.R & REACTIVE_DISPOSED) {
       clearDeps(e);
       clearInFlight(e);
-      if (laneStageHook) setPassLane(s);
+      if (laneStageHook) setPassLane(s2);
       return;
     }
     let G = !laneStageHook ? null : passLane;
@@ -1561,10 +1628,10 @@
     if (!F) {
       const o2 = e.ue === NOT_PENDING;
       const E2 = !o2 ? e.ue : e.le;
-      const s2 = flushTransaction ?? passTx;
+      const s3 = flushTransaction ?? passTx;
       const r2 = o2 && _ && !n || !!e.T?.Te || // In a flush that joined a hold, a recovery to the last good value is a
       // change of answer (D-41, S-53).
-      !!(I && s2) || !!i || // Lane work on a node a held pass created has no screen: its value is a
+      !!(I && s3) || !!i || // Lane work on a node a held pass created has no screen: its value is a
       // change (F-11, #3835).
       G !== null && e._parent?.l & CONFIG_HELD || !isSame(e, E2, C);
       if (n && r2 && // A stale lane reader that computed what it last applied owes no run.
@@ -1580,14 +1647,14 @@
           if (n && e.ue === NOT_PENDING) e.le = C;
           else e.ue = C;
           if (t && !n) e.m |= STATUS_UNINITIALIZED;
-        } else if (t ? !(s2 !== null && (D || creatorPass(A)?.R & REACTIVE_JOINED)) : n && e.ue === NOT_PENDING) {
+        } else if (t ? !(s3 !== null && (D || creatorPass(A)?.R & REACTIVE_JOINED)) : n && e.ue === NOT_PENDING) {
           e.le = C;
         } else {
           e.ue = C;
           if (S) ext(e).Ve = true;
           if (I) e.T.Te = I;
           if (t) {
-            holdNode(e, s2);
+            holdNode(e, s3);
             e.m |= STATUS_UNINITIALIZED;
             freshHook?.(e, !l && flushTransaction);
           }
@@ -1616,7 +1683,7 @@
       e.l |= CONFIG_STAGED;
       if (G === null) queuePendingNode(e);
     }
-    if (laneStageHook) setPassLane(s);
+    if (laneStageHook) setPassLane(s2);
     if (d) {
       enqueueSub(e);
       schedule();
@@ -1748,12 +1815,12 @@
     e.be = 0;
   }
   function createEffectNode(e, t, n, o, E) {
-    const s = E?.transparent ?? false;
+    const s2 = E?.transparent ?? false;
     const r = {
-      id: inheritId(E, s, context),
+      id: inheritId(E, s2, context),
       l: (
         // CONFIG_FRAME for a render effect.
-        o << 23 | (s ? CONFIG_TRANSPARENT : 0) | (E?.ownedWrite ? CONFIG_OWNED_WRITE : 0) | (E?.sync ? CONFIG_SYNC : 0) | (E?.xe ?? 0) | (snapshotCaptureActive && ownerInSnapshotScope(context) ? CONFIG_IN_SNAPSHOT_SCOPE : 0)
+        o << 23 | (s2 ? CONFIG_TRANSPARENT : 0) | (E?.ownedWrite ? CONFIG_OWNED_WRITE : 0) | (E?.sync ? CONFIG_SYNC : 0) | (E?.xe ?? 0) | (snapshotCaptureActive && ownerInSnapshotScope(context) ? CONFIG_IN_SNAPSHOT_SCOPE : 0)
       ),
       ye: false,
       ke: null,
@@ -1833,6 +1900,25 @@
   function isEqual(e, t) {
     return e === t;
   }
+  function slotSignal(e, t, n, o, E) {
+    const s2 = {
+      ye: t,
+      l: CONFIG_OWNED_WRITE | CONFIG_SLOT_NODE,
+      le: e,
+      o: null,
+      Ze: null,
+      ie: clock,
+      ue: NOT_PENDING,
+      we: -1,
+      T: null,
+      O: n,
+      Xe: o,
+      acc: E,
+      px: void 0,
+      pxv: void 0
+    };
+    return s2;
+  }
   var verdict = null;
   function untrack(e, t) {
     const n = tracking;
@@ -1845,6 +1931,16 @@
     }
   }
   var refOwner = 0;
+  function runRefCallback(e) {
+    const t = refOwner;
+    refOwner = context;
+    try {
+      if (false) ;
+      else untrack(e);
+    } finally {
+      refOwner = t;
+    }
+  }
   var spectating = false;
   function prepareComputed(e, t) {
     if (e.R & REACTIVE_LAZY) {
@@ -2094,13 +2190,13 @@
     const E = !!(e.m & STATUS_UNINITIALIZED) || !!e.T?.Te || (o === false ? n !== t : !isSame(e, n, t));
     if (!E) return t;
     if (snapshotCaptureActive) captureWriteSnapshot(e, n);
-    const s = e.ue !== NOT_PENDING;
-    if (!s) queuePendingNode(e);
+    const s2 = e.ue !== NOT_PENDING;
+    if (!s2) queuePendingNode(e);
     else if (e.l & CONFIG_HELD && !globalQueue.Y) stashFlushed(e);
-    e.ue = o && s && !(e.m & STATUS_UNINITIALIZED || e.T?.Te) && isSame(e, e.le, t) ? e.le : t;
+    e.ue = o && s2 && !(e.m & STATUS_UNINITIALIZED || e.T?.Te) && isSame(e, e.le, t) ? e.le : t;
     if (context !== null) notePromotedWrite(e);
     if (e.X !== void 0) e.ie = clock;
-    if (s && e.we === notifyEpoch) return t;
+    if (s2 && e.we === notifyEpoch) return t;
     insertSubs(e);
     schedule();
     return t;
@@ -2134,6 +2230,12 @@
     } finally {
       context = o;
       tracking = E;
+    }
+  }
+  function staleValues(e, t = true) {
+    try {
+      return e();
+    } finally {
     }
   }
 
@@ -2216,7 +2318,118 @@
     }
   }
   GlobalQueue.q = runEffect;
+  function trackedEffect(e, t) {
+    let E = false, f;
+    const run2 = () => {
+      if (!u.Ae || u.R & REACTIVE_DISPOSED) return;
+      if (heldRunHook?.(u)) return;
+      const e2 = notifyEpoch;
+      E = false;
+      try {
+        u.Ae = false;
+        recompute(u);
+      } finally {
+      }
+      for (let t2 = u.C; t2 !== null; t2 = t2.G) {
+        const o = t2.S;
+        if (o.ue !== NOT_PENDING && !(o.l & CONFIG_OVERRIDE) && (o.ue !== o.le || !Object.is(o.ue, o.le))) {
+          if (o.l & CONFIG_HELD) {
+            if (!E) {
+              E = true;
+              txOf(o).rn[EFFECT_USER - 1].push(f ||= () => {
+                if (E) {
+                  u.Ae = true;
+                  run2();
+                }
+              });
+            }
+          } else if (o.we <= e2 || o.X) {
+            enqueueSub(u);
+            schedule();
+            break;
+          }
+        }
+      }
+    };
+    const u = computed(() => {
+      const t2 = u.ze;
+      u.ze = void 0;
+      t2?.();
+      const E2 = staleValues(e);
+      u.ze = typeof E2 === "function" ? E2 : void 0;
+    }, {
+      ...t,
+      lazy: true
+    });
+    u.ze = void 0;
+    u.l = u.l & ~CONFIG_AUTO_DISPOSE | CONFIG_CHILDREN_FORBIDDEN;
+    u.Ae = true;
+    u.i = EFFECT_TRACKED;
+    u.Z = run2;
+    enqueueSub(u);
+    schedule();
+  }
   setEffectStatusNotify(notifyEffectStatus);
+
+  // node_modules/@solidjs/signals/dist/prod/store/types.js
+  var $TRACK = /* @__PURE__ */ Symbol(0);
+  var $TARGET = /* @__PURE__ */ Symbol(0);
+  var $PROXY = /* @__PURE__ */ Symbol(0);
+  var $RECORD = /* @__PURE__ */ Symbol(0);
+  var rawValues = /* @__PURE__ */ new WeakSet();
+  var rawValuesUsed = false;
+  var $STORE = /* @__PURE__ */ Symbol(0);
+  var storeKeys = null;
+  function installStoreKeys(e) {
+    storeKeys = e;
+  }
+  function isRawValue(e) {
+    return rawValuesUsed && rawValues.has(e);
+  }
+  function markRaw(e) {
+    if (typeof e === "function") {
+      if (e.prototype) wrappableProtos.set(e.prototype, false);
+    } else if (isWrappable(e)) {
+      rawValuesUsed = true;
+      rawValues.add(e);
+    }
+    return e;
+  }
+  function markRawOne(e) {
+    if (isWrappable(e)) {
+      if (e[$STORE] !== void 0) return;
+      rawValuesUsed = true;
+      rawValues.add(e);
+    }
+  }
+  function markRawIngest(e) {
+    if (Array.isArray(e)) {
+      for (let r = 0, a = e.length; r < a; r++) markRawOne(e[r]);
+    } else {
+      for (const r in e) markRawOne(e[r]);
+    }
+  }
+  var OBJECT_PROTO = Object.prototype;
+  var wrappableProtos = /* @__PURE__ */ new WeakMap();
+  function isWrappable(e) {
+    if (e == null || typeof e !== "object") return false;
+    const r = Object.getPrototypeOf(e);
+    if (r === OBJECT_PROTO || r === null) return true;
+    if (Array.isArray(e)) return true;
+    let a = wrappableProtos.get(r);
+    if (a === void 0) {
+      a = Object.prototype.toString.call(e) === "[object Object]" && (typeof Node === "undefined" || !(e instanceof Node)) && isWrappable(r);
+      wrappableProtos.set(r, a);
+    }
+    return a;
+  }
+  var writeOverride = false;
+  function setWriteOverride(e) {
+    writeOverride = e;
+  }
+
+  // node_modules/@solidjs/signals/dist/prod/store/parents.js
+  var storeParents = /* @__PURE__ */ new WeakMap();
 
   // node_modules/@solidjs/signals/dist/prod/signals.js
   function accessor(e) {
@@ -2234,8 +2447,1700 @@
     if (signalHook !== null) signalHook(r);
     return [accessor(r), setSignal.bind(null, r)];
   }
+  function createMemo(e, t) {
+    return accessor(computed(e, t));
+  }
+  function createEffect(e, t, r) {
+    effect(e, t.effect || t, t.error, {
+      user: true,
+      ...r
+    });
+  }
   function createRenderEffect(e, t, r) {
     effect(e, t, void 0, r);
+  }
+  function onSettled(e) {
+    const t = getOwner();
+    t && !(t.l & CONFIG_CHILDREN_FORBIDDEN) ? trackedEffect(() => untrack(e), void 0) : globalQueue.enqueue(EFFECT_USER, function fire() {
+      if (dirtyQueue.Et >= dirtyQueue.Fe) return globalQueue.enqueue(EFFECT_USER, fire);
+      e();
+    });
+  }
+
+  // node_modules/@solidjs/signals/dist/prod/map.js
+  function mapArray(t, e, i) {
+    const s2 = typeof i?.keyed === "function" ? i.keyed : void 0;
+    const n = e.length > 1;
+    const r = e;
+    const o = {
+      H: createOwner(),
+      it: 0,
+      st: t,
+      ot: [],
+      ft: r,
+      ht: [],
+      ln: [],
+      Xe: s2,
+      ct: s2 || i?.keyed === false ? [] : void 0,
+      lt: n && i?.keyed !== false ? [] : void 0,
+      ut: i?.keyed === false,
+      L: i?.fallback
+    };
+    const f = computed(updateKeyedMap.bind(o), void 0);
+    f.l &= ~CONFIG_AUTO_DISPOSE;
+    return accessor(f);
+  }
+  var pureOptions = {
+    ownedWrite: true
+  };
+  function trySmallMove(t, e, i, s2) {
+    const n = t.ot;
+    const r = t.it - 1;
+    const o = [];
+    const f = [];
+    const h = [];
+    let c = 256;
+    let a = s2;
+    let l = s2;
+    while (a <= r && l <= i - 1) {
+      const t2 = n[a];
+      const s3 = e[l];
+      if (t2 === s3) {
+        const t3 = a;
+        do {
+          l++;
+        } while (++a <= r && l < i && n[a] === e[l]);
+        h.push(t3, l - a + t3, a - t3);
+        continue;
+      }
+      let u = -1;
+      let d = Math.min(32 - o.length, r - a, c);
+      for (let t3 = 1; t3 <= d; t3++) {
+        if (n[a + t3] === s3) {
+          u = t3;
+          break;
+        }
+      }
+      c -= u === -1 ? d : u;
+      let w = -1;
+      d = Math.min(32 - f.length, i - 1 - l, c);
+      for (let i2 = 1; i2 <= d; i2++) {
+        if (e[l + i2] === t2) {
+          w = i2;
+          break;
+        }
+      }
+      c -= w === -1 ? d : w;
+      if (u !== -1 && (w === -1 || u <= w)) {
+        while (u-- > 0) o.push(a++);
+        continue;
+      }
+      if (w !== -1) {
+        while (w-- > 0) f.push(l++);
+        continue;
+      }
+      if (c <= 0 || o.length === 32 || f.length === 32) return false;
+      o.push(a++);
+      f.push(l++);
+    }
+    for (; a <= r; a++) {
+      if (o.length === 32) return false;
+      o.push(a);
+    }
+    for (; l <= i - 1; l++) {
+      if (f.length === 32) return false;
+      f.push(l);
+    }
+    return commitSmallMove(t, e, i, s2, o, f, h);
+  }
+  function commitSmallMove(t, e, i, s2, n, r, o) {
+    const f = t.ot;
+    let h;
+    let c;
+    let a;
+    if (r.length !== 0) {
+      a = new Array(n.length);
+      for (c = 0; c < r.length; c++) {
+        let t2 = -1;
+        for (h = 0; h < n.length; h++) {
+          if (!a[h] && f[n[h]] === e[r[c]]) {
+            t2 = h;
+            break;
+          }
+        }
+        if (t2 === -1) return false;
+        a[t2] = true;
+        r[c] = r[c] << 6 | t2;
+      }
+    }
+    for (h = 0; h < n.length; h++) {
+      const t2 = f[n[h]];
+      if (t2 === void 0) return false;
+      for (c = s2 - 1; (c = f.indexOf(t2, c + 1)) !== -1; ) if (!n.includes(c)) return false;
+    }
+    const l = t.ht;
+    const u = t.ln;
+    const d = l.slice(0, i);
+    const w = u.slice(0, i);
+    for (let t2 = 0; t2 < o.length; t2 += 3) {
+      const e2 = o[t2];
+      const i2 = o[t2 + 1];
+      if (e2 !== i2) {
+        for (let s3 = 0; s3 < o[t2 + 2]; s3++) {
+          d[i2 + s3] = l[e2 + s3];
+          w[i2 + s3] = u[e2 + s3];
+        }
+      }
+    }
+    for (c = 0; c < r.length; c++) {
+      const t2 = r[c] >> 6;
+      const e2 = n[r[c] & 63];
+      d[t2] = l[e2];
+      w[t2] = u[e2];
+    }
+    t.ht = d;
+    t.ln = w;
+    t.it = i;
+    t.ot = e;
+    for (h = 0; h < n.length; h++) {
+      if (a === void 0 || !a[h]) u[n[h]].dispose();
+    }
+    return true;
+  }
+  function stageRemoval(t, e, i, s2, n, r, o, f, h) {
+    const c = t.Xe;
+    const a = t.ot;
+    const l = t.ln;
+    const u = [];
+    let d = i;
+    for (let w = i; w <= n; d++, w++) {
+      const n2 = c ? c(e[w]) : e[w];
+      while (d <= s2 && (c ? c(a[d]) : a[d]) !== n2) u.push(l[d++]);
+      if (d > s2) {
+        o.fill(void 0);
+        return null;
+      }
+      r[w] = t.ht[d];
+      o[w - i] = l[d];
+      if (f) f[w - i] = t.ct[d];
+      if (h) h[w - i] = t.lt[d];
+    }
+    for (; d <= s2; d++) u.push(l[d]);
+    return u;
+  }
+  function commitWindow(t, e, i, s2, n, r, o, f, h) {
+    const c = t.ln;
+    const a = t.ct;
+    const l = t.lt;
+    const u = t.it;
+    const d = i - u;
+    let w, p;
+    if (d > 0) {
+      c.length = i;
+      if (a) a.length = i;
+      if (l) l.length = i;
+      for (w = u - 1, p = i - 1; w > n; w--, p--) {
+        c[p] = c[w];
+        if (a) a[p] = a[w];
+        if (l) l[p] = l[w];
+      }
+    } else if (d < 0) {
+      for (w = n + 1, p = r + 1; w < u; w++, p++) {
+        c[p] = c[w];
+        if (a) a[p] = a[w];
+        if (l) l[p] = l[w];
+      }
+      c.length = i;
+      if (a) a.length = i;
+      if (l) l.length = i;
+    }
+    for (p = s2; p <= r; p++) {
+      c[p] = o[p - s2];
+      if (a) writeRow(a[p] = f[p - s2], e[p]);
+      if (l) setSignal(l[p] = h[p - s2], p);
+    }
+    for (p = r + 1; p < i; p++) {
+      if (a) writeRow(a[p], e[p]);
+      if (l && d !== 0) setSignal(l[p], p);
+    }
+  }
+  var writeRow = (t, e) => t.le === e && t.ue === NOT_PENDING || setSignal(t, e);
+  function updateKeyedMap() {
+    this.H.Ke = getOwner();
+    let t = this.st() || [];
+    t[$TRACK];
+    const e = t.length;
+    laneRows(this);
+    runWithOwner(this.H, updateKeyedRows.bind(this, t, e));
+    return this.ht;
+  }
+  function bindings(t, e) {
+    for (let i = t.pe; i !== null; i = i.Ge) e = bindings(i, i.i !== EFFECT_RENDER ? e : i.m & STATUS_UNINITIALIZED ? e | (i.l & CONFIG_HELD && 1) : e | 2);
+    return e;
+  }
+  function laneRows(t) {
+    if (!laneStageHook || passLane === null || !(t.H.Ke.l & CONFIG_HELD)) return;
+    let e = 0, i;
+    for (let s2 = 0; s2 < t.it; s2++) {
+      if (bindings(t.ln[s2], 0) === 1) {
+        disposeChildren(t.ln[s2], true);
+        i ||= [t.ot, t.ct, t.lt, t.ln, t.ht = t.ht.slice()];
+        e || t.wt >= 0 && t.wt++;
+      } else {
+        if (i) for (const t2 of i) t2 && (t2[e] = t2[s2]);
+        e++;
+      }
+    }
+    if (i) {
+      for (const t2 of i) t2 && (t2.length = e);
+      t.it = e;
+    }
+  }
+  function updateKeyedRows(t, e) {
+    const i = t.slice(0);
+    let s2, n, r, o, f, h = this.ct ? this.ut ? () => {
+      o[r] = signal(i[n], pureOptions);
+      return this.ft(accessor(o[r]), n);
+    } : () => {
+      o[r] = signal(i[n], pureOptions);
+      f && (f[r] = signal(n, pureOptions));
+      return this.ft(accessor(o[r]), f ? accessor(f[r]) : void 0);
+    } : this.lt ? () => {
+      const t2 = i[n];
+      f[r] = signal(n, pureOptions);
+      return this.ft(t2, accessor(f[r]));
+    } : () => {
+      const t2 = i[n];
+      return this.ft(t2);
+    };
+    if (e === 0) {
+      if (this.it !== 0) {
+        for (const t2 of this.ln) t2.dispose();
+        this.ln = [];
+        this.ot = [];
+        this.ht = [];
+        this.it = 0;
+        this.ct && (this.ct = []);
+        this.lt && (this.lt = []);
+      }
+      if (this.L && !this.ht.length) {
+        this.ln[0] && disposeChildren(this.ln[0], true);
+        this.ht[0] = runWithOwner(this.ln[0] = createOwner(), this.L);
+      }
+    } else if (this.it === 0) {
+      const t2 = new Array(e);
+      const c = new Array(e);
+      o = this.ct && new Array(e);
+      f = this.lt && new Array(e);
+      try {
+        for (n = 0; n < e; n++) {
+          r = n;
+          t2[n] = runWithOwner(c[n] = createOwner(), h);
+        }
+      } catch (t3) {
+        for (s2 = 0; s2 <= n; s2++) c[s2] && disposeChildren(c[s2], true);
+        throw t3;
+      }
+      if (this.ln[0]) this.ln[0].dispose();
+      this.ht = t2;
+      this.ln = c;
+      o && (this.ct = o);
+      f && (this.lt = f);
+      this.ot = i;
+      this.it = e;
+    } else {
+      let t2, c, a, l, u, d, w, p, m, O;
+      for (t2 = 0, c = Math.min(this.it, e); t2 < c && (this.ot[t2] === i[t2] || this.ct && compare(this.Xe, this.ot[t2], i[t2])); t2++) {
+        if (this.ct) writeRow(this.ct[t2], i[t2]);
+      }
+      for (c = this.it - 1, a = e - 1; c >= t2 && a >= t2 && (this.ot[c] === i[a] || this.ct && compare(this.Xe, this.ot[c], i[a])); c--, a--) ;
+      if (t2 === e && this.it === e) {
+        this.ot = i;
+        return;
+      }
+      if (e <= this.it && c - t2 > 64 && this.ct === void 0 && this.lt === void 0) {
+        const s3 = t2 + (a - t2 >> 1);
+        const n2 = i[s3];
+        const r2 = Math.min(c, s3 + 32);
+        let o2 = Math.max(t2, s3 - 32);
+        while (o2 <= r2 && this.ot[o2] !== n2) o2++;
+        if (o2 <= r2 && trySmallMove(this, i, e, t2)) return;
+      }
+      const _ = e - this.it;
+      const y = a - t2 + 1;
+      const A = new Array(e);
+      const R = new Array(y);
+      o = this.ct ? new Array(y) : void 0;
+      f = this.lt ? new Array(y) : void 0;
+      const g = _ < 0 ? stageRemoval(this, i, t2, c, a, A, R, o, f) : null;
+      if (g !== null) {
+        if (g.length !== 0) p = g;
+      } else {
+        d = /* @__PURE__ */ new Map();
+        w = new Array(y);
+        for (n = a; n >= t2; n--) {
+          l = i[n];
+          u = this.Xe ? this.Xe(l) : l;
+          s2 = d.get(u);
+          w[n - t2] = s2 === void 0 ? -1 : s2;
+          d.set(u, n);
+        }
+        for (s2 = t2; s2 <= c; s2++) {
+          l = this.ot[s2];
+          u = this.Xe ? this.Xe(l) : l;
+          n = d.get(u);
+          if (n !== void 0 && n !== -1) {
+            A[n] = this.ht[s2];
+            R[n - t2] = this.ln[s2];
+            o && (o[n - t2] = this.ct[s2]);
+            f && (f[n - t2] = this.lt[s2]);
+            n = w[n - t2];
+            d.set(u, n);
+          } else {
+            (p ??= []).push(this.ln[s2]);
+          }
+        }
+        try {
+          for (n = t2; n <= a; n++) {
+            if (R[n - t2] !== void 0) continue;
+            (m ??= []).push(R[n - t2] = createOwner());
+            if (false) ;
+            r = n - t2;
+            A[n] = runWithOwner(R[n - t2], h);
+          }
+        } catch (t3) {
+          if (m) for (s2 = 0; s2 < m.length; s2++) disposeChildren(m[s2], true);
+          throw t3;
+        }
+      }
+      for (s2 = 0; s2 < t2; s2++) A[s2] = this.ht[s2];
+      for (n = a + 1; n < e; n++) A[n] = this.ht[n - _];
+      commitWindow(this, i, e, t2, c, a, R, o, f);
+      this.ht = A;
+      this.it = e;
+      this.ot = i;
+      if (p) for (s2 = 0; s2 < p.length; s2++) p[s2].dispose();
+    }
+  }
+  function compare(t, e, i) {
+    return t ? t(e) === t(i) : true;
+  }
+
+  // node_modules/@solidjs/signals/dist/prod/store/hooks.js
+  var affectsHooks = null;
+
+  // node_modules/@solidjs/signals/dist/prod/store/store.js
+  var $S = /* @__PURE__ */ Symbol();
+  var $DEEP = /* @__PURE__ */ Symbol();
+  setSlotUnobserved(release);
+  var staged = null;
+  installStoreHooks(() => {
+  }, () => {
+    const e = staged;
+    staged = null;
+    if (e !== null) for (const n of e) release(n);
+  });
+  function release(e, n) {
+    if (e.o !== null) return;
+    if (e.ue !== NOT_PENDING || e.l & (CONFIG_OVERRIDE | CONFIG_HELD | CONFIG_GUESS)) return void (staged ??= /* @__PURE__ */ new Set()).add(e);
+    if (e.T !== null && !n) return void (laneCarried ??= /* @__PURE__ */ new Set()).add(e);
+    const t = e.O;
+    const r = e.Xe;
+    if (r === $TRACK) {
+      if (t.k !== e || t.l && e.le !== t.v) return;
+      t.k = null;
+    } else if (r === $DEEP) {
+      if (t.dv !== e) return;
+      t.dv = null;
+    } else if (t.n?.[r] === e) {
+      if (!Object.is(e.le, seed(t, r))) return;
+      delete t.n[r];
+      t.q--;
+    } else if (t.h?.[r] === e) {
+      if (t.c !== null || e.le !== (valueOf(t, r) !== ABSENT)) return;
+      delete t.h[r];
+      t.q--;
+    } else return;
+    if (t.q === 0) {
+      t.n = t.h = null;
+      if (t.rr !== null && t.k === null) t.rr.live.delete(t);
+    }
+  }
+  var laneCarried = null;
+  var ABSENT = /* @__PURE__ */ Symbol(0);
+  var DELEGATE = {};
+  var targets = /* @__PURE__ */ new WeakMap();
+  var hasOwn = Object.prototype.hasOwnProperty;
+  var lookupGetter = Object.prototype.__lookupGetter__;
+  var propertyIsEnumerable = Object.prototype.propertyIsEnumerable;
+  var writing = 0;
+  var guess = null;
+  var guessed = null;
+  var under = null;
+  var echo = null;
+  var userWrite = false;
+  var directCommit = false;
+  var isStoreProxy = (e) => e !== null && typeof e === "object" && e[$STORE] !== void 0;
+  function wrapStore(e, n = null, t = null) {
+    const r = n?.map ?? targets;
+    let o = r.get(e);
+    if (o === void 0) {
+      if (isStoreProxy(e)) {
+        const r2 = e[$STORE].rr;
+        if (n === null || r2 === n || t === null) return e;
+        return n.map.get(chainSlot(t, e, false)).p;
+      }
+      const i = Array.isArray(e);
+      o = {
+        v: e,
+        n: null,
+        h: null,
+        k: null,
+        p: null,
+        r: i,
+        rr: n,
+        dk: null,
+        gone: false,
+        pl: void 0,
+        mk: null,
+        dv: null,
+        s: false,
+        c: null,
+        cv: null,
+        hd: null,
+        // Every field up front: one hidden class for every target.
+        w: false,
+        ws: 0,
+        rt: null,
+        x: false,
+        q: 0,
+        o: null,
+        l: i && !!n?.opt,
+        da: null,
+        ks: null,
+        over: false,
+        lg: null,
+        u: t,
+        d: false,
+        sv: null
+      };
+      const l = i ? [] : {};
+      l[$S] = o;
+      o.rt = t === null ? o : t.rt;
+      o.p = new Proxy(l, BASE);
+      r.set(e, o);
+    }
+    return o.p;
+  }
+  var wrap = wrapStore;
+  var held = (e, n) => !isStoreProxy(n) ? n : e.rr === null ? n[$STORE].rr === null ? n[$STORE].v : n : n[$STORE].rr === e.rr ? n[$STORE].v : chainSlot(e, n);
+  function reach(e, n) {
+    if (writing !== 0 && e.rr === null && e.ws === session) {
+      const e2 = n[$STORE];
+      if (e2) e2.ws = session;
+    }
+    return n;
+  }
+  function child(e, n) {
+    if (e.s) {
+      const t2 = e.rr === null || !isWrappable(n) ? void 0 : e.rr.map.get(isStoreProxy(n) && n[$STORE].rr !== e.rr ? chainSlot(e, n, false) : n);
+      return t2 !== void 0 && t2.c !== null ? t2.p : n;
+    }
+    if (!isWrappable(n) || isRawValue(n)) return n;
+    const t = wrap(n, e.rr, e);
+    reach(e, t);
+    return t;
+  }
+  var scopes = [];
+  var session = 0;
+  var sessions = 0;
+  var scopeOf = (e) => e.rr ?? e.rt;
+  function inDraft(e) {
+    if (writing !== 0) {
+      const n = scopeOf(e);
+      if (scopes[0] === n || scopes.includes(n) || e.rr === null && e.ws === session) return true;
+      if (userWrite && e.rr?.ow && !scopes[scopes.length - 1].opt) return true;
+    }
+    return writeOverride && e.rr !== null;
+  }
+  var unwrapStore = (e) => isStoreProxy(e) ? e[$STORE].v : e;
+  var writerView = false;
+  var placed = /* @__PURE__ */ new WeakMap();
+  var draftRead = null;
+  function peek(e, n, t = 0) {
+    if (writerView && guessed !== null && n.rr?.opt) return guessed(e);
+    if (guessed !== null && n.rr?.opt && inDraft(n)) {
+      if (userWrite) {
+        const r = guessed(e);
+        if (t && context === null) {
+          const o = t === 1 ? placed.get(n.v) : void 0;
+          if (o !== void 0) {
+            const n2 = isWrappable(o[1]) ? o[1][e.Xe] : void 0;
+            if (isWrappable(r)) r !== n2 && placed.set(r, [o[0], n2]);
+            else if (!Object.is(r, n2)) read(o[0]);
+          }
+          if (e.l & CONFIG_GUESS && (t === 1 || r === ABSENT !== (under(e) === ABSENT))) read(e);
+        }
+        return r;
+      }
+      if (e.l & CONFIG_GUESS) return under(e);
+    }
+    if (inDraft(n)) {
+      if (e.ue === NOT_PENDING) return e.le;
+      if (t === 1 && userWrite && (e.l & (CONFIG_HELD | CONFIG_OVERRIDE)) === CONFIG_HELD) draftRead = txOf(e);
+      return e.ue;
+    }
+    if (standing !== null && stoodIn(e, context)) return e.le;
+    return tracking || false ? untrack(() => read(e)) : read(e);
+  }
+  function seed(e, n) {
+    return e.c !== null ? DELEGATE : hasOwn.call(e.v, n) ? e.v[n] : ABSENT;
+  }
+  var chainEq = (e, n) => (t, r) => {
+    const through = (t2) => t2 === DELEGATE ? untrack(() => innerValue(e, n)) : t2;
+    return Object.is(through(t), through(r));
+  };
+  var innerValue = (e, n) => inner(e, () => valueOf(e.c[$STORE], n));
+  function nodeOf(e, n, t = seed(e, n)) {
+    const r = e.n ??= /* @__PURE__ */ Object.create(null);
+    let o = r[n];
+    if (o === void 0) {
+      o = r[n] = slot(e, t, e.c !== null ? chainEq(e, n) : Object.is, n);
+      e.q = (e.q || 0) + 1;
+      if (!hasOwn.call(e.v, n)) e.x = true;
+      if (e.rr !== null) e.rr.live.add(e);
+    }
+    return o;
+  }
+  function holdsKeys(e) {
+    const n = e.k;
+    const t = getObserver();
+    if (n === null || t === null || inDraft(e)) return false;
+    const r = n.Ze;
+    return r !== null && r.u === t && (!(t.R & REACTIVE_RECOMPUTING_DEPS) || r.Ne === t.de);
+  }
+  var obsParent = storeParents;
+  function rootOf(e) {
+    for (let n; (n = obsParent.get(e)) !== void 0; ) e = n[0];
+    return e;
+  }
+  function noteParent(e, n, t) {
+    const r = e?.[$STORE];
+    if (r !== void 0 && r !== n && !obsParent.has(r) && rootOf(n) !== r) obsParent.set(r, [n, t]);
+  }
+  function slot(e, n, t, r) {
+    for (let n2 = e; n2 !== null && !n2.d; n2 = n2.u) n2.d = true;
+    const o = slotSignal(n, t, e, r, false);
+    if (e.rr !== null) o.l |= CONFIG_NO_SNAPSHOT;
+    if (affectsHooks !== null) affectsHooks.ro(e, o, r);
+    return o;
+  }
+  GlobalQueue.so = {
+    node: (e, n) => e.l && L.ix(n) !== -2 ? keyNode(e) : nodeOf(e, n),
+    target: (e, n) => isStoreProxy(e) ? e[$STORE] : isWrappable(e) ? (n?.map ?? targets).get(e) : void 0,
+    keys: keysOf,
+    value: valueOf,
+    sub: (e) => subChains.get(e)?.values() ?? [],
+    view: (e) => void (writerView = e)
+  };
+  function valueOf(e, n, t = 0) {
+    if (e.l) {
+      const r2 = L.ix(n);
+      if (r2 !== -2) return L.value(e, r2, t);
+    }
+    const r = e.n?.[n];
+    const o = r !== void 0 ? peek(r, e, t) : seed(e, n);
+    return o === DELEGATE ? innerValue(e, n) : o;
+  }
+  function keysOf(e) {
+    const n = e.n;
+    if (e.r) {
+      if (!e.w && !e.x && e.c === null && e.k === null) return ownOf(e.v);
+      const t2 = valueOf(e, "length");
+      const r2 = [];
+      for (let n2 = 0; n2 < t2; n2++) if (valueOf(e, n2) !== ABSENT) r2.push("" + n2);
+      r2.push("length");
+      const meta = (e2) => e2 !== "length" && !isIndex(e2);
+      for (const n2 of e.mk ??= Reflect.ownKeys(e.v).filter(meta)) if (valueOf(e, n2) !== ABSENT) r2.push(n2);
+      if (n !== null) {
+        for (const t3 of Reflect.ownKeys(n)) if (meta(t3) && !hasOwn.call(e.v, t3) && peek(n[t3], e, 2) !== ABSENT) r2.push(t3);
+      }
+      return r2;
+    }
+    if (e.c !== null) {
+      const t2 = keysOf(e.c[$STORE]).filter((n2) => valueOf(e, n2) !== ABSENT);
+      if (n !== null) {
+        for (const r2 of Reflect.ownKeys(n)) if (!t2.includes(r2) && valueOf(e, r2) !== ABSENT) t2.push(r2);
+      }
+      return t2;
+    }
+    const t = ownOf(e.v);
+    if (n === null || !(e.gone || e.x)) return t;
+    const r = e.gone ? t.filter((t2) => n[t2] === void 0 || peek(n[t2], e, 2) !== ABSENT) : t;
+    const o = r.length;
+    if (e.x) {
+      for (const t2 of Reflect.ownKeys(n)) if (!hasOwn.call(e.v, t2) && peek(n[t2], e, 2) !== ABSENT) r.push(t2);
+    }
+    return ordered(r, o);
+  }
+  var CHAINED = [];
+  var L = null;
+  function keyNode(e) {
+    if (e.k === null) {
+      e.k = e.l ? slot(e, e.c !== null ? CHAINED : e.v, L.eq(e), $TRACK) : slot(e, 0, isEqual, $TRACK);
+      if (e.rr !== null) e.rr.live.add(e);
+    }
+    return e.k;
+  }
+  function track(e) {
+    if (!inDraft(e) && getObserver() !== null) {
+      read(keyNode(e));
+      if (e.ks) for (const [n, t] of e.ks) t.l & (CONFIG_GUESS | CONFIG_OVERRIDE) || n === question ? read(t) : e.ks.delete(n);
+    }
+  }
+  function put(e, n, t) {
+    for (let n2 = e; n2 !== null && n2.sv !== null; n2 = n2.u) n2.sv = null;
+    if (directCommit) {
+      n.le = typeof t === "function" ? t(n.le) : t;
+      return;
+    }
+    if (guess !== null && userWrite && e.rr?.opt) {
+      guess(n, t);
+      (e.rr.g ??= /* @__PURE__ */ new Set()).add(n);
+    } else {
+      if (userWrite && e.rr?.node && (n.l & (CONFIG_HELD | CONFIG_MANUAL_WRITE)) === CONFIG_HELD && txOf(n) !== flushTransaction) heldHit = e.rr.node;
+      setSignal(n, t);
+      if (e.dv !== null && n !== e.dv) setSignal(e.dv, (e2) => e2 + 1);
+      if (e.rr !== null) userWrite ? n.l |= CONFIG_MANUAL_WRITE : (n.l &= ~CONFIG_MANUAL_WRITE, holdWithDerive(e, n));
+      if (holdIn !== null && n.ue !== NOT_PENDING && !(n.l & (CONFIG_HELD | CONFIG_OVERRIDE))) holdNode(n, holdIn);
+      if (!userWrite && !e.rr?.opt && flushTransaction === null && n.l & CONFIG_HELD) joinFuture(txOf(n));
+    }
+  }
+  var holdIn = null;
+  var bumpFor = null;
+  var bumped = false;
+  function write(e, n, t, r = write) {
+    if (userWrite && e.c !== null && e.rr !== null && !e.rr.opt) e.r ? privatize(e) : overlays(e.rr).has(e) || overlays(e.rr).set(e, null);
+    if (e.l) {
+      const r2 = L.ix(n);
+      if (r2 !== -2) return L.write(e, r2, t);
+    }
+    const o = e.n?.[n];
+    if ((!e.w || o === void 0) && Object.is(seed(e, n), t)) return;
+    if (t === ABSENT) e.gone = true;
+    const i = o ?? nodeOf(e, n);
+    let l = r !== write ? r : peek(i, e);
+    if (l === DELEGATE) l = innerValue(e, n);
+    if (echo !== null && userWrite && e.rr?.opt && isWrappable(t)) {
+      const e2 = i.l & CONFIG_GUESS ? under(i) : i.le;
+      if (e2 !== t && echo(e2, t)) t = e2;
+    }
+    if (Object.is(l, t) && (userWrite || !(i.l & CONFIG_GUESS))) {
+      if (userWrite && guessed !== null && i.l & CONFIG_GUESS && context === null) read(i);
+      return;
+    }
+    put(e, i, typeof t === "function" ? () => t : t);
+    e.w = true;
+    const s2 = e.h?.[n];
+    if (s2 !== void 0) put(e, s2, t !== ABSENT);
+    if (e.k !== null && !e.l && (e.r ? n !== "length" : l === ABSENT || t === ABSENT)) {
+      if (bumpFor === e) return void (bumped = true);
+      let n2 = e.k;
+      if (userWrite && guess !== null && !e.r && e.rr?.opt && n2.l & CONFIG_GUESS && n2.T.ce !== question) {
+        const t2 = e.ks ??= /* @__PURE__ */ new Map();
+        let r2 = t2.get(question);
+        if (r2 === void 0) {
+          t2.set(question, r2 = slot(e, 0, isEqual, $TRACK));
+          forEachDependent(n2, (e2) => link(r2, e2));
+        }
+        n2 = r2;
+      }
+      put(e, n2, (e2) => e2 + 1);
+    }
+  }
+  function linkedTo(e, n) {
+    for (let t = n.o; t !== null; t = t.t) if (t.u === e) return true;
+    return false;
+  }
+  function feeds(e, n) {
+    for (let t = e.C; t; t = t.G) {
+      const e2 = t.S;
+      if (e2 === n || e2.he > n.he && feeds(e2, n)) return true;
+    }
+    return false;
+  }
+  var stands = () => false;
+  var serving = null;
+  var standing = null;
+  var stoodIn;
+  function pullFamily(e) {
+    const n = e.rr.node;
+    if (n === null || inDraft(e)) return;
+    const t = context;
+    if (t?.o && feeds(n, t)) return;
+    if (n.m & (STATUS_PENDING | STATUS_ERROR) || n.l & CONFIG_STAGED_ERROR) {
+      if (verdict === null && n.m & STATUS_PENDING) {
+        const n2 = stands(e);
+        if (n2) return void (n2 === 2 ? serving = context : n2 === 3 && (standing = context));
+      }
+      if (t !== null && t.i === EFFECT_RENDER && n.m & STATUS_PENDING && n.l & CONFIG_HELD && flushTransaction !== txOf(n) && !linkedTo(t, n)) return;
+      if (t?.C !== void 0 && n.l & CONFIG_STAGED_ERROR) link(n, t);
+      if (observeFlightHook && n.l & CONFIG_VERDICT && !(n.R & EFFECT_RENDER << 21) && tracking) {
+        for (let e2 = n.C; e2; e2 = e2.G) if (e2.S.m & STATUS_PENDING) read(e2.S);
+      }
+      read(n);
+    } else {
+      let t2 = context;
+      if (t2?.Qe) t2 = t2.Ke;
+      if (t2) pullComputed(n, t2);
+      untrack(() => read(n));
+      if (observeFlightHook && n.l & CONFIG_VERDICT && !(n.R & EFFECT_RENDER << 21) && tracking) {
+        const t3 = e.rr;
+        t3.w = 0;
+        for (let e2 = n.C; e2; e2 = e2.G) if (e2.S.m & STATUS_PENDING) t3.w = 1, read(e2.S);
+      }
+    }
+  }
+  function holdWithDerive(e, n) {
+    const t = e.rr.node;
+    if (laneStageHook && passLane !== null && n.ue !== NOT_PENDING && !(n.l & CONFIG_OVERRIDE)) {
+      const t2 = passLane;
+      list(n, t2);
+      n.l |= CONFIG_OVERRIDE;
+      if (n !== e.k) for (let e2 = n.o; e2 !== null; e2 = e2.t) {
+        const n2 = e2.u;
+        const r = n2.T?.Re;
+        if (r?.P ? r === t2 || r.nn !== null && r.nn === t2.nn || n2.R & REACTIVE_ZOMBIE : n2.i) n2.R |= REACTIVE_LANE_DIRTY;
+      }
+      return;
+    }
+    if (t !== null && t.l & CONFIG_HELD && n.ue !== NOT_PENDING && !(n.l & (CONFIG_HELD | CONFIG_OVERRIDE))) {
+      holdNode(n, txOf(t));
+      n.T.Ve = t.T.Ve;
+    }
+  }
+  function pairLate(e, n) {
+    const t = n.le;
+    const r = n.ue;
+    const o = e.rr;
+    const i = e.r ? o.key : null;
+    if (e.s || i === void 0 || !isWrappable(t) || !isWrappable(r) || Array.isArray(t) !== Array.isArray(r) || protoOf(t) !== protoOf(r) || i !== null && i(t) !== i(r) || o.map.has(t) || o.map.has(r)) return;
+    for (const n2 of Reflect.ownKeys({
+      ...e.v,
+      ...e.n
+    })) {
+      const o2 = e.n[n2];
+      const i2 = o2 ? o2.le : e.v[n2];
+      if (i2 === r || (o2 && o2.ue !== NOT_PENDING ? o2.ue : i2) === t) return;
+    }
+    if (!stageRow(o, t, r, n)) return;
+    n.ue = NOT_PENDING;
+    n.l &= ~CONFIG_HELD;
+  }
+  function stageRow(e, n, t, r) {
+    const o = wrap(n, e)[$STORE];
+    if (o.rr !== e) return false;
+    const i = r.T;
+    for (const e2 of Reflect.ownKeys({
+      ...n,
+      ...t
+    })) {
+      const r2 = hasOwn.call(t, e2) ? t[e2] : ABSENT;
+      if (!Object.is(hasOwn.call(n, e2) ? n[e2] : ABSENT, r2)) {
+        const n2 = nodeOf(o, e2);
+        n2.ue = r2;
+        holdNode(n2, i.Re);
+        n2.T.Ve = i.Ve;
+      }
+    }
+    o.w = o.gone = true;
+    return true;
+  }
+  function storeRunDirect(e) {
+    const n = directCommit;
+    directCommit = true;
+    try {
+      e();
+    } finally {
+      directCommit = n;
+    }
+  }
+  function writeSlot(e, n, t) {
+    if (e.r) {
+      const r = valueOf(e, "length");
+      if (n === "length") {
+        for (let n2 = t; n2 < r; n2++) write(e, n2, ABSENT);
+      } else if (isIndex(n)) {
+        if (+n >= r) write(e, "length", +n + 1);
+      }
+    }
+    write(e, n, t);
+  }
+  function famGuessing(e) {
+    if (e.g) {
+      for (const n of e.g) if (carries(n)) return true;
+    }
+    return false;
+  }
+  var Box = class {
+    d;
+    constructor(e) {
+      this.d = e;
+    }
+  };
+  var carries = (e) => e != null && (e.l & CONFIG_OVERRIDE) !== 0;
+  function hasGuess(e) {
+    if (carries(e.k)) return true;
+    if (e.n !== null) {
+      for (const n of Reflect.ownKeys(e.n)) if (carries(e.n[n])) return true;
+    }
+    return false;
+  }
+  var polluting = (e, n) => n === "__proto__" || n === "prototype" || n === "constructor" && inDraft(e);
+  var protoOf = Object.getPrototypeOf;
+  var arraySlice = Array.prototype.slice;
+  function storeSlice(e, n) {
+    if (e || n !== void 0) return arraySlice.call(this, e, n);
+    const t = this[$STORE], r = this.length, o = new Array(r), i = tracking && context !== null, l = t.rr === null && t.c === null && (!i || standing === null) && (getObserver() !== null || (verdict === null || affectsHooks === null) && true) && !inDraft(t);
+    for (let e2 = 0, n2, s2; e2 < r; e2++) {
+      if (l && (s2 = t.n?.[e2]) !== void 0) {
+        n2 = i ? read(s2) : peek(s2, t, 1);
+        if (n2 === null || typeof n2 !== "object") {
+          if (n2 !== ABSENT) {
+            o[e2] = n2;
+            continue;
+          }
+        } else if (s2.pxv === n2) {
+          o[e2] = s2.px;
+          continue;
+        } else if (!(n2 instanceof Box)) {
+          const r2 = child(t, n2);
+          if (signalHook !== null) noteParent(r2, t, e2);
+          o[e2] = s2.px = r2;
+          s2.pxv = n2;
+          continue;
+        }
+      }
+      if ((n2 = this[e2]) !== void 0 || e2 in this) o[e2] = n2;
+    }
+    return o;
+  }
+  function frameRead2(e, n, t) {
+    let r;
+    if (standing !== null && t && stoodIn(n, context)) link(n, context), staleReader(context, txOf(n)), r = n.le;
+    else r = t ? read(n) : peek(n, e, 1);
+    if (serving !== null && serving === context && n.l & CONFIG_GUESS) r = guessed(n);
+    return r;
+  }
+  var ownOf = (e) => {
+    const n = Object.getOwnPropertyNames(e), t = Object.getOwnPropertySymbols(e);
+    return t.length ? n.concat(t) : n;
+  };
+  var NONE = /* @__PURE__ */ Object.create(null);
+  var isIndex = (e) => typeof e === "string" && "" + (+e >>> 0) === e;
+  var ordered = (e, n) => isIndex(e[n]) ? Reflect.ownKeys(Object.fromEntries(e.map((e2) => [e2, 0]))) : e;
+  var protoNode = (e) => e.o ??= slot(e, protoOf(e.v), Object.is, "[[Prototype]]");
+  var protoNow = (e) => e.o ? peek(e.o, e) : protoOf(e.v);
+  function ownKeysOf(e) {
+    if (e.c !== null) return CHAIN.ownKeys({
+      [$S]: e
+    });
+    if (verdict !== null && affectsHooks !== null && getObserver() === null) affectsHooks.io(e, void 0);
+    if (e.rr !== null) pullFamily(e);
+    track(e);
+    return keysOf(e);
+  }
+  installStoreKeys(ownKeysOf);
+  var BASE = {
+    get(e, n, t) {
+      const r = e[$S];
+      if (verdict !== null && affectsHooks !== null && getObserver() === null) affectsHooks.io(r, typeof n === "symbol" ? void 0 : n);
+      if (r.c !== null) return CHAIN.get(e, n, t);
+      const o = typeof n === "symbol";
+      if (o) {
+        if (n === $STORE) return r;
+        if (n === $PROXY) return t;
+        if (n === $TARGET || n === $RECORD) return void 0;
+        if (n === $REFRESH) return r.rr?.node ?? void 0;
+      }
+      if (r.rr !== null) pullFamily(r);
+      if (o && n === $TRACK) return track(r), void 0;
+      const i = tracking && context !== null && !inDraft(r);
+      let l = r.n?.[n];
+      if (r.l && !o) {
+        const e2 = L.ix(n);
+        if (e2 !== -2) return L.get(r, e2, i);
+      }
+      if (l === void 0) {
+        const e2 = hasOwn.call(r.v, n);
+        if (!e2 && polluting(r, n)) return void 0;
+        let o2 = r.v;
+        if (!e2 && !r.r && (r.o || protoOf(r.v) !== Object.prototype)) o2 = (i ? read(protoNode(r)) : protoNow(r)) ?? NONE;
+        if (e2 ? !i && lookupGetter.call(r.v, n) !== void 0 : n in o2) {
+          const e3 = Reflect.get(o2, n, t);
+          return typeof e3 === "function" ? e3 === arraySlice ? storeSlice : e3 : child(r, e3);
+        }
+        if (!i) {
+          if (!e2) return void 0;
+          const t2 = child(r, r.v[n]);
+          if (signalHook !== null) noteParent(t2, r, n);
+          return t2;
+        }
+        l = nodeOf(r, n, e2 && lookupGetter.call(r.v, n) !== void 0 ? new Box(Object.getOwnPropertyDescriptor(r.v, n)) : seed(r, n));
+      }
+      if ((l.l & (CONFIG_HELD | CONFIG_GUESS)) === CONFIG_HELD && r.rr !== null) pairLate(r, l);
+      const s2 = frameRead2(r, l, i);
+      if (s2 === null || typeof s2 !== "object")
+        return s2 !== ABSENT ? s2 : polluting(r, n) ? void 0 : Reflect.get(protoOf(r.v) ?? {}, n, t);
+      if (l.pxv === s2) return reach(r, l.px);
+      if (s2 instanceof Box) return s2.d.get ? s2.d.get.call(t) : child(r, s2.d.value);
+      const u = child(r, s2);
+      if (signalHook !== null) noteParent(u, r, n);
+      l.px = u;
+      l.pxv = s2;
+      return u;
+    },
+    has(e, n) {
+      const t = e[$S];
+      if (t.c !== null) return CHAIN.has(e, n);
+      if (verdict !== null && affectsHooks !== null && getObserver() === null) affectsHooks.io(t, n);
+      if (n === $STORE || n === $PROXY || n === $TRACK) return true;
+      if (t.rr !== null) pullFamily(t);
+      if (t.l) {
+        const e2 = L.ix(n);
+        if (e2 !== -2) return L.has(t, e2, !inDraft(t) && getObserver() !== null);
+      }
+      if (!inDraft(t) && getObserver() !== null) {
+        const e2 = t.h ??= /* @__PURE__ */ Object.create(null);
+        if (e2[n] === void 0) {
+          const r2 = t.n?.[n];
+          const o = r2 !== void 0 && !(r2.l & CONFIG_OVERRIDE) && r2.ue !== NOT_PENDING;
+          const i = o ? r2.le !== ABSENT : r2 !== void 0 ? peek(r2, t, 2) !== ABSENT : hasOwn.call(t.v, n);
+          const l = e2[n] = slot(t, i, isEqual, n);
+          if (o && r2.ue !== ABSENT !== i) {
+            l.ue = !i;
+            const e3 = r2.T?.Re;
+            if (e3) list(l, e3), l.l |= r2.l & CONFIG_HELD;
+            else queuePendingNode(l);
+          }
+          t.q = (t.q || 0) + 1;
+          if (t.rr !== null) t.rr.live.add(t);
+        }
+        return read(e2[n]);
+      }
+      if (t.n?.[n] === void 0) return n in t.v;
+      const r = valueOf(t, n, 2);
+      return r !== ABSENT || !hasOwn.call(t.v, n) && n in t.v;
+    },
+    ownKeys: (e) => ownKeysOf(e[$S]),
+    getOwnPropertyDescriptor(e, n) {
+      const t = e[$S];
+      if (t.c !== null) return CHAIN.getOwnPropertyDescriptor(e, n);
+      if (verdict !== null && affectsHooks !== null && getObserver() === null) affectsHooks.io(t, n);
+      if (t.r && n === "length") return {
+        value: valueOf(t, n),
+        writable: true,
+        enumerable: false,
+        configurable: !Array.isArray(e)
+      };
+      const r = holdsKeys(t) || BASE.has(e, n) ? valueOf(t, n) : ABSENT;
+      if (r === ABSENT) return void 0;
+      if (r instanceof Box) return r.d.get || r.d.set ? {
+        ...r.d,
+        configurable: true
+      } : {
+        ...r.d,
+        value: child(t, r.d.value),
+        configurable: true
+      };
+      const o = Object.getOwnPropertyDescriptor(t.v, n);
+      if (o && (o.get || o.set)) return o.configurable = true, o;
+      return {
+        value: child(t, r),
+        writable: true,
+        enumerable: o ? o.enumerable : true,
+        configurable: true
+      };
+    },
+    defineProperty(e, n, t) {
+      const r = e[$S];
+      if (!inDraft(r)) return true;
+      if (n === "__proto__") return true;
+      if (!t.get && !t.set && t.enumerable !== false && t.writable !== false) writeSlot(r, n, held(r, t.value));
+      else write(r, n, new Box(t.get || t.set ? t : {
+        ...t,
+        value: unwrapStore(t.value)
+      }));
+      return true;
+    },
+    set(e, n, t) {
+      const r = e[$S];
+      if (!inDraft(r)) return true;
+      if (n === "__proto__") return true;
+      if (r.c !== null && r.c[$STORE].rr?.node?.m & STATUS_UNINITIALIZED) return true;
+      if (r.s) return rawStore(t), writeSlot(r, n, t), true;
+      const o = r.c !== null && isStoreProxy(t) && unwrapStore(t) === valueOf(r.c[$STORE], n) ? t[$STORE].v : held(r, t);
+      if (r.rr?.opt && !userWrite && guessed !== null && isWrappable(o)) {
+        const e2 = valueOf(r, n);
+        let t2 = isWrappable(e2) ? r.rr.map.get(e2) : void 0;
+        const i = r.rr.key;
+        const l = i ? i(o) : void 0;
+        if (t2 === void 0 || t2.r !== Array.isArray(o) || !famGuessing(r.rr) || r.l && l !== void 0 && keyAt(i, t2) !== l) {
+          t2 = void 0;
+          if (l !== void 0) {
+            for (const e3 of r.rr.live) if (e3 !== r && e3.r === Array.isArray(o) && hasGuess(e3) && i(e3.p) === l) {
+              t2 = e3;
+              break;
+            }
+          }
+        }
+        if (t2 !== void 0) {
+          reconcileStore(t2.p, o, r.rr.key ?? null, 0);
+          if (e2 !== t2.v) writeSlot(r, n, t2.v);
+          return true;
+        }
+        if (l !== void 0 && r.l && carries(r.k)) for (const e3 of L.screen(r)) {
+          const t3 = isWrappable(e3) ? r.rr.map.get(e3)?.c : null;
+          if (t3 && i(t3) === l) return reconcileStore(t3, o, i, 0), writeSlot(r, n, chainSlot(r, t3)), true;
+        }
+      }
+      writeSlot(r, n, o);
+      return true;
+    },
+    deleteProperty(e, n) {
+      const t = e[$S];
+      if (inDraft(t)) write(t, n, ABSENT);
+      return true;
+    },
+    getPrototypeOf: (e) => protoNow(e[$S]),
+    setPrototypeOf: () => false
+  };
+  var inner = (e, n) => {
+    if (!inDraft(e)) return n();
+    const t = writerView;
+    writerView ||= userWrite;
+    try {
+      return untrack(n);
+    } finally {
+      writerView = t;
+    }
+  };
+  function chainTracked(e) {
+    if (inDraft(e) || getObserver() === null) return false;
+    read(e.cv ??= slot(e, 0, isEqual, $PROXY));
+    return true;
+  }
+  function chainHas(e, n) {
+    if (n === $STORE || n === $PROXY || n === $TRACK) return true;
+    if (e.rr !== null) pullFamily(e);
+    const t = chainTracked(e);
+    if (e.l) {
+      const r2 = L.ix(n);
+      if (r2 !== -2) return L.has(e, r2, t);
+    }
+    let r = e.n?.[n];
+    if (r === void 0 && t) r = nodeOf(e, n);
+    const o = r === void 0 ? DELEGATE : t ? read(r) : peek(r, e);
+    return o === DELEGATE ? inner(e, () => n in e.c) : o !== ABSENT;
+  }
+  function chainGet(e, n, t) {
+    if (n === $STORE) return e;
+    if (n === $PROXY) return t;
+    if (n === $REFRESH) return e.rr?.node ?? void 0;
+    if (e.rr !== null) pullFamily(e);
+    const r = chainTracked(e);
+    if (n === $TRACK) return track(e), inner(e, () => e.c[$TRACK]);
+    if (e.l) {
+      const t2 = L.ix(n);
+      if (t2 !== -2) return L.get(e, t2, r);
+    }
+    let o = e.n?.[n];
+    const i = e.c[$STORE];
+    if (o === void 0 && !hasOwn.call(i.v, n) && i.n?.[n] === void 0 && n in i.v) return e.c[n];
+    if (o === void 0 && r) o = nodeOf(e, n);
+    const l = o === void 0 ? DELEGATE : r ? read(o) : peek(o, e);
+    if (r && l !== DELEGATE && o.l & CONFIG_GUESS) inner(e, () => e.c[n]);
+    if (l === DELEGATE) {
+      const t2 = inner(e, () => e.c[n]);
+      return e.rr !== null && isStoreProxy(t2) && t2[$STORE].rr !== e.rr ? subChain(e, n, t2) : t2;
+    }
+    return l === ABSENT ? void 0 : child(e, l);
+  }
+  var CHAIN = {
+    get: (e, n, t) => chainGet(e[$S], n, t),
+    has: (e, n) => chainHas(e[$S], n),
+    ownKeys(e) {
+      const n = e[$S];
+      if (n.rr !== null) pullFamily(n);
+      if (chainTracked(n)) track(n), Reflect.ownKeys(n.c);
+      return keysOf(n);
+    },
+    getOwnPropertyDescriptor(e, n) {
+      const t = e[$S];
+      if (t.r && n === "length") return {
+        value: valueOf(t, n),
+        writable: true,
+        enumerable: false,
+        configurable: false
+      };
+      if (!chainHas(t, n)) return void 0;
+      return {
+        value: chainGet(t, n, t.p),
+        writable: true,
+        enumerable: true,
+        configurable: true
+      };
+    }
+  };
+  var subChains = /* @__PURE__ */ new WeakMap();
+  var rowChains = /* @__PURE__ */ new WeakMap();
+  var chainRaws = /* @__PURE__ */ new WeakSet();
+  function subChain(e, n, t) {
+    let r = subChains.get(e);
+    if (r === void 0) subChains.set(e, r = /* @__PURE__ */ new Map());
+    const o = t[$STORE].r;
+    let i;
+    if (e.r && (i = rowChains.get(e)) === void 0) rowChains.set(e, i = /* @__PURE__ */ new WeakMap());
+    let l = i !== void 0 ? i.get(t) : r.get(n);
+    if (!l && e.l && i) l = L.pair(e, t, i);
+    if (l === void 0 || l.r !== o) {
+      const n2 = o ? [] : {};
+      chainRaws.add(n2);
+      wrapStore(n2, e.rr, e);
+      l = e.rr.map.get(n2);
+      if (i !== void 0) i.set(t, l);
+    }
+    if (r.get(n) !== l) r.set(n, l);
+    if (l.c !== null || !l.w) chainTo(l, t);
+    return l.p;
+  }
+  var chainStore = (e, n) => chainTo(e[$STORE], n);
+  function chainTo(e, n) {
+    if (e.c === n) return;
+    const t = e.c;
+    e.c = n;
+    giveWay(e, t === null);
+  }
+  function giveWay(e, n) {
+    if (e.n !== null) for (const n2 of Reflect.ownKeys(e.n)) put(e, e.n[n2], () => DELEGATE);
+    if (e.l ? e.k !== null : n && e.k !== null) put(e, e.k, e.l ? () => CHAINED : (e2) => e2 + 1);
+    if (e.cv !== null) put(e, e.cv, (e2) => e2 + 1);
+  }
+  var overlays = (e) => e.ov ??= /* @__PURE__ */ new Map();
+  function answered(e) {
+    const n = e.rr.ov;
+    if (n === void 0 || userWrite) return;
+    for (const [t, r] of n) {
+      let o = t;
+      while (o !== null && o !== e) o = o.u;
+      if (o === null) continue;
+      n.delete(t);
+      if (t.c === null) r !== null && chainTo(t, r);
+      else giveWay(t, true);
+    }
+  }
+  function privatize(e) {
+    const n = e.c[$STORE];
+    overlays(e.rr).set(e, e.c);
+    unchain(e, (t) => {
+      const r = valueOf(n, t);
+      return isWrappable(r) && !n.s && !isRawValue(r) ? unwrapStore(subChain(e, t, child(n, r))) : r;
+    });
+  }
+  function chainSlot(e, n, t = true) {
+    const r = e.rr.cm ??= /* @__PURE__ */ new WeakMap();
+    let o = r.get(n);
+    if (o === void 0) {
+      r.set(n, o = Array.isArray(n) ? [] : {});
+      chainRaws.add(o);
+      wrapStore(o, e.rr, e);
+      chainTo(e.rr.map.get(o), n);
+    } else if (t) {
+      const t2 = e.rr.map.get(o);
+      chainTo(t2, n);
+      answered(t2);
+    }
+    return o;
+  }
+  function unchain(e, n = (n2) => valueOf(e.c[$STORE], n2)) {
+    const t = e.c[$STORE];
+    const fix = (e2, t2) => {
+      if (e2.le === DELEGATE) e2.le = n(t2);
+      if (e2.ue === DELEGATE) e2.ue = n(t2);
+    };
+    if (e.n !== null) for (const n2 of Reflect.ownKeys(e.n)) fix(e.n[n2], n2);
+    const row = (n2) => e.l && L.ix(n2) !== -2;
+    for (const n2 of keysOf(t)) if (e.n?.[n2] === void 0 && !row(n2)) fix(nodeOf(e, n2), n2);
+    for (const n2 of ownOf(e.v)) if (e.n?.[n2] === void 0 && !row(n2)) nodeOf(e, n2, ABSENT);
+    if (e.l) L.unchain(e, keysOf(t), n);
+    e.c = null;
+    e.w = e.gone = true;
+    if (e.cv !== null) put(e, e.cv, (e2) => e2 + 1);
+  }
+  function replace(e, n) {
+    if (n === e.v && e.n === null && e.k === null) return;
+    for (const t of keysOf(e)) if (!hasOwn.call(n, t)) write(e, t, ABSENT);
+    for (const t of ownOf(n)) write(e, t, e.s ? n[t] : held(e, n[t]));
+  }
+  function storeSetter(e, n, t = true) {
+    if (writeHook !== null) writeHook(e);
+    const r = userWrite;
+    userWrite = t;
+    const o = L === null ? 0 : L.mark();
+    const i = e[$STORE];
+    scopes.push(scopeOf(i));
+    writing++;
+    const l = session, s2 = i.ws;
+    i.ws = session = ++sessions;
+    let u;
+    try {
+      u = n(e);
+      if (false) ;
+      if (u !== void 0 && u !== e && isWrappable(u)) {
+        const n2 = e[$STORE];
+        replace(n2, unwrapStore(u));
+      }
+    } finally {
+      if (L !== null) L.close(o);
+      if (!--writing && draftRead !== null) joinFuture(draftRead), draftRead = null;
+      scopes.pop();
+      session = l;
+      i.ws = s2;
+      userWrite = r;
+    }
+    const f = heldHit;
+    if (f !== null && writing === 0) {
+      heldHit = null;
+      if (!(f.R & REACTIVE_DIRTY)) {
+        f.R = f.R & ~REACTIVE_CHECK | REACTIVE_DIRTY;
+        insertIntoHeap(f, dirtyQueue);
+        schedule();
+      }
+    }
+  }
+  var heldHit = null;
+  function makeStore(e, n, t) {
+    const r = unwrapStore(e);
+    if (n) {
+      if (Array.isArray(r)) for (const e2 of r) rawStore(e2);
+      else for (const e2 in r) rawStore(r[e2]);
+    }
+    const o = wrap(r);
+    if (signalHook !== null) signalHook(o[$STORE]);
+    if (n) o[$STORE].s = true;
+    return [o, (e2) => storeSetter(o, e2)];
+  }
+  function rawStore(e) {
+    if (!isWrappable(e) || isStoreProxy(e)) return;
+    markRaw(e);
+  }
+  function listRoot(e) {
+    const n = e[$STORE];
+    if (!n.r && n.c === null) {
+      n.rr.map.set(n.v = [], n);
+      n.r = true;
+      if (n.l = !!n.rr.opt) L.root(n);
+    }
+  }
+  function reconcileStore(e, n, t, r = 1) {
+    return reconcileTarget(e[$STORE], n, t, r);
+  }
+  var sentFor = null;
+  var sentSet = null;
+  function resent(e, n, t) {
+    if (e.r) {
+      if (n.length < 9) return n.includes(t);
+      if (sentFor !== n) sentFor = n, sentSet = new Set(n);
+      return sentSet.has(t);
+    }
+    for (const e2 in n) if (n[e2] === t) return true;
+    return false;
+  }
+  var curOf = (e, n) => !e.w && e.c === null ? seed(e, n) : valueOf(e, n);
+  function keyOf(e, n, t) {
+    if (!isWrappable(t)) return void 0;
+    const r = e.get(t);
+    return r !== void 0 && (r.w || r.c !== null) ? keyAt(n, r) : n(t);
+  }
+  function keyAt(e, n) {
+    const t = e.k;
+    if (t !== void 0 && n.c === null && n.o === null) {
+      const e2 = valueOf(n, t);
+      if (e2 === ABSENT ? !(t in n.v) : e2 === null || typeof e2 !== "object") return e2 === ABSENT ? void 0 : e2;
+    }
+    return e(n.p);
+  }
+  var kept = (e, n, t, r, o) => e.rr === null && t.get(r)?.sv === o && !t.has(o) && !resent(e, n, r);
+  function merge2(e, n, t, r, o, i, l) {
+    if (o === i) {
+      if (isWrappable(i)) {
+        const n2 = t.get(o);
+        if (n2?.w) n2.ws = e.ws, reconcileTarget(n2, i, r, 0), n2.w = false;
+      }
+      return i;
+    }
+    if (typeof i !== "object" || i === null) return i;
+    if (e.rr === null && t.get(o) === void 0 && !isStoreProxy(i)) return i;
+    if (kept(e, n, t, o, i)) return o;
+    if (e.rr !== null && isStoreProxy(i) && i[$STORE].rr !== e.rr) return chainSlot(e, i);
+    if (isStoreProxy(i) && isStoreProxy(i = held(e, i))) return i;
+    if (o === i || !isWrappable(o) || !isWrappable(i) || Array.isArray(o) !== Array.isArray(i)) return i;
+    const s2 = t.get(o);
+    if (s2 === void 0 || s2.c !== null || t.has(i) || resent(e, n, o)) return i;
+    if (!s2.d && r !== null && e.rr === null && !l) return i;
+    if (r !== null && !l) {
+      const e2 = s2.w || s2.c !== null ? keyAt(r, s2) : r(o);
+      if (e2 !== void 0 && e2 !== r(i)) return i;
+    }
+    s2.ws = e.ws;
+    reconcileTarget(s2, i, r, 0);
+    if (e.rr === null) s2.sv = i;
+    return o;
+  }
+  function reconcileTarget(e, n, t, r) {
+    const o = e.p;
+    if (r === 1 && e.rr !== null) {
+      if (isStoreProxy(n) && n[$STORE].rr !== e.rr) return chainTo(e, n), answered(e);
+      if (e.c !== null) unchain(e);
+    }
+    n = unwrapStore(n);
+    if (n === e.v && e.n === null && !(e.l && (e.k !== null || e.da !== null))) return;
+    if (r && t !== null) {
+      const i2 = t(o);
+      if (i2 !== void 0 && i2 !== t(n)) {
+        if (r > 1) throw new Error("");
+        return replace(e, n);
+      }
+    }
+    if (e.s && e.rr === null) {
+      if (e.r) {
+        const t2 = valueOf(e, "length");
+        for (let t3 = 0; t3 < n.length; t3++) rawStore(n[t3]), write(e, t3, n[t3]);
+        for (let r2 = n.length; r2 < t2; r2++) write(e, r2, ABSENT);
+        write(e, "length", n.length);
+      } else {
+        for (const t2 of keysOf(e)) if (!hasOwn.call(n, t2)) write(e, t2, ABSENT);
+        for (const t2 of ownOf(n)) rawStore(n[t2]), write(e, t2, n[t2]);
+      }
+      return;
+    }
+    const i = e.rr?.map ?? targets;
+    if (e.r) {
+      const r2 = curOf(e, "length");
+      const o2 = sentFor, l2 = sentSet;
+      const s3 = bumpFor, u2 = bumped;
+      if (e.rr === null) bumpFor = e, bumped = false;
+      let f = null;
+      let c = null;
+      let a = null;
+      let d = null;
+      for (let o3 = 0; o3 < n.length; o3++) {
+        const l3 = n[o3];
+        let s4 = o3 >= r2 ? ABSENT : d !== null ? d[o3] : void 0;
+        if (o3 < r2 && d === null) s4 = !e.w && e.c === null && (s4 = e.v[o3]) !== void 0 ? s4 : curOf(e, o3);
+        let u3 = o3 < r2 ? s4 : void 0;
+        if (u3 === l3 && (typeof l3 !== "object" || l3 === null || !i.get(l3)?.w)) continue;
+        if ((l3 != null || s4 === ABSENT) && kept(e, n, i, u3, l3)) continue;
+        const E = t !== null && isWrappable(l3) ? t(l3) : void 0;
+        if (E !== void 0 && (a !== null && o3 < r2 ? a[o3] : keyOf(i, t, u3)) !== E) {
+          if (f === null) {
+            f = /* @__PURE__ */ new Map();
+            a = [];
+            d = [];
+            for (let n2 = o3; n2 < r2; n2++) {
+              const r3 = d[n2] = n2 === o3 ? s4 : curOf(e, n2);
+              const l4 = keyOf(i, t, r3);
+              a[n2] = l4;
+              if (l4 !== void 0 && !f.has(l4)) f.set(l4, r3);
+            }
+            if (e.l) c = L.made(e, f, (e2) => keyOf(i, t, e2));
+            if (guessed !== null && e.rr?.opt && famGuessing(e.rr)) {
+              for (const n2 of e.rr.live) if (n2 !== e && hasGuess(n2)) {
+                const e2 = keyOf(i, t, n2.v);
+                if (e2 !== void 0 && !f.has(e2)) f.set(e2, n2.v);
+              }
+            }
+          }
+          u3 = f.get(E);
+        }
+        const O = holdIn;
+        if (c?.has(u3)) holdIn = L.hold(e);
+        const S = merge2(e, n, i, t, u3, l3, E !== void 0);
+        holdIn = O;
+        if (e.rr !== null) write(e, o3, S);
+        else if (!Object.is(s4, S)) write(e, o3, S, s4);
+      }
+      sentFor = o2, sentSet = l2;
+      for (let t2 = n.length; t2 < r2; t2++) write(e, t2, ABSENT);
+      if (bumpFor === e) {
+        const n2 = bumped;
+        bumpFor = s3, bumped = u2;
+        if (n2 && e.k !== null) put(e, e.k, (e2) => e2 + 1);
+      }
+      write(e, "length", n.length);
+      return;
+    }
+    if (e.c !== null) {
+      for (const t2 of keysOf(e)) if (!hasOwn.call(n, t2)) write(e, t2, ABSENT);
+    } else {
+      for (const t3 of e.mk ??= ownOf(e.v)) if (!hasOwn.call(n, t3)) write(e, t3, ABSENT);
+      const t2 = e.n;
+      if (t2 !== null && e.x) {
+        for (const r2 of Reflect.ownKeys(t2)) if (!hasOwn.call(e.v, r2) && !hasOwn.call(n, r2)) write(e, r2, ABSENT);
+      }
+    }
+    const l = ownOf(n);
+    const s2 = Object.keys(n).length !== l.length;
+    for (const r2 of l) {
+      const o2 = curOf(e, r2);
+      const l2 = n[r2];
+      if (s2 && !propertyIsEnumerable.call(n, r2)) {
+        if (!(o2 instanceof Box && !o2.d.enumerable && Object.is(o2.d.value, l2))) write(e, r2, new Box({
+          value: l2,
+          writable: true,
+          enumerable: false,
+          configurable: true
+        }));
+      } else if (typeof l2 !== "object" || l2 === null) {
+        if (o2 !== l2) write(e, r2, l2, e.rr === null ? o2 : write);
+      } else if (o2 !== l2 || i.get(l2)?.w) {
+        const s3 = merge2(e, n, i, t, o2 === ABSENT ? void 0 : o2, l2);
+        if (e.rr !== null) write(e, r2, s3);
+        else if (!Object.is(o2, s3)) write(e, r2, s3, o2);
+      }
+    }
+    const u = protoOf(n);
+    if (e.c === null && u !== protoNow(e)) put(e, protoNode(e), () => u), e.w = true;
+  }
+
+  // node_modules/@solidjs/signals/dist/prod/store/projection.js
+  var storeAsk = null;
+  var protoOf2 = Object.getPrototypeOf;
+  function wrapDraft(e, t, r, o, n, s2) {
+    const mutate = (e2) => {
+      if (!t()) return true;
+      setWriteOverride(true);
+      const o2 = question;
+      if (s2 !== void 0) setQuestion(s2());
+      try {
+        r ? r(e2) : e2();
+      } finally {
+        setWriteOverride(false);
+        setQuestion(o2);
+      }
+      if (n) n();
+      return true;
+    };
+    const read2 = (e2) => {
+      setWriteOverride(true);
+      try {
+        return e2();
+      } finally {
+        setWriteOverride(false);
+      }
+    };
+    const i = {
+      get(i2, l) {
+        const a = read2(() => e[l]);
+        return !o && l !== $STORE && isWrappable(a) ? wrapDraft(a, t, r, false, n, s2) : a;
+      },
+      has: (t2, r2) => read2(() => r2 in e),
+      set: (t2, r2, o2) => mutate(() => {
+        e[r2] = o2;
+      }),
+      deleteProperty: (t2, r2) => mutate(() => {
+        delete e[r2];
+      }),
+      ownKeys: () => read2(() => Reflect.ownKeys(e)),
+      getPrototypeOf: () => protoOf2(e),
+      getOwnPropertyDescriptor(t2, r2) {
+        const o2 = read2(() => Reflect.getOwnPropertyDescriptor(e, r2));
+        if (o2) {
+          o2.configurable = r2 !== "length" || !Array.isArray(t2);
+          if (!o2.configurable) o2.writable = true;
+        }
+        return o2;
+      },
+      defineProperty: (t2, r2, o2) => mutate(() => {
+        Reflect.defineProperty(e, r2, o2);
+      })
+    };
+    return new Proxy(Array.isArray(e) ? [] : {}, i);
+  }
+  function cloneState(e, t) {
+    return t ? Array.isArray(e) ? e.slice() : {
+      ...e
+    } : JSON.parse(JSON.stringify(e));
+  }
+  function wakeFamily(e) {
+    const t = e.node;
+    const r = new NotReadyError(t);
+    e.Tt = true;
+    const o = storeAsk?.(e);
+    forEachFamilyNode(e, (e2) => {
+      if (e2.o === null || o?.(e2)) return;
+      addPendingSource(e2, t);
+      propagateStatus(e2, STATUS_PENDING, r);
+    });
+  }
+  function errorFamily(e, t) {
+    forEachFamilyNode(e, (e2) => {
+      if (e2.o === null) return;
+      forEachDependent(e2, (e3) => {
+        e3.m & STATUS_ERROR && e3.T.U === t || enqueueSub(e3);
+      });
+    });
+    schedule();
+  }
+  function settleFamily(e) {
+    if (!e.Tt) return;
+    e.Tt = false;
+    const t = e.node;
+    forEachFamilyNode(e, (e2) => {
+      if (e2.o !== null) settlePendingSource(e2, t);
+    });
+    insertSubs(t);
+  }
+  function familyStatus(e, t) {
+    if (e & STATUS_PENDING) wakeFamily(this);
+    else if (!e) settleFamily(this);
+    else if (e & STATUS_ERROR) errorFamily(this, t);
+  }
+  var Live = class extends Set {
+    get size() {
+      const read2 = (e) => e?.o != null;
+      for (const e of this) if (read2(e.k) || [e.n, e.h].some((e2) => e2 && Object.values(e2).some(read2))) return 1;
+      return 0;
+    }
+  };
+  function forEachFamilyNode(e, t) {
+    for (const r of e.live) {
+      const e2 = r.n;
+      if (e2 !== null) for (const r2 of Reflect.ownKeys(e2)) t(e2[r2]);
+      const o = r.h;
+      if (o !== null) for (const e3 of Reflect.ownKeys(o)) t(o[e3]);
+      if (r.k !== null) t(r.k);
+    }
+  }
+  function runProjectionComputed(e, t, r, o, n) {
+    const s2 = getOwner();
+    const i = e[$STORE];
+    const l = i.rr;
+    const a = l.run = (l.run || 0) + 1;
+    if (observeFlightHook && (l.Tt || l.w)) {
+      l.w = 0;
+      s2.l &= ~CONFIG_VERDICT;
+      if (passLane?._parent.Pe === passLane) setPassLane(null);
+    }
+    let c;
+    const u = s2.Ie ? cloneState(i.v, i.s) : null;
+    const asking = () => question || (s2.T !== null && s2.T.Ee !== null ? s2.T.ce : 0);
+    const f = wrapDraft(
+      e,
+      () => l.run === a && !isDisposed(s2),
+      n,
+      i.s,
+      // A write after the run returned (a continuation, a callback) arms the
+      // drain itself when no landing will.
+      () => {
+        if (!(s2.m & STATUS_PENDING) && !s2.Ie) schedule();
+      },
+      asking
+    );
+    const S = a === 1;
+    const pass = () => storeSetter(f, (r2) => {
+      c = t(u ?? r2);
+      const commit = (t2, n3 = 1) => {
+        if (u && (t2 === void 0 || t2 === u)) t2 = cloneState(u, i.s);
+        if (t2 !== r2 && t2 !== void 0) {
+          const write2 = () => {
+            const r3 = question;
+            setQuestion(asking());
+            try {
+              storeSetter(e, (e2) => (Array.isArray(t2) && !isStoreProxy(t2) && listRoot(e2), reconcileStore(e2, t2, l.key ?? null)), false);
+            } finally {
+              setQuestion(r3);
+            }
+          };
+          o ? o(write2, t2) : write2();
+        }
+        if ((!S || !(s2.m & STATUS_UNINITIALIZED)) && !(laneServedHook && s2.m & STATUS_PENDING && laneServedHook(s2, null, true))) settleFamily(l);
+        if (n3) insertSubs(s2);
+      };
+      const land2 = (e2, t2, r3) => landBySetter(s2, e2, commit, t2, r3);
+      const n2 = handleAsync(s2, c, land2, (e2, t2) => {
+        if (S && s2.m & STATUS_UNINITIALIZED) return;
+        if (t2) wakeFamily(l);
+        else errorFamily(l, e2);
+      });
+      if (!s2.Ie) commit(n2, s2.m & (STATUS_PENDING | STATUS_ERROR));
+    }, false);
+    try {
+      S ? storeRunDirect(pass) : pass();
+    } catch (e2) {
+      if (!S) e2 instanceof NotReadyError ? wakeFamily(l) : errorFamily(l, e2);
+      throw e2;
+    }
+    if (s2.m & STATUS_PENDING && s2.T.Ee !== null && !s2.Ie && !S) wakeFamily(l);
+    return s2;
+  }
+  function createProjectionInternal(e, t, r, o) {
+    t ||= {};
+    let n = null;
+    if (isStoreProxy(t)) {
+      n = t;
+      const e2 = t[$STORE].v;
+      t = Array.isArray(e2) ? [] : Object.create(Object.getPrototypeOf(e2));
+    }
+    const s2 = r?.key === void 0 ? "id" : r.key;
+    const i = {
+      map: /* @__PURE__ */ new WeakMap(),
+      node: null,
+      live: new Live(),
+      st: familyStatus,
+      It: !!r?.shallow,
+      opt: o,
+      // The row key, for a child paired after the adoption (store.ts
+      // `adoptChild`, #3712) as the adoption pairs them.
+      key: typeof s2 === "function" ? s2 : s2 === null ? null : (e2) => isWrappable(e2) ? e2[s2] : void 0
+    };
+    const l = wrapStore(t, i);
+    if (n !== null) chainStore(l, n);
+    if (i.It) {
+      l[$STORE].s = true;
+      markRawIngest(t);
+    }
+    let a;
+    if (r?.seedLoadingValue) a = {
+      loadingValue: void 0
+    };
+    if (e) {
+      const t2 = computed(() => {
+        if (!i.node) i.node = getOwner();
+        runProjectionComputed(l, e);
+      }, a);
+      t2.l &= ~CONFIG_AUTO_DISPOSE;
+      i.node = t2;
+      t2.rr = i;
+    }
+    return l;
+  }
+  function makeDerivedStore(e, t, r) {
+    const o = createProjectionInternal(e, t, r);
+    o[$STORE].rr.ow = true;
+    return [o, (e2) => storeSetter(o, e2)];
+  }
+  GlobalQueue.k = (e) => {
+    const t = e.O?.rr?.node;
+    return (t?.m & STATUS_PENDING) !== 0 && !(t.R & REACTIVE_DISPOSED);
+  };
+
+  // node_modules/@solidjs/signals/dist/prod/store/index.js
+  function createStore(e, r, t) {
+    if (typeof e === "function") {
+      return makeDerivedStore(e, r, t);
+    }
+    return makeStore(e, r?.shallow);
   }
 
   // node_modules/@solidjs/signals/dist/prod/flatten.js
@@ -2293,14 +4198,248 @@
   }
 
   // node_modules/solid-js/dist/solid.js
+  var IS_DEV = false;
+  function children(fn) {
+    const c = createMemo(fn, {
+      lazy: true
+    });
+    const memo2 = createMemo(() => flatten(c()), {
+      lazy: true,
+      sync: true
+    });
+    memo2.toArray = () => {
+      const v2 = memo2();
+      return Array.isArray(v2) ? v2 : v2 != null ? [v2] : [];
+    };
+    return memo2;
+  }
   var sharedConfig = {
     hydrating: false,
     registry: void 0,
     done: false
   };
+  var _createMemo;
+  var _createEffect;
+  var _hydrateStoreLike;
+  var createMemo2 = (...args) => {
+    return (_createMemo || createMemo)(...args);
+  };
   var createSignal2 = createSignal;
+  var createStore2 = (...args) => {
+    return typeof args[0] === "function" && sharedConfig.hydrating ? _hydrateStoreLike(createStore, args[0], args[1] ?? {}, args[2]) : createStore(...args);
+  };
   var createRoot2 = createRoot;
   var createRenderEffect2 = createRenderEffect;
+  var createEffect2 = (...args) => (_createEffect || createEffect)(...args);
+  function createComponent(Comp, props, name2, loc) {
+    return untrack(() => Comp(props || {}));
+  }
+  var narrowedError = (name2) => {
+    throw `Stale read from <${name2}>.`;
+  };
+  function For(props) {
+    const options = "fallback" in props ? {
+      keyed: props.keyed,
+      fallback: () => props.fallback
+    } : {
+      keyed: props.keyed
+    };
+    return mapArray(() => props.each, props.children, options);
+  }
+  function Show(props) {
+    const keyed = props.keyed;
+    const conditionValue = createMemo(() => props.when, void 0);
+    const condition = keyed ? conditionValue : createMemo(conditionValue, {
+      equals: (a, b) => !a === !b,
+      sync: true
+    });
+    let shown2;
+    return createMemo(() => {
+      const c = condition(), run2 = shown2 = {};
+      if (c) {
+        const child2 = props.children;
+        const fn = typeof child2 === "function" && child2.length > 0;
+        return fn ? keyed ? untrack(() => child2(c), IS_DEV) : untrack(() => child2(() => {
+          verdict && shown2 === run2 || condition() || narrowedError("Show");
+          return conditionValue();
+        }), IS_DEV) : child2;
+      }
+      return props.fallback;
+    }, {
+      sync: true
+    });
+  }
+  function Switch(props) {
+    const chs = children(() => props.children);
+    const switchFunc = createMemo(() => {
+      const mps = chs.toArray();
+      let func = () => void 0;
+      for (let i = 0; i < mps.length; i++) {
+        const index = i;
+        const mp = mps[i];
+        if (mp == null) continue;
+        const prevFunc = func;
+        const conditionValue = createMemo(() => prevFunc() ? void 0 : mp.when, void 0);
+        const condition = mp.keyed ? conditionValue : createMemo(conditionValue, {
+          equals: (a, b) => !a === !b,
+          sync: true
+        });
+        func = () => {
+          const prev = prevFunc();
+          if (prev) return prev;
+          const c = condition();
+          return c ? [index, c, conditionValue, mp] : void 0;
+        };
+      }
+      return func;
+    }, {
+      sync: true
+    });
+    let shown2;
+    return createMemo(() => {
+      const sel = shown2 = switchFunc()();
+      if (!sel) return props.fallback;
+      const [index, value, conditionValue, mp] = sel;
+      const child2 = mp.children;
+      const fn = typeof child2 === "function" && child2.length > 0;
+      return fn ? mp.keyed ? untrack(() => child2(value), IS_DEV) : untrack(() => child2(() => {
+        verdict && shown2 === sel || untrack(switchFunc)()?.[0] === index || narrowedError("Match");
+        return conditionValue();
+      }), IS_DEV) : child2;
+    }, {
+      sync: true
+    });
+  }
+  function Match(props) {
+    return props;
+  }
+
+  // src/panel/store.ts
+  var [s, set] = createStore2({
+    now: Date.now(),
+    busy: false,
+    stopping: false,
+    hasOrchestrator: false,
+    incognito: false,
+    curMode: "edit",
+    autoPreset: null,
+    wormFolders: null,
+    log: [],
+    welcome: false,
+    editing: null,
+    jobs: [],
+    curJob: 0,
+    splitJob: 0,
+    editorJob: 0,
+    pop: null,
+    live: { action: "Thinking", label: "", detail: false, time: "", needs: false },
+    curAction: "Thinking",
+    stall: "",
+    queuedTasks: [],
+    queuePaused: false,
+    quote: "",
+    pendingImages: [],
+    modelName: "",
+    ctxTotal: 32768,
+    ctxEstimate: 0,
+    ctxUsed: 0,
+    pastChats: [],
+    chatNow: null
+  });
+  function put2(change) {
+    set((x) => {
+      change(x);
+    });
+    flush();
+  }
+  var v = {
+    isPlan: false,
+    pickedMode: void 0,
+    // a mode clicked before the agent's "ready" event: that event must not undo it
+    clearsDrawn: 0,
+    // chats the panel emptied itself, before the agent's own "cleared" comes back
+    quotePin: saved().quotePin ?? -1,
+    // set by __mentat.pin(), so mockups and their real renders show the same quote
+    lastEventAt: Date.now(),
+    runStart: 0,
+    workStart: 0,
+    curPhase: "",
+    toolName: "",
+    toolCmd: "",
+    cmdOpen: false,
+    curReply: 0,
+    // the reply being streamed (an item), 0 for none
+    curRaw: "",
+    // its text so far
+    curShown: 0,
+    // how much of it is drawn
+    pendingThink: "",
+    cpJob: 0,
+    // the last job with checkpoints: an undo made after its run still shows there
+    ovFrom: false,
+    // the open worker was opened from the Overview, so Back returns there
+    rightHidden: false
+  };
+  var jobEvents = /* @__PURE__ */ new Map();
+  var itemEl = /* @__PURE__ */ new Map();
+  var markEl = /* @__PURE__ */ new Map();
+  var jobOf = (id) => s.jobs.find((j) => j.id === id);
+  var curJob = () => s.curJob ? jobOf(s.curJob) : void 0;
+  function putJob(id, change) {
+    put2((x) => {
+      const j = x.jobs.find((y) => y.id === id);
+      if (j) change(j);
+    });
+  }
+  var ids = 0;
+  function add(item, after = 0) {
+    const id = ++ids;
+    put2((x) => {
+      const at = after ? x.log.findIndex((i) => i.id === after) : -1;
+      x.log.splice(at < 0 ? x.log.length : at + 1, 0, { ...item, id });
+    });
+    return id;
+  }
+  function putItem(id, k, change) {
+    put2((x) => {
+      for (const i of x.log) if (i.id === id && is(i, k)) change(i);
+    });
+  }
+  function is(i, k) {
+    return i.k === k;
+  }
+  function all(k) {
+    const out = [];
+    for (const i of s.log) if (is(i, k)) out.push(i);
+    return out;
+  }
+  function drop(id) {
+    put2((x) => {
+      x.log = x.log.filter((i) => i.id !== id);
+    });
+  }
+  var ovPending = () => all("card").filter((c) => c.state === "open");
+
+  // src/shared/dom.ts
+  function byId(id, kind = HTMLElement) {
+    const e = document.getElementById(id);
+    if (!(e instanceof kind)) throw new Error("no #" + id + " on this page");
+    return e;
+  }
+  function closest(e, sel) {
+    const x = e.target instanceof Element ? e.target.closest(sel) : null;
+    return x instanceof HTMLElement ? x : null;
+  }
+  function nodes(html) {
+    const t = document.createElement("template");
+    t.innerHTML = html;
+    return Array.from(t.content.childNodes);
+  }
+  function watch(value, apply3) {
+    createRoot2(() => createEffect2(value, (v2) => {
+      apply3(v2);
+    }));
+  }
 
   // node_modules/solid-js/dist/internal.js
   var sharedConfig2 = sharedConfig;
@@ -2312,6 +4451,9 @@
     transparent: true,
     sync: true
   };
+  var syncOptions = {
+    sync: true
+  };
   function effect2(fn, effectFn, options) {
     const nodeOptions = options ? {
       sync: true,
@@ -2319,6 +4461,9 @@
       transparent: !options.scope
     } : transparentOptions;
     createRenderEffect2(fn, effectFn, nodeOptions);
+  }
+  function memo(fn) {
+    return getOwner() ? createMemo2(() => fn(), syncOptions) : fn;
   }
   function reconcileArrays(parentNode, a, b, marker) {
     let bLength = b.length, aEnd = a.length, bEnd = bLength, aStart = 0, bStart = 0, stamped, after, index, anchor;
@@ -2328,17 +4473,17 @@
     }
     if (aStart === aEnd && bStart === bEnd) return;
     const mv = parentNode.moveBefore && parentNode.isConnected;
-    const slot = marker || parentNode;
-    const insert2 = (n, ref2) => {
-      mv && n.isConnected ? parentNode.moveBefore(n, ref2) : parentNode.insertBefore(n, ref2);
-      if (marker || n[$$SLOT]) n[$$SLOT] = slot;
+    const slot2 = marker || parentNode;
+    const insert2 = (n, ref3) => {
+      mv && n.isConnected ? parentNode.moveBefore(n, ref3) : parentNode.insertBefore(n, ref3);
+      if (marker || n[$$SLOT]) n[$$SLOT] = slot2;
     };
     if (!aEnd) {
       for (const n of b) insert2(n, marker);
       return;
     }
-    const isLive = (n) => n && n.parentNode === parentNode && (!(n = n[$$SLOT]) || n === slot);
-    const ref = (k) => {
+    const isLive = (n) => n && n.parentNode === parentNode && (!(n = n[$$SLOT]) || n === slot2);
+    const ref2 = (k) => {
       while (k < bLength && !isLive(b[k])) k++;
       return b[k] || (after && after.parentNode !== parentNode ? marker || null : after);
     };
@@ -2354,7 +4499,7 @@
         bEnd--;
       }
       if (aEnd === aStart) {
-        anchor = ref(bEnd);
+        anchor = ref2(bEnd);
         while (bStart < bEnd) insert2(b[bStart++], anchor);
       } else if (!isLive(anchor = a[aStart])) aStart++;
       else if (b[bStart] === a[aEnd - 1] && (anchor === b[bEnd - 1] || !stamped && anchor === b[bStart + 1] && a[aStart + 1] === b[bStart + 2])) {
@@ -2363,7 +4508,7 @@
           bStart++;
         } while (aStart < aEnd - 1 && bStart < bEnd && anchor === b[bEnd - 1] && b[bStart] === a[aEnd - 1]);
       } else if (bStart < bEnd && anchor === b[bEnd - 1] && a[aStart + 1] !== b[bEnd - 2] && isLive(b[bStart]) && isLive(a[aEnd - 1])) {
-        insert2(anchor, ref(bEnd));
+        insert2(anchor, ref2(bEnd));
         aStart++;
         bEnd--;
       } else {
@@ -2381,7 +4526,7 @@
               const newNode = b[bStart++];
               aStart++;
               mv ? insert2(newNode, anchor) : parentNode.replaceChild(newNode, anchor);
-              if (marker || newNode[$$SLOT]) newNode[$$SLOT] = slot;
+              if (marker || newNode[$$SLOT]) newNode[$$SLOT] = slot2;
             }
           } else aStart++;
         } else {
@@ -2393,6 +4538,7 @@
   }
   var EVENT_KEY = "_$$";
   var $$EVENT_OWNER = "_$SOLID_EVENT_OWNER";
+  var hasOwn2 = Object.prototype.hasOwnProperty;
   var INNER_OWNED = {};
   var delegatedEvents = /* @__PURE__ */ new Set();
   var delegatedContainers = /* @__PURE__ */ new Map();
@@ -2400,8 +4546,8 @@
     let disposer;
     registerDelegatedRoot(element);
     try {
-      createRoot2((dispose) => {
-        disposer = dispose;
+      createRoot2((dispose2) => {
+        disposer = dispose2;
         if (options.onError) getOwner()[ROOT_ERROR_HOOK] = options.onError;
         const tree = code();
         if (element === document) effect2(() => flatten(tree), () => {
@@ -2446,43 +4592,43 @@
   }
   function registerDelegatedContainer(container, owner = container) {
     if (!container || !owner) return;
-    let state = delegatedContainers.get(container);
-    if (!state) delegatedContainers.set(container, state = {
+    let state2 = delegatedContainers.get(container);
+    if (!state2) delegatedContainers.set(container, state2 = {
       owners: /* @__PURE__ */ new Map(),
       handlers: /* @__PURE__ */ new Map()
     });
-    state.owners.set(owner, (state.owners.get(owner) || 0) + 1);
-    delegatedEvents.forEach((name) => attachDelegatedEvent(name, container, state));
+    state2.owners.set(owner, (state2.owners.get(owner) || 0) + 1);
+    delegatedEvents.forEach((name2) => attachDelegatedEvent(name2, container, state2));
   }
   function unregisterDelegatedContainer(container, owner = container) {
-    const state = delegatedContainers.get(container);
-    if (!state) return;
-    const count = state.owners.get(owner);
-    if (count > 1) state.owners.set(owner, count - 1);
-    else state.owners.delete(owner);
-    if (state.owners.size) return;
-    state.handlers.forEach((handler, name) => {
-      container.removeEventListener(name, resetDelegatedEvent, true);
-      container.removeEventListener(name, handler);
+    const state2 = delegatedContainers.get(container);
+    if (!state2) return;
+    const count = state2.owners.get(owner);
+    if (count > 1) state2.owners.set(owner, count - 1);
+    else state2.owners.delete(owner);
+    if (state2.owners.size) return;
+    state2.handlers.forEach((handler, name2) => {
+      container.removeEventListener(name2, resetDelegatedEvent, true);
+      container.removeEventListener(name2, handler);
     });
     delegatedContainers.delete(container);
   }
   function resetDelegatedEvent(e) {
     delete e[$$EVENT_OWNER];
   }
-  function attachDelegatedEvent(name, container, state) {
-    if (state.handlers.has(name)) return;
-    const handler = (e) => eventHandler(e, container, state);
-    state.handlers.set(name, handler);
-    container.addEventListener(name, resetDelegatedEvent, true);
-    container.addEventListener(name, handler);
+  function attachDelegatedEvent(name2, container, state2) {
+    if (state2.handlers.has(name2)) return;
+    const handler = (e) => eventHandler(e, container, state2);
+    state2.handlers.set(name2, handler);
+    container.addEventListener(name2, resetDelegatedEvent, true);
+    container.addEventListener(name2, handler);
   }
   var shadowHost = (node) => node.nodeType === 11 ? node.host : void 0;
   var parentOf = (node) => node._$host || node.parentNode || shadowHost(node);
-  function findOwner(node, state) {
+  function findOwner(node, state2) {
     let distance = 0;
     while (node) {
-      if (state.owners.has(node)) return {
+      if (state2.owners.has(node)) return {
         owner: node,
         distance
       };
@@ -2495,15 +4641,15 @@
   function runClaimHandlers(handlers, node) {
     for (let i = 0; i < handlers.length; i++) handlers[i](node);
   }
-  function reclaimAttribute(node, name) {
-    if (claimHandlers !== null && node._$claimed && claimAttributeSets.some((set) => set.includes(name.slice(name.indexOf(":") + 1)))) runClaimHandlers(claimHandlers, node);
+  function reclaimAttribute(node, name2) {
+    if (claimHandlers !== null && node._$claimed && claimAttributeSets.some((set2) => set2.includes(name2.slice(name2.indexOf(":") + 1)))) runClaimHandlers(claimHandlers, node);
   }
-  function setAttribute(node, name, value) {
+  function setAttribute(node, name2, value) {
     if (isHydrating(node)) return;
-    const selectMultiple = name === "multiple" && node.localName === "select";
-    if (value == null || value === false) node.removeAttribute(name);
+    const selectMultiple = name2 === "multiple" && node.localName === "select";
+    if (value == null || value === false) node.removeAttribute(name2);
     else {
-      node.setAttribute(name, value === true ? "" : value);
+      node.setAttribute(name2, value === true ? "" : value);
       if (selectMultiple && !node._$multiple) {
         const options = node.options;
         for (let i = 0; i < options.length; i++) {
@@ -2512,7 +4658,67 @@
       }
     }
     if (selectMultiple) node._$multiple = true;
-    reclaimAttribute(node, name);
+    reclaimAttribute(node, name2);
+  }
+  function className(node, value, prev) {
+    if (typeof value === "number") value = "" + value;
+    if (typeof prev === "number") prev = "" + prev;
+    if (isHydrating(node)) {
+      node._$classes = value && typeof value === "object" ? classListToObject(value) : void 0;
+      return;
+    }
+    if (value == null || value === false) {
+      if (prev || node._$classes) {
+        node.removeAttribute("class");
+        node._$classes = void 0;
+      }
+      return;
+    }
+    if (typeof value === "string") {
+      if (node._$classes) node._$classes = void 0;
+      value !== prev && node.setAttribute("class", value);
+      return;
+    }
+    let applied;
+    if (typeof prev === "string") {
+      applied = {};
+      node.removeAttribute("class");
+    } else applied = node._$classes || classListToObject(prev || {});
+    value = classListToObject(value);
+    const classKeys = Object.keys(value);
+    const prevKeys = Object.keys(applied);
+    let i, len;
+    for (i = 0, len = prevKeys.length; i < len; i++) {
+      const key = prevKeys[i];
+      if (!key || key === "undefined" || hasOwn2.call(value, key)) continue;
+      node.classList.remove(key);
+    }
+    for (i = 0, len = classKeys.length; i < len; i++) {
+      const key = classKeys[i], classValue = !!value[key];
+      if (!key || key === "undefined" || applied[key] === classValue || !classValue) continue;
+      node.classList.add(key);
+    }
+    node._$classes = value;
+  }
+  function readShallow(value) {
+    if (value === null || typeof value !== "object") return value;
+    if (Array.isArray(value)) return value.map(readShallow);
+    if (value[$PROXY] !== value) return value;
+    const keys = Reflect.ownKeys(value);
+    const out = {};
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (typeof k === "string") out[k] = value[k];
+    }
+    return out;
+  }
+  function applyRef(r, element) {
+    Array.isArray(r) ? r.flat(Infinity).forEach((f) => f && f(element)) : r(element);
+  }
+  function ref(fn, element) {
+    const resolved = untrack(fn);
+    if (resolved === void 0) return;
+    runRefCallback(() => applyRef(resolved, element));
   }
   var SCOPE_OPTIONS = {
     scope: true
@@ -2549,8 +4755,8 @@
           ...options,
           schedule: true
         } : options;
-        effect2(() => (hydrationRt !== null && (current = hydrationRt.reclaimRegion(current, parent, marker)), normalize(value, current, multi)), (inner) => {
-          current = insertExpression(parent, inner, current, marker);
+        effect2(() => (hydrationRt !== null && (current = hydrationRt.reclaimRegion(current, parent, marker)), normalize(value, current, multi)), (inner2) => {
+          current = insertExpression(parent, inner2, current, marker);
           hostRt !== null && options && options.host && hostRt(current, options.host);
         }, innerOptions);
         return INNER_OWNED;
@@ -2573,7 +4779,33 @@
     return serverComponentClaims !== null && serverComponentClaims.claimed(node);
   }
   var serverComponentClaims = null;
-  function eventHandler(e, container, state) {
+  function classListToObject(classList) {
+    if (Array.isArray(classList)) {
+      const result = {};
+      flattenClassList(classList, result);
+      classList = result;
+    }
+    if (classList && typeof classList === "object") {
+      const result = {}, keys = Object.keys(classList);
+      for (let i = 0, len = keys.length; i < len; i++) {
+        const key = keys[i];
+        if (!classList[key]) continue;
+        const classNames = key.trim().split(/\s+/);
+        for (let j = 0, nameLen = classNames.length; j < nameLen; j++) classNames[j] && (result[classNames[j]] = true);
+      }
+      return result;
+    }
+    return classList;
+  }
+  function flattenClassList(list2, result) {
+    for (let i = 0, len = list2.length; i < len; i++) {
+      const item = list2[i];
+      if (Array.isArray(item)) flattenClassList(item, result);
+      else if (typeof item === "object" && item != null) Object.assign(result, item);
+      else if (typeof item !== "boolean" && (item || item === 0)) result[item] = true;
+    }
+  }
+  function eventHandler(e, container, state2) {
     if (hydrationRt !== null && hydrationRt.dedupEvent(e)) return;
     const prev = e[$$EVENT_OWNER];
     let resumeNode;
@@ -2581,13 +4813,13 @@
       if (prev === true || prev === container || !container.contains(prev)) return;
       resumeNode = prev;
     }
-    const owner = state.owners.size === 1 && state.owners.has(container) ? container : findOwner(e.target, state)?.owner;
+    const owner = state2.owners.size === 1 && state2.owners.has(container) ? container : findOwner(e.target, state2)?.owner;
     if (!owner) return;
     if (owner === resumeNode) return;
     e[$$EVENT_OWNER] = owner;
     let node = resumeNode || e.target;
     const key = EVENT_KEY + e.type;
-    const define = (name, value) => Object.defineProperty(e, name, {
+    const define = (name2, value) => Object.defineProperty(e, name2, {
       configurable: true,
       value
     });
@@ -2632,16 +4864,16 @@
   function keepPending(value, current) {
     if (!sharedConfig2.boundaryScopes?.size || !current?.forEach) return value;
     const items = [].concat(value ?? []);
-    let kept;
+    let kept2;
     current.forEach((n, k) => {
       const at = items.indexOf(current[k - 1]) + 1;
       if (items.includes(n)) n._$u = 0;
       else if (n._$u && n.data != "" + items[at]) {
         items.splice(at, 0, n);
-        kept = items;
+        kept2 = items;
       }
     });
-    return kept || value;
+    return kept2 || value;
   }
   function insertExpression(parent, value, current, marker) {
     if (hydrationRt !== null && isHydrating(parent)) {
@@ -2776,13 +5008,4829 @@
     if (replacement && (marker || replacement[$$SLOT])) replacement[$$SLOT] = marker || parent;
   }
 
+  // src/shared/chat/icons.tsx
+  var _tmpl$ = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path>`);
+  var _tmpl$2 = /* @__PURE__ */ template(`<svg class=ctx-ring viewBox="0 0 14 14"><circle class=bg cx=7 cy=7 r=5.2>`);
+  var _tmpl$3 = /* @__PURE__ */ template(`<svg><circle class=fg cx=7 cy=7 r=5.2></svg>`, 2);
+  var _tmpl$4 = /* @__PURE__ */ template(`<svg class=m-ico viewBox="0 0 24 24"fill=none><path d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z"fill=currentColor>`);
+  var _tmpl$5 = /* @__PURE__ */ template(`<svg class=m-ico viewBox="0 0 24 24"fill=none><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z"stroke=currentColor stroke-width=2 fill=none></path><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z"fill=currentColor>`);
+  var _tmpl$6 = /* @__PURE__ */ template(`<svg class=m-ico viewBox="0 0 24 24"fill=none stroke=var(--m-teal) stroke-width=1.9><circle cx=12 cy=12 r=8.5></circle><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2"opacity=0.85></path><circle cx=12 cy=12 r=2.6 fill=var(--vscode-editor-background)>`);
+  var _tmpl$7 = /* @__PURE__ */ template(`<svg class=m-ico viewBox="0 0 24 24"fill=none><circle cx=12 cy=12 r=6 fill=currentColor opacity=0.6>`);
+  var LineIcon = (p) => (() => {
+    var _el$ = _tmpl$();
+    var _el$2 = _el$.firstChild;
+    effect2(() => {
+      return {
+        e: p.w,
+        t: p.d
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$, "stroke-width", e);
+      t !== _p$?.t && setAttribute(_el$2, "d", t);
+    });
+    return _el$;
+  })();
+  var RING_LEN = 2 * Math.PI * 5.2;
+  var Ring = (p) => (() => {
+    var _el$3 = _tmpl$2();
+    insert(_el$3, (() => {
+      var _c$ = memo(() => {
+        return p.pct > 0;
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$5 = _tmpl$3();
+          effect2(() => {
+            return {
+              e: RING_LEN.toFixed(2),
+              t: (RING_LEN * (1 - p.pct)).toFixed(2)
+            };
+          }, ({ e, t }, _p$) => {
+            e !== _p$?.e && setAttribute(_el$5, "stroke-dasharray", e);
+            t !== _p$?.t && setAttribute(_el$5, "stroke-dashoffset", t);
+          });
+          return _el$5;
+        })() : void 0;
+      };
+    })(), null);
+    return _el$3;
+  })();
+  var Gemma = () => _tmpl$4();
+  var Qwen = () => _tmpl$5();
+  var Gpt = () => _tmpl$6();
+  var Other = () => _tmpl$7();
+  function family(name2) {
+    const low = name2.toLowerCase();
+    if (low.includes("gemma") || low.includes("gemini")) return "gemma";
+    if (low.includes("qwen")) return "qwen";
+    return low.includes("gpt") ? "gpt" : "";
+  }
+  var ModelIcon = (p) => memo(() => {
+    return memo(() => {
+      return family(p.name) !== "gemma";
+    })() ? memo(() => {
+      return memo(() => {
+        return family(p.name) !== "qwen";
+      })() ? memo(() => {
+        return memo(() => {
+          return family(p.name) !== "gpt";
+        })() ? createComponent(Other, {}) : createComponent(Gpt, {});
+      }) : createComponent(Qwen, {});
+    }) : createComponent(Gemma, {});
+  });
+
+  // src/shared/chat/Composer.tsx
+  var _tmpl$8 = /* @__PURE__ */ template(`<div class=composer-wrap><div><textarea rows=1></textarea><div class=composer-bar><button data-tip="Send (Enter)"aria-label=Send>`);
+  var MAX_HEIGHT = 140;
+  function Composer(p) {
+    const [text, setText] = createSignal2("");
+    let input2;
+    function fit() {
+      if (!input2) return;
+      input2.style.height = "";
+      if (input2.value) input2.style.height = Math.min(MAX_HEIGHT, input2.scrollHeight) + "px";
+    }
+    function put3(value) {
+      if (input2) input2.value = value;
+      setText(value);
+    }
+    function submit() {
+      const value = input2 ? input2.value.trim() : "";
+      if (!value || p.disabled) return;
+      p.onSend(value);
+      put3("");
+      fit();
+    }
+    var _el$ = _tmpl$8();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$3.nextSibling;
+    var _el$5 = _el$4.firstChild;
+    _el$3.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        submit();
+      }
+    });
+    _el$3.addEventListener("input", (e) => {
+      setText(e.currentTarget.value);
+      fit();
+    });
+    ref(() => {
+      return (el) => {
+        input2 = el;
+        p.handle({
+          input: el,
+          sendText: (t) => {
+            put3(t);
+            submit();
+          }
+        });
+      };
+    }, _el$3);
+    _el$5.addEventListener("click", submit);
+    insert(_el$5, createComponent(LineIcon, {
+      d: "M3 8h9.5M8.5 4l4 4-4 4",
+      w: 2
+    }));
+    insert(_el$, () => {
+      return p.children;
+    }, null);
+    effect2(() => {
+      return {
+        e: readShallow(["composer-card", p.cls.card]),
+        t: readShallow(p.cls.input),
+        a: p.placeholder,
+        o: p.disabled,
+        i: readShallow([
+          "icon-btn send-btn",
+          p.cls.send,
+          { ready: !p.disabled && !!text().trim() }
+        ])
+      };
+    }, ({ e, t, a, o, i }, _p$) => {
+      className(_el$2, e, _p$?.e);
+      className(_el$3, t, _p$?.t);
+      a !== _p$?.a && setAttribute(_el$3, "placeholder", a);
+      o !== _p$?.o && setAttribute(_el$3, "disabled", o);
+      className(_el$5, i, _p$?.i);
+    });
+    return _el$;
+  }
+
+  // src/shared/chat/Live.tsx
+  var _tmpl$9 = /* @__PURE__ */ template(`<svg class="work-icon active"viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.6 stroke-linecap=butt><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"></path><path d="M2 17 H14 Q17 17 17 14 V7">`);
+  var _tmpl$22 = /* @__PURE__ */ template(`<div class=live-status><div class=live-lines><span class=live-act></span><span class=live-quote></span></div><span class=live-time></span><svg class=live-caret viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round><path d="M4 10l4-4 4 4">`);
+  var Sigil = () => _tmpl$9();
+  var Live2 = (p) => (() => {
+    var _el$2 = _tmpl$22();
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$3.firstChild;
+    var _el$5 = _el$4.nextSibling;
+    var _el$6 = _el$3.nextSibling;
+    _el$2.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") p.onClick?.();
+    });
+    _el$2.addEventListener("click", () => p.onClick?.());
+    insert(_el$2, () => {
+      return p.icon ?? createComponent(Sigil, {});
+    }, _el$3);
+    insert(_el$4, () => {
+      return p.act;
+    });
+    insert(_el$5, () => {
+      return p.detail ?? p.quote;
+    });
+    insert(_el$6, () => {
+      return p.time;
+    });
+    effect2(() => {
+      return {
+        e: !!p.on,
+        t: p.ids?.box,
+        a: p.button ? "button" : void 0,
+        o: p.button ? 0 : void 0,
+        i: p.ids?.act,
+        n: !!(p.detail !== void 0),
+        s: p.ids?.detail,
+        h: p.detail ?? p.quote,
+        r: p.ids?.time
+      };
+    }, ({ e, t, a, o, i, n, s: s2, h, r }, _p$) => {
+      e !== _p$?.e && _el$2.classList.toggle("on", e);
+      t !== _p$?.t && setAttribute(_el$2, "id", t);
+      a !== _p$?.a && setAttribute(_el$2, "role", a);
+      o !== _p$?.o && setAttribute(_el$2, "tabindex", o);
+      i !== _p$?.i && setAttribute(_el$4, "id", i);
+      n !== _p$?.n && _el$5.classList.toggle("detail", n);
+      s2 !== _p$?.s && setAttribute(_el$5, "id", s2);
+      h !== _p$?.h && setAttribute(_el$5, "data-tip", h);
+      r !== _p$?.r && setAttribute(_el$6, "id", r);
+    });
+    return _el$2;
+  })();
+
+  // src/shared/chat/Rail.tsx
+  var _tmpl$10 = /* @__PURE__ */ template(`<div class=turn-rail><div class=turn-dots></div><button class=jump-latest data-tip="Jump to latest"aria-label="Jump to latest">`);
+  var Rail = (p) => (() => {
+    var _el$ = _tmpl$10();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.nextSibling;
+    ref(() => {
+      return (el) => p.ref(el);
+    }, _el$);
+    insert(_el$3, createComponent(LineIcon, {
+      d: "M3.5 6 8 10.5 12.5 6",
+      w: 2
+    }));
+    return _el$;
+  })();
+
+  // src/shared/chat/scroller.ts
+  function part(rail, selector) {
+    const el = rail.querySelector(selector);
+    if (!el) throw new Error("the turn rail has no " + selector);
+    return el;
+  }
+  function scroller(log2, opts) {
+    const rail = opts.rail;
+    log2.classList.add("chat-log");
+    const dots = part(rail, ".turn-dots"), jump = part(rail, ".jump-latest");
+    const turnSel = opts.turns || ".msg.user";
+    let auto = true;
+    let pinned = null;
+    const turns = () => Array.from(log2.querySelectorAll(turnSel));
+    function turnLabel2(t) {
+      let x = String(t && (t.dataset.turn || t.dataset.tip || t.textContent) || "").replace(/\s+/g, " ").trim();
+      if (x.length > 60) x = x.slice(0, 60).replace(/\s+\S*$/, "") + "…";
+      return x || "Jump to this turn";
+    }
+    function sync() {
+      const ts = turns();
+      const n = ts.length;
+      const lr = log2.getBoundingClientRect();
+      const on2 = n >= 2 && lr.height >= 40;
+      rail.classList.toggle("on", on2);
+      if (!on2) {
+        dots.innerHTML = "";
+        dots.dataset.key = "";
+        return;
+      }
+      rail.style.top = Math.round(lr.top + lr.height / 2) + "px";
+      if (log2.id === "log" && window.innerWidth >= 640 && lr.width >= 640) {
+        const padLeft = parseFloat(getComputedStyle(log2).paddingLeft) || 0;
+        const colLeft = lr.left + padLeft;
+        rail.style.left = Math.max(6, Math.round(colLeft - 18)) + "px";
+      } else {
+        rail.style.left = Math.round(lr.left + 5) + "px";
+      }
+      const pitch = document.body.classList.contains("rail-dots") ? 10 : 9;
+      const maxDots = Math.max(2, Math.floor((lr.height * 0.85 - 28) / pitch));
+      const per = Math.ceil(n / maxDots);
+      const key = n + ":" + per;
+      if (dots.dataset.key !== key) {
+        dots.dataset.key = key;
+        dots.innerHTML = "";
+        for (let a = 0; a < n; a += per) {
+          const b = Math.min(n, a + per) - 1;
+          const d = document.createElement("button");
+          d.className = "turn-dot" + (per > 1 ? " range" : "");
+          d.dataset.tip = turnLabel2(ts[a]) + (b > a ? "  (+" + (b - a) + " more)" : "");
+          d.onclick = () => {
+            const t = turns()[a];
+            pinned = a;
+            if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+            sync();
+          };
+          dots.appendChild(d);
+        }
+      }
+      const left = Math.max(0, log2.scrollHeight - log2.scrollTop - log2.clientHeight);
+      const span = Math.max(1, log2.clientHeight);
+      let f = 0.35;
+      if (log2.scrollTop < span) f = 0.35 * (log2.scrollTop / span);
+      if (left < span) f = Math.max(f, 0.35 + 0.65 * (1 - left / span));
+      const mid = log2.scrollTop + log2.clientHeight * f;
+      let activeIdx = 0;
+      if (pinned !== null && pinned < n) {
+        activeIdx = pinned;
+      } else if (left <= 4) {
+        activeIdx = n - 1;
+      } else {
+        const top0 = lr.top - log2.scrollTop;
+        for (const [i, t] of ts.entries()) {
+          if (t.getBoundingClientRect().top - top0 <= mid) activeIdx = i;
+          else break;
+        }
+      }
+      const activeDot = Math.floor(activeIdx / per);
+      if (document.body.classList.contains("rail-worm")) shapeWorm(dots.children);
+      else if (document.body.classList.contains("rail-dots")) shapeDots(dots.children);
+      Array.from(dots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
+      dots.classList.toggle("no-fade", activeDot < Math.ceil(dots.children.length * 0.2));
+    }
+    let raf = 0;
+    function syncSoon() {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        sync();
+      });
+    }
+    function syncJump() {
+      jump.classList.toggle("on", log2.scrollHeight - log2.scrollTop - log2.clientHeight > 120);
+    }
+    jump.onclick = () => {
+      auto = true;
+      log2.scrollTo({ top: log2.scrollHeight, behavior: "smooth" });
+    };
+    let lastH = log2.clientHeight;
+    for (const ev of ["wheel", "touchmove", "keydown", "mousedown"]) {
+      log2.addEventListener(ev, () => {
+        if (pinned !== null) {
+          pinned = null;
+          syncSoon();
+        }
+      }, { passive: true });
+    }
+    log2.addEventListener("scroll", () => {
+      const resized = log2.clientHeight !== lastH;
+      lastH = log2.clientHeight;
+      if (!resized) auto = log2.scrollHeight - log2.scrollTop - log2.clientHeight < 40;
+      syncSoon();
+      syncJump();
+    }, { passive: true });
+    function scroll2(force) {
+      if (force || auto) log2.scrollTop = log2.scrollHeight;
+      syncJump();
+    }
+    function toLatestSoon() {
+      auto = true;
+      scroll2(true);
+      requestAnimationFrame(() => scroll2());
+      setTimeout(() => scroll2(), 120);
+      setTimeout(() => scroll2(), 500);
+    }
+    new ResizeObserver(() => {
+      lastH = log2.clientHeight;
+      if (auto) scroll2(true);
+      syncSoon();
+    }).observe(log2);
+    window.addEventListener("resize", syncSoon);
+    return {
+      log: log2,
+      rail,
+      dots,
+      sync,
+      syncSoon,
+      scroll: scroll2,
+      toLatestSoon,
+      syncJump,
+      get auto() {
+        return auto;
+      },
+      set auto(v2) {
+        auto = !!v2;
+      },
+      unpin() {
+        pinned = null;
+      }
+    };
+  }
+
+  // src/worker/model.ts
+  var emptyLog = () => ({ items: [], seq: 0, last: 0, lastGroup: 0, cur: null, held: [], lastEnd: 0 });
+  var STEP_VERB = {
+    run_command: "Run",
+    read_file: "Read",
+    list_files: "List",
+    search: "Search",
+    outline: "Outline",
+    write_file: "Write",
+    append_file: "Append",
+    replace_in_file: "Edit",
+    replace_lines: "Edit",
+    ask_specialist: "Ask",
+    review: "Review",
+    submit_plan: "Plan",
+    remote_read: "Read",
+    remote_write: "Write",
+    remote_exec: "Run"
+  };
+  var DID = {
+    Run: ["running", "ran", "command"],
+    Read: ["reading", "read", "file"],
+    Outline: ["reading", "read", "file"],
+    List: ["listing", "listed", "folder"],
+    Search: ["searching", "searched", "time"],
+    Edit: ["editing", "edited", "file"],
+    Write: ["editing", "edited", "file"],
+    Append: ["editing", "edited", "file"]
+  };
+  var OTHER = ["using", "used", "tool"];
+  var MARK = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
+  var TAIL_LINES = 3;
+  var THINK_MAX = 2e4;
+  var str = (v2) => String(v2 || "");
+  var verbOf = (name2) => STEP_VERB[name2] || (name2.startsWith("mcp__") ? "MCP" : name2.replace(/_/g, " "));
+  function runLabel(kind) {
+    if (kind === "restart") return "Restarted";
+    if (kind === "retry") return "Fix retry";
+    if (kind === "review") return "Final review";
+    return kind.replace(/^step /, "Step ");
+  }
+  var groupById = (log2, id) => log2.items.findLast((x) => x.kind === "group" && x.id === id);
+  var lastSay = (log2) => log2.items.findLast((x) => x.kind === "say");
+  function curRow(log2) {
+    const cur = log2.cur;
+    return cur ? groupById(log2, cur.group)?.rows.find((r) => r.kind === "call" && r.id === cur.row) : void 0;
+  }
+  function openGroup(log2) {
+    const open = groupById(log2, log2.last);
+    if (open) return open;
+    const id = ++log2.seq;
+    log2.items.push({ kind: "group", id, open: false, rows: [] });
+    log2.last = log2.lastGroup = id;
+    return groupById(log2, id);
+  }
+  function flushHeld(log2, group2) {
+    group2.rows.push(...log2.held);
+    log2.held = [];
+  }
+  function closeStep(log2, status, detail, at) {
+    const cur = log2.cur, row = curRow(log2);
+    if (!cur || !row) return;
+    const ran = at && cur.start ? Math.max(0, at - cur.start) : 0;
+    if (at) log2.lastEnd = at;
+    row.mark = MARK[status] || "✓";
+    row.look = status === "ok" ? "ok" : status === "declined" || status === "stopped" ? "dim" : "bad";
+    row.cur = false;
+    row.time = at && cur.start ? fmtDur(cur.think + ran) : "";
+    row.timeTip = "thinking " + fmtDur(cur.think) + " + " + row.verb + " " + fmtDur(ran);
+    if (detail && status !== "ok") row.rowTip = detail;
+    delete row.tail;
+    log2.cur = null;
+  }
+  function sameAnswer(draft, report) {
+    const words = (t) => t.toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
+    const a = words(draft), b = words(report.split("\n").filter((ln) => !/^\W*(Changed|Checks|Git|PR|Undone by mentat):/.test(ln)).join("\n"));
+    const share = (x, y) => {
+      const has = new Set(y);
+      return x.filter((w) => has.has(w)).length / (x.length || 1);
+    };
+    return a.length >= 12 && share(b, a) >= 0.8 && share(a, b) >= 0.5;
+  }
+  function apply(log2, ev, live, start) {
+    const at = Number(ev.at) || (live ? Date.now() : 0);
+    switch (ev.type) {
+      case "run_start": {
+        closeStep(log2, "ok", "", at);
+        log2.lastEnd = at;
+        log2.last = 0;
+        if (!ev.kind || ev.kind === "new") return;
+        log2.items.push({ kind: "run", id: ++log2.seq, text: runLabel(String(ev.kind)), ...ev.title ? { tip: String(ev.title) } : {} });
+        return;
+      }
+      case "say": {
+        const open = log2.items.findLast((x) => x.kind === "say" && x.id === log2.last);
+        if (open) {
+          open.raw += str(ev.text);
+          return;
+        }
+        log2.last = ++log2.seq;
+        log2.items.push({ kind: "say", id: log2.last, raw: str(ev.text), streaming: true });
+        return;
+      }
+      case "think": {
+        const pre = log2.held.at(-1);
+        if (pre?.kind === "think") pre.text = (pre.text + str(ev.text)).slice(-THINK_MAX);
+        else log2.held.push({ kind: "think", id: ++log2.seq, text: str(ev.text).slice(-THINK_MAX) });
+        return;
+      }
+      case "tool_start": {
+        const name2 = str(ev.name);
+        if (name2 === "checklist") return;
+        closeStep(log2, "ok", "", at);
+        const group2 = openGroup(log2);
+        if (!group2) return;
+        flushHeld(log2, group2);
+        const tip = str(ev.detail), id = ++log2.seq;
+        group2.rows.push({
+          kind: "call",
+          id,
+          verb: verbOf(name2),
+          target: tip.split("\n")[0] ?? "",
+          tip,
+          mark: "●",
+          look: "live",
+          cur: true,
+          time: "",
+          ...name2 === "run_command" || name2 === "remote_exec" ? { tail: [] } : {}
+        });
+        log2.cur = { group: group2.id, row: id, start: at, think: at && log2.lastEnd ? Math.max(0, at - log2.lastEnd) : 0 };
+        return;
+      }
+      case "tool_end":
+        if (str(ev.name) !== "checklist") closeStep(log2, String(ev.status || "ok"), str(ev.detail), at);
+        return;
+      case "tool_output": {
+        const row = curRow(log2);
+        if (!row?.tail) return;
+        const lines = str(ev.text).split("\n").map((ln) => ln.split("\r").filter((p) => p.trim()).pop() || "").filter((x) => x.trim());
+        row.tail = [...row.tail, ...lines].slice(-TAIL_LINES);
+        return;
+      }
+      case "info": {
+        const note = { kind: "note", id: ++log2.seq, text: str(ev.text) }, group2 = groupById(log2, log2.last);
+        if (group2) group2.rows.push(note);
+        else log2.held.push(note);
+        return;
+      }
+      case "reply":
+        log2.items.push({ kind: "reply", id: ++log2.seq, text: str(ev.text) });
+        log2.last = 0;
+        return;
+      case "end": {
+        closeStep(log2, ev.how === "Stopped" ? "stopped" : "ok", "", at);
+        const text = str(ev.text).trim(), draft = lastSay(log2);
+        if (log2.held.length) {
+          if (!log2.lastGroup) {
+            log2.lastGroup = ++log2.seq;
+            const at2 = draft ? log2.items.findIndex((x) => x.id === draft.id) : log2.items.length;
+            log2.items.splice(at2, 0, { kind: "group", id: log2.lastGroup, open: false, rows: [] });
+          }
+          const group2 = groupById(log2, log2.lastGroup);
+          if (group2) flushHeld(log2, group2);
+        }
+        const said = draft ? draft.raw.trim() : "";
+        if (draft && said) {
+          draft.raw = said;
+          draft.streaming = false;
+        }
+        if (text && !(said && said.endsWith(text))) {
+          if (draft && said && sameAnswer(said, text)) log2.items.splice(log2.items.findIndex((x) => x.id === draft.id), 1);
+          log2.items.push({ kind: "say", id: ++log2.seq, raw: text, streaming: false });
+        }
+        const how = String(ev.how || "Done");
+        const took = at && start ? fmtElapsed(Math.max(1, Math.round((at - start) / 1e3))) : "";
+        log2.items.push({ kind: "end", id: ++log2.seq, text: how + (took ? " · " + took : ""), look: how === "Done" ? "done" : how === "Stopped" ? "stopped" : "bad" });
+        log2.last = 0;
+      }
+    }
+  }
+  function groupLine(rows) {
+    const kinds = /* @__PURE__ */ new Map();
+    for (const r of rows) {
+      if (r.kind !== "call") continue;
+      const [now, did, noun] = DID[r.verb] || OTHER;
+      const k = kinds.get(did) || { now, did, noun, n: 0, bad: 0, live: false, files: /* @__PURE__ */ new Set() };
+      k.n++;
+      k.files.add(r.target);
+      k.bad += r.look === "bad" ? 1 : 0;
+      k.live = k.live || r.cur;
+      kinds.set(did, k);
+    }
+    if (!kinds.size) return [{ text: "Details", bad: "" }];
+    return Array.from(kinds.values(), (k, i) => {
+      const n = k.noun === "file" ? k.files.size : k.n, word = k.live ? k.now : k.did;
+      return {
+        text: (i ? ", " + word : word.charAt(0).toUpperCase() + word.slice(1)) + " " + n + " " + k.noun + (n === 1 ? "" : "s"),
+        bad: k.bad ? k.n === 1 ? "(failed)" : "(" + k.bad + " failed)" : ""
+      };
+    });
+  }
+
+  // src/worker/Transcript.tsx
+  var _tmpl$11 = /* @__PURE__ */ template(`<div class=tail>`);
+  var _tmpl$23 = /* @__PURE__ */ template(`<div class=tl>No output yet`);
+  var _tmpl$32 = /* @__PURE__ */ template(`<div class=tl>`);
+  var _tmpl$42 = /* @__PURE__ */ template(`<div class=st><span></span><span class=v></span><span class=tg></span><span class=d>`);
+  var _tmpl$52 = /* @__PURE__ */ template(`<div class="st note"><span class="ic dim">·</span><span class=tg>`);
+  var _tmpl$62 = /* @__PURE__ */ template(`<div class=wk-group><button><span></span></button><div class=wk-steps>`);
+  var _tmpl$72 = /* @__PURE__ */ template(`<span class=bad>`);
+  var _tmpl$82 = /* @__PURE__ */ template(`<pre class=wk-think>`);
+  var _tmpl$92 = /* @__PURE__ */ template(`<div class="msg assistant">`);
+  var _tmpl$102 = /* @__PURE__ */ template(`<div class="msg user"><span class=via>you → worker`);
+  var _tmpl$112 = /* @__PURE__ */ template(`<div class=wk-run>`);
+  var _tmpl$12 = /* @__PURE__ */ template(`<div>`);
+  var Tail = (p) => (() => {
+    var _el$ = _tmpl$11();
+    insert(_el$, createComponent(For, {
+      get each() {
+        return p.lines;
+      },
+      keyed: false,
+      get fallback() {
+        return _tmpl$23();
+      },
+      children: (x) => (() => {
+        var _el$3 = _tmpl$32();
+        insert(_el$3, x);
+        effect2(() => x(), (_v$, _$p) => {
+          _v$ !== _$p && setAttribute(_el$3, "data-tip", _v$);
+        });
+        return _el$3;
+      })()
+    }));
+    effect2(() => !p.lines.length, (_v$, _$p) => {
+      _v$ !== _$p && _el$.classList.toggle("quiet", _v$);
+    });
+    return _el$;
+  })();
+  var Call = (p) => [(() => {
+    var _el$4 = _tmpl$42();
+    var _el$5 = _el$4.firstChild;
+    var _el$6 = _el$5.nextSibling;
+    var _el$7 = _el$6.nextSibling;
+    var _el$8 = _el$7.nextSibling;
+    insert(_el$5, () => {
+      return p.row.mark;
+    });
+    insert(_el$6, () => {
+      return p.row.verb;
+    });
+    insert(_el$7, () => {
+      return p.row.target;
+    });
+    insert(_el$8, () => {
+      return p.row.time;
+    });
+    effect2(() => {
+      return {
+        e: !!p.row.cur,
+        t: p.row.rowTip,
+        a: readShallow(["ic", p.row.look]),
+        o: p.row.tip,
+        i: p.row.timeTip
+      };
+    }, ({ e, t, a, o, i }, _p$) => {
+      e !== _p$?.e && _el$4.classList.toggle("cur", e);
+      t !== _p$?.t && setAttribute(_el$4, "data-tip", t);
+      className(_el$5, a, _p$?.a);
+      o !== _p$?.o && setAttribute(_el$7, "data-tip", o);
+      i !== _p$?.i && setAttribute(_el$8, "data-tip", i);
+    });
+    return _el$4;
+  })(), createComponent(Show, {
+    get when() {
+      return p.row.tail;
+    },
+    children: (lines) => createComponent(Tail, { get lines() {
+      return lines();
+    } })
+  })];
+  var Note = (p) => (() => {
+    var _el$9 = _tmpl$52();
+    var _el$10 = _el$9.firstChild;
+    var _el$11 = _el$10.nextSibling;
+    insert(_el$11, () => {
+      return p.row.text;
+    });
+    effect2(() => p.row.text, (_v$, _$p) => {
+      _v$ !== _$p && setAttribute(_el$11, "data-tip", _v$);
+    });
+    return _el$9;
+  })();
+  var callRow = (r) => r.kind === "call" ? r : void 0;
+  var noteRow = (r) => r.kind === "note" ? r : void 0;
+  var thinkRow = (r) => r.kind === "think" ? r : void 0;
+  function Group(p) {
+    const line = createMemo2(() => groupLine(p.item.rows));
+    var _el$12 = _tmpl$62();
+    var _el$13 = _el$12.firstChild;
+    var _el$14 = _el$13.firstChild;
+    var _el$15 = _el$13.nextSibling;
+    _el$13.addEventListener("click", () => p.toggle(p.item.id));
+    insert(_el$14, createComponent(For, {
+      get each() {
+        return line();
+      },
+      keyed: false,
+      children: (part2) => [memo(() => {
+        return part2().text;
+      }), memo(() => {
+        return memo(() => {
+          return !!part2().bad;
+        })() ? [" ", (() => {
+          var _el$16 = _tmpl$72();
+          insert(_el$16, () => {
+            return part2().bad;
+          });
+          return _el$16;
+        })()] : void 0;
+      })]
+    }));
+    insert(_el$13, createComponent(LineIcon, {
+      d: "m6 4 4 4-4 4",
+      w: 1.6
+    }), null);
+    insert(_el$15, createComponent(For, {
+      get each() {
+        return p.item.rows;
+      },
+      keyed: (r) => r.id,
+      children: (row) => createComponent(Switch, { get children() {
+        return [
+          createComponent(Match, {
+            get when() {
+              return callRow(row());
+            },
+            children: (r) => createComponent(Call, { get row() {
+              return r();
+            } })
+          }),
+          createComponent(Match, {
+            get when() {
+              return noteRow(row());
+            },
+            children: (r) => createComponent(Note, { get row() {
+              return r();
+            } })
+          }),
+          createComponent(Match, {
+            get when() {
+              return thinkRow(row());
+            },
+            children: (r) => (() => {
+              var _el$17 = _tmpl$82();
+              insert(_el$17, () => {
+                return r().text;
+              });
+              return _el$17;
+            })()
+          })
+        ];
+      } })
+    }));
+    effect2(() => {
+      return {
+        e: !!p.item.open,
+        t: p.item.open ? "true" : "false"
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && _el$12.classList.toggle("open", e);
+      t !== _p$?.t && setAttribute(_el$13, "aria-expanded", t);
+    });
+    return _el$12;
+  }
+  var run = (x) => x.kind === "run" ? x : void 0;
+  var say = (x) => x.kind === "say" ? x : void 0;
+  var group = (x) => x.kind === "group" ? x : void 0;
+  var reply = (x) => x.kind === "reply" ? x : void 0;
+  var end = (x) => x.kind === "end" ? x : void 0;
+  var Transcript = (p) => createComponent(For, {
+    get each() {
+      return p.items;
+    },
+    keyed: (x) => x.id,
+    children: (item) => createComponent(Switch, { get children() {
+      return [
+        createComponent(Match, {
+          get when() {
+            return say(item());
+          },
+          children: (x) => (() => {
+            var _el$18 = _tmpl$92();
+            effect2(() => mentatMd.renderMarkdown(x().raw, x().streaming), (_v$) => {
+              _el$18.innerHTML = _v$;
+            });
+            return _el$18;
+          })()
+        }),
+        createComponent(Match, {
+          get when() {
+            return group(item());
+          },
+          children: (x) => createComponent(Group, {
+            get item() {
+              return x();
+            },
+            get toggle() {
+              return p.toggle;
+            }
+          })
+        }),
+        createComponent(Match, {
+          get when() {
+            return reply(item());
+          },
+          children: (x) => (() => {
+            var _el$19 = _tmpl$102();
+            insert(_el$19, () => {
+              return x().text;
+            }, null);
+            effect2(() => x().text, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$19, "data-turn", _v$);
+            });
+            return _el$19;
+          })()
+        }),
+        createComponent(Match, {
+          get when() {
+            return run(item());
+          },
+          children: (x) => (() => {
+            var _el$21 = _tmpl$112();
+            insert(_el$21, () => {
+              return x().text;
+            });
+            effect2(() => x().tip, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$21, "data-tip", _v$);
+            });
+            return _el$21;
+          })()
+        }),
+        createComponent(Match, {
+          get when() {
+            return end(item());
+          },
+          children: (x) => (() => {
+            var _el$22 = _tmpl$12();
+            insert(_el$22, () => {
+              return x().text;
+            });
+            effect2(() => readShallow(["wk-end", x().look]), (_v$, _$p) => {
+              className(_el$22, _v$, _$p);
+            });
+            return _el$22;
+          })()
+        })
+      ];
+    } })
+  });
+
+  // src/worker/Worker.tsx
+  var _tmpl$13 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2></circle><path d="m5.4 8.2 1.8 1.8 3.4-3.7">`);
+  var _tmpl$24 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2></circle><path d="M5.5 8h5">`);
+  var _tmpl$33 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><rect x=4.5 y=4.5 width=7 height=7 rx=1.2 fill=currentColor>`);
+  var _tmpl$43 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2 stroke-dasharray="1.6 2.3">`);
+  var _tmpl$53 = /* @__PURE__ */ template(`<section class=wk-check aria-label=Steps>`);
+  var _tmpl$63 = /* @__PURE__ */ template(`<div><span>`);
+  var _tmpl$73 = /* @__PURE__ */ template(`<div class=wk-model>`);
+  var _tmpl$83 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$93 = /* @__PURE__ */ template(`<i>`);
+  var _tmpl$103 = /* @__PURE__ */ template(`<header class=wk-head><span class=wk-title></span><!>`);
+  var _tmpl$113 = /* @__PURE__ */ template(`<div class=wk-body><div class=wk-log><div class=wk-live></div><!><!></div><!>`);
+  var _tmpl$122 = /* @__PURE__ */ template(`<button class=wk-back data-tip="Back to the chat (Esc)"aria-label="Back to the chat">`);
+  var _tmpl$132 = /* @__PURE__ */ template(`<button class=wk-pop data-tip="Open in an editor tab"aria-label="Open in an editor tab">`);
+  var _tmpl$14 = /* @__PURE__ */ template(`<span class=wk-dots><i></i><i></i><i>`);
+  var _tmpl$15 = /* @__PURE__ */ template(`<div class=wk-empty>The worker is starting...`);
+  var STEPS_SHOWN = 6;
+  var TOUCH_MS = 4e3;
+  var isOpen = (m) => !!m && (m.status === "working" || m.status === "needs");
+  var since = (t) => fmtElapsed(Math.max(0, Math.round((Date.now() - t) / 1e3)));
+  var plain = (e) => (e.textContent || "").replace(/\s+/g, " ").trim();
+  var StepIcon = (p) => createComponent(Switch, {
+    get fallback() {
+      return _tmpl$43();
+    },
+    get children() {
+      return [
+        createComponent(Match, {
+          get when() {
+            return p.state === "done";
+          },
+          get children() {
+            return _tmpl$13();
+          }
+        }),
+        createComponent(Match, {
+          get when() {
+            return p.state === "cur";
+          },
+          get children() {
+            return createComponent(LineIcon, {
+              d: "M8 1.8a6.2 6.2 0 1 1-6.2 6.2",
+              w: 1.6
+            });
+          }
+        }),
+        createComponent(Match, {
+          get when() {
+            return p.state === "skip";
+          },
+          get children() {
+            return _tmpl$24();
+          }
+        }),
+        createComponent(Match, {
+          get when() {
+            return p.state === "stopped";
+          },
+          get children() {
+            return _tmpl$33();
+          }
+        })
+      ];
+    }
+  });
+  function followSteps(list2, steps) {
+    list2.scrollTop = 0;
+    const at = steps.findIndex((s2) => s2.state === "cur" || s2.state === "stopped" || s2.state === "todo");
+    const row = list2.children[at < 0 ? steps.length - 1 : at], first = list2.children[0];
+    if (steps.length > STEPS_SHOWN && row instanceof HTMLElement && first instanceof HTMLElement) list2.scrollTop = row.offsetTop - first.offsetTop - row.offsetHeight * (STEPS_SHOWN - 2);
+    for (const a of list2.getAnimations({ subtree: true })) if (a instanceof CSSAnimation && a.animationName === "wp-spin") a.startTime = 0;
+  }
+  function Steps(p) {
+    let list2;
+    createEffect2(() => ({
+      loads: p.loads,
+      steps: p.steps.map((s2) => ({
+        text: s2.text,
+        state: s2.state
+      }))
+    }), ({ steps }) => {
+      if (list2) followSteps(list2, steps);
+    });
+    var _el$5 = _tmpl$53();
+    ref(() => {
+      return (el) => {
+        list2 = el;
+      };
+    }, _el$5);
+    insert(_el$5, createComponent(For, {
+      get each() {
+        return p.steps;
+      },
+      keyed: false,
+      children: (s2) => (() => {
+        var _el$6 = _tmpl$63();
+        var _el$7 = _el$6.firstChild;
+        insert(_el$6, createComponent(StepIcon, { get state() {
+          return s2().state;
+        } }), _el$7);
+        insert(_el$7, () => {
+          return s2().text;
+        });
+        effect2(() => {
+          return {
+            e: readShallow(["ck", s2().state]),
+            t: s2().text
+          };
+        }, ({ e, t }, _p$) => {
+          className(_el$6, e, _p$?.e);
+          t !== _p$?.t && setAttribute(_el$6, "data-tip", t);
+        });
+        return _el$6;
+      })()
+    }));
+    return _el$5;
+  }
+  function Model(p) {
+    var _el$8 = _tmpl$73();
+    insert(_el$8, (() => {
+      var _c$ = memo(() => {
+        return !!p.name;
+      });
+      return () => {
+        return _c$() ? [
+          createComponent(ModelIcon, { get name() {
+            return p.name;
+          } }),
+          (() => {
+            var _el$9 = _tmpl$83();
+            insert(_el$9, () => {
+              return p.name.split("/").pop();
+            });
+            effect2(() => p.name, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$9, "data-tip", _v$);
+            });
+            return _el$9;
+          })(),
+          (() => {
+            var _el$10 = _tmpl$93();
+            insert(_el$10, createComponent(Ring, { get pct() {
+              return p.pct;
+            } }));
+            effect2(() => "Context: " + Math.round(p.pct * 100) + "%", (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$10, "data-tip", _v$);
+            });
+            return _el$10;
+          })()
+        ] : void 0;
+      };
+    })());
+    return _el$8;
+  }
+  function mountWorker(root, opts = {}) {
+    const [s2, set2] = createStore2({
+      meta: null,
+      log: emptyLog(),
+      empty: false,
+      live: {
+        on: false,
+        act: "Thinking",
+        detail: void 0,
+        time: ""
+      },
+      loads: 0
+    });
+    function put3(change) {
+      set2((d) => {
+        change(d);
+      });
+      flush();
+    }
+    let logEl, railEl, composer;
+    let jobId = 0;
+    function View() {
+      const title = () => s2.meta?.title || "", model = () => s2.meta?.model || "";
+      const pct = () => s2.meta?.ctx ? Math.min(1, s2.meta.ctx.used / s2.meta.ctx.total) : 0;
+      const steps = createMemo2(() => !s2.meta || s2.meta.auto || !Array.isArray(s2.meta.steps) ? [] : s2.meta.steps.map((x) => ({
+        text: x.text,
+        state: x.state
+      })), { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+      createEffect2(() => ({
+        closed: !!s2.meta && !isOpen(s2.meta),
+        needs: s2.meta?.status === "needs",
+        title: s2.meta ? title() || "Worker" : ""
+      }), (x) => {
+        root.classList.toggle("closed", x.closed);
+        root.classList.toggle("needs", x.needs);
+        if (opts.standalone && x.title) document.title = x.title;
+      });
+      return [
+        (() => {
+          var _el$11 = _tmpl$103();
+          var _el$12 = _el$11.firstChild;
+          var _el$13 = _el$12.nextSibling;
+          insert(_el$11, (() => {
+            var _c$2 = memo(() => {
+              return !!opts.onBack;
+            });
+            return () => {
+              return _c$2() ? (() => {
+                var _el$20 = _tmpl$122();
+                _el$20.addEventListener("click", () => opts.onBack?.());
+                insert(_el$20, createComponent(LineIcon, {
+                  d: "M10 3.5 5.5 8l4.5 4.5",
+                  w: 1.8
+                }));
+                return _el$20;
+              })() : void 0;
+            };
+          })(), _el$12);
+          insert(_el$12, (() => {
+            var _c$3 = memo(() => {
+              return !!s2.meta;
+            });
+            return () => {
+              return _c$3() ? title() || "Worker" : "";
+            };
+          })());
+          insert(_el$11, (() => {
+            var _c$4 = memo(() => {
+              return !!opts.onPopOut;
+            });
+            return () => {
+              return _c$4() ? (() => {
+                var _el$21 = _tmpl$132();
+                _el$21.addEventListener("click", () => opts.onPopOut?.(jobId));
+                insert(_el$21, createComponent(LineIcon, {
+                  d: "M9 2.5h4.5V7M13.5 2.5 8 8M6.5 3.5H3a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V9.5",
+                  w: 1.5
+                }));
+                return _el$21;
+              })() : void 0;
+            };
+          })(), _el$13);
+          effect2(() => s2.meta ? title() : void 0, (_v$, _$p) => {
+            _v$ !== _$p && setAttribute(_el$12, "data-tip", _v$);
+          });
+          return _el$11;
+        })(),
+        (() => {
+          var _el$14 = _tmpl$113();
+          var _el$15 = _el$14.firstChild;
+          var _el$16 = _el$15.firstChild;
+          var _el$17 = _el$16.nextSibling;
+          var _el$18 = _el$17.nextSibling;
+          var _el$19 = _el$15.nextSibling;
+          insert(_el$14, (() => {
+            var _c$5 = memo(() => {
+              return !!steps().length;
+            });
+            return () => {
+              return _c$5() ? createComponent(Steps, {
+                get steps() {
+                  return steps();
+                },
+                get loads() {
+                  return s2.loads;
+                }
+              }) : void 0;
+            };
+          })(), _el$15);
+          ref(() => {
+            return (el) => {
+              logEl = el;
+            };
+          }, _el$15);
+          insert(_el$16, createComponent(Live2, {
+            get on() {
+              return s2.live.on;
+            },
+            get act() {
+              return s2.live.act;
+            },
+            get detail() {
+              return s2.live.detail;
+            },
+            get time() {
+              return s2.live.time;
+            },
+            get icon() {
+              return _tmpl$14();
+            },
+            get button() {
+              return memo(() => {
+                return s2.meta?.status === "needs";
+              })() && !!opts.onNeeds;
+            },
+            onClick: () => {
+              if (s2.meta?.status === "needs") opts.onNeeds?.();
+            }
+          }));
+          insert(_el$15, createComponent(Transcript, {
+            get items() {
+              return s2.log.items;
+            },
+            toggle
+          }), _el$17);
+          insert(_el$15, (() => {
+            var _c$6 = memo(() => {
+              return !!s2.empty;
+            });
+            return () => {
+              return _c$6() ? _tmpl$15() : void 0;
+            };
+          })(), _el$18);
+          insert(_el$14, createComponent(Rail, { ref: (el) => {
+            railEl = el;
+          } }), _el$19);
+          return _el$14;
+        })(),
+        createComponent(Composer, {
+          placeholder: "Reply to worker",
+          get disabled() {
+            return memo(() => {
+              return !!s2.meta;
+            })() && !isOpen(s2.meta);
+          },
+          cls: {
+            card: "wk-card",
+            input: "wk-input",
+            send: "wk-send"
+          },
+          onSend: (text) => opts.post?.({
+            type: "worker_reply",
+            job: jobId,
+            text
+          }),
+          handle: (h) => {
+            composer = h;
+          },
+          get children() {
+            return createComponent(Model, {
+              get name() {
+                return model();
+              },
+              get pct() {
+                return pct();
+              }
+            });
+          }
+        })
+      ];
+    }
+    function toggle(id) {
+      put3((d) => {
+        const g = d.log.items.find((x) => x.id === id);
+        if (g?.kind === "group") g.open = !g.open;
+      });
+    }
+    root.classList.add("wk");
+    const dispose2 = render(() => createComponent(View, {}), root);
+    flush();
+    if (!logEl || !railEl || !composer) throw new Error("the worker view did not draw");
+    const log2 = logEl, input2 = composer.input, sendText = composer.sendText;
+    const chat2 = scroller(log2, {
+      rail: railEl,
+      turns: ".wk-run, .msg.user"
+    });
+    root.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && opts.onBack) {
+        e.stopPropagation();
+        opts.onBack();
+      }
+    });
+    let touched = 0;
+    for (const t of [
+      "pointerdown",
+      "wheel",
+      "keydown"
+    ]) root.addEventListener(t, () => {
+      touched = Date.now();
+    }, { passive: true });
+    function reading() {
+      flush();
+      const sel = window.getSelection();
+      return Date.now() - touched < TOUCH_MS || !!log2.querySelector(".wk-group.open") || !!input2.value.trim() || log2.scrollHeight - log2.scrollTop - log2.clientHeight > 40 || !!sel && !sel.isCollapsed && root.contains(sel.anchorNode);
+    }
+    function tick(d) {
+      if (!d.meta || d.meta.end) return;
+      if (d.meta.start) d.live.time = since(d.meta.start);
+      const row = curRow(d.log);
+      if (row && d.log.cur) row.time = since(d.log.cur.start);
+    }
+    const timer = setInterval(() => {
+      if (root.isConnected && root.offsetParent !== null) put3(tick);
+    }, 1e3);
+    function setLive(d, line) {
+      if (!line || !isOpen(d.meta)) {
+        d.live.on = false;
+        return;
+      }
+      d.live.act = line.act;
+      d.live.detail = line.detail;
+      tick(d);
+      d.live.on = true;
+    }
+    function metaChanged(d) {
+      const m = d.meta;
+      if (!m) return;
+      if (!isOpen(m)) d.live.on = false;
+      else if (opts.standalone) setLive(d, m.status === "needs" ? {
+        act: "Needs you",
+        detail: "in the chat"
+      } : {
+        act: m.now || "Working",
+        detail: ""
+      });
+      tick(d);
+    }
+    function load(job) {
+      const meta = job.meta || null, next = emptyLog();
+      jobId = meta ? meta.id : 0;
+      for (const ev of job.events || []) apply(next, ev, false, meta?.start);
+      chat2.auto = true;
+      put3((d) => {
+        d.meta = meta;
+        d.log = next;
+        d.empty = !next.items.length;
+        d.live.on = false;
+        d.loads++;
+        metaChanged(d);
+      });
+      chat2.toLatestSoon();
+      chat2.syncSoon();
+    }
+    function event(id, meta, ev) {
+      if (id !== jobId) return;
+      put3((d) => {
+        if (ev) {
+          d.empty = false;
+          apply(d.log, ev, true, d.meta?.start);
+        }
+        if (meta) {
+          d.meta = meta;
+          metaChanged(d);
+        }
+      });
+      chat2.scroll();
+      chat2.syncSoon();
+    }
+    function state2() {
+      flush();
+      const all2 = (selector) => Array.from(root.querySelectorAll(selector));
+      const live = root.querySelector(".live-status.on");
+      return {
+        job: jobId,
+        title: root.querySelector(".wk-title")?.textContent || "",
+        status: s2.meta ? s2.meta.status : "",
+        check: all2(".ck").map((r) => r.className.replace("ck ", "") + ":" + r.textContent),
+        model: root.querySelector(".wk-model")?.textContent || "",
+        groups: all2(".wk-group > button").map((r) => r.textContent || ""),
+        live: live ? plain(live) : "",
+        steps: all2(".st").map(plain),
+        says: all2(".msg").map((r) => plain(r).slice(0, 200)),
+        runs: all2(".wk-run").map((r) => r.textContent || ""),
+        canReply: !input2.disabled
+      };
+    }
+    return {
+      load,
+      event,
+      state: state2,
+      reading,
+      reply: (text) => {
+        flush();
+        sendText(text);
+        flush();
+      },
+      // The live line, fed by the chat panel from the worker's progress events (the same text as the chat's own line),
+      // so the view shows what the model is doing between steps instead of sitting still. null hides it.
+      live: (line) => put3((d) => setLive(d, line)),
+      sync: () => {
+        flush();
+        chat2.sync();
+      },
+      focus: () => {
+        flush();
+        input2.focus();
+      },
+      get job() {
+        return jobId;
+      },
+      stop: () => {
+        clearInterval(timer);
+        dispose2();
+      }
+    };
+  }
+
+  // src/panel/edit.ts
+  var editBox = () => s.editing && itemEl.get(s.editing.id)?.querySelector(".msg-edit-input") || null;
+  function dropConfirm() {
+    for (const c of all("confirm")) drop(c.id);
+  }
+  function startEdit(id) {
+    if (s.editing) cancelEdit();
+    put2((x) => {
+      x.editing = { id, wait: false };
+    });
+  }
+  function cancelEdit() {
+    if (!s.editing) return;
+    put2((x) => {
+      x.editing = null;
+    });
+    dropConfirm();
+  }
+  function submitEdit(code) {
+    const id = s.editing?.id, text = editBox()?.value.trim();
+    if (!id || !text) return;
+    const users = all("user"), index = users.findIndex((u) => u.id === id);
+    put2((x) => {
+      if (x.editing) x.editing.wait = true;
+    });
+    post({ type: "edit_message", mid: users[index]?.mid || null, index, text, code });
+  }
+  function editConfirm(ev) {
+    dropConfirm();
+    if (!s.editing) return;
+    put2((x) => {
+      if (x.editing) x.editing.wait = false;
+    });
+    const id = add({ k: "confirm", ev, cancelled: false }, s.editing.id);
+    itemEl.get(id)?.scrollIntoView({ block: "nearest" });
+  }
+
+  // src/panel/quotes.ts
+  var MENTAT_QUOTES = [
+    "It is by will alone I set my mind in motion.",
+    "Walk without rhythm.",
+    "Precision before force.",
+    "No wasted motion.",
+    "Still water holds the clearest reflection.",
+    "The first step in avoiding a trap is knowing of its existence.",
+    "A process cannot be understood by stopping it.",
+    "Understanding must move with the flow of the process.",
+    "Without change, something sleeps inside us, and seldom awakens.",
+    "Deep in the human unconscious is a pervasive need for a logical universe.",
+    "What do you despise? By this are you truly known.",
+    "Seek freedom and become captive of your desires.",
+    "Seek discipline and find your liberty.",
+    "The mind can go either direction under stress.",
+    "Truth suffers from too much analysis.",
+    "Computation is only the beginning of comprehension.",
+    "Every pattern conceals a deeper pattern.",
+    "Observe the system before altering a single variable.",
+    "Precision is the quietest form of power.",
+    "Assumptions are the quietest source of failure.",
+    "A Mentat does not guess; a Mentat computes.",
+    "Clarity precedes speed.",
+    "Measure twice; cut once; verify always.",
+    "The simplest explanation is rarely the complete one.",
+    "Noise hides the signal only from the impatient.",
+    "Read the whole board before moving a piece.",
+    "Small errors compound faster than large ones.",
+    "Control the inputs and the outputs will follow.",
+    "A calm mind sees the edge case first.",
+    "Complexity is easy; simplicity requires discipline.",
+    "Every bug is an unspoken assumption made visible.",
+    "Trace the cause, not the symptom.",
+    "Data without context is merely static.",
+    "Question the premise before optimizing the method.",
+    "Silence is where the sharpest deductions form.",
+    "Verify the boundary; the center rarely breaks.",
+    "One clean diff is worth a thousand theories.",
+    "The system reveals itself to those who listen.",
+    "Doubt is the whetstone of reason.",
+    "Order emerges from patient attention.",
+    "Never confuse motion with progress.",
+    "Hold the whole graph in mind before touching a node.",
+    "What is not tested is merely hoped for.",
+    "Elegance is what remains when nothing else can be removed.",
+    "Look where the invariants bend.",
+    "A clear mind needs no external oracle.",
+    "Every constraint is a guide, not a cage.",
+    "Think in systems, act in small steps.",
+    "The answer is already in the evidence.",
+    "Patience turns impossible problems into routine ones.",
+    "Master the fundamentals; the rest is composition.",
+    "See what is there, not what you expect to see.",
+    "Reason is a blade kept sharp by use.",
+    "Begin with the facts; end with proof."
+  ];
+  function pickQuote() {
+    return MENTAT_QUOTES[v.quotePin >= 0 ? v.quotePin : Math.floor(Math.random() * MENTAT_QUOTES.length)] ?? "";
+  }
+
+  // src/panel/views/StepPop.tsx
+  var _tmpl$16 = /* @__PURE__ */ template(`<div class="wp-head wp-cphead"><span class=wp-title>Checkpoints</span><span class="wp-count wp-branch">`);
+  var _tmpl$25 = /* @__PURE__ */ template(`<div class=wp-cp><span class=wp-cpn></span><span class=wp-tx>`);
+  var _tmpl$34 = /* @__PURE__ */ template(`<button class=wp-undo>Undo to here`);
+  var _tmpl$44 = /* @__PURE__ */ template(`<div class=wp-head><span class=wp-title></span><span class=wp-count>`);
+  var _tmpl$54 = /* @__PURE__ */ template(`<div class=wp-now>`);
+  var _tmpl$64 = /* @__PURE__ */ template(`<button class=wp-open>Open transcript`);
+  var _tmpl$74 = /* @__PURE__ */ template(`<div><span class=wp-ic></span><span class=wp-tx>`);
+  var _tmpl$84 = /* @__PURE__ */ template(`<span class=wp-sub>`);
+  var _tmpl$94 = /* @__PURE__ */ template(`<div role=dialog class=wpop>`);
+  var pop;
+  var popEl = () => pop;
+  function showPop(id, pinned) {
+    put2((x) => {
+      x.now = Date.now();
+      x.pop = {
+        job: id,
+        pinned
+      };
+    });
+    const mark2 = markEl.get(id);
+    if (!pop || !mark2) return;
+    const r = mark2.getBoundingClientRect(), w = Math.min(280, window.innerWidth - 16);
+    pop.style.width = w + "px";
+    pop.style.left = Math.max(8, Math.min(r.left - 12, window.innerWidth - w - 8)) + "px";
+    const h = pop.offsetHeight;
+    pop.style.top = (r.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
+    steady();
+  }
+  function hidePop() {
+    if (s.pop) put2((x) => {
+      x.pop = null;
+    });
+  }
+  function steady() {
+    for (const a of pop?.getAnimations({ subtree: true }) ?? []) if (a instanceof CSSAnimation && a.animationName === "wp-spin") a.startTime = 0;
+  }
+  var calls = (n) => n + (n === 1 ? " call" : " calls");
+  var spent = (j, _now) => j.steps.length ? calls(j.stepTools) + " · " + since2(j.stepAt) : calls(j.tools) + " · " + since2(j.start);
+  var Checkpoints = (p) => {
+    const rows = () => [...p.job.base ? [{
+      sha: p.job.base,
+      label: "Before the worker started",
+      n: 0
+    }] : [], ...p.job.cps.slice(-6)];
+    const stuck = () => s.busy && s.curJob === p.job.id;
+    const undo = (e, sha) => {
+      e.stopPropagation();
+      post({
+        type: "restore_checkpoint",
+        sha
+      });
+      hidePop();
+    };
+    return [(() => {
+      var _el$ = _tmpl$16();
+      var _el$2 = _el$.firstChild;
+      var _el$3 = _el$2.nextSibling;
+      insert(_el$3, () => {
+        return p.job.branch;
+      });
+      return _el$;
+    })(), createComponent(For, {
+      get each() {
+        return rows();
+      },
+      keyed: false,
+      children: (c, i) => (() => {
+        var _el$4 = _tmpl$25();
+        var _el$5 = _el$4.firstChild;
+        var _el$6 = _el$5.nextSibling;
+        insert(_el$5, () => {
+          return c().n;
+        });
+        insert(_el$6, () => {
+          return c().label;
+        });
+        insert(_el$4, (() => {
+          var _c$ = memo(() => {
+            return i < rows().length - 1;
+          });
+          return () => {
+            return _c$() ? (() => {
+              var _el$7 = _tmpl$34();
+              _el$7.addEventListener("click", (e) => undo(e, c().sha));
+              effect2(() => {
+                return {
+                  e: stuck(),
+                  t: stuck() ? "Stop the worker first" : "Restore the files here"
+                };
+              }, ({ e, t }, _p$) => {
+                e !== _p$?.e && setAttribute(_el$7, "disabled", e);
+                t !== _p$?.t && setAttribute(_el$7, "data-tip", t);
+              });
+              return _el$7;
+            })() : void 0;
+          };
+        })(), null);
+        effect2(() => c().label, (_v$, _$p) => {
+          _v$ !== _$p && setAttribute(_el$4, "data-tip", _v$);
+        });
+        return _el$4;
+      })()
+    })];
+  };
+  var Body = (p) => {
+    const steps = () => jobSteps(p.job);
+    return [
+      (() => {
+        var _el$8 = _tmpl$44();
+        var _el$9 = _el$8.firstChild;
+        var _el$10 = _el$9.nextSibling;
+        insert(_el$9, () => {
+          return p.job.steps.length ? "Steps" : "Progress";
+        });
+        insert(_el$10, () => {
+          return stepsDone(steps()) + "/" + steps().length;
+        });
+        return _el$8;
+      })(),
+      createComponent(For, {
+        get each() {
+          return steps();
+        },
+        keyed: false,
+        children: (x) => (() => {
+          var _el$13 = _tmpl$74();
+          var _el$14 = _el$13.firstChild;
+          var _el$15 = _el$14.nextSibling;
+          insert(_el$15, () => {
+            return x().text;
+          });
+          insert(_el$13, (() => {
+            var _c$3 = memo(() => {
+              return !!(isOpen2(p.job) && x().state === "cur");
+            });
+            return () => {
+              return _c$3() ? (() => {
+                var _el$16 = _tmpl$84();
+                insert(_el$16, () => {
+                  return spent(p.job, s.now);
+                });
+                return _el$16;
+              })() : void 0;
+            };
+          })(), null);
+          effect2(() => {
+            return {
+              e: readShallow(["wp-step", x().state]),
+              t: x().text
+            };
+          }, ({ e, t }, _p$) => {
+            className(_el$13, e, _p$?.e);
+            t !== _p$?.t && setAttribute(_el$13, "data-tip", t);
+          });
+          return _el$13;
+        })()
+      }),
+      memo(() => {
+        return memo(() => {
+          return !!p.job.cps.length;
+        })() ? createComponent(Checkpoints, { get job() {
+          return p.job;
+        } }) : void 0;
+      }),
+      (() => {
+        var _el$11 = _tmpl$54();
+        insert(_el$11, (() => {
+          var _c$2 = memo(() => {
+            return p.job.status === "needs";
+          });
+          return () => {
+            return _c$2() ? "Waiting for you in the chat" : memo(() => {
+              return !!p.job.now;
+            })() ? "Now: " + p.job.now : p.job.status === "working" ? "Thinking" : "";
+          };
+        })());
+        return _el$11;
+      })(),
+      (() => {
+        var _el$12 = _tmpl$64();
+        _el$12.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openSplit(p.job.id);
+        });
+        return _el$12;
+      })()
+    ];
+  };
+  function mountStepPop() {
+    const job = () => s.pop ? jobOf(s.pop.job) : void 0;
+    render(() => (() => {
+      var _el$17 = _tmpl$94();
+      ref(() => {
+        return (e) => {
+          pop = e;
+        };
+      }, _el$17);
+      insert(_el$17, createComponent(Show, {
+        get when() {
+          return job();
+        },
+        children: (j) => createComponent(Body, { get job() {
+          return j();
+        } })
+      }));
+      effect2(() => {
+        return {
+          e: !!s.pop,
+          t: !!s.pop?.pinned
+        };
+      }, ({ e, t }, _p$) => {
+        e !== _p$?.e && _el$17.classList.toggle("open", e);
+        t !== _p$?.t && _el$17.classList.toggle("pinned", t);
+      });
+      return _el$17;
+    })(), document.body);
+    document.addEventListener("click", (e) => {
+      if (s.pop && !(e.target instanceof Node && pop?.contains(e.target))) hidePop();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") hidePop();
+    });
+  }
+
+  // src/panel/views/LiveLine.tsx
+  var PHASES = {
+    reading: "Reading context",
+    loading: "Loading model",
+    thinking: "Thinking",
+    writing: "Writing",
+    drafting: "Drafting tool call",
+    compacting: "Compacting"
+  };
+  var TOOL_LABELS = {
+    run_command: "Running command",
+    read_file: "Reading file",
+    list_files: "Listing files",
+    search: "Searching",
+    write_file: "Writing file",
+    append_file: "Appending to file",
+    replace_in_file: "Editing file",
+    ask_specialist: "Asking specialist"
+  };
+  var lastProgress = null;
+  var lastProgressAt = 0;
+  var IDS = {
+    box: "liveStatus",
+    act: "liveAction",
+    detail: "liveLabel",
+    time: "liveTime"
+  };
+  var LiveLine = () => createComponent(Live2, {
+    on: true,
+    ids: IDS,
+    get act() {
+      return s.live.action;
+    },
+    get detail() {
+      return memo(() => {
+        return !!s.live.detail;
+      })() ? s.live.label : void 0;
+    },
+    get quote() {
+      return s.live.label;
+    },
+    get time() {
+      return s.live.time;
+    }
+  });
+  function startLive() {
+    v.runStart = v.lastEventAt = Date.now();
+    lastProgress = null;
+    lastProgressAt = 0;
+    v.curPhase = "";
+    v.toolCmd = "";
+    put2((x) => {
+      x.curAction = "Thinking";
+      x.live = {
+        action: "Thinking",
+        label: pickQuote(),
+        detail: false,
+        time: "",
+        needs: false
+      };
+    });
+  }
+  function nextQuote() {
+    put2((x) => {
+      x.live.label = pickQuote();
+    });
+  }
+  function onProgress(ev) {
+    lastProgress = ev;
+    lastProgressAt = Date.now();
+    v.curPhase = ev.phase;
+    if (ev.phase !== "drafting") v.toolCmd = "";
+    renderLive();
+  }
+  function waitingOnPerson() {
+    v.curPhase = "person";
+    put2((x) => {
+      x.curAction = "Needs you";
+    });
+    stepWaiting(true);
+    renderLive();
+  }
+  function personAnswered() {
+    if (v.curPhase !== "person") return;
+    v.curPhase = "tool";
+    put2((x) => {
+      x.curAction = TOOL_LABELS[v.toolName] || "Working";
+    });
+    stepWaiting(false);
+  }
+  var needsPerson = () => v.curPhase === "person" || curJob()?.status === "needs";
+  function detailFor(p) {
+    if (p.phase === "thinking" || p.phase === "writing") return Number(p.tok_s) > 0 ? p.tok_s + " tok/s" : "";
+    if (p.phase === "drafting") return p.gpu != null ? "GPU " + p.gpu + "%" : "";
+    return p.phase === "compacting" ? "summarizing the chat to free context" : "";
+  }
+  var STALE_STEP_MS = 18e4;
+  function staleNote() {
+    const j = curJob();
+    if (!j || needsPerson()) return "";
+    const quiet = Date.now() - Math.max(j.start, j.toolAt);
+    return quiet >= STALE_STEP_MS ? "no new step for " + Math.floor(quiet / 6e4) + "m" : "";
+  }
+  function renderLive() {
+    if (!s.busy) return;
+    const needs = needsPerson(), job = curJob();
+    let action2 = needs ? "Needs you" : s.curAction, label = s.live.label, detail = s.live.detail;
+    const say2 = (t) => {
+      label = t;
+      detail = true;
+    };
+    if (s.stopping) {
+      action2 = "Stopping";
+      say2("cancelling the current step");
+    } else if (lastProgress && v.curPhase !== "tool" && !needs) {
+      action2 = lastProgress.phase === "writing" && !job ? "Answering" : PHASES[lastProgress.phase] || "Working";
+      say2(detailFor(lastProgress));
+    } else {
+      const what = v.curPhase === "tool" && !needs ? firstLine(v.toolCmd).replace(/^\w+\(|\)$/g, "").slice(0, 120) : "";
+      if (what) say2(what);
+      else if (detail) {
+        detail = false;
+        label = pickQuote();
+      }
+    }
+    const stale = s.stopping ? "" : staleNote();
+    if (stale) say2([detail ? label : "", stale].filter(Boolean).join(" · "));
+    const time = fmtElapsed(Math.max(1, Math.round((Date.now() - (v.runStart || Date.now())) / 1e3)));
+    put2((x) => {
+      x.now = Date.now();
+      x.live = {
+        action: action2,
+        label,
+        detail,
+        time,
+        needs: needs && !x.stopping
+      };
+      x.stall = whyStalled();
+    });
+    if (s.pop) steady();
+    if (s.splitJob) workerView.live(job?.id !== s.splitJob ? null : {
+      act: action2,
+      detail: needs && !s.stopping ? ovPending().pop()?.waits.title ?? "" : label
+    });
+  }
+  var STALL_GPU_S = 45;
+  var STALL_NOGPU_S = 150;
+  var NO_UPDATES_S = 25;
+  var STALL_REVIEW_S = 180;
+  var STALL_TOOL_S = 300;
+  function whyStalled() {
+    if (!s.busy || s.stopping) return "";
+    const now = Date.now(), quiet = now - v.lastEventAt, sec = (ms) => fmtElapsed(Math.round(ms / 1e3));
+    const lost = "No updates from mentat for " + sec(quiet) + ". It may have lost its connection.";
+    if (s.hasOrchestrator) return quiet > 9e4 ? lost : "";
+    if (v.curPhase === "tool") {
+      const review = v.toolName === "review";
+      return quiet > (review ? STALL_REVIEW_S : STALL_TOOL_S) * 1e3 ? (review ? "Review" : "Tool") + " has produced no updates for " + sec(quiet) + ". It may be hung." : "";
+    }
+    if (v.curPhase === "person") return "";
+    if (quiet > 6e4) return lost;
+    const p = lastProgress;
+    if (!v.curPhase || !p) return "";
+    const age = now - lastProgressAt, silent = p.silent + age / 1e3;
+    if (age > NO_UPDATES_S * 1e3) return "No updates from mentat for " + sec(age) + ".";
+    if (p.gpu != null) return p.gpu < 10 && silent >= STALL_GPU_S ? "No output for " + fmtElapsed(Math.round(silent)) + " and the GPU is idle. The model may be stuck." : "";
+    return silent >= STALL_NOGPU_S ? "No output for " + fmtElapsed(Math.round(silent)) + ". It may be drafting a big tool call, or stuck." : "";
+  }
+  function mountLiveLine() {
+    render(() => s.stall, byId("stallText"));
+    watch(() => !!s.stall, (on2) => byId("stallBar").classList.toggle("on", on2));
+    byId("stallRetry").onclick = () => {
+      post({ type: "retry" });
+      lastProgressAt = Date.now();
+      put2((x) => {
+        x.stall = "";
+      });
+    };
+    byId("stallStop").onclick = () => stopRun();
+    setInterval(renderLive, 1e3);
+  }
+
+  // src/panel/views/Welcome.tsx
+  var _tmpl$17 = /* @__PURE__ */ template(`<div class=welcome><div class=welcome-title>mentat</div><div class=welcome-sub>`);
+  var quote = "";
+  var WelcomeBox = () => (() => {
+    var _el$ = _tmpl$17();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.nextSibling;
+    insert(_el$3, quote);
+    return _el$;
+  })();
+  function showWelcome(_fresh) {
+    clearLog();
+    if (!s.welcome) {
+      quote = pickQuote();
+      put2((x) => {
+        x.welcome = true;
+      });
+    }
+    syncHint();
+    fitInput();
+    chat.syncJump();
+    post({ type: "list_sessions" });
+    post({ type: "get_starters" });
+  }
+  function clearWelcome() {
+    if (!s.welcome) return;
+    put2((x) => {
+      x.welcome = false;
+    });
+    syncHint();
+    fitInput();
+  }
+  function leaveWelcome() {
+    clearWelcome();
+  }
+  function flashWelcomeNote(_ev) {
+  }
+  function paintWelcomeGhost() {
+  }
+  function pinWelcome() {
+  }
+  var logoPlaying = () => false;
+  var logoPlays = () => 0;
+  function mountWelcome() {
+    showWelcome(true);
+  }
+
+  // src/panel/views/Cards.tsx
+  var _tmpl$18 = /* @__PURE__ */ template(`<svg class=host-ico viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linejoin=round><rect x=2 y=2.5 width=12 height=4.5 rx=1.2></rect><rect x=2 y=9 width=12 height=4.5 rx=1.2>`);
+  var _tmpl$26 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>✓ Accepted`);
+  var _tmpl$35 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-danger)>✕ Rejected`);
+  var _tmpl$45 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>`);
+  var _tmpl$55 = /* @__PURE__ */ template(`<div class=card-actions>`);
+  var _tmpl$65 = /* @__PURE__ */ template(`<span style=font-size:11px;opacity:0.6>Cancelled by Stop`);
+  var _tmpl$75 = /* @__PURE__ */ template(`<button><svg width=14 height=14 viewBox="0 0 16 16"fill=currentColor aria-hidden=true><path>`);
+  var _tmpl$85 = /* @__PURE__ */ template(`<div class=card><div class=card-head><strong></strong><span class=stats><span class=stat-add></span> <span class=stat-del></span></span></div><pre>`);
+  var _tmpl$95 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$104 = /* @__PURE__ */ template(`<button class=primary>Once`);
+  var _tmpl$114 = /* @__PURE__ */ template(`<button class=outline>Session`);
+  var _tmpl$123 = /* @__PURE__ */ template(`<button class=outline>Always`);
+  var _tmpl$133 = /* @__PURE__ */ template(`<button class=outline>Decline`);
+  var _tmpl$142 = /* @__PURE__ */ template(`<div class=card><pre class=wrap></pre><!><!>`);
+  var _tmpl$152 = /* @__PURE__ */ template(`<div class=cmd-label><!><!>`);
+  var _tmpl$162 = /* @__PURE__ */ template(`<div class=cmd-why>`);
+  var _tmpl$172 = /* @__PURE__ */ template(`<div class=card><div class=cmd-label></div><div>`);
+  var _tmpl$182 = /* @__PURE__ */ template(`<button>`);
+  var _tmpl$19 = /* @__PURE__ */ template(`<input class=ask-input placeholder="Type your reply and press Enter...">`);
+  var _tmpl$20 = /* @__PURE__ */ template(`<button class=ask-reply-btn>Reply`);
+  var _tmpl$21 = /* @__PURE__ */ template(`<div class="card ask-card"><div class=ask-label>Question</div><div class=ask-q>`);
+  var _tmpl$222 = /* @__PURE__ */ template(`<button class=primary>Trust`);
+  var _tmpl$232 = /* @__PURE__ */ template(`<div class="card ssh-card"><div class="cmd-label host-label"><!><!></div><div class=ssh-q></div><!><!><!>`);
+  var _tmpl$242 = /* @__PURE__ */ template(`<pre class="wrap ssh-fp">`);
+  var _tmpl$252 = /* @__PURE__ */ template(`<span class=ssh-kt>`);
+  var _tmpl$262 = /* @__PURE__ */ template(`<div class=ssh-pw><input type=password autocomplete=off spellcheck=false><button class="icon-btn ssh-go"data-tip="Send once, never saved"aria-label="Send password"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M3 8h9.5M8.5 4l4 4-4 4">`);
+  var _tmpl$27 = /* @__PURE__ */ template(`<div class="card edit-card"><div class=card-head></div><ul class=edit-risks></ul><div class=card-actions>`);
+  var _tmpl$28 = /* @__PURE__ */ template(`<li>`);
+  var _tmpl$29 = /* @__PURE__ */ template(`<button class=primary data-tip="Saved first, can be undone">Roll back`);
+  var _tmpl$30 = /* @__PURE__ */ template(`<button class=outline data-tip="Rewind the chat only">Keep files`);
+  var _tmpl$31 = /* @__PURE__ */ template(`<button class=outline>Cancel`);
+  var { renderMarkdown } = window.mentatMd;
+  var sshTitle = (ev) => {
+    const who = (ev.user ? ev.user + "@" : "") + (ev.host || "");
+    return ev.kind === "hostkey" ? "New host" + (ev.address && ev.address !== ev.host ? " " + ev.address : "") + ". Trust it only if this key is right." : ev.kind === "sudo" ? "sudo password for " + who : "Password for " + who;
+  };
+  var accessKind = (ev) => ev.kind === "credentials" ? "Credentials" : ev.kind === "env" ? "Secrets file" : "Outside the project";
+  function command(ev) {
+    const cmd = ev.command || "";
+    if (ev.host) return {
+      label: ev.host,
+      body: (/^(read|write) \//.test(cmd) ? "" : "$ ") + cmd
+    };
+    if (/^start MCP server/i.test(cmd)) return {
+      label: "MCP server",
+      body: cmd.replace(/^start MCP servers*/i, "")
+    };
+    if (/^mcp:/i.test(cmd)) return {
+      label: "MCP tool",
+      body: cmd.replace(/^mcp:/i, "")
+    };
+    return {
+      label: "",
+      body: "$ " + cmd
+    };
+  }
+  function about(ev) {
+    switch (ev.type) {
+      case "approve_edit":
+        return ["Edit", ev.path];
+      case "approve_command":
+        return [ev.host ? "Command on " + ev.host : command(ev).label || "Command", (ev.command || "").replace(/^mcp:/i, "")];
+      case "approve_access":
+        return [accessKind(ev), ev.question || "Allow access?"];
+      case "ssh_prompt":
+        return ["SSH " + (ev.kind === "hostkey" ? "host key" : "password"), sshTitle(ev)];
+      case "ask": {
+        const t = document.createElement("div");
+        t.innerHTML = renderMarkdown(ev.question || "", false);
+        return ["Question", t.textContent];
+      }
+    }
+  }
+  function addCard(ev) {
+    waitingOnPerson();
+    finishWork();
+    clearWelcome();
+    const [kind, title] = about(ev);
+    const job = s.jobs.filter((j) => j.status === "working" || j.status === "needs").pop();
+    const waits = {
+      kind,
+      title: title.replace(/\s+/g, " ").trim().slice(0, 200),
+      at: Date.now(),
+      job: job?.title ?? ""
+    };
+    add({
+      k: "card",
+      ev,
+      waits,
+      state: "open",
+      answer: ""
+    });
+    scroll();
+  }
+  var HostIcon = () => _tmpl$18();
+  var Buttons = (p) => (() => {
+    var _el$2 = _tmpl$55();
+    insert(_el$2, createComponent(Switch, {
+      get fallback() {
+        return p.children;
+      },
+      get children() {
+        return [
+          createComponent(Match, {
+            get when() {
+              return p.item.state === "accepted";
+            },
+            get children() {
+              return _tmpl$26();
+            }
+          }),
+          createComponent(Match, {
+            get when() {
+              return p.item.state === "rejected";
+            },
+            get children() {
+              return _tmpl$35();
+            }
+          }),
+          createComponent(Match, {
+            get when() {
+              return p.item.state === "replied";
+            },
+            get children() {
+              var _el$5 = _tmpl$45();
+              insert(_el$5, () => {
+                return "✓ Replied: " + (p.item.answer || "(empty)");
+              });
+              return _el$5;
+            }
+          }),
+          createComponent(Match, {
+            get when() {
+              return p.item.state === "cancelled";
+            },
+            get children() {
+              return createComponent(Cancelled, {});
+            }
+          })
+        ];
+      }
+    }));
+    return _el$2;
+  })();
+  var Cancelled = () => _tmpl$65();
+  var CODICON = {
+    check: "M13.6572 3.13573C13.8583 2.9465 14.175 2.95614 14.3643 3.15722C14.5535 3.35831 14.5438 3.675 14.3428 3.86425L5.84277 11.8642C5.64597 12.0494 5.33756 12.0446 5.14648 11.8535L1.64648 8.35351C1.45121 8.15824 1.45121 7.84174 1.64648 7.64647C1.84174 7.45121 2.15825 7.45121 2.35351 7.64647L5.50976 10.8027L13.6572 3.13573Z",
+    close: "M13.85 13.1502C14.05 13.3502 14.05 13.6602 13.85 13.8602C13.75 13.9602 13.62 14.0102 13.5 14.0102C13.38 14.0102 13.24 13.9602 13.15 13.8602L8 8.71023L2.85 13.8602C2.75 13.9602 2.62 14.0102 2.5 14.0102C2.38 14.0102 2.24 13.9602 2.15 13.8602C1.95 13.6602 1.95 13.3502 2.15 13.1502L7.3 8.00023L2.15 2.85023C1.95 2.65023 1.95 2.34023 2.15 2.14023C2.35 1.94023 2.66 1.94023 2.86 2.14023L8.01 7.29023L13.16 2.14023C13.36 1.94023 13.67 1.94023 13.87 2.14023C14.07 2.34023 14.07 2.65023 13.87 2.85023L8.72 8.00023L13.87 13.1502H13.85Z",
+    diff: "M5.5 2H2.5C1.673 2 1 2.673 1 3.5V12.5C1 13.327 1.673 14 2.5 14H5.5C6.327 14 7 13.327 7 12.5V3.5C7 2.673 6.327 2 5.5 2ZM2.5 3H5.5C5.775 3 6 3.224 6 3.5V5H2V3.5C2 3.224 2.225 3 2.5 3ZM5.5 13H2.5C2.225 13 2 12.776 2 12.5V6H6V12.5C6 12.776 5.775 13 5.5 13ZM13.5 2H10.5C9.673 2 9 2.673 9 3.5V12.5C9 13.327 9.673 14 10.5 14H13.5C14.327 14 15 13.327 15 12.5V3.5C15 2.673 14.327 2 13.5 2ZM10.5 3H13.5C13.775 3 14 3.224 14 3.5V8H10V3.5C10 3.224 10.225 3 10.5 3ZM13.5 13H10.5C10.225 13 10 12.776 10 12.5V10H14V12.5C14 12.776 13.775 13 13.5 13Z"
+  };
+  var IconButton = (p) => (() => {
+    var _el$7 = _tmpl$75();
+    var _el$8 = _el$7.firstChild;
+    var _el$9 = _el$8.firstChild;
+    _el$7.addEventListener("click", () => p.onPress());
+    effect2(() => {
+      return {
+        e: readShallow([p.kind, "ic"]),
+        t: p.name,
+        a: p.name,
+        o: p.path
+      };
+    }, ({ e, t, a, o }, _p$) => {
+      className(_el$7, e, _p$?.e);
+      t !== _p$?.t && setAttribute(_el$7, "aria-label", t);
+      a !== _p$?.a && setAttribute(_el$7, "data-tip", a);
+      o !== _p$?.o && setAttribute(_el$9, "d", o);
+    });
+    return _el$7;
+  })();
+  var isAdd = (l) => l.startsWith("+") && !l.startsWith("+++");
+  var isDel = (l) => l.startsWith("-") && !l.startsWith("---");
+  var EditCard = (p) => {
+    const lines = () => (p.ev.diff || "").split("\n");
+    const resolve2 = (approved) => {
+      putItem(p.item.id, "card", (c) => {
+        c.state = approved ? "accepted" : "rejected";
+      });
+      personAnswered();
+      post({
+        type: "approval",
+        id: p.ev.id,
+        approved
+      });
+    };
+    var _el$10 = _tmpl$85();
+    var _el$11 = _el$10.firstChild;
+    var _el$12 = _el$11.firstChild;
+    var _el$13 = _el$12.nextSibling;
+    var _el$14 = _el$13.firstChild;
+    var _el$15 = _el$14.nextSibling;
+    var _el$16 = _el$15.nextSibling;
+    var _el$17 = _el$11.nextSibling;
+    ref(() => {
+      return (e) => {
+        itemEl.set(p.item.id, e);
+      };
+    }, _el$10);
+    insert(_el$12, () => {
+      return p.ev.path;
+    });
+    insert(_el$14, () => {
+      return "+" + lines().filter(isAdd).length;
+    });
+    insert(_el$16, () => {
+      return "-" + lines().filter(isDel).length;
+    });
+    insert(_el$17, createComponent(For, {
+      get each() {
+        return lines();
+      },
+      keyed: false,
+      children: (l) => (() => {
+        var _el$18 = _tmpl$95();
+        insert(_el$18, () => {
+          return l() || " ";
+        });
+        effect2(() => readShallow(isAdd(l()) ? "diff-add" : isDel(l()) ? "diff-del" : l().startsWith("@@") ? "diff-hunk" : "diff-ctx"), (_v$, _$p) => {
+          className(_el$18, _v$, _$p);
+        });
+        return _el$18;
+      })()
+    }));
+    insert(_el$10, createComponent(Buttons, {
+      get item() {
+        return p.item;
+      },
+      get children() {
+        return [
+          createComponent(IconButton, {
+            kind: "primary",
+            name: "Accept",
+            get path() {
+              return CODICON.check;
+            },
+            onPress: () => resolve2(true)
+          }),
+          createComponent(IconButton, {
+            kind: "outline",
+            name: "Reject",
+            get path() {
+              return CODICON.close;
+            },
+            onPress: () => resolve2(false)
+          }),
+          createComponent(IconButton, {
+            kind: "outline",
+            name: "Open diff",
+            get path() {
+              return CODICON.diff;
+            },
+            onPress: () => post({
+              type: "show_diff",
+              id: p.ev.id
+            })
+          })
+        ];
+      }
+    }), null);
+    return _el$10;
+  };
+  function answered2(id, m) {
+    drop(id);
+    personAnswered();
+    post({
+      type: "approval",
+      ...m
+    });
+  }
+  var CommandCard = (p) => {
+    const rule = () => p.ev.remember?.project, prefix = () => rule()?.kind === "prefix" ? rule()?.rule : void 0;
+    const resolve2 = (approved, remember2) => answered2(p.item.id, {
+      id: p.ev.id,
+      approved,
+      ...remember2 ? { remember: remember2 } : {}
+    });
+    const chatTip = () => p.ev.host ? "Allow on " + p.ev.host + " this chat" : prefix() !== void 0 ? "Allow in this chat:\n" + prefix() : "Allow this command in this chat";
+    const alwaysTip = () => p.ev.host ? "Always allow on " + p.ev.host + ":\n" + rule()?.rule + (prefix() !== void 0 ? " ..." : "") : prefix() !== void 0 ? "Always allow in this project:\n" + prefix() : "Always allow this command here";
+    var _el$19 = _tmpl$142();
+    var _el$20 = _el$19.firstChild;
+    var _el$21 = _el$20.nextSibling;
+    var _el$26 = _el$21.nextSibling;
+    ref(() => {
+      return (e) => {
+        itemEl.set(p.item.id, e);
+      };
+    }, _el$19);
+    insert(_el$19, (() => {
+      var _c$ = memo(() => {
+        return !!command(p.ev).label;
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$27 = _tmpl$152();
+          var _el$28 = _el$27.firstChild;
+          var _el$29 = _el$28.nextSibling;
+          insert(_el$27, (() => {
+            var _c$3 = memo(() => {
+              return !!p.ev.host;
+            });
+            return () => {
+              return _c$3() ? createComponent(HostIcon, {}) : void 0;
+            };
+          })(), _el$28);
+          insert(_el$27, () => {
+            return command(p.ev).label;
+          }, _el$29);
+          effect2(() => !!p.ev.host, (_v$, _$p) => {
+            _v$ !== _$p && _el$27.classList.toggle("host-label", _v$);
+          });
+          return _el$27;
+        })() : void 0;
+      };
+    })(), _el$20);
+    insert(_el$20, () => {
+      return command(p.ev).body;
+    });
+    insert(_el$19, (() => {
+      var _c$2 = memo(() => {
+        return !!p.ev.remember?.why;
+      });
+      return () => {
+        return _c$2() ? (() => {
+          var _el$30 = _tmpl$162();
+          insert(_el$30, () => {
+            return p.ev.remember?.why;
+          });
+          return _el$30;
+        })() : void 0;
+      };
+    })(), _el$21);
+    insert(_el$19, createComponent(Buttons, {
+      get item() {
+        return p.item;
+      },
+      get children() {
+        return [
+          (() => {
+            var _el$22 = _tmpl$104();
+            _el$22.addEventListener("click", () => resolve2(true));
+            return _el$22;
+          })(),
+          createComponent(Show, {
+            get when() {
+              return p.ev.remember?.chat;
+            },
+            get children() {
+              var _el$23 = _tmpl$114();
+              _el$23.addEventListener("click", () => resolve2(true, "chat"));
+              effect2(() => chatTip(), (_v$, _$p) => {
+                _v$ !== _$p && setAttribute(_el$23, "data-tip", _v$);
+              });
+              return _el$23;
+            }
+          }),
+          createComponent(Show, {
+            get when() {
+              return rule();
+            },
+            get children() {
+              var _el$24 = _tmpl$123();
+              _el$24.addEventListener("click", () => resolve2(true, "project"));
+              effect2(() => alwaysTip(), (_v$, _$p) => {
+                _v$ !== _$p && setAttribute(_el$24, "data-tip", _v$);
+              });
+              return _el$24;
+            }
+          }),
+          (() => {
+            var _el$25 = _tmpl$133();
+            _el$25.addEventListener("click", () => resolve2(false));
+            return _el$25;
+          })()
+        ];
+      }
+    }), _el$26);
+    return _el$19;
+  };
+  var ACCESS_NAME = {
+    once: "Once",
+    always: "Always"
+  };
+  var AccessCard = (p) => {
+    const resolve2 = (choice) => answered2(p.item.id, {
+      id: p.ev.id,
+      approved: choice !== "no",
+      choice
+    });
+    const tip = (c) => c === "once" ? "Allow this access once" : c !== "always" ? void 0 : p.ev.kind === "env" ? "Always allow .env files here" : "Always allow this folder";
+    var _el$31 = _tmpl$172();
+    var _el$32 = _el$31.firstChild;
+    var _el$33 = _el$32.nextSibling;
+    ref(() => {
+      return (e) => {
+        itemEl.set(p.item.id, e);
+      };
+    }, _el$31);
+    insert(_el$32, () => {
+      return accessKind(p.ev);
+    });
+    insert(_el$33, () => {
+      return p.ev.question || "Allow access?";
+    });
+    insert(_el$31, createComponent(Buttons, {
+      get item() {
+        return p.item;
+      },
+      get children() {
+        return [createComponent(For, {
+          get each() {
+            return p.ev.choices ?? ["once"];
+          },
+          keyed: false,
+          children: (c, i) => (() => {
+            var _el$35 = _tmpl$182();
+            _el$35.addEventListener("click", () => resolve2(c()));
+            insert(_el$35, () => {
+              return ACCESS_NAME[c()] || c();
+            });
+            effect2(() => {
+              return {
+                e: readShallow(i === 0 ? "primary" : "outline"),
+                t: tip(c())
+              };
+            }, ({ e, t }, _p$) => {
+              className(_el$35, e, _p$?.e);
+              t !== _p$?.t && setAttribute(_el$35, "data-tip", t);
+            });
+            return _el$35;
+          })()
+        }), (() => {
+          var _el$34 = _tmpl$133();
+          _el$34.addEventListener("click", () => resolve2("no"));
+          return _el$34;
+        })()];
+      }
+    }), null);
+    return _el$31;
+  };
+  var AskCard = (p) => {
+    let ans;
+    const submit = () => {
+      const text = ans?.value.trim() ?? "";
+      putItem(p.item.id, "card", (c) => {
+        c.state = "replied";
+        c.answer = text;
+      });
+      resetAssistant();
+      personAnswered();
+      post({
+        type: "answer",
+        id: p.ev.id,
+        text
+      });
+    };
+    onSettled(() => {
+      ans?.focus();
+    });
+    var _el$36 = _tmpl$21();
+    var _el$37 = _el$36.firstChild;
+    var _el$38 = _el$37.nextSibling;
+    ref(() => {
+      return (e) => {
+        itemEl.set(p.item.id, e);
+      };
+    }, _el$36);
+    insert(_el$38, () => {
+      return nodes(renderMarkdown(p.ev.question || "", false));
+    });
+    insert(_el$36, createComponent(Buttons, {
+      get item() {
+        return p.item;
+      },
+      get children() {
+        return [(() => {
+          var _el$39 = _tmpl$19();
+          _el$39.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              submit();
+            }
+          });
+          ref(() => {
+            return (e) => {
+              ans = e;
+            };
+          }, _el$39);
+          return _el$39;
+        })(), (() => {
+          var _el$40 = _tmpl$20();
+          _el$40.addEventListener("click", submit);
+          return _el$40;
+        })()];
+      }
+    }), null);
+    return _el$36;
+  };
+  var SshCard = (p) => {
+    let pw;
+    const isKey = () => p.ev.kind === "hostkey";
+    const prints = () => (isKey() ? p.ev.fingerprints ?? [] : []).map((f) => {
+      const m = /(SHA256:\S+).*\((\w+)\)\s*$/.exec(f);
+      return {
+        kind: m?.[2] ?? "",
+        hash: m?.[1] ?? f
+      };
+    });
+    const resolve2 = (approved) => {
+      const secret = pw?.value;
+      if (pw) pw.value = "";
+      answered2(p.item.id, {
+        id: p.ev.id,
+        approved,
+        ...approved && secret !== void 0 ? { secret } : {}
+      });
+    };
+    const send = () => {
+      if (pw?.value) resolve2(true);
+    };
+    onSettled(() => {
+      setTimeout(() => pw?.focus(), 0);
+    });
+    var _el$41 = _tmpl$232();
+    var _el$42 = _el$41.firstChild;
+    var _el$43 = _el$42.firstChild;
+    var _el$44 = _el$43.nextSibling;
+    var _el$45 = _el$42.nextSibling;
+    var _el$46 = _el$45.nextSibling;
+    var _el$47 = _el$46.nextSibling;
+    var _el$50 = _el$47.nextSibling;
+    ref(() => {
+      return (e) => {
+        itemEl.set(p.item.id, e);
+      };
+    }, _el$41);
+    insert(_el$42, createComponent(HostIcon, {}), _el$43);
+    insert(_el$42, () => {
+      return p.ev.host || "";
+    }, _el$44);
+    insert(_el$45, () => {
+      return sshTitle(p.ev);
+    });
+    insert(_el$41, (() => {
+      var _c$4 = memo(() => {
+        return !!(isKey() || p.ev.kind === "sudo" && p.ev.command);
+      });
+      return () => {
+        return _c$4() ? (() => {
+          var _el$51 = _tmpl$242();
+          insert(_el$51, createComponent(Show, {
+            get when() {
+              return prints()[0];
+            },
+            get fallback() {
+              return memo(() => {
+                return !!isKey();
+              })() ? "(no key)" : "$ " + p.ev.command;
+            },
+            children: (x) => [(() => {
+              var _el$52 = _tmpl$252();
+              insert(_el$52, () => {
+                return x().kind;
+              });
+              return _el$52;
+            })(), memo(() => {
+              return x().hash;
+            })]
+          }));
+          effect2(() => prints().length > 1 ? prints().slice(1).map((x) => x.kind + " " + x.hash).join("\n") : void 0, (_v$, _$p) => {
+            _v$ !== _$p && setAttribute(_el$51, "data-tip", _v$);
+          });
+          return _el$51;
+        })() : void 0;
+      };
+    })(), _el$46);
+    insert(_el$41, (() => {
+      var _c$5 = memo(() => {
+        return !isKey();
+      });
+      return () => {
+        return _c$5() ? (() => {
+          var _el$53 = _tmpl$262();
+          var _el$54 = _el$53.firstChild;
+          var _el$55 = _el$54.nextSibling;
+          _el$54.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && pw?.value) {
+              e.preventDefault();
+              send();
+            }
+          });
+          ref(() => {
+            return (e) => {
+              pw = e;
+            };
+          }, _el$54);
+          _el$55.addEventListener("click", send);
+          effect2(() => sshTitle(p.ev), (_v$, _$p) => {
+            _v$ !== _$p && setAttribute(_el$54, "aria-label", _v$);
+          });
+          return _el$53;
+        })() : void 0;
+      };
+    })(), _el$47);
+    insert(_el$41, createComponent(Buttons, {
+      get item() {
+        return p.item;
+      },
+      get children() {
+        return [createComponent(Show, {
+          get when() {
+            return isKey();
+          },
+          get children() {
+            var _el$48 = _tmpl$222();
+            _el$48.addEventListener("click", () => resolve2(true));
+            effect2(() => "Save this key for " + (p.ev.host || "host"), (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$48, "data-tip", _v$);
+            });
+            return _el$48;
+          }
+        }), (() => {
+          var _el$49 = _tmpl$133();
+          _el$49.addEventListener("click", () => resolve2(false));
+          return _el$49;
+        })()];
+      }
+    }), _el$50);
+    return _el$41;
+  };
+  function pick(ev, t) {
+    return is2(ev, t) ? ev : void 0;
+  }
+  function is2(ev, t) {
+    return ev.type === t;
+  }
+  var ApprovalCard = (p) => createComponent(Switch, { get children() {
+    return [
+      createComponent(Match, {
+        get when() {
+          return pick(p.item.ev, "approve_edit");
+        },
+        children: (ev) => createComponent(EditCard, {
+          get item() {
+            return p.item;
+          },
+          get ev() {
+            return ev();
+          }
+        })
+      }),
+      createComponent(Match, {
+        get when() {
+          return pick(p.item.ev, "approve_command");
+        },
+        children: (ev) => createComponent(CommandCard, {
+          get item() {
+            return p.item;
+          },
+          get ev() {
+            return ev();
+          }
+        })
+      }),
+      createComponent(Match, {
+        get when() {
+          return pick(p.item.ev, "approve_access");
+        },
+        children: (ev) => createComponent(AccessCard, {
+          get item() {
+            return p.item;
+          },
+          get ev() {
+            return ev();
+          }
+        })
+      }),
+      createComponent(Match, {
+        get when() {
+          return pick(p.item.ev, "ask");
+        },
+        children: (ev) => createComponent(AskCard, {
+          get item() {
+            return p.item;
+          },
+          get ev() {
+            return ev();
+          }
+        })
+      }),
+      createComponent(Match, {
+        get when() {
+          return pick(p.item.ev, "ssh_prompt");
+        },
+        children: (ev) => createComponent(SshCard, {
+          get item() {
+            return p.item;
+          },
+          get ev() {
+            return ev();
+          }
+        })
+      })
+    ];
+  } });
+  var EditConfirm = (p) => {
+    const choose = (code) => {
+      drop(p.item.id);
+      submitEdit(code);
+    };
+    var _el$56 = _tmpl$27();
+    var _el$57 = _el$56.firstChild;
+    var _el$58 = _el$57.nextSibling;
+    var _el$59 = _el$58.nextSibling;
+    ref(() => {
+      return (e) => {
+        itemEl.set(p.item.id, e);
+      };
+    }, _el$56);
+    insert(_el$57, () => {
+      return p.item.ev.keep_only ? "Files can't be rolled back" : "Roll back files too?";
+    });
+    insert(_el$58, createComponent(For, {
+      get each() {
+        return p.item.ev.risks ?? [];
+      },
+      keyed: false,
+      children: (r) => (() => {
+        var _el$60 = _tmpl$28();
+        insert(_el$60, r);
+        return _el$60;
+      })()
+    }));
+    insert(_el$59, (() => {
+      var _c$6 = memo(() => {
+        return !p.item.cancelled;
+      });
+      return () => {
+        return _c$6() ? [
+          createComponent(Show, {
+            get when() {
+              return !p.item.ev.keep_only;
+            },
+            get children() {
+              var _el$61 = _tmpl$29();
+              _el$61.addEventListener("click", () => choose("rollback"));
+              return _el$61;
+            }
+          }),
+          (() => {
+            var _el$62 = _tmpl$30();
+            _el$62.addEventListener("click", () => choose("keep"));
+            return _el$62;
+          })(),
+          (() => {
+            var _el$63 = _tmpl$31();
+            _el$63.addEventListener("click", () => cancelEdit());
+            return _el$63;
+          })()
+        ] : createComponent(Cancelled, {});
+      };
+    })());
+    return _el$56;
+  };
+
+  // src/panel/views/Notes.tsx
+  var _tmpl$36 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$210 = /* @__PURE__ */ template(`<div><!><!>`);
+  var _tmpl$37 = /* @__PURE__ */ template(`<button class=re-head data-tip="Jump to the question"><svg class=re-curve viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M2.5 13V9.5a5 5 0 0 1 5-5H12"></path></svg><span class=re-title>`);
+  var _tmpl$46 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path d="M.8 15h1.4M6.2 15h9"stroke-width=1.3></path><path d="M3.5 15C3.5 8 6 4 10 3.2"stroke-width=3></path><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3"stroke-width=2.2>`);
+  var _tmpl$56 = /* @__PURE__ */ template(`<div class=mode-note role=status><span>`);
+  var _tmpl$66 = /* @__PURE__ */ template(`<div class=mcp-note>`);
+  var _tmpl$76 = /* @__PURE__ */ template(`<div class="mode-note rewind-note"role=status><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M3 3v4h4"></path><path d="M3.5 7A5 5 0 1 1 5 11.5"></path></svg><span>`);
+  var _tmpl$86 = /* @__PURE__ */ template(`<details class=work><summary>Earlier conversation compacted</summary><div class=work-body>`);
+  var ActsParts = (p) => createComponent(For, {
+    get each() {
+      return p.acts?.parts ?? [];
+    },
+    keyed: false,
+    children: (x, i) => [memo(() => {
+      return memo(() => {
+        return !!(p.lead || i > 0);
+      })() ? " · " : void 0;
+    }), (() => {
+      var _el$ = _tmpl$36();
+      insert(_el$, () => {
+        return x().t;
+      });
+      effect2(() => readShallow(x().bad ? "acts-bad" : void 0), (_v$, _$p) => {
+        className(_el$, _v$, _$p);
+      });
+      return _el$;
+    })()]
+  });
+  var Foot = (p) => (() => {
+    var _el$2 = _tmpl$210();
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$3.nextSibling;
+    insert(_el$2, () => {
+      return p.item.text;
+    }, _el$3);
+    insert(_el$2, createComponent(ActsParts, {
+      get acts() {
+        return p.item.acts;
+      },
+      lead: true
+    }), _el$4);
+    effect2(() => {
+      return {
+        e: readShallow(["done-foot", p.item.cls]),
+        t: p.item.acts ? "Actions taken:\n" + p.item.acts.title : void 0,
+        a: p.item.acts ? "list" : void 0
+      };
+    }, ({ e, t, a }, _p$) => {
+      className(_el$2, e, _p$?.e);
+      t !== _p$?.t && setAttribute(_el$2, "data-tip", t);
+      a !== _p$?.a && setAttribute(_el$2, "data-tip-kind", a);
+    });
+    return _el$2;
+  })();
+  var ReplyHead = (p) => (() => {
+    var _el$5 = _tmpl$37();
+    var _el$6 = _el$5.firstChild;
+    var _el$7 = _el$6.nextSibling;
+    _el$5.addEventListener("click", () => jumpToAsk(p.item.ask));
+    insert(_el$7, () => {
+      return p.item.title || "Earlier request";
+    });
+    effect2(() => "Replying to: " + (p.item.title || "earlier request") + ". Jump to the question", (_v$, _$p) => {
+      _v$ !== _$p && setAttribute(_el$5, "aria-label", _v$);
+    });
+    return _el$5;
+  })();
+  var WormIcon = () => _tmpl$46();
+  var ModeNote = (p) => (() => {
+    var _el$9 = _tmpl$56();
+    var _el$10 = _el$9.firstChild;
+    insert(_el$9, (() => {
+      var _c$ = memo(() => {
+        return !!p.item.worm;
+      });
+      return () => {
+        return _c$() ? createComponent(WormIcon, {}) : void 0;
+      };
+    })(), _el$10);
+    insert(_el$10, () => {
+      return p.item.text;
+    });
+    effect2(() => {
+      return {
+        e: !!p.item.worm,
+        t: p.item.folders.length ? p.item.folders.join("\n") : void 0
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && _el$9.classList.toggle("worm", e);
+      t !== _p$?.t && setAttribute(_el$9, "data-tip", t);
+    });
+    return _el$9;
+  })();
+  var McpNote = (p) => (() => {
+    var _el$11 = _tmpl$66();
+    insert(_el$11, () => {
+      return p.text;
+    });
+    return _el$11;
+  })();
+  var RewindNote = (p) => (() => {
+    var _el$12 = _tmpl$76();
+    var _el$13 = _el$12.firstChild;
+    var _el$14 = _el$13.nextSibling;
+    insert(_el$14, () => {
+      return p.text;
+    });
+    return _el$12;
+  })();
+  var Summary = (p) => (() => {
+    var _el$15 = _tmpl$86();
+    var _el$16 = _el$15.firstChild;
+    var _el$17 = _el$16.nextSibling;
+    effect2(() => p.html, (_v$) => {
+      _el$17.innerHTML = _v$;
+    });
+    return _el$15;
+  })();
+
+  // src/panel/views/JobLine.tsx
+  var _tmpl$38 = /* @__PURE__ */ template(`<div><svg class=wc-hook viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M3 1.5v4.5a4 4 0 0 0 4 4h5"></path></svg><button class=wc-title data-tip="Open the worker's transcript"></button><button class=wc-ind><span class=wc-dots><i></i><i></i><i></i></span><span class=wc-mark></span></button><span class=wc-more><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="m6 4 4 4-4 4">`);
+  var _tmpl$211 = /* @__PURE__ */ template(`<span class=wc-meta data-tip-kind=list><!><span class=wc-took>`);
+  var _tmpl$39 = /* @__PURE__ */ template(`<span class=wc-meta>`);
+  var MARK2 = {
+    working: "",
+    needs: "needs you",
+    done: "✓",
+    stopped: "■",
+    failed: "!",
+    unfinished: "!"
+  };
+  var HOW = {
+    working: "",
+    needs: "",
+    done: "",
+    stopped: "Stopped",
+    failed: "Failed",
+    unfinished: "Not finished"
+  };
+  var running = (j, _now) => {
+    const steps = j.steps.length ? jobSteps(j) : [];
+    return (steps.length ? stepsDone(steps) + "/" + steps.length + " · " : "") + since2(j.start);
+  };
+  var ended = (j) => [HOW[j.status], j.steps.length && j.status !== "done" ? Math.min(j.done, j.steps.length) + "/" + j.steps.length : ""].filter(Boolean).join(" · ");
+  var JobLine = (p) => {
+    const mark2 = (e) => {
+      e.stopPropagation();
+      if (s.pop?.job === p.job.id && s.pop.pinned) hidePop();
+      else showPop(p.job.id, true);
+    };
+    var _el$ = _tmpl$38();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.nextSibling;
+    var _el$4 = _el$3.nextSibling;
+    var _el$5 = _el$4.firstChild;
+    var _el$6 = _el$5.nextSibling;
+    var _el$7 = _el$4.nextSibling;
+    _el$.addEventListener("click", () => openSplit(p.job.id));
+    insert(_el$3, () => {
+      return p.job.title;
+    });
+    _el$4.addEventListener("click", mark2);
+    _el$4.addEventListener("mouseleave", () => {
+      if (!s.pop?.pinned) hidePop();
+    });
+    _el$4.addEventListener("mouseenter", () => showPop(p.job.id, false));
+    ref(() => {
+      return (e) => {
+        markEl.set(p.job.id, e);
+      };
+    }, _el$4);
+    insert(_el$6, () => {
+      return MARK2[p.job.status];
+    });
+    insert(_el$, (() => {
+      var _c$ = memo(() => {
+        return !isOpen2(p.job);
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$8 = _tmpl$211();
+          var _el$9 = _el$8.firstChild;
+          var _el$10 = _el$9.nextSibling;
+          insert(_el$8, () => {
+            return ended(p.job);
+          }, _el$9);
+          insert(_el$8, createComponent(ActsParts, {
+            get acts() {
+              return p.job.acts;
+            },
+            get lead() {
+              return !!ended(p.job);
+            }
+          }), _el$10);
+          insert(_el$10, () => {
+            return (ended(p.job) || p.job.acts?.parts.length ? " · " : "") + since2(p.job.start, p.job.end);
+          });
+          effect2(() => p.job.acts?.title || "", (_v$, _$p) => {
+            _v$ !== _$p && setAttribute(_el$8, "data-tip", _v$);
+          });
+          return _el$8;
+        })() : (() => {
+          var _el$11 = _tmpl$39();
+          insert(_el$11, () => {
+            return running(p.job, s.now);
+          });
+          return _el$11;
+        })();
+      };
+    })(), _el$7);
+    effect2(() => {
+      return {
+        e: readShallow([
+          "wchip",
+          p.job.status,
+          { viewing: s.splitJob === p.job.id }
+        ]),
+        t: p.job.id,
+        a: p.job.status === "working" ? "Worker steps" : "Worker " + p.job.status + " · steps"
+      };
+    }, ({ e, t, a }, _p$) => {
+      className(_el$, e, _p$?.e);
+      t !== _p$?.t && setAttribute(_el$, "data-job", t);
+      a !== _p$?.a && setAttribute(_el$4, "aria-label", a);
+    });
+    return _el$;
+  };
+
+  // src/panel/views/Attach.tsx
+  function imgSrc(b64) {
+    return (b64.startsWith("/9j/") ? "data:image/jpeg;base64," : "data:image/png;base64,") + b64;
+  }
+  var lightbox = byId("lightbox");
+  function openLightbox(src) {
+    const im = lightbox.querySelector("img");
+    if (im) im.src = src;
+    lightbox.classList.add("open");
+  }
+  async function addPendingImage(b64) {
+    put2((x) => {
+      x.pendingImages.push(b64);
+    });
+    syncSendState();
+  }
+  function onStarters(_ev) {
+  }
+  function onStartersMenuRequest() {
+  }
+  function onRepoHints(_ev) {
+  }
+  function mountAttach() {
+  }
+
+  // src/panel/views/EditMessage.tsx
+  var _tmpl$40 = /* @__PURE__ */ template(`<textarea class=msg-edit-input rows=1 aria-label="Edit message">`);
+  var _tmpl$212 = /* @__PURE__ */ template(`<div class=msg-edit-bar><button class=msg-edit-btn data-tip=Cancel aria-label=Cancel><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8"></path></svg></button><button class="msg-edit-btn go"data-tip="Rerun from here"aria-label="Rerun from here"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round stroke-linejoin=round><path d="M3 8.5 6.2 11.5 13 4.5">`);
+  var EditBox = (p) => {
+    let ta, go;
+    const fit = () => {
+      if (!ta || !go) return;
+      ta.style.height = "auto";
+      ta.style.height = Math.min(ta.scrollHeight, 220) + "px";
+      go.disabled = !ta.value.trim();
+    };
+    onSettled(() => {
+      if (!ta) return;
+      ta.value = p.item.text;
+      fit();
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    });
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cancelEdit();
+      } else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        submitEdit("ask");
+      }
+    };
+    return [(() => {
+      var _el$ = _tmpl$40();
+      _el$.addEventListener("keydown", onKey);
+      _el$.addEventListener("input", fit);
+      ref(() => {
+        return (e) => {
+          ta = e;
+        };
+      }, _el$);
+      effect2(() => !!s.editing?.wait, (_v$, _$p) => {
+        _v$ !== _$p && setAttribute(_el$, "readonly", _v$);
+      });
+      return _el$;
+    })(), (() => {
+      var _el$2 = _tmpl$212();
+      var _el$3 = _el$2.firstChild;
+      var _el$4 = _el$3.nextSibling;
+      _el$3.addEventListener("click", (e) => {
+        e.stopPropagation();
+        cancelEdit();
+      });
+      _el$4.addEventListener("click", (e) => {
+        e.stopPropagation();
+        submitEdit("ask");
+      });
+      ref(() => {
+        return (e) => {
+          go = e;
+        };
+      }, _el$4);
+      return _el$2;
+    })()];
+  };
+
+  // src/panel/views/MessageBar.tsx
+  var _tmpl$41 = /* @__PURE__ */ template(`<div class=msg-bar>`);
+  var _tmpl$213 = /* @__PURE__ */ template(`<button>`);
+  var ACTS = {
+    quote: {
+      tip: "Quote in your message",
+      svg: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5 2.8 7.2l3.7 3.7M3 7.2h6.2a4 4 0 0 1 4 4v1"/></svg>'
+    },
+    copy: {
+      tip: "Copy message",
+      svg: window.mentatMd.COPY_SVG
+    },
+    edit: {
+      tip: "Edit and rerun",
+      svg: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>'
+    }
+  };
+  var SENT = [
+    "quote",
+    "copy",
+    "edit"
+  ];
+  var GOT = ["quote", "copy"];
+  function pickedIn(el) {
+    const sel = window.getSelection();
+    return el && sel && !sel.isCollapsed && el.contains(sel.anchorNode) && el.contains(sel.focusNode) ? sel.toString().trim() : "";
+  }
+  var MessageBar = (p) => {
+    const [copied, setCopied] = createSignal2(false);
+    const act = (k) => {
+      if (k === "edit") startEdit(p.id);
+      else if (k === "quote") setReplyQuote(pickedIn(itemEl.get(p.id)) || p.text);
+      else navigator.clipboard?.writeText(p.text).then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1200);
+      });
+    };
+    var _el$ = _tmpl$41();
+    insert(_el$, createComponent(For, {
+      get each() {
+        return p.sent ? SENT : GOT;
+      },
+      children: (k) => (() => {
+        var _el$2 = _tmpl$213();
+        _el$2.addEventListener("click", () => act(k));
+        setAttribute(_el$2, "data-act", k);
+        effect2(() => {
+          return {
+            e: "msg-" + k,
+            t: ACTS[k].tip,
+            a: ACTS[k].tip,
+            o: k === "copy" && copied() ? window.mentatMd.CHECK_SVG : ACTS[k].svg
+          };
+        }, ({ e, t, a, o }, _p$) => {
+          className(_el$2, e, _p$?.e);
+          t !== _p$?.t && setAttribute(_el$2, "data-tip", t);
+          a !== _p$?.a && setAttribute(_el$2, "aria-label", a);
+          o !== _p$?.o && (_el$2.innerHTML = o);
+        });
+        return _el$2;
+      })()
+    }));
+    return _el$;
+  };
+  function sentAt(i) {
+    const t = i.k === "user" && i.mid ? parseInt(i.mid.slice(1, 9), 36) : i.at;
+    return t > 16e11 && t <= Date.now() + 6e4 ? t : 0;
+  }
+  function ago(t) {
+    const m = Math.max(0, Math.floor((Date.now() - t) / 6e4));
+    return m < 1 ? "now" : m < 60 ? m + "m" : m < 1440 ? Math.floor(m / 60) + "h" : Math.floor(m / 1440) + "d";
+  }
+  function stamp(el, item) {
+    const bar = el.querySelector(":scope > .msg-bar"), t = bar ? sentAt(item) : 0;
+    if (bar && t && bar.dataset.ago !== ago(t)) bar.dataset.ago = ago(t);
+  }
+
+  // src/panel/views/Message.tsx
+  var _tmpl$47 = /* @__PURE__ */ template(`<div class=msg-imgs>`);
+  var _tmpl$214 = /* @__PURE__ */ template(`<img class=msg-img alt="pasted image">`);
+  var _tmpl$310 = /* @__PURE__ */ template(`<div class="msg user"><!><!>`);
+  var _tmpl$48 = /* @__PURE__ */ template(`<span class=msg-react role=img>`);
+  var _tmpl$57 = /* @__PURE__ */ template(`<div class="msg assistant"><!><!><!><!><!>`);
+  var _tmpl$67 = /* @__PURE__ */ template(`<div class=ack>`);
+  var _tmpl$77 = /* @__PURE__ */ template(`<div class=wchips>`);
+  var _tmpl$87 = /* @__PURE__ */ template(`<div>`);
+  var { renderMarkdown: renderMarkdown2 } = window.mentatMd;
+  var Images = (p) => memo(() => {
+    return memo(() => {
+      return !!p.images.length;
+    })() ? (() => {
+      var _el$ = _tmpl$47();
+      insert(_el$, createComponent(For, {
+        get each() {
+          return p.images;
+        },
+        keyed: false,
+        children: (b) => (() => {
+          var _el$2 = _tmpl$214();
+          _el$2.addEventListener("click", () => openLightbox(imgSrc(b())));
+          effect2(() => imgSrc(b()), (_v$, _$p) => {
+            _v$ !== _$p && setAttribute(_el$2, "src", _v$);
+          });
+          return _el$2;
+        })()
+      }));
+      return _el$;
+    })() : void 0;
+  });
+  var REACTION_MEANINGS = {
+    "👀": "Seen it, looking into it",
+    "👍": "Got it, working on it",
+    "✅": "Done, nothing more needed",
+    "✋": "Stopped, as you asked"
+  };
+  var meaning = (emoji) => REACTION_MEANINGS[emoji.replace(/\uFE0F/g, "")];
+  var User = (p) => {
+    const editing = () => s.editing?.id === p.item.id;
+    var _el$3 = _tmpl$310();
+    var _el$4 = _el$3.firstChild;
+    var _el$5 = _el$4.nextSibling;
+    _el$3.addEventListener("focusin", (e) => stamp(e.currentTarget, p.item));
+    _el$3.addEventListener("pointerover", (e) => stamp(e.currentTarget, p.item));
+    ref(() => {
+      return (e) => {
+        itemEl.set(p.item.id, e);
+      };
+    }, _el$3);
+    insert(_el$3, createComponent(Images, { get images() {
+      return p.item.images;
+    } }), _el$4);
+    insert(_el$3, (() => {
+      var _c$ = memo(() => {
+        return !editing();
+      });
+      return () => {
+        return _c$() ? [
+          memo(() => {
+            return nodes(p.item.text ? renderMarkdown2(p.item.text, false) : "");
+          }),
+          createComponent(Show, {
+            get when() {
+              return p.item.text.trim();
+            },
+            get children() {
+              return createComponent(MessageBar, {
+                get id() {
+                  return p.item.id;
+                },
+                get text() {
+                  return p.item.text.trim();
+                },
+                sent: true
+              });
+            }
+          }),
+          createComponent(Show, {
+            get when() {
+              return p.item.reaction;
+            },
+            get children() {
+              var _el$6 = _tmpl$48();
+              insert(_el$6, () => {
+                return p.item.reaction;
+              });
+              effect2(() => {
+                return {
+                  e: meaning(p.item.reaction),
+                  t: meaning(p.item.reaction) ? 0 : void 0,
+                  a: meaning(p.item.reaction) || "Reaction " + p.item.reaction
+                };
+              }, ({ e, t, a }, _p$) => {
+                e !== _p$?.e && setAttribute(_el$6, "data-tip", e);
+                t !== _p$?.t && setAttribute(_el$6, "tabindex", t);
+                a !== _p$?.a && setAttribute(_el$6, "aria-label", a);
+              });
+              return _el$6;
+            }
+          })
+        ] : createComponent(EditBox, { get item() {
+          return p.item;
+        } });
+      };
+    })(), _el$5);
+    effect2(() => {
+      return {
+        e: p.item.mid || void 0,
+        t: turnLabel(p.item.text),
+        a: !!(!p.item.text && p.item.images.length > 0),
+        o: !!p.item.reaction,
+        i: !!editing(),
+        n: !!(editing() && !!s.editing?.wait)
+      };
+    }, ({ e, t, a, o, i, n }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$3, "data-mid", e);
+      t !== _p$?.t && setAttribute(_el$3, "data-turn", t);
+      a !== _p$?.a && _el$3.classList.toggle("img-only", a);
+      o !== _p$?.o && _el$3.classList.toggle("reacted", o);
+      i !== _p$?.i && _el$3.classList.toggle("editing", i);
+      n !== _p$?.n && _el$3.classList.toggle("edit-wait", n);
+    });
+    return _el$3;
+  };
+  var Reply = (p) => (() => {
+    var _el$7 = _tmpl$57();
+    var _el$8 = _el$7.firstChild;
+    var _el$9 = _el$8.nextSibling;
+    var _el$10 = _el$9.nextSibling;
+    var _el$11 = _el$10.nextSibling;
+    var _el$12 = _el$11.nextSibling;
+    _el$7.addEventListener("focusin", (e) => stamp(e.currentTarget, p.item));
+    _el$7.addEventListener("pointerover", (e) => stamp(e.currentTarget, p.item));
+    ref(() => {
+      return (e) => {
+        itemEl.set(p.item.id, e);
+      };
+    }, _el$7);
+    insert(_el$7, (() => {
+      var _c$2 = memo(() => {
+        return !!p.item.ack;
+      });
+      return () => {
+        return _c$2() ? (() => {
+          var _el$13 = _tmpl$67();
+          effect2(() => renderMarkdown2(p.item.ack, false), (_v$) => {
+            _el$13.innerHTML = _v$;
+          });
+          return _el$13;
+        })() : void 0;
+      };
+    })(), _el$8);
+    insert(_el$7, (() => {
+      var _c$3 = memo(() => {
+        return !!p.item.chips;
+      });
+      return () => {
+        return _c$3() ? (() => {
+          var _el$14 = _tmpl$77();
+          insert(_el$14, createComponent(For, {
+            get each() {
+              return s.jobs.filter((j) => j.home === p.item.id && !j.live);
+            },
+            keyed: (j) => j.id,
+            children: (j) => createComponent(JobLine, { get job() {
+              return j();
+            } })
+          }));
+          return _el$14;
+        })() : void 0;
+      };
+    })(), _el$9);
+    insert(_el$7, () => {
+      return nodes(p.item.html);
+    }, _el$10);
+    insert(_el$7, (() => {
+      var _c$4 = memo(() => {
+        return p.item.body !== null;
+      });
+      return () => {
+        return _c$4() ? (() => {
+          var _el$15 = _tmpl$87();
+          effect2(() => p.item.body ?? "", (_v$) => {
+            _el$15.innerHTML = _v$;
+          });
+          return _el$15;
+        })() : void 0;
+      };
+    })(), _el$11);
+    insert(_el$7, (() => {
+      var _c$5 = memo(() => {
+        return !!p.item.raw;
+      });
+      return () => {
+        return _c$5() ? createComponent(MessageBar, {
+          get id() {
+            return p.item.id;
+          },
+          get text() {
+            return ownText(p.item);
+          },
+          sent: false
+        }) : void 0;
+      };
+    })(), _el$12);
+    return _el$7;
+  })();
+
+  // src/panel/views/Log.tsx
+  var _tmpl$49 = /* @__PURE__ */ template(`<div class="msg error">`);
+  var _tmpl$215 = /* @__PURE__ */ template(`<div id=turnLive class=turn-live><!><!>`);
+  var log = byId("log");
+  var chat = scroller(log, { rail: byId("turnRail") });
+  var scroll = chat.scroll;
+  function pick2(i, k) {
+    return is(i, k) ? i : void 0;
+  }
+  var Entry = (p) => createComponent(Switch, { get children() {
+    return [
+      createComponent(Match, {
+        get when() {
+          return pick2(p.item, "user");
+        },
+        children: (i) => createComponent(User, { get item() {
+          return i();
+        } })
+      }),
+      createComponent(Match, {
+        get when() {
+          return pick2(p.item, "reply");
+        },
+        children: (i) => createComponent(Reply, { get item() {
+          return i();
+        } })
+      }),
+      createComponent(Match, {
+        get when() {
+          return pick2(p.item, "error");
+        },
+        children: (i) => (() => {
+          var _el$ = _tmpl$49();
+          insert(_el$, () => {
+            return i().text;
+          });
+          return _el$;
+        })()
+      }),
+      createComponent(Match, {
+        get when() {
+          return pick2(p.item, "card");
+        },
+        children: (i) => createComponent(ApprovalCard, { get item() {
+          return i();
+        } })
+      }),
+      createComponent(Match, {
+        get when() {
+          return pick2(p.item, "confirm");
+        },
+        children: (i) => createComponent(EditConfirm, { get item() {
+          return i();
+        } })
+      }),
+      createComponent(Match, {
+        get when() {
+          return pick2(p.item, "head");
+        },
+        children: (i) => createComponent(ReplyHead, { get item() {
+          return i();
+        } })
+      }),
+      createComponent(Match, {
+        get when() {
+          return pick2(p.item, "foot");
+        },
+        children: (i) => createComponent(Foot, { get item() {
+          return i();
+        } })
+      }),
+      createComponent(Match, {
+        get when() {
+          return pick2(p.item, "mode");
+        },
+        children: (i) => createComponent(ModeNote, { get item() {
+          return i();
+        } })
+      }),
+      createComponent(Match, {
+        get when() {
+          return pick2(p.item, "mcp");
+        },
+        children: (i) => createComponent(McpNote, { get text() {
+          return i().text;
+        } })
+      }),
+      createComponent(Match, {
+        get when() {
+          return pick2(p.item, "rewound");
+        },
+        children: (i) => createComponent(RewindNote, { get text() {
+          return i().text;
+        } })
+      }),
+      createComponent(Match, {
+        get when() {
+          return pick2(p.item, "summary");
+        },
+        children: (i) => createComponent(Summary, { get html() {
+          return i().html;
+        } })
+      })
+    ];
+  } });
+  var TurnLive = () => (() => {
+    var _el$2 = _tmpl$215();
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$3.nextSibling;
+    insert(_el$2, createComponent(For, {
+      get each() {
+        return s.jobs.filter((j) => j.live);
+      },
+      keyed: (j) => j.id,
+      children: (j) => createComponent(JobLine, { get job() {
+        return j();
+      } })
+    }), _el$3);
+    insert(_el$2, createComponent(LiveLine, {}), _el$4);
+    effect2(() => !!s.live.needs, (_v$, _$p) => {
+      _v$ !== _$p && _el$2.classList.toggle("needs", _v$);
+    });
+    return _el$2;
+  })();
+  function onClick(e) {
+    const link2 = closest(e, ".file-link");
+    if (link2) {
+      e.preventDefault();
+      post({
+        type: "open_file",
+        path: link2.dataset.path,
+        line: Number(link2.dataset.line || 1)
+      });
+      return;
+    }
+    const full = closest(e, ".full-report"), job = full && jobOf(Number(full.dataset.job));
+    if (job) {
+      openSplit(job.id);
+      return;
+    }
+    const btn = closest(e, ".copy-btn");
+    if (!btn) return;
+    const code = decodeURIComponent(btn.dataset.code || "");
+    if (btn.matches(".run-code-btn")) {
+      if (code) post({
+        type: "run_in_terminal",
+        command: code
+      });
+      return;
+    }
+    navigator.clipboard?.writeText(code).then(() => {
+      btn.innerHTML = window.mentatMd.CHECK_SVG;
+      setTimeout(() => {
+        btn.innerHTML = window.mentatMd.COPY_SVG;
+      }, 1200);
+    });
+  }
+  function mountLog() {
+    render(() => [
+      memo(() => {
+        return memo(() => {
+          return !!s.welcome;
+        })() ? createComponent(WelcomeBox, {}) : void 0;
+      }),
+      createComponent(For, {
+        get each() {
+          return s.log;
+        },
+        keyed: (i) => i.id,
+        children: (i) => createComponent(Entry, { get item() {
+          return i();
+        } })
+      }),
+      memo(() => {
+        return memo(() => {
+          return !!s.busy;
+        })() ? createComponent(TurnLive, {}) : void 0;
+      })
+    ], log);
+    log.addEventListener("click", onClick);
+    log.addEventListener("scroll", () => {
+      if (s.pop) hidePop();
+    });
+  }
+
+  // src/panel/views/FullScreen.tsx
+  function sideSync() {
+    const b = document.body.classList;
+    b.toggle("side-open", b.contains("wv-open") || b.contains("ov-open") || b.contains("cx-open"));
+    chat.syncSoon();
+  }
+  function fsToggle(_what) {
+  }
+  function fsChats() {
+  }
+  function fsTurn(_on) {
+  }
+  function onSessions(ev) {
+    put2((x) => {
+      x.pastChats = ev.sessions ?? [];
+      x.chatNow = ev.current ?? null;
+    });
+  }
+  function mountFullScreen() {
+  }
+
+  // src/panel/views/Context.tsx
+  function cxSend(m) {
+    post({
+      type: "context",
+      ...m
+    });
+  }
+  function cxClose() {
+    document.body.classList.remove("cx-open");
+    sideSync();
+  }
+  function onContext(_ev) {
+  }
+  function mountContext() {
+  }
+
+  // src/panel/views/Overview.tsx
+  function ovOpen() {
+  }
+  function ovClose() {
+    document.body.classList.remove("ov-open");
+    byId("ovBtn").classList.remove("open");
+    sideSync();
+  }
+  function ovBadge() {
+  }
+  function mountOverview() {
+  }
+
+  // src/panel/views/ModeStrip.tsx
+  var ACCENT = {
+    ask: "m-ask",
+    edit: "m-edit",
+    auto: "m-auto",
+    "shai-hulud": "m-worm"
+  };
+  var shownMode = "";
+  function updatePlanBtn() {
+    document.body.classList.remove(...Object.values(ACCENT));
+    document.body.classList.add(ACCENT[s.curMode]);
+    if (s.curMode !== shownMode) {
+      shownMode = s.curMode;
+      post({
+        type: "mode_shown",
+        mode: s.curMode
+      });
+    }
+  }
+  function setIncognito(on2) {
+    put2((x) => {
+      x.incognito = on2;
+    });
+    syncHint();
+    paintWelcomeGhost();
+  }
+  function mountModeStrip() {
+    document.body.classList.add("m-edit");
+  }
+
+  // src/panel/jobs.ts
+  var AUTO_STEPS = ["Look at the code", "Make the changes", "Run checks", "Report back"];
+  var READ_STEPS = ["Find the relevant files", "Read them", "Write the answer"];
+  var READ_ASK = /^\s*(?:\/explain\b|summari[sz]e|explain|describe|what\b|what's|why\b|how (?:does|do|is|are|can|would)|where\b|which\b|who\b|list\b|show me|tell me|give me an? (?:overview|summary)|walk me through|review|find\b|look at|check (?:what|how|whether|if)|is there|are there|does\b|do we|can you (?:explain|summari[sz]e|tell|describe|find|show))/i;
+  var CHANGE_WORDS = /\b(?:fix|add|change|edit|write|create|implement|refactor|rename|remove|delete|update|make|bump|install|commit|push|merge|apply|replace|move|convert|generate|set up|run)\b/i;
+  function readOnlyAsk(text) {
+    if (s.curMode === "ask") return true;
+    const t = firstLine(text);
+    return READ_ASK.test(t) && !CHANGE_WORDS.test(t.replace(/^\s*\S+/, ""));
+  }
+  var isOpen2 = (j) => j.status === "working" || j.status === "needs";
+  function jobSteps(job) {
+    const fin = !isOpen2(job), f = job.flags;
+    if (job.steps.length) return job.steps.map((text, i) => ({
+      text,
+      state: i < job.done || job.status === "done" ? "done" : i === job.done ? fin ? "stopped" : "cur" : "todo"
+    }));
+    if (job.kind === "read" && !f.edit) {
+      const cur2 = [true, f.read, f.report].lastIndexOf(true);
+      return READ_STEPS.map((text, i) => ({
+        text,
+        state: i < cur2 || job.status === "done" ? "done" : i === cur2 ? fin ? "stopped" : "cur" : "todo"
+      }));
+    }
+    const cur = [true, f.edit, f.checking, fin || f.report].lastIndexOf(true);
+    return AUTO_STEPS.map((text, i) => {
+      const did = i === 0 || i === 1 && f.edit || i === 2 && f.check;
+      if (fin) return { text, state: i === 3 ? job.status === "done" ? "done" : "stopped" : did ? "done" : "skip" };
+      return { text, state: i < cur ? did ? "done" : "todo" : i === cur ? "cur" : "todo" };
+    });
+  }
+  var stepsDone = (steps) => steps.filter((x) => x.state === "done" || x.state === "skip").length;
+  function jobMeta(job) {
+    return {
+      id: job.id,
+      title: job.title,
+      status: job.status,
+      steps: jobSteps(job),
+      auto: !job.steps.length,
+      start: job.start,
+      end: job.end,
+      now: job.now,
+      model: job.model,
+      ctx: job.ctx ? { used: job.ctx.used, total: job.ctx.total } : null
+    };
+  }
+  var jobSeq = 0;
+  function startJob(title, ack) {
+    if (s.curJob) {
+      const id2 = s.curJob;
+      finishJob(id2, "done");
+      jobEvent(id2, { type: "end", how: "Done" });
+    }
+    ensureWork();
+    const home = ensureReply(), id = ++jobSeq, now = Date.now(), ask = all("user").pop();
+    putItem(home, "reply", (i) => {
+      if (ack) i.ack = ack;
+      i.chips = true;
+    });
+    jobEvents.set(id, []);
+    const kind = readOnlyAsk(lastUserText()) ? "read" : "change";
+    put2((x) => {
+      x.now = now;
+      x.jobs.push({
+        id,
+        title,
+        status: "working",
+        kind,
+        model: x.hasOrchestrator ? "" : x.modelName,
+        now: "",
+        ask: ask?.id ?? 0,
+        askMid: ask?.mid ?? "",
+        home,
+        live: true,
+        steps: [],
+        done: 0,
+        flags: { edit: false, check: false, checking: false, read: false, report: false },
+        start: now,
+        end: 0,
+        stepAt: now,
+        stepTools: 0,
+        tools: 0,
+        toolAt: 0,
+        ctx: null,
+        acts: null,
+        branch: "",
+        base: "",
+        cps: []
+      });
+      x.curJob = id;
+    });
+    if (v.pendingThink) {
+      jobEvent(id, { type: "think", text: v.pendingThink });
+      v.pendingThink = "";
+    }
+    scroll();
+  }
+  function ensureJob() {
+    if (s.curJob) return s.curJob;
+    startJob(shortTitle(lastUserText()), "");
+    if (v.curRaw.trim()) {
+      jobEvent(s.curJob, { type: "say", text: v.curRaw });
+      v.curRaw = "";
+      v.curShown = 0;
+      putItem(v.curReply, "reply", (i) => {
+        i.body = "";
+      });
+    }
+    return s.curJob;
+  }
+  function setJobStatus(id, status) {
+    if (!id || jobOf(id)?.status === status) return;
+    put2((x) => {
+      x.now = Date.now();
+      for (const j of x.jobs) if (j.id === id) j.status = status;
+    });
+    jobChanged(id);
+  }
+  function finishJob(id, status) {
+    if (!id) return;
+    putJob(id, (j) => {
+      j.end = j.end || Date.now();
+      j.now = "";
+      j.live = false;
+    });
+    setJobStatus(id, status);
+    if (s.curJob === id) put2((x) => {
+      x.curJob = 0;
+    });
+  }
+  var STEP_VERB2 = {
+    run_command: "Run",
+    read_file: "Read",
+    list_files: "List",
+    search: "Search",
+    outline: "Outline",
+    write_file: "Write",
+    append_file: "Append",
+    replace_in_file: "Edit",
+    replace_lines: "Edit",
+    ask_specialist: "Ask",
+    review: "Review",
+    submit_plan: "Plan",
+    remote_read: "Read",
+    remote_write: "Write",
+    remote_exec: "Run"
+  };
+  var MAX_JOB_EVENTS = 4e3;
+  function apply2(j, ev, at) {
+    if (ev.type === "tool_start") {
+      const n = ev.name || "";
+      if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) {
+        j.flags.edit = true;
+        j.flags.checking = false;
+      }
+      if (/^(run_command|review|remote_exec)$/.test(n)) {
+        j.flags.check = true;
+        j.flags.checking = j.flags.edit;
+      }
+      if (/^(read_file|remote_read|outline)$/.test(n)) j.flags.read = true;
+      if (n !== "checklist") {
+        j.now = (STEP_VERB2[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60);
+        j.tools++;
+        j.stepTools++;
+        j.flags.report = false;
+        j.toolAt = at;
+      }
+    } else if (ev.type === "say") {
+      if (j.tools && ev.text.trim() && !j.flags.report) {
+        j.flags.report = true;
+        j.now = "Writing the report";
+      }
+    } else if (ev.type === "checklist" || ev.type === "plan") {
+      if (ev.steps?.length) j.steps = ev.steps.map(String).slice(0, 12);
+      const done = Math.max(0, Number(ev.done) || 0);
+      if (done !== j.done) {
+        j.stepAt = at;
+        j.stepTools = 0;
+      }
+      j.done = done;
+    } else if (ev.type === "run_start") {
+      if (ev.model) j.model = ev.model;
+    } else if (ev.type === "worktree") {
+      j.branch = ev.branch || "";
+      j.base = ev.base || "";
+    } else if (ev.type === "checkpoint") {
+      j.cps.push({ sha: ev.sha || "", label: ev.label || "", n: Number(ev.n) || j.cps.length + 1 });
+      if (ev.branch) j.branch = ev.branch;
+    }
+  }
+  function jobEvent(id, event) {
+    const job = jobOf(id), events = jobEvents.get(id);
+    if (!job || !events) return;
+    const at = event.at ?? Date.now(), ev = { ...event, at };
+    events.push(ev);
+    if (events.length > MAX_JOB_EVENTS) events.splice(0, events.length - MAX_JOB_EVENTS);
+    put2((x) => {
+      x.now = Date.now();
+      const j = x.jobs.find((y) => y.id === id);
+      if (j) apply2(j, ev, at);
+    });
+    if (s.splitJob === id) workerView.event(id, jobMeta(job), ev);
+    if (s.editorJob === id) post({ type: "worker_event", job: id, meta: jobMeta(job), ev });
+  }
+  function jobChanged(id) {
+    const job = jobOf(id);
+    if (!job) return;
+    if (s.splitJob === id) workerView.event(id, jobMeta(job), null);
+    if (s.editorJob === id) post({ type: "worker_event", job: id, meta: jobMeta(job), ev: null });
+  }
+  function stepWaiting(on2) {
+    const j = curJob();
+    if (j && on2 && j.status === "working") setJobStatus(j.id, "needs");
+    else if (j && !on2 && j.status === "needs") setJobStatus(j.id, "working");
+  }
+  var workerViewEl = document.getElementById("workerView") ?? document.body;
+  var workerView = mountWorker(workerViewEl.appendChild(document.createElement("div")), {
+    post: (m) => post({ type: "worker_steer", job: m.job, text: m.text }),
+    onBack: () => closeSplit(),
+    onNeeds: () => {
+      const card = itemEl.get(ovPending().pop()?.id ?? 0);
+      if (!card) return;
+      if (window.innerWidth < 600) {
+        v.ovFrom = false;
+        closeSplit();
+      } else if (document.body.classList.contains("fs-full")) fsToggle("wide");
+      chat.unpin();
+      card.scrollIntoView({ block: "center" });
+      card.querySelector(".card-actions button, .card-actions input")?.focus({ preventScroll: true });
+    },
+    onPopOut: (id) => {
+      const j = jobOf(id);
+      if (!j) return;
+      closeSplit();
+      put2((x) => {
+        x.editorJob = id;
+      });
+      post({ type: "open_worker", job: { meta: jobMeta(j), events: jobEvents.get(id) } });
+    }
+  });
+  function openSplit(id) {
+    const job = jobOf(id);
+    if (!job) return;
+    hidePop();
+    ovClose();
+    cxClose();
+    v.ovFrom = v.rightHidden = false;
+    document.body.classList.add("wv-open");
+    put2((x) => {
+      x.splitJob = id;
+    });
+    sideSync();
+    workerView.load({ meta: jobMeta(job), events: jobEvents.get(id) ?? [] });
+    updatePlanBtn();
+    requestAnimationFrame(() => {
+      workerView.sync();
+      chat.sync();
+    });
+    renderLive();
+  }
+  function closeSplit(auto = false) {
+    const refocus = !auto || workerViewEl.contains(document.activeElement);
+    const back = v.ovFrom && !auto;
+    v.ovFrom = false;
+    document.body.classList.remove("wv-open");
+    put2((x) => {
+      x.splitJob = 0;
+    });
+    sideSync();
+    if (back) ovOpen();
+    else if (refocus) input.focus();
+  }
+  function closeDone(id) {
+    if (id && s.splitJob === id && jobOf(id)?.status === "done" && !workerView.reading()) closeSplit(true);
+  }
+
+  // src/panel/views/Usage.tsx
+  function setRing(used, _estimated) {
+    put2((x) => {
+      x.ctxUsed = used;
+    });
+  }
+  function onStats(_s) {
+  }
+  function mountUsage() {
+    setRing(0, false);
+  }
+
+  // src/panel/run.ts
+  var { renderMarkdown: renderMarkdown3 } = window.mentatMd;
+  function setBusy(on2) {
+    document.body.classList.toggle("busy", on2);
+    if (s.busy !== on2) setTimeout(() => fsTurn(on2), 0);
+    if (on2) startLive();
+    else {
+      v.runStart = 0;
+      finishWork();
+    }
+    put2((x) => {
+      x.busy = on2;
+      if (on2) return;
+      x.stopping = false;
+      x.stall = "";
+      for (const j of x.jobs) if (j.live) {
+        j.live = false;
+        j.home = 0;
+      }
+    });
+    if (on2) scroll();
+  }
+  var workTimer = 0;
+  function ensureWork() {
+    ensureReply();
+    if (v.workStart) return;
+    v.workStart = Date.now();
+    clearInterval(workTimer);
+    workTimer = window.setInterval(() => {
+      const sec = Math.max(1, Math.round((Date.now() - v.workStart) / 1e3));
+      if (s.busy && sec % 6 === 0 && !s.live.detail) nextQuote();
+    }, 1e3);
+  }
+  function finishWork() {
+    clearInterval(workTimer);
+    workTimer = 0;
+  }
+  function resetAssistant() {
+    finishWork();
+    v.curReply = 0;
+    v.curRaw = "";
+    v.curShown = 0;
+    v.workStart = 0;
+  }
+  function renderStable() {
+    let cut = -1, pos = 0, fence = false;
+    for (const ln of v.curRaw.split("\n")) {
+      if (/^\s*```/.test(ln)) fence = !fence;
+      else if (!fence && !ln.trim() && pos > 0) cut = pos;
+      pos += ln.length + 1;
+    }
+    const stable = cut > 0 ? v.curRaw.slice(0, cut).trim() : "";
+    if (v.curShown === stable.length) return;
+    v.curShown = stable.length;
+    putItem(v.curReply, "reply", (i) => {
+      i.body = stable ? renderMarkdown3(stable, false) : "";
+    });
+    scroll();
+  }
+  function settleReply(html, raw) {
+    putItem(v.curReply, "reply", (i) => {
+      i.body = html;
+      i.raw = raw.trim() || " ";
+      i.at = Date.now();
+    });
+  }
+  function keepSaid() {
+    const out = v.curRaw.trim();
+    if (v.curReply && out) settleReply(renderMarkdown3(out, false), out);
+  }
+  function submitTask(text, imgs, ctx) {
+    const mid = newMid(), more = s.busy && s.hasOrchestrator;
+    if (!more) resetAssistant();
+    chat.auto = true;
+    if (!more) leaveWelcome();
+    addUserMsg(text, imgs, mid);
+    if (!more) {
+      setBusy(true);
+      ensureWork();
+    }
+    post({ type: "task", text, images: imgs, ...ctx && !more ? { ctx } : {}, mid });
+  }
+  function emptyChat(fresh2) {
+    if (fresh2 && !s.busy) v.clearsDrawn++;
+    restoreDraft();
+    forgetPrompts();
+    put2((x) => {
+      x.ctxEstimate = 0;
+    });
+    setRing(0, false);
+    finishJob(s.curJob, "stopped");
+    setReplyQuote("");
+    resetAssistant();
+    setBusy(false);
+    hidePop();
+    closeSplit(true);
+    put2((x) => {
+      x.chatNow = null;
+    });
+    clearLog();
+    showWelcome(fresh2);
+    fsChats();
+  }
+
+  // src/panel/views/QueueBar.tsx
+  var mark = (id, sent) => put2((x) => {
+    for (const t of x.queuedTasks) if (t.id === id) t.sent = sent;
+  });
+  function postSteer(id) {
+    const t = s.queuedTasks.find((x) => x.id === id);
+    if (!t) return;
+    mark(id, true);
+    post({
+      type: "steer",
+      id,
+      text: t.text,
+      images: [...t.images]
+    });
+  }
+  function unsteer(id) {
+    if (!s.queuedTasks.find((x) => x.id === id)?.sent) return;
+    mark(id, false);
+    post({
+      type: "unsteer",
+      id
+    });
+  }
+  function sendNextQueued() {
+    const next = s.queuedTasks[0];
+    if (!next) return;
+    const text = next.text, images = [...next.images], mid = newMid();
+    put2((x) => {
+      x.queuedTasks.shift();
+    });
+    queueChanged();
+    resetAssistant();
+    chat.auto = true;
+    addUserMsg(text, images, mid);
+    setBusy(true);
+    ensureWork();
+    post({
+      type: "task",
+      text,
+      images,
+      mid
+    });
+  }
+  function queueChanged() {
+    if (!s.queuedTasks.length && s.queuePaused) put2((x) => {
+      x.queuePaused = false;
+    });
+  }
+  function mountQueueBar() {
+  }
+
+  // src/panel/views/Composer.tsx
+  var input = byId("input", HTMLTextAreaElement);
+  var sendBtn = byId("sendBtn");
+  var stopBtn = byId("stopBtn");
+  var qSeq = 0;
+  function fitInput() {
+  }
+  function syncSendState() {
+    sendBtn.classList.toggle("ready", input.value.trim().length > 0 || s.pendingImages.length > 0);
+    fitInput();
+  }
+  function syncHint() {
+  }
+  function setInput(text, add2 = false) {
+    input.value = (add2 && input.value ? input.value + "\n" : "") + text;
+    syncSendState();
+  }
+  function remember(_text) {
+  }
+  function forgetPrompts() {
+  }
+  function restoreDraft() {
+  }
+  function setReplyQuote(text) {
+    put2((x) => {
+      x.quote = text;
+    });
+  }
+  function sendTask(ctx = "", _expanded = false) {
+    const text = input.value.trim(), imgs = [...s.pendingImages];
+    if (!text && !imgs.length) return;
+    put2((x) => {
+      x.pendingImages = [];
+    });
+    input.value = "";
+    syncSendState();
+    if (s.busy && !s.hasOrchestrator) {
+      const id = ++qSeq;
+      put2((x) => {
+        x.queuedTasks.push({
+          id,
+          text,
+          images: imgs,
+          mode: "steer",
+          sent: false
+        });
+      });
+      if (!s.stopping) postSteer(id);
+      return;
+    }
+    submitTask(text, imgs, ctx);
+  }
+  function stopRun() {
+    if (!s.busy) return;
+    for (const t of s.queuedTasks) unsteer(t.id);
+    put2((x) => {
+      x.stopping = true;
+      x.queuePaused = x.queuedTasks.length > 0;
+    });
+    renderLive();
+    post({ type: "stop" });
+  }
+  function mountComposer() {
+    watch(() => s.busy, (on2) => {
+      sendBtn.style.display = on2 ? "none" : "inline-flex";
+      stopBtn.style.display = on2 ? "inline-flex" : "none";
+    });
+    sendBtn.onclick = () => sendTask();
+    stopBtn.onclick = () => stopRun();
+    input.addEventListener("input", syncSendState);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendTask();
+      }
+    });
+  }
+
+  // src/panel/chat.ts
+  var { renderMarkdown: renderMarkdown4, ownWords } = window.mentatMd;
+  function newMid() {
+    return "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+  function turnLabel(text) {
+    return text && renderMarkdown4(text, false).includes('<div class="md-quote">') ? ownWords(text) || "Quote" : void 0;
+  }
+  function userText(i) {
+    return turnLabel(i.text) || itemEl.get(i.id)?.textContent || "";
+  }
+  function lastUserText() {
+    const u = all("user").pop();
+    return u ? userText(u) : "";
+  }
+  function ownText(i) {
+    const t = document.createElement("div");
+    t.innerHTML = i.ack ? renderMarkdown4(i.ack, false) : "";
+    return [t.textContent.trim(), i.raw.trim()].filter(Boolean).join("\n\n");
+  }
+  function addUserMsg(text, images = [], mid = "", at = 0) {
+    clearWelcome();
+    const id = add({ k: "user", text, images, mid, at, reaction: "" });
+    scroll();
+    chat.sync();
+    return id;
+  }
+  function addReply(html, raw = "", at = Date.now()) {
+    clearWelcome();
+    const id = add({ k: "reply", ack: "", chips: false, body: null, html, raw, at });
+    scroll();
+    return id;
+  }
+  function addError(text) {
+    clearWelcome();
+    add({ k: "error", text });
+    scroll();
+  }
+  function addReaction(id, emoji) {
+    putItem(id, "user", (i) => {
+      i.reaction = emoji;
+    });
+  }
+  function actionsSummary(acts) {
+    if (!acts?.length) return null;
+    const cmds = acts.filter((a) => a.kind !== "edit" && !a.review), edits = acts.filter((a) => a.kind === "edit");
+    const bad = (xs, st) => xs.filter((a) => a.status === st).length;
+    const parts = [];
+    if (cmds.length) {
+      let t = cmds.length + (cmds.length === 1 ? " command" : " commands");
+      const f = bad(cmds, "failed") + bad(cmds, "timed out"), d = bad(cmds, "declined");
+      if (f) t += ", " + f + " failed";
+      if (d) t += ", " + d + " not run";
+      parts.push({ t, bad: f + d > 0 });
+    }
+    if (edits.length) {
+      const ok = edits.filter((a) => a.status === "ok").length;
+      parts.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits.length ? ", " + (edits.length - ok) + " rejected" : ""), bad: ok < edits.length });
+    }
+    if (acts.some((a) => a.review && a.status !== "ok")) parts.push({ t: "not reviewed", bad: true });
+    const mark2 = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
+    const title = acts.map((a) => a.review && a.status !== "ok" ? "– " + a.what + " (not reviewed)" : (mark2[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
+    return { parts, title };
+  }
+  function addFoot(how, acts) {
+    add({
+      k: "foot",
+      text: how + " · " + (/* @__PURE__ */ new Date()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+      cls: how === "Stopped" ? "stopped" : how === "Not finished" ? "unfinished" : "",
+      acts: actionsSummary(acts)
+    });
+    scroll();
+  }
+  function userAfter(id) {
+    const at = s.log.findIndex((i) => i.id === id);
+    return at >= 0 && s.log.some((i, n) => n > at && i.k === "user");
+  }
+  var flashing = /* @__PURE__ */ new WeakMap();
+  function jumpToAsk(id) {
+    const ask = itemEl.get(id);
+    if (!ask?.isConnected) return;
+    chat.unpin();
+    ask.scrollIntoView({ behavior: "smooth", block: "center" });
+    ask.classList.remove("re-flash");
+    void ask.offsetWidth;
+    ask.classList.add("re-flash");
+    clearTimeout(flashing.get(ask));
+    flashing.set(ask, window.setTimeout(() => ask.classList.remove("re-flash"), 1800));
+  }
+  function findAsk(askText) {
+    const norm = (x) => x.replace(/[^\w]+/g, " ").trim().toLowerCase().slice(0, 40);
+    const want = norm(askText || "");
+    return want && all("user").reverse().find((u) => norm(itemEl.get(u.id)?.textContent || "") === want)?.id || 0;
+  }
+  function homeJobs(ask, reply2 = 0) {
+    const mid = all("user").find((u) => u.id === ask)?.mid;
+    if (!mid || !s.jobs.some((j) => j.askMid === mid)) return;
+    const home = reply2 || addReply("");
+    putItem(home, "reply", (i) => {
+      i.chips = true;
+    });
+    put2((x) => {
+      for (const j of x.jobs) if (j.askMid === mid) {
+        j.ask = ask;
+        j.home = home;
+        j.live = false;
+      }
+    });
+  }
+  function clearLog() {
+    itemEl.clear();
+    put2((x) => {
+      x.log = [];
+    });
+  }
+  function renderHistory(messages) {
+    clearWelcome();
+    clearLog();
+    forgetPrompts();
+    let ask = 0;
+    for (const m of messages) {
+      const content = String(m.content || "");
+      if (m.role === "user" && /^Summary of earlier work\b/i.test(content)) {
+        add({ k: "summary", html: renderMarkdown4(content.replace(/^Summary of earlier work[^:\n]*:\s*/i, ""), false) });
+      } else if (m.role === "user") {
+        homeJobs(ask);
+        ask = addUserMsg(content, m.images, m.mid);
+        if (m.reaction) addReaction(ask, m.reaction);
+        const typed = content.replace(/^\(From the person, typed while you work:\) /, "");
+        if (!(m.images && typed === "Inspect this image.")) remember(typed);
+      } else if (m.role === "assistant" && content.trim() !== "Understood. Ready to continue.") {
+        if (m.re && s.log.at(-1)?.k !== "user") add({ k: "head", title: m.re, ask: findAsk(m.re_ask) });
+        homeJobs(ask, addReply(renderMarkdown4(content, false), content, 0));
+        ask = 0;
+      }
+    }
+    homeJobs(ask);
+    const estimate = Math.round(messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
+    put2((x) => {
+      x.ctxEstimate = estimate;
+    });
+    setRing(estimate, true);
+    chat.toLatestSoon();
+  }
+  function since2(t, end2 = 0) {
+    return fmtElapsed(Math.max(end2 ? 1 : 0, Math.round(((end2 || Date.now()) - t) / 1e3)));
+  }
+  function ensureReply() {
+    if (!v.curReply) {
+      clearWelcome();
+      v.curReply = add({ k: "reply", ack: "", chips: false, body: "", html: "", raw: "", at: 0 });
+      scroll();
+      v.curRaw = "";
+      v.curShown = 0;
+    }
+    return v.curReply;
+  }
+
+  // src/panel/views/Allowed.tsx
+  function openAllow() {
+  }
+  function onAllowList(_ev) {
+  }
+  function mountAllowed() {
+  }
+
+  // src/panel/views/Gpu.tsx
+  function onGpuQueue(_ev) {
+  }
+  function mountGpu() {
+    post({ type: "gpu_queue" });
+  }
+
+  // src/panel/views/Hosts.tsx
+  function onHosts(_ev) {
+  }
+  function onSshActivity(_ev) {
+  }
+  function mountHosts() {
+    post({ type: "hosts" });
+  }
+
+  // src/panel/views/ModePop.tsx
+  function onWormMenu(_ev) {
+  }
+  function onWormAdded(_ev) {
+  }
+  function onAutoMenu(_ev) {
+  }
+  function mountModePop() {
+  }
+
+  // src/panel/views/ModelMenu.tsx
+  var badge = byId("modelBadge");
+  function setModel(name2) {
+    put2((x) => {
+      x.modelName = name2;
+    });
+    fitModel();
+  }
+  function fitModel() {
+  }
+  function onModelsList(_ev) {
+  }
+  function mountModelMenu() {
+    setModel(saved().model || badge.textContent);
+  }
+
+  // src/panel/views/Report.ts
+  var { renderMarkdown: renderMarkdown5 } = window.mentatMd;
+  var REPORT_SHOW = 450;
+  function reportHtml(text, job) {
+    const t = text.trim();
+    if (!job || t.length <= REPORT_SHOW) return renderMarkdown5(t, false);
+    const blocks = t.split(/\n\s*\n/);
+    let head = blocks[0] ?? "", i = 1;
+    if (/:\s*$/.test(head) && blocks[1]) head += "\n" + blocks[i++];
+    for (let b = blocks[i]; b !== void 0 && !/^```/.test(b) && head.length + b.length <= REPORT_SHOW; b = blocks[++i]) head += "\n\n" + b;
+    if (i >= blocks.length) return renderMarkdown5(t, false);
+    if (head.length > 500 || /^```/.test(head)) head = head.slice(0, 400).replace(/\s+\S*$/, "") + "…";
+    return renderMarkdown5(head, false) + '<button class="full-report" data-job="' + job.id + '">Full report</button>';
+  }
+
+  // src/panel/on.ts
+  var { renderMarkdown: renderMarkdown6 } = window.mentatMd;
+  function on(ev) {
+    switch (ev.type) {
+      case "gpu_queue":
+        onGpuQueue(ev);
+        return;
+      case "hosts":
+        onHosts(ev);
+        return;
+      case "ssh_activity":
+        onSshActivity(ev);
+        return;
+      case "ssh_job_end":
+        return;
+      // the extension shows a notice when the panel is hidden
+      case "context":
+      case "context_changed":
+        onContext(ev);
+        return;
+    }
+    v.lastEventAt = Date.now();
+    switch (ev.type) {
+      case "ready":
+        onReady(ev);
+        break;
+      case "mode":
+        onMode(ev);
+        break;
+      case "incognito":
+        setIncognito(!!ev.on);
+        break;
+      case "sessions":
+        onSessions(ev);
+        save({ chats: !!ev.sessions?.length });
+        syncHint();
+        break;
+      case "restored":
+        if (ev.messages?.length) {
+          setReplyQuote("");
+          renderHistory(ev.messages);
+        }
+        break;
+      case "cleared":
+        if (!ev.fresh && v.clearsDrawn) v.clearsDrawn--;
+        else emptyChat(!!ev.fresh);
+        break;
+      case "toggle_side":
+        fsToggle(ev.side);
+        break;
+      case "rail_style":
+        onRailStyle(ev.value);
+        break;
+      case "starters":
+        onStarters(ev);
+        break;
+      case "starters_menu_request":
+        onStartersMenuRequest();
+        break;
+      case "repo_hints":
+        onRepoHints(ev);
+        break;
+      case "attach_image":
+        if (ev.b64) void addPendingImage(ev.b64);
+        break;
+      case "insert_input":
+        setInput(ev.text, true);
+        input.focus();
+        break;
+      case "run_init":
+        setInput("/init");
+        sendTask();
+        break;
+      case "open_allow":
+        openAllow();
+        break;
+      case "allow_list":
+        onAllowList(ev);
+        break;
+      case "models_list":
+        onModelsList(ev);
+        break;
+      case "worm_menu":
+        onWormMenu(ev);
+        break;
+      case "worm_added":
+        onWormAdded(ev);
+        break;
+      case "auto_menu":
+        onAutoMenu(ev);
+        break;
+      case "stats":
+        if (ev.stats) onStats(ev.stats);
+        break;
+      case "usage":
+        onUsage(ev);
+        break;
+      case "edit_confirm":
+        editConfirm(ev);
+        break;
+      case "rewound":
+        onRewound(ev);
+        break;
+      case "reaction": {
+        const last = all("user").pop();
+        if (last && ev.emoji) addReaction(last.id, ev.emoji);
+        break;
+      }
+      case "orch_reply":
+        if (!ev.text) break;
+        addReply(renderMarkdown6(ev.text, false), ev.text);
+        v.isPlan = s.curMode === "ask";
+        updatePlanBtn();
+        break;
+      case "mode_note":
+        onModeNote(ev);
+        break;
+      case "steered":
+        onSteered(ev.ids ?? []);
+        break;
+      case "think":
+        put2((x) => {
+          x.curAction = "Thinking";
+        });
+        if (s.curJob) jobEvent(s.curJob, ev);
+        else if (s.busy) v.pendingThink = (v.pendingThink + (ev.text || "")).slice(-2e4);
+        break;
+      case "say":
+        if (s.busy && (s.curJob || s.hasOrchestrator)) {
+          jobEvent(ensureJob(), ev);
+          break;
+        }
+        ensureReply();
+        v.curRaw += ev.text;
+        renderStable();
+        break;
+      case "job_start":
+        if (s.busy) startJob(ev.title || shortTitle(lastUserText()), ev.ack || "");
+        break;
+      case "checklist":
+      case "plan":
+        if (s.busy) jobEvent(ensureJob(), ev);
+        break;
+      case "worktree":
+      case "checkpoint": {
+        const id = s.curJob || v.cpJob;
+        if (id) {
+          jobEvent(id, ev);
+          v.cpJob = id;
+        }
+        break;
+      }
+      case "worker_reply":
+        jobEvent(Number(ev.job), { type: "reply", text: ev.text || "" });
+        break;
+      case "split_closed":
+        put2((x) => {
+          x.editorJob = 0;
+        });
+        break;
+      case "info":
+        onInfo(ev.text || "");
+        break;
+      case "progress":
+        onProgress(ev);
+        break;
+      case "tool_start":
+        v.curPhase = "tool";
+        v.toolName = ev.name || "";
+        v.toolCmd = ev.detail || "";
+        v.cmdOpen = /^(run_command|remote_exec)$/.test(v.toolName);
+        put2((x) => {
+          x.curAction = TOOL_LABELS[v.toolName] || v.toolName.replace(/^mcp__/, "MCP ");
+        });
+        if (s.busy) jobEvent(ensureJob(), ev);
+        renderLive();
+        break;
+      case "tool_end":
+        v.cmdOpen = false;
+        jobEvent(s.curJob, ev);
+        break;
+      case "tool_output": {
+        const text = cleanOut(ev.text);
+        if (text) jobEvent(s.curJob, { type: "tool_output", text });
+        break;
+      }
+      case "run_start":
+        if (s.busy) jobEvent(ensureJob(), ev);
+        break;
+      case "heartbeat":
+        if (ev.what === "person" && v.curPhase !== "person") waitingOnPerson();
+        renderLive();
+        stepWaiting(ev.what === "person");
+        break;
+      case "approve_edit":
+      case "approve_command":
+      case "approve_access":
+      case "ask":
+      case "ssh_prompt":
+        addCard(ev);
+        break;
+      case "cancelled":
+        onCancelled(ev);
+        break;
+      case "error":
+        if (s.editing) cancelEdit();
+        endJob("failed", "Error", ev.text);
+        setBusy(false);
+        resetAssistant();
+        addError(ev.text || "");
+        break;
+      case "done":
+        onDone(ev);
+        break;
+    }
+  }
+  function onReady(ev) {
+    v.clearsDrawn = 0;
+    if (typeof ev.orchestrator === "boolean") put2((x) => {
+      x.hasOrchestrator = ev.orchestrator === true;
+    });
+    if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
+    if (s.welcome) post({ type: "list_sessions" });
+    setModel(ev.model || "");
+    save({ model: s.modelName });
+    put2((x) => {
+      x.curMode = ev.mode || (ev.plan ? "ask" : v.pickedMode || "edit");
+    });
+    v.isPlan = s.curMode === "ask";
+    updatePlanBtn();
+  }
+  function onMode(ev) {
+    put2((x) => {
+      if (ev.mode) x.curMode = ev.mode;
+      if (ev.preset) x.autoPreset = ev.preset;
+      x.wormFolders = x.curMode === "shai-hulud" && ev.folders ? ev.folders : null;
+    });
+    v.isPlan = !!ev.plan;
+    updatePlanBtn();
+  }
+  function onRailStyle(value) {
+    const worm = value === "sandworm", dots = value === "dots", b = document.body.classList;
+    b.toggle("rail-line", !worm && !dots);
+    b.toggle("rail-worm", worm);
+    b.toggle("rail-dots", dots);
+    b.toggle("rail-head", worm);
+    for (const d of document.querySelectorAll("#turnDots > *")) for (const x of ["--w", "--o", "--dx", "--dw", "--dh"]) d.style.removeProperty(x);
+    chat.sync();
+  }
+  function onUsage(ev) {
+    const used = Number(ev.prompt_tokens) || 0;
+    put2((x) => {
+      x.ctxTotal = Number(ev.context) || x.ctxTotal;
+      x.ctxEstimate = 0;
+    });
+    setRing(used, false);
+    if (s.curJob) {
+      putJob(s.curJob, (j) => {
+        j.ctx = { used, total: s.ctxTotal };
+      });
+      jobChanged(s.curJob);
+    }
+  }
+  function onRewound(ev) {
+    setReplyQuote("");
+    closeSplit();
+    hidePop();
+    v.cpJob = 0;
+    jobEvents.clear();
+    put2((x) => {
+      x.editing = null;
+      x.curJob = 0;
+      x.jobs = [];
+    });
+    resetAssistant();
+    setBusy(false);
+    put2((x) => {
+      x.queuedTasks = [];
+      x.queuePaused = false;
+    });
+    if (ev.messages?.length) renderHistory(ev.messages);
+    else {
+      clearWelcome();
+      clearLog();
+      forgetPrompts();
+    }
+    remember(ev.text || "");
+    if (ev.note) add({ k: "rewound", text: ev.note.charAt(0).toUpperCase() + ev.note.slice(1) });
+    submitTask(ev.text || "", ev.images ?? [], "");
+  }
+  function onModeNote(ev) {
+    if (s.welcome) {
+      flashWelcomeNote(ev);
+      return;
+    }
+    add({ k: "mode", text: ev.text || "", worm: ev.mode === "shai-hulud", folders: ev.folders ?? [] });
+    scroll();
+  }
+  function onSteered(ids2) {
+    for (const id of ids2) {
+      const t = s.queuedTasks.find((x) => x.id === id);
+      if (!t) continue;
+      const text = t.text, images = [...t.images], started = v.runStart;
+      put2((x) => {
+        x.queuedTasks = x.queuedTasks.filter((q) => q.id !== id);
+      });
+      keepSaid();
+      resetAssistant();
+      addUserMsg(text, images, "", Date.now());
+      if (s.busy) v.runStart = started;
+      else setBusy(true);
+      ensureWork();
+    }
+    queueChanged();
+  }
+  function onInfo(text) {
+    if (/^MCP:/.test(text)) {
+      clearWelcome();
+      add({ k: "mcp", text });
+      scroll();
+      return;
+    }
+    if (!s.busy) {
+      addReply(window.mentatMd.escHtml(text));
+      return;
+    }
+    if (/^→ /.test(text)) {
+      v.curPhase = "tool";
+      v.toolCmd = text.slice(2);
+      v.toolName = v.toolCmd.split("(")[0] ?? "";
+    } else if (/^\$ /.test(text)) {
+      v.curPhase = "tool";
+      v.toolName = "run_command";
+      v.toolCmd = text.slice(2);
+    } else if ((v.curPhase === "tool" || v.cmdOpen) && /^  /.test(text)) jobEvent(s.curJob, { type: "tool_output", text: cleanOut(text.slice(2)) });
+    else if (text.trim()) jobEvent(ensureJob(), { type: "info", text: text.trim() });
+    const action2 = v.curPhase === "tool" && TOOL_LABELS[v.toolName] || text.replace(/^[|]$/g, "").slice(0, 60);
+    put2((x) => {
+      x.curAction = action2;
+      if (v.workStart) x.live.action = action2;
+    });
+  }
+  function endJob(status, how, text = "") {
+    const id = s.curJob;
+    if (id) {
+      finishJob(id, status);
+      jobEvent(id, { type: "end", how, text });
+    }
+    return id;
+  }
+  function nextInQueue() {
+    if (!s.queuePaused && s.queuedTasks.length && !s.queuedTasks.some((t) => t.sent)) sendNextQueued();
+    else queueChanged();
+  }
+  function onCancelled(ev) {
+    if (ev.idle && !s.busy) return;
+    keepSaid();
+    put2((x) => {
+      for (const i of x.log) {
+        if (i.k === "card" && i.state === "open") i.state = "cancelled";
+        if (i.k === "confirm") i.cancelled = true;
+      }
+    });
+    const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0;
+    putJob(s.curJob, (j) => {
+      j.acts = acts;
+    });
+    const ran = endJob("stopped", "Stopped", ev.text);
+    setBusy(false);
+    resetAssistant();
+    if (ran) scroll();
+    else if (hadWork || ev.text) addFoot("Stopped", ev.actions);
+    put2((x) => {
+      x.queuePaused = x.queuedTasks.length > 0;
+    });
+  }
+  function onDone(ev) {
+    const text = (ev.text || "").trim();
+    if (ev.reacted && !text) {
+      if (v.curReply && !v.curRaw.trim() && !s.curJob) drop(v.curReply);
+      closeDone(endJob("done", "Done"));
+      setBusy(false);
+      resetAssistant();
+      nextInQueue();
+      return;
+    }
+    const job = curJob();
+    if (job && text && v.curReply && userAfter(v.curReply)) {
+      const said = v.curRaw.trim();
+      settleReply(said ? renderMarkdown6(said, false) : "", said);
+      add({ k: "head", title: job.title, ask: job.ask });
+      addReply(reportHtml(text, job), text);
+    } else if (v.curReply) {
+      let out = v.curRaw.trim();
+      if (text && !out.endsWith(text)) out = (out ? out + "\n\n" : "") + text;
+      settleReply(reportHtml(out, job), out);
+    } else if (text) addReply(reportHtml(text, job), text);
+    const left = ev.unfinished ?? [], unfinished = left.length > 0 || /^(\*\*)?not finished/i.test(text);
+    const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0;
+    putJob(s.curJob, (j) => {
+      j.acts = acts;
+    });
+    closeDone(endJob(unfinished ? "unfinished" : "done", unfinished ? "Not finished" : "Done", text));
+    setBusy(false);
+    resetAssistant();
+    if (job) scroll();
+    else if (hadWork || ev.actions?.length || left.length) addFoot(unfinished ? "Not finished" : "Done", ev.actions);
+    nextInQueue();
+  }
+
+  // src/panel/testhook.ts
+  var each = (root, sel) => Array.from(root.querySelectorAll(sel));
+  var flat = (e) => (e?.textContent ?? "").replace(/\s+/g, " ").trim();
+  var shown = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+  var name = (b) => b.textContent.trim() || b.getAttribute("aria-label") || "";
+  var enabled = (b) => !(b instanceof HTMLButtonElement && b.disabled);
+  var place = (e) => {
+    const r = e.getBoundingClientRect();
+    return [Math.round(r.left), Math.round(r.width)];
+  };
+  var pageRows = (cls, page, row) => document.body.classList.contains(cls) ? each(byId(page), ".ov-sec").map((x) => x.id + ":" + x.querySelectorAll(row).length).join(",") : "";
+  var chipOf = (id) => log.querySelector('.wchip[data-job="' + id + '"]');
+  var lastChange = Date.now();
+  function state() {
+    return {
+      busy: s.busy,
+      mode: s.curMode,
+      phase: v.curPhase,
+      stopping: s.stopping,
+      logoPlays: logoPlays(),
+      queue: s.queuedTasks.map((t) => ({ text: t.text, mode: t.mode, sent: t.sent })),
+      paused: s.queuePaused,
+      live: shown(document.getElementById("liveStatus")) ? flat(document.getElementById("liveStatus")).slice(0, 200) : "",
+      stall: shown(byId("stallBar")),
+      cards: each(log, ".card").map((c) => ({ text: flat(c).slice(0, 200), buttons: each(c, "button").filter(enabled).map(name) })),
+      jobs: s.jobs.map((j) => {
+        const chip = chipOf(j.id);
+        return {
+          id: j.id,
+          title: j.title,
+          status: j.status,
+          chip: flat(chip),
+          h: Math.round(chip?.getBoundingClientRect().height ?? 0),
+          steps: jobSteps(j).map((x) => x.state + ":" + x.text),
+          events: jobEvents.get(j.id)?.length ?? 0,
+          branch: j.branch,
+          cps: j.cps.map((c) => c.label),
+          ack: itemEl.get(j.home)?.querySelector(".ack")?.textContent ?? ""
+        };
+      }),
+      pop: s.pop ? flat(popEl()) : "",
+      split: s.splitJob,
+      editorJob: s.editorJob,
+      context: pageRows("cx-open", "cxBody", ".cx-row:not(.cx-new)"),
+      overview: pageRows("ov-open", "ovBody", ".ov-row"),
+      ovBadge: byId("ovBtnN").textContent,
+      worker: s.splitJob ? workerView.state() : null,
+      workerShown: workerViewEl.getClientRects().length > 0,
+      workerRect: s.splitJob ? place(workerViewEl) : null,
+      logRect: place(log),
+      messages: each(log, ".msg").map((m) => ({
+        role: m.classList.contains("user") ? "user" : "assistant",
+        text: flat(m).slice(0, 300),
+        reaction: m.querySelector(":scope > .msg-react")?.textContent ?? ""
+      })),
+      editing: editBox()?.value ?? null,
+      notes: all("rewound").map((n) => n.text),
+      input: input.value,
+      images: s.pendingImages.length,
+      incognito: s.incognito,
+      recent: s.pastChats.map((x) => x.title || "Untitled chat"),
+      reHeads: each(log, ".re-head").map((h) => ({ text: h.textContent.trim(), h: Math.round(h.getBoundingClientRect().height), below: h.nextElementSibling?.textContent ?? "" })),
+      flash: each(log, ".msg.user.re-flash").map((u) => u.textContent.trim()).join("|"),
+      scroll: { away: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), auto: chat.auto }
+    };
+  }
+  function mountTestHook() {
+    new MutationObserver((muts) => {
+      const live = document.getElementById("turnLive");
+      if (muts.some((m) => !live?.contains(m.target))) lastChange = Date.now();
+    }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+    window.__mentat = {
+      /** Always show the first quote, so a screenshot is the same every run (scripts/mockups). */
+      pin() {
+        v.quotePin = 0;
+        save({ quotePin: 0 });
+        pinWelcome();
+        return true;
+      },
+      /** True once the panel has been still for ms, the logo is at rest and the Overview badge matches the cards. */
+      quiet(ms = 400) {
+        ovBadge();
+        return !logoPlaying() && Date.now() - lastChange >= ms;
+      },
+      state,
+      send(text) {
+        setInput(text);
+        sendTask();
+      },
+      stop() {
+        stopRun();
+      },
+      replyWorker(text) {
+        workerView.reply(text);
+      },
+      undoTo(label) {
+        const row = each(document, ".wpop .wp-cp").find((r) => r.textContent.includes(label)), b = row?.querySelector(".wp-undo");
+        const can = !!b && !b.disabled;
+        if (can) b.click();
+        return can;
+      },
+      clickReHead(i) {
+        const h = each(log, ".re-head")[i];
+        h?.click();
+        return !!h;
+      },
+      hoverJob(i) {
+        const j = s.jobs[i];
+        if (j) showPop(j.id, true);
+        return !!j;
+      },
+      context(m) {
+        cxSend(m);
+        return true;
+      },
+      openChat(i) {
+        post({ type: "load_session", id: s.pastChats[i]?.id });
+      },
+      clickCard(label) {
+        const b = each(log, ".card button").reverse().find((x) => enabled(x) && name(x).startsWith(label));
+        b?.click();
+        return !!b;
+      }
+    };
+  }
+
+  // src/panel/main.tsx
+  for (const mount of [
+    mountLog,
+    mountStepPop,
+    mountModeStrip,
+    mountQueueBar,
+    mountLiveLine,
+    mountUsage,
+    mountGpu,
+    mountHosts,
+    mountAllowed,
+    mountModelMenu,
+    mountAttach,
+    mountComposer,
+    mountModePop,
+    mountOverview,
+    mountFullScreen,
+    mountContext,
+    mountWelcome,
+    mountTestHook
+  ]) mount();
+  listen(on);
+  document.body.classList.remove("boot");
+  post({ type: "webview_ready" });
+
+  // src/panel/selftest.tsx
+  var selftest_exports = {};
+  __export(selftest_exports, {
+    draws: () => draws
+  });
+
   // src/shared/selftest.tsx
-  var _tmpl$ = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$50 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
-    const box = document.createElement("div"), shown = [];
+    const box = document.createElement("div"), shown2 = [];
     const stop = render(() => (() => {
-      var _el$ = _tmpl$();
+      var _el$ = _tmpl$50();
       _el$.addEventListener("click", () => setN((x) => x + 1));
       insert(_el$, n);
       effect2(() => n(), (_v$, _$p) => {
@@ -2793,7 +9841,7 @@
     const button = box.querySelector("button");
     const look = () => {
       flush();
-      shown.push(`${button?.dataset.n}${box.textContent}`);
+      shown2.push(`${button?.dataset.n}${box.textContent}`);
     };
     look();
     setN(5);
@@ -2801,9 +9849,9 @@
     button?.click();
     look();
     stop();
-    return shown.join();
+    return shown2.join();
   }
 
   // src/panel/panel.js
-  window.mentatViews = { selftest: selftest_exports };
+  window.mentatViews = { main: main_exports, selftest: selftest_exports };
 })();

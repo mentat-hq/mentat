@@ -1,14 +1,16 @@
-// Compiles the panel's Solid views (TSX) into the two readable files the extension ships, both committed:
-//   src/panel/*.tsx    -> vscode-extension/media/views.js      (the chat and the worker's page)
-//   src/settings/*.tsx -> vscode-extension/settings/views.js
+// Compiles the panel's Solid views (TSX) into the readable files the extension ships, one per page, all committed:
+//   src/panel/*.tsx       -> vscode-extension/media/views.js         (the chat)
+//   src/worker-page/*.tsx -> vscode-extension/media/worker/views.js  (a worker's own editor tab)
+//   src/settings/*.tsx    -> vscode-extension/settings/views.js
 // Each file x.tsx there becomes window.mentatViews.x, so adding a view needs no list. Shared parts go in src/shared/.
 //   npm ci --ignore-scripts --prefix ui     once
 //   node ui/build.mjs                       after every change in ui/src
 //   node ui/build.mjs --watch               the same again after every save
 //   npm run check --prefix ui               CI: the types (tsc), then --check: the committed files are what their
 //                                           source gives, and no source escapes the types
-//   node ui/build.mjs --dev DIR             Solid's development build of the panel's views as DIR/views.js, for the
-//                                           headless tests: it warns when a value would never update
+//   node ui/build.mjs --dev DIR             Solid's development build of the chat and the worker's tab, as DIR/views.js and
+//                                           DIR/worker/views.js for the headless tests: it warns when a value would
+//                                           never update
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,7 +19,7 @@ import { build } from "esbuild";
 
 const UI = path.dirname(fileURLToPath(import.meta.url));
 const EXT = path.join(UI, "..", "vscode-extension");
-const PAGES = { panel: path.join(EXT, "media", "views.js"), settings: path.join(EXT, "settings", "views.js") };
+const PAGES = { panel: path.join(EXT, "media", "views.js"), "worker-page": path.join(EXT, "media", "worker", "views.js"), settings: path.join(EXT, "settings", "views.js") };
 const at = process.argv.indexOf("--dev"), dev = at > 0 ? process.argv[at + 1] : "", check = process.argv.includes("--check");
 
 const jsx = { name: "solid-tsx", setup(b) {
@@ -56,7 +58,12 @@ async function bundle(page) {
 }
 
 async function run() {
-  if (dev) { fs.mkdirSync(dev, { recursive: true }); fs.writeFileSync(path.join(dev, "views.js"), await bundle("panel")); return; }
+  if (dev) {
+    fs.mkdirSync(path.join(dev, "worker"), { recursive: true });
+    fs.writeFileSync(path.join(dev, "views.js"), await bundle("panel"));
+    fs.writeFileSync(path.join(dev, "worker", "views.js"), await bundle("worker-page"));
+    return;
+  }
   const bad = check ? escapes() : [];
   for (const [page, file] of Object.entries(PAGES)) {
     const text = await bundle(page);

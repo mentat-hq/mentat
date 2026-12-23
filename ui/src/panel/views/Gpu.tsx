@@ -1,29 +1,28 @@
 // GPU queue (odin): who holds the GPU lock and who waits. Shown as the GPU section of the Overview.
 import type { JSX } from "@solidjs/web";
-import { Show } from "solid-js";
+import { createSignal, flush, Show } from "solid-js";
+import type { Ev, GpuJob, GpuSnap } from "../events";
 import { post } from "../host";
 import type { IconName } from "./OvParts";
 
-export interface GpuJob { name: string; seconds: number; where?: string; on?: string }
-export interface GpuSnap { running: GpuJob[]; waiting: GpuJob[]; gpu?: { used_mb: number; total_mb: number } | null }
 export interface GpuRow { key: string; k: string; ico: IconName; t: string; s: string; tm: string; act: string; tip: string }
 
 const ASK_MS = 20000;
-let gpuSnap: GpuSnap | null = null, gpuOn = false, gpuTimer = 0;
+/** The queue as it is now, null on a machine without one. */
+export const [gpuQueue, setQueue] = createSignal<GpuSnap | null>(null);
+let gpuOn = false, gpuTimer = 0;
 
 export function gpuDur(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s % 3600 / 60)).padStart(2, "0");
 }
 export const askGpu = (): void => post({ type: "gpu_queue" });
-export function onGpuQueue(ev: { available?: boolean; snap?: GpuSnap | null }): void {
+export function onGpuQueue(ev: Ev<"gpu_queue">): void {
   gpuOn = !!ev.available;
-  if (!gpuOn) return;
-  gpuSnap = ev.snap || gpuSnap;
-  if (!gpuTimer) gpuTimer = window.setInterval(() => { if (!document.hidden) askGpu(); }, ASK_MS);
+  setQueue((q) => (gpuOn ? ev.snap || q : null));
+  flush();
+  if (gpuOn && !gpuTimer) gpuTimer = window.setInterval(() => { if (!document.hidden) askGpu(); }, ASK_MS);
 }
-/** The queue as it is now, null on a machine without one. */
-export const gpuQueue = (): GpuSnap | null => (gpuOn ? gpuSnap : null);
 export const hasGpuQueue = (): boolean => gpuOn;
 
 export function gpuRows(): GpuRow[] | null {
@@ -42,3 +41,5 @@ export function gpuVram(): Vram | null {
 export const VramBar = (p: { vram: Vram | null }): JSX.Element =>
   <Show when={p.vram}>{(v) => <span class="ov-vram" data-tip={"VRAM " + (v().used / 1024).toFixed(1) + " / " + Math.round(v().total / 1024) + " GB"}>
     <i style={{ width: Math.min(100, v().used / v().total * 100).toFixed(0) + "%" }} /></span>}</Show>;
+
+export function mountGpu(): void { askGpu(); }

@@ -1,0 +1,113 @@
+import type names from "../../../src/mentat/events.json";
+
+// The messages the panel handles, by type. The names are the ones in src/mentat/events.json, the contract with the
+// agent and extension.js; tests/test_events.py checks that file. The payloads are written here by hand. A field is
+// optional where the sender may leave it out.
+export type Name = keyof (typeof names)["events"];
+
+export type Mode = "ask" | "edit" | "auto" | "shai-hulud";
+export interface Action { kind: string; what: string; status: string; review?: boolean }
+export interface Preset { name: string; label: string; about?: string }
+export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string }
+export interface PastChat { id: string; title: string; ts: number }
+export interface Starter { id: string; label: string; hint?: string; icon?: string; prompt: string; pin?: boolean; source?: string; file?: string; ctx?: string }
+export interface Checkpoint { sha: string; label: string; n: number }
+export interface SshRun { id: string; kind: string; what: string; host: string }
+export interface SshHost { alias: string; hostname: string; user?: string; port?: number; connected: boolean; mode: string; active?: Omit<SshRun, "host">[] }
+export interface GpuJob { name: string; where?: string; on?: string; seconds: number }
+export interface GpuSnap { running: GpuJob[]; waiting: GpuJob[]; gpu?: { used_mb: number; total_mb: number } | null }
+export interface WormFolder { path: string; on?: boolean; why?: string; kind?: string }
+export interface AutoPreset { id: string; label: string; detail?: string; hot?: boolean }
+export interface Progress { phase: string; tok_s?: number; gpu?: number | null; silent: number }
+export interface Remember { chat?: boolean; project?: { kind: string; rule: string }; why?: string }
+export interface ContextRule { label: string; sub: string; rules?: number; tokens: number }
+export interface ContextPin { path: string; kind: string; start?: number; end?: number; how: string; tokens: number }
+export interface ContextNote { text: string; by: string; at: number }
+export interface ContextSaved { name: string; title?: string; kind: string; by: string; at: number }
+export interface ContextData { window?: number; tokens: number; budget?: number; rules: ContextRule[]; pins: ContextPin[]; notes: ContextNote[]; saved: ContextSaved[] }
+export interface AllTime {
+  turns?: number; tool_calls?: number; total_eval_tokens?: number; peak_tok_s?: number;
+  models?: Record<string, { turns?: number; peak_tok_s?: number }>;
+}
+export interface Stats {
+  model: string; profile: string; mode: string; ext_version?: string; prompt_tokens: number; context: number; context_pct?: number;
+  compact_at_pct?: number; last_tok_s?: number; last_prefill_s?: number; tok_s_history?: number[]; turns: number; tool_calls: number;
+  files_edited: number; total_eval_tokens: number; gpu?: string; mcp_servers?: string[]; historic?: AllTime;
+  vram?: { name?: string; used_mb: number; total_mb: number } | null;
+  loaded?: { name: string; size: string; until?: string }[] | null;
+  top_chats?: { total?: number; chats?: { title: string; tokens: number; current?: boolean }[] };
+}
+
+export interface Shapes {
+  allow_list: { items?: string[]; pending?: boolean };
+  approve_access: { id: string; kind?: string; question?: string; choices?: string[] };
+  approve_command: { id: string; command?: string; host?: string; remember?: Remember };
+  approve_edit: { id: string; path: string; diff?: string };
+  ask: { id: string; question?: string };
+  attach_image: { b64?: string };
+  auto_menu: { items?: AutoPreset[]; current?: string };
+  cancelled: { idle?: boolean; text?: string; actions?: Action[] };
+  checklist: { steps?: string[]; done?: number };
+  checkpoint: { sha?: string; label?: string; n?: number; branch?: string };
+  cleared: { fresh?: boolean };
+  context: { op?: string; error?: string; context?: ContextData };
+  context_changed: object;
+  done: { text?: string; reacted?: boolean; actions?: Action[]; unfinished?: string[] };
+  edit_confirm: { risks?: string[]; keep_only?: boolean };
+  end: { how: string; text?: string };
+  error: { text?: string };
+  gpu_queue: { available?: boolean; snap?: GpuSnap };
+  heartbeat: { what?: string };
+  hosts: { hosts?: SshHost[]; error?: string; activitySeq?: number };
+  incognito: { on?: boolean };
+  info: { text?: string };
+  insert_input: { text: string };
+  job_start: { title?: string; ack?: string };
+  mode: { mode?: Mode; preset?: Preset; plan?: boolean; folders?: string[] };
+  mode_note: { mode?: Mode; text?: string; folders?: string[] };
+  models_list: { models?: string[]; current?: string; recommended?: { name: string; note: string; tag: string }[] };
+  open_allow: object;
+  orch_reply: { text?: string };
+  plan: { steps?: string[]; done?: number };
+  progress: Progress;
+  rail_style: { value?: string };
+  reaction: { emoji?: string };
+  ready: { model?: string; orchestrator?: boolean; incognito?: boolean; mode?: Mode; plan?: boolean };
+  reply: { text: string };
+  repo_hints: { dirtyCount?: number };
+  restored: { messages?: OldMessage[] };
+  rewound: { messages?: OldMessage[]; text?: string; images?: string[]; note?: string };
+  run_init: object;
+  run_start: { kind?: string; title?: string; model?: string };
+  say: { text: string };
+  sessions: { sessions?: PastChat[]; current?: PastChat | null };
+  split_closed: object;
+  ssh_activity: { seq?: number; active?: SshRun[] };
+  ssh_job_end: object;
+  ssh_prompt: { id: string; kind: string; host?: string; user?: string; address?: string; command?: string; fingerprints?: string[] };
+  starters: { items?: Starter[]; hidden?: string[]; pinned?: string[] };
+  starters_menu_request: object;
+  stats: { stats?: Stats };
+  steered: { ids?: number[] };
+  think: { text?: string };
+  toggle_side: { side: string };
+  tool_end: { name?: string; status?: string; detail?: string };
+  tool_output: { text?: string };
+  tool_start: { name?: string; detail?: string };
+  usage: { prompt_tokens?: number; context?: number };
+  worker_reply: { job?: number | string; text?: string };
+  worktree: { branch?: string; base?: string };
+  worm_added: { items?: WormFolder[]; refused?: string[] };
+  worm_menu: { items?: WormFolder[]; home?: string };
+}
+
+// Fails to compile when a payload above has no name in events.json.
+type Unlisted = Exclude<keyof Shapes, Name>;
+export const listed: [Unlisted] extends [never] ? true : Unlisted = true;
+
+export type Ev<N extends keyof Shapes> = { type: N } & Shapes[N];
+export type Msg = { [N in keyof Shapes]: Ev<N> }[keyof Shapes];
+
+/** What a worker's transcript is built from. "at" is when it happened, in ms. */
+type JobEventName = "think" | "say" | "tool_start" | "tool_end" | "tool_output" | "info" | "checklist" | "plan" | "run_start" | "worktree" | "checkpoint" | "reply" | "end";
+export type JobEvent = { [N in JobEventName]: Ev<N> & { at?: number } }[JobEventName];

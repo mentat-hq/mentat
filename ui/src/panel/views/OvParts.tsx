@@ -42,9 +42,6 @@ export const isIcon = (name: string): name is IconName => Object.hasOwn(ICON, na
 export const Icon = (p: { name: IconName; w?: number }): JSX.Element =>
   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width={p.w || 1.5} stroke-linecap="round" stroke-linejoin="round">{ICON[p.name]()}</svg>;
 
-/** Whether an event came from inside a part of this element. */
-export const within = (e: Event, selector: string): boolean => e.target instanceof Element && !!e.target.closest(selector);
-
 /** Rows get their own name, so a row keeps its element while others come and go. The same name twice gets a number. */
 export function named<T extends { key: string }>(rows: T[]): T[] {
   const seen = new Map<string, number>();
