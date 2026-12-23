@@ -112,7 +112,7 @@ At every `shot` step and at the end of a recipe, the run also fails if:
   drawn by `media/rail.js` as `.m-tip`. The native one is the OS's grey box, and no screenshot shows it.
 - a `data-tip` line has more than six words. Paths, and a tooltip that repeats the element's own text, don't
   count, and neither does `data-tip-kind="list"`.
-- an open popover (`.mode-pop`, `.usage-pop`, `.allow-pop`, `.model-menu`) or a showing tooltip (`.m-tip.on`)
+- an open popover (`.mode-pop`, `.usage-pop`, `.allow-pop`) or a showing tooltip (`.m-tip.on`)
   reaches outside the panel, or a popover is taller than `min(320px, 60% of the panel)`.
 
 `"uiLimits": false` in a recipe turns this off. `--sidebar 0,420` runs every recipe at VS Code's default width

@@ -9,7 +9,7 @@
 ## Features
 
 - **Local-only by construction** — Never leaves your machine. Safe for air-gapped and corporate-firewalled networks.
-- **Vision-first models** — Paste screenshots directly (`Ctrl+V`) or attach images. Powered by `gemma4:12b` (30/30 coding benchmark, 72 tok/s, Vision) and `qwen3.5:9b`.
+- **Vision-first models** — Paste screenshots directly (`Ctrl+V`) or attach images. mentat picks the model for your graphics card, `qwen3.8:27b-q3` on 16 GB or more.
 - **Three clear permission modes (`Shift+Tab`)**:
   - **Ask** — Read-only analysis, code review, and planning.
   - **Edit** — Asks before editing files or running shell commands *(default)*.
@@ -25,6 +25,6 @@
 ## Quick Tips
 
 - **Show or hide mentat:** `Ctrl+Alt+B` (it opens in the right side bar). To move it, right-click its title → **Move To**.
-- **Switch / download models:** Click the model name under the chat input.
+- **Another model:** mentat picks one for your graphics card. To use your own, open mentat's Settings and set **Model**.
 - **Slash commands:** `/ask`, `/edit`, `/rollback`, `/undo`, `/stats`, `/update`, `/clear`.
 - **Update anytime:** Click the `mentat` icon in the panel title bar → **Update mentat**.
