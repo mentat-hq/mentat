@@ -1,5 +1,7 @@
 """Shai-Hulud mode: no approvals, but only inside the folders the person picked."""
 import io
+import os
+import sys
 
 import pytest
 import json
@@ -484,6 +486,12 @@ def _listed(tmp_path: Path, monkeypatch, allow, worm=True, yes=False):
 
 
 needs_bwrap = pytest.mark.skipif(agent.sandbox_argv("true", [Path("/tmp")], Path("/tmp")) is None, reason="no usable bwrap")
+
+
+@pytest.mark.skipif(os.environ.get("GITHUB_ACTIONS") != "true" or sys.platform != "linux", reason="only for CI on Linux")
+def test_ci_can_run_the_sandbox_tests():
+    """The tests marked "no usable bwrap" skip quietly without it, so CI fails here instead."""
+    assert approvals.sandbox_ready(), "CI needs a working bwrap: install bubblewrap in this job and allow user namespaces"
 
 
 @needs_bwrap
