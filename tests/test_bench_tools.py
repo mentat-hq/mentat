@@ -83,7 +83,7 @@ def test_review_eval_repeat_reviews_every_case_each_time(tmp_path, monkeypatch, 
     asked = []
     monkeypatch.setattr(review_eval, "_warm", lambda m: None)
     monkeypatch.setattr(review_eval.llm, "loaded", lambda m: True)
-    monkeypatch.setattr(review_eval.reviewer, "ask", lambda api, m, *a, **k: asked.append(m) or "PASS")
+    monkeypatch.setattr(review_eval.reviewer, "ask", lambda m, *a, **k: asked.append(m) or "PASS")
     assert review_eval.run(tmp_path, ["m:1", "m:2"], repeat=3) == 0
     assert asked == ["m:1"] * 6 + ["m:2"] * 6
     assert sorted(p.name for p in tmp_path.glob("m_1*.json")) == ["m_1.r1.json", "m_1.r2.json", "m_1.r3.json"]

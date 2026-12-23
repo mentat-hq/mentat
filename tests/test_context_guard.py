@@ -339,7 +339,7 @@ def test_reviewer_preflight_fit_and_post_call_overflow_refused(monkeypatch):
     called = []
     monkeypatch.setattr(llm, "chat", lambda *a, **k: called.append(True) or {"message": {"content": "{}"}})
     with pytest.raises(ctxguard.ContextOverflow):
-        reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "fix", "", "+" + "x" * 10000, num_ctx=2048)
+        reviewer.ask("qwen3:4b", "fix", "", "+" + "x" * 10000, num_ctx=2048)
     assert called == []
 
     # Post-call prompt overflow (prompt_eval_count >= num_ctx - 8).
@@ -348,7 +348,7 @@ def test_reviewer_preflight_fit_and_post_call_overflow_refused(monkeypatch):
         "prompt_eval_count": 16376, "eval_count": 8, "done_reason": "length",
     })
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
-        reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "fix", "", "+x=1", num_ctx=16384)
+        reviewer.ask("qwen3:4b", "fix", "", "+x=1", num_ctx=16384)
 
 
 def test_tripwires_preflight_and_post_call_overflow_refused(monkeypatch):
@@ -358,7 +358,7 @@ def test_tripwires_preflight_and_post_call_overflow_refused(monkeypatch):
     called = []
     monkeypatch.setattr(llm, "chat", lambda *a, **k: called.append(True) or {"message": {"content": "{}"}})
     with pytest.raises(ctxguard.ContextOverflow):
-        tripwires.ask_yes_no("http://127.0.0.1:11434", "nemotron-3-nano:4b", "p" * 20000, ["repeating?"], num_ctx=2048)
+        tripwires.ask_yes_no("nemotron-3-nano:4b", "p" * 20000, ["repeating?"], num_ctx=2048)
     assert called == []
 
     # Post-call overflow raises ContextOverflow (and Watchdog.step fails open cleanly).
@@ -367,7 +367,7 @@ def test_tripwires_preflight_and_post_call_overflow_refused(monkeypatch):
         "prompt_eval_count": 16380, "eval_count": 4, "done_reason": "stop",
     })
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
-        tripwires.ask_yes_no("http://127.0.0.1:11434", "nemotron-3-nano:4b", "packet", ["repeating?"], num_ctx=16384)
+        tripwires.ask_yes_no("nemotron-3-nano:4b", "packet", ["repeating?"], num_ctx=16384)
 
     # Normal dense reply calibrates tripwires._CAL downward.
     cal2 = ctxguard.Calibration()
@@ -376,7 +376,7 @@ def test_tripwires_preflight_and_post_call_overflow_refused(monkeypatch):
         "message": {"content": '{"1": "no"}'},
         "prompt_eval_count": 2000, "eval_count": 5, "done_reason": "stop",
     })
-    raw, _ = tripwires.ask_yes_no("http://127.0.0.1:11434", "nemotron-3-nano:4b", "p" * 4000, ["q?"], num_ctx=16384)
+    raw, _ = tripwires.ask_yes_no("nemotron-3-nano:4b", "p" * 4000, ["q?"], num_ctx=16384)
     assert raw == '{"1": "no"}'
     assert cal2.cpt < ctxguard.CHARS_PER_TOKEN
 
@@ -398,10 +398,10 @@ def test_max_ctx_clamp_applies_to_all_guard_paths(monkeypatch):
         orchestrator._default_chat("m", [{"role": "system", "content": "s"},
                                          {"role": "user", "content": "u" * 24000}], None, num_ctx=32768)
     with pytest.raises(ctxguard.ContextOverflow):
-        reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "fix", "", "+" + "d" * 12000, code="c" * 16000,
+        reviewer.ask("qwen3:4b", "fix", "", "+" + "d" * 12000, code="c" * 16000,
                      num_ctx=16384)
     with pytest.raises(ctxguard.ContextOverflow):
-        tripwires.ask_yes_no("http://127.0.0.1:11434", "nemotron-3-nano:4b", "p" * 25000, ["q?"], num_ctx=16384)
+        tripwires.ask_yes_no("nemotron-3-nano:4b", "p" * 25000, ["q?"], num_ctx=16384)
     assert called == []
 
     # Post-call: 8186+6 tokens would pass against unclamped 32k/16k, but overflows clamped 8192.
@@ -413,9 +413,9 @@ def test_max_ctx_clamp_applies_to_all_guard_paths(monkeypatch):
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
         orchestrator._default_chat("m", [{"role": "user", "content": "hi"}], None, num_ctx=32768)
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
-        reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "fix", "", "+x=1", num_ctx=16384)
+        reviewer.ask("qwen3:4b", "fix", "", "+x=1", num_ctx=16384)
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
-        tripwires.ask_yes_no("http://127.0.0.1:11434", "nemotron-3-nano:4b", "pkt", ["q?"], num_ctx=16384)
+        tripwires.ask_yes_no("nemotron-3-nano:4b", "pkt", ["q?"], num_ctx=16384)
 
 
 def test_orchestrator_turn1_overflow_rolls_back_and_turn2_succeeds(tmp_path):

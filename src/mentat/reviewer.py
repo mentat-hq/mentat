@@ -208,7 +208,7 @@ def _json_verdict(t: str) -> tuple[bool, list[str]] | None:
     return False, probs[:5]
 
 
-def ask(api: str, model: str, request: str, plan_text: str, diff: str, timeout: int = 300, code: str = "",
+def ask(model: str, request: str, plan_text: str, diff: str, timeout: int = 300, code: str = "",
         full: bool = False, num_ctx: int | None = None):
     """The reviewer's reply text, or with full=True a dict: text, done_reason and Ollama's counts/durations."""
     from . import ollama as ollama_mod
@@ -306,7 +306,7 @@ class Review:
                 "total_ms": int(r.get("total_duration") or 0) // 1_000_000}
 
 
-def run_review(api: str, model: str, request: str, plan_text: str, diff: str, code: str, wait,
+def run_review(model: str, request: str, plan_text: str, diff: str, code: str, wait,
                num_ctx: int | None = None) -> Review:
     """Ask in a thread; wait(thread) blocks until it ends (the caller keeps Stop working and may raise).
     A wait that returns with the thread still running is a skipped review: outcome "error"."""
@@ -315,7 +315,7 @@ def run_review(api: str, model: str, request: str, plan_text: str, diff: str, co
 
     def call() -> None:
         try:
-            box["got"] = ask(api, model, request, plan_text, diff, code=code, full=True, num_ctx=num_ctx)
+            box["got"] = ask(model, request, plan_text, diff, code=code, full=True, num_ctx=num_ctx)
         except Exception as e:  # noqa: BLE001 - recorded as the review's outcome, never breaks the run
             box["err"] = e
 

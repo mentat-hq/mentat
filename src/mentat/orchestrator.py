@@ -1439,7 +1439,7 @@ class Orchestrator:
         self.ui.info(f"→ review: {model}")
         peers = {self.worker_model: getattr(self, "worker_ctx", hardware.max_ctx(ollama.DEFAULT_NUM_CTX)),
                  self.front_model: hardware.max_ctx(ollama.DEFAULT_NUM_CTX)}  # what _default_chat sends the conductor
-        rv = reviewer.run_review(agent_mod.local_only(ollama.API), model, original_request, plan.text(), diff, code,
+        rv = reviewer.run_review(model, original_request, plan.text(), diff, code,
                                  lambda th: self._wait_reading(
                                      th, (len(diff) + len(code or "") + len(original_request)) // 3, who="reviewer"),
                                  num_ctx=reviewer.review_ctx(model, peers))
