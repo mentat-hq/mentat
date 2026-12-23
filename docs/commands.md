@@ -11,8 +11,8 @@ mentat demo [--reset|--check]   open a small shop with three bugs to try the age
 mentat demo --test [--model NAME]   mentat fixes a fresh copy alone, then the check (exit 0 = all fixed)
 mentat use MODEL           download any Ollama model and switch mentat to it
 mentat doctor [--speed]    check everything
-mentat offline on|off|status   block the Ollama service from the internet
-mentat uninstall [--models]
+mentat offline on|off|status   download no models and no engine
+mentat uninstall [--models|--ollama]   remove mentat's settings; --ollama: only Ollama and its models
 mentat engine [status|start|stop|use|install|models|get|unload|remove] [NAME]   the model server
 ```
 
