@@ -131,6 +131,11 @@ Every UI PR run of the real-vscode job writes:
   score, uncovered ids) to `scores.jsonl` on the `fidelity-history` branch, since main itself is PR-only:
   `git fetch origin fidelity-history && git show FETCH_HEAD:scores.jsonl`.
 
+### Stacked UI pull requests
+
+Open the second one only after the first has merged, then move it with `git rebase --onto origin/main <first
+branch>`. Opened earlier, its pictures are drawn on a main without the first piece, and it goes red for nothing.
+
 ### When a state drops under 90
 
 - The change was not meant to change that state: fix the code.
@@ -140,6 +145,8 @@ Every UI PR run of the real-vscode job writes:
   node scripts/mockups/approve.mjs model-menu/menu        # or a whole recipe: approve.mjs model-menu
   git commit scripts/mockups/approved.json -m "Approve the new model menu mockup"
   ```
+  Main approved other states meanwhile, and approved.json conflicts in your merge or rebase? Keep both sides
+  with `node scripts/mockups/approve.mjs --resolve`. It stops if both approved the same state differently.
   Say in the PR which states were re-approved and why. Never loosen the scorer or the gate to pass.
 - A quality defect (contrast, clipped text) is a real flaw even if the mockup shares it: fix it.
 

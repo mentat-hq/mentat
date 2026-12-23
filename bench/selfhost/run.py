@@ -597,7 +597,7 @@ def main() -> int:
     sys.path.insert(0, str(Path(a.harness) / "src"))
     from mentat import switches as switches_mod  # the harness's own list, so an older harness just has fewer
     try:
-        from mentat import guards as guards_mod   # #382 guards: on when named, else shadow (AUTO_NOTES off)
+        from mentat import guards as guards_mod   # #382 guards: on when named, else shadow
         guard_names = list(guards_mod.NAMES)
     except ImportError:
         guard_names = []
@@ -614,7 +614,7 @@ def main() -> int:
         now = os.environ.get(f"MENTAT_{n}", "").strip().lower() not in ("0", "off", "false", "no")
         switches[f"MENTAT_{n}"] = "0" if f"NO_{n}" in want else ("1" if n in want or now else "0")
     switches.update({f"MENTAT_{n}": "1" if n in want else "0" for n in switches_mod.NAMES})
-    switches.update({f"MENTAT_{n}": "on" if n in want else ("off" if n == "AUTO_NOTES" else "shadow")
+    switches.update({f"MENTAT_{n}": "on" if n in want else "shadow"
                      for n in guard_names})
     if a.compact_at:
         switches["MENTAT_COMPACT_AT"] = str(a.compact_at)
