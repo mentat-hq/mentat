@@ -11,7 +11,7 @@ import threading
 
 import pytest
 
-from mentat import agent, gpugate, gpuqueue, gputurn, llamacpp, llm, ollama, toolfmt
+from mentat import agent, gpugate, gpuqueue, gputurn, llamacpp, llm, toolfmt
 
 REAL = os.environ.get("MENTAT_TEST_LLAMACPP", "")  # read here: conftest clears MENTAT_* around each test
 CALL = {"function": {"name": "read_file", "arguments": {"path": "é.py"}}}
@@ -64,29 +64,19 @@ def engine(monkeypatch, tmp_path):
     srv.server_close()
 
 
-def test_off_by_default_and_only_this_machine(monkeypatch, tmp_path):
-    assert not llamacpp.on()
-    conf = tmp_path / "engine"
-    conf.write_text("llamacpp\n")
-    monkeypatch.setattr(llamacpp, "CONFIG", conf)
-    assert not llamacpp.on()  # MENTAT_ENGINE=ollama (conftest) wins over the file
-    monkeypatch.delenv("MENTAT_ENGINE")
-    assert llamacpp.on()
-    conf.unlink()
-    assert not llamacpp.on()
-    assert json.loads(llm.wire(llm.body("m", [], 8192)))["options"]["num_ctx"] == 8192  # Ollama's own format
+def test_only_this_machine(monkeypatch):
     for url in ("http://example.com:1", "http://127.0.0.1:1@example.com:80", "https://127.0.0.1:1", "http://127.0.0.1:x"):
         monkeypatch.setenv("MENTAT_LLAMACPP_API", url)
         assert llamacpp.api() == llamacpp.API
 
 
 def test_request_sends_every_sampling_value(monkeypatch):
-    r = llamacpp.request(llm.body("gemma4:12b", [], 8192, options=ollama.chat_options(8192, num_predict=50), think=False,
+    r = llamacpp.request(llm.body("gemma4:12b", [], 8192, options=llm.chat_options(8192, num_predict=50), think=False,
                                   format="json"))
     assert (r["temperature"], r["top_k"], r["top_p"], r["min_p"]) == (1, 64, 0.95, 0.0)
     assert r["max_tokens"] == 50 and r["response_format"] == {"type": "json_object"}
     assert r["chat_template_kwargs"] == {"enable_thinking": False}
-    assert not {"options", "num_ctx", "truncate", "shift", "format", "think"} & set(r)
+    assert not {"options", "num_ctx", "format", "think"} & set(r)
     monkeypatch.setenv("MENTAT_TEMPERATURE", "0")
     monkeypatch.setenv("MENTAT_SEED", "7")
     r = llamacpp.request(llm.body("not-in-catalog", [], 8192))
@@ -122,7 +112,7 @@ def test_reply_becomes_mentats_shape(engine, tmp_path, monkeypatch):
         {**_delta(content=None), "prompt_progress": {"total": 900, "processed": 890}}, _delta(reasoning_content="hm"),
         _delta(content="ok"), _delta(tool_calls=[{"index": 0, "id": "x", "function": {"name": "read_file", "arguments": "{"}}]),
         _delta(tool_calls=[{"index": 0, "function": {"arguments": '"path":"a"}'}}]), _delta("tool_calls"), USAGE)
-    got = llm.chat(llm.body("m", [{"role": "user", "content": "hi"}], 8192), 5, "http://127.0.0.1:11434")
+    got = llm.chat(llm.body("m", [{"role": "user", "content": "hi"}], 8192), 5)
     assert got["message"] == {"role": "assistant", "content": "ok", "thinking": "hm",
                               "tool_calls": [{"function": {"name": "read_file", "arguments": {"path": "a"}}}]}
     assert (got["prompt_eval_count"], got["cached_count"], got["eval_count"]) == (900, 880, 7)
@@ -152,8 +142,8 @@ def test_too_long_prompt_is_the_same_error_as_ollamas(engine):
 
 def test_model_names_and_loaded(engine):
     assert [m["name"] for m in llamacpp.models()] == ["gemma4:12b", "plain"]
-    assert llm.loaded("gemma4:12b") is True and llm.in_memory("plain") is False
-    assert ollama.running() and not llm.behind_gate()
+    assert llm.loaded("gemma4:12b") is True and llm.loaded("plain") is False
+    assert llm.running()
 
 
 @pytest.mark.skipif(not REAL, reason="set MENTAT_TEST_LLAMACPP=http://127.0.0.1:PORT")

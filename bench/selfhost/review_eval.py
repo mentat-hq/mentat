@@ -22,7 +22,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -32,9 +31,8 @@ sys.path.insert(0, str(REPO / "src"))
 from run import check, prepare, replace, run_mentat  # noqa: E402
 from tasks import TASKS  # noqa: E402
 
-from mentat import reviewer  # noqa: E402
+from mentat import engine, llamacpp, llm, reviewer  # noqa: E402
 
-API = "http://127.0.0.1:11434"
 WORKER = os.environ.get("REVIEW_EVAL_WORKER") or "gemma4:12b"
 
 
@@ -108,34 +106,31 @@ def build(out: Path) -> int:
     return 0
 
 
-def _post(path: str, body: dict, timeout: int = 900) -> dict:
-    req = urllib.request.Request(API + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as f:
-        return json.loads(f.read())
-
-
-def _loaded() -> list[str]:
-    with urllib.request.urlopen(API + "/api/ps") as f:
-        return [m["name"] for m in json.loads(f.read())["models"]]
+def _warm(model: str) -> None:
+    """Load the worker first, so each reviewer is timed beside it as in real use (the server keeps at most two)."""
+    if not llamacpp.running():
+        engine.start()
+    ctx = int(os.environ.get("REVIEW_EVAL_CTX") or 32768)
+    llm.chat(llm.body(model, [{"role": "user", "content": "OK"}], ctx, options={"num_ctx": ctx, "num_predict": 1},
+                      think=False), 900)
 
 
 def run(out: Path, models: list[str], repeat: int = 1) -> int:
     cases = json.loads((out / "cases.json").read_text())
     rows = []
     for m, rep in [(m, r) for m in models for r in range(1, repeat + 1)]:
-        _post("/api/generate", {"model": WORKER, "prompt": "OK", "stream": False, "keep_alive": "30m",
-                                "think": False, "options": {"num_ctx": int(os.environ.get("REVIEW_EVAL_CTX") or 32768), "num_predict": 1}})
+        _warm(WORKER)
         res, swaps = [], 0
         for c in cases:
             t = time.time()
             try:
-                text = reviewer.ask(API, m, c["request"], "", c["diff"], code=c["code"])
+                text = reviewer.ask(m, c["request"], "", c["diff"], code=c["code"])
                 err = ""
             except Exception as e:  # noqa: BLE001
                 text, err = "", str(e)
             s = round(time.time() - t, 1)
             passed, problems = reviewer.parse(text)
-            if WORKER not in _loaded():
+            if llm.loaded(WORKER) is False:
                 swaps += 1
             res.append({"id": c["id"], "label": c["label"], "passed": passed, "problems": problems, "s": s,
                         "raw": text[:600], "err": err})

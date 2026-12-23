@@ -16,10 +16,9 @@ ENGINES = ("ollama", "llamacpp")
 
 
 def default(harness: Path) -> str:
-    """MENTAT_ENGINE when set, else Ollama: never the harness's own default, which turns to llama.cpp soon, so a run
-    that names no engine doesn't change series silently. `harness` is kept for callers."""
+    """MENTAT_ENGINE when set, else llama.cpp, mentat's default engine since PR 754. `harness` is kept for callers."""
     name = os.environ.get("MENTAT_ENGINE", "").strip().lower()
-    return name if name in ENGINES else "ollama"
+    return name if name in ENGINES else "llamacpp"
 
 
 def of(meta: dict) -> str:
@@ -62,6 +61,9 @@ def facts(name: str, model: str, harness: Path) -> dict:
     Raises SystemExit with what to do when llama.cpp can't run the model here."""
     out: dict = {"name": name}
     if name == "ollama":
+        llm = harness / "src" / "mentat" / "llm.py"
+        if llm.exists() and "def behind_gate" not in llm.read_text():
+            raise SystemExit("this mentat has no Ollama engine any more: use --engine llamacpp, or an older --harness")
         ver = _out(["ollama", "-v"]).strip().splitlines()
         row = [ln for ln in _out(["ollama", "list"]).splitlines() if ln.split()[:1] == [model]]
         out.update(version=ver[-1] if ver else "", digest=row[0].split()[1] if row else "")

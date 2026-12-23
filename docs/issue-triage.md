@@ -2,7 +2,7 @@
 
 Every open issue needs a Type, Priority, Effort and Agent (native GitHub issue fields, see HANDOFF.md).
 `.github/workflows/issue-triage.yml` flags issues missing one with `needs-triage`. `scripts/dev/triage.py` fills the
-gaps on odin with the local Ollama model, so nobody has to.
+gaps on odin with the local model, so nobody has to.
 
 - **What it does:** for each open issue missing a field it asks the model (`nemotron-3-nano:4b` by default, `TRIAGE_MODEL` or
   `--model` to change) for the four values plus a one-line reason, sets only the missing ones, comments with the
@@ -10,7 +10,7 @@ gaps on odin with the local Ollama model, so nobody has to.
 - **Through mentat's own CLI:** by default each question goes through the headless `mentat --json` (PLAN mode, an
   empty temp folder, `--incognito`, reviewer and checks off), so every triage run also tests the CLI. The answer is
   read from the last `done` event and checked against the allowed values (one retry if it is malformed). A CLI
-  failure is logged in `runs.jsonl`: file it as a bug. `--via ollama` asks Ollama directly with a JSON schema.
+  failure is logged in `runs.jsonl`: file it as a bug. `--via direct` asks mentat's engine directly (JSON mode).
   Known CLI gaps: issues 375 (piped `--once` output mixes thinking into the answer) and 376 (no temperature
   option, so answers vary between runs).
 - **Large issues:** for Effort L it also comments a one-line suggested split (steps in order).

@@ -149,7 +149,7 @@ WSL_NET_KEYS = {"dnsTunneling": "true"}  # same as the known-working setup; no m
 NET_PROBE = """\
 getent hosts github.com >/dev/null 2>&1 || { echo "DNS lookup of github.com failed" >&2; exit 1; }
 command -v curl >/dev/null 2>&1 || exit 0  # cannot check without curl: not the same as offline
-for u in https://github.com https://registry.ollama.ai/v2/; do
+for u in https://github.com https://registry-1.docker.io/v2/; do
   # no -f: an HTTP 401/404 still means the server answered, so the network works
   err=$(curl -sS -o /dev/null --max-time 15 "$u" 2>&1) || { echo "$u: $(echo "$err" | tail -n1)" >&2; exit 1; }
 done
@@ -642,7 +642,7 @@ def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
                       "  Otherwise run 'wsl --update' in PowerShell and try again, or run again and press Enter for Ubuntu.\n")
             return False
     if next((v for n, _, v in wsl_list() if n == DISTRO), 2) == 1:  # covers an existing distro and the one just installed
-        print(f"\n  {DISTRO} runs on WSL 1, which mentat can't use (no systemd). Run: wsl --set-version {DISTRO} 2")
+        print(f"\n  {DISTRO} runs on WSL 1, which mentat can't use. Run: wsl --set-version {DISTRO} 2")
         print("  then run the same mentat setup command again.\n")
         return False
     if r.dry_run:
@@ -652,13 +652,6 @@ def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
             print("\n  Could not set up the Linux user. Run the same mentat setup command again.\n")
             return False
         print(f"  {DISTRO} is ready.")
-    # Ollama runs as a systemd service, so WSL needs systemd on.
-    check = _wsl("--", "sh", "-c", "grep -qs '^systemd=true' /etc/wsl.conf && echo yes", user="root")
-    if "yes" not in check.stdout:
-        print("\n[1/4] Turning on systemd in WSL")
-        r.run(["wsl.exe", "-d", DISTRO, "-u", "root", "--", "sh", "-c",
-               "printf '\\n[boot]\\nsystemd=true\\n' >> /etc/wsl.conf"])
-        r.run(["wsl.exe", "--terminate", DISTRO])
     return True
 
 

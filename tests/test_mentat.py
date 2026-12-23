@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import cli, models, system, vscode, windows, ollama, offline
+from mentat import cli, models, system, vscode, windows, ollama
 from mentat.system import Runner
 
 
@@ -93,19 +93,6 @@ def test_code_cmd_windows_shim():
     assert vscode.code_cmd("/usr/bin/code", "-v") == ["/usr/bin/code", "-v"]
 
 
-# ---------- Ollama / offline text ----------
-
-def test_dropin_has_tier_context_and_localhost():
-    text = ollama.dropin_content(models.TIERS["small"])
-    assert "OLLAMA_CONTEXT_LENGTH=16384" in text and "127.0.0.1:11434" in text
-    assert text.splitlines()[1] == "[Service]"
-
-
-def test_offline_rules_block_ollama_user_off_loopback():
-    rules = offline.rules()
-    assert 'meta skuid "ollama" oifname != "lo"' in rules and "drop" in rules
-
-
 # ---------- Windows helpers ----------
 
 def test_has_user():
@@ -127,8 +114,8 @@ def test_setup_dry_run_linux(monkeypatch, capsys):
     monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
     assert cli.main(["setup", "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "gemma4:12b from docker: ai/gemma4:12b-q4_K_M" in out and "ollama create gemma4:12b" in out
-    assert "ollama create nemotron-3-nano:4b" in out  # the reviewer model comes with setup on 12 GB or more
+    assert "Model gemma4:12b" in out and out.count("would download it for llama.cpp") == 2
+    assert "Reviewer model nemotron-3-nano:4b" in out  # the reviewer model comes with setup on 12 GB or more
     assert "qwen3.5:4b" not in out  # the swap is downloaded only when someone switches to it
     assert "mentat-agent.vsix" in out
 
@@ -147,8 +134,7 @@ def test_use_sets_the_extensions_model(monkeypatch, tmp_path):
     settings = tmp_path / "settings.json"
     settings.write_text('{"editor.fontSize": 14}')
     monkeypatch.setattr(cli, "detect", lambda: fake_machine())
-    monkeypatch.setattr(ollama, "running", lambda: True)
-    monkeypatch.setattr(ollama, "has_model", lambda m: True)
+    monkeypatch.setattr(cli.engine, "complete", lambda m: True)
     monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: settings)
     assert cli.main(["use", "qwen3:4b"]) == 0
     assert json.loads(settings.read_text()) == {"editor.fontSize": 14, "mentat.model": "qwen3:4b"}
@@ -320,8 +306,6 @@ def test_ask_needs_flag_without_terminal(monkeypatch):
 
 # ---------- CLI ----------
 
-# ---------- Ollama / offline text ----------
-
 
 
 def test_privacy_hides_copilot():
@@ -334,111 +318,7 @@ def test_vision_tiers():
     assert models.get_tier("large", 8, vision=True).context == models.TIERS["large"].context
 
 
-# ---------- Ollama installer prerequisites ----------
-
-def _which(present):
-    return lambda name: f"/usr/bin/{name}" if name in present else None
-
-
-def test_prereqs_installs_zstd_with_apt(monkeypatch):
-    monkeypatch.setattr(ollama.shutil, "which", _which({"curl", "apt-get"}))
-    calls = []
-    r = Runner()
-    monkeypatch.setattr(r, "run", lambda cmd, **kw: calls.append(cmd))
-    ollama.install_prereqs(r)
-    assert calls[0][-2:] == ["update", "-q"]
-    assert calls[1][-1] == "zstd" and "apt-get" in calls[1]
-
-
-def test_prereqs_nothing_missing(monkeypatch):
-    monkeypatch.setattr(ollama.shutil, "which", _which({"curl", "zstd", "apt-get"}))
-    r = Runner()
-    monkeypatch.setattr(r, "run", lambda cmd, **kw: pytest.fail("should not run"))
-    ollama.install_prereqs(r)
-
-
-def test_prereqs_dnf_and_unknown(monkeypatch):
-    monkeypatch.setattr(ollama.shutil, "which", _which({"dnf"}))
-    calls = []
-    r = Runner()
-    monkeypatch.setattr(r, "run", lambda cmd, **kw: calls.append(cmd))
-    ollama.install_prereqs(r)
-    assert calls == [[*ollama.sudo_prefix(), "dnf", "install", "-y", "curl", "zstd"]]
-    monkeypatch.setattr(ollama.shutil, "which", _which(set()))
-    with pytest.raises(RuntimeError, match="zstd"):
-        ollama.install_prereqs(r)
-
-
-# ---------- demo project ----------
-
-from mentat import demo
-import subprocess, sys
-
-
-def test_demo_create_keep_and_reset(tmp_path):
-    p = tmp_path / "d"
-    assert demo.create(p)
-    (p / "calc.py").write_text("changed")
-    assert not demo.create(p)  # leaves the person's work alone
-    assert (p / "calc.py").read_text() == "changed"
-    assert demo.create(p, reset=True)
-    assert "return a - b" in (p / "calc.py").read_text()
-
-
-def _run_tests(p):
-    return subprocess.run([sys.executable, "-m", "unittest", "-q"], cwd=p, capture_output=True, text=True)
-
-
-def test_demo_tests_fail_then_are_fixable(tmp_path):
-    demo.create(tmp_path)
-    assert _run_tests(tmp_path).returncode != 0  # the bugs are real
-    (tmp_path / "calc.py").write_text(
-        "def add(a, b):\n    return a + b\n\n\n"
-        "def average(numbers):\n    return sum(numbers) / len(numbers) if numbers else 0\n\n\n"
-        "def is_even(n):\n    return n % 2 == 0\n")
-    res = _run_tests(tmp_path)
-    assert res.returncode == 0, res.stderr
-
-
-def test_demo_command_no_open(monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(demo, "DEFAULT_PATH", tmp_path / "demo")
-    assert cli.main(["demo", "--no-open"]) == 0
-    assert (tmp_path / "demo" / "TRY.md").exists()
-    assert "created" in capsys.readouterr().out
-
-
-def test_demo_try_md_cpu_tier(monkeypatch, tmp_path):
-    monkeypatch.setenv("MENTAT_HW", "cpu")
-    p = tmp_path / "cpu-demo"
-    assert demo.create(p)
-    text = (p / "TRY.md").read_text()
-    assert "nvidia-smi" not in text
-    assert "CPU mode" in text
-
-
-@pytest.mark.parametrize("hw", ["full", "small"])
-def test_demo_try_md_gpu_tiers(monkeypatch, tmp_path, hw):
-    monkeypatch.setenv("MENTAT_HW", hw)
-    p = tmp_path / f"{hw}-demo"
-    assert demo.create(p)
-    text = (p / "TRY.md").read_text()
-    assert "nvidia-smi" in text
-
-
-def test_demo_try_md_explicit_tier_override(monkeypatch, tmp_path):
-    from mentat import hardware
-
-    monkeypatch.setenv("MENTAT_HW", "full")
-    p_cpu = tmp_path / "override-cpu"
-    assert demo.create(p_cpu, tier=hardware.pick(0, "cpu"))
-    cpu_text = (p_cpu / "TRY.md").read_text()
-    assert "nvidia-smi" not in cpu_text
-    assert "CPU mode" in cpu_text
-
-    monkeypatch.setenv("MENTAT_HW", "cpu")
-    p_gpu = tmp_path / "override-gpu"
-    assert demo.create(p_gpu, tier=hardware.pick(16, "full"))
-    assert "nvidia-smi" in (p_gpu / "TRY.md").read_text()
+from mentat import demo  # its own tests: tests/test_demo.py
 
 
 # Model downloads: tests/test_sources.py
@@ -542,11 +422,11 @@ def test_install_self_failure_stops_setup_linux(monkeypatch, tmp_path, capsys):
     assert cli.install_self(r) is False
 
     # 3. setup_linux returns 1 without printing "Done. Try it:"
-    monkeypatch.setattr(cli.ollama, "installed", lambda: True)
-    monkeypatch.setattr(cli.ollama, "configure", lambda *a: None)
+    for name, reply in (("install", "installed"), ("start", ""), ("check", {"tok_s": 50, "tools": True})):
+        monkeypatch.setattr(cli.engine, name, lambda *a, reply=reply: reply)
+    monkeypatch.setattr(cli.enginebuild, "system_libraries", lambda r: None)
     monkeypatch.setattr(cli, "download_model", lambda r, m, *a: m)
-    monkeypatch.setattr(cli.ollama, "warm_check", lambda m: {"tokens_per_sec": 50, "gpu_percent": 100})
-    args = argparse.Namespace(skip_vscode=True, from_hf=False, source_models="auto", from_windows=True, source=None)
+    args = argparse.Namespace(skip_vscode=True, from_windows=True, source="git+x")
     capsys.readouterr()
     rc = cli.setup_linux(r, cli.TIERS["small"], fake_machine("wsl", 8.0), args)
     out = capsys.readouterr().out
@@ -670,7 +550,7 @@ def test_root_steps_go_through_wsl_root_when_started_from_windows(monkeypatch):
     assert system.sudo_prefix(non_interactive=True)[-1:] in (["-n"], [])
 
 
-def test_setup_in_windows_mode_never_shells_out_to_sudo(monkeypatch, tmp_path):
+def test_root_steps_in_windows_mode_never_shells_out_to_sudo(monkeypatch, tmp_path):
     """Started from Windows (MENTAT_ROOT_VIA_WSL set), every root step must go through `wsl.exe -u root`."""
     import subprocess
     monkeypatch.setenv("MENTAT_ROOT_VIA_WSL", "Ubuntu")
@@ -680,10 +560,9 @@ def test_setup_in_windows_mode_never_shells_out_to_sudo(monkeypatch, tmp_path):
         return subprocess.CompletedProcess(cmd, 0, "", "")
     monkeypatch.setattr(subprocess, "run", fake_run)
     monkeypatch.setattr(ollama, "DROPIN", tmp_path / "override.conf")
-    monkeypatch.setattr(ollama, "wait_ready", lambda *a, **k: None)
+    ollama.DROPIN.write_text("")
     r = Runner()
-    tier = models.get_tier("small", None)
-    ollama.configure(r, tier)
+    ollama.remove_config(r)
     r.write(tmp_path / "x" / "f", "data", sudo=True)
     offline_cmds = [*system.sudo_prefix(), "systemctl", "daemon-reload"]
     assert offline_cmds[:6] == ["wsl.exe", "-d", "Ubuntu", "-u", "root", "--"]
@@ -888,7 +767,7 @@ def _no_real_wsl(monkeypatch):
 
 def _fresh_args(**kw):
     import argparse
-    base = dict(tier="auto", model=None, yes=True, dry_run=False, vision=False, from_hf=False, source_models="auto",
+    base = dict(tier="auto", model=None, yes=True, dry_run=False, vision=False, 
                 skip_vscode=True, keep_copilot=False, update_vscode=False, source=None, from_windows=False, fresh=True)
     return argparse.Namespace(**{**base, **kw})
 
@@ -935,22 +814,6 @@ def test_windows_side_only_forwards_fresh(monkeypatch):
     monkeypatch.setattr("builtins.input", lambda *_: "y")
     assert cli.cmd_setup(_fresh_args()) == 0
     assert "--fresh" in got[0] and log == []  # nothing removed on the Windows side
-
-
-def test_fresh_removes_only_this_runs_model(monkeypatch):
-    from mentat import cli
-    ran = []
-    class R:
-        dry_run = False
-        def run(self, cmd, **kw):
-            import subprocess
-            ran.append(cmd)
-            return subprocess.CompletedProcess(cmd, 0, "", "")
-    monkeypatch.setattr(cli.offline, "is_on", lambda: False)
-    monkeypatch.setattr(cli.ollama, "installed", lambda: True)
-    monkeypatch.setattr(cli.ollama, "local_models", lambda: ["gemma4:12b", "qwen3-coder:30b"])
-    assert cli.fresh_reset(R(), "gemma4:12b") is False
-    assert ran == [["ollama", "rm", "gemma4:12b"]]
 
 
 def test_git_install_script_is_valid_and_handles_apt_and_dnf():
@@ -1205,6 +1068,18 @@ def test_install_ps1_isolates_uv_config_and_uses_system_certs():
     assert re.search(no_cfg, modern_help) and re.search(no_cfg, legacy_help) and not re.search(no_cfg, false_help)
     assert re.search(sys_certs, modern_help) and not re.search(sys_certs, legacy_help) and not re.search(sys_certs, false_help)
     assert re.search(native_tls, legacy_help) and not re.search(native_tls, modern_help) and not re.search(native_tls, false_help)
+
+
+def test_a_releases_install_ps1_is_fixed_to_its_own_wheel(tmp_path):
+    import hashlib
+    import runpy
+    bundle = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts" / "build_offline_bundle.py"))
+    whl = tmp_path / "mentat-0.2.9-py3-none-any.whl"
+    whl.write_bytes(b"wheel")
+    text = bundle["pinned_installer"](whl)
+    assert f'$pinnedWheel = "{windows.RELEASES}v0.2.9/{whl.name}"' in text  # the URL Linux is told to install from
+    assert f'$pinnedSha256 = "{hashlib.sha256(b"wheel").hexdigest()}"' in text
+    assert text.isascii() and text.endswith("}\nInstall-Mentat @args\n")  # called on the last line: a cut-off copy runs nothing
 
 
 def test_choose_distro_always_prompts_defaults_to_existing_and_allows_adding_rhel(monkeypatch, capsys):

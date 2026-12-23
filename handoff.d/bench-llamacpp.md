@@ -17,7 +17,7 @@
 2. First llama.cpp baseline: plan in project files `bench-llamacpp/baseline-plan.md` (A: baseline on 4060 Ti rentals,
    about $19; B: plus the SWA_TRIM, EDITTX_RUFF and ERROR_REWIND factorial, about $41). It needs PR 711 and 729 merged
    and the person's yes. Start with the canary.
-3. Make guards.PROBE count the engine's model folder, so llama.cpp boxes get the slow-download check back.
-4. Triage through mentat's engine (`triage.py --via direct` via llm.py, starts the server, one retry). It was cut from PR
-   729 for the size limit and saved as `bench-llamacpp/triage-via-engine.patch` in project files: `git apply` it on a
-   fresh branch.
+3. Done Dec 23: PROBE counts the engine's models (#766), the old hard bench is deleted (#768), review_eval and
+   tripwire_score use llm.py (#769), the laptop suite runs its own llama-server (#770), and triage `--via direct` goes
+   through llm.py. Neither review_eval nor the laptop suite has run on a real llama-server yet.
+4. Left: remove vast.py's Ollama box and the Ollama bench Dockerfile once the last Ollama rental has ended.

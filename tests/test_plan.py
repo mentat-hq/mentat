@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mentat import agent, plan
+from mentat import agent, llm, plan
 from mentat.orchestrator import Orchestrator
 from test_agent import FakeUI
 
@@ -165,12 +165,12 @@ class _EditingStepWorker(_StepWorker):
 
 
 def test_step_run_gets_one_review_of_the_whole_diff(tmp_path: Path, monkeypatch):
-    from mentat import ollama, reviewer
+    from mentat import reviewer
     _StepWorker.briefs = []
-    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     seen = []
 
-    def fake_ask(api, model, request, plan_text, diff, timeout=300, code="", full=False, num_ctx=None):
+    def fake_ask(model, request, plan_text, diff, timeout=300, code="", full=False, num_ctx=None):
         seen.append(diff)
         return "PROBLEMS:\n- huge.js: step 2 comment is wrong"
 
@@ -277,9 +277,9 @@ class _BreakingFixWorker(_EditingStepWorker):
 
 def test_step_run_review_fixup_that_breaks_checks_is_undone(tmp_path: Path, monkeypatch):
     """#296: snapshot before the reviewer-driven fix-up; checks red after it -> its edits are undone."""
-    from mentat import ollama, reviewer
+    from mentat import reviewer
     _StepWorker.briefs = []
-    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     monkeypatch.setattr(reviewer, "ask", lambda *a, **k: {"text": "PROBLEMS:\n- huge.js: wrong", "eval_count": 9})
     events: list[dict] = []
 
@@ -301,9 +301,9 @@ def test_step_run_review_fixup_that_breaks_checks_is_undone(tmp_path: Path, monk
 
 
 def test_step_run_unreadable_review_is_not_a_pass(tmp_path: Path, monkeypatch):
-    from mentat import ollama, reviewer
+    from mentat import reviewer
     _StepWorker.briefs = []
-    monkeypatch.setattr(ollama, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
+    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     monkeypatch.setattr(reviewer, "ask", lambda *a, **k: {"text": '{"verdict": "pro', "done_reason": "length"})
 
     def chat(model, messages, tools):
@@ -317,60 +317,8 @@ def test_step_run_unreadable_review_is_not_a_pass(tmp_path: Path, monkeypatch):
     assert orch.worker_runs == 3   # no fix-up worker for a reply nobody could read
 
 
-def test_method_mismatch():
-    msg = plan.method_mismatch("fetch MINIX 3.3.0 ISO", "cross-build from source")
-    assert msg == "The request says fetch; your plan says cross-build. Do what the request says, or ask why not."
-    msg2 = plan.method_mismatch("compile the binary", "download release")
-    assert msg2 == "The request says compile; your plan says download. Do what the request says, or ask why not."
-    assert plan.method_mismatch("fetch MINIX", "fetch and build from source") == ""
-    vmsg = plan.method_mismatch("fetch MINIX 3.3.0", "fetch official iso")
-    assert vmsg == "The request names version 3.3.0; your plan doesn't. Use that version, or ask why not."
-    assert plan.method_mismatch("fetch MINIX 3.3.0", "fetch official 3.3.0 iso") == ""
-    assert plan.method_mismatch("check disk usage", "run df and inspect output") == ""
-
-
-def test_approach_switch_off_unchanged(tmp_path: Path, monkeypatch):
-    monkeypatch.delenv("MENTAT_APPROACH", raising=False)
-    a = _agent(tmp_path)
-    out = a.call("run_command", {"command": "touch a.txt"})
-    assert out.startswith("exit code 0") and (tmp_path / "a.txt").exists()
-    err = a.call("submit_plan", {"files": [], "steps": ["do x"]})
-    assert err == "error: the plan needs files: the files you will change or create."
-
-
-def test_approach_gate_and_mismatch_flow(tmp_path: Path, monkeypatch):
-    import io
-    import json
-
-    monkeypatch.setenv("MENTAT_APPROACH", "1")
-    buf = io.StringIO()
-    ui = agent.JsonUI(out=buf, allow=["ls", "touch"])
-    ui.auto_edit = True
-    a = agent.Agent(tmp_path, "gemma4:12b", ui, enable_mcp=False)
-    a.ws.ensure_branch = lambda: (True, "")
-
-    replies = iter([
-        {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "run_command", "arguments": {"command": "ls"}}}]},
-        {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "run_command", "arguments": {"command": "touch a.txt"}}}]},
-        {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "submit_plan", "arguments": {"files": [], "steps": ["cross-build from source"]}}}]},
-        {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "submit_plan", "arguments": {"files": [], "steps": ["cross-build from source"]}}}]},
-        {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "run_command", "arguments": {"command": "touch a.txt"}}}]},
-        {"role": "assistant", "content": "done"},
-    ])
-    a.chat = lambda: next(replies)
-    assert a.run("fetch MINIX 3.3.0 official iso") == "done"
-    tools = [m["content"] for m in a.messages if m.get("role") == "tool"]
-    assert tools[0].startswith("exit code 0")
-    assert tools[1].startswith("NOT RUN: state your approach in one line first:")
-    assert tools[2].startswith("NOT ACCEPTED: The request says official iso; your plan says cross-build.")
-    assert tools[3] == "approach accepted. Go ahead."
-    assert tools[4].startswith("exit code 0") and (tmp_path / "a.txt").exists()
-    assert a.work_plan is None and a.approach == "cross-build from source"
-    events = [json.loads(line) for line in buf.getvalue().splitlines() if line.strip()]
-    plan_ev = [e for e in events if e.get("type") == "plan"]
-    assert plan_ev == [{"type": "plan", "files": [], "symbols": [], "steps": ["cross-build from source"], "done": 0, "big": False}]
-
-    # Non-read-only command gets NOT RUN only once if the worker skips submit_plan.
-    a2 = _agent(tmp_path)
-    assert a2.call("run_command", {"command": "touch b.txt"}).startswith("NOT RUN:")
-    assert a2.call("run_command", {"command": "touch b.txt"}).startswith("exit code 0")
+def test_request_of_finds_the_request_in_a_real_brief():
+    asked = "Fix the rail: 1) make the dots amber 2) keep the tooltip"
+    brief = Orchestrator.build_worker_brief(asked, asked, "earlier turn")
+    assert brief.count(asked) == 1 and "Orchestrator notes" not in brief
+    assert plan.request_of(brief) == plan.request_of(Orchestrator.build_worker_brief(asked)) == asked

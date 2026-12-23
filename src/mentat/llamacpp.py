@@ -1,5 +1,5 @@
-"""llama.cpp's server as mentat's engine (docs/plans/llama-server.md). Off unless MENTAT_ENGINE=llamacpp, or that
-word in ~/.config/mentat/engine (which the CLI and the VS Code panel both follow).
+"""llama.cpp's server as mentat's engine (docs/plans/llama-server.md). The only one: Ollama,
+which it replaced, is being taken out of the code (#706).
 
 llm.py sends every model call. This module turns its request into `/v1/chat/completions` and the reply back into the
 chunks the rest of mentat reads (`message`, `done`, `prompt_eval_count`, durations in ns), so callers don't care which
@@ -29,16 +29,6 @@ SAMPLING = {"temperature": 0.8, "top_k": 40, "top_p": 0.9, "min_p": 0.0, "repeat
 
 # Never through a proxy: these calls stay on this machine and carry the server's key.
 _open = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
-
-
-def on() -> bool:
-    choice = os.environ.get("MENTAT_ENGINE", "").strip()  # wins over the file, so `ollama` is always a way back
-    if not choice:
-        try:
-            choice = CONFIG.read_text().strip()
-        except (OSError, ValueError):
-            return False
-    return choice.lower() == "llamacpp"
 
 
 def api() -> str:

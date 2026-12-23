@@ -4,8 +4,7 @@
 #   gpu-run.sh NAME CMD [ARGS...]
 [ $# -ge 2 ] || { echo "usage: gpu-run.sh NAME CMD [ARGS...]" >&2; exit 2; }
 name=$1; shift
-# Queued jobs (benchmarks, evals) were measured on Ollama: they stay on it when this machine's mentat moves to llama.cpp.
-export MENTAT_ENGINE=${MENTAT_ENGINE:-ollama}
+# A job runs on this machine's engine; the benchmarks choose theirs themselves.
 dir=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 "$dir/gpu-wait.sh" "${GPU_IDLE:-90}" "$name"
 # Memory guard (Dec 17 freeze): wait until GPU_MIN_FREE_GB (default 6) of RAM is free, up to GPU_MEM_WAIT s (1800).

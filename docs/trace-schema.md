@@ -33,11 +33,11 @@ names. From version 2, `reviews[].raw` and `reviews[].error` hold the reviewer's
 | `end` | str | `done`, `unfinished` (ended with a `NOT finished` or `Plan check` prefix), `max_turns`, `loop_stop`, `search_stop`, `cancelled` or `error` |
 | `turns` | int | model calls of the loop, compaction summaries included (see `compactions`); a call whose tool call had broken arguments still counts |
 | `prompt_chars` | [int] | characters sent per turn (messages + tools): the prompt size, whatever the cache did |
-| `prompt_tokens` | [int] | Ollama `prompt_eval_count` per turn, as Ollama reports it (whether a prefix-cache hit lowers it depends on the Ollama version: compare with `prompt_chars` before reading it as prompt size) |
-| `prompt_eval_ms` | [int] | Ollama `prompt_eval_duration` per turn, ms (prefill time) |
-| `eval_tokens` | [int] | Ollama `eval_count` per turn (tokens generated) |
-| `eval_ms` | [int] | Ollama `eval_duration` per turn, ms |
-| `done_reasons` | [str] | Ollama `done_reason` per turn (`stop`, `length` = cut off, ...) |
+| `prompt_tokens` | [int] | the server's `prompt_eval_count` per turn, the whole prompt, cached part included (runs before Dec 23 2026 used Ollama, where a cache hit could lower it) |
+| `prompt_eval_ms` | [int] | the server's `prompt_eval_duration` per turn, ms (prefill time) |
+| `eval_tokens` | [int] | the server's `eval_count` per turn (tokens generated) |
+| `eval_ms` | [int] | the server's `eval_duration` per turn, ms |
+| `done_reasons` | [str] | the server's `done_reason` per turn (`stop`, `length` = cut off, ...) |
 | `compactions` | [int] | indexes into the per-turn lists of the turns that were compaction summaries, not work |
 | `trims` | int | old tool outputs masked to save space ("old output removed") |
 | `tool_calls` | int | tool calls the model made, `guarded_calls` included |
@@ -106,7 +106,7 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | name | when it trips |
 |---|---|
 | `bad_call` | the model's tool call had broken arguments; asked again |
-| `repeat_limit` | Ollama stopped on its token-repeat limit; asked again |
+| `repeat_limit` | the server stopped on its token-repeat limit; asked again |
 | `silent_retry` | a warm model sent nothing for 60 s with an idle GPU; aborted and asked once more (#429) |
 | `steer_continue` | a mid-run message got a short answer; the run went on (#121) |
 | `cut_continue` | the reply was cut off at the length limit; asked to continue |
@@ -115,17 +115,6 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `plan_untouched` | it stopped with files from its plan unchanged |
 | `whitespace_diff` | it stopped with a whitespace-only diff |
 | `checks_failed` | checks failed after its edits; asked to fix them |
-| `test_first` | TEST_FIRST: its named check still fails |
-| `test_first_ask` | TEST_FIRST: the task message asked for a check that fails now (once per run) |
-| `test_first_not_set` | TEST_FIRST: the named check passed already or didn't run |
-| `test_first_set` | TEST_FIRST: the worker named a check that fails now |
-| `test_first_waived` | TEST_FIRST: the worker said the task can't be tested |
-| `poka_yoke` | POKA_YOKE: an edit that would break the file's syntax was refused |
-| `poka_yoke_path` | POKA_YOKE: a failed command on a missing path got the closest real path (counted even if a long output is cut before it) |
-| `approach_ask` | APPROACH: a command was held back until the worker states its approach |
-| `approach_set` | APPROACH: the worker stated an approach (asked or not) and it was accepted |
-| `approach_reject` | APPROACH: the stated approach did not match the request's method or version |
-| `intent` | INTENT: the run's brief was in the goal / done-when / limits form (once per run) |
 | `slim_tools` | SLIM_TOOLS: the run got the trimmed tool list (once per run) |
 | `review` | the reviewer found problems |
 | `review_fixup_undone` | checks failed after the edits made for the reviewer's points; they were undone (#296) |
@@ -147,7 +136,6 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `focused_pass` | FOCUSED_DONE: the changed files' tests pass; told it can finish (#430) |
 | `focused_failed` | FOCUSED_DONE: the changed files' tests fail (apart from pre-existing ones) |
 | `pre_existing_skipped` | FOCUSED_DONE: the done-gate's pytest passed once pre-existing failures were deselected |
-| `auto_notes` | AUTO_NOTES: after a compaction, the code-written facts were added to the task message (#382) |
 | `fat_target` | `run_command` disk-image allocation targeting a FAT (`vfat`/`msdos`/`exfat`) directory was blocked (#632) |
 | `build_repeat` | the same `run_command` failed with the same last error line twice in a task; appended a prebuilt/ask note once (#633) |
 

@@ -1,21 +1,17 @@
-"""Never send Ollama more than fits in num_ctx (the context-overflow guard).
+"""Never send the model more than fits in num_ctx (the context-overflow guard).
 
-Ollama's /api/chat silently drops the oldest non-system messages when the rendered prompt is longer than
-num_ctx (server/prompt.go chatPrompt, `truncate` defaults to true), and while generating it silently shifts
-the context (drops tokens) when the window fills (`shift` defaults to true). For an agent that means the
-task message is the first thing to vanish, with no error and only a debug-level server log line.
+An engine that quietly drops old messages to make room drops the task first. llama.cpp's server refuses such a prompt
+instead (it runs with --no-context-shift, engine.py), and an error in the middle of a run is still a lost run.
 
 mentat therefore:
-- sends `"truncate": false, "shift": false` on every chat request (NO_SILENT_LOSS), so an overflow is an
-  error, never a quiet loss;
 - counts tokens before every request (calibrated estimate, below) and fits the messages into
   num_ctx - RESERVE_OUTPUT - margin by masking old tool output, then cutting the newest tool output, then
   cutting old chat text. The system prompt (message 0) and the protected messages (the task, the newest
   message) are never touched. If they alone don't fit, ContextOverflow is raised instead of sending;
-- checks Ollama's prompt_eval_count afterwards (check_counts) and reports loudly when the window was full
+- checks the server's prompt count (prompt_eval_count) afterwards (check_counts) and reports loudly when the window was full
   or the count is far below what was sent.
 
-Ollama has no tokenize endpoint, so tokens are estimated from characters. CHARS_PER_TOKEN is deliberately
+Tokens are estimated from characters, which costs no request. CHARS_PER_TOKEN is deliberately
 low (over-counts) and is only ever lowered further by what a real reply reports (Calibration).
 """
 
@@ -26,7 +22,6 @@ import os
 import re
 from typing import Callable
 
-NO_SILENT_LOSS = {"truncate": False, "shift": False}
 CHARS_PER_TOKEN = 3.0      # conservative start: code/JSON measures ~3.2-4 on gemma, prose ~4
 MIN_CHARS_PER_TOKEN = 1.5  # floor, so one odd reading can't make the guard absurdly strict
 RESERVE_OUTPUT = 4096      # tokens kept free for the reply (a BIG_WRITE is ~4k tokens)
@@ -45,7 +40,7 @@ class ContextOverflow(RuntimeError):
 
 
 class Calibration:
-    """Characters per token, learned from Ollama's prompt_eval_count via a bounded EMA so a single dense
+    """Characters per token, learned from the server's prompt_eval_count via a bounded EMA so a single dense
     turn never permanently locks the guard into over-counting."""
 
     def __init__(self, cpt: float = CHARS_PER_TOKEN):
@@ -81,7 +76,7 @@ def _pop_thinking(m: dict) -> int:
 
 def strip_dead_thinking(messages: list[dict]) -> int:
     """Drop `thinking` on assistant messages before the latest `user` turn.
-    Ollama's chat templates omit older thinking from the rendered prompt, so keeping it
+    the models' chat templates omit older thinking from the rendered prompt, so keeping it
     in `messages` bloats ctxguard.estimate() and triggers false-positive compactions;
     thinking after the latest `user` turn is rendered (KV cache prefix) and only stripped
     in batch by swa_block_mask() / legacy_trim() when context grows."""
@@ -212,7 +207,7 @@ def fit(messages: list[dict], num_ctx: int, tools: list | None = None, protect: 
     if cut:
         done.append(f"shortened {cut} old messages")
     # 4. Remove whole old messages (never system, protected or the newest), oldest first, leaving one note in
-    #    their place. Unlike Ollama's own truncation this keeps the task and says that something is gone.
+    #    their place. This keeps the task and says that something is gone.
     if over() > 0:
         protected_ids = {id(messages[i]) for i in keep if 0 <= i < len(messages)}
         removed = 0
@@ -268,7 +263,7 @@ WORKER_MAX_PREDICT = 9600  # cap worker output tokens so one reply cannot eat th
 
 
 def worker_options(base_opts: dict, extra_opts: dict, num_ctx: int, sent_est: int) -> dict:
-    """Merge Ollama options for a worker call, capping num_predict when not explicitly set."""
+    """Merge the options for a worker call, capping num_predict when not explicitly set."""
     opts = {**base_opts, **extra_opts}
     if "num_predict" not in opts:
         opts["num_predict"] = min(WORKER_MAX_PREDICT, max(512, num_ctx - sent_est - 256))
@@ -277,16 +272,16 @@ def worker_options(base_opts: dict, extra_opts: dict, num_ctx: int, sent_est: in
 
 def check_counts(sent_estimate: int, prompt_eval_count: int, eval_count: int, num_ctx: int,
                  done_reason: str = "") -> str:
-    """After a reply: a loud one-line warning if Ollama may have lost prompt context, else ''.
-    Under NO_SILENT_LOSS (truncate=False, shift=False), hitting done_reason='length' with room left in the
+    """After a reply: a loud one-line warning if the model may have lost prompt context, else ''.
+    Hitting done_reason='length' with room left in the
     prompt is a recoverable output-length cut (handled by cut_continue), not silent prompt truncation."""
     if prompt_eval_count <= 0:
         return ""
     if prompt_eval_count >= num_ctx - 8:
-        return (f"CONTEXT OVERFLOW: Ollama used {prompt_eval_count}+{eval_count} of {num_ctx} tokens; the prompt "
+        return (f"CONTEXT OVERFLOW: the model used {prompt_eval_count}+{eval_count} of {num_ctx} tokens; the prompt "
                 "filled the window, so the reply may have lost context. This is a mentat bug, please report it.")
     if sent_estimate >= 2000 and prompt_eval_count < sent_estimate * 0.4 and prompt_eval_count >= num_ctx * 0.8:
-        return (f"CONTEXT OVERFLOW: sent ~{sent_estimate} tokens but Ollama read {prompt_eval_count} "
+        return (f"CONTEXT OVERFLOW: sent ~{sent_estimate} tokens but the model read {prompt_eval_count} "
                 f"(window {num_ctx}); it may have dropped old messages. This is a mentat bug, please report it.")
     return ""
 
@@ -302,7 +297,7 @@ def prepare(messages: list[dict], num_ctx: int, tools: list | None = None,
 def verify_reply(sent_chars: int, sent_estimate: int, data: dict, num_ctx: int,
                  cal: Calibration | None = None,
                  on_warn: Callable[[str], None] | None = None) -> int:
-    """Calibrate from Ollama's token counts and refuse (raise ContextOverflow) on overflow or truncation."""
+    """Calibrate from the server's token counts and refuse (raise ContextOverflow) on overflow or truncation."""
     pec = int(data.get("prompt_eval_count") or 0)
     ec = int(data.get("eval_count") or 0)
     done_reason = str(data.get("done_reason") or "")

@@ -1,66 +1,39 @@
-"""Context overflow guard (ctxguard): mentat must never let Ollama silently drop the system prompt or the task.
+"""Context overflow guard (ctxguard): mentat must never lose the system prompt or the task.
 
-The fake Ollama below behaves like the real one (server/prompt.go): if the prompt is longer than num_ctx and the
-request doesn't say "truncate": false, it quietly drops the oldest non-system messages. With "truncate": false it
-refuses with "the input length exceeds the context length". It counts len(json)/TOKEN_RATIO tokens."""
-import http.server
+The fake server below behaves like llama.cpp's: a prompt longer than its window is refused with "request (N tokens)
+exceeds the available context size". It counts len(json)/ratio tokens."""
 import json
-import threading
 from pathlib import Path
 
 import pytest
 
 from mentat import agent, ctxguard, llm, orchestrator, reviewer, tripwires
+import fake_llama
 from test_agent import FakeUI
 
 TASK = "TASK-MARKER: rename foo to bar in calc.py"
 SYSTEM_MARK = "You are mentat"
 
 
-class _FakeOllama(http.server.BaseHTTPRequestHandler):
+class _Fake(fake_llama.Handler):
     ratio = 3.4          # chars per token this fake "tokenizer" uses
+    ctx = 8192           # the server's window; no request can change it
     seen: list[dict] = []
     reply_override: dict | None = None
 
     def do_POST(self):  # noqa: N802
-        req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        num_ctx = int(req["options"]["num_ctx"])
-        msgs = list(req["messages"])
-
-        def toks(ms):
-            return int(len(json.dumps(ms) + json.dumps(req.get("tools") or [])) / self.ratio)
-
-        dropped = 0
-        if toks(msgs) > num_ctx:
-            if req.get("truncate") is False:
-                self.send_response(400)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(json.dumps({"error": f"request ({toks(msgs)} tokens) exceeds the available "
-                                                       f"context size ({num_ctx} tokens), try increasing it"}).encode())
-                _FakeOllama.seen.append({"refused": True, "tokens": toks(msgs)})
-                return
-            system = [m for m in msgs if m["role"] == "system"]
-            rest = [m for m in msgs if m["role"] != "system"]
-            while len(rest) > 1 and toks(system + rest) > num_ctx:
-                rest.pop(0)
-                dropped += 1
-            msgs = system + rest
-        text = json.dumps(msgs)
-        _FakeOllama.seen.append({"refused": False, "tokens": toks(msgs), "dropped": dropped,
-                                 "task": TASK in text, "truncate": req.get("truncate"), "shift": req.get("shift")})
-        stream = req.get("stream", True)
-        done = {"message": {"role": "assistant", "content": "ok"}, "done": True, "done_reason": "stop",
-                "prompt_eval_count": toks(msgs), "eval_count": 2}
-        if _FakeOllama.reply_override:
-            done.update(_FakeOllama.reply_override)
-        self.send_response(200)
-        self.send_header("Content-Type", "application/x-ndjson" if stream else "application/json")
-        self.end_headers()
-        self.wfile.write((json.dumps(done) + ("\n" if stream else "")).encode())
-
-    def log_message(self, *a):
-        pass
+        req = self.body()
+        text = json.dumps(req["messages"])
+        toks = int(len(text + json.dumps(req.get("tools") or [])) / self.ratio)
+        refused = toks > self.ctx
+        _Fake.seen.append({"refused": refused, "tokens": toks, "task": TASK in text})
+        if refused:
+            self.json({"error": {"code": 400, "type": "exceed_context_size_error", "message": f"request ({toks} tokens) "
+                       f"exceeds the available context size ({self.ctx} tokens), try increasing it"}}, 400)
+            return
+        self.start()
+        self.chunk({"message": {"content": "ok"}, "done": True, "prompt_eval_count": toks, "eval_count": 2,
+                    **(self.reply_override or {})})
 
 
 @pytest.fixture(autouse=True)
@@ -73,18 +46,11 @@ def _isolate_host(monkeypatch, tmp_path):
 
 @pytest.fixture
 def fake(monkeypatch):
-    _FakeOllama.seen = []
-    _FakeOllama.ratio = 3.4
-    _FakeOllama.reply_override = None
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _FakeOllama)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{srv.server_port}"
-    monkeypatch.setattr(agent.ollama, "API", url)
-    monkeypatch.setenv("MENTAT_OLLAMA_API", url)
-    monkeypatch.setattr(agent.ollama, "running", lambda: True)
+    _Fake.seen, _Fake.ratio, _Fake.ctx, _Fake.reply_override = [], 3.4, 8192, None
+    srv = fake_llama.serve(monkeypatch, _Fake)
     monkeypatch.setattr(agent, "_gpu_util", lambda: None)
     monkeypatch.setattr(agent, "_log_overflow", lambda line: None, raising=False)
-    yield _FakeOllama
+    yield _Fake
     srv.shutdown()
 
 
@@ -106,37 +72,27 @@ def _big_turn(a: agent.Agent, n: int = 4, size: int = 8000) -> None:
 
 
 def test_big_tool_outputs_never_push_the_task_out(tmp_path, fake):
-    """Old code sent ~11k tokens into an 8k window: Ollama silently dropped the task message."""
+    """Old code sent ~11k tokens into an 8k window, and Ollama silently dropped the task message."""
     a = _agent(tmp_path, ctx=8192)
     _big_turn(a)
     a.chat()
     last = fake.seen[-1]
     assert not last["refused"]
-    assert last["dropped"] == 0
-    assert last["task"], "the task message was dropped by Ollama"
+    assert last["task"], "the task message was dropped"
     assert last["tokens"] <= 8192
     assert SYSTEM_MARK in a.messages[0]["content"]
     assert a.messages[a._task_idx]["content"] == TASK
 
 
-def test_every_request_asks_ollama_to_refuse_not_truncate(tmp_path, fake):
-    a = _agent(tmp_path)
-    a.messages.append({"role": "user", "content": "hi"})
-    a.chat()
-    assert fake.seen[-1]["truncate"] is False and fake.seen[-1]["shift"] is False
-
-
 def test_estimate_too_low_is_refused_then_fixed_not_lost(tmp_path, fake):
-    """Text that packs more tokens per character than the estimate: Ollama refuses (truncate=false), mentat counts
+    """Text that packs more tokens per character than the estimate: the server refuses, mentat counts
     more conservatively, shortens and asks again. Nothing is ever dropped silently."""
-    fake.ratio = 1.9  # measured on odin for number-dense text
+    fake.ratio, fake.ctx = 1.9, 16384  # ratio measured on odin for number-dense text
     a = _agent(tmp_path, ctx=16384)
     _big_turn(a, n=4, size=8000)
     a.chat()
     assert sum(s["refused"] for s in fake.seen) == 1  # one refusal, then calibrated on its exact token count
     assert fake.seen[-1]["refused"] is False and fake.seen[-1]["task"]
-    assert any(s["refused"] for s in fake.seen) or a.ctx_cal.cpt < ctxguard.CHARS_PER_TOKEN
-    assert all(s.get("dropped", 0) == 0 for s in fake.seen)
 
 
 def test_mid_run_compaction_keeps_the_task_word_for_word(tmp_path, monkeypatch):
@@ -224,7 +180,7 @@ def test_orchestrator_chat_is_fitted_and_never_truncated(fake):
     before = json.dumps(msgs)
     orchestrator._default_chat("m", msgs, None, num_ctx=8192)
     last = fake.seen[-1]
-    assert last["truncate"] is False and not last["refused"] and last["dropped"] == 0
+    assert not last["refused"]
     assert last["task"], "task dropped after trim"
     assert json.dumps(msgs) == before  # the stored history is untouched; only the copy sent was fitted
 
@@ -335,7 +291,6 @@ def test_conductor_default_chat_uses_precall_estimate_and_refuses_overflow(monke
     """#485: orchestrator._default_chat refuses pre-flight, checks pre-call sent_est, and raises on overflow."""
     logged: list[str] = []
     monkeypatch.setattr(agent, "_log_overflow", logged.append)
-    monkeypatch.setattr(orchestrator.ollama_mod, "check_gate", lambda: None)
     monkeypatch.setattr(orchestrator, "_CAL", ctxguard.Calibration())
 
     # Pre-flight: untouchable user message exceeds window -> refuses before chat_streamed.
@@ -384,7 +339,7 @@ def test_reviewer_preflight_fit_and_post_call_overflow_refused(monkeypatch):
     called = []
     monkeypatch.setattr(llm, "chat", lambda *a, **k: called.append(True) or {"message": {"content": "{}"}})
     with pytest.raises(ctxguard.ContextOverflow):
-        reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "fix", "", "+" + "x" * 10000, num_ctx=2048)
+        reviewer.ask("qwen3:4b", "fix", "", "+" + "x" * 10000, num_ctx=2048)
     assert called == []
 
     # Post-call prompt overflow (prompt_eval_count >= num_ctx - 8).
@@ -393,7 +348,7 @@ def test_reviewer_preflight_fit_and_post_call_overflow_refused(monkeypatch):
         "prompt_eval_count": 16376, "eval_count": 8, "done_reason": "length",
     })
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
-        reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "fix", "", "+x=1", num_ctx=16384)
+        reviewer.ask("qwen3:4b", "fix", "", "+x=1", num_ctx=16384)
 
 
 def test_tripwires_preflight_and_post_call_overflow_refused(monkeypatch):
@@ -403,7 +358,7 @@ def test_tripwires_preflight_and_post_call_overflow_refused(monkeypatch):
     called = []
     monkeypatch.setattr(llm, "chat", lambda *a, **k: called.append(True) or {"message": {"content": "{}"}})
     with pytest.raises(ctxguard.ContextOverflow):
-        tripwires.ask_yes_no("http://127.0.0.1:11434", "nemotron-3-nano:4b", "p" * 20000, ["repeating?"], num_ctx=2048)
+        tripwires.ask_yes_no("nemotron-3-nano:4b", "p" * 20000, ["repeating?"], num_ctx=2048)
     assert called == []
 
     # Post-call overflow raises ContextOverflow (and Watchdog.step fails open cleanly).
@@ -412,7 +367,7 @@ def test_tripwires_preflight_and_post_call_overflow_refused(monkeypatch):
         "prompt_eval_count": 16380, "eval_count": 4, "done_reason": "stop",
     })
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
-        tripwires.ask_yes_no("http://127.0.0.1:11434", "nemotron-3-nano:4b", "packet", ["repeating?"], num_ctx=16384)
+        tripwires.ask_yes_no("nemotron-3-nano:4b", "packet", ["repeating?"], num_ctx=16384)
 
     # Normal dense reply calibrates tripwires._CAL downward.
     cal2 = ctxguard.Calibration()
@@ -421,7 +376,7 @@ def test_tripwires_preflight_and_post_call_overflow_refused(monkeypatch):
         "message": {"content": '{"1": "no"}'},
         "prompt_eval_count": 2000, "eval_count": 5, "done_reason": "stop",
     })
-    raw, _ = tripwires.ask_yes_no("http://127.0.0.1:11434", "nemotron-3-nano:4b", "p" * 4000, ["q?"], num_ctx=16384)
+    raw, _ = tripwires.ask_yes_no("nemotron-3-nano:4b", "p" * 4000, ["q?"], num_ctx=16384)
     assert raw == '{"1": "no"}'
     assert cal2.cpt < ctxguard.CHARS_PER_TOKEN
 
@@ -430,7 +385,6 @@ def test_max_ctx_clamp_applies_to_all_guard_paths(monkeypatch):
     """#485: MENTAT_MAX_CTX clamps options['num_ctx']; prepare and verify_reply must enforce the clamped window."""
     monkeypatch.setenv("MENTAT_MAX_CTX", "8192")
     monkeypatch.setattr(agent, "_log_overflow", lambda _line: None)
-    monkeypatch.setattr(orchestrator.ollama_mod, "check_gate", lambda: None)
     monkeypatch.setattr(orchestrator, "_CAL", ctxguard.Calibration())
     monkeypatch.setattr(reviewer, "_CAL", ctxguard.Calibration())
     monkeypatch.setattr(tripwires, "_CAL", ctxguard.Calibration())
@@ -444,10 +398,10 @@ def test_max_ctx_clamp_applies_to_all_guard_paths(monkeypatch):
         orchestrator._default_chat("m", [{"role": "system", "content": "s"},
                                          {"role": "user", "content": "u" * 24000}], None, num_ctx=32768)
     with pytest.raises(ctxguard.ContextOverflow):
-        reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "fix", "", "+" + "d" * 12000, code="c" * 16000,
+        reviewer.ask("qwen3:4b", "fix", "", "+" + "d" * 12000, code="c" * 16000,
                      num_ctx=16384)
     with pytest.raises(ctxguard.ContextOverflow):
-        tripwires.ask_yes_no("http://127.0.0.1:11434", "nemotron-3-nano:4b", "p" * 25000, ["q?"], num_ctx=16384)
+        tripwires.ask_yes_no("nemotron-3-nano:4b", "p" * 25000, ["q?"], num_ctx=16384)
     assert called == []
 
     # Post-call: 8186+6 tokens would pass against unclamped 32k/16k, but overflows clamped 8192.
@@ -459,9 +413,9 @@ def test_max_ctx_clamp_applies_to_all_guard_paths(monkeypatch):
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
         orchestrator._default_chat("m", [{"role": "user", "content": "hi"}], None, num_ctx=32768)
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
-        reviewer.ask("http://127.0.0.1:11434", "qwen3:4b", "fix", "", "+x=1", num_ctx=16384)
+        reviewer.ask("qwen3:4b", "fix", "", "+x=1", num_ctx=16384)
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
-        tripwires.ask_yes_no("http://127.0.0.1:11434", "nemotron-3-nano:4b", "pkt", ["q?"], num_ctx=16384)
+        tripwires.ask_yes_no("nemotron-3-nano:4b", "pkt", ["q?"], num_ctx=16384)
 
 
 def test_orchestrator_turn1_overflow_rolls_back_and_turn2_succeeds(tmp_path):

@@ -165,7 +165,19 @@
     },
     {
       "wait": "!s.busy && s.messages.some((m) => m.text.includes('rail dots are amber'))",
-      "timeout": 25000
+      "timeout": 25000,
+      "allowShift": true
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "s.split === 0 && s.logRect[1] > 800",
+      "msg": "the finished worker's view closes and the chat gets the full width"
+    },
+    {
+      "click": ".wc-title",
+      "allowShift": true
     },
     {
       "sleep": 300

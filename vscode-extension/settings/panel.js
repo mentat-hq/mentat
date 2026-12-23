@@ -1,14 +1,14 @@
 // mentat Settings panel: a Dune-styled editor tab for every mentat.* setting.
 // Values still live in VS Code configuration (User, or the Workspace when it overrides), so Settings
 // Sync, per-project overrides and hand-edited settings.json keep working. Local only: the one external
-// process is `ollama list` for model suggestions.
+// process is the engine's own command, for its models and state (../engine.js).
 "use strict";
 const vscode = require("vscode");
-const cp = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const os = require("os");
+const engine = require("../engine");
 
 // Where models download from, in the order mentat tries them (src/mentat/sources.py). The one store is
 // ~/.config/mentat/sources.json ({"off": [...]}), shared with `mentat sources on|off NAME`, so the page and
@@ -90,7 +90,7 @@ const SECTIONS = [
     { card: "Sources", info: "sources", label: "Model sources", description: "Tried left to right" },
   ] },
   { id: "build", title: "Build", rows: [
-    { card: "Try a PR", action: "try_pr", label: "Try a PR", control: "prs", description: "Install a PR's build to test" },
+    { card: "Try a PR", action: "try_pr", label: "Try a PR", control: "prs", description: "Installs into a separate mentat dev window. Contacts GitHub." },
     { card: "mentat", action: "update", label: "Update mentat", description: "", button: "Update", icon: "download" },
     { card: "mentat", key: "command", label: "mentat CLI", control: "text", placeholder: "mentat", mono: true, description: "" },
     { card: "mentat", info: "version", label: "Version" },
@@ -200,7 +200,10 @@ class SettingsPanel {
     const seen = new Set();
     const row = (spec) => {
       if (spec.setting) seen.add(spec.setting);  // an action row that edits a setting elsewhere (settings.json)
-      if (spec.action) return { control: "action", ...spec, key: "action:" + spec.action, ollama: this.ollama, model: cfg.get("model") || "" };
+      if (spec.action) {
+        const named = { ...(spec.card === "Ollama" && { card: engine.label() }), ...(spec.control === "service" && { label: engine.label() }) };
+        return { control: "action", ...spec, ...named, key: "action:" + spec.action, ollama: this.ollama, model: cfg.get("model") || "" };
+      }
       if (spec.info === "version") {
         // One version for the extension and the agent; the running agent can lag until Update.
         const ext = pkgVersion();
@@ -238,18 +241,15 @@ class SettingsPanel {
   postState() { this.post(this.state()); }
 
   loadModels() {
-    cp.execFile("ollama", ["list"], { encoding: "utf8", timeout: 4000, windowsHide: true }, (err, out) => {
-      if (err || !out) return;
-      this.models = out.split("\n").slice(1).map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
+    engine.list().then((models) => {
+      this.models = models.map((m) => m.name);
       this.post({ type: "models", models: this.models });
-    });
+    }, () => {});
   }
 
-  /** Is Ollama up, and which models sit in memory (`ollama ps`, local only): Start or Stop, Unload or nothing. */
+  /** Is the engine up, and which models sit in memory: Start or Stop, Unload or nothing. */
   loadOllama() {
-    cp.execFile("ollama", ["ps"], { encoding: "utf8", timeout: 4000, windowsHide: true }, (err, out) => {
-      const loaded = err || !out ? [] : out.split("\n").slice(1).map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
-      const next = { known: true, running: !err, loaded };
+    engine.status().then((next) => {
       if (JSON.stringify(next) === JSON.stringify(this.ollama)) return;
       this.ollama = next;
       this.postState();
@@ -284,7 +284,7 @@ class SettingsPanel {
       }
       if (CHAT_ACTIONS.has(m.action)) await vscode.commands.executeCommand("mentat.chatView.focus").then(undefined, () => {});
       vscode.commands.executeCommand("mentat.menuAction", m.action);
-      if (/^(start|stop|unload)$/.test(m.action)) for (const ms of [1500, 4000, 9000]) setTimeout(() => this.loadOllama(), ms);
+      if (/^(start|stop|unload)$/.test(m.action)) for (const ms of [1500, 4000, 9000, 20000]) setTimeout(() => this.loadOllama(), ms);
     } else if (m.type === "source" && MODEL_SOURCES.some((s) => s.value === m.source) && !process.env.MENTAT_MODEL_SOURCES) {
       try {
         setSource(m.source, Boolean(m.on));

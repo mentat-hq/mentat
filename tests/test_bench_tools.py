@@ -81,9 +81,9 @@ def test_review_eval_repeat_reviews_every_case_each_time(tmp_path, monkeypatch, 
         {"id": "a:reference", "label": "good", "request": "r", "diff": "d", "code": ""},
         {"id": "a:swap", "label": "bad", "request": "r", "diff": "d", "code": ""}]))
     asked = []
-    monkeypatch.setattr(review_eval, "_post", lambda *a, **k: {})
-    monkeypatch.setattr(review_eval, "_loaded", lambda: [review_eval.WORKER])
-    monkeypatch.setattr(review_eval.reviewer, "ask", lambda api, m, *a, **k: asked.append(m) or "PASS")
+    monkeypatch.setattr(review_eval, "_warm", lambda m: None)
+    monkeypatch.setattr(review_eval.llm, "loaded", lambda m: True)
+    monkeypatch.setattr(review_eval.reviewer, "ask", lambda m, *a, **k: asked.append(m) or "PASS")
     assert review_eval.run(tmp_path, ["m:1", "m:2"], repeat=3) == 0
     assert asked == ["m:1"] * 6 + ["m:2"] * 6
     assert sorted(p.name for p in tmp_path.glob("m_1*.json")) == ["m_1.r1.json", "m_1.r2.json", "m_1.r3.json"]
@@ -234,6 +234,7 @@ def test_main_survives_deleted_clone(tmp_path: Path, monkeypatch):
             shutil.rmtree(clone)
         return {"end": "done", "wall_s": 1.0, "tool_calls": 1, "invalid_tool_calls": 0, "stalls": 0, "asks": 0}
 
+    monkeypatch.setattr(bench_run.engine_facts, "facts", lambda *a: {"name": "llamacpp"})
     monkeypatch.setattr(bench_run, "prepare", fake_prepare)
     monkeypatch.setattr(bench_run, "run_mentat", fake_run_mentat)
     monkeypatch.setattr(bench_run, "changed_files", lambda clone, rev: ["a.py"])
@@ -258,6 +259,7 @@ def test_switch_flag_sets_the_default_on_slim_tools(tmp_path: Path, monkeypatch)
     import run as bench_run
 
     monkeypatch.setattr(bench_run, "TASKS", [])
+    monkeypatch.setattr(bench_run.engine_facts, "facts", lambda *a: {"name": "llamacpp"})
 
     def slim(name: str, *argv: str) -> str:
         monkeypatch.setattr(sys, "argv", ["run.py", "--out", str(tmp_path / name), *argv])
@@ -266,7 +268,7 @@ def test_switch_flag_sets_the_default_on_slim_tools(tmp_path: Path, monkeypatch)
 
     monkeypatch.delenv("MENTAT_SLIM_TOOLS", raising=False)
     assert slim("default") == "1"
-    assert slim("off", "--switch", "NO_SLIM_TOOLS,INTENT") == "0"
+    assert slim("off", "--switch", "NO_SLIM_TOOLS,NEW_TEST") == "0"
     monkeypatch.setenv("MENTAT_SLIM_TOOLS", "0")
     assert slim("env") == "0" and slim("named", "--switch", "SLIM_TOOLS") == "1"
     with pytest.raises(SystemExit):
@@ -290,6 +292,7 @@ def test_prs_run_leaves_blind_tasks_to_heldout(tmp_path: Path, monkeypatch):
     import run as bench_run
 
     seen: dict[str, list[str]] = {}
+    monkeypatch.setattr(bench_run.engine_facts, "facts", lambda *a: {"name": "llamacpp"})
 
     def fake_run(argv: list[str]) -> list[str]:
         ids: list[str] = []
@@ -374,11 +377,23 @@ def test_engine_facts_pin_llamacpp_build_and_model_files(tmp_path: Path, monkeyp
         engine_facts.facts("llamacpp", "qwen3.5:4b", Path(__file__).resolve().parents[1])
 
 
-def test_engine_default_is_named_never_the_harness_default(monkeypatch, tmp_path):
-    """mentat's own default turns to llama.cpp; a bench run that names no engine must stay on Ollama, not drift."""
+def test_engine_default_is_llamacpp_unless_named(monkeypatch, tmp_path):
+    """A bench run that names no engine uses llama.cpp, mentat's default; MENTAT_ENGINE still picks Ollama."""
     import engine_facts
 
     monkeypatch.delenv("MENTAT_ENGINE", raising=False)
-    assert engine_facts.default(tmp_path) == "ollama"
-    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
     assert engine_facts.default(tmp_path) == "llamacpp"
+    monkeypatch.setenv("MENTAT_ENGINE", "ollama")
+    assert engine_facts.default(tmp_path) == "ollama"
+
+
+def test_review_eval_warms_the_worker_through_the_engine(monkeypatch):
+    """No Ollama address: the warm-up starts mentat's engine if needed and sends one token through llm.chat."""
+    import review_eval
+
+    started, sent = [], []
+    monkeypatch.setattr(review_eval.llamacpp, "running", lambda: False)
+    monkeypatch.setattr(review_eval.engine, "start", lambda: started.append(1) or "")
+    monkeypatch.setattr(review_eval.llm, "chat", lambda payload, timeout: sent.append(payload) or {})
+    review_eval._warm("gemma4:12b")
+    assert started == [1] and sent[0]["model"] == "gemma4:12b" and sent[0]["options"]["num_predict"] == 1

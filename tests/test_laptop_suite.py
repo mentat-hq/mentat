@@ -28,13 +28,46 @@ def test_hard_coded_password_fails_a_fetch():
 
 def test_run_writes_a_summary_with_speed_and_memory(tmp_path, monkeypatch):
     by_prompt = {t["prompt"]: laptop_suite.REF[t["id"]] for t in laptop_suite.TASKS}
+    made = []
 
-    def fake_ask(model, prompt, options, timeout):
-        assert options["num_gpu"] == 0 and options["num_thread"] == 4  # a laptop: no GPU, 4 threads
-        return {"message": {"content": by_prompt[prompt]}, "prompt_eval_count": 100, "prompt_eval_duration": 2e9,
-                "eval_count": 50, "eval_duration": 5e9}
+    class FakeServer:
+        def __init__(self, model, ctx, threads, gpu):
+            assert not gpu and threads == 4  # a laptop: no GPU, 4 threads
+            self.proc, self.load_s, self.keep_log = type("P", (), {"pid": 1})(), 3.0, None
+            self.cmd = ["llama-server", "-m", "m.gguf", "-c", "8192"]
+            made.append(model)
 
-    monkeypatch.setattr(laptop_suite, "ask", fake_ask)
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def ask(self, prompt, timeout):
+            return {"choices": [{"message": {"content": by_prompt[prompt]}}],
+                    "timings": {"prompt_n": 100, "prompt_ms": 2000, "predicted_n": 50, "predicted_ms": 5000}}
+
+    monkeypatch.setattr(laptop_suite, "Server", FakeServer)
     assert laptop_suite.main(["--out", str(tmp_path), "--only", "q-cpk,fetch-oracle"]) == 0
     md = (tmp_path / "summary.md").read_text()
-    assert "**2/2 passed**" in md and "| 50.0 | 10.0 |" in md and "Ollama peak memory" in md
+    assert made == ["qwen3.5:4b"]
+    assert "**2/2 passed**" in md and "| 50.0 | 10.0 |" in md and "Server peak memory" in md
+
+
+def test_server_is_locked_down_like_mentats_own(tmp_path, monkeypatch):
+    """Its own llama-server: this machine only, a key, no web page, no downloads, CPU only by default."""
+    import types
+    eng = types.SimpleNamespace(binary=lambda: "/bin/llama-server", files=lambda m: {"model": tmp_path / "m.gguf"},
+                                CACHE_MB=2048, CACHE_MB_CPU=512)
+    monkeypatch.setitem(sys.modules, "mentat.engine", eng)
+    monkeypatch.setattr(sys.modules["mentat"], "engine", eng, raising=False)
+    srv = laptop_suite.Server("qwen3.5:4b", 8192, 4, gpu=False)
+    try:
+        c = srv.cmd
+        assert c[c.index("--host") + 1] == "127.0.0.1" and "--api-key-file" in c and "--no-ui" in c and "--offline" in c
+        assert c[c.index("-ngl") + 1] == "0" and c[c.index("-t") + 1] == "4" and srv.api.startswith("http://127.0.0.1:")
+        assert c[c.index("--cors-origins") + 1] == "localhost"
+        assert c[c.index("--cache-ram") + 1] == "512" and c[c.index("--ctx-checkpoints") + 1] == "8"  # mentat's CPU preset
+        assert not any(f in c for f in ("--tools", "--agent", "--props", "--media-path"))
+    finally:
+        srv.__exit__()

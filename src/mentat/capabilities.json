@@ -33,8 +33,7 @@
     "models --model",
     "models --reviewer",
     "use",
-    "use --dry-run",
-    "use --models-from"
+    "use --dry-run"
    ],
    "ui": [
     "setting:mentat.model",
@@ -333,7 +332,7 @@
    ],
    "ui": [],
    "exempt": "backlog",
-   "reason": "the panel has no health check, including the exposed-Ollama warning (docs/capabilities.md#closing-the-gaps)"
+   "reason": "the panel has no health check (docs/capabilities.md#closing-the-gaps)"
   },
   {
    "id": "offline",
@@ -349,8 +348,11 @@
    "id": "demo",
    "cli": [
     "demo",
+    "demo --check",
+    "demo --model",
     "demo --no-open",
-    "demo --reset"
+    "demo --reset",
+    "demo --test"
    ],
    "ui": [],
    "exempt": "backlog",
@@ -375,7 +377,6 @@
     "setup --fresh",
     "setup --keep-copilot",
     "setup --model",
-    "setup --models-from",
     "setup --skip-vscode",
     "setup --source",
     "setup --tier",
@@ -385,6 +386,7 @@
     "uninstall",
     "uninstall --dry-run",
     "uninstall --models",
+    "uninstall --ollama",
     "uninstall --yes"
    ],
    "ui": [],

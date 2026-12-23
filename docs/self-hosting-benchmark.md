@@ -60,8 +60,8 @@ For each task:
 5. Stop at `done`/`error`, or cancel at the time limit (default 15 min), then copy `hidden` tests in and
    run `check` + regression check.
 
-**Engine.** `--engine ollama|llamacpp` picks mentat's model engine (default: `MENTAT_ENGINE` if set, else Ollama, never the harness's own default,
-so a run that names no engine never changes series). `summary.json` records it under `engine`: for llama.cpp the
+**Engine.** `--engine ollama|llamacpp` picks mentat's model engine (default: `MENTAT_ENGINE` if set, else llama.cpp,
+mentat's default engine since PR 754). `summary.json` records it under `engine`: for llama.cpp the
 `llama-server` build and each GGUF's size and sha256, for Ollama its version and the model digest. Summaries without the
 field are Ollama. Scores on different engines are separate series and are never compared: `--summary` refuses to merge them.
 
@@ -81,8 +81,8 @@ compare pass/fail with odin, never timings.
 `run --engine llamacpp` sets the box up with mentat's own engine instead of Ollama: `mentat engine install` (the
 pinned llama.cpp build), `mentat engine get` for each model, `mentat engine models --json` saved as `models.txt`
 (every file's sha256), `mentat engine start`, then `bench/remote/engine_probe.py` for tok/s. It needs a `--commit` that
-has those commands. Ollama stays the default, so runs pinned to older commits launch as before. Until `guards.PROBE`
-counts the engine's model folder, a llama.cpp box skips the slow-download check and relies on `--ready-within`.
+has those commands. Ollama stays the default, so runs pinned to older commits launch as before. `guards.PROBE`
+counts the engine's model folder too, so the slow-download check covers llama.cpp boxes.
 
 Spending needs the person's approval (rule, Dec 18). `plan` (same tier/cap/hours flags plus `--why`, `--what`,
 `--boxes`, optional `--ceiling`, default boxes x cap) checks the credit keeps the $1 reserve, prices the cheapest
@@ -265,7 +265,7 @@ while it stays under 3000 characters and lists the rest as over budget. Rules ar
 | pr49 | timeout | 900 | 105 | deleted a working function, added `import ssh_mod`, 48 re-reads, tests only at the end |
 
 Four of six left agent.py unimportable. Rules 17 and 18 in `.mentat/rules.md` come from these gaps; the
-`POKA_YOKE` switch covers the syntax half in the harness. Feature-sized PR tasks are much harder than the 15-task
+edit check (below) covers the syntax half in the harness. Feature-sized PR tasks are much harder than the 15-task
 suite (73%): use them to see where the harness breaks, not as the release gate.
 
 ## Small-context switches and the smoke set (Dec 18)
@@ -301,15 +301,11 @@ a date at most two weeks out. Stop as soon as the result can't change. It ends o
 
 | switch | what it does | aimed at |
 | --- | --- | --- |
-| `TEST_FIRST` | the task message asks once for a check that fails now, named with `set_check(command)`; the final answer is sent back once if that check still fails. Light form since Dec 22: edits are never refused (the refusing form, screened Dec 18 below, passed 1 of 10) | "done" without proof |
-| `POKA_YOKE` | an edit that would break a .py/.json/.yml/.js file's syntax is refused unsaved (repairs of already-broken files are allowed); a command failing on a missing path gets the closest real path | broken edits, wrong paths |
 | `TRAILS` | failed searches, failed edits, loops and failing checks are noted in `.git/mentat-trails.jsonl` for a day; the next attempt at a similar task (retry, fresh worker) starts with them | retries starting from zero |
-| `INTENT` | worker briefs become goal (the person's words), done-when and limits, plus "act on the goal when a plan step doesn't fit" | brittle plans |
 | `TRIPWIRES` | every 15 tool calls with no saved edit, the reviewer model (nemotron-3-nano:4b) answers 3 fixed yes/no questions about a code-built fact packet; code trips on "repeating itself": first a plan/edit-now note, then a stop (docs/tripwires.md) | circling with no edit (#296, self-fix #8) |
 | `FOCUSED_DONE` | after a turn that saved an edit, code runs the changed files' tests (edittx.nearest_tests). Pass, a non-empty git diff and progress (a test failing on base passes now, or a test file was edited) give a "finish now" note, twice at most. Base = HEAD in a throwaway worktree. In the done-gate, a pytest failure that fails the same way on base, is outside the changed files' tests and isn't named in the task is deselected and the suite re-run; the final reply names it (src/mentat/focused.py). Compare with `pass_on_disk` (always recorded) as well as `pass` | chasing unrelated failures after the fix is in (#430, checks-bash) |
 | `SLIM_TOOLS` | trims worker Turn-0 tool schemas to core coding tools (`read_file`, `outline`, `search`, `find_symbol`, `replace_in_file`, `replace_lines`, `write_file`, `append_file`, `run_command`, `ask_user`, `submit_plan`), loading SSH and `gpu_status` tools only when the task mentions them. On by default: `--switch NO_SLIM_TOOLS` turns it off for an A/B | Turn-0 prompt bloat on 8k–16k contexts and diluted 12B attention (#483) |
 | `REPOMAP` | merges a deterministic, offline BM25 + import-graph repository map (`src/mentat/repomap.py`) into pre-Turn-1 localisation (`src/mentat/localise.py`) in the Turn-1 user message, never mutating `messages[0]` | exploratory SLR tool-call bloat and multi-file localisation misses (#432) |
-| `APPROACH` | before the first non-read-only `run_command` (with no edit or plan yet), asks the worker once to state its one-line approach via `submit_plan(files=[], steps=[...])`, checking method words (`OBTAIN` vs `BUILD`) and version numbers against the request (rejects at most once) | wrong-method setup runs like building from source when asked to fetch (#634) |
 | `NEW_TEST` | at done, when the task's diff adds a public function or class in a non-test `.py` file and no test file gained a test or assert, asks once for one test that fails without the change, called the way the request says; never blocks, skipped near `MENTAT_DEADLINE`; `shadow` logs only (src/mentat/newtest.py) | wrong_fix: wrong contract, wrong module, set on one object and called on another (#650) |
 
 **Did it fire?** Every switch above except `REPOMAP` and `TRAILS` counts itself in the trace's `guards`
@@ -319,7 +315,7 @@ a date at most two weeks out. Stop as soon as the result can't change. It ends o
 
 Code guards in `src/mentat/guards.py`, each `MENTAT_<NAME>=off|shadow|on`. Shadow leaves the run unchanged and only
 records a trip in its trace (`<name>_shadow`, docs/trace-schema.md). In the bench, `--switch EMPTY_DONE` (or a
-`--sweep` arm) turns one on; unnamed guards run in shadow (AUTO_NOTES off), so every run records where they would
+`--sweep` arm) turns one on; unnamed guards run in shadow, so every run records where they would
 have spoken. Test one guard per arm, and compare pass rates on the tasks where the shadow arm tripped (paired):
 trips are rare, so whole-set pass rates hide the effect.
 
@@ -328,8 +324,6 @@ trips are rare, so whole-set pass rates hide the effect.
   Not for questions.
 - `TRIMMED_REREAD` (default shadow): a read of lines whose output was removed to save space, file unchanged, gets
   the saved note first; the same read again gets the text.
-- `AUTO_NOTES` (default off): working-memory facts replace removed output, and after a compaction the newest 20
-  are added to the task message (trip `auto_notes`). Does nothing while `WORKING_MEMORY` is on.
 
 ### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)
 

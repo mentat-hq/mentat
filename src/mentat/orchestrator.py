@@ -22,12 +22,11 @@ from pathlib import Path
 from typing import Callable
 
 from . import hardware
-from . import switches
 from . import version as version_mod
 from . import agent as agent_mod, replytext, silence
 from . import facts as facts_mod
 from . import prtext as pr_mod
-from . import worktree as worktree_mod, ollama as ollama_mod
+from . import worktree as worktree_mod
 from . import ctxguard, llm
 from .checks import deadline_low
 
@@ -45,28 +44,26 @@ def _dirty_stop(summary: str, worker) -> bool:
 
 def conductor_sampling(model: str) -> dict:
     """Model-card sampling for a conductor whose Modelfile default is off: NVIDIA's tool-calling setting for
-    nemotron (temp 0.6, top_p 0.95; the Ollama build ships temp 1, top_p 1). MENTAT_TEMPERATURE still wins."""
+    nemotron (temp 0.6, top_p 0.95; its own default is temp 1, top_p 1). MENTAT_TEMPERATURE still wins."""
     if model.lower().startswith("nemotron") and not os.environ.get("MENTAT_TEMPERATURE", "").strip():
         return {"temperature": 0.6, "top_p": 0.95}
     return {}
 
 
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
-                  num_ctx: int = ollama_mod.DEFAULT_NUM_CTX) -> dict:
-    ollama_mod.check_gate()
-    base = (os.environ.get("MENTAT_OLLAMA_API") or ollama_mod.API).rstrip("/")
-    opts = ollama_mod.chat_options(num_ctx, **conductor_sampling(model))
+                  num_ctx: int = llm.DEFAULT_NUM_CTX) -> dict:
+    opts = llm.chat_options(num_ctx, **conductor_sampling(model))
     num_ctx = opts["num_ctx"]
-    # The orchestrator's chat only grows: fit a copy into the window (its stored history stays whole), and ask
-    # Ollama to refuse rather than silently drop old messages if the estimate is ever wrong.
+    # The orchestrator's chat only grows: fit a copy into the window (its stored history stays whole). The
+    # server refuses a prompt that is still too long, it never drops old messages.
     messages = copy.deepcopy(messages)
     # The first request the person made stays word for word, like the agent's task; only the middle is trimmed.
     first = next((i for i, m in enumerate(messages) if m.get("role") == "user"), None)
     fitted, sent_chars, sent_est = ctxguard.prepare(
         messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
-    payload = llm.body(model, messages, num_ctx, tools=tools, options=opts, keep_alive=ollama_mod.KEEP_ALIVE)
+    payload = llm.body(model, messages, num_ctx, tools=tools, options=opts)
     # #429: streamed, so a warm model that goes silent with an idle GPU is asked once more, not waited on for 180 s
-    data = silence.once_more(lambda: llm.chat_streamed(payload, hardware.wait(180), base, True,
+    data = silence.once_more(lambda: llm.chat_streamed(payload, hardware.wait(180), True,
                                                        silence.gpu_idle(agent_mod._gpu_util)))
     ctxguard.verify_reply(sent_chars, sent_est, data, num_ctx, _CAL,
                           lambda w: agent_mod._log_overflow("orchestrator: " + w))
@@ -493,8 +490,8 @@ class Orchestrator:
             worker.ws.cancel = self.cancel
         worker.owns_cancel = False
         # Tripwire checks to the conductor's model use its num_ctx, so Ollama doesn't reload it (#366).
-        worker.peer_ctx = {self.front_model: hardware.max_ctx(ollama_mod.DEFAULT_NUM_CTX)}
-        self.worker_ctx = getattr(worker, "context", hardware.max_ctx(ollama_mod.DEFAULT_NUM_CTX))
+        worker.peer_ctx = {self.front_model: hardware.max_ctx(llm.DEFAULT_NUM_CTX)}
+        self.worker_ctx = getattr(worker, "context", hardware.max_ctx(llm.DEFAULT_NUM_CTX))
         ws = getattr(worker, "ws", None)
         if ws is not None:
             ws.in_worker = True  # no bench or nested mentat from a worker (#315)
@@ -692,7 +689,7 @@ class Orchestrator:
 
     def _wait_reading(self, th: threading.Thread, prompt_est: int, who: str = "orchestrator") -> None:
         """Wait for a model call on th, Stop still working. The call isn't streamed, so nothing shows while
-        Ollama reads the prompt, which takes minutes on a CPU. Say it's still reading, as the worker does, so the
+        the model reads the prompt, which takes minutes on a CPU. Say it's still reading, as the worker does, so the
         panel and the bench's silence check don't take it for a hang. The request's own timeout bounds a real one."""
         progress = getattr(self.ui, "progress", None)
         start = next_beat = time.monotonic()
@@ -763,12 +760,9 @@ class Orchestrator:
         """Always pass the user's original request verbatim so edge-case requirements are never lost.
         history: the last few turns, so "continue" or "fix that" means something to a fresh worker."""
         notes = (notes or "").strip()
-        raw_request = original_request
-        if switches.on("INTENT"):  # commander's intent: goal, done-when and limits instead of the bare request
-            original_request = switches.intent_brief(original_request)
         parts = []
         if history:
-            if raw_request.strip().lower().rstrip(".!") in Orchestrator._BARE_CONTINUATIONS:
+            if original_request.strip().lower().rstrip(".!") in Orchestrator._BARE_CONTINUATIONS:
                 header = ("Earlier in this chat (the request below means: carry on with the latest unfinished "
                           "request here from where it stopped; reuse the files, paths and findings named here, "
                           "do not start over):\n")
@@ -776,7 +770,7 @@ class Orchestrator:
                 header = ("Earlier in this chat (context only: do NOT redo or resume an earlier request, above all one "
                           "marked STOPPED, unless the request below asks for it):\n")
             parts.append(header + history)
-        if not notes or notes == raw_request.strip():
+        if not notes or notes == original_request.strip():
             if not parts:
                 brief = original_request
             else:
@@ -787,7 +781,7 @@ class Orchestrator:
             brief = "\n\n".join(parts)
         if root is not None:
             from . import localise
-            loc = localise.locate(root, raw_request)
+            loc = localise.locate(root, original_request)
             if loc:
                 brief = f"{brief}\n\nLocated code & tests (verified on disk before Turn 1):\n{loc}"
         return brief
@@ -813,7 +807,7 @@ class Orchestrator:
         self.trace_id = uuid.uuid4().hex[:16]  # #384: parent_id in every worker trace for this request
         from . import trace as trace_mod
         self._conductor_trace = trace_mod.Trace(self.front_model, "conductor",
-                                                context=hardware.max_ctx(ollama_mod.DEFAULT_NUM_CTX),
+                                                context=hardware.max_ctx(llm.DEFAULT_NUM_CTX),
                                                 parent_id=self.trace_id)
         self.actions = []
         self.last_plan = None
@@ -948,7 +942,7 @@ class Orchestrator:
             self.trace_id = uuid.uuid4().hex[:16]
         from . import trace as trace_mod
         self._conductor_trace = trace_mod.Trace(self.front_model, "conductor",
-                                                context=hardware.max_ctx(ollama_mod.DEFAULT_NUM_CTX),
+                                                context=hardware.max_ctx(llm.DEFAULT_NUM_CTX),
                                                 parent_id=self.trace_id)
         cond_end = "error"
         try:
@@ -1434,7 +1428,7 @@ class Orchestrator:
 
     def _review_all(self, original_request: str, plan) -> str:
         """Step-by-step runs: one review of the whole diff across all steps, and one repair worker if needed."""
-        from . import ollama, reviewer
+        from . import reviewer
         if (self.reviewer or "auto").lower() in ("off", "none", "false", "no", ""):
             return ""
         model = reviewer.pick(self.worker_model, llm.local_models(), self.reviewer)
@@ -1443,9 +1437,9 @@ class Orchestrator:
         if not model or not diff.strip():
             return ""
         self.ui.info(f"→ review: {model}")
-        peers = {self.worker_model: getattr(self, "worker_ctx", hardware.max_ctx(ollama.DEFAULT_NUM_CTX)),
-                 self.front_model: hardware.max_ctx(ollama.DEFAULT_NUM_CTX)}  # what _default_chat sends the conductor
-        rv = reviewer.run_review(agent_mod.local_only(ollama.API), model, original_request, plan.text(), diff, code,
+        peers = {self.worker_model: getattr(self, "worker_ctx", hardware.max_ctx(llm.DEFAULT_NUM_CTX)),
+                 self.front_model: hardware.max_ctx(llm.DEFAULT_NUM_CTX)}  # what _default_chat sends the conductor
+        rv = reviewer.run_review(model, original_request, plan.text(), diff, code,
                                  lambda th: self._wait_reading(
                                      th, (len(diff) + len(code or "") + len(original_request)) // 3, who="reviewer"),
                                  num_ctx=reviewer.review_ctx(model, peers))

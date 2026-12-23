@@ -22,7 +22,8 @@ permissions:
   pull-requests: write  # the sticky UI fidelity comment on the PR
 
 concurrency:
-  group: real-vscode-${{ github.ref }}
+  # One group per push to main: in a shared one, a waiting UI run is dropped when a newer push arrives.
+  group: real-vscode-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -65,8 +66,19 @@ jobs:
             fi
             changed=$(printf '%s\n' "$diff_files" | grep -E "$regex" || true)
           else
-            # On a PR, HEAD is the PR merged into main and HEAD^1 is that main; on main, HEAD^1 is the commit before the squash.
-            changed=$(git diff --name-only HEAD^1 HEAD | grep -E "$regex" || true)
+            # On a PR, HEAD is the PR merged into main and HEAD^1 is that main. A push to main can hold several PRs that
+            # the queue merged together, so it is compared with the main before the push, not with HEAD^1.
+            base=HEAD^1
+            if [ "${{ github.event_name }}" = "push" ]; then
+              base="${{ github.event.before }}"
+              git cat-file -e "$base^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$base" || true
+            fi
+            if ! diff_files=$(git diff --name-only "$base" HEAD); then
+              echo "Failed to diff against $base; running UI checks."
+              echo "ui=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            changed=$(printf '%s\n' "$diff_files" | grep -E "$regex" || true)
           fi
           if [ -z "$changed" ]; then echo "No UI files changed: nothing to check."; echo "ui=false" >> "$GITHUB_OUTPUT"
           else echo "UI files changed:"; echo "$changed"; echo "ui=true" >> "$GITHUB_OUTPUT"; fi

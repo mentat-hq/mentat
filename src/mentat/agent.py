@@ -1,6 +1,6 @@
 """A coding agent that runs entirely on this machine.
 
-It talks to one server only, Ollama on 127.0.0.1, and to nothing on the internet. The model asks for
+It talks to one server only, llama.cpp's on 127.0.0.1, and to nothing on the internet. The model asks for
 tools (list, read, search, edit, write, run a command); the agent runs them inside the project folder,
 asking you before any edit or command, and sends the results back until the task is done.
 """
@@ -29,7 +29,7 @@ from . import churn, focused
 from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import hardware
+from . import hardware, pictures
 from . import reviewer as reviewer_mod
 from . import switches
 from . import version as version_mod
@@ -42,7 +42,7 @@ from . import codemap as codemap_mod
 from . import gpuqueue
 from .repomap import repo_map
 from . import trace as trace_mod, guards
-from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, ollama, silence, ssh as ssh_mod, tripwires, newtest
+from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod, tripwires, newtest
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,
@@ -477,7 +477,7 @@ class Progress:
         self._probing: set[str] = set()
 
     def _probe(self, attr: str, fn) -> None:
-        """Run a slow check (`ollama ps`, `nvidia-smi`, up to 2 s each) on its own thread. Run inline, it held up
+        """Run a slow check (the model list, `nvidia-smi`, up to 2 s each) on its own thread. Run inline, it held up
         the progress events behind it, so the panel's live line froze while the model was silent."""
         if attr in self._probing:
             return
@@ -505,7 +505,7 @@ class Progress:
         phase = self.phase
         if self.first is None:
             if self.loaded is None and now - self.t0 > 3:
-                self._probe("loaded", lambda: llm.in_memory(self.a.model) is not False)
+                self._probe("loaded", lambda: llm.loaded(self.a.model) is not False)
             phase = "loading" if self.loaded is False else "reading"
         elif silent > 2.0:
             phase = "drafting"
@@ -971,7 +971,6 @@ class Agent:
         self.code_map = codemap_mod.enabled()
         self.codemap = codemap_mod.CodeMap(self.ws.root) if self.code_map else None
         self.wm: memory_mod.WorkingMemory | None = None
-        self.test_first: switches.TestFirst | None = None  # MENTAT_TEST_FIRST, set per task in _run
         self._task_idx = 0
         self.ctx_cal = ctxguard.Calibration()  # chars per token, learned from Ollama's prompt_eval_count
         self.reset(clear_saved=False)
@@ -1449,8 +1448,7 @@ class Agent:
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
         all_tools = READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
             ([] if (self.plan or self.incognito) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
-            ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else []) + \
-            ([switches.SET_CHECK_TOOL] if (self.test_first is not None and not self.plan) else [])
+            ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
         return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
 
@@ -1539,15 +1537,12 @@ class Agent:
 
     def _chat_once(self) -> dict:
         quiet = self.quiet
-        note = ollama.check_gate()
-        if note:
-            self.ui.info(note)
         tools = self.tools()
         self.fit_context(tools)
         sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
         extra_opts, extra_body = worker_extra()  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
-        opts = ctxguard.worker_options(ollama.chat_options(self.context), extra_opts, self.context, sent_est)
+        opts = ctxguard.worker_options(llm.chat_options(self.context), extra_opts, self.context, sent_est)
         body = llm.wire(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
                                  options=opts, **extra_body))
         conn, path = llm.open_stream(hardware.wait(900))
@@ -1562,7 +1557,7 @@ class Agent:
             except Exception as e:  # noqa: BLE001 - handed to the main thread
                 lines.put(("err", e))
 
-        silent, early = llm.armed(self.model)  # #429: a warm model, silent this long with an idle GPU, is stuck
+        silent = llm.silence_limit(self.model)  # #429: a warm model, silent this long with an idle GPU, is stuck
         prog = Progress(self, self.last_prompt_tokens or sum(map(ctxguard.message_chars, self.messages)) // 3)
         threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
@@ -1579,7 +1574,7 @@ class Agent:
                 kind, val = lines.get(timeout=0.25)
             except queue.Empty:
                 prog.tick()
-                if silent and silence.stuck(prog.first, prog.last, prog.gpu, silent, early):
+                if silent and silence.stuck(prog.last, prog.gpu, silent):
                     llm.abort(conn, socks)
                     raise llm.Silent(f"the model sent nothing for {silent:.0f} s")
                 continue
@@ -1695,14 +1690,6 @@ class Agent:
                 return ("error: [fix-arg] search needs a pattern (the text to find). To see what a file holds, "
                         "use outline(path) or read_file(path, start, end).")
             return f"error: [fix-arg] {name} is missing required argument(s): {', '.join(missing)}."
-        if name == "set_check" and self.test_first is not None:
-            return self.test_first.set(args, self.ws.run_command)
-        if (name == "run_command" and switches.on("APPROACH") and self.work_plan is None and not self.plan
-                and not getattr(self, "approach", None) and not getattr(self, "approach_asked", False)
-                and not any(a.get("kind") == "edit" and a.get("status") == "ok" for a in self.actions)
-                and not ssh_mod.is_read_only(str(args.get("command") or ""))):
-            self.approach_asked = True
-            return 'NOT RUN: state your approach in one line first: call submit_plan(files=[], steps=["<how you will do it>"]), then run the command.'
         if name == "submit_plan":
             return self.submit_plan(args)
         if name == "checklist":
@@ -1825,7 +1812,7 @@ class Agent:
                     return
                 th.join(0.2)
 
-        rv = reviewer_mod.run_review(local_only(ollama.API), model, task, plan_text, diff, code, wait, num_ctx=reviewer_mod.review_ctx(model, getattr(self, "peer_ctx", None)))
+        rv = reviewer_mod.run_review(model, task, plan_text, diff, code, wait, num_ctx=reviewer_mod.review_ctx(model, getattr(self, "peer_ctx", None)))
         if self.trace is not None:
             self.trace.reviews.append(rv.record())
         self.actions.append(rv.action())
@@ -1873,16 +1860,6 @@ class Agent:
             return (f"The plan is already accepted; don't submit a new one. Do step {self.step}: "
                     f"{self.preset_plan.steps[(self.step or 1) - 1]}")
         plan = plan_mod.parse(args.get("files"), args.get("symbols"), args.get("steps"))
-        if switches.on("APPROACH") and not plan.files and plan.steps and self.work_plan is None:
-            text = " ".join(plan.steps)
-            if (msg := plan_mod.method_mismatch(plan_mod.request_of(self.ws.task_hint), text)) and getattr(self, "approach_rejects", 0) < 1:
-                self.approach_rejects = getattr(self, "approach_rejects", 0) + 1
-                return "NOT ACCEPTED: " + msg
-            self.approach = text
-            if isinstance(self.ui, JsonUI):
-                self.ui.emit({"type": "plan", "files": [], "symbols": [], "steps": plan.steps, "done": 0, "big": False})
-            self.ui.info("Approach: " + text)
-            return "approach accepted. Go ahead."
         ok, msg = plan_mod.check(plan, self._resolve_inside)
         if not ok:
             return msg
@@ -2153,7 +2130,7 @@ class Agent:
             user_msg["mid"], self.next_mid = self.next_mid, None
         self.messages.append(user_msg)
         self._task_idx = len(self.messages) - 1
-        self.wm = memory_mod.WorkingMemory(self.ws.root) if (self.working_memory or guards.mode("AUTO_NOTES") == "on") else None
+        self.wm = memory_mod.WorkingMemory(self.ws.root) if self.working_memory else None
         loops = LoopGuard()
         nudges = 0
         failed_nudged = False
@@ -2168,13 +2145,9 @@ class Agent:
                                      {**sw, **guards.trace_switches(), "CODE_MAP": bool(self.codemap),
                                       "SLIM_TOOLS": switches.slim_for(self), "WORKING_MEMORY": bool(self.working_memory)}, self.context,
                                      getattr(self, "trace_parent", ""))
-        trip = switches.count_start(self.trace, task)   # self.trace.guard, with the once-per-run switches counted
+        trip = switches.count_start(self.trace)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard(trip)   # #160 re-reads of masked lines, #382 TRIMMED_REREAD
         empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
-        self.test_first = switches.TestFirst() if sw["TEST_FIRST"] and not switches.mid_step(self) else None
-        if self.test_first is not None and not self.plan:
-            self.messages[-1]["content"] = str(self.messages[-1]["content"]) + switches.TEST_FIRST_ASK
-            trip("test_first_ask")
         focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
         trails = switches.Trails(self.ws.root, task) if sw["TRAILS"] else None
         if trails is not None:
@@ -2199,7 +2172,6 @@ class Agent:
         run_t0, full_ok = time.time(), False  # #649: the done-gate's one full-suite run, skipped near the deadline
         steered: dict | None = None  # after a mid-run steer: model replies since, and len(ws.undo) then (#121, #649)
         self.work_plan = self.preset_plan
-        self.approach, self.approach_asked, self.approach_rejects = "", False, 0
         plan_nudged = False
         check_tries = 0
         reviewed, self.review_mark = False, None   # review_mark: undo point before the review fix-up (#296)
@@ -2224,7 +2196,7 @@ class Agent:
                 self.trace.compaction()
                 self.compact(quiet=True)
                 last_read_key, loops = None, LoopGuard()
-                guards.after_compaction(self)   # stale per-message maps; AUTO_NOTES restates its facts (#382)
+                guards.after_compaction(self)   # stale per-message maps (#382)
                 self.ui.info("(compacted the conversation to free up context; still working)")
             if not swa:
                 self.trim()
@@ -2366,13 +2338,6 @@ class Agent:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
-                if not fails and self.test_first is not None and not self.plan:
-                    note = self.test_first.final(self.ws.run_command, len(self.ws.undo))
-                    if note:
-                        self.ui.info("(test first: the check still fails; continuing)")
-                        trip("test_first")
-                        self.messages.append({"role": "user", "content": note})
-                        continue
                 if not fails and (note := tripwires.at_done(self, task, trip) or newtest.at_done(self, task, trip, run_t0)):
                     self.messages.append({"role": "user", "content": note})
                     continue
@@ -2425,7 +2390,7 @@ class Agent:
                     trip("fat_target")
                 else:
                     ran = rereads.went_through(safe_args)   # shadow TRIMMED_REREAD counts only reads that ran
-                    result = switches.count(name, self.call(name, safe_args), trip)
+                    result = self.call(name, safe_args)
                     bnote = build_repeat.check(str(safe_args.get("command") or ""), result) if name == "run_command" else ""
                     # Tips go after the output: the result must still start with "exit code N" (#316: a tip in
                     # front made a grep that ran read, and get logged, as a failed command).
@@ -2436,8 +2401,6 @@ class Agent:
                         result = with_tip(result, scope_guard.check(str(safe_args.get("path") or "")))
                     if name == "run_command" and self.codemap is not None:
                         result = with_tip(result, self.codemap.grep_hint(str(safe_args.get("command") or "")))
-                    if name == "run_command" and sw["POKA_YOKE"] and not result.startswith("exit code 0"):
-                        result += switches.missing_path_hint(self.ws.root, result, trip)
                     if trails is not None:
                         trails.observe(name, safe_args, result)
                     if rkey is not None:
@@ -2519,29 +2482,6 @@ class Agent:
         return f"Stopped after {turns} steps. Say 'continue' to keep going."
 
 
-def clipboard_image_b64() -> str | None:
-    """Grab a PNG screenshot directly from the Windows (WSL) or Linux clipboard as base64."""
-    if os.environ.get("WSL_DISTRO_NAME") or os.name == "nt":
-        ps = shutil.which("powershell.exe") or shutil.which("powershell")
-        if ps:
-            cmd = (
-                "Add-Type -AssemblyName System.Windows.Forms; "
-                "$img=[System.Windows.Forms.Clipboard]::GetImage(); "
-                "if($img){$ms=New-Object IO.MemoryStream; "
-                "$img.Save($ms,[System.Drawing.Imaging.ImageFormat]::Png); "
-                "[Convert]::ToBase64String($ms.ToArray())}"
-            )
-            res = subprocess.run([ps, "-NoProfile", "-Command", cmd], capture_output=True, text=True, timeout=10)
-            b64 = res.stdout.strip()
-            return b64 or None
-    for tool in (["wl-paste", "--type", "image/png"], ["xclip", "-selection", "clipboard", "-t", "image/png", "-o"]):
-        if shutil.which(tool[0]):
-            res = subprocess.run(tool, capture_output=True, timeout=5)
-            if res.returncode == 0 and res.stdout:
-                return base64.b64encode(res.stdout).decode("ascii")
-    return None
-
-
 # The terminal chat's slash commands, one name each (shown by /help, completed with Tab).
 COMMANDS = [
     ("/help", "", "show commands and keys"),
@@ -2561,7 +2501,8 @@ COMMANDS = [
     ("/exit", "", "leave (also /quit, Ctrl-D)"),
 ]
 KEYS = ("Keys:\n  Enter sends · Alt+Enter new line · Tab completes · Up/Down history\n"
-        "  Shift+Tab ask/edit/auto · Ctrl-L clears · Ctrl-C stops or clears, twice leaves")
+        "  Shift+Tab ask/edit/auto · Ctrl-L clears · Ctrl-C stops or clears, twice leaves\n"
+        "  Paste or drop a picture file to attach it · Backspace on its tag gives the path back")
 HELP = "Commands:\n" + "\n".join(f"  {n + (' ' + a if a else ''):<20} {d}" for n, a, d in COMMANDS) + "\n" + KEYS
 
 
@@ -2594,7 +2535,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             box = tui.InputBox(tui.mode_of(agent.plan, ui.auto_edit),
                                f"{agent.model} · review {rev}", on_mode,
                                commands=[n for n, _, _ in COMMANDS] + ["/quit"],
-                               history=None if agent.incognito else tui.history_file())
+                               history=None if agent.incognito else tui.history_file(), root=agent.ws.root)
             rows = shutil.get_terminal_size((80, 24)).lines
             from .banner import SIGIL
             print("\n" * max(0, rows - len(SIGIL) - 4), end="")  # banner + 4-row box: the box starts at the bottom
@@ -2669,27 +2610,23 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             during(ui, agent.compact)
             ui.info("conversation compacted")
         elif cmd == "/paste" or cmd.startswith("/paste "):
-            b64 = clipboard_image_b64()
-            if not b64:
-                ui.info("no image found in clipboard")
-            else:
-                prompt = task[6:].strip() or "Inspect this screenshot."
-                ui.info("attached clipboard screenshot")
-                try:
-                    during(ui, agent.run, prompt, images=[b64])
-                except KeyboardInterrupt:
-                    ui.info("\n(stopped)")
-                except (OSError, RuntimeError) as e:
-                    ui.info(f"error talking to Ollama: {e}. Is it running? (mentat doctor)")
+            try:
+                b64 = pictures.paste_command(ui, None if once else box, task[6:].strip())
+                if b64:
+                    during(ui, agent.run, task[6:].strip() or "Inspect this screenshot.", images=[b64])
+            except KeyboardInterrupt:
+                ui.info("\n(stopped)")
+            except (OSError, RuntimeError) as e:
+                ui.info(f"error talking to {llm.engine_name()}: {e}. Is it running? (mentat doctor)")
         elif cmd.startswith("/"):
             ui.info(HELP)
         else:
             try:
-                during(ui, agent.run, task)
+                during(ui, agent.run, task, images=box.pictures.of(task) if box else None)
             except KeyboardInterrupt:
                 ui.info("\n(stopped)")
             except (OSError, RuntimeError) as e:
-                ui.info(f"error talking to Ollama: {e}. Is it running? (mentat doctor)")
+                ui.info(f"error talking to {llm.engine_name()}: {e}. Is it running? (mentat doctor)")
         if once:
             return 0
         task = None
@@ -3313,7 +3250,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     ui.emit({"type": "done", "text": out, "actions": actions,
                              "unfinished": unfinished_edits(actions, _edit_root(agent))})
             except (OSError, RuntimeError) as e:
-                ui.emit({"type": "error", "text": f"error talking to Ollama: {e}"})
+                ui.emit({"type": "error", "text": f"error talking to {llm.engine_name()}: {e}"})
     daemons.unregister()
     return 0
 

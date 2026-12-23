@@ -149,19 +149,3 @@ def test_health_is_answered_by_the_gate_itself(gate):
     port, _, _ = gate
     with urllib.request.urlopen(f"http://127.0.0.1:{port}/gate-health", timeout=3) as r:
         assert r.read() == b"ok"
-
-
-def test_mentat_goes_direct_while_the_gate_is_down(monkeypatch, tmp_path):
-    from mentat import ollama
-    dropin = tmp_path / "zz-gpu-gate.conf"
-    monkeypatch.setattr(ollama, "GATE_DROPIN", dropin)
-    monkeypatch.setattr(ollama, "API", ollama.DEFAULT_API)
-    monkeypatch.setattr(ollama, "_gate", {"checked": 0.0, "direct": False})
-    up = {"http://127.0.0.1:11434": False, ollama.GATE_DIRECT: True}
-    monkeypatch.setattr(ollama, "_port_open", lambda base, timeout=0.3: up[base])
-    assert ollama.check_gate(every=0) == "" and ollama.API == ollama.DEFAULT_API  # gate mode not configured
-    dropin.touch()
-    assert "directly" in ollama.check_gate(every=0) and ollama.API == ollama.GATE_DIRECT
-    assert ollama.check_gate(every=0) == ""  # one note, not one per call
-    up["http://127.0.0.1:11434"] = True
-    assert "back" in ollama.check_gate(every=0) and ollama.API == ollama.DEFAULT_API

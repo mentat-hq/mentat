@@ -133,9 +133,9 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "incognito-history/clear-armed": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6085d43bc66e3695fa61fbada233d6d4dead5073",
+      "date": "2026-12-23",
+      "note": "Nothing on screen may jump (the person, Dec 22): deleting a chat keeps the list's height, so the screen sits 13 px higher (#679)"
     },
     "incognito-history/ghost-chat": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
@@ -726,6 +726,16 @@
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+    },
+    "worker-closes/back-in-old-chat": {
+      "sha": "7e22cedf8d7454ee729b9c4b08f631c472cd4492",
+      "date": "2026-12-23",
+      "note": "Worker view closes when done or on a new chat (#752): the person asked for it on Dec 23; same look, no new design"
+    },
+    "worker-closes/closed-when-done": {
+      "sha": "7e22cedf8d7454ee729b9c4b08f631c472cd4492",
+      "date": "2026-12-23",
+      "note": "Worker view closes when done or on a new chat (#752): the person asked for it on Dec 23; same look, no new design"
     },
     "worker-split/back-in-chat": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
