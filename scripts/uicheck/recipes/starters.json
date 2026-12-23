@@ -1,6 +1,6 @@
 {
   "name": "starters",
-  "about": "The new chat screen and the starters in the + menu: defaults plus a pinned repo starter from .mentat/starters, at most 8, right-click hides, /id runs it, what was typed goes along; the ghost switch locks after the first message.",
+  "about": "The new chat screen (nothing under the box but the model) and the starters in the + menu: defaults plus a pinned repo starter from .mentat/starters, at most 8, right-click hides, /id runs it, what was typed goes along; the ghost switch locks after the first message.",
   "files": {
     ".mentat/starters/deploy-check.md": "---\nlabel: Deploy check\nicon: check\npin: true\nhint: Pre-deploy list\n---\nRun the deploy checklist for STARTER_MARKER.\n"
   },
@@ -71,14 +71,52 @@
       "sleep": 150
     },
     {
-      "assert": "(() => { const m = document.getElementById('ctxMenu'), r = m.getBoundingClientRect(), b = document.getElementById('composerCard').getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && m.scrollHeight <= m.clientHeight && [...m.querySelectorAll('.s-label')].every((e) => e.scrollWidth <= e.clientWidth); })()",
-      "msg": "the + menu shows whole, with no label cut off"
+      "assert": "(() => { const m = document.getElementById('ctxMenu'), r = m.getBoundingClientRect(), b = document.getElementById('composerCard').getBoundingClientRect(); return r.top >= b.bottom && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && m.scrollHeight <= m.clientHeight && [...m.querySelectorAll('.s-label')].every((e) => e.scrollWidth <= e.clientWidth); })()",
+      "msg": "the + menu opens in the free space under the box, whole, with no label cut off"
     },
     {
       "shot": "hidden-one"
     },
     {
       "click": "#addCtxBtn"
+    },
+    {
+      "js": "(() => { const i = document.getElementById('input'); i.value = 'a\\nb\\nc\\nd\\ne\\nf\\ng\\nh'; i.dispatchEvent(new Event('input')); })()",
+      "allowShift": true
+    },
+    {
+      "click": "#addCtxBtn"
+    },
+    {
+      "assert": "(() => { const m = document.getElementById('ctxMenu'), r = m.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.height > 200; })()",
+      "msg": "with a full box the + menu still fits inside the panel"
+    },
+    {
+      "js": "document.getElementById('addCtxBtn').click(); (() => { const i = document.getElementById('input'); i.value = ''; i.dispatchEvent(new Event('input')); })()",
+      "allowShift": true
+    },
+    {
+      "click": "#serverBtn"
+    },
+    {
+      "js": "(() => { const l = document.getElementById('modelList'); for (let i = 0; i < 30; i++) l.append(Object.assign(document.createElement('button'), { textContent: 'model ' + i })); })()"
+    },
+    {
+      "assert": "document.getElementById('modelMenu').getBoundingClientRect().top >= 0",
+      "msg": "a long model list stays inside the panel"
+    },
+    {
+      "click": "#serverBtn"
+    },
+    {
+      "click": "#ctxUsage"
+    },
+    {
+      "assert": "document.getElementById('usagePop').getBoundingClientRect().top >= 0",
+      "msg": "the usage popover stays inside the panel"
+    },
+    {
+      "click": "#ctxUsage"
     },
     {
       "host": {

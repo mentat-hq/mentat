@@ -192,7 +192,7 @@ class Bridge:
     # downloads, menus) are dropped: they need VS Code.
     PASS = {"task", "answer", "set_plan", "set_mode", "undo", "clear", "compact", "rollback", "stats",
             "list_sessions", "load_session", "retry", "steer", "unsteer",
-            "set_incognito", "delete_sessions", "clear_history", "restore_checkpoint", "edit_message"}
+            "set_incognito", "restore_checkpoint", "edit_message"}
 
     def send(self, raw: str) -> None:
         msg = json.loads(raw)

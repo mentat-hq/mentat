@@ -87,7 +87,6 @@
     "command:mentat.history",
     "event:load_session",
     "event:list_sessions",
-    "event:show_history",
     "event:set_history_days"
    ]
   },

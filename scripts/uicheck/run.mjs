@@ -21,6 +21,7 @@
 //   {"key": "ArrowUp"}          a real key press on the focused element (ArrowUp, ArrowDown; "shift": true holds Shift)
 //   {"type": ["#sel", "text"]}  set an input's value (then use click/press to submit)
 // Recipe "width": 900 makes the panel that wide (a maximized sidebar); the default is a 300 px sidebar.
+// Recipe "widths": [300, 640] runs it at each of these widths, unless --width says otherwise.
 // Recipe "orchestrator": true runs the agent in conductor + worker mode (both roles use the fake model).
 // Recipe "files": {"path": "text"} are written into the test workspace first (e.g. .mentat/starters/x.md).
 // Recipe "inject": ["x.css", "x.js"] (paths next to the recipe) are added to the panel once it loads: a
@@ -323,7 +324,11 @@ async function runOne(recipe, theme, browser, width = 0) {
   const failures = [], shots = [];
   const fixed = recipe.fixed || ["#composerCard"];
   const QS = "((x) => document.querySelector(x))";
-  const rects = () => evaluate(`JSON.stringify(${JSON.stringify(fixed)}.map((q) => { const e = ${QS}(q); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; }))`).then(JSON.parse);
+  // The box is in the middle of the new chat screen and at the bottom of a chat. That one move is by design (issue 721): the
+  // first message's slide is waited out, and their height on screen is only compared while the panel stays on the same one of the two.
+  // Both are read in one go, so a chat that opens in between cannot mix them up.
+  const rects = () => evaluate(`(async () => { const w = ${QS}("body > .composer-wrap"); await Promise.all((w ? w.getAnimations() : []).map((a) => a.finished.catch(() => 0)));
+    return JSON.stringify({ start: !!${QS}("#log > .welcome"), boxes: ${JSON.stringify(fixed)}.map((q) => { const e = ${QS}(q); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; }) }); })()`).then(JSON.parse);
   const state = (expr) => `(() => { const s = window.__mentat.state(); return (${expr}); })()`;
   const waitFor = async (expr, ms) => {
     const t = Date.now() + ms;
@@ -396,11 +401,10 @@ async function runOne(recipe, theme, browser, width = 0) {
       for (const err of pageErrors(events)) failures.push(`${label}: ${err}`);
       const domIssues = await evaluate(COMPUTED_CHECK_JS);
       for (const iss of domIssues || []) failures.push(`${label}: ${iss}`);
-      if (!step.allowShift) {
-        const now = await rects();
-        now.forEach((r, k) => { if (r && base[k] && r.some((v, j) => Math.abs(v - base[k][j]) > 1)) failures.push(`${label}: layout shift of ${fixed[k]} from [${base[k]}] to [${r}]`); });
-        base = now;
-      } else base = await rects();
+      const now = await rects();
+      if (!step.allowShift)
+        now.boxes.forEach((r, k) => { const b = base.boxes[k]; if (r && b && r.some((v, j) => Math.abs(v - b[j]) > 1 && (now.start === base.start || j !== 1))) failures.push(`${label}: layout shift of ${fixed[k]} from [${b}] to [${r}]`); });
+      base = now;
     }
   } catch (e) {
     failures.push(String(e.message || e));
@@ -420,7 +424,7 @@ for (const file of recipes) {
   const recipe = JSON.parse(fs.readFileSync(file, "utf8"));
   recipe.name = recipe.name || path.basename(file, ".json");
   recipe.__dir = path.dirname(path.resolve(file));
-  for (const theme of recipe.themes || themes) for (const w of recipe.width ? [recipe.width] : widths) {
+  for (const theme of recipe.themes || themes) for (const w of recipe.width ? [recipe.width] : !widthOpt && recipe.widths || widths) {
     queue.push({ recipe, theme, w, idx: queue.length });
   }
 }

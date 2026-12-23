@@ -79,7 +79,7 @@ const SECTIONS = [
     { card: "Rules", action: "profile", label: "Profile", description: "A specialist role for this project", button: "Choose", icon: "person" },
     { card: "Rules", action: "agent_rules", label: "Agent rules", description: "Rules mentat always follows", button: "Edit", icon: "edit" },
     { card: "Rules", action: "init", label: "Project rules", description: "Write .mentat/rules.md from the code", button: "Generate", icon: "spark" },
-    { card: "Chat", action: "starters", label: "Starters", description: "Chips on the new chat screen", button: "Edit", icon: "edit" },
+    { card: "Chat", action: "starters", label: "Starters", description: "Quick prompts in the + menu", button: "Edit", icon: "edit" },
     { card: "Chat", key: "historyKeep", label: "Keep chats", control: "segmented", description: "" },
     { card: "Look", key: "railStyle", label: "Turn rail", control: "segmented", preview: "rail", description: "" },
   ] },
