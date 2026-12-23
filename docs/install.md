@@ -1,0 +1,82 @@
+# Install help and repair
+
+## Install and run
+
+On Linux and WSL you need [uv](https://docs.astral.sh/uv/) and git (uv fetches mentat from GitHub with it; without git it fails
+with "git executable not found"). Install git first: `sudo apt install git` on Ubuntu/WSL.
+
+**Linux / WSL**
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uvx --from git+https://github.com/mentat-hq/mentat mentat setup
+```
+
+**Windows (PowerShell)**
+
+```powershell
+irm https://raw.githubusercontent.com/mentat-hq/mentat/main/install.ps1 | iex
+```
+
+This installs uv if it is missing, then runs `mentat setup` from the latest release. It asks to install git on
+Windows only if that release has no wheel or can't be read, or if you picked a branch with `MENTAT_REF`. If winget can't
+install git, download it from https://git-scm.com/download/win. Setup still installs git, tar and curl inside WSL if
+they are missing.
+
+On Windows this sets up WSL, VS Code and its WSL extension, then runs the Linux setup
+inside WSL. Setup always asks which WSL distro to use, defaulting to an Ubuntu or RHEL-family distro you already have
+(Enter keeps it), while still letting you install RHEL (AlmaLinux 10, free and compatible) or Ubuntu alongside it
+(`MENTAT_DISTRO=AlmaLinux-10` or an installed distro name picks without asking; `--yes` only skips the question when there is no terminal). If Windows asks for a restart after installing WSL, restart and run the same command again.
+
+**Repair or start over.** Running the install command again is the repair: it only fills in what is
+missing and leaves a working network setup, your models and your Linux user alone. To start over, run
+`$env:MENTAT_FRESH=1; irm https://raw.githubusercontent.com/mentat-hq/mentat/main/install.ps1 | iex` in
+PowerShell, or `mentat setup --fresh` inside Ubuntu. It removes the offline rule and the model setup is
+about to download (and downloads it again), then turns offline mode back on if it was on. You have to type
+`fresh` first, and `--yes` does not skip that. It never deletes WSL, your Linux distro, your projects or
+other models.
+
+Setup also installs the `mentat` command (with `uv tool install`), so afterwards `mentat doctor`,
+`mentat demo` and the rest work in a new terminal. To install or update it yourself:
+`uv tool install --force git+https://github.com/mentat-hq/mentat`.
+
+> **Always install from this repo's URL.** The name `mentat` on PyPI belongs to a different,
+> unrelated AI coding assistant, so a bare `uvx mentat` or `pip install mentat` installs that one,
+> not this tool.
+
+## What setup does
+
+1. Installs Ollama (asks for sudo) and sets it to listen on localhost only, with a `32k` context window on 12 GB+ GPUs (`16k` on smaller/CPU tiers).
+2. Picks the best model that fits your GPU (`gemma4:12b` with Vision on 12–20 GB GPUs; on 12 GB+ GPUs setup also downloads the cross-family diff reviewer `nemotron-3-nano:4b`) and downloads it.
+3. Installs VS Code if needed (Linux), checks it's new enough, and installs Mentat's bundled local-only
+   VS Code extension from disk (zero network calls).
+4. Privacy and safety defaults: VS Code telemetry, experiments, update checks, and extension auto-updates
+   off, optional Copilot disable (`[Y/n]`, or `--keep-copilot`), and `mentat` starts in safe **Edit** mode
+   (asks before editing files or running non-test commands).
+5. Loads the model once and reports speed and how much of it fits on the GPU.
+
+Setup also writes a small demo project with bugs to `~/mentat-demo`.
+
+## Stopping the model server
+
+Ollama runs as a background service and starts with the computer. When idle it uses little memory,
+and it unloads the model from the GPU after 5 minutes without requests.
+
+```bash
+ollama stop gemma4:12b             # free the GPU now (or click Unload GPU in the model popover)
+sudo systemctl stop ollama         # stop the server until next boot
+sudo systemctl disable ollama      # don't start it at boot (enable to undo)
+```
+
+On WSL, `wsl --shutdown` from Windows stops everything.
+
+## Network
+
+Model downloads come from `registry.ollama.ai`, which redirects to `*.r2.cloudflarestorage.com`.
+Both must be reachable over HTTPS. Quick check:
+
+```bash
+curl -s https://registry.ollama.ai/v2/library/qwen3/manifests/0.6b | head -c 120
+```
+
+It should print JSON starting with `{"schemaVersion":2`.
