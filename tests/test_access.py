@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import access, agent
+from mentat import access, agent, approvals
 
 
 class UI(agent.TerminalUI):
@@ -283,13 +283,15 @@ def test_default_list_asks_for_paths_it_cannot_place(dirs, cmd):
     "python3 -c \"open('/etc/x','w')\"", "node -e \"fs.writeFileSync('../x','')\"",
     "awk 'BEGIN{system(\"touch ~/x\")}'",
 ])
-def test_allowed_commands_ask_when_they_reach_outside(dirs, cmd):
+def test_allowed_commands_ask_when_they_reach_outside(dirs, cmd, monkeypatch):
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: False)
     ui = UI()
     _agent(dirs[1], ui)
     ui.allow = [*ui.allow, *ALLOWED]
     assert not agent._auto_allowed(ui, cmd)
 
 
+@pytest.mark.parametrize("sandbox", [True, False])
 @pytest.mark.parametrize("cmd", [
     "git status", "touch src/x", "git log --oneline -5", "git diff HEAD~1", "git diff HEAD@{1}", "git -Csrc status",
     "git log -L1,5:src/foo.py", "git log --format='%h $x {a,b}'", "git diff --output=out/x.diff",
@@ -306,7 +308,10 @@ def test_allowed_commands_ask_when_they_reach_outside(dirs, cmd):
     'grep -rn -e"src/main" .', "git log -Sfoo/bar", "gcc -Isrc/include main.c", "sort -t/ -k2 main.py",
     "awk '{print $NF/2}' main.py", "node -e \"s.replace(/a/g,'b')\"", "bash -c 'echo $$'", "git -c user.name=x commit -m 'a b'",
 ])
-def test_allowed_commands_inside_the_project_still_run(dirs, cmd):
+def test_allowed_commands_inside_the_project_still_run(dirs, cmd, sandbox, monkeypatch):
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: sandbox)
+    if not sandbox and cmd.startswith(("bash -c", "python3 -c", "node -e")):
+        pytest.skip("inline code asks where there is no sandbox")
     ui = UI()
     (dirs[1] / "src").mkdir()
     _agent(dirs[1], ui)

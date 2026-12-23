@@ -239,10 +239,11 @@ class Access:
 
     # ---------- shell commands ----------
 
-    def command_paths_ok(self, command: str, attached: bool = True) -> bool:
+    def command_paths_ok(self, command: str, attached: bool = True, zones: list[Path] | None = None) -> bool:
         """For auto-run read commands: every path-like argument must be in the project or an extra
         folder, and not a credential or .env file. Otherwise the command needs approval. `attached` also
-        reads paths stuck to an option or a NAME= (off for ssh and docker, whose paths are elsewhere)."""
+        reads paths stuck to an option or a NAME= (off for ssh and docker, whose paths are elsewhere).
+        `zones` are more folders that count as inside (Shai-Hulud's)."""
         try:
             words = shlex.split(command)
         except ValueError:
@@ -254,11 +255,11 @@ class Access:
                 vals = self._path_readings(w)
             else:
                 vals = w.split("=", 1)[1:] if w.startswith("-") else [w]
-            if not all(self._path_ok(v) for v in vals):
+            if not all(self._path_ok(v, zones) for v in vals):
                 return False
         return True
 
-    def _path_ok(self, val: str) -> bool:
+    def _path_ok(self, val: str, zones: list[Path] | None = None) -> bool:
         """False when `val` reads as a path that leaves the allowed folders, or that can't be resolved (~+)."""
         try:
             if not val or not ("/" in val or val.startswith(("~", ".")) or (self.root / val).exists()):
@@ -266,7 +267,9 @@ class Access:
             p = (self.root / Path(val).expanduser()).resolve()
         except (OSError, RuntimeError, ValueError):
             return False
-        return not (self.is_secret(p) or is_env_file(p) or self.where(p) == "outside")
+        if self.is_secret(p) or is_env_file(p):
+            return False
+        return self.where(p) != "outside" or any(_under(p, z) for z in zones or [])
 
     def _path_readings(self, w: str) -> list[str]:
         """Every part of an argument that a program may take as a path: the word, what follows each `=`, and
@@ -282,17 +285,19 @@ class Access:
         parts = w.split("=")
         return out + ["=".join(parts[i:]) for i in range(1, len(parts))]
 
-    def code_paths_ok(self, text: str, shell: bool = False) -> bool:
+    def code_paths_ok(self, text: str, shell: bool = False, zones: list[Path] | None = None,
+                      strict: bool = True) -> bool:
         """The same check for each path-like piece of a word that a program may run as code. An absolute piece
-        counts when its top folder exists, so a regex like /foo/ isn't read as a path."""
-        if _ENV_PATH.search(text):
+        counts when its top folder exists, so a regex like /foo/ isn't read as a path. Not `strict`: a $NAME that
+        can't be read passes, since the command runs in the sandbox."""
+        if strict and _ENV_PATH.search(text):
             return False
         for piece in re.findall(r"[^\s'\"(){}\[\];|&<>,=`]+", text):
             if piece == "/dev/null" or not ("/" in piece or piece.startswith(("~", ".."))):
                 continue
             if piece.startswith("/") and not (_real_root_path(piece) if piece.strip("/") else shell):
                 continue
-            if not self._path_ok(piece):
+            if not self._path_ok(piece, zones):
                 return False
         return True
 

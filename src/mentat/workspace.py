@@ -1076,7 +1076,7 @@ class Workspace:
                         f"It may not have finished. {why_hint} Don't rerun it unchanged."
                         + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
             out = "".join(chunks).strip()
-            if argv and rc != 0 and "Read-only file system" in out:
+            if argv and rc != 0 and "read-only file system" in out.lower():
                 # Outside the allowed folders always asks, even when the words of the command looked inside.
                 self.ui.info("This command tried to write outside the allowed folders. Asking before running it again.")
                 again = self.run_command(orig, timeout, _ask=True)

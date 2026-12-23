@@ -45,22 +45,22 @@ from . import trace as trace_mod, guards
 from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod, tripwires, newtest
 from .approvals import (
     AUTO_PRESETS,
-    _auto_allowed,
+    _auto_allowed,  # noqa: F401 (re-exported)
     _has_shell_chain,
     always_ask_reason,
     auto_preset,  # noqa: F401 (re-exported: agent.auto_preset)
-    auto_zones,
     command_prefix,
     in_worm,
-    preset_asks,
-    preset_runs,
+    preset_asks,  # noqa: F401 (re-exported)
+    preset_runs,  # noqa: F401 (re-exported)
     remember,
     remember_options,
-    remembered,
+    remembered,  # noqa: F401 (re-exported)
+    runs_unasked,
     sandbox_argv,
     split_chain,
     worm_card_why,
-    worm_command_ok,
+    worm_command_ok,  # noqa: F401 (re-exported)
     worm_why,
 )
 from .workspace import (
@@ -627,10 +627,7 @@ class TerminalUI:
         print(self._c("33", f"$ {command}"), file=self._side())
         self.sandbox = None
         forced = getattr(self, "force_card", False)
-        if not forced and (_auto_allowed(self, command) or remembered(self, command)):
-            return True
-        if not forced and (worm_command_ok(self, command) or preset_runs(self, command)):
-            self.sandbox = auto_zones(self)
+        if not forced and runs_unasked(self, command):
             return True
         if getattr(self, "worm", None) and not forced:
             print(self._c("2", worm_card_why(self, command)), file=self._side())
@@ -2857,17 +2854,9 @@ class JsonUI(TerminalUI):
     def approve_command(self, command: str) -> bool:
         self.sandbox = None
         forced = getattr(self, "force_card", False)
-        # A preset's `ask` list wins over the safe allowlist and remembered approvals: "always asks" means a card.
-        if not forced and not preset_asks(self, command) and (_auto_allowed(self, command) or remembered(self, command)):
-            self.emit({"type": "info", "text": f"$ {command}"})
-            return True
-        if not forced and worm_command_ok(self, command):
-            self.sandbox = auto_zones(self)
-            self.emit({"type": "info", "text": f"Shai-Hulud: $ {command}"})
-            return True
-        if not forced and preset_runs(self, command):
-            self.sandbox = auto_zones(self)
-            self.emit({"type": "info", "text": f"Auto ({self.auto_preset.get('label')}): $ {command}"})
+        if not forced and (why := runs_unasked(self, command)):
+            who = {"worm": "Shai-Hulud: ", "preset": f"Auto ({(self.auto_preset or {}).get('label')}): "}.get(why, "")
+            self.emit({"type": "info", "text": f"{who}$ {command}"})
             return True
         req_id = self._next_id()
         opts = remember_options(self, command)

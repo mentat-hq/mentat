@@ -96,6 +96,8 @@ mentat has four modes. `Shift+Tab` cycles Ask, Edit and Auto. Shai-Hulud has its
 - **Auto**: edits project files without asking and runs the same list; it asks before other commands. An optional preset lets it run any command inside the project.
 - **Shai-Hulud**: acts without asking inside folders you pick. Your home folder and system folders can't be picked, and it still asks for anything that reaches outside the picked folders or that it can't check. Writes outside those folders are blocked by a sandbox only on Linux, when `bwrap` is installed.
 
+On Linux with `bwrap` installed, commands that run without asking can write only in your project, the folders you picked and a few cache folders. They can still read other files and use the network. `docker` and `ssh` are the exception: if you allow them, they work outside this sandbox.
+
 In VS Code a proposed edit opens as a side-by-side comparison, and you can undo the last change or roll back the last turn. This puts back the files mentat edited, not what a command did.
 
 ---

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from mentat import access as access_mod
-from mentat import agent, prtext
+from mentat import agent, approvals, prtext
 
 
 def _ui(tmp_path: Path, zones=("proj", "dl")) -> agent.TerminalUI:
@@ -466,3 +466,121 @@ def test_hatch_build_hook_finalize_removes_tmp_dir(tmp_path, monkeypatch):
     assert tmp_dir.is_dir()
     hook.finalize("standard", build_data, str(tmp_path / "out.whl"))
     assert not tmp_dir.exists()
+
+
+# ---------- allowed commands run in the sandbox too ----------
+
+def _listed(tmp_path: Path, monkeypatch, allow, worm=True, yes=False):
+    """An agent whose commands on `allow` run without a card, and the list of cards it shows."""
+    home, proj = tmp_path / "home", tmp_path / "home" / "proj"
+    proj.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    ui = agent.TerminalUI(allow=allow, color=False)
+    a = agent.Agent(proj, "m", ui, enable_mcp=False)
+    ui.worm = [proj.resolve()] if worm else []
+    asked = []
+    monkeypatch.setattr(ui, "_yes", lambda q: asked.append(q) or (yes and q == "Allow this command?"))
+    return a, ui, asked, home, proj
+
+
+needs_bwrap = pytest.mark.skipif(agent.sandbox_argv("true", [Path("/tmp")], Path("/tmp")) is None, reason="no usable bwrap")
+
+
+@needs_bwrap
+@pytest.mark.parametrize("worm", [True, False])
+def test_allowed_code_runs_in_the_project_without_asking(tmp_path: Path, monkeypatch, worm):
+    """The person's rule: Shai-Hulud adds no questions for work inside the folders. Code that can't be read runs."""
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, ["bash", "python3", "touch", "env"], worm)
+    for i, cmd in enumerate(["bash -c 'touch $(echo f0)'", "bash -c 'X=f1; touch \"$X\"'", "bash -c 'cd $(pwd) && touch f2'",
+                             "python3 -c \"open('/'.join(['.', 'f3']), 'w')\"", "touch $HOME/proj/f4",
+                             "bash -c 'f=f5.py; touch \"${f%.py}\"'", "env A=1 bash -c 'touch `echo f6`'",
+                             "bash -c 'echo hi > $TMPDIR/x && touch f7'"]):
+        out = a.ws.run_command(cmd)
+        assert not asked and (proj / f"f{i}").exists(), (cmd, asked, out)
+
+
+@needs_bwrap
+@pytest.mark.parametrize("worm", [True, False])
+@pytest.mark.parametrize("cmd", ["bash run.sh", "bash -c 'touch $(echo ~)/decoy'", "bash -c 'cd $(echo ~); touch decoy'",
+                                 "python3 -c \"import os; open(os.path.expanduser('~') + '/decoy', 'w')\""])
+def test_allowed_code_that_writes_outside_is_stopped_and_asks(tmp_path: Path, monkeypatch, cmd, worm):
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, ["bash", "python3"], worm)
+    (proj / "run.sh").write_text("touch ~/decoy\n")
+    out = a.ws.run_command(cmd)
+    assert asked == ["Allow this command?"] and not (home / "decoy").exists(), out
+
+
+@needs_bwrap
+def test_allowed_command_seen_leaving_asks_before_it_runs(tmp_path: Path, monkeypatch):
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, ["bash", "touch", "cat", "sudo"])
+    (home / ".aws").mkdir()
+    monkeypatch.setenv("LANGUAGE", "en_US:en")
+    monkeypatch.setenv("GIT_DIR", "x")
+    for cmd in ["touch $HOME/x", "bash -c 'touch $HOME/x'", "bash -c \"touch \\$HOME/x\"", "bash -c 'touch ~/x'",
+                "bash -c 'cat ${HOME}/.aws/credentials'", "touch ../x", "touch $TMPDIR/../x", "sudo true",
+                "bash -c 'cd; cat .aws/credentials'", "bash -c 'cd >/dev/null; touch x'", "cat $LANGUAGE/x", "cat $GIT_DIR/x",
+                "touch " + "$HOME/proj/x " * 21]:
+        assert not approvals.runs_unasked(ui, cmd), cmd
+
+
+def test_what_an_allowed_command_may_write(tmp_path: Path, monkeypatch):
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, ["bash", "docker", "ssh", "ls", "touch", "tail"])
+    dl = tmp_path / "dl"
+    dl.mkdir()
+    ui.worm = [dl.resolve()]
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
+    assert approvals.runs_unasked(ui, "bash run.sh") == "list" and ui.sandbox == [proj.resolve(), dl.resolve()]
+    assert approvals.runs_unasked(ui, f"touch {dl}/x") == "list"
+    # docker and ssh work outside any sandbox, also when their output is filtered; other company brings it back
+    for cmd in ["docker ps", "ssh box uptime"]:
+        assert approvals.runs_unasked(ui, cmd) == "list" and ui.sandbox is None, cmd
+    agent.remember(ui, "chat", {"kind": "prefix", "rule": "docker"})
+    assert approvals.runs_unasked(ui, "docker build . | tail -5") == "list" and ui.sandbox is None
+    assert approvals.runs_unasked(ui, "docker ps && bash run.sh") == "list" and ui.sandbox
+    agent.remember(ui, "chat", {"kind": "prefix", "rule": "./docker"})  # a script in the project, not docker
+    assert approvals.runs_unasked(ui, "./docker x") == "list" and ui.sandbox
+    # $TMPDIR is the sandbox's own folder only for what runs in it
+    for cmd in ["docker run -v $TMPDIR/home/u:/x img", "docker ps | sort -o $TMPDIR/x"]:
+        assert not approvals.runs_unasked(ui, cmd), cmd
+    # the person said yes to this exact text, so it runs as it was approved
+    agent.remember(ui, "chat", {"kind": "exact", "rule": f"cp a {home}/b"})
+    assert approvals.runs_unasked(ui, f"cp a {home}/b") == "list" and ui.sandbox is None
+
+
+def test_without_a_sandbox_inline_code_asks(tmp_path: Path, monkeypatch):
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, [*agent.default_allow(), "bash", "python3"])
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: False)
+    for cmd in ["bash -c 'make $X'", "python3 -c 'print(1)'", "bash -o pipefail -c 'make'"]:
+        assert not approvals.runs_unasked(ui, cmd), cmd
+        assert agent.remember_options(ui, cmd)["project"]["kind"] == "exact"  # never offers a rule it won't honor
+    agent.remember(ui, "chat", {"kind": "prefix", "rule": "uv run"})
+    assert not approvals.runs_unasked(ui, "uv run --with bash bash -c 'touch $(echo x)'")
+    for cmd in ["bash run.sh", "python3 x.py", "git show HEAD:main.py", "git diff HEAD@{1}",
+                "node --test", "node --check x.js", "python3 -m pytest -c pytest.ini"]:
+        assert approvals.runs_unasked(ui, cmd), cmd
+
+
+@needs_bwrap
+def test_sandbox_keeps_the_graphics_card_and_utf8(tmp_path: Path, monkeypatch):
+    gpu = tmp_path / "nvidia0"
+    gpu.write_text("")
+    monkeypatch.setattr(approvals, "_GPU_DEVICES", (str(tmp_path / "nvidia*"),))
+    argv = agent.sandbox_argv("true", [tmp_path], tmp_path)
+    assert argv[argv.index("--dev-bind-try"):][:3] == ["--dev-bind-try", str(gpu), str(gpu)]
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, ["grep"])
+    (proj / "u.txt").write_text("grün\n", encoding="utf-8")
+    monkeypatch.setenv("LC_ALL", "de_DE.UTF-8")
+    assert "grün" in a.ws.run_command("grep gr.n u.txt")
+
+
+@needs_bwrap
+def test_always_allow_after_a_blocked_write_is_kept(tmp_path: Path, monkeypatch):
+    """The card after a blocked write remembers the exact command, which then runs as approved."""
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, ["bash"])
+    (proj / "run.sh").write_text("touch ~/decoy\n")
+    monkeypatch.setattr(ui, "_yes", lambda q: asked.append(q) or True)
+    a.ws.run_command("bash run.sh")
+    assert asked == ["Allow this command?", "Always allow bash run.sh in this project?"]
+    (home / "decoy").unlink()
+    a.ws.run_command("bash run.sh")
+    assert len(asked) == 2 and (home / "decoy").exists()
